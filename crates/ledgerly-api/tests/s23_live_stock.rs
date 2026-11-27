@@ -50,7 +50,7 @@ fn setup() -> (tempfile::TempDir, Api) {
 }
 
 fn company() -> Company {
-    let company = Company {
+    Company {
         ineligible_itc_default: None,
         id: CompanyId(1),
         name: "Test Traders".to_owned(),
@@ -64,8 +64,7 @@ fn company() -> Company {
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
-    };
-    company
+    }
 }
 
 fn wrap(inner: &str) -> String {
