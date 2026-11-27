@@ -78,6 +78,14 @@ fn typed(text: &str) -> egui::RawInput {
 fn opened_with(
     prepare: impl FnOnce(&mut Api, VoucherId),
 ) -> (tempfile::TempDir, VoucherViewScreen, AppCtx, egui::Context) {
+    opened_in(egui::Context::default(), prepare)
+}
+
+/// As [`opened_with`], drawn in `ctx`.
+fn opened_in(
+    ctx: egui::Context,
+    prepare: impl FnOnce(&mut Api, VoucherId),
+) -> (tempfile::TempDir, VoucherViewScreen, AppCtx, egui::Context) {
     let (dir, mut api) = company_file();
     let id = save_note(
         &mut api,
@@ -96,7 +104,6 @@ fn opened_with(
     };
     let mut app = app;
     let mut view = VoucherViewScreen::new(id);
-    let ctx = egui::Context::default();
     frames_until(&mut view, &mut app, &ctx, None, "card read", |v| {
         v.edoc_view().is_some()
     });
@@ -522,4 +529,49 @@ fn the_key_bar_names_the_form_keys_while_a_form_is_open() {
     .map(|(a, b)| (a.to_owned(), b.to_owned()))
     .collect();
     assert_eq!(bar, want);
+}
+
+/// derived: a form opens under the card's records, below a short window's edge; the page scrolls
+/// so its buttons are on screen (the mock's states show the form in view).
+#[test]
+fn an_opened_form_is_scrolled_into_a_short_window() {
+    let accessible = egui::Context::default();
+    accessible.enable_accesskit();
+    let (_dir, mut view, mut app, ctx) = opened_in(accessible, |api, id| irn_at(api, id, EPOCH));
+    let height = 400.0;
+    let short = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, height),
+        )),
+        ..egui::RawInput::default()
+    };
+    frame(&mut view, &mut app, &ctx, short);
+    frame(&mut view, &mut app, &ctx, press(Key::Q, Modifiers::ALT));
+    // The scroll is animated: a second of frames lets it finish.
+    for _ in 0..60 {
+        frame(&mut view, &mut app, &ctx, egui::RawInput::default());
+    }
+    let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let _ = view.ui(ui, &mut app);
+    });
+    // The pass's accessibility tree names each widget with its place on screen.
+    let tree = output.platform_output.accesskit_update.clone().unwrap();
+    let names: Vec<String> = tree
+        .nodes
+        .iter()
+        .filter_map(|(_, n)| n.label().map(str::to_owned))
+        .collect();
+    let bounds = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.label() == Some("Record as cancelled"))
+        .and_then(|(_, n)| n.bounds())
+        .unwrap_or_else(|| panic!("no Record as cancelled button among {names:?}"));
+    output.drop_without_applying_deltas();
+    let y = (bounds.y0 + bounds.y1) / 2.0;
+    assert!(
+        y > 0.0 && y < f64::from(height),
+        "the form's button is at y {y}, off a window {height} high"
+    );
 }

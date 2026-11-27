@@ -1132,7 +1132,12 @@ impl Screen for VoucherViewScreen {
                         };
                         crate::ui::note::note(ui, kind, note.text());
                     }
-                    self.draw_view(ui, &view, sales);
+                    // The page scrolls: a long voucher, or the e-Invoice card's form under its
+                    // records, can reach below the window's edge.
+                    egui::ScrollArea::vertical()
+                        .id_salt("voucher-view")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.draw_view(ui, &view, sales));
                 }
                 Err(e) => {
                     ui.label(e.to_string());

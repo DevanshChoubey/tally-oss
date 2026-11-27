@@ -992,6 +992,11 @@ impl EDocCard {
                 close = true;
             }
         });
+        if focus {
+            // The form opens under the card's records, often below the window's edge: bring its
+            // buttons into view on the frame it opens.
+            ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+        }
         if close {
             self.form = None;
             return;
