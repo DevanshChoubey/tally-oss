@@ -197,8 +197,17 @@ untracked), look at each, update `PARITY-GAPS.md`.
   `OcrsReader` is tested over an empty folder and over files that are not models only, so real
   inference through it is unrun. Tests first, seen failing at compile; one test's setup was
   corrected before it first passed (the Cloud tier needs a key and settings to be chosen).
-- Not built at the end of round s21 (reasons in PARITY-GAPS): the cloud consent and cloud bill
-  read (decided, Q3); `gst.recon-explain` (decided: a typed template proposal); the
+- Cloud bill read (s23 brief, item 1): committed. Mock states `ai.purchase-bill.cloud-send`,
+  `.cloud-reading`, `.cloud-declined` first; `Api::read_bill_photo` returns `NeedsConsent` on the
+  cloud tier, `send_bill_to_cloud` / `decline_cloud_bill` log the answer; both provider formats
+  carry the text or the file; the app attaches the transport when a company opens. Honesty notes:
+  the assist bodies and the API consent were written with their tests; `an_attached_transport_..`
+  and `an_answer_for_an_image_that_cites_numbered_lines_is_refused` were seen failing first; the
+  other API consent tests and the app screen tests (`s21_cloud_bill_screen`) were written after
+  the code and checked by mutation (dropping the consent log fails two, logging a refusal as a
+  grant fails one, skipping the cancel check fails one; Down doing nothing and Esc sending each
+  fail one screen test). Sheet `s21-cloud-sheet-1.png`.
+- Not built at the end of round s21 (reasons in PARITY-GAPS): `gst.recon-explain` (decided: a typed template proposal); the
   `bank.ai-suggestions` tab, card and capture (no room left in this round; a capture also needs a
   sample line the assistant could match, which Godavari lacks);
   the remaining Ask, bill-photo and bank items already listed as NOT BUILT.

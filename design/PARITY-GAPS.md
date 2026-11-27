@@ -509,18 +509,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   reader and held fetcher; no capture shows real model files loading, and the real fetcher
   (`UreqModelFetch`) and `OcrsReader` over real files are wired in the real window only, unrun in
   tests. The models folder is `ocr-models` under the app's config folder.
-- **NOT BUILT** the cloud assistant (`Api::cloud_assistant`) reads no bill image, so the
-  `claude-sonnet-5-5` default is stored and shown but not yet used. Decided (coordinator,
-  2026-11-27): a cloud bill read sends the image only after a per-document confirmation showing
-  what is sent and to which provider; sending the redacted ocrs text instead is a choice on the
-  same confirmation, its default when ocrs is installed. Not built in round s21: the confirmation
-  screen (`purchase-bill.cloud-consent`, in the mock), the image and text request bodies for both
-  formats, and the provider's reply as OCR lines (whose values must still need review). Needed
-  tests: no transport call before the confirmation, no image bytes on the text path, the consent
-  and a decline both logged.
-- **NOT BUILT** the app does not yet attach the cloud assistant when a company with the Cloud tier
-  opens (the AI-in-release switch stays false); tests build it through the API with a recording
-  transport.
+- **BUILT** (s21, `s21-cloud-sheet-1.png`) the cloud bill read, asked per document
+  (coordinator decision 2026-11-27). On the cloud tier `read_bill_photo` sends nothing and returns
+  `NeedsConsent`: mock states `ai.purchase-bill.cloud-send`, `.cloud-reading`, `.cloud-declined`.
+  The confirmation names the format, URL and model, and offers the ocrs text with each identifier
+  replaced (the default when the reader can read the file, shown exactly as sent) or the file
+  itself (PNG, JPEG or PDF; PDF to the Messages format only, which has a document block; the
+  chat-completions format takes images only). Enter sends, Esc logs `CloudConsent { granted:
+  false }`. The reply is read back as OCR lines at `NEEDS_REVIEW_PERMILLE`, each citing the
+  numbered line it copied (text) or none (image); a number not printed on the bill, a bad citation
+  or an extra field is refused. Tests use recording transports and a loopback HTTP server, never
+  the network. The app attaches the system transport when a company opens and follows the tier
+  and settings.
+- **NOT BUILT** the cloud reading state is captured with the worker held, so no capture shows a
+  real provider's answer; `UreqTransport` is unrun in tests. The image path's draft depends on
+  what the provider returns: its lines carry no box on the photo (`bbox` zero), so the review
+  screen cannot outline them. The not-sent note has no cross icon and its buttons sit under it
+  rather than inside it (mock `cloud-declined`); the bill screens' header lacks the mock's Read
+  another button and subtitle (all `purchase-bill.*` states, older than s21).
 - **NOT BUILT** the form's text fields are egui's single-line edits, shorter than the mock's
   `.fld input` boxes.
 - **NOT BUILT** `ai.ai-settings.cloud`: the Removed before sending card keeps the 1.0 app's wording
@@ -654,7 +660,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   registered company stays Unsupported ("the place of supply is never guessed"); an owner/design
   decision whether to take it from the supplier master.
 - **NOT BUILT** `purchase-bill.duplicate` (no engine check finds an earlier read of the same image or
-  bill number), `.cloud-consent` (cloud provider refuses documents; owner decision on cloud), JPEG
+  bill number), `.cloud-consent` (superseded by the built `.cloud-send`), JPEG
   and PDF reading (PNG only: JPEG needs the `image` crate's jpeg feature and a cargo deny check;
   PDF needs a renderer; both refused with a typed reason, mock error state changed to say so), and
   keeping the image with the voucher (no image store; the choose text says so, mock changed first).
