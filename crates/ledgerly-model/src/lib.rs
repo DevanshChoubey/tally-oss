@@ -14,6 +14,7 @@ mod records;
 mod voucher;
 mod voucher_type;
 
+pub mod edoc;
 pub mod features;
 pub mod seed_godowns;
 pub mod seed_groups;

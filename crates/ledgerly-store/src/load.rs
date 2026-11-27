@@ -151,6 +151,7 @@ impl Replay {
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
             | Event::AiActivityRecorded(_)
+            | Event::EDocRecorded(_)
             | Event::AiProposalRecorded(_) => Ok(()),
         }
     }

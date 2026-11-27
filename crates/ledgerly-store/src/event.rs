@@ -1,4 +1,5 @@
 use ledgerly_core::{BankStatementId, Date, EventSeq, LedgerId, OffsetDateTime, Paise, UserId};
+use ledgerly_model::edoc::EDocEvent;
 use ledgerly_model::{AiActivity, BankMatch, MasterSnapshot, ProposalRecord, Voucher};
 use serde::{Deserialize, Serialize};
 
@@ -126,6 +127,10 @@ pub enum Event {
     /// An assistant event (round s21): a draft stored, accepted or rejected, a question answered,
     /// a read that failed, or a cloud consent. The AI activity log is the list of these.
     AiActivityRecorded(AiActivity),
+    /// What a government portal said about a voucher's e-invoice or e-way bill (round s23): an
+    /// IRN recorded or cancelled, an e-way bill recorded, extended or cancelled. Ledgerly does
+    /// not call the portals; the user brings back their answer.
+    EDocRecorded(EDocEvent),
 }
 
 /// An action on a record in the GST portal's Invoice Management System, as stored.

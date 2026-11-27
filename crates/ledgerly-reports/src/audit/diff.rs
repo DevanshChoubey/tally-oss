@@ -98,6 +98,7 @@ pub(super) fn changes_of(rec: &AuditRecord) -> Result<Vec<Change>, ReportError> 
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
         | Event::AiActivityRecorded(_)
+        | Event::EDocRecorded(_)
         | Event::MatchConfirmed(_)
         | Event::AiProposalRecorded(_) => {}
     }
