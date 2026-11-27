@@ -1139,11 +1139,10 @@ fn godavari_irn_file(dir: &Path, cancelled: bool) -> Api {
         Ok(ledgerly_core::Outcome::Value(id)) => id,
         other => panic!("SI/0412 is not in the sample: {other:?}"),
     };
-    let ok = |out: Result<ledgerly_core::Outcome<()>, ledgerly_api::ApiError>, what: &str| {
-        match out {
-            Ok(ledgerly_core::Outcome::Value(())) => {}
-            other => panic!("{what}: {other:?}"),
-        }
+    let ok = |out: Result<ledgerly_core::Outcome<()>, ledgerly_api::ApiError>, what: &str| match out
+    {
+        Ok(ledgerly_core::Outcome::Value(())) => {}
+        other => panic!("{what}: {other:?}"),
     };
     let answer = ledgerly_api::parse_irp_response(&response).unwrap();
     ok(
