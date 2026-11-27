@@ -594,7 +594,20 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "stock-summary.provisional", "kind": "error", "hash": "screen=stock-summary&state=provisional", "title": "Stock summary, provisional item", "description": "Steel pickaxe went 30 nos below zero on 19 Nov and is back to 70: its value is kept and marked Provisional, and so is the total."},
  {"id": "audit.default", "kind": "happy", "hash": "screen=audit&state=default", "title": "Audit, edit log", "description": "The engine's edit log for 1 to 20 Nov: one line per posted voucher with Seq, Date, Time, User, Action, Object, Reason, Field, Before, After; read-only."},
  {"id": "audit.integrity", "kind": "happy", "hash": "screen=audit&state=integrity", "title": "Audit, integrity certificate", "description": "Vouchers checked against the log and the count of broken hash links."},
- {"id": "audit.unsupported", "kind": "empty", "hash": "screen=audit&state=unsupported", "title": "Audit, edits after lock", "description": "The engine's edits-after-lock table, empty: every voucher was posted before the books were locked, so none is listed."}
+ {"id": "audit.unsupported", "kind": "empty", "hash": "screen=audit&state=unsupported", "title": "Audit, edits after lock", "description": "The engine's edits-after-lock table, empty: every voucher was posted before the books were locked, so none is listed."},
+{"id": "security.unlock", "kind": "happy", "hash": "screen=security&state=unlock", "title": "Unlock an encrypted company", "description": "The file is encrypted: its vault password opens it into memory; the recovery key is one key away."},
+{"id": "security.unlock-wrong", "kind": "happy", "hash": "screen=security&state=unlock-wrong", "title": "Unlock, wrong password", "description": "A wrong password opens nothing and says so."},
+{"id": "security.recover", "kind": "happy", "hash": "screen=security&state=recover", "title": "Unlock with the recovery key", "description": "The recovery key opens the file and a new vault password replaces the old one."},
+{"id": "security.sign-in", "kind": "happy", "hash": "screen=security&state=sign-in", "title": "Sign in", "description": "A company with security control opens signed out; nothing is read until a user signs in."},
+{"id": "security.sign-in-wrong", "kind": "happy", "hash": "screen=security&state=sign-in-wrong", "title": "Sign in, wrong password", "description": "The same words for an unknown user and a wrong password."},
+{"id": "security.users", "kind": "happy", "hash": "screen=security&state=users", "title": "Users and security levels", "description": "The administrator sees the users, their levels and what each level allows and disallows."},
+{"id": "security.off", "kind": "happy", "hash": "screen=security&state=off", "title": "Security control off", "description": "No users yet: the administrator name and password switch security control on."},
+{"id": "security.encrypt", "kind": "happy", "hash": "screen=security&state=encrypt", "title": "Encrypt the company file", "description": "The vault password, typed twice."},
+{"id": "security.recovery-key", "kind": "happy", "hash": "screen=security&state=recovery-key", "title": "Recovery key, shown once", "description": "The file is encrypted; the recovery key is shown once and saved nowhere."},
+{"id": "home.auditor", "kind": "happy", "hash": "screen=home&state=auditor", "title": "Home, signed in as the auditor", "description": "The read-only banner above Home for the Auditor level."},
+{"id": "ca.export", "kind": "happy", "hash": "screen=ca&state=export", "title": "Export to XML", "description": "Masters and vouchers written for another program's import, with everything left out listed."},
+{"id": "ca.sheet-import", "kind": "happy", "hash": "screen=ca&state=sheet-import", "title": "Import from a spreadsheet", "description": "Column mapping, a saved template and the preview with each exception beside its row."},
+{"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "The companies opened lately, the open one marked; Enter opens the selected one."}
 ],
 "transitions": [
  {"id":"screen-push","title":"Screen push","kind":"slide","start":"screen=home&state=default","end":"screen=balance-sheet&state=default","render":"end","targets":[{"selector":"#stage","keyframes":"push-in"}],"duration":"--dur-base","duration_ms":180,"easing":"--ease-out","frames_ms":[0,45,90,135,180]},
@@ -1078,7 +1091,7 @@ const NAV = [
  ['Compliance',[['gst','GST returns','gst',''],['bank','Bank reconciliation','bank','']]],
  ['Settings',[['ai-settings','AI and privacy','shield',''],['keys','Keyboard map','kbd','?'],['backup','Backups and updates','db',''],['setup','Company setup','building','']]]];
 function renderShell(p,def,state){
-  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=p.screen==='start'; /* the start screen is drawn before a company is open: the chip says so, with no lock */
+  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&state!=='switch')||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state)); /* the start screen is drawn before a company is open: the chip says so, with no lock */
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
@@ -1247,6 +1260,7 @@ function NUDGES(){
 SCREENS = {};
 SCREENS.home = {title:'Home',default:'default',
  render(st,p){
+  if(st==='auditor') return auditorBanner()+SCREENS.home.render('default',p);
   if(st==='loading') return `${phead(null,'Opening Godavari Drip &amp; Pump Works','Loading balances and projections. Figures appear only when the engine returns them.')}
     <div class="grid g4">${[1,2,3,4].map(()=>`<div class="card kpi">${skelRows(3,[50,80,40])}</div>`).join('')}</div>
     <div class="grid g-main" style="margin-top:12px"><div class="card pad">${skelRows(6,[90,70,85,60,75,50])}</div><div class="card pad">${skelRows(5,[80,60,90,70,50])}</div></div>`;
@@ -2600,7 +2614,12 @@ SCREENS['bank-chooser'] = {title:'Choose bank account',default:'default',
 
 /* start screen, when the app opens with recent companies. (The no-recent start is setup.welcome.) */
 SCREENS.start = {title:'Start',default:'recent',
- render(){
+ render(st){
+  if(st==='switch') return `<div class="card pad" style="max-width:760px;margin:40px auto 0" id="switch"><div class="spread"><h1 style="margin:0">Switch company</h1><span class="meta">F3 from any screen</span></div>
+   <table class="t" id="rc" style="margin-top:14px"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
+    <tr data-row="godavari"><td><b>Godavari Drip &amp; Pump Works</b><div class="meta">Partnership firm · Maharashtra · open now</div></td><td class="t2">2026-27</td><td class="t2">21 Nov 2026</td></tr>
+    <tr class="sel" data-row="kaveri"><td><b>Kaveri Valley Traders</b><div class="meta">Company · Karnataka</div></td><td class="t2">2026-27</td><td class="t2">20 Nov 2026</td></tr></tbody></table>
+   <div class="actions" style="margin-top:16px"><button class="btn primary">Open selected ${kb('Enter')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div></div>`;
   return `<div class="card pad" style="max-width:760px;margin:40px auto 0"><div class="spread"><h1 style="margin:0">Ledgerly</h1><span class="meta">Saved on this computer ${ic('check')}</span></div>
    <h2 style="margin:20px 0 8px">Recent companies</h2>
    <table class="t" id="rc"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
@@ -2609,7 +2628,7 @@ SCREENS.start = {title:'Start',default:'recent',
  },
  key(k){return listKeys('#rc',k)},
  back(){return hashFor('home')},
- keys(){return [['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Esc','Quit']]}
+ keys(st){return st==='switch'?[['','Switch company'],['J / K','Move'],['Enter','Open'],['Esc','Back']]:[['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Esc','Quit']]}
 };
 
 /* reports. Hand check of the totals: Net profit equals the balance sheet's "Profit to date" (same ledgers,
@@ -3081,6 +3100,82 @@ SCREENS.import={title:'Import from another app',default:'default',
 /* S23: Ctrl+P on a check shown: the print preview (print_job.rs), Esc back to the check. */
 addPrintPreview('import',[['Home',hashFor('home')],['Import from another app']],'Check against the other app','',printPaperCheck,false);
 { const im=SCREENS.import, key=im.key; im.key=function(k,e,st,p){ if(st==='print-preview'&&k==='Escape'){go(hashFor('import','checked'));return true} return key.call(this,k,e,st,p) }; }
+
+/* S23: users, encryption and the CA workflow. Behaviour from the product's help (security-levels,
+   data-security-faq, import-data-faq, mapping templates; read 2026-11-27); the look is ours.
+   Recovery key below is a made-up example, not a real key. */
+const S23_KEY='a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90-a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90';
+const S23_USERS=[['Meera','Administrator',true],['Ravi','Data Entry',true],['Kavya','Auditor',true],['Suresh','Data Entry',false]];
+function gateCard(title,sub,body){return `<div class="card pad" style="max-width:520px;margin:40px auto 0" id="gate"><div class="spread"><h1 style="margin:0">${title}</h1><span class="meta">${ic('lock')}godavari.ledgerly</span></div><p class="meta" style="margin:6px 0 14px">${sub}</p>${body}</div>`}
+function auditorBanner(){return `<div class="note warn" role="status" id="auditor-banner" style="margin-bottom:12px">${ic('eye')}<div><b>Signed in as Kavya, Auditor: read-only.</b> Reports, display, print and export only. Nothing you do here changes the books.</div></div>`}
+SCREENS.security={title:'Users and security',default:'users',
+ render(st){
+  const pw=(label,val,id)=>`<div class="fld"><label>${label}</label><input type="password" ${id?`id="${id}"`:''} value="${val||''}" autocomplete="off"></div>`;
+  const tx=(label,val,ph)=>`<div class="fld"><label>${label}</label><input value="${esc(val||'')}" placeholder="${ph||''}"></div>`;
+  if(st==='unlock'||st==='unlock-wrong') return gateCard('Unlock company','This company file is encrypted. Enter its vault password to open it; the books are read into memory only.',
+    pw('Vault password',st==='unlock-wrong'?'••••••••':'','vault-pw')
+    +(st==='unlock-wrong'?impNote('bad','The password or recovery key is not right. Nothing was opened.'):'')
+    +`<div class="actions" style="margin-top:12px"><button class="btn primary">${ic('lock')}Unlock ${kb('Enter')}</button><button class="btn">Use the recovery key ${kb('Alt+R')}</button><button class="btn">Back ${kb('Esc')}</button></div>`);
+  if(st==='recover') return gateCard('Unlock with the recovery key','Type the recovery key you wrote down when the file was encrypted, then choose a new vault password. The old password stops working.',
+    tx('Recovery key','','64 letters and digits, dashes optional')+pw('New vault password','')+pw('New vault password again','')
+    +`<div class="actions" style="margin-top:12px"><button class="btn primary">${ic('lock')}Unlock and set the password ${kb('Enter')}</button><button class="btn">Use the password ${kb('Alt+R')}</button><button class="btn">Back ${kb('Esc')}</button></div>`);
+  if(st==='sign-in'||st==='sign-in-wrong') return gateCard('Sign in','This company uses security control. Sign in to read or change the books; every change records your name.',
+    tx('User name',st==='sign-in-wrong'?'Ravi':'')+pw('Password',st==='sign-in-wrong'?'••••••':'')
+    +(st==='sign-in-wrong'?impNote('bad','The user name or the password is wrong; check both and try again.'):'')
+    +`<div class="actions" style="margin-top:12px"><button class="btn primary">${ic('users')}Sign in ${kb('Enter')}</button><button class="btn">Back ${kb('Esc')}</button></div>`);
+  const head=t=>phead([['Home',hashFor('home')],['Users and security']],t,'Who may open this company and what each level may do. Only the administrator changes these.');
+  if(st==='encrypt') return head('Encrypt the company file')+`<div class="card pad" style="max-width:640px"><h2>Vault password</h2><p class="meta">The whole file is encrypted. Anyone opening it needs this password or the recovery key shown next. Without both, the books cannot be read by anyone.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">${pw('Vault password','')}${pw('Vault password again','')}</div>
+    <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('lock')}Encrypt ${kb('Enter')}</button><button class="btn">Back ${kb('Esc')}</button></div></div>`;
+  if(st==='recovery-key') return head('Encrypt the company file')+`<div class="card pad" style="max-width:640px" id="recovery"><h2>Write down the recovery key</h2>
+    ${impNote('ok','The company file is encrypted. It now opens only with the vault password or this key.')}
+    <div class="num" style="font-family:var(--mono);font-size:15px;line-height:1.7;margin:14px 0;padding:12px;border:var(--bw) solid var(--border);border-radius:var(--r-s);word-break:break-all">${S23_KEY}</div>
+    <p class="meta">This is shown once and is not saved anywhere. Keep it away from the computer. If the password is lost, this key opens the file and sets a new password.</p>
+    <div class="actions" style="margin-top:12px"><button class="btn primary">I have written it down ${kb('Enter')}</button></div></div>`;
+  if(st==='off') return head('Users and security')+`<div class="card pad" style="max-width:640px"><h2>Security control is off</h2><p class="meta">Anyone who opens this company file may read and change everything. Switch security control on to give each person a user name, a password and a level.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">${tx('Administrator name','')}${pw('Administrator password','')}</div>
+    <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('users')}Switch security control on ${kb('Enter')}</button><button class="btn">Encrypt the company file ${kb('Alt+E')}</button></div></div>`;
+  const rows=S23_USERS.map(([n,l,a],i)=>`<tr data-row="${esc(n)}" class="${i===0?'sel':''}"><td><b>${esc(n)}</b></td><td>${esc(l)}</td><td class="t2">${a?'Active':'Inactive: cannot sign in'}</td></tr>`).join('');
+  const lv=[['Owner','Everything except managing users','Full Access','—'],['Data Entry','Starts as Owner; the administrator adds a Disallow list','Full Access','—'],['Auditor','Read-only: display, print and export','Display, Print','Full Access']];
+  return head('Users and security')+`<div class="grid g-main"><div class="card"><table class="t" id="users"><thead><tr><th>User</th><th>Level</th><th>Status</th></tr></thead><tbody>${rows}<tr class="total"><td>${S23_USERS.length} users</td><td colspan="2"></td></tr></tbody></table></div>
+    <div class="card"><table class="t"><thead><tr><th>Level</th><th>Allow</th><th>Disallow</th></tr></thead><tbody>${lv.map(([n,d,al,dis])=>`<tr><td><b>${n}</b><div class="meta">${d}</div></td><td class="t2">${al}</td><td class="t2">${dis}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="meta" style="padding:10px 4px">Signed in as Meera, Administrator. The company file is not encrypted: Alt+E encrypts it.</div>`;
+ },
+ key(k){return listKeys('#users',k)},
+ back(){return hashFor('home')},
+ keys(st){
+  if(st==='unlock'||st==='unlock-wrong') return [['','Unlock company'],['Enter','Unlock'],['Alt+R','Recovery key'],['Esc','Back']];
+  if(st==='recover') return [['','Unlock company'],['Enter','Unlock'],['Alt+R','Password'],['Esc','Back']];
+  if(st.startsWith('sign-in')) return [['','Sign in'],['Enter','Sign in'],['Esc','Back']];
+  if(st==='recovery-key') return [['','Encrypt'],['Enter','Done']];
+  if(st==='encrypt') return [['','Encrypt'],['Enter','Encrypt'],['Esc','Back']];
+  return [['','Users and security'],['J / K','Move'],['Alt+E','Encrypt'],['Esc','Back']];
+ }
+};
+SCREENS.ca={title:'For the auditor',default:'export',
+ render(st){
+  const head=t=>phead([['Home',hashFor('home')],[t]],t,st==='export'?'Masters and vouchers as XML that the import of another accounting program reads. Everything left out is listed.':'Masters or vouchers from a spreadsheet, with the columns mapped once and saved.');
+  if(st==='export'){
+    const left=[['Stock items','inventory masters are not exported yet'],['Vouchers with stock lines','inventory vouchers are not exported yet'],['GST details of 4 ledgers','ledger tax details are not read back by the import yet']];
+    return head('Export to XML')+`<div class="card pad" style="max-width:820px"><div class="fld"><label>Folder</label><input value="/home/meera/Documents/Ledgerly/export"></div>
+      <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('upload')}Export ${kb('Enter')}</button><button class="btn">Choose folder ${kb('Ctrl+O')}</button></div>
+      ${impNote('ok',`Wrote masters.xml (${LEDGERS.length} masters) and vouchers.xml (${VOUCHERS.length} vouchers).`)}
+      <h2 style="margin-top:14px">Left out</h2><table class="t"><thead><tr><th>What</th><th>Why</th></tr></thead><tbody>${left.map(([a,b])=>`<tr><td>${a}</td><td class="t2">${b}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  const map=[['Date','A'],['Voucher type','B'],['Voucher number','C'],['Party','D'],['Ledger','E'],['Amount','F'],['Dr or Cr','G'],['Narration','H']];
+  const prev=[['2','01-05-2026','Payment','Rent','25,000.00','Dr',''],['3','','','Cash','25,000.00','Cr',''],['4','02-05-2026','Payment','Electricity','4,10.5','Dr','"4,10.5" is not an amount: use at most two decimals']];
+  return head('Import from a spreadsheet')+`<div class="grid g-main"><div class="card pad"><h2>Mapping</h2>
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${['Template','File'].map((l,i)=>`<div class="fld"><label>${l}</label><input value="${i?'/home/meera/Documents/may-payments.xlsx':'Bank payments'}"></div>`).join('')}</div>
+     <table class="t" style="margin-top:12px"><thead><tr><th>Field</th><th>Column</th></tr></thead><tbody>${map.map(([f,c])=>`<tr><td>${f}</td><td class="t2">${c}</td></tr>`).join('')}</tbody></table>
+     <div class="actions" style="margin-top:12px"><button class="btn primary">Import ${kb('Enter')}</button><button class="btn">Preview ${kb('Alt+P')}</button><button class="btn">Save template ${kb('Ctrl+S')}</button></div></div>
+    <div class="card"><table class="t" id="preview"><thead><tr><th class="num">Row</th><th>Date</th><th>Type</th><th>Ledger</th><th class="num">Amount</th><th>Dr/Cr</th><th>Exception</th></tr></thead><tbody>
+     ${prev.map(r=>`<tr${r[6]?' class="bad"':''}><td class="num">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td class="num">${r[4]}</td><td>${r[5]}</td><td class="t2">${esc(r[6])}</td></tr>`).join('')}
+     <tr class="total"><td colspan="7">1 voucher ready, 1 exception. Nothing is imported until you press Import.</td></tr></tbody></table></div></div>`;
+ },
+ key(k){return false},
+ back(){return hashFor('home')},
+ keys(st){return st==='export'?[['','Export to XML'],['Enter','Export'],['Ctrl+O','Choose folder'],['Esc','Back']]:[['','Import from a spreadsheet'],['Enter','Import'],['Alt+P','Preview'],['Ctrl+S','Save template'],['Esc','Back']]}
+};
 
 /* the tab strip (shell/chrome.rs): the open tabs, the active one underlined, New tab and Close tab at the right.
    Titles follow unique_tab_labels: the second tab of the same screen is "<title> 2". */

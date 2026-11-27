@@ -1580,6 +1580,97 @@
    "hash": "screen=audit&state=unsupported",
    "title": "Audit, edits after lock",
    "description": "The engine's edits-after-lock table, empty: every voucher was posted before the books were locked, so none is listed."
+  },
+  {
+   "id": "security.unlock",
+   "kind": "happy",
+   "hash": "screen=security&state=unlock",
+   "title": "Unlock an encrypted company",
+   "description": "The file is encrypted: its vault password opens it into memory; the recovery key is one key away."
+  },
+  {
+   "id": "security.unlock-wrong",
+   "kind": "happy",
+   "hash": "screen=security&state=unlock-wrong",
+   "title": "Unlock, wrong password",
+   "description": "A wrong password opens nothing and says so."
+  },
+  {
+   "id": "security.recover",
+   "kind": "happy",
+   "hash": "screen=security&state=recover",
+   "title": "Unlock with the recovery key",
+   "description": "The recovery key opens the file and a new vault password replaces the old one."
+  },
+  {
+   "id": "security.sign-in",
+   "kind": "happy",
+   "hash": "screen=security&state=sign-in",
+   "title": "Sign in",
+   "description": "A company with security control opens signed out; nothing is read until a user signs in."
+  },
+  {
+   "id": "security.sign-in-wrong",
+   "kind": "happy",
+   "hash": "screen=security&state=sign-in-wrong",
+   "title": "Sign in, wrong password",
+   "description": "The same words for an unknown user and a wrong password."
+  },
+  {
+   "id": "security.users",
+   "kind": "happy",
+   "hash": "screen=security&state=users",
+   "title": "Users and security levels",
+   "description": "The administrator sees the users, their levels and what each level allows and disallows."
+  },
+  {
+   "id": "security.off",
+   "kind": "happy",
+   "hash": "screen=security&state=off",
+   "title": "Security control off",
+   "description": "No users yet: the administrator name and password switch security control on."
+  },
+  {
+   "id": "security.encrypt",
+   "kind": "happy",
+   "hash": "screen=security&state=encrypt",
+   "title": "Encrypt the company file",
+   "description": "The vault password, typed twice."
+  },
+  {
+   "id": "security.recovery-key",
+   "kind": "happy",
+   "hash": "screen=security&state=recovery-key",
+   "title": "Recovery key, shown once",
+   "description": "The file is encrypted; the recovery key is shown once and saved nowhere."
+  },
+  {
+   "id": "home.auditor",
+   "kind": "happy",
+   "hash": "screen=home&state=auditor",
+   "title": "Home, signed in as the auditor",
+   "description": "The read-only banner above Home for the Auditor level."
+  },
+  {
+   "id": "ca.export",
+   "kind": "happy",
+   "hash": "screen=ca&state=export",
+   "title": "Export to XML",
+   "description": "Masters and vouchers written for another program's import, with everything left out listed."
+  },
+  {
+   "id": "ca.sheet-import",
+   "kind": "happy",
+   "hash": "screen=ca&state=sheet-import",
+   "title": "Import from a spreadsheet",
+   "description": "Column mapping, a saved template and the preview with each exception beside its row."
+  },
+  {
+   "id": "start.switch",
+   "kind": "happy",
+   "hash": "screen=start&state=switch",
+   "title": "Switch company (F3)",
+   "description": "The companies opened lately, the open one marked; Enter opens the selected one."
   }
  ]
 }

@@ -11,6 +11,7 @@
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use ledgerly_api::{Api, Password};
 use ledgerly_app::recent::RecentCompany;
+use ledgerly_app::screens::ca::{ExportScreen, SheetImportScreen, SheetJob, SheetKind};
 use ledgerly_app::screens::gate::{GateScreen, gate_for_file};
 use ledgerly_app::screens::start::StartScreen;
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
@@ -350,4 +351,146 @@ fn opening_from_the_switch_closes_the_old_company_tabs() {
     let _ = shell_frame(&ctx, &mut shell, Vec::new());
     assert_eq!(shell.tabs().len(), 1);
     assert!(!shell.app_ctx_mut().reset_to_home);
+}
+
+/// Draws `screen` until nothing runs on the worker.
+fn settle_security(screen: &mut ledgerly_app::screens::security::SecurityScreen, app: &mut AppCtx) {
+    for _ in 0..600 {
+        let _ = frame(screen, app);
+        if !screen.is_busy() {
+            let _ = frame(screen, app);
+            if !screen.is_busy() {
+                return;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("the security screen never settled");
+}
+
+#[test]
+fn the_security_screen_switches_control_on_and_encrypts_with_a_key_shown_once() {
+    // provenance: derived; the recovery key format is 16 groups of 4 hex digits joined by
+    // dashes (16 * 4 + 15 = 79 characters), as `ledgerly_store::RecoveryKey` documents.
+    let dir = tempfile::tempdir().unwrap();
+    let path = file(dir.path(), false, false);
+    let mut app = AppCtx {
+        api: Some(ledgerly_app::worker::ApiWorker::spawn(Api::open(&path).unwrap()).unwrap()),
+        ..AppCtx::default()
+    };
+    let mut screen = ledgerly_app::screens::security::SecurityScreen::default();
+    settle_security(&mut screen, &mut app);
+    assert_eq!(screen.security_on(), Some(false));
+
+    screen.type_admin("Meera", "admin-pass");
+    screen.submit_with(&app);
+    settle_security(&mut screen, &mut app);
+    assert_eq!(screen.security_on(), Some(true), "{:?}", screen.error());
+    assert_eq!(screen.user_names(), ["Meera"]);
+    assert_eq!(app.signed_in.as_ref().unwrap().name, "Meera");
+
+    let mut encrypt = ledgerly_app::screens::security::SecurityScreen::at_encrypt();
+    encrypt.type_vault_password("vault-pass", "vault-pas");
+    encrypt.submit_with(&app);
+    settle_security(&mut encrypt, &mut app);
+    assert!(encrypt.error().unwrap().contains("not the same"));
+    assert!(!ledgerly_api::is_vault_file(&path).unwrap());
+
+    encrypt.type_vault_password("vault-pass", "vault-pass");
+    encrypt.submit_with(&app);
+    settle_security(&mut encrypt, &mut app);
+    assert_eq!(encrypt.error(), None);
+    assert_eq!(encrypt.recovery_key().unwrap().len(), 79);
+    assert!(ledgerly_api::is_vault_file(&path).unwrap());
+    encrypt.submit_with(&app);
+    assert_eq!(encrypt.recovery_key(), None, "the key is shown once");
+}
+
+/// Draws `screen` until `busy` says nothing runs on the worker.
+fn settle_screen<S: Screen>(screen: &mut S, app: &mut AppCtx, busy: impl Fn(&S) -> bool) {
+    for _ in 0..600 {
+        let _ = frame(screen, app);
+        if !busy(screen) {
+            let _ = frame(screen, app);
+            if !busy(screen) {
+                return;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("the screen never settled");
+}
+
+#[test]
+fn the_sheet_screen_previews_imports_and_saves_ledgers_then_the_export_writes_them() {
+    // provenance: derived from the sheet below: two rows name existing groups and go in, the
+    // third names a group the company does not have and is an exception (row 4 counting the
+    // header row as 1).
+    let files = tempfile::tempdir().unwrap();
+    let path = file(files.path(), false, false);
+    let sheet = files.path().join("ledgers.csv");
+    std::fs::write(
+        &sheet,
+        "Name,Group\nRent,Indirect Expenses\nPetty cash,Cash-in-Hand\nOdd one,No Such Group\n",
+    )
+    .unwrap();
+    let mut app = AppCtx {
+        api: Some(ledgerly_app::worker::ApiWorker::spawn(Api::open(&path).unwrap()).unwrap()),
+        company_file: Some(path.clone()),
+        ..AppCtx::default()
+    };
+    let mut screen = SheetImportScreen::default();
+    settle_screen(&mut screen, &mut app, SheetImportScreen::is_busy);
+    assert_eq!(screen.template_names(), Vec::<String>::new());
+    screen.fill(
+        SheetKind::Masters,
+        "Ledgers",
+        sheet.to_str().unwrap(),
+        &["Name", "Group"],
+    );
+    screen.start(SheetJob::Preview, &app);
+    settle_screen(&mut screen, &mut app, SheetImportScreen::is_busy);
+    let plan = screen
+        .preview()
+        .unwrap_or_else(|| panic!("{:?}", screen.error()));
+    assert_eq!(plan.ledgers.len(), 2);
+    assert_eq!(plan.exceptions.len(), 1);
+    assert_eq!(plan.exceptions[0].row, 4);
+
+    screen.start(SheetJob::Save, &app);
+    settle_screen(&mut screen, &mut app, SheetImportScreen::is_busy);
+    assert_eq!(screen.template_names(), ["Ledgers"]);
+
+    screen.start(SheetJob::Import, &app);
+    settle_screen(&mut screen, &mut app, SheetImportScreen::is_busy);
+    assert_eq!(screen.imported().unwrap().created, 2);
+
+    let mut export = ExportScreen::for_company(&app);
+    export.export(&app);
+    settle_screen(&mut export, &mut app, ExportScreen::is_busy);
+    let done = export
+        .summary()
+        .unwrap_or_else(|| panic!("{:?}", export.error()));
+    assert!(done.masters_path.exists() && done.vouchers_path.exists());
+    assert_eq!(
+        done.masters_path.parent(),
+        Some(files.path().join("export").as_path())
+    );
+    assert_eq!(done.vouchers, 0);
+    let masters = std::fs::read_to_string(&done.masters_path).unwrap();
+    assert!(masters.contains("Petty cash") && masters.contains("Rent"));
+}
+
+#[test]
+fn a_mapping_without_a_mandatory_column_says_which() {
+    let mut screen = SheetImportScreen::default();
+    let app = AppCtx::default();
+    screen.fill(
+        SheetKind::Transactions,
+        "Bank payments",
+        "/nonexistent/may.csv",
+        &["A", "B", "", "", "", "F", "G"],
+    );
+    screen.start(SheetJob::Preview, &app);
+    assert_eq!(screen.error(), Some("Ledger needs a column."));
 }
