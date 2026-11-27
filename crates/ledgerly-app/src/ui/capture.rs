@@ -103,3 +103,76 @@ pub fn find_named(rects: &[NamedRect], name: &str) -> Result<egui::Pos2, FindErr
         }
     }
 }
+
+/// Every piece of text painted so far in the pass that is running, in paint order: what the
+/// capture tool checks before it photographs a frame (see
+/// [`crate::ui::shown_path::first_local_path`]).
+#[must_use]
+pub fn painted_text(ctx: &egui::Context) -> Vec<String> {
+    let layers: Vec<egui::LayerId> = ctx.memory(|m| m.layer_ids().collect());
+    let mut texts = Vec::new();
+    ctx.graphics(|graphics| {
+        for layer in &layers {
+            if let Some(list) = graphics.get(*layer) {
+                for clipped in list.all_entries() {
+                    push_text(&clipped.shape, &mut texts);
+                }
+            }
+        }
+    });
+    texts
+}
+
+/// The text of `shape` and of the shapes inside it, onto `texts`.
+fn push_text(shape: &egui::Shape, texts: &mut Vec<String>) {
+    match shape {
+        egui::Shape::Text(text) => texts.push(text.galley.text().to_owned()),
+        egui::Shape::Vec(shapes) => {
+            for inner in shapes {
+                push_text(inner, texts);
+            }
+        }
+        egui::Shape::Noop
+        | egui::Shape::Circle(_)
+        | egui::Shape::Ellipse(_)
+        | egui::Shape::LineSegment { .. }
+        | egui::Shape::Path(_)
+        | egui::Shape::Band(_)
+        | egui::Shape::Rect(_)
+        | egui::Shape::Mesh(_)
+        | egui::Shape::QuadraticBezier(_)
+        | egui::Shape::CubicBezier(_)
+        | egui::Shape::Callback(_) => {}
+    }
+}
+
+/// The folder under the capture tool's output where a flow's open dialogs find their files and
+/// its save dialogs write: one folder, so a shown path reads back as one real path.
+pub const CAPTURE_DOCUMENTS: &str = "documents";
+
+/// What every capture shows for [`CAPTURE_DOCUMENTS`]: the user's documents folder, as the mock
+/// names it (`~/Documents/...`), so no image shows where it was taken.
+pub const CAPTURE_SHOWN_FOLDER: &str = "~/Documents";
+
+/// What every capture shows for the capture tool's output folder itself (the company files and
+/// their backups): the folder the setup wizard names for company files.
+pub const CAPTURE_SHOWN_OUT: &str = "~/Documents/Ledgerly";
+
+/// Makes the capture tool's folders show as neutral folders: `out`/[`CAPTURE_DOCUMENTS`] as
+/// [`CAPTURE_SHOWN_FOLDER`] and `out` as [`CAPTURE_SHOWN_OUT`], both as given and as the system
+/// resolves them (a backup path is often the resolved one).
+pub fn show_capture_paths(out: &std::path::Path) {
+    let mut outs = vec![out.to_path_buf()];
+    if let Ok(real) = std::fs::canonicalize(out)
+        && real != out
+    {
+        outs.push(real);
+    }
+    for folder in outs {
+        crate::ui::shown_path::show_paths_under(
+            folder.join(CAPTURE_DOCUMENTS),
+            CAPTURE_SHOWN_FOLDER,
+        );
+        crate::ui::shown_path::show_paths_under(folder, CAPTURE_SHOWN_OUT);
+    }
+}

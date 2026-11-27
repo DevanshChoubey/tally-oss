@@ -389,3 +389,47 @@ fn an_extended_e_way_bill_says_how_often() {
         Some("2 times")
     );
 }
+
+#[test]
+fn the_recorded_note_names_a_capture_file_without_its_local_folder() {
+    // The capture tool's documents folder under this company's folder (on the second disk here).
+    let (dir, mut view, mut app, _id) = opened();
+    ledgerly_app::ui::capture::show_capture_paths(dir.path());
+    let docs = dir
+        .path()
+        .join(ledgerly_app::ui::capture::CAPTURE_DOCUMENTS);
+    std::fs::create_dir_all(&docs).unwrap();
+    let file = docs.join("irn-response-SI-0001.json");
+    std::fs::write(
+        &file,
+        format!(
+            r#"{{"AckNo":112610000002315,"AckDt":"2026-10-05 15:18:00","Irn":"{IRN}","SignedQRCode":"{}","Status":"ACT"}}"#,
+            qr("SI/0001", "11800")
+        ),
+    )
+    .unwrap();
+    let target = file.clone();
+    view.set_response_picker(Box::new(move || Some(target.clone())));
+    run_until(&mut view, &mut app, None, "status read", |v| {
+        v.edoc_view().is_some()
+    });
+    run_until(
+        &mut view,
+        &mut app,
+        Some(alt(egui::Key::N)),
+        "recorded",
+        |v| v.edoc_note().is_some(),
+    );
+    let note = view.edoc_note().unwrap().text().to_owned();
+    // provenance: derived: the capture's documents folder shows as `~/Documents`, the mock's
+    // `balance-sheet.voucher-irn-recorded` note ("from ~/Documents/irn-response-SI-0412.json").
+    assert!(
+        note.contains("from ~/Documents/irn-response-SI-0001.json."),
+        "{note}"
+    );
+    assert_eq!(
+        ledgerly_app::ui::shown_path::first_local_path([note.as_str()]),
+        None,
+        "{note}"
+    );
+}

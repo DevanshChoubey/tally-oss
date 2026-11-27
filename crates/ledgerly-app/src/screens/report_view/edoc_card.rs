@@ -355,7 +355,7 @@ impl EDocCard {
         let number = number.to_owned();
         self.action.start(handle, move |api| {
             let answer = record_file(api, id, &path, which);
-            (answer, number, path.display().to_string())
+            (answer, number, crate::ui::shown_path::shown_path(&path))
         });
     }
 

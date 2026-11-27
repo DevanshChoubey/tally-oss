@@ -1675,7 +1675,7 @@ fn save_json_file(name: &str, json: &str, tr: &Tr) -> String {
     ) else {
         return tr.t("gst.export.cancelled");
     };
-    let shown = path.display().to_string();
+    let shown = crate::ui::shown_path::shown_path(&path);
     match std::fs::write(&path, json) {
         Ok(()) => tr.tf("gst.export.saved", &[("path", shown.as_str())]),
         Err(error) => tr.tf(

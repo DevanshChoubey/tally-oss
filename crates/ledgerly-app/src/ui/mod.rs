@@ -30,6 +30,7 @@ pub mod page_head;
 pub mod probe;
 pub mod prop;
 pub mod prov;
+pub mod shown_path;
 pub mod skeleton;
 pub mod step_marker;
 pub mod switch;

@@ -2000,7 +2000,7 @@ enum SaveTarget {
 impl SaveTarget {
     /// The path under `dir` the dialog answers with.
     fn path(self, dir: &Path) -> PathBuf {
-        let dir = dir.join("scripted-saves");
+        let dir = dir.join(ledgerly_app::ui::capture::CAPTURE_DOCUMENTS);
         std::fs::create_dir_all(&dir).unwrap();
         match self {
             SaveTarget::Writable => {
@@ -2046,7 +2046,7 @@ enum ScriptedFile {
 impl ScriptedFile {
     /// Writes the file under `dir` and returns its path.
     fn write(self, dir: &Path) -> PathBuf {
-        let dir = dir.join("scripted-files");
+        let dir = dir.join(ledgerly_app::ui::capture::CAPTURE_DOCUMENTS);
         std::fs::create_dir_all(&dir).unwrap();
         match self {
             ScriptedFile::StatementThatDoesNotAdd => {
@@ -4410,6 +4410,9 @@ struct Snapshots {
     scroll_at: Option<egui::Pos2>,
     /// True while the modifiers of an injected key are still reported as held.
     modifiers_held: bool,
+    /// Each capture whose painted text named a local folder (`/media/`, `/home/`), with that
+    /// text. The run fails at its end when there is one, so no committed image shows a local path.
+    local_paths: Vec<(String, String)>,
 }
 
 impl Snapshots {
@@ -4786,6 +4789,13 @@ impl eframe::App for Snapshots {
                     60
                 };
                 if self.inject.is_empty() && self.gap == 0 && self.frames > settle {
+                    let painted = ledgerly_app::ui::capture::painted_text(ui.ctx());
+                    if let Some(text) = ledgerly_app::ui::shown_path::first_local_path(
+                        painted.iter().map(String::as_str),
+                    ) {
+                        self.local_paths
+                            .push((self.shots[self.index].label(), text.to_owned()));
+                    }
                     let slot = Arc::clone(&self.image);
                     ui.ctx().request_screenshot(move |image| {
                         if let Ok(mut held) = slot.lock() {
@@ -4804,6 +4814,12 @@ impl eframe::App for Snapshots {
                     self.shell.set_language("en");
                     self.index += 1;
                     if self.index == self.shots.len() {
+                        assert!(
+                            self.local_paths.is_empty(),
+                            "these captures show a local folder; name it with \
+                             ui::shown_path::shown_path: {:#?}",
+                            self.local_paths
+                        );
                         self.next_stage(Stage::Done);
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     } else {
@@ -4847,6 +4863,7 @@ fn main() -> eframe::Result<()> {
     // The home folder of every capture: `~/...` paths on screen resolve here, never in the
     // machine's home folder.
     let home = std::fs::canonicalize(SETUP_HOME).expect("the capture's home folder");
+    ledgerly_app::ui::shown_path::show_paths_under(home.clone(), "~");
     ledgerly_app::screens::setup::set_home_override(home);
     // Every screen reads "today" from the sample's own date, as the mock does (CO.today).
     // 15:00, so Home greets in the afternoon as the mock does (the mock's clock is a Saturday afternoon).
@@ -4862,6 +4879,9 @@ fn main() -> eframe::Result<()> {
         .collect();
     assert!(!entries.is_empty(), "no entry matches --only {only:?}");
     std::fs::create_dir_all(&out).unwrap();
+    // No image may show where the captures were taken: the output folder and its documents
+    // folder show as ~/Documents/Ledgerly and ~/Documents.
+    ledgerly_app::ui::capture::show_capture_paths(&out);
     use_capture_ocr(&out);
     let company = entries[0].company;
     let (shell, stage, held) = company.shell(&out);
@@ -4882,6 +4902,7 @@ fn main() -> eframe::Result<()> {
         named: Vec::new(),
         modifiers_held: false,
         scroll_at: None,
+        local_paths: Vec::new(),
     };
     // CAPTURE_SIZE=<width>x<height> (points) captures at another window size, to check that
     // nothing is cut off on wide or small windows; the registry captures are 1280 x 800.

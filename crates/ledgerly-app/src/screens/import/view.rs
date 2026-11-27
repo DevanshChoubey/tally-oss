@@ -1084,7 +1084,7 @@ fn draw_pull(ui: &mut Ui, wizard: &ImportWizard, clicks: &mut Vec<Click>) {
                     "Pulled {} vouchers in {} batches. Raw XML saved in {}. Nothing is imported yet.",
                     summary.vouchers,
                     summary.batches,
-                    summary.capture_dir.display()
+                    crate::ui::shown_path::shown_path(&summary.capture_dir)
                 ),
             );
             nav(

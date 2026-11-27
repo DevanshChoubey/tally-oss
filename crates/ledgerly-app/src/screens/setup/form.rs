@@ -182,7 +182,7 @@ pub fn create_company(
             crate::i18n::tf(
                 "setup.notice.folder_failed",
                 &[
-                    ("folder", &folder.display().to_string()),
+                    ("folder", &crate::ui::shown_path::shown_path(folder)),
                     ("error", &e.to_string()),
                 ],
             )

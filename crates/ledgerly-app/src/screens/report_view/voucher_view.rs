@@ -449,12 +449,12 @@ impl VoucherViewScreen {
                     Some(path) => match std::fs::write(&path, json) {
                         Ok(()) => Notice::Info(crate::i18n::tf(
                             "voucher_view.exported",
-                            &[("path", &path.display().to_string())],
+                            &[("path", &crate::ui::shown_path::shown_path(&path))],
                         )),
                         Err(e) => Notice::Error(crate::i18n::tf(
                             "voucher_view.not_saved",
                             &[
-                                ("path", &path.display().to_string()),
+                                ("path", &crate::ui::shown_path::shown_path(&path)),
                                 ("error", &e.to_string()),
                             ],
                         )),

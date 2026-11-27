@@ -11,7 +11,6 @@
 //! is the party line of the engine's voucher and is shown only when the engine made one; the
 //! screen computes no figure. Ctrl+A accepts through the engine, Alt+D rejects; both are logged.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui::{
@@ -334,7 +333,7 @@ impl AiBill {
     }
 
     fn start_read(&mut self, worker: &ApiWorker) {
-        let path = PathBuf::from(self.path.trim());
+        let path = crate::ui::shown_path::typed_path(self.path.trim());
         if path.as_os_str().is_empty() {
             return;
         }
@@ -844,7 +843,7 @@ impl AiBill {
             ui.label(RichText::new(lit("File")).size(TEXT_META).color(t.text_3));
             let response = ui.add(
                 TextEdit::singleline(&mut self.path)
-                    .hint_text("/home/you/Bills/IMG_2041.png")
+                    .hint_text("~/Bills/IMG_2041.png")
                     .desired_width(f32::INFINITY),
             );
             if !self.focused_once {
