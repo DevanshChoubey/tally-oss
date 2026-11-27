@@ -852,7 +852,7 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher prints "<Type> Voucher" with its ledger lines as Particulars, Debit and Credit, an items
   band for item lines, the total, and Reference and Narration. The mock has one state for each
   family; `journal.print-preview` stands for payment, receipt, contra and purchase too.
-- **NOT BUILT** printing to a device; a UPI QR (no UPI address is held); a voucher of any other
+- **NOT BUILT** printing to a device; a voucher of any other
   kind than sales, credit note, debit note, payment, receipt, journal, contra and purchase
   (memorandum, optional and cancelled vouchers answer Unsupported with the reason).
 - **DELIBERATE** an invoice with several HSN codes prints one tax-summary row for each code and rate:
@@ -1234,10 +1234,8 @@ Seen in the release binary under a nested X server with an empty config and data
 - **gap: only sales invoices, credit notes and debit notes print.** Any other voucher, and a
   voucher with no GST block, says "not supported" with the reason. Reasons come from the print
   crate (`PrintError::Unsupported`), never a blank page.
-- **gap: no UPI QR on printed invoices.** The books hold no UPI address to pay to, so the built-in
-  template (`ledgerly-print/templates/tax-invoice-a4.toml`) has no `upi_qr` block.
-  `render_invoice_with_upi` draws one when a payee is given; the company needs a UPI address
-  field before it can.
+- **by design: the UPI QR prints only when the company has a UPI address** (set on the e-Invoice
+  screen's settings or with `ledgerly edoc upi-address`); with none, the invoice prints without it.
 - **by design: printed text is plain ASCII.** The print crate refuses other characters (built-in
   Helvetica); the refusal is shown as "not supported", not replaced.
 - **by design: Ctrl+P is not on the key bars.** The mock's report key bars (index.html:1634)
@@ -1301,18 +1299,19 @@ Open, with the reason:
 - **DELIBERATE** the signed QR code is checked field by field against the invoice's e-invoice JSON
   (seller and buyer GSTIN, number, type, date, value, item count); its RS256 signature is not
   verified, because the IRP's public key is not shipped. `MainHsnCode` is not compared.
-- **DELIBERATE** the e-invoicing applicable-from date and the UPI address are company settings set
-  with `ledgerly edoc applicable-from` and `ledgerly edoc upi-address`; the app's company setup has
-  no field for them yet (the accounting product keeps them in the company's GST details).
-- **NOT BUILT (in the app)** typed-in IRN, IRN cancellation (reason and remark, and the cancel JSON),
-  the e-way bill JSON with Part B, the e-way bill's cancellation and extension, and the bulk IRP
-  result import are CLI only: `ledgerly edoc irn-manual`, `irn-cancel [--record]`, `ewb`,
-  `ewb-cancel`, `ewb-extend`, `irn-bulk`. Not built in the app this round (the CLI covers them);
-  the card names the command.
-- **NOT BUILT** the e-invoice status report is a CLI report (`ledgerly edoc report`) with five
-  sections (Missing/Invalid Information, Pending, Mismatch, IRN Generated, IRN Cancelled); there is
-  no app screen, and no Uncertain, Rejected, Exported or User-Excluded section (Ledgerly records no
-  upload attempt or exclusion).
+- **DELIBERATE** the e-invoicing applicable-from date and the UPI address are altered on the
+  e-Invoice screen's settings card (Ctrl+Enter, `einvoice.settings`) and with `ledgerly edoc
+  applicable-from` / `upi-address`, not in company setup (the accounting product keeps them in the
+  company's GST details; Ledgerly's company setup has no GST details page).
+- **DELIBERATE** the e-Invoice card's forms open on Ledgerly's own keys: Alt+S types in an IRN,
+  Alt+Q cancels the IRN, Alt+B gives Part B, Alt+J cancels and Alt+V extends the e-way bill; the
+  e-Invoice screen records the bulk result on Ctrl+O and alters its settings on Ctrl+Enter. The
+  accounting product reaches these from its e-invoice report's and voucher's own buttons; its key
+  letters are not copied.
+- **NOT BUILT** the e-invoice report (the e-Invoice screen and `ledgerly edoc report`) has the five
+  sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
+  Uncertain, Rejected, Exported or User-Excluded section (Ledgerly records no upload attempt or
+  exclusion).
 - **NOT BUILT** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
   document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
 - **DELIBERATE** export and SEZ e-invoices take their supply type from voucher tax's line
@@ -1336,9 +1335,7 @@ Open, with the reason:
   value is unverified against a public source.
 - **DELIBERATE** `balance-sheet.voucher-irn-mismatch` is captured with SI/0412 re-dated to 15 Nov
   after its IRN (the mock keeps 14 Nov); a change to a QR code field is what makes the mismatch.
-- **FIX** the e-Invoice card's own words (status names, line labels, advice and key lines) are
-  English under the Hindi UI; only the notes after Alt+N and Alt+W are translated (`edoc.*`).
 - **DELIBERATE** a credit note's voucher view has the same e-Invoice card (a credit note is a `CRN`
   e-invoice); the mock's sample has no credit note, so there is no capture of it.
-- **FIX** the e-Invoice card draws its lines as plain label and value rows and its keys as text;
-  the mock uses a ruled table (`.t`) and keycaps (`kb`). Content and order are the mock's.
+- **DELIBERATE** the bulk result's rows are numbered as lines of the file, the header being line 1,
+  so the first invoice is row 2 (`einvoice.bulk-imported`).

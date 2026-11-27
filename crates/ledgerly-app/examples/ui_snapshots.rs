@@ -462,6 +462,10 @@ enum Fixture {
     /// that evening (the clock set to then for the cancellations): the mock's
     /// `balance-sheet.voucher-irn-cancelled`.
     GodavariIrnCancelled,
+    /// The sample company with e-invoicing applicable from 1 Nov 2026 and SI/0412's IRN recorded
+    /// from the IRP response ([`sample_irn_response`]): the mock's `einvoice.default` and
+    /// `einvoice.settings` (index.html, the e-Invoice screen's comment).
+    GodavariEInvoicing,
     /// The sample company with the assistant attached (later release): the fixed-answers test
     /// provider, never a real model, and one bill-photo draft stored as the bill reader would
     /// store it ([`godavari_assistant_file`]). Shown only on shots taken with [`Shot::ai_on`].
@@ -592,6 +596,7 @@ impl Fixture {
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
+            Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
             Fixture::GodavariAssistant => {
                 Some(with_reader(godavari_assistant_file(dir), false, false))
@@ -645,6 +650,7 @@ impl Fixture {
                     | Fixture::GodavariBuyerNoPin
                     | Fixture::GodavariIrnMismatch
                     | Fixture::GodavariIrnCancelled
+                    | Fixture::GodavariEInvoicing
                     | Fixture::GodavariShortStock
                     | Fixture::GodavariAssistant
                     | Fixture::GodavariWords
@@ -1187,6 +1193,27 @@ fn godavari_irn_file(dir: &Path, cancelled: bool) -> Api {
             Ok(ledgerly_core::Outcome::Value(_)) => {}
             other => panic!("SI/0412 was not altered: {other:?}"),
         }
+    }
+    api
+}
+
+/// The sample company with e-invoicing applicable from 1 Nov 2026 (the mock's date) and
+/// SI/0412's IRN recorded from [`sample_irn_response`].
+fn godavari_einvoicing_file(dir: &Path) -> Api {
+    let response = sample_irn_response(dir, None);
+    let mut api = godavari_company_file(dir);
+    let id = match api.einvoice_voucher("INV", "SI/0412") {
+        Ok(ledgerly_core::Outcome::Value(id)) => id,
+        other => panic!("SI/0412 is not in the sample: {other:?}"),
+    };
+    let answer = ledgerly_api::parse_irp_response(&response).unwrap();
+    match api.record_irn(id, &answer, ledgerly_api::IrnSource::ApiResponse) {
+        Ok(ledgerly_core::Outcome::Value(())) => {}
+        other => panic!("the IRN was not recorded: {other:?}"),
+    }
+    match api.set_einvoice_applicable_from(Some(time::macros::date!(2026 - 11 - 01))) {
+        Ok(ledgerly_core::Outcome::Value(())) => {}
+        other => panic!("the e-invoicing date was not set: {other:?}"),
     }
     api
 }
@@ -2018,6 +2045,15 @@ impl SaveTarget {
     }
 }
 
+/// The bulk-generation result of [`ScriptedFile::IrnBulkResult`]: the bulk tool's columns as
+/// `ledgerly-api/src/einvoice_irn.rs` reads them, a fictional 64-character IRN for SI/0401 and
+/// SI/0499, a number the sample does not use.
+const IRN_BULK_RESULT: &str = "Document Type,Document No.,Document Date,Ack No.,Ack Date,IRN,Status\n\
+INV,SI/0401,02/11/2026,112610000002401,2026-11-02 11:05:00,\
+1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b,ACT\n\
+INV,SI/0499,02/11/2026,112610000002402,2026-11-02 11:06:00,\
+2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c,ACT\n";
+
 /// A file a flow hands to the next open-file dialog.
 #[derive(Clone, Copy)]
 enum ScriptedFile {
@@ -2038,6 +2074,10 @@ enum ScriptedFile {
     /// The same response with SI/0413 in its signed QR code: the mock's
     /// `balance-sheet.voucher-irn-refused`.
     IrnResponseForAnotherInvoice,
+    /// A bulk-generation result file with two rows: SI/0401, which is in the books, and SI/0499,
+    /// which is not (the mock's `einvoice.bulk-imported`). No signed QR code column: the bulk
+    /// tool's file is read by its header names and the QR code is optional.
+    IrnBulkResult,
     /// The fictional payment of `tests/s22_import_file.rs` (Hamali Charges paid in cash, GUID
     /// `g-app-pay-1`), for the mock's `import.file-transactions` and `import.file-overwritten`.
     VouchersFromOldApp,
@@ -2086,6 +2126,11 @@ impl ScriptedFile {
             ScriptedFile::IrnResponseForAnotherInvoice => {
                 let path = dir.join("irn-response-SI-0413.json");
                 std::fs::write(&path, sample_irn_response(&dir, Some("SI/0413"))).unwrap();
+                path
+            }
+            ScriptedFile::IrnBulkResult => {
+                let path = dir.join("bulk-irn-result.csv");
+                std::fs::write(&path, IRN_BULK_RESULT).unwrap();
                 path
             }
             ScriptedFile::NotXml => {
@@ -3135,6 +3180,91 @@ fn light_shots() -> Vec<Shot> {
         debtors_voucher("balance-sheet.voucher-irn-mismatch").on(Fixture::GodavariIrnMismatch),
         // SI/0412's e-way bill and IRN cancelled within 24 hours.
         debtors_voucher("balance-sheet.voucher-irn-cancelled").on(Fixture::GodavariIrnCancelled),
+        // The card's forms (index.html, EDOC_FORM): each opens on its Alt key with the cursor in
+        // its first text box; Tab moves to the next box; a reason is chosen from its list.
+        // Alt+S on an invoice with no IRN: the IRN, Ack No. and Ack Date as the mock types them.
+        debtors_voucher("balance-sheet.voucher-irn-type")
+            .press(&[(Key::S, Modifiers::ALT)])
+            .type_text("11f8ef701fe294d4a14aad0b12457e62775d0fdc41a0acf05b74fbb2ddc47acb")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("112610000002315")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("14-11-2026 16:42")
+            .expect("SI/0412", None),
+        // Alt+Q once the IRN is recorded: Data entry mistake and the mock's remark.
+        debtors_voucher("balance-sheet.voucher-irn-cancel")
+            .script_file(ScriptedFile::IrnResponse)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .press(&[(Key::Q, Modifiers::ALT)])
+            .type_text("Wrong rate on line 1")
+            .click_named("Reason")
+            .click_named("Data entry mistake")
+            .expect("SI/0412", None),
+        // Alt+B on an invoice with no IRN: Road (the default), 142 km and the mock's vehicle.
+        debtors_voucher("balance-sheet.voucher-ewb-partb")
+            .press(&[(Key::B, Modifiers::ALT)])
+            .type_text("142")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("KA01AB1234")
+            .expect("SI/0412", None),
+        // Alt+J once the e-way bill is recorded (it comes with the IRP's response).
+        debtors_voucher("balance-sheet.voucher-ewb-cancel")
+            .script_file(ScriptedFile::IrnResponse)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .type_text("Wrong vehicle number")
+            .click_named("Reason")
+            .click_named("Data entry mistake")
+            .expect("SI/0412", None),
+        // Alt+V: Transshipment, the remark, the place, the distance and the portal's validity.
+        debtors_voucher("balance-sheet.voucher-ewb-extend")
+            .script_file(ScriptedFile::IrnResponse)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .press(&[(Key::V, Modifiers::ALT)])
+            .type_text("Truck changed at Hubballi")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("Hubballi")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("120")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("16-11-2026 23:59")
+            .click_named("Reason")
+            .click_named("Transshipment")
+            .expect("SI/0412", None),
+        // The e-Invoice screen from the palette, with e-invoicing from 1 Nov and SI/0412's IRN.
+        shot("einvoice.default", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("e-Invoice", None),
+        // The sample sets no e-invoicing date, so no section is shown.
+        shot("einvoice.not-set", &[palette])
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("e-Invoice", None),
+        // Ctrl+O reads the bulk result: SI/0401 recorded, SI/0499 not in the books.
+        shot("einvoice.bulk-imported", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .script_file(ScriptedFile::IrnBulkResult)
+            .press(&[(Key::O, Modifiers::COMMAND)])
+            .wait(30)
+            .expect("e-Invoice", None),
+        // Ctrl+Enter opens the settings for editing.
+        shot("einvoice.settings", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .expect_bar("e-Invoice", "e-Invoicing settings"),
         // AI and privacy stores Off (key 1, as ai-settings.off) and Esc goes back to Home.
         shot("home.ai-off", &[palette])
             .query("AI and privacy")

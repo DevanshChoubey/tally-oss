@@ -32,7 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   under Notification 04/2026-Central Tax. E-way bill JSON with Part A and Part B (or EwbDtls inside
   the e-invoice), and records of its number, extension and cancellation. The printed invoice carries
   the IRN, Ack, signed QR code and e-way bill number, and a UPI payment QR code from the company's
-  UPI address. Commands: `ledgerly edoc`.
+  UPI address. Export and SEZ e-invoices (EXPWP, EXPWOP, SEZWP, SEZWOP, with ExpDtls). In the app,
+  the e-Invoice card types in an IRN (Alt+S), cancels it (Alt+Q), gives Part B (Alt+B) and cancels
+  (Alt+J) or extends (Alt+V) the e-way bill; the e-Invoice screen (from the palette) lists the
+  report's sections, records the IRP's bulk result (Ctrl+O) and alters the e-invoicing date and the
+  UPI address (Ctrl+Enter). Commands: `ledgerly edoc`.
 
 ### Changed
 
