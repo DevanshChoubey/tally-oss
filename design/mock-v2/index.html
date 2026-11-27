@@ -560,6 +560,12 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id":"import.file-transactions","kind":"happy","hash":"screen=import&state=file-transactions","title":"Import from a file, transactions chosen","description":"Transactions chosen: the choice for a voucher whose GUID is already in the company, Do not overwrite picked as the default, and the file path filled; Enter imports the file."},
 {"id":"import.file-overwritten","kind":"happy","hash":"screen=import&state=file-overwritten","title":"Import from a file, imported again with overwrite","description":"The same vouchers file imported a second time with Overwrite chosen: the voucher in the company is altered, not doubled."},
 {"id":"import.file-backed-up","kind":"happy","hash":"screen=import&state=file-backed-up","title":"Import from a file, backed up first","description":"Yes chosen for the backup before importing: the company is copied into the Backups folder beside the company file first, and the summary says where the copy is."},
+{"id":"import.pulled-again","kind":"happy","hash":"screen=import&state=pulled-again","title":"Import, pulled again into pulled books","description":"Enter on a company that came from an earlier pull reads the other app again: only what differs from the books is written (here nothing), after a backup when something is."},
+{"id":"import.checking","kind":"loading","hash":"screen=import&state=checking","title":"Check against the other app, running","description":"Alt+R asks the running app for its own figures, year by year; both buttons wait."},
+{"id":"import.checked","kind":"happy","hash":"screen=import&state=checked","title":"Check against the other app, differences","description":"The books against the other app's own trial balance and ledger closings: every figure that differs is listed with both amounts and the difference, then what is not compared and why. Print the check with Ctrl+P."},
+{"id":"import.checked-clean","kind":"happy","hash":"screen=import&state=checked-clean","title":"Check against the other app, no difference","description":"Every section of every year compared and agreeing; what is not compared is still listed."},
+{"id":"import.check-failed","kind":"error","hash":"screen=import&state=check-failed","title":"Check against the other app, not reached","description":"The other app could not be reached: the error names the company, the host and port, and nothing is changed."},
+{"id":"import.print-preview","kind":"happy","hash":"screen=import&state=print-preview","title":"Check against the other app, print preview","description":"Ctrl+P on the check: every line of every year with ours, theirs and the result, then what is not compared, with the print settings and Save as PDF."},
 {"id":"import.failed","kind":"error","hash":"screen=import&state=failed","title":"Import, failed with a reason","description":"The other app could not be read; the error names the company, the host and port, and the cause. Nothing is written."},
 {"id":"setup.new-tab","kind":"happy","hash":"screen=setup&state=welcome&tabs=2","title":"Cold start, new tab","description":"Ctrl+T with no company open opens a second Company setup tab; the tab strip shows both and New tab and Close tab."},
 {"id":"setup.rail","kind":"happy","hash":"screen=setup&state=welcome&rail=1","title":"Cold start, sidebar collapsed to the rail","description":"Ctrl+\\ folds the sidebar to its 60 px rail: icons only, labels hidden."},
@@ -2922,7 +2928,7 @@ function gstNotReady(st){
    path is built but not connected (STEP_BY_STEP_CONNECTED = false, import/view.rs), so its controls are disabled
    and the screen says so. The pull, map and reconcile steps are not reachable and have no mock state. */
 const IMP_STEPS=['Detect','Choose company','Pull','Map','Reconcile'];
-function impNote(kind,text){const cls={bad:'bad',ok:'ok',info:''}[kind];const ico={bad:'alert',ok:'check',info:'info'}[kind];
+function impNote(kind,text){const cls={bad:'bad',ok:'ok',warn:'warn',info:''}[kind];const ico={bad:'alert',ok:'check',warn:'alert',info:'info'}[kind];
   return `<div class="note ${cls}" role="${kind==='bad'?'alert':'status'}" style="margin-top:12px">${ic(ico)}<div style="white-space:pre-line">${esc(text)}</div></div>`}
 /* S22: import masters or vouchers from an XML file into the open company (import/file.rs). Alt+O opens the
    screen scrolled here ("Alt+O (Import)", help.tallysolutions.com/import-data-from-xml-or-json/, read 2026-11-27).
@@ -2971,6 +2977,40 @@ function impFileCard(fs,noCo){
     <div class="fld" style="margin-top:8px"><label>XML file</label><div style="display:flex;gap:8px"><input style="flex:1" value="${esc(path)}" placeholder="path of the XML file" ${dis?'disabled':''}><button class="btn" ${dis?'disabled':''}>${ic('file')}Choose file ${kb('Ctrl+O')}</button></div></div>
     <div class="actions" style="margin-top:10px"><button class="btn primary" ${dis?'disabled':''}>${ic('upload')}Import the file</button></div>${res}</div>`;
 }
+/* S23: the check against the other app (import/check.rs). Alt+R asks the running app, for every financial year
+   from the start of the books, for its own "Trial Balance" report and the closing balance of each ledger and stock
+   item (help.tallysolutions.com/sample-xml/, read 2026-11-28; $ClosingBalance, TDL appendix), and compares them
+   with the books; nothing in the books changes. The texts are the engine's MigrationCheck Display for the capture
+   harness's fake app (examples/ui_snapshots.rs: Cash Dr 10,000 and Capital Cr 10,000, no vouchers), pulled into a
+   new company; in `checked` the app's own figures put Cash at Dr 9,500. Enter on books that came from a pull pulls
+   again (help.tallysolutions.com/import-data-faq/, "Modify with new data"): only what changed is written. */
+const IMP_NOT_COMPARED=['Not compared:',
+ "  Net profit and closing stock value: not compared, because no public source documents the layout of the other program's Balance Sheet, Profit and Loss or Stock Summary exports, nor the value field of a stock item's closing balance; ledger balances and stock quantities are compared instead",
+ "  Bill-wise outstanding: not compared, because no public source documents the layout of the other program's Bills Receivable and Bills Payable exports; each party's closing balance is compared instead",
+ "  GSTR-1: not compared, because ledgers and vouchers pulled from the other program carry no tax classification, and the other program exports GSTR-1 as the GST portal's JSON, not as XML"];
+const IMP_CO='Godavari Drip & Pump Works', IMP_FY='01-04-2026 to 31-03-2027';
+const IMP_CHECKED=[`Check against the other program: ${IMP_CO}`,`${IMP_FY}: 2 difference(s)`,
+ '  Trial balance: Current Assets: ours Dr 10,000.00, theirs Dr 9,500.00: debit differs by 500.00 (ours minus theirs)',
+ '  Balance sheet ledgers: Cash: ours Dr 10,000.00, theirs Dr 9,500.00: debit differs by 500.00 (ours minus theirs)',...IMP_NOT_COMPARED].join('\n');
+const IMP_CLEAN=[`Check against the other program: ${IMP_CO}`,`${IMP_FY}: 0 difference(s)`,...IMP_NOT_COMPARED].join('\n');
+const IMP_AGAIN=[`Pulled again from the other program's company "${IMP_CO}": 0 changes committed. Only what differs from the books is changed.`,
+ 'Vouchers were requested for 2026-04-01 to 2027-03-31 in 12 window(s). Vouchers dated outside that period are not in this import.',
+ 'Read from the other program:','  2 group(s)','  3 ledger(s)','  1 voucher type(s)','1 warning(s):',
+ "  voucher type 'Journal': numbering settings are not imported; numbers from the other program are kept as typed"].join('\n');
+const IMP_CHECK_STATES=['checking','checked','checked-clean','check-failed'];
+/* the printed check (ledgerly-api check_page): a band per year and section, every line with both figures, then the
+   notes; the Result column is the engine's words. */
+function printPaperCheck(){
+  const band=t=>({c:[`<b>${esc(t)}</b>`,'','','']});
+  const row=(l,o,t,r)=>({c:[esc(l),o,t,esc(r)]});
+  const diff='debit differs by 500.00 (ours minus theirs)';
+  const rows=[band(`${IMP_FY}: 2 difference(s)`),band('Trial balance'),row('Current Assets','Dr 10,000.00','Dr 9,500.00',diff),row('Capital Account','Cr 10,000.00','Cr 10,000.00','matches'),
+   band('Balance sheet ledgers'),row('Cash','Dr 10,000.00','Dr 9,500.00',diff),row('Capital','Cr 10,000.00','Cr 10,000.00','matches'),
+   band('Profit and loss ledgers'),row('Rent','Nil','Nil','matches'),band('Stock quantities')];
+  return `<h2 style="margin:0;color:#1c1b19">${esc(IMP_CO)}</h2><div style="color:#4a4741">Check against the other program<br>${IMP_FY}</div>`
+   +ptable(['Particulars','Ours','Theirs','Result'],rows,['l','r','r','l'])
+   +`<div style="margin-top:10px;color:#4a4741;font-size:12px">${IMP_NOT_COMPARED.slice(1).map(l=>esc(l.trim())+'.').join('<br>')}</div>`;
+}
 SCREENS.import={title:'Import from another app',default:'default',
  render(st){
   const noCo = st==='no-company';
@@ -2989,14 +3029,23 @@ SCREENS.import={title:'Import from another app',default:'default',
   if(st==='imported') note=impNote('ok',sumText);
   if(st==='refused') note=impNote('bad','Error: Not supported yet: voucher type "Memorandum" (Ledgerly has no matching voucher type)');
   if(st==='failed') note=impNote('bad',`Error: could not import "${f.company}" from the other app at ${f.host}:${f.port}: connection refused`);
+  if(st==='pulled-again'||st==='checked'||st==='checked-clean'){f.host='127.0.0.1';f.port=st==='checked'?'39418':'39417';}
+  if(st==='pulled-again') note=impNote('ok',IMP_AGAIN);
+  const checking = st==='checking';
+  let check='';
+  if(checking) check=impNote('info','Checking against the other app...');
+  if(st==='checked') check=impNote('warn',IMP_CHECKED);
+  if(st==='checked-clean') check=impNote('ok',IMP_CLEAN);
+  if(st==='check-failed') check=impNote('bad',`Error: could not check "${f.company}" against the other app at ${f.host}:${f.port}: The other program is not running or not accepting connections on port ${f.port}`);
+  if(st==='checked'||st==='checked-clean') check+=`<div class="actions" style="margin-top:8px"><button class="btn" data-go="${hashFor('import','print-preview')}">Print the check ${kb('Ctrl+P')}</button></div>`;
   const dis = noCo ? 'disabled' : '';
   const noCoBlock = noCo ? `<div class="note warn" role="status" style="margin-bottom:12px">${ic('alert')}<div>No company is open yet. An import fills an empty company file, so create a company first (Company setup), then come back here. <button class="btn" data-go="${hashFor('setup','welcome')}" style="margin-left:8px">Back to setup ${kb('Esc')}</button></div></div>` : '';
-  const direct = `<div class="card pad"><h2>Import in one step</h2><p class="meta">Reads the whole company from a running app into the open, empty company file.</p>
+  const direct = `<div class="card pad"><h2>Import in one step</h2><p class="meta">Reads the whole company from a running app into the open, empty company file. If the open company came from an earlier import from that app, it is read again instead: what changed there replaces the books' copy, after a backup.</p><p class="meta">Check against the other app compares the books, year by year, with that app's own trial balance, ledger balances and stock quantities, and lists every difference. Nothing in the books changes.</p>
     <div style="display:grid;grid-template-columns:1fr 120px 2fr;gap:12px;margin-top:12px">
      <div class="fld"><label>Host</label><input value="${f.host}" ${dis}></div>
      <div class="fld"><label>Port</label><input class="num" value="${f.port}" ${dis}></div>
      <div class="fld"><label>Company in the other app</label><input value="${esc(f.company)}" placeholder="its exact name" ${dis}></div></div>
-    <div class="actions" style="margin-top:12px"><button class="btn primary" ${noCo||running?'disabled':''}>${ic('upload')}Import the company ${kb('Enter')}</button></div>${note}</div>`;
+    <div class="actions" style="margin-top:12px"><button class="btn primary" ${noCo||running||checking?'disabled':''}>${ic('upload')}Import the company ${kb('Enter')}</button><button class="btn" ${noCo||running||checking?'disabled':''} data-go="${hashFor('import','checked')}">Check against the other app ${kb('Alt+R')}</button></div>${note}${check}</div>`;
   const fileSt = st.startsWith('file-')?st.slice(5):'';
   const fileCard = impFileCard(fileSt, noCo);
   const detect = `<div class="card pad" style="margin-top:12px"><h2>Step by step, with a report</h2><p class="meta">Ledgerly looks for a running app on this computer, port 9000, or reads an XML file exported from your previous accounting app. Nothing is sent anywhere else.</p>
@@ -3008,11 +3057,16 @@ SCREENS.import={title:'Import from another app',default:'default',
   return phead([['Home',hashFor('home')],['Import from another app']],'Import from another app','Bring your masters and vouchers in from another accounting app. Everything is read on this computer, and a report shows what moved.')
    + steps + noCoBlock + direct + fileCard + detect;
  },
- key(k){return false},
+ key(k,e,st){if(k==='Alt+R'&&st!=='running'&&st!=='checking'&&st!=='no-company'){go(hashFor('import','checked'));return true}
+  if(k==='Ctrl+P'&&(st==='checked'||st==='checked-clean')){go(hashFor('import','print-preview'));return true}return false},
  back(){return hashFor('setup','welcome')},
- keys(st){return st==='running'?[['','Importing'],['Esc','Back']]:[['','Import from another app'],['Enter',st.startsWith('file-')?'Import the file':'Import the company'],['Ctrl+O','Choose file'],['Esc','Back']]},
+ keys(st){if(st==='running')return [['','Importing'],['Esc','Back']];if(st==='checking')return [['','Checking'],['Esc','Back']];
+  return [['','Import from another app'],['Enter',st.startsWith('file-')?'Import the file':'Import the company'],['Alt+R','Check against the other app'],...(st==='checked'||st==='checked-clean'?[['Ctrl+P','Print the check']]:[]),['Ctrl+O','Choose file'],['Esc','Back']]},
  mount(st){if(st.startsWith('file-')){const h=$('#imp-file');h&&h.scrollIntoView({block:'start'})}}
 };
+/* S23: Ctrl+P on a check shown: the print preview (print_job.rs), Esc back to the check. */
+addPrintPreview('import',[['Home',hashFor('home')],['Import from another app']],'Check against the other app','',printPaperCheck,false);
+{ const im=SCREENS.import, key=im.key; im.key=function(k,e,st,p){ if(st==='print-preview'&&k==='Escape'){go(hashFor('import','checked'));return true} return key.call(this,k,e,st,p) }; }
 
 /* the tab strip (shell/chrome.rs): the open tabs, the active one underlined, New tab and Close tab at the right.
    Titles follow unique_tab_labels: the second tab of the same screen is "<title> 2". */
