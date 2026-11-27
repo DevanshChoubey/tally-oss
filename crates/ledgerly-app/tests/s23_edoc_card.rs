@@ -27,7 +27,9 @@ use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{Outcome, Paise, VoucherId};
 use ledgerly_model::BaseVoucherKind;
 use ledgerly_model::edoc::{IrnCancelReason, IrnDocument, IrnRecord, IrnSource};
-use s23_fixture::{IRN, KA_BUYER, company_file, note_of, qr, save_note};
+use s23_fixture::{
+    COMPANY, IRN, KA_BUYER, KA_BUYER_GSTIN, b64url, company_file, gstin_of, note_of, qr, save_note,
+};
 use time::macros::{date, datetime};
 
 fn record() -> IrnRecord {
@@ -300,5 +302,90 @@ fn alt_w_records_the_e_way_bill_response_file() {
     assert!(
         note.starts_with("Recorded e-way bill 191008688443 of SI/0001 from "),
         "{note}"
+    );
+}
+
+// provenance: derived: a credit note is an e-invoice document (`CRN`, NIC schema 1.1 `DocDtls.Typ`),
+// so its voucher view records the IRP's answer the same way. 10 Widgets for 10,000.00 at 18 per
+// cent intra-state is 11,800.00 (module docs of `s23_eway_bill.rs`).
+#[test]
+fn alt_n_records_the_irn_of_a_credit_note() {
+    let (dir, mut api) = company_file();
+    let id = save_note(
+        &mut api,
+        "CN/0001",
+        note_of(
+            BaseVoucherKind::CreditNote,
+            KA_BUYER,
+            Some(29),
+            10,
+            1_000_000,
+        ),
+    );
+    let worker = ApiWorker::spawn(api).unwrap();
+    let books = books_of(&worker);
+    let mut app = AppCtx {
+        books: Some(books),
+        api: Some(worker),
+        lock_date: None,
+        ai_tier: None,
+        tr: ledgerly_app::i18n::Tr::default(),
+    };
+    let data = format!(
+        "{{\"SellerGstin\":\"{}\",\"BuyerGstin\":\"{}\",\"DocNo\":\"CN/0001\",\"DocTyp\":\"CRN\",\
+         \"DocDt\":\"05/10/2026\",\"TotInvVal\":11800,\"ItemCnt\":1,\"MainHsnCode\":\"8501\",\
+         \"Irn\":\"{IRN}\"}}",
+        gstin_of(COMPANY).as_str(),
+        gstin_of(KA_BUYER_GSTIN).as_str(),
+    );
+    let payload = serde_json::json!({ "data": data, "iss": "NIC" }).to_string();
+    let signed = format!(
+        "{}.{}.c2lnbmF0dXJl",
+        b64url(br#"{"alg":"RS256","typ":"JWT"}"#),
+        b64url(payload.as_bytes())
+    );
+    let file = dir.path().join("irn-response-CN-0001.json");
+    std::fs::write(
+        &file,
+        format!(
+            r#"{{"AckNo":112610000002316,"AckDt":"2026-10-05 15:30:00","Irn":"{IRN}","SignedQRCode":"{signed}","Status":"ACT"}}"#
+        ),
+    )
+    .unwrap();
+    let mut view = VoucherViewScreen::new(id);
+    let target = file.clone();
+    view.set_response_picker(Box::new(move || Some(target.clone())));
+    run_until(&mut view, &mut app, None, "status read", |v| {
+        v.edoc_view().is_some()
+    });
+    run_until(
+        &mut view,
+        &mut app,
+        Some(alt(egui::Key::N)),
+        "recorded",
+        |v| {
+            v.edoc_view()
+                .is_some_and(|c| c.state == EDocCardState::Generated)
+        },
+    );
+}
+
+// provenance: derived: one extension of the e-way bill is said "once", two "2 times".
+#[test]
+fn an_extended_e_way_bill_says_how_often() {
+    let ewb = |extensions| EDocStatus {
+        ewb: Some(EwbStatus {
+            ewb_no: 191_008_688_443,
+            generated_at: datetime!(2026-10-05 15:20:00 +05:30),
+            valid_until: Some(datetime!(2026-10-07 23:59:00 +05:30)),
+            extensions,
+            cancelled_at: None,
+        }),
+        ..EDocStatus::default()
+    };
+    assert_eq!(row(&edoc_card_view(&ewb(1)).rows, "Extended"), Some("once"));
+    assert_eq!(
+        row(&edoc_card_view(&ewb(2)).rows, "Extended"),
+        Some("2 times")
     );
 }

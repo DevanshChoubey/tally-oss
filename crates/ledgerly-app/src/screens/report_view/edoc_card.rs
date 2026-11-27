@@ -1,4 +1,5 @@
-//! The e-Invoice card of a sales invoice's voucher view (S23), under the Audit card.
+//! The e-Invoice card of a sales invoice's or credit note's voucher view (S23), under the Audit
+//! card.
 //!
 //! # What it shows
 //!
@@ -128,7 +129,12 @@ fn ewb_rows(status: &EDocStatus) -> Vec<(String, String)> {
         rows.push(("Valid until".to_owned(), ist_text(until)));
     }
     if ewb.extensions > 0 {
-        rows.push(("Extended".to_owned(), format!("{} times", ewb.extensions)));
+        let times = if ewb.extensions == 1 {
+            "once".to_owned()
+        } else {
+            format!("{} times", ewb.extensions)
+        };
+        rows.push(("Extended".to_owned(), times));
     }
     rows
 }

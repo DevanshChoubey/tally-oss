@@ -354,7 +354,7 @@ pub struct VoucherViewScreen {
     detail: Latest<Result<Outcome<VoucherDetail>, String>>,
     detail_state: DetailState,
     asked: bool,
-    /// The e-Invoice card of a sales invoice (S23).
+    /// The e-Invoice card of a sales invoice or credit note (S23).
     edoc: super::edoc_card::EDocCard,
 }
 
@@ -1093,7 +1093,9 @@ impl Screen for VoucherViewScreen {
                         .vouchers
                         .get(&self.id)
                         .and_then(|v| books.masters.voucher_types.get(&v.type_id))
-                        .is_some_and(|t| t.base == BaseVoucherKind::Sales);
+                        .is_some_and(|t| {
+                            matches!(t.base, BaseVoucherKind::Sales | BaseVoucherKind::CreditNote)
+                        });
                     if sales {
                         self.edoc
                             .handle_keys(ui, ctx.api.as_ref(), self.id, &number);
