@@ -548,12 +548,14 @@ fn compared(lines: Vec<ReconLine>) -> SectionReport {
     }
 }
 
-/// Why income and expense figures are not compared after the first financial year.
+/// Why income and expense figures are not compared after the first financial year. The other
+/// program's Profit & Loss A/c carries the previous year's profit or loss as its opening balance
+/// (<https://help.tallysolutions.com/tally-prime/accounting/ledgers-and-groups-in-tallyprime/>,
+/// read 2026-11-27). The text is shown on screen, so it does not name the other program.
 pub const LATER_YEAR: &str = "our trial balance carries every ledger from the start of the \
      books, while the other program carries the previous year's profit or loss into the Profit \
-     & Loss A/c as its opening balance (help.tallysolutions.com/tally-prime/accounting/\
-     ledgers-and-groups-in-tallyprime/, read 2026-11-27), so the trial balance and the income \
-     and expense ledgers of a later year are not like for like";
+     & Loss A/c as its opening balance, so the trial balance and the income and expense ledgers \
+     of a later year are not like for like";
 
 fn unsupported_section(what: &str, reason: &str) -> SectionReport {
     SectionReport {

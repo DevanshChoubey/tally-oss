@@ -889,7 +889,11 @@ fn printed_text(
     api: &Api,
     check: &ledgerly_tally_bridge::migration_check::MigrationCheck,
 ) -> String {
-    let printed = api.print_migration_check(check).unwrap();
+    let printed = api
+        .print_migration_check(check, &ledgerly_print::setup::PrintSetup::default())
+        .unwrap()
+        .value()
+        .unwrap();
     assert!(printed.pdf.starts_with(b"%PDF"));
     let drawn: Vec<String> = printed
         .pages
@@ -1317,6 +1321,10 @@ fn after_the_first_year_income_and_expense_figures_are_not_compared_and_balances
             .unwrap();
         assert_eq!(line.status, LineStatus::Match, "{line:?}");
     }
+    // The screen and the printout say why, and never name the other program.
+    let text = format!("{check}\n{}", printed_text(&api, &check));
+    assert!(text.contains("not like for like"), "{text}");
+    assert!(!text.to_lowercase().contains("tally"), "{text}");
 }
 
 #[test]

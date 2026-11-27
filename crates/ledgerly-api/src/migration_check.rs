@@ -9,8 +9,10 @@
 
 use ledgerly_core::{CancelToken, Outcome};
 use ledgerly_print::pdf::{
-    ColumnAlign, PrintedDocument, ReportPage, RowStyle, render_report_pages,
+    ColumnAlign, PrintedDocument, ReportPage, RowStyle, render_report_pages_with,
 };
+use ledgerly_print::setup::PrintSetup;
+use ledgerly_print::template::PrintError;
 use ledgerly_tally_bridge::TallyTransport;
 use ledgerly_tally_bridge::import::import_range;
 use ledgerly_tally_bridge::migration_check::{
@@ -71,15 +73,24 @@ impl Api {
     }
 
     /// The migration check as a printed report: one table per period, every line with both
-    /// figures, then what is not compared.
+    /// figures, then what is not compared. It is laid out and cut as `setup` says (the print
+    /// preview's paper, pages and copies).
     ///
     /// # Errors
-    /// [`ApiError::Print`] when the report cannot be laid out.
+    /// [`ApiError::Print`] when the report cannot be laid out or `setup` cannot be used; a
+    /// layout the renderer does not support is `Unsupported` with its reason.
     pub fn print_migration_check(
         &self,
         check: &MigrationCheck,
-    ) -> Result<PrintedDocument, ApiError> {
-        Ok(render_report_pages(&check_page(check))?)
+        setup: &PrintSetup,
+    ) -> Result<Outcome<PrintedDocument>, ApiError> {
+        match render_report_pages_with(&check_page(check), setup) {
+            Ok(doc) => Ok(Outcome::Value(doc)),
+            Err(PrintError::Unsupported { reason }) => {
+                Ok(Outcome::unsupported("print the migration check", reason))
+            }
+            Err(other) => Err(ApiError::Print(other)),
+        }
     }
 }
 
