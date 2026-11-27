@@ -77,14 +77,15 @@ pub(super) fn header(
         }
         // The mock's head: "Day book" with the book icon and no key, then "New sale" with the
         // sale icon and F8 (`SCREENS.home`, index.html line 1059). D still opens the day book.
-        if button_icon(
-            ui,
-            Some(Icon::Sale),
-            &crate::i18n::t("home.new_sale"),
-            Some("F8"),
-            ButtonKind::Primary,
-        )
-        .clicked()
+        if !super::target_hidden(&HomeTarget::SalesInvoice)
+            && button_icon(
+                ui,
+                Some(Icon::Sale),
+                &crate::i18n::t("home.new_sale"),
+                Some("F8"),
+                ButtonKind::Primary,
+            )
+            .clicked()
         {
             *chosen = Some(HomeTarget::SalesInvoice);
         }
@@ -266,14 +267,15 @@ pub(super) fn welcome(ui: &mut Ui, begins: Date, chosen: &mut Option<HomeTarget>
                 {
                     *chosen = Some(HomeTarget::ImportFromAnotherApp);
                 }
-                if button_icon(
-                    ui,
-                    Some(Icon::Sale),
-                    &crate::i18n::t("home.first_sales"),
-                    Some("F8"),
-                    ButtonKind::Secondary,
-                )
-                .clicked()
+                if !super::target_hidden(&HomeTarget::SalesInvoice)
+                    && button_icon(
+                        ui,
+                        Some(Icon::Sale),
+                        &crate::i18n::t("home.first_sales"),
+                        Some("F8"),
+                        ButtonKind::Secondary,
+                    )
+                    .clicked()
                 {
                     *chosen = Some(HomeTarget::SalesInvoice);
                 }

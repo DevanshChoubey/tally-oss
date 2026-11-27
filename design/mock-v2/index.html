@@ -3122,7 +3122,7 @@ addPrintPreview('import',[['Home',hashFor('home')],['Import from another app']],
 const S23_KEY='a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90-a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90';
 const S23_USERS=[['Meera','Administrator',true],['Ravi','Data Entry',true],['Kavya','Auditor',true],['Suresh','Data Entry',false]];
 function gateCard(title,sub,body){return `<div class="card pad" style="max-width:520px;margin:40px auto 0" id="gate"><div class="spread"><h1 style="margin:0">${title}</h1><span class="meta">${ic('lock')}godavari.ledgerly</span></div><p class="meta" style="margin:6px 0 14px">${sub}</p>${body}</div>`}
-function auditorBanner(){return `<div class="note warn" role="status" id="auditor-banner" style="margin-bottom:12px">${ic('eye')}<div><b>Signed in as Kavya, Auditor: read-only.</b> Reports, display, print and export only. Voucher entry and master changes are not shown at this level.</div></div>`}
+function auditorBanner(){return `<div class="note warn" role="status" id="auditor-banner" style="margin-bottom:12px">${ic('eye')}<div><b>Signed in as Kavya, Auditor: read-only.</b> Reports, display, print and export only. Voucher entry is not shown at this level.</div></div>`}
 SCREENS.security={title:'Users and security',default:'users',
  render(st){
   const pw=(label,val,id)=>`<div class="fld"><label>${label}</label><input type="password" ${id?`id="${id}"`:''} value="${val||''}" autocomplete="off"></div>`;

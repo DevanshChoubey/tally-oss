@@ -161,6 +161,9 @@ pub struct Shell {
     /// The lock date fetch in progress, if any. It runs with each books fetch, so a period lock
     /// shows as soon as it is saved.
     lock_ticket: Option<Ticket<Option<ledgerly_core::Date>>>,
+    /// The fetch of the voucher kinds the signed-in user's level may not enter, if any. It runs
+    /// with each books fetch, so a sign-in or a level change shows in the menus.
+    permits_ticket: Option<Ticket<Vec<ledgerly_model::BaseVoucherKind>>>,
     /// The key map the palette chords come from.
     keymap: Keymap,
     /// The command palette.
@@ -190,7 +193,7 @@ fn auditor_banner(ui: &mut egui::Ui, name: &str) {
                     .color(ink),
             );
             ui.label(crate::ui::para_text(
-                "Reports, display, print and export only. Nothing you do here changes the books.",
+                "Reports, display, print and export only. Voucher entry is not shown at this level.",
                 crate::theme::TEXT_META,
                 ink,
             ));
@@ -255,6 +258,7 @@ impl Shell {
             books_problem: None,
             ai_ticket: None,
             lock_ticket: None,
+            permits_ticket: None,
             keymap,
             palette: Palette::new(),
             search: PaletteSearch::new(),
@@ -549,6 +553,27 @@ impl Shell {
         self.books_problem.as_deref()
     }
 
+    /// Takes the voucher kinds the signed-in user's level may not enter once the worker has read
+    /// them ([`crate::permits`]); with no company open nothing is hidden.
+    fn poll_permits(&mut self) {
+        if self.app_ctx.api.is_none() {
+            crate::permits::set_hidden(Vec::new());
+        }
+        if let Some(ticket) = self.permits_ticket.as_mut() {
+            match ticket.poll() {
+                Poll::Pending | Poll::Taken => {}
+                Poll::Ready(kinds) => {
+                    self.permits_ticket = None;
+                    crate::permits::set_hidden(kinds);
+                }
+                Poll::Lost => {
+                    self.permits_ticket = None;
+                    crate::permits::set_hidden(Vec::new());
+                }
+            }
+        }
+    }
+
     /// Keeps `AppCtx::books` current without blocking the UI thread: when a company was opened
     /// or a command saved a change, a read of the books is queued on the worker, and the copy is
     /// taken from its ticket once it arrives. A change that arrives while a read is running
@@ -561,6 +586,7 @@ impl Shell {
             self.books_ticket = self.app_ctx.api.as_ref().map(submit::fetch_books);
             self.ai_ticket = self.app_ctx.api.as_ref().map(submit::fetch_ai_tier);
             self.lock_ticket = self.app_ctx.api.as_ref().map(submit::fetch_lock_date);
+            self.permits_ticket = self.app_ctx.api.as_ref().map(crate::permits::fetch);
             if self.books_ticket.is_none() {
                 self.app_ctx.books = None;
                 self.app_ctx.ai_tier = None;
@@ -575,7 +601,9 @@ impl Shell {
             self.books_ticket = self.app_ctx.api.as_ref().map(submit::fetch_books);
             self.ai_ticket = self.app_ctx.api.as_ref().map(submit::fetch_ai_tier);
             self.lock_ticket = self.app_ctx.api.as_ref().map(submit::fetch_lock_date);
+            self.permits_ticket = self.app_ctx.api.as_ref().map(crate::permits::fetch);
         }
+        self.poll_permits();
         if let Some(ticket) = self.lock_ticket.as_mut() {
             match ticket.poll() {
                 Poll::Pending | Poll::Taken => {}
@@ -932,9 +960,10 @@ impl Shell {
         }
         ui.input_mut(|i| {
             for action in OPENERS {
-                if self
-                    .keymap
-                    .consume_action_outside_text(i, action, text_focused)
+                if !crate::permits::action_hidden(action)
+                    && self
+                        .keymap
+                        .consume_action_outside_text(i, action, text_focused)
                 {
                     cmds.push(ChromeCmd::OpenOnTop(PaletteTarget::Command(action)));
                     break;
