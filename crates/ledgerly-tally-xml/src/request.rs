@@ -381,3 +381,68 @@ pub fn try_vouchers_request(company: &str, from: Date, to: Date) -> Result<Strin
     }
     Ok(vouchers_request(company, from, to))
 }
+
+/// The masters whose closing balance [`closing_balances_request`] asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClosingObject {
+    /// Ledgers: `$ClosingBalance` is the closing balance, an amount.
+    Ledger,
+    /// Stock items: `$ClosingBalance` is the "Closing Balance in Quantity".
+    StockItem,
+}
+
+impl ClosingObject {
+    /// The inline collection name, also the request `ID`.
+    #[must_use]
+    pub const fn collection_name(self) -> &'static str {
+        match self {
+            ClosingObject::Ledger => "LedgerlyLedgerClosing",
+            ClosingObject::StockItem => "LedgerlyStockItemClosing",
+        }
+    }
+
+    const fn object_type(self) -> &'static str {
+        match self {
+            ClosingObject::Ledger => "Ledger",
+            ClosingObject::StockItem => "Stock Item",
+        }
+    }
+}
+
+/// The `FETCH` list of [`closing_balances_request`].
+const CLOSING_FETCH: &str = "GUID, AlterID, Name, Parent, ClosingBalance";
+
+/// The request for the closing balance of every ledger or stock item of `company` for the
+/// period `from` to `to`.
+///
+/// `ClosingBalance` is a documented method of the Ledger object (the help's "Simple Trial
+/// Balance" sample sets a field to `$ClosingBalance` over a Ledger collection) and of the Stock
+/// Item object, "Closing Balance in Quantity" (TDL reference appendix,
+/// <https://help.tallysolutions.com/developer-reference/tally-definition-language/appendix/>,
+/// and <https://help.tallysolutions.com/sample-xml/>, both read 2026-11-28). `SVFROMDATE` and
+/// `SVTODATE` "provide from-date" and "the To-date of the period" (the same sample-xml page,
+/// "Common Variables used in Tally Reports"). The field name in the response is `pending` an
+/// observed capture.
+///
+/// # Errors
+/// As [`try_vouchers_request`].
+pub fn closing_balances_request(
+    company: &str,
+    object: ClosingObject,
+    from: Date,
+    to: Date,
+) -> Result<String, TallyXmlError> {
+    try_vouchers_request(company, from, to)?;
+    let variables = [
+        ("SVCURRENTCOMPANY", escape_text(company)),
+        ("SVFROMDATE", format_date(from)),
+        ("SVTODATE", format_date(to)),
+        ("SVEXPORTFORMAT", EXPORT_FORMAT_XML.to_owned()),
+    ];
+    let def = CollectionDef {
+        name: object.collection_name(),
+        object_type: object.object_type(),
+        fetch: CLOSING_FETCH,
+    };
+    Ok(render("Collection", def.name, &variables, Some(&def)))
+}

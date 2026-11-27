@@ -40,7 +40,8 @@
 //!   master's comparison and marked [`LineStatus::Ambiguous`], so it is never green and is never
 //!   compared as the grand total.
 //!
-//! Provenance of the Tally layout: recalled, not observed (see `ledgerly_tally_xml::reports`).
+//! Provenance of the Tally layout: the Trial Balance is the help's documented sample; the other
+//! layouts are recalled, not observed (see `ledgerly_tally_xml::reports`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
