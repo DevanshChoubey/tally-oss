@@ -1307,8 +1307,8 @@ Open, with the reason:
 - **NOT BUILT (in the app)** typed-in IRN, IRN cancellation (reason and remark, and the cancel JSON),
   the e-way bill JSON with Part B, the e-way bill's cancellation and extension, and the bulk IRP
   result import are CLI only: `ledgerly edoc irn-manual`, `irn-cancel [--record]`, `ewb`,
-  `ewb-cancel`, `ewb-extend`, `irn-bulk`. The app has no form dialog widget yet; the card names the
-  command.
+  `ewb-cancel`, `ewb-extend`, `irn-bulk`. Not built in the app this round (the CLI covers them);
+  the card names the command.
 - **NOT BUILT** the e-invoice status report is a CLI report (`ledgerly edoc report`) with five
   sections (Missing/Invalid Information, Pending, Mismatch, IRN Generated, IRN Cancelled); there is
   no app screen, and no Uncertain, Rejected, Exported or User-Excluded section (Ledgerly records no
@@ -1326,5 +1326,9 @@ Open, with the reason:
   value is unverified against a public source.
 - **DELIBERATE** `balance-sheet.voucher-irn-mismatch` is captured with SI/0412 re-dated to 15 Nov
   after its IRN (the mock keeps 14 Nov); a change to a QR code field is what makes the mismatch.
+- **FIX** the e-Invoice card's own words (status names, line labels, advice and key lines) are
+  English under the Hindi UI; only the notes after Alt+N and Alt+W are translated (`edoc.*`).
+- **DELIBERATE** a credit note's voucher view has the same e-Invoice card (a credit note is a `CRN`
+  e-invoice); the mock's sample has no credit note, so there is no capture of it.
 - **FIX** the e-Invoice card draws its lines as plain label and value rows and its keys as text;
   the mock uses a ruled table (`.t`) and keycaps (`kb`). Content and order are the mock's.

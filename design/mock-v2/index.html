@@ -2030,7 +2030,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
     ${ps.map(([lid,a])=>`<tr><td>${esc(LED[lid].name)}</td><td class="num">${a>0?inr(a):''}</td><td class="num">${a<0?inr(-a):''}</td></tr>`).join('')}
     <tr class="total"><td>Total</td><td class="num">${inr(ps.filter(x=>x[1]>0).reduce((s,x)=>s+x[1],0))}</td><td class="num">${inr(-ps.filter(x=>x[1]<0).reduce((s,x)=>s+x[1],0))}</td></tr></tbody></table>
     <p class="meta" style="padding:10px 16px">Narration: ${esc(v.narr||'none')}</p></div>
-    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>Read-only here. ${kb('Ctrl+Enter')} alters, ${kb('Alt+X')} cancels with a reason.</li></ul></div>${v.type==='Sales'?edocCard(st,v):''}</div></div></div>`;
+    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>Read-only here. ${kb('Ctrl+Enter')} alters, ${kb('Alt+X')} cancels with a reason.</li></ul></div>${v.type==='Sales'||v.type==='Credit note'?edocCard(st,v):''}</div></div></div>`;
   }
   return head+body;
  },
