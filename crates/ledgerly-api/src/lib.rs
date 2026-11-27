@@ -83,7 +83,7 @@ pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use command::{Command, CommandResult, CreatedId};
 pub use composition::{composition_category_from_stored, composition_category_stored};
 pub use einvoice_irn::{
-    BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, parse_irp_response,
+    BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, ist_time, parse_irp_response,
 };
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
 pub use eway_bill::{EwbAnswer, parse_ewb_response, portal_time};
@@ -115,6 +115,7 @@ pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
 pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
+pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};

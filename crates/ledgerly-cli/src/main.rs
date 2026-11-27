@@ -14,6 +14,7 @@
 )]
 
 mod cmp08;
+mod edoc;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -99,6 +100,13 @@ enum Cmd {
     },
     /// Run the golden conformance cases and check the pass-list ratchet (rule A6).
     Conformance(ConformanceArgs),
+    /// E-invoice and e-way bill files and records (offline: upload on the portals, then record
+    /// what they answered).
+    Edoc {
+        /// What to do.
+        #[command(subcommand)]
+        what: edoc::EdocCmd,
+    },
     /// Serve the MCP server over stdio for an AI client (spec 6.8). Read queries and
     /// `propose_voucher` only; nothing is posted.
     Mcp(McpArgs),
@@ -302,6 +310,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Conformance(args) => {
             let _span = tracing::info_span!("command", name = "conformance").entered();
             conformance(args)
+        }
+        Cmd::Edoc { what } => {
+            let _span = tracing::info_span!("command", name = "edoc").entered();
+            edoc::run(what)
         }
         Cmd::Mcp(args) => {
             let _span = tracing::info_span!("command", name = "mcp").entered();

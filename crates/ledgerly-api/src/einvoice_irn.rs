@@ -250,7 +250,10 @@ fn number_of(v: &Value, field: &'static str) -> Result<Option<u64>, IrpParseErro
 
 /// A portal time, "yyyy-MM-dd HH:mm:ss" (the NIC page's format) or "dd/MM/yyyy HH:mm:ss", in
 /// IST.
-pub(crate) fn ist_time(field: &'static str, text: &str) -> Result<OffsetDateTime, IrpParseError> {
+///
+/// # Errors
+/// [`IrpParseError::BadField`] when the text is not in either shape.
+pub fn ist_time(field: &'static str, text: &str) -> Result<OffsetDateTime, IrpParseError> {
     let bad = || IrpParseError::BadField {
         field,
         value: text.to_owned(),
@@ -594,6 +597,30 @@ fn voucher_of_row(books: &Books, doc_type: &str, doc_no: &str) -> Result<Voucher
         [one] => Ok(*one),
         [] => Err(format!("no {word} {doc_no} in the books")),
         [_, _, ..] => Err(format!("more than one {word} is numbered {doc_no}")),
+    }
+}
+
+impl Api {
+    /// The saved, not cancelled sales invoice (`doc_type` `INV`) or credit note (`CRN`) numbered
+    /// `number`; `Unsupported` when there is none or more than one.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] and [`ApiError::Stale`].
+    pub fn einvoice_voucher(
+        &self,
+        doc_type: &str,
+        number: &str,
+    ) -> Result<Outcome<VoucherId>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        Ok(
+            match voucher_of_row(books, doc_type.trim(), number.trim()) {
+                Ok(id) => Outcome::Value(id),
+                Err(why) => Outcome::unsupported("voucher", why),
+            },
+        )
     }
 }
 
