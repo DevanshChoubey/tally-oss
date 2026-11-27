@@ -1161,6 +1161,21 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
 - **NOT BUILT** the CLI cannot open an encrypted file (it takes no passwords); `verify` and the
   exports refuse it and say it is encrypted. A backup of an encrypted company is encrypted and is
   opened as a company itself; restore refuses it.
+- **NOT BUILT** the Users and security screen lists users and levels, switches security control
+  on and encrypts the file; creating, altering and deactivating users, editing a level's lists,
+  changing a password, switching security off and changing the vault password are in the API
+  only (`Api::create_user`, `alter_user`, `save_security_level`, `set_user_password`,
+  `change_own_password`, `disable_security`, `change_vault_password`), with no screen yet. The
+  gate's recovery-key path does set a new vault password in the app.
+- **DELIBERATE** the edit log reports name the user of each change (S23); there is no separate
+  "who changed what" screen beyond the audit screen's edit log.
+- **DELIBERATE** the F3 switch lists the companies on the recent list only (the app keeps no other
+  list of company files); "Open a file" picks any other. Opening a company from the switch closes
+  every tab of the previous one.
+- **DELIBERATE** the gate, Users and security, Export to XML and spreadsheet import screens are in
+  English under Hindi: their strings are not in the translation files yet.
+- **NOT BUILT** the spreadsheet import screen maps the first worksheet of an XLSX file only (the
+  API takes a sheet name; the screen has no field for it) and does not delete a saved template.
 
 ## Captures with no real cause
 
