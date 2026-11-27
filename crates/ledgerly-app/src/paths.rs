@@ -64,7 +64,10 @@ mod tests {
 
     #[test]
     fn a_path_outside_home_is_shown_and_read_as_typed() {
-        assert_eq!(expand(" /srv/books/x.csv "), PathBuf::from("/srv/books/x.csv"));
+        assert_eq!(
+            expand(" /srv/books/x.csv "),
+            PathBuf::from("/srv/books/x.csv")
+        );
         assert_eq!(expand("relative/x.csv"), PathBuf::from("relative/x.csv"));
     }
 

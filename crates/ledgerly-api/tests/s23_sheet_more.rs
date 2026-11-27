@@ -256,7 +256,7 @@ fn stock_items_come_in_with_their_unit_group_and_opening_stock() {
         .find(|i| i.name == "Tap connector")
         .unwrap();
     assert_eq!(tap.group, None);
-    assert!(tap.opening.is_empty());
+    assert!(tap.opening.is_empty(), "{:?}", tap.opening);
 }
 
 fn add_items(api: &mut Api, dir: &Path) {
@@ -344,5 +344,6 @@ fn a_template_is_deleted_by_name() {
     ok(api.save_mapping_template(&t));
     assert_eq!(ok(api.mapping_templates()), [t]);
     ok(api.delete_mapping_template("Groups"));
-    assert!(ok(api.mapping_templates()).is_empty());
+    let left = ok(api.mapping_templates());
+    assert!(left.is_empty(), "{left:?}");
 }

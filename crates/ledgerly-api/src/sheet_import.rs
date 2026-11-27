@@ -890,7 +890,9 @@ fn plan_groups(
                 return Err("the Name cell is blank".to_owned());
             }
             if group_by_name(books, &name).is_some() || seen.contains(&name) {
-                return Err(format!("a group '{name}' already exists; it is not altered"));
+                return Err(format!(
+                    "a group '{name}' already exists; it is not altered"
+                ));
             }
             let under = cell(row, under_col);
             if under.is_empty() {
@@ -981,6 +983,10 @@ fn godown_of(books: &Books, name: &str) -> Result<ledgerly_core::GodownId, Strin
         .ok_or_else(|| format!("there is no godown '{name}'"))
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one column after another, each read and checked"
+)]
 fn plan_stock_items(
     path: &Path,
     rows: &Rows,
@@ -1007,8 +1013,7 @@ fn plan_stock_items(
             if name.is_empty() {
                 return Err("the Name cell is blank".to_owned());
             }
-            if books.masters.stock_items.values().any(|i| i.name == name) || seen.contains(&name)
-            {
+            if books.masters.stock_items.values().any(|i| i.name == name) || seen.contains(&name) {
                 return Err(format!(
                     "a stock item '{name}' already exists; it is not altered"
                 ));
@@ -1131,7 +1136,11 @@ fn inventory_kind(base: BaseVoucherKind, name: &str) -> Result<(), String> {
     }
 }
 
-fn inventory_line(row: &[Cell], cols: &InventoryCols, books: &Books) -> Result<InventoryLine, String> {
+fn inventory_line(
+    row: &[Cell],
+    cols: &InventoryCols,
+    books: &Books,
+) -> Result<InventoryLine, String> {
     let name = cell(row, cols.item);
     let item = books
         .masters

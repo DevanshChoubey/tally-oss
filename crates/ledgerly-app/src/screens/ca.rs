@@ -19,7 +19,6 @@
 
 #![allow(clippy::float_arithmetic, reason = "layout in points")]
 
-
 use egui::{Key, Modifiers, RichText};
 use ledgerly_api::{
     GroupColumns, InventoryColumns, MappingTemplate, MasterColumns, SheetColumn, SheetMapping,
@@ -72,9 +71,9 @@ fn taken<R>(poll: Poll<Result<R, String>>) -> Option<Result<R, String>> {
     match poll {
         Poll::Pending => None,
         Poll::Ready(answer) => Some(answer),
-        Poll::Taken | Poll::Lost => {
-            Some(Err(i18n::lit("The worker stopped; open the company again.")))
-        }
+        Poll::Taken | Poll::Lost => Some(Err(i18n::lit(
+            "The worker stopped; open the company again.",
+        ))),
     }
 }
 
@@ -141,16 +140,15 @@ impl ExportScreen {
         self.error = None;
         self.done = None;
         self.job = Some(worker.run(move |api| {
-            std::fs::create_dir_all(&folder)
-                .map_err(|e| {
-                    i18n::tf(
-                        "s23.ca.folder_not_made",
-                        &[
-                            ("folder", &crate::paths::display(&folder)),
-                            ("error", &e.to_string()),
-                        ],
-                    )
-                })?;
+            std::fs::create_dir_all(&folder).map_err(|e| {
+                i18n::tf(
+                    "s23.ca.folder_not_made",
+                    &[
+                        ("folder", &crate::paths::display(&folder)),
+                        ("error", &e.to_string()),
+                    ],
+                )
+            })?;
             api.export_tally_xml(&folder)
                 .map_err(|e| i18n::tf("s23.ca.not_written", &[("error", &e.to_string())]))
                 .and_then(value)
@@ -756,26 +754,28 @@ impl SheetImportScreen {
         };
         self.error = None;
         self.notice = None;
-        self.job = Some(worker.run(move |api| match what {
-            SheetJob::Preview => {
-                let plan = api
-                    .preview_sheet_import(&template, &file)
+        self.job = Some(worker.run(move |api| {
+            match what {
+                SheetJob::Preview => {
+                    let plan = api
+                        .preview_sheet_import(&template, &file)
+                        .map_err(|e| format!("{e}."))
+                        .and_then(value)?;
+                    let sheets = ledgerly_api::sheet_names(&file).map_err(|e| format!("{e}."))?;
+                    Ok(SheetAnswer::Preview(plan, sheets))
+                }
+                SheetJob::Import => api
+                    .import_sheet(&template, &file)
                     .map_err(|e| format!("{e}."))
-                    .and_then(value)?;
-                let sheets = ledgerly_api::sheet_names(&file).map_err(|e| format!("{e}."))?;
-                Ok(SheetAnswer::Preview(plan, sheets))
-            }
-            SheetJob::Import => api
-                .import_sheet(&template, &file)
-                .map_err(|e| format!("{e}."))
-                .and_then(value)
-                .map(SheetAnswer::Imported),
-            SheetJob::Save => {
-                let name = template.name.clone();
-                api.save_mapping_template(&template)
-                    .map_err(|e| i18n::tf("s23.ca.not_saved", &[("error", &e.to_string())]))
                     .and_then(value)
-                    .map(|()| SheetAnswer::Saved(name))
+                    .map(SheetAnswer::Imported),
+                SheetJob::Save => {
+                    let name = template.name.clone();
+                    api.save_mapping_template(&template)
+                        .map_err(|e| i18n::tf("s23.ca.not_saved", &[("error", &e.to_string())]))
+                        .and_then(value)
+                        .map(|()| SheetAnswer::Saved(name))
+                }
             }
         }));
     }
@@ -844,6 +844,7 @@ impl SheetImportScreen {
         }
     }
 
+    #[allow(clippy::too_many_lines, reason = "one row per field of the kind")]
     fn draw_mapping(&mut self, ui: &mut egui::Ui) -> Option<SheetJob> {
         let mut want = None;
         panel_title(ui, None, &i18n::lit("Mapping"));
@@ -967,8 +968,14 @@ impl SheetImportScreen {
             {
                 answer = Some(true);
             }
-            if button_icon(ui, None, &i18n::lit("No"), Some("Esc"), ButtonKind::Secondary)
-                .clicked()
+            if button_icon(
+                ui,
+                None,
+                &i18n::lit("No"),
+                Some("Esc"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
             {
                 answer = Some(false);
             }
@@ -979,8 +986,10 @@ impl SheetImportScreen {
     fn draw_result(&self, ui: &mut egui::Ui) {
         let t = tokens(ui);
         if let Some(plan) = &self.preview {
-            let ready =
-                plan.vouchers.len() + plan.ledgers.len() + plan.groups.len() + plan.stock_items.len();
+            let ready = plan.vouchers.len()
+                + plan.ledgers.len()
+                + plan.groups.len()
+                + plan.stock_items.len();
             let mut rows: Vec<Vec<mock_table::Cell<'static>>> = plan
                 .exceptions
                 .iter()
@@ -1006,7 +1015,10 @@ impl SheetImportScreen {
                 ui,
                 &i18n::tf(
                     "s23.ca.ready",
-                    &[("ready", &self.kind.ready(ready)), ("exceptions", &exceptions)],
+                    &[
+                        ("ready", &self.kind.ready(ready)),
+                        ("exceptions", &exceptions),
+                    ],
                 ),
                 TEXT_BODY,
                 t.text,
@@ -1086,6 +1098,10 @@ impl Screen for SheetImportScreen {
         ]
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the keys, the views and the delete question"
+    )]
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         if self.templates.is_none() && self.job.is_none() && self.error.is_none() {
             self.read_templates(ctx);

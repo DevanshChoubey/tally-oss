@@ -113,7 +113,10 @@ fn the_export_and_sheet_screens_show_and_read_home_paths_as_tilde() {
     let done = export
         .summary()
         .unwrap_or_else(|| panic!("{:?}", export.error()));
-    assert!(done.masters_path.starts_with(&home), "written under the home folder");
+    assert!(
+        done.masters_path.starts_with(&home),
+        "written under the home folder"
+    );
     assert_no_machine_path(&shown, &home);
 
     // The capture's sheet: a typed `~/Documents/...` file is read from the home folder.

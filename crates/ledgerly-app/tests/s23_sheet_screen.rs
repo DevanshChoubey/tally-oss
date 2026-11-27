@@ -174,17 +174,28 @@ fn stock_items_come_from_a_named_worksheet_and_a_template_is_deleted_after_yes()
     // Alt+D asks; Esc keeps the template.
     frame(&mut screen, &mut app, vec![key(Key::D, Modifiers::ALT)]);
     assert_eq!(screen.confirming_delete(), Some("Opening stock"));
-    frame(&mut screen, &mut app, vec![key(Key::Escape, Modifiers::NONE)]);
+    frame(
+        &mut screen,
+        &mut app,
+        vec![key(Key::Escape, Modifiers::NONE)],
+    );
     assert_eq!(screen.confirming_delete(), None);
     settle(&mut screen, &mut app);
     assert_eq!(screen.template_names(), ["Opening stock"]);
 
     // Alt+D, then Enter (Yes), deletes it.
     frame(&mut screen, &mut app, vec![key(Key::D, Modifiers::ALT)]);
-    frame(&mut screen, &mut app, vec![key(Key::Enter, Modifiers::NONE)]);
+    frame(
+        &mut screen,
+        &mut app,
+        vec![key(Key::Enter, Modifiers::NONE)],
+    );
     settle(&mut screen, &mut app);
     assert_eq!(screen.template_names(), Vec::<String>::new());
-    assert!(screen.imported().is_some(), "Enter on the question did not also import");
+    assert!(
+        screen.imported().is_some(),
+        "Enter on the question did not also import"
+    );
 }
 
 #[test]
@@ -197,7 +208,14 @@ fn each_kind_lists_its_own_fields() {
     assert_eq!(screen(SheetKind::Groups), ["Name", "Under"]);
     assert_eq!(
         screen(SheetKind::StockItems),
-        ["Name", "Under (stock group)", "Unit", "Opening quantity", "Opening rate", "Godown"]
+        [
+            "Name",
+            "Under (stock group)",
+            "Unit",
+            "Opening quantity",
+            "Opening rate",
+            "Godown"
+        ]
     );
     assert_eq!(
         screen(SheetKind::Inventory),

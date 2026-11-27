@@ -672,13 +672,17 @@ fn may_answers_what_the_guard_would_refuse() {
     let no_payments = SecurityLevel {
         name: "No payments".to_owned(),
         base: Some("Owner".to_owned()),
-        disallow: vec![rule(Access::FullAccess, Facility::VoucherType(payment_type()))],
+        disallow: vec![rule(
+            Access::FullAccess,
+            Facility::VoucherType(payment_type()),
+        )],
         allow: Vec::new(),
         back_dated_days: 0,
         cut_off: None,
     };
     api.save_security_level(&no_payments).unwrap();
-    api.create_user("Asha", "No payments", &pw("asha-pass")).unwrap();
+    api.create_user("Asha", "No payments", &pw("asha-pass"))
+        .unwrap();
     // The administrator may do everything.
     assert!(api.may(Facility::VoucherType(payment_type()), Action::Create));
 
@@ -687,7 +691,10 @@ fn may_answers_what_the_guard_would_refuse() {
     assert!(!api.may(Facility::Vouchers, Action::Create));
     assert!(!api.may(Facility::VoucherType(payment_type()), Action::Create));
     assert!(!api.may(Facility::AccountsMasters, Action::Create));
-    assert!(api.may(Facility::Report(ReportFacility::BalanceSheet), Action::Display));
+    assert!(api.may(
+        Facility::Report(ReportFacility::BalanceSheet),
+        Action::Display
+    ));
 
     api.sign_out();
     api.sign_in("Asha", &pw("asha-pass")).unwrap();
