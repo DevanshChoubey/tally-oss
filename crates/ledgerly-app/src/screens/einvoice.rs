@@ -473,8 +473,8 @@ impl EInvoiceScreen {
         }
     }
 
-    fn draw(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) -> ScreenAction {
-        let mut action = ScreenAction::Stay;
+    /// The page head with its two buttons, and what a click on one starts.
+    fn draw_head(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
         let sub = self.subtitle_text();
         let (mut alter, mut bulk) = (false, false);
         page_head(ui, &t("einvoice.title"), Some(&sub), |ui| {
@@ -500,6 +500,11 @@ impl EInvoiceScreen {
         if bulk && let Some(w) = worker {
             self.start_bulk(w);
         }
+    }
+
+    fn draw(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) -> ScreenAction {
+        let mut action = ScreenAction::Stay;
+        self.draw_head(ui, worker);
         if let Some((kind, text)) = &self.note {
             note(ui, *kind, text);
             ui.add_space(12.0);
@@ -512,37 +517,10 @@ impl EInvoiceScreen {
         let mut opened = None;
         let mut save_clicked = false;
         let mut close_clicked = false;
+        let selected = self.selected;
         split(
             ui,
-            |ui| match &state {
-                EInvoiceState::Loading => {
-                    note(ui, NoteKind::Info, &t("einvoice.loading"));
-                }
-                EInvoiceState::Failed(why) => {
-                    note(ui, NoteKind::Bad, &tf("einvoice.failed", &[("why", why)]));
-                }
-                EInvoiceState::Ready {
-                    applicable_from: None,
-                    ..
-                } => {
-                    note(ui, NoteKind::Warn, &t("einvoice.not_set_note"));
-                }
-                EInvoiceState::Ready {
-                    report: Outcome::Unsupported(u),
-                    ..
-                } => {
-                    note(ui, NoteKind::Warn, &unsupported_text(u));
-                }
-                EInvoiceState::Ready {
-                    report: Outcome::Value(report),
-                    ..
-                } => {
-                    card_flush(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        opened = draw_report(ui, report, self.selected);
-                    });
-                }
-            },
+            |ui| opened = draw_left(ui, &state, selected),
             |ui| {
                 card(ui, |ui| {
                     title(ui, &t("einvoice.settings.title"));
@@ -921,4 +899,40 @@ impl Screen for EInvoiceScreen {
             });
         action
     }
+}
+
+/// The left of the page: the report's sections, or the note saying why there are none. Returns
+/// the row Enter or a click opened.
+fn draw_left(ui: &mut Ui, state: &EInvoiceState, selected: usize) -> Option<usize> {
+    let mut opened = None;
+    match state {
+        EInvoiceState::Loading => {
+            note(ui, NoteKind::Info, &t("einvoice.loading"));
+        }
+        EInvoiceState::Failed(why) => {
+            note(ui, NoteKind::Bad, &tf("einvoice.failed", &[("why", why)]));
+        }
+        EInvoiceState::Ready {
+            applicable_from: None,
+            ..
+        } => {
+            note(ui, NoteKind::Warn, &t("einvoice.not_set_note"));
+        }
+        EInvoiceState::Ready {
+            report: Outcome::Unsupported(u),
+            ..
+        } => {
+            note(ui, NoteKind::Warn, &unsupported_text(u));
+        }
+        EInvoiceState::Ready {
+            report: Outcome::Value(report),
+            ..
+        } => {
+            card_flush(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                opened = draw_report(ui, report, selected);
+            });
+        }
+    }
+    opened
 }

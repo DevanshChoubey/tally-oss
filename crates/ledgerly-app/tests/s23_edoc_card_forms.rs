@@ -569,7 +569,7 @@ fn an_opened_form_is_scrolled_into_a_short_window() {
         .and_then(|(_, n)| n.bounds())
         .unwrap_or_else(|| panic!("no Record as cancelled button among {names:?}"));
     output.drop_without_applying_deltas();
-    let y = (bounds.y0 + bounds.y1) / 2.0;
+    let y = f64::midpoint(bounds.y0, bounds.y1);
     assert!(
         y > 0.0 && y < f64::from(height),
         "the form's button is at y {y}, off a window {height} high"

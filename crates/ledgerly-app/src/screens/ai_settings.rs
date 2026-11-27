@@ -906,13 +906,9 @@ impl AiSettingsScreen {
                 self.loaded = false;
             }
             Reply::Exported { path, result } => {
+                let shown = crate::ui::shown_path::shown_path(&path);
                 let line = match result {
-                    Ok(Outcome::Value(())) => {
-                        format!(
-                            "Exported the AI activity log to {}.",
-                            crate::ui::shown_path::shown_path(&path)
-                        )
-                    }
+                    Ok(Outcome::Value(())) => format!("Exported the AI activity log to {shown}."),
                     Ok(Outcome::Unsupported(u)) => unsupported_text(&u),
                     Err(reason) => reason,
                 };

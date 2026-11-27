@@ -401,8 +401,11 @@ fn suggested(stem: &str, number: &str) -> String {
     format!("{stem}-{safe}.json")
 }
 
+/// Opens one of the card's forms, empty.
+type OpenForm = fn() -> EDocForm;
+
 /// The forms the card's Alt keys open, with the key name the card's state must offer.
-const FORM_KEYS: [(Key, &str, fn() -> EDocForm); 5] = [
+const FORM_KEYS: [(Key, &str, OpenForm); 5] = [
     (Key::S, "Alt+S", || {
         EDocForm::TypedIrn(TypedIrnForm::default())
     }),
@@ -526,8 +529,7 @@ impl EDocCard {
         let ewb = self
             .view()
             .and_then(|v| v.active_ewb)
-            .map(|n| n.to_string())
-            .unwrap_or_default();
+            .map_or_else(String::new, |n| n.to_string());
         let done = match done {
             Done::Ready(d) => d,
             Done::Lost => FormDone::NotRecorded("the engine stopped before it answered".to_owned()),
@@ -577,20 +579,21 @@ impl EDocCard {
         };
         let path = (self.saver.0)(&suggested(stem, number))?;
         let shown = crate::ui::shown_path::shown_path(&path);
-        Some(match std::fs::write(&path, text) {
-            Err(e) => Notice::Error(tf(
+        if let Err(e) = std::fs::write(&path, text) {
+            return Some(Notice::Error(tf(
                 "edoc.not_written",
                 &[("path", &shown), ("error", &e.to_string())],
-            )),
-            Ok(()) => {
-                let key = match which {
-                    Saved::CancelRequest => "edoc.done.saved_cancel",
-                    Saved::EInvoice => "edoc.done.saved_einvoice",
-                    Saved::EwayBill => "edoc.done.saved_ewb",
-                };
-                Notice::Info(tf(key, &[("number", number), ("path", &shown)]))
-            }
-        })
+            )));
+        }
+        let key = match which {
+            Saved::CancelRequest => "edoc.done.saved_cancel",
+            Saved::EInvoice => "edoc.done.saved_einvoice",
+            Saved::EwayBill => "edoc.done.saved_ewb",
+        };
+        Some(Notice::Info(tf(
+            key,
+            &[("number", number), ("path", &shown)],
+        )))
     }
 
     /// The card's keys for voucher `id` numbered `number`. With no form open: Alt+N and Alt+W
@@ -609,10 +612,9 @@ impl EDocCard {
             self.form_keys_pressed(ui, worker, id);
             return;
         }
-        let offered: Vec<String> = self
-            .view()
-            .map(|v| v.keys.iter().map(|(k, _)| k.clone()).collect())
-            .unwrap_or_default();
+        let offered: Vec<String> = self.view().map_or_else(Vec::new, |v| {
+            v.keys.iter().map(|(k, _)| k.clone()).collect()
+        });
         let pressed = |key: Key| ui.input_mut(|i| i.consume_key(Modifiers::ALT, key));
         let offers = |name: &str| offered.iter().any(|k| k == name);
         for (key, name, open) in FORM_KEYS {
@@ -708,7 +710,7 @@ impl EDocCard {
                             }
                             Ok(Outcome::Unsupported(u)) => FormDone::NotSaved(u.reason),
                             Err(e) => FormDone::NotSaved(e.to_string()),
-                        })
+                        });
                 }
             },
             EDocForm::TypedIrn(_) | EDocForm::CancelEwb(_) | EDocForm::ExtendEwb(_) => {}
@@ -843,155 +845,11 @@ impl EDocCard {
                 .font(bold_font(ui, TEXT_BODY + 1.0))
                 .color(tk.text),
         );
-        let mut first = focus;
-        let mut field =
-            |ui: &mut Ui, label: &str, text: &mut String, hint: Option<&str>, ph: Option<&str>| {
-                text_field(ui, label, text, hint, ph, std::mem::take(&mut first));
-            };
-        match form {
-            EDocForm::TypedIrn(f) => {
-                field(ui, "edoc.f.irn", &mut f.irn, None, None);
-                field(ui, "edoc.f.ack_no", &mut f.ack_no, None, None);
-                field(
-                    ui,
-                    "edoc.f.ack_date",
-                    &mut f.ack_date,
-                    Some("edoc.hint.ist"),
-                    None,
-                );
-            }
-            EDocForm::CancelIrn(f) => {
-                choose(
-                    ui,
-                    "edoc.f.reason",
-                    &mut f.reason,
-                    &IRN_REASONS,
-                    irn_reason_key,
-                );
-                field(
-                    ui,
-                    "edoc.f.remark",
-                    &mut f.remark,
-                    Some("edoc.hint.remark_100"),
-                    None,
-                );
-            }
-            EDocForm::PartB(f) => {
-                let mut mode = Some(f.mode);
-                choose(ui, "edoc.f.mode", &mut mode, &MODES, mode_key);
-                if let Some(m) = mode {
-                    f.mode = m;
-                }
-                field(
-                    ui,
-                    "edoc.f.distance",
-                    &mut f.distance,
-                    Some("edoc.hint.distance"),
-                    None,
-                );
-                field(ui, "edoc.f.vehicle_no", &mut f.vehicle_no, None, None);
-                let mut vehicle = Some(f.vehicle_type);
-                choose(
-                    ui,
-                    "edoc.f.vehicle_type",
-                    &mut vehicle,
-                    &VEHICLE_TYPES,
-                    vehicle_type_key,
-                );
-                if let Some(v) = vehicle {
-                    f.vehicle_type = v;
-                }
-                field(
-                    ui,
-                    "edoc.f.transporter_id",
-                    &mut f.transporter_id,
-                    None,
-                    Some("edoc.ph.transporter_id"),
-                );
-                field(
-                    ui,
-                    "edoc.f.transporter_name",
-                    &mut f.transporter_name,
-                    None,
-                    None,
-                );
-                field(ui, "edoc.f.doc_no", &mut f.doc_no, None, None);
-                field(
-                    ui,
-                    "edoc.f.doc_date",
-                    &mut f.doc_date,
-                    None,
-                    Some("edoc.ph.date"),
-                );
-            }
-            EDocForm::CancelEwb(f) => {
-                choose(
-                    ui,
-                    "edoc.f.reason",
-                    &mut f.reason,
-                    &EWB_CANCEL_REASONS,
-                    ewb_cancel_reason_key,
-                );
-                field(
-                    ui,
-                    "edoc.f.remark",
-                    &mut f.remark,
-                    Some("edoc.hint.remark_50"),
-                    None,
-                );
-            }
-            EDocForm::ExtendEwb(f) => {
-                choose(
-                    ui,
-                    "edoc.f.reason",
-                    &mut f.reason,
-                    &EWB_EXTEND_REASONS,
-                    extend_reason_key,
-                );
-                field(ui, "edoc.f.remark", &mut f.remark, None, None);
-                field(ui, "edoc.f.from_place", &mut f.from_place, None, None);
-                field(ui, "edoc.f.remaining_km", &mut f.remaining_km, None, None);
-                field(
-                    ui,
-                    "edoc.f.valid_until",
-                    &mut f.valid_until,
-                    Some("edoc.hint.ist_portal"),
-                    None,
-                );
-            }
-        }
+        draw_fields(ui, form, focus);
         ui.add_space(4.0);
         ui.add(egui::Label::new(RichText::new(t(note)).size(TEXT_BODY).color(tk.text_2)).wrap());
         ui.add_space(4.0);
-        let save = (Key::E, "Ctrl+E");
-        let record = (Key::A, "Ctrl+A");
-        let buttons: Vec<(&str, (Key, &str), ButtonKind)> = match form {
-            EDocForm::TypedIrn(_) => vec![("edoc.btn.record", record, ButtonKind::Primary)],
-            EDocForm::CancelIrn(_) => vec![
-                ("edoc.btn.save_request", save, ButtonKind::Secondary),
-                ("edoc.btn.record_cancelled", record, ButtonKind::Primary),
-            ],
-            EDocForm::PartB(_) => vec![("edoc.btn.save_json", save, ButtonKind::Primary)],
-            EDocForm::CancelEwb(_) => {
-                vec![("edoc.btn.record_cancelled", record, ButtonKind::Primary)]
-            }
-            EDocForm::ExtendEwb(_) => {
-                vec![("edoc.btn.record_extension", record, ButtonKind::Primary)]
-            }
-        };
-        let mut close = false;
-        let mut clicked: Option<Key> = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            for (label, (key, name), kind_of) in buttons {
-                if button(ui, &t(label), Some(name), kind_of).clicked() {
-                    clicked = Some(key);
-                }
-            }
-            if button(ui, &t("edoc.btn.close"), Some("Esc"), ButtonKind::Secondary).clicked() {
-                close = true;
-            }
-        });
+        let (close, clicked) = form_buttons(ui, form);
         if focus {
             // The form opens under the card's records, often below the window's edge: bring its
             // buttons into view on the frame it opens.
@@ -1017,6 +875,169 @@ impl EDocCard {
     }
 }
 
+/// The form's fields, the first text box focused on the frame the form opens.
+fn draw_fields(ui: &mut Ui, form: &mut EDocForm, focus: bool) {
+    let mut first = focus;
+    let mut field =
+        |ui: &mut Ui, label: &str, text: &mut String, hint: Option<&str>, ph: Option<&str>| {
+            text_field(ui, label, text, hint, ph, std::mem::take(&mut first));
+        };
+    match form {
+        EDocForm::TypedIrn(f) => {
+            field(ui, "edoc.f.irn", &mut f.irn, None, None);
+            field(ui, "edoc.f.ack_no", &mut f.ack_no, None, None);
+            field(
+                ui,
+                "edoc.f.ack_date",
+                &mut f.ack_date,
+                Some("edoc.hint.ist"),
+                None,
+            );
+        }
+        EDocForm::CancelIrn(f) => {
+            choose(
+                ui,
+                "edoc.f.reason",
+                &mut f.reason,
+                &IRN_REASONS,
+                irn_reason_key,
+            );
+            field(
+                ui,
+                "edoc.f.remark",
+                &mut f.remark,
+                Some("edoc.hint.remark_100"),
+                None,
+            );
+        }
+        EDocForm::PartB(f) => part_b_fields(ui, f, &mut field),
+        EDocForm::CancelEwb(f) => {
+            choose(
+                ui,
+                "edoc.f.reason",
+                &mut f.reason,
+                &EWB_CANCEL_REASONS,
+                ewb_cancel_reason_key,
+            );
+            field(
+                ui,
+                "edoc.f.remark",
+                &mut f.remark,
+                Some("edoc.hint.remark_50"),
+                None,
+            );
+        }
+        EDocForm::ExtendEwb(f) => {
+            choose(
+                ui,
+                "edoc.f.reason",
+                &mut f.reason,
+                &EWB_EXTEND_REASONS,
+                extend_reason_key,
+            );
+            field(ui, "edoc.f.remark", &mut f.remark, None, None);
+            field(ui, "edoc.f.from_place", &mut f.from_place, None, None);
+            field(ui, "edoc.f.remaining_km", &mut f.remaining_km, None, None);
+            field(
+                ui,
+                "edoc.f.valid_until",
+                &mut f.valid_until,
+                Some("edoc.hint.ist_portal"),
+                None,
+            );
+        }
+    }
+}
+
+/// Part B's fields, through `field` (the form's text box, which focuses the first one).
+fn part_b_fields(
+    ui: &mut Ui,
+    f: &mut PartBForm,
+    field: &mut impl FnMut(&mut Ui, &str, &mut String, Option<&str>, Option<&str>),
+) {
+    let mut mode = Some(f.mode);
+    choose(ui, "edoc.f.mode", &mut mode, &MODES, mode_key);
+    if let Some(m) = mode {
+        f.mode = m;
+    }
+    field(
+        ui,
+        "edoc.f.distance",
+        &mut f.distance,
+        Some("edoc.hint.distance"),
+        None,
+    );
+    field(ui, "edoc.f.vehicle_no", &mut f.vehicle_no, None, None);
+    let mut vehicle = Some(f.vehicle_type);
+    choose(
+        ui,
+        "edoc.f.vehicle_type",
+        &mut vehicle,
+        &VEHICLE_TYPES,
+        vehicle_type_key,
+    );
+    if let Some(v) = vehicle {
+        f.vehicle_type = v;
+    }
+    field(
+        ui,
+        "edoc.f.transporter_id",
+        &mut f.transporter_id,
+        None,
+        Some("edoc.ph.transporter_id"),
+    );
+    field(
+        ui,
+        "edoc.f.transporter_name",
+        &mut f.transporter_name,
+        None,
+        None,
+    );
+    field(ui, "edoc.f.doc_no", &mut f.doc_no, None, None);
+    field(
+        ui,
+        "edoc.f.doc_date",
+        &mut f.doc_date,
+        None,
+        Some("edoc.ph.date"),
+    );
+}
+
+/// The form's buttons; returns whether Close was clicked and the key a clicked button stands
+/// for.
+fn form_buttons(ui: &mut Ui, form: &EDocForm) -> (bool, Option<Key>) {
+    let save = (Key::E, "Ctrl+E");
+    let record = (Key::A, "Ctrl+A");
+    let buttons: Vec<(&str, (Key, &str), ButtonKind)> = match form {
+        EDocForm::TypedIrn(_) => vec![("edoc.btn.record", record, ButtonKind::Primary)],
+        EDocForm::CancelIrn(_) => vec![
+            ("edoc.btn.save_request", save, ButtonKind::Secondary),
+            ("edoc.btn.record_cancelled", record, ButtonKind::Primary),
+        ],
+        EDocForm::PartB(_) => vec![("edoc.btn.save_json", save, ButtonKind::Primary)],
+        EDocForm::CancelEwb(_) => {
+            vec![("edoc.btn.record_cancelled", record, ButtonKind::Primary)]
+        }
+        EDocForm::ExtendEwb(_) => {
+            vec![("edoc.btn.record_extension", record, ButtonKind::Primary)]
+        }
+    };
+    let mut close = false;
+    let mut clicked: Option<Key> = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+        for (label, (key, name), kind_of) in buttons {
+            if button(ui, &t(label), Some(name), kind_of).clicked() {
+                clicked = Some(key);
+            }
+        }
+        if button(ui, &t("edoc.btn.close"), Some("Esc"), ButtonKind::Secondary).clicked() {
+            close = true;
+        }
+    });
+    (close, clicked)
+}
+
 /// A field as the mock's `.fld`: the label, the text box the column's width, a hint under it.
 fn text_field(
     ui: &mut Ui,
@@ -1033,7 +1054,7 @@ fn text_field(
         ui,
         &label,
         egui::TextEdit::singleline(text)
-            .hint_text(placeholder.map(t).unwrap_or_default())
+            .hint_text(placeholder.map_or_else(String::new, t))
             .desired_width(ui.available_width()),
     );
     if focus {

@@ -418,6 +418,23 @@ fn export_details(v: &Voucher, supply_type: SupplyType) -> Result<Option<ExportD
     }))
 }
 
+/// The items' assessable value, CGST, SGST, IGST and total, each summed; `None` on overflow.
+fn item_sums(items: &[EInvItem]) -> Option<[Paise; 5]> {
+    let sum = |f: fn(&EInvItem) -> Paise| {
+        items
+            .iter()
+            .try_fold(Paise::ZERO, |acc, i| acc.checked_add(f(i)))
+            .ok()
+    };
+    Some([
+        sum(|i| i.assessable)?,
+        sum(|i| i.cgst)?,
+        sum(|i| i.sgst)?,
+        sum(|i| i.igst)?,
+        sum(|i| i.total)?,
+    ])
+}
+
 fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
     let doc_type = match doc_type_of(books, v) {
         Ok(t) => t,
@@ -444,18 +461,7 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
         Ok(items) => items,
         Err(why) => return Ok(no(why)),
     };
-    let sum = |f: fn(&EInvItem) -> Paise| {
-        items
-            .iter()
-            .try_fold(Paise::ZERO, |acc, i| acc.checked_add(f(i)))
-    };
-    let (Ok(assessable), Ok(cgst), Ok(sgst), Ok(igst), Ok(items_total)) = (
-        sum(|i| i.assessable),
-        sum(|i| i.cgst),
-        sum(|i| i.sgst),
-        sum(|i| i.igst),
-        sum(|i| i.total),
-    ) else {
+    let Some([assessable, cgst, sgst, igst, items_total]) = item_sums(&items) else {
         return Ok(no("the item amounts overflow"));
     };
     if let Some(why) = disagrees_with_stored(v, cgst, sgst, igst) {

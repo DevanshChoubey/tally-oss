@@ -149,9 +149,11 @@ fn with_no_e_invoicing_date_no_section_is_shown() {
         EInvoiceState::Ready {
             applicable_from, ..
         } => assert_eq!(*applicable_from, None),
-        other => panic!("expected the report read, got {other:?}"),
+        other @ (EInvoiceState::Loading | EInvoiceState::Failed(_)) => {
+            panic!("expected the report read, got {other:?}")
+        }
     }
-    assert!(screen.rows().is_empty());
+    assert_eq!(screen.rows().len(), 0);
     let tr = ledgerly_app::i18n::Tr::default();
     assert_eq!(
         screen.subtitle(&tr).unwrap(),
