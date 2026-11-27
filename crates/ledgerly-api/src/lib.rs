@@ -25,6 +25,7 @@ mod day_book_meta;
 mod deleted_names;
 mod einvoice;
 mod einvoice_irn;
+mod einvoice_report;
 mod error;
 mod events;
 pub mod facade;
@@ -82,6 +83,7 @@ pub use composition::{composition_category_from_stored, composition_category_sto
 pub use einvoice_irn::{
     BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, parse_irp_response,
 };
+pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
 pub use gst_filing::GstFiling;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{

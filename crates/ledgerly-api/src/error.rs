@@ -106,6 +106,14 @@ pub enum ApiError {
         /// The stored word.
         value: String,
     },
+    /// A company setting holds a value this build cannot read.
+    #[error("the company file holds '{value}' for setting {key}, which this build cannot read")]
+    BadSetting {
+        /// The setting key.
+        key: String,
+        /// The stored value.
+        value: String,
+    },
     /// The 2B file is for another GSTIN than the company's. Nothing was imported.
     #[error("this 2B file is for GSTIN {file}, not {company}")]
     Gstr2bWrongGstin {

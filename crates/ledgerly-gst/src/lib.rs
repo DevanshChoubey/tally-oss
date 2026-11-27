@@ -4,6 +4,7 @@
 pub mod classify;
 pub mod composition;
 pub mod compute;
+pub mod einvoice_scope;
 mod error;
 pub mod gstr1;
 pub mod gstr1a;
