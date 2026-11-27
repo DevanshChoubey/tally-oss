@@ -44,9 +44,14 @@
 //!
 //! Ids are allocated in this batch, deterministically, for a company that holds only the seeded
 //! reserved groups (ids 1 to 28) and Main Location (godown 1): custom groups start at 29, godowns
-//! at 2, every other kind at 1. Applying the
-//! events to a company with other masters needs an id base the frozen interface does not carry
-//! (see the interface request filed with this card).
+//! at 2, every other kind at 1.
+//!
+//! [`map_onto`] maps for a company that was pulled before (a pull again): an object whose GUID
+//! is in the company keeps the company's id for it, a cost category or centre the company holds
+//! by name keeps its id, a voucher type the company holds by name with no GUID (a default type)
+//! keeps its id, and every other object is numbered after the company's highest id of its kind.
+//! Batches are numbered after the company's highest; matching them is the caller's (they carry no
+//! GUID). The stock check is the caller's too, on the books the pull again leaves.
 //!
 //! # Warnings
 //!
@@ -284,19 +289,158 @@ pub fn map_with_warnings(
     masters: &[TallyMaster],
     vouchers: &[TVoucher],
 ) -> Result<Mapped, MapError> {
-    let mut state = State::new()?;
-    state.map_groups(masters)?;
-    state.map_stock_masters(masters, vouchers)?;
-    state.map_ledgers(masters)?;
-    state.map_voucher_types(masters)?;
-    for voucher in vouchers {
-        state.map_voucher(voucher)?;
-    }
+    let mut state = State::new(Reuse::default())?;
+    state.map_all(masters, vouchers)?;
     state.check_stock()?;
     Ok(Mapped {
         events: state.events,
         warnings: state.warnings,
     })
+}
+
+/// Like [`map_with_warnings`], for a company that was pulled before and holds `base` and
+/// `base_vouchers`: ids are taken from the company as the module docs say, and the stock is not
+/// checked. Every master and voucher in the export is still created by an event; the caller
+/// compares them with the company.
+///
+/// # Errors
+/// [`MapError`] for the first object that cannot be mapped, or when the company's ids leave no
+/// room to number a new object.
+pub fn map_onto(
+    masters: &[TallyMaster],
+    vouchers: &[TVoucher],
+    base: &Masters,
+    base_vouchers: &BTreeMap<VoucherId, Voucher>,
+) -> Result<Mapped, MapError> {
+    let mut state = State::new(Reuse::of(base, base_vouchers))?;
+    state.map_all(masters, vouchers)?;
+    Ok(Mapped {
+        events: state.events,
+        warnings: state.warnings,
+    })
+}
+
+/// The kinds of object a GUID is looked up for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Group,
+    Ledger,
+    VoucherType,
+    Unit,
+    StockGroup,
+    Godown,
+    StockItem,
+    Voucher,
+}
+
+/// The ids a company that was pulled before already gives to objects (see the module docs).
+#[derive(Default)]
+struct Reuse {
+    by_guid: BTreeMap<(Kind, String), u64>,
+    cost_categories: BTreeMap<String, CostCategoryId>,
+    cost_centres: BTreeMap<String, CostCentreId>,
+    /// Voucher types with no GUID (the defaults), by name.
+    voucher_types: BTreeMap<String, VoucherTypeId>,
+    /// The highest id of each kind in the company, by counter name.
+    highest: BTreeMap<&'static str, u64>,
+}
+
+impl Reuse {
+    fn of(base: &Masters, vouchers: &BTreeMap<VoucherId, Voucher>) -> Self {
+        let mut by_guid = BTreeMap::new();
+        let mut put = |kind: Kind, tally: Option<&TallyRef>, id: u64| {
+            if let Some(t) = tally {
+                by_guid.insert((kind, t.guid.clone()), id);
+            }
+        };
+        for g in base.groups.values() {
+            put(Kind::Group, g.tally.as_ref(), g.id.0);
+        }
+        for l in base.ledgers.values() {
+            put(Kind::Ledger, l.tally.as_ref(), l.id.0);
+        }
+        for t in base.voucher_types.values() {
+            put(Kind::VoucherType, t.tally.as_ref(), t.id.0);
+        }
+        for u in base.units.values() {
+            put(Kind::Unit, u.tally.as_ref(), u.id.0);
+        }
+        for g in base.stock_groups.values() {
+            put(Kind::StockGroup, g.tally.as_ref(), g.id.0);
+        }
+        for g in base.godowns.values() {
+            put(Kind::Godown, g.tally.as_ref(), g.id.0);
+        }
+        for i in base.stock_items.values() {
+            put(Kind::StockItem, i.tally.as_ref(), i.id.0);
+        }
+        for v in vouchers.values() {
+            put(Kind::Voucher, v.tally.as_ref(), v.id.0);
+        }
+        let highest = |ids: &mut dyn Iterator<Item = u64>| ids.max().unwrap_or(0);
+        Reuse {
+            by_guid,
+            cost_categories: base
+                .cost_categories
+                .values()
+                .map(|c| (c.name.clone(), c.id))
+                .collect(),
+            cost_centres: base
+                .cost_centres
+                .values()
+                .map(|c| (c.name.clone(), c.id))
+                .collect(),
+            voucher_types: base
+                .voucher_types
+                .values()
+                .filter(|t| t.tally.is_none())
+                .map(|t| (t.name.clone(), t.id))
+                .collect(),
+            highest: [
+                ("groups", highest(&mut base.groups.keys().map(|k| k.0))),
+                ("ledgers", highest(&mut base.ledgers.keys().map(|k| k.0))),
+                (
+                    "voucher types",
+                    highest(&mut base.voucher_types.keys().map(|k| k.0)),
+                ),
+                ("vouchers", highest(&mut vouchers.keys().map(|k| k.0))),
+                ("units", highest(&mut base.units.keys().map(|k| k.0))),
+                (
+                    "stock groups",
+                    highest(&mut base.stock_groups.keys().map(|k| k.0)),
+                ),
+                ("godowns", highest(&mut base.godowns.keys().map(|k| k.0))),
+                (
+                    "cost categories",
+                    highest(&mut base.cost_categories.keys().map(|k| k.0)),
+                ),
+                (
+                    "cost centres",
+                    highest(&mut base.cost_centres.keys().map(|k| k.0)),
+                ),
+                (
+                    "stock items",
+                    highest(&mut base.stock_items.keys().map(|k| k.0)),
+                ),
+                ("batches", highest(&mut base.batches.keys().map(|k| k.0))),
+            ]
+            .into_iter()
+            .collect(),
+        }
+    }
+
+    /// The first id to number new objects from: `first`, or past the company's highest.
+    fn counter(&self, what: &'static str, first: u64) -> Result<Counter, MapError> {
+        let past = match self.highest.get(what) {
+            Some(&high) => high.checked_add(1).ok_or(MapError::IdOverflow { what })?,
+            None => first,
+        };
+        Ok(Counter(past.max(first)))
+    }
+
+    fn guid(&self, kind: Kind, guid: &str) -> Option<u64> {
+        self.by_guid.get(&(kind, guid.to_owned())).copied()
+    }
 }
 
 /// A counter that refuses to wrap.
@@ -313,6 +457,7 @@ impl Counter {
 }
 
 struct State {
+    reuse: Reuse,
     events: Vec<Event>,
     warnings: Vec<MapWarning>,
     guids: BTreeSet<String>,
@@ -339,7 +484,7 @@ struct State {
 }
 
 impl State {
-    fn new() -> Result<Self, MapError> {
+    fn new(reuse: Reuse) -> Result<Self, MapError> {
         let seeds = reserved_groups();
         let first_free = seeds
             .iter()
@@ -358,29 +503,55 @@ impl State {
             .checked_add(1)
             .ok_or(MapError::IdOverflow { what: "godowns" })?;
         Ok(State {
+            next_group: reuse.counter("groups", first_free)?,
+            next_ledger: reuse.counter("ledgers", 1)?,
+            next_voucher_type: reuse.counter("voucher types", 1)?,
+            next_voucher: reuse.counter("vouchers", 1)?,
+            next_unit: reuse.counter("units", 1)?,
+            next_stock_group: reuse.counter("stock groups", 1)?,
+            next_godown: reuse.counter("godowns", first_godown)?,
+            next_cost_category: reuse.counter("cost categories", 1)?,
+            next_cost_centre: reuse.counter("cost centres", 1)?,
+            next_stock_item: reuse.counter("stock items", 1)?,
+            next_batch: reuse.counter("batches", 1)?,
+            reuse,
             events: Vec::new(),
             warnings: Vec::new(),
             guids: BTreeSet::new(),
             groups: seeds.iter().map(|g| (g.name.clone(), g.id)).collect(),
             ledgers: BTreeMap::new(),
             voucher_types: BTreeMap::new(),
-            next_group: Counter(first_free),
-            next_ledger: Counter(1),
-            next_voucher_type: Counter(1),
-            next_voucher: Counter(1),
             masters: Masters {
                 godowns: godowns.iter().map(|g| (g.id, g.clone())).collect(),
                 ..Masters::default()
             },
             vouchers: BTreeMap::new(),
-            next_unit: Counter(1),
-            next_stock_group: Counter(1),
-            next_godown: Counter(first_godown),
-            next_cost_category: Counter(1),
-            next_cost_centre: Counter(1),
-            next_stock_item: Counter(1),
-            next_batch: Counter(1),
         })
+    }
+
+    fn map_all(&mut self, masters: &[TallyMaster], vouchers: &[TVoucher]) -> Result<(), MapError> {
+        self.map_groups(masters)?;
+        self.map_stock_masters(masters, vouchers)?;
+        self.map_ledgers(masters)?;
+        self.map_voucher_types(masters)?;
+        for voucher in vouchers {
+            self.map_voucher(voucher)?;
+        }
+        Ok(())
+    }
+
+    /// The id the company gives the object of `kind` with `guid`, or the next from `counter`.
+    fn id_for(
+        reuse: &Reuse,
+        kind: Kind,
+        guid: &str,
+        counter: &mut Counter,
+        what: &'static str,
+    ) -> Result<u64, MapError> {
+        match reuse.guid(kind, guid) {
+            Some(id) => Ok(id),
+            None => counter.take(what),
+        }
     }
 
     fn warn(&mut self, object: &str, message: impl Into<String>) {
@@ -542,7 +713,13 @@ impl State {
             });
         }
         self.register_guid(&rec.tally_ref.guid)?;
-        let id = GroupId(self.next_group.take("groups")?);
+        let id = GroupId(Self::id_for(
+            &self.reuse,
+            Kind::Group,
+            &rec.tally_ref.guid,
+            &mut self.next_group,
+            "groups",
+        )?);
         self.groups.insert(rec.name.clone(), id);
         self.warn_dropped(&format!("group '{}'", rec.name), rec, &[]);
         self.events
@@ -573,6 +750,10 @@ impl State {
         Ok(())
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one ledger's fields, its id and its warnings, read in the order they are checked"
+    )]
     fn map_ledger(&mut self, rec: &MasterRecord) -> Result<(), MapError> {
         let object = format!("ledger '{}'", rec.name);
         // TallyPrime's predefined Profit & Loss A/c is "grouped under the Primary group" and takes
@@ -612,7 +793,13 @@ impl State {
             element_flag(&object, &rec.extra, "ISCOSTCENTRESON")?.unwrap_or(false);
         let (party, party_notes) = stock::party_details(&object, &rec.extra)?;
         self.register_guid(&rec.tally_ref.guid)?;
-        let id = LedgerId(self.next_ledger.take("ledgers")?);
+        let id = LedgerId(Self::id_for(
+            &self.reuse,
+            Kind::Ledger,
+            &rec.tally_ref.guid,
+            &mut self.next_ledger,
+            "ledgers",
+        )?);
         self.ledgers.insert(rec.name.clone(), id);
         self.warn_dropped(
             &object,
@@ -683,7 +870,23 @@ impl State {
             });
         }
         self.register_guid(&rec.tally_ref.guid)?;
-        let id = VoucherTypeId(self.next_voucher_type.take("voucher types")?);
+        let id = match self.reuse.voucher_types.get(&rec.name) {
+            Some(&id)
+                if self
+                    .reuse
+                    .guid(Kind::VoucherType, &rec.tally_ref.guid)
+                    .is_none() =>
+            {
+                id
+            }
+            Some(_) | None => VoucherTypeId(Self::id_for(
+                &self.reuse,
+                Kind::VoucherType,
+                &rec.tally_ref.guid,
+                &mut self.next_voucher_type,
+                "voucher types",
+            )?),
+        };
         self.voucher_types.insert(rec.name.clone(), id);
         self.warn_dropped(&object, rec, &[]);
         self.warn(
@@ -796,7 +999,13 @@ impl State {
         }
         self.register_guid(&rec.tally_ref.guid)?;
         let mut unit = built.value;
-        unit.id = UnitId(self.next_unit.take("units")?);
+        unit.id = UnitId(Self::id_for(
+            &self.reuse,
+            Kind::Unit,
+            &rec.tally_ref.guid,
+            &mut self.next_unit,
+            "units",
+        )?);
         self.warn_all(&f.object(), built.dropped);
         self.masters.units.insert(unit.id, unit.clone());
         self.events
@@ -815,7 +1024,13 @@ impl State {
         }
         self.register_guid(&rec.tally_ref.guid)?;
         let mut group = built.value;
-        group.id = StockGroupId(self.next_stock_group.take("stock groups")?);
+        group.id = StockGroupId(Self::id_for(
+            &self.reuse,
+            Kind::StockGroup,
+            &rec.tally_ref.guid,
+            &mut self.next_stock_group,
+            "stock groups",
+        )?);
         self.warn_all(&f.object(), built.dropped);
         self.masters.stock_groups.insert(group.id, group.clone());
         self.events
@@ -847,7 +1062,13 @@ impl State {
             });
             return Ok(());
         }
-        godown.id = GodownId(self.next_godown.take("godowns")?);
+        godown.id = GodownId(Self::id_for(
+            &self.reuse,
+            Kind::Godown,
+            &rec.tally_ref.guid,
+            &mut self.next_godown,
+            "godowns",
+        )?);
         self.masters.godowns.insert(godown.id, godown.clone());
         self.events
             .push(Event::MasterCreated(MasterSnapshot::Godown(godown)));
@@ -865,7 +1086,10 @@ impl State {
         }
         self.register_guid(&rec.tally_ref.guid)?;
         let mut category = built.value;
-        category.id = CostCategoryId(self.next_cost_category.take("cost categories")?);
+        category.id = match self.reuse.cost_categories.get(&rec.name) {
+            Some(&id) => id,
+            None => CostCategoryId(self.next_cost_category.take("cost categories")?),
+        };
         self.warn_all(&f.object(), built.dropped);
         self.masters
             .cost_categories
@@ -886,7 +1110,10 @@ impl State {
         }
         self.register_guid(&rec.tally_ref.guid)?;
         let mut centre = built.value;
-        centre.id = CostCentreId(self.next_cost_centre.take("cost centres")?);
+        centre.id = match self.reuse.cost_centres.get(&rec.name) {
+            Some(&id) => id,
+            None => CostCentreId(self.next_cost_centre.take("cost centres")?),
+        };
         self.warn_all(&f.object(), built.dropped);
         self.masters.cost_centres.insert(centre.id, centre.clone());
         self.events
@@ -912,7 +1139,13 @@ impl State {
         }
         self.register_guid(&rec.tally_ref.guid)?;
         let mut item = plan.item.clone();
-        item.id = StockItemId(self.next_stock_item.take("stock items")?);
+        item.id = StockItemId(Self::id_for(
+            &self.reuse,
+            Kind::StockItem,
+            &rec.tally_ref.guid,
+            &mut self.next_stock_item,
+            "stock items",
+        )?);
         self.warn_all(&f.object(), plan.dropped.clone());
         self.masters.stock_items.insert(item.id, item.clone());
         self.events
@@ -995,30 +1228,7 @@ impl State {
     /// voucher whose stock effect they refuse is refused here, so the import never leaves a
     /// company that cannot be opened.
     fn check_stock(&self) -> Result<(), MapError> {
-        match ledgerly_store::stock_load::moves_from_vouchers(&self.masters, &self.vouchers) {
-            Ok(_) => Ok(()),
-            Err(StoreError::Unsupported { voucher, reason }) => Err(MapError::Unsupported {
-                what: self.vouchers.get(&voucher).map_or_else(
-                    || format!("voucher {}", voucher.0),
-                    |v| {
-                        format!(
-                            "{} voucher {} dated {}",
-                            self.masters
-                                .voucher_types
-                                .get(&v.type_id)
-                                .map_or("", |t| t.name.as_str()),
-                            v.number.as_deref().unwrap_or("(no number)"),
-                            v.date
-                        )
-                    },
-                ),
-                reason: format!("the books would refuse its stock: {reason}"),
-            }),
-            Err(other) => Err(MapError::Unsupported {
-                what: "the stock of the imported vouchers".to_owned(),
-                reason: other.to_string(),
-            }),
-        }
+        check_stock(&self.masters, &self.vouchers)
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1064,7 +1274,13 @@ impl State {
             self.next_batch.0,
         )?;
         self.register_guid(guid)?;
-        let id = VoucherId(self.next_voucher.take("vouchers")?);
+        let id = VoucherId(Self::id_for(
+            &self.reuse,
+            Kind::Voucher,
+            guid,
+            &mut self.next_voucher,
+            "vouchers",
+        )?);
         self.apply_stock_masters(&label, &stock)?;
         ledger_lines.extend(stock.ledger_lines);
         let mode = match (invoice, stock.inventory.is_empty()) {
@@ -1189,6 +1405,41 @@ impl State {
         }
         Ok(out)
     }
+}
+
+/// Works out the stock `vouchers` move as the books will when they load: a voucher whose stock
+/// effect they refuse is [`MapError::Unsupported`], named by type, number and date.
+pub(crate) fn check_stock(
+    masters: &Masters,
+    vouchers: &BTreeMap<VoucherId, Voucher>,
+) -> Result<(), MapError> {
+    match ledgerly_store::stock_load::moves_from_vouchers(masters, vouchers) {
+        Ok(_) => Ok(()),
+        Err(StoreError::Unsupported { voucher, reason }) => Err(MapError::Unsupported {
+            what: vouchers.get(&voucher).map_or_else(
+                || format!("voucher {}", voucher.0),
+                |v| describe_voucher(masters, v),
+            ),
+            reason: format!("the books would refuse its stock: {reason}"),
+        }),
+        Err(other) => Err(MapError::Unsupported {
+            what: "the stock of the imported vouchers".to_owned(),
+            reason: other.to_string(),
+        }),
+    }
+}
+
+/// A voucher as the user knows it: `Sales voucher 1 dated 2026-05-01`.
+pub(crate) fn describe_voucher(masters: &Masters, v: &Voucher) -> String {
+    format!(
+        "{} voucher {} dated {}",
+        masters
+            .voucher_types
+            .get(&v.type_id)
+            .map_or("", |t| t.name.as_str()),
+        v.number.as_deref().unwrap_or("(no number)"),
+        v.date
+    )
 }
 
 /// The builders' view of a record from the pull.

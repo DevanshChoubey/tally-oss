@@ -1,0 +1,652 @@
+//! A pull again into a company that was pulled before: the mapped export is compared with the
+//! company by GUID, and only what changed is written.
+//!
+//! The other program's own import matches a voucher by its GUID ("Overwrite voucher when a
+//! voucher with same GUID exists": "the existing voucher gets overwritten",
+//! <https://help.tallysolutions.com/import-data-faq/>, read 2026-11-27) and replaces a master
+//! already in the company under "Modify with new data"
+//! (<https://help.tallysolutions.com/import-data-from-xml-json/>, read 2026-11-28). A pull again
+//! does the same for the whole company:
+//!
+//! - an object of the export that the company holds (by GUID; a cost category or centre by name;
+//!   a batch by item and name, as they carry no GUID) and that has not changed gives no event, so
+//!   the same export pulled twice commits nothing;
+//! - a changed one is altered in place and keeps its id. Fields the export does not carry keep
+//!   the company's value: a ledger's aliases, bank, tax and GST details, reserved role and
+//!   ineligible-credit flag; a voucher type's numbering and abbreviation; a unit's UQC; a stock
+//!   item's alternate unit, standard costs, HSN and GST history when the export has none; a
+//!   voucher's series, dates of supply and payment, place of supply, reverse charge, reference
+//!   and stored GST;
+//! - a new one is created, numbered after the company's highest id of its kind;
+//! - an object the company holds with a GUID that the export no longer has is kept, with a
+//!   warning; one made in the company (no GUID) is kept silently.
+//!
+//! Refused, with nothing written: a name the books would then hold twice (for example a ledger
+//! of the export with the name of a ledger the company holds under another GUID), a GUID the
+//! company holds twice, an export none of whose GUIDs the company holds (another company), a
+//! voucher posted or changed on or before the lock date, and stock the books would refuse.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ledgerly_core::{BatchId, Date, TallyRef, Unsupported, VoucherId};
+use ledgerly_model::{Books, MasterSnapshot, Masters, Voucher};
+use ledgerly_store::Event;
+
+use crate::import::ImportWarning;
+use crate::mapping::{MapError, check_stock, describe_voucher};
+
+/// The events a pull again commits, and its warnings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rebased {
+    /// Creations and alterations, by kind (masters, then vouchers).
+    pub events: Vec<Event>,
+    /// Objects the company holds with a GUID that the export no longer has.
+    pub warnings: Vec<ImportWarning>,
+}
+
+/// The export's objects, as its events leave them.
+#[derive(Default)]
+struct Fresh {
+    masters: Masters,
+    vouchers: BTreeMap<VoucherId, Voucher>,
+}
+
+/// Compares the mapped export `events` (from [`crate::mapping::map_onto`] over `base`, with the
+/// openings set) with `base` and returns what to commit. `lock` is the company's lock date.
+///
+/// # Errors
+/// [`Unsupported`] for the refusals in the module documentation.
+pub fn rebase(
+    events: Vec<Event>,
+    base: &Books,
+    lock: Option<Date>,
+) -> Result<Rebased, Unsupported> {
+    check_base_guids(base)?;
+    let mut fresh = coalesce(events)?;
+    match_batches(&mut fresh, &base.masters);
+    check_same_company(&fresh, base)?;
+    let (fin, mut out) = diff_masters(&fresh.masters, &base.masters);
+    let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out)?;
+    check_names(&fin)?;
+    check_stock(&fin, &vouchers).map_err(|e| {
+        let (what, reason) = match e {
+            MapError::Unsupported { what, reason } => (what, reason),
+            other @ (MapError::UnknownParent { .. }
+            | MapError::GroupCycle { .. }
+            | MapError::LedgerWithoutGroup { .. }
+            | MapError::DuplicateName { .. }
+            | MapError::DuplicateGuid { .. }
+            | MapError::MissingGuid { .. }
+            | MapError::UnknownReservedName { .. }
+            | MapError::ReservedGroupMoved { .. }
+            | MapError::UnknownLedger { .. }
+            | MapError::UnknownVoucherType { .. }
+            | MapError::BillSumMismatch { .. }
+            | MapError::BadValue { .. }
+            | MapError::UnknownMaster { .. }
+            | MapError::Read { .. }
+            | MapError::CostSumMismatch { .. }
+            | MapError::Money { .. }
+            | MapError::IdOverflow { .. }) => {
+                ("the stock of the vouchers".to_owned(), other.to_string())
+            }
+        };
+        Unsupported {
+            what: format!("Pull again: {what}"),
+            reason: format!("{reason}. Nothing was imported."),
+        }
+    })?;
+    Ok(Rebased {
+        events: out,
+        warnings: missing(&fresh, base),
+    })
+}
+
+/// The masters the books hold after the pull again, and the events that get them there, by kind.
+fn diff_masters(f: &Masters, b: &Masters) -> (Masters, Vec<Event>) {
+    let mut out = Vec::new();
+    let mut fin = b.clone();
+    macro_rules! kind {
+        ($field:ident, $merge:path, $variant:ident) => {
+            diff(
+                &f.$field,
+                &b.$field,
+                &mut fin.$field,
+                $merge,
+                MasterSnapshot::$variant,
+                &mut out,
+            )
+        };
+    }
+    kind!(groups, merge::group, Group);
+    kind!(units, merge::unit, Unit);
+    kind!(stock_groups, merge::stock_group, StockGroup);
+    kind!(godowns, merge::fresh, Godown);
+    kind!(cost_categories, merge::fresh, CostCategory);
+    kind!(cost_centres, merge::fresh, CostCentre);
+    kind!(stock_items, merge::stock_item, StockItem);
+    kind!(batches, merge::batch, Batch);
+    kind!(ledgers, merge::ledger, Ledger);
+    kind!(voucher_types, merge::voucher_type, VoucherType);
+    (fin, out)
+}
+
+/// The vouchers the books hold after the pull again; pushes the postings and alterations.
+fn diff_vouchers(
+    fresh: &Fresh,
+    base: &Books,
+    fin: &Masters,
+    lock: Option<Date>,
+    out: &mut Vec<Event>,
+) -> Result<BTreeMap<VoucherId, Voucher>, Unsupported> {
+    let mut vouchers = base.vouchers.clone();
+    for (id, v) in &fresh.vouchers {
+        if let Some(before) = base.vouchers.get(id) {
+            let after = merge::voucher(before, v);
+            if after != *before {
+                check_lock(fin, before, lock)?;
+                check_lock(fin, &after, lock)?;
+                out.push(Event::VoucherAltered {
+                    before: before.clone(),
+                    after: after.clone(),
+                });
+                vouchers.insert(*id, after);
+            }
+        } else {
+            check_lock(fin, v, lock)?;
+            out.push(Event::VoucherPosted(v.clone()));
+            vouchers.insert(*id, v.clone());
+        }
+    }
+    Ok(vouchers)
+}
+
+/// Creates what `fresh` holds that `base` does not, and alters what `merge(base, fresh)` changes.
+fn diff<K: Ord + Copy, V: Clone + PartialEq>(
+    fresh: &BTreeMap<K, V>,
+    base: &BTreeMap<K, V>,
+    fin: &mut BTreeMap<K, V>,
+    merge: fn(&V, &V) -> V,
+    wrap: fn(V) -> MasterSnapshot,
+    out: &mut Vec<Event>,
+) {
+    for (id, f) in fresh {
+        if let Some(b) = base.get(id) {
+            let after = merge(b, f);
+            if after != *b {
+                out.push(Event::MasterAltered {
+                    before: wrap(b.clone()),
+                    after: wrap(after.clone()),
+                });
+                fin.insert(*id, after);
+            }
+        } else {
+            out.push(Event::MasterCreated(wrap(f.clone())));
+            fin.insert(*id, f.clone());
+        }
+    }
+}
+
+/// The objects `events` leave, applied in order to an empty company.
+fn coalesce(events: Vec<Event>) -> Result<Fresh, Unsupported> {
+    let mut fresh = Fresh::default();
+    for event in events {
+        match event {
+            Event::MasterCreated(m) | Event::MasterAltered { after: m, .. } => {
+                put(&mut fresh.masters, m);
+            }
+            Event::VoucherPosted(v) | Event::VoucherAltered { after: v, .. } => {
+                fresh.vouchers.insert(v.id, v);
+            }
+            other @ (Event::MasterDeleted(_)
+            | Event::VoucherCancelled { .. }
+            | Event::VoucherDeleted { .. }
+            | Event::SettingChanged { .. }
+            | Event::PeriodLocked { .. }
+            | Event::StatementImported(_)
+            | Event::BankStatementStored { .. }
+            | Event::Gstr2bImported { .. }
+            | Event::ImsActionRecorded { .. }
+            | Event::Gstr3bFiled { .. }
+            | Event::AiActivityRecorded(_)
+            | Event::MatchConfirmed(_)
+            | Event::AiProposalRecorded(_)) => {
+                return Err(Unsupported {
+                    what: "Pull again".to_owned(),
+                    reason: format!(
+                        "the mapping gave an event a pull again does not apply ({other:?}). \
+                         Nothing was imported."
+                    ),
+                });
+            }
+        }
+    }
+    Ok(fresh)
+}
+
+fn put(m: &mut Masters, snapshot: MasterSnapshot) {
+    match snapshot {
+        MasterSnapshot::Group(x) => {
+            m.groups.insert(x.id, x);
+        }
+        MasterSnapshot::Ledger(x) => {
+            m.ledgers.insert(x.id, x);
+        }
+        MasterSnapshot::VoucherType(x) => {
+            m.voucher_types.insert(x.id, x);
+        }
+        MasterSnapshot::Unit(x) => {
+            m.units.insert(x.id, x);
+        }
+        MasterSnapshot::StockGroup(x) => {
+            m.stock_groups.insert(x.id, x);
+        }
+        MasterSnapshot::StockItem(x) => {
+            m.stock_items.insert(x.id, x);
+        }
+        MasterSnapshot::Godown(x) => {
+            m.godowns.insert(x.id, x);
+        }
+        MasterSnapshot::Batch(x) => {
+            m.batches.insert(x.id, x);
+        }
+        MasterSnapshot::CostCategory(x) => {
+            m.cost_categories.insert(x.id, x);
+        }
+        MasterSnapshot::CostCentre(x) => {
+            m.cost_centres.insert(x.id, x);
+        }
+    }
+}
+
+/// Gives each batch of the export that the company holds (same item and name) the company's id,
+/// in the batches, the item openings and the voucher allocations.
+fn match_batches(fresh: &mut Fresh, base: &Masters) {
+    let held: BTreeMap<(u64, &str), BatchId> = base
+        .batches
+        .values()
+        .map(|b| ((b.item.0, b.name.as_str()), b.id))
+        .collect();
+    let remap: BTreeMap<BatchId, BatchId> = fresh
+        .masters
+        .batches
+        .values()
+        .filter_map(|b| {
+            held.get(&(b.item.0, b.name.as_str()))
+                .filter(|&&id| id != b.id)
+                .map(|&id| (b.id, id))
+        })
+        .collect();
+    if remap.is_empty() {
+        return;
+    }
+    let to = |id: &mut Option<BatchId>| {
+        if let Some(new) = id.and_then(|old| remap.get(&old)) {
+            *id = Some(*new);
+        }
+    };
+    fresh.masters.batches = std::mem::take(&mut fresh.masters.batches)
+        .into_values()
+        .map(|mut b| {
+            if let Some(new) = remap.get(&b.id) {
+                b.id = *new;
+            }
+            (b.id, b)
+        })
+        .collect();
+    for item in fresh.masters.stock_items.values_mut() {
+        for opening in &mut item.opening {
+            to(&mut opening.batch);
+        }
+    }
+    for v in fresh.vouchers.values_mut() {
+        for line in &mut v.inventory_lines {
+            for allocation in &mut line.godowns {
+                to(&mut allocation.batch);
+            }
+        }
+    }
+}
+
+/// Every GUID the company holds, with what holds it.
+fn base_guids(base: &Books) -> Vec<(String, String)> {
+    let m = &base.masters;
+    let mut all: Vec<(Option<&TallyRef>, String)> = Vec::new();
+    all.extend(
+        m.groups
+            .values()
+            .map(|x| (x.tally.as_ref(), format!("group '{}'", x.name))),
+    );
+    all.extend(
+        m.ledgers
+            .values()
+            .map(|x| (x.tally.as_ref(), format!("ledger '{}'", x.name))),
+    );
+    all.extend(
+        m.voucher_types
+            .values()
+            .map(|x| (x.tally.as_ref(), format!("voucher type '{}'", x.name))),
+    );
+    all.extend(
+        m.units
+            .values()
+            .map(|x| (x.tally.as_ref(), format!("unit '{}'", x.symbol))),
+    );
+    all.extend(
+        m.stock_groups
+            .values()
+            .map(|x| (x.tally.as_ref(), format!("stock group '{}'", x.name))),
+    );
+    all.extend(
+        m.godowns
+            .values()
+            .map(|x| (x.tally.as_ref(), format!("godown '{}'", x.name))),
+    );
+    all.extend(
+        m.stock_items
+            .values()
+            .map(|x| (x.tally.as_ref(), format!("stock item '{}'", x.name))),
+    );
+    all.extend(
+        base.vouchers
+            .values()
+            .map(|v| (v.tally.as_ref(), describe_voucher(m, v))),
+    );
+    all.into_iter()
+        .filter_map(|(t, what)| t.map(|t| (t.guid.clone(), what)))
+        .collect()
+}
+
+/// Whether the company holds any GUID, that is, was pulled or imported from the other program.
+#[must_use]
+pub fn holds_guids(base: &Books) -> bool {
+    !base_guids(base).is_empty()
+}
+
+fn check_base_guids(base: &Books) -> Result<(), Unsupported> {
+    let mut seen: BTreeMap<String, String> = BTreeMap::new();
+    for (guid, what) in base_guids(base) {
+        if let Some(first) = seen.insert(guid.clone(), what.clone()) {
+            return Err(Unsupported {
+                what: format!("Pull again: {first} and {what}"),
+                reason: format!(
+                    "both carry the other program's GUID {guid}, so the export cannot be matched \
+                     to the books. Nothing was imported."
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Refuses an export none of whose GUIDs the company holds.
+fn check_same_company(fresh: &Fresh, base: &Books) -> Result<(), Unsupported> {
+    let held: BTreeSet<String> = base_guids(base).into_iter().map(|(g, _)| g).collect();
+    let m = &fresh.masters;
+    let mut guids = m
+        .groups
+        .values()
+        .filter_map(|x| x.tally.as_ref())
+        .chain(m.ledgers.values().filter_map(|x| x.tally.as_ref()))
+        .chain(m.voucher_types.values().filter_map(|x| x.tally.as_ref()))
+        .chain(m.units.values().filter_map(|x| x.tally.as_ref()))
+        .chain(m.stock_groups.values().filter_map(|x| x.tally.as_ref()))
+        .chain(m.godowns.values().filter_map(|x| x.tally.as_ref()))
+        .chain(m.stock_items.values().filter_map(|x| x.tally.as_ref()))
+        .chain(fresh.vouchers.values().filter_map(|x| x.tally.as_ref()));
+    if guids.any(|t| held.contains(&t.guid)) {
+        return Ok(());
+    }
+    Err(Unsupported {
+        what: "Pull again".to_owned(),
+        reason: "none of the masters or vouchers in the export are in these books, so it looks \
+                 like another company of the other program. Nothing was imported."
+            .to_owned(),
+    })
+}
+
+fn check_lock(m: &Masters, v: &Voucher, lock: Option<Date>) -> Result<(), Unsupported> {
+    match lock {
+        Some(until) if v.date <= until => Err(Unsupported {
+            what: format!("Pull again: {}", describe_voucher(m, v)),
+            reason: format!(
+                "the books are locked up to {until}, and the export would post or change this \
+                 voucher. Nothing was imported."
+            ),
+        }),
+        Some(_) | None => Ok(()),
+    }
+}
+
+/// Refuses books that would hold two masters of one kind with one name.
+fn check_names(m: &Masters) -> Result<(), Unsupported> {
+    fn once<'a>(kind: &str, names: impl Iterator<Item = &'a str>) -> Result<(), Unsupported> {
+        let mut seen = BTreeSet::new();
+        for name in names {
+            if !seen.insert(name) {
+                return Err(Unsupported {
+                    what: format!("Pull again: {kind} '{name}'"),
+                    reason: format!(
+                        "the books would hold two {kind}s of this name: one of them is not the \
+                         same object in the other program (another GUID). Rename one of them and \
+                         pull again. Nothing was imported."
+                    ),
+                });
+            }
+        }
+        Ok(())
+    }
+    once("group", m.groups.values().map(|x| x.name.as_str()))?;
+    once("ledger", m.ledgers.values().map(|x| x.name.as_str()))?;
+    once(
+        "voucher type",
+        m.voucher_types.values().map(|x| x.name.as_str()),
+    )?;
+    once("unit", m.units.values().map(|x| x.symbol.as_str()))?;
+    once(
+        "stock group",
+        m.stock_groups.values().map(|x| x.name.as_str()),
+    )?;
+    once(
+        "stock item",
+        m.stock_items.values().map(|x| x.name.as_str()),
+    )?;
+    once("godown", m.godowns.values().map(|x| x.name.as_str()))?;
+    once(
+        "cost category",
+        m.cost_categories.values().map(|x| x.name.as_str()),
+    )?;
+    once(
+        "cost centre",
+        m.cost_centres.values().map(|x| x.name.as_str()),
+    )
+}
+
+/// A warning for each object the company holds with a GUID that the export no longer has.
+fn missing(fresh: &Fresh, base: &Books) -> Vec<ImportWarning> {
+    fn gone<K: Ord, V>(
+        fresh: &BTreeMap<K, V>,
+        base: &BTreeMap<K, V>,
+        tally: fn(&V) -> Option<&TallyRef>,
+        what: impl Fn(&V) -> String,
+        out: &mut Vec<ImportWarning>,
+    ) {
+        for (id, v) in base {
+            if tally(v).is_some() && !fresh.contains_key(id) {
+                out.push(ImportWarning {
+                    place: what(v),
+                    message: "it is no longer in the other program's export; it was kept in \
+                              these books"
+                        .to_owned(),
+                });
+            }
+        }
+    }
+    let (f, b) = (&fresh.masters, &base.masters);
+    let mut out = Vec::new();
+    gone(
+        &f.groups,
+        &b.groups,
+        |x| x.tally.as_ref(),
+        |x| format!("group '{}'", x.name),
+        &mut out,
+    );
+    gone(
+        &f.units,
+        &b.units,
+        |x| x.tally.as_ref(),
+        |x| format!("unit '{}'", x.symbol),
+        &mut out,
+    );
+    gone(
+        &f.stock_groups,
+        &b.stock_groups,
+        |x| x.tally.as_ref(),
+        |x| format!("stock group '{}'", x.name),
+        &mut out,
+    );
+    gone(
+        &f.godowns,
+        &b.godowns,
+        |x| x.tally.as_ref(),
+        |x| format!("godown '{}'", x.name),
+        &mut out,
+    );
+    gone(
+        &f.stock_items,
+        &b.stock_items,
+        |x| x.tally.as_ref(),
+        |x| format!("stock item '{}'", x.name),
+        &mut out,
+    );
+    gone(
+        &f.ledgers,
+        &b.ledgers,
+        |x| x.tally.as_ref(),
+        |x| format!("ledger '{}'", x.name),
+        &mut out,
+    );
+    gone(
+        &f.voucher_types,
+        &b.voucher_types,
+        |x| x.tally.as_ref(),
+        |x| format!("voucher type '{}'", x.name),
+        &mut out,
+    );
+    gone(
+        &fresh.vouchers,
+        &base.vouchers,
+        |x| x.tally.as_ref(),
+        |x| describe_voucher(b, x),
+        &mut out,
+    );
+    out
+}
+
+/// How a changed object is merged: the export's fields, with the company's for what the export
+/// does not carry (see the module documentation). Each takes `(company, export)`.
+mod merge {
+    use ledgerly_model::{Batch, Group, Ledger, StockGroup, StockItem, Unit, Voucher, VoucherType};
+
+    pub(super) fn fresh<V: Clone>(_base: &V, fresh: &V) -> V {
+        fresh.clone()
+    }
+
+    pub(super) fn group(base: &Group, fresh: &Group) -> Group {
+        Group {
+            aliases: base.aliases.clone(),
+            reserved: base.reserved.or(fresh.reserved),
+            nature: base.nature.or(fresh.nature),
+            affects_gross_profit: base.affects_gross_profit || fresh.affects_gross_profit,
+            ineligible_itc: base.ineligible_itc,
+            ..fresh.clone()
+        }
+    }
+
+    pub(super) fn ledger(base: &Ledger, fresh: &Ledger) -> Ledger {
+        Ledger {
+            aliases: base.aliases.clone(),
+            bill_wise: match (&base.bill_wise, &fresh.bill_wise) {
+                (Some(kept), Some(_)) => Some(*kept),
+                (None | Some(_), other) => *other,
+            },
+            party: fresh.party.clone().or_else(|| base.party.clone()),
+            bank: base.bank.clone(),
+            tax: base.tax,
+            gst: base.gst.clone(),
+            reserved: base.reserved.or(fresh.reserved),
+            ineligible_itc: base.ineligible_itc,
+            ..fresh.clone()
+        }
+    }
+
+    pub(super) fn voucher_type(base: &VoucherType, fresh: &VoucherType) -> VoucherType {
+        VoucherType {
+            abbreviation: base.abbreviation.clone(),
+            numbering: base.numbering.clone(),
+            active: base.active,
+            ..fresh.clone()
+        }
+    }
+
+    pub(super) fn unit(base: &Unit, fresh: &Unit) -> Unit {
+        Unit {
+            uqc: fresh.uqc.clone().or_else(|| base.uqc.clone()),
+            ..fresh.clone()
+        }
+    }
+
+    pub(super) fn stock_group(base: &StockGroup, fresh: &StockGroup) -> StockGroup {
+        StockGroup {
+            ineligible_itc: base.ineligible_itc,
+            ..fresh.clone()
+        }
+    }
+
+    pub(super) fn stock_item(base: &StockItem, fresh: &StockItem) -> StockItem {
+        StockItem {
+            aliases: if fresh.aliases.is_empty() {
+                base.aliases.clone()
+            } else {
+                fresh.aliases.clone()
+            },
+            alt_unit: fresh.alt_unit.or(base.alt_unit),
+            hsn: fresh.hsn.clone().or_else(|| base.hsn.clone()),
+            gst_history: if fresh.gst_history.is_empty() {
+                base.gst_history.clone()
+            } else {
+                fresh.gst_history.clone()
+            },
+            standard_costs: if fresh.standard_costs.is_empty() {
+                base.standard_costs.clone()
+            } else {
+                fresh.standard_costs.clone()
+            },
+            ineligible_itc: base.ineligible_itc,
+            batches_enabled: base.batches_enabled || fresh.batches_enabled,
+            ..fresh.clone()
+        }
+    }
+
+    pub(super) fn batch(base: &Batch, fresh: &Batch) -> Batch {
+        Batch {
+            mfg: fresh.mfg.or(base.mfg),
+            expiry: fresh.expiry.or(base.expiry),
+            ..fresh.clone()
+        }
+    }
+
+    pub(super) fn voucher(base: &Voucher, fresh: &Voucher) -> Voucher {
+        Voucher {
+            series: base.series.clone(),
+            supply_date: base.supply_date,
+            payment_date: base.payment_date,
+            place_of_supply: base.place_of_supply,
+            reverse_charge: base.reverse_charge,
+            reference: base.reference.clone(),
+            reference_date: base.reference_date,
+            gst: base.gst.clone(),
+            ..fresh.clone()
+        }
+    }
+}

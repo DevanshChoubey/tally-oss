@@ -7,6 +7,7 @@ pub mod import;
 pub mod mapping;
 pub mod pull;
 pub mod reconcile;
+pub mod repull;
 mod seam;
 mod stock;
 pub mod transport;

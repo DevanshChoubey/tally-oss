@@ -227,6 +227,16 @@ fn purchase() -> String {
 
 struct Fake {
     vouchers: Vec<(&'static str, String)>,
+    ledgers: String,
+    stock_items: String,
+}
+
+fn fake(vouchers: Vec<(&'static str, String)>) -> Fake {
+    Fake {
+        vouchers,
+        ledgers: ledgers(),
+        stock_items: STOCK_ITEMS.to_owned(),
+    }
 }
 
 impl TallyTransport for Fake {
@@ -245,13 +255,13 @@ impl TallyTransport for Fake {
         }
         let id = between(xml_request, "ID").unwrap_or_default();
         let body = match id {
-            "LedgerlyLedgers" => ledgers(),
+            "LedgerlyLedgers" => self.ledgers.clone(),
             "LedgerlyUnits" => UNITS.to_owned(),
             "LedgerlyStockGroups" => STOCK_GROUPS.to_owned(),
             "LedgerlyGodowns" => GODOWNS.to_owned(),
             "LedgerlyCostCategories" => COST_CATEGORIES.to_owned(),
             "LedgerlyCostCentres" => COST_CENTRES.to_owned(),
-            "LedgerlyStockItems" => STOCK_ITEMS.to_owned(),
+            "LedgerlyStockItems" => self.stock_items.clone(),
             "LedgerlyVoucherTypes" => VOUCHER_TYPES.to_owned(),
             _ => String::new(),
         };
@@ -280,9 +290,7 @@ fn rupees(r: i64) -> Paise {
 #[test]
 fn the_pull_imports_inventory_and_cost_masters_and_party_details() {
     let (_dir, mut api) = setup();
-    let fake = Fake {
-        vouchers: Vec::new(),
-    };
+    let fake = fake(Vec::new());
     let summary = committed(api.import_tally_with(&fake, "Test Traders", &CancelToken::new()));
     assert!(
         !summary
@@ -362,9 +370,10 @@ fn the_pull_imports_inventory_and_cost_masters_and_party_details() {
 #[test]
 fn the_pull_imports_an_item_invoice_and_a_purchase_into_a_new_batch() {
     let (_dir, mut api) = setup();
-    let fake = Fake {
-        vouchers: vec![("20260501", invoice("Apr2016")), ("20260502", purchase())],
-    };
+    let fake = fake(vec![
+        ("20260501", invoice("Apr2016")),
+        ("20260502", purchase()),
+    ]);
     committed(api.import_tally_with(&fake, "Test Traders", &CancelToken::new()));
     let b = books(&api);
     let m = &b.masters;
@@ -417,9 +426,7 @@ fn the_pull_imports_an_item_invoice_and_a_purchase_into_a_new_batch() {
 #[test]
 fn a_sale_from_a_batch_never_received_refuses_the_pull_and_commits_nothing() {
     let (_dir, mut api) = setup();
-    let fake = Fake {
-        vouchers: vec![("20260501", invoice("Jun2026"))],
-    };
+    let fake = fake(vec![("20260501", invoice("Jun2026"))]);
     match api.import_tally_with(&fake, "Test Traders", &CancelToken::new()) {
         Ok(Outcome::Unsupported(u)) => assert!(u.what.contains("Jun2026"), "{u:?}"),
         other => panic!("expected a refusal, got {other:?}"),
@@ -437,9 +444,7 @@ fn a_voucher_whose_stock_the_books_refuse_refuses_the_pull() {
         "<ISCANCELLED>No</ISCANCELLED>",
         "<ISCANCELLED>Yes</ISCANCELLED>",
     );
-    let fake = Fake {
-        vouchers: vec![("20260501", cancelled)],
-    };
+    let fake = fake(vec![("20260501", cancelled)]);
     match api.import_tally_with(&fake, "Test Traders", &CancelToken::new()) {
         Ok(Outcome::Unsupported(u)) => {
             assert!(u.what.contains("Sales voucher 1 dated 2026-05-01"), "{u:?}");
@@ -455,9 +460,10 @@ fn a_voucher_whose_stock_the_books_refuse_refuses_the_pull() {
 #[test]
 fn the_engine_accepts_the_pulled_invoice_and_item_when_they_are_altered() {
     let (_dir, mut api) = setup();
-    let fake = Fake {
-        vouchers: vec![("20260501", invoice("Apr2016")), ("20260502", purchase())],
-    };
+    let fake = fake(vec![
+        ("20260501", invoice("Apr2016")),
+        ("20260502", purchase()),
+    ]);
     committed(api.import_tally_with(&fake, "Test Traders", &CancelToken::new()));
     let b = books(&api);
     let mut sale = b
@@ -492,4 +498,247 @@ fn the_engine_accepts_the_pulled_invoice_and_item_when_they_are_altered() {
             .narration,
         "Altered after the pull"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pulling again into a company that was pulled before
+//
+// The other program's own import matches a voucher by its GUID: with "Overwrite voucher when a
+// voucher with same GUID exists" set, "the existing voucher gets overwritten"
+// (<https://help.tallysolutions.com/import-data-faq/>, read 2026-11-27), and a master already in
+// the company is replaced under "Modify with new data"
+// (<https://help.tallysolutions.com/import-data-from-xml-json/>, read 2026-11-28). A pull again
+// does both by GUID, which every exported object carries: an object that has not changed gives no
+// event, a changed one is altered in place (its id kept), a new one is created. Expected values
+// are `derived`.
+// ---------------------------------------------------------------------------------------------
+
+fn both() -> Vec<(&'static str, String)> {
+    vec![("20260501", invoice("Apr2016")), ("20260502", purchase())]
+}
+
+fn pulled_again(api: &mut Api, fake: &Fake) -> ImportSummary {
+    committed(api.repull_tally_with(fake, "Test Traders", &CancelToken::new()))
+}
+
+fn refused_again(api: &mut Api, fake: &Fake) -> ledgerly_core::Unsupported {
+    match api.repull_tally_with(fake, "Test Traders", &CancelToken::new()) {
+        Ok(Outcome::Unsupported(u)) => u,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn pulling_the_same_export_again_commits_nothing_and_leaves_the_books_as_they_were() {
+    let (_dir, mut api) = setup();
+    let mut first = fake(both());
+    // An opening balance, which the pull sets on the ledger after mapping it.
+    first.ledgers = first.ledgers.replace(
+        "<NAME>Purchase</NAME><PARENT>Purchase Accounts</PARENT>\
+         <OPENINGBALANCE>0</OPENINGBALANCE>",
+        "<NAME>Purchase</NAME><PARENT>Purchase Accounts</PARENT>\
+         <OPENINGBALANCE>-500.00</OPENINGBALANCE>",
+    );
+    committed(api.import_tally_with(&first, "Test Traders", &CancelToken::new()));
+    let before = books(&api);
+    let again = pulled_again(&mut api, &first);
+    // derived: every object in the export has the GUID and the content it had.
+    assert_eq!(again.events, 0, "{again:?}");
+    assert_eq!(books(&api), before);
+    let purchase = before
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Purchase")
+        .unwrap();
+    // derived: -500.00 is a debit of 500 (the pull's sign rule).
+    assert_eq!(purchase.opening, SignedAmount::dr(rupees(500)));
+}
+
+#[test]
+fn a_pull_again_alters_what_changed_and_creates_what_is_new_and_keeps_every_id() {
+    let (dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let before = books(&api);
+    let renamed = |xml: &str| {
+        xml.replace("NAME=\"Packing Charges\"", "NAME=\"Packing Forwarding\"")
+            .replace(
+                "<NAME>Packing Charges</NAME>",
+                "<NAME>Packing Forwarding</NAME>",
+            )
+            .replace(
+                "<LEDGERNAME>Packing Charges</LEDGERNAME>",
+                "<LEDGERNAME>Packing Forwarding</LEDGERNAME>",
+            )
+    };
+    let changed_invoice = renamed(&invoice("Apr2016")).replace(
+        "<VOUCHERNUMBER>1</VOUCHERNUMBER>",
+        "<VOUCHERNUMBER>1</VOUCHERNUMBER><NARRATION>Corrected in the other program</NARRATION>",
+    );
+    let mut second = fake(vec![
+        ("20260501", changed_invoice),
+        ("20260502", purchase()),
+    ]);
+    second.ledgers = renamed(&second.ledgers);
+    second.stock_items.push_str(
+        "<STOCKITEM NAME=\"LG Monitor\" RESERVEDNAME=\"\"><GUID>si-lg</GUID>\
+         <ALTERID>30</ALTERID><NAME>LG Monitor</NAME><PARENT>Electronics</PARENT>\
+         <BASEUNITS>nos</BASEUNITS></STOCKITEM>",
+    );
+    let again = pulled_again(&mut api, &second);
+    // derived: one ledger renamed, one voucher with a new narration, one new item.
+    assert_eq!(again.events, 3, "{again:?}");
+    let after = books(&api);
+    let id_of = |b: &Books, guid: &str| {
+        b.masters
+            .ledgers
+            .values()
+            .find(|l| l.tally.as_ref().is_some_and(|t| t.guid == guid))
+            .map(|l| (l.id, l.name.clone()))
+            .unwrap()
+    };
+    let (old_id, old_name) = id_of(&before, "l-Packing Charges");
+    let (new_id, new_name) = id_of(&after, "l-Packing Charges");
+    assert_eq!((old_id, old_name.as_str()), (new_id, "Packing Charges"));
+    assert_eq!(new_name, "Packing Forwarding");
+    for ledger in before.masters.ledgers.values() {
+        assert!(after.masters.ledgers.contains_key(&ledger.id));
+    }
+    let sale = |b: &Books| {
+        b.vouchers
+            .values()
+            .find(|v| v.tally.as_ref().unwrap().guid == "v-inv")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(sale(&after).id, sale(&before).id);
+    assert_eq!(sale(&after).narration, "Corrected in the other program");
+    assert_eq!(after.vouchers.len(), 2);
+    let lg = after
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name == "LG Monitor")
+        .unwrap();
+    assert!(!before.masters.stock_items.contains_key(&lg.id));
+    // The file reopens to the same books.
+    let path = dir.path().join("company.ledgerly");
+    drop(api);
+    let reopened = Api::open(&path).unwrap();
+    assert_eq!(books(&reopened), after);
+}
+
+#[test]
+fn a_ledger_named_like_one_in_the_books_but_with_another_guid_is_refused() {
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let before = books(&api);
+    let mut second = fake(both());
+    second.ledgers = second
+        .ledgers
+        .replace("<GUID>l-VAT</GUID>", "<GUID>l-VAT-2</GUID>");
+    let refusal = refused_again(&mut api, &second);
+    assert!(refusal.what.contains("VAT"), "{refusal:?}");
+    assert_eq!(books(&api), before);
+}
+
+#[test]
+fn what_the_export_no_longer_holds_is_kept_with_a_warning_and_local_masters_stay() {
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let b = books(&api);
+    let group = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Sales")
+        .unwrap()
+        .group;
+    let local = ledgerly_model::Ledger {
+        ineligible_itc: None,
+        id: ledgerly_core::LedgerId(100),
+        name: "Made here".to_owned(),
+        aliases: Vec::new(),
+        group,
+        opening: SignedAmount::dr(Paise::ZERO),
+        bill_wise: None,
+        cost_centres_applicable: false,
+        party: None,
+        bank: None,
+        tax: None,
+        gst: None,
+        reserved: None,
+        tally: None,
+    };
+    match api.execute(Command::CreateLedger(local)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let before = books(&api);
+    let again = pulled_again(&mut api, &fake(vec![("20260501", invoice("Apr2016"))]));
+    assert_eq!(again.events, 0, "{again:?}");
+    assert!(
+        again
+            .warnings
+            .iter()
+            .any(|w| w.contains("P-1") && w.contains("kept")),
+        "{:?}",
+        again.warnings
+    );
+    assert_eq!(books(&api), before);
+}
+
+#[test]
+fn a_pull_again_that_would_change_a_locked_voucher_is_refused() {
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    match api
+        .execute(Command::LockPeriod(date!(2026 - 05 - 31)))
+        .unwrap()
+    {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let before = books(&api);
+    let changed = invoice("Apr2016").replace(
+        "<VOUCHERNUMBER>1</VOUCHERNUMBER>",
+        "<VOUCHERNUMBER>1</VOUCHERNUMBER><NARRATION>Changed</NARRATION>",
+    );
+    let refusal = refused_again(
+        &mut api,
+        &fake(vec![("20260501", changed), ("20260502", purchase())]),
+    );
+    assert!(refusal.what.contains("2026-05-01"), "{refusal:?}");
+    assert!(refusal.reason.contains("locked"), "{refusal:?}");
+    assert_eq!(books(&api), before);
+}
+
+#[test]
+fn a_pull_again_into_a_company_that_was_never_pulled_is_refused() {
+    let (_dir, mut api) = setup();
+    let refusal = refused_again(&mut api, &fake(both()));
+    assert!(refusal.reason.contains("pulled"), "{refusal:?}");
+    assert!(books(&api).vouchers.is_empty());
+}
+
+/// The same export with every GUID changed, as another company of the other program would give.
+struct OtherCompany(Fake);
+
+impl TallyTransport for OtherCompany {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        Ok(self.0.post(xml_request)?.replace("<GUID>", "<GUID>other-"))
+    }
+}
+
+#[test]
+fn a_pull_again_from_another_company_is_refused() {
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let before = books(&api);
+    let other = OtherCompany(fake(both()));
+    match api.repull_tally_with(&other, "Test Traders", &CancelToken::new()) {
+        Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("another company"), "{u:?}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert_eq!(books(&api), before);
 }
