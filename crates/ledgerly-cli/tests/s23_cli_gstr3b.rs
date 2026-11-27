@@ -19,7 +19,9 @@ fn the_sample_novembers_working_is_written_with_every_table() {
     // nil: November's purchases PB/0141 and PB/0144 are from regular suppliers whose invoices
     // charge tax (mode "taxed" in assets/godavari.toml), and none is marked reverse charge.
     // 3.1(c) and 3.1(e) are nil: every GST classification in assets/godavari.toml is taxable
-    // (two ledgers `taxability = "Taxable"`, items with a `gst_rate` only).
+    // (two ledgers `taxability = "Taxable"`, items with a `gst_rate` only). 3.1(b) is nil: every
+    // party in assets/godavari.toml is `registration = "Regular"` or `"Unregistered"`, none SEZ or
+    // overseas, so no sale is zero rated (IGST Act s.16(1)).
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sample.ledgerly");
     drop(ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap());
@@ -53,6 +55,9 @@ fn the_sample_novembers_working_is_written_with_every_table() {
         "4(A)(3)\tintegrated tax\t0.00",
         "3.1(c)\tnil rated and exempted value\t0.00",
         "3.1(e)\tnon-GST value\t0.00",
+        "3.1(b)\tzero rated taxable value\t0.00",
+        "3.1(b)\tintegrated tax\t0.00",
+        "3.1(b)\tcess\t0.00",
     ] {
         assert!(
             text.lines().any(|l| l == expected),

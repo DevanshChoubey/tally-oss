@@ -150,6 +150,9 @@ fn working_with_every_row() -> Gstr3bWorking {
         outward_nil_exempt_value: Paise::new(40_000),
         outward_non_gst_value: Paise::new(70_000),
         other_outward_vouchers: vec![],
+        zero_rated_value: Paise::new(200_000),
+        zero_rated_tax: tax(18_000, 0, 0, 500),
+        zero_rated_vouchers: vec![],
         reverse_charge_purchases: Vec::new(),
         inward_reverse_charge: Outcome::Value(InwardReverseCharge {
             taxable_value: Paise::new(500_000),
@@ -165,12 +168,16 @@ fn working_with_every_row() -> Gstr3bWorking {
 }
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "the whole table, row by row")]
 fn the_3b_table_places_the_engines_figures_in_the_mocks_rows() {
     // provenance: index.html, state gst.gstr3b: the 3.1(a) row with its taxable value and tax
     // heads and the provenance chip "sales vouchers"; 3.1(c) and 3.1(e) with a value and blank tax
     // cells (the GSTR-3B form has no tax columns there, GSTN GSTR-3B manual
     // https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, read 2026-11-28); 3.1(d) with
-    // value and tax; then the "4 Eligible ITC" sub-heading, the indented 4(A)(3) row and the
+    // value and tax; 3.1(b) "Zero rated (exports, SEZ)" with the chip "sales vouchers", a value
+    // and IGST and blank CGST and SGST cells (the mock's row; a zero-rated supply is inter-State,
+    // IGST Act s.7(5)(a)/(b), https://cbic-gst.gov.in/hindi/IGST-bill-e.html, read 2026-11-28, so
+    // it has no central or state tax; the engine's cess is drawn); then the "4 Eligible ITC" sub-heading, the indented 4(A)(3) row and the
     // indented "In your books" row with the chip "purchase vouchers". Derived: the engine's credit that is
     // not claimable (`Gstr3bWorking::itc_not_claimable`) follows as its own indented row, since the
     // engine keeps it apart from 4(A)(5). The mock's IMS, deemed, 6.1 and cash rows have no engine
@@ -191,6 +198,13 @@ fn the_3b_table_places_the_engines_figures_in_the_mocks_rows() {
                     Paise::new(450_000),
                     Paise::ZERO
                 ],
+            },
+            Line3b::ZeroRated {
+                label: "3.1(b) Zero rated (exports, SEZ)",
+                source: Some("sales vouchers"),
+                value: Paise::new(200_000),
+                igst: Paise::new(18_000),
+                cess: Paise::new(500),
             },
             Line3b::ValueOnly {
                 label: "3.1(c) Nil rated and exempted",
@@ -273,6 +287,9 @@ fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() 
         outward_nil_exempt_value: Paise::ZERO,
         outward_non_gst_value: Paise::ZERO,
         other_outward_vouchers: vec![],
+        zero_rated_value: Paise::ZERO,
+        zero_rated_tax: Gstr3bTaxAmounts::default(),
+        zero_rated_vouchers: vec![],
         reverse_charge_purchases: Vec::new(),
         inward_reverse_charge: Outcome::unsupported("reverse charge", "test"),
         itc_reverse_charge: Outcome::unsupported("reverse charge", "test"),
@@ -285,6 +302,7 @@ fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() 
             | Line3b::SubSourced { label, .. }
             | Line3b::Row { label, .. }
             | Line3b::ValueOnly { label, .. }
+            | Line3b::ZeroRated { label, .. }
             | Line3b::Total { label, .. } => *label,
         })
         .collect();
@@ -292,6 +310,7 @@ fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() 
         labels,
         vec![
             "3.1(a) Outward taxable supplies",
+            "3.1(b) Zero rated (exports, SEZ)",
             "3.1(c) Nil rated and exempted",
             "3.1(e) Non-GST outward supplies",
             "4 Eligible ITC",

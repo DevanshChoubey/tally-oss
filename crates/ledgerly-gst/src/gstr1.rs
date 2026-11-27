@@ -87,8 +87,8 @@ use ledgerly_core::{
 };
 use ledgerly_gst_formats::gstr1::{
     B2bInvoice, B2bInvoiceType, B2bParty, B2clGroup, B2clInvoice, B2csKind, B2csRow, CdnrNote,
-    CdnrParty, DocIssue, DocRange, DocType, Gstr1, HsnRow, ItemTax, LineItem, NilRow,
-    NilSupplyKind, NoteKind,
+    CdnrParty, DocIssue, DocRange, DocType, ExpGroup, ExpInvoice, ExpItem, Gstr1, HsnRow, ItemTax,
+    LineItem, NilRow, NilSupplyKind, NoteKind,
 };
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, RegistrationType, TaxLedgerKind, Voucher, VoucherStatus,
@@ -330,14 +330,39 @@ fn stop_unsupported(u: &Unsupported) -> Stop {
 enum Recipient {
     Registered(Gstin),
     Unregistered,
+    /// A party outside India (Table 6A).
+    Overseas,
+}
+
+impl Recipient {
+    /// A registered recipient: Table 8's B2B rows and Table 12's B2B tab.
+    fn registered(&self) -> bool {
+        match self {
+            Recipient::Registered(_) => true,
+            Recipient::Unregistered | Recipient::Overseas => false,
+        }
+    }
 }
 
 /// What a line is reported as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum LineClass {
     Taxable,
     Deemed,
     Nil(NilClass),
+    /// A supply to an SEZ unit or developer (Table 6B), `true` on payment of IGST.
+    Sez(bool),
+    /// An export of goods (Table 6A), `true` on payment of IGST.
+    Export(bool),
+}
+
+/// Where the taxable lines of a voucher are reported, as its line kinds decide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    /// A B2B (or B2C, or note) row of this invoice type.
+    Domestic(B2bInvoiceType),
+    /// A Table 6A export, `true` on payment of IGST.
+    Export(bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -485,6 +510,11 @@ enum Placement {
         pos: StateCode,
         intra: bool,
         groups: Vec<Group>,
+    },
+    /// Table 6A, `with_payment` on payment of IGST.
+    Exp {
+        with_payment: bool,
+        inv: ExpInvoice,
     },
 }
 
@@ -784,40 +814,88 @@ fn judge_outward(books: &Books, v: &Voucher, is_note: bool, pack: &RulePack) -> 
 /// every line succeeds.
 fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient) -> Step<Part> {
     let classes = go!(classify_lines(c)?);
-    let inv_type = go!(shape(is_note, &classes));
+    let shape = go!(shape(is_note, &classes));
     let groups = go!(rate_groups(c, &classes)?);
     if let Some(reason) = stored_gst_mismatch(c)? {
         return Ok(Err(stop(Bucket::Mismatch, reason)));
     }
     let (hsn, hsn_gap) = hsn_parts(c, is_note)?;
     let nil = nil_parts(c, &classes, recipient);
-    let Some(pos) = c.v.place_of_supply else {
-        return Ok(Err(needs("the voucher has no place of supply")));
-    };
-    let inter = is_inter(c.breakup.heads);
-    let inv = Inv {
-        number,
-        value: c
-            .breakup
-            .total_before_round_off
-            .checked_add(c.breakup.round_off)?,
-        pos,
-        inter,
-        inv_type,
-        items: groups.iter().map(|g| g.item(inter)).collect(),
-    };
-    let placement = go!(placement(c, is_note, recipient, inv, &groups)?);
-    let registered = match recipient {
-        Recipient::Registered(_) => true,
-        Recipient::Unregistered => false,
+    let value = c
+        .breakup
+        .total_before_round_off
+        .checked_add(c.breakup.round_off)?;
+    let placement = match shape {
+        Shape::Export(with_payment) => {
+            go!(export_placement(
+                c,
+                is_note,
+                number,
+                value,
+                with_payment,
+                &groups
+            ))
+        }
+        Shape::Domestic(inv_type) => {
+            let Some(pos) = c.v.place_of_supply else {
+                return Ok(Err(needs("the voucher has no place of supply")));
+            };
+            let inter = is_inter(c.breakup.heads);
+            let inv = Inv {
+                number,
+                value,
+                pos,
+                inter,
+                inv_type,
+                items: groups.iter().map(|g| g.item(inter)).collect(),
+            };
+            go!(placement(c, is_note, recipient, inv, &groups)?)
+        }
     };
     Ok(Ok(Part {
         placement,
         nil,
         hsn,
         hsn_gap,
-        registered,
+        registered: recipient.registered(),
     }))
+}
+
+/// Table 6A: an export invoice. The port code and the shipping bill are not in the books; the
+/// portal lets the supplier add them. A credit note on an export belongs in CDNUR with the export
+/// type of its invoice, which a note does not carry.
+fn export_placement(
+    c: &Ctx<'_>,
+    is_note: bool,
+    number: String,
+    value: Paise,
+    with_payment: bool,
+    groups: &[Group],
+) -> Result<Placement, Stop> {
+    if is_note {
+        return Err(needs(
+            "unsupported: a credit note on an export: CDNUR needs the export type of the original invoice, which the note does not carry",
+        ));
+    }
+    Ok(Placement::Exp {
+        with_payment,
+        inv: ExpInvoice {
+            num: number,
+            date: c.v.date,
+            value,
+            port_code: None,
+            shipping_bill: None,
+            items: groups
+                .iter()
+                .map(|g| ExpItem {
+                    rate: Rate(g.rate),
+                    taxable: g.amt.taxable,
+                    igst: g.amt.igst,
+                    cess: g.amt.cess,
+                })
+                .collect(),
+        },
+    })
 }
 
 fn is_inter(heads: TaxHeads) -> bool {
@@ -856,11 +934,13 @@ fn recipient_of(books: &Books, v: &Voucher) -> Step<Recipient> {
         (RegistrationType::Unregistered | RegistrationType::Consumer, Some(_)) => Err(needs(
             format!("party `{name}` is marked unregistered but carries a GSTIN; fix one of them"),
         )),
-        (
-            RegistrationType::Sez | RegistrationType::Overseas | RegistrationType::Uin,
-            Some(_) | None,
-        ) => Err(needs(format!(
-            "unsupported: a supply to party `{name}`: SEZ, overseas and UIN recipients are not built"
+        (RegistrationType::Sez, Some(g)) => Ok(Recipient::Registered(g.clone())),
+        (RegistrationType::Sez, None) => Err(needs(format!(
+            "party `{name}` is an SEZ unit or developer but has no GSTIN; add it to the party ledger"
+        ))),
+        (RegistrationType::Overseas, Some(_) | None) => Ok(Recipient::Overseas),
+        (RegistrationType::Uin, Some(_) | None) => Err(needs(format!(
+            "unsupported: a supply to party `{name}`, a UIN holder: the B2B row needs the UIN, which the party ledger cannot hold (its GSTIN field checks a PAN shape)"
         ))),
     })
 }
@@ -872,11 +952,11 @@ fn line_class(kind: SupplyKind) -> Result<LineClass, Stop> {
         SupplyKind::Exempt => Ok(LineClass::Nil(NilClass::Exempt)),
         SupplyKind::NilRated => Ok(LineClass::Nil(NilClass::NilRated)),
         SupplyKind::NonGst => Ok(LineClass::Nil(NilClass::NonGst)),
-        SupplyKind::ExportWithPayment
-        | SupplyKind::ExportUnderLut
-        | SupplyKind::SezWithPayment
-        | SupplyKind::SezUnderLut
-        | SupplyKind::Advance => Err(needs(format!(
+        SupplyKind::SezWithPayment => Ok(LineClass::Sez(true)),
+        SupplyKind::SezUnderLut => Ok(LineClass::Sez(false)),
+        SupplyKind::ExportWithPayment => Ok(LineClass::Export(true)),
+        SupplyKind::ExportUnderLut => Ok(LineClass::Export(false)),
+        SupplyKind::Advance => Err(needs(format!(
             "unsupported: a {kind:?} line: this kind of supply is not built into GSTR-1"
         ))),
     }
@@ -919,26 +999,49 @@ fn classify_lines(c: &Ctx<'_>) -> Step<Vec<LineClass>> {
 fn is_nil(class: LineClass) -> bool {
     match class {
         LineClass::Nil(_) => true,
-        LineClass::Taxable | LineClass::Deemed => false,
+        LineClass::Taxable | LineClass::Deemed | LineClass::Sez(_) | LineClass::Export(_) => false,
     }
 }
 
-/// Checks that the lines can be reported together and returns the invoice type.
-fn shape(is_note: bool, classes: &[LineClass]) -> Result<B2bInvoiceType, Stop> {
+/// Checks that the lines can be reported together and returns where they go.
+fn shape(is_note: bool, classes: &[LineClass]) -> Result<Shape, Stop> {
     if is_note && classes.iter().any(|c| is_nil(*c)) {
         return Err(needs(
             "unsupported: a credit note with exempt, nil-rated or non-GST lines: netting it in Table 8 is not decided",
         ));
     }
-    let taxable = classes.contains(&LineClass::Taxable);
-    let deemed = classes.contains(&LineClass::Deemed);
-    match (taxable, deemed) {
-        (true, true) => Err(needs(
-            "unsupported: a voucher with both ordinary and deemed-export lines",
-        )),
-        (false, true) => Ok(B2bInvoiceType::DeemedExport),
-        (true | false, false) => Ok(B2bInvoiceType::Regular),
+    let mut kinds: Vec<LineClass> = classes.iter().copied().filter(|c| !is_nil(*c)).collect();
+    kinds.sort();
+    kinds.dedup();
+    let zero_rated = kinds
+        .iter()
+        .any(|c| matches!(c, LineClass::Sez(_) | LineClass::Export(_)));
+    if zero_rated && classes.iter().any(|c| is_nil(*c)) {
+        return Err(needs(
+            "unsupported: a zero-rated invoice with exempt, nil-rated or non-GST lines: how it splits between Tables 6 and 8 is not decided",
+        ));
     }
+    match kinds.as_slice() {
+        // `kinds` holds no nil line; an exempt, nil-rated or non-GST voucher is placed by the
+        // `[]` alternative, and the `Nil` alternative is there to name every class
+        [] | [LineClass::Taxable | LineClass::Nil(_)] => {
+            Ok(Shape::Domestic(B2bInvoiceType::Regular))
+        }
+        [LineClass::Deemed] => Ok(Shape::Domestic(B2bInvoiceType::DeemedExport)),
+        [LineClass::Sez(_)] if is_note => Err(sez_note()),
+        [LineClass::Sez(true)] => Ok(Shape::Domestic(B2bInvoiceType::SezWithPayment)),
+        [LineClass::Sez(false)] => Ok(Shape::Domestic(B2bInvoiceType::SezWithoutPayment)),
+        [LineClass::Export(with_payment)] => Ok(Shape::Export(*with_payment)),
+        [_, _, ..] => Err(needs(
+            "unsupported: a voucher whose lines belong in different GSTR-1 tables (ordinary, deemed-export, SEZ or export lines together)",
+        )),
+    }
+}
+
+fn sez_note() -> Stop {
+    needs(
+        "unsupported: a credit note on an SEZ supply: CDNR needs the invoice type of the original invoice, which the note does not carry",
+    )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1098,6 +1201,9 @@ fn placement(
             "unsupported: a credit note to an unregistered recipient: whether it belongs in CDNUR or adjusts Table 7 depends on the original invoice",
         ))),
         (Recipient::Unregistered, false) => unregistered_invoice(c, inv, groups),
+        (Recipient::Overseas, true | false) => Ok(Err(needs(
+            "unsupported: a supply to a party outside India that is not an export of goods",
+        ))),
     }
 }
 
@@ -1148,10 +1254,7 @@ fn nil_parts(
     classes: &[LineClass],
     recipient: &Recipient,
 ) -> Vec<(NilKey, NilClass, Paise)> {
-    let registered = match recipient {
-        Recipient::Registered(_) => true,
-        Recipient::Unregistered => false,
-    };
+    let registered = recipient.registered();
     let key = NilKey::of(is_inter(c.breakup.heads), registered);
     let mut out = Vec::new();
     for (line, class) in c.breakup.lines.iter().zip(classes) {
@@ -1316,6 +1419,8 @@ struct Agg {
     b2cs: BTreeMap<(StateCode, bool, Decimal), Sums>,
     nil: BTreeMap<NilKey, NilAmounts>,
     hsn: BTreeMap<HsnKey, HsnAmounts>,
+    /// Export invoices, keyed by "with payment".
+    exp: BTreeMap<bool, Vec<ExpInvoice>>,
 }
 
 impl Agg {
@@ -1331,6 +1436,9 @@ impl Agg {
                     .entry(ctin.clone())
                     .or_default()
                     .push(note.clone());
+            }
+            Placement::Exp { with_payment, inv } => {
+                self.exp.entry(*with_payment).or_default().push(inv.clone());
             }
             Placement::B2cs { pos, intra, groups } => {
                 for g in groups {
@@ -1409,6 +1517,15 @@ fn assemble(gstin: &Gstin, period: Period, evals: &[Eval]) -> Result<Gstr1, GstE
             non_gst: a.non_gst,
         })
         .collect();
+    // with payment (WPAY) first, then without (WOPAY)
+    let mut exp = Vec::with_capacity(agg.exp.len());
+    for (with_payment, mut invoices) in agg.exp.into_iter().rev() {
+        invoices.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.num.cmp(&b.num)));
+        exp.push(ExpGroup {
+            with_payment,
+            invoices,
+        });
+    }
     let mut hsn = Vec::with_capacity(agg.hsn.len());
     for (key, a) in agg.hsn {
         hsn.push(hsn_row(key, a)?);
@@ -1423,7 +1540,7 @@ fn assemble(gstin: &Gstin, period: Period, evals: &[Eval]) -> Result<Gstr1, GstE
         b2cs,
         cdnr,
         cdnur: Vec::new(),
-        exp: Vec::new(),
+        exp,
         nil,
         hsn,
         doc_issue: doc_issue(evals)?,

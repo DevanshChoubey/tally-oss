@@ -176,11 +176,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (help.tallysolutions.com/tally-prime/gst-reverse-charge-transactions/india-gst-inward-supply-rcm-tally/,
   read 2026-11-27). Unmarked, a registered supplier's invoice that charges tax is taken as the
   supplier's forward charge; unmarked with no tax charged is Unsupported.
-- **NOT BUILT** table 3.1(b) (zero-rated: exports, GSTR-1 6A, and SEZ supplies, 6B): voucher tax
-  now prices SEZ supplies and exports of goods, with payment of IGST or under LUT (IGST Act s.16,
-  s.7(5)), but the GSTR-3B statement still refuses a zero-rated line, so a period with one stays
-  `Unsupported`. Exports of services stay `Unsupported` in voucher tax: s.13 and the s.2(6)
-  conditions are not modelled.
+- **NOT BUILT** a way to mark a sale as zero rated with payment of IGST or under LUT in the sales
+  voucher screen: voucher tax, GSTR-1 6A/6B and GSTR-3B 3.1(b) read the mark
+  (`Voucher::extra["gst_supply_option"]`, IGST Act s.16(3) as substituted by the Finance Act 2021),
+  but only an import or the engine sets it, and the mock's sales voucher has no such field, so the
+  screen is not built (engine-only). Exports of services stay `Unsupported` in voucher tax: s.13
+  and the s.2(6) conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the
+  returns. The 6A port code and shipping bill are left out of the GSTR-1 rows: the books hold
+  neither.
 - **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 3.2, 4(B), 4(C), 4(D), 5 and
   5.1, and a GSTR-3B JSON file: the books hold no e-commerce operator, no 2B-based 4(B)/4(D) split
   and no interest working, and no GSTN offline-tool schema for GSTR-3B was read (the GST portal's
@@ -237,8 +240,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   manual page was found on tutorial.gst.gov.in (Manual_CMP08.htm and CMP08.htm are 404), and the
   state copy statetax.goa.gov.in/PDF/gst_forms/Return.pdf holds the 2017 forms (quarterly GSTR-4,
   no CMP-08). So no statement, screen or export exists.
-- **NOT BUILT** GSTR-1 gaps of blocker 2: 6A exports and 6B SEZ supplies (voucher tax refuses
-  zero-rated recipients), CDNUR and Table 7 note adjustments (a note does not name its original
+- **NOT BUILT** GSTR-1 gaps of blocker 2: a supply to a UIN holder (the B2B row needs the UIN,
+  and the party ledger's GSTIN field checks a PAN shape, so it cannot hold one; GSTR-1 says
+  needs correction), a credit note on an SEZ or export supply, CDNUR and Table 7 note adjustments (a note does not name its original
   invoice), 11A/11B advances (no data shape), amendments (9A, 9C, 10, 11), e-commerce Tables 14/15
   (no operator on a voucher), and the Table 12 B2B/B2C split. The split is now sourced: GSTN's
   advisory "Reporting of HSN codes in Table 12 of GSTR-1/1A"

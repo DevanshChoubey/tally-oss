@@ -917,3 +917,120 @@ fn a_deemed_export_is_in_3_1_a() {
     assert_eq!(w.outward_tax, amounts(0, 9_000, 9_000));
     assert_eq!(w.outward_vouchers, vec![VoucherId(31)]);
 }
+
+// ---- S23 round 2: table 3.1(b), zero-rated outward supplies ----
+//
+// Source: GST portal FAQ "Form GSTR-3B" (https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm,
+// read 2026-11-28): table 3.1(b) is filled from GSTR-1 tables 6A (exports) and 6B (SEZ
+// supplies), with their notes and amendments. Tax: IGST Act s.7(5)(a)/(b) (inter-State: IGST)
+// and s.16(3)/(4) (under LUT no tax; on payment IGST at the rate).
+
+const OVERSEAS_CUSTOMER: LedgerId = LedgerId(15);
+const EXPORT_SALES: LedgerId = LedgerId(27);
+
+fn zero_rated_books(vouchers: Vec<Voucher>) -> Books {
+    let mut b = books_with(vouchers);
+    b.masters.ledgers.insert(
+        OVERSEAS_CUSTOMER,
+        ledger(
+            OVERSEAS_CUSTOMER,
+            Some((RegistrationType::Overseas, None)),
+            None,
+        ),
+    );
+    b.masters.ledgers.insert(
+        EXPORT_SALES,
+        ledger(
+            EXPORT_SALES,
+            None,
+            Some(class(Some("8471"), Taxability::Taxable, Some(18))),
+        ),
+    );
+    b
+}
+
+fn zero_rated_sale(id: u64, party: LedgerId, option: &str) -> Voucher {
+    let mut s = Voucher {
+        party: Some(party),
+        ..ledger_sale(
+            id,
+            date!(2026 - 01 - 20),
+            KARNATAKA,
+            &[(EXPORT_SALES, 100_000)],
+        )
+    };
+    if party == OVERSEAS_CUSTOMER {
+        s.place_of_supply = None;
+    }
+    s.extra.insert(
+        ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
+        option.to_owned(),
+    );
+    s
+}
+
+#[test]
+fn table_3_1_b_holds_sez_supplies_and_exports_with_and_without_payment() {
+    // provenance: derived — four zero-rated sales of 1,000.00 (100,000 paise) at 18%:
+    // SEZ with payment IGST 180.00, SEZ under LUT 0, export with payment 180.00, export under
+    // LUT 0. 3.1(b) value = 4 x 100,000 = 400,000 paise; IGST = 18,000 + 18,000 = 36,000 paise;
+    // no central or state tax (inter-State, s.7(5)). 3.1(a) holds none of them.
+    let w = value(
+        &zero_rated_books(vec![
+            zero_rated_sale(41, SEZ_CUSTOMER, "with_payment"),
+            zero_rated_sale(42, SEZ_CUSTOMER, "under_lut"),
+            zero_rated_sale(43, OVERSEAS_CUSTOMER, "with_payment"),
+            zero_rated_sale(44, OVERSEAS_CUSTOMER, "under_lut"),
+        ]),
+        None,
+    );
+    assert_eq!(w.zero_rated_value, Paise::new(400_000));
+    assert_eq!(w.zero_rated_tax, amounts(36_000, 0, 0));
+    assert_eq!(
+        w.zero_rated_vouchers,
+        vec![VoucherId(41), VoucherId(42), VoucherId(43), VoucherId(44)]
+    );
+    assert_eq!(w.outward_taxable_value, Paise::ZERO);
+    assert_eq!(w.outward_tax, amounts(0, 0, 0));
+    assert_eq!(w.outward_vouchers, [] as [VoucherId; 0]);
+}
+
+#[test]
+fn a_zero_rated_sale_beside_a_domestic_sale_keeps_3_1_a_to_the_domestic_one() {
+    // provenance: derived — the domestic sale of 1,000.00 at 18% in Karnataka is 3.1(a): CGST
+    // 90.00 and SGST 90.00 (9,000 paise each); the SEZ sale under LUT is 3.1(b): value 100,000,
+    // no tax.
+    let w = value(
+        &zero_rated_books(vec![
+            ledger_sale(45, date!(2026 - 01 - 20), KARNATAKA, &[(SALES18, 100_000)]),
+            zero_rated_sale(46, SEZ_CUSTOMER, "under_lut"),
+        ]),
+        None,
+    );
+    assert_eq!(w.outward_taxable_value, Paise::new(100_000));
+    assert_eq!(w.outward_tax, amounts(0, 9_000, 9_000));
+    assert_eq!(w.zero_rated_value, Paise::new(100_000));
+    assert_eq!(w.zero_rated_tax, amounts(0, 0, 0));
+    assert_eq!(w.zero_rated_vouchers, vec![VoucherId(46)]);
+}
+
+#[test]
+fn the_outward_tax_to_pay_adds_the_tax_paid_on_zero_rated_supplies() {
+    // provenance: derived — the tax payable that table 6.1 sets off is the tax on every outward
+    // supply the return declares, so 3.1(b)'s IGST is payable beside 3.1(a)'s (IGST Act s.16(3)(b)
+    // as substituted by the Finance Act 2021: a supply "on payment of integrated tax", read
+    // 2026-11-28 at https://www.advocatekhoj.com/library/bareacts/integratedgst2017/16.php).
+    // Domestic sale 1,000.00 at 18%: CGST 90.00 and SGST 90.00; SEZ sale with payment 1,000.00 at
+    // 18%: IGST 180.00. To pay: IGST 18,000, CGST 9,000, SGST 9,000 paise.
+    let w = value(
+        &zero_rated_books(vec![
+            ledger_sale(47, date!(2026 - 01 - 20), KARNATAKA, &[(SALES18, 100_000)]),
+            zero_rated_sale(48, SEZ_CUSTOMER, "with_payment"),
+        ]),
+        None,
+    );
+    assert_eq!(
+        w.outward_tax_payable().unwrap(),
+        amounts(18_000, 9_000, 9_000)
+    );
+}

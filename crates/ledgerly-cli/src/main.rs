@@ -517,6 +517,8 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
     };
     line("3.1(a)", "taxable value", w.outward_taxable_value);
     heads(&mut line, "3.1(a)", w.outward_tax);
+    line("3.1(b)", "zero rated taxable value", w.zero_rated_value);
+    heads(&mut line, "3.1(b)", w.zero_rated_tax);
     line(
         "3.1(c)",
         "nil rated and exempted value",

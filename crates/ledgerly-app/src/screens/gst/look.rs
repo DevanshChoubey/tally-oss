@@ -16,10 +16,11 @@ use crate::i18n::Tr;
 /// The English words of the GSTR-3B table, its figure headings and its sources, with the key of
 /// each one's translation. The words are the ones [`gstr3b_lines`] and [`GSTR3B_COLUMNS`] build
 /// the table from; the form names and tax heads (IGST, CGST, SGST, Cess) stay in Latin letters.
-const TABLE_WORDS: [(&str, &str); 14] = [
+const TABLE_WORDS: [(&str, &str); 15] = [
     ("Table", "gst.3b.table"),
     ("Taxable", "gst.3b.taxable"),
     ("3.1(a) Outward taxable supplies", "gst.3b.outward"),
+    ("3.1(b) Zero rated (exports, SEZ)", "gst.3b.zero_rated"),
     ("3.1(c) Nil rated and exempted", "gst.3b.nil_exempt"),
     (
         "3.1(d) Inward supplies liable to reverse charge",
@@ -96,6 +97,21 @@ pub enum Line3b {
         /// The value.
         value: Paise,
     },
+    /// Table 3.1(b), zero-rated supplies: a value, the integrated tax and cess paid on them, and
+    /// blank CGST and SGST cells, since a zero-rated supply is inter-State (IGST Act s.7(5)(a) and
+    /// (b), <https://cbic-gst.gov.in/hindi/IGST-bill-e.html>, read 2026-11-28).
+    ZeroRated {
+        /// What the row is.
+        label: &'static str,
+        /// Where the figures come from, drawn as a provenance chip.
+        source: Option<&'static str>,
+        /// The taxable value.
+        value: Paise,
+        /// The integrated tax paid (nil for a supply under bond or LUT).
+        igst: Paise,
+        /// The cess paid.
+        cess: Paise,
+    },
 }
 
 /// The four tax heads in the order of [`GSTR3B_COLUMNS`].
@@ -103,7 +119,8 @@ fn heads(t: Gstr3bTaxAmounts) -> [Paise; 4] {
     [t.integrated, t.central, t.state_ut, t.cess]
 }
 
-/// The GSTR-3B table for `w`, in the mock's order: tables 3.1(a), 3.1(c), 3.1(d) and 3.1(e),
+/// The GSTR-3B table for `w`, in the mock's order: tables 3.1(a), 3.1(b), 3.1(c), 3.1(d) and
+/// 3.1(e),
 /// then under "4 Eligible ITC" the reverse-charge credit (table 4(A)(3)), the credit in the books
 /// (table 4(A)(5)) and the blocked or ineligible credit the engine keeps apart from it. A
 /// reverse-charge table the engine could not work out (`Unsupported`) is left out; its reason is
@@ -117,6 +134,13 @@ pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
             indent: false,
             taxable: Some(w.outward_taxable_value),
             tax: heads(w.outward_tax),
+        },
+        Line3b::ZeroRated {
+            label: "3.1(b) Zero rated (exports, SEZ)",
+            source: Some("sales vouchers"),
+            value: w.zero_rated_value,
+            igst: w.zero_rated_tax.integrated,
+            cess: w.zero_rated_tax.cess,
         },
         Line3b::ValueOnly {
             label: "3.1(c) Nil rated and exempted",
