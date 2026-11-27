@@ -486,3 +486,116 @@ fn an_unsecured_company_is_unchanged() {
         Err(ApiError::Security(_))
     ));
 }
+
+fn payment_sheet(dir: &std::path::Path) -> (PathBuf, ledgerly_api::MappingTemplate) {
+    let file = dir.join("payments.csv");
+    std::fs::write(
+        &file,
+        "Date,Type,Ledger,Amount,Dr/Cr\n2026-05-03,Payment,Rent,150,Dr\n,,Cash,150,Cr\n",
+    )
+    .unwrap();
+    let h = |t: &str| ledgerly_api::SheetColumn::Header(t.to_owned());
+    let template = ledgerly_api::MappingTemplate {
+        name: "Payments".to_owned(),
+        sheet: None,
+        header_row: 1,
+        mapping: ledgerly_api::SheetMapping::Transactions(ledgerly_api::VoucherColumns {
+            date: h("Date"),
+            voucher_type: h("Type"),
+            number: None,
+            party: None,
+            ledger: h("Ledger"),
+            amount: h("Amount"),
+            side: h("Dr/Cr"),
+            narration: None,
+            bill_type: None,
+            bill_name: None,
+        }),
+    };
+    (file, template)
+}
+
+fn payment_xml(dir: &std::path::Path) -> PathBuf {
+    let file = dir.join("vouchers.xml");
+    std::fs::write(
+        &file,
+        "<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA>\
+         <REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>\
+         <TALLYMESSAGE><VOUCHER VCHTYPE=\"Payment\" ACTION=\"Create\"><DATE>20260504</DATE>\
+         <VOUCHERTYPENAME>Payment</VOUCHERTYPENAME>\
+         <ALLLEDGERENTRIES.LIST><LEDGERNAME>Rent</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-75.00</AMOUNT></ALLLEDGERENTRIES.LIST>\
+         <ALLLEDGERENTRIES.LIST><LEDGERNAME>Cash</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>75.00</AMOUNT></ALLLEDGERENTRIES.LIST>\
+         </VOUCHER></TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>",
+    )
+    .unwrap();
+    file
+}
+
+#[test]
+fn a_data_entry_user_imports_vouchers_and_the_log_names_the_import_for_them() {
+    let (dir, path, api) = secured();
+    drop(api);
+    let mut api = Api::open(&path).unwrap();
+    api.sign_in("Ravi", &pw("ravi-pass")).unwrap();
+    let (sheet, template) = payment_sheet(dir.path());
+    match api.import_sheet(&template, &sheet).unwrap() {
+        Outcome::Value(s) => assert_eq!(s.created, 1, "{:?}", s.exceptions),
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let last = actors(&path).pop().unwrap();
+    // derived: Ravi is user 2; the posting is recorded as an import made for him.
+    assert!(
+        matches!(&last, Actor::Import { on_behalf_of, .. } if *on_behalf_of == UserId(2)),
+        "{last:?}"
+    );
+    let xml = payment_xml(dir.path());
+    match api
+        .import_tally_xml_file(ledgerly_api::XmlImport::default_transactions(), &xml)
+        .unwrap()
+    {
+        Outcome::Value(s) => assert_eq!(s.created, 1, "{:?}", s.exceptions),
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let last = actors(&path).pop().unwrap();
+    assert!(
+        matches!(&last, Actor::Import { on_behalf_of, .. } if *on_behalf_of == UserId(2)),
+        "{last:?}"
+    );
+}
+
+#[test]
+fn an_auditor_cannot_import_and_nothing_is_written() {
+    let (dir, path, api) = secured();
+    drop(api);
+    let mut api = Api::open(&path).unwrap();
+    api.sign_in("Kavya", &pw("kavya-pass")).unwrap();
+    let before = actors(&path).len();
+    let (sheet, template) = payment_sheet(dir.path());
+    assert!(matches!(
+        api.import_sheet(&template, &sheet),
+        Err(ApiError::AccessDenied(_))
+    ));
+    let xml = payment_xml(dir.path());
+    let refused = api.import_tally_xml_file(ledgerly_api::XmlImport::default_transactions(), &xml);
+    assert!(
+        matches!(refused, Err(ApiError::AccessDenied(_))),
+        "{refused:?}"
+    );
+    assert_eq!(actors(&path).len(), before);
+}
+
+#[test]
+fn a_signed_out_session_cannot_read_or_save_mapping_templates() {
+    let (_dir, path, api) = secured();
+    drop(api);
+    let mut api = Api::open(&path).unwrap();
+    assert!(matches!(
+        api.mapping_templates(),
+        Err(ApiError::SignInRequired)
+    ));
+    let (_, template) = payment_sheet(path.parent().unwrap());
+    assert!(matches!(
+        api.save_mapping_template(&template),
+        Err(ApiError::SignInRequired)
+    ));
+}

@@ -42,10 +42,11 @@ use ledgerly_model::{
     BillAllocation, BillRefKind, BillWiseConfig, Books, Ledger, LedgerLine, Voucher, VoucherMode,
     VoucherStatus,
 };
-use ledgerly_store::Event;
+use ledgerly_store::{Actor, Event};
 use serde::{Deserialize, Serialize};
 
 use crate::events::read_all;
+use crate::security::{Action, Facility};
 use crate::{Api, ApiError, Command};
 
 /// The settings key prefix of a saved template.
@@ -804,6 +805,31 @@ impl Api {
             Outcome::Value(p) => p,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        let (facility, what) = match &template.mapping {
+            SheetMapping::Masters(_) => (Facility::AccountsMasters, "ledger"),
+            SheetMapping::Transactions(_) => (Facility::Vouchers, "voucher"),
+        };
+        // Checked before any row goes in, so a user without the right gets one refusal and an
+        // unchanged company rather than a partial import.
+        self.guard_facility(facility, Action::Create)?;
+        tracing::debug!(what, "sheet import");
+        let saved = self.actor().clone();
+        let on_behalf_of = match saved.clone() {
+            Actor::User(user) => user,
+            Actor::Import { on_behalf_of, .. } | Actor::Assistant { on_behalf_of, .. } => {
+                on_behalf_of
+            }
+        };
+        self.set_actor(Actor::Import {
+            job: format!("sheet-import '{}' {}", template.name, self.clock_date()),
+            on_behalf_of,
+        });
+        let result = self.run_plan(plan);
+        self.set_actor(saved);
+        result
+    }
+
+    fn run_plan(&mut self, plan: SheetPlan) -> Result<Outcome<SheetImportSummary>, ApiError> {
         let mut summary = SheetImportSummary {
             created: 0,
             exceptions: plan.exceptions,
@@ -844,6 +870,11 @@ impl Api {
                     row: at,
                     reason: e.to_string(),
                 }),
+                // A level may refuse one voucher type or a back-dated entry: that row is listed
+                // and the others go in.
+                Err(ApiError::AccessDenied(reason)) => {
+                    summary.exceptions.push(SheetException { row: at, reason });
+                }
                 Err(e) => return Err(e),
             }
         }
@@ -854,8 +885,10 @@ impl Api {
     /// The templates saved in this company, by name.
     ///
     /// # Errors
-    /// [`ApiError::Store`] when the log cannot be read.
+    /// [`ApiError::SignInRequired`] when the company uses security control and nobody is signed
+    /// in; [`ApiError::Store`] when the log cannot be read.
     pub fn mapping_templates(&self) -> Result<Outcome<Vec<MappingTemplate>>, ApiError> {
+        self.guard_signed_in()?;
         let mut out = Vec::new();
         for (name, json) in saved_templates(self)? {
             match serde_json::from_str::<MappingTemplate>(&json) {

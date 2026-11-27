@@ -1106,6 +1106,47 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **NOT BUILT** the import screen's step-by-step wizard (choose, map, reconcile) is still not
   connected; the check after a pull takes the place of its reconcile step.
 
+## Users, security and the CA workflow (`security.*`, `ca.*`, card s23)
+
+Sources, read 2026-11-27: <https://help.tallysolutions.com/create-company/> (an administrator),
+<https://help.tallysolutions.com/docs/te9rel66/Data_Management/security-tally.htm> (Owner and
+Data Entry, only active users sign in, back-dated days, cut-off date),
+<https://help.tallysolutions.com/security-levels/> ("Basic facilities of", Disallow and Allow
+lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's rights),
+<https://help.tallysolutions.com/how-to-manage-mapping-templates-for-importing-data/> and
+<https://help.tallysolutions.com/import-data-using-any-excel-file/> (mapping templates, preview).
+
+- **DELIBERATE** the Auditor level is read-only (Disallow Full Access, Allow Display and Print).
+  The product's auditor works with the Owner's rights inside its own audit feature; ours is the
+  CA's view-only seat, and it is never offered as the product's auditor.
+- **DELIBERATE** Data Entry starts with the Owner's facilities and no Disallow list: the help says
+  it "has restricted access" but no page read lists which, so none are invented. The administrator
+  adds them.
+- **DELIBERATE** passwords are hashed with Argon2id (RFC 9106 second recommended option, t=3,
+  p=4, 64 MiB) and kept in the store's `meta` table, never in the event log, which records only
+  that a password changed. A forgotten password is reset by the administrator; nothing recovers it.
+- **DELIBERATE** a secured company opens signed out and reads nothing (books, reports, search,
+  home figures, print, GST, exports, saved templates) until a user signs in.
+- **NOT BUILT** the CLI cannot sign in: `ledgerly export tally-xml` and the other company commands
+  refuse a secured company and say to use the app (no password goes on a command line).
+- **DELIBERATE** the XML export leaves out, and lists, what the S22 import cannot read back yet:
+  inventory masters and vouchers with inventory lines, cost categories and centres, party, bank,
+  tax and GST details of ledgers, cost and bank allocations, bill due dates, and a voucher's GST
+  block, supply and payment dates, reference and place of supply. Whether the other program itself
+  accepts the files is `pending`: no capture backs the shape.
+- **DELIBERATE** read back through the import, a voucher of an automatically numbered type is
+  numbered again by the receiving company and keeps the file's number in `VOUCHERNUMBER`, as the
+  import FAQ says (<https://help.tallysolutions.com/import-data-faq/>).
+- **DELIBERATE** sheet import: a row with a date, type or number starts a voucher and blank ones
+  add lines to it (the help names "Ledger Details from Multiple Rows" but does not describe it);
+  amounts are unsigned with a Dr/Cr column, at most two decimals, never rounded; dates are date
+  cells or `YYYY-MM-DD`, `DD-MM-YYYY`, `DD/MM/YYYY`; an existing ledger is an exception, not
+  altered; templates are saved for this company only.
+- **NOT BUILT** sheet import of groups, stock and inventory vouchers, and templates saved for all
+  companies.
+- **DELIBERATE** the integrity certificate prints the verifier's result only (PASS or FAIL,
+  events, head hash, checkpoints, problems) and no figure from the books, so it needs no sign-in.
+
 ## Captures with no real cause
 
 - **DELIBERATE** `gst.gstr1-unsupported`, `gst.gstr1-failed`, `audit.failed`, `profit-and-loss.print-error`
