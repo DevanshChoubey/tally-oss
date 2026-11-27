@@ -497,7 +497,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** (s21, `s21-ocr-sheet-1.png`) `ai.ai-settings.local`, `.local-downloading`,
   `.local-ready`, `.local-download-failed` (mock states added first): the Reader row is the
   attached ocrs reader's state. With its model files not there it says which and offers "Download
-  the OCR models" (a button, pressed by a click or, after Tab, by Space; the test clicks). It runs off the
+  the OCR models" (a button, pressed by a click or, after Tab, by Space; both are tested). It runs off the
   UI thread with the app's fetcher only when pressed, from the two fixed URLs; a file whose SHA-256
   is not the recorded one is not kept, and the note says so with both checksums. The Network row
   names the download as the one connection. Opening a company attaches a reader that loads
