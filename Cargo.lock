@@ -2298,6 +2298,7 @@ dependencies = [
  "ledgerly-tally-bridge",
  "rand_core 0.6.4",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",

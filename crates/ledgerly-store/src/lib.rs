@@ -8,6 +8,7 @@ mod sqlite;
 
 pub mod backup;
 pub mod commit;
+mod credentials;
 pub mod load;
 pub mod schema;
 pub mod stock_load;

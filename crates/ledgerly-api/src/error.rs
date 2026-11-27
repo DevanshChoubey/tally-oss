@@ -203,4 +203,19 @@ pub enum ApiError {
         "the books could not be reloaded after a saved change; run a command or reopen the company file"
     )]
     Stale,
+    /// The company uses security control and nobody is signed in, so nothing is read or changed
+    /// (S23).
+    #[error("this company uses security control; sign in with your user name and password first")]
+    SignInRequired,
+    /// The user name or the password is wrong, or the user is inactive. Which one is not said
+    /// for a wrong name or password; the password is never part of the message.
+    #[error("{0}")]
+    SignInRefused(String),
+    /// The signed-in user's security level does not allow this. Nothing was written.
+    #[error("{0}")]
+    AccessDenied(String),
+    /// A security control change was refused (a bad name, a missing level, a predefined level
+    /// that cannot be altered). Nothing was written.
+    #[error("{0}")]
+    Security(String),
 }

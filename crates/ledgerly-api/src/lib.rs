@@ -41,10 +41,12 @@ mod report;
 mod return_against;
 mod review;
 mod search;
+pub mod security;
 mod tally_file_import;
 mod tally_import;
 pub mod update_check;
 mod upgrade;
+mod users;
 mod voucher_audit;
 mod voucher_gst;
 
@@ -100,7 +102,9 @@ pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
+pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
+pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
 // crate only, so the report model is re-exported here instead of adding a manifest dependency.
 pub use as_voucher::is_gst_tax_ledger;

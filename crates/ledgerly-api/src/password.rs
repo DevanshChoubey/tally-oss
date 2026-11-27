@@ -13,7 +13,7 @@
 //! kept outside the event log (see `users.rs`).
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
-use argon2::{Algorithm, Argon2, ParamsBuilder, Version};
+use argon2::{Algorithm, Argon2, Version};
 use rand_core::OsRng;
 
 /// Why a password could not be hashed or checked.
@@ -104,7 +104,7 @@ fn raw_argon2id(
     ad: &[u8],
     out_len: usize,
 ) -> Result<Vec<u8>, argon2::Error> {
-    let mut builder = ParamsBuilder::new();
+    let mut builder = argon2::ParamsBuilder::new();
     builder
         .m_cost(32)
         .t_cost(3)
