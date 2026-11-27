@@ -214,6 +214,18 @@ fn a_secured_company_opens_signed_out_and_refuses_reads_and_changes() {
         Err(ApiError::SignInRequired)
     ));
     assert!(matches!(api.books(), Err(ApiError::SignInRequired)));
+    assert!(matches!(
+        api.home_figures(date!(2026 - 05 - 01)),
+        Err(ApiError::SignInRequired)
+    ));
+    assert!(matches!(
+        api.print_report(&params(ReportKind::TrialBalance)),
+        Err(ApiError::SignInRequired)
+    ));
+    assert!(matches!(
+        api.search("Cash").as_slice(),
+        [ledgerly_api::SearchHit::Unavailable { .. }]
+    ));
     let before = actors(&path).len();
     assert!(matches!(
         api.execute(Command::PostVoucher(payment(1, date!(2026 - 05 - 01), 100))),

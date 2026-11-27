@@ -377,6 +377,11 @@ impl Api {
         if q.trim().is_empty() {
             return Vec::new();
         }
+        if let Err(e) = self.guard_signed_in() {
+            return vec![SearchHit::Unavailable {
+                reason: e.to_string(),
+            }];
+        }
         let mut hits = match &self.cache {
             Cache::Ready(books) => search_books(books, q),
             Cache::Blocked(_) | Cache::Stale => search_catalogue(q),
@@ -410,6 +415,7 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when a needed reload fails.
     pub(crate) fn loaded_books(&mut self) -> Result<Outcome<&Books>, ApiError> {
+        self.guard_signed_in()?;
         if matches!(self.cache, Cache::Stale) {
             self.reload()?;
         }
@@ -426,6 +432,7 @@ impl Api {
     /// # Errors
     /// [`ApiError::Stale`] after a saved change whose reload failed.
     pub(crate) fn cached_books(&self) -> Result<Outcome<&Books>, ApiError> {
+        self.guard_signed_in()?;
         match &self.cache {
             Cache::Ready(books) => Ok(Outcome::Value(books)),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
