@@ -22,7 +22,7 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use ledgerly_api::{Api, ApiError, ImportSummary};
+use ledgerly_api::{Api, ApiError, Command, ImportSummary};
 use ledgerly_core::{
     CancelToken, Clock, CompanyId, Decimal, Gstin, Outcome, Paise, Qty, Rate, SignedAmount,
     StateCode,
@@ -448,4 +448,48 @@ fn a_voucher_whose_stock_the_books_refuse_refuses_the_pull() {
         other => panic!("expected a refusal, got {other:?}"),
     }
     assert!(books(&api).vouchers.is_empty());
+}
+
+/// The engine accepts what the pull wrote: the imported item invoice and stock item can be altered
+/// through the ordinary commands, which run every voucher and master check.
+#[test]
+fn the_engine_accepts_the_pulled_invoice_and_item_when_they_are_altered() {
+    let (_dir, mut api) = setup();
+    let fake = Fake {
+        vouchers: vec![("20260501", invoice("Apr2016")), ("20260502", purchase())],
+    };
+    committed(api.import_tally_with(&fake, "Test Traders", &CancelToken::new()));
+    let b = books(&api);
+    let mut sale = b
+        .vouchers
+        .values()
+        .find(|v| v.tally.as_ref().unwrap().guid == "v-inv")
+        .unwrap()
+        .clone();
+    "Altered after the pull".clone_into(&mut sale.narration);
+    match api.execute(Command::AlterVoucher(sale)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("the engine refused the pulled invoice: {u:?}"),
+    }
+    let mut item = b
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name == "Samsung DVD Player")
+        .unwrap()
+        .clone();
+    item.aliases.push("DVD".to_owned());
+    match api.execute(Command::AlterStockItem(item)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("the engine refused the pulled item: {u:?}"),
+    }
+    assert_eq!(
+        books(&api)
+            .vouchers
+            .values()
+            .find(|v| v.tally.as_ref().unwrap().guid == "v-inv")
+            .unwrap()
+            .narration,
+        "Altered after the pull"
+    );
 }
