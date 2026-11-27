@@ -228,6 +228,12 @@ untracked), look at each, update `PARITY-GAPS.md`.
   accepting, both A gates removed); removing only the `set_tab` guard survives, since the A key
   and the tab strip are gated too. The 2B card's head chips now take rows of their own: four on
   one row widened the card past its column in the 1280-wide capture.
+- Not built at the end of round s23 (s23 brief, item 4; time ran out in this round, each is
+  listed in PARITY-GAPS): Ask save as report, low confidence and Esc during a question (ask_books
+  has no cancelled answer yet, so the screen cannot say nothing was kept); the bill photo's item
+  rows, place of supply, duplicate check and JPEG/PDF (JPEG needs the image crate's jpeg feature
+  and a cargo deny run); the bank's new-ledger suggestion, a voucher from a bank line and the
+  cloud bank prompt.
 - Not built at the end of round s21 (reasons in PARITY-GAPS): `gst.recon-explain` (built in s23, above); the
   `bank.ai-suggestions` tab, card and capture (no room left in this round; a capture also needs a
   sample line the assistant could match, which Godavari lacks);
