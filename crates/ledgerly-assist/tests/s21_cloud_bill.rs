@@ -446,3 +446,22 @@ fn base64_follows_the_rfc_4648_vectors() {
         assert_eq!(base64_encode(plain.as_bytes()), coded, "{plain}");
     }
 }
+
+#[test]
+fn an_answer_for_an_image_that_cites_numbered_lines_is_refused() {
+    // No numbered lines were sent with the image, so a citation of one cannot be true.
+    let answer = r#"{"BillLines": [{"text": "Total 17,700.00", "from": [14]}]}"#;
+    let server = MockServer::start(envelope(CloudProvider::Anthropic, answer));
+    let read = client(CloudProvider::Anthropic, &server).read_bill(
+        &BillToSend::File {
+            bytes: PNG,
+            media_type: "image/png",
+        },
+        HASH,
+        &CancelToken::new(),
+    );
+    let Err(AssistError::Output { reason }) = read else {
+        panic!("a citation of lines that were not sent is refused: {read:?}");
+    };
+    assert!(reason.contains("cites"), "{reason}");
+}

@@ -5,6 +5,7 @@
 //! settings. Every figure comes from the engine or the report engines (spec section 4).
 
 mod ai;
+mod ai_cloud_bill;
 mod ai_drafts;
 mod ai_features;
 mod ai_settings;
@@ -48,6 +49,7 @@ pub use ai_drafts::{
     AiOutput, DraftEdits, NewAiDraft,
 };
 // The assistant's typed proposals, for the app (which reaches the assistant only through here).
+pub use ai_cloud_bill::{CloudBillChoice, CloudBillConsent, CloudBillText};
 pub use ai_features::{AiGate, BillRead, WordsRead};
 pub use ai_settings::{
     ANTHROPIC_MESSAGES_URL, AiSettings, CLOUD_FORMATS, CloudAssistant, CloudSettings,
@@ -66,7 +68,8 @@ pub use command::{Command, CommandResult, CreatedId};
 pub use gst_filing::GstFiling;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
-    CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore, MemoryVault, UreqTransport,
+    CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,
+    MemoryVault, UreqTransport,
 };
 pub use ledgerly_assist::ocr::{OcrLine, OcrOutput, RejectedField};
 pub use ledgerly_assist::ocr_models::{

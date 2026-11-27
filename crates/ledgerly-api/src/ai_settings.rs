@@ -24,6 +24,7 @@ use ledgerly_core::{Outcome, Unsupported};
 use ledgerly_model::AiFeature;
 use ledgerly_store::Event;
 
+use crate::ai::AiTier;
 use crate::error::ApiError;
 use crate::events::read_all;
 use crate::facade::Api;
@@ -176,6 +177,49 @@ impl Api {
         self.key_vault = Some(std::sync::Arc::from(vault));
     }
 
+    /// Attaches the transport the user's cloud provider is reached through (the app attaches
+    /// HTTPS). From then on the cloud provider is the assistant whenever the company's tier is
+    /// the cloud tier and its settings name a provider, and is taken away when they stop doing
+    /// so. Attaching sends nothing.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] or [`ApiError::AiKeyAccount`] when the company cannot be read.
+    pub fn attach_cloud_transport(
+        &mut self,
+        transport: Box<dyn CloudTransport>,
+    ) -> Result<(), ApiError> {
+        self.cloud_transport = Some(SharedTransport(Arc::from(transport)));
+        self.refresh_cloud_assistant()
+    }
+
+    /// Attaches the cloud provider, or takes it away, to match the tier and the settings, when a
+    /// transport is attached. Without one the attached assistant is left as it is.
+    pub(crate) fn refresh_cloud_assistant(&mut self) -> Result<(), ApiError> {
+        let Some(transport) = self.cloud_transport.clone() else {
+            return Ok(());
+        };
+        let built = if self.ai_tier()? == Some(AiTier::Cloud) {
+            match self.cloud_assistant(Box::new(transport))? {
+                Outcome::Value(cloud) => Some(cloud),
+                Outcome::Unsupported(_) => None,
+            }
+        } else {
+            None
+        };
+        match built {
+            Some(cloud) => self.assistant = Some(Box::new(cloud)),
+            None => {
+                if self
+                    .assistant()
+                    .is_some_and(|a| a.info().place == ProviderPlace::Cloud)
+                {
+                    self.assistant = None;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The user's cloud provider as an assistant, sending through `transport` (the app passes
     /// HTTPS; tests a recording double). Making it reads the settings and whether a key is
     /// saved, and sends nothing; the key is read from the vault only when a request is made.
@@ -302,6 +346,7 @@ impl Api {
         ] {
             self.change_setting(key, value.as_deref().unwrap_or(""))?;
         }
+        self.refresh_cloud_assistant()?;
         Ok(Outcome::Value(()))
     }
 
@@ -494,7 +539,8 @@ fn no_vault() -> Unsupported {
 
 /// The user's cloud provider (bring your own key), one model per feature as
 /// [`cloud_model_for`] names it. Each request is built by the cloud client: redacted, https
-/// only, the key from the vault in a header. A document is never sent.
+/// only, the key from the vault in a header. A document is sent only through the per-document
+/// confirmation ([`Api::send_bill_to_cloud`]).
 pub struct CloudAssistant {
     cloud: CloudSettings,
     account: String,
@@ -520,7 +566,14 @@ impl KeyStore for VaultKeys {
 }
 
 /// The shared transport as the client's own.
-struct SharedTransport(Arc<dyn CloudTransport>);
+#[derive(Clone)]
+pub(crate) struct SharedTransport(pub(crate) Arc<dyn CloudTransport>);
+
+impl std::fmt::Debug for SharedTransport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SharedTransport")
+    }
+}
 
 impl CloudTransport for SharedTransport {
     fn post(&self, request: &CloudRequest) -> Result<CloudResponse, AssistError> {
@@ -531,6 +584,11 @@ impl CloudTransport for SharedTransport {
 impl CloudAssistant {
     /// The provider for `feature`, or why there is none.
     fn model(&self, feature: AiFeature) -> Result<CloudModel, AssistError> {
+        self.client(feature).map(CloudModel::new)
+    }
+
+    /// The client for `feature`, or why there is none.
+    fn client(&self, feature: AiFeature) -> Result<CloudClient, AssistError> {
         let unsupported = |reason: String| {
             AssistError::Unsupported(Unsupported {
                 what: "the cloud provider".to_owned(),
@@ -547,7 +605,7 @@ impl CloudAssistant {
         let model = cloud_model_for(&self.cloud, feature).ok_or_else(|| {
             unsupported(format!("no model is named for {}", feature_words(feature)))
         })?;
-        Ok(CloudModel::new(CloudClient::new(
+        Ok(CloudClient::new(
             CloudConfig {
                 provider,
                 endpoint,
@@ -558,7 +616,7 @@ impl CloudAssistant {
             },
             Box::new(VaultKeys(Arc::clone(&self.vault))),
             Box::new(SharedTransport(Arc::clone(&self.transport))),
-        )))
+        ))
     }
 }
 
@@ -608,10 +666,14 @@ impl AiProvider for CloudAssistant {
     ) -> Result<ledgerly_assist::ocr::OcrOutput, AssistError> {
         Err(AssistError::Unsupported(Unsupported {
             what: "reading a bill in the cloud".to_owned(),
-            reason: "an image cannot be redacted before it leaves this computer, and the \
-                     per-document confirmation is not built"
+            reason: "an image cannot be redacted before it leaves this computer; a bill is \
+                     sent only after the person confirms that one document"
                 .to_owned(),
         }))
+    }
+
+    fn cloud_bill_client(&self) -> Result<Option<CloudClient>, AssistError> {
+        self.client(AiFeature::BillReading).map(Some)
     }
 
     fn ask(

@@ -121,6 +121,7 @@ impl Api {
         };
         let actor = self.actor().clone();
         self.commit_as(&[event], &actor)?;
+        self.refresh_cloud_assistant()?;
         Ok(Outcome::Value(()))
     }
 

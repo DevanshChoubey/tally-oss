@@ -42,6 +42,23 @@ use crate::ocr::{OcrLine, OcrOutput, label_tail};
 use crate::redact::{Redaction, Redactor, restore};
 use crate::review::NEEDS_REVIEW_PERMILLE;
 
+/// The media type of a bill file from its first bytes: `image/png` (the PNG signature),
+/// `image/jpeg` (the JPEG SOI marker and the next marker's FF) or `application/pdf` (`%PDF-`);
+/// `None` for anything else. Sources: the PNG specification section 5.2, ITU T.81 annex B.1.1.2
+/// and ISO 32000-1 section 7.5.2, read 2026-11-28 (w3.org/TR/png-3, w3.org/Graphics/JPEG/itu-t81.pdf,
+/// opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf).
+pub fn media_type_of(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"%PDF-") {
+        Some("application/pdf")
+    } else {
+        None
+    }
+}
+
 /// Version of the bill prompt, recorded in the AI activity log.
 pub const BILL_PROMPT_TEMPLATE_VERSION: &str = "cloud-bill-v1";
 
@@ -289,7 +306,12 @@ fn read_answer(text: &str, send: &BillToSend<'_>, sha256: &str) -> Result<OcrOut
             continue;
         }
         let (page, bbox) = match send {
-            BillToSend::File { .. } => (1, [0; 4]),
+            BillToSend::File { .. } if line.from.is_empty() => (1, [0; 4]),
+            BillToSend::File { .. } => {
+                return Err(output_error(&format!(
+                    "the line \"{words}\" cites numbered lines, and none were sent"
+                )));
+            }
             BillToSend::Text { lines: read } => cited_place(read, &line, words)?,
         };
         lines.push(OcrLine {

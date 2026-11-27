@@ -132,6 +132,17 @@ pub trait AiProvider: Send + fmt::Debug {
             reason: format!("{} does not suggest bank matches yet", self.info().name),
         }))
     }
+
+    /// The client a bill goes to after the person confirms that one document may be sent
+    /// ([`crate::cloud::CloudClient::read_bill`]), when this provider is the user's cloud
+    /// provider. [`AiProvider::ocr`] never sends a bill: only this confirmed path does. Every
+    /// other provider has none (the default).
+    ///
+    /// # Errors
+    /// [`AssistError`] when the provider is a cloud one but cannot name a bill model.
+    fn cloud_bill_client(&self) -> Result<Option<CloudClient>, AssistError> {
+        Ok(None)
+    }
 }
 
 /// The assistant seam over a provider and the masters of the open company.

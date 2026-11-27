@@ -19,8 +19,8 @@ use egui::{
     StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, vec2,
 };
 use ledgerly_api::{
-    Accepted, AiGate, Api, BillRead, DraftCheck, DraftEdits, DraftField, Proposal, ProviderPlace,
-    SourceRef, VoucherDraft, needs_review,
+    Accepted, AiGate, Api, BillRead, CloudBillChoice, CloudBillConsent, DraftCheck, DraftEdits,
+    DraftField, Proposal, ProviderPlace, SourceRef, VoucherDraft, needs_review,
 };
 use ledgerly_core::{CancelToken, Date, DrCr, EventSeq, LedgerId, Outcome, Paise};
 
@@ -28,6 +28,7 @@ use crate::i18n::lit;
 use crate::keymap::Action;
 use crate::screen::KeyHint;
 use crate::screens::ai_gate;
+use crate::screens::purchase_bill_cloud as cloud;
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_H2, TEXT_META, border_width};
 use crate::ui::button::{ButtonKind, button};
@@ -136,6 +137,8 @@ enum ReadDone {
     FileError(String, String),
     /// The person cancelled before the provider ran.
     Cancelled,
+    /// The provider is the user's cloud provider: the photo waits for the person's answer.
+    NeedsConsent(Box<Photo>, Box<CloudBillConsent>),
 }
 
 /// The worker's answers.
@@ -151,6 +154,8 @@ enum Reply {
     Accepted(Result<Result<String, String>, String>),
     /// The reject was recorded.
     Rejected(Result<(), String>),
+    /// The refusal to send was recorded.
+    Declined(Result<(), String>),
 }
 
 /// Where the screen is.
@@ -168,6 +173,12 @@ enum Phase {
     Rejected(Box<Photo>),
     /// The file could not be read (the name, and what failed).
     Failed(String, String),
+    /// The cloud confirmation is open for the photo, with the thing chosen to send.
+    Consent(Box<Photo>, Box<CloudBillConsent>, Option<CloudBillChoice>),
+    /// The photo is with the cloud provider, which names this model.
+    CloudReading(Box<Photo>, String),
+    /// The person refused to send the photo; nothing was sent.
+    Declined(Box<Photo>),
 }
 
 /// The assistant half of the Purchase from bill photo screen.
@@ -259,9 +270,20 @@ impl AiBill {
                 KeyHint::new("Enter", lit("Read")),
                 KeyHint::new("F9", lit("Type the bill instead")),
             ],
-            Phase::Reading(_) => vec![
+            Phase::Reading(_) | Phase::CloudReading(..) => vec![
                 KeyHint::new("", lit("Reading bill")),
                 KeyHint::new("Esc", lit("Cancel")),
+            ],
+            Phase::Consent(..) => vec![
+                KeyHint::new("", lit("Send to cloud")),
+                KeyHint::new("Up/Down", lit("Choose")),
+                KeyHint::new("Enter", lit("Send")),
+                KeyHint::new("Esc", lit("Do not send")),
+            ],
+            Phase::Declined(_) => vec![
+                KeyHint::new("", lit("Not sent")),
+                KeyHint::new("Ctrl+Alt+O", lit("Read another")),
+                KeyHint::new("F9", lit("Type the bill instead")),
             ],
             Phase::Draft(..) => vec![
                 KeyHint::new("", lit("Draft purchase")),
@@ -325,6 +347,34 @@ impl AiBill {
         self.texture = None;
         self.latest.start(worker, move |api: &mut Api| {
             Reply::Read(read(api, &path, &cancel).map_err(|e| e.to_string()))
+        });
+    }
+
+    /// Sends the photo the confirmation is open for, as `choice`.
+    fn start_send(&mut self, worker: &ApiWorker) {
+        let Phase::Consent(photo, consent, Some(choice)) = &self.phase else {
+            return;
+        };
+        let (photo, consent, choice) = (photo.clone(), consent.clone(), *choice);
+        let cancel = CancelToken::new();
+        self.cancel = Some(cancel.clone());
+        self.cancelled = false;
+        self.notice = None;
+        self.phase = Phase::CloudReading(photo.clone(), consent.model.clone());
+        self.latest.start(worker, move |api: &mut Api| {
+            Reply::Read(send(api, *photo, &consent, choice, &cancel).map_err(|e| e.to_string()))
+        });
+    }
+
+    /// Records that the person refused to send the photo.
+    fn start_decline(&mut self, worker: &ApiWorker) {
+        let Phase::Consent(photo, consent, _) = &self.phase else {
+            return;
+        };
+        let consent = consent.clone();
+        self.phase = Phase::Declined(photo.clone());
+        self.latest.start(worker, move |api: &mut Api| {
+            Reply::Declined(api.decline_cloud_bill(&consent).map_err(|e| e.to_string()))
         });
     }
 
@@ -409,6 +459,11 @@ impl AiBill {
                     }
                 }
             }
+            Reply::Declined(result) => {
+                if let Err(reason) = result {
+                    self.notice = Some(reason);
+                }
+            }
         }
     }
 
@@ -425,7 +480,8 @@ impl AiBill {
                     ReadDone::Refused(_)
                     | ReadDone::Failed(..)
                     | ReadDone::FileError(..)
-                    | ReadDone::Cancelled,
+                    | ReadDone::Cancelled
+                    | ReadDone::NeedsConsent(..),
                 )
                 | Err(_) => lit("Reading cancelled. Nothing was kept."),
             });
@@ -433,6 +489,10 @@ impl AiBill {
         }
         match done {
             Ok(ReadDone::Drafted(photo, view)) => self.phase = Phase::Draft(photo, view),
+            Ok(ReadDone::NeedsConsent(photo, consent)) => {
+                let choice = consent.default;
+                self.phase = Phase::Consent(photo, consent, choice);
+            }
             Ok(ReadDone::Refused(gate)) => {
                 self.gate = Some(Ok(gate));
                 self.phase = Phase::Choose;
@@ -463,6 +523,7 @@ impl AiBill {
                 self.start_check(worker);
             }
         }
+        let consent_answer = self.consent(ui);
         let mut asked = self.screen_keys(ui);
 
         crate::ui::page_head::page_head(
@@ -500,6 +561,15 @@ impl AiBill {
         if let Some(action) = action {
             self.act(action, ctx);
         }
+        if let Some(worker) = ctx.api.as_ref()
+            && !self.latest.is_pending()
+        {
+            match consent_answer {
+                cloud::Answer::Send => self.start_send(worker),
+                cloud::Answer::Decline => self.start_decline(worker),
+                cloud::Answer::None => {}
+            }
+        }
         match asked {
             Ask::Nothing => ScreenAction::Stay,
             Ask::Read => {
@@ -525,9 +595,26 @@ impl AiBill {
         }
     }
 
-    /// F9, Ctrl+Alt+O and Esc while reading; Esc cancels the read here.
+    /// The cloud confirmation's keys and dialog, while it is open.
+    fn consent(&mut self, ui: &Ui) -> cloud::Answer {
+        let Phase::Consent(_, consent, choice) = &mut self.phase else {
+            return cloud::Answer::None;
+        };
+        let keyed = cloud::consent_keys(ui, consent, choice);
+        let clicked = cloud::consent_dialog(ui, consent, choice);
+        match keyed {
+            cloud::Answer::None => clicked,
+            cloud::Answer::Send | cloud::Answer::Decline => keyed,
+        }
+    }
+
+    /// F9, Ctrl+Alt+O and Esc while reading; Esc cancels the read here. The cloud confirmation
+    /// takes every key of its own.
     fn screen_keys(&mut self, ui: &Ui) -> Ask {
-        let reading = matches!(self.phase, Phase::Reading(_));
+        if matches!(self.phase, Phase::Consent(..)) {
+            return Ask::Nothing;
+        }
+        let reading = matches!(self.phase, Phase::Reading(_) | Phase::CloudReading(..));
         let (f9, another, esc) = ui.input_mut(|i| {
             (
                 i.consume_key(Modifiers::NONE, Key::F9),
@@ -576,9 +663,12 @@ impl AiBill {
     fn image_column(&mut self, ui: &mut Ui) {
         let t = tokens(ui);
         let photo = match &self.phase {
-            Phase::Draft(photo, _) | Phase::Posted(photo, ..) | Phase::Rejected(photo) => {
-                Some(photo.clone())
-            }
+            Phase::Draft(photo, _)
+            | Phase::Posted(photo, ..)
+            | Phase::Rejected(photo)
+            | Phase::Consent(photo, ..)
+            | Phase::CloudReading(photo, _)
+            | Phase::Declined(photo) => Some(photo.clone()),
             Phase::Choose | Phase::Reading(_) | Phase::Failed(..) => None,
         };
         Frame::new()
@@ -700,6 +790,13 @@ impl AiBill {
             (Some(Ok(_)), Phase::Rejected(_)) => {
                 asked = rejected_note(ui);
             }
+            (Some(Ok(_)), Phase::Consent(photo, ..)) => cloud::waiting_card(ui, &photo.file),
+            (Some(Ok(_)), Phase::CloudReading(_, model)) => cloud::cloud_reading_card(ui, model),
+            (Some(Ok(_)), Phase::Declined(_)) => match cloud::declined_note(ui) {
+                (true, _) => asked = Ask::Another,
+                (false, true) => asked = Ask::Purchase,
+                (false, false) => {}
+            },
             (Some(Ok(refused)), Phase::Choose) => {
                 card(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -1474,11 +1571,43 @@ fn read(
         Ok(image) => image,
         Err(reason) => return Ok(ReadDone::FileError(file, reason)),
     };
-    let (id, proposal) = match api.read_bill_photo(&bytes, &file, cancel)? {
+    let photo = Photo {
+        file,
+        image: Arc::new(image),
+        boxes: Vec::new(),
+    };
+    let read = api.read_bill_photo(&bytes, &photo.file, cancel)?;
+    drafted(api, photo, read, place)
+}
+
+/// Sends the photo `consent` was shown for to the cloud provider as `choice`, on the worker.
+fn send(
+    api: &mut Api,
+    photo: Photo,
+    consent: &CloudBillConsent,
+    choice: CloudBillChoice,
+    cancel: &CancelToken,
+) -> Result<ReadDone, ledgerly_api::ApiError> {
+    let read = api.send_bill_to_cloud(consent, choice, cancel)?;
+    drafted(api, photo, read, ProviderPlace::Cloud)
+}
+
+/// What a read gave, with the engine's check of a draft.
+fn drafted(
+    api: &mut Api,
+    photo: Photo,
+    read: BillRead,
+    place: ProviderPlace,
+) -> Result<ReadDone, ledgerly_api::ApiError> {
+    let file = photo.file.clone();
+    let (id, proposal) = match read {
         BillRead::Drafted { id, proposal, .. } => (id, proposal),
         BillRead::Refused(gate) => return Ok(ReadDone::Refused(gate)),
         BillRead::Failed(reason) => return Ok(ReadDone::Failed(file, reason)),
         BillRead::Cancelled => return Ok(ReadDone::Cancelled),
+        BillRead::NeedsConsent(consent) => {
+            return Ok(ReadDone::NeedsConsent(Box::new(photo), consent));
+        }
     };
     let draft = match proposal {
         Proposal::VoucherDraft(d) => d,
@@ -1494,9 +1623,8 @@ fn read(
     let checked = check(api, id, &draft, &[], &[])?;
     let choices = ledger_choices(api)?;
     let photo = Photo {
-        file,
-        image: Arc::new(image),
         boxes: boxes_of(&draft),
+        ..photo
     };
     let view = BillView {
         id,
@@ -1671,7 +1799,13 @@ fn empty_photo(ui: &mut Ui, phase: &Phase) {
             file.clone(),
             lit("Nothing was read from this file."),
         ),
-        Phase::Choose | Phase::Draft(..) | Phase::Posted(..) | Phase::Rejected(_) => (
+        Phase::Choose
+        | Phase::Draft(..)
+        | Phase::Posted(..)
+        | Phase::Rejected(_)
+        | Phase::Consent(..)
+        | Phase::CloudReading(..)
+        | Phase::Declined(_) => (
             Icon::Camera,
             lit("No bill chosen"),
             lit("The photo shows here with a box on each value read from it."),

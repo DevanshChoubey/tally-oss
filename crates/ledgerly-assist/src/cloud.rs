@@ -12,7 +12,8 @@
 //! * **Redaction first.** Every byte of user data goes through [`crate::redact`] before it is
 //!   put in a request; PAN, GSTIN, Aadhaar, phone, IFSC and account numbers never leave the
 //!   process. Placeholders in the answer are restored locally. Documents (images, PDFs) cannot be
-//!   redacted here, so a document input returns `Unsupported` for the cloud tier.
+//!   redacted, so a document input to [`CloudClient::propose_detailed`] is `Unsupported`; a bill goes
+//!   only through [`CloudClient::read_bill`], after the person confirms that one document.
 //! * **Key from the keychain only.** The key is read through the [`KeyStore`] seam on every call
 //!   (the production implementation is the OS keychain, spec 9), is never stored in the client,
 //!   never logged and never part of an error or a `Debug` string.
@@ -47,6 +48,7 @@ use crate::{
 };
 pub use bill::{
     BILL_PROMPT_TEMPLATE_VERSION, BillPreview, BillToSend, CloudBillOutcome, base64_encode,
+    media_type_of,
 };
 
 /// Version of the prompt template, recorded in the audit event (spec 6.8).

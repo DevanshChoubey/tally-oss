@@ -51,7 +51,7 @@ mod stack;
 pub mod submit;
 pub mod topbar;
 mod welcome;
-pub use welcome::{KeyVaultMaker, use_key_vault, use_system_keychain};
+pub use welcome::{KeyVaultMaker, use_key_vault, use_system_keychain, use_system_transport};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -1033,6 +1033,9 @@ pub fn run() -> eframe::Result<()> {
             crate::screens::setup::enable_system_dialogs();
             // And the one place the OS keychain is the key vault (used only with AI on).
             welcome::use_system_keychain();
+            // And the one place the cloud transport is HTTPS (used only with AI on, on the cloud
+            // tier).
+            welcome::use_system_transport();
             // And the one place the OCR models folder is the user's own and the fetcher is real
             // (used only with AI on, and only when the person presses Download).
             if let Some(dir) = crate::recent::default_dir() {

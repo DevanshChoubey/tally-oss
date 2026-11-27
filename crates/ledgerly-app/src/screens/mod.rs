@@ -19,6 +19,7 @@ pub mod print_job;
 pub mod print_preview;
 pub mod purchase_bill;
 mod purchase_bill_ai;
+mod purchase_bill_cloud;
 pub mod quick_entry;
 mod quick_entry_ai;
 pub mod report_view;
