@@ -39,9 +39,14 @@ use serde_json::{Value, json};
 use time::macros::format_description;
 
 use crate::redact::{Redaction, Redactor, restore, to_original_range};
+
+mod bill;
 use crate::{
     AssistError, Proposal, ProposalInput, Proposer, ReportQuery, SourceRef, Transcribed,
     VoucherDraft,
+};
+pub use bill::{
+    BILL_PROMPT_TEMPLATE_VERSION, BillPreview, BillToSend, CloudBillOutcome, base64_encode,
 };
 
 /// Version of the prompt template, recorded in the audit event (spec 6.8).
@@ -602,43 +607,43 @@ fn prepare(input: &ProposalInput) -> Result<Prepared, AssistError> {
 
 /// Builds the provider request. The key goes in a header only, never in the URL or body.
 fn build_request(config: &CloudConfig, key: &str, message: &str) -> CloudRequest {
+    let body = match config.provider {
+        CloudProvider::OpenAiCompatible => json!({
+            "model": config.model,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": message},
+            ],
+            "response_format": {"type": "json_object"},
+        }),
+        CloudProvider::Anthropic => json!({
+            "model": config.model,
+            "max_tokens": config.max_output_tokens,
+            "system": SYSTEM_PROMPT,
+            "messages": [{"role": "user", "content": message}],
+        }),
+    };
+    request_with_body(config, key, &body)
+}
+
+/// The POST of `body` to the configured endpoint, with the format's credential header.
+fn request_with_body(config: &CloudConfig, key: &str, body: &Value) -> CloudRequest {
     let content_type = ("Content-Type".to_owned(), "application/json".to_owned());
-    match config.provider {
-        CloudProvider::OpenAiCompatible => {
-            let body = json!({
-                "model": config.model,
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": message},
-                ],
-                "response_format": {"type": "json_object"},
-            });
-            CloudRequest {
-                url: config.endpoint.clone(),
-                headers: vec![
-                    content_type,
-                    ("Authorization".to_owned(), format!("Bearer {key}")),
-                ],
-                body: body.to_string(),
-            }
-        }
-        CloudProvider::Anthropic => {
-            let body = json!({
-                "model": config.model,
-                "max_tokens": config.max_output_tokens,
-                "system": SYSTEM_PROMPT,
-                "messages": [{"role": "user", "content": message}],
-            });
-            CloudRequest {
-                url: config.endpoint.clone(),
-                headers: vec![
-                    content_type,
-                    ("x-api-key".to_owned(), key.to_owned()),
-                    ("anthropic-version".to_owned(), "2023-06-01".to_owned()),
-                ],
-                body: body.to_string(),
-            }
-        }
+    let headers = match config.provider {
+        CloudProvider::OpenAiCompatible => vec![
+            content_type,
+            ("Authorization".to_owned(), format!("Bearer {key}")),
+        ],
+        CloudProvider::Anthropic => vec![
+            content_type,
+            ("x-api-key".to_owned(), key.to_owned()),
+            ("anthropic-version".to_owned(), "2023-06-01".to_owned()),
+        ],
+    };
+    CloudRequest {
+        url: config.endpoint.clone(),
+        headers,
+        body: body.to_string(),
     }
 }
 
