@@ -4,7 +4,7 @@
 //! (<https://www.rfc-editor.org/rfc/rfc9106.txt>, read 2026-11-27). Section 4 gives the SECOND
 //! RECOMMENDED option, "Argon2id with t=3 iterations, p=4 lanes, m=2^(16) (64 MiB of RAM),
 //! 128-bit salt, and 256-bit tag size", for hosts with less memory; a desktop accounting program
-//! is such a host, so [`params`] uses exactly that. The known-answer test below checks the crate
+//! is such a host, so `params` uses exactly that. The known-answer test below checks the crate
 //! against the RFC's own vector; the expected tag is copied from RFC 9106 section 5.3 (checked
 //! byte by byte against the RFC text on 2026-11-27), not produced by this module.
 //!

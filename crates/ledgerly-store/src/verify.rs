@@ -489,6 +489,7 @@ pub fn write_checkpoint(
     day: Date,
     _meta: &AuditMeta,
 ) -> Result<(), StoreError> {
+    store.check_vault_unchanged()?;
     let report = verify_chain(store)?;
     let first_chain_problem = report
         .problems
@@ -509,6 +510,7 @@ pub fn write_checkpoint(
          WHERE excluded.seq >= checkpoints.seq",
         rusqlite::params![day_text(day), seq_sql, hash],
     )?;
+    store.persist()?;
     tracing::debug!(seq = seq.0, "checkpoint written");
     Ok(())
 }

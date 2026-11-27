@@ -12,12 +12,14 @@ mod credentials;
 pub mod load;
 pub mod schema;
 pub mod stock_load;
+mod vault;
 pub mod verify;
 
 pub use event::{
     Actor, AuditMeta, AuditRecord, CommitReceipt, Event, StoredImsAction, StoredStatementLine,
 };
 pub use sqlite::SqliteStore;
+pub use vault::{RecoveryKey, VAULT_MAGIC, VaultSecret, is_vault_file};
 
 use ledgerly_core::{EventSeq, Period, VoucherId};
 use ledgerly_model::Books;
@@ -88,4 +90,12 @@ pub enum StoreError {
     /// A part of the store is not built yet (Wave 0 placeholder; names the plan card).
     #[error("not built yet (plan card {0})")]
     NotBuilt(&'static str),
+    /// The file is an encrypted company file (a vault): it opens only with its password or
+    /// recovery key, through [`SqliteStore::open_vault`].
+    #[error("{0} is an encrypted company file; open it with its vault password")]
+    Encrypted(String),
+    /// A vault refused: a wrong password or key, a damaged file, or a file written by another
+    /// program since this one opened it. The message says which, and never holds a secret.
+    #[error("{0}")]
+    VaultRefused(String),
 }

@@ -71,6 +71,9 @@ impl SqliteStore {
                 std::io::Error::from(std::io::ErrorKind::NotFound),
             ));
         }
+        if crate::vault::is_vault_file(path)? {
+            return Err(StoreError::Encrypted(path.display().to_string()));
+        }
         let mut conn = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -78,24 +81,22 @@ impl SqliteStore {
         .map_err(|e| not_a_company_file_if_garbage(e, path))?;
         // Check identity before changing anything (a foreign database must not be put in WAL).
         let found = read_version(&conn, path)?;
-        if found > SCHEMA_VERSION {
-            return Err(StoreError::SchemaTooNew {
-                found,
-                supported: SCHEMA_VERSION,
-            });
-        }
+        refuse_too_new(found)?;
         configure(&conn)?;
-        if found < SCHEMA_VERSION {
-            let tx = conn.transaction()?;
-            apply_migrations(&tx, found)?;
-            tx.commit()?;
-        }
+        migrate(&mut conn, found)?;
         let store = SqliteStore {
             conn,
             path: path.to_path_buf(),
+            vault: None,
         };
+        store.require_company_row(path)?;
+        Ok(store)
+    }
+
+    /// Refuses a file without its company row as not a company file.
+    pub(crate) fn require_company_row(&self, path: &Path) -> Result<(), StoreError> {
         // A company file without its company row is damaged; say so now, not at first read.
-        store.company().map_err(|e| match e {
+        self.company().map_err(|e| match e {
             StoreError::Sqlite(rusqlite::Error::QueryReturnedNoRows) => {
                 StoreError::NotACompanyFile(path.display().to_string())
             }
@@ -106,9 +107,11 @@ impl SqliteStore {
             | StoreError::SchemaTooNew { .. }
             | StoreError::NotACompanyFile(_)
             | StoreError::ChainBroken(_)
-            | StoreError::NotBuilt(_) => e,
+            | StoreError::NotBuilt(_)
+            | StoreError::Encrypted(_)
+            | StoreError::VaultRefused(_) => e,
         })?;
-        Ok(store)
+        Ok(())
     }
 
     /// The company stored in this file.
@@ -169,7 +172,30 @@ fn initialise(
     Ok(SqliteStore {
         conn,
         path: path.to_path_buf(),
+        vault: None,
     })
+}
+
+/// Refuses a file written by a newer build.
+pub(crate) fn refuse_too_new(found: u32) -> Result<(), StoreError> {
+    if found > SCHEMA_VERSION {
+        return Err(StoreError::SchemaTooNew {
+            found,
+            supported: SCHEMA_VERSION,
+        });
+    }
+    Ok(())
+}
+
+/// Brings a file at version `found` up to [`SCHEMA_VERSION`]; `true` when anything changed.
+pub(crate) fn migrate(conn: &mut Connection, found: u32) -> Result<bool, StoreError> {
+    if found >= SCHEMA_VERSION {
+        return Ok(false);
+    }
+    let tx = conn.transaction()?;
+    apply_migrations(&tx, found)?;
+    tx.commit()?;
+    Ok(true)
 }
 
 /// Connection settings every open connection gets: WAL, enforced foreign keys, a busy timeout.

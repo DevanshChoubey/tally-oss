@@ -54,6 +54,7 @@ pub fn commit_events(
     events: &[Event],
     meta: &AuditMeta,
 ) -> Result<CommitReceipt, StoreError> {
+    store.check_vault_unchanged()?;
     let meta_blob = encode(meta, "audit metadata")?;
     let tx = store
         .conn
@@ -87,6 +88,7 @@ pub fn commit_events(
         }
     }
     tx.commit()?;
+    store.persist()?;
     tracing::debug!(count = seqs.len(), head = last_seq, "events committed");
     Ok(CommitReceipt { seqs, last_hash })
 }
@@ -220,10 +222,12 @@ pub(crate) fn projections_enabled(conn: &Connection) -> Result<bool, StoreError>
 /// [`SqliteStore::enable_projections`].
 pub(crate) fn enable_projections(store: &SqliteStore) -> Result<bool, StoreError> {
     let conn = &store.conn;
+    store.check_vault_unchanged()?;
     conn.execute_batch("BEGIN IMMEDIATE")?;
     match backfill(store) {
         Ok(changed) => {
             conn.execute_batch("COMMIT")?;
+            store.persist()?;
             Ok(changed)
         }
         Err(e) => {

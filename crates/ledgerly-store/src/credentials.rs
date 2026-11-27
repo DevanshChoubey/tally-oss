@@ -39,11 +39,12 @@ impl SqliteStore {
     /// # Errors
     /// [`StoreError::Sqlite`] on a write failure. Nothing is changed then.
     pub fn set_credential(&self, user: UserId, phc: &str) -> Result<(), StoreError> {
+        self.check_vault_unchanged()?;
         self.conn.execute(
             "INSERT INTO meta(key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             rusqlite::params![key(user), phc.as_bytes()],
         )?;
-        Ok(())
+        self.persist()
     }
 }
