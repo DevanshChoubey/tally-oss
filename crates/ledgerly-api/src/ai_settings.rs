@@ -683,4 +683,13 @@ impl AiProvider for CloudAssistant {
     ) -> Result<ledgerly_assist::ReportQuery, AssistError> {
         self.model(AiFeature::Ask)?.ask(question, cancel)
     }
+
+    fn explain_difference(
+        &self,
+        question: &ledgerly_assist::DifferenceQuestion,
+        cancel: &CancelToken,
+    ) -> Result<ledgerly_gst::recon2b::DifferenceCause, AssistError> {
+        self.model(AiFeature::Gstr2bExplanation)?
+            .explain_difference(question, cancel)
+    }
 }

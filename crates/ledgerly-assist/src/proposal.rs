@@ -1,4 +1,4 @@
-use ledgerly_core::{Date, DrCr, LedgerId, Paise, Qty, Rate, VoucherId};
+use ledgerly_core::{Date, DrCr, LedgerId, Paise, Period, Qty, Rate, VoucherId};
 use ledgerly_gst::recon2b::DifferenceCause;
 use ledgerly_model::BaseVoucherKind;
 use serde::{Deserialize, Serialize};
@@ -211,8 +211,10 @@ pub struct MappingSuggestion {
 /// it named. No amount is kept; the figures shown with it are recomputed by the engine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReconExplanation {
-    /// The first day of the return period the 2B file is for.
-    pub period_start: Date,
+    /// The company's GSTIN the 2B file is for.
+    pub gstin: String,
+    /// The return period the 2B file is for.
+    pub period: Period,
     /// The supplier's GSTIN as the 2B file writes it.
     pub supplier_gstin: String,
     /// The document number as the 2B file writes it.
