@@ -22,9 +22,7 @@
 //! sends them only when all three are given.
 
 use ledgerly_core::format::format_inr;
-use ledgerly_core::{
-    Decimal, Outcome, Paise, RoundingRule, VoucherId, round_rupees_to_paise,
-};
+use ledgerly_core::{Decimal, Outcome, Paise, RoundingRule, VoucherId, round_rupees_to_paise};
 use ledgerly_gst::classify::{SupplyKind, classify_line};
 use ledgerly_gst::compute::{GstBreakup, LineSource};
 use ledgerly_gst::pack::{RulePack, load_pack};
