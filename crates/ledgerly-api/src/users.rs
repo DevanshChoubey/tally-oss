@@ -792,6 +792,16 @@ impl Api {
         facility: ReportFacility,
         action: Action,
     ) -> Result<(), ApiError> {
+        self.guard_facility(Facility::Report(facility), action)
+    }
+
+    /// Refuses `action` on `facility` unless the signed-in user's level permits it. A company
+    /// without security control refuses nothing.
+    pub(crate) fn guard_facility(
+        &self,
+        facility: Facility,
+        action: Action,
+    ) -> Result<(), ApiError> {
         if !self.security_enabled() {
             return Ok(());
         }
@@ -803,14 +813,14 @@ impl Api {
         let allowed = levels
             .iter()
             .find(|l| l.name == user.level)
-            .is_some_and(|level| permits(&levels, level, Facility::Report(facility), action));
+            .is_some_and(|level| permits(&levels, level, facility, action));
         if allowed {
             Ok(())
         } else {
             let what = format!(
                 "{} {}",
                 action_words(action),
-                facility_words(Facility::Report(facility), None)
+                facility_words(facility, None)
             );
             Err(denied(user, &what))
         }

@@ -20,6 +20,7 @@ ledgerly-reports.workspace = true
 ledgerly-bank.workspace = true
 ledgerly-bankfmt.workspace = true
 ledgerly-tally-bridge.workspace = true
+ledgerly-tally-xml.workspace = true
 ledgerly-assist.workspace = true
 ledgerly-print.workspace = true
 time.workspace = true

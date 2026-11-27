@@ -1,0 +1,419 @@
+//! Export of a company's masters and vouchers in the other program's XML import form (S23, gap
+//! report blocker 6: "Tally XML export ... removes the lock-in fear").
+//!
+//! The form is the one the help page on importing reads
+//! (<https://help.tallysolutions.com/import-data-from-xml-or-json/>, read 2026-11-27): masters
+//! and transactions are imported separately, so there are two documents, "All Masters" and
+//! "Vouchers", written by [`ledgerly_tally_xml::writer`]. Whether the other program itself
+//! accepts them is `pending` (no capture backs the shape, as the writer's own docs say); what is
+//! tested is that this program's S22 file import ([`crate::file_import`]) reads them back into the
+//! same books.
+//!
+//! # Written explicitly
+//!
+//! The S22 import fills some fields from defaults when a file leaves them out (an absent
+//! `ISBILLWISEON` under Sundry Debtors is Yes, an absent `OPENINGBALANCE` is zero, an absent
+//! status flag is not set). So every ledger is written with `OPENINGBALANCE` (negative for a
+//! debit, the convention the import reads), `ISBILLWISEON` and `ISCOSTCENTRESON`, and every
+//! voucher with `ISINVOICE`, `ISCANCELLED`, `ISOPTIONAL` and `ISPOSTDATED`, so nothing depends on
+//! a default.
+//!
+//! # Identity
+//!
+//! An object that came from the other program keeps its `GUID`. Any other master gets the GUID
+//! `ledgerly-<kind>-<id>` (the writer requires one), so a second import of the same file finds
+//! the same objects.
+//!
+//! # Left out, and said
+//!
+//! Each of these is listed in [`XmlExport::left_out`] with the object and the reason; nothing is
+//! dropped silently:
+//! - inventory masters, cost categories and cost centres, and vouchers with inventory lines: the
+//!   S22 import does not read them yet, so a file holding them would not read back (pending);
+//! - party, bank, tax and GST details of a ledger, the cost-centre and bank allocations of a
+//!   voucher line, a bill's due date or credit days, and a voucher's GST block, supply and payment
+//!   dates, reference and place of supply: the import's form carries no field for them yet. The
+//!   tax amounts themselves are on the ledger lines and are exported.
+
+use ledgerly_core::{DrCr, Paise, SignedAmount, TallyRef};
+use ledgerly_model::seed_godowns::MAIN_LOCATION;
+use ledgerly_model::{
+    BaseVoucherKind, BillRefKind, Books, Group, Ledger, LedgerLine, Voucher, VoucherMode,
+    VoucherStatus,
+};
+use ledgerly_tally_xml::masters::{MasterRecord, RawElement, TallyMaster};
+use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
+
+/// Something not written to the files, with why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    /// The object, for example `ledger 'Asha Traders'`.
+    pub object: String,
+    /// What was left out and why.
+    pub reason: String,
+}
+
+/// The two documents' contents and what was left out.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct XmlExport {
+    /// Groups (parents first), voucher types and ledgers.
+    pub masters: Vec<TallyMaster>,
+    /// Vouchers in date order, then by id.
+    pub vouchers: Vec<TVoucher>,
+    /// Everything not written.
+    pub left_out: Vec<LeftOut>,
+}
+
+/// The other program's name for a base voucher type, used as a voucher type's `PARENT`.
+#[must_use]
+pub fn base_type_name(kind: BaseVoucherKind) -> &'static str {
+    match kind {
+        BaseVoucherKind::Contra => "Contra",
+        BaseVoucherKind::Payment => "Payment",
+        BaseVoucherKind::Receipt => "Receipt",
+        BaseVoucherKind::Journal => "Journal",
+        BaseVoucherKind::Sales => "Sales",
+        BaseVoucherKind::Purchase => "Purchase",
+        BaseVoucherKind::CreditNote => "Credit Note",
+        BaseVoucherKind::DebitNote => "Debit Note",
+        BaseVoucherKind::Memorandum => "Memorandum",
+        BaseVoucherKind::ReversingJournal => "Reversing Journal",
+        BaseVoucherKind::ReceiptNote => "Receipt Note",
+        BaseVoucherKind::DeliveryNote => "Delivery Note",
+        BaseVoucherKind::RejectionIn => "Rejections In",
+        BaseVoucherKind::RejectionOut => "Rejections Out",
+        BaseVoucherKind::StockJournal => "Stock Journal",
+        BaseVoucherKind::PhysicalStock => "Physical Stock",
+        BaseVoucherKind::SalesOrder => "Sales Order",
+        BaseVoucherKind::PurchaseOrder => "Purchase Order",
+    }
+}
+
+fn leaf(name: &str, text: impl Into<String>) -> RawElement {
+    RawElement {
+        name: name.to_owned(),
+        attributes: Vec::new(),
+        text: text.into(),
+        children: Vec::new(),
+    }
+}
+
+fn node(name: &str, text: &str) -> RawNode {
+    RawNode {
+        name: name.to_owned(),
+        attrs: Vec::new(),
+        text: text.to_owned(),
+        children: Vec::new(),
+    }
+}
+
+fn yes_no(flag: bool) -> &'static str {
+    if flag { "Yes" } else { "No" }
+}
+
+/// Rupees with two decimals, negative when `negative` and not zero.
+fn rupees(negative: bool, magnitude: Paise) -> String {
+    let m = magnitude.get().unsigned_abs();
+    let sign = if negative && m != 0 { "-" } else { "" };
+    format!("{sign}{}.{:02}", m / 100, m % 100)
+}
+
+fn reference(tally: Option<&TallyRef>, kind: &str, id: u64) -> TallyRef {
+    tally.cloned().unwrap_or_else(|| TallyRef {
+        guid: format!("ledgerly-{kind}-{id}"),
+        alter_id: None,
+    })
+}
+
+fn record(
+    tally: TallyRef,
+    name: &str,
+    parent: Option<String>,
+    extra: Vec<RawElement>,
+) -> MasterRecord {
+    MasterRecord {
+        tally_ref: tally,
+        name: name.to_owned(),
+        parent,
+        attributes: vec![
+            ("NAME".to_owned(), name.to_owned()),
+            ("ACTION".to_owned(), "Create".to_owned()),
+        ],
+        extra,
+    }
+}
+
+/// Groups ordered so that every parent comes before its children.
+fn groups_parents_first(books: &Books) -> Vec<&Group> {
+    let groups = &books.masters.groups;
+    let depth = |g: &Group| {
+        let mut d = 0usize;
+        let mut cur = g.parent;
+        while let Some(p) = cur {
+            d = d.saturating_add(1);
+            if d > groups.len() {
+                break;
+            }
+            cur = groups.get(&p).and_then(|g| g.parent);
+        }
+        d
+    };
+    let mut out: Vec<&Group> = groups.values().collect();
+    out.sort_by_key(|g| (depth(g), g.id));
+    out
+}
+
+fn group_name(books: &Books, id: Option<ledgerly_core::GroupId>) -> Option<String> {
+    id.and_then(|id| books.masters.groups.get(&id))
+        .map(|g| g.name.clone())
+}
+
+fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> TallyMaster {
+    let object = format!("ledger '{}'", l.name);
+    let mut lost = Vec::new();
+    if l.party.is_some() {
+        lost.push("party details (address, GSTIN, PAN)");
+    }
+    if l.bank.is_some() {
+        lost.push("bank details");
+    }
+    if l.tax.is_some() {
+        lost.push("tax details");
+    }
+    if l.gst.is_some() {
+        lost.push("GST classification");
+    }
+    if !l.aliases.is_empty() {
+        lost.push("aliases");
+    }
+    if !lost.is_empty() {
+        left_out.push(LeftOut {
+            object: object.clone(),
+            reason: format!(
+                "{} not exported: the import form has no field for them yet",
+                lost.join(", ")
+            ),
+        });
+    }
+    let extra = vec![
+        leaf(
+            "OPENINGBALANCE",
+            rupees(l.opening.side == DrCr::Dr, l.opening.amount),
+        ),
+        leaf("ISBILLWISEON", yes_no(l.bill_wise.is_some())),
+        leaf("ISCOSTCENTRESON", yes_no(l.cost_centres_applicable)),
+    ];
+    TallyMaster::Ledger(record(
+        reference(l.tally.as_ref(), "ledger", l.id.0),
+        &l.name,
+        group_name(books, l.group),
+        extra,
+    ))
+}
+
+fn bill_type(kind: BillRefKind) -> &'static str {
+    match kind {
+        BillRefKind::New => "New Ref",
+        BillRefKind::Against => "Agst Ref",
+        BillRefKind::Advance => "Advance",
+        BillRefKind::OnAccount => "On Account",
+    }
+}
+
+/// A signed amount in the file's convention: a debit is negative.
+fn file_signed(amount: SignedAmount) -> Paise {
+    match amount.side {
+        DrCr::Dr => Paise::new(amount.amount.get().saturating_neg()),
+        DrCr::Cr => amount.amount,
+    }
+}
+
+/// What a voucher holds that the import form has no field for.
+fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
+    let mut lost = Vec::new();
+    if v.gst.is_some() {
+        lost.push("GST details (the tax amounts are on the ledger lines)");
+    }
+    if v.supply_date.is_some() || v.payment_date.is_some() {
+        lost.push("supply or payment date");
+    }
+    if v.reference.is_some() || v.reference_date.is_some() {
+        lost.push("supplier reference");
+    }
+    if v.place_of_supply.is_some() || v.reverse_charge {
+        lost.push("place of supply or reverse charge");
+    }
+    lost
+}
+
+/// One ledger line of the file, adding to `lost` what the line holds that the form cannot carry.
+fn ledger_entry(name: &str, line: &LedgerLine, lost: &mut Vec<&'static str>) -> TLedgerEntry {
+    if !line.cost.is_empty() {
+        lost.push("cost-centre allocations");
+    }
+    if line.bank.is_some() {
+        lost.push("bank allocations");
+    }
+    if line
+        .bills
+        .iter()
+        .any(|b| b.due_date.is_some() || b.credit_days.is_some())
+    {
+        lost.push("bill due dates");
+    }
+    TLedgerEntry {
+        ledger_name: name.to_owned(),
+        side: line.amount.side,
+        amount: line.amount.amount,
+        is_deemed_positive: Some(line.amount.side == DrCr::Dr),
+        bill_allocations: line
+            .bills
+            .iter()
+            .map(|b| TBillAllocation {
+                name: b.name.clone(),
+                bill_type: Some(bill_type(b.kind).to_owned()),
+                amount: file_signed(b.amount),
+                extra: Vec::new(),
+            })
+            .collect(),
+        extra: Vec::new(),
+    }
+}
+
+fn voucher_out(books: &Books, v: &Voucher, left_out: &mut Vec<LeftOut>) -> Option<TVoucher> {
+    let type_name = books
+        .masters
+        .voucher_types
+        .get(&v.type_id)
+        .map(|t| t.name.clone());
+    let object = format!(
+        "voucher {} of {}",
+        v.number.as_deref().unwrap_or("(no number)"),
+        v.date
+    );
+    let Some(type_name) = type_name else {
+        left_out.push(LeftOut {
+            object,
+            reason: format!("its voucher type {} is not in the books", v.type_id.0),
+        });
+        return None;
+    };
+    if !v.inventory_lines.is_empty() || v.mode == VoucherMode::ItemInvoice {
+        left_out.push(LeftOut {
+            object,
+            reason: "it has inventory lines, which the file import does not read back yet \
+                     (pending); the whole voucher is left out so no figure is half-exported"
+                .to_owned(),
+        });
+        return None;
+    }
+    let mut lost = voucher_details_lost(v);
+    let mut ledger_entries = Vec::with_capacity(v.ledger_lines.len());
+    for line in &v.ledger_lines {
+        let Some(ledger) = books.masters.ledgers.get(&line.ledger) else {
+            left_out.push(LeftOut {
+                object,
+                reason: format!("its ledger {} is not in the books", line.ledger.0),
+            });
+            return None;
+        };
+        ledger_entries.push(ledger_entry(&ledger.name, line, &mut lost));
+    }
+    lost.sort_unstable();
+    lost.dedup();
+    if !lost.is_empty() {
+        left_out.push(LeftOut {
+            object: object.clone(),
+            reason: format!(
+                "{} not exported: the import form has no field for them yet",
+                lost.join(", ")
+            ),
+        });
+    }
+    let party = v
+        .party
+        .and_then(|p| books.masters.ledgers.get(&p))
+        .map(|l| l.name.clone());
+    let flag = |status: VoucherStatus| yes_no(v.status == status);
+    Some(TVoucher {
+        guid: v.tally.as_ref().map(|t| t.guid.clone()),
+        alter_id: v.tally.as_ref().and_then(|t| t.alter_id),
+        voucher_type: type_name.clone(),
+        date: v.date,
+        number: v.number.clone(),
+        party,
+        narration: (!v.narration.is_empty()).then(|| v.narration.clone()),
+        attrs: vec![
+            ("VCHTYPE".to_owned(), type_name),
+            ("ACTION".to_owned(), "Create".to_owned()),
+        ],
+        ledger_entries,
+        inventory_entries: Vec::new(),
+        extra: vec![
+            node(
+                "ISINVOICE",
+                yes_no(v.mode == VoucherMode::AccountingInvoice),
+            ),
+            node("ISCANCELLED", flag(VoucherStatus::Cancelled)),
+            node("ISOPTIONAL", flag(VoucherStatus::Optional)),
+            node("ISPOSTDATED", flag(VoucherStatus::PostDated)),
+        ],
+    })
+}
+
+/// The masters and vouchers of `books` in the import form, and what was left out.
+#[must_use]
+pub fn export_books(books: &Books) -> XmlExport {
+    let mut out = XmlExport::default();
+    let m = &books.masters;
+    for g in groups_parents_first(books) {
+        out.masters.push(TallyMaster::Group(record(
+            reference(g.tally.as_ref(), "group", g.id.0),
+            &g.name,
+            group_name(books, g.parent),
+            Vec::new(),
+        )));
+    }
+    for t in m.voucher_types.values() {
+        out.masters.push(TallyMaster::VoucherType(record(
+            reference(t.tally.as_ref(), "vouchertype", t.id.0),
+            &t.name,
+            Some(base_type_name(t.base).to_owned()),
+            Vec::new(),
+        )));
+    }
+    for l in m.ledgers.values() {
+        let ledger = ledger_master(books, l, &mut out.left_out);
+        out.masters.push(ledger);
+    }
+    let not_read = [
+        ("stock item", m.stock_items.len()),
+        ("stock group", m.stock_groups.len()),
+        ("unit", m.units.len()),
+        // Main Location is in every company from creation (seed_godowns), so it is not lost.
+        (
+            "godown",
+            m.godowns.keys().filter(|id| **id != MAIN_LOCATION).count(),
+        ),
+        ("batch", m.batches.len()),
+        ("cost category", m.cost_categories.len()),
+        ("cost centre", m.cost_centres.len()),
+    ];
+    for (kind, n) in not_read {
+        if n > 0 {
+            out.left_out.push(LeftOut {
+                object: format!("{n} {kind} master(s)"),
+                reason: "the file import does not read this kind of master back yet (pending)"
+                    .to_owned(),
+            });
+        }
+    }
+    let mut vouchers: Vec<&Voucher> = books.vouchers.values().collect();
+    vouchers.sort_by_key(|v| (v.date, v.id));
+    for v in vouchers {
+        if let Some(t) = voucher_out(books, v, &mut out.left_out) {
+            out.vouchers.push(t);
+        }
+    }
+    out
+}

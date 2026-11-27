@@ -17,6 +17,7 @@ mod balance;
 mod bank;
 mod bank_ai;
 mod brs_statement;
+mod certificate;
 mod command;
 mod composition;
 mod day_book_meta;
@@ -46,6 +47,7 @@ mod tally_file_import;
 mod tally_import;
 pub mod update_check;
 mod upgrade;
+mod tally_xml_export;
 mod users;
 mod voucher_audit;
 mod voucher_gst;
@@ -109,6 +111,7 @@ pub use users::{ADMINISTRATOR, UserAccount};
 // crate only, so the report model is re-exported here instead of adding a manifest dependency.
 pub use as_voucher::is_gst_tax_ledger;
 pub use brs_statement::{BrsLine, BrsStatement};
+pub use certificate::{CERTIFICATE_TITLE, print_integrity_certificate};
 pub use day_book_meta::EntryOrigin;
 pub use error::ApiError;
 pub use facade::Api;
@@ -139,6 +142,7 @@ pub use ledgerly_reports::{
 pub use ledgerly_store::StoreError;
 pub use ledgerly_store::backup::{BackupFile, BackupKind, RebuildOutcome, RebuildReport};
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
+pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
 pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};
 pub use maintenance::{VoucherCheck, verify_file};
@@ -151,6 +155,7 @@ pub use tally_file_import::{
 };
 pub use tally_import::ImportSummary;
 pub use upgrade::{APP_VERSION_KEY, UpgradeReport};
+pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};
 pub use voucher_audit::{ChangeKind, VoucherAudit, VoucherChange, VoucherDetail};
 pub use voucher_gst::{EligibleItc, InvoiceGst, PartyBill, RateRow};
 

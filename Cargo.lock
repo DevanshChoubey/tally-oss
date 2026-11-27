@@ -2296,6 +2296,7 @@ dependencies = [
  "ledgerly-stock",
  "ledgerly-store",
  "ledgerly-tally-bridge",
+ "ledgerly-tally-xml",
  "rand_core 0.6.4",
  "rusqlite",
  "serde",

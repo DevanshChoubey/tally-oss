@@ -47,6 +47,15 @@ pub enum ApiError {
         /// Why it could not be read.
         reason: String,
     },
+    /// An export file could not be written, or a value in the books cannot be written as XML.
+    /// No file of the export is left half-written.
+    #[error("cannot export {}: {reason}", path.display())]
+    FileExport {
+        /// The file.
+        path: std::path::PathBuf,
+        /// Why it could not be written.
+        reason: String,
+    },
     /// A GST computation failed: a rule pack is malformed, a master is missing or arithmetic
     /// overflowed.
     #[error(transparent)]

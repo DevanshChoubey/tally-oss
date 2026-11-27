@@ -21,7 +21,10 @@ use std::process::ExitCode;
 
 use anyhow::{Context, anyhow, bail};
 use clap::{Args, Parser, Subcommand};
-use ledgerly_api::{Api, ApiError, BackupKind, RebuildOutcome, restore_backup, verify_file};
+use ledgerly_api::{
+    Api, ApiError, BackupKind, RebuildOutcome, print_integrity_certificate, restore_backup,
+    verify_file,
+};
 use ledgerly_conformance::runner::{CaseStatus, check_ratchet, run_all};
 use ledgerly_core::{Date, Gstin, Outcome, Period};
 use ledgerly_store::StoreError;
@@ -57,6 +60,9 @@ enum Cmd {
     Verify {
         /// The company file.
         file: PathBuf,
+        /// Also write the printable integrity certificate (A4 PDF) to this file, atomically.
+        #[arg(long)]
+        certificate: Option<PathBuf>,
     },
     /// Take a verified backup of a company file. By default into the backup folder stored for the
     /// company (else the Backups folder beside the file); a second backup in the same second gets
@@ -165,6 +171,8 @@ enum ExportCmd {
     /// tab-separated text: row, column, amount in rupees. Not a filing format. Uses the
     /// composition category stored in the company file.
     Cmp08(Cmp08Args),
+    /// Masters and vouchers in the XML import form (`masters.xml` and `vouchers.xml`).
+    TallyXml(TallyXmlArgs),
 }
 
 /// Arguments of `export cmp08`.
@@ -181,6 +189,16 @@ struct Cmp08Args {
     /// Write the text to this file (atomically) instead of standard output.
     #[arg(long)]
     out: Option<PathBuf>,
+}
+
+/// Arguments of `export tally-xml`.
+#[derive(Debug, Args)]
+struct TallyXmlArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The folder to write `masters.xml` and `vouchers.xml` into. It must exist.
+    #[arg(long)]
+    dir: PathBuf,
 }
 
 /// Arguments of `export gstr1`.
@@ -249,9 +267,9 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
             let _span = tracing::info_span!("command", name = "check-file").entered();
             check_file(args)
         }
-        Cmd::Verify { file } => {
+        Cmd::Verify { file, certificate } => {
             let _span = tracing::info_span!("command", name = "verify").entered();
-            verify(file)
+            verify(file, certificate.as_deref())
         }
         Cmd::Backup(args) => {
             let _span = tracing::info_span!("command", name = "backup").entered();
@@ -274,6 +292,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
                 ExportCmd::Gstr1(args) => export_gstr1(args),
                 ExportCmd::Gstr3b(args) => export_gstr3b(args),
                 ExportCmd::Cmp08(args) => export_cmp08(args),
+                ExportCmd::TallyXml(args) => export_tally_xml(args),
             }
         }
         Cmd::RebuildCheck { file } => {
@@ -369,11 +388,22 @@ fn check_file(args: &CheckFileArgs) -> anyhow::Result<ExitCode> {
     }
 }
 
-fn verify(file: &Path) -> anyhow::Result<ExitCode> {
+fn verify(file: &Path, certificate: Option<&Path>) -> anyhow::Result<ExitCode> {
     ensure_company_file(file)?;
     let report = verify_file(file)
         .with_context(|| format!("cannot read the company file {}", file.display()))?;
     print!("{}", report.certificate());
+    if let Some(out) = certificate {
+        let label = file.file_name().map_or_else(
+            || file.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let today = ledgerly_core::Clock::System.now().date();
+        let doc = print_integrity_certificate(&report, &label, today)
+            .context("the certificate could not be laid out")?;
+        write_atomic(out, &doc.pdf)?;
+        println!("Certificate written to {}", out.display());
+    }
     Ok(if report.is_ok() {
         ExitCode::SUCCESS
     } else {
@@ -699,6 +729,42 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
         out.push('\n');
     }
     out
+}
+
+fn export_tally_xml(args: &TallyXmlArgs) -> anyhow::Result<ExitCode> {
+    if !args.dir.is_dir() {
+        bail!(
+            "there is no folder at {}; create it first",
+            args.dir.display()
+        );
+    }
+    let api = open_company(&args.file)?;
+    let outcome = match api.export_tally_xml(&args.dir) {
+        Ok(outcome) => outcome,
+        Err(e) if matches!(e, ApiError::SignInRequired | ApiError::AccessDenied(_)) => bail!(
+            "{e}; this company uses security control, so export it from the app after signing in"
+        ),
+        Err(e) => return Err(anyhow!(e).context("the XML export failed")),
+    };
+    match outcome {
+        Outcome::Value(summary) => {
+            println!(
+                "Wrote {} masters to {} and {} vouchers to {}.",
+                summary.masters,
+                summary.masters_path.display(),
+                summary.vouchers,
+                summary.vouchers_path.display()
+            );
+            for l in &summary.left_out {
+                println!("Left out: {}: {}", l.object, l.reason);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            Ok(ExitCode::from(EXIT_COULD_NOT_RUN))
+        }
+    }
 }
 
 /// Parses `YYYY-MM-DD`. `flag` names the option in the error.
