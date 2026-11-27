@@ -242,13 +242,10 @@ pub fn default_file_dialog() -> Option<PathBuf> {
     )
 }
 
-/// A home folder to use instead of `$HOME` for the default company file (captures and tests).
-static HOME_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
 /// Makes the default company file go under `home` instead of the user's home folder. The first
-/// call wins; the real window never calls it.
+/// call wins; the real window never calls it (see [`crate::paths::set_home_override`]).
 pub fn set_home_override(home: PathBuf) {
-    let _first = HOME_OVERRIDE.set(home);
+    crate::paths::set_home_override(home);
 }
 
 /// The path the company file gets when the field is left blank, as the field shows it.
@@ -555,12 +552,7 @@ impl SetupScreen {
         if !self.file.trim().is_empty() {
             return Ok(PathBuf::from(self.file.trim()));
         }
-        let home = HOME_OVERRIDE
-            .get()
-            .cloned()
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-            .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from))
-            .ok_or_else(|| crate::i18n::t("setup.notice.no_home"))?;
+        let home = crate::paths::home().ok_or_else(|| crate::i18n::t("setup.notice.no_home"))?;
         let slug = file_slug(&self.name);
         Ok(home
             .join("Documents")

@@ -749,8 +749,14 @@ fn recovery_key_screen(_dir: &Path) -> Box<dyn ledgerly_app::Screen> {
 
 /// The spreadsheet import screen filled as the mock's `ca.sheet-import` shows it, over a payments
 /// sheet written into `dir`.
-fn sheet_import_screen(dir: &Path) -> Box<dyn ledgerly_app::Screen> {
-    let sheet = dir.join("may-payments.csv");
+fn sheet_import_screen(_dir: &Path) -> Box<dyn ledgerly_app::Screen> {
+    assert!(
+        ledgerly_app::paths::home_is_overridden(),
+        "the capture's home folder is set before a file is written under ~"
+    );
+    let documents = ledgerly_app::paths::home().unwrap().join("Documents");
+    std::fs::create_dir_all(&documents).unwrap();
+    let sheet = documents.join("may-payments.csv");
     std::fs::write(
         &sheet,
         "Date,Voucher type,Voucher number,Party,Ledger,Amount,Dr or Cr,Narration\n\
@@ -763,7 +769,7 @@ fn sheet_import_screen(dir: &Path) -> Box<dyn ledgerly_app::Screen> {
     screen.fill(
         ledgerly_app::screens::ca::SheetKind::Transactions,
         "Bank payments",
-        &sheet.display().to_string(),
+        "~/Documents/may-payments.csv",
         &["A", "B", "C", "D", "E", "F", "G", "H"],
     );
     Box::new(screen)
@@ -3641,11 +3647,15 @@ fn s13_shots() -> Vec<Shot> {
         shot("start.switch", &[(Key::F3, NONE)])
             .on(Fixture::GodavariRecent)
             .expect("Switch company", Some("Kaveri Valley Traders")),
-        // Export to XML into the folder beside the company file: the done card.
+        // Export to XML: the folder typed as the mock shows it, under the capture's home folder
+        // (never the machine's: the repository is public), then the done card.
         shot("ca.export", &[palette])
             .query("Export to XML")
             .then(&[(Key::Enter, NONE)])
             .on(Fixture::GodavariRecent)
+            .click_named("Folder")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("~/Documents/Ledgerly/Exports")
             .press(&[(Key::Enter, NONE)])
             .wait(30)
             .expect("Export to XML", None),
@@ -4358,9 +4368,10 @@ fn main() -> eframe::Result<()> {
     std::hint::black_box("ledgerly-sheet-marker");
     // The setup captures create a company file; the wizard never overwrites one, so clear the last.
     let _ = std::fs::create_dir_all(format!("{SETUP_HOME}/Documents/Ledgerly"));
-    if let Ok(home) = std::fs::canonicalize(SETUP_HOME) {
-        ledgerly_app::screens::setup::set_home_override(home);
-    }
+    // The home folder of every capture: `~/...` paths on screen resolve here, never in the
+    // machine's home folder.
+    let home = std::fs::canonicalize(SETUP_HOME).expect("the capture's home folder");
+    ledgerly_app::screens::setup::set_home_override(home);
     // Every screen reads "today" from the sample's own date, as the mock does (CO.today).
     // 15:00, so Home greets in the afternoon as the mock does (the mock's clock is a Saturday afternoon).
     ledgerly_app::shell::navigate::set_clock_override(ledgerly_sample::today().unwrap(), 15);

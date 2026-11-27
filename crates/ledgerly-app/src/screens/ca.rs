@@ -13,7 +13,6 @@
 
 #![allow(clippy::float_arithmetic, reason = "layout in points")]
 
-use std::path::PathBuf;
 
 use egui::{Key, Modifiers, RichText};
 use ledgerly_api::{
@@ -106,15 +105,16 @@ impl ExportScreen {
         }
     }
 
-    /// The screen for the open company: the folder field holds `export` beside the company
-    /// file, when the file is known.
+    /// The screen for the open company: the folder field holds `Exports` beside the company
+    /// file, when the file is known, written `~/...` under the home folder (a company in the
+    /// default place gets `~/Documents/Ledgerly/Exports`).
     #[must_use]
     pub fn for_company(ctx: &AppCtx) -> Self {
         let folder = ctx
             .company_file
             .as_ref()
             .and_then(|p| p.parent())
-            .map_or_default(|dir| dir.join("export").display().to_string());
+            .map_or_default(|dir| crate::paths::display(&dir.join("Exports")));
         Self::new(folder)
     }
 
@@ -123,7 +123,7 @@ impl ExportScreen {
         if self.job.is_some() {
             return;
         }
-        let folder = PathBuf::from(self.folder.trim());
+        let folder = crate::paths::expand(&self.folder);
         if folder.as_os_str().is_empty() {
             self.error = Some("Type the folder to write the files to.".to_owned());
             return;
@@ -136,7 +136,12 @@ impl ExportScreen {
         self.done = None;
         self.job = Some(worker.run(move |api| {
             std::fs::create_dir_all(&folder)
-                .map_err(|e| format!("The folder {} could not be made: {e}.", folder.display()))?;
+                .map_err(|e| {
+                    format!(
+                        "The folder {} could not be made: {e}.",
+                        crate::paths::display(&folder)
+                    )
+                })?;
             api.export_tally_xml(&folder)
                 .map_err(|e| format!("The files were not written: {e}."))
                 .and_then(value)
@@ -173,7 +178,7 @@ impl ExportScreen {
 
     fn choose_folder(&mut self) {
         if let Some(dir) = crate::ui::dialogs::pick_folder("Folder for the XML files") {
-            self.folder = dir.display().to_string();
+            self.folder = crate::paths::display(&dir);
         }
     }
 }
@@ -565,7 +570,7 @@ impl SheetImportScreen {
                 return;
             }
         };
-        let file = PathBuf::from(self.file.trim());
+        let file = crate::paths::expand(&self.file);
         if what != SheetJob::Save && file.as_os_str().is_empty() {
             self.error = Some("Type the file to import.".to_owned());
             return;

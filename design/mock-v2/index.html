@@ -3157,7 +3157,7 @@ SCREENS.ca={title:'For the auditor',default:'export',
   const head=t=>phead([['Home',hashFor('home')],[t]],t,st==='export'?'Masters and vouchers as XML that the import of another accounting program reads. Everything left out is listed.':'Masters or vouchers from a spreadsheet, with the columns mapped once and saved.');
   if(st==='export'){
     const left=[['Stock items','inventory masters are not exported yet'],['Vouchers with stock lines','inventory vouchers are not exported yet'],['GST details of 4 ledgers','ledger tax details are not read back by the import yet']];
-    return head('Export to XML')+`<div class="card pad" style="max-width:820px"><div class="fld"><label>Folder</label><input value="/home/meera/Documents/Ledgerly/export"></div>
+    return head('Export to XML')+`<div class="card pad" style="max-width:820px"><div class="fld"><label>Folder</label><input value="~/Documents/Ledgerly/Exports"></div>
       <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('upload')}Export ${kb('Enter')}</button><button class="btn">Choose folder ${kb('Ctrl+O')}</button></div>
       ${impNote('ok',`Wrote masters.xml (${LEDGERS.length} masters) and vouchers.xml (${VOUCHERS.length} vouchers).`)}
       <h2 style="margin-top:14px">Left out</h2><table class="t"><thead><tr><th>What</th><th>Why</th></tr></thead><tbody>${left.map(([a,b])=>`<tr><td>${a}</td><td class="t2">${b}</td></tr>`).join('')}</tbody></table></div>`;
@@ -3165,7 +3165,7 @@ SCREENS.ca={title:'For the auditor',default:'export',
   const map=[['Date','A'],['Voucher type','B'],['Voucher number','C'],['Party','D'],['Ledger','E'],['Amount','F'],['Dr or Cr','G'],['Narration','H']];
   const prev=[['2','01-05-2026','Payment','Rent','25,000.00','Dr',''],['3','','','Cash','25,000.00','Cr',''],['4','02-05-2026','Payment','Electricity','4,10.5','Dr','"4,10.5" is not an amount: use at most two decimals']];
   return head('Import from a spreadsheet')+`<div class="grid g-main"><div class="card pad"><h2>Mapping</h2>
-     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${['Template','File'].map((l,i)=>`<div class="fld"><label>${l}</label><input value="${i?'/home/meera/Documents/may-payments.xlsx':'Bank payments'}"></div>`).join('')}</div>
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${['Template','File'].map((l,i)=>`<div class="fld"><label>${l}</label><input value="${i?'~/Documents/may-payments.csv':'Bank payments'}"></div>`).join('')}</div>
      <table class="t" style="margin-top:12px"><thead><tr><th>Field</th><th>Column</th></tr></thead><tbody>${map.map(([f,c])=>`<tr><td>${f}</td><td class="t2">${c}</td></tr>`).join('')}</tbody></table>
      <div class="actions" style="margin-top:12px"><button class="btn primary">Import ${kb('Enter')}</button><button class="btn">Preview ${kb('Alt+P')}</button><button class="btn">Save template ${kb('Ctrl+S')}</button></div></div>
     <div class="card"><table class="t" id="preview"><thead><tr><th class="num">Row</th><th>Date</th><th>Type</th><th>Ledger</th><th class="num">Amount</th><th>Dr/Cr</th><th>Exception</th></tr></thead><tbody>

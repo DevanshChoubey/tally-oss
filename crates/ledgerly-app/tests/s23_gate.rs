@@ -474,7 +474,7 @@ fn the_sheet_screen_previews_imports_and_saves_ledgers_then_the_export_writes_th
     assert!(done.masters_path.exists() && done.vouchers_path.exists());
     assert_eq!(
         done.masters_path.parent(),
-        Some(files.path().join("export").as_path())
+        Some(files.path().join("Exports").as_path())
     );
     assert_eq!(done.vouchers, 0);
     let masters = std::fs::read_to_string(&done.masters_path).unwrap();
