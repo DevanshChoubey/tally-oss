@@ -86,7 +86,7 @@ pub use einvoice_irn::{
     BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, ist_time, parse_irp_response,
 };
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
-pub use eway_bill::{EwbAnswer, parse_ewb_response, portal_time};
+pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
 pub use gst_filing::GstFiling;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{

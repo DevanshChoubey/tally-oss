@@ -208,6 +208,16 @@ fn ewb_details(t: &Transport) -> EwbDetails {
     }
 }
 
+/// The JSON [`Api::part_b_json`] wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PartBJson {
+    /// The e-invoice JSON with Part B in `EwbDtls`: upload it on the IRP, which generates the
+    /// e-way bill with the IRN.
+    EInvoice(String),
+    /// The e-way bill JSON: upload it on the e-way bill portal.
+    EwayBill(String),
+}
+
 impl Api {
     /// Whether the company issues e-invoices for voucher `id` (its date is on or after the
     /// applicable-from date and the buyer is registered or overseas).
@@ -254,6 +264,26 @@ impl Api {
                 Err(err) => Outcome::unsupported("e-way bill", err.to_string()),
             },
         })
+    }
+
+    /// Part B of the e-way bill of voucher `id`, written where the e-way bill is generated: in the
+    /// e-invoice JSON (`EwbDtls`) when the company issues e-invoices for it, otherwise as the
+    /// e-way bill JSON.
+    ///
+    /// # Errors
+    /// As [`Api::eway_bill_json`] and [`Api::einvoice_json_with_ewb`].
+    pub fn part_b_json(
+        &self,
+        id: VoucherId,
+        transport: &Transport,
+    ) -> Result<Outcome<PartBJson>, ApiError> {
+        if self.issues_einvoice(id)? {
+            Ok(self
+                .einvoice_json_with_ewb(id, transport)?
+                .map(PartBJson::EInvoice))
+        } else {
+            Ok(self.eway_bill_json(id, transport)?.map(PartBJson::EwayBill))
+        }
     }
 
     /// The e-invoice JSON of voucher `id` with Part B of its e-way bill in `EwbDtls`.

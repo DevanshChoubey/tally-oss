@@ -179,3 +179,21 @@ fn an_e_way_bill_number_that_is_not_12_digits_is_refused() {
     let why = unsupported(api.record_ewb(id, &a));
     assert!(why.contains("12-digit"), "{why}");
 }
+
+// provenance: derived: Part B goes where the e-way bill is generated: with the IRN (EwbDtls of
+// the e-invoice) when the company issues e-invoices for the invoice, else the e-way bill JSON
+// (the two tests above).
+#[test]
+fn part_b_goes_into_the_e_invoice_or_the_e_way_bill_json() {
+    let (_dir, mut api) = company_file();
+    let id = sold(&mut api);
+    match ok(api.part_b_json(id, &road())) {
+        ledgerly_api::PartBJson::EwayBill(json) => assert!(json.contains("billLists"), "{json}"),
+        other @ ledgerly_api::PartBJson::EInvoice(_) => panic!("expected the e-way bill, got {other:?}"),
+    }
+    ok(api.set_einvoice_applicable_from(Some(date!(2026 - 04 - 01))));
+    match ok(api.part_b_json(id, &road())) {
+        ledgerly_api::PartBJson::EInvoice(json) => assert!(json.contains("EwbDtls"), "{json}"),
+        other @ ledgerly_api::PartBJson::EwayBill(_) => panic!("expected the e-invoice, got {other:?}"),
+    }
+}
