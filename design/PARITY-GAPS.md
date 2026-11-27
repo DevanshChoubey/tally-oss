@@ -1176,6 +1176,9 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   English under Hindi: their strings are not in the translation files yet.
 - **NOT BUILT** the spreadsheet import screen maps the first worksheet of an XLSX file only (the
   API takes a sheet name; the screen has no field for it) and does not delete a saved template.
+- **NOT BUILT** screens do not hide what a level disallows: an Auditor still sees "New sale" and
+  the voucher keys; the API refuses the change and the screen shows that refusal. The read-only
+  banner above every screen says what the level allows.
 
 ## Captures with no real cause
 
