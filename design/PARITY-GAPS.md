@@ -1291,3 +1291,38 @@ Open, with the reason:
 - **gap: Hindi captures cover eight states** (home, sales invoice, its print preview, masters,
   balance sheet, GSTR-1, bank reconciliation, setup welcome). Other screens are covered by the
   guard test, not by captures.
+
+## e-Invoice and e-way bill (`balance-sheet.voucher-irn-*`, `ledgerly edoc`, card s23)
+
+- **DELIBERATE** an invoice altered after its IRN is flagged "Voucher Information Mismatch with QR
+  Code" on the e-Invoice card and in the e-invoice report, not locked. The accounting product lets
+  the alteration through and lists it under that section
+  (<https://help.tallysolutions.com/how-to-view-e-invoice-report/>, read 2026-11-27).
+- **DELIBERATE** the signed QR code is checked field by field against the invoice's e-invoice JSON
+  (seller and buyer GSTIN, number, type, date, value, item count); its RS256 signature is not
+  verified, because the IRP's public key is not shipped. `MainHsnCode` is not compared.
+- **DELIBERATE** the e-invoicing applicable-from date and the UPI address are company settings set
+  with `ledgerly edoc applicable-from` and `ledgerly edoc upi-address`; the app's company setup has
+  no field for them yet (the accounting product keeps them in the company's GST details).
+- **NOT BUILT (in the app)** typed-in IRN, IRN cancellation (reason and remark, and the cancel JSON),
+  the e-way bill JSON with Part B, the e-way bill's cancellation and extension, and the bulk IRP
+  result import are CLI only: `ledgerly edoc irn-manual`, `irn-cancel [--record]`, `ewb`,
+  `ewb-cancel`, `ewb-extend`, `irn-bulk`. The app has no form dialog widget yet; the card names the
+  command.
+- **NOT BUILT** the e-invoice status report is a CLI report (`ledgerly edoc report`) with five
+  sections (Missing/Invalid Information, Pending, Mismatch, IRN Generated, IRN Cancelled); there is
+  no app screen, and no Uncertain, Rejected, Exported or User-Excluded section (Ledgerly records no
+  upload attempt or exclusion).
+- **NOT BUILT** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
+  document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
+- **NOT BUILT** export e-invoices (EXPWP / EXPWOP): the INV-01 writer has the ExpDtls shape, but GST
+  computation refuses an overseas party (`ledgerly-gst` compute, owned by s23/gst-coverage), so
+  no export invoice maps yet.
+- **NOT BUILT** e-way bills of a stock transfer (godowns have no address or state), a delivery note
+  (its tax is not computed by voucher tax) or a sale to an unregistered buyer (the mapper needs a
+  registered buyer).
+- **NOT BUILT** an extension's remaining distance is not checked against the original distance (the
+  distance is not stored with the e-way bill record), and the bulk e-way bill JSON's `version`
+  value is unverified against a public source.
+- **DELIBERATE** `balance-sheet.voucher-irn-mismatch` is captured with SI/0412 re-dated to 15 Nov
+  after its IRN (the mock keeps 14 Nov); a change to a QR code field is what makes the mismatch.

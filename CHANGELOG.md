@@ -23,6 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never downloads or installs anything. `ledgerly check-update [--compare <file>]` does the same.
 - Release packaging: a Windows code-signing step (SignPath), skipped until its secrets exist, and
   winget and Chocolatey manifests filled from `SHA256SUMS.txt` (`docs/signing.md`).
+- **e-invoice and e-way bill records (offline).** Credit notes as e-invoice JSON (CRN with the
+  original invoice in RefDtls). The IRP's answer (IRN, Ack No., Ack Date, signed QR code) is
+  recorded from its response file, the bulk result CSV or typed in, as an audited event; the IRN is
+  cancelled within 24 hours with a reason. A sales invoice's e-Invoice card shows its status, and an
+  invoice altered after its IRN is flagged "Voucher Information Mismatch with QR Code". The
+  e-invoice status report, the e-invoicing applicable-from date, and the scope from 1 January 2027
+  under Notification 04/2026-Central Tax. E-way bill JSON with Part A and Part B (or EwbDtls inside
+  the e-invoice), and records of its number, extension and cancellation. The printed invoice carries
+  the IRN, Ack, signed QR code and e-way bill number, and a UPI payment QR code from the company's
+  UPI address. Commands: `ledgerly edoc`.
 
 ### Changed
 
