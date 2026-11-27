@@ -19,7 +19,7 @@
 //!
 //! # Refusals
 //!
-//! Anything the mapping cannot represent faithfully (inventory lines, an unknown base voucher
+//! Anything the mapping cannot represent faithfully (stock the books would refuse, an unknown base voucher
 //! kind, an opening balance that is not a plain amount of at most two decimals) makes the whole
 //! import [`Outcome::Unsupported`], naming the first object. Nothing is half imported. A Tally
 //! export that does not parse is an [`ImportError`].

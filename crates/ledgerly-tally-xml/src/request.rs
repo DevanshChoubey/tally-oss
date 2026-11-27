@@ -39,8 +39,24 @@ use crate::envelope::is_xml_char;
 const EXPORT_FORMAT_XML: &str = "$$SysName:XML";
 /// The common fields fetched for every master kind.
 const COMMON_FETCH: &str = "GUID, AlterID, Name, Parent";
-/// Ledger fields fetched in addition (names as in research 08 section 2.3 example b).
-const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN";
+/// Ledger fields fetched in addition (names as in research 08 section 2.3 example b), with the
+/// party details the importer reads (S23), named as the tags of an exported ledger.
+const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, \
+LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, \
+IsBillWiseOn, IsCostCentresOn";
+/// Stock item fields the importer reads (S23), named as the tags of an exported stock item
+/// ("Export Data from Tally Prime Using XML",
+/// <https://blog.ghanshyamdigital.com/how-to-use-xml-requests-for-exporting-data-from-tally-prime>,
+/// read 2026-11-27).
+const STOCK_ITEM_FETCH: &str = "GUID, AlterID, Name, Parent, BaseUnits, OpeningBalance, \
+OpeningValue, OpeningRate, BatchAllocations.*, GSTDetails.*, HSNDetails.*, CostingMethod, \
+LanguageName.*";
+/// Unit fields the importer reads (S23), named as the tags of the help's sample unit
+/// (<https://help.tallysolutions.com/sample-xml/>, read 2026-11-27).
+const UNIT_FETCH: &str = "GUID, AlterID, Name, Parent, IsSimpleUnit, OriginalName, \
+DecimalPlaces, BaseUnits, AdditionalUnits, Conversion";
+/// Cost centre fields the importer reads (S23): the category.
+const COST_CENTRE_FETCH: &str = "GUID, AlterID, Name, Parent, Category";
 /// Inline collection name for vouchers.
 const VOUCHER_COLLECTION: &str = "LedgerlyVouchers";
 /// Voucher fields fetched, with the nested entry lists. The status and invoice flags are fetched
@@ -129,12 +145,12 @@ impl MasterCollection {
     pub fn fetch_fields(self) -> &'static str {
         match self {
             MasterCollection::Ledgers => LEDGER_FETCH,
+            MasterCollection::StockItems => STOCK_ITEM_FETCH,
+            MasterCollection::Units => UNIT_FETCH,
+            MasterCollection::CostCentres => COST_CENTRE_FETCH,
             MasterCollection::Groups
-            | MasterCollection::StockItems
-            | MasterCollection::Units
             | MasterCollection::Godowns
             | MasterCollection::VoucherTypes
-            | MasterCollection::CostCentres
             | MasterCollection::CostCategories
             | MasterCollection::StockGroups
             | MasterCollection::StockCategories => COMMON_FETCH,

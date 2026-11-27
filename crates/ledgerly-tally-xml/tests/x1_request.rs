@@ -61,7 +61,7 @@ const LEDGERS_ACME: &str = r#"<ENVELOPE>
         <TDLMESSAGE>
           <COLLECTION NAME="LedgerlyLedgers">
             <TYPE>Ledger</TYPE>
-            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN</FETCH>
+            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, IsBillWiseOn, IsCostCentresOn</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -87,7 +87,7 @@ const STOCK_ITEMS_ACME: &str = r#"<ENVELOPE>
         <TDLMESSAGE>
           <COLLECTION NAME="LedgerlyStockItems">
             <TYPE>Stock Item</TYPE>
-            <FETCH>GUID, AlterID, Name, Parent</FETCH>
+            <FETCH>GUID, AlterID, Name, Parent, BaseUnits, OpeningBalance, OpeningValue, OpeningRate, BatchAllocations.*, GSTDetails.*, HSNDetails.*, CostingMethod, LanguageName.*</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -147,8 +147,8 @@ fn list_of_companies_matches_the_documented_envelope() {
 #[test]
 fn ledger_masters_request_matches_the_documented_collection_envelope() {
     // provenance: pending: the inline COLLECTION shape is research 08 section 2.3 example b; the
-    // Ledger FETCH list (with OpeningBalance and PartyGSTIN) is not observed. Observed capture
-    // needed.
+    // Ledger FETCH list (with OpeningBalance, PartyGSTIN and the S23 party fields, named as the
+    // tags of an exported ledger) is not observed. Observed capture needed.
     assert_eq!(
         masters_request("Acme Traders", MasterCollection::Ledgers),
         LEDGERS_ACME

@@ -548,14 +548,17 @@ fn voucher_type_with_unknown_base_is_unsupported() {
     ));
 }
 
+/// S23 maps units (they were skipped with a warning before). A unit whose export does not say
+/// whether it is simple or compound is refused by name: neither kind is guessed.
 #[test]
 fn unsupported_master_kinds_are_reported() {
     let m =
         masters("<UNIT NAME=\"Nos\"><GUID>g-u</GUID><ALTERID>1</ALTERID><NAME>Nos</NAME></UNIT>");
-    let mapped = map_with_warnings(&m, &[]).unwrap();
-    assert_eq!(mapped.events, [] as [ledgerly_store::Event; 0]);
-    assert_eq!(mapped.warnings.len(), 1);
-    assert_eq!(mapped.warnings[0].object, "unit 'Nos'");
+    let err = map_with_warnings(&m, &[]).unwrap_err();
+    let MapError::Unsupported { what, .. } = err else {
+        panic!("expected a refusal, got {err:?}");
+    };
+    assert!(what.contains("unit 'Nos'"), "{what}");
 }
 
 // ---------------------------------------------------------------------------------------------

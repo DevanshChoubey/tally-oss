@@ -425,7 +425,12 @@ fn simple_step<T: Clone + PartialEq>(
         })
     };
     match (existing, behaviour) {
-        (None, _) => {
+        (
+            None,
+            MasterBehaviour::IgnoreDuplicates
+            | MasterBehaviour::CombineOpeningBalance
+            | MasterBehaviour::ModifyWithNewData,
+        ) => {
             let read = make().map_err(|e| from_map(object, &e))?;
             Ok(MasterPlan {
                 step: create(read.value),
@@ -492,7 +497,12 @@ fn stock_item_step(
         })
     };
     match (existing, behaviour) {
-        (None, _) => {
+        (
+            None,
+            MasterBehaviour::IgnoreDuplicates
+            | MasterBehaviour::CombineOpeningBalance
+            | MasterBehaviour::ModifyWithNewData,
+        ) => {
             let plan = build().map_err(|e| from_map(object, &e))?;
             Ok(MasterPlan {
                 step: MasterStep::CreateStockItem(StockItemPlan {

@@ -1504,10 +1504,6 @@ fn batch_id(
 }
 
 /// Whether any voucher names a batch other than Primary Batch for the item called `name`.
-#[expect(
-    dead_code,
-    reason = "the live pull's look-ahead uses it; wired in the next change"
-)]
 pub(crate) fn vouchers_name_a_batch(vouchers: &[TVoucher], name: &str) -> bool {
     vouchers.iter().any(|v| {
         let direct = v.inventory_entries.iter();
