@@ -203,6 +203,27 @@
    "description": "The file is a PDF, which this build does not read (PNG photos only); the error says what failed and what to do."
   },
   {
+   "id": "ai.purchase-bill.cloud-send",
+   "kind": "default",
+   "hash": "screen=purchase-bill&state=cloud-send&ai=on",
+   "title": "Bill photo, send to your cloud provider? (later release)",
+   "description": "AI is set to the user's own cloud provider: nothing is sent until the person answers for this one bill. The confirmation names the request format, the URL and the model, and offers two things to send: the text the OCR reader read on this computer with each identifier replaced (the default, shown exactly as it would go) or the image itself, which cannot be redacted. Enter sends, Esc does not; the answer is logged."
+  },
+  {
+   "id": "ai.purchase-bill.cloud-reading",
+   "kind": "loading",
+   "hash": "screen=purchase-bill&state=cloud-reading&ai=on",
+   "title": "Bill photo, read by your cloud provider (later release)",
+   "description": "After Send: the request is with the user's cloud provider. Esc cancels; an answer that arrives after it is not kept. Every value read back needs review."
+  },
+  {
+   "id": "ai.purchase-bill.cloud-declined",
+   "kind": "empty",
+   "hash": "screen=purchase-bill&state=cloud-declined&ai=on",
+   "title": "Bill photo, not sent (later release)",
+   "description": "Esc on the confirmation: nothing left this computer and the refusal is in the AI activity log. Another bill can be read, or the bill typed."
+  },
+  {
    "id": "hi.home.default",
    "kind": "happy",
    "hash": "screen=home&state=default&lang=hi",
@@ -557,7 +578,7 @@
    "kind": "low-confidence",
    "hash": "screen=purchase-bill&state=cloud-consent",
    "title": "Bill photo, cloud consent",
-   "description": "Local reading was weak; the user may send this one image to their own cloud key, with redaction listed."
+   "description": "Local reading was weak; the user may send this one image to their own cloud key. An image cannot be redacted; the built confirmation is ai.purchase-bill.cloud-send."
   },
   {
    "id": "purchase-bill.error",
