@@ -283,6 +283,10 @@ fn ctrl_h_down_enter_on_the_screen_reaches_as_voucher() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     let press = |key: Key, modifiers: Modifiers| RawInput {
@@ -354,6 +358,10 @@ fn as_voucher_is_taxed_by_the_engine_and_saved_as_an_accounting_invoice() {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     for _ in 0..2000 {
@@ -423,6 +431,10 @@ fn a_missing_tax_ledger_shows_the_engine_s_reason_and_does_not_save() {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     for _ in 0..2000 {
@@ -448,6 +460,10 @@ fn wait_for_engine(s: &mut ItemInvoiceScreen, api: Api, books: &Books) {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     for _ in 0..2000 {

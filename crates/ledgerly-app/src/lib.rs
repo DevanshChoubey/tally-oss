@@ -22,4 +22,4 @@ pub mod ui;
 pub mod update_pref;
 pub mod worker;
 
-pub use screen::{AiTier, AppCtx, KeyHint, Screen, ScreenAction};
+pub use screen::{AiTier, AppCtx, KeyHint, Screen, ScreenAction, SignedIn};

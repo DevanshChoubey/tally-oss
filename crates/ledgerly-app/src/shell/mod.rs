@@ -175,6 +175,36 @@ pub struct Shell {
     notice_born: Option<(String, f64)>,
 }
 
+/// The read-only banner above every screen while an Auditor is signed in (mock
+/// `home.auditor`, `#auditor-banner`). The Auditor level's rights come from the security
+/// control (`ledgerly_api::security`); the banner only says so.
+fn auditor_banner(ui: &mut egui::Ui, name: &str) {
+    use crate::ui::note::{NoteKind, note_with_icon};
+    let bold = format!("Signed in as {name}, Auditor: read-only.");
+    let response = note_with_icon(ui, NoteKind::Warn, crate::ui::icon::Icon::Eye, |ui, ink| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(
+                egui::RichText::new(bold)
+                    .font(crate::ui::bold_font(ui, crate::theme::TEXT_META))
+                    .color(ink),
+            );
+            ui.label(crate::ui::para_text(
+                "Reports, display, print and export only. Nothing you do here changes the books.",
+                crate::theme::TEXT_META,
+                ink,
+            ));
+        });
+    });
+    crate::ui::a11y::name(
+        ui,
+        &response,
+        egui::Role::Status,
+        "auditor read-only banner",
+    );
+    ui.add_space(12.0);
+}
+
 /// How long a toast stays, in seconds (the mock's is 2.6; ours reads a little longer).
 const TOAST_SECONDS: f64 = 6.0;
 
@@ -620,12 +650,16 @@ impl Shell {
         let Some(dir) = recent_dir else {
             return Self::cold_start();
         };
-        match crate::recent::load(&dir) {
+        let mut shell = match crate::recent::load(&dir) {
             Ok(entries) if !entries.is_empty() => Self::new(Box::new(
-                crate::screens::start::StartScreen::new(dir, entries),
+                crate::screens::start::StartScreen::new(dir.clone(), entries),
             )),
-            Ok(_) | Err(_) => Self::new(Box::new(SetupScreen::default().with_recent_dir(dir))),
-        }
+            Ok(_) | Err(_) => Self::new(Box::new(
+                SetupScreen::default().with_recent_dir(dir.clone()),
+            )),
+        };
+        shell.app_ctx.recent_dir = Some(dir);
+        shell
     }
 
     /// The language the screens draw in: its code, such as `en` or `hi`.
@@ -715,6 +749,14 @@ impl Shell {
             if trail.len() > 1 && top.as_ref().is_none_or(|s| s.shows_breadcrumbs()) {
                 cmds.extend(chrome::breadcrumbs(ui, trail, t));
             }
+            if let Some(user) = self
+                .app_ctx
+                .signed_in
+                .as_ref()
+                .filter(|u| u.level == ledgerly_api::security::AUDITOR)
+            {
+                auditor_banner(ui, &user.name);
+            }
             if let Some(screen) = top {
                 crate::i18n::set_current(&self.app_ctx.tr);
                 screen_action = screen.ui(ui, &mut self.app_ctx);
@@ -722,6 +764,9 @@ impl Shell {
         });
         if let Some(stack) = self.tabs.active_stack_mut() {
             stack.apply(screen_action);
+        }
+        if std::mem::take(&mut self.app_ctx.reset_to_home) {
+            self.tabs = Tabs::new(Box::new(GatewayScreen::new()));
         }
         cmds
     }
@@ -873,6 +918,18 @@ impl Shell {
         }
         let text_focused = ui.ctx().text_edit_focused();
         let mut cmds: Vec<ChromeCmd> = import.into_iter().collect();
+        let on_switch = self
+            .tabs
+            .active_stack()
+            .is_some_and(|stack| stack.top_title(&self.tr) == "Switch company");
+        if !on_switch
+            && ui.input_mut(|i| {
+                self.keymap
+                    .consume_action_outside_text(i, Action::SwitchCompany, text_focused)
+            })
+        {
+            cmds.push(ChromeCmd::SwitchCompany);
+        }
         ui.input_mut(|i| {
             for action in OPENERS {
                 if self
@@ -949,6 +1006,39 @@ impl Shell {
             ChromeCmd::Say(text) => self.notice = Some(text),
             ChromeCmd::NeedCompany(text) => self.say_need_company(text),
             ChromeCmd::ToSetup => self.go_to_setup(),
+            ChromeCmd::SwitchCompany => self.open_switch(),
+        }
+    }
+
+    /// Opens the company switch (mock `start.switch`) on top of the active stack: the recent
+    /// companies with the open one marked. With no list kept, or an empty one, the notice says
+    /// so and nothing opens.
+    fn open_switch(&mut self) {
+        let Some(dir) = self.app_ctx.recent_dir.clone() else {
+            self.notice = Some(
+                "There is no list of companies to switch to; open a file from the start screen."
+                    .to_owned(),
+            );
+            return;
+        };
+        match crate::recent::load(&dir) {
+            Ok(entries) if !entries.is_empty() => {
+                let open = self.app_ctx.company_file.clone();
+                let screen = crate::screens::start::StartScreen::new(dir, entries)
+                    .for_switch(open.as_deref());
+                if let Some(stack) = self.tabs.active_stack_mut() {
+                    stack.open_screen(Box::new(screen), PaletteMode::OnTop);
+                }
+                self.notice = None;
+            }
+            Ok(_) => {
+                self.notice = Some(
+                    "No company has been opened yet, so there is none to switch to.".to_owned(),
+                );
+            }
+            Err(e) => {
+                self.notice = Some(format!("The list of companies could not be read: {e}"));
+            }
         }
     }
 

@@ -1012,6 +1012,10 @@ fn the_screen_draws_with_and_without_a_company() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     assert!(matches!(
         frame(&ctx, &mut s, &mut app, RawInput::default()),
@@ -1029,6 +1033,10 @@ fn the_screen_draws_every_gst_state() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let m = &b.masters;
     let mut s = open(&b, T_SALES);
@@ -1062,6 +1070,10 @@ fn ctrl_a_saves_and_ctrl_enter_does_not() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let (mut s, _) = answered(&b);
     frame(&ctx, &mut s, &mut app, RawInput::default());
@@ -1087,6 +1099,10 @@ fn ctrl_a_on_an_incomplete_invoice_says_what_is_missing() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     frame(&ctx, &mut s, &mut app, key(Key::A, Modifiers::COMMAND));
@@ -1103,6 +1119,10 @@ fn escape_on_a_started_invoice_asks_then_y_closes_and_a_blank_one_is_left_to_the
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     // Blank: Esc is not consumed and no question is asked.
     let mut blank = open(&b, T_SALES);
@@ -1172,6 +1192,10 @@ fn shift_y_does_not_discard_a_started_invoice() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let mut s = open(&b, T_SALES);
     s.draft_mut().narration = "x".to_owned();
@@ -1315,6 +1339,10 @@ fn alt_r_recalls_the_narration_of_the_partys_last_voucher() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     frame(&ctx, &mut s, &mut app, RawInput::default());
@@ -1337,6 +1365,10 @@ fn no_type_ahead_list_hangs_over_the_narration_after_the_lines_end() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     for _ in 0..4 {

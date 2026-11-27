@@ -413,6 +413,10 @@ fn app_with(books: Books) -> AppCtx {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     }
 }
 

@@ -12,8 +12,8 @@
 //!   stored, so it never claims a privacy tier that nothing enforces (parity report, section 6).
 //! * [`date_chip`] shows the date it is given; the shell passes today's date.
 //!
-//! F2 (change date) and F3 (switch company) have no screen yet. Their chips say so when clicked
-//! (through the key bar's notice) rather than doing nothing.
+//! F2 (change date) has no screen yet: its chip says so when clicked (through the key bar's
+//! notice) rather than doing nothing. F3 (switch company) opens the company switch.
 
 use egui::{Align, Layout, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use ledgerly_core::{Date, FinancialYear};
@@ -277,7 +277,7 @@ fn left_chips(
         .on_hover_text(ctx.tr.t("topbar.switch_company_hover"))
         .clicked()
     {
-        cmds.push(ChromeCmd::Say(ctx.tr.t("topbar.switch_company_missing")));
+        cmds.push(ChromeCmd::SwitchCompany);
     }
     if show_date
         && chip::chip_parts(ui, date_parts)

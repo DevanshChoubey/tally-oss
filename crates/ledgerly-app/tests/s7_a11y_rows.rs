@@ -201,6 +201,10 @@ fn a_masters_ledger_row_reads_its_cells_in_column_order() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let mut screen = MastersScreen::new();
     let update = tree(&ctx, 3, |ui| {

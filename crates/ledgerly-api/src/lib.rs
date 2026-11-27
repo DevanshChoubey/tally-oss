@@ -145,7 +145,7 @@ pub use ledgerly_reports::{
 pub use ledgerly_store::StoreError;
 pub use ledgerly_store::backup::{BackupFile, BackupKind, RebuildOutcome, RebuildReport};
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
-pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
+pub use ledgerly_store::{RecoveryKey, StoreError, VaultSecret, is_vault_file};
 pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
 pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};

@@ -221,6 +221,10 @@ fn a_fill_is_not_something_the_host_opens() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     assert!(open_target(&fill("#"), &ctx).is_err());
 }

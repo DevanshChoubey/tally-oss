@@ -360,6 +360,10 @@ fn the_screen_asks_on_open_and_again_after_a_save() {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     let mut screen = MastersScreen::new();
@@ -410,6 +414,10 @@ fn moving_the_last_voucher_later_asks_again() {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     let mut screen = MastersScreen::new();

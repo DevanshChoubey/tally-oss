@@ -248,6 +248,10 @@ fn sales_app(b: &Books) -> AppCtx {
         api: None,
         lock_date: Some(TODAY),
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     }
 }
 

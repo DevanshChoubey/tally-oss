@@ -9,6 +9,7 @@ pub mod audit;
 pub mod backup;
 pub mod bank;
 pub mod entry_print;
+pub mod gate;
 pub mod gst;
 pub mod home;
 pub mod import;

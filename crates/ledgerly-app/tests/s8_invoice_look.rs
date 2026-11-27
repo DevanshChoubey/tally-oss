@@ -170,6 +170,10 @@ fn draw(s: &mut ItemInvoiceScreen, b: &Books, lock: Option<Date>, frames: usize)
         api: None,
         lock_date: lock,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     for _ in 0..frames {
@@ -344,6 +348,10 @@ fn drawn_texts(s: &mut ItemInvoiceScreen, b: &Books, lock: Option<Date>) -> Vec<
         api: None,
         lock_date: lock,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     let mut texts = Vec::new();

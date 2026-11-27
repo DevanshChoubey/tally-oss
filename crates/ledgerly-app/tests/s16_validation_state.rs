@@ -281,6 +281,10 @@ fn screen_with_a_bad_second_line(name: &str) -> (ItemInvoiceScreen, AppCtx) {
         api: Some(worker),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     (screen, app)
 }

@@ -371,6 +371,10 @@ fn the_sales_invoice_fields_are_named_by_their_captions_and_columns() {
         api: None,
         lock_date: Some(TODAY),
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let update = tree(&ctx, 3, |ui| {
         let _ = screen.ui(ui, &mut app);
@@ -400,6 +404,10 @@ fn a_date_and_a_rate_read_as_the_mock_writes_them_until_the_keyboard_is_on_them(
         api: None,
         lock_date: Some(TODAY),
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let update = tree(&ctx, 3, |ui| {
         let _ = screen.ui(ui, &mut app);
