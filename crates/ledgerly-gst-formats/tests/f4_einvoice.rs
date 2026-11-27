@@ -16,7 +16,7 @@
 use ledgerly_core::{Decimal, Gstin, Hsn, Paise, StateCode, gstin_check_character};
 use ledgerly_gst_formats::FormatError;
 use ledgerly_gst_formats::einvoice::{
-    DocType, EInvItem, EInvParty, EInvTotals, EInvoice, SupplyType, einvoice_to_json,
+    DocType, EInvItem, EInvParty, EInvState, EInvTotals, EInvoice, SupplyType, einvoice_to_json,
     validate_einvoice,
 };
 use serde_json::Value;
@@ -29,14 +29,14 @@ fn gstin(first14: &str) -> Gstin {
 
 fn party(first14: &str, name: &str, state: u8) -> EInvParty {
     EInvParty {
-        gstin: gstin(first14),
+        gstin: Some(gstin(first14)),
         legal_name: name.to_owned(),
         trade_name: None,
         address1: "12 Test Road".to_owned(),
         address2: None,
         location: "Testville".to_owned(),
         pin: 400_001,
-        state: StateCode::new(state).unwrap(),
+        state: EInvState::State(StateCode::new(state).unwrap()),
         phone: None,
         email: None,
     }
@@ -103,7 +103,7 @@ fn intra_sample() -> EInvoice {
         doc_date: date!(2026 - 11 - 20),
         seller: party("27AAAAA0000A1Z", "Test Seller Pvt Ltd", 27),
         buyer: party("27BBBBB1111B1Z", "Test Buyer Pvt Ltd", 27),
-        place_of_supply: StateCode::new(27).unwrap(),
+        place_of_supply: EInvState::State(StateCode::new(27).unwrap()),
         items: vec![item1, item2],
         totals: EInvTotals {
             assessable: p(150_000),
@@ -117,6 +117,9 @@ fn intra_sample() -> EInvoice {
             round_off: p(0),
             total: p(174_000),
         },
+        preceding: Vec::new(),
+        export: None,
+        ewb: None,
     }
 }
 
@@ -146,7 +149,7 @@ fn inter_sample() -> EInvoice {
     };
     let mut e = intra_sample();
     e.buyer = party("29BBBBB1111B1Z", "Test Buyer Pvt Ltd", 29);
-    e.place_of_supply = StateCode::new(29).unwrap();
+    e.place_of_supply = EInvState::State(StateCode::new(29).unwrap());
     e.items = vec![item];
     e.totals = EInvTotals {
         assessable: p(10_050),
@@ -377,7 +380,7 @@ fn schema_invalid_names_the_field() {
 
     // The seller's state code must match its GSTIN (27...).
     let mut e = intra_sample();
-    e.seller.state = StateCode::new(29).unwrap();
+    e.seller.state = EInvState::State(StateCode::new(29).unwrap());
     assert!(invalid_fields(&e).contains(&"SellerDtls.Stcd".to_owned()));
 
     let mut e = intra_sample();

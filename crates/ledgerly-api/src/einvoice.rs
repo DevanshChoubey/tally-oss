@@ -17,10 +17,12 @@ use ledgerly_core::{
 use ledgerly_gst::compute::{GstBreakup, LineSource};
 use ledgerly_gst::pack::load_pack;
 use ledgerly_gst_formats::einvoice::{
-    DocType, EInvItem, EInvParty, EInvTotals, EInvoice, SupplyType, einvoice_to_json,
-    validate_einvoice,
+    DocType, EInvItem, EInvParty, EInvState, EInvTotals, EInvoice, PrecedingDoc, SupplyType,
+    einvoice_to_json, validate_einvoice,
 };
-use ledgerly_model::{Address, BaseVoucherKind, Books, RegistrationType, TaxLedgerKind, Voucher};
+use ledgerly_model::{
+    Address, BaseVoucherKind, Books, RegistrationType, TaxLedgerKind, Voucher, VoucherStatus,
+};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -30,9 +32,10 @@ use crate::voucher_gst::compute_for;
 impl Api {
     /// The e-invoice JSON of saved voucher `id`.
     ///
-    /// Only a sales item invoice to a registered buyer maps (credit and debit notes, accounting
-    /// invoices and unregistered buyers are `Unsupported` with the reason), and only when its
-    /// supplier, buyer and items carry what the schema requires.
+    /// A sales item invoice (`INV`) or a credit note (`CRN`, naming in `RefDtls` the invoice its
+    /// reference points to) to a registered buyer maps; debit notes, accounting invoices and
+    /// unregistered buyers are `Unsupported` with the reason, and so is a document whose
+    /// supplier, buyer or items lack what the schema requires.
     ///
     /// # Errors
     /// [`ApiError::UnknownVoucher`] when the voucher is not in the books, plus the errors of the
@@ -88,19 +91,64 @@ fn no(reason: impl Into<String>) -> Mapped {
     Mapped(Outcome::unsupported("e-invoice", reason))
 }
 
-/// The seller, the buyer and the place of supply, or why the invoice is not an e-invoice.
-fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty, StateCode), String> {
+/// The document type of voucher `v`, or why it is not a supplier's e-invoice document.
+///
+/// A sales invoice is `INV` and a credit note `CRN`. A debit note in these books is the
+/// purchase-side document (its party is the supplier, as voucher tax and the original-invoice
+/// lookup read it), which the supplier, not the company, reports; it is refused.
+fn doc_type_of(books: &Books, v: &Voucher) -> Result<DocType, String> {
     let kind = books.masters.voucher_types.get(&v.type_id).map(|t| t.base);
     match kind {
-        Some(BaseVoucherKind::Sales) => {}
-        Some(BaseVoucherKind::CreditNote | BaseVoucherKind::DebitNote) => {
-            return Err(
-                "credit and debit notes are not mapped yet (only sales invoices, document type INV)"
-                    .to_owned(),
-            );
-        }
-        Some(_) | None => return Err("only a sales invoice is an e-invoice".to_owned()),
+        Some(BaseVoucherKind::Sales) => Ok(DocType::Invoice),
+        Some(BaseVoucherKind::CreditNote) => Ok(DocType::CreditNote),
+        Some(BaseVoucherKind::DebitNote) => Err(
+            "a debit note here is the purchase-side document (the party is the supplier), so it \
+             is not the company's e-invoice; a debit note raised by the seller to a buyer is not \
+             computed by voucher tax yet"
+                .to_owned(),
+        ),
+        Some(_) | None => Err("only a sales invoice or a credit note is an e-invoice".to_owned()),
     }
+}
+
+/// The invoice a credit note names in its reference: a saved, not cancelled sales voucher of the
+/// same party with that number. None when the note has no reference or it names no such invoice
+/// (the schema's `RefDtls` is optional, so nothing is guessed).
+fn preceding_of(books: &Books, v: &Voucher, doc_type: DocType) -> Vec<PrecedingDoc> {
+    if doc_type != DocType::CreditNote {
+        return Vec::new();
+    }
+    let Some(wanted) = v
+        .reference
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    else {
+        return Vec::new();
+    };
+    books
+        .vouchers
+        .values()
+        .find(|s| {
+            books
+                .masters
+                .voucher_types
+                .get(&s.type_id)
+                .is_some_and(|t| t.base == BaseVoucherKind::Sales)
+                && s.party == v.party
+                && s.status != VoucherStatus::Cancelled
+                && s.number.as_deref().is_some_and(|n| n.trim() == wanted)
+        })
+        .map(|s| PrecedingDoc {
+            number: wanted.to_owned(),
+            date: s.date,
+        })
+        .into_iter()
+        .collect()
+}
+
+/// The seller, the buyer and the place of supply, or why the invoice is not an e-invoice.
+fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty, StateCode), String> {
     if v.inventory_lines.is_empty() {
         return Err(
             "an accounting invoice has no items to list (ItemList needs HSN codes)".to_owned(),
@@ -161,6 +209,10 @@ fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty, StateCod
 }
 
 fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
+    let doc_type = match doc_type_of(books, v) {
+        Ok(t) => t,
+        Err(why) => return Ok(no(why)),
+    };
     let (seller, buyer, place_of_supply) = match parties(books, v) {
         Ok(p) => p,
         Err(why) => return Ok(no(why)),
@@ -200,12 +252,12 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
         reverse_charge: false,
         ecom_gstin: None,
         igst_on_intra: false,
-        doc_type: DocType::Invoice,
+        doc_type,
         doc_no: doc_no.to_owned(),
         doc_date: v.date,
         seller,
         buyer,
-        place_of_supply,
+        place_of_supply: EInvState::State(place_of_supply),
         items,
         totals: EInvTotals {
             assessable,
@@ -219,6 +271,9 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
             round_off,
             total,
         },
+        preceding: preceding_of(books, v, doc_type),
+        export: None,
+        ewb: None,
     };
     match validate_einvoice(&e) {
         Ok(()) => Ok(Mapped(Outcome::Value(e))),
@@ -265,7 +320,7 @@ fn party_block(
         return Err(format!("{who} has no PIN code (Pin is required)"));
     };
     Ok(EInvParty {
-        gstin,
+        gstin: Some(gstin),
         legal_name: name,
         trade_name: None,
         address1: (*first).to_owned(),
@@ -276,7 +331,7 @@ fn party_block(
         },
         location: (*last).to_owned(),
         pin,
-        state,
+        state: EInvState::State(state),
         phone: None,
         email: None,
     })

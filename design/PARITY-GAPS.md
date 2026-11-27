@@ -492,8 +492,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   answer. Hiding the cells in those modes is a layout change left for the mock and app to agree on.
 - **NOT BUILT** the mock's "upload: v1.1" note is shown only beside "JSON ready"; upload itself has no
   network and is the user's step on the IRP bulk-upload page (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/,
-  read 2026-11-26). Credit and debit notes, accounting invoices, reverse charge, UTGST and cess invoices
-  are `Unsupported` for e-invoice JSON with the reason; no document type other than INV is written.
+  read 2026-11-26). A credit note maps as CRN, naming the invoice its reference points to in
+  RefDtls.PrecDocDtls (s23). A debit note is refused: in these books it is the purchase-side document
+  (the party is the supplier), and a seller's debit note to a buyer is not computed by voucher tax.
+  Accounting invoices, reverse charge, UTGST and cess invoices are `Unsupported` with the reason.
 - **DELIBERATE** Ctrl+E on a saved sales invoice's voucher view exports its e-invoice JSON to a chosen
   file and says where in a note (the mock's `balance-sheet.voucher-einvoice-exported`); the key bar keeps
   the mock's generic "Ctrl+E Export". The export is covered by headless tests
