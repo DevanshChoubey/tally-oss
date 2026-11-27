@@ -247,6 +247,15 @@ impl Api {
                     rejected: reading.rejected,
                 })
             }
+            Err(AssistError::Cancelled) => {
+                // The consent is logged and the request may have reached the provider, so the
+                // log says why nothing came of it.
+                self.record_ai_activity(activity(AiActivityKind::ReadFailed {
+                    reason: "cancelled while the provider was reading; its answer was not kept"
+                        .to_owned(),
+                }))?;
+                Ok(BillRead::Cancelled)
+            }
             Err(e) => {
                 let reason = e.to_string();
                 self.record_ai_activity(activity(AiActivityKind::ReadFailed {

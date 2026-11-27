@@ -397,3 +397,60 @@ fn esc_sends_nothing_and_logs_the_refusal() {
     }
     assert_eq!(kinds, vec![AiActivityKind::CloudConsent { granted: false }]);
 }
+
+/// Says when a request reaches it, holds it until released, then answers [`REPLY`].
+#[derive(Clone)]
+struct Held {
+    entered: std::sync::mpsc::Sender<()>,
+    release: Arc<Mutex<std::sync::mpsc::Receiver<()>>>,
+}
+
+impl CloudTransport for Held {
+    fn post(&self, _request: &CloudRequest) -> Result<CloudResponse, AssistError> {
+        let _told = self.entered.send(());
+        let _released = self.release.lock().unwrap().recv();
+        Ok(CloudResponse {
+            status: 200,
+            body: REPLY.to_owned(),
+        })
+    }
+}
+
+#[test]
+fn esc_while_the_provider_reads_keeps_no_answer_that_arrives_later() {
+    let path = bill_png("s21-cloud-screen-late.png");
+    let mut api = api("s21-cloud-screen-late.ledgerly", &Provider::default());
+    let (release, held) = std::sync::mpsc::channel();
+    let (entered, reached) = std::sync::mpsc::channel();
+    api.attach_cloud_transport(Box::new(Held {
+        entered,
+        release: Arc::new(Mutex::new(held)),
+    }))
+    .unwrap();
+    let mut h = Harness::new(api);
+    h.read_file(&path);
+    let _ = h.settle_on("Send this bill to your cloud provider?");
+    h.key(Key::Enter);
+    let _ = h.settle_on("Reading with your cloud provider");
+    // Esc before the worker sends anything is the earlier test's case; this one presses it while
+    // the request is with the provider.
+    reached.recv_timeout(Duration::from_secs(60)).unwrap();
+    h.key(Key::Escape);
+    release.send(()).unwrap();
+    let text = h.settle_on("Reading cancelled. Nothing was kept.");
+    assert!(!text.contains("Draft purchase"), "{text}");
+    let mut kinds = h.activity();
+    for _ in 0..500 {
+        if kinds.len() >= 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+        kinds = h.activity();
+    }
+    assert_eq!(kinds[0], AiActivityKind::CloudConsent { granted: true });
+    assert!(
+        matches!(&kinds[1], AiActivityKind::ReadFailed { reason } if reason.contains("not kept")),
+        "{kinds:?}"
+    );
+    assert_eq!(kinds.len(), 2, "no draft stored: {kinds:?}");
+}

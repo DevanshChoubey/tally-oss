@@ -416,3 +416,48 @@ fn an_attached_transport_serves_the_cloud_tier_only_and_follows_the_tier() {
     assert!(!api.assistant_attached());
     assert!(provider.sent.lock().unwrap().is_empty());
 }
+
+/// Esc pressed while the request is with the provider: the token is cancelled during the post,
+/// as the screen cancels it, and the provider's answer then arrives.
+struct CancelledInFlight(CancelToken);
+
+impl CloudTransport for CancelledInFlight {
+    fn post(&self, _request: &CloudRequest) -> Result<CloudResponse, AssistError> {
+        self.0.cancel();
+        Ok(CloudResponse {
+            status: 200,
+            body: json!({"content": [{"type": "text", "text": ANSWER}]}).to_string(),
+        })
+    }
+}
+
+#[test]
+fn an_answer_that_arrives_after_a_cancel_is_not_kept_and_the_log_says_so() {
+    let (mut api, _unused) = cloud_books("s21-cloud-bill-late.ledgerly", Some(ready_reader()));
+    let cancel = CancelToken::new();
+    let Outcome::Value(cloud) = api
+        .cloud_assistant(Box::new(CancelledInFlight(cancel.clone())))
+        .unwrap()
+    else {
+        panic!("a cloud assistant");
+    };
+    api.attach_assistant(Box::new(cloud));
+    let BillRead::NeedsConsent(consent) = api
+        .read_bill_photo(PNG, "IMG_2041.png", &CancelToken::new())
+        .unwrap()
+    else {
+        panic!("the cloud tier asks first");
+    };
+    let read = api
+        .send_bill_to_cloud(&consent, CloudBillChoice::Text, &cancel)
+        .unwrap();
+    assert_eq!(read, BillRead::Cancelled);
+    assert!(api.ai_drafts().unwrap().is_empty(), "no draft was kept");
+    let kinds = consent_kinds(&api);
+    assert_eq!(kinds.len(), 2, "{kinds:?}");
+    assert_eq!(kinds[0], AiActivityKind::CloudConsent { granted: true });
+    let AiActivityKind::ReadFailed { reason } = &kinds[1] else {
+        panic!("the late answer is logged: {kinds:?}");
+    };
+    assert!(reason.contains("not kept"), "{reason}");
+}

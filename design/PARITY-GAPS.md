@@ -514,9 +514,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `NeedsConsent`: mock states `ai.purchase-bill.cloud-send`, `.cloud-reading`, `.cloud-declined`.
   The confirmation names the format, URL and model, and offers the ocrs text with each identifier
   replaced (the default when the reader can read the file, shown exactly as sent) or the file
-  itself (PNG, JPEG or PDF; PDF to the Messages format only, which has a document block; the
-  chat-completions format takes images only). Enter sends, Esc logs `CloudConsent { granted:
-  false }`. The reply is read back as OCR lines at `NEEDS_REVIEW_PERMILLE`, each citing the
+  itself. The API takes PNG, JPEG or PDF (PDF to the Messages format only, which has a document
+  block; the chat-completions format takes images only), but the screen still refuses a file that
+  is not a PNG before the confirmation, so JPEG and PDF do not reach the cloud from the app yet.
+  Enter sends, Esc logs `CloudConsent { granted: false }`; Esc while the provider reads keeps no
+  answer that arrives later and logs `ReadFailed` saying so. The reply is read back as OCR lines at `NEEDS_REVIEW_PERMILLE`, each citing the
   numbered line it copied (text) or none (image); a number not printed on the bill, a bad citation
   or an extra field is refused. Tests use recording transports and a loopback HTTP server, never
   the network. The app attaches the system transport when a company opens and follows the tier
