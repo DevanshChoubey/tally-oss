@@ -1326,3 +1326,5 @@ Open, with the reason:
   value is unverified against a public source.
 - **DELIBERATE** `balance-sheet.voucher-irn-mismatch` is captured with SI/0412 re-dated to 15 Nov
   after its IRN (the mock keeps 14 Nov); a change to a QR code field is what makes the mismatch.
+- **FIX** the e-Invoice card draws its lines as plain label and value rows and its keys as text;
+  the mock uses a ruled table (`.t`) and keycaps (`kb`). Content and order are the mock's.
