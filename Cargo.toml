@@ -34,6 +34,9 @@ time = { version = "0.3.55", features = ["serde", "macros", "parsing", "formatti
 # Storage and hashing
 rusqlite = { version = "0.43", features = ["bundled"] }
 sha2 = "0.11"
+# Company users' password hashes and the company vault key (s23). RustCrypto crates.
+argon2 = "0.5"
+rand_core = { version = "0.6", features = ["getrandom"] }
 # PNG decoding for the bill photo; already in the tree through eframe with the same feature.
 image = { version = "0.25", default-features = false, features = ["png"] }
 ciborium = "0.2"

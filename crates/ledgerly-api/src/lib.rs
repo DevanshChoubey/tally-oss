@@ -34,6 +34,7 @@ mod itc_draft;
 mod maintenance;
 mod migration_check;
 mod nudges;
+pub mod password;
 mod print;
 mod recon;
 mod report;
