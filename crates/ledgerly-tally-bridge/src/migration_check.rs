@@ -407,6 +407,10 @@ pub fn fetch_figures(
     Ok(figures)
 }
 
+/// Why a master without a `CLOSINGBALANCE` element is not compared.
+const NO_CLOSING: &str =
+    "the other program's answer carries no closing balance for it (no CLOSINGBALANCE element)";
+
 fn closing_text(rec: &MasterRecord) -> Option<&str> {
     rec.extra
         .iter()
@@ -427,8 +431,9 @@ fn read_closing(master: TallyMaster, object: ClosingObject, file: &str, out: &mu
         (ClosingObject::StockItem, TallyMaster::StockItem(rec)) => {
             let qty = match closing_text(&rec) {
                 // An empty closing balance is nothing held, as an empty column of the help's Trial
-                // Balance sample is nothing on that side.
-                None | Some("") => Ok((Decimal::ZERO, String::new())),
+                // Balance sample is nothing on that side. No element at all is not a zero.
+                Some("") => Ok((Decimal::ZERO, String::new())),
+                None => Err(NO_CLOSING.to_owned()),
                 Some(raw) => parse_quantity("CLOSINGBALANCE", raw)
                     .map(|q| (q.qty.0, q.unit.trim().to_owned()))
                     .map_err(|e| e.to_string()),
@@ -461,7 +466,8 @@ fn read_closing(master: TallyMaster, object: ClosingObject, file: &str, out: &mu
 /// `OPENINGBALANCE`); an amount that cannot be read keeps no side and is listed as unreadable.
 fn ledger_row(rec: &MasterRecord) -> TReportRow {
     let amount = match closing_text(rec) {
-        None | Some("") => Ok(ReconAmount::ZERO),
+        Some("") => Ok(ReconAmount::ZERO),
+        None => Err(NO_CLOSING.to_owned()),
         Some(raw) => parse_amount("CLOSINGBALANCE", raw)
             .map_err(|e| e.to_string())
             .and_then(|p| {
@@ -506,18 +512,21 @@ fn ledger_row(rec: &MasterRecord) -> TReportRow {
 struct Placement {
     nature: Option<Nature>,
     party: bool,
+    primary: Option<GroupId>,
 }
 
 fn placement(books: &Books, group: Option<GroupId>) -> Placement {
     let mut out = Placement {
         nature: None,
         party: false,
+        primary: None,
     };
     let mut current = group;
     for _ in 0..MAX_GROUP_DEPTH {
         let Some(g) = current.and_then(|id| books.masters.groups.get(&id)) else {
             break;
         };
+        out.primary = Some(g.id);
         if matches!(
             g.reserved,
             Some(ReservedGroup::SundryDebtors | ReservedGroup::SundryCreditors)
@@ -539,46 +548,158 @@ fn compared(lines: Vec<ReconLine>) -> SectionReport {
     }
 }
 
+/// Why income and expense figures are not compared after the first financial year.
+pub const LATER_YEAR: &str = "our trial balance carries every ledger from the start of the \
+     books, while the other program carries the previous year's profit or loss into the Profit \
+     & Loss A/c as its opening balance (help.tallysolutions.com/tally-prime/accounting/\
+     ledgers-and-groups-in-tallyprime/, read 2026-11-27), so the trial balance and the income \
+     and expense ledgers of a later year are not like for like";
+
+fn unsupported_section(what: &str, reason: &str) -> SectionReport {
+    SectionReport {
+        status: SectionStatus::Unsupported(Unsupported {
+            what: what.to_owned(),
+            reason: reason.to_owned(),
+        }),
+        lines: Vec::new(),
+    }
+}
+
+/// `true` when `period` ends within the financial year the books begin in.
+fn in_first_year(books: &Books, period: Period) -> bool {
+    FinancialYear::containing(books.company.books_begin)
+        .and_then(FinancialYear::end)
+        .is_ok_and(|end| period.to() <= end)
+}
+
+/// Credit minus debit, in paise; `None` on overflow.
+fn net(a: ReconAmount) -> Option<i64> {
+    a.credit.get().checked_sub(a.debit.get())
+}
+
+/// Checks that the other program's ledger closings add up to its own Trial Balance row for each
+/// of our primary groups that row names. Returns the first group that does not, with both sums.
+/// `None` when they agree or when the check cannot be made completely (a ledger of theirs that
+/// is not matched or not readable).
+fn roll_up_mismatch(
+    books: &Books,
+    ledger_lines: &[(Option<ledgerly_core::LedgerId>, ReconLine)],
+    tb: &[TReportRow],
+) -> Option<String> {
+    let mut sums: BTreeMap<GroupId, i64> = BTreeMap::new();
+    for (ledger, line) in ledger_lines {
+        if line.status == LineStatus::OnlyInOurs {
+            continue;
+        }
+        let (Some(id), Some(theirs)) = (ledger, line.theirs) else {
+            return None;
+        };
+        let primary = books
+            .masters
+            .ledgers
+            .get(id)
+            .and_then(|l| placement(books, l.group).primary)?;
+        let slot = sums.entry(primary).or_insert(0);
+        *slot = slot.checked_add(net(theirs)?)?;
+    }
+    for row in tb.iter().filter(|r| !r.is_total) {
+        let mut named = books
+            .masters
+            .groups
+            .values()
+            .filter(|g| g.parent.is_none() && g.name == row.label);
+        let (Some(group), None) = (named.next(), named.next()) else {
+            continue;
+        };
+        let TReportAmount::Columns { debit, credit } = row.amount else {
+            return None;
+        };
+        let theirs = net(ReconAmount { debit, credit })?;
+        let summed = sums.get(&group.id).copied().unwrap_or(0);
+        if summed != theirs {
+            let shown = |n: i64| {
+                let side = if n < 0 { "Dr" } else { "Cr" };
+                format!(
+                    "{side} {}",
+                    format_inr(ledgerly_core::Paise::new(n.saturating_abs()))
+                )
+            };
+            return Some(format!(
+                "the other program's ledger closing balances under {} add up to {}, but its own \
+                 Trial Balance shows {}; how it gives a ledger's closing balance for this period \
+                 is not established, so its ledger balances are not compared",
+                group.name,
+                shown(summed),
+                shown(theirs)
+            ));
+        }
+    }
+    None
+}
+
+/// The ledger lines split into balance sheet, profit and loss, party and unplaced lines.
+fn place_lines(
+    ours: &Books,
+    lines: Vec<(Option<ledgerly_core::LedgerId>, ReconLine)>,
+    first_year: bool,
+    notes: &mut Vec<String>,
+) -> [Vec<ReconLine>; 4] {
+    let mut out: [Vec<ReconLine>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    let [bs, pl, party, unplaced] = &mut out;
+    for (ledger, line) in lines {
+        let master = ledger.and_then(|id| ours.masters.ledgers.get(&id));
+        if !first_year
+            && master
+                .is_some_and(|l| l.reserved == Some(ledgerly_model::ReservedLedger::ProfitAndLoss))
+        {
+            notes.push(format!(
+                "{}: not compared after the first year, because {LATER_YEAR}",
+                line.label
+            ));
+            continue;
+        }
+        let Some(p) = master.map(|l| placement(ours, l.group)) else {
+            unplaced.push(line);
+            continue;
+        };
+        if p.party {
+            party.push(line.clone());
+        }
+        match p.nature {
+            Some(Nature::Asset | Nature::Liability) => bs.push(line),
+            Some(Nature::Income | Nature::Expense) => pl.push(line),
+            None => unplaced.push(line),
+        }
+    }
+    out
+}
+
 /// Compares our books with `theirs` for `period`. See the module documentation.
 pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> PeriodCheck {
-    let trial_balance = match compare_rows(ours, &theirs.trial_balance, period) {
-        Ok(lines) => compared(lines.into_iter().map(|(_, l)| l).collect()),
-        Err(section) => section,
+    let first_year = in_first_year(ours, period);
+    let mut notes = theirs.warnings.clone();
+    let trial_balance = if first_year {
+        match compare_rows(ours, &theirs.trial_balance, period) {
+            Ok(lines) => compared(lines.into_iter().map(|(_, l)| l).collect()),
+            Err(section) => section,
+        }
+    } else {
+        unsupported_section("trial balance of a later year", LATER_YEAR)
     };
-    let (balance_sheet, profit_loss, outstanding, unplaced) =
-        match compare_rows(ours, &theirs.ledgers, period) {
-            Ok(lines) => {
-                let mut bs = Vec::new();
-                let mut pl = Vec::new();
-                let mut party = Vec::new();
-                let mut unplaced = Vec::new();
-                for (ledger, line) in lines {
-                    let place = ledger
-                        .and_then(|id| ours.masters.ledgers.get(&id))
-                        .map(|l| placement(ours, l.group));
-                    match place {
-                        Some(p) => {
-                            if p.party {
-                                party.push(line.clone());
-                            }
-                            match p.nature {
-                                Some(Nature::Asset | Nature::Liability) => bs.push(line),
-                                Some(Nature::Income | Nature::Expense) => pl.push(line),
-                                None => unplaced.push(line),
-                            }
-                        }
-                        None => unplaced.push(line),
-                    }
-                }
-                (
-                    compared(bs),
-                    compared(pl),
-                    compared(party),
-                    compared(unplaced),
-                )
+    let ledger_sections = match compare_rows(ours, &theirs.ledgers, period) {
+        Ok(lines) => match roll_up_mismatch(ours, &lines, &theirs.trial_balance) {
+            Some(reason) => {
+                let s = unsupported_section("ledger closing balances", &reason);
+                [s.clone(), s.clone(), s.clone(), s]
             }
-            Err(section) => (section.clone(), section.clone(), section.clone(), section),
-        };
+            None => place_lines(ours, lines, first_year, &mut notes).map(compared),
+        },
+        Err(section) => [section.clone(), section.clone(), section.clone(), section],
+    };
+    let [balance_sheet, mut profit_loss, outstanding, unplaced] = ledger_sections;
+    if !first_year && profit_loss.status == SectionStatus::Compared {
+        profit_loss = unsupported_section("income and expense ledgers of a later year", LATER_YEAR);
+    }
     PeriodCheck {
         period,
         trial_balance,
@@ -587,7 +708,7 @@ pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> Peri
         outstanding,
         unplaced,
         stock: stock_section(ours, &theirs.items, period),
-        warnings: theirs.warnings.clone(),
+        warnings: notes,
     }
 }
 

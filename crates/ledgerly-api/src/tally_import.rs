@@ -71,15 +71,29 @@ pub struct ImportSummary {
     pub warnings: Vec<String>,
     /// The backup taken before a pull again committed anything ([`Api::repull_tally_http`]).
     pub backup: Option<PathBuf>,
+    /// `true` for a pull again into books pulled before, `false` for a first import.
+    pub pulled_again: bool,
 }
 
 impl fmt::Display for ImportSummary {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(
-            f,
-            "Imported from the other program's company \"{}\": {} events committed.",
-            self.company, self.events
-        )?;
+        if self.pulled_again {
+            writeln!(
+                f,
+                "Pulled again from the other program's company \"{}\": {} changes committed. \
+                 Only what differs from the books is changed.",
+                self.company, self.events
+            )?;
+        } else {
+            writeln!(
+                f,
+                "Imported from the other program's company \"{}\": {} events committed.",
+                self.company, self.events
+            )?;
+        }
+        if let Some(backup) = &self.backup {
+            writeln!(f, "A backup was taken first: {}", backup.display())?;
+        }
         writeln!(
             f,
             "Vouchers were requested for {} to {} in {} window(s). \
@@ -97,6 +111,11 @@ impl fmt::Display for ImportSummary {
         }
         if self.warnings.is_empty() {
             writeln!(f, "No warnings.")?;
+        } else if self.pulled_again {
+            writeln!(f, "{} warning(s):", self.warnings.len())?;
+            for warning in &self.warnings {
+                writeln!(f, "  {warning}")?;
+            }
         } else {
             writeln!(f, "{} not imported:", self.warnings.len())?;
             for warning in &self.warnings {
@@ -223,7 +242,45 @@ impl Api {
         }
         let mut out = summary(company, period, imported);
         out.backup = backup;
+        out.pulled_again = true;
         Ok(Outcome::Value(out))
+    }
+
+    /// Pulls `company` again when these books were pulled from the other program before (they
+    /// hold its GUIDs), and imports it otherwise: the one button of the import screen.
+    /// [`ImportSummary::pulled_again`] says which was done.
+    ///
+    /// # Errors
+    /// As [`Api::import_tally_http`] and [`Api::repull_tally_http`].
+    pub fn import_or_pull_again_tally_http(
+        &mut self,
+        host: &str,
+        port: u16,
+        company: &str,
+    ) -> Result<Outcome<ImportSummary>, ApiError> {
+        let transport = HttpTransport::new(host, port);
+        self.import_or_pull_again_tally_with(&transport, company, &CancelToken::new())
+    }
+
+    /// [`Api::import_or_pull_again_tally_http`] over any transport, with a cancel token.
+    ///
+    /// # Errors
+    /// As [`Api::import_or_pull_again_tally_http`].
+    pub fn import_or_pull_again_tally_with(
+        &mut self,
+        transport: &dyn TallyTransport,
+        company: &str,
+        cancel: &CancelToken,
+    ) -> Result<Outcome<ImportSummary>, ApiError> {
+        let pulled = match self.loaded_books()? {
+            Outcome::Value(books) => holds_guids(books),
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        if pulled {
+            self.repull_tally_with(transport, company, cancel)
+        } else {
+            self.import_tally_with(transport, company, cancel)
+        }
     }
 
     /// The beginning of the books, when the company is empty enough to import into.
@@ -380,5 +437,6 @@ fn summary(company: &str, period: Period, imported: ImportedTally) -> ImportSumm
             .map(|w| format!("{}: {}", w.place, w.message))
             .collect(),
         backup: None,
+        pulled_again: false,
     }
 }

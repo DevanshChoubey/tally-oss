@@ -832,9 +832,11 @@ fn closing(tag: &str, name: &str, guid: &str, value: &str) -> String {
     )
 }
 
-/// The export of `both()` and the other program's figures for 2026-27, with Sales Accounts
-/// shown as Cr 17000 instead of 18000 and Sony as 23 nos instead of 24.
-struct WithFigures(Fake);
+/// The export of `both()` and the other program's figures for 2026-27, with the Sales ledger and
+/// so Sales Accounts shown as Cr 17000 instead of 18000, and Sony as 23 nos instead of 24. Its
+/// ledger closings add up to its own trial balance rows, as one program's figures do. With
+/// `sales` the Sales ledger alone is given another closing balance.
+struct WithFigures(Fake, &'static str);
 
 impl TallyTransport for WithFigures {
     fn post(&self, xml_request: &str) -> Result<String, TransportError> {
@@ -858,7 +860,7 @@ impl TallyTransport for WithFigures {
                         "l-ABC Company Limited",
                         "-15546.00",
                     ),
-                    closing("LEDGER", "Sales", "l-Sales", "18000.00"),
+                    closing("LEDGER", "Sales", "l-Sales", self.1),
                     closing("LEDGER", "Purchase", "l-Purchase", "-6000.00"),
                     closing("LEDGER", "Packing Charges", "l-Packing Charges", "900.00"),
                     closing("LEDGER", "VAT", "l-VAT", "2646.00"),
@@ -882,12 +884,37 @@ impl TallyTransport for WithFigures {
     }
 }
 
-#[test]
-fn the_check_lists_every_figure_against_the_other_programs_and_names_each_difference() {
-    use ledgerly_tally_bridge::reconcile::{LineStatus, SectionStatus};
-    let (_dir, mut api) = setup();
+/// The printed check: it is a PDF, and the text drawn on its pages, one item a line.
+fn printed_text(
+    api: &Api,
+    check: &ledgerly_tally_bridge::migration_check::MigrationCheck,
+) -> String {
+    let printed = api.print_migration_check(check).unwrap();
+    assert!(printed.pdf.starts_with(b"%PDF"));
+    let drawn: Vec<String> = printed
+        .pages
+        .iter()
+        .flat_map(|p| p.items.iter())
+        .filter_map(|i| {
+            if let ledgerly_print::pdf::PageItem::Text { text, .. } = i {
+                Some(text.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    drawn.join("\n")
+}
+
+/// The books of `both()` pulled, then checked against [`WithFigures`] with Sales at Cr 17000.
+fn checked_with_figures() -> (
+    tempfile::TempDir,
+    Api,
+    ledgerly_tally_bridge::migration_check::MigrationCheck,
+) {
+    let (dir, mut api) = setup();
     committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
-    let figures = WithFigures(fake(both()));
+    let figures = WithFigures(fake(both()), "17000.00");
     let check = match api
         .check_tally_with(&figures, "Test Traders", &CancelToken::new())
         .unwrap()
@@ -895,6 +922,13 @@ fn the_check_lists_every_figure_against_the_other_programs_and_names_each_differ
         Outcome::Value(check) => check,
         Outcome::Unsupported(u) => panic!("{u:?}"),
     };
+    (dir, api, check)
+}
+
+#[test]
+fn the_check_lists_every_figure_against_the_other_programs_and_names_each_difference() {
+    use ledgerly_tally_bridge::reconcile::{LineStatus, SectionStatus};
+    let (_dir, _api, check) = checked_with_figures();
     assert_eq!(check.periods.len(), 1);
     let year = &check.periods[0];
     assert_eq!(
@@ -922,7 +956,15 @@ fn the_check_lists_every_figure_against_the_other_programs_and_names_each_differ
         status(&year.trial_balance.lines, "Current Assets"),
         LineStatus::Match
     );
-    for label in ["Sales", "Purchase", "Packing Charges"] {
+    // derived: ours Cr 18000 minus theirs Cr 17000, as in the trial balance.
+    assert_eq!(
+        status(&year.profit_loss.lines, "Sales"),
+        LineStatus::Differs {
+            debit_difference: Paise::ZERO,
+            credit_difference: rupees(1_000),
+        }
+    );
+    for label in ["Purchase", "Packing Charges"] {
         assert_eq!(status(&year.profit_loss.lines, label), LineStatus::Match);
     }
     for label in ["ABC Company Limited", "VAT"] {
@@ -938,6 +980,13 @@ fn the_check_lists_every_figure_against_the_other_programs_and_names_each_differ
         LineStatus::Match
     );
     assert_eq!(year.outstanding.lines.len(), 1);
+    assert!(!check.is_green());
+}
+
+#[test]
+fn the_check_compares_stock_quantities_and_shows_and_prints_every_difference() {
+    let (_dir, api, check) = checked_with_figures();
+    let year = &check.periods[0];
     let item = |name: &str| year.stock.lines.iter().find(|l| l.label == name).unwrap();
     assert_eq!(
         (
@@ -960,8 +1009,18 @@ fn the_check_lists_every_figure_against_the_other_programs_and_names_each_differ
     assert!(text.contains("Sales Accounts"), "{text}");
     assert!(text.contains("Sony Television 14 inches"), "{text}");
     assert!(text.contains("not compared"), "{text}");
-    let printed = api.print_migration_check(&check).unwrap();
-    assert!(printed.pdf.starts_with(b"%PDF"));
+    let drawn = printed_text(&api, &check);
+    for part in [
+        "Check against the other program",
+        "Sales Accounts",
+        "Cr 17,000.00",
+        "credit differs by 1,000.00",
+        "Sony Television 14 inches",
+        "23 nos",
+        "GSTR-1",
+    ] {
+        assert!(drawn.contains(part), "{part} not printed in {drawn}");
+    }
 }
 
 /// Figures that cannot all be compared: an amount that is not a number, a ledger and an item
@@ -1096,4 +1155,210 @@ fn a_refused_request_stops_the_check_with_the_other_programs_message_and_changes
         "{err}"
     );
     assert_eq!(books(&api), before);
+}
+
+/// Closing-balance answers whose masters carry no `CLOSINGBALANCE` element at all.
+struct NoClosingField(Fake);
+
+impl TallyTransport for NoClosingField {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        let bare = |tag: &str, name: &str, guid: &str| {
+            format!(
+                "<{tag} NAME=\"{name}\" RESERVEDNAME=\"\"><GUID>{guid}</GUID><ALTERID>1</ALTERID>\
+                 <NAME>{name}</NAME></{tag}>"
+            )
+        };
+        match between(xml_request, "ID") {
+            Some("Trial Balance") => Ok("<ENVELOPE></ENVELOPE>".to_owned()),
+            Some("LedgerlyLedgerClosing") => Ok(wrap(&bare("LEDGER", "Sales", "l-Sales"))),
+            Some("LedgerlyStockItemClosing") => Ok(wrap(&bare(
+                "STOCKITEM",
+                "Sony Television 14 inches",
+                "si-sony",
+            ))),
+            _ => self.0.post(xml_request),
+        }
+    }
+}
+
+#[test]
+fn an_answer_without_the_closing_balance_field_is_unreadable_not_zero() {
+    use ledgerly_tally_bridge::migration_check::StockStatus;
+    use ledgerly_tally_bridge::reconcile::LineStatus;
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let check = match api
+        .check_tally_with(
+            &NoClosingField(fake(both())),
+            "Test Traders",
+            &CancelToken::new(),
+        )
+        .unwrap()
+    {
+        Outcome::Value(check) => check,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let year = &check.periods[0];
+    let sales = year
+        .profit_loss
+        .lines
+        .iter()
+        .find(|l| l.label == "Sales")
+        .unwrap();
+    assert!(
+        matches!(sales.status, LineStatus::Unreadable { .. }),
+        "{sales:?}"
+    );
+    let sony = year
+        .stock
+        .lines
+        .iter()
+        .find(|l| l.label == "Sony Television 14 inches")
+        .unwrap();
+    assert!(
+        matches!(sony.status, StockStatus::Unreadable { .. }),
+        "{sony:?}"
+    );
+    assert_eq!(sony.theirs, None);
+}
+
+#[test]
+fn ledger_closings_that_do_not_add_up_to_the_other_programs_own_trial_balance_are_not_compared() {
+    use ledgerly_tally_bridge::reconcile::SectionStatus;
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    // derived: its Sales ledger says Cr 18000 while its own Sales Accounts row says Cr 17000.
+    let figures = WithFigures(fake(both()), "18000.00");
+    let check = match api
+        .check_tally_with(&figures, "Test Traders", &CancelToken::new())
+        .unwrap()
+    {
+        Outcome::Value(check) => check,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let year = &check.periods[0];
+    for section in [
+        &year.balance_sheet,
+        &year.profit_loss,
+        &year.outstanding,
+        &year.unplaced,
+    ] {
+        match &section.status {
+            SectionStatus::Unsupported(u) => assert!(
+                u.reason.contains("Sales Accounts") && u.reason.contains("Cr 18,000.00"),
+                "{u:?}"
+            ),
+            other @ (SectionStatus::Compared
+            | SectionStatus::NotSupplied
+            | SectionStatus::Failed { .. }) => panic!("{other:?}"),
+        }
+        assert_eq!(
+            section.lines,
+            Vec::<ledgerly_tally_bridge::reconcile::ReconLine>::new()
+        );
+    }
+    assert_eq!(year.trial_balance.status, SectionStatus::Compared);
+    assert!(!check.is_green());
+}
+
+#[test]
+fn after_the_first_year_income_and_expense_figures_are_not_compared_and_balances_still_are() {
+    use ledgerly_tally_bridge::reconcile::{LineStatus, SectionStatus};
+    let dir = tempfile::tempdir().unwrap();
+    let later = Clock::Fixed(OffsetDateTime::new_utc(
+        date!(2027 - 05 - 10),
+        time::Time::MIDNIGHT,
+    ));
+    let mut api = Api::create(&dir.path().join("company.ledgerly"), &company(), later).unwrap();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let check = match api
+        .check_tally_with(
+            &WithFigures(fake(both()), "17000.00"),
+            "Test Traders",
+            &CancelToken::new(),
+        )
+        .unwrap()
+    {
+        Outcome::Value(check) => check,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    // derived: books begin 1 April 2026 and today is 10 May 2027, so 2026-27 and 2027-28.
+    let got: Vec<_> = check
+        .periods
+        .iter()
+        .map(|p| (p.period.from(), p.period.to()))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            (date!(2026 - 04 - 01), date!(2027 - 03 - 31)),
+            (date!(2027 - 04 - 01), date!(2028 - 03 - 31)),
+        ]
+    );
+    let second = &check.periods[1];
+    assert!(
+        matches!(second.trial_balance.status, SectionStatus::Unsupported(_)),
+        "{:?}",
+        second.trial_balance.status
+    );
+    assert!(
+        matches!(second.profit_loss.status, SectionStatus::Unsupported(_)),
+        "{:?}",
+        second.profit_loss.status
+    );
+    // derived: no voucher in 2027-28, so ABC Company Limited is still Dr 15546 and VAT Cr 2646.
+    assert_eq!(second.balance_sheet.status, SectionStatus::Compared);
+    for label in ["ABC Company Limited", "VAT"] {
+        let line = second
+            .balance_sheet
+            .lines
+            .iter()
+            .find(|l| l.label == label)
+            .unwrap();
+        assert_eq!(line.status, LineStatus::Match, "{line:?}");
+    }
+}
+
+#[test]
+fn import_or_pull_again_imports_new_books_and_pulls_again_into_pulled_books_and_says_which() {
+    let (_dir, mut api) = setup();
+    let first = committed(api.import_or_pull_again_tally_with(
+        &fake(both()),
+        "Test Traders",
+        &CancelToken::new(),
+    ));
+    assert!(!first.pulled_again);
+    assert!(first.to_string().starts_with("Imported from"), "{first}");
+    let again = committed(api.import_or_pull_again_tally_with(
+        &fake(both()),
+        "Test Traders",
+        &CancelToken::new(),
+    ));
+    assert!(again.pulled_again);
+    // derived: the same export a second time changes nothing, so nothing is committed or backed up.
+    assert_eq!((again.events, again.backup.clone()), (0, None));
+    let text = again.to_string();
+    assert!(
+        text.starts_with(
+            "Pulled again from the other program's company \"Test Traders\": 0 changes committed."
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_pull_again_that_commits_says_where_the_backup_is() {
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(Vec::new()), "Test Traders", &CancelToken::new()));
+    let again = committed(api.import_or_pull_again_tally_with(
+        &fake(both()),
+        "Test Traders",
+        &CancelToken::new(),
+    ));
+    let backup = again.backup.clone().unwrap();
+    let text = again.to_string();
+    assert!(
+        text.contains(&format!("A backup was taken first: {}", backup.display())),
+        "{text}"
+    );
 }
