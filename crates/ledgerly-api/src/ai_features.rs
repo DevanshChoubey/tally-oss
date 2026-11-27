@@ -331,7 +331,8 @@ pub(crate) fn confidence_of(proposal: &Proposal) -> u16 {
             .unwrap_or(0),
         Proposal::MatchSuggestion(_)
         | Proposal::ReportQuery(_)
-        | Proposal::MappingSuggestion(_) => 0,
+        | Proposal::MappingSuggestion(_)
+        | Proposal::ReconExplanation(_) => 0,
     }
 }
 

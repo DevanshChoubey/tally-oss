@@ -1613,7 +1613,8 @@ fn drafted(
         Proposal::VoucherDraft(d) => d,
         Proposal::MatchSuggestion(_)
         | Proposal::ReportQuery(_)
-        | Proposal::MappingSuggestion(_) => {
+        | Proposal::MappingSuggestion(_)
+        | Proposal::ReconExplanation(_) => {
             return Ok(ReadDone::Failed(
                 file,
                 lit("the assistant did not draft a voucher"),

@@ -1,4 +1,5 @@
 use ledgerly_core::{Date, DrCr, LedgerId, Paise, Qty, Rate, VoucherId};
+use ledgerly_gst::recon2b::DifferenceCause;
 use ledgerly_model::BaseVoucherKind;
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +15,9 @@ pub enum Proposal {
     ReportQuery(ReportQuery),
     /// An import column mapping.
     MappingSuggestion(MappingSuggestion),
+    /// A cause for a GSTR-2B value difference. It carries no figure: the explanation is a
+    /// template filled from the engine's reconciliation each time it is shown.
+    ReconExplanation(ReconExplanation),
 }
 
 /// A value read or inferred by the assistant, with where it came from.
@@ -201,4 +205,62 @@ pub struct MappingSuggestion {
     pub columns: Vec<(String, String)>,
     /// Confidence in per-mille.
     pub confidence_permille: u16,
+}
+
+/// The assistant's explanation of one 2B record's value difference: which record, and the cause
+/// it named. No amount is kept; the figures shown with it are recomputed by the engine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReconExplanation {
+    /// The first day of the return period the 2B file is for.
+    pub period_start: Date,
+    /// The supplier's GSTIN as the 2B file writes it.
+    pub supplier_gstin: String,
+    /// The document number as the 2B file writes it.
+    pub doc_number: String,
+    /// The cause the assistant named, one the engine found consistent with the figures.
+    pub cause: DifferenceCause,
+}
+
+/// Which way a 2B figure differs from the books.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Direction {
+    /// 2B is higher than the books.
+    Higher,
+    /// 2B is lower than the books.
+    Lower,
+    /// Both sides are equal.
+    Same,
+}
+
+impl Direction {
+    /// The direction of a gap (2B less books).
+    pub fn of(gap: Paise) -> Direction {
+        match gap.get() {
+            g if g > 0 => Direction::Higher,
+            g if g < 0 => Direction::Lower,
+            _ => Direction::Same,
+        }
+    }
+
+    /// The word the prompt uses.
+    pub fn word(self) -> &'static str {
+        match self {
+            Direction::Higher => "higher",
+            Direction::Lower => "lower",
+            Direction::Same => "the same",
+        }
+    }
+}
+
+/// What the assistant is asked about a 2B value difference: only the direction of each figure
+/// and the causes the engine found consistent with the figures. No amount, GSTIN, name or number
+/// is in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DifferenceQuestion {
+    /// The taxable value in 2B compared with the books.
+    pub taxable: Direction,
+    /// The tax in 2B compared with the books.
+    pub tax: Direction,
+    /// The causes the assistant may name, in the order the prompt lists them.
+    pub causes: Vec<DifferenceCause>,
 }

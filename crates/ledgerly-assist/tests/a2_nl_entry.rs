@@ -78,7 +78,8 @@ fn draft_for(text: &str, model_json: &str, ledgers: Vec<MasterLedger>) -> Vouche
         Proposal::VoucherDraft(d) => *d,
         other @ (Proposal::MatchSuggestion(_)
         | Proposal::ReportQuery(_)
-        | Proposal::MappingSuggestion(_)) => panic!("expected a voucher draft, got {other:?}"),
+        | Proposal::MappingSuggestion(_)
+        | Proposal::ReconExplanation(_)) => panic!("expected a voucher draft, got {other:?}"),
     }
 }
 

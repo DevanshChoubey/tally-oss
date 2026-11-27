@@ -42,6 +42,7 @@ use time::macros::format_description;
 use crate::redact::{Redaction, Redactor, restore, to_original_range};
 
 mod bill;
+mod explain;
 use crate::{
     AssistError, Proposal, ProposalInput, Proposer, ReportQuery, SourceRef, Transcribed,
     VoucherDraft,
@@ -50,6 +51,7 @@ pub use bill::{
     BILL_PROMPT_TEMPLATE_VERSION, BillPreview, BillToSend, CloudBillOutcome, base64_encode,
     media_type_of,
 };
+pub use explain::EXPLAIN_PROMPT_TEMPLATE_VERSION;
 
 /// Version of the prompt template, recorded in the audit event (spec 6.8).
 pub const PROMPT_TEMPLATE_VERSION: &str = "cloud-v1";
@@ -777,6 +779,10 @@ fn sanitize(proposal: &mut Proposal, input: &ProposalInput) -> Result<(), Assist
         }
         Proposal::ReportQuery(_) => Ok(()),
         Proposal::MappingSuggestion(m) => confidence_in_range(m.confidence_permille),
+        // A 2B explanation is asked for only through `CloudClient::explain_difference`.
+        Proposal::ReconExplanation(_) => Err(output_error(
+            "a 2B explanation is not an answer to this input",
+        )),
     }
 }
 
@@ -818,6 +824,9 @@ fn check_and_remap_sources(
         }
         Proposal::ReportQuery(query) => check_report_query(query, &prepared.original_text),
         Proposal::MatchSuggestion(_) | Proposal::MappingSuggestion(_) => Ok(()),
+        Proposal::ReconExplanation(_) => Err(output_error(
+            "a 2B explanation is not an answer to this input",
+        )),
     }
 }
 

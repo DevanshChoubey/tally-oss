@@ -340,6 +340,10 @@ pub fn draft_row(item: &ReviewDraft) -> QueueRow {
             crate::i18n::t("review.kind.draft_voucher"),
             d.input_label.clone(),
         ),
+        ledgerly_api::Proposal::ReconExplanation(_) => (
+            crate::i18n::t("review.kind.explanation"),
+            d.input_label.clone(),
+        ),
     };
     let amount = match &item.engine {
         DraftFigure::Total(p) => Some(*p),

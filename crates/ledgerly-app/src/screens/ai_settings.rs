@@ -2011,6 +2011,7 @@ fn output_text(output: &AiOutput, tr: &Tr) -> String {
         AiOutput::MatchSuggestion => tr.t("ai.settings.log.out.match"),
         AiOutput::ReportQuery => tr.t("ai.settings.log.out.query"),
         AiOutput::MappingSuggestion => tr.t("ai.settings.log.out.mapping"),
+        AiOutput::ReconExplanation => tr.t("ai.settings.log.out.explanation"),
         AiOutput::Answered => tr.t("ai.settings.log.out.answered"),
         AiOutput::ReadFailed(reason) => {
             tr.tf("ai.settings.log.out.read_failed", &[("reason", reason)])

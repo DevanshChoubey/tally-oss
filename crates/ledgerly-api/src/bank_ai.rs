@@ -208,7 +208,8 @@ impl Api {
             Proposal::MatchSuggestion(_)
             | Proposal::VoucherDraft(_)
             | Proposal::ReportQuery(_)
-            | Proposal::MappingSuggestion(_) => {
+            | Proposal::MappingSuggestion(_)
+            | Proposal::ReconExplanation(_) => {
                 return Ok(Outcome::unsupported(
                     "accepting a bank suggestion",
                     "this draft is not a bank match suggestion",
@@ -372,7 +373,8 @@ impl Api {
                 Proposal::MatchSuggestion(s) => Some((d.id, s)),
                 Proposal::VoucherDraft(_)
                 | Proposal::ReportQuery(_)
-                | Proposal::MappingSuggestion(_) => None,
+                | Proposal::MappingSuggestion(_)
+                | Proposal::ReconExplanation(_) => None,
             })
             .collect();
         Ok(self
