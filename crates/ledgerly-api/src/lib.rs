@@ -28,6 +28,7 @@ mod einvoice_irn;
 mod einvoice_report;
 mod error;
 mod events;
+mod eway_bill;
 pub mod facade;
 mod gst;
 mod gst_filing;
@@ -84,6 +85,7 @@ pub use einvoice_irn::{
     BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, parse_irp_response,
 };
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
+pub use eway_bill::{EwbAnswer, parse_ewb_response, portal_time};
 pub use gst_filing::GstFiling;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
@@ -111,6 +113,7 @@ pub use ledgerly_gst::composition::{
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
+pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};

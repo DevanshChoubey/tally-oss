@@ -278,3 +278,8 @@ fn parse_iso(text: &str) -> Option<Date> {
     let format = time::macros::format_description!("[year]-[month]-[day]");
     Date::parse(text.trim(), &format).ok()
 }
+
+/// Whether voucher `v` (a sale or credit note) is a document e-invoicing covers on its date.
+pub(crate) fn in_einvoice_scope(books: &Books, v: &Voucher) -> bool {
+    in_scope(case_of(books, v), v.date).is_ok()
+}
