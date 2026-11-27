@@ -36,7 +36,12 @@ fn an_ist_time_reads_as_dd_mm_yyyy_hh_mm() {
 
 #[test]
 fn an_iso_time_or_a_missing_time_is_refused_not_guessed() {
-    for text in ["2026-11-14 16:42", "14-11-2026", "14-11-26 16:42", "31-11-2026 10:00"] {
+    for text in [
+        "2026-11-14 16:42",
+        "14-11-2026",
+        "14-11-26 16:42",
+        "31-11-2026 10:00",
+    ] {
         assert_eq!(
             ist_input(Field::AckDate, text),
             Err(FormError::NotTime(Field::AckDate)),

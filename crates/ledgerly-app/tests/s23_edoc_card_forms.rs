@@ -133,12 +133,20 @@ fn frames_until(
     }
 }
 
-fn frame(view: &mut VoucherViewScreen, app: &mut AppCtx, ctx: &egui::Context, input: egui::RawInput) -> ScreenAction {
+fn frame(
+    view: &mut VoucherViewScreen,
+    app: &mut AppCtx,
+    ctx: &egui::Context,
+    input: egui::RawInput,
+) -> ScreenAction {
     frames_until(view, app, ctx, Some(input), "one frame", |_| true)
 }
 
 fn irn_at(api: &mut Api, id: VoucherId, ack_at: OffsetDateTime) {
-    match api.record_irn_manual(id, IRN, 112_610_000_002_315, ack_at).unwrap() {
+    match api
+        .record_irn_manual(id, IRN, 112_610_000_002_315, ack_at)
+        .unwrap()
+    {
         Outcome::Value(()) => {}
         Outcome::Unsupported(u) => panic!("{u:?}"),
     }
@@ -304,7 +312,12 @@ fn esc_closes_the_form_and_the_voucher_stays() {
     let (_dir, mut view, mut app, ctx) = opened_with(|_, _| {});
     frame(&mut view, &mut app, &ctx, press(Key::B, Modifiers::ALT));
     assert!(matches!(view.edoc_form(), Some(EDocForm::PartB(_))));
-    let action = frame(&mut view, &mut app, &ctx, press(Key::Escape, Modifiers::NONE));
+    let action = frame(
+        &mut view,
+        &mut app,
+        &ctx,
+        press(Key::Escape, Modifiers::NONE),
+    );
     assert!(view.edoc_form().is_none());
     assert!(matches!(action, ScreenAction::Stay));
 }

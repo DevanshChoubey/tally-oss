@@ -23,7 +23,7 @@
 
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{
-    Decimal, Outcome, Paise, RoundingRule, StateCode, VoucherId, round_rupees_to_paise,
+    Decimal, Outcome, Paise, RoundingRule, VoucherId, round_rupees_to_paise,
 };
 use ledgerly_gst::classify::{SupplyKind, classify_line};
 use ledgerly_gst::compute::{GstBreakup, LineSource};

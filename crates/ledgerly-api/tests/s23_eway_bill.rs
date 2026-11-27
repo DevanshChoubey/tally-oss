@@ -189,11 +189,15 @@ fn part_b_goes_into_the_e_invoice_or_the_e_way_bill_json() {
     let id = sold(&mut api);
     match ok(api.part_b_json(id, &road())) {
         ledgerly_api::PartBJson::EwayBill(json) => assert!(json.contains("billLists"), "{json}"),
-        other @ ledgerly_api::PartBJson::EInvoice(_) => panic!("expected the e-way bill, got {other:?}"),
+        other @ ledgerly_api::PartBJson::EInvoice(_) => {
+            panic!("expected the e-way bill, got {other:?}")
+        }
     }
     ok(api.set_einvoice_applicable_from(Some(date!(2026 - 04 - 01))));
     match ok(api.part_b_json(id, &road())) {
         ledgerly_api::PartBJson::EInvoice(json) => assert!(json.contains("EwbDtls"), "{json}"),
-        other @ ledgerly_api::PartBJson::EwayBill(_) => panic!("expected the e-invoice, got {other:?}"),
+        other @ ledgerly_api::PartBJson::EwayBill(_) => {
+            panic!("expected the e-invoice, got {other:?}")
+        }
     }
 }

@@ -403,7 +403,9 @@ fn suggested(stem: &str, number: &str) -> String {
 
 /// The forms the card's Alt keys open, with the key name the card's state must offer.
 const FORM_KEYS: [(Key, &str, fn() -> EDocForm); 5] = [
-    (Key::S, "Alt+S", || EDocForm::TypedIrn(TypedIrnForm::default())),
+    (Key::S, "Alt+S", || {
+        EDocForm::TypedIrn(TypedIrnForm::default())
+    }),
     (Key::Q, "Alt+Q", || {
         EDocForm::CancelIrn(CancelIrnForm::default())
     }),
@@ -544,7 +546,10 @@ impl EDocCard {
                 &[("ewb", &ewb), ("number", number), ("until", &until)],
             )),
             FormDone::NotRecorded(reason) => {
-                self.note = Some(Notice::Error(tf("edoc.not_recorded", &[("reason", &reason)])));
+                self.note = Some(Notice::Error(tf(
+                    "edoc.not_recorded",
+                    &[("reason", &reason)],
+                )));
                 return;
             }
             FormDone::NotSaved(reason) => {
@@ -674,7 +679,10 @@ impl EDocCard {
             return;
         };
         let refused = |e: super::edoc_form::FormError| {
-            Some(Notice::Error(tf("edoc.not_saved", &[("reason", &e.text())])))
+            Some(Notice::Error(tf(
+                "edoc.not_saved",
+                &[("reason", &e.text())],
+            )))
         };
         match form {
             EDocForm::CancelIrn(f) => match f.read() {
@@ -689,18 +697,19 @@ impl EDocCard {
             },
             EDocForm::PartB(f) => match f.transport() {
                 Err(e) => self.note = refused(e),
-                Ok(transport) => self.form_job.start(handle, move |api| {
-                    match api.part_b_json(id, &transport) {
-                        Ok(Outcome::Value(PartBJson::EInvoice(text))) => {
-                            FormDone::Json(text, Saved::EInvoice)
-                        }
-                        Ok(Outcome::Value(PartBJson::EwayBill(text))) => {
-                            FormDone::Json(text, Saved::EwayBill)
-                        }
-                        Ok(Outcome::Unsupported(u)) => FormDone::NotSaved(u.reason),
-                        Err(e) => FormDone::NotSaved(e.to_string()),
-                    }
-                }),
+                Ok(transport) => {
+                    self.form_job
+                        .start(handle, move |api| match api.part_b_json(id, &transport) {
+                            Ok(Outcome::Value(PartBJson::EInvoice(text))) => {
+                                FormDone::Json(text, Saved::EInvoice)
+                            }
+                            Ok(Outcome::Value(PartBJson::EwayBill(text))) => {
+                                FormDone::Json(text, Saved::EwayBill)
+                            }
+                            Ok(Outcome::Unsupported(u)) => FormDone::NotSaved(u.reason),
+                            Err(e) => FormDone::NotSaved(e.to_string()),
+                        })
+                }
             },
             EDocForm::TypedIrn(_) | EDocForm::CancelEwb(_) | EDocForm::ExtendEwb(_) => {}
         }
@@ -712,7 +721,10 @@ impl EDocCard {
             return;
         };
         let refused = |e: super::edoc_form::FormError| {
-            Some(Notice::Error(tf("edoc.not_recorded", &[("reason", &e.text())])))
+            Some(Notice::Error(tf(
+                "edoc.not_recorded",
+                &[("reason", &e.text())],
+            )))
         };
         match form {
             EDocForm::TypedIrn(f) => match f.read() {
@@ -840,11 +852,29 @@ impl EDocCard {
             EDocForm::TypedIrn(f) => {
                 field(ui, "edoc.f.irn", &mut f.irn, None, None);
                 field(ui, "edoc.f.ack_no", &mut f.ack_no, None, None);
-                field(ui, "edoc.f.ack_date", &mut f.ack_date, Some("edoc.hint.ist"), None);
+                field(
+                    ui,
+                    "edoc.f.ack_date",
+                    &mut f.ack_date,
+                    Some("edoc.hint.ist"),
+                    None,
+                );
             }
             EDocForm::CancelIrn(f) => {
-                choose(ui, "edoc.f.reason", &mut f.reason, &IRN_REASONS, irn_reason_key);
-                field(ui, "edoc.f.remark", &mut f.remark, Some("edoc.hint.remark_100"), None);
+                choose(
+                    ui,
+                    "edoc.f.reason",
+                    &mut f.reason,
+                    &IRN_REASONS,
+                    irn_reason_key,
+                );
+                field(
+                    ui,
+                    "edoc.f.remark",
+                    &mut f.remark,
+                    Some("edoc.hint.remark_100"),
+                    None,
+                );
             }
             EDocForm::PartB(f) => {
                 let mut mode = Some(f.mode);
@@ -852,7 +882,13 @@ impl EDocCard {
                 if let Some(m) = mode {
                     f.mode = m;
                 }
-                field(ui, "edoc.f.distance", &mut f.distance, Some("edoc.hint.distance"), None);
+                field(
+                    ui,
+                    "edoc.f.distance",
+                    &mut f.distance,
+                    Some("edoc.hint.distance"),
+                    None,
+                );
                 field(ui, "edoc.f.vehicle_no", &mut f.vehicle_no, None, None);
                 let mut vehicle = Some(f.vehicle_type);
                 choose(
@@ -872,9 +908,21 @@ impl EDocCard {
                     None,
                     Some("edoc.ph.transporter_id"),
                 );
-                field(ui, "edoc.f.transporter_name", &mut f.transporter_name, None, None);
+                field(
+                    ui,
+                    "edoc.f.transporter_name",
+                    &mut f.transporter_name,
+                    None,
+                    None,
+                );
                 field(ui, "edoc.f.doc_no", &mut f.doc_no, None, None);
-                field(ui, "edoc.f.doc_date", &mut f.doc_date, None, Some("edoc.ph.date"));
+                field(
+                    ui,
+                    "edoc.f.doc_date",
+                    &mut f.doc_date,
+                    None,
+                    Some("edoc.ph.date"),
+                );
             }
             EDocForm::CancelEwb(f) => {
                 choose(
@@ -884,7 +932,13 @@ impl EDocCard {
                     &EWB_CANCEL_REASONS,
                     ewb_cancel_reason_key,
                 );
-                field(ui, "edoc.f.remark", &mut f.remark, Some("edoc.hint.remark_50"), None);
+                field(
+                    ui,
+                    "edoc.f.remark",
+                    &mut f.remark,
+                    Some("edoc.hint.remark_50"),
+                    None,
+                );
             }
             EDocForm::ExtendEwb(f) => {
                 choose(
@@ -1061,10 +1115,9 @@ fn draw_keys(ui: &mut Ui, keys: &[(String, String)]) {
 /// The note said after a response file was read.
 fn notice(answer: Answer, number: &str, path: &str) -> Notice {
     match answer {
-        Answer::Unreadable(error) => Notice::Error(tf(
-            "edoc.not_read",
-            &[("path", path), ("error", &error)],
-        )),
+        Answer::Unreadable(error) => {
+            Notice::Error(tf("edoc.not_read", &[("path", path), ("error", &error)]))
+        }
         Answer::Refused(reason) => Notice::Error(tf("edoc.not_recorded", &[("reason", &reason)])),
         Answer::Irn => Notice::Info(tf(
             "edoc.irn_recorded",

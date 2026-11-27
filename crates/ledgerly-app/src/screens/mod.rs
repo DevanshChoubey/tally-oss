@@ -9,6 +9,7 @@ pub mod audit;
 pub mod backup;
 pub mod bank;
 pub mod ca;
+pub mod einvoice;
 pub mod entry_print;
 pub mod gate;
 pub mod gst;
