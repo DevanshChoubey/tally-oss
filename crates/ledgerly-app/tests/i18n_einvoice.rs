@@ -22,6 +22,12 @@ const KEYS: &[&str] = &[
     "lit.json_ready_inv_01",
     "lit.not_ready",
     "lit.upload_v1_1",
+    "edoc.open_title",
+    "edoc.no_company",
+    "edoc.not_read",
+    "edoc.not_recorded",
+    "edoc.irn_recorded",
+    "edoc.ewb_recorded",
 ];
 
 fn placeholders(text: &str) -> Vec<String> {

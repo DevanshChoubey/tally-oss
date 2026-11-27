@@ -39,6 +39,7 @@
 
 pub mod balance;
 pub mod day_book;
+mod edoc_card;
 pub mod generic;
 mod ledger_side;
 mod mock;
@@ -66,6 +67,7 @@ use crate::ui::tabs::{tab_strip, tab_strip_width};
 use crate::worker::ApiWorker;
 use crate::{AppCtx, Screen, ScreenAction};
 
+pub use edoc_card::{EDocCardState, EDocCardView, ResponsePicker, edoc_card_view};
 pub use model::{
     DrillTarget, ReportSource, ReportToken, ViewCell, ViewDetail, ViewError, ViewKey, ViewParams,
     ViewReport, ViewRow, ViewRowKind,

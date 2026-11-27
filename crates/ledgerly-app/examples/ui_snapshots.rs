@@ -454,6 +454,14 @@ enum Fixture {
     /// of the mock's `sales-invoice.einvoice-not-ready` ("A registered buyer whose address has no
     /// PIN code"). Capture-only: the sample's own seed holds the PIN.
     GodavariBuyerNoPin,
+    /// The sample company with SI/0412's IRN recorded from the IRP response
+    /// ([`sample_irn_response`]) and the invoice then re-dated 15 Nov, so its QR code no longer
+    /// matches it: the mock's `balance-sheet.voucher-irn-mismatch`.
+    GodavariIrnMismatch,
+    /// The sample company with SI/0412's IRN and e-way bill recorded on 14 Nov and both cancelled
+    /// that evening (the clock set to then for the cancellations): the mock's
+    /// `balance-sheet.voucher-irn-cancelled`.
+    GodavariIrnCancelled,
     /// The sample company with the assistant attached (later release): the fixed-answers test
     /// provider, never a real model, and one bill-photo draft stored as the bill reader would
     /// store it ([`godavari_assistant_file`]). Shown only on shots taken with [`Shot::ai_on`].
@@ -582,6 +590,8 @@ impl Fixture {
             }
             Fixture::GodavariNo2b => Some(godavari_no_2b_file(dir)),
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
+            Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
+            Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
             Fixture::GodavariAssistant => {
                 Some(with_reader(godavari_assistant_file(dir), false, false))
@@ -633,6 +643,8 @@ impl Fixture {
                     Fixture::Godavari
                     | Fixture::GodavariNo2b
                     | Fixture::GodavariBuyerNoPin
+                    | Fixture::GodavariIrnMismatch
+                    | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariShortStock
                     | Fixture::GodavariAssistant
                     | Fixture::GodavariWords
@@ -1046,6 +1058,136 @@ fn godavari_buyer_no_pin_file(dir: &Path) -> Api {
     match api.execute(ledgerly_api::Command::AlterLedger(buyer)) {
         Ok(ledgerly_core::Outcome::Value(_)) => {}
         other => panic!("the ledger was not altered: {other:?}"),
+    }
+    api
+}
+
+/// `bytes` in base64url without padding, as a JWT writes its parts.
+fn b64url(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
+        for i in 0..=chunk.len() {
+            out.push(char::from(A[((n >> (18 - 6 * i)) & 63) as usize]));
+        }
+    }
+    out
+}
+
+/// The IRN the capture responses carry (the NIC sandbox page's sample IRN).
+const SAMPLE_IRN: &str = "11f8ef701fe294d4a14aad0b12457e62775d0fdc41a0acf05b74fbb2ddc47acb";
+
+/// An IRP Generate IRN response for the sample's SI/0412, Ack Date 14 Nov 2026 16:42 IST, with the
+/// e-way bill the IRP generated with it. Its signed QR code carries the fields of the e-invoice
+/// JSON the engine writes for the invoice (a capture stand-in for the IRP, whose signature is not
+/// verified), with `DocNo` replaced by `doc_no` when given: a response for another invoice.
+fn sample_irn_response(dir: &Path, doc_no: Option<&str>) -> String {
+    let source = dir.join("irn-source");
+    std::fs::create_dir_all(&source).unwrap();
+    let api = godavari_company_file(&source);
+    let id = match api.einvoice_voucher("INV", "SI/0412") {
+        Ok(ledgerly_core::Outcome::Value(id)) => id,
+        other => panic!("SI/0412 is not in the sample: {other:?}"),
+    };
+    let json = match api.einvoice_json(id) {
+        Ok(ledgerly_core::Outcome::Value(j)) => j,
+        other => panic!("SI/0412 has no e-invoice JSON: {other:?}"),
+    };
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let data = serde_json::json!({
+        "SellerGstin": v["SellerDtls"]["Gstin"],
+        "BuyerGstin": v["BuyerDtls"]["Gstin"],
+        "DocNo": doc_no.map_or_else(|| v["DocDtls"]["No"].clone(), serde_json::Value::from),
+        "DocTyp": v["DocDtls"]["Typ"],
+        "DocDt": v["DocDtls"]["Dt"],
+        "TotInvVal": v["ValDtls"]["TotInvVal"],
+        "ItemCnt": v["ItemList"].as_array().map_or(0, Vec::len),
+        "MainHsnCode": v["ItemList"][0]["HsnCd"],
+        "Irn": SAMPLE_IRN,
+    })
+    .to_string();
+    let payload = serde_json::json!({ "data": data, "iss": "NIC" }).to_string();
+    let qr = format!(
+        "{}.{}.c2lnbmF0dXJl",
+        b64url(br#"{"alg":"RS256","typ":"JWT"}"#),
+        b64url(payload.as_bytes())
+    );
+    serde_json::json!({
+        "AckNo": 112_610_000_002_315_u64,
+        "AckDt": "2026-11-14 16:42:00",
+        "Irn": SAMPLE_IRN,
+        "SignedQRCode": qr,
+        "Status": "ACT",
+        "EwbNo": 191_008_688_443_u64,
+        "EwbDt": "2026-11-14 16:45:00",
+        "EwbValidTill": "2026-11-15 23:59:00",
+    })
+    .to_string()
+}
+
+/// The sample company with SI/0412's IRN recorded. `cancelled`: its e-way bill and IRN are then
+/// cancelled on the evening of 14 Nov; otherwise the invoice is re-dated 15 Nov after the IRN,
+/// which its QR code no longer matches.
+fn godavari_irn_file(dir: &Path, cancelled: bool) -> Api {
+    let response = sample_irn_response(dir, None);
+    let mut api = godavari_company_file(dir);
+    let id = match api.einvoice_voucher("INV", "SI/0412") {
+        Ok(ledgerly_core::Outcome::Value(id)) => id,
+        other => panic!("SI/0412 is not in the sample: {other:?}"),
+    };
+    let ok = |out: Result<ledgerly_core::Outcome<()>, ledgerly_api::ApiError>, what: &str| {
+        match out {
+            Ok(ledgerly_core::Outcome::Value(())) => {}
+            other => panic!("{what}: {other:?}"),
+        }
+    };
+    let answer = ledgerly_api::parse_irp_response(&response).unwrap();
+    ok(
+        api.record_irn(id, &answer, ledgerly_api::IrnSource::ApiResponse),
+        "the IRN was not recorded",
+    );
+    if cancelled {
+        let ist = time::UtcOffset::from_hms(5, 30, 0).unwrap();
+        let at = |h, m| {
+            time::macros::date!(2026 - 11 - 14)
+                .with_hms(h, m, 0)
+                .unwrap()
+                .assume_offset(ist)
+        };
+        api.set_clock(Clock::Fixed(at(18, 1)));
+        ok(
+            api.record_ewb_cancelled(
+                id,
+                ledgerly_model::edoc::EwbCancelReason::DataEntryMistake,
+                "Wrong quantity",
+            ),
+            "the e-way bill was not cancelled",
+        );
+        api.set_clock(Clock::Fixed(at(18, 5)));
+        ok(
+            api.record_irn_cancelled(
+                id,
+                ledgerly_model::edoc::IrnCancelReason::DataEntryMistake,
+                "Wrong quantity",
+            ),
+            "the IRN was not cancelled",
+        );
+        api.set_clock(sample_clock());
+    } else {
+        let books = match api.books() {
+            Ok(ledgerly_core::Outcome::Value(b)) => b,
+            other => panic!("no books: {other:?}"),
+        };
+        let mut voucher = books.vouchers.get(&id).cloned().unwrap();
+        voucher.date = time::macros::date!(2026 - 11 - 15);
+        match api.execute(ledgerly_api::Command::AlterVoucher(voucher)) {
+            Ok(ledgerly_core::Outcome::Value(_)) => {}
+            other => panic!("SI/0412 was not altered: {other:?}"),
+        }
     }
     api
 }
@@ -1891,6 +2033,12 @@ enum ScriptedFile {
     LedgersFromOldApp,
     /// A text file that is not XML (the mock's `import.file-error`).
     NotXml,
+    /// The IRP's Generate IRN response for SI/0412 ([`sample_irn_response`]): the mock's
+    /// `balance-sheet.voucher-irn-recorded`.
+    IrnResponse,
+    /// The same response with SI/0413 in its signed QR code: the mock's
+    /// `balance-sheet.voucher-irn-refused`.
+    IrnResponseForAnotherInvoice,
     /// The fictional payment of `tests/s22_import_file.rs` (Hamali Charges paid in cash, GUID
     /// `g-app-pay-1`), for the mock's `import.file-transactions` and `import.file-overwritten`.
     VouchersFromOldApp,
@@ -1929,6 +2077,16 @@ impl ScriptedFile {
             ScriptedFile::LedgersFromOldApp => {
                 let path = dir.join("ledgers-from-old-app.xml");
                 std::fs::write(&path, LEDGERS_FROM_OLD_APP).unwrap();
+                path
+            }
+            ScriptedFile::IrnResponse => {
+                let path = dir.join("irn-response-SI-0412.json");
+                std::fs::write(&path, sample_irn_response(&dir, None)).unwrap();
+                path
+            }
+            ScriptedFile::IrnResponseForAnotherInvoice => {
+                let path = dir.join("irn-response-SI-0413.json");
+                std::fs::write(&path, sample_irn_response(&dir, Some("SI/0413"))).unwrap();
                 path
             }
             ScriptedFile::NotXml => {
@@ -2962,6 +3120,22 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE)]),
         // From the ledger drill (balance-sheet.ledger), Enter opens the voucher on the cursor row.
         debtors_voucher("balance-sheet.voucher"),
+        // Alt+N reads the IRP's response file for SI/0412 and records its IRN; the card shows it.
+        debtors_voucher("balance-sheet.voucher-irn-recorded")
+            .script_file(ScriptedFile::IrnResponse)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .expect("SI/0412", None),
+        // A response whose signed QR code names SI/0413 is refused, and nothing is recorded.
+        debtors_voucher("balance-sheet.voucher-irn-refused")
+            .script_file(ScriptedFile::IrnResponseForAnotherInvoice)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .expect("SI/0412", None),
+        // SI/0412 re-dated after its IRN: Voucher Information Mismatch with QR Code.
+        debtors_voucher("balance-sheet.voucher-irn-mismatch").on(Fixture::GodavariIrnMismatch),
+        // SI/0412's e-way bill and IRN cancelled within 24 hours.
+        debtors_voucher("balance-sheet.voucher-irn-cancelled").on(Fixture::GodavariIrnCancelled),
         // AI and privacy stores Off (key 1, as ai-settings.off) and Esc goes back to Home.
         shot("home.ai-off", &[palette])
             .query("AI and privacy")
