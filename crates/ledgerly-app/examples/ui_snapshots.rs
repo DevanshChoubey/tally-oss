@@ -563,7 +563,9 @@ impl Fixture {
     /// for [`Fixture::Cold`], which opens nothing.
     fn open(self, dir: &Path) -> Option<Api> {
         match self {
-            Fixture::Godavari | Fixture::GodavariHeld => Some(godavari_company_file(dir)),
+            Fixture::Godavari | Fixture::GodavariHeld | Fixture::GodavariRecent => {
+                Some(godavari_company_file(dir))
+            }
             Fixture::GodavariNo2b => Some(godavari_no_2b_file(dir)),
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
@@ -589,7 +591,6 @@ impl Fixture {
             Fixture::BlankInventory => Some(blank_inventory_company_file(dir)),
             Fixture::GodavariSecured => Some(godavari_secured_file(dir, ("Meera", "meera-pass"))),
             Fixture::GodavariAuditor => Some(godavari_secured_file(dir, ("Kavya", "kavya-pass"))),
-            Fixture::GodavariRecent => Some(godavari_company_file(dir)),
             Fixture::Cold | Fixture::ColdRecent | Fixture::ColdLocked => None,
         }
     }
