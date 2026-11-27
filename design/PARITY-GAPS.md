@@ -1315,9 +1315,19 @@ Open, with the reason:
   upload attempt or exclusion).
 - **NOT BUILT** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
   document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
-- **NOT BUILT** export e-invoices (EXPWP / EXPWOP): the INV-01 writer has the ExpDtls shape, but GST
-  computation refuses an overseas party (`ledgerly-gst` compute, owned by s23/gst-coverage), so
-  no export invoice maps yet.
+- **DELIBERATE** export and SEZ e-invoices take their supply type from voucher tax's line
+  classification and the IGST Act s.16(3) choice (`gst_supply_option`): EXPWP, EXPWOP, SEZWP,
+  SEZWOP; a voucher whose lines classify differently is refused. A direct export's buyer is URP
+  with state, place of supply 96 and PIN 999999 (schema validation 21; the product's export page,
+  <https://help.tallysolutions.com/how-to-generate-e-invoices-for-export-transactions-tallyhelp/>,
+  read 2026-11-28). `ExpDtls` carries the shipping bill number, date and port only all together, as
+  that page says, and the country code as given; `RefClm` is not written (the page has Claim refund
+  set to No) and `ForCur` and `TotInvValFc` are not written (the books hold no foreign currency).
+- **NOT BUILT** the sales voucher screen has no Export Details fields (shipping bill, port, country)
+  and no LUT or payment choice: the e-invoice reads them from the voucher's `extra` keys
+  (`export_shipping_bill_no`, `export_shipping_bill_date`, `export_port_code`,
+  `export_country_code`, `gst_supply_option`), which only imported data sets. Exports of services
+  stay refused, as voucher tax refuses them (s.13 and s.2(6) are not modelled).
 - **NOT BUILT** e-way bills of a stock transfer (godowns have no address or state), a delivery note
   (its tax is not computed by voucher tax) or a sale to an unregistered buyer (the mapper needs a
   registered buyer).

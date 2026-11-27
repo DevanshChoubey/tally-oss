@@ -82,6 +82,10 @@ pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use command::{Command, CommandResult, CreatedId};
 pub use composition::{composition_category_from_stored, composition_category_stored};
+pub use einvoice::{
+    EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY,
+    EXPORT_SHIPPING_BILL_NO_KEY,
+};
 pub use einvoice_irn::{
     BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, ist_time, parse_irp_response,
 };
