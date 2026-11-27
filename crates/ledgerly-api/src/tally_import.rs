@@ -254,7 +254,7 @@ impl Api {
     }
 
     /// The folder for the raw Tally responses: `<company file>.tally-capture`, beside the file.
-    fn capture_dir(&self) -> PathBuf {
+    pub(crate) fn capture_dir(&self) -> PathBuf {
         let path = self.store().path();
         let mut name: OsString = path
             .file_name()

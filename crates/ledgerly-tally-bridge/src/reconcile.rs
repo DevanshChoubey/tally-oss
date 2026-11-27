@@ -283,6 +283,25 @@ fn trial_balance_section(books: &Books, theirs: &[TReportRow], period: Period) -
             lines: Vec::new(),
         };
     }
+    match compare_rows(books, theirs, period) {
+        Ok(lines) => SectionReport {
+            status: SectionStatus::Compared,
+            lines: lines.into_iter().map(|(_, line)| line).collect(),
+        },
+        Err(section) => section,
+    }
+}
+
+/// Compares `theirs` with our trial balance as of `period.to()`, each line with the ledger it
+/// stands for (`None` for a group, a total, the opening difference or an unmatched row).
+///
+/// # Errors
+/// The section to show instead, when our trial balance is unsupported or cannot be produced.
+pub(crate) fn compare_rows(
+    books: &Books,
+    theirs: &[TReportRow],
+    period: Period,
+) -> Result<Vec<(Option<LedgerId>, ReconLine)>, SectionReport> {
     let params = ReportParams {
         kind: ReportKind::TrialBalance,
         period,
@@ -296,20 +315,18 @@ fn trial_balance_section(books: &Books, theirs: &[TReportRow], period: Period) -
     let report = match trial_balance(books, &params) {
         Ok(Outcome::Value(report)) => report,
         Ok(Outcome::Unsupported(u)) => {
-            return SectionReport {
+            return Err(SectionReport {
                 status: SectionStatus::Unsupported(u),
                 lines: Vec::new(),
-            };
+            });
         }
-        Err(e) => return failed(format!("our trial balance could not be produced: {e}")),
+        Err(e) => {
+            return Err(failed(format!(
+                "our trial balance could not be produced: {e}"
+            )));
+        }
     };
-    match compare_trial_balance(books, &report, theirs) {
-        Ok(lines) => SectionReport {
-            status: SectionStatus::Compared,
-            lines,
-        },
-        Err(reason) => failed(reason),
-    }
+    compare_trial_balance(books, &report, theirs).map_err(failed)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -540,7 +557,7 @@ fn compare_trial_balance(
     books: &Books,
     report: &Report,
     theirs: &[TReportRow],
-) -> Result<Vec<ReconLine>, String> {
+) -> Result<Vec<(Option<LedgerId>, ReconLine)>, String> {
     let ours = read_ours(report)?;
     let index = Index::new(books);
     let difference_label = ours.difference.as_ref().map(|(label, _)| label.as_str());
@@ -564,6 +581,12 @@ fn compare_trial_balance(
 
     let mut lines = Vec::new();
     for r in &resolved {
+        let ledger = match &r.resolution {
+            Resolution::Found(Target::Ledger(id)) => Some(*id),
+            Resolution::Found(Target::Group(_) | Target::Difference)
+            | Resolution::Ambiguous(_)
+            | Resolution::Unknown => None,
+        };
         match (r.row.is_total, &r.resolution) {
             // Totals are recognised by label only (pending an observed capture). A row with that
             // label that names one of our masters is that master, not the grand total: it is
@@ -578,12 +601,12 @@ fn compare_trial_balance(
                         r.row.label
                     ),
                 };
-                lines.push(listed);
+                lines.push((ledger, listed));
             }
             (true, Resolution::Ambiguous(_) | Resolution::Unknown) => {
-                lines.push(their_line(r.row, LineKind::Total, ours.totals));
+                lines.push((None, their_line(r.row, LineKind::Total, ours.totals)));
             }
-            (false, _) => lines.push(detail_line(r, &ours, &uses)),
+            (false, _) => lines.push((ledger, detail_line(r, &ours, &uses))),
         }
     }
     lines.extend(only_in_ours(books, &ours, &resolved));
@@ -644,7 +667,11 @@ fn detail_line(r: &Resolved<'_>, ours: &OurTb, uses: &BTreeMap<Target, usize>) -
 }
 
 /// Lines for our non-zero balances that nothing in Tally's export accounts for.
-fn only_in_ours(books: &Books, ours: &OurTb, resolved: &[Resolved<'_>]) -> Vec<ReconLine> {
+fn only_in_ours(
+    books: &Books,
+    ours: &OurTb,
+    resolved: &[Resolved<'_>],
+) -> Vec<(Option<LedgerId>, ReconLine)> {
     let mut ledgers: BTreeSet<LedgerId> = BTreeSet::new();
     let mut groups: BTreeSet<GroupId> = BTreeSet::new();
     let mut difference_matched = false;
@@ -671,24 +698,30 @@ fn only_in_ours(books: &Books, ours: &OurTb, resolved: &[Resolved<'_>]) -> Vec<R
         if under_matched_group(books, ledger.group, &groups) {
             continue;
         }
-        out.push(ReconLine {
-            label: ledger.name.clone(),
-            kind: LineKind::Ledger,
-            ours: Some(*amount),
-            theirs: None,
-            status: LineStatus::OnlyInOurs,
-        });
+        out.push((
+            Some(*id),
+            ReconLine {
+                label: ledger.name.clone(),
+                kind: LineKind::Ledger,
+                ours: Some(*amount),
+                theirs: None,
+                status: LineStatus::OnlyInOurs,
+            },
+        ));
     }
     if let Some((label, amount)) = &ours.difference
         && !difference_matched
     {
-        out.push(ReconLine {
-            label: label.clone(),
-            kind: LineKind::OpeningDifference,
-            ours: Some(*amount),
-            theirs: None,
-            status: LineStatus::OnlyInOurs,
-        });
+        out.push((
+            None,
+            ReconLine {
+                label: label.clone(),
+                kind: LineKind::OpeningDifference,
+                ours: Some(*amount),
+                theirs: None,
+                status: LineStatus::OnlyInOurs,
+            },
+        ));
     }
     out
 }

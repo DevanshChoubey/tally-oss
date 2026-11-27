@@ -193,6 +193,10 @@ pub enum ApiError {
         /// Why it is refused.
         reason: String,
     },
+    /// The other program's figures for the migration check could not be fetched or read.
+    /// Nothing was compared and nothing was changed.
+    #[error(transparent)]
+    Check(#[from] ledgerly_tally_bridge::migration_check::CheckError),
     /// A change was saved, but the books could not be reloaded afterwards, so figures are not
     /// computed until a command or [`crate::Api::open`] reloads them.
     #[error(

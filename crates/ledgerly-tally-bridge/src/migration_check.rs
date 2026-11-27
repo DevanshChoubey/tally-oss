@@ -1,0 +1,932 @@
+//! The migration check: the books against the other program's own figures, year by year.
+//!
+//! After a pull, [`fetch_figures`] asks the other program, for one period, for three documented
+//! things and keeps each raw answer in the capture folder before reading it:
+//!
+//! * its **Trial Balance** report, in the layout of the help's "Gathering Reports" sample
+//!   (`DSPACCNAME` / `DSPACCINFO`, a debit written negative;
+//!   <https://help.tallysolutions.com/sample-xml/>, read 2026-11-28);
+//! * the **closing balance of every ledger**, a collection of Ledger objects fetching
+//!   `ClosingBalance` (the help's own "Simple Trial Balance" sample sets a field to
+//!   `$ClosingBalance` over a Ledger collection; the same page, and the TDL reference appendix,
+//!   <https://help.tallysolutions.com/developer-reference/tally-definition-language/appendix/>,
+//!   read 2026-11-28). The amount is read as a master amount is, negative for a debit, as the
+//!   pull reads `OPENINGBALANCE`;
+//! * the **closing quantity of every stock item**, a collection of Stock Item objects fetching
+//!   `ClosingBalance`, "Closing Balance in Quantity" in the appendix, read as `ACTUALQTY` is.
+//!
+//! [`check_period`] then compares those figures with ours for the same period:
+//!
+//! * the trial balance, row by row ([`crate::reconcile`] does the matching, by GUID then name);
+//! * every ledger's closing balance, listed in the section of its primary group's nature:
+//!   balance sheet (assets and liabilities) or profit and loss (income and expenses); the ledgers
+//!   under Sundry Debtors and Sundry Creditors are listed again as party balances;
+//! * every stock item's closing quantity in its base unit, from our stock positions.
+//!
+//! Every line is listed with both figures, matching or not. Our side is never made zero to fill a
+//! gap: when our trial balance or our stock positions cannot be produced the section says so and
+//! lists nothing.
+//!
+//! # Not compared
+//!
+//! [`NOT_COMPARED`] lists what this check leaves out, with the reason, and the report prints it:
+//! the net profit and the closing stock value (no public source documents the layout of the other
+//! program's Balance Sheet, Profit and Loss or Stock Summary exports, nor a value field of a stock
+//! item's closing balance), bill-wise outstanding (no documented layout of the Bills reports) and
+//! GSTR-1 (pulled ledgers and vouchers carry no tax classification, and the other program exports
+//! GSTR-1 as the portal's JSON, not as XML).
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::Path;
+
+use ledgerly_core::format::format_inr;
+use ledgerly_core::{
+    CancelToken, Date, Decimal, FinancialYear, GroupId, Period, StockItemId, Unsupported,
+};
+use ledgerly_model::{Books, Nature, ReservedGroup, UnitKind};
+use ledgerly_stock::positions::positions;
+use ledgerly_tally_xml::TallyXmlError;
+use ledgerly_tally_xml::masters::{MasterRecord, MastersError, TallyMaster, parse_masters_text};
+use ledgerly_tally_xml::reports::{
+    TReportAmount, TReportRow, TallyReportKind, parse_report_xml, report_request,
+};
+use ledgerly_tally_xml::request::{ClosingObject, closing_balances_request};
+use ledgerly_tally_xml::vouchers::{parse_amount, parse_quantity};
+use thiserror::Error;
+
+use crate::pull::{PullError, check_envelope, write_atomic};
+use crate::reconcile::{
+    LineStatus, ReconAmount, ReconLine, SectionReport, SectionStatus, compare_rows,
+};
+use crate::seam::TallyTransport;
+
+/// Deepest group nesting followed when walking from a ledger to its primary group.
+const MAX_GROUP_DEPTH: usize = 256;
+
+/// What the check leaves out, and why. Printed with every report.
+pub const NOT_COMPARED: [(&str, &str); 3] = [
+    (
+        "Net profit and closing stock value",
+        "no public source documents the layout of the other program's Balance Sheet, Profit and \
+         Loss or Stock Summary exports, nor the value field of a stock item's closing balance; \
+         ledger balances and stock quantities are compared instead",
+    ),
+    (
+        "Bill-wise outstanding",
+        "no public source documents the layout of the other program's Bills Receivable and Bills \
+         Payable exports; each party's closing balance is compared instead",
+    ),
+    (
+        "GSTR-1",
+        "ledgers and vouchers pulled from the other program carry no tax classification, and the \
+         other program exports GSTR-1 as the GST portal's JSON, not as XML",
+    ),
+];
+
+/// Why the other program's figures could not be fetched or read. Nothing is compared.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum CheckError {
+    /// The request did not go through, the answer is not the other program's XML or it refused,
+    /// a capture file could not be written, or the check was cancelled.
+    #[error(transparent)]
+    Pull(#[from] PullError),
+    /// A request could not be built (a company name XML cannot carry, or a reversed period).
+    #[error("cannot ask for {what}: {error}")]
+    Request {
+        /// What was being asked for.
+        what: String,
+        /// Why.
+        error: TallyXmlError,
+    },
+    /// The trial balance answer is not in the documented layout.
+    #[error("cannot read the trial balance in {file}: {error}")]
+    Report {
+        /// Capture file holding the raw answer.
+        file: String,
+        /// Why.
+        error: TallyXmlError,
+    },
+    /// A closing-balance answer could not be read as a collection of masters.
+    #[error("cannot read the closing balances in {file}: {error}")]
+    Closing {
+        /// Capture file holding the raw answer.
+        file: String,
+        /// Why.
+        error: MastersError,
+    },
+    /// The periods to check cannot be formed from the books' dates.
+    #[error("the periods to check cannot be formed from {from} to {to}")]
+    DateRange {
+        /// Start of the books.
+        from: Date,
+        /// End of the last year.
+        to: Date,
+    },
+}
+
+/// One stock item's closing quantity as the other program shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemClosing {
+    /// The item's name.
+    pub name: String,
+    /// The item's GUID, when the answer carried one.
+    pub guid: Option<String>,
+    /// The quantity and its unit as written, or why it cannot be read.
+    pub qty: Result<(Decimal, String), String>,
+}
+
+/// The other program's figures for one period.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TheirFigures {
+    /// The Trial Balance report rows.
+    pub trial_balance: Vec<TReportRow>,
+    /// Every ledger's closing balance, as debit and credit columns.
+    pub ledgers: Vec<TReportRow>,
+    /// Every stock item's closing quantity.
+    pub items: Vec<ItemClosing>,
+    /// What the parsers set aside while reading, with the capture file.
+    pub warnings: Vec<String>,
+}
+
+/// How one stock item came out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StockStatus {
+    /// Both quantities agree.
+    Match,
+    /// They differ by ours minus theirs.
+    Differs {
+        /// Our quantity minus theirs.
+        difference: Decimal,
+    },
+    /// The other program lists an item none of ours matches.
+    NotInOurBooks,
+    /// We hold a quantity of an item the other program does not list.
+    OnlyInOurs,
+    /// The item cannot be matched to exactly one of ours, or is listed twice.
+    Ambiguous {
+        /// Why.
+        reason: String,
+    },
+    /// A quantity cannot be read or is in another unit.
+    Unreadable {
+        /// Why.
+        reason: String,
+    },
+}
+
+/// One listed stock item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StockLine {
+    /// The other program's name for it, or ours for an item only we have.
+    pub label: String,
+    /// Our base unit's symbol, when the item is ours.
+    pub unit: Option<String>,
+    /// Our closing quantity in the base unit.
+    pub ours: Option<Decimal>,
+    /// The other program's closing quantity, when it could be read in our base unit.
+    pub theirs: Option<Decimal>,
+    /// The outcome.
+    pub status: StockStatus,
+}
+
+impl StockLine {
+    /// `true` when both quantities agree.
+    pub fn matches(&self) -> bool {
+        self.status == StockStatus::Match
+    }
+}
+
+/// The stock section of one period.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StockSection {
+    /// Whether it was compared.
+    pub status: SectionStatus,
+    /// Every compared item (empty unless compared).
+    pub lines: Vec<StockLine>,
+}
+
+/// The check of one period.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeriodCheck {
+    /// The period; every figure is as of its last day.
+    pub period: Period,
+    /// The other program's Trial Balance report against ours.
+    pub trial_balance: SectionReport,
+    /// Closing balances of asset and liability ledgers.
+    pub balance_sheet: SectionReport,
+    /// Closing balances of income and expense ledgers.
+    pub profit_loss: SectionReport,
+    /// Closing balances of the ledgers under Sundry Debtors and Sundry Creditors.
+    pub outstanding: SectionReport,
+    /// Ledger balances that could not be placed: the other program's ledgers none of ours
+    /// matches, or matches more than once, and ours under a group with no nature.
+    pub unplaced: SectionReport,
+    /// Closing quantities of stock items.
+    pub stock: StockSection,
+    /// What the parsers set aside while reading this period's answers.
+    pub warnings: Vec<String>,
+}
+
+impl PeriodCheck {
+    fn sections(&self) -> [(&'static str, &SectionReport); 5] {
+        [
+            ("Trial balance", &self.trial_balance),
+            ("Balance sheet ledgers", &self.balance_sheet),
+            ("Profit and loss ledgers", &self.profit_loss),
+            ("Party balances (debtors and creditors)", &self.outstanding),
+            ("Ledgers that could not be placed", &self.unplaced),
+        ]
+    }
+
+    /// The number of listed lines that do not match, and of sections not compared.
+    pub fn differences(&self) -> usize {
+        let ledger_lines = self
+            .sections()
+            .iter()
+            .map(|(_, s)| {
+                s.lines
+                    .iter()
+                    .filter(|l| l.status != LineStatus::Match)
+                    .count()
+                    .saturating_add(usize::from(s.status != SectionStatus::Compared))
+            })
+            .fold(0usize, usize::saturating_add);
+        let stock = self
+            .stock
+            .lines
+            .iter()
+            .filter(|l| !l.matches())
+            .count()
+            .saturating_add(usize::from(self.stock.status != SectionStatus::Compared));
+        ledger_lines.saturating_add(stock)
+    }
+}
+
+/// The whole check: every period from the start of the books.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MigrationCheck {
+    /// The company as the other program names it.
+    pub company: String,
+    /// One check per financial year, oldest first.
+    pub periods: Vec<PeriodCheck>,
+}
+
+impl MigrationCheck {
+    /// `true` when every section of every period was compared and every line matches. What
+    /// [`NOT_COMPARED`] lists is never compared and does not count.
+    pub fn is_green(&self) -> bool {
+        !self.periods.is_empty() && self.periods.iter().all(|p| p.differences() == 0)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fetching
+// ---------------------------------------------------------------------------------------------
+
+/// The financial years (1 April to 31 March) from `books_begin` through `last_day`, the first
+/// starting on `books_begin`.
+///
+/// # Errors
+/// [`CheckError::DateRange`] when the dates cannot form a period.
+pub fn check_periods(books_begin: Date, last_day: Date) -> Result<Vec<Period>, CheckError> {
+    let range = CheckError::DateRange {
+        from: books_begin,
+        to: last_day,
+    };
+    let mut out = Vec::new();
+    let mut from = books_begin;
+    while from <= last_day {
+        let fy = FinancialYear::containing(from).map_err(|_| range.clone())?;
+        let end = fy.end().map_err(|_| range.clone())?.min(last_day);
+        out.push(Period::new(from, end).map_err(|_| range.clone())?);
+        match end.next_day() {
+            Some(next) => from = next,
+            None => break,
+        }
+    }
+    if out.is_empty() {
+        return Err(range);
+    }
+    Ok(out)
+}
+
+/// A short file-name-safe tag for a period: `20260401-20270331`.
+fn period_tag(period: Period) -> String {
+    let ymd = |d: Date| format!("{:04}{:02}{:02}", d.year(), u8::from(d.month()), d.day());
+    format!("{}-{}", ymd(period.from()), ymd(period.to()))
+}
+
+fn ask(
+    t: &dyn TallyTransport,
+    request: &str,
+    capture_dir: &Path,
+    file: &str,
+    cancel: &CancelToken,
+) -> Result<String, CheckError> {
+    if cancel.is_cancelled() {
+        return Err(PullError::Cancelled {
+            master_files_done: 0,
+            batches_done: 0,
+        }
+        .into());
+    }
+    let raw = t.post(request).map_err(PullError::from)?;
+    write_atomic(capture_dir, file, &raw)?;
+    check_envelope(&raw, file)?;
+    Ok(raw)
+}
+
+/// Asks the other program for its figures for `period` and reads them. Each raw answer is
+/// written to `capture_dir` first (`check-<from>-<to>-<what>.xml`).
+///
+/// # Errors
+/// [`CheckError`]: transport, capture, refusal, cancel, or an answer that cannot be read.
+pub fn fetch_figures(
+    t: &dyn TallyTransport,
+    company: &str,
+    period: Period,
+    capture_dir: &Path,
+    cancel: &CancelToken,
+) -> Result<TheirFigures, CheckError> {
+    std::fs::create_dir_all(capture_dir).map_err(|e| PullError::Io {
+        path: capture_dir.display().to_string(),
+        message: e.to_string(),
+    })?;
+    let tag = period_tag(period);
+    let mut figures = TheirFigures::default();
+
+    let file = format!("check-{tag}-trial-balance.xml");
+    let request = report_request(
+        company,
+        TallyReportKind::TrialBalance,
+        period.from(),
+        period.to(),
+    );
+    let raw = ask(t, &request, capture_dir, &file, cancel)?;
+    let (rows, warnings) =
+        parse_report_xml(&raw, TallyReportKind::TrialBalance).map_err(|error| {
+            CheckError::Report {
+                file: file.clone(),
+                error,
+            }
+        })?;
+    figures.trial_balance = rows;
+    figures.warnings.extend(
+        warnings
+            .iter()
+            .map(|w| format!("{file} (byte {}): {}", w.offset, w.message)),
+    );
+
+    for object in [ClosingObject::Ledger, ClosingObject::StockItem] {
+        let what = match object {
+            ClosingObject::Ledger => "ledgers",
+            ClosingObject::StockItem => "items",
+        };
+        let file = format!("check-{tag}-{what}.xml");
+        let request = closing_balances_request(company, object, period.from(), period.to())
+            .map_err(|error| CheckError::Request {
+                what: format!("the closing balances of {what}"),
+                error,
+            })?;
+        let raw = ask(t, &request, capture_dir, &file, cancel)?;
+        let parsed = parse_masters_text(&raw).map_err(|error| CheckError::Closing {
+            file: file.clone(),
+            error,
+        })?;
+        figures.warnings.extend(
+            parsed
+                .warnings
+                .iter()
+                .map(|w| format!("{file} (byte {}): {}", w.offset, w.message)),
+        );
+        for master in parsed.masters {
+            read_closing(master, object, &file, &mut figures);
+        }
+    }
+    Ok(figures)
+}
+
+fn closing_text(rec: &MasterRecord) -> Option<&str> {
+    rec.extra
+        .iter()
+        .find(|e| e.name == "CLOSINGBALANCE")
+        .map(|e| e.text.trim())
+}
+
+fn guid_of(rec: &MasterRecord) -> Option<String> {
+    let guid = rec.tally_ref.guid.trim();
+    (!guid.is_empty()).then(|| guid.to_owned())
+}
+
+fn read_closing(master: TallyMaster, object: ClosingObject, file: &str, out: &mut TheirFigures) {
+    match (object, master) {
+        (ClosingObject::Ledger, TallyMaster::Ledger(rec)) => {
+            out.ledgers.push(ledger_row(&rec));
+        }
+        (ClosingObject::StockItem, TallyMaster::StockItem(rec)) => {
+            let qty = match closing_text(&rec) {
+                // An empty closing balance is nothing held, as an empty column of the help's Trial
+                // Balance sample is nothing on that side.
+                None | Some("") => Ok((Decimal::ZERO, String::new())),
+                Some(raw) => parse_quantity("CLOSINGBALANCE", raw)
+                    .map(|q| (q.qty.0, q.unit.trim().to_owned()))
+                    .map_err(|e| e.to_string()),
+            };
+            out.items.push(ItemClosing {
+                guid: guid_of(&rec),
+                name: rec.name,
+                qty,
+            });
+        }
+        (
+            ClosingObject::Ledger | ClosingObject::StockItem,
+            TallyMaster::Group(rec)
+            | TallyMaster::Ledger(rec)
+            | TallyMaster::StockItem(rec)
+            | TallyMaster::Unit(rec)
+            | TallyMaster::Godown(rec)
+            | TallyMaster::VoucherType(rec)
+            | TallyMaster::CostCentre(rec)
+            | TallyMaster::CostCategory(rec)
+            | TallyMaster::StockGroup(rec),
+        ) => out.warnings.push(format!(
+            "{file}: {} is not the kind of master asked for; set aside",
+            rec.name
+        )),
+    }
+}
+
+/// A ledger's closing balance as a trial balance row. A negative amount is a debit (as a master's
+/// `OPENINGBALANCE`); an amount that cannot be read keeps no side and is listed as unreadable.
+fn ledger_row(rec: &MasterRecord) -> TReportRow {
+    let amount = match closing_text(rec) {
+        None | Some("") => Ok(ReconAmount::ZERO),
+        Some(raw) => parse_amount("CLOSINGBALANCE", raw)
+            .map_err(|e| e.to_string())
+            .and_then(|p| {
+                if p.is_negative() {
+                    p.checked_neg()
+                        .map(|debit| ReconAmount {
+                            debit,
+                            credit: ledgerly_core::Paise::ZERO,
+                        })
+                        .map_err(|e| e.to_string())
+                } else {
+                    Ok(ReconAmount {
+                        debit: ledgerly_core::Paise::ZERO,
+                        credit: p,
+                    })
+                }
+            }),
+    };
+    TReportRow {
+        label: rec.name.clone(),
+        guid: guid_of(rec),
+        party: None,
+        date_text: None,
+        is_total: false,
+        amount: match amount {
+            Ok(a) => TReportAmount::Columns {
+                debit: a.debit,
+                credit: a.credit,
+            },
+            // No side is guessed: the comparison lists a row without columns as unreadable.
+            Err(_) => TReportAmount::Nil,
+        },
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Comparing
+// ---------------------------------------------------------------------------------------------
+
+/// Where a ledger's closing balance is listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Placement {
+    nature: Option<Nature>,
+    party: bool,
+}
+
+fn placement(books: &Books, group: Option<GroupId>) -> Placement {
+    let mut out = Placement {
+        nature: None,
+        party: false,
+    };
+    let mut current = group;
+    for _ in 0..MAX_GROUP_DEPTH {
+        let Some(g) = current.and_then(|id| books.masters.groups.get(&id)) else {
+            break;
+        };
+        if matches!(
+            g.reserved,
+            Some(ReservedGroup::SundryDebtors | ReservedGroup::SundryCreditors)
+        ) {
+            out.party = true;
+        }
+        if out.nature.is_none() {
+            out.nature = g.nature;
+        }
+        current = g.parent;
+    }
+    out
+}
+
+fn compared(lines: Vec<ReconLine>) -> SectionReport {
+    SectionReport {
+        status: SectionStatus::Compared,
+        lines,
+    }
+}
+
+/// Compares our books with `theirs` for `period`. See the module documentation.
+pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> PeriodCheck {
+    let trial_balance = match compare_rows(ours, &theirs.trial_balance, period) {
+        Ok(lines) => compared(lines.into_iter().map(|(_, l)| l).collect()),
+        Err(section) => section,
+    };
+    let (balance_sheet, profit_loss, outstanding, unplaced) =
+        match compare_rows(ours, &theirs.ledgers, period) {
+            Ok(lines) => {
+                let mut bs = Vec::new();
+                let mut pl = Vec::new();
+                let mut party = Vec::new();
+                let mut unplaced = Vec::new();
+                for (ledger, line) in lines {
+                    let place = ledger
+                        .and_then(|id| ours.masters.ledgers.get(&id))
+                        .map(|l| placement(ours, l.group));
+                    match place {
+                        Some(p) => {
+                            if p.party {
+                                party.push(line.clone());
+                            }
+                            match p.nature {
+                                Some(Nature::Asset | Nature::Liability) => bs.push(line),
+                                Some(Nature::Income | Nature::Expense) => pl.push(line),
+                                None => unplaced.push(line),
+                            }
+                        }
+                        None => unplaced.push(line),
+                    }
+                }
+                (
+                    compared(bs),
+                    compared(pl),
+                    compared(party),
+                    compared(unplaced),
+                )
+            }
+            Err(section) => (section.clone(), section.clone(), section.clone(), section),
+        };
+    PeriodCheck {
+        period,
+        trial_balance,
+        balance_sheet,
+        profit_loss,
+        outstanding,
+        unplaced,
+        stock: stock_section(ours, &theirs.items, period),
+        warnings: theirs.warnings.clone(),
+    }
+}
+
+/// Our closing quantity of every item held on `as_of`, in its base unit.
+fn our_quantities(books: &Books, as_of: Date) -> Result<BTreeMap<StockItemId, Decimal>, String> {
+    let held = positions(books, as_of)
+        .map_err(|e| format!("our stock positions could not be produced: {e}"))?;
+    let mut ours: BTreeMap<StockItemId, Decimal> = BTreeMap::new();
+    for p in held {
+        let slot = ours.entry(p.item).or_insert(Decimal::ZERO);
+        *slot = slot
+            .checked_add(p.qty.0)
+            .ok_or_else(|| "our stock quantities overflow".to_owned())?;
+    }
+    Ok(ours)
+}
+
+fn stock_section(books: &Books, theirs: &[ItemClosing], period: Period) -> StockSection {
+    let ours = match our_quantities(books, period.to()) {
+        Ok(ours) => ours,
+        Err(reason) => {
+            return StockSection {
+                status: SectionStatus::Failed { reason },
+                lines: Vec::new(),
+            };
+        }
+    };
+    let mut by_guid: BTreeMap<&str, Vec<StockItemId>> = BTreeMap::new();
+    let mut by_name: BTreeMap<&str, Vec<StockItemId>> = BTreeMap::new();
+    for item in books.masters.stock_items.values() {
+        by_name.entry(item.name.as_str()).or_default().push(item.id);
+        if let Some(t) = &item.tally {
+            by_guid.entry(t.guid.as_str()).or_default().push(item.id);
+        }
+    }
+    let resolve = |row: &ItemClosing| -> Result<Option<StockItemId>, String> {
+        let hits = row
+            .guid
+            .as_deref()
+            .and_then(|g| by_guid.get(g))
+            .or_else(|| by_name.get(row.name.as_str()));
+        match hits.map(Vec::as_slice) {
+            None | Some([]) => Ok(None),
+            Some([one]) => Ok(Some(*one)),
+            Some([_, _, ..]) => Err(format!(
+                "{} matches more than one of our stock items; rename one so the match is unique",
+                row.name
+            )),
+        }
+    };
+    let mut seen: BTreeMap<StockItemId, usize> = BTreeMap::new();
+    let resolved: Vec<(&ItemClosing, Result<Option<StockItemId>, String>)> =
+        theirs.iter().map(|row| (row, resolve(row))).collect();
+    for (_, r) in &resolved {
+        if let Ok(Some(id)) = r {
+            let n = seen.entry(*id).or_insert(0);
+            *n = n.saturating_add(1);
+        }
+    }
+    let mut lines = Vec::new();
+    for (row, r) in resolved {
+        lines.push(stock_line(books, &ours, &seen, row, r));
+    }
+    for (id, qty) in &ours {
+        if qty.is_zero() || seen.contains_key(id) {
+            continue;
+        }
+        let Some(item) = books.masters.stock_items.get(id) else {
+            continue;
+        };
+        lines.push(StockLine {
+            label: item.name.clone(),
+            unit: books
+                .masters
+                .units
+                .get(&item.unit)
+                .map(|u| u.symbol.clone()),
+            ours: Some(*qty),
+            theirs: None,
+            status: StockStatus::OnlyInOurs,
+        });
+    }
+    StockSection {
+        status: SectionStatus::Compared,
+        lines,
+    }
+}
+
+fn stock_line(
+    books: &Books,
+    ours: &BTreeMap<StockItemId, Decimal>,
+    seen: &BTreeMap<StockItemId, usize>,
+    row: &ItemClosing,
+    resolved: Result<Option<StockItemId>, String>,
+) -> StockLine {
+    let their_qty = row.qty.as_ref().ok().map(|(q, _)| *q);
+    let id = match resolved {
+        Ok(Some(id)) => id,
+        Ok(None) => {
+            return StockLine {
+                label: row.name.clone(),
+                unit: None,
+                ours: None,
+                theirs: their_qty,
+                status: StockStatus::NotInOurBooks,
+            };
+        }
+        Err(reason) => {
+            return StockLine {
+                label: row.name.clone(),
+                unit: None,
+                ours: None,
+                theirs: their_qty,
+                status: StockStatus::Ambiguous { reason },
+            };
+        }
+    };
+    let our_qty = ours.get(&id).copied().unwrap_or(Decimal::ZERO);
+    let unit = books
+        .masters
+        .stock_items
+        .get(&id)
+        .and_then(|item| books.masters.units.get(&item.unit));
+    let mut line = StockLine {
+        label: row.name.clone(),
+        unit: unit.map(|u| u.symbol.clone()),
+        ours: Some(our_qty),
+        theirs: None,
+        status: StockStatus::Match,
+    };
+    if seen.get(&id).copied().unwrap_or(0) > 1 {
+        line.theirs = their_qty;
+        line.status = StockStatus::Ambiguous {
+            reason: format!(
+                "the other program lists {} more than once, so no row can be matched to it",
+                row.name
+            ),
+        };
+        return line;
+    }
+    let (qty, written_unit) = match &row.qty {
+        Ok(q) => q,
+        Err(reason) => {
+            line.status = StockStatus::Unreadable {
+                reason: reason.clone(),
+            };
+            return line;
+        }
+    };
+    if let Err(reason) = in_base_unit(unit, written_unit) {
+        line.status = StockStatus::Unreadable { reason };
+        return line;
+    }
+    line.theirs = Some(*qty);
+    line.status = match our_qty.checked_sub(*qty) {
+        Some(d) if d.is_zero() => StockStatus::Match,
+        Some(difference) => StockStatus::Differs { difference },
+        None => StockStatus::Unreadable {
+            reason: "the difference cannot be computed".to_owned(),
+        },
+    };
+    line
+}
+
+/// Whether a quantity written in `written_unit` is in our base unit `unit`.
+fn in_base_unit(unit: Option<&ledgerly_model::Unit>, written_unit: &str) -> Result<(), String> {
+    match unit.map(|u| (&u.kind, u.symbol.as_str())) {
+        Some((UnitKind::Simple, symbol)) if written_unit.is_empty() || written_unit == symbol => {
+            Ok(())
+        }
+        Some((UnitKind::Simple, symbol)) => Err(format!(
+            "the other program shows the quantity in {written_unit}, not in the base unit {symbol}"
+        )),
+        Some((UnitKind::Compound { .. }, symbol)) => Err(format!(
+            "the base unit {symbol} is compound, and how the other program writes a compound \
+             closing quantity is not documented"
+        )),
+        None => Err("our stock item has no unit".to_owned()),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------------------------
+
+/// A pair of columns as text: `Dr 15,546.00`, `Cr 900.00`, `Nil`, or both sides.
+pub fn amount_text(a: ReconAmount) -> String {
+    match (a.debit.is_zero(), a.credit.is_zero()) {
+        (true, true) => "Nil".to_owned(),
+        (false, true) => format!("Dr {}", format_inr(a.debit)),
+        (true, false) => format!("Cr {}", format_inr(a.credit)),
+        (false, false) => format!("Dr {} / Cr {}", format_inr(a.debit), format_inr(a.credit)),
+    }
+}
+
+/// What a line's status says, in words.
+pub fn line_status_text(status: &LineStatus) -> String {
+    match status {
+        LineStatus::Match => "matches".to_owned(),
+        LineStatus::Differs {
+            debit_difference,
+            credit_difference,
+        } => {
+            let mut parts = Vec::new();
+            if !debit_difference.is_zero() {
+                parts.push(format!(
+                    "debit differs by {}",
+                    format_inr(*debit_difference)
+                ));
+            }
+            if !credit_difference.is_zero() {
+                parts.push(format!(
+                    "credit differs by {}",
+                    format_inr(*credit_difference)
+                ));
+            }
+            format!("{} (ours minus theirs)", parts.join(", "))
+        }
+        LineStatus::NotInOurBooks => "not in our books".to_owned(),
+        LineStatus::OnlyInOurs => "only in our books".to_owned(),
+        LineStatus::Ambiguous { reason } | LineStatus::Unreadable { reason } => reason.clone(),
+    }
+}
+
+/// What a stock line's status says, in words.
+pub fn stock_status_text(status: &StockStatus) -> String {
+    match status {
+        StockStatus::Match => "matches".to_owned(),
+        StockStatus::Differs { difference } => {
+            format!("differs by {} (ours minus theirs)", difference.normalize())
+        }
+        StockStatus::NotInOurBooks => "not in our books".to_owned(),
+        StockStatus::OnlyInOurs => "only in our books".to_owned(),
+        StockStatus::Ambiguous { reason } | StockStatus::Unreadable { reason } => reason.clone(),
+    }
+}
+
+/// A section's status, in words, when it was not compared.
+pub fn section_status_text(status: &SectionStatus) -> Option<String> {
+    match status {
+        SectionStatus::Compared => None,
+        SectionStatus::NotSupplied => Some("the other program supplied nothing".to_owned()),
+        SectionStatus::Unsupported(Unsupported { what, reason }) => {
+            Some(format!("not compared: {what}: {reason}"))
+        }
+        SectionStatus::Failed { reason } => Some(format!("not compared: {reason}")),
+    }
+}
+
+/// A quantity with its unit, as text.
+pub fn qty_text(qty: Option<Decimal>, unit: Option<&str>) -> String {
+    match (qty, unit) {
+        (Some(q), Some(u)) => format!("{} {u}", q.normalize()),
+        (Some(q), None) => q.normalize().to_string(),
+        (None, _) => "-".to_owned(),
+    }
+}
+
+fn dmy(d: Date) -> String {
+    format!("{:02}-{:02}-{:04}", d.day(), u8::from(d.month()), d.year())
+}
+
+impl fmt::Display for MigrationCheck {
+    /// Every difference, period by period, then what is not compared.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "Check against the other program: {}", self.company)?;
+        for p in &self.periods {
+            writeln!(
+                f,
+                "{} to {}: {} difference(s)",
+                dmy(p.period.from()),
+                dmy(p.period.to()),
+                p.differences()
+            )?;
+            for (name, section) in p.sections() {
+                if let Some(text) = section_status_text(&section.status) {
+                    writeln!(f, "  {name}: {text}")?;
+                }
+                for l in section
+                    .lines
+                    .iter()
+                    .filter(|l| l.status != LineStatus::Match)
+                {
+                    writeln!(
+                        f,
+                        "  {name}: {}: ours {}, theirs {}: {}",
+                        l.label,
+                        l.ours.map_or_else(|| "-".to_owned(), amount_text),
+                        l.theirs.map_or_else(|| "-".to_owned(), amount_text),
+                        line_status_text(&l.status)
+                    )?;
+                }
+            }
+            if let Some(text) = section_status_text(&p.stock.status) {
+                writeln!(f, "  Stock quantities: {text}")?;
+            }
+            for l in p.stock.lines.iter().filter(|l| !l.matches()) {
+                writeln!(
+                    f,
+                    "  Stock quantities: {}: ours {}, theirs {}: {}",
+                    l.label,
+                    qty_text(l.ours, l.unit.as_deref()),
+                    qty_text(l.theirs, l.unit.as_deref()),
+                    stock_status_text(&l.status)
+                )?;
+            }
+            for w in &p.warnings {
+                writeln!(f, "  Set aside while reading: {w}")?;
+            }
+        }
+        writeln!(f, "Not compared:")?;
+        for (what, why) in NOT_COMPARED {
+            writeln!(f, "  {what}: not compared, because {why}")?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test code: rule B2 lets tests unwrap")]
+
+    use time::macros::date;
+
+    use super::*;
+
+    #[test]
+    fn the_periods_are_the_financial_years_from_the_start_of_the_books() {
+        // derived: a financial year runs 1 April to 31 March; books begun on 1 October 2025 are
+        // checked for the rest of 2025-26 and then for the whole of 2026-27.
+        let periods = check_periods(date!(2025 - 10 - 01), date!(2027 - 03 - 31)).unwrap();
+        let got: Vec<(Date, Date)> = periods.iter().map(|p| (p.from(), p.to())).collect();
+        assert_eq!(
+            got,
+            vec![
+                (date!(2025 - 10 - 01), date!(2026 - 03 - 31)),
+                (date!(2026 - 04 - 01), date!(2027 - 03 - 31)),
+            ]
+        );
+        assert!(check_periods(date!(2027 - 04 - 01), date!(2027 - 03 - 31)).is_err());
+    }
+}

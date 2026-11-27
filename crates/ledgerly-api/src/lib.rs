@@ -31,6 +31,7 @@ mod gstr3b_payment;
 mod home;
 mod itc_draft;
 mod maintenance;
+mod migration_check;
 mod nudges;
 mod print;
 mod recon;

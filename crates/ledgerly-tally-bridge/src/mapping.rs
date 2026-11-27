@@ -19,19 +19,19 @@
 //!   parent that resolves, otherwise [`MapError::UnknownParent`]. Ledgers resolve their parent
 //!   against the same table, so a ledger under a reserved group gets that group's id.
 //! * **Ledgers.** Name, group, Tally identity, bill-wise and cost-centre flags, and a party's GST
-//!   and address details ([`crate::stock`]). An opening balance
+//!   and address details (`crate::stock`). An opening balance
 //!   other than zero is [`MapError::Unsupported`]: the sign convention of a master's
 //!   `OPENINGBALANCE` is documented nowhere in the research (R8 documents voucher lines only), so
 //!   the value stays pending instead of being guessed. An `OPENINGBALANCE` that is absent (or
 //!   empty) is [`MapError::Unsupported`] too: an absent value is unknown, never zero.
 //! * **Voucher types.** The base kind comes from the `PARENT` (a custom type) or the name (a
 //!   built-in one), matched against the names in research note R1.
-//! * **Inventory and cost masters** are read by [`crate::stock`], the same reader the file import
+//! * **Inventory and cost masters** are read by `crate::stock`, the same reader the file import
 //!   uses. The export's Main Location is the company's own and is altered to carry its identity.
 //!   A stock item is created with its openings outside batches, then its batches, then altered to
 //!   add its openings in them; an item whose vouchers name a batch is kept in batches.
 //! * **Vouchers.** Ledger lines with bill and cost-centre allocations, and inventory lines with
-//!   their batch and godown allocations ([`crate::stock`]); a batch a voucher receives stock
+//!   their batch and godown allocations (`crate::stock`); a batch a voucher receives stock
 //!   into is created before it. After the last voucher the stock they move is worked out as the
 //!   books will when they load the import, and a voucher the books would refuse is
 //!   [`MapError::Unsupported`], so nothing is committed that the company could not open. The

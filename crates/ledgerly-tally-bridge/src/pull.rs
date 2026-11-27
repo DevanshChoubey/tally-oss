@@ -533,7 +533,7 @@ impl Capture {
 
 /// Writes `<name>.part`, flushes it to disk and renames it to `<name>`, so `<name>` is either
 /// absent (or the previous version) or complete.
-fn write_atomic(dir: &Path, name: &str, text: &str) -> Result<(), PullError> {
+pub(crate) fn write_atomic(dir: &Path, name: &str, text: &str) -> Result<(), PullError> {
     let part = dir.join(format!("{name}.part"));
     let target = dir.join(name);
     let written = fs::File::create(&part).and_then(|mut file| {
@@ -557,7 +557,7 @@ fn io_error(path: &Path, e: &std::io::Error) -> PullError {
 
 /// Refuses responses that are not Tally XML or that carry status 0 (R8 section 2.2: the response
 /// header has `STATUS`, 1 = success, 0 = failure). The raw response is already on disk.
-fn check_envelope(raw: &str, file: &str) -> Result<(), PullError> {
+pub(crate) fn check_envelope(raw: &str, file: &str) -> Result<(), PullError> {
     if !raw.contains("<ENVELOPE") {
         return Err(PullError::NotAnEnvelope {
             file: file.to_owned(),

@@ -801,3 +801,299 @@ impl TallyTransport for VoucherTypeAdded {
         Ok(body)
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Checking the books against the other program's own figures
+//
+// Provenance. The Trial Balance response copies the shape of the help's "Gathering Reports"
+// sample (<https://help.tallysolutions.com/sample-xml/>, read 2026-11-28): `DSPACCNAME/DSPDISPNAME`
+// then `DSPACCINFO` with `DSPCLDRAMT/DSPCLDRAMTA` (a debit, written negative, as the sample's
+// "-43092.00" for Current Assets) and `DSPCLCRAMT/DSPCLCRAMTA` (a credit). The closing balances
+// come from a collection of ledgers and stock items fetching `ClosingBalance` (a documented method
+// of both objects, TDL reference appendix, read 2026-11-28), in the master export shape above; an
+// amount is negative for a debit as `OPENINGBALANCE` is. Expected values are `derived`: the books
+// hold the two vouchers of `both()`, so for 2026-27 ABC Company Limited is Dr 21546 - 6000 = 15546,
+// Sales Cr 15000 + 3000 = 18000, Packing Charges Cr 900, VAT Cr 2646, Purchase Dr 6000; Sony
+// 25 - 1 = 24 nos and Samsung 10 - 1 + 2 = 11 nos.
+// ---------------------------------------------------------------------------------------------
+
+fn tb_row(name: &str, debit: &str, credit: &str) -> String {
+    format!(
+        "<DSPACCNAME><DSPDISPNAME>{name}</DSPDISPNAME></DSPACCNAME><DSPACCINFO>\
+         <DSPCLDRAMT><DSPCLDRAMTA>{debit}</DSPCLDRAMTA></DSPCLDRAMT>\
+         <DSPCLCRAMT><DSPCLCRAMTA>{credit}</DSPCLCRAMTA></DSPCLCRAMT></DSPACCINFO>"
+    )
+}
+
+fn closing(tag: &str, name: &str, guid: &str, value: &str) -> String {
+    format!(
+        "<{tag} NAME=\"{name}\" RESERVEDNAME=\"\"><GUID>{guid}</GUID><ALTERID>1</ALTERID>\
+         <NAME>{name}</NAME><CLOSINGBALANCE>{value}</CLOSINGBALANCE></{tag}>"
+    )
+}
+
+/// The export of `both()` and the other program's figures for 2026-27, with Sales Accounts
+/// shown as Cr 17000 instead of 18000 and Sony as 23 nos instead of 24.
+struct WithFigures(Fake);
+
+impl TallyTransport for WithFigures {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        match between(xml_request, "ID") {
+            Some("Trial Balance") => Ok(format!(
+                "<ENVELOPE>{}</ENVELOPE>",
+                [
+                    tb_row("Current Assets", "-15546.00", ""),
+                    tb_row("Current Liabilities", "", "2646.00"),
+                    tb_row("Sales Accounts", "", "17000.00"),
+                    tb_row("Purchase Accounts", "-6000.00", ""),
+                    tb_row("Indirect Incomes", "", "900.00"),
+                ]
+                .concat()
+            )),
+            Some("LedgerlyLedgerClosing") => Ok(wrap(
+                &[
+                    closing(
+                        "LEDGER",
+                        "ABC Company Limited",
+                        "l-ABC Company Limited",
+                        "-15546.00",
+                    ),
+                    closing("LEDGER", "Sales", "l-Sales", "18000.00"),
+                    closing("LEDGER", "Purchase", "l-Purchase", "-6000.00"),
+                    closing("LEDGER", "Packing Charges", "l-Packing Charges", "900.00"),
+                    closing("LEDGER", "VAT", "l-VAT", "2646.00"),
+                ]
+                .concat(),
+            )),
+            Some("LedgerlyStockItemClosing") => Ok(wrap(
+                &[
+                    closing(
+                        "STOCKITEM",
+                        "Sony Television 14 inches",
+                        "si-sony",
+                        " 23 nos",
+                    ),
+                    closing("STOCKITEM", "Samsung DVD Player", "si-sams", " 11 nos"),
+                ]
+                .concat(),
+            )),
+            _ => self.0.post(xml_request),
+        }
+    }
+}
+
+#[test]
+fn the_check_lists_every_figure_against_the_other_programs_and_names_each_difference() {
+    use ledgerly_tally_bridge::reconcile::{LineStatus, SectionStatus};
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let figures = WithFigures(fake(both()));
+    let check = match api
+        .check_tally_with(&figures, "Test Traders", &CancelToken::new())
+        .unwrap()
+    {
+        Outcome::Value(check) => check,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!(check.periods.len(), 1);
+    let year = &check.periods[0];
+    assert_eq!(
+        (year.period.from(), year.period.to()),
+        (date!(2026 - 04 - 01), date!(2027 - 03 - 31))
+    );
+    let status = |lines: &[ledgerly_tally_bridge::reconcile::ReconLine], label: &str| {
+        lines
+            .iter()
+            .find(|l| l.label == label)
+            .unwrap_or_else(|| panic!("no line {label} in {lines:?}"))
+            .status
+            .clone()
+    };
+    assert_eq!(year.trial_balance.status, SectionStatus::Compared);
+    // derived: ours Cr 18000 minus theirs Cr 17000.
+    assert_eq!(
+        status(&year.trial_balance.lines, "Sales Accounts"),
+        LineStatus::Differs {
+            debit_difference: Paise::ZERO,
+            credit_difference: rupees(1_000),
+        }
+    );
+    assert_eq!(
+        status(&year.trial_balance.lines, "Current Assets"),
+        LineStatus::Match
+    );
+    for label in ["Sales", "Purchase", "Packing Charges"] {
+        assert_eq!(status(&year.profit_loss.lines, label), LineStatus::Match);
+    }
+    for label in ["ABC Company Limited", "VAT"] {
+        assert_eq!(status(&year.balance_sheet.lines, label), LineStatus::Match);
+    }
+    assert!(
+        !year.profit_loss.lines.iter().any(|l| l.label == "VAT"),
+        "{:?}",
+        year.profit_loss.lines
+    );
+    assert_eq!(
+        status(&year.outstanding.lines, "ABC Company Limited"),
+        LineStatus::Match
+    );
+    assert_eq!(year.outstanding.lines.len(), 1);
+    let item = |name: &str| year.stock.lines.iter().find(|l| l.label == name).unwrap();
+    assert_eq!(
+        (
+            item("Samsung DVD Player").ours,
+            item("Samsung DVD Player").theirs
+        ),
+        (Some(Decimal::from(11)), Some(Decimal::from(11)))
+    );
+    assert_eq!(
+        (
+            item("Sony Television 14 inches").ours,
+            item("Sony Television 14 inches").theirs
+        ),
+        (Some(Decimal::from(24)), Some(Decimal::from(23)))
+    );
+    assert!(!item("Sony Television 14 inches").matches());
+    assert!(!check.is_green());
+    // Every difference is in the text the screen shows and the printed report.
+    let text = check.to_string();
+    assert!(text.contains("Sales Accounts"), "{text}");
+    assert!(text.contains("Sony Television 14 inches"), "{text}");
+    assert!(text.contains("not compared"), "{text}");
+    let printed = api.print_migration_check(&check).unwrap();
+    assert!(printed.pdf.starts_with(b"%PDF"));
+}
+
+/// Figures that cannot all be compared: an amount that is not a number, a ledger and an item
+/// the books do not hold, a quantity in another unit, and an item left out.
+struct OddFigures(Fake);
+
+impl TallyTransport for OddFigures {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        match between(xml_request, "ID") {
+            Some("Trial Balance") => Ok("<ENVELOPE></ENVELOPE>".to_owned()),
+            Some("LedgerlyLedgerClosing") => Ok(wrap(
+                &[
+                    closing("LEDGER", "Sales", "l-Sales", "eighteen thousand"),
+                    closing("LEDGER", "Ghost Traders", "l-ghost", "-10.00"),
+                ]
+                .concat(),
+            )),
+            Some("LedgerlyStockItemClosing") => Ok(wrap(
+                &[
+                    closing("STOCKITEM", "Samsung DVD Player", "si-sams", " 1 Doz"),
+                    closing("STOCKITEM", "Bose Speaker", "si-bose", " 4 nos"),
+                ]
+                .concat(),
+            )),
+            _ => self.0.post(xml_request),
+        }
+    }
+}
+
+#[test]
+fn what_cannot_be_compared_is_listed_as_such_and_never_compared_against_zero() {
+    use ledgerly_tally_bridge::migration_check::StockStatus;
+    use ledgerly_tally_bridge::reconcile::LineStatus;
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let check = match api
+        .check_tally_with(
+            &OddFigures(fake(both())),
+            "Test Traders",
+            &CancelToken::new(),
+        )
+        .unwrap()
+    {
+        Outcome::Value(check) => check,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let year = &check.periods[0];
+    let find = |lines: &[ledgerly_tally_bridge::reconcile::ReconLine], label: &str| {
+        lines
+            .iter()
+            .find(|l| l.label == label)
+            .unwrap_or_else(|| panic!("no line {label} in {lines:?}"))
+            .clone()
+    };
+    // An unreadable amount keeps no side: listed as unreadable, never as a zero.
+    let sales = find(&year.profit_loss.lines, "Sales");
+    assert!(
+        matches!(sales.status, LineStatus::Unreadable { .. }),
+        "{sales:?}"
+    );
+    assert_eq!(sales.theirs, None);
+    assert_eq!(
+        find(&year.unplaced.lines, "Ghost Traders").status,
+        LineStatus::NotInOurBooks
+    );
+    // derived: ours hold Purchase Dr 6000 and the other program's list leaves it out.
+    assert_eq!(
+        find(&year.profit_loss.lines, "Purchase").status,
+        LineStatus::OnlyInOurs
+    );
+    // Our trial balance has rows the empty report does not account for.
+    assert!(
+        year.trial_balance
+            .lines
+            .iter()
+            .all(|l| l.status == LineStatus::OnlyInOurs),
+        "{:?}",
+        year.trial_balance.lines
+    );
+    let item = |name: &str| year.stock.lines.iter().find(|l| l.label == name).unwrap();
+    assert!(
+        matches!(
+            item("Samsung DVD Player").status,
+            StockStatus::Unreadable { .. }
+        ),
+        "{:?}",
+        item("Samsung DVD Player")
+    );
+    assert_eq!(item("Samsung DVD Player").theirs, None);
+    assert_eq!(item("Bose Speaker").status, StockStatus::NotInOurBooks);
+    // derived: Sony 25 - 1 = 24 nos held, and the other program does not list it.
+    assert_eq!(
+        item("Sony Television 14 inches").status,
+        StockStatus::OnlyInOurs
+    );
+    assert_eq!(
+        item("Sony Television 14 inches").ours,
+        Some(Decimal::from(24))
+    );
+    assert!(!check.is_green());
+}
+
+/// The other program refuses the Trial Balance request.
+struct RefusesReports(Fake);
+
+impl TallyTransport for RefusesReports {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        match between(xml_request, "ID") {
+            Some("Trial Balance") => Ok("<ENVELOPE><HEADER><VERSION>1</VERSION>\
+                 <STATUS>0</STATUS></HEADER><BODY><DATA><LINEERROR>Could not find Report\
+                 </LINEERROR></DATA></BODY></ENVELOPE>"
+                .to_owned()),
+            _ => self.0.post(xml_request),
+        }
+    }
+}
+
+#[test]
+fn a_refused_request_stops_the_check_with_the_other_programs_message_and_changes_nothing() {
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let before = books(&api);
+    let err = api
+        .check_tally_with(
+            &RefusesReports(fake(both())),
+            "Test Traders",
+            &CancelToken::new(),
+        )
+        .unwrap_err();
+    assert!(
+        matches!(err, ApiError::Check(_)) && err.to_string().contains("Could not find Report"),
+        "{err}"
+    );
+    assert_eq!(books(&api), before);
+}
