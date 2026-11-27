@@ -5,8 +5,9 @@
 //! for the focused line, and the reconciliation statement on its own tab. The drawing adds up
 //! nothing and compares no amounts (rule C4): every figure is drawn as the state holds it.
 //!
-//! Mock states without an app counterpart yet (the AI suggestions and the new-ledger proposal)
-//! are wave 3 work and are not drawn here.
+//! With the assistant on, a third tab lists only the lines it has a suggestion for, and the
+//! focused one shows the proposal card (the mock's `bank.ai-suggestions`). The new-ledger
+//! proposal (`bank.suggested-ledger`) has no app counterpart yet.
 
 use egui::{FontId, Frame, Rect, Sense, Stroke, Ui, pos2, vec2};
 use egui_extras::{Column, Size, StripBuilder};
@@ -86,13 +87,37 @@ enum KeyCmd {
     Import,
     ChangeAccount,
     Export,
+    /// A: the AI suggestions tab, or back to all lines.
+    AiTab,
+    /// Y on an assistant's suggestion: accept it.
+    AiAccept,
+    /// N on an assistant's suggestion: reject it.
+    AiReject,
+}
+
+/// Which of the assistant's keys this frame may take.
+#[derive(Debug, Clone, Copy)]
+struct AiKeys {
+    /// A switches the AI suggestions tab (the assistant is on and the manual panel is closed).
+    tab: bool,
+    /// Y and N decide the focused line's suggestion (it is the assistant's and still waits).
+    decide: bool,
 }
 
 /// Reads this frame's keys. Esc is left to the shell unless the manual panel is open.
-fn read_keys(ui: &Ui, manual_open: bool, statement_tab: bool) -> Vec<KeyCmd> {
+fn read_keys(ui: &Ui, manual_open: bool, statement_tab: bool, ai: AiKeys) -> Vec<KeyCmd> {
     let mut out = Vec::new();
     ui.input_mut(|i| {
         let none = egui::Modifiers::NONE;
+        if ai.tab && i.consume_key(none, egui::Key::A) {
+            out.push(KeyCmd::AiTab);
+        }
+        if ai.decide && i.consume_key(none, egui::Key::Y) {
+            out.push(KeyCmd::AiAccept);
+        }
+        if ai.decide && i.consume_key(none, egui::Key::N) {
+            out.push(KeyCmd::AiReject);
+        }
         if i.consume_key(none, egui::Key::Enter) {
             out.push(KeyCmd::Accept);
         }
@@ -181,7 +206,11 @@ fn action_text(line: &LineState, suggestion: Option<&SuggestionView>, tr: &Tr) -
 impl BankScreen {
     /// Draws the whole screen for one frame, and applies the keys and clicks it produced.
     pub(super) fn draw(&mut self, ui: &mut Ui) {
-        for cmd in read_keys(ui, self.manual_open, self.tab() == Tab::Statement) {
+        let ai = AiKeys {
+            tab: self.offers_ai() && !self.manual_open,
+            decide: self.lists_lines() && !self.manual_open && self.focused_ai().is_some(),
+        };
+        for cmd in read_keys(ui, self.manual_open, self.tab() == Tab::Statement, ai) {
             self.run_key(cmd);
         }
         let mut events = Vec::new();
@@ -208,7 +237,7 @@ impl BankScreen {
             note(ui, if bad { NoteKind::Bad } else { NoteKind::Info }, text);
         }
         match self.tab() {
-            Tab::Matching => self.draw_matching(ui, &mut events),
+            Tab::Matching | Tab::Suggestions => self.draw_matching(ui, &mut events),
             Tab::Statement => self.draw_statement(ui),
         }
         if let Some(err) = self.last_error() {
@@ -236,7 +265,7 @@ impl BankScreen {
     fn run_key(&mut self, cmd: KeyCmd) {
         match cmd {
             KeyCmd::Accept => {
-                if self.tab() == Tab::Matching {
+                if self.lists_lines() {
                     let _ = if self.is_manual_open() {
                         self.confirm_manual()
                     } else {
@@ -245,14 +274,14 @@ impl BankScreen {
                 }
             }
             KeyCmd::Skip => {
-                if self.tab() == Tab::Matching && !self.is_manual_open() {
+                if self.lists_lines() && !self.is_manual_open() {
                     let _ = self.skip_focused();
                 }
             }
             // Moving the focus is for the Matching tab only: the Statement tab shows no focus, so
             // a move there would change which line Enter accepts without the user seeing it.
             KeyCmd::Down => {
-                if self.tab() == Tab::Matching {
+                if self.lists_lines() {
                     if self.is_manual_open() {
                         self.move_manual_cursor(1);
                     } else {
@@ -261,7 +290,7 @@ impl BankScreen {
                 }
             }
             KeyCmd::Up => {
-                if self.tab() == Tab::Matching {
+                if self.lists_lines() {
                     if self.is_manual_open() {
                         self.move_manual_cursor(-1);
                     } else {
@@ -270,16 +299,29 @@ impl BankScreen {
                 }
             }
             KeyCmd::Manual => {
-                if self.tab() == Tab::Matching {
+                if self.lists_lines() {
                     self.toggle_manual();
                 }
             }
             KeyCmd::Statement => {
                 let next = match self.tab() {
-                    Tab::Matching => Tab::Statement,
+                    Tab::Matching | Tab::Suggestions => Tab::Statement,
                     Tab::Statement => Tab::Matching,
                 };
                 self.set_tab(next);
+            }
+            KeyCmd::AiTab => {
+                let next = match self.tab() {
+                    Tab::Suggestions => Tab::Matching,
+                    Tab::Matching | Tab::Statement => Tab::Suggestions,
+                };
+                self.set_tab(next);
+            }
+            KeyCmd::AiAccept => {
+                let _ = self.accept_focused();
+            }
+            KeyCmd::AiReject => {
+                let _ = self.skip_focused();
             }
             KeyCmd::Toggle => {
                 if let Some(id) = self.manual_cursor_voucher() {
@@ -374,20 +416,39 @@ impl BankScreen {
 
     /// The two tabs. The first is the statement lines, the second the reconciliation statement.
     fn draw_tabs(&self, ui: &mut Ui, events: &mut Vec<UiEvent>) {
-        let selected = match self.tab() {
-            Tab::Matching => 0,
-            Tab::Statement => 1,
-        };
         let all_lines = self.tr.t("bank.key.all_lines");
+        let suggestions = self.tr.t("bank.key.ai_suggestions");
         let statement = self.tr.t("bank.key.statement");
-        let response = tabs(ui, &[all_lines.as_str(), statement.as_str()], selected);
-        if let Some(i) = response.clicked {
-            let tab = match i {
-                0 => Tab::Matching,
-                _ => Tab::Statement,
-            };
-            events.push(UiEvent::Tab(tab));
+        // The AI suggestions tab is offered only while the assistant is on (the mock's tab strip).
+        let mut shown = vec![(Tab::Matching, all_lines.as_str())];
+        if self.offers_ai() {
+            shown.push((Tab::Suggestions, suggestions.as_str()));
         }
+        shown.push((Tab::Statement, statement.as_str()));
+        let names: Vec<&str> = shown.iter().map(|(_, name)| *name).collect();
+        let selected = shown
+            .iter()
+            .position(|(tab, _)| *tab == self.tab())
+            .unwrap_or_default();
+        let response = tabs(ui, &names, selected);
+        if let Some((tab, _)) = response.clicked.and_then(|i| shown.get(i)) {
+            events.push(UiEvent::Tab(*tab));
+        }
+    }
+
+    /// Whether the tab lists statement lines (all of them, or the assistant's).
+    fn lists_lines(&self) -> bool {
+        matches!(self.tab(), Tab::Matching | Tab::Suggestions)
+    }
+
+    /// The focused line's suggestion when it is the assistant's and the line still waits.
+    fn focused_ai(&self) -> Option<&SuggestionView> {
+        let line = self.line_at(self.focus_index())?;
+        if line.status != LineStatus::Pending {
+            return None;
+        }
+        self.suggestion_for(line.view.line_no)
+            .filter(|s| s.kind == MatchKind::AiSuggested)
     }
 
     /// The matching tab. With no statement loaded it shows the empty state and never a count.
@@ -495,8 +556,11 @@ impl BankScreen {
                 table::header(&mut row, &action, false);
             })
             .body(|body| {
-                body.rows(LINE_HEIGHT, self.line_count(), |mut row| {
-                    let i = row.index();
+                let shown = self.shown_lines();
+                body.rows(LINE_HEIGHT, shown.len(), |mut row| {
+                    let Some(&i) = shown.get(row.index()) else {
+                        return;
+                    };
                     let Some(line) = self.line_at(i) else {
                         return;
                     };
@@ -561,6 +625,20 @@ impl BankScreen {
             ) {
                 events.push(UiEvent::OpenSettings);
             }
+            return;
+        }
+        if self.tab() == Tab::Suggestions && self.shown_lines().is_empty() {
+            card(ui, |ui| {
+                ui.label(crate::i18n::lit(
+                    "The assistant has no suggestion for the lines the matcher left.",
+                ));
+            });
+            return;
+        }
+        if !self.is_manual_open()
+            && let Some(s) = self.focused_ai()
+        {
+            self.draw_ai_card(ui, events, s);
             return;
         }
         card(ui, |ui| {
@@ -634,6 +712,61 @@ impl BankScreen {
                     events.push(UiEvent::Skip(index));
                 }
             });
+        }
+    }
+
+    /// The assistant's suggestion on the focused line as a proposal card (the mock's
+    /// `bank.ai-suggestions` side). The figures and the checks are the engine's; the provider
+    /// named only the voucher, and its reason is not shown. Y or Ctrl+A accepts, N or Alt+D
+    /// rejects.
+    fn draw_ai_card(&self, ui: &mut Ui, events: &mut Vec<UiEvent>, s: &SuggestionView) {
+        let index = self.focus_index();
+        let Some(line) = self.line_at(index) else {
+            return;
+        };
+        let facts = self.ai_facts.get(&line.view.line_no);
+        let voucher = facts.map_or_else(|| s.voucher_label.clone(), |f| f.number.clone());
+        let why = self.tr.t("bank.ai.why");
+        let (accept, reject) = (crate::i18n::lit("Accept match"), crate::i18n::lit("Reject"));
+        let edit = String::new();
+        let place = match self.ai_tier {
+            Some(crate::AiTier::Cloud) => crate::i18n::lit("Your cloud provider"),
+            Some(crate::AiTier::Local | crate::AiTier::Off) | None => {
+                crate::i18n::lit("This computer")
+            }
+        };
+        let level = match s.confidence {
+            super::Confidence::High => crate::ui::conf::Confidence::High,
+            super::Confidence::Medium => crate::ui::conf::Confidence::Medium,
+            super::Confidence::Low => crate::ui::conf::Confidence::Low,
+        };
+        let keys_free = !ui.ctx().egui_wants_keyboard_input();
+        let action = crate::ui::prop::Prop::new(&why)
+            .labels(&accept, &edit, &reject)
+            .without_edit()
+            .handles_keys(keys_free)
+            .show(
+                ui,
+                |ui| {
+                    ui.label(egui::RichText::new(crate::i18n::lit("Bank match")).strong());
+                    ui.label(
+                        egui::RichText::new(crate::i18n::lit("suggested by bank matching"))
+                            .size(crate::theme::TEXT_META),
+                    );
+                    ui.end_row();
+                    let _ = crate::ui::chip::chip(ui, &line.view.description);
+                    // Rows of their own: chips do not wrap inside a row (see the 2B card).
+                    ui.end_row();
+                    let _ = crate::ui::chip::chip(ui, &place);
+                    let _ = crate::ui::conf::conf(ui, level, &self.tr);
+                },
+                |ui| ai_body(ui, &self.tr, &voucher, &s.reason, facts, line.view.line_no),
+                |ui| ai_checks(ui, &self.tr, &voucher, facts),
+            );
+        match action {
+            Some(crate::ui::prop::PropAction::Accept) => events.push(UiEvent::Accept(index)),
+            Some(crate::ui::prop::PropAction::Reject) => events.push(UiEvent::Skip(index)),
+            Some(crate::ui::prop::PropAction::Edit) | None => {}
         }
     }
 
@@ -1035,6 +1168,63 @@ fn draw_verdict(ui: &mut Ui, verdict: BrsVerdict, tr: &Tr) {
         crate::ui::mock_table::panel_title(ui, glyph, &title);
         para(ui, &text, TEXT_BODY, t.text_2);
     });
+}
+
+/// The body of the assistant's card: what it matches, the engine's reason and the two amounts.
+fn ai_body(
+    ui: &mut Ui,
+    tr: &Tr,
+    voucher: &str,
+    reason: &str,
+    facts: Option<&super::AiFacts>,
+    line_no: u32,
+) {
+    let t = tokens(ui);
+    ui.label(egui::RichText::new(tr.tf("bank.ai.matches", &[("voucher", voucher)])).strong());
+    para(ui, reason, crate::theme::TEXT_META, t.text_2);
+    let Some(f) = facts else {
+        return;
+    };
+    let amount = format::amount(f.amount);
+    let voucher_row = match f.voucher_date {
+        Some(date) => format!("{voucher} ({})", format::date(date)),
+        None => voucher.to_owned(),
+    };
+    egui::Grid::new(("bank-ai-figures", line_no))
+        .num_columns(2)
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(crate::i18n::lit("Bank line")).color(t.text_2));
+            ui.label(&amount);
+            ui.end_row();
+            ui.label(egui::RichText::new(voucher_row).color(t.text_2));
+            ui.label(&amount);
+            ui.end_row();
+        });
+}
+
+/// The engine's checks on the assistant's card.
+fn ai_checks(ui: &mut Ui, tr: &Tr, voucher: &str, facts: Option<&super::AiFacts>) {
+    let t = tokens(ui);
+    let mut lines = vec![
+        tr.t("bank.ai.check.equal"),
+        tr.tf("bank.ai.check.unmatched", &[("voucher", voucher)]),
+    ];
+    if let Some(f) = facts {
+        lines.push(tr.tf(
+            "bank.ai.check.days",
+            &[("days", f.days_apart.to_string().as_str())],
+        ));
+    }
+    for text in lines {
+        ui.horizontal_wrapped(|ui| {
+            crate::ui::icon::icon(ui, Icon::Check, t.ok);
+            ui.label(
+                egui::RichText::new(text)
+                    .size(crate::theme::TEXT_META)
+                    .color(t.ok),
+            );
+        });
+    }
 }
 
 #[cfg(test)]

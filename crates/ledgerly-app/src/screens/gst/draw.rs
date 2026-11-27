@@ -803,7 +803,8 @@ impl GstScreen {
             };
             para(ui, &line, TEXT_BODY, t.text_2);
             ui.add_space(SPACE_3);
-            ui.horizontal(|ui| {
+            // Wrapping, so Explain with the three IMS buttons stays inside the column.
+            ui.horizontal_wrapped(|ui| {
                 if explainable
                     && button_icon(
                         ui,

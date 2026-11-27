@@ -185,7 +185,7 @@ const ENGINE_TEXT: &[&str] = &[
     // The integrity head, as the audit log writes it.
     "event ",
     // The reasons the review queue's sources give for being unlisted.
-    "there is no GSTR-2B reader",
+    "the queue does not list 2B explanations",
     "the engine does not suggest new ledgers",
     "bill photos are not read yet",
     "plain-words entry needs the assistant",

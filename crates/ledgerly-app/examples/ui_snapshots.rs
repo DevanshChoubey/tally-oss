@@ -443,6 +443,9 @@ enum Fixture {
     /// mock's cause and sends nothing ([`godavari_explain_file`]): the mock's
     /// `ai.gst.recon-explain` states.
     GodavariExplain,
+    /// The sample company with receipt RC/0219 moved to 14 Nov and the test provider naming it
+    /// for the KSK INDORE line ([`godavari_bank_ai_file`]): the mock's `bank.ai-suggestions`.
+    GodavariBankAi,
     /// [`Fixture::GodavariAssistant`] with the capture's OCR reader ready, as when both model
     /// files are there and load: the mock's `ai.ai-settings.local-ready`.
     GodavariOcrReady,
@@ -491,6 +494,7 @@ impl Fixture {
             Fixture::GodavariBillOcrs => Some(godavari_bill_ocrs_file(dir)),
             Fixture::GodavariCloudBill => Some(godavari_cloud_bill_file(dir)),
             Fixture::GodavariExplain => Some(godavari_explain_file(dir)),
+            Fixture::GodavariBankAi => Some(godavari_bank_ai_file(dir)),
             Fixture::Main => Some(company_file(dir)),
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
@@ -522,6 +526,7 @@ impl Fixture {
                     | Fixture::GodavariBillOcrs
                     | Fixture::GodavariCloudBill
                     | Fixture::GodavariExplain
+                    | Fixture::GodavariBankAi
                     | Fixture::GodavariOcrReady
                     | Fixture::GodavariOcrHeld
                     | Fixture::Main
@@ -987,8 +992,73 @@ impl ledgerly_api::CloudTransport for CaptureExplainCloud {
 /// whole cloud path and comes back with the mock's cause.
 fn godavari_explain_file(dir: &Path) -> Api {
     let mut api = godavari_cloud_bill_file(dir);
+    // The explanation goes to the provider's general model (`cloud_model_for`).
+    api.set_cloud_settings(&ledgerly_api::CloudSettings {
+        format: Some("messages".to_owned()),
+        model: Some("claude-sonnet-5-5".to_owned()),
+        ..ledgerly_api::CloudSettings::default()
+    })
+    .unwrap();
     api.attach_cloud_transport(Box::new(CaptureExplainCloud))
         .unwrap();
+    api
+}
+
+/// The KSK INDORE line's row in the sample statement (`saptagiri-nov-2026.mt940`, its `:61:`
+/// line counted from 1).
+const KSK_ROW: u32 = 23;
+
+/// The sample company with an assistant suggestion on the bank screen, as the mock's
+/// `bank.ai-suggestions` (L09, KSK INDORE to RC/0219). RC/0219 is moved from 20 Nov to 14 Nov, six
+/// days from the line and past the exact matcher's three, and given the NEFT bank details the
+/// seed leaves out of an uncleared line; the test provider names it for the line. The tier is
+/// this computer.
+fn godavari_bank_ai_file(dir: &Path) -> Api {
+    use ledgerly_api::{FixedAnswers, MatchSuggestion};
+    use ledgerly_model::{BankAllocation, InstrumentKind};
+    let mut api = godavari_company_file(dir);
+    let books = match api.books().unwrap() {
+        ledgerly_core::Outcome::Value(b) => b,
+        ledgerly_core::Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let bank = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Saptagiri Commercial Bank A/c")
+        .unwrap()
+        .id;
+    let mut receipt = books
+        .vouchers
+        .values()
+        .find(|v| v.number.as_deref() == Some("RC/0219"))
+        .cloned()
+        .unwrap();
+    receipt.date = date!(2026 - 11 - 14);
+    for line in &mut receipt.ledger_lines {
+        if line.ledger == bank {
+            line.bank = Some(BankAllocation {
+                instrument: InstrumentKind::Neft,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            });
+        }
+    }
+    let rc = receipt.id;
+    run(&mut api, Command::AlterVoucher(receipt));
+    api.attach_assistant(Box::new(FixedAnswers::new().with_bank_line(
+        KSK_ROW,
+        MatchSuggestion {
+            statement_row: KSK_ROW,
+            vouchers: vec![rc],
+            ledger_name: None,
+            reason: "KSK is the alias of Kisan Seva Kendra (Indore)".to_owned(),
+            confidence_permille: 600,
+        },
+    )));
+    api.set_ai_tier(ledgerly_api::AiTier::Local).unwrap();
     api
 }
 
@@ -2366,6 +2436,18 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::B, NONE)])
             .wait(30)
             .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None),
+        // A on Saptagiri: the AI suggestions tab, the KSK INDORE line and its proposal card.
+        shot("bank.ai-suggestions", &[palette])
+            .query("Bank Reconciliation")
+            .then(&[(Key::Enter, NONE)])
+            .seek("Saptagiri Commercial Bank A/c")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::A, NONE)])
+            .wait(10)
+            .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None)
+            .on(Fixture::GodavariBankAi)
+            .ai_on(),
         // Ctrl+E on the Statement tab writes the reconciliation statement; the save dialog is
         // scripted to a new .csv file, so the screen says where it went.
         shot("bank.brs-exported", &[palette])
@@ -2781,7 +2863,7 @@ fn light_shots() -> Vec<Shot> {
             .ai_on(),
         // X on Nilgiri's NST/1145, the mock's G2: the question goes to the capture's provider,
         // which names the mock's cause; the card is the engine's figures in templates.
-        shot("ai.gst.recon-explain", &[(Key::G, NONE), (Key::Num3, NONE)])
+        shot("gst.recon-explain", &[(Key::G, NONE), (Key::Num3, NONE)])
             .seek("NST/1145")
             .press(&[(Key::X, NONE)])
             .wait(40)
@@ -2789,7 +2871,7 @@ fn light_shots() -> Vec<Shot> {
             .on(Fixture::GodavariExplain)
             .ai_on(),
         shot(
-            "ai.gst.recon-explain-asking",
+            "gst.recon-explain-asking",
             &[(Key::G, NONE), (Key::Num3, NONE)],
         )
         .seek("NST/1145")

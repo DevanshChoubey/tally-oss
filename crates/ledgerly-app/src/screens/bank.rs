@@ -322,11 +322,14 @@ pub enum LineStatus {
     Skipped,
 }
 
-/// The two tabs.
+/// The tabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     /// Lines and suggestions.
     Matching,
+    /// Only the lines the assistant has a suggestion for (the mock's `bank.ai-suggestions`).
+    /// Offered only while the assistant is on.
+    Suggestions,
     /// The reconciliation statement.
     Statement,
 }
@@ -391,6 +394,22 @@ pub struct BankScreen {
     /// Lines the user skipped while they showed the assistant's suggestion, for the host to
     /// reject; oldest first.
     rejected: Vec<u32>,
+    /// What the engine reported about each assistant suggestion, by statement line, for its card.
+    ai_facts: std::collections::BTreeMap<u32, AiFacts>,
+}
+
+/// What the engine reported about one of the assistant's suggestions, drawn on its card. Every
+/// figure is the engine's: the provider names only the voucher.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct AiFacts {
+    /// The voucher's number, or `voucher <id>` when it has none.
+    pub(super) number: String,
+    /// The voucher's date, when the books could be read.
+    pub(super) voucher_date: Option<Date>,
+    /// The amount, equal on the line and the voucher (the engine checked).
+    pub(super) amount: Paise,
+    /// Days between the line and the voucher, as the engine counts them.
+    pub(super) days_apart: i64,
 }
 
 impl BankScreen {
@@ -498,6 +517,7 @@ impl BankScreen {
             can_switch: false,
             switch_requested: false,
             rejected: Vec::new(),
+            ai_facts: std::collections::BTreeMap::new(),
         })
     }
 
@@ -517,9 +537,55 @@ impl BankScreen {
         self.tab
     }
 
-    /// Shows a tab.
+    /// Shows a tab. The AI suggestions tab is refused while the assistant is off, and it moves
+    /// the focus to the first of its lines that still waits (else its first line).
     pub fn set_tab(&mut self, tab: Tab) {
+        if tab == Tab::Suggestions && !self.offers_ai() {
+            return;
+        }
         self.tab = tab;
+        if tab == Tab::Suggestions {
+            let shown = self.shown_lines();
+            let first = shown
+                .iter()
+                .copied()
+                .find(|i| {
+                    self.lines
+                        .get(*i)
+                        .is_some_and(|l| l.status == LineStatus::Pending)
+                })
+                .or_else(|| shown.first().copied());
+            if let Some(i) = first {
+                self.focus = i;
+            }
+        }
+    }
+
+    /// Whether the assistant is on for this company (as of the last frame), so its tab is offered.
+    #[must_use]
+    pub fn offers_ai(&self) -> bool {
+        matches!(
+            self.ai_tier,
+            Some(crate::AiTier::Local | crate::AiTier::Cloud)
+        )
+    }
+
+    /// Whether statement line `index` has a suggestion from the assistant, decided or not.
+    fn has_ai_suggestion(&self, index: usize) -> bool {
+        self.lines.get(index).is_some_and(|l| {
+            self.suggestions
+                .iter()
+                .any(|s| s.kind == MatchKind::AiSuggested && s.lines.contains(&l.view.line_no))
+        })
+    }
+
+    /// The indices of the lines the current tab lists: every line, or on the AI suggestions tab
+    /// the lines the assistant has a suggestion for.
+    #[must_use]
+    pub fn shown_lines(&self) -> Vec<usize> {
+        (0..self.lines.len())
+            .filter(|i| self.tab != Tab::Suggestions || self.has_ai_suggestion(*i))
+            .collect()
     }
 
     /// The number of the focused statement line.
@@ -571,16 +637,23 @@ impl BankScreen {
         std::mem::take(&mut self.confirmed)
     }
 
-    /// Moves to the next statement line, if there is one.
+    /// Moves to the next line the tab lists, if there is one.
     pub fn focus_next(&mut self) {
-        if self.focus.saturating_add(1) < self.lines.len() {
-            self.focus = self.focus.saturating_add(1);
+        if let Some(i) = self.shown_lines().into_iter().find(|i| *i > self.focus) {
+            self.focus = i;
         }
     }
 
-    /// Moves to the previous statement line, if there is one.
+    /// Moves to the previous line the tab lists, if there is one.
     pub fn focus_prev(&mut self) {
-        self.focus = self.focus.saturating_sub(1);
+        if let Some(i) = self
+            .shown_lines()
+            .into_iter()
+            .rev()
+            .find(|i| *i < self.focus)
+        {
+            self.focus = i;
+        }
     }
 
     /// Accepts the suggestion on the focused line: the user confirms it, so it is recorded as a
@@ -750,21 +823,23 @@ impl BankScreen {
         self.advance();
     }
 
-    /// Moves focus to the next waiting line after the focused one, else the first waiting line.
+    /// Moves focus to the next waiting line the tab lists after the focused one, else the first
+    /// such line.
     fn advance(&mut self) {
-        let next = self
-            .lines
-            .iter()
-            .enumerate()
-            .skip(self.focus.saturating_add(1))
-            .find(|(_, l)| l.status == LineStatus::Pending)
-            .or_else(|| {
+        let waiting: Vec<usize> = self
+            .shown_lines()
+            .into_iter()
+            .filter(|i| {
                 self.lines
-                    .iter()
-                    .enumerate()
-                    .find(|(_, l)| l.status == LineStatus::Pending)
+                    .get(*i)
+                    .is_some_and(|l| l.status == LineStatus::Pending)
             })
-            .map(|(i, _)| i);
+            .collect();
+        let next = waiting
+            .iter()
+            .copied()
+            .find(|i| *i > self.focus)
+            .or_else(|| waiting.first().copied());
         if let Some(i) = next {
             self.focus = i;
         }
@@ -966,6 +1041,13 @@ pub fn key_hints(tab: Tab, tr: &Tr) -> Vec<KeyHint> {
             KeyHint::new("B", tr.t("bank.key.statement")),
             KeyHint::new("Ctrl+O", tr.t("bank.key.import")),
         ],
+        Tab::Suggestions => vec![
+            KeyHint::new("Y", tr.t("bank.key.accept_suggestion")),
+            KeyHint::new("N", tr.t("bank.key.reject")),
+            KeyHint::new("J / K", tr.t("keys.move")),
+            KeyHint::new("A", tr.t("bank.key.all_lines")),
+            KeyHint::new("B", tr.t("bank.key.statement")),
+        ],
         Tab::Statement => vec![
             KeyHint::new("B", tr.t("bank.key.all_lines")),
             KeyHint::new("Ctrl+O", tr.t("bank.key.import")),
@@ -995,6 +1077,13 @@ impl Screen for BankScreen {
                 KeyHint::new("M", crate::i18n::lit("Match by hand")),
                 KeyHint::new("B", crate::i18n::lit("Reconciliation statement")),
                 KeyHint::new("Ctrl+O", crate::i18n::lit("Import statement")),
+            ],
+            Tab::Suggestions => vec![
+                KeyHint::new("Y", crate::i18n::lit("Accept suggestion")),
+                KeyHint::new("N", crate::i18n::lit("Reject")),
+                KeyHint::new("J / K", crate::i18n::lit("Move")),
+                KeyHint::new("A", crate::i18n::lit("All lines")),
+                KeyHint::new("B", crate::i18n::lit("Reconciliation statement")),
             ],
             Tab::Statement => vec![
                 KeyHint::new("B", crate::i18n::lit("All lines")),

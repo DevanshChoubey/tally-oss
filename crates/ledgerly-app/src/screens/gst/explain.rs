@@ -405,6 +405,9 @@ pub(super) fn draw_card(
                 {
                     let _ = chip(ui, number);
                 }
+                // A row of its own, as the mock's head: chips do not wrap inside a row, so four
+                // on one row would widen the card past its column.
+                ui.end_row();
                 let _ = chip(ui, &place_words(tier));
                 let _ = conf(ui, Confidence::Low, tr);
             },
