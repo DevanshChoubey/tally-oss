@@ -1649,7 +1649,7 @@
    "kind": "happy",
    "hash": "screen=home&state=auditor",
    "title": "Home, signed in as the auditor",
-   "description": "The read-only banner above Home for the Auditor level."
+   "description": "The read-only banner above Home for the Auditor level; what the level disallows (voucher entry, New sale) is not shown."
   },
   {
    "id": "ca.export",
@@ -1666,11 +1666,74 @@
    "description": "Column mapping, a saved template and the preview with each exception beside its row."
   },
   {
+   "id": "security.user-new",
+   "kind": "happy",
+   "hash": "screen=security&state=user-new",
+   "title": "Create user",
+   "description": "A user name, a security level and the password twice; Enter creates the user."
+  },
+  {
+   "id": "security.user-alter",
+   "kind": "happy",
+   "hash": "screen=security&state=user-alter",
+   "title": "Alter user",
+   "description": "The level and Active or Inactive for Ravi, and a new password for a user who forgot theirs."
+  },
+  {
+   "id": "security.change-password",
+   "kind": "happy",
+   "hash": "screen=security&state=change-password",
+   "title": "Change password",
+   "description": "The signed-in user types the current password, then the new one twice."
+  },
+  {
+   "id": "security.level",
+   "kind": "happy",
+   "hash": "screen=security&state=level",
+   "title": "Security level",
+   "description": "Name, Basic facilities of, back-dated days and cut-off, the Disallow and Allow lists and a line to add."
+  },
+  {
+   "id": "security.off-confirm",
+   "kind": "happy",
+   "hash": "screen=security&state=off-confirm",
+   "title": "Switch security control off?",
+   "description": "The administrator is asked before security control goes off; users and levels are kept."
+  },
+  {
+   "id": "security.encrypted",
+   "kind": "happy",
+   "hash": "screen=security&state=encrypted",
+   "title": "Users and security, encrypted file",
+   "description": "The users list of an encrypted company: Alt+V changes the vault password."
+  },
+  {
+   "id": "security.vault-password",
+   "kind": "happy",
+   "hash": "screen=security&state=vault-password",
+   "title": "Change the vault password",
+   "description": "The new vault password, typed twice; the recovery key still opens the file."
+  },
+  {
+   "id": "ca.sheet-stock-items",
+   "kind": "happy",
+   "hash": "screen=ca&state=sheet-stock-items",
+   "title": "Import stock items from a workbook",
+   "description": "The Items worksheet of a workbook mapped as stock items, with a unit that does not exist listed as an exception."
+  },
+  {
+   "id": "ca.sheet-delete-template",
+   "kind": "happy",
+   "hash": "screen=ca&state=sheet-delete-template",
+   "title": "Delete a mapping template?",
+   "description": "Alt+D on a saved template asks before the mapping is deleted."
+  },
+  {
    "id": "start.switch",
    "kind": "happy",
    "hash": "screen=start&state=switch",
    "title": "Switch company (F3)",
-   "description": "The companies opened lately, the open one marked; Enter opens the selected one."
+   "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."
   }
  ]
 }
