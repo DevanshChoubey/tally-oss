@@ -24,6 +24,7 @@ mod composition;
 mod day_book_meta;
 mod deleted_names;
 mod einvoice;
+mod einvoice_irn;
 mod error;
 mod events;
 pub mod facade;
@@ -78,6 +79,9 @@ pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use command::{Command, CommandResult, CreatedId};
 pub use composition::{composition_category_from_stored, composition_category_stored};
+pub use einvoice_irn::{
+    BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, parse_irp_response,
+};
 pub use gst_filing::GstFiling;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{

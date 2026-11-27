@@ -72,6 +72,37 @@ impl Api {
     }
 }
 
+impl Api {
+    /// The mapped e-invoice of saved voucher `id` and its JSON, for recording what the IRP
+    /// answered and for spotting a later change (round s23).
+    pub(crate) fn einvoice_document(
+        &self,
+        id: VoucherId,
+    ) -> Result<Outcome<(EInvoice, String)>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let v = books
+            .vouchers
+            .get(&id)
+            .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
+        let Some(number) = v.number.as_deref() else {
+            return Ok(Outcome::unsupported(
+                format!("e-invoice of voucher {}", id.0),
+                "the voucher has no number yet",
+            ));
+        };
+        Ok(match map(books, v, number)?.0 {
+            Outcome::Unsupported(u) => Outcome::Unsupported(u),
+            Outcome::Value(e) => match einvoice_to_json(&e) {
+                Ok(json) => Outcome::Value((e, json)),
+                Err(err) => Outcome::unsupported("e-invoice", err.to_string()),
+            },
+        })
+    }
+}
+
 /// The mapped document, or why there is none.
 struct Mapped(Outcome<EInvoice>);
 
