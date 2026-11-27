@@ -57,7 +57,7 @@ use ledgerly_core::{
 };
 use ledgerly_model::{
     BillAllocation, BillRefKind, BillWiseConfig, Books, Group, Ledger, LedgerLine, Masters,
-    NumberingMethod, ReservedGroup, Voucher, VoucherMode, VoucherStatus,
+    NumberingMethod, ReservedGroup, ReservedLedger, Voucher, VoucherMode, VoucherStatus,
 };
 pub use ledgerly_tally_xml::masters::{ImportMaster, ImportMasterKind};
 use ledgerly_tally_xml::masters::{RawElement, decode_xml_bytes, parse_import_masters_bytes};
@@ -65,8 +65,8 @@ pub use ledgerly_tally_xml::vouchers::TVoucher;
 use ledgerly_tally_xml::vouchers::{TLedgerEntry, check_envelope_root, parse_vouchers_xml};
 
 use crate::mapping::{
-    MapError, bill_kind, element_flag, extra_text, insert_unique, node_flag, normalize_parent,
-    voucher_extra, voucher_label,
+    MapError, bill_kind, element_flag, extra_text, insert_unique, is_profit_and_loss_in, node_flag,
+    normalize_parent, voucher_extra, voucher_label,
 };
 
 /// How a master that already exists in the company is treated (the import screen's "Behaviour
@@ -286,8 +286,12 @@ fn dropped(m: &ImportMaster, consumed: &[&str]) -> Vec<String> {
             out.push(format!("field <{}> is not imported", element.name));
         }
     }
-    for (key, _) in &m.attributes {
-        if key != "NAME" && key != "ACTION" {
+    for (key, value) in &m.attributes {
+        // An empty RESERVEDNAME marks an ordinary master; a reserved name is read by the ledger
+        // and group steps.
+        let reserved = key == "RESERVEDNAME"
+            && (value.trim().is_empty() || consumed.contains(&"RESERVEDNAME"));
+        if key != "NAME" && key != "ACTION" && !reserved {
             out.push(format!("attribute {key} is not imported"));
         }
     }
@@ -396,7 +400,12 @@ fn opening(object: &str, extra: &[RawElement]) -> Result<Option<SignedAmount>, E
     Ok(Some(SignedAmount { amount, side }))
 }
 
-const LEDGER_FIELDS: [&str; 3] = ["OPENINGBALANCE", "ISBILLWISEON", "ISCOSTCENTRESON"];
+const LEDGER_FIELDS: [&str; 4] = [
+    "OPENINGBALANCE",
+    "ISBILLWISEON",
+    "ISCOSTCENTRESON",
+    "RESERVEDNAME",
+];
 
 fn ledger_step(
     m: &ImportMaster,
@@ -409,7 +418,11 @@ fn ledger_step(
         element_flag(object, &m.extra, "ISBILLWISEON").map_err(|e| from_map(object, &e))?;
     let cost_centres =
         element_flag(object, &m.extra, "ISCOSTCENTRESON").map_err(|e| from_map(object, &e))?;
-    let existing = masters.ledgers.values().find(|l| l.name == m.name);
+    let existing = masters
+        .ledgers
+        .values()
+        .find(|l| l.name == m.name)
+        .or_else(|| profit_and_loss_of_file(m, masters));
     let Some(existing) = existing else {
         let group = parent_id(m, masters, object)?;
         let bill_wise = bill_wise.unwrap_or_else(|| under_parties(masters, group));
@@ -447,6 +460,25 @@ fn ledger_step(
             cost_centres,
         },
     )
+}
+
+/// The company's Profit & Loss A/c when the file's ledger under Primary is that ledger under
+/// another name: its reserved name says so, or its GUID is the one the company's Profit & Loss
+/// A/c carries from an earlier import. Matched by name otherwise.
+fn profit_and_loss_of_file<'a>(m: &ImportMaster, masters: &'a Masters) -> Option<&'a Ledger> {
+    if normalize_parent(m.parent.as_deref()).is_some() {
+        return None;
+    }
+    let pl = masters
+        .ledgers
+        .values()
+        .find(|l| l.reserved == Some(ReservedLedger::ProfitAndLoss))?;
+    let by_reserved_name = is_profit_and_loss_in(&m.name, &m.attributes, &m.extra);
+    let by_guid = matches!(
+        (m.guid.as_deref(), pl.tally.as_ref()),
+        (Some(file), Some(ours)) if !file.trim().is_empty() && file.trim() == ours.guid
+    );
+    (by_reserved_name || by_guid).then_some(pl)
 }
 
 /// Whether `group` is Sundry Debtors or Sundry Creditors, or a group under one of them: a party
@@ -529,6 +561,9 @@ fn existing_ledger_step(
         }
         MasterBehaviour::ModifyWithNewData => {
             let mut after = existing.clone();
+            // Only the Profit & Loss A/c is matched under another name; the file's name is new
+            // data for it.
+            after.name.clone_from(&m.name);
             if normalize_parent(m.parent.as_deref()).is_some() {
                 after.group = Some(parent_id(m, masters, object)?);
             }

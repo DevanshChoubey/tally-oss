@@ -194,7 +194,10 @@ fn deleting_a_reserved_group_errors_reserved_group() {
     let b = books();
     assert_eq!(
         delete_group(GroupId(1), &b),
-        Err(EngineError::ReservedGroup(ReservedGroup::CurrentAssets))
+        Err(EngineError::ReservedGroup {
+            reserved: ReservedGroup::CurrentAssets,
+            name: "Current Assets".to_owned(),
+        })
     );
     // Even a reserved group with no children or ledgers is protected (Cash-in-Hand has a ledger,
     // so use a reserved group that is empty: the check is on the marker, not on emptiness).
@@ -205,7 +208,10 @@ fn deleting_a_reserved_group_errors_reserved_group() {
     );
     assert_eq!(
         delete_group(GroupId(20), &b),
-        Err(EngineError::ReservedGroup(ReservedGroup::Provisions))
+        Err(EngineError::ReservedGroup {
+            reserved: ReservedGroup::Provisions,
+            name: "Provisions".to_owned(),
+        })
     );
 }
 
@@ -219,7 +225,10 @@ fn a_renamed_reserved_group_is_still_protected() {
     }
     assert_eq!(
         delete_group(GroupId(3), &b),
-        Err(EngineError::ReservedGroup(ReservedGroup::SundryDebtors))
+        Err(EngineError::ReservedGroup {
+            reserved: ReservedGroup::SundryDebtors,
+            name: "Customers".to_owned(),
+        })
     );
 }
 
@@ -468,7 +477,10 @@ fn deleting_a_reserved_ledger_errors_reserved_ledger() {
     let b = books();
     assert_eq!(
         delete_ledger(LedgerId(1), &b),
-        Err(EngineError::ReservedLedger(ReservedLedger::Cash))
+        Err(EngineError::ReservedLedger {
+            reserved: ReservedLedger::Cash,
+            name: "Cash".to_owned(),
+        })
     );
 }
 
@@ -869,4 +881,24 @@ fn the_profit_and_loss_ledger_is_not_moved_into_a_group() {
         alter_ledger(moved, &b),
         Ok(Outcome::Unsupported(_))
     ));
+}
+
+#[test]
+fn reserved_master_messages_name_the_master_as_the_user_sees_it() {
+    // provenance: derived, s22 follow-up: the message names the group or ledger by the name the
+    // books give it (a renamed reserved group is shown by its new name), never an internal name.
+    let mut b = books();
+    if let Some(g) = b.masters.groups.get_mut(&GroupId(3)) {
+        g.name = "Customers".to_owned();
+    }
+    let group = delete_group(GroupId(3), &b).unwrap_err();
+    assert_eq!(
+        group.to_string(),
+        "group 'Customers' is a reserved group and cannot be deleted"
+    );
+    let ledger = delete_ledger(LedgerId(1), &b).unwrap_err();
+    assert_eq!(
+        ledger.to_string(),
+        "ledger 'Cash' is a reserved ledger and cannot be deleted"
+    );
 }

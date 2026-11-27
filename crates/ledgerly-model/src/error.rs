@@ -53,10 +53,10 @@ pub enum VoucherError {
     #[error("this voucher needs a party")]
     MissingParty,
     /// A line uses a ledger that does not exist.
-    #[error("ledger {0:?} does not exist")]
+    #[error("no ledger has id {}", .0.0)]
     UnknownLedger(LedgerId),
     /// The voucher type does not exist.
-    #[error("voucher type {0:?} does not exist")]
+    #[error("no voucher type has id {}", .0.0)]
     UnknownVoucherType(VoucherTypeId),
     /// No lines.
     #[error("voucher has no lines")]

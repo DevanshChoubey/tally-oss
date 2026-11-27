@@ -1207,3 +1207,25 @@ fn an_adjustment_journal_to_the_profit_and_loss_ledger_moves_the_row() {
     );
     assert_eq!(r.totals, vec![cr(rs(830_000)), dr(rs(830_000))]);
 }
+
+#[test]
+fn the_note_says_the_profit_row_holds_the_profit_and_loss_ledger_balance() {
+    // provenance: derived — the row is "profit + closing balance of the Profit & Loss A/c
+    // ledger" (module docs; help.tallysolutions.com/tally-prime/accounting/
+    // ledgers-and-groups-in-tallyprime/, read 2026-11-27: the predefined Profit & Loss A/c carries
+    // the previous year's profit or loss as its opening balance and takes adjustment journals), so
+    // the note must say both parts, not only the profit.
+    let r = run(
+        &books_with(hand_postings()),
+        &params(Detail::Condensed),
+        &stock(rs(50_000)),
+    );
+    assert!(
+        r.notes.iter().any(|n| n
+            == "Profit and Loss A/c is the profit from the beginning of the books to the as-of \
+                date, including closing stock, plus the balance of the Profit & Loss A/c ledger \
+                (profit from before the books began and adjustments entered on it)."),
+        "{:?}",
+        r.notes
+    );
+}

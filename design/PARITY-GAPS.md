@@ -930,8 +930,19 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   of the errors stay 0-based.
 - Fixed in s22: the bill messages name the ledger ("bill 'INV-1' on ledger 'Debtor A' already
   exists"), and the unbalanced, bill-allocation and over-settle messages print amounts in the app's
-  money format (10,000.00), not debug form. The reserved-ledger and reserved-group messages and
-  "unknown ledger" still print an internal name or id.
+  money format (10,000.00), not debug form.
+- Fixed in s23: the reserved-group and reserved-ledger messages name the master as the books call
+  it ("group 'Customers' is a reserved group and cannot be deleted"); a line on a deleted ledger
+  names it from the audit log ("ledger 'Old Supplier' was deleted; choose another ledger"); an id
+  that never existed is said in words ("no ledger has id 999"), as is an unknown voucher type.
+- Fixed in s23: the balance sheet's note says the Profit and Loss A/c row also holds the balance of
+  the Profit & Loss A/c ledger. The Hindi text of the note is unsourced (`hi.toml`).
+- Fixed in s23: a ledger under Primary is the predefined Profit & Loss A/c when its reserved name
+  says so, whatever it is called (the `RESERVEDNAME` attribute an export writes on the master,
+  observed in a third-party capture: blog.ghanshyamdigital.com, "Export Data from Tally Prime
+  Using XML", read 2026-11-27), in the pull and in the file import; the file import also matches
+  it by the GUID it carries from an earlier import. A renamed reserved group given by the
+  attribute is found in the pull too (it was read only from a child element before).
 - Fixed in s22: the "Read but not imported" and warning lists of a file import show the object and
   the note in their own columns for every row; a note whose text held ": " was split in the wrong
   place before.

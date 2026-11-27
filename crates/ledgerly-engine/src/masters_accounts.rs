@@ -186,7 +186,10 @@ pub fn delete_group(id: GroupId, books: &Books) -> Result<Outcome<Vec<Event>>, E
         });
     };
     if let Some(reserved) = group.reserved {
-        return Err(EngineError::ReservedGroup(reserved));
+        return Err(EngineError::ReservedGroup {
+            reserved,
+            name: group.name.clone(),
+        });
     }
     if let Some(child) = books.masters.groups.values().find(|g| g.parent == Some(id)) {
         return Err(EngineError::InUseByMaster {
@@ -361,7 +364,10 @@ pub fn delete_ledger(id: LedgerId, books: &Books) -> Result<Outcome<Vec<Event>>,
         });
     };
     if let Some(reserved) = ledger.reserved {
-        return Err(EngineError::ReservedLedger(reserved));
+        return Err(EngineError::ReservedLedger {
+            reserved,
+            name: ledger.name.clone(),
+        });
     }
     let vouchers = books
         .vouchers

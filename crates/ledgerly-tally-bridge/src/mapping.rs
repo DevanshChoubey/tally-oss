@@ -331,8 +331,14 @@ impl State {
                 );
             }
         }
-        for (key, _) in &rec.attributes {
-            if key != "NAME" && key != "ACTION" {
+        for (key, value) in &rec.attributes {
+            // An empty RESERVEDNAME marks an ordinary master: it carries nothing to import.
+            let empty_reserved = key == "RESERVEDNAME" && value.trim().is_empty();
+            if key != "NAME"
+                && key != "ACTION"
+                && !empty_reserved
+                && !consumed.contains(&key.as_str())
+            {
                 self.warn(
                     object,
                     format!("attribute {key} is not imported (kept only in the raw capture)"),
@@ -353,7 +359,7 @@ impl State {
             let TallyMaster::Group(rec) = master else {
                 continue;
             };
-            let explicit = extra_text(&rec.extra, "RESERVEDNAME");
+            let explicit = reserved_name(rec);
             let key = explicit.unwrap_or(rec.name.as_str());
             match (seeds.iter().find(|g| g.name == key), explicit) {
                 (Some(seed), _) => reserved.push((rec, seed)),
@@ -492,9 +498,7 @@ impl State {
         // (<https://help.tallysolutions.com/tally-prime/accounting/ledgers-and-groups-in-tallyprime/>,
         // read 2026-11-27): it is mapped as the books' own, with no group and the reserved role.
         let (group, reserved) = match normalize_parent(rec.parent.as_deref()) {
-            None if rec.name == PROFIT_AND_LOSS_LEDGER => {
-                (None, Some(ReservedLedger::ProfitAndLoss))
-            }
+            None if is_profit_and_loss(rec) => (None, Some(ReservedLedger::ProfitAndLoss)),
             None => {
                 return Err(MapError::LedgerWithoutGroup {
                     ledger: rec.name.clone(),
@@ -530,7 +534,12 @@ impl State {
         self.warn_dropped(
             &object,
             rec,
-            &["OPENINGBALANCE", "ISBILLWISEON", "ISCOSTCENTRESON"],
+            &[
+                "OPENINGBALANCE",
+                "ISBILLWISEON",
+                "ISCOSTCENTRESON",
+                "RESERVEDNAME",
+            ],
         );
         self.events
             .push(Event::MasterCreated(MasterSnapshot::Ledger(Ledger {
@@ -831,6 +840,42 @@ pub(crate) fn normalize_parent(raw: Option<&str>) -> Option<String> {
 }
 
 /// Text of the first child element called `tag`, trimmed; `None` when absent or empty.
+/// The master's reserved name: the `RESERVEDNAME` attribute of the master element when it is
+/// not empty (as an observed export writes it, `<LEDGER NAME="Profit &amp; Loss A/c"
+/// RESERVEDNAME="Profit &amp; Loss A/c">`; blog.ghanshyamdigital.com, "Export Data from Tally
+/// Prime Using XML", read 2026-11-27), else a `RESERVEDNAME` child element.
+pub(crate) fn reserved_name(rec: &MasterRecord) -> Option<&str> {
+    reserved_name_in(&rec.attributes, &rec.extra)
+}
+
+/// [`reserved_name`] over a master's attributes and child elements.
+pub(crate) fn reserved_name_in<'a>(
+    attributes: &'a [(String, String)],
+    extra: &'a [RawElement],
+) -> Option<&'a str> {
+    attributes
+        .iter()
+        .find(|(k, _)| k == "RESERVEDNAME")
+        .map(|(_, v)| v.trim())
+        .filter(|v| !v.is_empty())
+        .or_else(|| extra_text(extra, "RESERVEDNAME"))
+}
+
+/// Whether a ledger under Primary is the predefined Profit & Loss A/c: by its reserved name, or
+/// by its name when the export gives no reserved name.
+pub(crate) fn is_profit_and_loss(rec: &MasterRecord) -> bool {
+    is_profit_and_loss_in(&rec.name, &rec.attributes, &rec.extra)
+}
+
+/// [`is_profit_and_loss`] over a master's name, attributes and child elements.
+pub(crate) fn is_profit_and_loss_in(
+    name: &str,
+    attributes: &[(String, String)],
+    extra: &[RawElement],
+) -> bool {
+    reserved_name_in(attributes, extra).unwrap_or(name) == PROFIT_AND_LOSS_LEDGER
+}
+
 pub(crate) fn extra_text<'a>(extra: &'a [RawElement], tag: &str) -> Option<&'a str> {
     extra
         .iter()

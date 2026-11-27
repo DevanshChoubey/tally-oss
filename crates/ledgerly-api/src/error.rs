@@ -19,6 +19,15 @@ pub enum ApiError {
     /// The engine refused the command. Nothing was written.
     #[error(transparent)]
     Engine(#[from] EngineError),
+    /// A line names a ledger that was deleted; the name is the one it had when it was deleted,
+    /// from the audit log. Nothing was written.
+    #[error("ledger '{name}' was deleted; choose another ledger")]
+    DeletedLedger {
+        /// The ledger's id.
+        ledger: ledgerly_core::LedgerId,
+        /// Its name when it was deleted.
+        name: String,
+    },
     /// The store failed. When a commit failed, nothing was written.
     #[error(transparent)]
     Store(#[from] StoreError),

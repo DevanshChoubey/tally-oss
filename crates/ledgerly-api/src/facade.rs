@@ -49,6 +49,7 @@ use ledgerly_store::{Actor, AuditMeta, Event, SqliteStore, Store, StoreError};
 
 use crate::bank::Statements;
 use crate::command::{self, Command, CommandResult};
+use crate::deleted_names;
 use crate::error::ApiError;
 use crate::events::{lock_date, read_all};
 use crate::report::{self, ExportFormat};
@@ -275,7 +276,9 @@ impl Api {
             Cache::Stale => return Err(ApiError::Stale),
         };
         let cmd = command::assign_ids(cmd, books)?;
-        let mut events = match command::run(cmd, books, self.lock)? {
+        let run = command::run(cmd, books, self.lock)
+            .map_err(|e| deleted_names::name_deleted_ledger(&self.store, ApiError::from(e)));
+        let mut events = match run? {
             Outcome::Value(events) => events,
             Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
         };

@@ -19,6 +19,7 @@ mod bank_ai;
 mod brs_statement;
 mod command;
 mod day_book_meta;
+mod deleted_names;
 mod einvoice;
 mod error;
 mod events;
