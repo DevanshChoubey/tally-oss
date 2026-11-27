@@ -176,6 +176,17 @@ fn initialise(
     })
 }
 
+/// Opens the plain company file at `path` again with the usual settings (after a failed
+/// encryption put the store in memory).
+pub(crate) fn reopen_plain(path: &Path) -> Result<Connection, StoreError> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    configure(&conn)?;
+    Ok(conn)
+}
+
 /// Refuses a file written by a newer build.
 pub(crate) fn refuse_too_new(found: u32) -> Result<(), StoreError> {
     if found > SCHEMA_VERSION {

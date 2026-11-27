@@ -431,8 +431,8 @@ fn export_tally_xml_into_a_missing_folder_exits_2() {
 #[test]
 fn verify_and_export_refuse_an_encrypted_file_clearly() {
     let (dir, path) = company_file();
-    let api = Api::open(&path).unwrap();
-    let (api, _key) = api.encrypt_company("vault-pass").unwrap();
+    let mut api = Api::open(&path).unwrap();
+    let _key = api.encrypt_company("vault-pass").unwrap();
     drop(api);
     for args in [
         vec!["verify", path.to_str().unwrap()],

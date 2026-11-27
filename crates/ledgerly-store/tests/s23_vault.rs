@@ -172,9 +172,9 @@ fn a_converted_company_reopens_with_its_password_and_leaves_no_plain_text() {
     let dir = tempfile::tempdir().unwrap();
     let twin_dir = tempfile::tempdir().unwrap();
     let twin = plain(twin_dir.path(), "twin.ledgerly");
-    let store = plain(dir.path(), "books.ledgerly");
-    let path = store.path().to_path_buf();
-    let (vault, key) = store.convert_to_vault(PASSWORD).unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let path = vault.path().to_path_buf();
+    let key = vault.convert_to_vault(PASSWORD).unwrap();
     assert!(vault.is_vault());
     // 64 hexadecimal digits in sixteen groups of four, joined by fifteen dashes.
     assert_eq!(key.expose().len(), 64 + 15);
@@ -210,9 +210,8 @@ fn a_converted_company_reopens_with_its_password_and_leaves_no_plain_text() {
 #[test]
 fn every_kind_of_write_reaches_the_encrypted_file() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut vault, _key) = plain(dir.path(), "books.ledgerly")
-        .convert_to_vault(PASSWORD)
-        .unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let _key = vault.convert_to_vault(PASSWORD).unwrap();
     let path = vault.path().to_path_buf();
     let reopen = || SqliteStore::open_vault(&path, VaultSecret::Password(PASSWORD)).unwrap();
 
@@ -249,9 +248,8 @@ fn every_kind_of_write_reaches_the_encrypted_file() {
 #[test]
 fn a_wrong_password_is_refused_and_the_recovery_key_sets_a_new_one() {
     let dir = tempfile::tempdir().unwrap();
-    let (vault, key) = plain(dir.path(), "books.ledgerly")
-        .convert_to_vault(PASSWORD)
-        .unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let key = vault.convert_to_vault(PASSWORD).unwrap();
     let path = vault.path().to_path_buf();
     drop(vault);
 
@@ -288,9 +286,8 @@ fn a_wrong_password_is_refused_and_the_recovery_key_sets_a_new_one() {
 #[test]
 fn a_changed_byte_is_refused_as_damage() {
     let dir = tempfile::tempdir().unwrap();
-    let (vault, _key) = plain(dir.path(), "books.ledgerly")
-        .convert_to_vault(PASSWORD)
-        .unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let _key = vault.convert_to_vault(PASSWORD).unwrap();
     let path = vault.path().to_path_buf();
     drop(vault);
     let mut bytes = std::fs::read(&path).unwrap();
@@ -306,9 +303,8 @@ fn a_changed_byte_is_refused_as_damage() {
 #[test]
 fn a_second_writer_is_refused_and_keeps_its_books_unchanged() {
     let dir = tempfile::tempdir().unwrap();
-    let (vault, _key) = plain(dir.path(), "books.ledgerly")
-        .convert_to_vault(PASSWORD)
-        .unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let _key = vault.convert_to_vault(PASSWORD).unwrap();
     let path = vault.path().to_path_buf();
     drop(vault);
     let mut first = SqliteStore::open_vault(&path, VaultSecret::Password(PASSWORD)).unwrap();
@@ -338,9 +334,8 @@ fn a_second_writer_is_refused_and_keeps_its_books_unchanged() {
 fn a_backup_of_a_vault_is_encrypted_and_opens_with_the_same_password() {
     let dir = tempfile::tempdir().unwrap();
     let backups = tempfile::tempdir().unwrap();
-    let (vault, _key) = plain(dir.path(), "books.ledgerly")
-        .convert_to_vault(PASSWORD)
-        .unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let _key = vault.convert_to_vault(PASSWORD).unwrap();
     let copy = backup_to(
         &vault,
         backups.path(),
@@ -360,13 +355,16 @@ fn a_backup_of_a_vault_is_encrypted_and_opens_with_the_same_password() {
 #[test]
 fn an_empty_password_and_a_double_conversion_are_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let store = plain(dir.path(), "books.ledgerly");
+    let mut vault = plain(dir.path(), "books.ledgerly");
     assert!(matches!(
-        store.convert_to_vault(""),
+        vault.convert_to_vault(""),
         Err(StoreError::VaultRefused(_))
     ));
-    let store = SqliteStore::open(&dir.path().join("books.ledgerly")).unwrap();
-    let (vault, _key) = store.convert_to_vault(PASSWORD).unwrap();
+    assert!(!vault.is_vault(), "an empty password leaves the file plain");
+    vault
+        .commit(&[Event::VoucherPosted(voucher(2, 300))], &meta())
+        .unwrap();
+    let _key = vault.convert_to_vault(PASSWORD).unwrap();
     assert!(matches!(
         vault.convert_to_vault(PASSWORD),
         Err(StoreError::VaultRefused(_))

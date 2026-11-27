@@ -404,18 +404,15 @@ impl SqliteStore {
         self.vault.is_some()
     }
 
-    /// Encrypts this company file in place with `password`, and returns the store (now a vault,
-    /// held in memory) and the recovery key, which is shown once and never stored.
+    /// Encrypts this company file in place with `password`; the store is then a vault, held in
+    /// memory. Returns the recovery key, which is shown once and never stored.
     ///
     /// The plain file and its `-wal` and `-shm` files are deleted (not overwritten on disk).
     ///
     /// # Errors
     /// [`StoreError::VaultRefused`] for an empty password or a store that is already a vault;
     /// [`StoreError::Sqlite`] or [`StoreError::Io`] when the image cannot be taken or written.
-    pub fn convert_to_vault(
-        self,
-        password: &str,
-    ) -> Result<(SqliteStore, RecoveryKey), StoreError> {
+    pub fn convert_to_vault(&mut self, password: &str) -> Result<RecoveryKey, StoreError> {
         if self.vault.is_some() {
             return Err(refused("this company file is already encrypted"));
         }
@@ -432,7 +429,6 @@ impl SqliteStore {
         header.extend_from_slice(&wrap(&params, password.as_bytes(), &data_key)?);
         header.extend_from_slice(&wrap(&params, recovery.as_ref(), &data_key)?);
         let sealed = seal(&header, &data_key, &image)?;
-        let path = self.path.clone();
         let mut memory = Connection::open_in_memory()?;
         memory.deserialize_read_exact(
             MAIN_DB,
@@ -443,16 +439,25 @@ impl SqliteStore {
         configure_memory(&memory)?;
         // Close the plain connection first, so its WAL is folded into the file that the rename
         // then replaces, and nothing reopens the plain pages.
-        drop(self);
-        write_atomically(&path, &sealed)?;
-        remove_if_there(&sibling(&path, "-wal"));
-        remove_if_there(&sibling(&path, "-shm"));
-        let store = SqliteStore {
-            conn: memory,
-            path,
-            vault: Some(VaultState::new(data_key, header, &sealed)),
-        };
-        Ok((store, format_recovery(&recovery)))
+        drop(std::mem::replace(&mut self.conn, memory));
+        if let Err(e) = write_atomically(&self.path, &sealed) {
+            // The plain file is still in place: go back to it, so the store keeps saving there.
+            match crate::schema::reopen_plain(&self.path) {
+                Ok(conn) => self.conn = conn,
+                Err(reopen) => {
+                    tracing::warn!(error = %reopen, "could not reopen the plain company file");
+                    self.vault = Some(VaultState::new(data_key, header, &[]));
+                    if let Some(v) = &self.vault {
+                        v.failed.store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
+            }
+            return Err(e);
+        }
+        remove_if_there(&sibling(&self.path, "-wal"));
+        remove_if_there(&sibling(&self.path, "-shm"));
+        self.vault = Some(VaultState::new(data_key, header, &sealed));
+        Ok(format_recovery(&recovery))
     }
 
     /// Opens an encrypted company file with its password or recovery key. The books are

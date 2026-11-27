@@ -609,10 +609,14 @@ fn only_the_administrator_encrypts_and_the_vault_keeps_users_and_books() {
     let (_dir, path, mut api) = secured();
     api.sign_out();
     api.sign_in("Ravi", &pw("ravi-pass")).unwrap();
-    assert!(matches!(api.may_encrypt(), Err(ApiError::AccessDenied(_))));
+    assert!(matches!(
+        api.may_encrypt("vault-pass"),
+        Err(ApiError::AccessDenied(_))
+    ));
     api.sign_out();
     api.sign_in("Meera", &pw("admin-pass")).unwrap();
-    let (mut api, key) = api.encrypt_company("vault-pass").unwrap();
+    assert!(matches!(api.may_encrypt(""), Err(ApiError::Security(_))));
+    let key = api.encrypt_company("vault-pass").unwrap();
     assert!(api.is_encrypted());
     value(api.execute(Command::PostVoucher(payment(1, date!(2026 - 05 - 01), 100))));
     drop(api);

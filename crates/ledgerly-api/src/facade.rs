@@ -449,37 +449,9 @@ impl Api {
         &self.store
     }
 
-    /// Hands the store to `f`, which returns a replacement (S23: encrypting the file in place);
-    /// everything else of the session is kept. On error the store is gone and the company must
-    /// be opened again.
-    pub(crate) fn replace_store<T>(
-        self,
-        f: impl FnOnce(SqliteStore) -> Result<(SqliteStore, T), ledgerly_store::StoreError>,
-    ) -> Result<(Self, T), ApiError> {
-        let Self {
-            store,
-            clock,
-            actor,
-            cache,
-            lock,
-            bank,
-            assistant,
-            key_vault,
-            session,
-        } = self;
-        let (store, out) = f(store)?;
-        let api = Self {
-            store,
-            clock,
-            actor,
-            cache,
-            lock,
-            bank,
-            assistant,
-            key_vault,
-            session,
-        };
-        Ok((api, out))
+    /// The store, for writes outside a command (S23: encrypting the file in place).
+    pub(crate) fn store_mut(&mut self) -> &mut SqliteStore {
+        &mut self.store
     }
 
     /// The lock date in force, from the audit log.

@@ -42,28 +42,37 @@ impl Api {
         self.store().is_vault()
     }
 
-    /// Refuses unless the signed-in user may encrypt the company file (the administrator; anyone
-    /// when security control is off). Screens check this before asking for a password, since
-    /// [`Api::encrypt_company`] consumes the company.
+    /// Refuses unless the signed-in user may encrypt the company file with `password` (the
+    /// administrator; anyone when security control is off), the password is not empty and the
+    /// file is not encrypted yet.
     ///
     /// # Errors
-    /// [`ApiError::AccessDenied`] or [`ApiError::SignInRequired`].
-    pub fn may_encrypt(&self) -> Result<(), ApiError> {
-        self.guard_admin_when_secured("encrypt the company file")
+    /// [`ApiError::AccessDenied`] or [`ApiError::SignInRequired`]; [`ApiError::Security`] for an
+    /// empty password or a file that is already encrypted.
+    pub fn may_encrypt(&self, password: &str) -> Result<(), ApiError> {
+        self.guard_admin_when_secured("encrypt the company file")?;
+        if password.is_empty() {
+            return Err(ApiError::Security("enter a vault password".to_owned()));
+        }
+        if self.is_encrypted() {
+            return Err(ApiError::Security(
+                "this company file is already encrypted".to_owned(),
+            ));
+        }
+        Ok(())
     }
 
-    /// Encrypts the open company file in place with `password` and returns the company, still
-    /// open, with the recovery key. The key is shown to the user once and never stored.
+    /// Encrypts the open company file in place with `password`; the company stays open.
+    /// Returns the recovery key, which is shown to the user once and never stored.
     ///
     /// # Errors
     /// [`ApiError::AccessDenied`] or [`ApiError::SignInRequired`] when security control is on
     /// and the signed-in user is not the administrator (nothing changes then);
-    /// [`ApiError::Store`] when the file cannot be encrypted. After a store error the company is
-    /// closed and must be opened again; the plain file is left as it was unless the encrypted
-    /// file was already written in its place.
-    pub fn encrypt_company(self, password: &str) -> Result<(Api, RecoveryKey), ApiError> {
-        self.may_encrypt()?;
-        self.replace_store(|store| store.convert_to_vault(password))
+    /// [`ApiError::Store`] when the file cannot be encrypted; the plain file then stays as it
+    /// was and open.
+    pub fn encrypt_company(&mut self, password: &str) -> Result<RecoveryKey, ApiError> {
+        self.may_encrypt(password)?;
+        Ok(self.store_mut().convert_to_vault(password)?)
     }
 
     /// Sets a new vault password; the recovery key keeps working.
