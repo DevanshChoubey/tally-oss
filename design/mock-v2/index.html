@@ -3009,7 +3009,7 @@ function printPaperCheck(){
    band('Profit and loss ledgers'),row('Rent','Nil','Nil','matches'),band('Stock quantities')];
   return `<h2 style="margin:0;color:#1c1b19">${esc(IMP_CO)}</h2><div style="color:#4a4741">Check against the other program<br>${IMP_FY}</div>`
    +ptable(['Particulars','Ours','Theirs','Result'],rows,['l','r','r','l'])
-   +`<div style="margin-top:10px;color:#4a4741;font-size:12px">${IMP_NOT_COMPARED.slice(1).map(l=>esc(l.trim())+'.').join('<br>')}</div>`;
+   +`<div style="margin-top:10px;color:#4a4741;font-size:12px">${IMP_NOT_COMPARED.slice(1).map(l=>'Note: '+esc(l.trim())+'.').join('<br>')}</div>`;
 }
 SCREENS.import={title:'Import from another app',default:'default',
  render(st){

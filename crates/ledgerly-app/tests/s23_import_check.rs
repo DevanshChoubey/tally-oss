@@ -377,3 +377,70 @@ fn alt_r_checks_ctrl_p_prints_and_the_preview_keeps_enter_and_esc_to_itself() {
     assert!(screen.check_preview().is_none());
     assert!(matches!(screen.check_state(), CheckState::Checked(_)));
 }
+
+/// Every text a frame of `screen` paints, on a window tall enough for the whole one-step card.
+fn painted(screen: &mut ImportScreen, app: &mut AppCtx) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Vec(items) => items.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
+            egui::Shape::Noop
+            | egui::Shape::Circle(_)
+            | egui::Shape::Ellipse(_)
+            | egui::Shape::LineSegment { .. }
+            | egui::Shape::Rect(_)
+            | egui::Shape::Path(_)
+            | egui::Shape::Band(_)
+            | egui::Shape::Mesh(_)
+            | egui::Shape::QuadraticBezier(_)
+            | egui::Shape::CubicBezier(_)
+            | egui::Shape::Callback(_) => {}
+        }
+    }
+    let ctx = egui::Context::default();
+    let mut shapes = Vec::new();
+    for _ in 0..3 {
+        let raw = RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 4000.0),
+            )),
+            ..RawInput::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            let _action = screen.ui(ui, app);
+        });
+        out.textures_delta.clear();
+        shapes = out.shapes;
+    }
+    let mut texts = Vec::new();
+    for clipped in &shapes {
+        walk(&clipped.shape, &mut texts);
+    }
+    texts
+}
+
+#[test]
+fn a_check_shown_takes_the_place_of_the_import_result_under_the_buttons() {
+    // provenance: the mock's `import.imported` shows the import's result under the one-step
+    // card's buttons, and its `import.checked` shows the check there instead, with no import
+    // result (design/mock-v2/index.html).
+    let worker = new_company("s23_check_replaces_note");
+    let port = serve("-9500.00");
+    let mut screen = ImportScreen::new(date!(2026 - 11 - 21)).unwrap();
+    screen.set_direct_form("127.0.0.1", &port.to_string(), "Fictional Traders");
+    imported(&mut screen, &worker);
+    let mut app = AppCtx {
+        api: Some(worker),
+        ..AppCtx::default()
+    };
+    let shows = |texts: &[String], needle: &str| texts.iter().any(|t| t.contains(needle));
+    let before = painted(&mut screen, &mut app);
+    assert!(shows(&before, "Imported from the other program's company"), "{before:?}");
+    let worker = app.api.take().unwrap();
+    let _ = checked(&mut screen, &worker);
+    app.api = Some(worker);
+    let after = painted(&mut screen, &mut app);
+    assert!(shows(&after, "Check against the other program: Fictional Traders"), "{after:?}");
+    assert!(!shows(&after, "Imported from the other program's company"), "{after:?}");
+}
