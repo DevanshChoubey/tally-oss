@@ -44,6 +44,12 @@ fn clock() -> Clock {
 }
 
 fn setup() -> (tempfile::TempDir, Api) {
+    let dir = tempfile::tempdir().unwrap();
+    let api = Api::create(&dir.path().join("company.ledgerly"), &company(), clock()).unwrap();
+    (dir, api)
+}
+
+fn company() -> Company {
     let company = Company {
         ineligible_itc_default: None,
         id: CompanyId(1),
@@ -59,9 +65,7 @@ fn setup() -> (tempfile::TempDir, Api) {
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
     };
-    let dir = tempfile::tempdir().unwrap();
-    let api = Api::create(&dir.path().join("company.ledgerly"), &company, clock()).unwrap();
-    (dir, api)
+    company
 }
 
 fn wrap(inner: &str) -> String {
@@ -741,4 +745,60 @@ fn a_pull_again_from_another_company_is_refused() {
         other => panic!("expected a refusal, got {other:?}"),
     }
     assert_eq!(books(&api), before);
+}
+
+/// A company made with the predefined Cash and Profit & Loss A/c: the first pull puts the export's
+/// Cash in the predefined one's place and keeps the predefined Profit & Loss A/c (the export has
+/// none). Pulling the same export again changes nothing.
+#[test]
+fn pulling_again_into_a_company_made_with_the_predefined_ledgers_commits_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("company.ledgerly");
+    let mut api = match Api::create_company(&path, &company(), clock()).unwrap() {
+        Outcome::Value(api) => api,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let mut export = fake(both());
+    export.ledgers.push_str(&ledger("Cash", "Cash-in-Hand", ""));
+    committed(api.import_tally_with(&export, "Test Traders", &CancelToken::new()));
+    let before = books(&api);
+    let again = pulled_again(&mut api, &export);
+    // derived: nothing in the export changed.
+    assert_eq!(again.events, 0, "{again:?}");
+    assert_eq!(books(&api), before);
+    drop(api);
+    assert_eq!(books(&Api::open(&path).unwrap()), before);
+}
+
+/// A new voucher type of the export named like one of the books' default types but with another
+/// base kind is refused, as the first pull refuses it.
+#[test]
+fn a_new_voucher_type_named_like_a_default_type_with_another_kind_is_refused() {
+    let (_dir, mut api) = setup();
+    committed(api.import_tally_with(&fake(both()), "Test Traders", &CancelToken::new()));
+    let before = books(&api);
+    let export = VoucherTypeAdded(fake(both()));
+    match api.repull_tally_with(&export, "Test Traders", &CancelToken::new()) {
+        Ok(Outcome::Unsupported(u)) => assert!(u.what.contains("Journal"), "{u:?}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert_eq!(books(&api), before);
+}
+
+/// The export with a voucher type `Journal` based on Sales.
+struct VoucherTypeAdded(Fake);
+
+impl TallyTransport for VoucherTypeAdded {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        let body = self.0.post(xml_request)?;
+        if between(xml_request, "ID") == Some("LedgerlyVoucherTypes") {
+            return Ok(body.replace(
+                "</COLLECTION>",
+                "<VOUCHERTYPE NAME=\"Journal\" RESERVEDNAME=\"\"><GUID>vt-j</GUID>\
+                 <ALTERID>40</ALTERID><NAME>Journal</NAME><PARENT>Sales</PARENT></VOUCHERTYPE>\
+                 </COLLECTION>",
+            ));
+        }
+        Ok(body)
+    }
 }

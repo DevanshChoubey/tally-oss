@@ -339,8 +339,8 @@ struct Reuse {
     by_guid: BTreeMap<(Kind, String), u64>,
     cost_categories: BTreeMap<String, CostCategoryId>,
     cost_centres: BTreeMap<String, CostCentreId>,
-    /// Voucher types with no GUID (the defaults), by name.
-    voucher_types: BTreeMap<String, VoucherTypeId>,
+    /// Voucher types with no GUID (the defaults), by name, with their base kind.
+    voucher_types: BTreeMap<String, (VoucherTypeId, BaseVoucherKind)>,
     /// The highest id of each kind in the company, by counter name.
     highest: BTreeMap<&'static str, u64>,
 }
@@ -394,7 +394,7 @@ impl Reuse {
                 .voucher_types
                 .values()
                 .filter(|t| t.tally.is_none())
-                .map(|t| (t.name.clone(), t.id))
+                .map(|t| (t.name.clone(), (t.id, t.base)))
                 .collect(),
             highest: [
                 ("groups", highest(&mut base.groups.keys().map(|k| k.0))),
@@ -871,12 +871,21 @@ impl State {
         }
         self.register_guid(&rec.tally_ref.guid)?;
         let id = match self.reuse.voucher_types.get(&rec.name) {
-            Some(&id)
+            Some(&(id, kind))
                 if self
                     .reuse
                     .guid(Kind::VoucherType, &rec.tally_ref.guid)
                     .is_none() =>
             {
+                if kind != base {
+                    return Err(MapError::Unsupported {
+                        what: object,
+                        reason: "the books have a default voucher type of this name with another \
+                                 behaviour, and the import cannot merge the two. Rename it in the \
+                                 other program and pull again"
+                            .to_owned(),
+                    });
+                }
                 id
             }
             Some(_) | None => VoucherTypeId(Self::id_for(
