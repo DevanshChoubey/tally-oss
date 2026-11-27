@@ -31,48 +31,10 @@ use ledgerly_api::{Api, Command, IrpAnswer, parse_irp_response};
 use ledgerly_core::{Outcome, VoucherId};
 use ledgerly_model::BaseVoucherKind;
 use ledgerly_model::edoc::{IrnCancelReason, IrnSource};
-use s23_fixture::{COMPANY, KA_BUYER, company_file, gstin_of, note_of, ok, save_note};
+use s23_fixture::{COMPANY, IRN, KA_BUYER, company_file, gstin_of, note_of, ok, qr, save_note};
 use time::macros::datetime;
 
-const IRN: &str = "11f8ef701fe294d4a14aad0b12457e62775d0fdc41a0acf05b74fbb2ddc47acb";
-const KA_BUYER_GSTIN: &str = "29FGHIJ5678K1Z";
-
-/// base64url without padding, as a JWT segment is written (RFC 7515 section 2).
-fn b64url(bytes: &[u8]) -> String {
-    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let b = [
-            chunk[0],
-            *chunk.get(1).unwrap_or(&0),
-            *chunk.get(2).unwrap_or(&0),
-        ];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        let digits = chunk.len() + 1;
-        for i in 0..digits {
-            let idx = (n >> (18 - 6 * i)) & 63;
-            out.push(char::from(A[idx as usize]));
-        }
-    }
-    out
-}
-
-/// A signed QR code JWT in the IRP's shape, the signature a stand-in (it is not verified).
-fn qr(doc_no: &str, total: &str) -> String {
-    let data = format!(
-        "{{\"SellerGstin\":\"{}\",\"BuyerGstin\":\"{}\",\"DocNo\":\"{doc_no}\",\"DocTyp\":\"INV\",\
-         \"DocDt\":\"05/10/2026\",\"TotInvVal\":{total},\"ItemCnt\":1,\"MainHsnCode\":\"8501\",\
-         \"Irn\":\"{IRN}\"}}",
-        gstin_of(COMPANY).as_str(),
-        gstin_of(KA_BUYER_GSTIN).as_str(),
-    );
-    let payload = serde_json::json!({ "data": data, "iss": "NIC" }).to_string();
-    format!(
-        "{}.{}.c2lnbmF0dXJl",
-        b64url(br#"{"alg":"RS256","typ":"JWT"}"#),
-        b64url(payload.as_bytes())
-    )
-}
+use s23_fixture::KA_BUYER_GSTIN;
 
 fn response(signed_qr: &str, ewb: bool) -> String {
     let ewb_fields = if ewb {

@@ -12,8 +12,8 @@ use ledgerly_gst::pack::load_pack;
 use ledgerly_model::{BaseVoucherKind, Books, StoredGst, TaxLedgerKind, Voucher, VoucherStatus};
 use ledgerly_print::TAX_INVOICE_A4;
 use ledgerly_print::pdf::{
-    ColumnAlign, GroupTax, PrintedDocument, ReportPage, RowStyle, TaxGroup,
-    render_invoice_pages_grouped, render_report_pages_with,
+    ColumnAlign, EDocPrint, GroupTax, InvoiceExtras, PrintedDocument, ReportPage, RowStyle,
+    TaxGroup, UpiPayee, render_invoice_pages_extras, render_report_pages_with,
 };
 use ledgerly_print::setup::PrintSetup;
 use ledgerly_print::template::{PrintError, load_template};
@@ -91,7 +91,7 @@ impl Api {
                 };
                 let template = load_template(TAX_INVOICE_A4)?;
                 let groups = tax_groups(books, voucher, gst)?;
-                render_invoice_pages_grouped(&template, voucher, books, gst, None, setup, &groups)
+                self.render_tax_document(id, kind, &template, gst, setup, &groups)?
             }
             Layout::Accounts(title) => match voucher_page(books, voucher, title) {
                 Ok(page) => render_report_pages_with(&page, setup),
@@ -537,4 +537,89 @@ fn group_lines(
             })
         })
         .collect()
+}
+
+impl Api {
+    /// Renders tax document `id` with what the IRP and the e-way bill portal gave and, on a
+    /// sales invoice, the company's UPI payment code (round s23).
+    fn render_tax_document(
+        &self,
+        id: VoucherId,
+        kind: BaseVoucherKind,
+        template: &ledgerly_print::template::Template,
+        gst: &StoredGst,
+        setup: &PrintSetup,
+        groups: &[TaxGroup],
+    ) -> Result<Result<PrintedDocument, PrintError>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => {
+                return Ok(Err(PrintError::Unsupported { reason: u.reason }));
+            }
+        };
+        let voucher = books
+            .vouchers
+            .get(&id)
+            .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
+        let status = self.edoc_events_of(id)?;
+        let ack_date = status
+            .irn
+            .as_ref()
+            .map_or_else(String::new, |r| print_time(r.ack_at));
+        let active = status
+            .irn
+            .as_ref()
+            .filter(|_| status.irn_cancelled_at.is_none());
+        let edoc = EDocPrint {
+            irn: active.map(|r| (r.irn.as_str(), r.ack_no, ack_date.as_str())),
+            signed_qr: active.and_then(|r| r.signed_qr.as_deref()),
+            ewb_no: status.active_ewb().map(|e| e.ewb_no),
+        };
+        let vpa = self.upi_address()?;
+        let payee_name = books
+            .company
+            .mailing_name
+            .clone()
+            .unwrap_or_else(|| books.company.name.clone());
+        let upi = vpa
+            .as_deref()
+            .filter(|_| kind == BaseVoucherKind::Sales)
+            .map(|vpa| UpiPayee {
+                vpa,
+                name: payee_name.as_str(),
+            });
+        let extras = InvoiceExtras {
+            upi,
+            edoc: (edoc.irn.is_some() || edoc.ewb_no.is_some()).then_some(edoc),
+        };
+        Ok(render_invoice_pages_extras(
+            template, voucher, books, gst, &extras, setup, groups,
+        ))
+    }
+}
+
+/// A portal time as the invoice prints it, "05-Oct-2026 15:18" (IST).
+fn print_time(at: time::OffsetDateTime) -> String {
+    let at = at.to_offset(crate::einvoice_irn::IST);
+    let month = match at.month() {
+        time::Month::January => "Jan",
+        time::Month::February => "Feb",
+        time::Month::March => "Mar",
+        time::Month::April => "Apr",
+        time::Month::May => "May",
+        time::Month::June => "Jun",
+        time::Month::July => "Jul",
+        time::Month::August => "Aug",
+        time::Month::September => "Sep",
+        time::Month::October => "Oct",
+        time::Month::November => "Nov",
+        time::Month::December => "Dec",
+    };
+    format!(
+        "{:02}-{month}-{} {:02}:{:02}",
+        at.day(),
+        at.year(),
+        at.hour(),
+        at.minute()
+    )
 }

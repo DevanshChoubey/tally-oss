@@ -6,6 +6,7 @@
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
+    clippy::indexing_slicing,
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 use std::collections::BTreeMap;
@@ -316,4 +317,46 @@ pub(crate) fn save_note(api: &mut Api, number: &str, draft: Voucher) -> VoucherI
     v.number = Some(number.to_owned());
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     posted.id
+}
+
+/// The IRN the S23 tests record.
+pub(crate) const IRN: &str = "11f8ef701fe294d4a14aad0b12457e62775d0fdc41a0acf05b74fbb2ddc47acb";
+/// The Karnataka buyer's GSTIN, first 14 characters.
+pub(crate) const KA_BUYER_GSTIN: &str = "29FGHIJ5678K1Z";
+
+/// base64url without padding, as a JWT segment is written (RFC 7515 section 2).
+pub(crate) fn b64url(bytes: &[u8]) -> String {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        let digits = chunk.len() + 1;
+        for i in 0..digits {
+            let idx = (n >> (18 - 6 * i)) & 63;
+            out.push(char::from(A[idx as usize]));
+        }
+    }
+    out
+}
+
+/// A signed QR code JWT in the IRP's shape, the signature a stand-in (it is not verified).
+pub(crate) fn qr(doc_no: &str, total: &str) -> String {
+    let data = format!(
+        "{{\"SellerGstin\":\"{}\",\"BuyerGstin\":\"{}\",\"DocNo\":\"{doc_no}\",\"DocTyp\":\"INV\",\
+         \"DocDt\":\"05/10/2026\",\"TotInvVal\":{total},\"ItemCnt\":1,\"MainHsnCode\":\"8501\",\
+         \"Irn\":\"{IRN}\"}}",
+        gstin_of(COMPANY).as_str(),
+        gstin_of(KA_BUYER_GSTIN).as_str(),
+    );
+    let payload = serde_json::json!({ "data": data, "iss": "NIC" }).to_string();
+    format!(
+        "{}.{}.c2lnbmF0dXJl",
+        b64url(br#"{"alg":"RS256","typ":"JWT"}"#),
+        b64url(payload.as_bytes())
+    )
 }

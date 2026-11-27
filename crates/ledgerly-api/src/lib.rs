@@ -54,6 +54,7 @@ mod tally_xml_export;
 pub mod update_check;
 mod upgrade;
 mod users;
+mod upi_setting;
 mod voucher_audit;
 mod voucher_gst;
 
@@ -144,7 +145,7 @@ pub use ledgerly_gst::setoff::SetOff;
 pub use ledgerly_model::{
     Address, Books, Company, EntityKind, Features, NegativeStockPolicy, Voucher,
 };
-pub use ledgerly_print::pdf::{PageItem, PageLayout, PrintedDocument};
+pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
 pub use ledgerly_reports::outstanding::days_overdue;
 pub use ledgerly_reports::{
