@@ -660,3 +660,47 @@ fn only_the_administrator_encrypts_and_the_vault_keeps_users_and_books() {
         .is_ok()
     );
 }
+
+/// The screens ask `may` before they show a voucher type, a master or a report button: the same
+/// answer the guard gives, without trying the change. Derived: Auditor is Display/Print only;
+/// a level that disallows Full Access on the payment type keeps the other types; with security
+/// off nothing is refused.
+#[test]
+fn may_answers_what_the_guard_would_refuse() {
+    use ledgerly_api::security::Action;
+    let (_dir, _path, mut api) = secured();
+    let no_payments = SecurityLevel {
+        name: "No payments".to_owned(),
+        base: Some("Owner".to_owned()),
+        disallow: vec![rule(Access::FullAccess, Facility::VoucherType(payment_type()))],
+        allow: Vec::new(),
+        back_dated_days: 0,
+        cut_off: None,
+    };
+    api.save_security_level(&no_payments).unwrap();
+    api.create_user("Asha", "No payments", &pw("asha-pass")).unwrap();
+    // The administrator may do everything.
+    assert!(api.may(Facility::VoucherType(payment_type()), Action::Create));
+
+    api.sign_out();
+    api.sign_in("Kavya", &pw("kavya-pass")).unwrap();
+    assert!(!api.may(Facility::Vouchers, Action::Create));
+    assert!(!api.may(Facility::VoucherType(payment_type()), Action::Create));
+    assert!(!api.may(Facility::AccountsMasters, Action::Create));
+    assert!(api.may(Facility::Report(ReportFacility::BalanceSheet), Action::Display));
+
+    api.sign_out();
+    api.sign_in("Asha", &pw("asha-pass")).unwrap();
+    assert!(!api.may(Facility::VoucherType(payment_type()), Action::Create));
+    assert!(api.may(Facility::Vouchers, Action::Create));
+    assert!(api.may(Facility::AccountsMasters, Action::Create));
+
+    // Signed out, nothing is permitted.
+    api.sign_out();
+    assert!(!api.may(Facility::Reports, Action::Display));
+
+    // With security control off, nothing is refused.
+    api.sign_in("Meera", &pw("admin-pass")).unwrap();
+    api.disable_security().unwrap();
+    assert!(api.may(Facility::VoucherType(payment_type()), Action::Create));
+}

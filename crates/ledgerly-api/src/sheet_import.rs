@@ -30,6 +30,22 @@
 //! - **Saved templates** are kept in the company (as audited settings `sheetmap.<name>`), the
 //!   help's "This Company" scope. A template for all companies is not built.
 //!
+//! - **Groups** (S23, second pass): Name and Under are both mandatory. Under is a group of the
+//!   books or of an earlier row; a primary group needs a nature (asset, liability, income or
+//!   expense) that a sheet row does not give, so `Primary` is an exception.
+//! - **Stock items**: Name and Unit are mandatory, the unit given by its symbol. Under is a stock
+//!   group of the books; blank is Primary (no group), as the help says for a stock item with no
+//!   group (<https://help.tallysolutions.com/import-data-using-any-excel-file/>, read
+//!   2026-11-28). An opening quantity needs a rate and goes to the Godown column's godown, or to
+//!   Main Location when the column is blank or not mapped.
+//! - **Inventory vouchers**: Receipt Note, Delivery Note, Rejection In and Rejection Out, whose
+//!   stock moves in one direction. A Stock Journal or Physical Stock voucher is an exception: the
+//!   books cannot record a stock journal's source and destination sides yet. Each row is one item
+//!   line; its amount is quantity times rate when that is a whole number of paise, and a mapped
+//!   Amount cell must equal it. Nothing is rounded.
+//! - **Worksheets**: any worksheet of a workbook, by name ([`sheet_names`] lists them; "Select
+//!   the Worksheet Name" on the mapping template page).
+//!
 //! Every exception names the 1-based sheet row a spreadsheet program shows.
 
 use std::collections::BTreeMap;
@@ -37,10 +53,15 @@ use std::io::Cursor;
 use std::path::Path;
 
 use calamine::{Data, Reader, Xlsx};
-use ledgerly_core::{Date, DrCr, LedgerId, Month, Outcome, Paise, SignedAmount, VoucherId};
+use ledgerly_core::{
+    Date, Decimal, DrCr, GroupId, LedgerId, Month, Outcome, Paise, Qty, Rate, SignedAmount,
+    StockItemId, VoucherId,
+};
+use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
-    BillAllocation, BillRefKind, BillWiseConfig, Books, Ledger, LedgerLine, Voucher, VoucherMode,
-    VoucherStatus,
+    BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Books, GodownAllocation, Group,
+    InventoryLine, Ledger, LedgerLine, OpeningStock, StockItem, ValuationMethod, Voucher,
+    VoucherMode, VoucherStatus,
 };
 use ledgerly_store::{Actor, Event};
 use serde::{Deserialize, Serialize};
@@ -102,13 +123,81 @@ pub struct VoucherColumns {
     pub bill_name: Option<SheetColumn>,
 }
 
+/// The columns of an account groups sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupColumns {
+    /// The group's name. Mandatory.
+    pub name: SheetColumn,
+    /// The group it goes under: one of the books or of an earlier row. Mandatory.
+    pub under: SheetColumn,
+}
+
+/// The columns of a stock items sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StockItemColumns {
+    /// The item's name. Mandatory.
+    pub name: SheetColumn,
+    /// The stock group it goes under, which must exist; blank or unmapped is Primary.
+    pub under: Option<SheetColumn>,
+    /// The symbol of its unit, which must exist. Mandatory.
+    pub unit: SheetColumn,
+    /// The opening quantity in that unit; blank is none.
+    pub opening_qty: Option<SheetColumn>,
+    /// The opening rate per unit, in rupees; needed with an opening quantity.
+    pub opening_rate: Option<SheetColumn>,
+    /// The godown of the opening stock; blank or unmapped is Main Location.
+    pub godown: Option<SheetColumn>,
+}
+
+/// The columns of an inventory vouchers sheet (Receipt Note, Delivery Note, Rejection In and
+/// Out).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InventoryColumns {
+    /// The voucher date; a row with a date starts a voucher.
+    pub date: SheetColumn,
+    /// The voucher type's name, which must exist.
+    pub voucher_type: SheetColumn,
+    /// The voucher number.
+    pub number: Option<SheetColumn>,
+    /// The party ledger's name.
+    pub party: Option<SheetColumn>,
+    /// The stock item of the row's line.
+    pub item: SheetColumn,
+    /// The quantity, in the item's unit.
+    pub quantity: SheetColumn,
+    /// The rate per unit, in rupees.
+    pub rate: SheetColumn,
+    /// The line's amount; when mapped it must equal quantity times rate.
+    pub amount: Option<SheetColumn>,
+    /// The godown; blank or unmapped is Main Location.
+    pub godown: Option<SheetColumn>,
+    /// The narration.
+    pub narration: Option<SheetColumn>,
+}
+
 /// What a template maps.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SheetMapping {
     /// Ledgers.
     Masters(MasterColumns),
-    /// Vouchers.
+    /// Accounting vouchers.
     Transactions(VoucherColumns),
+    /// Account groups.
+    Groups(GroupColumns),
+    /// Stock items.
+    StockItems(StockItemColumns),
+    /// Inventory vouchers.
+    Inventory(InventoryColumns),
+}
+
+/// A group a sheet row would create; its parent is found by name when it is created, so a group
+/// under an earlier row's group goes in after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlannedGroup {
+    /// The new group's name.
+    pub name: String,
+    /// The name of the group it goes under.
+    pub under: String,
 }
 
 /// A saved column mapping.
@@ -138,6 +227,10 @@ pub struct SheetException {
 pub struct SheetPlan {
     /// Ledgers that would be created, with their row.
     pub ledgers: Vec<(u32, Ledger)>,
+    /// Account groups that would be created, with their row.
+    pub groups: Vec<(u32, PlannedGroup)>,
+    /// Stock items that would be created, with their row.
+    pub stock_items: Vec<(u32, StockItem)>,
     /// Vouchers that would be posted, with their first row.
     pub vouchers: Vec<(u32, Voucher)>,
     /// Rows that would not be imported.
@@ -149,7 +242,7 @@ pub struct SheetPlan {
 /// What an import did.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SheetImportSummary {
-    /// Ledgers created or vouchers posted.
+    /// Masters created or vouchers posted.
     pub created: usize,
     /// Rows not imported (planned rows the engine refused included).
     pub exceptions: Vec<SheetException>,
@@ -259,6 +352,33 @@ fn read_xlsx(path: &Path, bytes: &[u8], sheet: Option<&str>) -> Result<Rows, Api
         rows.push(cells);
     }
     Ok(rows)
+}
+
+/// The worksheets of an XLSX workbook, in order. A CSV file has one unnamed sheet: the list is
+/// empty.
+///
+/// # Errors
+/// [`ApiError::FileImport`] when the file cannot be read or is neither CSV nor XLSX.
+pub fn sheet_names(path: &Path) -> Result<Vec<String>, ApiError> {
+    let ext = path
+        .extension()
+        .map_or_else(String::new, |e| e.to_string_lossy().to_ascii_lowercase());
+    match ext.as_str() {
+        "csv" => {
+            std::fs::metadata(path).map_err(|e| file_error(path, e.to_string()))?;
+            Ok(Vec::new())
+        }
+        "xlsx" => {
+            let bytes = std::fs::read(path).map_err(|e| file_error(path, e.to_string()))?;
+            let book = calamine::open_workbook_from_rs::<Xlsx<_>, _>(Cursor::new(bytes))
+                .map_err(|e| file_error(path, format!("not a readable XLSX file: {e}")))?;
+            Ok(book.sheet_names())
+        }
+        _ => Err(file_error(
+            path,
+            "only .csv and .xlsx sheets can be imported; save the sheet in one of those",
+        )),
+    }
 }
 
 fn read_sheet(path: &Path, sheet: Option<&str>) -> Result<Rows, ApiError> {
@@ -738,6 +858,406 @@ fn plan_vouchers(
     Ok(plan)
 }
 
+/// Whether no cell of `row` holds anything.
+fn blank_row(row: &[Cell]) -> bool {
+    row.iter().all(|c| c.text().is_empty())
+}
+
+fn group_by_name<'a>(books: &'a Books, name: &str) -> Option<&'a Group> {
+    books.masters.groups.values().find(|g| g.name == name)
+}
+
+fn plan_groups(
+    path: &Path,
+    rows: &Rows,
+    header_at: usize,
+    c: &GroupColumns,
+    books: &Books,
+) -> Result<SheetPlan, ApiError> {
+    let header = rows.get(header_at).map_or(&[][..], Vec::as_slice);
+    let name_col = resolve(path, header, &c.name)?;
+    let under_col = resolve(path, header, &c.under)?;
+    let mut plan = SheetPlan::default();
+    let mut seen: Vec<String> = Vec::new();
+    for (n, row) in rows.iter().enumerate().skip(header_at.saturating_add(1)) {
+        if blank_row(row) {
+            continue;
+        }
+        let at = row_no(n);
+        let result = (|| -> Result<PlannedGroup, String> {
+            let name = cell(row, name_col);
+            if name.is_empty() {
+                return Err("the Name cell is blank".to_owned());
+            }
+            if group_by_name(books, &name).is_some() || seen.contains(&name) {
+                return Err(format!("a group '{name}' already exists; it is not altered"));
+            }
+            let under = cell(row, under_col);
+            if under.is_empty() {
+                return Err("the Under cell is blank".to_owned());
+            }
+            if normalise(&under) == "primary" {
+                return Err(
+                    "a primary group needs a nature (asset, liability, income or expense), \
+                     which a sheet row does not give; create it in Masters"
+                        .to_owned(),
+                );
+            }
+            if group_by_name(books, &under).is_none() && !seen.contains(&under) {
+                return Err(format!(
+                    "there is no group '{under}'; create it first or put it on an earlier row"
+                ));
+            }
+            Ok(PlannedGroup { name, under })
+        })();
+        match result {
+            Ok(g) => {
+                seen.push(g.name.clone());
+                plan.groups.push((at, g));
+            }
+            Err(reason) => plan.exceptions.push(SheetException { row: at, reason }),
+        }
+    }
+    Ok(plan)
+}
+
+/// A quantity: digits with at most `decimals` decimals, no sign.
+fn parse_qty(text: &str, decimals: u8, unit: &str) -> Result<Qty, String> {
+    let (int_part, frac) = match text.split_once('.') {
+        Some((i, f)) => (i, f),
+        None => (text, ""),
+    };
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if int_part.is_empty() || !digits(int_part) || !digits(frac) || text.ends_with('.') {
+        return Err(format!("'{text}' is not a quantity (digits, no sign)"));
+    }
+    if frac.len() > usize::from(decimals) {
+        return Err(format!(
+            "'{text}': the unit {unit} allows {decimals} decimal places; nothing is rounded"
+        ));
+    }
+    text.parse::<Decimal>()
+        .map(Qty)
+        .map_err(|_| format!("'{text}' is not a quantity"))
+}
+
+/// A rate in rupees per unit: an amount, with at most two decimals.
+fn parse_rate(text: &str) -> Result<Rate, String> {
+    let paise = parse_amount(text)?;
+    Ok(Rate(Decimal::new(paise.get(), 2)))
+}
+
+/// Quantity times rate, when it is a whole number of paise.
+fn line_amount(qty: Qty, rate: Rate) -> Result<Paise, String> {
+    let rupees = qty
+        .0
+        .checked_mul(rate.0)
+        .ok_or_else(|| "quantity times rate is too large".to_owned())?;
+    let paise = rupees
+        .checked_mul(Decimal::ONE_HUNDRED)
+        .ok_or_else(|| "quantity times rate is too large".to_owned())?;
+    if paise.fract() != Decimal::ZERO {
+        return Err(format!(
+            "{} x {} is {rupees}, not a whole number of paise; nothing is rounded",
+            qty.0, rate.0
+        ));
+    }
+    i64::try_from(paise)
+        .map(Paise::new)
+        .map_err(|_| "quantity times rate is too large".to_owned())
+}
+
+/// The godown a cell names; blank is Main Location.
+fn godown_of(books: &Books, name: &str) -> Result<ledgerly_core::GodownId, String> {
+    if name.is_empty() {
+        return Ok(MAIN_LOCATION);
+    }
+    books
+        .masters
+        .godowns
+        .values()
+        .find(|g| g.name == name)
+        .map(|g| g.id)
+        .ok_or_else(|| format!("there is no godown '{name}'"))
+}
+
+fn plan_stock_items(
+    path: &Path,
+    rows: &Rows,
+    header_at: usize,
+    c: &StockItemColumns,
+    books: &Books,
+) -> Result<SheetPlan, ApiError> {
+    let header = rows.get(header_at).map_or(&[][..], Vec::as_slice);
+    let name_col = resolve(path, header, &c.name)?;
+    let under_col = resolve_opt(path, header, c.under.as_ref())?;
+    let unit_col = resolve(path, header, &c.unit)?;
+    let qty_col = resolve_opt(path, header, c.opening_qty.as_ref())?;
+    let rate_col = resolve_opt(path, header, c.opening_rate.as_ref())?;
+    let godown_col = resolve_opt(path, header, c.godown.as_ref())?;
+    let mut plan = SheetPlan::default();
+    let mut seen: Vec<String> = Vec::new();
+    for (n, row) in rows.iter().enumerate().skip(header_at.saturating_add(1)) {
+        if blank_row(row) {
+            continue;
+        }
+        let at = row_no(n);
+        let result = (|| -> Result<StockItem, String> {
+            let name = cell(row, name_col);
+            if name.is_empty() {
+                return Err("the Name cell is blank".to_owned());
+            }
+            if books.masters.stock_items.values().any(|i| i.name == name) || seen.contains(&name)
+            {
+                return Err(format!(
+                    "a stock item '{name}' already exists; it is not altered"
+                ));
+            }
+            let under = opt_cell(row, under_col);
+            let group = if under.is_empty() || normalise(&under) == "primary" {
+                None
+            } else {
+                Some(
+                    books
+                        .masters
+                        .stock_groups
+                        .values()
+                        .find(|g| g.name == under)
+                        .ok_or_else(|| {
+                            format!("there is no stock group '{under}'; create it first")
+                        })?
+                        .id,
+                )
+            };
+            let symbol = cell(row, unit_col);
+            if symbol.is_empty() {
+                return Err("the Unit cell is blank".to_owned());
+            }
+            let unit = books
+                .masters
+                .units
+                .values()
+                .find(|u| u.symbol == symbol)
+                .ok_or_else(|| format!("there is no unit '{symbol}'; create it first"))?;
+            let qty_text = opt_cell(row, qty_col);
+            let rate_text = opt_cell(row, rate_col);
+            let opening = if qty_text.is_empty() {
+                if !rate_text.is_empty() {
+                    return Err("the row has an opening rate and no opening quantity".to_owned());
+                }
+                Vec::new()
+            } else {
+                let qty = parse_qty(&qty_text, unit.decimals, &unit.symbol)?;
+                if rate_text.is_empty() {
+                    return Err("the opening quantity has no rate".to_owned());
+                }
+                let rate = parse_rate(&rate_text)?;
+                line_amount(qty, rate)?;
+                vec![OpeningStock {
+                    godown: godown_of(books, &opt_cell(row, godown_col))?,
+                    batch: None,
+                    qty,
+                    rate,
+                }]
+            };
+            Ok(StockItem {
+                id: StockItemId(0),
+                name,
+                aliases: Vec::new(),
+                group,
+                unit: unit.id,
+                alt_unit: None,
+                hsn: None,
+                gst_history: Vec::new(),
+                valuation: ValuationMethod::AverageCost,
+                batches_enabled: false,
+                opening,
+                standard_costs: Vec::new(),
+                ineligible_itc: None,
+                tally: None,
+            })
+        })();
+        match result {
+            Ok(item) => {
+                seen.push(item.name.clone());
+                plan.stock_items.push((at, item));
+            }
+            Err(reason) => plan.exceptions.push(SheetException { row: at, reason }),
+        }
+    }
+    Ok(plan)
+}
+
+/// The resolved columns of an inventory vouchers sheet.
+struct InventoryCols {
+    head: VoucherCols,
+    item: usize,
+    quantity: usize,
+    rate: usize,
+    amount: Option<usize>,
+    godown: Option<usize>,
+}
+
+/// Whether vouchers of `base` can come from an inventory sheet, or why not.
+fn inventory_kind(base: BaseVoucherKind, name: &str) -> Result<(), String> {
+    match base {
+        BaseVoucherKind::ReceiptNote
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionIn
+        | BaseVoucherKind::RejectionOut => Ok(()),
+        BaseVoucherKind::StockJournal | BaseVoucherKind::PhysicalStock => Err(format!(
+            "'{name}' is a {} voucher, whose source and destination the books cannot record yet",
+            if base == BaseVoucherKind::StockJournal {
+                "Stock Journal"
+            } else {
+                "Physical Stock"
+            }
+        )),
+        BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Journal
+        | BaseVoucherKind::Sales
+        | BaseVoucherKind::Purchase
+        | BaseVoucherKind::CreditNote
+        | BaseVoucherKind::DebitNote
+        | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::ReversingJournal
+        | BaseVoucherKind::SalesOrder
+        | BaseVoucherKind::PurchaseOrder => Err(format!(
+            "'{name}' is not an inventory voucher type (Receipt Note, Delivery Note, Rejection \
+             In or Out); use a transactions template for it"
+        )),
+    }
+}
+
+fn inventory_line(row: &[Cell], cols: &InventoryCols, books: &Books) -> Result<InventoryLine, String> {
+    let name = cell(row, cols.item);
+    let item = books
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name == name)
+        .ok_or_else(|| format!("there is no stock item '{name}'; import or create it first"))?;
+    let unit = books
+        .masters
+        .units
+        .get(&item.unit)
+        .ok_or_else(|| format!("the unit of '{name}' is missing from the books"))?;
+    let qty = parse_qty(&cell(row, cols.quantity), unit.decimals, &unit.symbol)?;
+    let rate = parse_rate(&cell(row, cols.rate))?;
+    let amount = line_amount(qty, rate)?;
+    let given = opt_cell(row, cols.amount);
+    if !given.is_empty() && parse_amount(&given)? != amount {
+        return Err(format!(
+            "the Amount {given} is not {} x {} = {}",
+            qty.0,
+            rate.0,
+            Decimal::new(amount.get(), 2)
+        ));
+    }
+    let godown = godown_of(books, &opt_cell(row, cols.godown))?;
+    Ok(InventoryLine {
+        item: item.id,
+        qty,
+        unit: unit.id,
+        rate,
+        discount_percent: None,
+        amount,
+        ledger: None,
+        godowns: vec![GodownAllocation {
+            godown,
+            batch: None,
+            qty,
+            amount,
+        }],
+    })
+}
+
+fn plan_inventory(
+    path: &Path,
+    rows: &Rows,
+    header_at: usize,
+    c: &InventoryColumns,
+    books: &Books,
+) -> Result<SheetPlan, ApiError> {
+    let header = rows.get(header_at).map_or(&[][..], Vec::as_slice);
+    let date = resolve(path, header, &c.date)?;
+    let vtype = resolve(path, header, &c.voucher_type)?;
+    let item = resolve(path, header, &c.item)?;
+    let cols = InventoryCols {
+        head: VoucherCols {
+            date,
+            vtype,
+            number: resolve_opt(path, header, c.number.as_ref())?,
+            party: resolve_opt(path, header, c.party.as_ref())?,
+            // An inventory row has no ledger, amount side or bill: these point at the item
+            // column and are never read.
+            ledger: item,
+            amount: item,
+            side: item,
+            narration: resolve_opt(path, header, c.narration.as_ref())?,
+            bill_type: None,
+            bill_name: None,
+        },
+        item,
+        quantity: resolve(path, header, &c.quantity)?,
+        rate: resolve(path, header, &c.rate)?,
+        amount: resolve_opt(path, header, c.amount.as_ref())?,
+        godown: resolve_opt(path, header, c.godown.as_ref())?,
+    };
+    let mut plan = SheetPlan::default();
+    let mut current: Option<(u32, Result<Voucher, String>)> = None;
+    let finish = |plan: &mut SheetPlan, cur: Option<(u32, Result<Voucher, String>)>| match cur {
+        Some((at, Ok(v))) => plan.vouchers.push((at, v)),
+        Some((at, Err(reason))) => plan.exceptions.push(SheetException { row: at, reason }),
+        None => {}
+    };
+    for (n, row) in rows.iter().enumerate().skip(header_at.saturating_add(1)) {
+        if blank_row(row) {
+            continue;
+        }
+        let at = row_no(n);
+        if starts_voucher(row, &cols.head) {
+            finish(&mut plan, current.take());
+            let head = head_of(row, &cols.head, books).and_then(|v| {
+                let vt = books
+                    .masters
+                    .voucher_types
+                    .get(&v.type_id)
+                    .ok_or_else(|| "the voucher type is missing from the books".to_owned())?;
+                inventory_kind(vt.base, &vt.name)?;
+                Ok(v)
+            });
+            current = Some((at, head));
+        }
+        let Some((first, state)) = current.as_mut() else {
+            plan.exceptions.push(SheetException {
+                row: at,
+                reason: "the row has no date, voucher type or number and there is no voucher \
+                         above it to belong to"
+                    .to_owned(),
+            });
+            continue;
+        };
+        if let Ok(v) = state {
+            match inventory_line(row, &cols, books) {
+                Ok(line) => v.inventory_lines.push(line),
+                Err(reason) => {
+                    let reason = if at == *first {
+                        reason
+                    } else {
+                        format!("row {at}: {reason}")
+                    };
+                    *state = Err(reason);
+                }
+            }
+        }
+    }
+    finish(&mut plan, current.take());
+    Ok(plan)
+}
+
 /// The settings that hold saved templates, latest value per name.
 fn saved_templates(api: &Api) -> Result<BTreeMap<String, String>, ApiError> {
     let mut out = BTreeMap::new();
@@ -786,6 +1306,9 @@ impl Api {
         let plan = match &template.mapping {
             SheetMapping::Masters(c) => plan_masters(path, &rows, header_at, c, &books)?,
             SheetMapping::Transactions(c) => plan_vouchers(path, &rows, header_at, c, &books)?,
+            SheetMapping::Groups(c) => plan_groups(path, &rows, header_at, c, &books)?,
+            SheetMapping::StockItems(c) => plan_stock_items(path, &rows, header_at, c, &books)?,
+            SheetMapping::Inventory(c) => plan_inventory(path, &rows, header_at, c, &books)?,
         };
         Ok(Outcome::Value(plan))
     }
@@ -807,7 +1330,11 @@ impl Api {
         };
         let (facility, what) = match &template.mapping {
             SheetMapping::Masters(_) => (Facility::AccountsMasters, "ledger"),
-            SheetMapping::Transactions(_) => (Facility::Vouchers, "voucher"),
+            SheetMapping::Transactions(_) | SheetMapping::Inventory(_) => {
+                (Facility::Vouchers, "voucher")
+            }
+            SheetMapping::Groups(_) => (Facility::AccountsMasters, "group"),
+            SheetMapping::StockItems(_) => (Facility::InventoryMasters, "stock item"),
         };
         // Checked before any row goes in, so a user without the right gets one refusal and an
         // unchanged company rather than a partial import.
@@ -835,7 +1362,38 @@ impl Api {
             exceptions: plan.exceptions,
             notes: plan.notes,
         };
+        for (at, g) in plan.groups {
+            let parent = {
+                let books = match self.books()? {
+                    Outcome::Value(b) => b,
+                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                };
+                group_by_name(&books, &g.under).map(|p| p.id)
+            };
+            let Some(parent) = parent else {
+                summary.exceptions.push(SheetException {
+                    row: at,
+                    reason: format!("the group '{}' it goes under was not created", g.under),
+                });
+                continue;
+            };
+            let group = Group {
+                id: GroupId(0),
+                name: g.name,
+                aliases: Vec::new(),
+                parent: Some(parent),
+                reserved: None,
+                nature: None,
+                affects_gross_profit: false,
+                ineligible_itc: None,
+                tally: None,
+            };
+            self.run_one(at, Command::CreateGroup(group), &mut summary)?;
+        }
         let mut commands: Vec<(u32, Command)> = Vec::new();
+        for (at, i) in plan.stock_items {
+            commands.push((at, Command::CreateStockItem(i)));
+        }
         for (at, l) in plan.ledgers {
             commands.push((at, Command::CreateLedger(l)));
         }
@@ -860,26 +1418,37 @@ impl Api {
                     v.id = VoucherId(next);
                 }
             }
-            match self.execute(cmd) {
-                Ok(Outcome::Value(_)) => summary.created = summary.created.saturating_add(1),
-                Ok(Outcome::Unsupported(u)) => summary.exceptions.push(SheetException {
-                    row: at,
-                    reason: format!("{}: {}", u.what, u.reason),
-                }),
-                Err(ApiError::Engine(e)) => summary.exceptions.push(SheetException {
-                    row: at,
-                    reason: e.to_string(),
-                }),
-                // A level may refuse one voucher type or a back-dated entry: that row is listed
-                // and the others go in.
-                Err(ApiError::AccessDenied(reason)) => {
-                    summary.exceptions.push(SheetException { row: at, reason });
-                }
-                Err(e) => return Err(e),
-            }
+            self.run_one(at, cmd, &mut summary)?;
         }
         summary.exceptions.sort_by_key(|e| e.row);
         Ok(Outcome::Value(summary))
+    }
+
+    /// Runs one planned command: counted when it goes in, listed against its row when refused.
+    fn run_one(
+        &mut self,
+        at: u32,
+        cmd: Command,
+        summary: &mut SheetImportSummary,
+    ) -> Result<(), ApiError> {
+        match self.execute(cmd) {
+            Ok(Outcome::Value(_)) => summary.created = summary.created.saturating_add(1),
+            Ok(Outcome::Unsupported(u)) => summary.exceptions.push(SheetException {
+                row: at,
+                reason: format!("{}: {}", u.what, u.reason),
+            }),
+            Err(ApiError::Engine(e)) => summary.exceptions.push(SheetException {
+                row: at,
+                reason: e.to_string(),
+            }),
+            // A level may refuse one voucher type or a back-dated entry: that row is listed and
+            // the others go in.
+            Err(ApiError::AccessDenied(reason)) => {
+                summary.exceptions.push(SheetException { row: at, reason });
+            }
+            Err(e) => return Err(e),
+        }
+        Ok(())
     }
 
     /// The templates saved in this company, by name.

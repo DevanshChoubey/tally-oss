@@ -2384,6 +2384,7 @@ dependencies = [
  "ledgerly-store",
  "rfd",
  "rusqlite",
+ "rust_xlsxwriter",
  "serde",
  "sha2",
  "tempfile",

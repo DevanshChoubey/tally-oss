@@ -155,8 +155,9 @@ pub use report::ExportFormat;
 pub use return_against::{InvoicedAgainst, InvoicedLine};
 pub use search::{MatchedOn, SearchHit};
 pub use sheet_import::{
-    MappingTemplate, MasterColumns, SheetColumn, SheetException, SheetImportSummary, SheetMapping,
-    SheetPlan, VoucherColumns,
+    GroupColumns, InventoryColumns, MappingTemplate, MasterColumns, PlannedGroup, SheetColumn,
+    SheetException, SheetImportSummary, SheetMapping, SheetPlan, StockItemColumns, VoucherColumns,
+    sheet_names,
 };
 pub use tally_file_import::{
     BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,

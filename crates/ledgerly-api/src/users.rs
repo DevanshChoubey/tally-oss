@@ -805,6 +805,14 @@ impl Api {
         self.guard_facility(Facility::Report(facility), action)
     }
 
+    /// Whether the signed-in user's level permits `action` on `facility`: the answer the guard
+    /// gives a change, asked before trying it, so a screen can leave out what the level
+    /// disallows. A company without security control permits everything; signed out, nothing.
+    #[must_use]
+    pub fn may(&self, facility: Facility, action: Action) -> bool {
+        self.guard_facility(facility, action).is_ok()
+    }
+
     /// Refuses `action` on `facility` unless the signed-in user's level permits it. A company
     /// without security control refuses nothing.
     pub(crate) fn guard_facility(
