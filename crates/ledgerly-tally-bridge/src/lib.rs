@@ -8,6 +8,7 @@ pub mod mapping;
 pub mod pull;
 pub mod reconcile;
 mod seam;
+mod stock;
 pub mod transport;
 
 pub use seam::{TallyTransport, TransportError};

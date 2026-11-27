@@ -176,6 +176,41 @@ pub enum MapError {
         /// What is wrong.
         reason: String,
     },
+    /// A master or voucher names another master that is not in the company or the export.
+    #[error("{object} uses {kind} '{name}', which is not in the company or the export")]
+    UnknownMaster {
+        /// The object that names it.
+        object: String,
+        /// Kind of the master named.
+        kind: &'static str,
+        /// The name.
+        name: String,
+    },
+    /// A value inside an object could not be read.
+    #[error("{object}: {reason}")]
+    Read {
+        /// Object description.
+        object: String,
+        /// What the reader said.
+        reason: String,
+    },
+    /// Cost-centre allocations do not add up to their ledger line.
+    #[error(
+        "{voucher}: cost centres of category '{category}' on '{ledger}' total {allocated} paise \
+         as written, but the line is {line} paise"
+    )]
+    CostSumMismatch {
+        /// Voucher description.
+        voucher: String,
+        /// Ledger name.
+        ledger: String,
+        /// Cost category name.
+        category: String,
+        /// Sum of the allocations as written.
+        allocated: i64,
+        /// The line in the same convention.
+        line: i64,
+    },
     /// Something that is not handled yet (listed as pending, never guessed).
     #[error("not supported: {what}: {reason}")]
     Unsupported {
@@ -839,7 +874,6 @@ pub(crate) fn normalize_parent(raw: Option<&str>) -> Option<String> {
     }
 }
 
-/// Text of the first child element called `tag`, trimmed; `None` when absent or empty.
 /// The master's reserved name: the `RESERVEDNAME` attribute of the master element when it is
 /// not empty (as an observed export writes it, `<LEDGER NAME="Profit &amp; Loss A/c"
 /// RESERVEDNAME="Profit &amp; Loss A/c">`; blog.ghanshyamdigital.com, "Export Data from Tally
@@ -876,6 +910,7 @@ pub(crate) fn is_profit_and_loss_in(
     reserved_name_in(attributes, extra).unwrap_or(name) == PROFIT_AND_LOSS_LEDGER
 }
 
+/// Text of the first child element called `tag`, trimmed; `None` when absent or empty.
 pub(crate) fn extra_text<'a>(extra: &'a [RawElement], tag: &str) -> Option<&'a str> {
     extra
         .iter()

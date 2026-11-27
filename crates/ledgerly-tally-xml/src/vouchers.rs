@@ -575,6 +575,63 @@ fn side_of(amount: Paise, raw: &str, flag: Option<bool>) -> Result<(DrCr, Paise)
     Ok((DrCr::Cr, amount))
 }
 
+/// Reads one ledger line (`LEDGERNAME`, `ISDEEMEDPOSITIVE`, `AMOUNT`, `BILLALLOCATIONS.LIST`) from a
+/// node kept in an `extra` list, as the voucher reader reads `LEDGERENTRIES.LIST`. The
+/// accounting allocations of an inventory line (`ACCOUNTINGALLOCATIONS.LIST`) have this form
+/// (<https://help.tallysolutions.com/sample-xml/>, read 2026-11-27).
+///
+/// # Errors
+/// As the voucher reader: a missing `LEDGERNAME` or `AMOUNT`, an amount that is not exact paise,
+/// or a sign that contradicts `ISDEEMEDPOSITIVE`.
+pub fn ledger_entry_of(node: &RawNode) -> Result<TLedgerEntry, TallyXmlError> {
+    ledger_entry_from_node(node)
+}
+
+/// Reads one inventory line (`STOCKITEMNAME`, `RATE`, quantities, `AMOUNT`,
+/// `BATCHALLOCATIONS.LIST`) from a node kept in an `extra` list, as the voucher reader reads
+/// `ALLINVENTORYENTRIES.LIST`. The inventory allocations of a ledger line in voucher mode
+/// (`INVENTORYALLOCATIONS.LIST`) have this form (<https://help.tallysolutions.com/sample-xml/>,
+/// read 2026-11-27).
+///
+/// # Errors
+/// As the voucher reader: a missing `STOCKITEMNAME`, or a value that cannot be read.
+pub fn inventory_entry_of(node: &RawNode) -> Result<TInventoryEntry, TallyXmlError> {
+    inventory_entry_from_node(node)
+}
+
+/// Reads a rupee amount as written (`-1200000.00`) into exact paise, keeping its sign.
+///
+/// # Errors
+/// [`TallyXmlError::Value`] when it is not a plain decimal, has more than two decimal places or
+/// overflows.
+pub fn parse_amount(tag: &str, raw: &str) -> Result<Paise, TallyXmlError> {
+    parse_paise(tag, raw)
+}
+
+/// Reads a quantity with its unit as written (` 100 pcs`, `25`).
+///
+/// # Errors
+/// [`TallyXmlError::Value`] when the number cannot be read or the quantity is compound.
+pub fn parse_quantity(tag: &str, raw: &str) -> Result<TQty, TallyXmlError> {
+    parse_qty(tag, raw)
+}
+
+/// Reads a rate with its unit as written (`12000.00/pcs`, `490`).
+///
+/// # Errors
+/// [`TallyXmlError::Value`] when the number cannot be read.
+pub fn parse_rate_text(tag: &str, raw: &str) -> Result<TRate, TallyXmlError> {
+    parse_rate(tag, raw)
+}
+
+/// Reads a `YYYYMMDD` date (`20240401`).
+///
+/// # Errors
+/// [`TallyXmlError::Value`] when it is not a valid date in that form.
+pub fn parse_tally_date(raw: &str) -> Result<Date, TallyXmlError> {
+    parse_date(raw)
+}
+
 fn ledger_entry_from_node(node: &RawNode) -> Result<TLedgerEntry, TallyXmlError> {
     let path = node.name.as_str();
     let mut name = None;

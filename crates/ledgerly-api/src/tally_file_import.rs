@@ -10,8 +10,12 @@
 //! the import goes on with the next object (the getting-started page's "Record Exceptions and
 //! Import", <https://help.tallysolutions.com/getting-started-with-importing-data-into-tallyprime/>).
 //!
-//! Groups are imported before ledgers, parents first, so a file may list a ledger before its
-//! group. Vouchers are posted in file order. A voucher whose `GUID` is already in the books
+//! Masters are imported by kind so that each comes after the masters it names: groups, units
+//! (a compound unit after its units), stock groups, godowns, cost categories, cost centres, stock
+//! items, ledgers, voucher types; within a kind, parents first. So a file may list a master
+//! before the masters it names. A stock item's openings in named batches, and the batches a
+//! voucher receives stock into, are committed together with the item or the voucher. Vouchers
+//! are posted in file order. A voucher whose `GUID` is already in the books
 //! follows "Overwrite voucher when a voucher with same GUID exists"
 //! (<https://help.tallysolutions.com/import-data-faq/>, read 2026-11-27; [`VoucherBehaviour`]):
 //! - Yes: "the existing voucher gets overwritten" (the latest one with that GUID, through the
@@ -23,16 +27,17 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use ledgerly_core::{Outcome, VoucherId};
-use ledgerly_model::Voucher;
+use ledgerly_core::{BatchId, Outcome, StockItemId, VoucherId};
+use ledgerly_model::{Batch, Books, StockItem, Voucher};
 use ledgerly_store::Actor;
 use ledgerly_tally_bridge::file_import::{
-    Exception, ImportMaster, ImportMasterKind, MasterBehaviour, MasterStep, master_label,
-    master_step, read_masters, read_vouchers, voucher_object, voucher_step,
+    Exception, ImportMaster, ImportMasterKind, MasterBehaviour, MasterStep, StockItemPlan,
+    VoucherPlan, master_label, master_step, read_masters, read_vouchers, voucher_object,
+    voucher_step,
 };
 
 use crate::facade::Api;
-use crate::{ApiError, Command};
+use crate::{ApiError, Command, command};
 
 /// What to import from the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,7 +123,7 @@ pub struct FileImportSummary {
     pub ignored: usize,
     /// Objects not imported: the length of `exceptions`.
     pub errors: usize,
-    /// Every object not imported, in the order met.
+    /// Every object not imported: masters in file order, vouchers in the order met.
     pub exceptions: Vec<ImportException>,
     /// Every object ignored, with why.
     pub ignored_notes: Vec<ImportNote>,
@@ -271,57 +276,112 @@ impl Api {
         behaviour: MasterBehaviour,
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
-        let (groups, rest): (Vec<&ImportMaster>, Vec<&ImportMaster>) = masters
-            .iter()
-            .partition(|m| m.kind == ImportMasterKind::Group);
-        // Groups, parents first: a group whose parent is not there yet waits for the next pass.
-        let mut pending = groups;
-        loop {
-            let before = pending.len();
-            let mut waiting = Vec::new();
-            for m in pending {
-                let parent_known = self.loaded_masters_has_parent(m)?;
-                if parent_known {
-                    self.import_master(m, behaviour, summary)?;
-                } else {
-                    waiting.push(m);
+        // A master is imported after the masters it names: kinds in this order, and within a
+        // kind, a master whose parent (or a compound unit's units) the file still has to create
+        // waits for the next pass.
+        for kind in MASTER_ORDER {
+            let mut pending: Vec<&ImportMaster> =
+                masters.iter().filter(|m| m.kind == kind).collect();
+            loop {
+                let before = pending.len();
+                let mut waiting = Vec::new();
+                for m in pending {
+                    if self.waits_for(m)? {
+                        waiting.push(m);
+                    } else {
+                        self.import_master(m, behaviour, summary)?;
+                    }
                 }
-            }
-            if waiting.is_empty() {
-                break;
-            }
-            if waiting.len() == before {
-                // No progress: the rest have unknown parents and become exceptions.
-                for m in waiting {
-                    self.import_master(m, behaviour, summary)?;
+                if waiting.is_empty() {
+                    break;
                 }
-                break;
+                if waiting.len() == before {
+                    // No progress: the rest name masters that are not there and become
+                    // exceptions.
+                    for m in waiting {
+                        self.import_master(m, behaviour, summary)?;
+                    }
+                    break;
+                }
+                pending = waiting;
             }
-            pending = waiting;
         }
-        for m in rest {
-            self.import_master(m, behaviour, summary)?;
-        }
+        // Kinds are imported out of file order; the exceptions are listed in file order.
+        let position = |object: &str| masters.iter().position(|m| master_label(m) == object);
+        summary
+            .exceptions
+            .sort_by_key(|e| position(&e.object).unwrap_or(usize::MAX));
         Ok(())
     }
 
-    /// Whether `m`'s parent group is in the books (or `m` has none, or exists already).
-    fn loaded_masters_has_parent(&self, m: &ImportMaster) -> Result<bool, ApiError> {
-        let books = match self.books()? {
+    /// Whether `m` names a master of its own kind that the books do not have yet: its parent,
+    /// or a compound unit's units. A master that exists already never waits.
+    fn waits_for(&self, m: &ImportMaster) -> Result<bool, ApiError> {
+        let books = match self.cached_books()? {
             Outcome::Value(b) => b,
-            Outcome::Unsupported(_) => return Ok(true),
+            Outcome::Unsupported(_) => return Ok(false),
         };
-        let groups = &books.masters.groups;
-        if groups.values().any(|g| g.name == m.name) {
-            return Ok(true);
-        }
-        let parent = m
-            .parent
-            .as_deref()
-            .map(|p| p.chars().filter(|c| !c.is_control()).collect::<String>());
-        Ok(match parent.as_deref().map(str::trim) {
-            None | Some("" | "Primary") => true,
-            Some(p) => groups.values().any(|g| g.name == p),
+        let masters = &books.masters;
+        let key = |t: &str| {
+            t.chars()
+                .filter(|c| !c.is_control())
+                .collect::<String>()
+                .trim()
+                .to_lowercase()
+        };
+        let parent = m.parent.as_deref().map(key).filter(|p| !p.is_empty());
+        let has = |names: Vec<&String>, name: &str| names.into_iter().any(|n| key(n) == name);
+        let me = key(&m.name);
+        Ok(match m.kind {
+            ImportMasterKind::Group => {
+                !has(masters.groups.values().map(|g| &g.name).collect(), &me)
+                    && parent.is_some_and(|p| {
+                        p != "primary"
+                            && !has(masters.groups.values().map(|g| &g.name).collect(), &p)
+                    })
+            }
+            ImportMasterKind::StockGroup => {
+                !has(
+                    masters.stock_groups.values().map(|g| &g.name).collect(),
+                    &me,
+                ) && parent.is_some_and(|p| {
+                    p != "primary"
+                        && !has(masters.stock_groups.values().map(|g| &g.name).collect(), &p)
+                })
+            }
+            ImportMasterKind::Godown => {
+                !has(masters.godowns.values().map(|g| &g.name).collect(), &me)
+                    && parent.is_some_and(|p| {
+                        p != "primary"
+                            && !has(masters.godowns.values().map(|g| &g.name).collect(), &p)
+                    })
+            }
+            ImportMasterKind::CostCentre => {
+                !has(
+                    masters.cost_centres.values().map(|c| &c.name).collect(),
+                    &me,
+                ) && parent.is_some_and(|p| {
+                    p != "primary"
+                        && !has(masters.cost_centres.values().map(|c| &c.name).collect(), &p)
+                })
+            }
+            ImportMasterKind::Unit => {
+                !has(masters.units.values().map(|u| &u.symbol).collect(), &me)
+                    && ["BASEUNITS", "ADDITIONALUNITS"].iter().any(|tag| {
+                        m.extra
+                            .iter()
+                            .find(|e| e.name == *tag)
+                            .map(|e| key(&e.text))
+                            .filter(|u| !u.is_empty())
+                            .is_some_and(|u| {
+                                !has(masters.units.values().map(|x| &x.symbol).collect(), &u)
+                            })
+                    })
+            }
+            ImportMasterKind::Ledger
+            | ImportMasterKind::StockItem
+            | ImportMasterKind::CostCategory
+            | ImportMasterKind::VoucherType => false,
         })
     }
 
@@ -347,6 +407,9 @@ impl Api {
             }
         };
         let (command, applied) = match plan.step {
+            MasterStep::CreateStockItem(item) => {
+                return self.create_stock_item(&books, &item, object, plan.dropped, summary);
+            }
             MasterStep::Ignore(why) => {
                 summary.ignored = summary.ignored.saturating_add(1);
                 summary.ignored_notes.push(ImportNote::new(object, why));
@@ -363,6 +426,17 @@ impl Api {
                     Applied::Altered
                 },
             ),
+            MasterStep::CreateUnit(u) => (Command::CreateUnit(u), Applied::Created),
+            MasterStep::AlterUnit(u) => (Command::AlterUnit(u), Applied::Altered),
+            MasterStep::CreateStockGroup(g) => (Command::CreateStockGroup(g), Applied::Created),
+            MasterStep::AlterStockGroup(g) => (Command::AlterStockGroup(g), Applied::Altered),
+            MasterStep::CreateGodown(g) => (Command::CreateGodown(g), Applied::Created),
+            MasterStep::AlterGodown(g) => (Command::AlterGodown(g), Applied::Altered),
+            MasterStep::CreateCostCategory(c) => (Command::CreateCostCategory(c), Applied::Created),
+            MasterStep::AlterCostCategory(c) => (Command::AlterCostCategory(c), Applied::Altered),
+            MasterStep::CreateCostCentre(c) => (Command::CreateCostCentre(c), Applied::Created),
+            MasterStep::AlterCostCentre(c) => (Command::AlterCostCentre(c), Applied::Altered),
+            MasterStep::AlterStockItem(i) => (Command::AlterStockItem(i), Applied::Altered),
         };
         if self.run(command, object.clone(), applied, summary)? {
             summary.warnings.extend(
@@ -422,25 +496,21 @@ impl Api {
                 };
                 VoucherId(next)
             };
-            let (mut voucher, dropped) = match voucher_step(v, &books, id) {
+            let plan = match voucher_step(v, &books, id) {
                 Ok(step) => step,
                 Err(e) => {
                     summary.bridge_exception(e);
                     continue;
                 }
             };
-            let (command, applied) = match target {
-                Some(existing) => {
-                    // An automatic number is the books' own; the overwrite keeps it.
-                    if voucher.number.is_none() {
-                        voucher.number.clone_from(&existing.number);
-                        voucher.series.clone_from(&existing.series);
-                    }
-                    (Command::AlterVoucher(voucher), Applied::Altered)
-                }
-                None => (Command::PostVoucher(voucher), Applied::Created),
-            };
-            if self.run(command, object.clone(), applied, summary)? {
+            let VoucherPlan {
+                voucher,
+                new_batches,
+                enable_batches,
+                dropped,
+            } = plan;
+            let steps = voucher_steps(&books, voucher, target, new_batches, enable_batches);
+            if self.run_together(&books, steps, &object, summary)? {
                 summary.warnings.extend(
                     dropped
                         .into_iter()
@@ -449,6 +519,107 @@ impl Api {
             }
         }
         Ok(())
+    }
+
+    /// Creates a stock item, then the batches of its openings and the item with those openings,
+    /// in one commit.
+    fn create_stock_item(
+        &mut self,
+        books: &Books,
+        plan: &StockItemPlan,
+        object: String,
+        dropped: Vec<String>,
+        summary: &mut FileImportSummary,
+    ) -> Result<(), ApiError> {
+        let item = match command::assign_ids(Command::CreateStockItem(plan.item.clone()), books) {
+            Ok(Command::CreateStockItem(item)) => item,
+            Ok(other) => {
+                summary.exception(object, format!("the item was numbered as {other:?}"));
+                return Ok(());
+            }
+            Err(e) => {
+                summary.exception(object, e.to_string());
+                return Ok(());
+            }
+        };
+        let mut steps = vec![(Staged::CreateStockItem(item.clone()), Applied::Created)];
+        if plan.has_batch_openings() {
+            let first = books
+                .masters
+                .batches
+                .keys()
+                .next_back()
+                .map_or(Some(1), |b| b.0.checked_add(1));
+            let Some(first) = first else {
+                summary.exception(object, "the batch ids have run out".to_owned());
+                return Ok(());
+            };
+            let (batches, after) = match plan.after_create(&item, BatchId(first)) {
+                Ok(x) => x,
+                Err(e) => {
+                    summary.bridge_exception(e);
+                    return Ok(());
+                }
+            };
+            steps.extend(
+                batches
+                    .into_iter()
+                    .map(|b| (Staged::CreateBatch(b), Applied::Created)),
+            );
+            steps.push((Staged::AlterStockItem(after), Applied::Altered));
+        }
+        if self.run_together(books, steps, &object, summary)? {
+            summary.warnings.extend(
+                dropped
+                    .into_iter()
+                    .map(|d| ImportNote::new(object.clone(), d)),
+            );
+        }
+        Ok(())
+    }
+
+    /// Runs `steps` in order, each against the books as the steps before it leave them, and
+    /// commits all their changes together; a refusal of any one is an exception for `object` and
+    /// commits none. Counts each step and returns whether they were committed.
+    fn run_together(
+        &mut self,
+        books: &Books,
+        steps: Vec<(Staged, Applied)>,
+        object: &str,
+        summary: &mut FileImportSummary,
+    ) -> Result<bool, ApiError> {
+        let mut staged = books.clone();
+        let mut events = Vec::new();
+        let mut applied = Vec::new();
+        for (step, counted) in steps {
+            match command::run(step.command(), &staged, self.lock()) {
+                Ok(Outcome::Value(mut more)) => events.append(&mut more),
+                Ok(Outcome::Unsupported(u)) => {
+                    summary.exception(
+                        object.to_owned(),
+                        format!("not supported: {}: {}", u.what, u.reason),
+                    );
+                    return Ok(false);
+                }
+                Err(e) => {
+                    summary.exception(object.to_owned(), e.to_string());
+                    return Ok(false);
+                }
+            }
+            step.stage(&mut staged);
+            applied.push(counted);
+        }
+        let actor = self.actor().clone();
+        self.commit_as(&events, &actor)?;
+        for counted in applied {
+            let counter = match counted {
+                Applied::Created => &mut summary.created,
+                Applied::Altered => &mut summary.altered,
+                Applied::Combined => &mut summary.combined,
+            };
+            *counter = counter.saturating_add(1);
+        }
+        Ok(true)
     }
 
     /// Runs one change and counts it; a refusal becomes an exception. Returns whether it was
@@ -481,6 +652,91 @@ impl Api {
             Err(other) => Err(other),
         }
     }
+}
+
+/// Masters kinds in import order: each kind names only kinds before it.
+const MASTER_ORDER: [ImportMasterKind; 9] = [
+    ImportMasterKind::Group,
+    ImportMasterKind::Unit,
+    ImportMasterKind::StockGroup,
+    ImportMasterKind::Godown,
+    ImportMasterKind::CostCategory,
+    ImportMasterKind::CostCentre,
+    ImportMasterKind::StockItem,
+    ImportMasterKind::Ledger,
+    ImportMasterKind::VoucherType,
+];
+
+/// A change committed together with others (see [`Api::run_together`]), with its ids set.
+enum Staged {
+    CreateStockItem(StockItem),
+    AlterStockItem(StockItem),
+    CreateBatch(Batch),
+    PostVoucher(Voucher),
+    AlterVoucher(Voucher),
+}
+
+impl Staged {
+    fn command(&self) -> Command {
+        match self {
+            Self::CreateStockItem(i) => Command::CreateStockItem(i.clone()),
+            Self::AlterStockItem(i) => Command::AlterStockItem(i.clone()),
+            Self::CreateBatch(b) => Command::CreateBatch(b.clone()),
+            Self::PostVoucher(v) => Command::PostVoucher(v.clone()),
+            Self::AlterVoucher(v) => Command::AlterVoucher(v.clone()),
+        }
+    }
+
+    /// Applies the change to `books`, as the commit would, so the next step is checked against
+    /// it. Every step carries its ids; a voucher is always the last step.
+    fn stage(&self, books: &mut Books) {
+        match self {
+            Self::CreateStockItem(i) | Self::AlterStockItem(i) => {
+                books.masters.stock_items.insert(i.id, i.clone());
+            }
+            Self::CreateBatch(b) => {
+                books.masters.batches.insert(b.id, b.clone());
+            }
+            Self::PostVoucher(_) | Self::AlterVoucher(_) => {}
+        }
+    }
+}
+
+/// The changes that import a voucher, in order: items to keep in batches and the batches the
+/// voucher receives stock into first, committed with the voucher or not at all; then the voucher,
+/// posted, or overwriting `target`.
+fn voucher_steps(
+    books: &Books,
+    mut voucher: Voucher,
+    target: Option<&Voucher>,
+    new_batches: Vec<Batch>,
+    enable_batches: Vec<StockItemId>,
+) -> Vec<(Staged, Applied)> {
+    let mut steps = Vec::new();
+    for item in enable_batches {
+        if let Some(i) = books.masters.stock_items.get(&item) {
+            let mut after = i.clone();
+            after.batches_enabled = true;
+            steps.push((Staged::AlterStockItem(after), Applied::Altered));
+        }
+    }
+    steps.extend(
+        new_batches
+            .into_iter()
+            .map(|b| (Staged::CreateBatch(b), Applied::Created)),
+    );
+    steps.push(match target {
+        Some(existing) => {
+            // An automatic number is the books' own; the overwrite keeps it.
+            if voucher.number.is_none() {
+                voucher.number.clone_from(&existing.number);
+                voucher.series.clone_from(&existing.series);
+            }
+            (Staged::AlterVoucher(voucher), Applied::Altered)
+        }
+        None => (Staged::PostVoucher(voucher), Applied::Created),
+    });
+    steps
 }
 
 /// The import job acting for whoever runs the import.
