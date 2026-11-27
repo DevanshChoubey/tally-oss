@@ -691,6 +691,16 @@ impl Api {
         Ok(())
     }
 
+    /// Refuses `what` unless the signed-in user is the administrator; with security control off
+    /// there are no users, and whoever opened the company may do it.
+    pub(crate) fn guard_admin_when_secured(&self, what: &str) -> Result<(), ApiError> {
+        if self.security_enabled() {
+            self.require_admin(what)
+        } else {
+            Ok(())
+        }
+    }
+
     fn require_admin(&self, what: &str) -> Result<(), ApiError> {
         if !self.security_enabled() {
             return Err(ApiError::Security(format!(

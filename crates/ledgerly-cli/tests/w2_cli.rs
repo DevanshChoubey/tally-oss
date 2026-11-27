@@ -424,3 +424,32 @@ fn export_tally_xml_into_a_missing_folder_exits_2() {
     ]);
     assert_eq!(exit_code(&out), 2);
 }
+
+/// S23. Provenance: derived. The command line cannot take a vault password (it has no sign-in;
+/// PARITY-GAPS NOT BUILT), so an encrypted file is refused with exit code 2 and a message that
+/// names it as encrypted, rather than read as a damaged file.
+#[test]
+fn verify_and_export_refuse_an_encrypted_file_clearly() {
+    let (dir, path) = company_file();
+    let api = Api::open(&path).unwrap();
+    let (api, _key) = api.encrypt_company("vault-pass").unwrap();
+    drop(api);
+    for args in [
+        vec!["verify", path.to_str().unwrap()],
+        vec![
+            "export",
+            "tally-xml",
+            path.to_str().unwrap(),
+            "--dir",
+            dir.path().to_str().unwrap(),
+        ],
+    ] {
+        let out = ledgerly(&args);
+        assert_eq!(exit_code(&out), 2, "{args:?}");
+        assert!(
+            stderr(&out).contains("is an encrypted company file"),
+            "{args:?}: {}",
+            stderr(&out)
+        );
+    }
+}

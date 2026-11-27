@@ -599,3 +599,60 @@ fn a_signed_out_session_cannot_read_or_save_mapping_templates() {
         Err(ApiError::SignInRequired)
     ));
 }
+
+/// Provenance: derived. Only the administrator may protect the company (data-security FAQ, read
+/// 2026-11-27: the owner sets the vault password); the encrypted file holds the same users and
+/// books, so the administrator signs in with the same password and finds the voucher posted
+/// before the file was closed.
+#[test]
+fn only_the_administrator_encrypts_and_the_vault_keeps_users_and_books() {
+    let (_dir, path, mut api) = secured();
+    api.sign_out();
+    api.sign_in("Ravi", &pw("ravi-pass")).unwrap();
+    assert!(matches!(api.may_encrypt(), Err(ApiError::AccessDenied(_))));
+    api.sign_out();
+    api.sign_in("Meera", &pw("admin-pass")).unwrap();
+    let (mut api, key) = api.encrypt_company("vault-pass").unwrap();
+    assert!(api.is_encrypted());
+    value(api.execute(Command::PostVoucher(payment(1, date!(2026 - 05 - 01), 100))));
+    drop(api);
+
+    assert!(matches!(
+        Api::open(&path),
+        Err(ApiError::Store(ledgerly_store::StoreError::Encrypted(_)))
+    ));
+    assert!(matches!(
+        ledgerly_api::open_vault(&path, ledgerly_api::VaultSecret::Password("admin-pass")),
+        Err(ApiError::Store(ledgerly_store::StoreError::VaultRefused(_)))
+    ));
+    let mut api =
+        ledgerly_api::open_vault(&path, ledgerly_api::VaultSecret::Password("vault-pass")).unwrap();
+    assert!(api.sign_in("Meera", &pw("admin-pass")).is_ok());
+    let books = api.books().unwrap().value().unwrap();
+    assert_eq!(books.vouchers.len(), 1);
+    drop(api);
+
+    // The recovery key opens the file and the administrator sets a new vault password.
+    let mut api =
+        ledgerly_api::open_vault(&path, ledgerly_api::VaultSecret::RecoveryKey(key.expose()))
+            .unwrap();
+    assert!(matches!(
+        api.change_vault_password("new-vault-pass"),
+        Err(ApiError::SignInRequired)
+    ));
+    api.sign_in("Meera", &pw("admin-pass")).unwrap();
+    api.change_vault_password("new-vault-pass").unwrap();
+    drop(api);
+    assert!(
+        ledgerly_api::open_vault(&path, ledgerly_api::VaultSecret::Password("new-vault-pass"))
+            .is_ok()
+    );
+    assert!(
+        ledgerly_api::verify_vault_file(
+            &path,
+            ledgerly_api::VaultSecret::Password("new-vault-pass")
+        )
+        .unwrap()
+        .is_ok()
+    );
+}

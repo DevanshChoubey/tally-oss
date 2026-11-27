@@ -1146,6 +1146,21 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   companies.
 - **DELIBERATE** the integrity certificate prints the verifier's result only (PASS or FAIL,
   events, head hash, checkpoints, problems) and no figure from the books, so it needs no sign-in.
+- **DELIBERATE** an encrypted company has a recovery key, printed once when the file is
+  encrypted, that opens it and sets a new vault password. The FAQ says the product's vault password
+  cannot be recovered; without a key a lost password loses the books.
+- **DELIBERATE** encryption is one XChaCha20-Poly1305 envelope around the whole database
+  (`chacha20poly1305`, audited by NCC Group per its README read 2026-11-27), not `SQLCipher`, which
+  would change how SQLite is built. The books are decrypted into memory only, and every save
+  rewrites the whole file, so a large company saves more slowly.
+- **DELIBERATE** encrypting deletes the plain file and its `-wal` and `-shm` files but does not
+  overwrite their disk blocks; a copy can remain on the disk until it is reused.
+- **DELIBERATE** two programs cannot write one encrypted file: a save is refused when the file
+  changed since it was opened here, and after a failed save every later change is refused until
+  the company is opened again. A plain file keeps SQLite's own locking.
+- **NOT BUILT** the CLI cannot open an encrypted file (it takes no passwords); `verify` and the
+  exports refuse it and say it is encrypted. A backup of an encrypted company is encrypted and is
+  opened as a company itself; restore refuses it.
 
 ## Captures with no real cause
 

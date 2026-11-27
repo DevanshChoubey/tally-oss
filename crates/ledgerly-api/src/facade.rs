@@ -173,7 +173,11 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the file cannot be opened or read.
     pub fn open(path: &Path) -> Result<Self, ApiError> {
-        let store = SqliteStore::open(path)?;
+        Self::from_store(SqliteStore::open(path)?)
+    }
+
+    /// An `Api` over an opened store (plain or encrypted), with the books loaded.
+    pub(crate) fn from_store(store: SqliteStore) -> Result<Self, ApiError> {
         let mut api = Self {
             store,
             clock: Clock::System,
@@ -443,6 +447,39 @@ impl Api {
     /// The company file, for read-only store calls (verify, backup, audit reads).
     pub(crate) fn store(&self) -> &SqliteStore {
         &self.store
+    }
+
+    /// Hands the store to `f`, which returns a replacement (S23: encrypting the file in place);
+    /// everything else of the session is kept. On error the store is gone and the company must
+    /// be opened again.
+    pub(crate) fn replace_store<T>(
+        self,
+        f: impl FnOnce(SqliteStore) -> Result<(SqliteStore, T), ledgerly_store::StoreError>,
+    ) -> Result<(Self, T), ApiError> {
+        let Self {
+            store,
+            clock,
+            actor,
+            cache,
+            lock,
+            bank,
+            assistant,
+            key_vault,
+            session,
+        } = self;
+        let (store, out) = f(store)?;
+        let api = Self {
+            store,
+            clock,
+            actor,
+            cache,
+            lock,
+            bank,
+            assistant,
+            key_vault,
+            session,
+        };
+        Ok((api, out))
     }
 
     /// The lock date in force, from the audit log.
