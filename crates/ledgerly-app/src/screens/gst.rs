@@ -47,6 +47,7 @@ use thiserror::Error;
 use crate::{AppCtx, Screen, ScreenAction};
 
 mod draw;
+mod explain;
 pub mod look;
 mod worker;
 
@@ -465,6 +466,8 @@ pub enum GstCmd {
     PickPeriod,
     /// Choose a 2B file to import (Ctrl+O).
     ImportFile,
+    /// Ask the assistant to explain the selected record's value difference (X).
+    Explain,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -557,6 +560,10 @@ pub struct GstScreen {
     figures3b: Figures,
     /// The GSTR-3B table, from the worker.
     lines3b: Vec<look::Line3b>,
+    /// The AI tier the screen acts on, set each frame from the app context.
+    ai_tier: Option<crate::AiTier>,
+    /// The assistant's explanation of a record's value difference.
+    explain: explain::Explain,
 }
 
 /// A fix the user asked for from the side card, until the host takes it.
@@ -592,6 +599,8 @@ enum UiEvent {
     PeriodPicker,
     ChoosePeriod(usize),
     ToggleVouchers,
+    Explain(usize),
+    ExplainDecide(bool),
 }
 
 impl GstScreen {
@@ -634,6 +643,8 @@ impl GstScreen {
             picker: None,
             figures3b: Figures::default(),
             lines3b: Vec::new(),
+            ai_tier: None,
+            explain: explain::Explain::default(),
         }
     }
 
@@ -926,7 +937,11 @@ impl GstScreen {
             GstCmd::Prev => self.picker = Some(at.saturating_sub(1)),
             GstCmd::Open => self.choose_period(at),
             GstCmd::Close | GstCmd::PickPeriod => self.picker = None,
-            GstCmd::SwitchTab(_) | GstCmd::Decide(_) | GstCmd::ExportJson | GstCmd::ImportFile => {}
+            GstCmd::SwitchTab(_)
+            | GstCmd::Decide(_)
+            | GstCmd::ExportJson
+            | GstCmd::ImportFile
+            | GstCmd::Explain => {}
         }
     }
 
@@ -1319,6 +1334,47 @@ impl GstScreen {
         }
     }
 
+    /// Whether the assistant may explain records here: its tier is on and the period is open.
+    fn explains(&self) -> bool {
+        matches!(
+            self.ai_tier,
+            Some(crate::AiTier::Local | crate::AiTier::Cloud)
+        ) && self.filed_on.is_none()
+    }
+
+    /// Whether row `index` has a value difference the assistant may explain.
+    fn explainable(&self, index: usize) -> bool {
+        self.explains()
+            && self
+                .recon_rows()
+                .get(index)
+                .is_some_and(|r| r.state == MatchState::ValueDiffers)
+    }
+
+    /// Asks the assistant about row `index` (X, or the Explain button).
+    fn request_explain(&mut self, index: usize) {
+        if self.tab != GstTab::Reconciliation || !self.explains() {
+            return;
+        }
+        if !self.explainable(index) {
+            self.notice = Some(self.tr.lit("Explain is for a record whose value differs."));
+            return;
+        }
+        let (Some((gstin, period)), Some(row)) =
+            (self.run_scope(), self.recon_rows().get(index).cloned())
+        else {
+            return;
+        };
+        self.explain.request(
+            gstin,
+            period,
+            explain::Target {
+                supplier: row.gstin,
+                doc: row.invoice_no,
+            },
+        );
+    }
+
     fn decide_focused(&mut self, action: ImsAction) {
         if self.tab != GstTab::Reconciliation {
             self.notice = Some(self.tr.t("gst.notice.ims_tab_only"));
@@ -1372,9 +1428,15 @@ impl GstScreen {
             GstCmd::Prev => self.focus_prev(),
             GstCmd::Decide(action) => self.decide_focused(action),
             GstCmd::Open => self.open_focused(),
+            GstCmd::Close if self.explain.is_open() => self.explain.close(),
             GstCmd::Close => return ScreenAction::Pop,
             GstCmd::ExportJson => self.request_json_export(),
             GstCmd::ImportFile => self.request_import(),
+            GstCmd::Explain => {
+                if let Some(row) = self.focused_index() {
+                    self.request_explain(row);
+                }
+            }
         }
         ScreenAction::Stay
     }
@@ -1406,6 +1468,8 @@ impl GstScreen {
             }
             UiEvent::ChoosePeriod(month) => self.choose_period(month),
             UiEvent::ToggleVouchers => self.show_vouchers(!self.vouchers_shown()),
+            UiEvent::Explain(row) => self.request_explain(row),
+            UiEvent::ExplainDecide(accept) => self.explain.decide(accept),
         }
         self.clamp_focus();
     }
@@ -1488,17 +1552,48 @@ impl Screen for GstScreen {
         Some(self.subtitle_in(tr))
     }
 
+    fn key_bar_name(&self, tr: &Tr) -> String {
+        // The mock names the explanation's own key bars (`SCREENS.gst.keys`).
+        if self.tab == GstTab::Reconciliation {
+            if self.explain.is_asking() {
+                return tr.lit("Explaining");
+            }
+            if self.explain.card().is_some() {
+                return tr.lit("Explanation");
+            }
+        }
+        self.page_title(tr)
+    }
+
     fn keys(&self, tr: &Tr) -> Vec<crate::screen::KeyHint> {
         // The mock's key bars (index.html:1721), less keys with nothing to act on: GSTR-3B has
         // no rows and exports nothing, and on the 2B tab the IMS keys need rows; Y and X need
         // the engine's match (engine item E-3).
-        key_hints(self.tab, matches!(self.recon, Feed::Loaded(_)), tr)
+        if self.tab == GstTab::Reconciliation {
+            if self.explain.is_asking() {
+                return vec![crate::screen::KeyHint::new("Esc", tr.lit("Stop"))];
+            }
+            if self.explain.card().is_some() {
+                return vec![
+                    crate::screen::KeyHint::new("Ctrl+A", tr.lit("Accept")),
+                    crate::screen::KeyHint::new("Alt+D", tr.lit("Reject")),
+                    crate::screen::KeyHint::new("Esc", tr.t("chrome.back")),
+                ];
+            }
+        }
+        let mut hints = key_hints(self.tab, matches!(self.recon, Feed::Loaded(_)), tr);
+        if self.tab == GstTab::Reconciliation && self.explains() && hints.len() > 2 {
+            let at = hints.len().saturating_sub(1);
+            hints.insert(at, crate::screen::KeyHint::new("X", tr.lit("Explain")));
+        }
+        hints
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
+        self.ai_tier = crate::release::effective_tier(ctx.ai_tier);
         self.tick(ctx.api.as_ref());
-        if self.is_loading() {
+        if self.is_loading() || self.explain.is_busy() {
             ui.ctx().request_repaint();
         }
         let action = self.draw(ui);

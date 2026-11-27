@@ -95,6 +95,9 @@ pub struct Prop<'a> {
     handles_keys: bool,
     /// The words on the Accept, Edit and Reject buttons. The keys stay the same.
     labels: [&'a str; 3],
+    /// Whether the card offers Edit. A proposal with nothing to edit (the mock's `noEdit`, a 2B
+    /// explanation) leaves the button out, and Enter is not taken.
+    edit: bool,
 }
 
 impl<'a> Prop<'a> {
@@ -112,7 +115,15 @@ impl<'a> Prop<'a> {
                 PropAction::Edit.label(),
                 PropAction::Reject.label(),
             ],
+            edit: true,
         }
+    }
+
+    /// Leaves Edit out: no button, and Enter is not taken.
+    #[must_use]
+    pub fn without_edit(mut self) -> Self {
+        self.edit = false;
+        self
     }
 
     /// Sets the words on the Accept, Edit and Reject buttons, for a proposal whose actions the
@@ -175,7 +186,7 @@ impl<'a> Prop<'a> {
         let k = kind(ui);
         paint_edges(ui, frame.response.rect, self.state, &t, k);
         if self.handles_keys && self.state == PropState::Open {
-            clicked = take_key_action(ui)
+            clicked = take_key_of(ui, self.edit)
                 .and_then(|action| resolve(action, self.accept_enabled))
                 .or(clicked);
         }
@@ -196,9 +207,15 @@ pub fn resolve(action: PropAction, accept_enabled: bool) -> Option<PropAction> {
 /// Consumes the first proposal key pressed this frame and returns its action. Call only when no
 /// text field has focus, or `Enter` would be taken from the field.
 pub fn take_key_action(ui: &mut Ui) -> Option<PropAction> {
+    take_key_of(ui, true)
+}
+
+/// As [`take_key_action`], leaving Enter alone when `edit` is false.
+fn take_key_of(ui: &mut Ui, edit: bool) -> Option<PropAction> {
     ui.input_mut(|input| {
         [PropAction::Accept, PropAction::Edit, PropAction::Reject]
             .into_iter()
+            .filter(|action| edit || *action != PropAction::Edit)
             .find(|action| {
                 let (modifiers, key) = action.key_press();
                 input.consume_key(modifiers, key)
@@ -238,7 +255,7 @@ fn footer(ui: &mut Ui, prop: &Prop<'_>, t: &Tokens) -> Option<PropAction> {
                     _ => prop.why,
                 };
                 ui.label(RichText::new(text).size(TEXT_META).color(t.text_2));
-                clicked = footer_buttons(ui, open, accept_on, prop.labels);
+                clicked = footer_buttons(ui, open, accept_on, prop.labels, prop.edit);
             });
         });
     clicked
@@ -254,18 +271,20 @@ fn footer_buttons(
     open: bool,
     accept_on: bool,
     [accept, edit, reject]: [&str; 3],
+    with_edit: bool,
 ) -> Option<PropAction> {
     let mut clicked = None;
     if !open {
         ui.disable();
     }
-    if button(
-        ui,
-        edit,
-        Some(PropAction::Edit.shortcut()),
-        ButtonKind::Secondary,
-    )
-    .clicked()
+    if with_edit
+        && button(
+            ui,
+            edit,
+            Some(PropAction::Edit.shortcut()),
+            ButtonKind::Secondary,
+        )
+        .clicked()
     {
         clicked = Some(PropAction::Edit);
     }

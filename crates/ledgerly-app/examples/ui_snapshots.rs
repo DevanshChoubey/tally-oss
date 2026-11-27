@@ -439,6 +439,10 @@ enum Fixture {
     /// reader and a transport that never sends ([`godavari_cloud_bill_file`]): the mock's
     /// `ai.purchase-bill.cloud-*` states.
     GodavariCloudBill,
+    /// [`Fixture::GodavariCloudBill`] with a transport that answers a 2B explanation with the
+    /// mock's cause and sends nothing ([`godavari_explain_file`]): the mock's
+    /// `ai.gst.recon-explain` states.
+    GodavariExplain,
     /// [`Fixture::GodavariAssistant`] with the capture's OCR reader ready, as when both model
     /// files are there and load: the mock's `ai.ai-settings.local-ready`.
     GodavariOcrReady,
@@ -486,6 +490,7 @@ impl Fixture {
             Fixture::GodavariBill => Some(godavari_bill_file(dir)),
             Fixture::GodavariBillOcrs => Some(godavari_bill_ocrs_file(dir)),
             Fixture::GodavariCloudBill => Some(godavari_cloud_bill_file(dir)),
+            Fixture::GodavariExplain => Some(godavari_explain_file(dir)),
             Fixture::Main => Some(company_file(dir)),
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
@@ -516,6 +521,7 @@ impl Fixture {
                     | Fixture::GodavariBill
                     | Fixture::GodavariBillOcrs
                     | Fixture::GodavariCloudBill
+                    | Fixture::GodavariExplain
                     | Fixture::GodavariOcrReady
                     | Fixture::GodavariOcrHeld
                     | Fixture::Main
@@ -958,6 +964,32 @@ impl ledgerly_api::CloudTransport for CaptureCloud {
             reason: "the capture tool sends nothing".to_owned(),
         })
     }
+}
+
+/// The capture tool's answer to a 2B explanation: the cause the mock's `recon-explain` names
+/// (`line_missing_from_voucher`), in the Messages envelope. Nothing is sent anywhere.
+struct CaptureExplainCloud;
+
+impl ledgerly_api::CloudTransport for CaptureExplainCloud {
+    fn post(
+        &self,
+        _request: &ledgerly_api::CloudRequest,
+    ) -> Result<ledgerly_api::CloudResponse, ledgerly_api::AssistError> {
+        Ok(ledgerly_api::CloudResponse {
+            status: 200,
+            body: r#"{"content":[{"type":"text","text":"{\"cause\": \"line_missing_from_voucher\"}"}]}"#
+                .to_owned(),
+        })
+    }
+}
+
+/// [`godavari_cloud_bill_file`] with [`CaptureExplainCloud`]: X on Nilgiri's NST/1145 goes the
+/// whole cloud path and comes back with the mock's cause.
+fn godavari_explain_file(dir: &Path) -> Api {
+    let mut api = godavari_cloud_bill_file(dir);
+    api.attach_cloud_transport(Box::new(CaptureExplainCloud))
+        .unwrap();
+    api
 }
 
 /// [`godavari_assistant_file`] on the cloud tier with the Messages format and its default URL
@@ -2747,6 +2779,26 @@ fn light_shots() -> Vec<Shot> {
             .expect_bar("Purchase from bill photo", "Not sent")
             .on(Fixture::GodavariCloudBill)
             .ai_on(),
+        // X on Nilgiri's NST/1145, the mock's G2: the question goes to the capture's provider,
+        // which names the mock's cause; the card is the engine's figures in templates.
+        shot("ai.gst.recon-explain", &[(Key::G, NONE), (Key::Num3, NONE)])
+            .seek("NST/1145")
+            .press(&[(Key::X, NONE)])
+            .wait(40)
+            .expect_bar("GST returns", "Explanation")
+            .on(Fixture::GodavariExplain)
+            .ai_on(),
+        shot(
+            "ai.gst.recon-explain-asking",
+            &[(Key::G, NONE), (Key::Num3, NONE)],
+        )
+        .seek("NST/1145")
+        .hold_worker()
+        .press(&[(Key::X, NONE)])
+        .wait(10)
+        .expect_bar("GST returns", "Explaining")
+        .on(Fixture::GodavariExplain)
+        .ai_on(),
         shot("ai.quick-entry.not-installed", &[palette])
             .query("Plain-words entry")
             .then(&[(Key::Enter, NONE)])

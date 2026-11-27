@@ -480,6 +480,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"gst.gstr3b","kind":"happy","hash":"screen=gst&state=gstr3b","title":"GSTR-3B working, November","description":"Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."},
  {"id":"gst.recon","kind":"happy","hash":"screen=gst&state=recon","title":"2B and IMS reconciliation","description":"Engine match status per 2B record and a suggested IMS action the user must confirm."},
  {"id":"gst.recon-explain","kind":"happy","hash":"screen=gst&state=recon-explain","title":"2B mismatch explained","description":"AI explanation of a value difference: the assistant names one cause from a fixed list with nothing else, the engine checks it against the row's figures, and the sentences are templates filled with the engine's figures only. No draft fix: nothing in the books changes."},
+ {"id":"gst.recon-explain-asking","kind":"loading","hash":"screen=gst&state=recon-explain-asking","title":"2B mismatch, asking the assistant","description":"X was pressed on a record whose value differs: the question runs. Only which way each figure differs is sent, with no amount, name or number; Esc stops it and nothing is kept."},
  {"id":"gst.recon-empty","kind":"empty","hash":"screen=gst&state=recon-empty","title":"2B reconciliation, nothing imported","description":"No 2B/IMS file for November yet; explains how to import the downloaded JSON."},
  {"id":"gst.recon-error","kind":"error","hash":"screen=gst&state=recon-error","title":"2B reconciliation, import failed","description":"The file is for another GSTIN; nothing is imported and the reason is shown."},
  {"id":"gst.recon-locked","kind":"period-locked","hash":"screen=gst&state=recon-locked","title":"2B reconciliation, October final","description":"GSTR-3B for October is filed, so IMS actions for October are final and read-only."},
@@ -1044,8 +1045,8 @@ function resolveTheme(p){const t=p.theme||store.get('ledgerly.theme')||'system';
 // with the hash parameter ai=on (states ai.*), read again on every render.
 const AI_RELEASE_SWITCH=false;
 let AI_IN_RELEASE=AI_RELEASE_SWITCH||/(^#|&)ai=on(&|$)/.test(location.hash);
-const AI_ONLY=p=>['quick-entry','ask','purchase-bill'].includes(p.screen)||(p.screen==='bank'&&/ai-suggestions|suggested-ledger/.test(p.state||''))||(p.screen==='masters'&&p.state==='suggested-ledger')||(p.screen==='gst'&&p.state==='recon-explain');
-function aiTier(p){const s=p.state||'';if(p.screen==='ai-settings')return AI_IN_RELEASE?(s==='cloud'||s==='cloud-edit'?'cloud':s==='off'?'off':'local'):'off';if(/ai-off|offline-ai/.test(s))return 'off';if(p.screen==='purchase-bill'&&/^cloud-(send|reading|declined)$/.test(s))return 'cloud';if(p.screen==='gst'&&s==='recon-explain')return 'cloud';if(!AI_IN_RELEASE&&!AI_ONLY(p))return 'off';return 'local'}
+const AI_ONLY=p=>['quick-entry','ask','purchase-bill'].includes(p.screen)||(p.screen==='bank'&&/ai-suggestions|suggested-ledger/.test(p.state||''))||(p.screen==='masters'&&p.state==='suggested-ledger')||(p.screen==='gst'&&/^recon-explain(-asking)?$/.test(p.state||''));
+function aiTier(p){const s=p.state||'';if(p.screen==='ai-settings')return AI_IN_RELEASE?(s==='cloud'||s==='cloud-edit'?'cloud':s==='off'?'off':'local'):'off';if(/ai-off|offline-ai/.test(s))return 'off';if(p.screen==='purchase-bill'&&/^cloud-(send|reading|declined)$/.test(s))return 'cloud';if(p.screen==='gst'&&/^recon-explain(-asking)?$/.test(s))return 'cloud';if(!AI_IN_RELEASE&&!AI_ONLY(p))return 'off';return 'local'}
 const TIER = {local:{icon:'cpu',label:'AI on this computer',tip:'Local model. Nothing leaves this computer.'},cloud:{icon:'cloud',label:'AI cloud, your key',tip:'Your own provider key. Redacted fields never leave.'},off:{icon:'off',label:'AI off',tip:'No AI features for this company.'}};
 
 /* ---------- shell ---------- */
@@ -2049,6 +2050,11 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
     <td>${actOf(r)?badge(actOf(r),actOf(r)==='Accept'?'b-ok':actOf(r)==='Reject'?'b-bad':'b-warn'):'<span class="t2">No action</span>'}${locked?' '+badge('Final','b-n','lock'):`<div class="meta">Suggested: ${r.suggest}</div>`}</td></tr>`).join('')}</tbody></table></div>`;
   let side='';
   if(locked)side=`<div class="lockbar">${ic('lock')}<span><b>October is final.</b> You marked GSTR-3B for October filed on 20 Nov 2026, so these IMS actions are read-only. A change now goes through an amendment in a later month.</span></div>`;
+  else if(st==='recon-explain-asking'){
+   /* The question is running: nothing but directions was sent; Esc stops it and keeps nothing. */
+   side=`<div class="card pad"><h2>${ic('spark')}Explaining ${srcChip('file','NST/1145')}</h2><p class="t2">Your cloud provider: asking which cause most likely explains NST/1145. Esc stops, and then nothing is kept.</p>
+    <p class="meta">Only which way each figure differs is sent: no amount, name or number.</p>
+    <div class="actions" style="margin-top:10px"><button class="btn" data-go="${hashFor('gst','recon')}">Stop ${kb('Esc')}</button></div></div>`;}
   else if(st==='recon-explain'){const r=rows.find(x=>x.id==='G2');const B=x=>`<span class="bind">${x}</span>`;
    /* The cause is the assistant's, a name from a fixed list with no payload; the engine keeps it
       only when it fits the row's gaps (ledgerly-gst DifferenceCause::fits). Every figure is the
@@ -2066,16 +2072,17 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
  key(k,e,st){if(isTyping())return false;
   if(k==='1'){go(hashFor('gst','gstr1'));return true}if(k==='2'){go(hashFor('gst','gstr3b'));return true}if(k==='3'){go(hashFor('gst','recon'));return true}
   if(k==='Ctrl+E'){toast('Exported GSTR-1 JSON for the offline tool (mock). Sections marked Needs correction are held back and listed.');return true}
-  if(st==='recon'||st==='recon-explain'){const r=selRow('#rc');
+  if(st==='recon'||st==='recon-explain'||st==='recon-explain-asking'){const r=selRow('#rc');
    if(k==='X'){go(hashFor('gst','recon-explain'),'ai-proposal-arrive');return true}
    if(r&&['A','R','P','Y'].includes(k)){const row=recon().find(x=>x.id===r.dataset.row);IMS_ACT[row.id]=k==='Y'?row.suggest:{A:'Accept',R:'Reject',P:'Pending'}[k];render();toast(`IMS action for ${row.inv}: ${IMS_ACT[row.id]}. GSTR-3B credit recomputed by the engine.`,true);return true}
+   if(st==='recon-explain-asking'&&k==='Esc'){go(hashFor('gst','recon'));toast('Stopped. No explanation was kept.',true);return true}
    if(st==='recon-explain'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('gst','recon'));toast('Explanation accepted. Nothing changed in the books.',true)});return true}if(k==='Alt+D'){go(hashFor('gst','recon'));toast('Explanation dismissed. Nothing changed.',true);return true}}}
   if(st.startsWith('gstr1')&&k==='Enter'){const r=selRow('#g1');if(r&&r.dataset.go){go(r.dataset.go);return true}}
   return listKeys(st.startsWith('gstr1')?'#g1':'#rc',k)},
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
   if(c.startsWith('ims-')){const r=selRow('#rc');if(r){IMS_ACT[r.dataset.row]={A:'Accept',R:'Reject',P:'Pending'}[c[4]];render()}}},
- back(st){return st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
- keys(st){return st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
+ back(st){return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
+ keys(st){return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
 };
 
 /* ---------- bank reconciliation ---------- */

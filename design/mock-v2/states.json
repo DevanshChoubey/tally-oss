@@ -777,6 +777,13 @@
    "description": "AI explanation of a value difference: the assistant names one cause from a fixed list with nothing else, the engine checks it against the row's figures, and the sentences are templates filled with the engine's figures only. No draft fix: nothing in the books changes."
   },
   {
+   "id": "gst.recon-explain-asking",
+   "kind": "loading",
+   "hash": "screen=gst&state=recon-explain-asking",
+   "title": "2B mismatch, asking the assistant",
+   "description": "X was pressed on a record whose value differs: the question runs. Only which way each figure differs is sent, with no amount, name or number; Esc stops it and nothing is kept."
+  },
+  {
    "id": "gst.recon-empty",
    "kind": "empty",
    "hash": "screen=gst&state=recon-empty",
