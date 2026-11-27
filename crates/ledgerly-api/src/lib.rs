@@ -146,6 +146,16 @@ pub use ledgerly_store::StoreError;
 pub use ledgerly_store::backup::{BackupFile, BackupKind, RebuildOutcome, RebuildReport};
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
 pub use ledgerly_store::{RecoveryKey, StoreError, VaultSecret, is_vault_file};
+
+/// The company record of the plain company file at `path`, read without changing the file (the
+/// company switch names the files of the data folder with it).
+///
+/// # Errors
+/// As [`ledgerly_store::SqliteStore::peek_company`]: an encrypted file, a file that is not a
+/// company file, or one that cannot be read.
+pub fn peek_company(path: &std::path::Path) -> Result<Company, StoreError> {
+    ledgerly_store::SqliteStore::peek_company(path)
+}
 pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
 pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};

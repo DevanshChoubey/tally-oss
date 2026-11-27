@@ -93,6 +93,41 @@ impl SqliteStore {
         Ok(store)
     }
 
+    /// The company record of the plain company file at `path`, read without changing the file:
+    /// the file is opened read-only, never migrated, and closed again. The company switch uses it
+    /// to name the files in the data folder.
+    ///
+    /// # Errors
+    /// [`StoreError::Encrypted`] for an encrypted file, [`StoreError::NotACompanyFile`] for a file
+    /// that is not a Ledgerly company file, [`StoreError::SchemaTooNew`] when it was written by a
+    /// newer build, and [`StoreError::Io`], [`StoreError::Sqlite`] or [`StoreError::Encoding`] when
+    /// it cannot be read.
+    pub fn peek_company(path: &Path) -> Result<Company, StoreError> {
+        if !path.is_file() {
+            return Err(io_error(
+                path,
+                std::io::Error::from(std::io::ErrorKind::NotFound),
+            ));
+        }
+        if crate::vault::is_vault_file(path)? {
+            return Err(StoreError::Encrypted(path.display().to_string()));
+        }
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|e| not_a_company_file_if_garbage(e, path))?;
+        let found = read_version(&conn, path)?;
+        refuse_too_new(found)?;
+        let store = SqliteStore {
+            conn,
+            path: path.to_path_buf(),
+            vault: None,
+        };
+        store.require_company_row(path)?;
+        store.company()
+    }
+
     /// Refuses a file without its company row as not a company file.
     pub(crate) fn require_company_row(&self, path: &Path) -> Result<(), StoreError> {
         // A company file without its company row is damaged; say so now, not at first read.
