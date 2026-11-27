@@ -2283,6 +2283,8 @@ name = "ledgerly-api"
 version = "1.0.0"
 dependencies = [
  "argon2",
+ "calamine",
+ "csv",
  "ledgerly-assist",
  "ledgerly-bank",
  "ledgerly-bankfmt",
@@ -2299,6 +2301,7 @@ dependencies = [
  "ledgerly-tally-xml",
  "rand_core 0.6.4",
  "rusqlite",
+ "rust_xlsxwriter",
  "serde",
  "serde_json",
  "sha2",

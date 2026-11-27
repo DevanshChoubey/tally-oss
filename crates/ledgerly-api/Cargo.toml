@@ -32,8 +32,11 @@ ureq.workspace = true
 serde.workspace = true
 argon2.workspace = true
 rand_core.workspace = true
+csv.workspace = true
+calamine.workspace = true
 
 [dev-dependencies]
+rust_xlsxwriter.workspace = true
 tempfile.workspace = true
 rusqlite.workspace = true
 

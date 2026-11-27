@@ -43,6 +43,7 @@ mod return_against;
 mod review;
 mod search;
 pub mod security;
+mod sheet_import;
 mod tally_file_import;
 mod tally_import;
 pub mod update_check;
@@ -150,6 +151,10 @@ pub use nudges::{DuplicatePayment, Gstr1Due, HomeNudges, PaymentRef, gstr1_next_
 pub use report::ExportFormat;
 pub use return_against::{InvoicedAgainst, InvoicedLine};
 pub use search::{MatchedOn, SearchHit};
+pub use sheet_import::{
+    MappingTemplate, MasterColumns, SheetColumn, SheetException, SheetImportSummary, SheetMapping,
+    SheetPlan, VoucherColumns,
+};
 pub use tally_file_import::{
     BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,
 };
