@@ -473,6 +473,15 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"balance-sheet.voucher-irn-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-irn-refused","title":"Balance sheet, voucher, IRN response refused","description":"The response's signed QR code is for another invoice, so nothing is recorded and the reason is said."},
  {"id":"balance-sheet.voucher-irn-mismatch","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-irn-mismatch","title":"Balance sheet, voucher, mismatch with QR code","description":"The invoice was altered after its IRN: the card flags Voucher Information Mismatch with QR Code and says what to do on the portal."},
  {"id":"balance-sheet.voucher-irn-cancelled","kind":"happy","hash":"screen=balance-sheet&state=voucher-irn-cancelled","title":"Balance sheet, voucher, IRN cancelled","description":"The IRN was cancelled within 24 hours with a reason; the card shows the reason and the time, and the e-way bill was cancelled first."},
+ {"id":"balance-sheet.voucher-irn-type","kind":"happy","hash":"screen=balance-sheet&state=voucher-irn-type","title":"Balance sheet, voucher, type in the IRN","description":"Alt+S opens a form in the e-Invoice card for an IRN read off the portal: IRN, Ack No. and Ack Date; Ctrl+A records it with no QR code."},
+ {"id":"balance-sheet.voucher-irn-cancel","kind":"happy","hash":"screen=balance-sheet&state=voucher-irn-cancel","title":"Balance sheet, voucher, cancel the IRN","description":"Alt+Q opens the IRN cancellation in the card: one of the IRP's four reasons and a remark; Ctrl+E saves the request for the IRP and Ctrl+A records the cancellation."},
+ {"id":"balance-sheet.voucher-ewb-partb","kind":"happy","hash":"screen=balance-sheet&state=voucher-ewb-partb","title":"Balance sheet, voucher, e-way bill Part B","description":"Alt+B opens Part B in the card: mode, distance, vehicle and transporter; Ctrl+E saves the e-invoice JSON with EwbDtls, or the e-way bill JSON when the company issues no e-invoices."},
+ {"id":"balance-sheet.voucher-ewb-cancel","kind":"happy","hash":"screen=balance-sheet&state=voucher-ewb-cancel","title":"Balance sheet, voucher, cancel the e-way bill","description":"Alt+J opens the e-way bill cancellation in the card: one of the portal's four reasons and a remark of up to 50 characters; Ctrl+A records it."},
+ {"id":"balance-sheet.voucher-ewb-extend","kind":"happy","hash":"screen=balance-sheet&state=voucher-ewb-extend","title":"Balance sheet, voucher, extend the e-way bill","description":"Alt+V opens the extension in the card: reason, remark, from place, remaining distance and the new validity from the portal; Ctrl+A records it."},
+ {"id":"einvoice.default","kind":"happy","hash":"screen=einvoice&state=default","title":"e-Invoice report","description":"The period's sales invoices and credit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."},
+ {"id":"einvoice.not-set","kind":"empty","hash":"screen=einvoice&state=not-set","title":"e-Invoice report, no e-invoicing date","description":"The company has no e-invoicing date, so no section is shown and the screen says how to set it."},
+ {"id":"einvoice.bulk-imported","kind":"happy","hash":"screen=einvoice&state=bulk-imported","title":"e-Invoice report, bulk result recorded","description":"Ctrl+O read the IRP's bulk-generation result: each row says whether its IRN was recorded and why not; the recorded invoice moves to IRN Generated."},
+ {"id":"einvoice.settings","kind":"happy","hash":"screen=einvoice&state=settings","title":"e-Invoice report, settings","description":"Ctrl+Enter opens the e-invoicing date and the UPI address for editing; Ctrl+A saves both as audited setting changes."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Voucher SI/0412 read-only, with its audit line."},
  {"id":"balance-sheet.loading","kind":"loading","hash":"screen=balance-sheet&state=loading","title":"Balance sheet, computing","description":"Report is computing; cancellable; the last result is never shown as current."},
  {"id":"balance-sheet.provisional","kind":"error","hash":"screen=balance-sheet&state=provisional","title":"Balance sheet, provisional stock","description":"Negative stock makes closing stock Provisional; the figure is marked and explained, never silently used."},
@@ -1345,7 +1354,7 @@ function nudgeDialog(inOverlay){
 }
 
 /* ---------- palette ---------- */
-const PAL_SCREENS=[['Home','home',null,'home'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock']];
+const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock']];
 const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
@@ -1754,7 +1763,7 @@ SCREENS['purchase-bill']={title:'Purchase from bill photo',default:'proposal',
    : st==='error'?`<div class="billwrap" style="align-items:center"><div class="empty">${ic('file')}<h2>RP-5521.pdf</h2><p>Nothing was read from this file.</p></div></div>`
    : `<div class="billwrap" id="billwrap">${billImage(st)}${st==='reading'?'':''}</div>`;
   let right='';
-  if(st==='choose')right=`<div class="card pad"><h2>Read a bill</h2><p class="t2" style="margin:4px 0 10px">Type the path of a bill photo (PNG). It is read on this computer. The image is not kept with the voucher yet.</p><div class="fld"><label>File</label><input id="billpath" placeholder="/home/you/Bills/IMG_2041.jpg" aria-label="Bill file path"></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" data-go="${hashFor('purchase-bill','reading')}">${ic('upload')}Read ${kb('Enter')}</button><button class="btn" data-go="${hashFor('purchase')}">Type the bill instead ${kb('F9')}</button></div></div>`;
+  if(st==='choose')right=`<div class="card pad"><h2>Read a bill</h2><p class="t2" style="margin:4px 0 10px">Type the path of a bill photo (PNG). It is read on this computer. The image is not kept with the voucher yet.</p><div class="fld"><label>File</label><input id="billpath" placeholder="~/Bills/IMG_2041.jpg" aria-label="Bill file path"></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" data-go="${hashFor('purchase-bill','reading')}">${ic('upload')}Read ${kb('Enter')}</button><button class="btn" data-go="${hashFor('purchase')}">Type the bill instead ${kb('F9')}</button></div></div>`;
   else if(st==='reading')right=`<div class="card pad"><div class="row t2" style="margin-bottom:8px">${ic('cpu')}<b>Reading on this computer</b> · step 2 of 3: matching items to your masters</div>${skelRows(9,[40,70,55,90,85,60,75,50,30])}<p class="meta" style="margin-top:10px">${kb('Esc')} cancels. The image never leaves this computer in the local tier.</p><button class="btn" style="margin-top:10px" data-go="${hashFor('purchase-bill','proposal')}" data-tx="ai-proposal-arrive">Show the result (mock)</button></div>`;
   else if(st==='error')right=`<div class="note bad" role="alert">${ic('alert')}<div><b>Could not read RP-5521.pdf: a PDF is not read in this build; save the page as a PNG, or type the bill.</b><div>Nothing was stored except the file name in the AI log, when the assistant ran.</div><div class="actions" style="margin-top:8px"><button class="btn" data-go="${hashFor('purchase-bill','reading')}">${ic('upload')}Choose another file</button><button class="btn" data-go="${hashFor('purchase-bill','offline-ai')}">Type the bill instead</button></div></div></div>`;
   else if(st==='ledger-lines')right=billLedgerLines();
@@ -1960,28 +1969,109 @@ function listKeys(sel,k){ // shared J/K/arrows + Enter for tables with tr[data-r
   if(k==='Enter'){const r=selRow(sel);if(r&&(r.dataset.go||r.dataset.href)){go(r.dataset.go||r.dataset.href,r.dataset.tx||'screen-push');return true}}
   return false}
 
-/* ---------- balance sheet with drill-down ---------- */
-const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,group:1,ledger:2,voucher:3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3};
-/* ---------- e-invoice and e-way bill card (S23) ---------- */
+/* ---------- e-Invoice report (S23) ----------
+   The accounting product's e-Invoice report, reached with Go To "e-Invoice"
+   (help.tallysolutions.com/how-to-view-e-invoice-report-and-get-irn-information-tallyhelp/, read 2026-11-28): the
+   sections Missing/Invalid Information, Pending for Exchange with e-Invoice System, Voucher Information Mismatch with
+   QR Code, IRN Generated and IRN Cancelled, in that order (its other sections need an online exchange). Here the
+   sections list the period's sales invoices and credit notes in scope from the company's e-invoicing date
+   (Notification 04/2026-CT adds RCM supplies from 1 Jan 2027). Ctrl+O records the IRP's bulk-generation result
+   (the bulk tool's CSV); Ctrl+Enter alters the company's e-invoicing date and UPI address (the UPI address prints a
+   payment QR code on its invoices). The rows are the app's own answer for the sample with an e-invoicing date of
+   1 Nov 2026 and the IRN of SI/0412 recorded. */
 const EDOC_IRN='11f8ef701fe294d4a14aad0b12457e62775d0fdc41a0acf05b74fbb2ddc47acb';
+const EINV_ROWS=[
+ ['Pending for Exchange with e-Invoice System',[['02-11-2026','SI/0401','Mahalaxmi Agro Inputs','INV',''],['06-11-2026','SI/0405','Laxmi Farm Supplies','INV',''],['20-11-2026','SI/0417','Patil Hardware Stores','INV','']]],
+ ['IRN Generated',[['14-11-2026','SI/0412','Shree Ganesh Traders','INV',EDOC_IRN]]]];
+const EINV_SECTIONS=['Missing/Invalid Information','Pending for Exchange with e-Invoice System','Voucher Information Mismatch with QR Code','IRN Generated','IRN Cancelled'];
+SCREENS.einvoice={title:'e-Invoice',default:'default',
+ render(st){
+  const head=phead([['Home',hashFor('home')],['e-Invoice']],'e-Invoice',st==='not-set'?'Sales invoices and credit notes · 1 Nov 2026 to 30 Nov 2026':'Sales invoices and credit notes from 1 Nov 2026 to 30 Nov 2026 · e-invoicing from 1 Nov 2026',
+   `<button class="btn" data-go="${hashFor('einvoice','bulk-imported')}">${ic('upload')}Record bulk result ${kb('Ctrl+O')}</button><button class="btn" data-go="${hashFor('einvoice','settings')}">Alter ${kb('Ctrl+Enter')}</button>`);
+  const set=st==='not-set'?null:'1-Nov-2026';
+  const settings=st==='settings'?`<div class="card pad"><h2>e-Invoicing settings</h2><div style="display:grid;gap:10px;margin-top:8px">
+     <div class="fld"><label>e-Invoicing applicable from</label><input aria-label="e-Invoicing applicable from" value="01-11-2026"><span class="hint">dd-mm-yyyy; empty clears it</span></div>
+     <div class="fld"><label>UPI address</label><input aria-label="UPI address" value="godavaridrip@okaxis"><span class="hint">Prints a UPI payment QR code on the company's invoices; empty clears it</span></div></div>
+     <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('einvoice')}">Close ${kb('Esc')}</button></div></div>`
+   :`<div class="card pad"><h2>e-Invoicing settings</h2><table class="t"><tbody><tr><td class="t2">e-Invoicing applicable from</td><td>${set||'Not set'}</td></tr><tr><td class="t2">UPI address</td><td>Not set</td></tr></tbody></table>
+     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Alter the e-invoicing date and the UPI address</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+O')}</td><td class="t2">Record the IRP's bulk result file</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Open the voucher</td></tr></tbody></table></div>`;
+  if(st==='not-set')return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: set the date e-invoicing is applicable from for the company first (Company GST details). ${kb('Ctrl+Enter')} sets it.</span></div></div>${settings}</div>`;
+  const note=st==='bulk-imported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<div><b>Read the IRP's bulk result ~/Documents/bulk-irn-result.csv: 1 recorded, 1 not recorded.</b>
+    <table class="t" style="margin-top:8px"><thead><tr><th class="num">Row</th><th>Document No.</th><th>Result</th></tr></thead><tbody><tr><td class="num">1</td><td>SI/0401</td><td>Recorded</td></tr><tr><td class="num">2</td><td>SI/0499</td><td>Not recorded: no sales invoice SI/0499 in the books</td></tr></tbody></table></div></div>`:'';
+  const rows=EINV_ROWS.map(([sec,list])=>st==='bulk-imported'&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0401')]:st==='bulk-imported'&&sec==='IRN Generated'?[sec,[['02-11-2026','SI/0401','Mahalaxmi Agro Inputs','INV','1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b']].concat(list)]:[sec,list]);
+  const by=Object.fromEntries(rows);
+  let first=true;
+  const body=EINV_SECTIONS.map(sec=>{const list=by[sec]||[];return `<tr class="sub"><td colspan="4">${sec}</td><td class="num">${list.length}</td></tr>`+list.map(([d,n,party,ty,det])=>{const sel=first?'sel':'';first=false;return `<tr data-row="${n}" class="${sel}" data-go="${hashFor('balance-sheet',n==='SI/0412'?'voucher-irn-recorded':'voucher',{v:n})}"><td>${fmtDate(d)}</td><td>${n}</td><td>${esc(party)}</td><td class="t2">${ty}</td><td class="t2" style="word-break:break-all">${det}</td></tr>`}).join('')}).join('');
+  return head+note+`<div class="grid g-main"><div class="card" id="report-body"><table class="t" id="ei"><thead><tr><th>Date</th><th>Number</th><th>Party</th><th>Type</th><th>IRN or reason</th></tr></thead><tbody>${body}</tbody></table>
+   <p class="meta" style="padding:10px 16px">2 sales not in e-invoicing scope (to unregistered buyers) are not listed.</p></div>${settings}</div>`;
+ },
+ mount(){if(!$('#ei tr.sel[data-row]')){const r=$('#ei tr[data-row]');r&&r.classList.add('sel')}},
+ key(k,e,st){
+  if(k==='Ctrl+O'){go(hashFor('einvoice','bulk-imported'));return true}
+  if(k==='Ctrl+Enter'){go(hashFor('einvoice','settings'));return true}
+  if(st==='settings'&&k==='Escape'){go(hashFor('einvoice'));return true}
+  if(st==='settings'&&k==='Ctrl+A'){toast('Saves both settings through the engine, as audited setting changes (mock).');return true}
+  return listKeys('#ei',k)},
+ back(st){return st==='settings'?hashFor('einvoice'):hashFor('home')},
+ keys(st){return st==='settings'?[['','e-Invoicing settings'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']]:[['','e-Invoice'],['J / K','Move'],['Enter','Open voucher'],['Ctrl+O','Record bulk result'],['Ctrl+Enter','Alter settings'],['Esc','Back']]}
+};
+
+/* ---------- balance sheet with drill-down ---------- */
+const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,group:1,ledger:2,voucher:3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
+/* ---------- e-invoice and e-way bill card (S23) ---------- */
 function edocNote(st,v){
- if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from /home/asha/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
+ if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
  if(st==='voucher-irn-refused')return `<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>Not recorded: the signed QR code is not this invoice's: DocNo is "SI/0413" in the QR code, "${v.id}" on the voucher. Nothing was recorded.</span></div>`;
  return '';}
+/* The forms of the card (S23). Each opens from the voucher view with its key and is drawn in the card, under
+   its table; Esc closes it. Where the accounting product has these: Manually Update IRN Info (Alt+S), Cancel IRN
+   and Mark as Cancelled in the e-Invoice report (help.tallysolutions.com/how-to-view-e-invoice-report-and-get-irn-information-tallyhelp/,
+   read 2026-11-28), Extend EWB with the remaining distance in the e-Way Bill report
+   (help.tallysolutions.com/extend-e-way-bill-validity/, read 2026-11-28). The reasons and limits are the IRP's and the
+   e-way bill portal's (NIC e-invoice API 1.1 Cancel IRN: CnlRsn 1-4, CnlRem 100; EWB API: cancelRsnCode 1-4, cancelRmrk
+   50, extnRsnCode 1-5 with 4 Transshipment). The products' F9/F10 keys are taken here by the voucher keys. */
+const EDOC_FORM={'voucher-irn-type':'not','voucher-irn-cancel':'rec','voucher-ewb-partb':'not','voucher-ewb-cancel':'rec','voucher-ewb-extend':'rec'};
+function edocForm(st){
+ const fld=(l,x,h)=>`<div class="fld"><label>${l}</label>${x}${h?`<span class="hint">${h}</span>`:''}</div>`;
+ const inp=(l,v,ph)=>`<input aria-label="${l}" value="${v||''}" placeholder="${ph||''}">`;
+ const sel=(l,opts,i)=>`<select aria-label="${l}">${opts.map((o,j)=>`<option ${j===i?'selected':''}>${o}</option>`).join('')}</select>`;
+ const form=(h,fields,note,buttons)=>`<div class="edoc-form" style="margin-top:12px;padding-top:12px;border-top:var(--bw) solid var(--line)"><h3>${h}</h3><div style="display:grid;gap:10px;margin-top:8px">${fields}</div><p class="t2" style="margin:10px 0 0">${note}</p><div class="actions" style="margin-top:10px">${buttons}<button class="btn" data-go="${hashFor('balance-sheet',EDOC_FORM[st]==='rec'?'voucher-irn-recorded':'voucher')}">Close ${kb('Esc')}</button></div></div>`;
+ const btn=(l,k,primary)=>`<button class="btn${primary?' primary':''}">${l} ${kb(k)}</button>`;
+ if(st==='voucher-irn-type')return form('Type in the IRN',fld('IRN',inp('IRN',EDOC_IRN))+fld('Ack No.',inp('Ack No.','112610000002315'))+fld('Ack Date',inp('Ack Date','14-11-2026 16:42'),'IST, as dd-mm-yyyy hh:mm'),
+  'For an IRN read off the portal\'s screen. No signed QR code comes with it, so the invoice prints the IRN and the Ack without a QR code.',btn('Record','Ctrl+A',true));
+ if(st==='voucher-irn-cancel')return form('Cancel the IRN',fld('Reason',sel('Reason',['Duplicate','Data entry mistake','Order cancelled','Others'],1))+fld('Remark',inp('Remark','Wrong rate on line 1'),'Up to 100 characters'),
+  'The IRP cancels an IRN only within 24 hours of its Ack Date, and not while its e-way bill is active. Save the request and upload it on the IRP, then record the cancellation here.',btn('Save request','Ctrl+E',false)+btn('Record as cancelled','Ctrl+A',true));
+ if(st==='voucher-ewb-partb')return form('e-Way bill, Part B',fld('Mode',sel('Mode',['Road','Rail','Air','Ship'],0))+fld('Distance (km)',inp('Distance (km)','142'),'0 lets the portal work it out')+fld('Vehicle No.',inp('Vehicle No.','KA01AB1234'))+fld('Vehicle type',sel('Vehicle type',['Regular','Over-dimensional cargo'],0))+fld('Transporter ID',inp('Transporter ID','','GSTIN or TRANSIN'))+fld('Transporter name',inp('Transporter name',''))+fld('Transport doc. No.',inp('Transport doc. No.',''))+fld('Transport doc. date',inp('Transport doc. date','','dd-mm-yyyy')),
+  'When the company issues e-invoices, Part B goes in the e-invoice JSON (EwbDtls); otherwise this is the e-way bill JSON for the portal. Nothing is sent from here.',btn('Save JSON','Ctrl+E',true));
+ if(st==='voucher-ewb-cancel')return form('Cancel the e-way bill',fld('Reason',sel('Reason',['Duplicate','Order cancelled','Data entry mistake','Others'],2))+fld('Remark',inp('Remark','Wrong vehicle number'),'Up to 50 characters'),
+  'The portal cancels an e-way bill only within 24 hours of its generation. Cancel it on the portal, then record it here.',btn('Record as cancelled','Ctrl+A',true));
+ if(st==='voucher-ewb-extend')return form('Extend the e-way bill',fld('Reason',sel('Reason',['Natural calamity','Law and order situation','Transshipment','Accident','Others'],2))+fld('Remark',inp('Remark','Truck changed at Hubballi'))+fld('From place',inp('From place','Hubballi'))+fld('Remaining distance (km)',inp('Remaining distance (km)','120'))+fld('Valid until',inp('Valid until','16-11-2026 23:59'),'IST, as dd-mm-yyyy hh:mm, from the portal'),
+  'The portal extends an e-way bill from 8 hours before to 8 hours after its validity ends. Extend it on the portal, then record the new validity here.',btn('Record extension','Ctrl+A',true));
+ return '';}
+/* The card's keys, as a ruled table: only the ones that apply to the card's state. */
+function edocKeys(irn,ewb){
+ const k=[];
+ if(irn==='none')k.push(['Alt+N','Record the IRP\'s answer from its response file'],['Alt+S','Type in the IRN']);
+ if(irn==='active')k.push(['Alt+Q','Cancel the IRN']);
+ if(ewb==='none')k.push(['Alt+B','e-Way bill JSON with Part B'],['Alt+W','Record the e-way bill from the portal\'s response file']);
+ if(ewb==='active')k.push(['Alt+J','Cancel the e-way bill'],['Alt+V','Extend the e-way bill']);
+ return `<table class="t edoc-keys" style="margin-top:8px"><tbody>${k.map(([a,b])=>`<tr><td style="width:1%;white-space:nowrap">${kb(a)}</td><td class="t2">${b}</td></tr>`).join('')}</tbody></table>`;}
 function edocCard(st,v){
  const row=(k,x)=>`<tr><td class="t2">${k}</td><td style="word-break:break-all">${x}</td></tr>`;
  const irnRows=row('IRN',EDOC_IRN)+row('Ack No.','112610000002315')+row('Ack Date','14-Nov-2026 16:42');
- let status,body;
- if(st==='voucher-irn-recorded'){status=badge('IRN generated','b-ok','check');
-  body=`<table class="t"><tbody>${irnRows}${row('e-Way Bill No.','191008688443')}${row('Valid until','15-Nov-2026 23:59')}</tbody></table><p class="t2" style="margin-top:8px">The IRN, the Ack and the QR code print on the invoice (${kb('Ctrl+P')}).</p>`;}
- else if(st==='voucher-irn-mismatch'){status=badge('Voucher Information Mismatch with QR Code','b-warn','alert');
-  body=`<table class="t"><tbody>${irnRows}${row('e-Way Bill No.','191008688443')}${row('Valid until','15-Nov-2026 23:59')}</tbody></table><p class="t2" style="margin-top:8px">The invoice was altered after its IRN, so the QR code no longer matches it. Cancel the IRN on the portal within 24 hours of the Ack Date and generate a new one, or alter the invoice back.</p>`;}
- else if(st==='voucher-irn-cancelled'){status=badge('IRN cancelled','b-n','x');
+ const ewbRows=row('e-Way Bill No.','191008688443')+row('Valid until','15-Nov-2026 23:59');
+ const base=EDOC_FORM[st]==='rec'?'voucher-irn-recorded':EDOC_FORM[st]==='not'?'voucher':st;
+ let status,body,irn='none',ewb='none';
+ if(base==='voucher-irn-recorded'){status=badge('IRN generated','b-ok','check');irn='active';ewb='active';
+  body=`<table class="t"><tbody>${irnRows}${ewbRows}</tbody></table><p class="t2" style="margin-top:8px">The IRN, the Ack and the QR code print on the invoice (${kb('Ctrl+P')}).</p>`;}
+ else if(base==='voucher-irn-mismatch'){status=badge('Voucher Information Mismatch with QR Code','b-warn','alert');irn='active';ewb='active';
+  body=`<table class="t"><tbody>${irnRows}${ewbRows}</tbody></table><p class="t2" style="margin-top:8px">The invoice was altered after its IRN, so the QR code no longer matches it. Cancel the IRN on the portal within 24 hours of the Ack Date and generate a new one, or alter the invoice back.</p>`;}
+ else if(base==='voucher-irn-cancelled'){status=badge('IRN cancelled','b-n','x');irn='cancelled';ewb='cancelled';
   body=`<table class="t"><tbody>${irnRows}${row('Cancelled','14-Nov-2026 18:05')}${row('Reason','Data entry mistake')}${row('e-Way Bill No.','191008688443, cancelled 14-Nov-2026 18:01')}</tbody></table>`;}
  else{status=badge('IRN not recorded','b-n');
   body=`<p class="t2">${kb('Ctrl+E')} exports the e-invoice JSON for the portal. Nothing is sent from here.</p>`;}
- return `<div class="card pad" style="margin-top:12px"><h2>e-Invoice</h2><div style="margin-bottom:8px">${status}</div>${body}
-  <ul class="t2" style="padding-left:18px;margin:8px 0 0;display:grid;gap:6px"><li>${kb('Alt+N')} records the IRP's answer from its response file.</li><li>${kb('Alt+W')} records the e-way bill from the portal's response file.</li><li>Typed-in IRN, cancellation, Part B and extension: <code>ledgerly edoc</code>.</li></ul></div>`;}
+ const form=edocForm(st);
+ return `<div class="card pad" style="margin-top:12px"><h2>e-Invoice</h2><div style="margin-bottom:8px">${status}</div>${body}${form||edocKeys(irn,ewb)}</div>`;}
 SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
  render(st,p){
   const g=p.g||'debtors', l=p.l||'sgt', vid=p.v||'SI/0412';
@@ -2024,7 +2114,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
     <div class="actions" style="margin-top:12px"><button class="btn" data-go="${hashFor('masters','ledger-detail')}">Alter ledger ${kb('Ctrl+Enter')}</button></div></div></div>`;
   } else {
    const v=VCH[vid]; const ps=postings(v);
-   body=`${edocNote(st,v)}${st==='voucher-einvoice-exported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Exported the e-invoice JSON (INV-01) to /home/asha/Documents/e-invoice-SI-0412.json. Upload it on the government portal's bulk page; nothing is sent from here.</span></div>`:''}<div class="grid g-main"><div class="card" id="report-body"><div class="vhead"><div class="fld"><label>Type</label><div class="ro">${v.type}</div></div><div class="fld"><label>Number</label><div class="ro">${v.id}</div></div><div class="fld"><label>Date</label><div class="ro">${fmtDate(v.date)}</div></div><div class="fld"><label>Status</label><div class="ro">${badge('Posted','b-ok','check')}</div></div></div>
+   body=`${edocNote(st,v)}${st==='voucher-einvoice-exported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Exported the e-invoice JSON (INV-01) to ~/Documents/e-invoice-SI-0412.json. Upload it on the government portal's bulk page; nothing is sent from here.</span></div>`:''}<div class="grid g-main"><div class="card" id="report-body"><div class="vhead"><div class="fld"><label>Type</label><div class="ro">${v.type}</div></div><div class="fld"><label>Number</label><div class="ro">${v.id}</div></div><div class="fld"><label>Date</label><div class="ro">${fmtDate(v.date)}</div></div><div class="fld"><label>Status</label><div class="ro">${badge('Posted','b-ok','check')}</div></div></div>
     ${v.lines?`<table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody>${v.lines.map(([it,q,r])=>`<tr><td>${esc(ITEM[it].name)}</td><td class="num">${q} ${ITEM[it].unit}</td><td class="num">${inr(r)}</td><td class="num">${inr(q*r)}</td></tr>`).join('')}</tbody></table>`:''}
     <table class="t" style="margin-top:8px"><thead><tr><th>Ledger posting ${prov('eng','engine')}</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
     ${ps.map(([lid,a])=>`<tr><td>${esc(LED[lid].name)}</td><td class="num">${a>0?inr(a):''}</td><td class="num">${a<0?inr(-a):''}</td></tr>`).join('')}
@@ -2039,6 +2129,15 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(k==='Alt+F1'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet',st==='detailed'?'default':'detailed'));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===3&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-irn-recorded',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
   if(k==='Alt+W'&&BS_LEVEL[st]===3){toast('Opens the portal response file of the e-way bill (mock).');return true}
+  {const vv=p.v||'SI/0412', to=(x)=>go(hashFor('balance-sheet',x,{g:p.g,l:p.l,v:vv}));
+   const recorded=st==='voucher-irn-recorded'||EDOC_FORM[st]==='rec', none=st==='voucher'||EDOC_FORM[st]==='not';
+   if(BS_LEVEL[st]===3&&k==='Alt+S'&&none){to('voucher-irn-type');return true}
+   if(BS_LEVEL[st]===3&&k==='Alt+Q'&&recorded){to('voucher-irn-cancel');return true}
+   if(BS_LEVEL[st]===3&&k==='Alt+B'&&none){to('voucher-ewb-partb');return true}
+   if(BS_LEVEL[st]===3&&k==='Alt+J'&&recorded){to('voucher-ewb-cancel');return true}
+   if(BS_LEVEL[st]===3&&k==='Alt+V'&&recorded){to('voucher-ewb-extend');return true}
+   if(EDOC_FORM[st]&&k==='Escape'){to(EDOC_FORM[st]==='rec'?'voucher-irn-recorded':'voucher');return true}
+   if(EDOC_FORM[st]&&(k==='Ctrl+A'||k==='Ctrl+E')){toast('Saves or records through the engine (mock).');return true}}
   if(k==='Ctrl+E'&&st==='voucher'&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-einvoice-exported',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
   if(k==='Ctrl+E'){toast('Export: PDF, XLSX or CSV of exactly what is on screen (mock).');return true}
   if(st==='loading'&&k==='Escape'){go(hashFor('home'),'screen-pop');toast('Report cancelled.');return true}
@@ -2047,10 +2146,11 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
  back(st,p){const g=p.g||'debtors',l=p.l||'sgt';
   if(st==='group')return hashFor('balance-sheet','default',{sel:groupOf(g).name});
   if(st==='ledger')return hashFor('balance-sheet','group',{g});
+  if(EDOC_FORM[st])return hashFor('balance-sheet',EDOC_FORM[st]==='rec'?'voucher-irn-recorded':'voucher',{g,l,v:p.v});
   if(st==='voucher'||BS_LEVEL[st]===3)return hashFor('balance-sheet','ledger',{g,l});
   return hashFor('home')},
  backTx(st){return BS_LEVEL[st]>0?'drill-up':'screen-pop'},
- keys(st){return st==='loading'?[['','Computing'],['Esc','Cancel']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],['Ctrl+E','Export'],['F2','Date']]}
+ keys(st){return st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],['Ctrl+E','Export'],['F2','Date']]}
 };
 
 /* ---------- day book ---------- */
@@ -2181,7 +2281,7 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
   if(st==='import-error'){const printed=STMT.close+R(640);return head+`<div class="note bad" role="alert">${ic('alert')}<div><b>Not imported: the file does not add up.</b><table class="t" style="margin:8px 0;max-width:520px"><tbody><tr><td>Opening balance in the file</td><td class="num">${inr(STMT.open)}</td></tr><tr><td>Plus deposits, less withdrawals (${STMT.lines.length} lines) ${prov('eng','engine')}</td><td class="num">${inr(STMT.close-STMT.open)}</td></tr><tr class="total"><td>Closing balance, computed</td><td class="num">${inr(STMT.close)}</td></tr><tr><td>Closing balance printed in the file</td><td class="num">${inr(printed)}</td></tr><tr><td><b>Difference</b></td><td class="num"><b>${inr(printed-STMT.close)}</b></td></tr></tbody></table><div>A line is probably missing from the export, or the file was cut. Download the statement again for the full period. Nothing was imported.</div></div></div>`}
   if(st==='brs'||st==='brs-exported'){const b=brs(acc);const line=i=>`<tr><td class="ind2">${fmtDate(i.v.date)} · ${i.v.id} · ${esc(i.what)}</td><td class="num">${inr(Math.abs(i.amt))}</td></tr>`;
    const done=b.diff===0;
-   return head+(st==='brs-exported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Exported to /home/asha/Documents/bank-reconciliation-statement.csv.</span></div>`:'')+`<div class="grid g-main"><div class="card"><table class="t"><tbody>
+   return head+(st==='brs-exported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Exported to ~/Documents/bank-reconciliation-statement.csv.</span></div>`:'')+`<div class="grid g-main"><div class="card"><table class="t"><tbody>
     <tr class="sub"><td>Balance as per company books ${prov('books','books')}</td><td class="num">${inr(b.books)}</td></tr>
     <tr><td class="ind1">Amounts not reflected in bank: deposits</td><td class="num">${inr(b.dTot)}</td></tr>${b.deposits.map(line).join('')}
     <tr><td class="ind1">Amounts not reflected in bank: payments</td><td class="num">${inr(b.pTot)}</td></tr>${b.payments.map(line).join('')}
@@ -3005,8 +3105,8 @@ function impNote(kind,text){const cls={bad:'bad',ok:'ok',warn:'warn',info:''}[ki
    The three choices for a master already in the company are those of help.tallysolutions.com/import-data-faq/;
    none is preselected. The imported state is the app's own text for the fictional fixture of
    crates/ledgerly-app/tests/s22_import_file.rs (Meena Fabrics, Hamali Charges, Lost Ledger), imported into the sample. */
-const IMP_FILE_PATH='/home/ananya/Documents/ledgers-from-old-app.xml';
-const IMP_BACKUP_PATH='/home/ananya/Documents/Ledgerly/Backups/godavari-drip-pump-works-backup-20261121T103000Z.ledgerly';
+const IMP_FILE_PATH='~/Documents/ledgers-from-old-app.xml';
+const IMP_BACKUP_PATH='~/Documents/Ledgerly/Backups/godavari-drip-pump-works-backup-20261121T103000Z.ledgerly';
 function impChoice(label,sel,dis){return `<button role="radio" aria-checked="${sel}" ${dis?'disabled':''} style="display:block;width:100%;text-align:left;height:36px;padding:0 12px;margin-bottom:4px;font:inherit;font-size:var(--t-body);cursor:pointer;border-radius:var(--r-s);${sel?'background:var(--accent-soft);border:calc(var(--bw) + 1px) solid var(--accent);color:var(--accent-ink);font-weight:600':'background:var(--surface);border:var(--bw) solid var(--border);color:var(--text)'}">${esc(label)}</button>`}
 /* the app's own en/hi text for an import.file.* key (gen-hi.py copies them into hi.js), so the summary and
    error lines read in Hindi as the app's do (S22). An unknown key shows itself, so a gap is seen. */

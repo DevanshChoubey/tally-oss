@@ -728,6 +728,69 @@
    "description": "The IRN was cancelled within 24 hours with a reason; the card shows the reason and the time, and the e-way bill was cancelled first."
   },
   {
+   "id": "balance-sheet.voucher-irn-type",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-irn-type",
+   "title": "Balance sheet, voucher, type in the IRN",
+   "description": "Alt+S opens a form in the e-Invoice card for an IRN read off the portal: IRN, Ack No. and Ack Date; Ctrl+A records it with no QR code."
+  },
+  {
+   "id": "balance-sheet.voucher-irn-cancel",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-irn-cancel",
+   "title": "Balance sheet, voucher, cancel the IRN",
+   "description": "Alt+Q opens the IRN cancellation in the card: one of the IRP's four reasons and a remark; Ctrl+E saves the request for the IRP and Ctrl+A records the cancellation."
+  },
+  {
+   "id": "balance-sheet.voucher-ewb-partb",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-ewb-partb",
+   "title": "Balance sheet, voucher, e-way bill Part B",
+   "description": "Alt+B opens Part B in the card: mode, distance, vehicle and transporter; Ctrl+E saves the e-invoice JSON with EwbDtls, or the e-way bill JSON when the company issues no e-invoices."
+  },
+  {
+   "id": "balance-sheet.voucher-ewb-cancel",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-ewb-cancel",
+   "title": "Balance sheet, voucher, cancel the e-way bill",
+   "description": "Alt+J opens the e-way bill cancellation in the card: one of the portal's four reasons and a remark of up to 50 characters; Ctrl+A records it."
+  },
+  {
+   "id": "balance-sheet.voucher-ewb-extend",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-ewb-extend",
+   "title": "Balance sheet, voucher, extend the e-way bill",
+   "description": "Alt+V opens the extension in the card: reason, remark, from place, remaining distance and the new validity from the portal; Ctrl+A records it."
+  },
+  {
+   "id": "einvoice.default",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=default",
+   "title": "e-Invoice report",
+   "description": "The period's sales invoices and credit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."
+  },
+  {
+   "id": "einvoice.not-set",
+   "kind": "empty",
+   "hash": "screen=einvoice&state=not-set",
+   "title": "e-Invoice report, no e-invoicing date",
+   "description": "The company has no e-invoicing date, so no section is shown and the screen says how to set it."
+  },
+  {
+   "id": "einvoice.bulk-imported",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=bulk-imported",
+   "title": "e-Invoice report, bulk result recorded",
+   "description": "Ctrl+O read the IRP's bulk-generation result: each row says whether its IRN was recorded and why not; the recorded invoice moves to IRN Generated."
+  },
+  {
+   "id": "einvoice.settings",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=settings",
+   "title": "e-Invoice report, settings",
+   "description": "Ctrl+Enter opens the e-invoicing date and the UPI address for editing; Ctrl+A saves both as audited setting changes."
+  },
+  {
    "id": "balance-sheet.voucher",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher",
