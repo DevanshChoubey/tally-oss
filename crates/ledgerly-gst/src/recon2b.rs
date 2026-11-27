@@ -543,6 +543,101 @@ pub struct DocAmounts {
     pub total: Option<Paise>,
 }
 
+/// How far the 2B side of a row is from the books side: each figure is 2B less books.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DifferenceGaps {
+    /// Taxable value, 2B less books.
+    pub taxable: Paise,
+    /// Total tax, 2B less books.
+    pub tax: Paise,
+    /// Taxable value plus tax, 2B less books.
+    pub total: Paise,
+}
+
+/// The gaps between the 2B side and the books side, or `None` when either side has no tax
+/// split (the amounts cannot be compared).
+///
+/// # Errors
+/// [`GstError::Money`] on arithmetic overflow.
+pub fn difference_gaps(
+    portal: &DocAmounts,
+    books: &DocAmounts,
+) -> Result<Option<DifferenceGaps>, GstError> {
+    match (portal.taxable, portal.tax, books.taxable, books.tax) {
+        (Some(pt), Some(px), Some(bt), Some(bx)) => {
+            let taxable = pt.checked_sub(bt)?;
+            let tax = px.checked_sub(bx)?;
+            Ok(Some(DifferenceGaps {
+                taxable,
+                tax,
+                total: taxable.checked_add(tax)?,
+            }))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// What may explain a 2B value difference. The assistant names one, with nothing else; the engine
+/// keeps it only when it [fits](DifferenceCause::fits) the row's own figures, and every figure the
+/// explanation shows is the engine's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DifferenceCause {
+    /// The supplier's invoice may have a line, such as freight, that the voucher lacks: 2B is
+    /// higher on both taxable value and tax.
+    LineMissingFromVoucher,
+    /// The voucher may have a line the supplier did not bill: 2B is lower on both taxable value
+    /// and tax.
+    LineMissingFromInvoice,
+    /// The rate or the tax head may be entered differently on one side: the taxable value is the
+    /// same and the tax differs.
+    TaxEnteredDifferently,
+    /// The taxable value may be entered differently on one side: the tax is the same and the
+    /// taxable value differs.
+    TaxableEnteredDifferently,
+    /// The figures do not point to one cause.
+    CannotTell,
+}
+
+impl DifferenceCause {
+    /// Every cause, in the order the prompt lists them.
+    pub const ALL: [DifferenceCause; 5] = [
+        DifferenceCause::LineMissingFromVoucher,
+        DifferenceCause::LineMissingFromInvoice,
+        DifferenceCause::TaxEnteredDifferently,
+        DifferenceCause::TaxableEnteredDifferently,
+        DifferenceCause::CannotTell,
+    ];
+
+    /// Whether the cause is consistent with `gaps`. [`DifferenceCause::CannotTell`] always is.
+    pub fn fits(self, gaps: &DifferenceGaps) -> bool {
+        let (t, x) = (gaps.taxable.get(), gaps.tax.get());
+        match self {
+            DifferenceCause::LineMissingFromVoucher => t > 0 && x > 0,
+            DifferenceCause::LineMissingFromInvoice => t < 0 && x < 0,
+            DifferenceCause::TaxEnteredDifferently => t == 0 && x != 0,
+            DifferenceCause::TaxableEnteredDifferently => t != 0 && x == 0,
+            DifferenceCause::CannotTell => true,
+        }
+    }
+
+    /// The cause's name as the prompt lists it and an answer gives it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            DifferenceCause::LineMissingFromVoucher => "line_missing_from_voucher",
+            DifferenceCause::LineMissingFromInvoice => "line_missing_from_invoice",
+            DifferenceCause::TaxEnteredDifferently => "tax_entered_differently",
+            DifferenceCause::TaxableEnteredDifferently => "taxable_entered_differently",
+            DifferenceCause::CannotTell => "cannot_tell",
+        }
+    }
+
+    /// The cause named exactly `name`, `None` for anything else.
+    pub fn from_name(name: &str) -> Option<DifferenceCause> {
+        DifferenceCause::ALL.into_iter().find(|c| c.name() == name)
+    }
+}
+
 /// One row of the 2B reconciliation: the matcher's line and the amounts it was made from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReconEntry {

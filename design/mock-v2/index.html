@@ -479,7 +479,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"gst.gstr1-correction","kind":"validation-error","hash":"screen=gst&state=gstr1-correction","title":"GSTR-1, needs correction","description":"An item with no HSN code holds back the HSN summary; drill to the master to fix."},
  {"id":"gst.gstr3b","kind":"happy","hash":"screen=gst&state=gstr3b","title":"GSTR-3B working, November","description":"Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."},
  {"id":"gst.recon","kind":"happy","hash":"screen=gst&state=recon","title":"2B and IMS reconciliation","description":"Engine match status per 2B record and a suggested IMS action the user must confirm."},
- {"id":"gst.recon-explain","kind":"happy","hash":"screen=gst&state=recon-explain","title":"2B mismatch explained","description":"AI explanation of a value difference, with engine-bound figures and a draft fix."},
+ {"id":"gst.recon-explain","kind":"happy","hash":"screen=gst&state=recon-explain","title":"2B mismatch explained","description":"AI explanation of a value difference: the assistant names one cause from a fixed list with nothing else, the engine checks it against the row's figures, and the sentences are templates filled with the engine's figures only. No draft fix: nothing in the books changes."},
  {"id":"gst.recon-empty","kind":"empty","hash":"screen=gst&state=recon-empty","title":"2B reconciliation, nothing imported","description":"No 2B/IMS file for November yet; explains how to import the downloaded JSON."},
  {"id":"gst.recon-error","kind":"error","hash":"screen=gst&state=recon-error","title":"2B reconciliation, import failed","description":"The file is for another GSTIN; nothing is imported and the reason is shown."},
  {"id":"gst.recon-locked","kind":"period-locked","hash":"screen=gst&state=recon-locked","title":"2B reconciliation, October final","description":"GSTR-3B for October is filed, so IMS actions for October are final and read-only."},
@@ -1018,7 +1018,7 @@ function proposal(o){
   const acts = st!=='open' ? (o.after||'') :
    `<span class="why">${o.why||''}</span>
     <button class="btn primary" data-act="accept" ${o.blocked?'disabled title="'+esc(o.blocked)+'"':''}>${ic('check')}${esc(o.acceptLabel||'Accept')} ${kb('Ctrl+A')}</button>
-    <button class="btn" data-act="edit">${ic('edit')}${esc(o.editLabel||'Edit')} ${kb(o.editKey||'Enter')}</button>
+    ${o.noEdit?'':`<button class="btn" data-act="edit">${ic('edit')}${esc(o.editLabel||'Edit')} ${kb(o.editKey||'Enter')}</button>`}
     <button class="btn danger" data-act="reject">${ic('x')}${esc(o.rejectLabel||'Reject')} ${kb('Alt+D')}</button>`;
   return `<section class="prop ${st==='done'?'done':st==='rejected'?'rejected':''}" id="${o.id||''}" aria-label="${esc(o.kind)} proposal">
    <div class="ph">${head}<span class="src">${(o.src||[]).join('')}${st==='open'&&o.conf?conf(o.conf):''}</span></div>
@@ -1045,7 +1045,7 @@ function resolveTheme(p){const t=p.theme||store.get('ledgerly.theme')||'system';
 const AI_RELEASE_SWITCH=false;
 let AI_IN_RELEASE=AI_RELEASE_SWITCH||/(^#|&)ai=on(&|$)/.test(location.hash);
 const AI_ONLY=p=>['quick-entry','ask','purchase-bill'].includes(p.screen)||(p.screen==='bank'&&/ai-suggestions|suggested-ledger/.test(p.state||''))||(p.screen==='masters'&&p.state==='suggested-ledger')||(p.screen==='gst'&&p.state==='recon-explain');
-function aiTier(p){const s=p.state||'';if(p.screen==='ai-settings')return AI_IN_RELEASE?(s==='cloud'||s==='cloud-edit'?'cloud':s==='off'?'off':'local'):'off';if(/ai-off|offline-ai/.test(s))return 'off';if(p.screen==='purchase-bill'&&/^cloud-(send|reading|declined)$/.test(s))return 'cloud';if(!AI_IN_RELEASE&&!AI_ONLY(p))return 'off';return 'local'}
+function aiTier(p){const s=p.state||'';if(p.screen==='ai-settings')return AI_IN_RELEASE?(s==='cloud'||s==='cloud-edit'?'cloud':s==='off'?'off':'local'):'off';if(/ai-off|offline-ai/.test(s))return 'off';if(p.screen==='purchase-bill'&&/^cloud-(send|reading|declined)$/.test(s))return 'cloud';if(p.screen==='gst'&&s==='recon-explain')return 'cloud';if(!AI_IN_RELEASE&&!AI_ONLY(p))return 'off';return 'local'}
 const TIER = {local:{icon:'cpu',label:'AI on this computer',tip:'Local model. Nothing leaves this computer.'},cloud:{icon:'cloud',label:'AI cloud, your key',tip:'Your own provider key. Redacted fields never leave.'},off:{icon:'off',label:'AI off',tip:'No AI features for this company.'}};
 
 /* ---------- shell ---------- */
@@ -1213,7 +1213,7 @@ function REVIEW_ITEMS(){
    {id:'q3',icon:'bank',kind:'Draft payment',what:'ANNAPURNA CANTEEN to Staff welfare',src:'Statement line 16 Nov',conf:3,amt:R(2340),go:hashFor('bank','ai-suggestions',{sel:'L05'}),age:'1 h'},
    {id:'q4',icon:'bank',kind:'Draft receipt',what:'MEHTA AGRO IND against SI/0401',src:'Statement line 19 Nov',conf:2,amt:R(100000),go:hashFor('bank','ai-suggestions',{sel:'L08'}),age:'1 h'},
    {id:'q5',icon:'users',kind:'New ledger',what:'Printing and stationery, under Indirect expenses',src:'2 statement lines',conf:2,amt:null,go:hashFor('masters','suggested-ledger'),age:'1 h'},
-   {id:'q6',icon:'gst',kind:'2B explanation',what:'Nilgiri Steel NST/1145 value differs',src:'2B record + attached bill',conf:2,amt:recon()[1].diff,go:hashFor('gst','recon-explain'),age:'3 h'}]; }
+   {id:'q6',icon:'gst',kind:'2B explanation',what:'Nilgiri Steel NST/1145 value differs',src:'2B record + PB/0144',conf:1,amt:recon()[1].diff,go:hashFor('gst','recon-explain'),age:'3 h'}]; }
 function NUDGES(){
   const g1=gstr1(), r=recon(), noAct=r.filter(x=>x.action===null).length, od=openBills().filter(b=>LED[b.led].group==='debtors'&&b.overdue>30);
   return [
@@ -2050,11 +2050,14 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   let side='';
   if(locked)side=`<div class="lockbar">${ic('lock')}<span><b>October is final.</b> You marked GSTR-3B for October filed on 20 Nov 2026, so these IMS actions are read-only. A change now goes through an amendment in a later month.</span></div>`;
   else if(st==='recon-explain'){const r=rows.find(x=>x.id==='G2');const B=x=>`<span class="bind">${x}</span>`;
-   side=proposal({kind:'Explanation and draft fix',by:'the 2B assistant',src:[srcChip('file','2B record G2'),srcChip('book','PB/0144 + NST-1145.jpg'),srcChip('cpu','Local model')],conf:2,editLabel:'Edit the fix',
-    body:`<p>The 2B value is higher by ${B(inr(r.diff))}: taxable by ${B(inr(r.dTaxable))} and IGST by ${B(inr(r.dTax))}. The image attached to PB/0144 has a line "Freight" with amount ${B(inr(r.dTaxable))} that is not in the voucher.</p>
-     <p class="meta">Every figure above is bound from the engine's match result or the image reader; the sentence is a template. ${prov('eng','engine')} ${prov('doc','from image')}</p>
-     <table class="t" style="margin-top:8px"><thead><tr><th>Draft change to PB/0144</th><th class="num">Debit</th></tr></thead><tbody><tr><td>Add: Freight inward ${prov('ai','AI')}</td><td class="num">${inr(r.dTaxable)}</td></tr><tr><td>Add: IGST input ${prov('eng','engine, 18%')}</td><td class="num">${inr(r.dTax)}</td></tr><tr class="total"><td>Books value after the change</td><td class="num">${inr(r.books.taxable+r.books.tax+r.diff)}</td></tr></tbody></table>`,
-    checks:[['ok',`After the change, books ${inr(r.books.taxable+r.books.tax+r.diff)} equal 2B ${inr(r.taxable+taxOf(r))} (engine).`],['ok','PB/0144 is dated 20 Nov 2026, after the lock date, so it can be altered.'],['info','Then set the IMS action for G2 to Accept yourself.']],why:'Medium: the freight line was read from a photo'});}
+   /* The cause is the assistant's, a name from a fixed list with no payload; the engine keeps it
+      only when it fits the row's gaps (ledgerly-gst DifferenceCause::fits). Every figure is the
+      engine's and each sentence is a template (coordinator decision 2026-11-27). */
+   side=proposal({kind:'Explanation',by:'the 2B assistant',src:[srcChip('file','2B record G2'),srcChip('book','PB/0144'),srcChip('cloud','Your cloud provider')],conf:1,noEdit:true,
+    body:`<p>The 2B value is higher by ${B(inr(r.diff))}: taxable value by ${B(inr(r.dTaxable))} and tax by ${B(inr(r.dTax))}.</p>
+     <p>Possible cause: the supplier's invoice has a line, such as freight, that PB/0144 lacks.</p>
+     <p class="meta">The cause is the assistant's, chosen from a fixed list; the figures are the engine's and the sentences are templates. ${prov('eng','engine')}</p>`,
+    checks:[['ok','The cause fits the figures: 2B is higher on both taxable value and tax (engine).'],['info','Accepting records that you agree. Nothing in the books changes: compare PB/0144 with the supplier\'s invoice and alter it yourself.'],['info','Then set the IMS action for G2 yourself.']],why:'Low: the assistant gives no confidence'});}
   else{const r=rows.find(x=>x.id===sel);side=`<div class="card pad"><h2>${esc(LED[r.sup].name)} · ${r.inv}</h2><p class="t2">${r.status==='Value differs'?`2B shows ${inr(r.taxable+taxOf(r))}; your books show ${inr(r.books.taxable+r.books.tax)}. Difference ${inr(r.diff)} (engine).`:r.status}</p>
     <div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('gst','recon-explain')}">${ic('spark')}Explain ${kb('X')}</button><button class="btn" data-cmd="ims-A">Accept ${kb('A')}</button><button class="btn" data-cmd="ims-R">Reject ${kb('R')}</button><button class="btn" data-cmd="ims-P">Pending ${kb('P')}</button></div>
     <div class="hr"></div><p class="meta">IMS actions are yours. Ledgerly records them and lists them for you to apply on the portal. A record with no action by 2B generation is deemed accepted. G4 (Rupa Polymers) has a bill-photo draft waiting: <button class="btn ghost" data-go="${hashFor('purchase-bill','proposal')}">open it</button></p></div>`}
@@ -2066,13 +2069,13 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   if(st==='recon'||st==='recon-explain'){const r=selRow('#rc');
    if(k==='X'){go(hashFor('gst','recon-explain'),'ai-proposal-arrive');return true}
    if(r&&['A','R','P','Y'].includes(k)){const row=recon().find(x=>x.id===r.dataset.row);IMS_ACT[row.id]=k==='Y'?row.suggest:{A:'Accept',R:'Reject',P:'Pending'}[k];render();toast(`IMS action for ${row.inv}: ${IMS_ACT[row.id]}. GSTR-3B credit recomputed by the engine.`,true);return true}
-   if(st==='recon-explain'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('gst','recon'));toast('PB/0144 altered: freight added. G2 now matches. Set its IMS action with A.',true)});return true}if(k==='Alt+D'){go(hashFor('gst','recon'));toast('Explanation dismissed. Nothing changed.',true);return true}}}
+   if(st==='recon-explain'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('gst','recon'));toast('Explanation accepted. Nothing changed in the books.',true)});return true}if(k==='Alt+D'){go(hashFor('gst','recon'));toast('Explanation dismissed. Nothing changed.',true);return true}}}
   if(st.startsWith('gstr1')&&k==='Enter'){const r=selRow('#g1');if(r&&r.dataset.go){go(r.dataset.go);return true}}
   return listKeys(st.startsWith('gstr1')?'#g1':'#rc',k)},
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
   if(c.startsWith('ims-')){const r=selRow('#rc');if(r){IMS_ACT[r.dataset.row]={A:'Accept',R:'Reject',P:'Pending'}[c[4]];render()}}},
  back(st){return st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
- keys(st){return st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept fix'],['Enter','Edit the fix'],['Alt+D','Reject'],['Ctrl+I','Source'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
+ keys(st){return st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
 };
 
 /* ---------- bank reconciliation ---------- */

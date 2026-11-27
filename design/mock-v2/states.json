@@ -774,7 +774,7 @@
    "kind": "happy",
    "hash": "screen=gst&state=recon-explain",
    "title": "2B mismatch explained",
-   "description": "AI explanation of a value difference, with engine-bound figures and a draft fix."
+   "description": "AI explanation of a value difference: the assistant names one cause from a fixed list with nothing else, the engine checks it against the row's figures, and the sentences are templates filled with the engine's figures only. No draft fix: nothing in the books changes."
   },
   {
    "id": "gst.recon-empty",
