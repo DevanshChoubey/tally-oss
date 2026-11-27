@@ -957,6 +957,64 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   Ctrl+Alt+O is also fixed in the purchase form, not in the keymap.
 - **NOT BUILT** Telugu names draw in Noto Sans Telugu, but egui does not shape Indic conjuncts, so a
   name such as a ledger in Telugu can show unjoined letters.
+- Fixed in s23: the file import and the live pull bring in units (simple and compound), stock
+  groups, stock items with their openings by godown and batch, godowns under their parents, cost
+  categories and centres, party GST and address details, and the stock and cost-centre parts of
+  sales and purchase vouchers (help.tallysolutions.com/sample-xml/ and the TDL appendix, read
+  2026-11-27). The engine accepts what they bring in; a value it refuses refuses the pull.
+- **DELIBERATE** a compound unit is kept under the export's own `NAME` as its symbol, so the items
+  that name it resolve; with no `NAME` it is called "<base> of <conversion> <additional>". The
+  costing methods read are the names on help.tallysolutions.com/costing-methods/ (read 2026-11-27);
+  Average Cost when none is given, as that page says.
+- **DELIBERATE** cost-centre allocations and stock lines are stored as amounts without sign, on the
+  side of the line they belong to; an allocation or stock line against its line's side is not
+  imported, and is listed. Batches, cost categories and cost centres are matched by name.
+- **NOT BUILT** (pending) batch manufacturing and expiry dates, alternate units, compound
+  quantities on voucher lines, a billed quantity that differs from the actual one, an item line
+  split across ledgers, additional costs on an item line, GST taxability other than Taxable, and
+  the stock effect of voucher kinds other than sales and purchase are not imported; each is listed
+  where it occurs. A file import's "Combine opening balance" for a stock item that exists, and
+  "Modify with new data" for one whose opening is in batches, are exceptions. The `CATEGORY` field
+  on a cost-centre master and the ledger's `LEDMAILINGDETAILS.LIST` / `LEDGSTREGDETAILS.LIST`
+  forms were not seen in a sample, so they are not read.
+- Fixed in s23: pulling a company again matches what the export holds to the books by GUID, alters
+  what changed, creates what is new and commits nothing when nothing differs, after a backup to the
+  `Backups` folder beside the company file. The import screen's one-step import (Enter) pulls
+  again when the open books came from a pull, and imports otherwise, and its summary says which. This follows the
+  import FAQ's "Overwrite voucher when a voucher with same GUID exists" and "Modify with new data"
+  (help.tallysolutions.com/import-data-faq/ and /import-data-from-xml-or-json, read 2026-11-27).
+- **DELIBERATE** a pull again overwrites local changes to a master or voucher the export also holds
+  ("Modify with new data"); party details the export leaves out keep the books' values. A master or
+  voucher the export no longer holds is kept, with a warning, and never deleted. A change to a
+  locked voucher, or a new voucher type named like a default type of another kind, refuses the
+  whole pull again.
+- Fixed in s23: after a pull the import screen checks the books against the other program's own
+  figures, year by year (April to March from the books' start): its trial balance (the "Trial
+  Balance" report, help.tallysolutions.com/sample-xml/, read 2026-11-28), and the closing balance of
+  each ledger and the closing quantity of each stock item from collections (`$ClosingBalance`, TDL
+  appendix), by Alt+R or "Check against the other app" on the one-step card, with its host, port
+  and company. The screen lists every figure that differs, with ours, theirs and the difference,
+  under the trial balance, balance sheet, profit and loss, party balances and stock; Ctrl+P prints
+  every line, matching or not, through the print preview. A field missing from an answer is
+  unreadable, never zero. The other program's answers are saved beside the pull's capture.
+- **DELIBERATE** after the first year the trial balance and the profit and loss lines are not
+  compared: the books' trial balance is cumulative from the books' start, while the other program
+  carries last year's profit into Profit & Loss A/c (help.tallysolutions.com/
+  ledgers-and-groups-in-tallyprime/, read 2026-11-27), so the two are not like for like. Lines for
+  Profit & Loss A/c are left out of later years, with a note.
+- **DELIBERATE** when the other program's ledger closings, added up per primary group, disagree
+  with its own trial balance for that group, the ledger sections of that year are not compared:
+  its answer is not consistent, so no line of it is trusted.
+- **NOT BUILT** the check does not compare net profit or closing stock value, bill-wise outstanding,
+  or GSTR-1, and says so on screen and on the printout: the other program's layouts for these
+  reports were not observed (pending a capture). The closing-balance field's name, its meaning for
+  a period other than the current one, whether a collection honours `SVTODATE`, and its sign
+  (debit negative, read as the pull reads a master's `OPENINGBALANCE`) are pending observation.
+- **NOT BUILT** the check is for a live pull only. An exported trial balance file does not state its
+  period, and the ledger and stock closings need the live collections, so a file import has no
+  check.
+- **NOT BUILT** the import screen's step-by-step wizard (choose, map, reconcile) is still not
+  connected; the check after a pull takes the place of its reconcile step.
 
 ## Captures with no real cause
 

@@ -1,5 +1,6 @@
-//! The one-call import path: `Api::import_tally_http(host, port, company)` run on the API worker,
-//! with the `ImportSummary` shown through its `Display` and any failure shown as the error.
+//! The one-call import path: `Api::import_or_pull_again_tally_http(host, port, company)` run on the
+//! API worker, with the `ImportSummary` shown through its `Display` and any failure shown as the
+//! error. Books that came from an earlier pull are pulled again; others are imported into.
 //!
 //! This sits beside the wizard, whose steps (detect, choose, pull, map, reconcile) are unchanged.
 //! The API call pulls, maps and commits in one go, so none of the wizard's per-step figures are
@@ -66,25 +67,37 @@ impl Default for DirectImport {
 }
 
 impl DirectImport {
-    /// Checks the fields and starts the call. A bad field is a `Failed` state and nothing runs.
-    pub(super) fn start(&mut self, worker: Option<&ApiWorker>) {
+    /// The host, port and company as typed, checked: the reason in words when one is not usable.
+    /// The check against the other app (the `check` module) reads the same fields.
+    pub(super) fn fields(&self) -> Result<(String, u16, String), String> {
         let host = self.host.trim().to_owned();
         let company = self.company.trim().to_owned();
         if host.is_empty() {
-            self.state = DirectState::Failed("enter the host the other app runs on".to_owned());
-            return;
+            return Err("enter the host the other app runs on".to_owned());
         }
         if company.is_empty() {
-            self.state =
-                DirectState::Failed("enter the name of the company in the other app".to_owned());
-            return;
+            return Err("enter the name of the company in the other app".to_owned());
         }
         let Ok(port) = self.port.trim().parse::<u16>() else {
-            self.state = DirectState::Failed(format!(
+            return Err(format!(
                 "\"{}\" is not a port number (1 to 65535)",
                 self.port.trim()
             ));
-            return;
+        };
+        Ok((host, port, company))
+    }
+
+    /// Checks the fields and starts the call. A bad field is a `Failed` state and nothing runs.
+    /// Books that came from an earlier pull are pulled again (only what changed is written,
+    /// after a backup); any other books are imported into, which the API refuses unless the
+    /// company is new (`Api::import_or_pull_again_tally_http`).
+    pub(super) fn start(&mut self, worker: Option<&ApiWorker>) {
+        let (host, port, company) = match self.fields() {
+            Ok(fields) => fields,
+            Err(why) => {
+                self.state = DirectState::Failed(why);
+                return;
+            }
         };
         let Some(handle) = worker else {
             self.state = DirectState::Failed("no company file is open to import into".to_owned());
@@ -92,9 +105,12 @@ impl DirectImport {
         };
         self.state = DirectState::Running;
         self.latest.start(handle, move |api| {
-            api.import_tally_http(&host, port, &company).map_err(|e| {
-                format!("could not import \"{company}\" from the other app at {host}:{port}: {e}")
-            })
+            api.import_or_pull_again_tally_http(&host, port, &company)
+                .map_err(|e| {
+                    format!(
+                        "could not import \"{company}\" from the other app at {host}:{port}: {e}"
+                    )
+                })
         });
     }
 
