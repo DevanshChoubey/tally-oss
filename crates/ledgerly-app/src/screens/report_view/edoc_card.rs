@@ -8,31 +8,54 @@
 //! the e-way bill number and validity, a cancellation with its reason, and "Voucher Information
 //! Mismatch with QR Code" when the invoice was altered after its IRN. The status names are the
 //! accounting product's e-Invoice report sections
-//! (<https://help.tallysolutions.com/how-to-view-e-invoice-report/>, read 2026-11-27). The mock
-//! states are `balance-sheet.voucher-irn-recorded`, `-irn-refused`, `-irn-mismatch` and
-//! `-irn-cancelled` (design/mock-v2/index.html, `edocCard`).
+//! (<https://help.tallysolutions.com/how-to-view-e-invoice-report/>, read 2026-11-27). Under them,
+//! a ruled table of the keys the card's state allows (the mock's `edocKeys`). The mock states are
+//! `balance-sheet.voucher-irn-recorded`, `-irn-refused`, `-irn-mismatch`, `-irn-cancelled`,
+//! `-irn-type`, `-irn-cancel`, `-ewb-partb`, `-ewb-cancel` and `-ewb-extend`
+//! (design/mock-v2/index.html, `edocCard` and `edocForm`).
 //!
 //! # What it does
 //!
 //! Nothing is sent anywhere. Alt+N reads the IRP's Generate IRN response file and records it;
-//! Alt+W reads the e-way bill portal's generate response file and records it. Both are audited
-//! events. A typed-in IRN, the cancellation forms, Part B and extension are the `ledgerly edoc`
-//! commands, which the card names.
+//! Alt+W reads the e-way bill portal's generate response file and records it. Alt+S opens a form
+//! for an IRN typed in off the portal's screen, Alt+Q one for the IRN's cancellation, Alt+B one
+//! for Part B of the e-way bill, Alt+J one for the e-way bill's cancellation and Alt+V one for
+//! its extension (see [`super::edoc_form`]). In a form Ctrl+A records, Ctrl+E saves the JSON for
+//! the portal, and Esc closes it. Every record is an audited event; a refusal keeps the form open
+//! and says why.
+//!
+//! The accounting product puts "Manually Update IRN Info" on Alt+S of its e-Invoice report
+//! (<https://help.tallysolutions.com/how-to-view-e-invoice-report-and-get-irn-information-tallyhelp/>,
+//! read 2026-11-28), which the card follows. Its F9 for extending an e-way bill
+//! (<https://help.tallysolutions.com/extend-e-way-bill-validity/>, read 2026-11-28) is a voucher
+//! key here, so the extension is Alt+V.
 //!
 //! Times are shown in IST, the zone the IRP and the portal write them in.
 
 use std::path::{Path, PathBuf};
 
 use egui::{Frame, Key, Margin, Modifiers, RichText, Ui, vec2};
-use ledgerly_api::{Api, EDocStatus, parse_ewb_response, parse_irp_response};
+use ledgerly_api::{Api, EDocStatus, PartBJson, parse_ewb_response, parse_irp_response};
 use ledgerly_core::{Outcome, VoucherId};
 use ledgerly_model::edoc::IrnSource;
 use time::{Month, OffsetDateTime, UtcOffset};
 
 use super::Notice;
+use super::edoc_form::{
+    CancelEwbForm, CancelIrnForm, EDocForm, EWB_CANCEL_REASONS, EWB_EXTEND_REASONS, ExtendEwbForm,
+    IRN_REASONS, MODES, PartBForm, TypedIrnForm, VEHICLE_TYPES, ewb_cancel_reason_key,
+    extend_reason_key, irn_reason_key, mode_key, vehicle_type_key,
+};
+use crate::i18n::{t, tf};
+use crate::screen::KeyHint;
+use crate::screens::print_job::SavePicker;
 use crate::screens::wire::{Done, Latest, unsupported_text};
-use crate::theme::{TEXT_BODY, TEXT_H2};
+use crate::theme::{TEXT_BODY, TEXT_H2, TEXT_META};
+use crate::ui::a11y;
 use crate::ui::badge::{BadgeKind, badge};
+use crate::ui::button::{ButtonKind, button};
+use crate::ui::keycap::keycap;
+use crate::ui::mock_table::{self, Width};
 use crate::ui::{bold_font, tokens};
 use crate::worker::ApiWorker;
 
@@ -60,56 +83,90 @@ pub struct EDocCardView {
     pub rows: Vec<(String, String)>,
     /// A sentence under the lines, when there is one.
     pub advice: Option<String>,
+    /// The keys the state allows and what each does, in the order the card lists them.
+    pub keys: Vec<(String, String)>,
+    /// The active e-way bill's number, when there is one.
+    pub active_ewb: Option<u64>,
+}
+
+/// Which of the card's keys a state allows (the mock's `edocKeys`).
+fn card_keys(status: &EDocStatus) -> Vec<(String, String)> {
+    let mut keys = Vec::new();
+    let mut add = |key: &str, what: &str| keys.push((key.to_owned(), t(what)));
+    let cancelled = status.irn_cancelled_at.is_some();
+    match (&status.irn, cancelled) {
+        (None, _) => {
+            add("Alt+N", "edoc.key.response");
+            add("Alt+S", "edoc.key.type_irn");
+        }
+        (Some(_), false) => add("Alt+Q", "edoc.key.cancel_irn"),
+        (Some(_), true) => {}
+    }
+    if cancelled {
+        // A cancelled invoice moves no goods: no new e-way bill.
+        return keys;
+    }
+    match &status.ewb {
+        None => {
+            add("Alt+B", "edoc.key.part_b");
+            add("Alt+W", "edoc.key.ewb_response");
+        }
+        Some(ewb) if ewb.cancelled_at.is_none() => {
+            add("Alt+J", "edoc.key.cancel_ewb");
+            add("Alt+V", "edoc.key.extend_ewb");
+        }
+        Some(_) => {}
+    }
+    keys
 }
 
 /// The card for `status`. Every value is a recorded one; nothing is computed here.
 #[must_use]
 pub fn edoc_card_view(status: &EDocStatus) -> EDocCardView {
+    let keys = card_keys(status);
+    let active_ewb = status.active_ewb().map(|e| e.ewb_no);
     let Some(irn) = &status.irn else {
         return EDocCardView {
             state: EDocCardState::NotRecorded,
-            status: "IRN not recorded".to_owned(),
+            status: t("edoc.status.not_recorded"),
             rows: ewb_rows(status),
-            advice: Some(
-                "Ctrl+E exports the e-invoice JSON for the portal. Nothing is sent from here."
-                    .to_owned(),
-            ),
+            advice: Some(t("edoc.advice.not_recorded")),
+            keys,
+            active_ewb,
         };
     };
     let mut rows = vec![
-        ("IRN".to_owned(), irn.irn.clone()),
-        ("Ack No.".to_owned(), irn.ack_no.to_string()),
-        ("Ack Date".to_owned(), ist_text(irn.ack_at)),
+        (t("edoc.row.irn"), irn.irn.clone()),
+        (t("edoc.row.ack_no"), irn.ack_no.to_string()),
+        (t("edoc.row.ack_date"), ist_text(irn.ack_at)),
     ];
     let (state, words, advice) = match status.irn_cancelled_at {
         Some(at) => {
-            rows.push(("Cancelled".to_owned(), ist_text(at)));
+            rows.push((t("edoc.row.cancelled"), ist_text(at)));
             if let Some(reason) = status.irn_cancel_reason {
-                rows.push(("Reason".to_owned(), reason.label().to_owned()));
+                rows.push((t("edoc.row.reason"), t(irn_reason_key(reason))));
             }
-            (EDocCardState::Cancelled, "IRN cancelled", None)
+            (EDocCardState::Cancelled, "edoc.status.cancelled", None)
         }
         None if !status.qr_mismatch.is_empty() => (
             EDocCardState::Mismatch,
-            "Voucher Information Mismatch with QR Code",
-            Some(
-                "The invoice was altered after its IRN, so the QR code no longer matches it. \
-                 Cancel the IRN on the portal within 24 hours of the Ack Date and generate a new \
-                 one, or alter the invoice back.",
-            ),
+            "edoc.status.mismatch",
+            Some("edoc.advice.mismatch"),
         ),
         None => (
             EDocCardState::Generated,
-            "IRN generated",
-            Some("The IRN, the Ack and the QR code print on the invoice (Ctrl+P)."),
+            "edoc.status.generated",
+            Some("edoc.advice.generated"),
         ),
     };
     rows.extend(ewb_rows(status));
     EDocCardView {
         state,
-        status: words.to_owned(),
+        status: t(words),
         rows,
-        advice: advice.map(str::to_owned),
+        advice: advice.map(t),
+        keys,
+        active_ewb,
     }
 }
 
@@ -120,21 +177,27 @@ fn ewb_rows(status: &EDocStatus) -> Vec<(String, String)> {
     };
     if let Some(at) = ewb.cancelled_at {
         return vec![(
-            "e-Way Bill No.".to_owned(),
-            format!("{}, cancelled {}", ewb.ewb_no, ist_text(at)),
+            t("edoc.row.ewb_no"),
+            tf(
+                "edoc.row.ewb_cancelled",
+                &[("ewb", &ewb.ewb_no.to_string()), ("at", &ist_text(at))],
+            ),
         )];
     }
-    let mut rows = vec![("e-Way Bill No.".to_owned(), ewb.ewb_no.to_string())];
+    let mut rows = vec![(t("edoc.row.ewb_no"), ewb.ewb_no.to_string())];
     if let Some(until) = ewb.valid_until {
-        rows.push(("Valid until".to_owned(), ist_text(until)));
+        rows.push((t("edoc.row.valid_until"), ist_text(until)));
     }
     if ewb.extensions > 0 {
         let times = if ewb.extensions == 1 {
-            "once".to_owned()
+            t("edoc.row.extended_once")
         } else {
-            format!("{} times", ewb.extensions)
+            tf(
+                "edoc.row.extended_times",
+                &[("count", &ewb.extensions.to_string())],
+            )
         };
-        rows.push(("Extended".to_owned(), times));
+        rows.push((t("edoc.row.extended"), times));
     }
     rows
 }
@@ -176,9 +239,26 @@ impl std::fmt::Debug for Picker {
     }
 }
 
+struct Saver(SavePicker);
+
+impl std::fmt::Debug for Saver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Saver")
+    }
+}
+
 /// The system open dialog, offering JSON.
 fn open_json_dialog() -> Option<PathBuf> {
-    crate::ui::dialogs::open_file(&crate::i18n::t("edoc.open_title"), &[("JSON", &["json"])])
+    crate::ui::dialogs::open_file(&t("edoc.open_title"), &[("JSON", &["json"])])
+}
+
+/// The system save dialog, offering JSON.
+fn save_json_dialog(suggested: &str) -> Option<PathBuf> {
+    crate::ui::dialogs::save_file(
+        &t("edoc.save_title"),
+        Some(suggested),
+        &[("JSON", &["json"])],
+    )
 }
 
 /// Which portal's response a file holds.
@@ -230,6 +310,44 @@ fn record_file(api: &mut Api, id: VoucherId, path: &Path, which: Response) -> An
     }
 }
 
+/// What a form's Ctrl+A or Ctrl+E came to on the worker.
+#[derive(Debug)]
+enum FormDone {
+    /// The typed-in IRN was recorded.
+    Typed,
+    /// The IRN was recorded as cancelled.
+    IrnCancelled,
+    /// The e-way bill was recorded as cancelled.
+    EwbCancelled,
+    /// The extension to this validity (IST text) was recorded.
+    Extended(String),
+    /// The API refused to record, and why.
+    NotRecorded(String),
+    /// The JSON to save, and which file it is.
+    Json(String, Saved),
+    /// The API refused to give the JSON, and why.
+    NotSaved(String),
+}
+
+/// Which JSON a form saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Saved {
+    /// The IRP's Cancel IRN request.
+    CancelRequest,
+    /// The e-invoice JSON with Part B in `EwbDtls`.
+    EInvoice,
+    /// The e-way bill JSON.
+    EwayBill,
+}
+
+fn recorded(out: Result<Outcome<()>, ledgerly_api::ApiError>, done: FormDone) -> FormDone {
+    match out {
+        Ok(Outcome::Value(())) => done,
+        Ok(Outcome::Unsupported(u)) => FormDone::NotRecorded(u.reason),
+        Err(e) => FormDone::NotRecorded(e.to_string()),
+    }
+}
+
 /// What the card has read.
 #[derive(Debug)]
 enum Read {
@@ -245,8 +363,15 @@ pub(super) struct EDocCard {
     read: Read,
     asked: bool,
     action: Latest<(Answer, String, String)>,
+    form_job: Latest<FormDone>,
     note: Option<Notice>,
     picker: Picker,
+    saver: Saver,
+    form: Option<EDocForm>,
+    /// The form was opened this frame: its first field takes the keyboard.
+    focus_first: bool,
+    /// The voucher's number, as the notes name it.
+    number: String,
 }
 
 impl Default for EDocCard {
@@ -256,16 +381,50 @@ impl Default for EDocCard {
             read: Read::Loading,
             asked: false,
             action: Latest::default(),
+            form_job: Latest::default(),
             note: None,
             picker: Picker(Box::new(open_json_dialog)),
+            saver: Saver(Box::new(save_json_dialog)),
+            form: None,
+            focus_first: false,
+            number: String::new(),
         }
     }
 }
+
+/// The file name a save dialog suggests: `stem-SI-0412.json`.
+fn suggested(stem: &str, number: &str) -> String {
+    let safe: String = number
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    format!("{stem}-{safe}.json")
+}
+
+/// The forms the card's Alt keys open, with the key name the card's state must offer.
+const FORM_KEYS: [(Key, &str, fn() -> EDocForm); 5] = [
+    (Key::S, "Alt+S", || EDocForm::TypedIrn(TypedIrnForm::default())),
+    (Key::Q, "Alt+Q", || {
+        EDocForm::CancelIrn(CancelIrnForm::default())
+    }),
+    (Key::B, "Alt+B", || EDocForm::PartB(PartBForm::default())),
+    (Key::J, "Alt+J", || {
+        EDocForm::CancelEwb(CancelEwbForm::default())
+    }),
+    (Key::V, "Alt+V", || {
+        EDocForm::ExtendEwb(ExtendEwbForm::default())
+    }),
+];
 
 impl EDocCard {
     /// Replaces the open dialog Alt+N and Alt+W use.
     pub(super) fn set_picker(&mut self, picker: ResponsePicker) {
         self.picker = Picker(picker);
+    }
+
+    /// Replaces the save dialog a form's Ctrl+E uses.
+    pub(super) fn set_saver(&mut self, saver: SavePicker) {
+        self.saver = Saver(saver);
     }
 
     /// The card as last read, when it was read.
@@ -276,14 +435,41 @@ impl EDocCard {
         }
     }
 
-    /// What was said about the last response file, when one was read.
+    /// What was said about the last file or form, when there was one.
     pub(super) fn note(&self) -> Option<&Notice> {
         self.note.as_ref()
     }
 
+    /// The open form, when one is open.
+    pub(super) fn form(&self) -> Option<&EDocForm> {
+        self.form.as_ref()
+    }
+
+    /// The open form, to fill in.
+    pub(super) fn form_mut(&mut self) -> Option<&mut EDocForm> {
+        self.form.as_mut()
+    }
+
     /// Whether a call is running (the screen repaints until it answers).
     pub(super) fn is_pending(&self) -> bool {
-        self.status.is_pending() || self.action.is_pending()
+        self.status.is_pending() || self.action.is_pending() || self.form_job.is_pending()
+    }
+
+    /// The key bar's keys while a form is open (the mock's `keys` for the form states).
+    pub(super) fn form_keys(&self) -> Option<Vec<KeyHint>> {
+        let form = self.form.as_ref()?;
+        let mut keys = Vec::new();
+        match form {
+            EDocForm::CancelIrn(_) => keys.push(KeyHint::new("Ctrl+E", t("edoc.kb.save_request"))),
+            EDocForm::PartB(_) => keys.push(KeyHint::new("Ctrl+E", t("edoc.kb.save_json"))),
+            EDocForm::TypedIrn(_) | EDocForm::CancelEwb(_) | EDocForm::ExtendEwb(_) => {}
+        }
+        if form.records() {
+            keys.push(KeyHint::new("Ctrl+A", t("edoc.kb.record")));
+        }
+        keys.push(KeyHint::new("Tab", t("edoc.kb.next")));
+        keys.push(KeyHint::new("Esc", t("edoc.kb.close")));
+        Some(keys)
     }
 
     /// Takes finished answers, and reads the records the first time it can and after each record.
@@ -304,13 +490,16 @@ impl EDocCard {
         if let Some(done) = self.action.poll() {
             self.note = Some(match done {
                 Done::Ready((answer, number, path)) => notice(answer, &number, &path),
-                Done::Lost => Notice::Error(crate::i18n::tf(
+                Done::Lost => Notice::Error(tf(
                     "edoc.not_recorded",
                     &[("reason", "the engine stopped before it answered")],
                 )),
             });
             // Read the records again: the card shows what is recorded now.
             self.asked = false;
+        }
+        if let Some(done) = self.form_job.poll() {
+            self.finish_form(done);
         }
         if self.asked {
             return;
@@ -328,8 +517,81 @@ impl EDocCard {
         }
     }
 
-    /// Alt+N reads an IRP response file and Alt+W an e-way bill response file, for voucher `id`
-    /// numbered `number`.
+    /// Says what a form's job came to; a record closes the form and reads the card again.
+    fn finish_form(&mut self, done: Done<FormDone>) {
+        let number = self.number.clone();
+        let number = number.as_str();
+        let ewb = self
+            .view()
+            .and_then(|v| v.active_ewb)
+            .map(|n| n.to_string())
+            .unwrap_or_default();
+        let done = match done {
+            Done::Ready(d) => d,
+            Done::Lost => FormDone::NotRecorded("the engine stopped before it answered".to_owned()),
+        };
+        let note = match done {
+            FormDone::Typed => Notice::Info(tf("edoc.done.typed", &[("number", number)])),
+            FormDone::IrnCancelled => {
+                Notice::Info(tf("edoc.done.irn_cancelled", &[("number", number)]))
+            }
+            FormDone::EwbCancelled => Notice::Info(tf(
+                "edoc.done.ewb_cancelled",
+                &[("ewb", &ewb), ("number", number)],
+            )),
+            FormDone::Extended(until) => Notice::Info(tf(
+                "edoc.done.extended",
+                &[("ewb", &ewb), ("number", number), ("until", &until)],
+            )),
+            FormDone::NotRecorded(reason) => {
+                self.note = Some(Notice::Error(tf("edoc.not_recorded", &[("reason", &reason)])));
+                return;
+            }
+            FormDone::NotSaved(reason) => {
+                self.note = Some(Notice::Error(tf("edoc.not_saved", &[("reason", &reason)])));
+                return;
+            }
+            FormDone::Json(text, which) => {
+                if let Some(note) = self.save(&text, which, number) {
+                    self.note = Some(note);
+                }
+                return;
+            }
+        };
+        self.note = Some(note);
+        self.form = None;
+        self.asked = false;
+    }
+
+    /// Asks where to save `text` and writes it there. A cancelled dialog says nothing.
+    fn save(&mut self, text: &str, which: Saved, number: &str) -> Option<Notice> {
+        let stem = match which {
+            Saved::CancelRequest => "irn-cancel",
+            Saved::EInvoice => "einvoice",
+            Saved::EwayBill => "ewb",
+        };
+        let path = (self.saver.0)(&suggested(stem, number))?;
+        let shown = crate::ui::shown_path::shown_path(&path);
+        Some(match std::fs::write(&path, text) {
+            Err(e) => Notice::Error(tf(
+                "edoc.not_written",
+                &[("path", &shown), ("error", &e.to_string())],
+            )),
+            Ok(()) => {
+                let key = match which {
+                    Saved::CancelRequest => "edoc.done.saved_cancel",
+                    Saved::EInvoice => "edoc.done.saved_einvoice",
+                    Saved::EwayBill => "edoc.done.saved_ewb",
+                };
+                Notice::Info(tf(key, &[("number", number), ("path", &shown)]))
+            }
+        })
+    }
+
+    /// The card's keys for voucher `id` numbered `number`. With no form open: Alt+N and Alt+W
+    /// read a response file, and Alt+S, Q, B, J and V open a form, each only when the card's
+    /// state (once read) offers it. With a form open: Ctrl+A records, Ctrl+E saves, Esc closes; these are
+    /// taken before the form's fields are drawn, so a focused field does not take them.
     pub(super) fn handle_keys(
         &mut self,
         ui: &Ui,
@@ -337,15 +599,36 @@ impl EDocCard {
         id: VoucherId,
         number: &str,
     ) {
-        let which = if ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::N)) {
+        number.clone_into(&mut self.number);
+        if self.form.is_some() {
+            self.form_keys_pressed(ui, worker, id);
+            return;
+        }
+        let offered: Vec<String> = self
+            .view()
+            .map(|v| v.keys.iter().map(|(k, _)| k.clone()).collect())
+            .unwrap_or_default();
+        let pressed = |key: Key| ui.input_mut(|i| i.consume_key(Modifiers::ALT, key));
+        let offers = |name: &str| offered.iter().any(|k| k == name);
+        for (key, name, open) in FORM_KEYS {
+            if offers(name) && pressed(key) {
+                self.form = Some(open());
+                self.focus_first = true;
+                self.note = None;
+                return;
+            }
+        }
+        // Alt+N and Alt+W work before the card is read: the API refuses a second IRN or a
+        // second active e-way bill itself.
+        let which = if pressed(Key::N) {
             Response::Irn
-        } else if ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::W)) {
+        } else if pressed(Key::W) {
             Response::Ewb
         } else {
             return;
         };
         let Some(handle) = worker else {
-            self.note = Some(Notice::Error(crate::i18n::t("edoc.no_company")));
+            self.note = Some(Notice::Error(t("edoc.no_company")));
             return;
         };
         // A cancelled dialog reads nothing and says nothing.
@@ -359,9 +642,129 @@ impl EDocCard {
         });
     }
 
+    fn form_keys_pressed(&mut self, ui: &Ui, worker: Option<&ApiWorker>, id: VoucherId) {
+        let (esc, record, save) = ui.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::NONE, Key::Escape),
+                i.consume_key(Modifiers::COMMAND, Key::A),
+                i.consume_key(Modifiers::COMMAND, Key::E),
+            )
+        });
+        if esc {
+            self.form = None;
+            self.note = None;
+            return;
+        }
+        let Some(form) = self.form.clone() else {
+            return;
+        };
+        if self.form_job.is_pending() {
+            return;
+        }
+        if save && form.saves() {
+            self.start_save(form, worker, id);
+        } else if record && form.records() {
+            self.start_record(form, worker, id);
+        }
+    }
+
+    fn start_save(&mut self, form: EDocForm, worker: Option<&ApiWorker>, id: VoucherId) {
+        let Some(handle) = worker else {
+            self.note = Some(Notice::Error(t("edoc.no_company")));
+            return;
+        };
+        let refused = |e: super::edoc_form::FormError| {
+            Some(Notice::Error(tf("edoc.not_saved", &[("reason", &e.text())])))
+        };
+        match form {
+            EDocForm::CancelIrn(f) => match f.read() {
+                Err(e) => self.note = refused(e),
+                Ok((reason, remark)) => self.form_job.start(handle, move |api| {
+                    match api.irn_cancel_json(id, reason, &remark) {
+                        Ok(Outcome::Value(text)) => FormDone::Json(text, Saved::CancelRequest),
+                        Ok(Outcome::Unsupported(u)) => FormDone::NotSaved(u.reason),
+                        Err(e) => FormDone::NotSaved(e.to_string()),
+                    }
+                }),
+            },
+            EDocForm::PartB(f) => match f.transport() {
+                Err(e) => self.note = refused(e),
+                Ok(transport) => self.form_job.start(handle, move |api| {
+                    match api.part_b_json(id, &transport) {
+                        Ok(Outcome::Value(PartBJson::EInvoice(text))) => {
+                            FormDone::Json(text, Saved::EInvoice)
+                        }
+                        Ok(Outcome::Value(PartBJson::EwayBill(text))) => {
+                            FormDone::Json(text, Saved::EwayBill)
+                        }
+                        Ok(Outcome::Unsupported(u)) => FormDone::NotSaved(u.reason),
+                        Err(e) => FormDone::NotSaved(e.to_string()),
+                    }
+                }),
+            },
+            EDocForm::TypedIrn(_) | EDocForm::CancelEwb(_) | EDocForm::ExtendEwb(_) => {}
+        }
+    }
+
+    fn start_record(&mut self, form: EDocForm, worker: Option<&ApiWorker>, id: VoucherId) {
+        let Some(handle) = worker else {
+            self.note = Some(Notice::Error(t("edoc.no_company")));
+            return;
+        };
+        let refused = |e: super::edoc_form::FormError| {
+            Some(Notice::Error(tf("edoc.not_recorded", &[("reason", &e.text())])))
+        };
+        match form {
+            EDocForm::TypedIrn(f) => match f.read() {
+                Err(e) => self.note = refused(e),
+                Ok(irn) => self.form_job.start(handle, move |api| {
+                    recorded(
+                        api.record_irn_manual(id, &irn.irn, irn.ack_no, irn.ack_at),
+                        FormDone::Typed,
+                    )
+                }),
+            },
+            EDocForm::CancelIrn(f) => match f.read() {
+                Err(e) => self.note = refused(e),
+                Ok((reason, remark)) => self.form_job.start(handle, move |api| {
+                    recorded(
+                        api.record_irn_cancelled(id, reason, &remark),
+                        FormDone::IrnCancelled,
+                    )
+                }),
+            },
+            EDocForm::CancelEwb(f) => match f.read() {
+                Err(e) => self.note = refused(e),
+                Ok((reason, remark)) => self.form_job.start(handle, move |api| {
+                    recorded(
+                        api.record_ewb_cancelled(id, reason, &remark),
+                        FormDone::EwbCancelled,
+                    )
+                }),
+            },
+            EDocForm::ExtendEwb(f) => match f.read() {
+                Err(e) => self.note = refused(e),
+                Ok(x) => self.form_job.start(handle, move |api| {
+                    recorded(
+                        api.record_ewb_extended(
+                            id,
+                            x.reason,
+                            &x.remark,
+                            &x.from_place,
+                            x.remaining_km,
+                            x.valid_until,
+                        ),
+                        FormDone::Extended(ist_text(x.valid_until)),
+                    )
+                }),
+            },
+            EDocForm::PartB(_) => {}
+        }
+    }
+
     /// The card, as the mock's `edocCard`.
-    pub(super) fn draw(&self, ui: &mut Ui, frame: Frame) {
-        let t = tokens(ui);
+    pub(super) fn draw(&mut self, ui: &mut Ui, frame: Frame) {
+        let tk = tokens(ui);
         frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
             Frame::new()
@@ -370,84 +773,304 @@ impl EDocCard {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing = vec2(0.0, 6.0);
                     ui.label(
-                        RichText::new("e-Invoice")
+                        RichText::new(t("edoc.card_title"))
                             .font(bold_font(ui, TEXT_H2))
-                            .color(t.text),
+                            .color(tk.text),
                     );
                     ui.add_space(4.0);
                     let body = |ui: &mut Ui, text: &str| {
                         ui.add(
-                            egui::Label::new(RichText::new(text).size(TEXT_BODY).color(t.text_2))
+                            egui::Label::new(RichText::new(text).size(TEXT_BODY).color(tk.text_2))
                                 .wrap(),
                         );
                     };
-                    match &self.read {
-                        Read::Loading => body(ui, "Reading the e-invoice records."),
-                        Read::Unavailable(why) => body(
-                            ui,
-                            &format!(
-                                "The e-invoice records could not be read: {why}. Nothing is guessed here."
-                            ),
-                        ),
-                        Read::Ready(view) => Self::draw_view(ui, view),
-                    }
+                    let view = match &self.read {
+                        Read::Loading => {
+                            body(ui, &t("edoc.loading"));
+                            return;
+                        }
+                        Read::Unavailable(why) => {
+                            body(ui, &tf("edoc.unavailable", &[("why", why)]));
+                            return;
+                        }
+                        Read::Ready(view) => view.clone(),
+                    };
+                    draw_view(ui, &view);
                     ui.add_space(4.0);
-                    for line in [
-                        "Alt+N records the IRP's answer from its response file.",
-                        "Alt+W records the e-way bill from the portal's response file.",
-                        "Typed-in IRN, cancellation, Part B and extension: ledgerly edoc.",
-                    ] {
-                        ui.horizontal_top(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            ui.label(RichText::new("\u{2022}").color(t.text_2));
-                            body(ui, line);
-                        });
+                    if self.form.is_some() {
+                        self.draw_form(ui);
+                    } else {
+                        draw_keys(ui, &view.keys);
                     }
                 });
         });
     }
 
-    fn draw_view(ui: &mut Ui, view: &EDocCardView) {
-        let t = tokens(ui);
-        let kind_of = match view.state {
-            EDocCardState::NotRecorded | EDocCardState::Cancelled => BadgeKind::Neutral,
-            EDocCardState::Generated => BadgeKind::Ok,
-            EDocCardState::Mismatch => BadgeKind::Warn,
+    fn draw_form(&mut self, ui: &mut Ui) {
+        let focus = std::mem::take(&mut self.focus_first);
+        let Some(form) = self.form.as_mut() else {
+            return;
         };
-        badge(ui, kind_of, &view.status);
-        ui.add_space(2.0);
-        let label_w = 110.0;
-        for (label, value) in &view.rows {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                ui.allocate_ui(vec2(label_w, 0.0), |ui| {
-                    ui.set_min_width(label_w);
-                    ui.label(RichText::new(label).size(TEXT_BODY).color(t.text_2));
-                });
-                ui.add(egui::Label::new(RichText::new(value).size(TEXT_BODY).color(t.text)).wrap());
-            });
+        let tk = tokens(ui);
+        let (_, rule) = ui.allocate_space(vec2(ui.available_width(), 1.0));
+        ui.painter().hline(
+            rule.x_range(),
+            rule.center().y,
+            egui::Stroke::new(1.0, tk.border),
+        );
+        ui.add_space(6.0);
+        let (title, note) = match form {
+            EDocForm::TypedIrn(_) => ("edoc.form.type_irn", "edoc.note.type_irn"),
+            EDocForm::CancelIrn(_) => ("edoc.form.cancel_irn", "edoc.note.cancel_irn"),
+            EDocForm::PartB(_) => ("edoc.form.part_b", "edoc.note.part_b"),
+            EDocForm::CancelEwb(_) => ("edoc.form.cancel_ewb", "edoc.note.cancel_ewb"),
+            EDocForm::ExtendEwb(_) => ("edoc.form.extend_ewb", "edoc.note.extend_ewb"),
+        };
+        ui.label(
+            RichText::new(t(title))
+                .font(bold_font(ui, TEXT_BODY + 1.0))
+                .color(tk.text),
+        );
+        let mut first = focus;
+        let mut field =
+            |ui: &mut Ui, label: &str, text: &mut String, hint: Option<&str>, ph: Option<&str>| {
+                text_field(ui, label, text, hint, ph, std::mem::take(&mut first));
+            };
+        match form {
+            EDocForm::TypedIrn(f) => {
+                field(ui, "edoc.f.irn", &mut f.irn, None, None);
+                field(ui, "edoc.f.ack_no", &mut f.ack_no, None, None);
+                field(ui, "edoc.f.ack_date", &mut f.ack_date, Some("edoc.hint.ist"), None);
+            }
+            EDocForm::CancelIrn(f) => {
+                choose(ui, "edoc.f.reason", &mut f.reason, &IRN_REASONS, irn_reason_key);
+                field(ui, "edoc.f.remark", &mut f.remark, Some("edoc.hint.remark_100"), None);
+            }
+            EDocForm::PartB(f) => {
+                let mut mode = Some(f.mode);
+                choose(ui, "edoc.f.mode", &mut mode, &MODES, mode_key);
+                if let Some(m) = mode {
+                    f.mode = m;
+                }
+                field(ui, "edoc.f.distance", &mut f.distance, Some("edoc.hint.distance"), None);
+                field(ui, "edoc.f.vehicle_no", &mut f.vehicle_no, None, None);
+                let mut vehicle = Some(f.vehicle_type);
+                choose(
+                    ui,
+                    "edoc.f.vehicle_type",
+                    &mut vehicle,
+                    &VEHICLE_TYPES,
+                    vehicle_type_key,
+                );
+                if let Some(v) = vehicle {
+                    f.vehicle_type = v;
+                }
+                field(
+                    ui,
+                    "edoc.f.transporter_id",
+                    &mut f.transporter_id,
+                    None,
+                    Some("edoc.ph.transporter_id"),
+                );
+                field(ui, "edoc.f.transporter_name", &mut f.transporter_name, None, None);
+                field(ui, "edoc.f.doc_no", &mut f.doc_no, None, None);
+                field(ui, "edoc.f.doc_date", &mut f.doc_date, None, Some("edoc.ph.date"));
+            }
+            EDocForm::CancelEwb(f) => {
+                choose(
+                    ui,
+                    "edoc.f.reason",
+                    &mut f.reason,
+                    &EWB_CANCEL_REASONS,
+                    ewb_cancel_reason_key,
+                );
+                field(ui, "edoc.f.remark", &mut f.remark, Some("edoc.hint.remark_50"), None);
+            }
+            EDocForm::ExtendEwb(f) => {
+                choose(
+                    ui,
+                    "edoc.f.reason",
+                    &mut f.reason,
+                    &EWB_EXTEND_REASONS,
+                    extend_reason_key,
+                );
+                field(ui, "edoc.f.remark", &mut f.remark, None, None);
+                field(ui, "edoc.f.from_place", &mut f.from_place, None, None);
+                field(ui, "edoc.f.remaining_km", &mut f.remaining_km, None, None);
+                field(
+                    ui,
+                    "edoc.f.valid_until",
+                    &mut f.valid_until,
+                    Some("edoc.hint.ist_portal"),
+                    None,
+                );
+            }
         }
-        if let Some(advice) = &view.advice {
-            ui.add(egui::Label::new(RichText::new(advice).size(TEXT_BODY).color(t.text_2)).wrap());
+        ui.add_space(4.0);
+        ui.add(egui::Label::new(RichText::new(t(note)).size(TEXT_BODY).color(tk.text_2)).wrap());
+        ui.add_space(4.0);
+        let save = (Key::E, "Ctrl+E");
+        let record = (Key::A, "Ctrl+A");
+        let buttons: Vec<(&str, (Key, &str), ButtonKind)> = match form {
+            EDocForm::TypedIrn(_) => vec![("edoc.btn.record", record, ButtonKind::Primary)],
+            EDocForm::CancelIrn(_) => vec![
+                ("edoc.btn.save_request", save, ButtonKind::Secondary),
+                ("edoc.btn.record_cancelled", record, ButtonKind::Primary),
+            ],
+            EDocForm::PartB(_) => vec![("edoc.btn.save_json", save, ButtonKind::Primary)],
+            EDocForm::CancelEwb(_) => {
+                vec![("edoc.btn.record_cancelled", record, ButtonKind::Primary)]
+            }
+            EDocForm::ExtendEwb(_) => {
+                vec![("edoc.btn.record_extension", record, ButtonKind::Primary)]
+            }
+        };
+        let mut close = false;
+        let mut clicked: Option<Key> = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            for (label, (key, name), kind_of) in buttons {
+                if button(ui, &t(label), Some(name), kind_of).clicked() {
+                    clicked = Some(key);
+                }
+            }
+            if button(ui, &t("edoc.btn.close"), Some("Esc"), ButtonKind::Secondary).clicked() {
+                close = true;
+            }
+        });
+        if close {
+            self.form = None;
+            return;
+        }
+        if let Some(key) = clicked {
+            // A click does what its key does, on the next frame.
+            ui.ctx().input_mut(|i| {
+                i.events.push(egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::COMMAND,
+                });
+            });
+            ui.ctx().request_repaint();
         }
     }
+}
+
+/// A field as the mock's `.fld`: the label, the text box the column's width, a hint under it.
+fn text_field(
+    ui: &mut Ui,
+    label: &str,
+    text: &mut String,
+    hint: Option<&str>,
+    placeholder: Option<&str>,
+    focus: bool,
+) {
+    let tk = tokens(ui);
+    let label = t(label);
+    ui.label(RichText::new(&label).size(TEXT_META).color(tk.text_2));
+    let response = a11y::text_edit(
+        ui,
+        &label,
+        egui::TextEdit::singleline(text)
+            .hint_text(placeholder.map(t).unwrap_or_default())
+            .desired_width(ui.available_width()),
+    );
+    if focus {
+        response.request_focus();
+    }
+    if let Some(hint) = hint {
+        ui.label(RichText::new(t(hint)).size(TEXT_META).color(tk.text_3));
+    }
+}
+
+/// A list to choose one of `options` from, under the label `label`.
+fn choose<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut Option<T>,
+    options: &[T],
+    key: fn(T) -> &'static str,
+) {
+    let tk = tokens(ui);
+    let name = t(label);
+    ui.label(RichText::new(&name).size(TEXT_META).color(tk.text_2));
+    let shown = value.map_or_else(|| t("edoc.choose_reason"), |v| t(key(v)));
+    let response = egui::ComboBox::from_id_salt(("edoc-form", label))
+        .selected_text(shown)
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for option in options {
+                let on = *value == Some(*option);
+                if ui.selectable_label(on, t(key(*option))).clicked() {
+                    *value = Some(*option);
+                }
+            }
+        })
+        .response;
+    a11y::name(ui, &response, egui::Role::ComboBox, &name);
+}
+
+/// The status badge, the ruled table of records and the advice under it.
+fn draw_view(ui: &mut Ui, view: &EDocCardView) {
+    let tk = tokens(ui);
+    let kind_of = match view.state {
+        EDocCardState::NotRecorded | EDocCardState::Cancelled => BadgeKind::Neutral,
+        EDocCardState::Generated => BadgeKind::Ok,
+        EDocCardState::Mismatch => BadgeKind::Warn,
+    };
+    badge(ui, kind_of, &view.status);
+    ui.add_space(2.0);
+    if !view.rows.is_empty() {
+        let rows = view
+            .rows
+            .iter()
+            .map(|(label, value)| {
+                vec![
+                    mock_table::muted_owned(label.clone()),
+                    mock_table::text_owned(value.clone()),
+                ]
+            })
+            .collect();
+        mock_table::table(ui, &[Width::Fixed(130.0), Width::Rest], None, rows);
+    }
+    if let Some(advice) = &view.advice {
+        ui.add(egui::Label::new(RichText::new(advice).size(TEXT_BODY).color(tk.text_2)).wrap());
+    }
+}
+
+/// The keys the state allows, as a ruled table: the keycap, then what it does.
+fn draw_keys(ui: &mut Ui, keys: &[(String, String)]) {
+    if keys.is_empty() {
+        return;
+    }
+    let rows = keys
+        .iter()
+        .map(|(key, what)| {
+            let key = key.clone();
+            let cap: mock_table::Cell<'_> = Box::new(move |ui: &mut Ui| {
+                keycap(ui, &key);
+            });
+            vec![cap, mock_table::muted_owned(what.clone())]
+        })
+        .collect();
+    mock_table::table(ui, &[Width::Fixed(84.0), Width::Rest], None, rows);
 }
 
 /// The note said after a response file was read.
 fn notice(answer: Answer, number: &str, path: &str) -> Notice {
     match answer {
-        Answer::Unreadable(error) => Notice::Error(crate::i18n::tf(
+        Answer::Unreadable(error) => Notice::Error(tf(
             "edoc.not_read",
             &[("path", path), ("error", &error)],
         )),
-        Answer::Refused(reason) => {
-            Notice::Error(crate::i18n::tf("edoc.not_recorded", &[("reason", &reason)]))
-        }
-        Answer::Irn => Notice::Info(crate::i18n::tf(
+        Answer::Refused(reason) => Notice::Error(tf("edoc.not_recorded", &[("reason", &reason)])),
+        Answer::Irn => Notice::Info(tf(
             "edoc.irn_recorded",
             &[("number", number), ("path", path)],
         )),
-        Answer::Ewb(ewb) => Notice::Info(crate::i18n::tf(
+        Answer::Ewb(ewb) => Notice::Info(tf(
             "edoc.ewb_recorded",
             &[
                 ("ewb", &ewb.to_string()),

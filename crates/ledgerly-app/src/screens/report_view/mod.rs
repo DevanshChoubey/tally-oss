@@ -40,6 +40,7 @@
 pub mod balance;
 pub mod day_book;
 mod edoc_card;
+pub mod edoc_form;
 pub mod generic;
 mod ledger_side;
 mod mock;

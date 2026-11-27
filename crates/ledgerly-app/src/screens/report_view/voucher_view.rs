@@ -483,10 +483,27 @@ impl VoucherViewScreen {
         self.edoc.view()
     }
 
-    /// What was said about the last response file Alt+N or Alt+W read, when there was one.
+    /// What was said about the last response file Alt+N or Alt+W read, or the last form the
+    /// card's keys opened, when there was one.
     #[must_use]
     pub fn edoc_note(&self) -> Option<&Notice> {
         self.edoc.note()
+    }
+
+    /// The e-Invoice card's open form (Alt+S, Q, B, J or V), when one is open.
+    #[must_use]
+    pub fn edoc_form(&self) -> Option<&super::edoc_form::EDocForm> {
+        self.edoc.form()
+    }
+
+    /// The e-Invoice card's open form, to fill in as a test or the capture tool would type it.
+    pub fn edoc_form_mut(&mut self) -> Option<&mut super::edoc_form::EDocForm> {
+        self.edoc.form_mut()
+    }
+
+    /// Replaces the save dialog the card's forms save their JSON through (Ctrl+E).
+    pub fn set_edoc_save_picker(&mut self, picker: crate::screens::print_job::SavePicker) {
+        self.edoc.set_saver(picker);
     }
 
     /// Replaces the save dialog the print opens.
@@ -606,6 +623,10 @@ impl VoucherViewScreen {
     /// Ctrl+P prints the voucher (spec 11 M5) and Ctrl+E exports its e-invoice JSON; both
     /// run on the API worker.
     fn handle_keys(&mut self, ui: &mut Ui, ctx: &mut AppCtx) {
+        if self.edoc.form().is_some() {
+            // The e-Invoice card's form has Ctrl+E (save its JSON) and the keyboard.
+            return;
+        }
         // Ctrl+P prints the voucher (spec 11 M5). The PDF comes from the API worker.
         if ui
             .ctx()
@@ -644,7 +665,7 @@ impl VoucherViewScreen {
         }
     }
 
-    fn draw_view(&self, ui: &mut Ui, view: &VoucherView, sales: bool) {
+    fn draw_view(&mut self, ui: &mut Ui, view: &VoucherView, sales: bool) {
         let gap = 12.0;
         let total = ui.available_width();
         // `.g-main`: minmax(0, 1.55fr) minmax(320px, 1fr).
@@ -990,6 +1011,10 @@ impl Screen for VoucherViewScreen {
     }
 
     fn keys(&self, _tr: &crate::i18n::Tr) -> Vec<KeyHint> {
+        if let Some(keys) = self.edoc.form_keys() {
+            // index.html `SCREENS['balance-sheet'].keys` for the card's form states.
+            return keys;
+        }
         if self.print.preview().is_some() {
             // index.html:2272: the preview's key bar.
             return vec![
