@@ -360,6 +360,8 @@ fn check_file_rejects_a_date_that_is_not_a_calendar_date() {
     ]);
     assert_eq!(exit_code(&out), 2);
     assert!(stderr(&out).contains("--as-of"), "{}", stderr(&out));
+}
+
 #[test]
 fn verify_writes_a_printable_certificate_when_asked() {
     // derived: S23, the certificate is a PDF of the verifier's result; the exit code stays the
