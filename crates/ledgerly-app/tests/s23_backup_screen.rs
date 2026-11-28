@@ -315,6 +315,12 @@ fn opening_a_company_whose_daily_backup_is_due_takes_it() {
 #[test]
 fn the_backup_tab_shows_the_settings_and_an_empty_folder() {
     let (path, mut app) = app_with_company("tab-empty");
+    // A fixed shown name for the test's folder, so the note reads the same on every machine (a
+    // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).
+    ledgerly_app::ui::shown_path::show_paths_under(
+        path.parent().unwrap().to_path_buf(),
+        "~/s23-tab-empty",
+    );
     let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
     let text = settle_on(&mut screen, &mut app, "Backup settings");
     for words in [
@@ -332,9 +338,8 @@ fn the_backup_tab_shows_the_settings_and_an_empty_folder() {
     ] {
         assert!(text.contains(words), "missing {words:?}:\n{text}");
     }
-    let beside = path.parent().unwrap().join("Backups").display().to_string();
     assert!(
-        text.contains(&beside),
+        text.contains("~/s23-tab-empty/Backups"),
         "the default folder is named:\n{text}"
     );
 }
@@ -455,6 +460,12 @@ fn the_restore_and_folder_fields_show_paths_as_the_app_shows_them_and_still_name
 #[test]
 fn enter_then_ctrl_a_restores_the_selected_backup_to_a_new_checked_file() {
     let (path, mut app) = app_with_company("tab-restore");
+    // A fixed shown name for the test's folder, so the note reads the same on every machine (a
+    // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).
+    ledgerly_app::ui::shown_path::show_paths_under(
+        path.parent().unwrap().to_path_buf(),
+        "~/s23-tab-restore",
+    );
     let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
     let _ = settle_on(&mut screen, &mut app, "Backup settings");
     let _ = frame(&mut screen, &mut app, &[(Key::B, ALT)]);
@@ -471,7 +482,10 @@ fn enter_then_ctrl_a_restores_the_selected_backup_to_a_new_checked_file() {
         "{text}"
     );
     let target = path.with_file_name("fictional-restored.ledgerly");
-    assert!(text.contains(&target.display().to_string()), "{text}");
+    assert!(
+        text.contains("~/s23-tab-restore/fictional-restored.ledgerly"),
+        "{text}"
+    );
     let _ = frame(&mut screen, &mut app, &[(Key::A, CTRL)]);
     let text = settle_on(&mut screen, &mut app, "Restored to");
     assert!(text.contains("Audit chain verified"), "{text}");

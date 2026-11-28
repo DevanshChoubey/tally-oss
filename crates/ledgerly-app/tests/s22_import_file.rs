@@ -810,6 +810,9 @@ fn yes_takes_a_backup_before_the_import_and_says_where() {
     )
     .unwrap();
     let worker = ApiWorker::spawn(api).unwrap();
+    // A fixed shown name for the test's folder, so the note reads the same on every machine (a
+    // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).
+    ledgerly_app::ui::shown_path::show_paths_under(company.clone(), "~/s22-company");
     let path = fixture("s22-file-backup-yes.xml", MASTERS);
     let mut screen = ImportScreen::new(date!(2026 - 11 - 27)).unwrap();
     screen.set_file_form(
@@ -829,6 +832,6 @@ fn yes_takes_a_backup_before_the_import_and_says_where() {
     let lines = screen.file_lines();
     assert_eq!(
         lines[1],
-        format!("Backup taken first: {}", backup.display())
+        "Backup taken first: ~/s22-company/Backups/sample-backup-19700101T000000Z.ledgerly"
     );
 }
