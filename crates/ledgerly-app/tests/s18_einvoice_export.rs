@@ -324,7 +324,12 @@ fn ctrl_e_on_a_saved_sales_invoice_writes_its_json_and_says_where() {
     app.books = Some(books_of(app.api.as_ref().unwrap()));
     let id = *app.books.as_ref().unwrap().vouchers.keys().next().unwrap();
 
-    let out = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("s18_export.json");
+    // A fixed home folder, so the note reads the same on every machine: a file under home is
+    // shown as `~/...` (paths.rs), and CI's target dir is under its home folder.
+    let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("s18-home");
+    std::fs::create_dir_all(&home).unwrap();
+    ledgerly_app::paths::set_home_override(home.clone());
+    let out = home.join("s18_export.json");
     let _gone = std::fs::remove_file(&out);
     let mut view = VoucherViewScreen::new(id);
     let target = out.clone();
@@ -360,10 +365,7 @@ fn ctrl_e_on_a_saved_sales_invoice_writes_its_json_and_says_where() {
     };
     assert_eq!(
         said,
-        &format!(
-            "Exported the e-invoice JSON (INV-01) to {}. Upload it on the government portal's bulk page; nothing is sent from here.",
-            out.display()
-        )
+        "Exported the e-invoice JSON (INV-01) to ~/s18_export.json. Upload it on the government portal's bulk page; nothing is sent from here."
     );
     let json = std::fs::read_to_string(&out).unwrap();
     assert!(json.contains("\"Typ\":\"INV\""), "{json}");

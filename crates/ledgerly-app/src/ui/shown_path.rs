@@ -25,12 +25,10 @@ pub fn show_paths_under(real: PathBuf, shown: &str) {
     aliases.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.components().count()));
 }
 
-/// The user's home folder, when the system names an absolute one.
+/// The user's home folder as [`crate::paths::home`] names it (so a test's or capture's override
+/// counts here too), when it is absolute.
 fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
+    crate::paths::home().filter(|p| p.is_absolute())
 }
 
 /// `rest` written after `lead` with `/` between the parts.
