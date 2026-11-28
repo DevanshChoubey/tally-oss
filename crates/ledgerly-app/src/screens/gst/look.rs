@@ -231,24 +231,7 @@ pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
         source: Some("sales vouchers"),
         value: w.outward_non_gst_value,
     });
-    match &w.inter_state_supplies {
-        Outcome::Value(rows) => {
-            lines.push(Line3b::SubSourced {
-                label: "3.2 Inter-State supplies to unregistered, composition and UIN holders",
-                source: "sales vouchers",
-            });
-            if rows.is_empty() {
-                lines.push(Line3b::Empty("None in this period"));
-            }
-            lines.extend(rows.iter().map(|r| Line3b::Place {
-                recipient: recipient_words(r.recipient),
-                place: r.place_of_supply,
-                value: r.taxable_value,
-                igst: r.igst,
-            }));
-        }
-        Outcome::Unsupported(_) => {}
-    }
+    table_3_2(&mut lines, w);
     lines.push(Line3b::Sub("4 Eligible ITC"));
     match &w.itc_reverse_charge {
         Outcome::Value(c) => lines.push(Line3b::Row {
@@ -274,12 +257,41 @@ pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
         taxable: None,
         tax: heads(w.itc_not_claimable),
     });
+    table_5(&mut lines, w);
+    lines
+}
+
+/// Table 3.2, one row per recipient kind and place of supply; nothing when the engine could not
+/// work it out (`Unsupported`).
+fn table_3_2(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
+    match &w.inter_state_supplies {
+        Outcome::Value(rows) => {
+            lines.push(Line3b::SubSourced {
+                label: "3.2 Inter-State supplies to unregistered, composition and UIN holders",
+                source: "sales vouchers",
+            });
+            if rows.is_empty() {
+                lines.push(Line3b::Empty("None in this period"));
+            }
+            lines.extend(rows.iter().map(|r| Line3b::Place {
+                recipient: recipient_words(r.recipient),
+                place: r.place_of_supply,
+                value: r.taxable_value,
+                igst: r.igst,
+            }));
+        }
+        Outcome::Unsupported(_) => {}
+    }
+}
+
+/// Table 5, its two rows each inter-State and intra-State.
+fn table_5(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
     lines.push(Line3b::SubSourced {
         label: "5 Exempt, nil and non-GST inward supplies",
         source: "purchase vouchers",
     });
     inter_intra(
-        &mut lines,
+        lines,
         [
             "Composition, exempt and nil rated, inter-State",
             "Composition, exempt and nil rated, intra-State",
@@ -287,11 +299,10 @@ pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
         w.inward_exempt.exempt_nil_composition,
     );
     inter_intra(
-        &mut lines,
+        lines,
         ["Non-GST, inter-State", "Non-GST, intra-State"],
         w.inward_exempt.non_gst,
     );
-    lines
 }
 
 /// The label of the 4(A)(5) row, after which the IMS rows go.

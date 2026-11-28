@@ -1409,29 +1409,40 @@ fn paint_3b_line(ui: &mut Ui, width: f32, line: &Line3b, tr: &Tr) {
             place,
             value,
             igst,
-        } => {
-            let label = format!(
-                "{}, {:02} {}",
-                look::text_in(recipient, tr),
-                place.get(),
-                place.name()
-            );
-            paint_3b_row(
-                ui,
-                width,
-                &label,
-                None,
-                true,
-                Some(*value),
-                [Some(*igst), None, None, None],
-                tr,
-            );
-        }
+        } => paint_3b_place(ui, width, recipient, *place, *value, *igst, tr),
         Line3b::ValueIndented { label, value } => {
             paint_3b_row(ui, width, label, None, true, Some(*value), [None; 4], tr);
         }
         Line3b::Empty(label) => paint_3b_row(ui, width, label, None, true, None, [None; 4], tr),
     }
+}
+
+/// A table 3.2 row: the recipient kind and the place of supply, its value and IGST.
+fn paint_3b_place(
+    ui: &mut Ui,
+    width: f32,
+    recipient: &str,
+    place: ledgerly_core::StateCode,
+    value: ledgerly_core::Paise,
+    igst: ledgerly_core::Paise,
+    tr: &Tr,
+) {
+    let label = format!(
+        "{}, {:02} {}",
+        look::text_in(recipient, tr),
+        place.get(),
+        place.name()
+    );
+    paint_3b_row(
+        ui,
+        width,
+        &label,
+        None,
+        true,
+        Some(value),
+        [Some(igst), None, None, None],
+        tr,
+    );
 }
 
 /// One figure row of the GSTR-3B table: the label (indented under a sub-heading when `indent`),

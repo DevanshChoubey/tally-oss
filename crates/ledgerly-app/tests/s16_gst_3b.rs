@@ -79,7 +79,7 @@ fn rows(s: &GstScreen) -> Vec<(&'static str, Option<Paise>, [Paise; 4])> {
                 taxable,
                 tax,
             } => Some((*label, Some(*taxable), *tax)),
-            Line3b::ValueOnly { label, value, .. } => {
+            Line3b::ValueOnly { label, value, .. } | Line3b::ValueIndented { label, value } => {
                 Some((*label, Some(*value), [Paise::ZERO; 4]))
             }
             Line3b::ZeroRated {
@@ -103,9 +103,6 @@ fn rows(s: &GstScreen) -> Vec<(&'static str, Option<Paise>, [Paise; 4])> {
                 Some(*value),
                 [*igst, Paise::ZERO, Paise::ZERO, Paise::ZERO],
             )),
-            Line3b::ValueIndented { label, value } => {
-                Some((*label, Some(*value), [Paise::ZERO; 4]))
-            }
             Line3b::Sub(_) | Line3b::SubSourced { .. } | Line3b::Empty(_) => None,
         })
         .collect()
