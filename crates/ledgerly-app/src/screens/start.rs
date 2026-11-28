@@ -48,6 +48,8 @@ pub struct StartScreen {
     gate: Option<crate::screens::gate::GateScreen>,
     /// Opened with F3 from an open company: "Switch company", Esc goes back.
     switching: bool,
+    /// The data folder the switch lists, for its lead line.
+    folder: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for StartScreen {
@@ -75,6 +77,7 @@ impl StartScreen {
             opening: None,
             gate: None,
             switching: false,
+            folder: None,
         }
     }
 
@@ -86,13 +89,20 @@ impl StartScreen {
         if let Some(open) = open_now {
             for entry in &mut self.entries {
                 if entry.path == open {
-                    entry.detail = format!("{} · open now", entry.detail);
+                    entry.detail = format!("{} · {}", entry.detail, crate::i18n::lit("open now"));
                 }
             }
             if let Some(other) = self.entries.iter().position(|e| e.path != open) {
                 self.selected = other;
             }
         }
+        self
+    }
+
+    /// The same screen naming `folder` as the data folder its list comes from.
+    #[must_use]
+    pub fn with_folder(mut self, folder: Option<PathBuf>) -> Self {
+        self.folder = folder;
         self
     }
 
@@ -248,23 +258,23 @@ impl StartScreen {
     fn draw_buttons(&self, ui: &mut egui::Ui) -> Option<Want> {
         let mut want = None;
         ui.horizontal(|ui| {
-            if button(ui, "Open selected", Some("Enter"), ButtonKind::Primary).clicked() {
+            if button(ui, &crate::i18n::lit("Open selected"), Some("Enter"), ButtonKind::Primary).clicked() {
                 want = Some(Want::Open);
             }
             if !self.switching
-                && button(ui, "Create company", Some("Ctrl+N"), ButtonKind::Secondary).clicked()
+                && button(ui, &crate::i18n::lit("Create company"), Some("Ctrl+N"), ButtonKind::Secondary).clicked()
             {
                 want = Some(Want::Create);
             }
             if !self.switching
-                && button(ui, "Import from another app", None, ButtonKind::Secondary).clicked()
+                && button(ui, &crate::i18n::lit("Import from another app"), None, ButtonKind::Secondary).clicked()
             {
                 want = Some(Want::Import);
             }
-            if button(ui, "Open a file", None, ButtonKind::Secondary).clicked() {
+            if button(ui, &crate::i18n::lit("Open a file"), None, ButtonKind::Secondary).clicked() {
                 want = Some(Want::PickFile);
             }
-            if self.switching && button(ui, "Back", Some("Esc"), ButtonKind::Secondary).clicked() {
+            if self.switching && button(ui, &crate::i18n::lit("Back"), Some("Esc"), ButtonKind::Secondary).clicked() {
                 want = Some(Want::Back);
             }
         });
@@ -283,7 +293,18 @@ impl StartScreen {
                     let t = tokens(ui);
                     if self.switching {
                         draw_switch_title(ui, &t);
-                        ui.add_space(14.0);
+                        ui.add_space(6.0);
+                        let lead = self.folder.as_deref().map_or_else(
+                            || crate::i18n::lit("The companies opened lately, A to Z."),
+                            |folder| {
+                                crate::i18n::tf(
+                                    "s23.switch.lead",
+                                    &[("folder", &crate::paths::display(folder))],
+                                )
+                            },
+                        );
+                        para(ui, &lead, TEXT_META, t.text_2);
+                        ui.add_space(10.0);
                     } else {
                         draw_title_row(ui, &t);
                         ui.add_space(12.0);
@@ -296,7 +317,7 @@ impl StartScreen {
                     let (head, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
                     for (x, align, text) in [
-                        (head.left() + 10.0, egui::Align2::LEFT_CENTER, "Company"),
+                        (head.left() + 10.0, egui::Align2::LEFT_CENTER, &crate::i18n::lit("Company")),
                         (
                             head.right() - 160.0,
                             egui::Align2::RIGHT_CENTER,
@@ -335,9 +356,9 @@ impl StartScreen {
 }
 
 impl Screen for StartScreen {
-    fn title(&self, _tr: &Tr) -> String {
+    fn title(&self, tr: &Tr) -> String {
         if self.switching {
-            "Switch company".to_owned()
+            tr.lit("Switch company")
         } else {
             "Start".to_owned()
         }
@@ -347,13 +368,13 @@ impl Screen for StartScreen {
         !self.switching
     }
 
-    fn keys(&self, _tr: &Tr) -> Vec<KeyHint> {
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
         if self.switching {
             return vec![
-                KeyHint::new("", "Switch company"),
-                KeyHint::new("J / K", "Move"),
-                KeyHint::new("Enter", "Open"),
-                KeyHint::new("Esc", "Back"),
+                KeyHint::new("", tr.lit("Switch company")),
+                KeyHint::new("J / K", tr.lit("Move")),
+                KeyHint::new("Enter", tr.lit("Open")),
+                KeyHint::new("Esc", tr.lit("Back")),
             ];
         }
         vec![
@@ -420,14 +441,14 @@ fn draw_switch_title(ui: &mut egui::Ui, t: &crate::theme::Tokens) {
     ui.painter().text(
         row.left_center(),
         egui::Align2::LEFT_CENTER,
-        "Switch company",
+        crate::i18n::lit("Switch company"),
         bold_font(ui, TEXT_H1),
         t.text,
     );
     ui.painter().text(
         row.right_center(),
         egui::Align2::RIGHT_CENTER,
-        "F3 from any screen",
+        crate::i18n::lit("F3 from any screen"),
         egui::FontId::proportional(TEXT_META),
         t.text_3,
     );

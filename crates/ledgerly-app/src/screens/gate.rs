@@ -157,7 +157,7 @@ impl GateScreen {
         match self.ask {
             Ask::Password => {
                 if self.password.is_empty() {
-                    self.error = Some("Enter the vault password.".to_owned());
+                    self.error = Some(crate::i18n::lit("Enter the vault password."));
                     return;
                 }
                 let (path, password) = (self.path.clone(), std::mem::take(&mut self.password));
@@ -165,10 +165,9 @@ impl GateScreen {
             }
             Ask::RecoveryKey => {
                 if self.new_password.is_empty() || self.new_password != self.new_again {
-                    self.error = Some(
-                        "Type the same new vault password twice; it replaces the old one."
-                            .to_owned(),
-                    );
+                    self.error = Some(crate::i18n::lit(
+                        "Type the same new vault password twice; it replaces the old one.",
+                    ));
                     return;
                 }
                 let path = self.path.clone();
@@ -180,8 +179,9 @@ impl GateScreen {
             }
             Ask::SignIn => {
                 let Some(api) = self.api.take() else {
-                    self.error =
-                        Some("The company is not open; go back and open it again.".to_owned());
+                    self.error = Some(crate::i18n::lit(
+                        "The company is not open; go back and open it again.",
+                    ));
                     return;
                 };
                 let (user, password) = (self.user.clone(), std::mem::take(&mut self.password));
@@ -201,9 +201,14 @@ impl GateScreen {
             }) {
             Ok(_) => {
                 self.job = Some(rx);
-                self.notice = Some("Checking...".to_owned());
+                self.notice = Some(crate::i18n::lit("Checking..."));
             }
-            Err(e) => self.error = Some(format!("Could not start the check: {e}")),
+            Err(e) => {
+                self.error = Some(crate::i18n::tf(
+                    "s23.gate.not_started",
+                    &[("error", &e.to_string())],
+                ));
+            }
         }
     }
 
@@ -213,7 +218,7 @@ impl GateScreen {
             Ok(answer) => answer,
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
-                Answer::Refused("The check stopped; try again.".to_owned(), None)
+                Answer::Refused(crate::i18n::lit("The check stopped; try again."), None)
             }
         };
         self.job = None;
@@ -294,13 +299,13 @@ impl GateScreen {
                         ),
                     };
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(title).font(bold_font(ui, TEXT_H1)).color(t.text));
+                        ui.label(RichText::new(crate::i18n::lit(title)).font(bold_font(ui, TEXT_H1)).color(t.text));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(RichText::new(&file).size(TEXT_META).color(t.text_3));
                         });
                     });
                     ui.add_space(6.0);
-                    para(ui, sub, TEXT_META, t.text_2);
+                    para(ui, &crate::i18n::lit(sub), TEXT_META, t.text_2);
                     ui.add_space(8.0);
                     self.draw_fields(ui);
                     if let Some(error) = &self.error {
@@ -359,11 +364,24 @@ impl GateScreen {
                 Ask::RecoveryKey => ("Unlock and set the password", Some("Use the password")),
                 Ask::SignIn => ("Sign in", None),
             };
-            if button(ui, label, Some("Enter"), ButtonKind::Primary).clicked() {
+            if button(
+                ui,
+                &crate::i18n::lit(label),
+                Some("Enter"),
+                ButtonKind::Primary,
+            )
+            .clicked()
+            {
                 submit = true;
             }
             if let Some(other) = other
-                && button(ui, other, Some("Alt+R"), ButtonKind::Secondary).clicked()
+                && button(
+                    ui,
+                    &crate::i18n::lit(other),
+                    Some("Alt+R"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
             {
                 self.ask = if self.ask == Ask::Password {
                     Ask::RecoveryKey
@@ -372,7 +390,14 @@ impl GateScreen {
                 };
                 self.error = None;
             }
-            if button(ui, "Back", Some("Esc"), ButtonKind::Secondary).clicked() {
+            if button(
+                ui,
+                &crate::i18n::lit("Back"),
+                Some("Esc"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
                 back = true;
             }
         });
@@ -384,13 +409,21 @@ impl GateScreen {
 fn field(ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str, secret: bool) {
     let t = tokens(ui);
     ui.add_space(4.0);
-    ui.label(RichText::new(label).size(TEXT_META).color(t.text_2));
+    ui.label(
+        RichText::new(crate::i18n::lit(label))
+            .size(TEXT_META)
+            .color(t.text_2),
+    );
     a11y::text_edit(
         ui,
         label,
         egui::TextEdit::singleline(text)
             .password(secret)
-            .hint_text(hint)
+            .hint_text(if hint.is_empty() {
+                String::new()
+            } else {
+                crate::i18n::lit(hint)
+            })
             .desired_width(ui.available_width()),
     );
 }
@@ -404,13 +437,13 @@ fn unlock(path: &Path, secret: VaultSecret<'_>, new_password: Option<&str>) -> A
                 && let Err(e) = api.change_vault_password(new)
             {
                 return Answer::Refused(
-                    format!("The company opened, but the new password was not set: {e}"),
+                    crate::i18n::tf("s23.gate.password_not_set", &[("error", &e.to_string())]),
                     None,
                 );
             }
             Answer::Unlocked(Box::new(api))
         }
-        Err(e) => Answer::Refused(refusal(&e, "Nothing was opened."), None),
+        Err(e) => Answer::Refused(refusal(&e, &crate::i18n::lit("Nothing was opened.")), None),
     }
 }
 
@@ -422,7 +455,10 @@ fn sign_in(mut api: Box<Api>, name: &str, password: &str, new_password: Option<&
                 && let Err(e) = api.change_vault_password(new)
             {
                 api.sign_out();
-                return Answer::Refused(refusal(&e, "The vault password is unchanged."), Some(api));
+                return Answer::Refused(
+                    refusal(&e, &crate::i18n::lit("The vault password is unchanged.")),
+                    Some(api),
+                );
             }
             let signed = SignedIn {
                 name: user.name,
@@ -455,10 +491,10 @@ fn refusal(e: &ApiError, then: &str) -> String {
 }
 
 impl Screen for GateScreen {
-    fn title(&self, _tr: &Tr) -> String {
+    fn title(&self, tr: &Tr) -> String {
         match self.ask {
-            Ask::Password | Ask::RecoveryKey => "Unlock company".to_owned(),
-            Ask::SignIn => "Sign in".to_owned(),
+            Ask::Password | Ask::RecoveryKey => tr.lit("Unlock company"),
+            Ask::SignIn => tr.lit("Sign in"),
         }
     }
 
@@ -466,24 +502,24 @@ impl Screen for GateScreen {
         false
     }
 
-    fn keys(&self, _tr: &Tr) -> Vec<KeyHint> {
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
         match self.ask {
             Ask::Password => vec![
-                KeyHint::new("", "Unlock company"),
-                KeyHint::new("Enter", "Unlock"),
-                KeyHint::new("Alt+R", "Recovery key"),
-                KeyHint::new("Esc", "Back"),
+                KeyHint::new("", tr.lit("Unlock company")),
+                KeyHint::new("Enter", tr.lit("Unlock")),
+                KeyHint::new("Alt+R", tr.lit("Recovery key")),
+                KeyHint::new("Esc", tr.lit("Back")),
             ],
             Ask::RecoveryKey => vec![
-                KeyHint::new("", "Unlock company"),
-                KeyHint::new("Enter", "Unlock"),
-                KeyHint::new("Alt+R", "Password"),
-                KeyHint::new("Esc", "Back"),
+                KeyHint::new("", tr.lit("Unlock company")),
+                KeyHint::new("Enter", tr.lit("Unlock")),
+                KeyHint::new("Alt+R", tr.lit("Password")),
+                KeyHint::new("Esc", tr.lit("Back")),
             ],
             Ask::SignIn => vec![
-                KeyHint::new("", "Sign in"),
-                KeyHint::new("Enter", "Sign in"),
-                KeyHint::new("Esc", "Back"),
+                KeyHint::new("", tr.lit("Sign in")),
+                KeyHint::new("Enter", tr.lit("Sign in")),
+                KeyHint::new("Esc", tr.lit("Back")),
             ],
         }
     }

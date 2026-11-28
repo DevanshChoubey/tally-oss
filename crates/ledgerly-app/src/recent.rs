@@ -218,7 +218,9 @@ fn of_file(path: &Path) -> RecentCompany {
         Err(ledgerly_api::StoreError::Encrypted(_)) => unnamed(crate::i18n::lit(
             "Encrypted: the name shows once it is unlocked",
         )),
-        Err(_) => unnamed(crate::i18n::lit("This file could not be read as a company.")),
+        Err(_) => unnamed(crate::i18n::lit(
+            "This file could not be read as a company.",
+        )),
     }
 }
 

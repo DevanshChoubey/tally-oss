@@ -183,7 +183,7 @@ pub struct Shell {
 /// control (`ledgerly_api::security`); the banner only says so.
 fn auditor_banner(ui: &mut egui::Ui, name: &str) {
     use crate::ui::note::{NoteKind, note_with_icon};
-    let bold = format!("Signed in as {name}, Auditor: read-only.");
+    let bold = crate::i18n::tf("s23.auditor.banner", &[("name", name)]);
     let response = note_with_icon(ui, NoteKind::Warn, crate::ui::icon::Icon::Eye, |ui, ink| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -193,7 +193,9 @@ fn auditor_banner(ui: &mut egui::Ui, name: &str) {
                     .color(ink),
             );
             ui.label(crate::ui::para_text(
-                "Reports, display, print and export only. Voucher entry is not shown at this level.",
+                &crate::i18n::lit(
+                    "Reports, display, print and export only. Voucher entry is not shown at this level.",
+                ),
                 crate::theme::TEXT_META,
                 ink,
             ));
@@ -949,7 +951,7 @@ impl Shell {
         let on_switch = self
             .tabs
             .active_stack()
-            .is_some_and(|stack| stack.top_title(&self.tr) == "Switch company");
+            .is_some_and(|stack| stack.top_title(&self.tr) == self.tr.lit("Switch company"));
         if !on_switch
             && ui.input_mut(|i| {
                 self.keymap
@@ -1044,29 +1046,36 @@ impl Shell {
     /// so and nothing opens.
     fn open_switch(&mut self) {
         let Some(dir) = self.app_ctx.recent_dir.clone() else {
-            self.notice = Some(
-                "There is no list of companies to switch to; open a file from the start screen."
-                    .to_owned(),
-            );
+            self.notice = Some(crate::i18n::lit(
+                "There is no list of companies to switch to; open a file from the start screen.",
+            ));
             return;
         };
-        match crate::recent::load(&dir) {
+        // Every company in the data folder, and the ones opened lately from elsewhere, A to Z.
+        let folder = crate::recent::data_folder();
+        match crate::recent::load(&dir)
+            .map(|recent| crate::recent::switch_list(folder.as_deref(), recent))
+        {
             Ok(entries) if !entries.is_empty() => {
                 let open = self.app_ctx.company_file.clone();
                 let screen = crate::screens::start::StartScreen::new(dir, entries)
-                    .for_switch(open.as_deref());
+                    .for_switch(open.as_deref())
+                    .with_folder(folder);
                 if let Some(stack) = self.tabs.active_stack_mut() {
                     stack.open_screen(Box::new(screen), PaletteMode::OnTop);
                 }
                 self.notice = None;
             }
             Ok(_) => {
-                self.notice = Some(
-                    "No company has been opened yet, so there is none to switch to.".to_owned(),
-                );
+                self.notice = Some(crate::i18n::lit(
+                    "There is no company in the data folder or the recent list to switch to.",
+                ));
             }
             Err(e) => {
-                self.notice = Some(format!("The list of companies could not be read: {e}"));
+                self.notice = Some(crate::i18n::tf(
+                    "s23.switch.unreadable",
+                    &[("error", &e.to_string())],
+                ));
             }
         }
     }

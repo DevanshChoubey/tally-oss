@@ -66,7 +66,12 @@ fn the_switch_lists_the_data_folder_and_the_recent_companies_a_to_z() {
     let data = tempfile::tempdir().unwrap();
     let elsewhere = tempfile::tempdir().unwrap();
     let godavari = data.path().join("godavari.ledgerly");
-    make(&godavari, "Godavari Drip & Pump Works", EntityKind::Partnership, 27);
+    make(
+        &godavari,
+        "Godavari Drip & Pump Works",
+        EntityKind::Partnership,
+        27,
+    );
     make(
         &data.path().join("kaveri.ledgerly"),
         "Kaveri Valley Traders",
@@ -89,7 +94,10 @@ fn the_switch_lists_the_data_folder_and_the_recent_companies_a_to_z() {
 
     let list = switch_list(
         Some(data.path()),
-        vec![recent(&zeta, "Zeta Exports"), recent(&godavari, "Godavari Drip & Pump Works")],
+        vec![
+            recent(&zeta, "Zeta Exports"),
+            recent(&godavari, "Godavari Drip & Pump Works"),
+        ],
     );
     let names: Vec<&str> = list.iter().map(|c| c.name.as_str()).collect();
     // A to Z without regard to case; the recent entry for a file in the folder is listed once.
