@@ -76,10 +76,16 @@ pub(super) fn nil_json(list: &[NilRow]) -> Result<String, FormatError> {
 }
 
 pub(super) fn hsn_json(list: &[HsnRow]) -> Result<String, FormatError> {
-    let rows = map_arr(list, |i, r| {
+    Ok(obj(&[kv("data", &hsn_rows(list, "hsn.data")?)]))
+}
+
+/// The Table 12 entries of `list` as a JSON array, numbered from 1; `path` names the list in a
+/// field error (`hsn.data`, `hsn.hsn_b2b`, `hsn.hsn_b2c`).
+pub(super) fn hsn_rows(list: &[HsnRow], path: &str) -> Result<String, FormatError> {
+    map_arr(list, |i, r| {
         if r.uqc.trim().is_empty() {
             return Err(field_err(
-                &format!("hsn.data[{i}].uqc"),
+                &format!("{path}[{i}].uqc"),
                 "a unit quantity code is required (use NA for services)",
             ));
         }
@@ -97,8 +103,7 @@ pub(super) fn hsn_json(list: &[HsnRow]) -> Result<String, FormatError> {
             kv("csamt", &amt(r.cess)),
             kv("rt", &dec(r.rate.0)),
         ]))
-    })?;
-    Ok(obj(&[kv("data", &rows)]))
+    })
 }
 
 pub(super) fn doc_type_number(t: DocType) -> u8 {

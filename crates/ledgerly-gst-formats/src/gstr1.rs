@@ -22,7 +22,9 @@
 //! "GSTR-1 / IFF upload"). The key names and code values here (`inum`, `idt`, `itms`, `sply_ty`,
 //! `INTRB2B`, `SEWP`, and so on) are **recalled from the offline-tool layout, not yet checked
 //! against an official sample**. The owner supplies a sample from the offline tool, and until then
-//! the format tests carry that caveat. Invoice-number length (at most 16 characters) is CGST Rules
+//! the format tests carry that caveat. The one exception is the two Table 12 lists `hsn_b2b` and
+//! `hsn_b2c` of [`gstr1_to_json_with_hsn_tabs`], named by GSTN's developer-portal release note of
+//! 23 January 2025 (read 2026-11-28). Invoice-number length (at most 16 characters) is CGST Rules
 //! 2017 rule 46(b).
 
 mod b2b;
@@ -35,7 +37,7 @@ use self::b2b::{b2b_json, b2ba_json, gstin_json};
 use self::b2c::{b2cl_json, b2cs_json};
 use self::emit::{amt, fp, kv, obj};
 use self::notes::{cdnr_json, cdnur_json};
-use self::other::{doc_issue_json, exp_json, hsn_json, nil_json};
+use self::other::{doc_issue_json, exp_json, hsn_json, hsn_rows, nil_json};
 use crate::FormatError;
 use ledgerly_core::{Date, Gstin, Hsn, Paise, Period, Qty, Rate, StateCode};
 
@@ -439,6 +441,16 @@ pub struct Gstr1a {
 /// characters, a table has no lines, a unit quantity code is empty, or cancelled documents exceed
 /// the total issued.
 pub fn gstr1_to_json(r: &Gstr1) -> Result<String, FormatError> {
+    let table_12 = if r.hsn.is_empty() {
+        None
+    } else {
+        Some(hsn_json(&r.hsn)?)
+    };
+    write_gstr1(r, table_12)
+}
+
+/// The GSTR-1 JSON with `table_12` as the written `hsn` section (left out when `None`).
+fn write_gstr1(r: &Gstr1, table_12: Option<String>) -> Result<String, FormatError> {
     let mut f = vec![kv("gstin", &gstin_json(&r.gstin)?), kv("fp", &fp(r.period))];
     if let Some(gt) = r.aggregate_turnover {
         f.push(kv("gt", &amt(gt)));
@@ -467,13 +479,33 @@ pub fn gstr1_to_json(r: &Gstr1) -> Result<String, FormatError> {
     if !r.nil.is_empty() {
         f.push(kv("nil", &nil_json(&r.nil)?));
     }
-    if !r.hsn.is_empty() {
-        f.push(kv("hsn", &hsn_json(&r.hsn)?));
+    if let Some(hsn) = table_12 {
+        f.push(kv("hsn", &hsn));
     }
     if !r.doc_issue.is_empty() {
         f.push(kv("doc_issue", &doc_issue_json(&r.doc_issue)?));
     }
     Ok(obj(&f))
+}
+
+/// Writes a GSTR-1 return as JSON with Table 12 in its "B2B Supplies" and "B2C Supplies" tabs.
+///
+/// # Errors
+/// As [`gstr1_to_json`].
+pub fn gstr1_to_json_with_hsn_tabs(
+    r: &Gstr1,
+    b2b: &[HsnRow],
+    b2c: &[HsnRow],
+) -> Result<String, FormatError> {
+    let mut tabs = Vec::new();
+    if !b2b.is_empty() {
+        tabs.push(kv("hsn_b2b", &hsn_rows(b2b, "hsn.hsn_b2b")?));
+    }
+    if !b2c.is_empty() {
+        tabs.push(kv("hsn_b2c", &hsn_rows(b2c, "hsn.hsn_b2c")?));
+    }
+    let table_12 = (!tabs.is_empty()).then(|| obj(&tabs));
+    write_gstr1(r, table_12)
 }
 
 /// Writes a GSTR-1A return as JSON.

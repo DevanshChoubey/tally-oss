@@ -79,7 +79,7 @@
 //!   pack says so (`gstr1.hsn_credit_notes`, parameter `treatment` = `net` or `exclude`); with no
 //!   verified entry a credit note is `NeedsCorrection` (`unsupported:`). [`Gstr1`] holds one
 //!   combined Table 12; [`build_gstr1_hsn_split`] gives the B2B and B2C tabs the portal has
-//!   from the May 2025 return period, which no writer uses yet.
+//!   from the May 2025 return period, which the GSTR-1 JSON writes as `hsn_b2b` and `hsn_b2c`.
 //! * Table 13 lists each run of consecutive numbers (same prefix, numeric tail one apart) of
 //!   invoices and of credit notes, with the cancelled ones counted. A gap starts a new run; the
 //!   builder never invents a document. Receipt-voucher series are not summarised.
@@ -265,8 +265,9 @@ pub struct HsnGap {
     pub reason: String,
 }
 
-/// First day of the first return period with Table 12 in two tabs.
-const HSN_SPLIT_FROM: Date = time::macros::date!(2025 - 05 - 01);
+/// First day of the first return period with Table 12 in two tabs (GSTN advisory, see
+/// [`build_gstr1_hsn_split`]).
+pub const HSN_SPLIT_FROM: Date = time::macros::date!(2025 - 05 - 01);
 
 /// Table 12 split into its "B2B Supplies" and "B2C Supplies" tabs, from the same vouchers and
 /// rows as [`build_gstr1`]'s one table: a voucher to a registered recipient (Tables 4, 6B, 6C,
@@ -274,8 +275,8 @@ const HSN_SPLIT_FROM: Date = time::macros::date!(2025 - 05 - 01);
 /// GSTN advisory "Reporting of HSN codes in Table 12 of GSTR-1/1A"
 /// (<https://tutorial.gst.gov.in/downloads/news/updated_advisory_hsn_table12_25042025.pdf>,
 /// read 2026-11-28). `Unsupported` for a period that starts before May 2025, when the portal
-/// had one table, and wherever [`build_gstr1`] is. The offline tool's JSON keys for the two tabs
-/// were not read, so no writer uses this yet.
+/// had one table, and wherever [`build_gstr1`] is. The GSTR-1 JSON writes the two tabs as the
+/// `hsn_b2b` and `hsn_b2c` lists (GSTN developer-portal release note of 23 January 2025).
 ///
 /// # Errors
 ///

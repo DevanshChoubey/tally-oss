@@ -197,8 +197,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   row (a) does not yet hold purchases from composition suppliers (G4 refuses them, so the working
   is `Unsupported`); exempt or non-GST lines of a purchase routed to reverse charge are not in
   table 5.
-- **NOT BUILT** a GSTR-3B JSON file and a JSON file of the Table 12 B2B/B2C split: GSTN publishes
-  no JSON schema for either that could be read. The GSTN manual "Create and Submit GSTR-3B"
+- **NOT BUILT** a GSTR-3B JSON file: GSTN publishes no JSON schema for it that could be read. The GSTN manual "Create and Submit GSTR-3B"
   (tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm, read 2026-11-28) describes
   PDF downloads only, the GSTR-3B offline utility is a download behind the GST portal's firewall
   to automated clients, and developer.gst.gov.in's returns page lists no GSTR-3B API detail
@@ -291,9 +290,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (`gstr1::build_gstr1_hsn_split`), and the GSTR-1 screen shows them as two section rows, "12 HSN
   summary, B2B supplies" and "12 HSN summary, B2C supplies", each held at Needs correction when a
   voucher of its recipients is short of an HSN (mock `gstr1()`; before May 2025 the one row stays).
-  The JSON export and the CLI still carry the one combined Table 12 of `Gstr1`, because the
-  offline-tool JSON keys of the two tabs were not read, so the export is not the post-May 2025
-  layout. The GSTR-1 manual
+  The JSON export (screen and `ledgerly export gstr1`) writes the two tabs as the `hsn_b2b` and
+  `hsn_b2c` lists of `hsn` from the May 2025 period, the one `data` list before it: GSTN's
+  developer-portal release note of 23 January 2025
+  (developer.gst.gov.in/pages/apiportal/data/ReleaseNotes/Release_Notes_HSN_Bifurcation_GSTR1_and_1A_G2B_API.pdf,
+  read 2026-11-28) says "The save request payload is changed for Table 12 which would now consist
+  of hsn_b2b and hsn_b2c list". It names only the lists, so each entry keeps the combined entry's
+  attributes, which stay unconfirmed like every other GSTR-1 key (see the writer's module docs).
+  The note dates the split from the February 2025 period; the later advisory (updated 25 April
+  2025) puts it at May 2025, which the engine follows, so February to April 2025 are written
+  combined. The GSTR-1 manual
   (tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm, read in
   full 2026-11-28) names the tabs without the mapping, and gives Table 14's two tabs (s.52 TCS and
   s.9(5)). The GSTR-1 JSON keys are still not checked against a GSTN offline-tool sample (see
