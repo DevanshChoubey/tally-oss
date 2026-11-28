@@ -14,8 +14,8 @@
 //! `period` gets exactly one [`BucketedVoucher`]; vouchers outside it are not part of this return
 //! and get none. The same date selects the period in GSTR-3B (card G10) for sales. A voucher whose
 //! time of supply cannot be decided is placed by its voucher date and listed as `NeedsCorrection`. The return holds Table 4 (B2B), 5
-//! (B2CL), 7 (B2CS), 8 (nil, exempt, non-GST), 9B for registered recipients (CDNR), 12 (HSN) and
-//! 13 (documents issued). `cdnur` and `exp` are always empty (see below).
+//! (B2CL), 6A (exports), 7 (B2CS, net of credit notes), 8 (nil, exempt, non-GST), 9B (CDNR, and
+//! CDNUR for notes on B2CL invoices), 12 (HSN) and 13 (documents issued).
 //!
 //! # Buckets
 //!
@@ -49,10 +49,30 @@
 //!   Union-territory tax goes in the state-tax column. B2CS rows add the per-voucher rate rows of
 //!   all vouchers with the same place of supply, intra/inter flag and rate.
 //! * Table 8 takes exempt, nil-rated and non-GST lines by inter/intra and registered/not.
-//! * A credit note to a registered recipient is a CDNR note. Notes to unregistered recipients
-//!   (CDNUR or a Table 7 adjustment, depending on the original invoice, which a voucher does not
-//!   identify) and notes carrying exempt, nil-rated or non-GST lines are `NeedsCorrection`
-//!   (`unsupported:`).
+//! * A credit note to a registered recipient is a CDNR note. A credit note to an unregistered
+//!   recipient goes where its original invoice went. Table 7 is "Taxable supplies (Net of debit
+//!   notes and credit notes) to unregistered persons other than the supplies covered in Table 5",
+//!   and Table 9 holds the notes on Tables 4, 5 and 6 (GST Council flyer "Statement of Outward
+//!   Supplies (GSTR-1) in GST", chapter 33,
+//!   <https://gstcouncil.gov.in/sites/default/files/e-version-gst-flyers/51_GST_Flyer_Chapter33.pdf>,
+//!   read 2026-11-28). The CDNUR type of a B2C large invoice is B2CL, whose place of supply "will
+//!   be inter-state always" (GSTN manual "Creation of Outward Supplies Return in GSTR-1", Table 9B
+//!   Unregistered, read 2026-11-28). So:
+//!   * an intra-State note reduces the Table 7 row of its place and rate (B2CL is inter-State
+//!     only, so its invoice was B2CS);
+//!   * an inter-State note is placed by its original invoice: the sales voucher of the same
+//!     party, not cancelled, numbered as the note's reference and, when the note has a reference
+//!     date, dated on it. That invoice is placed by the rules of its own date (the B2CL threshold
+//!     has changed over time). A B2CL invoice makes the note a CDNUR note of type B2CL with the
+//!     invoice's place of supply; a B2CS invoice makes it a Table 7 reduction. No reference, no
+//!     match, several matches, an invoice that is itself not placed, an invoice in another table,
+//!     or a place of supply or tax heads that differ from the invoice's are `NeedsCorrection`.
+//!   * A Table 7 row that credit notes take below zero is not written: no source read says the
+//!     portal takes a negative row, so every credit note in it is `NeedsCorrection`
+//!     (`unsupported:`).
+//!
+//!   Notes carrying exempt, nil-rated or non-GST lines, and notes on export or SEZ invoices, are
+//!   `NeedsCorrection` (`unsupported:`).
 //! * HSN rows (Table 12) are summed per HSN, unit quantity code and rate, over **all** outward
 //!   lines (taxable and not). Services (SAC) report `NA` and a zero quantity. The tax of a row is
 //!   the sum of unrounded line tax rounded once. Credit notes reduce the rows only when the rule
@@ -87,8 +107,8 @@ use ledgerly_core::{
 };
 use ledgerly_gst_formats::gstr1::{
     B2bInvoice, B2bInvoiceType, B2bParty, B2clGroup, B2clInvoice, B2csKind, B2csRow, CdnrNote,
-    CdnrParty, DocIssue, DocRange, DocType, ExpGroup, ExpInvoice, ExpItem, Gstr1, HsnRow, ItemTax,
-    LineItem, NilRow, NilSupplyKind, NoteKind,
+    CdnrParty, CdnurNote, CdnurType, DocIssue, DocRange, DocType, ExpGroup, ExpInvoice, ExpItem,
+    Gstr1, HsnRow, ItemTax, LineItem, NilRow, NilSupplyKind, NoteKind,
 };
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, RegistrationType, TaxLedgerKind, Voucher, VoucherStatus,
@@ -218,6 +238,7 @@ fn evaluate_period(
         evals.push(evaluate(books, v, pack)?);
     }
     flag_duplicates(&mut evals);
+    flag_table_7_below_zero(&mut evals)?;
     Ok(Outcome::Value(evals))
 }
 
@@ -433,6 +454,27 @@ impl Sums {
             cess: self.cess.checked_add(o.cess)?,
         })
     }
+
+    fn minus(self, o: Sums) -> Result<Sums, GstError> {
+        Ok(Sums {
+            taxable: self.taxable.checked_sub(o.taxable)?,
+            cgst: self.cgst.checked_sub(o.cgst)?,
+            sgst: self.sgst.checked_sub(o.sgst)?,
+            igst: self.igst.checked_sub(o.igst)?,
+            cess: self.cess.checked_sub(o.cess)?,
+        })
+    }
+
+    /// `self` plus `o`, or minus it for a credit note.
+    fn signed(self, o: Sums, credit: bool) -> Result<Sums, GstError> {
+        if credit { self.minus(o) } else { self.plus(o) }
+    }
+
+    fn below_zero(&self) -> bool {
+        [self.taxable, self.cgst, self.sgst, self.igst, self.cess]
+            .iter()
+            .any(|p| p.is_negative())
+    }
 }
 
 /// One rate of one voucher, rounded.
@@ -506,10 +548,14 @@ enum Placement {
     B2b(Gstin, B2bInvoice),
     B2cl(StateCode, B2clInvoice),
     Cdnr(Gstin, CdnrNote),
+    /// Table 9B for an unregistered recipient: a note on a B2CL invoice.
+    Cdnur(CdnurNote),
+    /// Table 7: a B2CS invoice, or a credit note that reduces Table 7 (`credit`).
     B2cs {
         pos: StateCode,
         intra: bool,
         groups: Vec<Group>,
+        credit: bool,
     },
     /// Table 6A, `with_payment` on payment of IGST.
     Exp {
@@ -543,6 +589,8 @@ struct Eval {
 struct Ctx<'a> {
     books: &'a Books,
     v: &'a Voucher,
+    /// The whole pack, for a note's original invoice of another date.
+    pack: &'a RulePack,
     rules: &'a RuleSet,
     breakup: &'a GstBreakup,
 }
@@ -804,6 +852,7 @@ fn judge_outward(books: &Books, v: &Voucher, is_note: bool, pack: &RulePack) -> 
     let c = Ctx {
         books,
         v,
+        pack,
         rules: &rules,
         breakup: &breakup,
     };
@@ -1197,9 +1246,7 @@ fn placement(
                 items: inv.items,
             },
         ))),
-        (Recipient::Unregistered, true) => Ok(Err(needs(
-            "unsupported: a credit note to an unregistered recipient: whether it belongs in CDNUR or adjusts Table 7 depends on the original invoice",
-        ))),
+        (Recipient::Unregistered, true) => unregistered_note(c, inv, groups),
         (Recipient::Unregistered, false) => unregistered_invoice(c, inv, groups),
         (Recipient::Overseas, true | false) => Ok(Err(needs(
             "unsupported: a supply to a party outside India that is not an export of goods",
@@ -1231,7 +1278,114 @@ fn unregistered_invoice(c: &Ctx<'_>, inv: Inv, groups: &[Group]) -> Step<Placeme
         pos: inv.pos,
         intra: !inv.inter,
         groups: groups.to_vec(),
+        credit: false,
     }))
+}
+
+/// A credit note to an unregistered recipient: a CDNUR note of type B2CL when its invoice is in
+/// Table 5, a reduction of Table 7 when its invoice is in Table 7 (module docs). An intra-State
+/// note reduces Table 7 at once, as B2CL is inter-State only.
+fn unregistered_note(c: &Ctx<'_>, inv: Inv, groups: &[Group]) -> Step<Placement> {
+    let table_7 = Placement::B2cs {
+        pos: inv.pos,
+        intra: !inv.inter,
+        groups: groups.to_vec(),
+        credit: true,
+    };
+    if !inv.inter {
+        return Ok(Ok(table_7));
+    }
+    let original = go!(original_invoice(c));
+    let number = original
+        .number
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let part = match judge_outward(c.books, original, false, c.pack)? {
+        Ok(part) => part,
+        Err(s) => {
+            return Ok(Err(needs(format!(
+                "the credit note's original invoice `{number}` is not in this return's tables ({}), so the note cannot be placed either",
+                s.reason
+            ))));
+        }
+    };
+    let differs = || {
+        needs(format!(
+            "the credit note's place of supply or tax heads differ from those of its original invoice `{number}`; a note has its invoice's place of supply"
+        ))
+    };
+    let elsewhere = |table: &str| {
+        needs(format!(
+            "unsupported: the credit note's original invoice `{number}` is {table}, not a B2CL or B2CS invoice; a note to an unregistered recipient on it is not decided"
+        ))
+    };
+    Ok(match part.placement {
+        Placement::B2cl(pos, _) if pos == inv.pos => Ok(Placement::Cdnur(CdnurNote {
+            ur_type: CdnurType::B2cl { pos },
+            kind: NoteKind::Credit,
+            num: inv.number,
+            date: c.v.date,
+            value: inv.value,
+            items: inv.items,
+        })),
+        Placement::B2cs { pos, intra, .. } if pos == inv.pos && !intra => Ok(table_7),
+        Placement::B2cl(..) | Placement::B2cs { .. } => Err(differs()),
+        Placement::NilOnly => Err(elsewhere("only in Table 8 (no taxable line)")),
+        Placement::B2b(..) => Err(elsewhere("a B2B invoice")),
+        Placement::Exp { .. } => Err(elsewhere("an export invoice")),
+        Placement::Cdnr(..) | Placement::Cdnur(..) => Err(elsewhere("a note")),
+    })
+}
+
+/// The sales invoice a credit note names: a sales voucher of the note's party, not cancelled,
+/// whose number is the note's reference (case and surrounding spaces ignored), dated on the
+/// note's reference date when the note has one.
+fn original_invoice<'a>(c: &Ctx<'a>) -> Result<&'a Voucher, Stop> {
+    let Some(wanted) =
+        c.v.reference
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+    else {
+        return Err(needs(
+            "the credit note names no original invoice (its reference is empty): whether it is a CDNUR note or reduces Table 7 depends on that invoice's table",
+        ));
+    };
+    let books = c.books;
+    let found: Vec<&'a Voucher> = books
+        .vouchers
+        .values()
+        .filter(|o| {
+            books
+                .masters
+                .voucher_types
+                .get(&o.type_id)
+                .is_some_and(|t| t.base == BaseVoucherKind::Sales)
+                && o.party == c.v.party
+                && o.status != VoucherStatus::Cancelled
+                && o.number
+                    .as_deref()
+                    .is_some_and(|n| n.trim().eq_ignore_ascii_case(wanted))
+                && c.v.reference_date.is_none_or(|d| o.date == d)
+        })
+        .collect();
+    match found.as_slice() {
+        [one] => Ok(one),
+        [] => Err(needs(match c.v.reference_date {
+            Some(d) => format!(
+                "the credit note's reference `{wanted}` dated {d} names no sales invoice of this party"
+            ),
+            None => format!(
+                "the credit note's reference `{wanted}` names no sales invoice of this party"
+            ),
+        })),
+        [_, _, ..] => Err(needs(format!(
+            "the credit note's reference `{wanted}` names {} sales invoices of this party; give the invoice's date as the reference date",
+            found.len()
+        ))),
+    }
 }
 
 /// A rupee amount from a verified pack entry.
@@ -1411,11 +1565,62 @@ fn flag_duplicates(evals: &mut [Eval]) {
     }
 }
 
+/// Lists every credit note in a Table 7 row whose net is below zero: no source read says the
+/// portal takes such a row, so the row is not written (module docs).
+fn flag_table_7_below_zero(evals: &mut [Eval]) -> Result<(), GstError> {
+    let mut rows: BTreeMap<(StateCode, bool, Decimal), Sums> = BTreeMap::new();
+    for part in evals.iter().filter_map(|e| e.part.as_ref()) {
+        if let Placement::B2cs {
+            pos,
+            intra,
+            groups,
+            credit,
+        } = &part.placement
+        {
+            for g in groups {
+                let slot = rows.entry((*pos, *intra, g.rate)).or_default();
+                *slot = slot.signed(g.amt, *credit)?;
+            }
+        }
+    }
+    let below: Vec<(StateCode, bool, Decimal)> = rows
+        .into_iter()
+        .filter(|(_, s)| s.below_zero())
+        .map(|(k, _)| k)
+        .collect();
+    for e in &mut *evals {
+        let Some(Placement::B2cs {
+            pos,
+            intra,
+            groups,
+            credit: true,
+        }) = e.part.as_ref().map(|p| &p.placement)
+        else {
+            continue;
+        };
+        if let Some(g) = groups
+            .iter()
+            .find(|g| below.contains(&(*pos, *intra, g.rate)))
+        {
+            e.reason = Some(format!(
+                "unsupported: credit notes take the Table 7 row of place {} at {}% below zero this period; whether the portal takes a negative Table 7 row is not decided",
+                pos.get(),
+                g.rate.normalize()
+            ));
+            e.bucket = Bucket::NeedsCorrection;
+            e.in_tables = false;
+            e.part = None;
+        }
+    }
+    Ok(())
+}
+
 #[derive(Default)]
 struct Agg {
     b2b: BTreeMap<Gstin, Vec<B2bInvoice>>,
     b2cl: BTreeMap<StateCode, Vec<B2clInvoice>>,
     cdnr: BTreeMap<Gstin, Vec<CdnrNote>>,
+    cdnur: Vec<CdnurNote>,
     b2cs: BTreeMap<(StateCode, bool, Decimal), Sums>,
     nil: BTreeMap<NilKey, NilAmounts>,
     hsn: BTreeMap<HsnKey, HsnAmounts>,
@@ -1437,13 +1642,19 @@ impl Agg {
                     .or_default()
                     .push(note.clone());
             }
+            Placement::Cdnur(note) => self.cdnur.push(note.clone()),
             Placement::Exp { with_payment, inv } => {
                 self.exp.entry(*with_payment).or_default().push(inv.clone());
             }
-            Placement::B2cs { pos, intra, groups } => {
+            Placement::B2cs {
+                pos,
+                intra,
+                groups,
+                credit,
+            } => {
                 for g in groups {
                     let slot = self.b2cs.entry((*pos, *intra, g.rate)).or_default();
-                    *slot = slot.plus(g.amt)?;
+                    *slot = slot.signed(g.amt, *credit)?;
                 }
             }
         }
@@ -1497,6 +1708,8 @@ fn assemble(gstin: &Gstin, period: Period, evals: &[Eval]) -> Result<Gstr1, GstE
             CdnrParty { ctin, notes }
         })
         .collect();
+    let mut cdnur = agg.cdnur;
+    cdnur.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.num.cmp(&b.num)));
     let b2cs = agg
         .b2cs
         .into_iter()
@@ -1539,7 +1752,7 @@ fn assemble(gstin: &Gstin, period: Period, evals: &[Eval]) -> Result<Gstr1, GstE
         b2cl,
         b2cs,
         cdnr,
-        cdnur: Vec::new(),
+        cdnur,
         exp,
         nil,
         hsn,

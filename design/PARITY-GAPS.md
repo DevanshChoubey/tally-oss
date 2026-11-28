@@ -257,9 +257,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   no CMP-08). So no statement, screen or export exists.
 - **NOT BUILT** GSTR-1 gaps of blocker 2: a supply to a UIN holder (the B2B row needs the UIN,
   and the party ledger's GSTIN field checks a PAN shape, so it cannot hold one; GSTR-1 says
-  needs correction), a credit note on an SEZ or export supply, CDNUR and Table 7 note adjustments (a note does not name its original
-  invoice), 11A/11B advances (no data shape), amendments (9A, 9C, 10, 11), e-commerce Tables 14/15
-  (no operator on a voucher), and the Table 12 B2B/B2C split. The split is now sourced: GSTN's
+  needs correction), a credit note on an SEZ or export supply, a credit note to an unregistered
+  recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
+  several matches without a reference date, another place of supply) or that takes a Table 7 row
+  below zero (no source says the portal takes one), 11A/11B advances (the GST Council GSTR-1
+  flyer, chapter 33, gstcouncil.gov.in, read 2026-11-28, has them rate-wise with the place of
+  supply, and says N.66/2017-CT takes advances for goods out of tax; a receipt's advance, a bill
+  allocation, carries no rate and no goods-or-services mark), amendments (9A, 9C, 10, 11: the books keep no
+  record of what was filed for an earlier period), e-commerce Tables 14/15 (no operator on a
+  voucher), and the Table 12 B2B/B2C split. Credit notes on B2CL invoices are now CDNUR notes
+  and notes on B2CS invoices reduce Table 7, found through the note's reference (`gstr1.rs`). The split is now sourced: GSTN's
   advisory "Reporting of HSN codes in Table 12 of GSTR-1/1A"
   (tutorial.gst.gov.in/downloads/news/updated_advisory_hsn_table12_25042025.pdf, read 2026-11-28;
   also mahagst.gov.in's copy) says that from the May 2025 return period Table 12 has "B2B Supplies"
