@@ -243,24 +243,33 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 ## Masters (`masters.*`)
 
 - **NOT BUILT** composition (CMP-08, GSTR-4) beyond the engine: `ledgerly_gst::composition` gives the
-  Rule 7 central tax for a category and turnover and the Rule 62 due dates (30 June from FY 2024-25,
-  30 April before). Engine-only. The company has no composition category (a registration holds
+  Rule 7 central tax for a category and turnover, the Rule 62 due dates (30 June from FY 2024-25,
+  30 April before), and `build_cmp08`, the CMP-08 table 3 working from the books (row 1 bills of
+  supply net of credit notes with Rule 7 central tax, row 2 nil when no purchase is under reverse
+  charge; State/UT tax, cess, row 3, interest and payment `Unsupported`; a reverse-charge
+  purchase, an import, a debit note, an advance or a net below zero make their row
+  `Unsupported`). Engine-only. The company has no composition category (a registration holds
   only a composition flag, and the setup screen always makes a regular one), voucher tax refuses
   a composition company's sale (it issues "instead of a tax invoice, a bill of supply", CGST Act
   s.31(3)(c), with no tax collected, s.10(4); cbic-gst.gov.in CGST Act text, read 2026-11-28; a
   bill of supply has no shape in the tax breakup or the print), a composition company's purchase
   credit is `Ineligible` (s.10(4): no "credit of input tax"; G7, closed 2026-11-28), the State/UT half of the levy is `Unsupported` (State GST and UTGST rules not read),
-  extended due dates are not modelled. FORM GST CMP-08 and FORM GSTR-4 were read in CBIC's CGST
+  extended due dates are not modelled, and Rule 7's central tax is a value only when it is a whole
+  number of paise (for half a per cent, a turnover that is a multiple of 2 rupees): CGST Act s.170
+  (cbic-gst.gov.in, read 2026-11-28) has tax payable "rounded off to the nearest rupee", but whether
+  the statement's figure or only the payment is rounded is not decided. FORM GST CMP-08 and FORM GSTR-4 were read in CBIC's CGST
   Rules Part-B forms, as amended to 1 June 2021
   (cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf, read 2026-11-28; later
   amendments not read); the GST portal's GSTR-4 manual
   (tutorial.gst.gov.in/userguide/returns/manual_GSTR4annual.htm, read 2026-11-28) gives the annual
   return's tables (4A registered non-RC, 4B registered RC, 4C unregistered, 4D import of services,
   5 CMP-08 summary, 6 rate-wise RC inward and outward, 7 TDS/TCS), but tables 4 and 6 need rate-wise
-  values of a composition company's purchases and sales, which voucher tax refuses. No CMP-08
+  values of a composition company's purchases and sales, which voucher tax refuses, and the form's
+  table 5 is `<Auto>` from the CMP-08 statements "declared earlier" (instruction 5), a filing
+  record the books do not keep. No CMP-08
   manual page was found on tutorial.gst.gov.in (Manual_CMP08.htm and CMP08.htm are 404), and the
   state copy statetax.goa.gov.in/PDF/gst_forms/Return.pdf holds the 2017 forms (quarterly GSTR-4,
-  no CMP-08). So no statement, screen or export exists.
+  no CMP-08). So no GSTR-4 working, and no CMP-08 screen or export, exists.
 - **NOT BUILT** GSTR-1 gaps of blocker 2: a supply to a UIN holder (the B2B row needs the UIN,
   and the party ledger's GSTIN field checks a PAN shape, so it cannot hold one; GSTR-1 says
   needs correction), a credit note on an SEZ or export supply, a credit note to an unregistered

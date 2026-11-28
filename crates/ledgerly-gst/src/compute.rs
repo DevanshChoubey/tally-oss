@@ -287,6 +287,192 @@ pub fn compute_voucher_tax(
     Ok(Outcome::Value(breakup))
 }
 
+/// A composition taxpayer's sale or credit note read as a bill of supply: what it adds to the
+/// turnover of Rule 7. See [`bill_of_supply_value`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct BillOfSupplyValue {
+    /// The time of supply: the supply date, else the voucher date.
+    pub(crate) time_of_supply: Date,
+    /// The value of the supplies on it, exempt supplies included (CGST Act s.2(47)).
+    pub(crate) value: Paise,
+    /// Of that, the taxable supplies.
+    pub(crate) taxable_value: Paise,
+}
+
+/// The value of a composition company's sales or credit-note voucher, which is a bill of supply
+/// with no tax on it (CGST Act s.31(3)(c), s.10(4)). Amounts are positive for both kinds; the
+/// caller nets a credit note against the turnover.
+///
+/// `Unsupported` when the company is not a composition taxpayer with one registration in force
+/// on the time of supply, for a supply outside the State or to an SEZ or a party outside India,
+/// a voucher that posts to a tax ledger, a line with no GST classification, a nil-rated or
+/// non-GST line (whether it is a taxable supply for Rule 7 sl.3 is not decided), and when the
+/// classified lines do not add up to the party's line.
+///
+/// # Errors
+/// * [`GstError::NotFound`] when the voucher refers to a voucher type, party, ledger or stock item
+///   that is not in `masters`.
+/// * [`GstError::Invalid`] when a line amount is negative.
+/// * [`GstError::Money`] on arithmetic overflow.
+pub(crate) fn bill_of_supply_value(
+    v: &Voucher,
+    masters: &Masters,
+    company: &Company,
+) -> Result<Outcome<BillOfSupplyValue>, GstError> {
+    if supported!(check_scope(v, masters, company)?) != Supplier::Company {
+        return bill_unsupported(
+            v,
+            "only sales and credit notes are bills of supply".to_owned(),
+        );
+    }
+    let tos = supported!(time_of_supply(v));
+    supported!(bill_of_supply_scope(v, masters, company, tos)?);
+    let party_amount = supported!(bill_party_amount(v, masters)?);
+    let bases = supported!(collect_bases(v, masters, tos)?);
+    let mut value = Paise::ZERO;
+    let mut taxable_value = Paise::ZERO;
+    for base in &bases {
+        match base.taxability {
+            Taxability::Taxable => {
+                taxable_value = taxable_value.checked_add(base.taxable)?;
+            }
+            Taxability::Exempt => {}
+            Taxability::NilRated => {
+                return bill_unsupported(
+                    v,
+                    "a nil-rated line: whether it is a taxable supply for Rule 7 is not decided"
+                        .to_owned(),
+                );
+            }
+            Taxability::NonGst => {
+                return bill_unsupported(
+                    v,
+                    "a non-GST line: whether it is turnover for Rule 7 is not decided".to_owned(),
+                );
+            }
+        }
+        value = value.checked_add(base.taxable)?;
+    }
+    if value != party_amount {
+        return bill_unsupported(
+            v,
+            format!(
+                "the classified lines come to {} paise but the party's line is {} paise",
+                value.get(),
+                party_amount.get()
+            ),
+        );
+    }
+    Ok(Outcome::Value(BillOfSupplyValue {
+        time_of_supply: tos,
+        value,
+        taxable_value,
+    }))
+}
+
+fn bill_unsupported<T>(
+    v: &Voucher,
+    reason: impl std::fmt::Display,
+) -> Result<Outcome<T>, GstError> {
+    let label = match &v.number {
+        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
+        None => format!("voucher id {} dated {}", v.id.0, v.date),
+    };
+    unsupported(
+        "a composition taxpayer's bill of supply",
+        format!("{label}: {reason}"),
+    )
+}
+
+/// The registration and the supply: one composition registration in force, a domestic
+/// recipient, and the place of supply in the registration's State.
+fn bill_of_supply_scope(
+    v: &Voucher,
+    masters: &Masters,
+    company: &Company,
+    tos: Date,
+) -> Result<Outcome<()>, GstError> {
+    let regs: Vec<&GstRegistration> = company
+        .registrations
+        .iter()
+        .filter(|r| r.effective_from <= tos)
+        .collect();
+    let [registration] = regs.as_slice() else {
+        return bill_unsupported(
+            v,
+            "the company must have exactly one GST registration in force".to_owned(),
+        );
+    };
+    if !registration.composition {
+        return bill_unsupported(
+            v,
+            "the registration in force is not a composition one".to_owned(),
+        );
+    }
+    match supported!(recipient_rule(v, masters)?) {
+        RecipientRule::Domestic => {}
+        RecipientRule::ZeroRated => {
+            return bill_unsupported(
+                v,
+                "a supply to an SEZ or outside India by a composition taxpayer is not worked out"
+                    .to_owned(),
+            );
+        }
+    }
+    match v.place_of_supply {
+        Some(place) if place == registration.state => {}
+        Some(place) => {
+            return bill_unsupported(
+                v,
+                format!(
+                    "an inter-State supply (place of supply {}) by a composition taxpayer is not \
+                 worked out",
+                    place.get()
+                ),
+            );
+        }
+        None => return bill_unsupported(v, "the voucher has no place of supply".to_owned()),
+    }
+    Ok(Outcome::Value(()))
+}
+
+/// The party's line amount; `Unsupported` for a tax line or an unclassified line of an accounting
+/// invoice.
+fn bill_party_amount(v: &Voucher, masters: &Masters) -> Result<Outcome<Paise>, GstError> {
+    let mut party_amount = None;
+    for line in &v.ledger_lines {
+        let ledger = masters
+            .ledgers
+            .get(&line.ledger)
+            .ok_or_else(|| not_found(format!("ledger {}", line.ledger.0)))?;
+        if Some(line.ledger) == v.party {
+            party_amount = Some(line.amount.amount);
+        } else if ledger.tax.is_some() {
+            return bill_unsupported(
+                v,
+                format!(
+                    "the voucher posts tax to ledger {}, and a composition taxpayer collects no tax \
+                 (CGST Act s.10(4))",
+                    line.ledger.0
+                ),
+            );
+        } else if ledger.gst.is_none() && v.mode == VoucherMode::AccountingInvoice {
+            return bill_unsupported(
+                v,
+                format!(
+                    "a line on ledger {} has no GST classification, so its supply is neither taxable \
+                 nor exempt turnover",
+                    line.ledger.0
+                ),
+            );
+        }
+    }
+    match party_amount {
+        Some(amount) => Ok(Outcome::Value(amount)),
+        None => bill_unsupported(v, "the voucher has no line on its party ledger".to_owned()),
+    }
+}
+
 /// Who supplies on a taxed voucher.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Supplier {

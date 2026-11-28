@@ -154,7 +154,9 @@ use crate::classify::{SupplyKind, classify_line};
 use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
 use crate::pack::{RulePack, RuleSet};
-use crate::rcm::{RcmLiability, RcmPayable, reverse_charge_for_company, unmarked_class_match};
+use crate::rcm::{
+    RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
+};
 
 /// One figure of the working that is compared with the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1183,6 +1185,183 @@ fn route(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Route>, GstError> {
         Outcome::Value(None) => Ok(Outcome::Value(Route::Forward)),
         Outcome::Unsupported(u) => unsupported(u.what, format!("{}: {}", label(v), u.reason)),
     }
+}
+
+/// Row 2 of CMP-08 for a composition company: `Value` when no purchase whose time of supply can
+/// fall in `period` attracts reverse charge, so the row is nil, by the same routing as 3.1(d).
+///
+/// A purchase routed to reverse charge is checked with [`reverse_charge`], which answers only
+/// `NotApplicable` without the recipient: the pack's recipient conditions are not checked for a
+/// composition taxpayer (`packs/rcm.toml`), so any purchase that may be payable makes the row
+/// `Unsupported`. So do a purchase from a party outside India ("import of services") and a debit
+/// note touching the period (the table is net of debit notes).
+pub(crate) fn composition_reverse_charge_nil(
+    books: &Books,
+    period: Period,
+    pack: &RulePack,
+) -> Result<Outcome<()>, GstError> {
+    let scope = Scope {
+        books,
+        period,
+        pack,
+    };
+    for v in books.vouchers.values() {
+        supported!(composition_rc_voucher(&scope, v)?);
+    }
+    Ok(Outcome::Value(()))
+}
+
+/// One voucher of [`composition_reverse_charge_nil`]: `Value` when it adds nothing to row 2.
+fn composition_rc_voucher(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
+    let period = scope.period;
+    let masters = &scope.books.masters;
+    match v.status {
+        VoucherStatus::Optional | VoucherStatus::Cancelled => return Ok(Outcome::Value(())),
+        VoucherStatus::Regular | VoucherStatus::PostDated => {}
+    }
+    let voucher_type = masters
+        .voucher_types
+        .get(&v.type_id)
+        .ok_or_else(|| not_found(format!("voucher type {}", v.type_id.0)))?;
+    match voucher_type.base {
+        BaseVoucherKind::Purchase => {}
+        BaseVoucherKind::DebitNote => {
+            if touches_period(v, period) {
+                return unsupported(
+                    "reverse charge net of debit notes",
+                    format!(
+                        "{} is a debit note; whether it adjusts a reverse-charge purchase is not worked out",
+                        label(v)
+                    ),
+                );
+            }
+            return Ok(Outcome::Value(()));
+        }
+        BaseVoucherKind::Sales
+        | BaseVoucherKind::CreditNote
+        | BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Journal
+        | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::ReversingJournal
+        | BaseVoucherKind::ReceiptNote
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionIn
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::StockJournal
+        | BaseVoucherKind::PhysicalStock
+        | BaseVoucherKind::SalesOrder
+        | BaseVoucherKind::PurchaseOrder => return Ok(Outcome::Value(())),
+    }
+    let may_be_rc = v.reverse_charge
+        || touches_period(v, period)
+        || (v.supply_date.is_none() && v.date >= lookback_start(period) && v.date <= period.to());
+    if !may_be_rc {
+        return Ok(Outcome::Value(()));
+    }
+    if let Some(party_id) = v.party {
+        let party = masters
+            .ledgers
+            .get(&party_id)
+            .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
+        if party
+            .party
+            .as_ref()
+            .is_some_and(|d| d.registration == RegistrationType::Overseas)
+        {
+            return unsupported(
+                "import of services under reverse charge",
+                format!(
+                    "{} is from a party outside India; import of services is not worked out",
+                    label(v)
+                ),
+            );
+        }
+    }
+    match supported!(route(scope, v)?) {
+        Route::Forward => composition_forward_checked(scope, v),
+        Route::Reverse => composition_rc_payable(scope, v),
+    }
+}
+
+/// A purchase [`route`] sends forward. For 3B the forward path refuses what the class check
+/// could not look at; row 2 has no forward path, so it refuses here: a purchase dated in the
+/// period entered as plain lines, or with no rule set or no class list on its date.
+fn composition_forward_checked(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
+    let period = scope.period;
+    let in_period = period.contains(v.date) || v.supply_date.is_some_and(|d| period.contains(d));
+    if !in_period {
+        return Ok(Outcome::Value(()));
+    }
+    let refuse = |reason: &str| {
+        unsupported(
+            "reverse charge for a composition taxpayer",
+            format!("{}: {reason}", label(v)),
+        )
+    };
+    match v.mode {
+        VoucherMode::AccountingInvoice | VoucherMode::ItemInvoice => {}
+        VoucherMode::AsVoucher => {
+            return refuse(
+                "entered as plain Dr/Cr lines, so whether it attracts reverse charge is not known",
+            );
+        }
+    }
+    match scope.pack.for_time_of_supply(v.date) {
+        Outcome::Value(rules) if rules.has(crate::rcm::INDEX_ID) => Ok(Outcome::Value(())),
+        Outcome::Value(_) => refuse(
+            "the rule pack has no list of reverse-charge classes on its date, so whether it attracts reverse charge is not known",
+        ),
+        Outcome::Unsupported(u) => refuse(&u.reason),
+    }
+}
+
+/// A purchase routed to reverse charge: `Value` when its time of supply is outside `period` or
+/// the pack finds it not under reverse charge.
+fn composition_rc_payable(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
+    let (period, pack) = (scope.period, scope.pack);
+    let masters = &scope.books.masters;
+    let Some(tos) = v.supply_date else {
+        let in_window = v.date >= lookback_start(period) && v.date <= period.to();
+        if in_window || v.payment_date.is_some_and(|d| period.contains(d)) {
+            return unsupported(
+                "time of supply under reverse charge",
+                format!(
+                    "{} may be under reverse charge and has no supply date; under CGST Act s.12(3) and s.13(3) its time of supply may fall in this quarter, so set the supply date",
+                    label(v)
+                ),
+            );
+        }
+        return Ok(Outcome::Value(()));
+    };
+    if !period.contains(tos) {
+        return Ok(Outcome::Value(()));
+    }
+    let rules = supported!(pack.for_time_of_supply(tos));
+    match reverse_charge(v, masters, &rules)? {
+        Outcome::Value(RcmLiability::NotApplicable(_)) => {}
+        Outcome::Value(RcmLiability::Payable(_)) => {
+            return unsupported(
+                "reverse charge for a composition taxpayer",
+                format!(
+                    "{} is under reverse charge; a composition recipient's liability is not computed",
+                    label(v)
+                ),
+            );
+        }
+        Outcome::Unsupported(u) => {
+            return unsupported(
+                "reverse charge for a composition taxpayer",
+                format!(
+                    "{}: {}; a composition recipient's liability is not computed",
+                    label(v),
+                    u.reason
+                ),
+            );
+        }
+    }
+    Ok(Outcome::Value(()))
 }
 
 /// The earliest voucher date, relative to the start of the period, whose reverse-charge time of
