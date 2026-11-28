@@ -132,6 +132,8 @@ fn voucher(guid: &str, kind: &str, day: &str, number: &str, entries: &str) -> St
 struct Company2 {
     bills_on_receipt: bool,
     abc_opening: &'static str,
+    /// Rent's opening balance, debit negative, balanced by Capital's.
+    rent_opening: (&'static str, &'static str),
 }
 
 impl Company2 {
@@ -201,7 +203,8 @@ impl Company2 {
                 "<ISBILLWISEON>Yes</ISBILLWISEON>",
             ),
             ledger("Sales", "Sales Accounts", "0", ""),
-            ledger("Rent", "Indirect Expenses", "0", ""),
+            ledger("Rent", "Indirect Expenses", self.rent_opening.0, ""),
+            ledger("Capital", "Capital Account", self.rent_opening.1, ""),
             ledger("Petty Cash", "Cash-in-Hand", "0", ""),
         ]
         .concat()
@@ -296,6 +299,7 @@ fn checked(bills_on_receipt: bool, rent: &'static str) -> MigrationCheck {
     let books = || Company2 {
         bills_on_receipt,
         abc_opening: "0",
+        rent_opening: ("0", "0"),
     };
     committed(api.import_tally_with(&books(), "Test Traders", &CancelToken::new()));
     let figures = Figures {
@@ -430,6 +434,7 @@ fn the_new_figures_are_printed_with_the_rest_of_the_check() {
     let books = || Company2 {
         bills_on_receipt: false,
         abc_opening: "0",
+        rent_opening: ("0", "0"),
     };
     committed(api.import_tally_with(&books(), "Test Traders", &CancelToken::new()));
     let figures = Figures {
@@ -479,6 +484,7 @@ fn a_bill_wise_party_with_an_opening_balance_is_not_compared_and_says_why() {
     let books = || Company2 {
         bills_on_receipt: true,
         abc_opening: "-500.00",
+        rent_opening: ("0", "0"),
     };
     committed(api.import_tally_with(&books(), "Test Traders", &CancelToken::new()));
     let figures = Figures {
@@ -539,6 +545,7 @@ fn file_checked(
     let books = Company2 {
         bills_on_receipt: true,
         abc_opening: "0",
+        rent_opening: ("0", "0"),
     };
     committed(api.import_tally_with(&books, "Test Traders", &CancelToken::new()));
     let path = dir.path().join("Master.xml");
@@ -645,4 +652,43 @@ fn a_date_before_the_books_begin_is_refused() {
         .check_masters_file(&path, date!(2026 - 03 - 31))
         .unwrap_err();
     assert!(matches!(err, ApiError::Check(_)), "{err}");
+}
+
+#[test]
+fn an_opening_balance_on_an_expense_ledger_leaves_the_net_profit_not_compared_and_says_why() {
+    // derived: Rent opens Dr 500 (Capital Cr 500 balances it). Our profit and loss account does
+    // not compute a profit over an income or expense ledger's opening balance, so no figure of
+    // ours exists to compare and the year says why; it does not count as a difference.
+    let (_dir, mut api) = setup();
+    let books = || Company2 {
+        bills_on_receipt: true,
+        abc_opening: "0",
+        rent_opening: ("-500.00", "500.00"),
+    };
+    committed(api.import_tally_with(&books(), "Test Traders", &CancelToken::new()));
+    let figures = Figures {
+        books: books(),
+        rent: "-3500.00",
+        abc: "-6000.00",
+        assets: "-7000.00",
+    };
+    let check = match api
+        .check_tally_with(&figures, "Test Traders", &CancelToken::new())
+        .unwrap()
+    {
+        Outcome::Value(check) => check,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let year = year(&check);
+    assert_eq!(year.net_profit, None, "{check}");
+    assert!(
+        year.not_compared
+            .iter()
+            .any(|u| u.what.starts_with("Net profit") && u.reason.contains("opening balance")),
+        "{:?}",
+        year.not_compared
+    );
+    // derived: Capital Cr 500 is in our books and the other program's figures leave it out, in
+    // the trial balance and the balance sheet ledgers: 2 differences, and no more.
+    assert_eq!(year.differences(), 2, "{check}");
 }

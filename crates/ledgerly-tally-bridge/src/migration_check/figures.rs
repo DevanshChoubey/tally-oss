@@ -14,8 +14,9 @@
 //!   Sundry Debtors or Sundry Creditors, ours is the party's net outstanding in our bills
 //!   receivable or payable (open bills plus on-account amounts,
 //!   [`ledgerly_reports::outstanding`]) and theirs is the party's closing balance in the other
-//!   program. A party's open bills and on-account amounts make up its whole balance, so a
-//!   difference is a posting on the party that names no bill, or a bill we hold otherwise. The
+//!   program. In our books a posting on a bill-wise ledger counts in the bills report only
+//!   through its bill allocations (a bill or on account), so a difference is a posting on the
+//!   party that names no bill, or a bill we hold otherwise. The
 //!   other program's own bill-by-bill figures are not fetched: the appendix has no Bill object
 //!   with a closing balance, only a ledger's opening bill details.
 //!
@@ -190,8 +191,9 @@ fn their_profit(books: &Books, lines: &MatchedLines) -> Result<i64, Unsupported>
 }
 
 /// Our net profit, positive for a profit, from the "Net profit" row; the section to show
-/// instead when it cannot be read.
-fn our_profit(books: &Books, period: Period) -> Result<i64, SectionReport> {
+/// instead when it cannot be read; why not, when our profit and loss account does not compute
+/// it (for example an opening balance on an income or expense ledger).
+fn our_profit(books: &Books, period: Period) -> Result<Result<i64, SectionReport>, Unsupported> {
     let none = Outcome::Value(Vec::new());
     let report = match profit_loss(
         books,
@@ -201,15 +203,15 @@ fn our_profit(books: &Books, period: Period) -> Result<i64, SectionReport> {
     ) {
         Ok(Outcome::Value(report)) => report,
         Ok(Outcome::Unsupported(u)) => {
-            return Err(SectionReport {
-                status: SectionStatus::Unsupported(u),
-                lines: Vec::new(),
-            });
+            return Err(not_compared(
+                NET_PROFIT,
+                format!("our profit and loss does not compute it: {}", u.reason),
+            ));
         }
         Err(e) => {
-            return Err(failed(format!(
+            return Ok(Err(failed(format!(
                 "our profit and loss could not be produced: {e}"
-            )));
+            ))));
         }
     };
     let mut rows = report
@@ -217,10 +219,10 @@ fn our_profit(books: &Books, period: Period) -> Result<i64, SectionReport> {
         .iter()
         .filter(|r| r.label == "Net profit" && r.kind == RowKind::Subtotal);
     match (rows.next().and_then(|r| r.cells.first()), rows.next()) {
-        (Some(Cell::Signed(p)), None) => Ok(p.get()),
-        _ => Err(failed(
+        (Some(Cell::Signed(p)), None) => Ok(Ok(p.get())),
+        _ => Ok(Err(failed(
             "our profit and loss has no single plain Net profit figure".to_owned(),
-        )),
+        ))),
     }
 }
 
@@ -249,7 +251,7 @@ fn net_profit(
         ));
     }
     let their_sum = their_profit(books, lines)?;
-    let ours = match our_profit(books, period) {
+    let ours = match our_profit(books, period)? {
         Ok(p) => p,
         Err(section) => return Ok(section),
     };

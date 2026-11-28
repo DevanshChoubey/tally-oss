@@ -1015,8 +1015,13 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   under Sundry Debtors or Sundry Creditors, its open bills and on-account amounts in the books'
   bills outstanding against its closing balance in the other program. A posting on a party that
   names no bill shows as a difference there. What cannot be worked out for a year (a later year,
-  stock held, a bill-wise party with an opening balance, no bill-wise party) is listed with the
-  reason and does not count, since the lines it comes from are compared in their own sections.
+  stock held, an opening balance on an income or expense ledger, no bill-wise party) is listed
+  with the reason and does not count, since the lines it comes from are compared in their own
+  sections.
+- **NOT BUILT** one bill-wise party with an opening balance leaves the whole bill-wise section of
+  the year not compared, not only that party: the books' bills outstanding report has no opening
+  bill breakup and refuses the whole report. An opening balance on an income or expense ledger
+  leaves the net profit not compared, as the books' profit and loss account refuses it.
 - **NOT BUILT** the check does not compare the closing stock value, bills one by one, or GSTR-1,
   and says so on screen and on the printout. A stock item's `ClosingBalance` is a quantity in the
   TDL reference appendix (read 2026-11-28), which has no value method for it and no bill object
@@ -1031,8 +1036,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   check-file <company> --masters <file> --as-of <date>` compares each ledger's closing balance with
   a masters file the other program exported with "Export closing balance as opening balance",
   which writes each closing balance as the opening balance (help.tallysolutions.com/
-  export-data-in-tally/ and /export-data-faq/, read 2026-11-28; the option is XML only). It lists
-  every asset and liability ledger, matching or not, and exits 1 when one differs.
+  export-data-in-tally/ and /export-data-faq/, read 2026-11-28; the option is XML only). It
+  compares every asset and liability ledger, prints each one that differs, and exits 1 when one
+  does.
 - **DELIBERATE** the file check takes the date from the user, and says so: neither the help nor the
   file states the date of the exported closing balances.
 - **NOT BUILT** the file check does not compare income and expense ledgers, Profit & Loss A/c or
