@@ -37,9 +37,11 @@
 //!   otherwise (GSTN manual "Create and Submit GSTR-3B", read 2026-11-28). A purchase from a
 //!   composition supplier, the rest of row (a), is `Unsupported` in G4, so the working is too.
 //!   Lines of a purchase routed to reverse charge are not counted here.
-//! * **4(A)(5)**, all other ITC: the tax on every purchase line that G7 finds `Eligible`. Tax on
-//!   `Blocked` and `Ineligible` lines is never added; it is shown separately in
-//!   [`Gstr3bWorking::itc_not_claimable`].
+//! * **Claimable credit of 4(A)(5)** ([`Gstr3bWorking::itc_all_other`]): the tax on every
+//!   purchase line that G7 finds `Eligible`; the payment of tax uses it. Tax on `Blocked` and
+//!   `Ineligible` lines is never added; it is shown separately in
+//!   [`Gstr3bWorking::itc_not_claimable`]. 4(A)(5) as the form has it, ineligible credit
+//!   included, is [`Gstr3bWorking::itc_available_all_other`] (next bullet).
 //! * **4(A)(3), 4(A)(5), 4(B)(1) and 4(C)** as the form is filled since CBIC Circular
 //!   170/02/2022-GST (6 July 2022; read 2026-11-28 at gstcouncil.gov.in) para 4.3, in
 //!   [`Gstr3bWorking::itc_table_4`]: 4(A) holds all credit, eligible and ineligible (para 4.3 A);
@@ -205,7 +207,8 @@ pub struct Gstr3bWorking {
     pub outward_tax: Gstr3bTaxAmounts,
     /// The vouchers that contribute to 3.1(a), in voucher id order.
     pub outward_vouchers: Vec<VoucherId>,
-    /// Table 4(A)(5): all other ITC (eligible lines only).
+    /// The claimable part of table 4(A)(5), all other ITC: eligible lines only. 4(A)(5) itself
+    /// is [`Gstr3bWorking::itc_available_all_other`].
     pub itc_all_other: Gstr3bTaxAmounts,
     /// The vouchers that contribute to 4(A)(5), in voucher id order.
     pub itc_vouchers: Vec<VoucherId>,

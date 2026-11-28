@@ -240,7 +240,11 @@ impl Gstr1Return {
     /// exempted ones, which GSTR-1 reports in 4A, 5 and 7 (regular invoices). The comparison is
     /// refused (`Unsupported`) where the two forms do not line up by construction: credit and debit
     /// notes (how 3.1(a) nets them is pending, CGST Act s.34), and SEZ or deemed export invoices
-    /// (zero rated, so 3.1(b) not 3.1(a)).
+    /// (zero rated, so 3.1(b) not 3.1(a)). Table 7 is net of credit notes to unregistered
+    /// recipients, which leave no trace in the return's other sections; a `working` exists only
+    /// for a period with no credit or debit note, as GSTR-3B refuses any note that touches the
+    /// period (by its voucher or supply date, which covers GSTR-1's time of supply), so a netted
+    /// Table 7 never reaches this comparison.
     ///
     /// # Errors
     /// [`MoneyError`] when a sum overflows.

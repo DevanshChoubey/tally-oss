@@ -1227,3 +1227,57 @@ fn credit_notes_that_would_take_a_table_7_row_below_zero_need_correction() {
     assert_needs_correction(&buckets, 2, "below zero");
     assert_eq!(r.b2cs, [] as [ledgerly_gst_formats::gstr1::B2csRow; 0]);
 }
+
+#[test]
+fn a_notes_original_invoice_is_placed_by_the_rules_of_its_own_date() {
+    // provenance: derived (sources above; the B2CL threshold is a dated pack entry, as the real
+    // one changed on 1 Aug 2024). Fixture thresholds: Rs 100,000 from 1 Aug 2024 and Rs 10,000
+    // from 1 Jan 2026. INV-1 of 15 Dec 2025 to Gujarat: taxable 1,000,000 paise, IGST 180,000,
+    // value Rs 11,800: B2CS under December's Rs 100,000, though it would be B2CL under January's.
+    // INV-2 of January: taxable 800,000, value Rs 9,440, B2CS. CN-1 (January) names INV-1, so it
+    // reduces Table 7: taxable 800,000 - 400,000 = 400,000, IGST 144,000 - 72,000 = 72,000.
+    let mut text = fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("packs")
+            .join("rates-slabs.toml"),
+    )
+    .unwrap();
+    for (from, to, rupees) in [
+        ("2024-08-01", "effective_to = \"2025-12-31\"\n", "100000"),
+        ("2026-01-01", "", "10000"),
+    ] {
+        text.push_str(&format!(
+            "\n[[entry]]\nid = \"gstr1.b2cl_threshold\"\neffective_from = \"{from}\"\n{to}legal_ref = \"fixture for the G8 tests\"\n[entry.params]\ninvoice_value_rupees = \"{rupees}\"\n"
+        ));
+    }
+    text.push_str("\n[[entry]]\nid = \"gstr1.hsn_credit_notes\"\neffective_from = \"2024-08-01\"\nlegal_ref = \"fixture for the G8 tests\"\n[entry.params]\ntreatment = \"net\"\n");
+    let dated = load_pack(&text).unwrap();
+    let mut december = sale(1, "INV-1", UNREGISTERED, GUJARAT, &[1_000_000]);
+    december.date = date!(2025 - 12 - 15);
+    let b = books(vec![
+        december,
+        sale(2, "INV-2", UNREGISTERED, GUJARAT, &[800_000]),
+        ur_note(3, "CN-1", GUJARAT, 400_000, Some("INV-1")),
+    ]);
+    let (r, buckets) = build(&b, &dated);
+    assert_eq!(bucket_of(&buckets, 3).bucket, Bucket::Ready, "{buckets:?}");
+    assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
+    let row = r.b2cs.first().unwrap();
+    assert_eq!(row.line.taxable, paise(400_000));
+    assert_eq!(row.line.tax, ItemTax::Igst(paise(72_000)));
+}
+
+#[test]
+fn a_note_whose_original_invoice_is_itself_not_placed_needs_correction() {
+    // provenance: derived (sources above): the note's table follows its invoice's, so when the
+    // invoice cannot be placed (here it has no place of supply) neither can the note.
+    let mut original = sale(1, "INV-1", UNREGISTERED, GUJARAT, &[10_000_000]);
+    original.place_of_supply = None;
+    let b = books(vec![
+        original,
+        ur_note(2, "CN-1", GUJARAT, 500_000, Some("INV-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 2, "original invoice `INV-1` is not in");
+    assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
+}
