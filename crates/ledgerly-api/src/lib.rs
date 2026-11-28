@@ -105,7 +105,7 @@ pub use facade::Api;
 pub use gst::{
     Bucket, BucketedVoucher, Gstr1, Gstr1Return, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra,
     InterStateRecipient, InterStateSupply, InwardExemptSupplies, InwardReverseCharge,
-    ItcReverseCharge, RulePack,
+    ItcReverseCharge, ItcTable4, RulePack,
 };
 pub use gstr1_sections::{Gstr1Section, TaxableAgreement};
 pub use gstr3b_payment::{Gstr3bPayment, HomeGst};

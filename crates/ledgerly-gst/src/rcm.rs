@@ -121,7 +121,7 @@ const SLAB_IDS: [&str; 8] = [
 ];
 
 /// Pack entry id of the index of notified classes.
-const INDEX_ID: &str = "rcm.classes";
+pub(crate) const INDEX_ID: &str = "rcm.classes";
 /// Prefix of the id of one notified class.
 const CLASS_PREFIX: &str = "rcm.class.";
 

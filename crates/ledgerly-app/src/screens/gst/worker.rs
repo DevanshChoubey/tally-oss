@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 
 use ledgerly_api::{
     Api, Bucket as ApiBucket, BucketedVoucher, Gstr1Return, Gstr2bReconciliation, Gstr3bPayment,
-    Gstr3bWorking, MatchLevel, ReconState,
+    Gstr3bTaxAmounts, Gstr3bWorking, MatchLevel, ReconState,
 };
 use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, Unsupported};
 
@@ -695,36 +695,45 @@ fn reverse_charge_figures(w: &Gstr3bWorking, rows: &mut Vec<FigureRow>, notes: &
             ));
         }
     }
-    match &w.itc_reverse_charge {
-        Outcome::Value(credit) => {
-            let itc = credit.itc;
-            tax_heads(
-                rows,
-                "Table 4(A)(3) ITC on inward supplies liable to reverse charge",
-                [itc.integrated, itc.central, itc.state_ut, itc.cess],
-            );
-            let blocked = credit.not_claimable;
-            tax_heads(
-                rows,
-                "Reverse-charge credit not claimable (not in 4(A)(3))",
-                [
-                    blocked.integrated,
-                    blocked.central,
-                    blocked.state_ut,
-                    blocked.cess,
-                ],
-            );
-        }
-        Outcome::Unsupported(u) => {
-            notes.push(format!(
-                "Table 4(A)(3) not worked out: {} ({})",
-                u.what, u.reason
-            ));
-        }
+    if let Outcome::Unsupported(u) = &w.itc_reverse_charge {
+        notes.push(format!(
+            "Table 4(A)(3) not worked out: {} ({})",
+            u.what, u.reason
+        ));
     }
 }
 
-/// Tables 3.1(a), 4(A)(5) and the credit that is not claimable, read from the working.
+/// Table 4 as CBIC Circular 170/02/2022-GST para 4.3 asks, or, when the engine could not work it
+/// out, the claimable credit and the credit not claimed with a note saying why.
+fn table_4_figures(w: &Gstr3bWorking, rows: &mut Vec<FigureRow>, notes: &mut Vec<String>) {
+    let all = |t: Gstr3bTaxAmounts| [t.integrated, t.central, t.state_ut, t.cess];
+    match &w.itc_table_4 {
+        Outcome::Value(t) => {
+            tax_heads(
+                rows,
+                "Table 4(A)(3) ITC on inward supplies liable to reverse charge",
+                all(t.reverse_charge),
+            );
+            tax_heads(rows, "Table 4(A)(5) all other ITC", all(t.all_other));
+            tax_heads(
+                rows,
+                "Table 4(B)(1) reversed: s.17(5), rules 38, 42 and 43",
+                all(t.reversed_permanently),
+            );
+            tax_heads(rows, "Table 4(C) net ITC, before 4(B)(2)", all(t.net));
+        }
+        Outcome::Unsupported(u) => {
+            tax_heads(rows, "Claimable credit in the books", all(w.itc_all_other));
+            tax_heads(rows, "Credit not claimable", all(w.itc_not_claimable));
+            notes.push(format!("Table 4 not worked out: {} ({})", u.what, u.reason));
+        }
+    }
+    notes.push(
+        "Tables 4(B)(2) and 4(D) not worked out: no reversal under Rule 37 or s.16(2) and no reclaim is recorded, so 4(C) is before 4(B)(2).".to_owned(),
+    );
+}
+
+/// Tables 3.1(a), 3.1(d) and 4, read from the working.
 fn gstr3b_figures(w: &Gstr3bWorking) -> Figures {
     let mut rows = Vec::new();
     row(
@@ -738,20 +747,9 @@ fn gstr3b_figures(w: &Gstr3bWorking) -> Figures {
         "Table 3.1(a)",
         [o.integrated, o.central, o.state_ut, o.cess],
     );
-    let i = w.itc_all_other;
-    tax_heads(
-        &mut rows,
-        "Table 4(A)(5) all other ITC",
-        [i.integrated, i.central, i.state_ut, i.cess],
-    );
-    let n = w.itc_not_claimable;
-    tax_heads(
-        &mut rows,
-        "Credit not claimable (not in 4(A)(5))",
-        [n.integrated, n.central, n.state_ut, n.cess],
-    );
     let mut notes = vec![format!("Rule pack version {}.", w.pack_version)];
     reverse_charge_figures(w, &mut rows, &mut notes);
+    table_4_figures(w, &mut rows, &mut notes);
     if let Outcome::Unsupported(u) = &w.inter_state_supplies {
         notes.push(format!(
             "Table 3.2 not worked out: {} ({})",

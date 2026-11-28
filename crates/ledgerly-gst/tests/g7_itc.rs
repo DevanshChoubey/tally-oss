@@ -34,7 +34,7 @@ use ledgerly_core::{
     StateCode, StockGroupId, StockItemId, UnitId, VoucherId, VoucherTypeId,
 };
 use ledgerly_gst::GstError;
-use ledgerly_gst::itc::{BLOCKED_RULE_IDS, ItcEligibility, itc_eligibility};
+use ledgerly_gst::itc::{BLOCKED_RULE_IDS, IneligibleCause, ItcEligibility, itc_eligibility};
 use ledgerly_gst::pack::{RuleSet, load_pack};
 use ledgerly_model::{
     Address, Company, EntityKind, Features, Group, NegativeStockPolicy, StockGroup, TaxDetails,
@@ -379,6 +379,7 @@ fn blocked_and_ineligible_credit_is_never_claimable() {
     );
     assert!(
         !ItcEligibility::Ineligible {
+            cause: IneligibleCause::Marked,
             reason: "x".to_owned()
         }
         .is_claimable()
@@ -914,4 +915,70 @@ fn a_ledger_group_loop_is_unsupported_and_a_missing_parent_group_is_not_found() 
         ),
         Err(GstError::NotFound { .. })
     ));
+}
+
+fn cause(e: &ItcEligibility) -> Option<IneligibleCause> {
+    match e {
+        ItcEligibility::Ineligible { cause, .. } => Some(*cause),
+        ItcEligibility::Eligible | ItcEligibility::Blocked { .. } => None,
+    }
+}
+
+#[test]
+fn an_ineligible_line_says_whether_the_user_marked_it_or_there_is_no_tax() {
+    // provenance: derived — CBIC Circular 170/02/2022-GST (read 2026-11-28, gstcouncil.gov.in)
+    // paras 4.3 A and B: credit the taxpayer finds ineligible is in table 4(A) and reversed in
+    // 4(B)(1); help page "GSTR-3B report" (help.tallysolutions.com/gstr-3b-report/, read
+    // 2026-11-28) lists purchases with "Is ineligible for input credit?" enabled under 4(D)(1)
+    // "As per section 17(5)" of its report, and says those details "will be reported in section
+    // 4B.1 (ITC Reversed) instead of section 4D.1". An exempt
+    // purchase carries no tax (CGST Act s.11), and a composition or unregistered supplier without
+    // reverse charge issues no tax invoice with tax (s.10(4), s.16(2)(a)), so those have no input
+    // tax to report: a different cause.
+    let mut m = masters();
+    m.ledgers.get_mut(&CAR).unwrap().ineligible_itc = Some(true);
+    let marked = explicit(&purchase(PARTY, CAR), 0, &company(None), &m);
+    assert_eq!(cause(&marked), Some(IneligibleCause::Marked));
+    let r = rules(purchase_date());
+    let exempt = eligibility(&purchase(PARTY, EXEMPT), 0, &masters(), &r);
+    assert_eq!(cause(&exempt), Some(IneligibleCause::NoTaxCharged));
+    let composition = eligibility(&purchase(COMPOSITION_PARTY, OFFICE), 0, &masters(), &r);
+    assert_eq!(
+        cause(&composition),
+        Some(IneligibleCause::SupplierRegistration)
+    );
+    let unregistered = eligibility(&purchase(UNREGISTERED_PARTY, OFFICE), 0, &masters(), &r);
+    assert_eq!(
+        cause(&unregistered),
+        Some(IneligibleCause::SupplierRegistration)
+    );
+}
+
+#[test]
+fn a_composition_company_takes_no_credit_even_on_a_regular_suppliers_invoice() {
+    // provenance: derived — CGST Act s.10(4) (https://cbic-gst.gov.in/hindi/CGST-bill-e.html,
+    // read 2026-11-28): a person paying tax under s.10(1) shall not collect tax from the
+    // recipient "nor shall he be entitled to any credit of input tax". The company's registration
+    // in force on the purchase date (from 1 Apr 2025) is composition, so the regular supplier's
+    // invoice with tax gives it no credit, whatever the line's settings.
+    let mut co = company(Some(false));
+    co.registrations = vec![ledgerly_model::GstRegistration {
+        gstin: ledgerly_core::Gstin::parse("29ABCDE1234F1ZW").unwrap(),
+        state: StateCode::new(29).unwrap(),
+        effective_from: date!(2025 - 04 - 01),
+        composition: true,
+    }];
+    let e = match itc_eligibility(
+        &purchase(PARTY, OFFICE),
+        0,
+        &co,
+        &masters(),
+        &rules(purchase_date()),
+    )
+    .unwrap()
+    {
+        Outcome::Value(e) => e,
+        Outcome::Unsupported(u) => panic!("unexpected Unsupported: {u:?}"),
+    };
+    assert_eq!(cause(&e), Some(IneligibleCause::CompositionRecipient));
 }

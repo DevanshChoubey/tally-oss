@@ -15,7 +15,7 @@
 use egui::{Event, Key, Modifiers, RawInput};
 use ledgerly_api::{
     Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient, InterStateSupply,
-    InwardExemptSupplies, InwardReverseCharge, ItcReverseCharge,
+    InwardExemptSupplies, InwardReverseCharge, ItcReverseCharge, ItcTable4,
 };
 use ledgerly_app::screens::gst::look::{self, Line3b};
 use ledgerly_app::screens::gst::{Bucket, ExceptionItem, Feed, GstScreen, GstTab};
@@ -150,6 +150,14 @@ fn working_with_every_row() -> Gstr3bWorking {
         itc_all_other: tax(2_952_000, 0, 0, 1_000),
         itc_vouchers: Vec::new(),
         itc_not_claimable: tax(0, 9_000, 9_000, 0),
+        itc_permanent_reversal: tax(0, 9_000, 9_000, 0),
+        itc_available_all_other: tax(2_952_000, 9_000, 9_000, 1_000),
+        itc_table_4: Outcome::Value(ItcTable4 {
+            reverse_charge: tax(0, 45_000, 45_000, 0),
+            all_other: tax(2_952_000, 9_000, 9_000, 1_000),
+            reversed_permanently: tax(0, 9_000, 9_000, 0),
+            net: tax(2_952_000, 45_000, 45_000, 1_000),
+        }),
         outward_nil_exempt_value: Paise::new(40_000),
         outward_non_gst_value: Paise::new(70_000),
         other_outward_vouchers: vec![],
@@ -200,9 +208,11 @@ fn the_3b_table_places_the_engines_figures_in_the_mocks_rows() {
     // chip "sales vouchers" and one indented row per recipient kind and place of supply, the
     // place written as its code and name, with value and IGST (FORM GSTR-3B table 3.2 columns,
     // CBIC Circular 170/02/2022-GST para 3.2, read 2026-11-28); then the "4 Eligible ITC" sub-heading, the indented 4(A)(3) row and the
-    // indented "In your books" row with the chip "purchase vouchers". Derived: the engine's credit that is
-    // not claimable (`Gstr3bWorking::itc_not_claimable`) follows as its own indented row, since the
-    // engine keeps it apart from 4(A)(5). The mock's IMS, deemed, 6.1 and cash rows have no engine
+    // indented "In your books" row (4(A)(5)) with the chip "purchase vouchers", both with the
+    // ineligible credit in them, then 4(B)(1) with the chip "purchase vouchers" and 4(C) "before
+    // 4(B)(2)" (the mock's rows; CBIC Circular 170/02/2022-GST paras 4.3 A, B and D, read
+    // 2026-11-28: 4(A) holds ineligible credit, s.17(5) credit is reversed in 4(B)(1), 4(C) =
+    // 4(A) - 4(B)). The figures are the engine's `itc_table_4`. The mock's IMS, deemed, 6.1 and cash rows have no engine
     // figure (engine items E-1 and E-3) and are not drawn. Cess stays as a column because the
     // engine has a figure for it. Table 5 follows the credit as a sub-heading with the chip
     // "purchase vouchers" and four indented value rows, row (a) and row (b) each inter-State and
@@ -283,14 +293,14 @@ fn the_3b_table_places_the_engines_figures_in_the_mocks_rows() {
                 taxable: None,
                 tax: [
                     Paise::new(2_952_000),
-                    Paise::ZERO,
-                    Paise::ZERO,
+                    Paise::new(9_000),
+                    Paise::new(9_000),
                     Paise::new(1_000)
                 ],
             },
             Line3b::Row {
-                label: "Blocked or ineligible, not claimed",
-                source: None,
+                label: "4(B)(1) Reversed: s.17(5), rules 38, 42 and 43",
+                source: Some("purchase vouchers"),
                 indent: true,
                 taxable: None,
                 tax: [
@@ -298,6 +308,18 @@ fn the_3b_table_places_the_engines_figures_in_the_mocks_rows() {
                     Paise::new(9_000),
                     Paise::new(9_000),
                     Paise::ZERO
+                ],
+            },
+            Line3b::Row {
+                label: "4(C) Net ITC, before 4(B)(2)",
+                source: None,
+                indent: true,
+                taxable: None,
+                tax: [
+                    Paise::new(2_952_000),
+                    Paise::new(45_000),
+                    Paise::new(45_000),
+                    Paise::new(1_000)
                 ],
             },
             Line3b::SubSourced {
@@ -328,7 +350,9 @@ fn the_3b_table_places_the_engines_figures_in_the_mocks_rows() {
 fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() {
     // provenance: derived (rule "never a wrong number"): an `Unsupported` 3.1(d) or 4(A)(3) has no
     // figure to draw, so the row is not drawn; the reason is a note under the table (worker.rs,
-    // `reverse_charge_figures`). A blank row would read as nil.
+    // `reverse_charge_figures`). A blank row would read as nil. Table 4 is then `Unsupported` too
+    // (4(C) adds 4(A)(3)), so 4(B)(1) and 4(C) are not drawn either, and the credit rows are the
+    // claimable credit in the books and the credit not claimed, which carry no 4(A) number.
     let w = Gstr3bWorking {
         gstin: gstin(),
         period: Period::new(date!(2026 - 11 - 01), date!(2026 - 11 - 30)).unwrap(),
@@ -339,6 +363,9 @@ fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() 
         itc_all_other: tax(0, 0, 0, 0),
         itc_vouchers: Vec::new(),
         itc_not_claimable: tax(0, 0, 0, 0),
+        itc_permanent_reversal: tax(0, 0, 0, 0),
+        itc_available_all_other: tax(0, 0, 0, 0),
+        itc_table_4: Outcome::unsupported("reverse charge", "test"),
         outward_nil_exempt_value: Paise::ZERO,
         outward_non_gst_value: Paise::ZERO,
         other_outward_vouchers: vec![],
@@ -536,5 +563,34 @@ fn a_gstr3b_feed_not_loaded_is_one_card_with_a_heading_and_the_message() {
     assert!(
         !texts.iter().any(|t| t == "Read this before filing"),
         "no side card: {texts:?}"
+    );
+}
+
+#[test]
+fn with_table_4_unsupported_in_your_books_is_still_the_4_a_5_credit_before_reversal() {
+    // provenance: derived — "In your books" is the books' 4(A)(5), which holds ineligible credit
+    // (CBIC Circular 170/02/2022-GST para 4.3 A, read 2026-11-28), and the engine works it out
+    // as `itc_available_all_other` even when table 4 is `Unsupported`. So the row reads the same
+    // figure whether or not 4(B)(1) and 4(C) can be drawn: 29,520.00 IGST, 90.00 CGST, 90.00
+    // SGST and 10.00 cess here, not the claimable 29,520.00 / 0 / 0 / 10.00.
+    let mut w = working_with_every_row();
+    w.itc_table_4 = Outcome::unsupported("GSTR-3B table 4", "test");
+    let books = look::gstr3b_lines(&w)
+        .into_iter()
+        .find(|l| matches!(l, Line3b::Row { label, .. } if *label == "In your books"));
+    assert_eq!(
+        books,
+        Some(Line3b::Row {
+            label: "In your books",
+            source: Some("purchase vouchers"),
+            indent: true,
+            taxable: None,
+            tax: [
+                Paise::new(2_952_000),
+                Paise::new(9_000),
+                Paise::new(9_000),
+                Paise::new(1_000)
+            ],
+        })
     );
 }

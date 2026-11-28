@@ -31,7 +31,9 @@ use ledgerly_core::{
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr1::{Bucket, BucketedVoucher, HsnSplit, build_gstr1, build_gstr1_hsn_split};
 use ledgerly_gst::pack::{RulePack, load_pack};
-use ledgerly_gst_formats::gstr1::{B2bInvoiceType, DocRange, DocType, Gstr1, ItemTax, NoteKind};
+use ledgerly_gst_formats::gstr1::{
+    B2bInvoiceType, CdnurType, DocRange, DocType, Gstr1, ItemTax, NoteKind,
+};
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, Company, EntityKind, Features, GstClassification, GstHistory,
     GstLine, GstRegistration, InventoryLine, Ledger, Masters, NegativeStockPolicy, NumberingConfig,
@@ -1046,4 +1048,236 @@ fn zero_rated_credit_notes_and_uin_sales_need_correction() {
     assert_needs_correction(&buckets, 2, "credit note");
     assert_needs_correction(&buckets, 3, "UIN");
     assert!(r.b2b.is_empty() && r.cdnr.is_empty() && r.exp.is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Credit notes to unregistered recipients: CDNUR (Table 9B) or Table 7
+//
+// Sources, read 2026-11-28:
+// * GST Council flyer "Statement of Outward Supplies (GSTR-1) in GST", chapter 33
+//   (https://gstcouncil.gov.in/sites/default/files/e-version-gst-flyers/51_GST_Flyer_Chapter33.pdf):
+//   Table 7 is "Taxable supplies (Net of debit notes and credit notes) to unregistered persons
+//   other than the supplies covered in Table 5"; Table 9 holds the notes on supplies reported in
+//   Tables 4, 5 and 6.
+// * GSTN manual "Creation of Outward Supplies Return in GSTR-1"
+//   (https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm),
+//   Table 9B Credit/Debit Notes (Unregistered): the type is B2CL, exports with payment or
+//   exports without payment, and "if UR type is B2CL, then POS will be inter-state always".
+// * A credit note names the invoice it corrects (CGST Rules rule 53(1A)); the books keep that
+//   invoice's number in the note's reference, and its date in the reference date.
+//
+// So a note on a B2CL invoice (Table 5) is a CDNUR note of type B2CL with the invoice's place of
+// supply, and a note on a B2CS invoice (Table 7) reduces Table 7's row of its place and rate. B2CL
+// is inter-State only, so an intra-State note can only be on a B2CS invoice.
+
+/// A credit note to the unregistered party with one line of `amount` paise, naming `reference`.
+fn ur_note(id: u64, number: &str, pos: u8, amount: i64, reference: Option<&str>) -> Voucher {
+    let mut n = voucher(id, CREDIT_NOTE, number, UNREGISTERED, pos);
+    n.inventory_lines = vec![inv_line(amount)];
+    n.reference = reference.map(str::to_owned);
+    n
+}
+
+#[test]
+fn a_credit_note_on_a_b2cl_invoice_is_a_cdnur_note_of_type_b2cl() {
+    // provenance: derived (sources above). INV-1: taxable 10,000,000 paise to Gujarat at 18%
+    // IGST, value 11,800,000 > the fixture threshold Rs 100,000: B2CL. CN-1 names INV-1: taxable
+    // 500,000, IGST 90,000, value 590,000; CDNUR type B2CL, place of supply Gujarat (24). Table 7
+    // is untouched.
+    let b = books(vec![
+        sale(1, "INV-1", UNREGISTERED, GUJARAT, &[10_000_000]),
+        ur_note(2, "CN-1", GUJARAT, 500_000, Some("INV-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready, "{buckets:?}");
+    assert_eq!(r.cdnur.len(), 1);
+    let n = r.cdnur.first().unwrap();
+    assert_eq!(
+        n.ur_type,
+        CdnurType::B2cl {
+            pos: state(GUJARAT)
+        }
+    );
+    assert_eq!(n.kind, NoteKind::Credit);
+    assert_eq!(n.num, "CN-1");
+    assert_eq!(n.date, date!(2026 - 01 - 15));
+    assert_eq!(n.value, paise(590_000));
+    let item = n.items.first().unwrap();
+    assert_eq!(item.taxable, paise(500_000));
+    assert_eq!(item.tax, ItemTax::Igst(paise(90_000)));
+    assert_eq!(r.b2cs, [] as [ledgerly_gst_formats::gstr1::B2csRow; 0]);
+    assert_eq!(r.b2cl.len(), 1);
+}
+
+#[test]
+fn a_credit_note_on_a_small_inter_state_invoice_reduces_its_table_7_row() {
+    // provenance: derived (sources above). INV-1: taxable 1,000,000 to Gujarat, IGST 180,000,
+    // value 1,180,000 below the threshold: B2CS. CN-1 names INV-1: taxable 400,000, IGST 72,000.
+    // Table 7 is net of the note: one inter-State Gujarat row at 18%, taxable 1,000,000 - 400,000
+    // = 600,000, IGST 180,000 - 72,000 = 108,000. CDNUR stays empty.
+    let b = books(vec![
+        sale(1, "INV-1", UNREGISTERED, GUJARAT, &[1_000_000]),
+        ur_note(2, "CN-1", GUJARAT, 400_000, Some("INV-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready, "{buckets:?}");
+    assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
+    assert_eq!(r.b2cs.len(), 1);
+    let row = r.b2cs.first().unwrap();
+    assert!(!row.intra_state);
+    assert_eq!(row.pos, state(GUJARAT));
+    assert_eq!(row.line.taxable, paise(600_000));
+    assert_eq!(row.line.tax, ItemTax::Igst(paise(108_000)));
+}
+
+#[test]
+fn an_intra_state_credit_note_to_an_unregistered_recipient_reduces_table_7() {
+    // provenance: derived (sources above): B2CL is inter-State only, so an intra-State note can
+    // only be on a B2CS invoice, and no reference is needed. INV-1: taxable 1,000,000 in
+    // Karnataka, CGST = SGST = 90,000. CN-1 (no reference): taxable 400,000, CGST = SGST =
+    // 36,000. Row: taxable 600,000, CGST = SGST = 54,000.
+    let b = books(vec![
+        sale(1, "INV-1", UNREGISTERED, KARNATAKA, &[1_000_000]),
+        ur_note(2, "CN-1", KARNATAKA, 400_000, None),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready, "{buckets:?}");
+    let row = r.b2cs.first().unwrap();
+    assert!(row.intra_state);
+    assert_eq!(row.line.taxable, paise(600_000));
+    assert_eq!(
+        row.line.tax,
+        ItemTax::CgstSgst {
+            cgst: paise(54_000),
+            sgst: paise(54_000)
+        }
+    );
+}
+
+#[test]
+fn an_inter_state_credit_note_whose_invoice_is_not_found_needs_correction() {
+    // provenance: derived (sources above): whether an inter-State note is CDNUR or Table 7
+    // depends on its invoice's table, so a note naming no invoice, or one this party was not
+    // issued, is listed and placed nowhere.
+    let b = books(vec![
+        sale(1, "INV-1", UNREGISTERED, GUJARAT, &[10_000_000]),
+        ur_note(2, "CN-1", GUJARAT, 500_000, None),
+        ur_note(3, "CN-2", GUJARAT, 500_000, Some("INV-9")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 2, "names no original invoice");
+    assert_needs_correction(&buckets, 3, "INV-9");
+    assert!(r.cdnur.is_empty() && r.b2cs.is_empty());
+}
+
+#[test]
+fn a_reference_that_names_two_invoices_is_settled_by_the_reference_date() {
+    // provenance: derived (sources above). Two sales numbered INV-1 (numbering restarted): one of
+    // 15 Oct 2025 above the threshold (B2CL), one of 10 Jan 2026 below it (B2CS). A note naming
+    // INV-1 with no date cannot tell them apart; with the reference date 15 Oct 2025 it is a
+    // CDNUR note, with 10 Jan 2026 it reduces Table 7 (taxable 1,000,000 - 400,000 = 600,000).
+    let mut old = sale(1, "INV-1", UNREGISTERED, GUJARAT, &[10_000_000]);
+    old.date = date!(2025 - 10 - 15);
+    let mut new = sale(2, "INV-1", UNREGISTERED, GUJARAT, &[1_000_000]);
+    new.date = date!(2026 - 01 - 10);
+    let undated = ur_note(3, "CN-1", GUJARAT, 400_000, Some("INV-1"));
+    let (_, buckets) = build(
+        &books(vec![old.clone(), new.clone(), undated.clone()]),
+        &full_pack(),
+    );
+    assert_needs_correction(&buckets, 3, "reference date");
+
+    let mut to_old = undated.clone();
+    to_old.reference_date = Some(date!(2025 - 10 - 15));
+    let (r, buckets) = build(&books(vec![old.clone(), new.clone(), to_old]), &full_pack());
+    assert_eq!(bucket_of(&buckets, 3).bucket, Bucket::Ready, "{buckets:?}");
+    assert_eq!(r.cdnur.len(), 1);
+    assert_eq!(r.b2cs.first().unwrap().line.taxable, paise(1_000_000));
+
+    let mut to_new = undated;
+    to_new.reference_date = Some(date!(2026 - 01 - 10));
+    let (r, buckets) = build(&books(vec![old, new, to_new]), &full_pack());
+    assert_eq!(bucket_of(&buckets, 3).bucket, Bucket::Ready, "{buckets:?}");
+    assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
+    assert_eq!(r.b2cs.first().unwrap().line.taxable, paise(600_000));
+}
+
+#[test]
+fn a_credit_note_whose_place_of_supply_differs_from_its_invoices_needs_correction() {
+    // provenance: derived (sources above): a note corrects its invoice's supply, so it has that
+    // invoice's place of supply; a note of Maharashtra (27) on a Gujarat invoice is listed rather
+    // than put in either place's row.
+    let b = books(vec![
+        sale(1, "INV-1", UNREGISTERED, GUJARAT, &[10_000_000]),
+        ur_note(2, "CN-1", 27, 500_000, Some("INV-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 2, "place of supply");
+    assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
+}
+
+#[test]
+fn credit_notes_that_would_take_a_table_7_row_below_zero_need_correction() {
+    // provenance: derived (rule "never a wrong number"): Table 7 is net of notes (sources above),
+    // but no source read says whether the portal takes a row whose net is below zero. CN-1
+    // (taxable 400,000, Karnataka, 18%) with no sale of that place and rate this month would make
+    // the row -400,000, so the note is listed and the row is not written.
+    let b = books(vec![ur_note(2, "CN-1", KARNATAKA, 400_000, None)]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 2, "below zero");
+    assert_eq!(r.b2cs, [] as [ledgerly_gst_formats::gstr1::B2csRow; 0]);
+}
+
+#[test]
+fn a_notes_original_invoice_is_placed_by_the_rules_of_its_own_date() {
+    // provenance: derived (sources above; the B2CL threshold is a dated pack entry, as the real
+    // one changed on 1 Aug 2024). Fixture thresholds: Rs 100,000 from 1 Aug 2024 and Rs 10,000
+    // from 1 Jan 2026. INV-1 of 15 Dec 2025 to Gujarat: taxable 1,000,000 paise, IGST 180,000,
+    // value Rs 11,800: B2CS under December's Rs 100,000, though it would be B2CL under January's.
+    // INV-2 of January: taxable 800,000, value Rs 9,440, B2CS. CN-1 (January) names INV-1, so it
+    // reduces Table 7: taxable 800,000 - 400,000 = 400,000, IGST 144,000 - 72,000 = 72,000.
+    let mut text = fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("packs")
+            .join("rates-slabs.toml"),
+    )
+    .unwrap();
+    for (from, to, rupees) in [
+        ("2024-08-01", "effective_to = \"2025-12-31\"\n", "100000"),
+        ("2026-01-01", "", "10000"),
+    ] {
+        text.push_str(&format!(
+            "\n[[entry]]\nid = \"gstr1.b2cl_threshold\"\neffective_from = \"{from}\"\n{to}legal_ref = \"fixture for the G8 tests\"\n[entry.params]\ninvoice_value_rupees = \"{rupees}\"\n"
+        ));
+    }
+    text.push_str("\n[[entry]]\nid = \"gstr1.hsn_credit_notes\"\neffective_from = \"2024-08-01\"\nlegal_ref = \"fixture for the G8 tests\"\n[entry.params]\ntreatment = \"net\"\n");
+    let dated = load_pack(&text).unwrap();
+    let mut december = sale(1, "INV-1", UNREGISTERED, GUJARAT, &[1_000_000]);
+    december.date = date!(2025 - 12 - 15);
+    let b = books(vec![
+        december,
+        sale(2, "INV-2", UNREGISTERED, GUJARAT, &[800_000]),
+        ur_note(3, "CN-1", GUJARAT, 400_000, Some("INV-1")),
+    ]);
+    let (r, buckets) = build(&b, &dated);
+    assert_eq!(bucket_of(&buckets, 3).bucket, Bucket::Ready, "{buckets:?}");
+    assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
+    let row = r.b2cs.first().unwrap();
+    assert_eq!(row.line.taxable, paise(400_000));
+    assert_eq!(row.line.tax, ItemTax::Igst(paise(72_000)));
+}
+
+#[test]
+fn a_note_whose_original_invoice_is_itself_not_placed_needs_correction() {
+    // provenance: derived (sources above): the note's table follows its invoice's, so when the
+    // invoice cannot be placed (here it has no place of supply) neither can the note.
+    let mut original = sale(1, "INV-1", UNREGISTERED, GUJARAT, &[10_000_000]);
+    original.place_of_supply = None;
+    let b = books(vec![
+        original,
+        ur_note(2, "CN-1", GUJARAT, 500_000, Some("INV-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 2, "original invoice `INV-1` is not in");
+    assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
 }

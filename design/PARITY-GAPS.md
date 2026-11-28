@@ -184,8 +184,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   and the s.2(6) conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the
   returns. The 6A port code and shipping bill are left out of the GSTR-1 rows: the books hold
   neither.
-- **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B), 4(C), 4(D) and 5.1:
-  the books hold no e-commerce operator and no interest working. Table 3.2 does not yet list
+- **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
+  the books hold no e-commerce operator, no interest working, and no reversal under Rule 37 or
+  s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
+  2026-11-28), so 4(C) is shown "before 4(B)(2)". 4(D)(2) (s.16(4) and place-of-supply limits) is
+  not worked out: the s.16(4) date needs the annual return's filing date, and the place-of-supply
+  restriction (an intra-State supply to a recipient in another State, para 4.3 A) is not checked. A purchase line marked "ineligible for input credit" is
+  taken as s.17(5) credit (4(A) and 4(B)(1)); the mark does not record why, so credit the user
+  marked for s.16(4) or the place of supply is reported there too. An invoice whose rounded tax
+  differs from the sum of its eligible and ineligible parts makes table 4 `Unsupported`. Table 3.2 does not yet list
   supplies to UIN holders (G6 refuses a UIN sale, so the working is `Unsupported`), and table 5
   row (a) does not yet hold purchases from composition suppliers (G4 refuses them, so the working
   is `Unsupported`); exempt or non-GST lines of a purchase routed to reverse charge are not in
@@ -236,23 +243,45 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 ## Masters (`masters.*`)
 
 - **NOT BUILT** composition (CMP-08, GSTR-4) beyond the engine: `ledgerly_gst::composition` gives the
-  Rule 7 central tax for a category and turnover and the Rule 62 due dates (30 June from FY 2024-25,
-  30 April before). Engine-only. The company has no composition category, voucher tax refuses
-  composition, the State/UT half of the levy is `Unsupported` (State GST and UTGST rules not read),
-  extended due dates are not modelled. FORM GST CMP-08 and FORM GSTR-4 would not download from CBIC
-  (2026-11-28); the GST portal's GSTR-4 manual
+  Rule 7 central tax for a category and turnover, the Rule 62 due dates (30 June from FY 2024-25,
+  30 April before), and `build_cmp08`, the CMP-08 table 3 working from the books (row 1 bills of
+  supply net of credit notes with Rule 7 central tax, row 2 nil when no purchase is under reverse
+  charge; State/UT tax, cess, row 3, interest and payment `Unsupported`; a reverse-charge
+  purchase, an import, a debit note, an advance or a net below zero make their row
+  `Unsupported`). Engine-only. The company has no composition category (a registration holds
+  only a composition flag, and the setup screen always makes a regular one), voucher tax refuses
+  a composition company's sale (it issues "instead of a tax invoice, a bill of supply", CGST Act
+  s.31(3)(c), with no tax collected, s.10(4); cbic-gst.gov.in CGST Act text, read 2026-11-28; a
+  bill of supply has no shape in the tax breakup or the print), a composition company's purchase
+  credit is `Ineligible` (s.10(4): no "credit of input tax"; G7, closed 2026-11-28), the State/UT half of the levy is `Unsupported` (State GST and UTGST rules not read),
+  extended due dates are not modelled, and Rule 7's central tax is a value only when it is a whole
+  number of paise (for half a per cent, a turnover that is a multiple of 2 rupees): CGST Act s.170
+  (cbic-gst.gov.in, read 2026-11-28) has tax payable "rounded off to the nearest rupee", but whether
+  the statement's figure or only the payment is rounded is not decided. FORM GST CMP-08 and FORM GSTR-4 were read in CBIC's CGST
+  Rules Part-B forms, as amended to 1 June 2021
+  (cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf, read 2026-11-28; later
+  amendments not read); the GST portal's GSTR-4 manual
   (tutorial.gst.gov.in/userguide/returns/manual_GSTR4annual.htm, read 2026-11-28) gives the annual
   return's tables (4A registered non-RC, 4B registered RC, 4C unregistered, 4D import of services,
   5 CMP-08 summary, 6 rate-wise RC inward and outward, 7 TDS/TCS), but tables 4 and 6 need rate-wise
-  values of a composition company's purchases and sales, which voucher tax refuses. No CMP-08
+  values of a composition company's purchases and sales, which voucher tax refuses, and the form's
+  table 5 is `<Auto>` from the CMP-08 statements "declared earlier" (instruction 5), a filing
+  record the books do not keep. No CMP-08
   manual page was found on tutorial.gst.gov.in (Manual_CMP08.htm and CMP08.htm are 404), and the
   state copy statetax.goa.gov.in/PDF/gst_forms/Return.pdf holds the 2017 forms (quarterly GSTR-4,
-  no CMP-08). So no statement, screen or export exists.
+  no CMP-08). So no GSTR-4 working, and no CMP-08 screen or export, exists.
 - **NOT BUILT** GSTR-1 gaps of blocker 2: a supply to a UIN holder (the B2B row needs the UIN,
   and the party ledger's GSTIN field checks a PAN shape, so it cannot hold one; GSTR-1 says
-  needs correction), a credit note on an SEZ or export supply, CDNUR and Table 7 note adjustments (a note does not name its original
-  invoice), 11A/11B advances (no data shape), amendments (9A, 9C, 10, 11), e-commerce Tables 14/15
-  (no operator on a voucher), and the Table 12 B2B/B2C split. The split is now sourced: GSTN's
+  needs correction), a credit note on an SEZ or export supply, a credit note to an unregistered
+  recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
+  several matches without a reference date, another place of supply) or that takes a Table 7 row
+  below zero (no source says the portal takes one), 11A/11B advances (the GST Council GSTR-1
+  flyer, chapter 33, gstcouncil.gov.in, read 2026-11-28, has them rate-wise with the place of
+  supply, and says N.66/2017-CT takes advances for goods out of tax; a receipt's advance, a bill
+  allocation, carries no rate and no goods-or-services mark), amendments (9A, 9C, 10, 11: the books keep no
+  record of what was filed for an earlier period), e-commerce Tables 14/15 (no operator on a
+  voucher), and the Table 12 B2B/B2C split. Credit notes on B2CL invoices are now CDNUR notes
+  and notes on B2CS invoices reduce Table 7, found through the note's reference (`gstr1.rs`). The split is now sourced: GSTN's
   advisory "Reporting of HSN codes in Table 12 of GSTR-1/1A"
   (tutorial.gst.gov.in/downloads/news/updated_advisory_hsn_table12_25042025.pdf, read 2026-11-28;
   also mahagst.gov.in's copy) says that from the May 2025 return period Table 12 has "B2B Supplies"
@@ -267,8 +296,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   full 2026-11-28) names the tabs without the mapping, and gives Table 14's two tabs (s.52 TCS and
   s.9(5)). The GSTR-1 JSON keys are still not checked against a GSTN offline-tool sample (see
   `ledgerly-gst-formats` gstr1.rs).
-- **NOT BUILT** GSTR-9 and GSTR-9C working data: Rule 80 was read, but FORM GSTR-9 and FORM GSTR-9C
-  would not download from CBIC (2026-11-28; content/pdf rejected by the site's firewall). The GST
+- **NOT BUILT** GSTR-9 and GSTR-9C working data: Rule 80 was read. FORM GSTR-9 and FORM GSTR-9C
+  as amended to 1 June 2021 were read in CBIC's CGST Rules Part-B forms
+  (cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf, read 2026-11-28), but that text
+  lacks the 6A1, 7A1 and 8H1 rows the portal manual names from FY 2024-25, so it is superseded and
+  no later form text was read. The GST
   portal's GSTR-9 manual (tutorial.gst.gov.in/userguide/returns/Manual_gstr9.htm, read 2026-11-28)
   names tables 4 to 19 but shows their rows (4A-4N, 5A-5N, 6A1/A2, 7A1/A2, 8H1 from FY 2024-25)
   only as screenshots, so the rows' contents have no text source. No GSTR-9C manual page was found

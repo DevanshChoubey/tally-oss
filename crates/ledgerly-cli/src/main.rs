@@ -156,7 +156,7 @@ struct CheckFileArgs {
 enum ExportCmd {
     /// GSTR-1 for one period, as JSON.
     Gstr1(Gstr1Args),
-    /// The GSTR-3B working for one period (tables 3.1(a), 3.1(d), 4(A)(3) and 4(A)(5)), as
+    /// The GSTR-3B working for one period (tables 3.1, 3.2, 4 and 5), as
     /// tab-separated text: table, column, amount in rupees. Not a filing format.
     Gstr3b(Gstr1Args),
 }
@@ -627,18 +627,25 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
             skipped.push(format!("# 3.1(d) not worked out: {}: {}", u.what, u.reason));
         }
     }
-    match &w.itc_reverse_charge {
-        Outcome::Value(c) => heads(&mut line, "4(A)(3)", c.itc),
-        Outcome::Unsupported(u) => skipped.push(format!(
-            "# 4(A)(3) not worked out: {}: {}",
-            u.what, u.reason
-        )),
+    // Table 4 as CBIC Circular 170/02/2022-GST para 4.3 asks; without it, the claimable credit.
+    match &w.itc_table_4 {
+        Outcome::Value(t) => {
+            heads(&mut line, "4(A)(3)", t.reverse_charge);
+            heads(&mut line, "4(A)(5)", t.all_other);
+            heads(&mut line, "4(B)(1)", t.reversed_permanently);
+            heads(&mut line, "4(C)", t.net);
+        }
+        Outcome::Unsupported(u) => {
+            heads(&mut line, "claimable in the books", w.itc_all_other);
+            heads(&mut line, "not claimable", w.itc_not_claimable);
+            skipped.push(format!(
+                "# table 4 not worked out: {}: {}",
+                u.what, u.reason
+            ));
+        }
     }
-    heads(&mut line, "4(A)(5)", w.itc_all_other);
-    heads(
-        &mut line,
-        "not claimable (not in 4(A))",
-        w.itc_not_claimable,
+    skipped.push(
+        "# 4(B)(2) and 4(D) are not in this working: no reversal under Rule 37 or s.16(2) and no reclaim is recorded, so 4(C) is before 4(B)(2)".to_owned(),
     );
     for s in skipped {
         out.push_str(&s);

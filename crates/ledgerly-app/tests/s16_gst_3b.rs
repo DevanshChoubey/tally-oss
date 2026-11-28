@@ -126,8 +126,9 @@ fn the_tab_draws_the_mocks_set_off_rows_in_the_mocks_order() {
     // provenance: the mock's gst.gstr3b rows, in order: 3.1(a), 3.1(b), 3.1(c), 3.1(d), 3.1(e), 3.2
     // with "None in this period" (the sample's only unregistered buyer is in Pune, intra-State), "4
     // Eligible ITC" with Reverse charge 4(A)(3), In your books, Accepted in IMS, No action yet; "6.1 Payment of tax" with Left after using accepted
-    // credit and Payable in cash, rounded to rupees. The blocked row is ours and stays last in 4;
-    // table 5's four rows follow it, before 6.1.
+    // credit and Payable in cash, rounded to rupees; 4(B)(1) and 4(C) "before 4(B)(2)" end table 4
+    // (CBIC Circular 170/02/2022-GST paras 4.3 B and D, read 2026-11-28); table 5's four rows
+    // follow, before 6.1.
     let (_d, w) = open(true);
     let s = screen(&w);
     let labels: Vec<&str> = s
@@ -160,7 +161,8 @@ fn the_tab_draws_the_mocks_set_off_rows_in_the_mocks_order() {
             "In your books",
             "Accepted in IMS",
             "No action yet: deemed accepted when 2B is generated",
-            "Blocked or ineligible, not claimed",
+            "4(B)(1) Reversed: s.17(5), rules 38, 42 and 43",
+            "4(C) Net ITC, before 4(B)(2)",
             "5 Exempt, nil and non-GST inward supplies",
             "Composition, exempt and nil rated, inter-State",
             "Composition, exempt and nil rated, intra-State",
@@ -231,6 +233,24 @@ fn without_a_2b_file_the_payment_rows_are_left_out_and_the_reason_is_said() {
         notes
             .iter()
             .any(|n| n.starts_with("Payment of tax not worked out: Needs GSTR-2B")),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn the_3b_notes_come_from_the_translation_files_and_explain_table_4() {
+    // provenance: derived — a note whose key is missing is drawn as the key in brackets
+    // (`Tr::t`), so no note may carry them. The mock's gst.gstr3b notes say that 4(B)(2) and 4(D)
+    // are not worked out and 4(C) is before 4(B)(2) (CBIC Circular 170/02/2022-GST paras 4.3 C
+    // and D, read 2026-11-28: Rule 37 and s.16(2)(b)/(c) reversals go in 4(B)(2), their reclaim in
+    // 4(D)(1)); the engine records neither.
+    let (_d, w) = open(true);
+    let notes = screen(&w).gstr3b_notes();
+    assert!(notes.iter().all(|n| !n.contains('\u{27E6}')), "{notes:?}");
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.starts_with("4(B)(2) and 4(D) are not worked out")),
         "{notes:?}"
     );
 }

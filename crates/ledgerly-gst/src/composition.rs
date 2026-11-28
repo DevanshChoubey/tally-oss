@@ -1,5 +1,29 @@
 //! The composition levy's quarterly statement (FORM GST CMP-08) and annual return (FORM GSTR-4)
-//! (round s23): the central tax of Rule 7 and the due dates of Rule 62. Engine-only.
+//! (round s23): the central tax of Rule 7, the due dates of Rule 62, and the working of CMP-08
+//! table 3 from the books ([`build_cmp08`]). Engine-only: no screen, export or CLI shows it.
+//!
+//! # CMP-08
+//!
+//! FORM GST CMP-08 was read in CBIC's CGST Rules Part-B forms as amended to 1 June 2021
+//! (cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf, read 2026-11-28; later
+//! amendments not read). Table 3 is the "Summary of self-assessed liability (net of advances,
+//! credit and debit notes and any other adjustment due to amendments etc.)":
+//!
+//! * Row 1, "Outward supplies (including exempt supplies)": the company's sales whose time of
+//!   supply is in the quarter, read as bills of supply (CGST Act s.31(3)(c), no tax collected,
+//!   s.10(4); see `compute::bill_of_supply_value`), less its credit notes (instruction
+//!   2), exempt lines included (s.2(47)). Central tax is Rule 7's on that turnover for the given
+//!   category; integrated tax is zero, every supply counted being intra-State; State/UT tax and
+//!   cess are `Unsupported`. A receipt in the quarter carrying an advance, a post-dated voucher,
+//!   and a net below zero (instruction 4 carries it to the next quarter) make the row
+//!   `Unsupported`.
+//! * Row 2, "Inward supplies attracting reverse charge including import of services": s.10(1)
+//!   is "subject to the provisions of sub-sections (3) and (4) of section 9" (CGST Act as passed,
+//!   cbic-gst.gov.in, read 2026-11-28), so reverse charge still applies, but the pack's recipient
+//!   conditions are not checked for a composition taxpayer. The row is nil when no purchase is
+//!   under reverse charge, and `Unsupported` otherwise, or with an import or a debit note.
+//! * Row 3 is rows 1 + 2, so it is `Unsupported` while row 1's State/UT tax is. Rows 4 (interest)
+//!   and 5 (tax and interest paid) are not worked out: the books keep neither.
 //!
 //! # The law
 //!
@@ -24,11 +48,14 @@
 //!   that ended before the 2019 substitution of Rule 62.
 //! * Rounding: a tax that is not a whole number of paise is `Unsupported`; Rule 7 gives none.
 //! * Due dates extended by notification: only the dates in the rule text are given.
-//! * The turnover itself: which category a company is in and its turnover in the State are inputs.
-//!   The books do not yet record a composition category, and voucher tax refuses composition.
+//! * The category: the books do not record one, so [`build_cmp08`] takes it as an input. Voucher
+//!   tax still refuses a composition company's sale, which has no shape in the tax breakup.
 
 use crate::GstError;
-use ledgerly_core::{Date, FinancialYear, Outcome, Paise};
+use crate::compute::bill_of_supply_value;
+use crate::pack::RulePack;
+use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period, VoucherId};
+use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
 use time::Month;
 use time::macros::date;
 
@@ -172,6 +199,321 @@ pub fn gstr4_due(year_end: Date) -> Outcome<Date> {
         Ok(due) => Outcome::Value(due),
         Err(_) => Outcome::unsupported(what, "the date is outside the supported calendar"),
     }
+}
+
+/// Amounts of one row of CMP-08 table 3, in the form's columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Cmp08Amounts {
+    /// Value.
+    pub value: Paise,
+    /// Integrated tax.
+    pub integrated: Paise,
+    /// Central tax.
+    pub central: Paise,
+    /// State/UT tax.
+    pub state_ut: Paise,
+    /// Cess.
+    pub cess: Paise,
+}
+
+/// Row 1 of CMP-08 table 3, "Outward supplies (including exempt supplies)", net of credit notes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cmp08Outward {
+    /// The bills of supply less the credit notes, exempt supplies included.
+    pub value: Paise,
+    /// Of that, the taxable supplies (the turnover of Rule 7 sl.3).
+    pub taxable_value: Paise,
+    /// Integrated tax: zero, every supply counted being intra-State.
+    pub integrated: Paise,
+    /// Central tax under Rule 7 for the category.
+    pub central: Outcome<Paise>,
+    /// State/UT tax: `Unsupported` (see [`cmp08_state_tax`]).
+    pub state_ut: Outcome<Paise>,
+    /// Cess: `Unsupported`, no rule on cess for a composition taxpayer was read.
+    pub cess: Outcome<Paise>,
+    /// The sales and credit notes counted, by id.
+    pub vouchers: Vec<VoucherId>,
+}
+
+/// The working of FORM GST CMP-08 for one quarter. Rows 4 (interest) and 5 (tax and interest
+/// paid) are not in it: the books record no interest working and no payment against a statement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cmp08Working {
+    /// The registration.
+    pub gstin: Gstin,
+    /// The quarter.
+    pub quarter: Period,
+    /// The Rule 7 category the central tax is worked out for.
+    pub category: CompositionCategory,
+    /// Row 1.
+    pub outward: Outcome<Cmp08Outward>,
+    /// Row 2, "Inward supplies attracting reverse charge including import of services".
+    pub inward_reverse_charge: Outcome<Cmp08Amounts>,
+    /// Row 3, "Tax payable (1+2)".
+    pub tax_payable: Outcome<Cmp08Amounts>,
+    /// The last day to furnish the statement (Rule 62(1)(i)).
+    pub due: Outcome<Date>,
+}
+
+/// Builds the CMP-08 working of `gstin` for the quarter starting on `quarter_start`, for a
+/// composition taxpayer of `category` (the books do not record the category).
+///
+/// # Errors
+/// * [`GstError::Invalid`] when `quarter_start` is not 1 April, 1 July, 1 October or 1 January.
+/// * [`GstError::NotFound`] when the company has no registration with `gstin`, or a voucher
+///   refers to a master that is not in the books.
+/// * [`GstError::Pack`] from a malformed pack entry, [`GstError::Money`] on overflow.
+pub fn build_cmp08(
+    books: &Books,
+    gstin: &Gstin,
+    quarter_start: Date,
+    category: CompositionCategory,
+    pack: &RulePack,
+) -> Result<Outcome<Cmp08Working>, GstError> {
+    let quarter = quarter_of(quarter_start)?;
+    let company = &books.company;
+    let registration = company
+        .registrations
+        .iter()
+        .find(|r| r.gstin == *gstin)
+        .ok_or_else(|| GstError::NotFound {
+            what: "a GST registration of the company with the given GSTIN".to_owned(),
+        })?;
+    let what = "CMP-08 working";
+    if !company.features.gst {
+        return Ok(Outcome::unsupported(
+            what,
+            "GST is not enabled for this company; enable it in the company features",
+        ));
+    }
+    if company.registrations.len() > 1 {
+        return Ok(Outcome::unsupported(
+            what,
+            "vouchers are not tied to one GSTIN, so the figures of one registration cannot be told apart",
+        ));
+    }
+    if !registration.composition {
+        return Ok(Outcome::unsupported(
+            what,
+            "the registration is not a composition one; CMP-08 is furnished under section 10",
+        ));
+    }
+    if registration.effective_from > quarter.from() {
+        return Ok(Outcome::unsupported(
+            what,
+            format!(
+                "the registration is effective from {}, inside or after the quarter from {}; a part quarter is not worked out",
+                registration.effective_from,
+                quarter.from()
+            ),
+        ));
+    }
+    let outward = outward_row(books, quarter, category)?;
+    let inward_reverse_charge =
+        match crate::gstr3b::composition_reverse_charge_nil(books, quarter, pack)? {
+            Outcome::Value(()) => Outcome::Value(Cmp08Amounts::default()),
+            Outcome::Unsupported(u) => Outcome::Unsupported(u),
+        };
+    let tax_payable = tax_payable(&outward, &inward_reverse_charge)?;
+    Ok(Outcome::Value(Cmp08Working {
+        gstin: gstin.clone(),
+        quarter,
+        category,
+        outward,
+        inward_reverse_charge,
+        tax_payable,
+        due: cmp08_due(quarter.to()),
+    }))
+}
+
+/// The calendar quarter starting on `start`.
+fn quarter_of(start: Date) -> Result<Period, GstError> {
+    let starts = matches!(
+        start.month(),
+        Month::January | Month::April | Month::July | Month::October
+    ) && start.day() == 1;
+    let end = start
+        .replace_day(1)
+        .ok()
+        .and_then(|d| d.checked_add(time::Duration::days(95)))
+        .and_then(|d| d.replace_day(1).ok())
+        .and_then(Date::previous_day);
+    match (starts, end) {
+        (true, Some(end)) => Period::new(start, end).map_err(|e| GstError::Invalid {
+            field: "quarter".to_owned(),
+            reason: e.to_string(),
+        }),
+        (true, None) | (false, _) => Err(GstError::Invalid {
+            field: "quarter".to_owned(),
+            reason: format!("{start} is not the first day of a quarter"),
+        }),
+    }
+}
+
+/// Row 1: the bills of supply whose time of supply is in the quarter, less the credit notes.
+fn outward_row(
+    books: &Books,
+    quarter: Period,
+    category: CompositionCategory,
+) -> Result<Outcome<Cmp08Outward>, GstError> {
+    let masters = &books.masters;
+    let mut value: i64 = 0;
+    let mut taxable: i64 = 0;
+    let mut vouchers = Vec::new();
+    for v in books.vouchers.values() {
+        match v.status {
+            VoucherStatus::Optional | VoucherStatus::Cancelled => continue,
+            VoucherStatus::Regular | VoucherStatus::PostDated => {}
+        }
+        let base = masters
+            .voucher_types
+            .get(&v.type_id)
+            .ok_or_else(|| GstError::NotFound {
+                what: format!("voucher type {}", v.type_id.0),
+            })?
+            .base;
+        let sign = match outward_sign(v, base, quarter) {
+            Outcome::Value(Some(sign)) => sign,
+            Outcome::Value(None) => continue,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let touches = quarter.contains(v.date)
+            || v.supply_date.is_some_and(|d| quarter.contains(d))
+            || v.payment_date.is_some_and(|d| quarter.contains(d));
+        if !touches {
+            continue;
+        }
+        let bill = match bill_of_supply_value(v, masters, &books.company)? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if !quarter.contains(bill.time_of_supply) {
+            continue;
+        }
+        if v.status == VoucherStatus::PostDated {
+            return Ok(Outcome::unsupported(
+                "CMP-08 row 1",
+                format!(
+                    "voucher id {} dated {} is post-dated, so it is not yet in the books' figures",
+                    v.id.0, v.date
+                ),
+            ));
+        }
+        value = signed_add(value, bill.value.get(), sign)?;
+        taxable = signed_add(taxable, bill.taxable_value.get(), sign)?;
+        vouchers.push(v.id);
+    }
+    if value < 0 || taxable < 0 {
+        return Ok(Outcome::unsupported(
+            "CMP-08 row 1",
+            "credit notes take the quarter's turnover below zero; instruction 4 has a negative total carried forward to the next tax period, which needs the earlier quarters' statements",
+        ));
+    }
+    let turnover = CompositionTurnover {
+        in_state: Paise::new(value),
+        taxable_in_state: Paise::new(taxable),
+    };
+    if turnover.taxable_in_state > turnover.in_state {
+        return Ok(Outcome::unsupported(
+            "CMP-08 row 1",
+            "credit notes on exempt supplies exceed them, so the taxable turnover is more than the whole",
+        ));
+    }
+    Ok(Outcome::Value(Cmp08Outward {
+        value: turnover.in_state,
+        taxable_value: turnover.taxable_in_state,
+        integrated: Paise::ZERO,
+        central: cmp08_central_tax(category, turnover, quarter.from())?,
+        state_ut: cmp08_state_tax(category),
+        cess: Outcome::unsupported(
+            "cess under the composition levy",
+            "no rule on cess for a composition taxpayer was read",
+        ),
+        vouchers,
+    }))
+}
+
+/// How a voucher of `base` counts in row 1: +1 for a sale, -1 for a credit note, `None` for a
+/// voucher that is not in it, `Unsupported` for a receipt in the quarter carrying an advance.
+fn outward_sign(v: &Voucher, base: BaseVoucherKind, quarter: Period) -> Outcome<Option<i64>> {
+    match base {
+        BaseVoucherKind::Sales => Outcome::Value(Some(1)),
+        BaseVoucherKind::CreditNote => Outcome::Value(Some(-1)),
+        BaseVoucherKind::Receipt => {
+            let advance = v
+                .ledger_lines
+                .iter()
+                .flat_map(|l| l.bills.iter())
+                .any(|b| b.kind == BillRefKind::Advance);
+            if advance && quarter.contains(v.date) {
+                return Outcome::unsupported(
+                    "CMP-08 row 1",
+                    format!(
+                        "voucher id {} dated {} carries an advance; instruction 2 reports advances against the liability, and tax on advances is not worked out",
+                        v.id.0, v.date
+                    ),
+                );
+            }
+            Outcome::Value(None)
+        }
+        BaseVoucherKind::Purchase
+        | BaseVoucherKind::DebitNote
+        | BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Journal
+        | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::ReversingJournal
+        | BaseVoucherKind::ReceiptNote
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionIn
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::StockJournal
+        | BaseVoucherKind::PhysicalStock
+        | BaseVoucherKind::SalesOrder
+        | BaseVoucherKind::PurchaseOrder => Outcome::Value(None),
+    }
+}
+
+fn signed_add(total: i64, amount: i64, sign: i64) -> Result<i64, GstError> {
+    amount
+        .checked_mul(sign)
+        .and_then(|a| total.checked_add(a))
+        .ok_or(GstError::Money(ledgerly_core::MoneyError::Overflow))
+}
+
+/// Row 3, rows 1 + 2 in every column, given only when every column of both is a value.
+fn tax_payable(
+    outward: &Outcome<Cmp08Outward>,
+    inward: &Outcome<Cmp08Amounts>,
+) -> Result<Outcome<Cmp08Amounts>, GstError> {
+    let row_1 = match outward {
+        Outcome::Value(row) => row,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u.clone())),
+    };
+    let row_2 = match inward {
+        Outcome::Value(row) => row,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u.clone())),
+    };
+    let (central, state_ut, cess) = match (&row_1.central, &row_1.state_ut, &row_1.cess) {
+        (Outcome::Value(central), Outcome::Value(state_ut), Outcome::Value(cess)) => {
+            (*central, *state_ut, *cess)
+        }
+        (Outcome::Unsupported(u), _, _)
+        | (_, Outcome::Unsupported(u), _)
+        | (_, _, Outcome::Unsupported(u)) => {
+            return Ok(Outcome::unsupported(
+                "CMP-08 row 3",
+                format!("row 1 is not complete: {}: {}", u.what, u.reason),
+            ));
+        }
+    };
+    Ok(Outcome::Value(Cmp08Amounts {
+        value: row_1.value.checked_add(row_2.value)?,
+        integrated: row_1.integrated.checked_add(row_2.integrated)?,
+        central: central.checked_add(row_2.central)?,
+        state_ut: state_ut.checked_add(row_2.state_ut)?,
+        cess: cess.checked_add(row_2.cess)?,
+    }))
 }
 
 fn invalid(reason: &str) -> GstError {

@@ -519,7 +519,7 @@ impl GstScreen {
             |ui| {
                 crate::ui::card::card(ui, |ui| {
                     title(ui, &self.tr.t("gst.notes.title"));
-                    let notes = keyed(&GSTR3B_NOTES, &self.tr);
+                    let notes = gstr3b_notes(&self.tr);
                     bullets(ui, &notes);
                     ui.add_space(10.0);
                     let tab = GstTab::Reconciliation;
@@ -1635,25 +1635,25 @@ const NEXT_STEPS: [&str; 4] = [
     "gst.next_steps.not_filed",
 ];
 
-/// The "Read this before filing" lines of GSTR-3B. They follow the engine's module notes in
+/// The translation keys of the "Read this before filing" lines of GSTR-3B. They follow the engine's module notes in
 /// `ledgerly-gst/src/gstr3b.rs` and `ledgerly-gst/src/setoff.rs` (what is worked out, which
 /// conditions are not checked, the reverse-charge rule and the order of set-off), not the mock's
 /// text, which the engine does not match. Set-off: CGST Act s.49(5) and Rule 88A (read
 /// 2026-11-26); cess credit pays cess only (Compensation Act s.11(2)).
-const GSTR3B_NOTES: [&str; 6] = [
-    "Ledgerly does not file GSTR-3B. It works out tables 3.1(a), 3.1(b), 3.1(c), 3.1(d), \
-     3.1(e), 4(A)(3), 4(A)(5) and the payment of tax (6.1) from your books and the 2B file.",
-    "Table 4(A)(5) is the credit your books could claim. It is not checked against GSTR-2B, and \
-     the conditions of CGST Act s.16(2) and s.16(4) are not checked.",
-    "Only credit you accepted in IMS pays tax. Records with no action are shown apart and are \
-     not used.",
-    "Set-off: IGST credit pays IGST first, then CGST and SGST. CGST credit pays CGST, then IGST. \
-     SGST credit pays SGST, then IGST. Cess credit pays cess only.",
-    "Credit left in your electronic credit ledger from earlier months is not known to Ledgerly, \
-     so the cash figure assumes none.",
-    "Purchases under reverse charge are in 3.1(d) and 4(A)(3), not in 3.1(a) or 4(A)(5), and tax \
-     on blocked or ineligible purchase lines is never added to 4(A)(3) or 4(A)(5).",
+const GSTR3B_NOTES: [&str; 7] = [
+    "gst.3b.note.not_filed",
+    "gst.3b.note.table4",
+    "gst.3b.note.not_worked_out",
+    "gst.3b.note.ims",
+    "gst.3b.note.set_off",
+    "gst.3b.note.ledger",
+    "gst.3b.note.reverse_charge",
 ];
+
+/// The GSTR-3B notes in the words of `tr`.
+pub(super) fn gstr3b_notes(tr: &Tr) -> Vec<String> {
+    keyed(&GSTR3B_NOTES, tr)
+}
 
 /// The translations of translation keys, in order.
 fn keyed(keys: &[&str], tr: &Tr) -> Vec<String> {
