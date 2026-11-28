@@ -295,6 +295,10 @@ pub(crate) struct BillOfSupplyValue {
     pub(crate) time_of_supply: Date,
     /// The value of the supplies on it, exempt supplies included (CGST Act s.2(47)).
     pub(crate) value: Paise,
+    /// Of that, the supplies on lines coded with a services accounting code (SAC).
+    pub(crate) services_value: Paise,
+    /// Of that, the supplies on lines with no HSN or SAC code (goods or services unknown).
+    pub(crate) uncoded_value: Paise,
     /// Of that, the taxable supplies.
     pub(crate) taxable_value: Paise,
 }
@@ -331,7 +335,16 @@ pub(crate) fn bill_of_supply_value(
     let bases = supported!(collect_bases(v, masters, tos)?);
     let mut value = Paise::ZERO;
     let mut taxable_value = Paise::ZERO;
+    let mut services_value = Paise::ZERO;
+    let mut uncoded_value = Paise::ZERO;
     for base in &bases {
+        match line_code(v, masters, base.source)? {
+            Some(hsn) if hsn.is_sac() => {
+                services_value = services_value.checked_add(base.taxable)?;
+            }
+            Some(_) => {}
+            None => uncoded_value = uncoded_value.checked_add(base.taxable)?,
+        }
         match base.taxability {
             Taxability::Taxable => {
                 taxable_value = taxable_value.checked_add(base.taxable)?;
@@ -366,8 +379,39 @@ pub(crate) fn bill_of_supply_value(
     Ok(Outcome::Value(BillOfSupplyValue {
         time_of_supply: tos,
         value,
+        services_value,
+        uncoded_value,
         taxable_value,
     }))
+}
+
+/// The HSN or SAC code of a line: the stock item's for an inventory line, the ledger's GST
+/// classification's for a ledger line.
+fn line_code<'a>(
+    v: &Voucher,
+    masters: &'a Masters,
+    source: LineSource,
+) -> Result<Option<&'a ledgerly_core::Hsn>, GstError> {
+    match source {
+        LineSource::Inventory { index } => {
+            let line = v
+                .inventory_lines
+                .get(index)
+                .ok_or_else(|| invalid("line", format!("inventory line {index} does not exist")))?;
+            let item = masters
+                .stock_items
+                .get(&line.item)
+                .ok_or_else(|| not_found(format!("stock item {}", line.item.0)))?;
+            Ok(item.hsn.as_ref())
+        }
+        LineSource::Ledger { ledger } => {
+            let l = masters
+                .ledgers
+                .get(&ledger)
+                .ok_or_else(|| not_found(format!("ledger {}", ledger.0)))?;
+            Ok(l.gst.as_ref().and_then(|g| g.hsn.as_ref()))
+        }
+    }
 }
 
 fn bill_unsupported<T>(

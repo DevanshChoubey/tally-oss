@@ -18,6 +18,7 @@ mod bank;
 mod bank_ai;
 mod brs_statement;
 mod command;
+mod composition;
 mod day_book_meta;
 mod deleted_names;
 mod einvoice;
@@ -69,6 +70,7 @@ pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use command::{Command, CommandResult, CreatedId};
+pub use composition::{composition_category_from_stored, composition_category_stored};
 pub use gst_filing::GstFiling;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
@@ -89,6 +91,9 @@ pub use ledgerly_assist::validate::DraftCheck;
 pub use ledgerly_assist::{
     DifferenceQuestion, Direction, DraftItem, DraftLine, MappingSuggestion, MatchSuggestion,
     Proposal, ReconExplanation, ReportQuery, SourceRef, Transcribed, VoucherDraft,
+};
+pub use ledgerly_gst::composition::{
+    Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
