@@ -653,3 +653,22 @@ fn the_setup_screen_makes_a_company_with_the_predefined_cash_ledger() {
         ]
     );
 }
+
+#[test]
+fn the_company_step_offers_the_registration_type_regular_first() {
+    // provenance: help.tallysolutions.com/set-up-gst-details-in-company/ (read 2026-11-28):
+    // "Registration Type" with Regular and Composition; the mock's setup.company state shows
+    // "Registration type" with Regular (design/mock-v2/index.html, round s23).
+    let (ctx, mut shell) = cold();
+    press(&ctx, &mut shell, Key::Enter);
+    let painted = frame(&ctx, &mut shell, vec![]);
+    assert!(
+        painted.iter().any(|(t, _)| t == "Registration type"),
+        "{painted:?}"
+    );
+    assert!(painted.iter().any(|(t, _)| t == "Regular"), "{painted:?}");
+    assert!(
+        !painted.iter().any(|(t, _)| t == "Composition category"),
+        "{painted:?}"
+    );
+}

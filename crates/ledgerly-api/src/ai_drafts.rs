@@ -357,7 +357,8 @@ impl Api {
                 | Event::Gstr2bImported { .. }
                 | Event::ImsActionRecorded { .. }
                 | Event::Gstr3bFiled { .. }
-                | Event::AiActivityRecorded(_) => None,
+                | Event::AiActivityRecorded(_)
+                | Event::EDocRecorded(_) => None,
             });
             vec![Event::AiActivityRecorded(AiActivity {
                 kind: AiActivityKind::DraftAccepted {
@@ -461,7 +462,8 @@ fn activity_of(record: AuditRecord) -> Option<AiActivityEntry> {
         | Event::BankStatementStored { .. }
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
-        | Event::Gstr3bFiled { .. } => None,
+        | Event::Gstr3bFiled { .. }
+        | Event::EDocRecorded(_) => None,
     }
 }
 

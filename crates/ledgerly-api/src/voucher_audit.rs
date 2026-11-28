@@ -160,7 +160,8 @@ fn audit_of(records: &[AuditRecord], id: VoucherId) -> Option<VoucherAudit> {
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
-            | Event::AiActivityRecorded(_) => {}
+            | Event::AiActivityRecorded(_)
+            | Event::EDocRecorded(_) => {}
         }
     }
     let (record, mut who_how) = posted?;

@@ -9,30 +9,48 @@
 //! <https://einv-apisandbox.nic.in/version1.03/generate-irn.html>, read 2026-11-26. No upload is
 //! done (the product offers the same offline route, export then upload on the IRP bulk page:
 //! <https://help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/>, read 2026-11-26).
+//!
+//! Exports and supplies to an SEZ (round s23): the supply type follows the GST engine's line
+//! classification (`classify_line`), which reads the supplier's IGST Act s.16(3) choice from
+//! `Voucher::extra["gst_supply_option"]`: export with payment `EXPWP`, under bond or LUT
+//! `EXPWOP`, SEZ with payment `SEZWP`, under bond or LUT `SEZWOP`. A direct export names the
+//! buyer `URP` with state, place of supply 96 and PIN 999999 (schema validation 21, read
+//! 2026-11-27; the product's export page, read 2026-11-28:
+//! <https://help.tallysolutions.com/how-to-generate-e-invoices-for-export-transactions-tallyhelp/>).
+//! `ExpDtls` comes from the voucher's export keys ([`EXPORT_SHIPPING_BILL_NO_KEY`] and the
+//! others); the shipping bill number, its date and the port code go together, as the product
+//! sends them only when all three are given.
 
 use ledgerly_core::format::format_inr;
-use ledgerly_core::{
-    Decimal, Outcome, Paise, RoundingRule, StateCode, VoucherId, round_rupees_to_paise,
-};
+use ledgerly_core::{Decimal, Outcome, Paise, RoundingRule, VoucherId, round_rupees_to_paise};
+use ledgerly_gst::classify::{SupplyKind, classify_line};
 use ledgerly_gst::compute::{GstBreakup, LineSource};
-use ledgerly_gst::pack::load_pack;
+use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst_formats::einvoice::{
-    DocType, EInvItem, EInvParty, EInvTotals, EInvoice, SupplyType, einvoice_to_json,
-    validate_einvoice,
+    DocType, EInvItem, EInvParty, EInvState, EInvTotals, EInvoice, ExportDetails, PrecedingDoc,
+    SupplyType, einvoice_to_json, validate_einvoice,
 };
-use ledgerly_model::{Address, BaseVoucherKind, Books, RegistrationType, TaxLedgerKind, Voucher};
+use ledgerly_model::{
+    Address, BaseVoucherKind, Books, RegistrationType, TaxLedgerKind, Voucher, VoucherStatus,
+};
 
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
 use crate::voucher_gst::compute_for;
 
+pub use ledgerly_gst::classify::{
+    EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY,
+    EXPORT_SHIPPING_BILL_NO_KEY,
+};
+
 impl Api {
     /// The e-invoice JSON of saved voucher `id`.
     ///
-    /// Only a sales item invoice to a registered buyer maps (credit and debit notes, accounting
-    /// invoices and unregistered buyers are `Unsupported` with the reason), and only when its
-    /// supplier, buyer and items carry what the schema requires.
+    /// A sales item invoice (`INV`) or a credit note (`CRN`, naming in `RefDtls` the invoice its
+    /// reference points to) to a registered buyer maps; debit notes, accounting invoices and
+    /// unregistered buyers are `Unsupported` with the reason, and so is a document whose
+    /// supplier, buyer or items lack what the schema requires.
     ///
     /// # Errors
     /// [`ApiError::UnknownVoucher`] when the voucher is not in the books, plus the errors of the
@@ -69,6 +87,37 @@ impl Api {
     }
 }
 
+impl Api {
+    /// The mapped e-invoice of saved voucher `id` and its JSON, for recording what the IRP
+    /// answered and for spotting a later change (round s23).
+    pub(crate) fn einvoice_document(
+        &self,
+        id: VoucherId,
+    ) -> Result<Outcome<(EInvoice, String)>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let v = books
+            .vouchers
+            .get(&id)
+            .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
+        let Some(number) = v.number.as_deref() else {
+            return Ok(Outcome::unsupported(
+                format!("e-invoice of voucher {}", id.0),
+                "the voucher has no number yet",
+            ));
+        };
+        Ok(match map(books, v, number)?.0 {
+            Outcome::Unsupported(u) => Outcome::Unsupported(u),
+            Outcome::Value(e) => match einvoice_to_json(&e) {
+                Ok(json) => Outcome::Value((e, json)),
+                Err(err) => Outcome::unsupported("e-invoice", err.to_string()),
+            },
+        })
+    }
+}
+
 /// The mapped document, or why there is none.
 struct Mapped(Outcome<EInvoice>);
 
@@ -88,19 +137,79 @@ fn no(reason: impl Into<String>) -> Mapped {
     Mapped(Outcome::unsupported("e-invoice", reason))
 }
 
-/// The seller, the buyer and the place of supply, or why the invoice is not an e-invoice.
-fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty, StateCode), String> {
+/// The document type of voucher `v`, or why it is not a supplier's e-invoice document.
+///
+/// A sales invoice is `INV` and a credit note `CRN`. A debit note in these books is the
+/// purchase-side document (its party is the supplier, as voucher tax and the original-invoice
+/// lookup read it), which the supplier, not the company, reports; it is refused.
+fn doc_type_of(books: &Books, v: &Voucher) -> Result<DocType, String> {
     let kind = books.masters.voucher_types.get(&v.type_id).map(|t| t.base);
     match kind {
-        Some(BaseVoucherKind::Sales) => {}
-        Some(BaseVoucherKind::CreditNote | BaseVoucherKind::DebitNote) => {
-            return Err(
-                "credit and debit notes are not mapped yet (only sales invoices, document type INV)"
-                    .to_owned(),
-            );
-        }
-        Some(_) | None => return Err("only a sales invoice is an e-invoice".to_owned()),
+        Some(BaseVoucherKind::Sales) => Ok(DocType::Invoice),
+        Some(BaseVoucherKind::CreditNote) => Ok(DocType::CreditNote),
+        Some(BaseVoucherKind::DebitNote) => Err(
+            "a debit note here is the purchase-side document (the party is the supplier), so it \
+             is not the company's e-invoice; a debit note raised by the seller to a buyer is not \
+             computed by voucher tax yet"
+                .to_owned(),
+        ),
+        Some(_) | None => Err("only a sales invoice or a credit note is an e-invoice".to_owned()),
     }
+}
+
+/// The invoice a credit note names in its reference: a saved, not cancelled sales voucher of the
+/// same party with that number. None when the note has no reference or it names no such invoice
+/// (the schema's `RefDtls` is optional, so nothing is guessed).
+fn preceding_of(books: &Books, v: &Voucher, doc_type: DocType) -> Vec<PrecedingDoc> {
+    if doc_type != DocType::CreditNote {
+        return Vec::new();
+    }
+    let Some(wanted) = v
+        .reference
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    else {
+        return Vec::new();
+    };
+    books
+        .vouchers
+        .values()
+        .find(|s| {
+            books
+                .masters
+                .voucher_types
+                .get(&s.type_id)
+                .is_some_and(|t| t.base == BaseVoucherKind::Sales)
+                && s.party == v.party
+                && s.status != VoucherStatus::Cancelled
+                && s.number.as_deref().is_some_and(|n| n.trim() == wanted)
+        })
+        .map(|s| PrecedingDoc {
+            number: wanted.to_owned(),
+            date: s.date,
+        })
+        .into_iter()
+        .collect()
+}
+
+/// Who the buyer is, as far as the supply type is concerned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BuyerKind {
+    /// A registered regular taxpayer (`B2B`).
+    Regular,
+    /// An SEZ unit or developer (`SEZWP` or `SEZWOP`).
+    Sez,
+    /// A party outside India (`EXPWP` or `EXPWOP`).
+    Overseas,
+}
+
+/// The seller, the buyer, the place of supply and the kind of buyer, or why the invoice is not
+/// an e-invoice.
+fn parties(
+    books: &Books,
+    v: &Voucher,
+) -> Result<(EInvParty, EInvParty, EInvState, BuyerKind), String> {
     if v.inventory_lines.is_empty() {
         return Err(
             "an accounting invoice has no items to list (ItemList needs HSN codes)".to_owned(),
@@ -117,14 +226,21 @@ fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty, StateCod
         .party
         .as_ref()
         .ok_or("the buyer is not a party ledger")?;
-    let buyer_gstin = details
-        .gstin
-        .as_ref()
-        .filter(|_| matches!(details.registration, RegistrationType::Regular))
-        .ok_or("not applicable: the buyer is not a registered regular taxpayer (B2C)")?;
-    let pos = v
-        .place_of_supply
-        .ok_or("the invoice has no place of supply")?;
+    let kind = match details.registration {
+        RegistrationType::Regular => BuyerKind::Regular,
+        RegistrationType::Sez => BuyerKind::Sez,
+        RegistrationType::Overseas => BuyerKind::Overseas,
+        RegistrationType::Composition
+        | RegistrationType::Unregistered
+        | RegistrationType::Consumer
+        | RegistrationType::Uin => {
+            return Err(
+                "not applicable: the buyer is not a registered regular taxpayer, an SEZ or a \
+                 party outside India (B2C)"
+                    .to_owned(),
+            );
+        }
+    };
     let reg = books
         .company
         .registrations
@@ -147,21 +263,178 @@ fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty, StateCod
         reg.state,
         &books.company.address,
     )?;
+    let who = format!("the buyer {}", buyer.name);
+    if kind == BuyerKind::Overseas {
+        // Validation 21: a direct export's recipient is URP, state and place of supply 96, PIN
+        // 999999.
+        let block = foreign_block(&who, buyer.name.clone(), &details.address)?;
+        return Ok((seller, block, EInvState::OtherCountry, kind));
+    }
+    let buyer_gstin = details
+        .gstin
+        .as_ref()
+        .ok_or_else(|| format!("{who} has no GSTIN"))?;
+    let pos = v
+        .place_of_supply
+        .ok_or("the invoice has no place of supply")?;
     let buyer_state = buyer_gstin
         .state()
         .ok_or("the buyer's GSTIN has no state code")?;
     let buyer_block = party_block(
-        &format!("the buyer {}", buyer.name),
+        &who,
         buyer.name.clone(),
         buyer_gstin.clone(),
         buyer_state,
         &details.address,
     )?;
-    Ok((seller, buyer_block, pos))
+    Ok((seller, buyer_block, EInvState::State(pos), kind))
+}
+
+/// The `TranDtls.SupTyp` of a voucher to a buyer of `kind`: `B2B` for a regular buyer, else the
+/// one zero-rated kind every item line classifies as (see the module docs).
+fn supply_type_of(
+    books: &Books,
+    v: &Voucher,
+    kind: BuyerKind,
+    pack: &RulePack,
+) -> Result<Outcome<SupplyType>, ApiError> {
+    if kind == BuyerKind::Regular {
+        return Ok(Outcome::Value(SupplyType::B2b));
+    }
+    let tos = v.supply_date.unwrap_or(v.date);
+    let rules = match pack.for_time_of_supply(tos) {
+        Outcome::Value(rules) => rules,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let mut found: Option<SupplyType> = None;
+    for line in 0..v.inventory_lines.len() {
+        let class = match classify_line(v, line, &books.masters, &rules)? {
+            Outcome::Value(k) => k,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let this = match class {
+            SupplyKind::ExportWithPayment => SupplyType::Expwp,
+            SupplyKind::ExportUnderLut => SupplyType::Expwop,
+            SupplyKind::SezWithPayment => SupplyType::Sezwp,
+            SupplyKind::SezUnderLut => SupplyType::Sezwop,
+            SupplyKind::Taxable
+            | SupplyKind::Exempt
+            | SupplyKind::NilRated
+            | SupplyKind::NonGst
+            | SupplyKind::DeemedExport
+            | SupplyKind::Advance => {
+                return Ok(Outcome::unsupported(
+                    "e-invoice",
+                    format!(
+                        "item line {} classifies as {class:?}, which is not a zero-rated export \
+                         or SEZ supply; it is not mapped",
+                        line + 1
+                    ),
+                ));
+            }
+        };
+        match found {
+            Some(earlier) if earlier != this => {
+                return Ok(Outcome::unsupported(
+                    "e-invoice",
+                    format!(
+                        "the item lines are of two supply types ({} and {}), and an e-invoice \
+                         has one",
+                        earlier.code(),
+                        this.code()
+                    ),
+                ));
+            }
+            Some(_) | None => found = Some(this),
+        }
+    }
+    Ok(match found {
+        Some(t) => Outcome::Value(t),
+        None => Outcome::unsupported("e-invoice", "the invoice has no item lines"),
+    })
+}
+
+/// `ExpDtls` from the voucher's export keys: `None` when none is set, refused when they are set
+/// on a supply that is not an export, when the shipping bill details are incomplete, or when the
+/// date cannot be read.
+fn export_details(v: &Voucher, supply_type: SupplyType) -> Result<Option<ExportDetails>, String> {
+    let get = |key: &str| {
+        v.extra
+            .get(key)
+            .map(|t| t.trim().to_owned())
+            .filter(|t| !t.is_empty())
+    };
+    let bill_no = get(EXPORT_SHIPPING_BILL_NO_KEY);
+    let bill_date = get(EXPORT_SHIPPING_BILL_DATE_KEY);
+    let port = get(EXPORT_PORT_CODE_KEY);
+    let country = get(EXPORT_COUNTRY_CODE_KEY);
+    if bill_no.is_none() && bill_date.is_none() && port.is_none() && country.is_none() {
+        return Ok(None);
+    }
+    if !supply_type.is_export() {
+        return Err(format!(
+            "export details (shipping bill, port, country) are given but the supply is {}, \
+             not an export",
+            supply_type.code()
+        ));
+    }
+    let missing: Vec<&str> = [
+        ("the shipping bill number", bill_no.is_none()),
+        ("the shipping bill date", bill_date.is_none()),
+        ("the port code", port.is_none()),
+    ]
+    .into_iter()
+    .filter_map(|(what, absent)| absent.then_some(what))
+    .collect();
+    if !missing.is_empty() && missing.len() < 3 {
+        return Err(format!(
+            "the shipping bill number, its date and the port code go together (all three or \
+             none); missing {}",
+            missing.join(", ")
+        ));
+    }
+    let shipping_bill_date = match bill_date {
+        None => None,
+        Some(text) => {
+            let format = time::macros::format_description!("[year]-[month]-[day]");
+            Some(time::Date::parse(&text, &format).map_err(|_| {
+                format!("the shipping bill date \"{text}\" is not a date as yyyy-mm-dd")
+            })?)
+        }
+    };
+    Ok(Some(ExportDetails {
+        shipping_bill_no: bill_no,
+        shipping_bill_date,
+        port,
+        refund_claim: None,
+        currency: None,
+        country,
+    }))
+}
+
+/// The items' assessable value, CGST, SGST, IGST and total, each summed; `None` on overflow.
+fn item_sums(items: &[EInvItem]) -> Option<[Paise; 5]> {
+    let sum = |f: fn(&EInvItem) -> Paise| {
+        items
+            .iter()
+            .try_fold(Paise::ZERO, |acc, i| acc.checked_add(f(i)))
+            .ok()
+    };
+    Some([
+        sum(|i| i.assessable)?,
+        sum(|i| i.cgst)?,
+        sum(|i| i.sgst)?,
+        sum(|i| i.igst)?,
+        sum(|i| i.total)?,
+    ])
 }
 
 fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
-    let (seller, buyer, place_of_supply) = match parties(books, v) {
+    let doc_type = match doc_type_of(books, v) {
+        Ok(t) => t,
+        Err(why) => return Ok(no(why)),
+    };
+    let (seller, buyer, place_of_supply, buyer_kind) = match parties(books, v) {
         Ok(p) => p,
         Err(why) => return Ok(no(why)),
     };
@@ -170,22 +443,19 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Ok(Mapped(Outcome::Unsupported(u))),
     };
+    let supply_type = match supply_type_of(books, v, buyer_kind, &pack)? {
+        Outcome::Value(t) => t,
+        Outcome::Unsupported(u) => return Ok(Mapped(Outcome::Unsupported(u))),
+    };
+    let export = match export_details(v, supply_type) {
+        Ok(x) => x,
+        Err(why) => return Ok(no(why)),
+    };
     let items = match items_of(books, v, &breakup) {
         Ok(items) => items,
         Err(why) => return Ok(no(why)),
     };
-    let sum = |f: fn(&EInvItem) -> Paise| {
-        items
-            .iter()
-            .try_fold(Paise::ZERO, |acc, i| acc.checked_add(f(i)))
-    };
-    let (Ok(assessable), Ok(cgst), Ok(sgst), Ok(igst), Ok(items_total)) = (
-        sum(|i| i.assessable),
-        sum(|i| i.cgst),
-        sum(|i| i.sgst),
-        sum(|i| i.igst),
-        sum(|i| i.total),
-    ) else {
+    let Some([assessable, cgst, sgst, igst, items_total]) = item_sums(&items) else {
         return Ok(no("the item amounts overflow"));
     };
     if let Some(why) = disagrees_with_stored(v, cgst, sgst, igst) {
@@ -196,11 +466,11 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
         return Ok(no("the invoice total overflows"));
     };
     let e = EInvoice {
-        supply_type: SupplyType::B2b,
+        supply_type,
         reverse_charge: false,
         ecom_gstin: None,
         igst_on_intra: false,
-        doc_type: DocType::Invoice,
+        doc_type,
         doc_no: doc_no.to_owned(),
         doc_date: v.date,
         seller,
@@ -219,6 +489,9 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
             round_off,
             total,
         },
+        preceding: preceding_of(books, v, doc_type),
+        export,
+        ewb: None,
     };
     match validate_einvoice(&e) {
         Ok(()) => Ok(Mapped(Outcome::Value(e))),
@@ -265,7 +538,7 @@ fn party_block(
         return Err(format!("{who} has no PIN code (Pin is required)"));
     };
     Ok(EInvParty {
-        gstin,
+        gstin: Some(gstin),
         legal_name: name,
         trade_name: None,
         address1: (*first).to_owned(),
@@ -276,7 +549,46 @@ fn party_block(
         },
         location: (*last).to_owned(),
         pin,
-        state,
+        state: EInvState::State(state),
+        phone: None,
+        email: None,
+    })
+}
+
+/// The `BuyerDtls` block of a party outside India: `URP`, state 96 and PIN 999999
+/// (validation 21); the address lines map as in [`party_block`].
+fn foreign_block(who: &str, name: String, address: &Address) -> Result<EInvParty, String> {
+    let lines: Vec<&str> = address
+        .lines
+        .iter()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+    let (Some(first), Some(last)) = (lines.first(), lines.last()) else {
+        return Err(format!("{who} has no address (Addr1 and Loc are required)"));
+    };
+    if lines.len() < 2 {
+        return Err(format!(
+            "{who} has one address line; the schema needs a street line and a place (Loc)"
+        ));
+    }
+    let middle: Vec<&str> = lines
+        .get(1..lines.len().saturating_sub(1))
+        .unwrap_or_default()
+        .to_vec();
+    Ok(EInvParty {
+        gstin: None,
+        legal_name: name,
+        trade_name: None,
+        address1: (*first).to_owned(),
+        address2: if middle.is_empty() {
+            None
+        } else {
+            Some(middle.join(", "))
+        },
+        location: (*last).to_owned(),
+        pin: 999_999,
+        state: EInvState::OtherCountry,
         phone: None,
         email: None,
     })

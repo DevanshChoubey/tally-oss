@@ -4,10 +4,12 @@
 pub mod classify;
 pub mod composition;
 pub mod compute;
+pub mod einvoice_scope;
 mod error;
 pub mod gstr1;
 pub mod gstr1a;
 pub mod gstr3b;
+pub mod gstr9;
 pub mod itc;
 pub mod itc_conditions;
 pub mod pack;
@@ -17,5 +19,6 @@ pub mod rcm_documents;
 pub mod recon2b;
 pub mod setoff;
 pub mod time_of_supply;
+pub mod unpaid_bills;
 
 pub use error::GstError;

@@ -39,6 +39,8 @@
 
 pub mod balance;
 pub mod day_book;
+mod edoc_card;
+pub mod edoc_form;
 pub mod generic;
 mod ledger_side;
 mod mock;
@@ -66,6 +68,7 @@ use crate::ui::tabs::{tab_strip, tab_strip_width};
 use crate::worker::ApiWorker;
 use crate::{AppCtx, Screen, ScreenAction};
 
+pub use edoc_card::{EDocCardState, EDocCardView, ResponsePicker, edoc_card_view};
 pub use model::{
     DrillTarget, ReportSource, ReportToken, ViewCell, ViewDetail, ViewError, ViewKey, ViewParams,
     ViewReport, ViewRow, ViewRowKind,
@@ -563,7 +566,7 @@ impl ReportViewScreen {
         let Some(format) = ExportFormat::from_path(&path) else {
             self.fail(format!(
                 "\"{}\" was not written: choose a file name ending in .csv or .xlsx.",
-                path.display()
+                crate::ui::shown_path::shown_path(&path)
             ));
             return;
         };
@@ -605,11 +608,17 @@ impl ReportViewScreen {
     fn poll_export(&mut self) {
         match self.export.poll() {
             Some(Done::Ready((path, Ok(Outcome::Value(()))))) => {
-                self.notice = Some(Notice::Info(format!("Exported to {}.", path.display())));
+                self.notice = Some(Notice::Info(format!(
+                    "Exported to {}.",
+                    crate::ui::shown_path::shown_path(&path)
+                )));
             }
             Some(Done::Ready((_, Ok(Outcome::Unsupported(u))))) => self.fail(unsupported_text(&u)),
             Some(Done::Ready((path, Err(e)))) => {
-                self.fail(format!("\"{}\" was not written: {e}", path.display()));
+                self.fail(format!(
+                    "\"{}\" was not written: {e}",
+                    crate::ui::shown_path::shown_path(&path)
+                ));
             }
             Some(Done::Lost) => {
                 self.fail(crate::i18n::lit(

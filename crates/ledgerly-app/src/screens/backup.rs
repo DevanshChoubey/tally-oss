@@ -236,7 +236,7 @@ impl BackupScreen {
                             .settings
                             .folder
                             .as_ref()
-                            .map_or_else(String::new, |f| f.display().to_string());
+                            .map_or_else(String::new, |f| crate::ui::shown_path::shown_path(f));
                         self.frequency = loaded.settings.frequency;
                         self.versions = loaded.settings.keep.to_string();
                     }
@@ -265,7 +265,7 @@ impl BackupScreen {
                     NoteKind::Ok,
                     tr.tf(
                         "backup.notice.taken",
-                        &[("path", &path.display().to_string())],
+                        &[("path", &crate::ui::shown_path::shown_path(&path))],
                     ),
                 )),
                 Some(Done::Restored(Ok(restored))) => {
@@ -275,7 +275,7 @@ impl BackupScreen {
                         tr.tf(
                             "backup.notice.restored",
                             &[
-                                ("path", &restored.path.display().to_string()),
+                                ("path", &crate::ui::shown_path::shown_path(&restored.path)),
                                 ("count", &restored.verify.events_checked.to_string()),
                             ],
                         ),
@@ -324,7 +324,7 @@ impl BackupScreen {
         };
         let folder = self.folder.trim();
         let settings = BackupSettings {
-            folder: (!folder.is_empty()).then(|| PathBuf::from(folder)),
+            folder: (!folder.is_empty()).then(|| crate::ui::shown_path::typed_path(folder)),
             frequency: self.frequency,
             keep,
         };
@@ -360,7 +360,8 @@ impl BackupScreen {
             return;
         }
         if self.restore_to.trim().is_empty() {
-            self.restore_to = restore_target(&loaded.company_file).display().to_string();
+            self.restore_to =
+                crate::ui::shown_path::shown_path(&restore_target(&loaded.company_file));
         }
         self.restoring = true;
     }
@@ -379,7 +380,7 @@ impl BackupScreen {
         else {
             return;
         };
-        let target = PathBuf::from(self.restore_to.trim());
+        let target = crate::ui::shown_path::typed_path(self.restore_to.trim());
         if self.restore_to.trim().is_empty() {
             self.notice = Some((NoteKind::Bad, tr.t("backup.notice.no_target")));
             return;
@@ -495,7 +496,7 @@ impl BackupScreen {
                 tr.tf("backup.upgraded.title", &[("from", &up.from_version)]),
                 tr.tf(
                     "backup.upgraded.backup",
-                    &[("path", &up.backup.display().to_string())],
+                    &[("path", &crate::ui::shown_path::shown_path(&up.backup))],
                 ),
             ];
             for step in &up.ledgers {
@@ -565,7 +566,10 @@ impl BackupScreen {
                         ui,
                         &tr.tf(
                             "backup.folder_hint",
-                            &[("folder", &loaded.default_folder.display().to_string())],
+                            &[(
+                                "folder",
+                                &crate::ui::shown_path::shown_path(&loaded.default_folder),
+                            )],
                         ),
                         TEXT_META,
                         t.text_2,

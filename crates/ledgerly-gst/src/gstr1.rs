@@ -14,7 +14,9 @@
 //! `period` gets exactly one [`BucketedVoucher`]; vouchers outside it are not part of this return
 //! and get none. The same date selects the period in GSTR-3B (card G10) for sales. A voucher whose
 //! time of supply cannot be decided is placed by its voucher date and listed as `NeedsCorrection`. The return holds Table 4 (B2B), 5
-//! (B2CL), 6A (exports), 7 (B2CS, net of credit notes), 8 (nil, exempt, non-GST), 9B (CDNR, and
+//! (B2CL), 6A (exports), 6B and 6C (SEZ supplies and deemed exports, as B2B rows of their
+//! invoice type), 7 (B2CS, net of
+//! credit notes), 8 (nil, exempt, non-GST), 9B (CDNR, and
 //! CDNUR for notes on B2CL invoices), 12 (HSN) and 13 (documents issued).
 //!
 //! # Buckets
@@ -93,7 +95,8 @@
 //!
 //! # Not built (`unsupported:` per voucher)
 //!
-//! Exports, SEZ supplies and reverse charge (the tax computation refuses them), advances
+//! Outward supplies under reverse charge and exports of services (the tax computation refuses
+//! them), advances
 //! (Tables 11A and 11B have no data shape), e-commerce operator supplies (all B2CS rows are "other
 //! than e-commerce"), amendments, and the time-of-supply rules of card G12 beyond the voucher's
 //! own `supply_date` (the same date rule as [`compute_voucher_tax`] is used, because it demands
@@ -115,7 +118,10 @@ use ledgerly_model::{
 };
 
 use crate::GstError;
-use crate::classify::{SupplyKind, classify_line};
+use crate::classify::{
+    EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY, EXPORT_SHIPPING_BILL_NO_KEY, SupplyKind,
+    classify_line,
+};
 use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
 use crate::pack::{RulePack, RuleSet};
 
@@ -942,9 +948,12 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
     }))
 }
 
-/// Table 6A: an export invoice. The port code and the shipping bill are not in the books; the
-/// portal lets the supplier add them. A credit note on an export belongs in CDNUR with the export
-/// type of its invoice, which a note does not carry.
+/// Table 6A: an export invoice, with the port code and the shipping bill the sale records
+/// ([`EXPORT_PORT_CODE_KEY`], [`EXPORT_SHIPPING_BILL_NO_KEY`] and
+/// [`EXPORT_SHIPPING_BILL_DATE_KEY`]; the GSTN manual's 6A Exports tile takes both, read
+/// 2026-11-28). A shipping bill number without its date, or the reverse, needs correction. A
+/// credit note on an export belongs in CDNUR with the export type of its invoice, which a note
+/// does not carry.
 fn export_placement(
     c: &Ctx<'_>,
     is_note: bool,
@@ -958,14 +967,46 @@ fn export_placement(
             "unsupported: a credit note on an export: CDNUR needs the export type of the original invoice, which the note does not carry",
         ));
     }
+    let text = |key: &str| {
+        c.v.extra
+            .get(key)
+            .map(|t| t.trim())
+            .filter(|t| !t.is_empty())
+    };
+    let port_code = text(EXPORT_PORT_CODE_KEY).map(str::to_owned);
+    let shipping_bill = match (
+        text(EXPORT_SHIPPING_BILL_NO_KEY),
+        text(EXPORT_SHIPPING_BILL_DATE_KEY),
+    ) {
+        (None, None) => None,
+        (Some(no), Some(date)) => {
+            let format = time::macros::format_description!("[year]-[month]-[day]");
+            let date = Date::parse(date, &format).map_err(|_| {
+                needs(format!(
+                    "the shipping bill date \"{date}\" is not a date as yyyy-mm-dd"
+                ))
+            })?;
+            Some((no.to_owned(), date))
+        }
+        (Some(_), None) => {
+            return Err(needs(
+                "the shipping bill number has no shipping bill date; 6A takes both",
+            ));
+        }
+        (None, Some(_)) => {
+            return Err(needs(
+                "the shipping bill date has no shipping bill number; 6A takes both",
+            ));
+        }
+    };
     Ok(Placement::Exp {
         with_payment,
         inv: ExpInvoice {
             num: number,
             date: c.v.date,
             value,
-            port_code: None,
-            shipping_bill: None,
+            port_code,
+            shipping_bill,
             items: groups
                 .iter()
                 .map(|g| ExpItem {

@@ -172,6 +172,31 @@ fn a_file_that_cannot_be_read_says_so() {
     assert!(text.starts_with("cannot import "), "{text}");
 }
 
+/// derived: a refusal names the file as the app shows paths (`ledgerly_app::ui::shown_path`), so a
+/// note never shows a local folder; here the test's folder is shown as `~/Documents`.
+#[test]
+fn a_file_that_cannot_be_read_is_named_as_the_app_shows_paths() {
+    let worker = ApiWorker::spawn(sample("s22-file-bad-shown.ledgerly")).unwrap();
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("s22-shown");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("notes.xml");
+    std::fs::write(&path, "this is not xml").unwrap();
+    ledgerly_app::ui::shown_path::show_paths_under(dir, "~/Documents");
+    let mut screen = screen();
+    screen.set_file_form(
+        Some(FileKind::Transactions),
+        &path.display().to_string(),
+        None,
+    );
+    screen.start_file_import(Some(&worker));
+    finished(&mut screen);
+    let text = failed(&screen);
+    assert!(
+        text.starts_with("cannot import ~/Documents/notes.xml: "),
+        "{text}"
+    );
+}
+
 fn input(events: Vec<Event>) -> RawInput {
     RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366.0, 768.0))),
@@ -785,6 +810,9 @@ fn yes_takes_a_backup_before_the_import_and_says_where() {
     )
     .unwrap();
     let worker = ApiWorker::spawn(api).unwrap();
+    // A fixed shown name for the test's folder, so the note reads the same on every machine (a
+    // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).
+    ledgerly_app::ui::shown_path::show_paths_under(company.clone(), "~/s22-company");
     let path = fixture("s22-file-backup-yes.xml", MASTERS);
     let mut screen = ImportScreen::new(date!(2026 - 11 - 27)).unwrap();
     screen.set_file_form(
@@ -804,6 +832,6 @@ fn yes_takes_a_backup_before_the_import_and_says_where() {
     let lines = screen.file_lines();
     assert_eq!(
         lines[1],
-        format!("Backup taken first: {}", backup.display())
+        "Backup taken first: ~/s22-company/Backups/sample-backup-19700101T000000Z.ledgerly"
     );
 }

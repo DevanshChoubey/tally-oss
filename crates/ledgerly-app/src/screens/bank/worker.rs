@@ -652,7 +652,7 @@ impl BankScreen {
         if ExportFormat::from_path(&path).is_none() {
             self.export_notice = Some(format!(
                 "\"{}\" was not written: choose a file name ending in .csv or .xlsx.",
-                path.display()
+                crate::ui::shown_path::shown_path(&path)
             ));
             return;
         }
@@ -686,9 +686,14 @@ impl BankScreen {
 
     fn apply_export(&mut self, path: &std::path::Path, answer: Result<Outcome<()>, String>) {
         self.export_notice = Some(match answer {
-            Ok(Outcome::Value(())) => format!("Exported to {}.", path.display()),
+            Ok(Outcome::Value(())) => {
+                format!("Exported to {}.", crate::ui::shown_path::shown_path(path))
+            }
             Ok(Outcome::Unsupported(u)) => unsupported_text(&u),
-            Err(text) => format!("\"{}\" was not written: {text}", path.display()),
+            Err(text) => format!(
+                "\"{}\" was not written: {text}",
+                crate::ui::shown_path::shown_path(path)
+            ),
         });
     }
 

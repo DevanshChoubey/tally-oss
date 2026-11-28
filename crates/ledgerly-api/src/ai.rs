@@ -156,7 +156,8 @@ impl Api {
                 | Event::Gstr2bImported { .. }
                 | Event::ImsActionRecorded { .. }
                 | Event::Gstr3bFiled { .. }
-                | Event::AiActivityRecorded(_) => None,
+                | Event::AiActivityRecorded(_)
+                | Event::EDocRecorded(_) => None,
             })
             .collect())
     }
@@ -210,7 +211,8 @@ fn tier_word(event: &Event) -> Option<&String> {
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
-        | Event::AiActivityRecorded(_) => None,
+        | Event::AiActivityRecorded(_)
+        | Event::EDocRecorded(_) => None,
     }
 }
 

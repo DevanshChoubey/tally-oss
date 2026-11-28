@@ -35,6 +35,7 @@ sha2.workspace = true
 insta.workspace = true
 tempfile.workspace = true
 rust_xlsxwriter.workspace = true
+serde_json.workspace = true
 ledgerly-store.workspace = true
 rusqlite.workspace = true
 

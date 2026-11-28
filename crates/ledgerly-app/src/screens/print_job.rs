@@ -101,7 +101,10 @@ pub fn write_failure(path: &Path, error: &std::io::Error) -> String {
         .map_or(reason.as_str(), |(text, _code)| text);
     crate::i18n::tf(
         "print.write_failure",
-        &[("path", &path.display().to_string()), ("reason", reason)],
+        &[
+            ("path", &crate::ui::shown_path::shown_path(path)),
+            ("reason", reason),
+        ],
     )
 }
 
@@ -310,7 +313,7 @@ impl PrintJob {
                 Err(TryRecvError::Empty) => {}
                 Ok(Ok(path)) => {
                     self.writing = None;
-                    let shown = path.display().to_string();
+                    let shown = crate::ui::shown_path::shown_path(&path);
                     self.saved = Some(path);
                     return Some(Notice::Info(crate::i18n::tf(
                         "print.saved",

@@ -44,8 +44,9 @@ in Rust with [egui](https://github.com/emilk/egui).
   outstanding bills, with drill-down to the voucher. Reports can be exported to CSV and XLSX.
 - **GST.** Place of supply and tax on vouchers; GSTR-1 and GSTR-1A by section with JSON export;
   GSTR-3B working with the set-off of input credit; GSTR-2B and IMS actions with reconciliation;
-  e-invoice JSON for a sales invoice. Ledgerly does not call any GST portal API: you upload the
-  files yourself. There is no e-way bill yet (see the known gaps).
+  e-invoice JSON for a sales invoice or credit note and e-way bill JSON; the IRP's IRN and the
+  e-way bill number recorded from the portals' response files and printed on the invoice
+  (`ledgerly edoc`). Ledgerly does not call any GST portal API: you upload the files yourself.
 - **Bank.** Import statements in CSV, XLSX and MT940; match entries and reconcile; record cheques.
 - **Stock.** Stock items, units and godown masters; invoices for items; stock valuation. Item
   invoices work in a company with one godown; with more than one, the invoice is refused because
@@ -232,7 +233,8 @@ Not in 1.0.0:
 - The AI assistant (see above).
 - Printing straight to a printer (save as PDF, then print).
 - GSTR-3B JSON export, and e-invoice upload (Ledgerly writes the e-invoice JSON; you upload it).
-- E-way bill JSON. Format code exists in `ledgerly-gst-formats`, but no screen or command uses it.
+- E-way bill JSON, the IRP's answer and the e-Invoice screen (they arrive after 1.0.0; see
+  CHANGELOG.md, Unreleased).
 - Cost-centre allocation on vouchers, and a cost-centre report (the masters exist).
 - Item invoices in a company with more than one godown.
 - Backup and restore, and the update check (both arrive after 1.0.0; see CHANGELOG.md, Unreleased).

@@ -315,6 +315,12 @@ fn opening_a_company_whose_daily_backup_is_due_takes_it() {
 #[test]
 fn the_backup_tab_shows_the_settings_and_an_empty_folder() {
     let (path, mut app) = app_with_company("tab-empty");
+    // A fixed shown name for the test's folder, so the note reads the same on every machine (a
+    // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).
+    ledgerly_app::ui::shown_path::show_paths_under(
+        path.parent().unwrap().to_path_buf(),
+        "~/s23-tab-empty",
+    );
     let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
     let text = settle_on(&mut screen, &mut app, "Backup settings");
     for words in [
@@ -332,9 +338,8 @@ fn the_backup_tab_shows_the_settings_and_an_empty_folder() {
     ] {
         assert!(text.contains(words), "missing {words:?}:\n{text}");
     }
-    let beside = path.parent().unwrap().join("Backups").display().to_string();
     assert!(
-        text.contains(&beside),
+        text.contains("~/s23-tab-empty/Backups"),
         "the default folder is named:\n{text}"
     );
 }
@@ -391,9 +396,76 @@ fn alt_b_backs_up_now_and_the_list_shows_it() {
     assert_eq!(screen.backups().len(), 1);
 }
 
+/// derived: the screen's notes name folders and files as the app shows paths
+/// (`ledgerly_app::ui::shown_path`), so no note shows a local folder; here the company's folder is
+/// shown as `~/Documents`.
+#[test]
+fn the_folder_hint_and_the_taken_note_name_paths_as_the_app_shows_them() {
+    let (path, mut app) = app_with_company("tab-shown");
+    ledgerly_app::ui::shown_path::show_paths_under(
+        path.parent().unwrap().to_path_buf(),
+        "~/Documents",
+    );
+    let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
+    let text = settle_on(&mut screen, &mut app, "Backup settings");
+    assert!(text.contains("~/Documents/Backups"), "the hint:\n{text}");
+    let _ = frame(&mut screen, &mut app, &[(Key::B, ALT)]);
+    let text = settle_on(&mut screen, &mut app, "Backup taken and checked.");
+    assert!(
+        text.contains("Backup taken and checked. ~/Documents/Backups/"),
+        "the note:\n{text}"
+    );
+}
+
+/// The "Restore to" and "Backup folder" fields are filled with paths as the app shows them (the
+/// company's folder shown as `~/Documents`), and the shown text still names the real file:
+/// Ctrl+A restores to it, and a saved folder reopens under its shown name.
+#[test]
+fn the_restore_and_folder_fields_show_paths_as_the_app_shows_them_and_still_name_the_real_file() {
+    let (path, mut app) = app_with_company("tab-restore-shown");
+    let parent = path.parent().unwrap().to_path_buf();
+    ledgerly_app::ui::shown_path::show_paths_under(parent.clone(), "~/Documents");
+    let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
+    let _ = settle_on(&mut screen, &mut app, "Backup settings");
+    screen.set_folder("~/Documents/chosen");
+    let _ = frame(&mut screen, &mut app, &[(Key::A, CTRL)]);
+    let _ = settle_on(&mut screen, &mut app, "Backup settings saved.");
+    let stored = on_worker(&app, |api| api.backup_settings().unwrap());
+    assert_eq!(stored.folder, Some(parent.join("chosen")));
+
+    let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
+    let text = settle_on(&mut screen, &mut app, "Backup settings");
+    assert!(text.contains("~/Documents/chosen"), "the folder:\n{text}");
+    assert!(!text.contains(&parent.display().to_string()), "{text}");
+
+    let _ = frame(&mut screen, &mut app, &[(Key::B, ALT)]);
+    let _ = settle_on(&mut screen, &mut app, "Backup taken and checked.");
+    let text = frame(&mut screen, &mut app, &[(Key::Enter, NONE)]);
+    let text = if text.contains("Restore to") {
+        text
+    } else {
+        frame(&mut screen, &mut app, &[])
+    };
+    assert!(
+        text.contains("~/Documents/fictional-restored.ledgerly"),
+        "the field:\n{text}"
+    );
+    assert!(!text.contains(&parent.display().to_string()), "{text}");
+    let _ = frame(&mut screen, &mut app, &[(Key::A, CTRL)]);
+    let _ = settle_on(&mut screen, &mut app, "Restored to");
+    let target = path.with_file_name("fictional-restored.ledgerly");
+    assert!(Api::open(&target).unwrap().verify().unwrap().is_ok());
+}
+
 #[test]
 fn enter_then_ctrl_a_restores_the_selected_backup_to_a_new_checked_file() {
     let (path, mut app) = app_with_company("tab-restore");
+    // A fixed shown name for the test's folder, so the note reads the same on every machine (a
+    // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).
+    ledgerly_app::ui::shown_path::show_paths_under(
+        path.parent().unwrap().to_path_buf(),
+        "~/s23-tab-restore",
+    );
     let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
     let _ = settle_on(&mut screen, &mut app, "Backup settings");
     let _ = frame(&mut screen, &mut app, &[(Key::B, ALT)]);
@@ -410,7 +482,10 @@ fn enter_then_ctrl_a_restores_the_selected_backup_to_a_new_checked_file() {
         "{text}"
     );
     let target = path.with_file_name("fictional-restored.ledgerly");
-    assert!(text.contains(&target.display().to_string()), "{text}");
+    assert!(
+        text.contains("~/s23-tab-restore/fictional-restored.ledgerly"),
+        "{text}"
+    );
     let _ = frame(&mut screen, &mut app, &[(Key::A, CTRL)]);
     let text = settle_on(&mut screen, &mut app, "Restored to");
     assert!(text.contains("Audit chain verified"), "{text}");

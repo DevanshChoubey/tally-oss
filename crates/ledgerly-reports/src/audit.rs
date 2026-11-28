@@ -72,6 +72,7 @@ use ledgerly_core::{
     LedgerId, Outcome, Period, StockGroupId, StockItemId, UnitId, Unsupported, VoucherId,
     VoucherTypeId,
 };
+use ledgerly_model::edoc::EDocEvent;
 use ledgerly_model::{Books, MasterSnapshot, Voucher};
 use ledgerly_store::{Actor, AuditRecord, Event, StoredImsAction};
 use time::OffsetDateTime;
@@ -332,6 +333,7 @@ fn vouchers_of(event: &Event) -> Vec<&Voucher> {
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
         | Event::AiActivityRecorded(_)
+        | Event::EDocRecorded(_)
         | Event::MatchConfirmed(_)
         | Event::AiProposalRecorded(_) => Vec::new(),
     }
@@ -492,6 +494,7 @@ fn describe(rec: &AuditRecord, books: &Books) -> (ObjectKey, String, String) {
             format!("Marked GSTR-3B filed on {filed_on}"),
         ),
         Event::AiActivityRecorded(activity) => ai_activity_row(rec.seq, activity),
+        Event::EDocRecorded(e) => edoc_row(e, books),
         Event::AiProposalRecorded(proposal) => (
             ObjectKey::AiProposal(rec.seq),
             format!("assistant proposal by {}", proposal.model),
@@ -501,6 +504,40 @@ fn describe(rec: &AuditRecord, books: &Books) -> (ObjectKey, String, String) {
                 "Assistant proposal not accepted".to_owned()
             },
         ),
+    }
+}
+
+/// The row of an e-invoice or e-way bill event: it is about its voucher.
+fn edoc_row(e: &EDocEvent, books: &Books) -> (ObjectKey, String, String) {
+    let action = match e {
+        EDocEvent::IrnRecorded { record, .. } => {
+            format!("Recorded IRN {} (Ack No. {})", record.irn, record.ack_no)
+        }
+        EDocEvent::IrnCancelled { irn, reason, .. } => {
+            format!("Recorded IRN {irn} cancelled ({})", reason.label())
+        }
+        EDocEvent::EwbRecorded { record, .. } => {
+            format!("Recorded e-way bill {}", record.ewb_no)
+        }
+        EDocEvent::EwbExtended {
+            ewb_no,
+            valid_until,
+            ..
+        } => format!(
+            "Recorded e-way bill {ewb_no} extended to {}",
+            valid_until.date()
+        ),
+        EDocEvent::EwbCancelled { ewb_no, reason, .. } => {
+            format!(
+                "Recorded e-way bill {ewb_no} cancelled ({})",
+                reason.label()
+            )
+        }
+    };
+    let id = e.voucher();
+    match books.vouchers.get(&id) {
+        Some(v) => voucher_description(v, books, &action),
+        None => (ObjectKey::Voucher(id), format!("voucher {}", id.0), action),
     }
 }
 
@@ -790,6 +827,7 @@ fn deleted_altered(
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
             | Event::AiActivityRecorded(_)
+            | Event::EDocRecorded(_)
             | Event::MatchConfirmed(_)
             | Event::AiProposalRecorded(_) => false,
         };

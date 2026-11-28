@@ -10,8 +10,6 @@
 //! words (rule: never a silent default). The result is the API's summary: the counts, then every
 //! object that was not imported with its reason. The screen computes no figure (rule C4).
 
-use std::path::PathBuf;
-
 use egui::{RichText, Ui};
 use ledgerly_api::{FileImportSummary, ImportNote, MasterBehaviour, VoucherBehaviour, XmlImport};
 use ledgerly_core::{Outcome, Unsupported};
@@ -108,14 +106,25 @@ impl FileImport {
             return;
         };
         self.state = FileImportState::Running;
-        let path = PathBuf::from(path);
+        // The field may hold a path as the app shows it (`~/...`).
+        let path = crate::ui::shown_path::typed_path(&path);
         self.latest.start(handle, move |api| {
             let done = if back_up {
                 api.back_up_and_import_tally_xml_file(what, &path)
             } else {
                 api.import_tally_xml_file(what, &path)
             };
-            done.map_err(|e| e.to_string())
+            done.map_err(|e| {
+                // The refusal names the file as the app shows paths, never a local folder.
+                if let ledgerly_api::ApiError::FileImport { path, reason } = &e {
+                    format!(
+                        "cannot import {}: {reason}",
+                        crate::ui::shown_path::shown_path(path)
+                    )
+                } else {
+                    e.to_string()
+                }
+            })
         });
     }
 
@@ -147,7 +156,7 @@ impl FileImport {
         let title = crate::i18n::t("import.file.dialog_title");
         let filter = crate::i18n::t("import.file.filter");
         if let Some(path) = crate::ui::dialogs::open_file(&title, &[(&filter, &["xml"])]) {
-            self.path = path.display().to_string();
+            self.path = crate::ui::shown_path::shown_path(&path);
         }
     }
 }
@@ -205,7 +214,7 @@ fn backup_line(summary: &FileImportSummary) -> Option<String> {
     summary.backup.as_ref().map(|path| {
         crate::i18n::tf(
             "import.file.backup_taken",
-            &[("path", &path.display().to_string())],
+            &[("path", &crate::ui::shown_path::shown_path(path))],
         )
     })
 }
@@ -504,7 +513,7 @@ fn draw_result(ui: &mut Ui, state: &FileImportState, show: bool) {
         &[
             Some(summary_line(summary)),
             backup_line(summary),
-            Some(summary.path.display().to_string()),
+            Some(crate::ui::shown_path::shown_path(&summary.path)),
         ]
         .into_iter()
         .flatten()

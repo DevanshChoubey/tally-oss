@@ -8,6 +8,7 @@
 //! fictional: names, identifiers (GSTINs use the fake PAN pattern `ZZZZZ####Z` with a valid check
 //! character), bank accounts and IFSC codes are invented.
 
+pub mod composition;
 mod error;
 mod load;
 mod seed;

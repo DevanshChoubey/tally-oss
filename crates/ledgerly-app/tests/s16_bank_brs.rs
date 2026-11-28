@@ -139,6 +139,9 @@ fn ctrl_e_writes_the_statement_to_the_file_chosen() {
     let (d, w, bank) = open();
     let mut screen = BankScreen::worker("Saptagiri", bank, date!(2026 - 11 - 20));
     settle(&mut screen, &w);
+    // A fixed shown name for the test's folder, so the note reads the same on every machine (a
+    // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).
+    ledgerly_app::ui::shown_path::show_paths_under(d.path().to_path_buf(), "~/s16-out");
     let path = d.path().join("brs.csv");
     screen.export_statement_to(path.clone());
     settle(&mut screen, &w);
@@ -148,7 +151,7 @@ fn ctrl_e_writes_the_statement_to_the_file_chosen() {
     assert!(text.contains("Kaveri Packaging Pvt Ltd"), "{text}");
     assert_eq!(
         screen.export_notice(),
-        Some(format!("Exported to {}.", path.display()).as_str())
+        Some("Exported to ~/s16-out/brs.csv.")
     );
 }
 

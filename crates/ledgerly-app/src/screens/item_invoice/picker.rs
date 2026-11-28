@@ -150,6 +150,7 @@ impl ItemInvoiceScreen {
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
+            | Field::Export(_)
             | Field::Narration => None,
         }
     }

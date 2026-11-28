@@ -454,6 +454,21 @@ enum Fixture {
     /// of the mock's `sales-invoice.einvoice-not-ready` ("A registered buyer whose address has no
     /// PIN code"). Capture-only: the sample's own seed holds the PIN.
     GodavariBuyerNoPin,
+    /// The sample company with an overseas buyer, Pacific Imports, under Sundry Debtors: the
+    /// mock's `sales-invoice.export`.
+    GodavariExport,
+    /// The sample company with SI/0412's IRN recorded from the IRP response
+    /// ([`sample_irn_response`]) and the invoice then re-dated 15 Nov, so its QR code no longer
+    /// matches it: the mock's `balance-sheet.voucher-irn-mismatch`.
+    GodavariIrnMismatch,
+    /// The sample company with SI/0412's IRN and e-way bill recorded on 14 Nov and both cancelled
+    /// that evening (the clock set to then for the cancellations): the mock's
+    /// `balance-sheet.voucher-irn-cancelled`.
+    GodavariIrnCancelled,
+    /// The sample company with e-invoicing applicable from 1 Nov 2026 and SI/0412's IRN recorded
+    /// from the IRP response ([`sample_irn_response`]): the mock's `einvoice.default` and
+    /// `einvoice.settings` (index.html, the e-Invoice screen's comment).
+    GodavariEInvoicing,
     /// The sample company with the assistant attached (later release): the fixed-answers test
     /// provider, never a real model, and one bill-photo draft stored as the bill reader would
     /// store it ([`godavari_assistant_file`]). Shown only on shots taken with [`Shot::ai_on`].
@@ -499,6 +514,14 @@ enum Fixture {
     Blank,
     /// [`Fixture::Blank`] with inventory on ([`blank_inventory_company_file`]).
     BlankInventory,
+    /// Sahyadri Agro Implements, the composition sample
+    /// ([`ledgerly_sample::composition::create_composition`]): the mock's `gst.cmp08`.
+    Composition,
+    /// The composition sample with no category recorded: the mock's `gst.cmp08-no-category`.
+    CompositionNoCategory,
+    /// The sample company with monthly filing recorded, so the unpaid bills name the return of
+    /// each reversal: the mock's `gst.unpaid-bills`.
+    GodavariMonthly,
     /// No company at all: the shell exactly as the app's `main` builds it
     /// (`Shell::cold_start`), with nothing opened. This is what a user sees on first launch.
     Cold,
@@ -582,6 +605,10 @@ impl Fixture {
             }
             Fixture::GodavariNo2b => Some(godavari_no_2b_file(dir)),
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
+            Fixture::GodavariExport => Some(godavari_export_file(dir)),
+            Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
+            Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
+            Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
             Fixture::GodavariAssistant => {
                 Some(with_reader(godavari_assistant_file(dir), false, false))
@@ -614,6 +641,16 @@ impl Fixture {
             }
             Fixture::GodavariTemplate => Some(godavari_templates_file(dir, false)),
             Fixture::GodavariStock => Some(godavari_templates_file(dir, true)),
+            Fixture::Composition => Some(composition_file(dir, true)),
+            Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
+            Fixture::GodavariMonthly => {
+                let mut api = godavari_company_file(dir);
+                let recorded = api
+                    .set_gst_filing(ledgerly_api::GstFiling::Monthly)
+                    .unwrap();
+                assert!(matches!(recorded, ledgerly_core::Outcome::Value(())));
+                Some(api)
+            }
             Fixture::Cold | Fixture::ColdRecent | Fixture::ColdLocked => None,
         }
     }
@@ -633,6 +670,10 @@ impl Fixture {
                     Fixture::Godavari
                     | Fixture::GodavariNo2b
                     | Fixture::GodavariBuyerNoPin
+                    | Fixture::GodavariExport
+                    | Fixture::GodavariIrnMismatch
+                    | Fixture::GodavariIrnCancelled
+                    | Fixture::GodavariEInvoicing
                     | Fixture::GodavariShortStock
                     | Fixture::GodavariAssistant
                     | Fixture::GodavariWords
@@ -656,6 +697,9 @@ impl Fixture {
                     | Fixture::GodavariEncrypted
                     | Fixture::GodavariTemplate
                     | Fixture::GodavariStock
+                    | Fixture::Composition
+                    | Fixture::CompositionNoCategory
+                    | Fixture::GodavariMonthly
                     | Fixture::Cold
                     | Fixture::ColdRecent
                     | Fixture::ColdLocked => None,
@@ -748,9 +792,13 @@ impl Fixture {
                 ctx.company_file = Some(path);
             }
             Fixture::Godavari
+            | Fixture::GodavariIrnMismatch
+            | Fixture::GodavariIrnCancelled
+            | Fixture::GodavariEInvoicing
             | Fixture::GodavariHeld
             | Fixture::GodavariNo2b
             | Fixture::GodavariBuyerNoPin
+            | Fixture::GodavariExport
             | Fixture::GodavariShortStock
             | Fixture::GodavariAssistant
             | Fixture::GodavariWords
@@ -768,6 +816,9 @@ impl Fixture {
             | Fixture::BlankInventory
             | Fixture::GodavariTemplate
             | Fixture::GodavariStock
+            | Fixture::Composition
+            | Fixture::CompositionNoCategory
+            | Fixture::GodavariMonthly
             | Fixture::Cold
             | Fixture::ColdRecent
             | Fixture::ColdLocked => {}
@@ -1027,6 +1078,39 @@ fn godavari_company_file(dir: &Path) -> Api {
     api
 }
 
+/// The sample company with Pacific Imports, a buyer outside India (registration Overseas, no
+/// GSTIN and no state; a street line and a place, as the e-invoice needs), under Sundry Debtors,
+/// at the next free ledger id.
+fn godavari_export_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let next = books.masters.ledgers.keys().map(|id| id.0).max().unwrap() + 1;
+    let mut pacific = ledger(
+        LedgerId(next),
+        "Pacific Imports",
+        ReservedGroup::SundryDebtors,
+    );
+    pacific.party = Some(PartyDetails {
+        registration: RegistrationType::Overseas,
+        gstin: None,
+        pan: None,
+        state: None,
+        address: Address {
+            lines: vec!["200 Market Street".to_owned(), "San Francisco".to_owned()],
+            country: "United States".to_owned(),
+            ..Address::default()
+        },
+    });
+    match api.execute(ledgerly_api::Command::CreateLedger(pacific)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => {}
+        other => panic!("the ledger was not created: {other:?}"),
+    }
+    api
+}
+
 /// The sample company with Shree Ganesh Traders' PIN code taken out of its address, so the
 /// e-Invoice cell of an invoice to it says what is missing.
 fn godavari_buyer_no_pin_file(dir: &Path) -> Api {
@@ -1050,7 +1134,169 @@ fn godavari_buyer_no_pin_file(dir: &Path) -> Api {
     api
 }
 
+/// `bytes` in base64url without padding, as a JWT writes its parts.
+fn b64url(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
+        for i in 0..=chunk.len() {
+            out.push(char::from(A[((n >> (18 - 6 * i)) & 63) as usize]));
+        }
+    }
+    out
+}
+
+/// The IRN the capture responses carry (the NIC sandbox page's sample IRN).
+const SAMPLE_IRN: &str = "11f8ef701fe294d4a14aad0b12457e62775d0fdc41a0acf05b74fbb2ddc47acb";
+
+/// An IRP Generate IRN response for the sample's SI/0412, Ack Date 14 Nov 2026 16:42 IST, with the
+/// e-way bill the IRP generated with it. Its signed QR code carries the fields of the e-invoice
+/// JSON the engine writes for the invoice (a capture stand-in for the IRP, whose signature is not
+/// verified), with `DocNo` replaced by `doc_no` when given: a response for another invoice.
+fn sample_irn_response(dir: &Path, doc_no: Option<&str>) -> String {
+    let source = dir.join("irn-source");
+    std::fs::create_dir_all(&source).unwrap();
+    let api = godavari_company_file(&source);
+    let id = match api.einvoice_voucher("INV", "SI/0412") {
+        Ok(ledgerly_core::Outcome::Value(id)) => id,
+        other => panic!("SI/0412 is not in the sample: {other:?}"),
+    };
+    let json = match api.einvoice_json(id) {
+        Ok(ledgerly_core::Outcome::Value(j)) => j,
+        other => panic!("SI/0412 has no e-invoice JSON: {other:?}"),
+    };
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let data = serde_json::json!({
+        "SellerGstin": v["SellerDtls"]["Gstin"],
+        "BuyerGstin": v["BuyerDtls"]["Gstin"],
+        "DocNo": doc_no.map_or_else(|| v["DocDtls"]["No"].clone(), serde_json::Value::from),
+        "DocTyp": v["DocDtls"]["Typ"],
+        "DocDt": v["DocDtls"]["Dt"],
+        "TotInvVal": v["ValDtls"]["TotInvVal"],
+        "ItemCnt": v["ItemList"].as_array().map_or(0, Vec::len),
+        "MainHsnCode": v["ItemList"][0]["HsnCd"],
+        "Irn": SAMPLE_IRN,
+    })
+    .to_string();
+    let payload = serde_json::json!({ "data": data, "iss": "NIC" }).to_string();
+    let qr = format!(
+        "{}.{}.c2lnbmF0dXJl",
+        b64url(br#"{"alg":"RS256","typ":"JWT"}"#),
+        b64url(payload.as_bytes())
+    );
+    serde_json::json!({
+        "AckNo": 112_610_000_002_315_u64,
+        "AckDt": "2026-11-14 16:42:00",
+        "Irn": SAMPLE_IRN,
+        "SignedQRCode": qr,
+        "Status": "ACT",
+        "EwbNo": 191_008_688_443_u64,
+        "EwbDt": "2026-11-14 16:45:00",
+        "EwbValidTill": "2026-11-15 23:59:00",
+    })
+    .to_string()
+}
+
+/// The sample company with SI/0412's IRN recorded. `cancelled`: its e-way bill and IRN are then
+/// cancelled on the evening of 14 Nov; otherwise the invoice is re-dated 15 Nov after the IRN,
+/// which its QR code no longer matches.
+fn godavari_irn_file(dir: &Path, cancelled: bool) -> Api {
+    let response = sample_irn_response(dir, None);
+    let mut api = godavari_company_file(dir);
+    let id = match api.einvoice_voucher("INV", "SI/0412") {
+        Ok(ledgerly_core::Outcome::Value(id)) => id,
+        other => panic!("SI/0412 is not in the sample: {other:?}"),
+    };
+    let ok = |out: Result<ledgerly_core::Outcome<()>, ledgerly_api::ApiError>, what: &str| match out
+    {
+        Ok(ledgerly_core::Outcome::Value(())) => {}
+        other => panic!("{what}: {other:?}"),
+    };
+    let answer = ledgerly_api::parse_irp_response(&response).unwrap();
+    ok(
+        api.record_irn(id, &answer, ledgerly_api::IrnSource::ApiResponse),
+        "the IRN was not recorded",
+    );
+    if cancelled {
+        let ist = time::UtcOffset::from_hms(5, 30, 0).unwrap();
+        let at = |h, m| {
+            time::macros::date!(2026 - 11 - 14)
+                .with_hms(h, m, 0)
+                .unwrap()
+                .assume_offset(ist)
+        };
+        api.set_clock(Clock::Fixed(at(18, 1)));
+        ok(
+            api.record_ewb_cancelled(
+                id,
+                ledgerly_model::edoc::EwbCancelReason::DataEntryMistake,
+                "Wrong quantity",
+            ),
+            "the e-way bill was not cancelled",
+        );
+        api.set_clock(Clock::Fixed(at(18, 5)));
+        ok(
+            api.record_irn_cancelled(
+                id,
+                ledgerly_model::edoc::IrnCancelReason::DataEntryMistake,
+                "Wrong quantity",
+            ),
+            "the IRN was not cancelled",
+        );
+        api.set_clock(sample_clock());
+    } else {
+        let books = match api.books() {
+            Ok(ledgerly_core::Outcome::Value(b)) => b,
+            other => panic!("no books: {other:?}"),
+        };
+        let mut voucher = books.vouchers.get(&id).cloned().unwrap();
+        voucher.date = time::macros::date!(2026 - 11 - 15);
+        match api.execute(ledgerly_api::Command::AlterVoucher(voucher)) {
+            Ok(ledgerly_core::Outcome::Value(_)) => {}
+            other => panic!("SI/0412 was not altered: {other:?}"),
+        }
+    }
+    api
+}
+
+/// The sample company with e-invoicing applicable from 1 Nov 2026 (the mock's date) and
+/// SI/0412's IRN recorded from [`sample_irn_response`].
+fn godavari_einvoicing_file(dir: &Path) -> Api {
+    let response = sample_irn_response(dir, None);
+    let mut api = godavari_company_file(dir);
+    let id = match api.einvoice_voucher("INV", "SI/0412") {
+        Ok(ledgerly_core::Outcome::Value(id)) => id,
+        other => panic!("SI/0412 is not in the sample: {other:?}"),
+    };
+    let answer = ledgerly_api::parse_irp_response(&response).unwrap();
+    match api.record_irn(id, &answer, ledgerly_api::IrnSource::ApiResponse) {
+        Ok(ledgerly_core::Outcome::Value(())) => {}
+        other => panic!("the IRN was not recorded: {other:?}"),
+    }
+    match api.set_einvoice_applicable_from(Some(time::macros::date!(2026 - 11 - 01))) {
+        Ok(ledgerly_core::Outcome::Value(())) => {}
+        other => panic!("the e-invoicing date was not set: {other:?}"),
+    }
+    api
+}
+
 /// The sample company with no 2B file, no IMS action and no filing recorded.
+/// The composition sample in `dir`, with its Manufacturer category when `category`.
+fn composition_file(dir: &Path, category: bool) -> Api {
+    let path = dir.join("snapshot-composition.ledgerly");
+    let _removed = std::fs::remove_file(&path);
+    if category {
+        ledgerly_sample::composition::create_composition(&path, sample_clock()).unwrap()
+    } else {
+        ledgerly_sample::composition::create_composition_without_category(&path, sample_clock())
+            .unwrap()
+    }
+}
+
 fn godavari_no_2b_file(dir: &Path) -> Api {
     let path = ledgerly_sample::path_under(dir);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1859,7 +2105,7 @@ enum SaveTarget {
 impl SaveTarget {
     /// The path under `dir` the dialog answers with.
     fn path(self, dir: &Path) -> PathBuf {
-        let dir = dir.join("scripted-saves");
+        let dir = dir.join(ledgerly_app::ui::capture::CAPTURE_DOCUMENTS);
         std::fs::create_dir_all(&dir).unwrap();
         match self {
             SaveTarget::Writable => {
@@ -1877,6 +2123,15 @@ impl SaveTarget {
     }
 }
 
+/// The bulk-generation result of [`ScriptedFile::IrnBulkResult`]: the bulk tool's columns as
+/// `ledgerly-api/src/einvoice_irn.rs` reads them, a fictional 64-character IRN for SI/0401 and
+/// SI/0499, a number the sample does not use.
+const IRN_BULK_RESULT: &str = "Document Type,Document No.,Document Date,Ack No.,Ack Date,IRN,Status\n\
+INV,SI/0401,02/11/2026,112610000002401,2026-11-02 11:05:00,\
+1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b,ACT\n\
+INV,SI/0499,02/11/2026,112610000002402,2026-11-02 11:06:00,\
+2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c,ACT\n";
+
 /// A file a flow hands to the next open-file dialog.
 #[derive(Clone, Copy)]
 enum ScriptedFile {
@@ -1891,6 +2146,16 @@ enum ScriptedFile {
     LedgersFromOldApp,
     /// A text file that is not XML (the mock's `import.file-error`).
     NotXml,
+    /// The IRP's Generate IRN response for SI/0412 ([`sample_irn_response`]): the mock's
+    /// `balance-sheet.voucher-irn-recorded`.
+    IrnResponse,
+    /// The same response with SI/0413 in its signed QR code: the mock's
+    /// `balance-sheet.voucher-irn-refused`.
+    IrnResponseForAnotherInvoice,
+    /// A bulk-generation result file with two rows: SI/0401, which is in the books, and SI/0499,
+    /// which is not (the mock's `einvoice.bulk-imported`). No signed QR code column: the bulk
+    /// tool's file is read by its header names and the QR code is optional.
+    IrnBulkResult,
     /// The fictional payment of `tests/s22_import_file.rs` (Hamali Charges paid in cash, GUID
     /// `g-app-pay-1`), for the mock's `import.file-transactions` and `import.file-overwritten`.
     VouchersFromOldApp,
@@ -1899,7 +2164,7 @@ enum ScriptedFile {
 impl ScriptedFile {
     /// Writes the file under `dir` and returns its path.
     fn write(self, dir: &Path) -> PathBuf {
-        let dir = dir.join("scripted-files");
+        let dir = dir.join(ledgerly_app::ui::capture::CAPTURE_DOCUMENTS);
         std::fs::create_dir_all(&dir).unwrap();
         match self {
             ScriptedFile::StatementThatDoesNotAdd => {
@@ -1929,6 +2194,21 @@ impl ScriptedFile {
             ScriptedFile::LedgersFromOldApp => {
                 let path = dir.join("ledgers-from-old-app.xml");
                 std::fs::write(&path, LEDGERS_FROM_OLD_APP).unwrap();
+                path
+            }
+            ScriptedFile::IrnResponse => {
+                let path = dir.join("irn-response-SI-0412.json");
+                std::fs::write(&path, sample_irn_response(&dir, None)).unwrap();
+                path
+            }
+            ScriptedFile::IrnResponseForAnotherInvoice => {
+                let path = dir.join("irn-response-SI-0413.json");
+                std::fs::write(&path, sample_irn_response(&dir, Some("SI/0413"))).unwrap();
+                path
+            }
+            ScriptedFile::IrnBulkResult => {
+                let path = dir.join("bulk-irn-result.csv");
+                std::fs::write(&path, IRN_BULK_RESULT).unwrap();
                 path
             }
             ScriptedFile::NotXml => {
@@ -2229,9 +2509,10 @@ fn setup_shot(state: &'static str, after_company: usize) -> Shot {
         .type_text(SETUP_CITY)
         .press(&[(Key::Tab, NONE)])
         .type_text(SETUP_GSTIN)
-        // State, GST filing, Books begin, then the Company file field, which stays blank: the
-        // capture shows the default path under the user's Documents folder.
+        // State, Registration type, GST filing, Books begin, then the Company file field, which
+        // stays blank: the capture shows the default path under the user's Documents folder.
         .press(&[
+            (Key::Tab, NONE),
             (Key::Tab, NONE),
             (Key::Tab, NONE),
             (Key::Tab, NONE),
@@ -2691,9 +2972,34 @@ fn light_shots() -> Vec<Shot> {
             .expect("Backups and updates", None),
         // The tabs are 1 GSTR-1, 2 GSTR-3B, 3 reconciliation (`screens/gst.rs`). The capture
         // company has no 2B data, so the reconciliation tab is the mock's empty state.
+        // A composition company's GST returns open on CMP-08 for the last quarter ended before
+        // the capture's 21 Nov 2026: July to September (index.html gst.cmp08).
+        shot("gst.cmp08", &[(Key::G, NONE)])
+            .on(Fixture::Composition)
+            .wait(60)
+            .expect_bar("GST returns", "CMP-08"),
+        shot("gst.cmp08-no-category", &[(Key::G, NONE)])
+            .on(Fixture::CompositionNoCategory)
+            .wait(60)
+            .expect_bar("GST returns", "CMP-08"),
         shot("gst.gstr3b", &[(Key::G, NONE), (Key::Num2, NONE)])
             .wait(60)
             .expect("GST returns", None),
+        // Alt+U on GSTR-3B opens the unpaid purchase bills (index.html unpaidScreen). The sample
+        // records no filing frequency, so the plain sample is the mock's no-filing state.
+        shot(
+            "gst.unpaid-bills",
+            &[(Key::G, NONE), (Key::Num2, NONE), (Key::U, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariMonthly)
+        .wait(60)
+        .expect_bar("Unpaid bills", "Unpaid bills"),
+        shot(
+            "gst.unpaid-bills-no-filing",
+            &[(Key::G, NONE), (Key::Num2, NONE), (Key::U, Modifiers::ALT)],
+        )
+        .wait(60)
+        .expect_bar("Unpaid bills", "Unpaid bills"),
         // The mock selects G2, Nilgiri's NST/1145 (index.html:1695).
         shot("gst.recon", &[(Key::G, NONE), (Key::Num3, NONE)])
             .seek("NST/1145")
@@ -2962,6 +3268,107 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE)]),
         // From the ledger drill (balance-sheet.ledger), Enter opens the voucher on the cursor row.
         debtors_voucher("balance-sheet.voucher"),
+        // Alt+N reads the IRP's response file for SI/0412 and records its IRN; the card shows it.
+        debtors_voucher("balance-sheet.voucher-irn-recorded")
+            .script_file(ScriptedFile::IrnResponse)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .expect("SI/0412", None),
+        // A response whose signed QR code names SI/0413 is refused, and nothing is recorded.
+        debtors_voucher("balance-sheet.voucher-irn-refused")
+            .script_file(ScriptedFile::IrnResponseForAnotherInvoice)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .expect("SI/0412", None),
+        // SI/0412 re-dated after its IRN: Voucher Information Mismatch with QR Code.
+        debtors_voucher("balance-sheet.voucher-irn-mismatch").on(Fixture::GodavariIrnMismatch),
+        // SI/0412's e-way bill and IRN cancelled within 24 hours.
+        debtors_voucher("balance-sheet.voucher-irn-cancelled").on(Fixture::GodavariIrnCancelled),
+        // The card's forms (index.html, EDOC_FORM): each opens on its Alt key with the cursor in
+        // its first text box; Tab moves to the next box; a reason is chosen from its list.
+        // Alt+S on an invoice with no IRN: the IRN, Ack No. and Ack Date as the mock types them.
+        debtors_voucher("balance-sheet.voucher-irn-type")
+            .press(&[(Key::S, Modifiers::ALT)])
+            .type_text("11f8ef701fe294d4a14aad0b12457e62775d0fdc41a0acf05b74fbb2ddc47acb")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("112610000002315")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("14-11-2026 16:42")
+            .expect("SI/0412", None),
+        // Alt+Q once the IRN is recorded: Data entry mistake and the mock's remark.
+        debtors_voucher("balance-sheet.voucher-irn-cancel")
+            .script_file(ScriptedFile::IrnResponse)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .press(&[(Key::Q, Modifiers::ALT)])
+            .type_text("Wrong rate on line 1")
+            .click_named("Reason")
+            .click_named("Data entry mistake")
+            .expect("SI/0412", None),
+        // Alt+B on an invoice with no IRN: Road (the default), 142 km and the mock's vehicle.
+        debtors_voucher("balance-sheet.voucher-ewb-partb")
+            .press(&[(Key::B, Modifiers::ALT)])
+            .type_text("142")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("KA01AB1234")
+            .expect("SI/0412", None),
+        // Alt+J once the e-way bill is recorded (it comes with the IRP's response).
+        debtors_voucher("balance-sheet.voucher-ewb-cancel")
+            .script_file(ScriptedFile::IrnResponse)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .type_text("Wrong vehicle number")
+            .click_named("Reason")
+            .click_named("Data entry mistake")
+            .expect("SI/0412", None),
+        // Alt+V: Transshipment, the remark, the place, the distance and the portal's validity.
+        debtors_voucher("balance-sheet.voucher-ewb-extend")
+            .script_file(ScriptedFile::IrnResponse)
+            .press(&[(Key::N, Modifiers::ALT)])
+            .wait(20)
+            .press(&[(Key::V, Modifiers::ALT)])
+            .type_text("Truck changed at Hubballi")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("Hubballi")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("120")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("16-11-2026 23:59")
+            .click_named("Reason")
+            .click_named("Transshipment")
+            .expect("SI/0412", None),
+        // The e-Invoice screen from the palette, with e-invoicing from 1 Nov and SI/0412's IRN.
+        shot("einvoice.default", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("e-Invoice", None),
+        // The sample sets no e-invoicing date, so no section is shown.
+        shot("einvoice.not-set", &[palette])
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("e-Invoice", None),
+        // Ctrl+O reads the bulk result: SI/0401 recorded, SI/0499 not in the books.
+        shot("einvoice.bulk-imported", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .script_file(ScriptedFile::IrnBulkResult)
+            .press(&[(Key::O, Modifiers::COMMAND)])
+            .wait(30)
+            .expect("e-Invoice", None),
+        // Ctrl+Enter opens the settings for editing.
+        shot("einvoice.settings", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .expect_bar("e-Invoice", "e-Invoicing settings"),
         // AI and privacy stores Off (key 1, as ai-settings.off) and Esc goes back to Home.
         shot("home.ai-off", &[palette])
             .query("AI and privacy")
@@ -2978,6 +3385,13 @@ fn light_shots() -> Vec<Shot> {
         setup_shot("setup.gstin-error", 0)
             .click_named("State")
             .click_named_scrolling("24 Gujarat", "01 Jammu and Kashmir")
+            .expect_bar("Company setup", "Setup, step 2 of 7"),
+        // The company step with Registration type set to Composition by clicks (no key opens the
+        // list): the CMP-02 category, Manufacturer first, replaces the GST filing choice
+        // (index.html setup.company-composition).
+        setup_shot("setup.company-composition", 0)
+            .click_named("Registration type")
+            .click_named("Composition")
             .expect_bar("Company setup", "Setup, step 2 of 7"),
         // A company with masters and no voucher: Home as it opens (index.html home.empty).
         shot("home.empty", &[]).on(Fixture::New),
@@ -3382,6 +3796,33 @@ fn light_shots() -> Vec<Shot> {
             "",
         ))
         .on(Fixture::GodavariBuyerNoPin)
+        .press(&[(Key::Enter, NONE)])
+        .expect("Sales invoice", None),
+        // An export to Pacific Imports under LUT (the mock's `sales-invoice.export`): the place
+        // is not asked, the zero-rated choice and the shipping bill, port and country are typed
+        // after the order number, and the engine charges no IGST. As for the other invoice states,
+        // a blank line after the last one moves to the narration, so no item list is open.
+        invoice_line(
+            shot("sales-invoice.export", &[(Key::F8, NONE)])
+                .on(Fixture::GodavariExport)
+                .type_text("Pacific")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("Sales")
+                .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+                .type_text("LUT")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("4411207")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("21-11-2026")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("INNSA1")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("US")
+                .press(&[(Key::Enter, NONE)]),
+            "Drip lateral",
+            "25",
+            "3850",
+        )
         .press(&[(Key::Enter, NONE)])
         .expect("Sales invoice", None),
         // A cash sale: Cash has no GSTIN, so the sale is B2C.
@@ -4237,6 +4678,9 @@ struct Snapshots {
     scroll_at: Option<egui::Pos2>,
     /// True while the modifiers of an injected key are still reported as held.
     modifiers_held: bool,
+    /// Each capture whose painted text named a local folder (`/media/`, `/home/`), with that
+    /// text. The run fails at its end when there is one, so no committed image shows a local path.
+    local_paths: Vec<(String, String)>,
 }
 
 impl Snapshots {
@@ -4613,6 +5057,13 @@ impl eframe::App for Snapshots {
                     60
                 };
                 if self.inject.is_empty() && self.gap == 0 && self.frames > settle {
+                    let painted = ledgerly_app::ui::capture::painted_text(ui.ctx());
+                    if let Some(text) = ledgerly_app::ui::shown_path::first_local_path(
+                        painted.iter().map(String::as_str),
+                    ) {
+                        self.local_paths
+                            .push((self.shots[self.index].label(), text.to_owned()));
+                    }
                     let slot = Arc::clone(&self.image);
                     ui.ctx().request_screenshot(move |image| {
                         if let Ok(mut held) = slot.lock() {
@@ -4631,6 +5082,12 @@ impl eframe::App for Snapshots {
                     self.shell.set_language("en");
                     self.index += 1;
                     if self.index == self.shots.len() {
+                        assert!(
+                            self.local_paths.is_empty(),
+                            "these captures show a local folder; name it with \
+                             ui::shown_path::shown_path: {:#?}",
+                            self.local_paths
+                        );
                         self.next_stage(Stage::Done);
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     } else {
@@ -4674,6 +5131,7 @@ fn main() -> eframe::Result<()> {
     // The home folder of every capture: `~/...` paths on screen resolve here, never in the
     // machine's home folder.
     let home = std::fs::canonicalize(SETUP_HOME).expect("the capture's home folder");
+    ledgerly_app::ui::shown_path::show_paths_under(home.clone(), "~");
     ledgerly_app::screens::setup::set_home_override(home);
     // Every screen reads "today" from the sample's own date, as the mock does (CO.today).
     // 15:00, so Home greets in the afternoon as the mock does (the mock's clock is a Saturday afternoon).
@@ -4689,6 +5147,9 @@ fn main() -> eframe::Result<()> {
         .collect();
     assert!(!entries.is_empty(), "no entry matches --only {only:?}");
     std::fs::create_dir_all(&out).unwrap();
+    // No image may show where the captures were taken: the output folder and its documents
+    // folder show as ~/Documents/Ledgerly and ~/Documents.
+    ledgerly_app::ui::capture::show_capture_paths(&out);
     use_capture_ocr(&out);
     let company = entries[0].company;
     let (shell, stage, held) = company.shell(&out);
@@ -4709,6 +5170,7 @@ fn main() -> eframe::Result<()> {
         named: Vec::new(),
         modifiers_held: false,
         scroll_at: None,
+        local_paths: Vec::new(),
     };
     // CAPTURE_SIZE=<width>x<height> (points) captures at another window size, to check that
     // nothing is cut off on wide or small windows; the registry captures are 1280 x 800.

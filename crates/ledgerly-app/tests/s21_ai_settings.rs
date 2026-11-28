@@ -214,7 +214,12 @@ fn ctrl_o_on_the_local_panel_stores_the_chosen_model_file() {
     let mut api = api("s21-app-settings-model.ledgerly");
     api.set_ai_tier(AiTier::Local).unwrap();
     // A fictional 12-byte file stands in for a model; nothing is downloaded or run.
-    let model = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("s21-app-model.gguf");
+    let models = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("s21-models");
+    std::fs::create_dir_all(&models).unwrap();
+    // A fixed shown name for the test's folder, so the note reads the same on every machine (a
+    // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).
+    ledgerly_app::ui::shown_path::show_paths_under(models.clone(), "~/s21-models");
+    let model = models.join("s21-app-model.gguf");
     std::fs::write(&model, [7_u8; 12]).unwrap();
     let mut app = AppCtx {
         api: Some(ApiWorker::spawn(api).unwrap()),
@@ -225,7 +230,7 @@ fn ctrl_o_on_the_local_panel_stores_the_chosen_model_file() {
     ledgerly_app::ui::dialogs::script_open_file(model.clone());
     let _ = frame(&mut screen, &mut app, &[(Key::O, Modifiers::COMMAND)]);
     let text = settle_on(&mut screen, &mut app, "(12 bytes)");
-    assert!(text.contains(&model.display().to_string()), "{text}");
+    assert!(text.contains("~/s21-models/s21-app-model.gguf"), "{text}");
     assert!(!text.contains("None chosen."), "{text}");
 }
 

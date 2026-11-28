@@ -111,8 +111,13 @@ impl GatewayScreen {
                 .and_then(|b| entry_screen(b, BaseVoucherKind::Payment, navigate::today())),
             HomeTarget::BalanceSheet { .. } => navigate::open_report(ReportKind::BalanceSheet, ctx),
             HomeTarget::DayBook => navigate::open_report(ReportKind::DayBook, ctx),
-            HomeTarget::GstReturns { .. } => books(ctx)
-                .and_then(|b| Ok(Box::new(gst_screen_for_target(b, target)?) as Box<dyn Screen>)),
+            // A composition company files CMP-08, not GSTR-1 and GSTR-3B (CGST Act s.10).
+            HomeTarget::GstReturns { .. } => books(ctx).and_then(|b| {
+                match crate::screens::cmp08::cmp08_screen(b, navigate::today())? {
+                    Some(cmp08) => Ok(Box::new(cmp08) as Box<dyn Screen>),
+                    None => Ok(Box::new(gst_screen_for_target(b, target)?) as Box<dyn Screen>),
+                }
+            }),
             HomeTarget::Masters => Ok(Box::new(MastersScreen::new()) as Box<dyn Screen>),
             HomeTarget::Palette => {
                 super::ask_for_palette();

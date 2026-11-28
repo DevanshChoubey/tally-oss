@@ -354,6 +354,8 @@ pub struct VoucherViewScreen {
     detail: Latest<Result<Outcome<VoucherDetail>, String>>,
     detail_state: DetailState,
     asked: bool,
+    /// The e-Invoice card of a sales invoice or credit note (S23).
+    edoc: super::edoc_card::EDocCard,
 }
 
 /// What the screen read from the books for its heads.
@@ -447,12 +449,12 @@ impl VoucherViewScreen {
                     Some(path) => match std::fs::write(&path, json) {
                         Ok(()) => Notice::Info(crate::i18n::tf(
                             "voucher_view.exported",
-                            &[("path", &path.display().to_string())],
+                            &[("path", &crate::ui::shown_path::shown_path(&path))],
                         )),
                         Err(e) => Notice::Error(crate::i18n::tf(
                             "voucher_view.not_saved",
                             &[
-                                ("path", &path.display().to_string()),
+                                ("path", &crate::ui::shown_path::shown_path(&path)),
                                 ("error", &e.to_string()),
                             ],
                         )),
@@ -468,6 +470,40 @@ impl VoucherViewScreen {
                 &[("error", &e)],
             )),
         });
+    }
+
+    /// Replaces the open dialog Alt+N and Alt+W read a response file through.
+    pub fn set_response_picker(&mut self, picker: super::ResponsePicker) {
+        self.edoc.set_picker(picker);
+    }
+
+    /// The e-Invoice card as last read, when it was read.
+    #[must_use]
+    pub fn edoc_view(&self) -> Option<&super::EDocCardView> {
+        self.edoc.view()
+    }
+
+    /// What was said about the last response file Alt+N or Alt+W read, or the last form the
+    /// card's keys opened, when there was one.
+    #[must_use]
+    pub fn edoc_note(&self) -> Option<&Notice> {
+        self.edoc.note()
+    }
+
+    /// The e-Invoice card's open form (Alt+S, Q, B, J or V), when one is open.
+    #[must_use]
+    pub fn edoc_form(&self) -> Option<&super::edoc_form::EDocForm> {
+        self.edoc.form()
+    }
+
+    /// The e-Invoice card's open form, to fill in as a test or the capture tool would type it.
+    pub fn edoc_form_mut(&mut self) -> Option<&mut super::edoc_form::EDocForm> {
+        self.edoc.form_mut()
+    }
+
+    /// Replaces the save dialog the card's forms save their JSON through (Ctrl+E).
+    pub fn set_edoc_save_picker(&mut self, picker: crate::screens::print_job::SavePicker) {
+        self.edoc.set_saver(picker);
     }
 
     /// Replaces the save dialog the print opens.
@@ -533,6 +569,7 @@ impl VoucherViewScreen {
             detail: Latest::default(),
             detail_state: DetailState::Loading,
             asked: false,
+            edoc: super::edoc_card::EDocCard::default(),
         }
     }
 
@@ -586,6 +623,10 @@ impl VoucherViewScreen {
     /// Ctrl+P prints the voucher (spec 11 M5) and Ctrl+E exports its e-invoice JSON; both
     /// run on the API worker.
     fn handle_keys(&mut self, ui: &mut Ui, ctx: &mut AppCtx) {
+        if self.edoc.form().is_some() {
+            // The e-Invoice card's form has Ctrl+E (save its JSON) and the keyboard.
+            return;
+        }
         // Ctrl+P prints the voucher (spec 11 M5). The PDF comes from the API worker.
         if ui
             .ctx()
@@ -624,7 +665,7 @@ impl VoucherViewScreen {
         }
     }
 
-    fn draw_view(&self, ui: &mut Ui, view: &VoucherView) {
+    fn draw_view(&mut self, ui: &mut Ui, view: &VoucherView, sales: bool) {
         let gap = 12.0;
         let total = ui.available_width();
         // `.g-main`: minmax(0, 1.55fr) minmax(320px, 1fr).
@@ -638,6 +679,10 @@ impl VoucherViewScreen {
             });
             ui.allocate_ui_with_layout(vec2(right, 0.0), down, |ui| {
                 self.draw_audit_card(ui);
+                if sales {
+                    ui.add_space(12.0);
+                    self.edoc.draw(ui, Self::card_frame(ui));
+                }
             });
         });
     }
@@ -966,6 +1011,10 @@ impl Screen for VoucherViewScreen {
     }
 
     fn keys(&self, _tr: &crate::i18n::Tr) -> Vec<KeyHint> {
+        if let Some(keys) = self.edoc.form_keys() {
+            // index.html `SCREENS['balance-sheet'].keys` for the card's form states.
+            return keys;
+        }
         if self.print.preview().is_some() {
             // index.html:2272: the preview's key bar.
             return vec![
@@ -996,6 +1045,10 @@ impl Screen for VoucherViewScreen {
         self.print.run_update(ctx.api.as_ref());
         self.tick_export();
         self.tick_detail(ctx.api.as_ref());
+        self.edoc.tick(ctx.api.as_ref(), self.id);
+        if self.edoc.is_pending() {
+            ui.ctx().request_repaint();
+        }
         if self.export.is_some() {
             ui.ctx().request_repaint();
         }
@@ -1045,7 +1098,7 @@ impl Screen for VoucherViewScreen {
                         preview_title: format!("{type_label} {number}"),
                         preview_subtitle: parts.join(" \u{b7} "),
                         type_label,
-                        number,
+                        number: number.clone(),
                         title: title.clone(),
                     });
                     page_head(
@@ -1061,7 +1114,30 @@ impl Screen for VoucherViewScreen {
                         };
                         crate::ui::note::note(ui, kind, note.text());
                     }
-                    self.draw_view(ui, &view);
+                    let sales = books
+                        .vouchers
+                        .get(&self.id)
+                        .and_then(|v| books.masters.voucher_types.get(&v.type_id))
+                        .is_some_and(|t| {
+                            matches!(t.base, BaseVoucherKind::Sales | BaseVoucherKind::CreditNote)
+                        });
+                    if sales {
+                        self.edoc
+                            .handle_keys(ui, ctx.api.as_ref(), self.id, &number);
+                    }
+                    if let Some(note) = self.edoc.note() {
+                        let kind = match note {
+                            Notice::Info(_) => NoteKind::Info,
+                            Notice::Error(_) => NoteKind::Bad,
+                        };
+                        crate::ui::note::note(ui, kind, note.text());
+                    }
+                    // The page scrolls: a long voucher, or the e-Invoice card's form under its
+                    // records, can reach below the window's edge.
+                    egui::ScrollArea::vertical()
+                        .id_salt("voucher-view")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.draw_view(ui, &view, sales));
                 }
                 Err(e) => {
                     ui.label(e.to_string());

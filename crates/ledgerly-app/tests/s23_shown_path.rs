@@ -1,0 +1,149 @@
+//! S23: no committed capture shows a local path. Notes name files with `shown_path`, the capture
+//! tool names its own folders `~/Documents/Ledgerly`, and every frame's painted text is checked
+//! for `/media/` and `/home/` before it is photographed.
+
+use std::path::{Path, PathBuf};
+
+use ledgerly_app::ui::capture::{
+    CAPTURE_DOCUMENTS, CAPTURE_SHOWN_FOLDER, painted_text, show_capture_paths,
+};
+use ledgerly_app::ui::shown_path::{first_local_path, show_paths_under, shown_path, typed_path};
+
+/// A capture folder like the one `capture.sh` uses (`$TMPDIR/app-snapshots`; on the machine the
+/// captures are taken on, that is under `/media/`).
+fn capture_out() -> PathBuf {
+    std::env::temp_dir()
+        .join("s23-shown-path")
+        .join("app-snapshots")
+}
+
+#[test]
+fn a_saved_pdf_in_the_capture_folder_shows_the_neutral_folder() {
+    show_capture_paths(&capture_out());
+    let saved = capture_out()
+        .join(CAPTURE_DOCUMENTS)
+        .join("Profit and loss.pdf");
+    // provenance: derived: the capture's documents folder is shown as the mock names the
+    // user's documents (`~/Documents/...`, design/mock-v2/index.html).
+    assert_eq!(shown_path(&saved), "~/Documents/Profit and loss.pdf");
+}
+
+#[test]
+fn every_capture_flow_path_shows_no_local_folder() {
+    show_capture_paths(&capture_out());
+    // The names ui_snapshots' ScriptedFile and SaveTarget write, and the folders the engine
+    // writes into under the capture folder (backups, raw XML).
+    let paths = [
+        capture_out()
+            .join(CAPTURE_DOCUMENTS)
+            .join("Profit and loss.pdf"),
+        capture_out()
+            .join(CAPTURE_DOCUMENTS)
+            .join("no-such-folder")
+            .join("Profit and loss.pdf"),
+        capture_out()
+            .join(CAPTURE_DOCUMENTS)
+            .join("bank-reconciliation-statement.csv"),
+        capture_out()
+            .join(CAPTURE_DOCUMENTS)
+            .join("saptagiri-nov-2026-cut.mt940"),
+        capture_out()
+            .join(CAPTURE_DOCUMENTS)
+            .join("irn-response-SI-0412.json"),
+        capture_out()
+            .join("Backups")
+            .join("godavari-backup.ledgerly"),
+        capture_out().join("raw-xml"),
+    ];
+    let shown: Vec<String> = paths.iter().map(|p| shown_path(p)).collect();
+    assert_eq!(
+        first_local_path(shown.iter().map(String::as_str)),
+        None,
+        "shown: {shown:?}"
+    );
+    for text in &shown {
+        assert!(text.starts_with(CAPTURE_SHOWN_FOLDER), "{text}");
+    }
+    // provenance: derived: the output folder itself shows as the setup wizard's company folder.
+    assert_eq!(
+        shown_path(
+            &capture_out()
+                .join("Backups")
+                .join("godavari-backup.ledgerly")
+        ),
+        "~/Documents/Ledgerly/Backups/godavari-backup.ledgerly"
+    );
+}
+
+#[test]
+fn a_path_under_home_reads_with_a_tilde() {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return;
+    };
+    if !home.is_absolute() {
+        return;
+    }
+    let file = home.join("Documents").join("Ledgerly").join("a.pdf");
+    // provenance: derived: the setup wizard's own way of naming home (`~/Documents/Ledgerly/...`).
+    assert_eq!(shown_path(&file), "~/Documents/Ledgerly/a.pdf");
+    assert_eq!(typed_path("~/Documents/Ledgerly/a.pdf"), file);
+}
+
+#[test]
+fn a_shown_path_in_a_field_reads_back_as_the_real_file() {
+    let real = std::env::temp_dir().join("s23-shown-path").join("picked");
+    show_paths_under(real.clone(), "~/Picked");
+    let file = real.join("masters.xml");
+    let shown = shown_path(&file);
+    assert_eq!(shown, "~/Picked/masters.xml");
+    assert_eq!(typed_path(&shown), file);
+}
+
+#[test]
+fn a_path_outside_every_named_folder_is_shown_as_it_is() {
+    let path = Path::new("srv").join("books").join("godavari.ledgerly");
+    assert_eq!(shown_path(&path), path.display().to_string());
+}
+
+#[test]
+fn the_frame_check_finds_a_local_path_in_painted_text() {
+    let ctx = egui::Context::default();
+    let mut found = Vec::new();
+    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.label("Saved PDF to /media/someone/disk/out/a.pdf.");
+        ui.label("Saved PDF to ~/Documents/Ledgerly/b.pdf.");
+        found = painted_text(ui.ctx());
+    });
+    out.drop_without_applying_deltas();
+    assert!(found.iter().any(|t| t.contains("b.pdf")), "{found:?}");
+    assert_eq!(
+        first_local_path(found.iter().map(String::as_str)),
+        Some("Saved PDF to /media/someone/disk/out/a.pdf.")
+    );
+}
+
+#[test]
+fn the_frame_check_passes_a_frame_with_shown_paths_only() {
+    show_capture_paths(&capture_out());
+    let shown = shown_path(&capture_out().join(CAPTURE_DOCUMENTS).join("c.pdf"));
+    let ctx = egui::Context::default();
+    let mut found = Vec::new();
+    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.label(format!("Saved PDF to {shown}."));
+        found = painted_text(ui.ctx());
+    });
+    out.drop_without_applying_deltas();
+    assert_eq!(first_local_path(found.iter().map(String::as_str)), None);
+    assert!(found.iter().any(|t| t.contains("~/Documents/c.pdf")));
+}
+
+#[test]
+fn a_file_shown_in_the_capture_documents_reads_back_as_the_real_file() {
+    show_capture_paths(&capture_out());
+    let file = capture_out()
+        .join(CAPTURE_DOCUMENTS)
+        .join("ledgers-from-old-app.xml");
+    assert_eq!(typed_path(&shown_path(&file)), file);
+    let backup = capture_out().join("Backups").join("b.ledgerly");
+    assert_eq!(typed_path(&shown_path(&backup)), backup);
+}

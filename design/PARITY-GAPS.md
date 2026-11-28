@@ -176,14 +176,33 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (help.tallysolutions.com/tally-prime/gst-reverse-charge-transactions/india-gst-inward-supply-rcm-tally/,
   read 2026-11-27). Unmarked, a registered supplier's invoice that charges tax is taken as the
   supplier's forward charge; unmarked with no tax charged is Unsupported.
-- **NOT BUILT** a way to mark a sale as zero rated with payment of IGST or under LUT in the sales
-  voucher screen: voucher tax, GSTR-1 6A/6B and GSTR-3B 3.1(b) read the mark
-  (`Voucher::extra["gst_supply_option"]`, IGST Act s.16(3) as substituted by the Finance Act 2021),
-  but only an import or the engine sets it, and the mock's sales voucher has no such field, so the
-  screen is not built (engine-only). Exports of services stay `Unsupported` in voucher tax: s.13
-  and the s.2(6) conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the
-  returns. The 6A port code and shipping bill are left out of the GSTR-1 rows: the books hold
-  neither.
+- **NOT BUILT** no screen sets the reverse-charge mark or the supply date yet: only an import or the
+  engine does, so the mark above is declared through imported data. The product sets "Applicable
+  for Reverse Charge" on the stock item or service ledger, or per purchase from the voucher's GST
+  rate details (F12, "Set Reverse Charge applicability"; help page cited above, re-read
+  2026-11-29). A purchase can be entered only on the invoice screen, whose save needs voucher tax,
+  and voucher tax refuses a marked voucher ("reverse charge liability is not computed by voucher
+  tax", `ledgerly-gst` compute.rs); the liability is worked out by `rcm.rs`, which also needs the
+  supply date (s.12(3)/s.13(3)). Building the mark needs voucher tax (or the invoice API) to give
+  a marked purchase its tax-free lines and its `rcm.rs` liability, a change to the shared invoice
+  answer, and a supply-date field.
+- Built in s23: a sale to an overseas party or an SEZ unit asks "Zero rated" (with payment of IGST,
+  or under LUT/bond) in the sales voucher head, after the order number; voucher tax, GSTR-1 6A/6B,
+  GSTR-3B 3.1(b) and the e-invoice read it (`Voucher::extra["gst_supply_option"]`, IGST Act s.16(3)
+  as substituted by the Finance Act 2021). Left empty, the engine says the choice is needed; it is
+  never defaulted (`tests/s23_export_invoice_screen.rs`, mock `sales-invoice.export`).
+- **DELIBERATE** the zero-rated choice is a field of the sale. The accounting product records it
+  through the sales ledger's nature of transaction ("Sales to SEZ – LUT/Bond",
+  help.tallysolutions.com/supplies-to-sez-gst/, read 2026-11-29); the ledgers here hold no nature
+  of transaction and the engine reads the choice from the voucher, so the sale asks it.
+- Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
+  sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
+  GSTN manual's 6A Exports tile takes them
+  (tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm, read
+  2026-11-28); a number without its date, or the reverse, needs correction
+  (`ledgerly-gst/tests/g8_gstr1.rs`).
+- **NOT BUILT** exports of services stay `Unsupported` in voucher tax: s.13 and the s.2(6)
+  conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the returns.
 - **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
   the books hold no e-commerce operator, no interest working, and no reversal under Rule 37 or
   s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
@@ -221,13 +240,27 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **NOT BUILT** a recipient that is an LLP for a class naming a body corporate (sl.15), or a trust,
   society or HUF for a class naming a body corporate or firm: whether either is a "body corporate"
   under Companies Act s.2(11) is not settled from the sources read, so it is Unsupported.
-- **NOT BUILT** the s.16(4)/(5) time limit, the 180-day reversal (s.16(2), Rule 37) and the
-  common-credit attribution (Rules 42, 43) as GSTR-3B table 4(B) rows: the engine works them out
-  (`ledgerly_gst::itc_conditions`), engine-only. The 180-day inputs are read from the books' bill
-  references (`unpaid_invoice_from_bills`: the purchase's `New` bill, payments `Against` it), but
-  no GSTR-3B row uses them yet: the books hold no annual-return date, no T1-T4 split, and a
-  supplier ledger that is not bill-wise, a payment on account, or a bill settled by a debit note
-  or journal leaves the amount not paid unknown (`Unsupported`).
+- **DELIBERATE** the 180-day rule (s.16(2) second proviso, Rule 37(1)) as its own working and
+  screen, not as GSTR-3B rows: `Api::unpaid_bills` (`ledgerly_gst::unpaid_bills`) lists every
+  forward-charge purchase with claimable credit that is not paid in full on the day, with the bill,
+  the unpaid balance, the credit, the 180th day and the tax period whose GSTR-3B carries the
+  reversal; after the 180 days, the Rule 37 reversal itself. The screen opens from the GSTR-3B tab
+  with Alt+U (mock `gst.unpaid-bills`, `gst.unpaid-bills-no-filing`). The tax period depends on the
+  filing frequency, so with none recorded the return is "Not named" and the screen asks Monthly
+  (M) or Quarterly (Q); it is never taken as monthly. A bill the books cannot place (no tax line, no
+  supplier, a payment that cannot be tied to it, a purchase from a party outside India) is a row
+  with the engine's reason. Each bill's
+  s.16(4) limit is 30 November after its financial year, shown with "or the annual return if
+  furnished earlier", because the books do not record the annual return's date. Sources: CGST
+  Act s.16 and CGST Rules Rule 37 on the CBIC tax information portal, read 2026-11-27.
+- **NOT BUILT** an app capture of the mock's `gst.unpaid-bills-due`: the capture harness runs on
+  the sample's fixed day, 21 Nov 2026, before any 180th day. The due rows are checked by
+  `s23_unpaid_bills_screen` (`after_the_180_days_each_row_shows_its_reversal`, 15 Jun 2027) instead.
+- **NOT BUILT** the 180-day reversal and the s.16(4)/(5) limit as GSTR-3B table 4(B)(2) and 4(D)
+  rows, and the common-credit attribution (Rules 42, 43) as 4(B)(1) rows: the engine works Rules
+  42 and 43 out (`ledgerly_gst::itc_conditions`), engine-only, but the books hold no T1-T4 split
+  and no annual-return date. A supplier ledger that is not bill-wise, a payment on account, or a
+  bill settled by a debit note or journal leaves the amount not paid unknown (`Unsupported`).
 - **NOT BUILT** the count of the 180 days: "from the date of issue" may or may not count the
   invoice day, and the General Clauses Act was not read. A payment on the disputed day, or 180 days
   whose two possible ends fall in different tax periods, is `Unsupported`.
@@ -241,17 +274,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 ## Masters (`masters.*`)
 
-- **NOT BUILT** composition screens (CMP-08, GSTR-4): the CMP-08 working is in the engine, the API
-  (`Api::cmp08`, `Api::composition_category`, `Api::set_composition_category`) and the CLI
-  (`ledgerly export cmp08`), but no screen shows it yet and Setup always makes a regular
-  registration. The working (`ledgerly_gst::composition::build_cmp08`): row 1 bills of supply net of
-  credit notes; central tax Rule 7 and State tax rule 7 of the Maharashtra GST Rules, each rounded
-  off to the nearest rupee (CGST Act s.170, taxinformation.cbic.gov.in, read 2026-11-28); cess nil
-  (GST (Compensation to States) Act s.8(1) proviso, "no such cess shall be leviable on supplies made
+- **DELIBERATE** composition company and CMP-08 screen (round s23): Setup's company step has
+  "Registration type" (Regular or Composition, "Set Up GST Details in Company",
+  help.tallysolutions.com/set-up-gst-details-in-company/, read 2026-11-28) and, for Composition,
+  the CMP-02 category in place of the GST filing frequency; a composition company needs a GSTIN
+  (CGST Act s.10(1)). Such a company's GST returns open on CMP-08 alone (no GSTR-1 or GSTR-3B
+  tab) for the last quarter that ended, with the four quarters before today in the Alt+F2 list;
+  with no category stored the screen asks for it and shows no figure. The working
+  (`ledgerly_gst::composition::build_cmp08`): row 1 bills of supply net of credit notes; central
+  tax Rule 7 and State tax rule 7 of the Maharashtra GST Rules, each rounded off to the nearest
+  rupee (CGST Act s.170, taxinformation.cbic.gov.in, read 2026-11-28); cess nil (GST
+  (Compensation to States) Act s.8(1) proviso, "no such cess shall be leviable on supplies made
   by a taxable person who has decided to opt for composition levy", taxinformation.cbic.gov.in,
   read 2026-11-28); row 2 nil when no purchase is under reverse charge; row 3 their sum. The
   category is the CMP-02 Table 5 declaration (Notification 05/2026-CT para 25), stored as the
-  setting `gst.composition_category`; with none stored the working is `Unsupported`.
+  setting `gst.composition_category`. The option cards show their key under the text, where the
+  mock puts it after the title (the shared option card has no title key). The assistant's
+  GSTR-3B link (`screens/ask.rs`) still opens the regular GST screen; release 1.0.0 has no AI.
 - **NOT BUILT** composition State tax outside Maharashtra: only the Maharashtra GST Rules rule 7 was
   read, in the consolidated copy "as on 23.11.2023, last amended by notification 52/2023-State Tax"
   (www.mahagst.gov.in/public/uploads/mvatservices/1768906128MGST%20Rules,%202017%20as%20updated%20upto%20Noti%2052-2023%20dt.%2023%20Nov%202023%20(1)%20(5).pdf,
@@ -284,9 +323,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (tutorial.gst.gov.in/userguide/returns/manual_GSTR4annual.htm, read 2026-11-28) gives the annual
   return's tables (4A registered non-RC, 4B registered RC, 4C unregistered, 4D import of services,
   5 CMP-08 summary, 6 rate-wise RC inward and outward, 7 TDS/TCS); 05/2026-CT para 50 substitutes
-  table 5 with the CMP-08 rows above. Tables 4 and 6 need rate-wise values of a composition
-  company's purchases and sales, which voucher tax refuses, and table 5 is `<Auto>` from the CMP-08
-  statements "declared earlier" (instruction 5), a filing record the books do not keep.
+  table 5 with the CMP-08 rows above. The form text was read on 2026-11-29: FORM GSTR-4 as
+  substituted by Notification 31/2019-Central Tax para 23, with 12/2024-CT para 33 (due 30 June
+  from FY 2024-25) and 05/2026-CT para 50 (table 5). Tables 4 and 6 need rate-wise values of a
+  composition company's purchases and sales, which voucher tax refuses; table 6's tax columns are
+  `<Auto>`, worked out by the portal with no rounding rule stated, so a figure from the books could
+  differ from the portal's by the s.170 rounding of each CMP-08. Table 5 is `<Auto>` from the
+  CMP-08 statements "declared earlier" (instruction 5), and table 8 from the CMP-08 payments: a
+  filing record the books do not keep. Table 7 is TDS/TCS credit, auto-populated.
 - **NOT BUILT** GSTR-1 gaps of blocker 2: a supply to a UIN holder (the B2B row needs the UIN,
   and the party ledger's GSTIN field checks a PAN shape, so it cannot hold one; GSTR-1 says
   needs correction), a credit note on an SEZ or export supply, a credit note to an unregistered
@@ -322,16 +366,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   full 2026-11-28) names the tabs without the mapping, and gives Table 14's two tabs (s.52 TCS and
   s.9(5)). The GSTR-1 JSON keys are still not checked against a GSTN offline-tool sample (see
   `ledgerly-gst-formats` gstr1.rs).
-- **NOT BUILT** GSTR-9 and GSTR-9C working data: Rule 80 was read. FORM GSTR-9 and FORM GSTR-9C
-  as amended to 1 June 2021 were read in CBIC's CGST Rules Part-B forms
-  (cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf, read 2026-11-28), but that text
-  lacks the 6A1, 7A1 and 8H1 rows the portal manual names from FY 2024-25, so it is superseded and
-  no later form text was read. The GST
-  portal's GSTR-9 manual (tutorial.gst.gov.in/userguide/returns/Manual_gstr9.htm, read 2026-11-28)
-  names tables 4 to 19 but shows their rows (4A-4N, 5A-5N, 6A1/A2, 7A1/A2, 8H1 from FY 2024-25)
-  only as screenshots, so the rows' contents have no text source. No GSTR-9C manual page was found
-  (Manual_gstr9c.htm is 404), and the state copy statetax.goa.gov.in/PDF/gst_forms/Return.pdf holds
-  the 2017 forms only (no GSTR-9 or 9C). comtax.wb.gov.in did not answer.
+- **DELIBERATE** GSTR-9 is worked out for tables 4, 5 and 17 only, in the engine
+  (`ledgerly_gst::gstr9`), the API (`Api::gstr9`) and the CLI (`ledgerly export gstr9`), with no
+  screen. Sources, all read 2026-11-29 from cbic-gst.gov.in: FORM GSTR-9 in Notification
+  74/2018-Central Tax (rows 4A-4N, 5A-5N, table 17 and the instructions) as amended by Notification
+  12/2024-Central Tax para 39 (rows 4G1 and 5C1; 4H "Sub-total (A to G1 above)"; 5N "(4N + 5M - 4G
+  - 4G1 above)"). 260 of the 261 Central Tax notifications in CBIC's list from 2018 on were
+  read and searched for "GSTR-9" (the one not read, 19/2019-CT, predates 12/2024); 56/2019, 79/2020, 31/2019, 30/2021, 14/2022, 22/2022, 38/2023, 20/2024, 13/2025 and
+  05/2026 change no table 4, 5 or 17 row. The rows are the twelve months' GSTR-1 working added up
+  (4A-4F, 4I, 4J, 5A-5F, 5H, 5I, 17) with 4G from GSTR-3B 3.1(d); a month GSTR-1 cannot wholly
+  place, books that begin inside the year, or a year not yet ended refuse the whole working. Not
+  worked out, each a `#` line with its reason, never a figure: 4G1 and 5C1 when a supply could
+  come through an e-commerce operator (the books record none, s.9(5)), and 4H, which adds 4G1;
+  4G in a year with a credit note, because GSTR-3B refuses that month; 4K, 4L, 5J and 5K, the
+  amendments made in returns filed, since the books keep no filing record (4B-5F hold the books'
+  figures as amended); and 4M, 4N, 5L, 5M and 5N, which add them. Tables 6 to 16 are figures of
+  returns already filed or of the next year, and 18 is optional for FY 2025-26 on (14/2022 as
+  extended by 38/2023, 12/2024, 13/2025 and 05/2026 para 56). No screen: no sample company holds a
+  whole ended financial year and the mock has no GSTR-9 state. Amounts are to the paisa.
+- **NOT BUILT** GSTR-9C: its tables reconcile the annual return with the audited financial
+  statements and the auditor's figures, which the books do not hold, so no row can be filled.
 - **DELIBERATE** the create ledger form has one row more than the mock's compact one: a "More
   details: opening balance, party, bank and tax" link that opens the rest of the ledger master the
   help page "Ledgers" describes (help.tallysolutions.com/ledgers-in-tally/, read 2026-11-21); the
@@ -492,8 +546,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   answer. Hiding the cells in those modes is a layout change left for the mock and app to agree on.
 - **NOT BUILT** the mock's "upload: v1.1" note is shown only beside "JSON ready"; upload itself has no
   network and is the user's step on the IRP bulk-upload page (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/,
-  read 2026-11-26). Credit and debit notes, accounting invoices, reverse charge, UTGST and cess invoices
-  are `Unsupported` for e-invoice JSON with the reason; no document type other than INV is written.
+  read 2026-11-26). A credit note maps as CRN, naming the invoice its reference points to in
+  RefDtls.PrecDocDtls (s23). A debit note is refused: in these books it is the purchase-side document
+  (the party is the supplier), and a seller's debit note to a buyer is not computed by voucher tax.
+  Accounting invoices, reverse charge, UTGST and cess invoices are `Unsupported` with the reason.
 - **DELIBERATE** Ctrl+E on a saved sales invoice's voucher view exports its e-invoice JSON to a chosen
   file and says where in a note (the mock's `balance-sheet.voucher-einvoice-exported`); the key bar keeps
   the mock's generic "Ctrl+E Export". The export is covered by headless tests
@@ -850,7 +906,7 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher prints "<Type> Voucher" with its ledger lines as Particulars, Debit and Credit, an items
   band for item lines, the total, and Reference and Narration. The mock has one state for each
   family; `journal.print-preview` stands for payment, receipt, contra and purchase too.
-- **NOT BUILT** printing to a device; a UPI QR (no UPI address is held); a voucher of any other
+- **NOT BUILT** printing to a device; a voucher of any other
   kind than sales, credit note, debit note, payment, receipt, journal, contra and purchase
   (memorandum, optional and cancelled vouchers answer Unsupported with the reason).
 - **DELIBERATE** an invoice with several HSN codes prints one tax-summary row for each code and rate:
@@ -1232,10 +1288,8 @@ Seen in the release binary under a nested X server with an empty config and data
 - **gap: only sales invoices, credit notes and debit notes print.** Any other voucher, and a
   voucher with no GST block, says "not supported" with the reason. Reasons come from the print
   crate (`PrintError::Unsupported`), never a blank page.
-- **gap: no UPI QR on printed invoices.** The books hold no UPI address to pay to, so the built-in
-  template (`ledgerly-print/templates/tax-invoice-a4.toml`) has no `upi_qr` block.
-  `render_invoice_with_upi` draws one when a payee is given; the company needs a UPI address
-  field before it can.
+- **by design: the UPI QR prints only when the company has a UPI address** (set on the e-Invoice
+  screen's settings or with `ledgerly edoc upi-address`); with none, the invoice prints without it.
 - **by design: printed text is plain ASCII.** The print crate refuses other characters (built-in
   Helvetica); the refusal is shown as "not supported", not replaced.
 - **by design: Ctrl+P is not on the key bars.** The mock's report key bars (index.html:1634)
@@ -1289,3 +1343,60 @@ Open, with the reason:
 - **gap: Hindi captures cover eight states** (home, sales invoice, its print preview, masters,
   balance sheet, GSTR-1, bank reconciliation, setup welcome). Other screens are covered by the
   guard test, not by captures.
+
+## e-Invoice and e-way bill (`balance-sheet.voucher-irn-*`, `ledgerly edoc`, card s23)
+
+- **DELIBERATE** an invoice altered after its IRN is flagged "Voucher Information Mismatch with QR
+  Code" on the e-Invoice card and in the e-invoice report, not locked. The accounting product lets
+  the alteration through and lists it under that section
+  (<https://help.tallysolutions.com/how-to-view-e-invoice-report/>, read 2026-11-27).
+- **DELIBERATE** the signed QR code is checked field by field against the invoice's e-invoice JSON
+  (seller and buyer GSTIN, number, type, date, value, item count); its RS256 signature is not
+  verified, because the IRP's public key is not shipped. `MainHsnCode` is not compared.
+- **DELIBERATE** the e-invoicing applicable-from date and the UPI address are altered on the
+  e-Invoice screen's settings card (Ctrl+Enter, `einvoice.settings`) and with `ledgerly edoc
+  applicable-from` / `upi-address`, not in company setup (the accounting product keeps them in the
+  company's GST details; Ledgerly's company setup has no GST details page).
+- **DELIBERATE** the e-Invoice card's forms open on Ledgerly's own keys: Alt+S types in an IRN,
+  Alt+Q cancels the IRN, Alt+B gives Part B, Alt+J cancels and Alt+V extends the e-way bill; the
+  e-Invoice screen records the bulk result on Ctrl+O and alters its settings on Ctrl+Enter. The
+  accounting product reaches these from its e-invoice report's and voucher's own buttons; its key
+  letters are not copied.
+- **NOT BUILT** the e-invoice report (the e-Invoice screen and `ledgerly edoc report`) has the five
+  sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
+  Uncertain, Rejected, Exported or User-Excluded section (Ledgerly records no upload attempt or
+  exclusion).
+- **NOT BUILT** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
+  document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
+- **DELIBERATE** export and SEZ e-invoices take their supply type from voucher tax's line
+  classification and the IGST Act s.16(3) choice (`gst_supply_option`): EXPWP, EXPWOP, SEZWP,
+  SEZWOP; a voucher whose lines classify differently is refused. A direct export's buyer is URP
+  with state, place of supply 96 and PIN 999999 (schema validation 21; the product's export page,
+  <https://help.tallysolutions.com/how-to-generate-e-invoices-for-export-transactions-tallyhelp/>,
+  read 2026-11-28). `ExpDtls` carries the shipping bill number, date and port only all together, as
+  that page says, and the country code as given; `RefClm` is not written (the page has Claim refund
+  set to No) and `ForCur` and `TotInvValFc` are not written (the books hold no foreign currency).
+- Built in s23: a sale to an overseas party asks the export details in the sales voucher head:
+  shipping bill number, shipping bill date, port code and country code, each optional, written to
+  the voucher's `extra` keys the e-invoice reads (`export_shipping_bill_no`,
+  `export_shipping_bill_date` as yyyy-mm-dd, `export_port_code`, `export_country_code`), as the
+  product's export e-invoice page lists them
+  (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29). The place
+  of supply is not asked for an export and shows "Outside India".
+- **DELIBERATE** the country is typed on the sale as a two-letter code; the product takes it from
+  the party details (same page). The party's address country here is free text, not the code the
+  e-invoice needs.
+- **NOT BUILT** exports of services stay refused in the e-invoice, as voucher tax refuses them
+  (s.13 and s.2(6) are not modelled).
+- **NOT BUILT** e-way bills of a stock transfer (godowns have no address or state), a delivery note
+  (its tax is not computed by voucher tax) or a sale to an unregistered buyer (the mapper needs a
+  registered buyer).
+- **NOT BUILT** an extension's remaining distance is not checked against the original distance (the
+  distance is not stored with the e-way bill record), and the bulk e-way bill JSON's `version`
+  value is unverified against a public source.
+- **DELIBERATE** `balance-sheet.voucher-irn-mismatch` is captured with SI/0412 re-dated to 15 Nov
+  after its IRN (the mock keeps 14 Nov); a change to a QR code field is what makes the mismatch.
+- **DELIBERATE** a credit note's voucher view has the same e-Invoice card (a credit note is a `CRN`
+  e-invoice); the mock's sample has no credit note, so there is no capture of it.
+- **DELIBERATE** the bulk result's rows are numbered as lines of the file, the header being line 1,
+  so the first invoice is row 2 (`einvoice.bulk-imported`).

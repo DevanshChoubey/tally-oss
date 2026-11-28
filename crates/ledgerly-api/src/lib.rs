@@ -24,13 +24,17 @@ mod composition;
 mod day_book_meta;
 mod deleted_names;
 mod einvoice;
+mod einvoice_irn;
+mod einvoice_report;
 mod error;
 mod events;
+mod eway_bill;
 pub mod facade;
 mod gst;
 mod gst_filing;
 mod gstr1_sections;
 mod gstr3b_payment;
+mod gstr9;
 mod home;
 mod itc_draft;
 mod maintenance;
@@ -48,8 +52,10 @@ mod sheet_import;
 mod tally_file_import;
 mod tally_import;
 mod tally_xml_export;
+mod unpaid_bills;
 pub mod update_check;
 mod upgrade;
+mod upi_setting;
 mod users;
 mod voucher_audit;
 mod voucher_gst;
@@ -77,8 +83,18 @@ pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use command::{Command, CommandResult, CreatedId};
-pub use composition::{composition_category_from_stored, composition_category_stored};
+pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
+pub use einvoice::{
+    EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY,
+    EXPORT_SHIPPING_BILL_NO_KEY,
+};
+pub use einvoice_irn::{
+    BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, ist_time, parse_irp_response,
+};
+pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
+pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
 pub use gst_filing::GstFiling;
+pub use gstr9::gstr9_text;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
     CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,
@@ -102,9 +118,14 @@ pub use ledgerly_assist::{
 pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
+pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
+pub use ledgerly_gst::itc_conditions::{ReturnCycle, UnpaidReversal};
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
+pub use ledgerly_gst::unpaid_bills::{BillStatus, UnpaidBill, UnpaidBillsWorking};
+pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
+pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
@@ -130,12 +151,13 @@ pub use home::{
 };
 pub use ledgerly_engine::bills::OpenBill;
 pub use ledgerly_engine::upgrade::PredefinedStep;
+pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
 pub use ledgerly_gst::setoff::SetOff;
 pub use ledgerly_model::{
     Address, Books, Company, EntityKind, Features, NegativeStockPolicy, Voucher,
 };
-pub use ledgerly_print::pdf::{PageItem, PageLayout, PrintedDocument};
+pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
 pub use ledgerly_reports::outstanding::days_overdue;
 pub use ledgerly_reports::{

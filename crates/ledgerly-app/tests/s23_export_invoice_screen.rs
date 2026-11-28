@@ -1,0 +1,564 @@
+//! S23: the zero-rated choice and the export details of a sale on the invoice screen, and their
+//! way to the engine (`Voucher::extra`, read by voucher tax and the e-invoice).
+//!
+//! Provenance: derived. Ten Widgets (HSN 8471, 18 per cent slab of the bundled pack) at
+//! Rs 1,000.00 are Rs 10,000.00 taxable. A sale to a party outside India is a zero-rated export
+//! (IGST Act s.16(1)(a)) and inter-State whatever the place of supply (s.7(5)(a)). Under bond or
+//! LUT no IGST is charged (s.16(3)(a)): the value is 10,000.00 with no tax line. With payment of
+//! IGST (s.16(3)(b)) it is 18% of 10,000.00 = 1,800.00 and the value 11,800.00. With no choice the
+//! engine refuses, since the supplier makes it (s.16(3)). The keys and their formats are those
+//! `ledgerly_api::einvoice` reads (shipping bill date as yyyy-mm-dd, the country as a two-letter
+//! code).
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+use std::time::{Duration, Instant};
+
+use ledgerly_api::{Api, Command};
+use ledgerly_app::screens::item_invoice::{ExportField, Field, GstStatus, ItemInvoiceScreen};
+use ledgerly_app::worker::{ApiWorker, Poll};
+use ledgerly_app::{AppCtx, Screen};
+use ledgerly_core::{
+    Clock, CompanyId, Decimal, FinancialYear, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Rate,
+    SignedAmount, StateCode, StockItemId, UnitId, gstin_check_character,
+};
+use ledgerly_model::seed_godowns::default_godowns;
+use ledgerly_model::seed_groups::reserved_groups;
+use ledgerly_model::seed_voucher_types::default_voucher_types;
+use ledgerly_model::{
+    Address, BaseVoucherKind, Books, Company, EntityKind, Features, GstHistory, GstRegistration,
+    Ledger, Masters, NegativeStockPolicy, PartyDetails, RegistrationType, ReservedGroup, StockItem,
+    TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
+};
+use time::OffsetDateTime;
+use time::macros::date;
+
+const BUYER: LedgerId = LedgerId(10);
+const SALES: LedgerId = LedgerId(20);
+const CGST: LedgerId = LedgerId(30);
+const SGST: LedgerId = LedgerId(31);
+const IGST: LedgerId = LedgerId(32);
+const OVERSEAS: LedgerId = LedgerId(13);
+const SEZ_UNIT: LedgerId = LedgerId(14);
+
+fn state(code: u8) -> StateCode {
+    StateCode::new(code).unwrap()
+}
+
+fn group(kind: ReservedGroup) -> GroupId {
+    reserved_groups()
+        .into_iter()
+        .find(|g| g.reserved == Some(kind))
+        .unwrap()
+        .id
+}
+
+fn plain(id: LedgerId, name: &str, kind: ReservedGroup) -> Ledger {
+    Ledger {
+        ineligible_itc: None,
+        id,
+        name: name.to_owned(),
+        aliases: Vec::new(),
+        group: Some(group(kind)),
+        opening: SignedAmount::dr(Paise::ZERO),
+        bill_wise: None,
+        cost_centres_applicable: false,
+        party: None,
+        bank: None,
+        tax: None,
+        gst: None,
+        reserved: None,
+        tally: None,
+    }
+}
+
+fn tax(id: LedgerId, name: &str, kind: TaxLedgerKind) -> Ledger {
+    Ledger {
+        tax: Some(TaxDetails {
+            kind,
+            rate_percent: None,
+        }),
+        ..plain(id, name, ReservedGroup::DutiesAndTaxes)
+    }
+}
+
+fn gstin_of(first14: &str) -> Gstin {
+    let check = gstin_check_character(first14).unwrap();
+    Gstin::parse(&format!("{first14}{check}")).unwrap()
+}
+
+fn ledgers() -> Vec<Ledger> {
+    vec![
+        Ledger {
+            party: Some(PartyDetails {
+                registration: RegistrationType::Regular,
+                gstin: Some(gstin_of("29FGHIJ5678K1Z")),
+                pan: None,
+                state: Some(state(29)),
+                address: Address::default(),
+            }),
+            ..plain(BUYER, "Ka Buyer", ReservedGroup::SundryDebtors)
+        },
+        Ledger {
+            party: Some(PartyDetails {
+                registration: RegistrationType::Overseas,
+                gstin: None,
+                pan: None,
+                state: None,
+                address: Address {
+                    lines: vec!["200 Market Street".to_owned(), "San Francisco".to_owned()],
+                    country: "United States".to_owned(),
+                    ..Address::default()
+                },
+            }),
+            ..plain(OVERSEAS, "Pacific Imports", ReservedGroup::SundryDebtors)
+        },
+        Ledger {
+            party: Some(PartyDetails {
+                registration: RegistrationType::Sez,
+                gstin: Some(gstin_of("27SEZUN1234A1Z")),
+                pan: None,
+                state: Some(state(27)),
+                address: Address::default(),
+            }),
+            ..plain(SEZ_UNIT, "Sez Unit", ReservedGroup::SundryDebtors)
+        },
+        plain(SALES, "Sales", ReservedGroup::SalesAccounts),
+        tax(CGST, "CGST", TaxLedgerKind::Cgst),
+        tax(SGST, "SGST", TaxLedgerKind::Sgst),
+        tax(IGST, "IGST", TaxLedgerKind::Igst),
+    ]
+}
+
+fn unit() -> Unit {
+    Unit {
+        id: UnitId(1),
+        symbol: "pcs".to_owned(),
+        formal_name: "Pieces".to_owned(),
+        decimals: 0,
+        kind: UnitKind::Simple,
+        uqc: Some("PCS".to_owned()),
+        tally: None,
+    }
+}
+
+fn widget() -> StockItem {
+    StockItem {
+        ineligible_itc: None,
+        id: StockItemId(1),
+        name: "Widget".to_owned(),
+        aliases: Vec::new(),
+        group: None,
+        unit: UnitId(1),
+        alt_unit: None,
+        hsn: Some(Hsn::parse("8471").unwrap()),
+        gst_history: vec![GstHistory {
+            effective_from: date!(2025 - 09 - 22),
+            taxability: Taxability::Taxable,
+            rate_percent: Some(Rate(Decimal::from(18))),
+        }],
+        valuation: ValuationMethod::AverageCost,
+        batches_enabled: false,
+        opening: Vec::new(),
+        standard_costs: Vec::new(),
+        tally: None,
+    }
+}
+
+fn company() -> Company {
+    Company {
+        ineligible_itc_default: None,
+        id: CompanyId(1),
+        name: "Test Traders".to_owned(),
+        mailing_name: None,
+        address: Address {
+            lines: vec!["12 MG Road".to_owned(), "Bengaluru".to_owned()],
+            pincode: Some("560001".to_owned()),
+            state: Some(state(29)),
+            ..Address::default()
+        },
+        state: state(29),
+        pan: None,
+        registrations: vec![GstRegistration {
+            gstin: gstin_of("29ABCDE1234F1Z"),
+            state: state(29),
+            effective_from: date!(2026 - 04 - 01),
+            composition: false,
+        }],
+        fy_start: date!(2026 - 04 - 01),
+        books_begin: date!(2026 - 04 - 01),
+        entity_kind: EntityKind::Company,
+        features: Features {
+            gst: true,
+            ..Features::default()
+        },
+        negative_stock: NegativeStockPolicy::Block,
+    }
+}
+
+/// The worker's company file and the same masters as a `Books` value for the screen.
+fn setup(name: &str) -> (ApiWorker, Books) {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("s23_export_invoice_screen");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{name}.ledgerly"));
+    if path.exists() {
+        std::fs::remove_file(&path).unwrap();
+    }
+    let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    let mut masters = Masters::default();
+    for l in ledgers() {
+        let out = api.execute(Command::CreateLedger(l.clone())).unwrap();
+        assert!(matches!(out, Outcome::Value(_)));
+        masters.ledgers.insert(l.id, l);
+    }
+    assert!(matches!(
+        api.execute(Command::CreateUnit(unit())).unwrap(),
+        Outcome::Value(_)
+    ));
+    assert!(matches!(
+        api.execute(Command::CreateStockItem(widget())).unwrap(),
+        Outcome::Value(_)
+    ));
+    masters.units.insert(UnitId(1), unit());
+    masters.stock_items.insert(StockItemId(1), widget());
+    for t in default_voucher_types() {
+        masters.voucher_types.insert(t.id, t);
+    }
+    // The company file holds Main Location from creation (seed_godowns), so the screen's copy
+    // of the masters does too.
+    for g in default_godowns() {
+        masters.godowns.insert(g.id, g);
+    }
+    let books = Books {
+        company: company(),
+        masters,
+        vouchers: std::collections::BTreeMap::new(),
+        postings: Vec::new(),
+        stock_moves: Vec::new(),
+    };
+    (ApiWorker::spawn(api).unwrap(), books)
+}
+
+fn frame(screen: &mut ItemInvoiceScreen, app: &mut AppCtx) {
+    let ctx = egui::Context::default();
+    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let _stay = screen.ui(ui, app);
+    });
+    out.drop_without_applying_deltas();
+}
+
+/// Runs frames until `done` holds, or fails after ten seconds.
+fn until(
+    screen: &mut ItemInvoiceScreen,
+    app: &mut AppCtx,
+    what: &str,
+    done: impl Fn(&ItemInvoiceScreen, &Masters) -> bool,
+) {
+    let start = Instant::now();
+    loop {
+        frame(screen, app);
+        let masters = &app.books.as_ref().unwrap().masters;
+        if done(screen, masters) {
+            return;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "timed out: {what}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn sales_screen(books: &Books) -> ItemInvoiceScreen {
+    let fy = FinancialYear::april(2026).unwrap();
+    let type_id = default_voucher_types()
+        .into_iter()
+        .find(|t| t.base == BaseVoucherKind::Sales)
+        .unwrap()
+        .id;
+    let Outcome::Value(screen) =
+        ItemInvoiceScreen::open(books, type_id, fy, date!(2026 - 10 - 05)).unwrap()
+    else {
+        panic!("the sales type is entered on this screen");
+    };
+    screen
+}
+
+fn app(books: Books, worker: ApiWorker) -> AppCtx {
+    AppCtx {
+        books: Some(books),
+        api: Some(worker),
+        ..AppCtx::default()
+    }
+}
+
+/// Types the party, the sales ledger and the reference, then `choice` and the export details
+/// of an overseas buyer, and one line of ten Widgets at 1,000.00.
+fn fill_export(s: &mut ItemInvoiceScreen, m: &Masters, choice: &str) {
+    s.set_party_text("pacific");
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Account, "an export's place is not asked");
+    s.set_account_text("sales");
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Reference);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Export(ExportField::ZeroRated));
+    choice.clone_into(&mut s.draft_mut().export.zero_rated_text);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Export(ExportField::ShippingBillNo));
+    "4411207".clone_into(&mut s.draft_mut().export.shipping_bill_no);
+    s.submit(m);
+    "6-10-2026".clone_into(&mut s.draft_mut().export.shipping_bill_date_text);
+    s.submit(m);
+    assert_eq!(s.draft().export.shipping_bill_date_text, "06-10-2026");
+    "innsa1".clone_into(&mut s.draft_mut().export.port_code);
+    s.submit(m);
+    "us".clone_into(&mut s.draft_mut().export.country_code);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Item(0));
+    s.set_item_text(0, "widget");
+    s.submit(m);
+    "10".clone_into(&mut s.draft_mut().rows[0].qty_text);
+    s.submit(m);
+    "1000".clone_into(&mut s.draft_mut().rows[0].rate_text);
+    s.submit(m);
+    s.submit(m);
+}
+
+fn rupees(r: i64) -> Paise {
+    Paise::new(r * 100)
+}
+
+// provenance: derived (module docs): under LUT, no IGST, value 10,000.00; the keys as the
+// e-invoice reads them.
+#[test]
+fn under_lut_the_engine_charges_no_igst_and_the_sale_carries_the_export_keys() {
+    let (worker, books) = setup("under_lut");
+    let mut screen = sales_screen(&books);
+    fill_export(&mut screen, &books.masters, "lut");
+    assert_eq!(screen.draft().export.zero_rated_text, "Under LUT/bond");
+    let mut app = app(books, worker);
+    until(&mut screen, &mut app, "tax block", |s, m| {
+        matches!(s.gst_status(m), GstStatus::Computed(_))
+    });
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    let GstStatus::Computed(block) = screen.gst_status(&masters) else {
+        panic!("computed");
+    };
+    assert_eq!(block.invoice_total, rupees(10_000));
+    assert!(
+        block.heads.is_empty(),
+        "no tax under LUT: {:?}",
+        block.heads
+    );
+    let fy = FinancialYear::april(2026).unwrap();
+    let v = screen.draft().build_voucher(&masters, fy).unwrap();
+    assert_eq!(v.place_of_supply, None);
+    let keys: Vec<(&str, &str)> = v
+        .extra
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("export_country_code", "US"),
+            ("export_port_code", "INNSA1"),
+            ("export_shipping_bill_date", "2026-10-06"),
+            ("export_shipping_bill_no", "4411207"),
+            ("gst_supply_option", "under_lut"),
+        ]
+    );
+
+    screen.save(&masters);
+    until(&mut screen, &mut app, "saved", |s, _| {
+        s.info_text() == Some("Saved.")
+    });
+    let mut ticket = app.api.as_ref().unwrap().run(|api: &mut Api| {
+        let Outcome::Value(books) = api.books().unwrap() else {
+            panic!("books");
+        };
+        let saved = books.vouchers.values().next().unwrap().clone();
+        let json = match api.einvoice_json(saved.id).unwrap() {
+            Outcome::Value(j) => j,
+            Outcome::Unsupported(u) => panic!("no e-invoice: {u:?}"),
+        };
+        (saved, json)
+    });
+    let start = Instant::now();
+    let (saved, json) = loop {
+        if let Poll::Ready(v) = ticket.poll() {
+            break v;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "timed out");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(saved.extra, v.extra, "the saved sale keeps the keys");
+    // The e-invoice reads the keys the screen wrote: an export without payment (EXPWOP) and its
+    // ExpDtls, the shipping bill date as dd/mm/yyyy (e-invoice schema, cited in einvoice.rs).
+    let compact: String = json.chars().filter(|c| !c.is_whitespace()).collect();
+    for want in [
+        "\"SupTyp\":\"EXPWOP\"",
+        "\"ShipBNo\":\"4411207\"",
+        "\"ShipBDt\":\"06/10/2026\"",
+        "\"Port\":\"INNSA1\"",
+        "\"CntCode\":\"US\"",
+    ] {
+        assert!(compact.contains(want), "{want} in {compact}");
+    }
+}
+
+// provenance: derived (module docs): with payment, IGST 18% of 10,000.00 = 1,800.00.
+#[test]
+fn with_payment_the_engine_charges_igst() {
+    let (worker, books) = setup("with_payment");
+    let mut screen = sales_screen(&books);
+    fill_export(&mut screen, &books.masters, "igst");
+    assert_eq!(
+        screen.draft().export.zero_rated_text,
+        "With payment of IGST"
+    );
+    let mut app = app(books, worker);
+    until(&mut screen, &mut app, "tax block", |s, m| {
+        matches!(s.gst_status(m), GstStatus::Computed(_))
+    });
+    let masters = &app.books.as_ref().unwrap().masters;
+    let GstStatus::Computed(block) = screen.gst_status(masters) else {
+        panic!("computed");
+    };
+    let heads: Vec<(&str, Paise)> = block
+        .heads
+        .iter()
+        .map(|h| (h.head.as_str(), h.amount))
+        .collect();
+    assert_eq!(heads, vec![("IGST", rupees(1_800))]);
+    assert_eq!(block.invoice_total, rupees(11_800));
+}
+
+// provenance: derived (module docs): with no choice the engine says the supplier must make it
+// (IGST Act s.16(3)); the screen never picks one.
+#[test]
+fn with_no_choice_the_engine_says_one_is_needed() {
+    let (worker, books) = setup("no_choice");
+    let mut screen = sales_screen(&books);
+    fill_export(&mut screen, &books.masters, "");
+    let mut app = app(books, worker);
+    until(&mut screen, &mut app, "answer", |s, m| {
+        matches!(s.gst_status(m), GstStatus::Unsupported(_))
+    });
+    let masters = &app.books.as_ref().unwrap().masters;
+    let GstStatus::Unsupported(u) = screen.gst_status(masters) else {
+        panic!("unsupported");
+    };
+    assert!(u.reason.contains("s.16(3)"), "{}", u.reason);
+}
+
+// provenance: derived (module docs): an SEZ unit is asked only the choice (no shipping bill), and
+// keeps its place of supply.
+#[test]
+fn an_sez_sale_asks_the_choice_and_the_place() {
+    let (_worker, books) = setup("sez");
+    let mut screen = sales_screen(&books);
+    let m = &books.masters;
+    screen.set_party_text("sez unit");
+    screen.submit(m);
+    assert_eq!(screen.focus(), Field::Place);
+    "27".clone_into(&mut screen.draft_mut().place_text);
+    screen.submit(m);
+    screen.set_account_text("sales");
+    screen.submit(m);
+    screen.submit(m);
+    assert_eq!(screen.focus(), Field::Export(ExportField::ZeroRated));
+    "bond".clone_into(&mut screen.draft_mut().export.zero_rated_text);
+    screen.submit(m);
+    assert_eq!(screen.focus(), Field::Item(0));
+}
+
+// provenance: derived (module docs): a domestic buyer is asked no export field.
+#[test]
+fn a_domestic_sale_asks_no_export_field() {
+    let (_worker, books) = setup("domestic");
+    let mut screen = sales_screen(&books);
+    let m = &books.masters;
+    screen.set_party_text("ka buyer");
+    screen.submit(m);
+    assert_eq!(screen.focus(), Field::Place);
+    "29".clone_into(&mut screen.draft_mut().place_text);
+    screen.submit(m);
+    screen.set_account_text("sales");
+    screen.submit(m);
+    screen.submit(m);
+    assert_eq!(screen.focus(), Field::Item(0));
+}
+
+// provenance: derived (module docs): a choice that names neither option is refused on Enter.
+#[test]
+fn a_choice_naming_neither_option_is_refused() {
+    let (_worker, books) = setup("bad_choice");
+    let mut screen = sales_screen(&books);
+    let m = &books.masters;
+    screen.set_party_text("pacific");
+    screen.submit(m);
+    screen.set_account_text("sales");
+    screen.submit(m);
+    screen.submit(m);
+    "maybe".clone_into(&mut screen.draft_mut().export.zero_rated_text);
+    screen.submit(m);
+    assert_eq!(screen.focus(), Field::Export(ExportField::ZeroRated));
+    assert!(screen.error_text().unwrap().contains("LUT"));
+}
+
+/// Every piece of text a frame of `screen` paints.
+fn painted(screen: &mut ItemInvoiceScreen, app: &mut AppCtx) -> String {
+    fn walk(shape: &egui::Shape, into: &mut String) {
+        if let egui::Shape::Text(t) = shape {
+            into.push_str(t.galley.text());
+            into.push('\n');
+        } else if let egui::Shape::Vec(shapes) = shape {
+            for inner in shapes {
+                walk(inner, into);
+            }
+        }
+    }
+    let ctx = egui::Context::default();
+    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let _stay = screen.ui(ui, app);
+    });
+    let mut text = String::new();
+    for clipped in &out.shapes {
+        walk(&clipped.shape, &mut text);
+    }
+    out.drop_without_applying_deltas();
+    text
+}
+
+// provenance: derived (module docs): an export's place is outside India and its buyer has no
+// GSTIN; the e-invoice maps an export (the buyer is URP, `ledgerly_api::einvoice`), so its cell
+// is not "Not applicable: B2C".
+#[test]
+fn the_head_of_an_export_says_outside_india_and_offers_the_export_fields() {
+    let (worker, books) = setup("head");
+    let mut screen = sales_screen(&books);
+    let m = books.masters.clone();
+    screen.set_party_text("pacific");
+    screen.submit(&m);
+    let mut app = app(books, worker);
+    let text = painted(&mut screen, &mut app);
+    assert!(text.contains("Outside India\n"), "{text}");
+    assert!(text.contains("Outside India: no GSTIN"), "{text}");
+    assert!(!text.contains("Not applicable: B2C"), "{text}");
+    for caption in [
+        "Zero rated",
+        "Shipping bill no.",
+        "Shipping bill date",
+        "Port code",
+        "Country",
+    ] {
+        assert!(text.contains(caption), "{caption} in {text}");
+    }
+}

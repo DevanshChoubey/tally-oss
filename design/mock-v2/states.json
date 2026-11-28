@@ -511,6 +511,13 @@
    "description": "A fresh invoice opens after saving, with a toast naming the voucher saved."
   },
   {
+   "id": "sales-invoice.export",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=export",
+   "title": "Sales invoice, export under LUT",
+   "description": "A sale to a buyer outside India: the place of supply is outside India and not asked, the zero-rated choice (with payment of IGST, or under LUT/bond) and the shipping bill, port and country are asked; under LUT no IGST is charged."
+  },
+  {
    "id": "purchase-bill.choose",
    "kind": "empty",
    "hash": "screen=purchase-bill&state=choose",
@@ -700,6 +707,97 @@
    "description": "Ctrl+E on a saved sales invoice wrote its e-invoice JSON (INV-01) to a file; a note says where. Upload is done by the user on the government portal."
   },
   {
+   "id": "balance-sheet.voucher-irn-recorded",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-irn-recorded",
+   "title": "Balance sheet, voucher, IRN recorded",
+   "description": "Alt+N read the IRP's response file: the e-Invoice card shows the IRN, Ack No., Ack Date and the e-way bill number; the QR code was checked against the invoice and prints with it."
+  },
+  {
+   "id": "balance-sheet.voucher-irn-refused",
+   "kind": "validation-error",
+   "hash": "screen=balance-sheet&state=voucher-irn-refused",
+   "title": "Balance sheet, voucher, IRN response refused",
+   "description": "The response's signed QR code is for another invoice, so nothing is recorded and the reason is said."
+  },
+  {
+   "id": "balance-sheet.voucher-irn-mismatch",
+   "kind": "validation-error",
+   "hash": "screen=balance-sheet&state=voucher-irn-mismatch",
+   "title": "Balance sheet, voucher, mismatch with QR code",
+   "description": "The invoice was altered after its IRN: the card flags Voucher Information Mismatch with QR Code and says what to do on the portal."
+  },
+  {
+   "id": "balance-sheet.voucher-irn-cancelled",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-irn-cancelled",
+   "title": "Balance sheet, voucher, IRN cancelled",
+   "description": "The IRN was cancelled within 24 hours with a reason; the card shows the reason and the time, and the e-way bill was cancelled first."
+  },
+  {
+   "id": "balance-sheet.voucher-irn-type",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-irn-type",
+   "title": "Balance sheet, voucher, type in the IRN",
+   "description": "Alt+S opens a form in the e-Invoice card for an IRN read off the portal: IRN, Ack No. and Ack Date; Ctrl+A records it with no QR code."
+  },
+  {
+   "id": "balance-sheet.voucher-irn-cancel",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-irn-cancel",
+   "title": "Balance sheet, voucher, cancel the IRN",
+   "description": "Alt+Q opens the IRN cancellation in the card: one of the IRP's four reasons and a remark; Ctrl+E saves the request for the IRP and Ctrl+A records the cancellation."
+  },
+  {
+   "id": "balance-sheet.voucher-ewb-partb",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-ewb-partb",
+   "title": "Balance sheet, voucher, e-way bill Part B",
+   "description": "Alt+B opens Part B in the card: mode, distance, vehicle and transporter; Ctrl+E saves the e-invoice JSON with EwbDtls, or the e-way bill JSON when the company issues no e-invoices."
+  },
+  {
+   "id": "balance-sheet.voucher-ewb-cancel",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-ewb-cancel",
+   "title": "Balance sheet, voucher, cancel the e-way bill",
+   "description": "Alt+J opens the e-way bill cancellation in the card: one of the portal's four reasons and a remark of up to 50 characters; Ctrl+A records it."
+  },
+  {
+   "id": "balance-sheet.voucher-ewb-extend",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-ewb-extend",
+   "title": "Balance sheet, voucher, extend the e-way bill",
+   "description": "Alt+V opens the extension in the card: reason, remark, from place, remaining distance and the new validity from the portal; Ctrl+A records it."
+  },
+  {
+   "id": "einvoice.default",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=default",
+   "title": "e-Invoice report",
+   "description": "The period's sales invoices and credit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."
+  },
+  {
+   "id": "einvoice.not-set",
+   "kind": "empty",
+   "hash": "screen=einvoice&state=not-set",
+   "title": "e-Invoice report, no e-invoicing date",
+   "description": "The company has no e-invoicing date, so no section is shown and the screen says how to set it."
+  },
+  {
+   "id": "einvoice.bulk-imported",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=bulk-imported",
+   "title": "e-Invoice report, bulk result recorded",
+   "description": "Ctrl+O read the IRP's bulk-generation result: each row says whether its IRN was recorded and why not; the recorded invoice moves to IRN Generated."
+  },
+  {
+   "id": "einvoice.settings",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=settings",
+   "title": "e-Invoice report, settings",
+   "description": "Ctrl+Enter opens the e-invoicing date and the UPI address for editing; Ctrl+A saves both as audited setting changes."
+  },
+  {
    "id": "balance-sheet.voucher",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher",
@@ -761,6 +859,41 @@
    "hash": "screen=gst&state=gstr3b",
    "title": "GSTR-3B working, November",
    "description": "Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."
+  },
+  {
+   "id": "gst.cmp08",
+   "kind": "happy",
+   "hash": "screen=gst&state=cmp08",
+   "title": "CMP-08, July to September",
+   "description": "A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are not in the books."
+  },
+  {
+   "id": "gst.cmp08-no-category",
+   "kind": "empty",
+   "hash": "screen=gst&state=cmp08-no-category",
+   "title": "CMP-08, no category recorded",
+   "description": "The company's CMP-02 category is not recorded, so no figure is shown; the four categories are offered and the choice is stored with the company."
+  },
+  {
+   "id": "gst.unpaid-bills",
+   "kind": "happy",
+   "hash": "screen=gst&state=unpaid-bills",
+   "title": "Unpaid purchase bills, 180-day rule",
+   "description": "From GSTR-3B (Alt+U): purchase bills with claimable credit not paid in full, the 180th day from the supplier's invoice, and the return that would carry the Rule 37 reversal; bills the books cannot place are listed with the reason."
+  },
+  {
+   "id": "gst.unpaid-bills-due",
+   "kind": "happy",
+   "hash": "screen=gst&state=unpaid-bills-due",
+   "title": "Unpaid purchase bills, reversal due",
+   "description": "On 15 Jun 2027, after the 180 days of both unpaid bills: each row shows the Rule 37 reversal and the return that carries it (June 2027 for a monthly filer); the 180th-day column is blank."
+  },
+  {
+   "id": "gst.unpaid-bills-no-filing",
+   "kind": "empty",
+   "hash": "screen=gst&state=unpaid-bills-no-filing",
+   "title": "Unpaid purchase bills, no filing frequency",
+   "description": "The filing frequency is not recorded, so the return that carries a reversal is not named; M or Q records it with the company."
   },
   {
    "id": "gst.recon",
@@ -943,6 +1076,13 @@
    "hash": "screen=setup&state=company",
    "title": "Setup, company details",
    "description": "Name, GSTIN (fills state), financial year April to March, books begin date."
+  },
+  {
+   "id": "setup.company-composition",
+   "kind": "happy",
+   "hash": "screen=setup&state=company-composition",
+   "title": "Setup, composition company",
+   "description": "Registration type Composition: the CMP-02 category replaces the GST filing choice; the company files CMP-08 every quarter and GSTR-4 every year."
   },
   {
    "id": "setup.gstin-error",

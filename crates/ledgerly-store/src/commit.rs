@@ -341,6 +341,7 @@ fn project_event(conn: &Connection, seq: u64, event: &Event) -> Result<(), Store
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
         | Event::AiActivityRecorded(_)
+        | Event::EDocRecorded(_)
         | Event::AiProposalRecorded(_) => Ok(()),
     }
 }

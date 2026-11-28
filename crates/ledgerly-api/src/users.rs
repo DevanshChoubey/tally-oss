@@ -266,9 +266,11 @@ fn needs(event: &Event) -> Vec<(Facility, Action, Option<Date>)> {
         Event::StatementImported(_)
         | Event::MatchConfirmed(_)
         | Event::BankStatementStored { .. } => vec![(Facility::Banking, Action::Create, None)],
+        // An IRN or e-way bill record is GST compliance work, as the IMS and filing records are.
         Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
-        | Event::Gstr3bFiled { .. } => vec![(Facility::GstReturns, Action::Create, None)],
+        | Event::Gstr3bFiled { .. }
+        | Event::EDocRecorded(_) => vec![(Facility::GstReturns, Action::Create, None)],
         // The assistant's own records say what was asked and answered; they change no books.
         Event::AiProposalRecorded(_) | Event::AiActivityRecorded(_) => Vec::new(),
     }

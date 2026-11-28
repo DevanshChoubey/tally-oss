@@ -906,10 +906,9 @@ impl AiSettingsScreen {
                 self.loaded = false;
             }
             Reply::Exported { path, result } => {
+                let shown = crate::ui::shown_path::shown_path(&path);
                 let line = match result {
-                    Ok(Outcome::Value(())) => {
-                        format!("Exported the AI activity log to {}.", path.display())
-                    }
+                    Ok(Outcome::Value(())) => format!("Exported the AI activity log to {shown}."),
                     Ok(Outcome::Unsupported(u)) => unsupported_text(&u),
                     Err(reason) => reason,
                 };
@@ -1304,13 +1303,13 @@ fn model_file_text(file: &LocalModelFile, tr: &Tr) -> String {
         LocalModelFile::Found { path, bytes } => tr.tf(
             "ai.settings.local.file_found",
             &[
-                ("path", &path.display().to_string()),
+                ("path", &crate::ui::shown_path::shown_path(path)),
                 ("bytes", &bytes.to_string()),
             ],
         ),
         LocalModelFile::Missing(path) => tr.tf(
             "ai.settings.local.file_missing",
-            &[("path", &path.display().to_string())],
+            &[("path", &crate::ui::shown_path::shown_path(path))],
         ),
     }
 }

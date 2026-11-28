@@ -1665,6 +1665,98 @@ pub fn render_invoice_pages_grouped(
     canvas.finish(setup)
 }
 
+/// What the IRP and the e-way bill portal gave for an invoice, printed under its first block
+/// (round s23): the IRN, Ack No. and Ack Date as the accounting product prints them, the e-way
+/// bill number, and the signed QR code. The QR code encodes the signed JWT as given; it is
+/// scaled so it fits a box of [`EDOC_QR_BOX`] points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EDocPrint<'a> {
+    /// The IRN, Ack No. and Ack Date (as it is to be printed), when an IRN is active.
+    pub irn: Option<(&'a str, u64, &'a str)>,
+    /// The signed QR code; `None` for an IRN typed in without one.
+    pub signed_qr: Option<&'a str>,
+    /// The e-way bill number, when one is active.
+    pub ewb_no: Option<u64>,
+}
+
+/// The largest side of the printed e-invoice QR code, in points.
+pub const EDOC_QR_BOX: i32 = 200;
+
+/// What an invoice prints besides its template's blocks (round s23).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct InvoiceExtras<'a> {
+    /// The payee of the UPI QR code. When the template has no `upi_qr` block, the code is
+    /// printed after the last block.
+    pub upi: Option<UpiPayee<'a>>,
+    /// The e-invoice and e-way bill facts.
+    pub edoc: Option<EDocPrint<'a>>,
+}
+
+/// Like [`render_invoice_pages_grouped`], with the [`InvoiceExtras`] printed.
+///
+/// # Errors
+/// As [`render_invoice_pages_grouped`]; [`PrintError::Render`] when a QR code cannot be encoded.
+pub fn render_invoice_pages_extras(
+    t: &Template,
+    v: &Voucher,
+    books: &Books,
+    gst: &StoredGst,
+    extras: &InvoiceExtras<'_>,
+    setup: &PrintSetup,
+    groups: &[TaxGroup],
+) -> Result<PrintedDocument, PrintError> {
+    setup.check()?;
+    let invoice = Invoice::new(books, v, gst, groups)?;
+    let (width_mm, height_mm) = setup
+        .paper
+        .map_or_else(|| t.page.millimetres(), Paper::millimetres);
+    let mut canvas = Canvas::new(mm_to_points(width_mm), mm_to_points(height_mm));
+    let upi = extras.upi.as_ref();
+    for (i, block) in t.blocks.iter().enumerate() {
+        render_block(&mut canvas, &invoice, block, upi)?;
+        canvas.skip(8);
+        if i == 0
+            && let Some(edoc) = &extras.edoc
+        {
+            render_edoc(&mut canvas, edoc)?;
+            canvas.skip(8);
+        }
+    }
+    let has_upi_block = t.blocks.iter().any(|b| matches!(b.body, BlockBody::UpiQr));
+    if let Some(payee) = upi
+        && !has_upi_block
+    {
+        canvas.paragraph("Scan to pay with UPI", BODY, true)?;
+        render_upi(&mut canvas, &invoice, Some(payee))?;
+    }
+    canvas.finish(setup)
+}
+
+fn render_edoc(canvas: &mut Canvas, e: &EDocPrint<'_>) -> Result<(), PrintError> {
+    if let Some((irn, ack_no, ack_date)) = e.irn {
+        canvas.paragraph(&format!("IRN: {irn}"), BODY, false)?;
+        canvas.paragraph(&format!("Ack No.: {ack_no}"), BODY, false)?;
+        canvas.paragraph(&format!("Ack Date: {ack_date}"), BODY, false)?;
+    }
+    if let Some(n) = e.ewb_no {
+        canvas.paragraph(&format!("e-Way Bill No.: {n}"), BODY, false)?;
+    }
+    let Some(qr) = e.signed_qr else {
+        return Ok(());
+    };
+    let code = QrCode::new(qr.as_bytes()).map_err(|err| PrintError::Render {
+        reason: format!("could not encode the e-invoice QR code: {err}"),
+    })?;
+    let side = code.width();
+    let dark: Vec<bool> = code
+        .into_colors()
+        .into_iter()
+        .map(|c| matches!(c, Color::Dark))
+        .collect();
+    let module = (EDOC_QR_BOX / i32::try_from(side.max(1)).unwrap_or(EDOC_QR_BOX)).max(1);
+    canvas.modules(&dark, side, module)
+}
+
 /// Millimetres to whole points (72 per 25.4 mm), rounded to the nearest point.
 fn mm_to_points(mm: u16) -> i32 {
     (i32::from(mm) * 720 + 127) / 254

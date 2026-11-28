@@ -52,7 +52,8 @@ fn stored_name(records: &[AuditRecord], user: UserId) -> Option<String> {
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
-        | Event::AiActivityRecorded(_) => None,
+        | Event::AiActivityRecorded(_)
+        | Event::EDocRecorded(_) => None,
     })
 }
 
@@ -191,7 +192,8 @@ pub(crate) fn accepted_drafts(records: &[AuditRecord]) -> BTreeMap<VoucherId, Ai
             | Event::BankStatementStored { .. }
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
-            | Event::Gstr3bFiled { .. } => None,
+            | Event::Gstr3bFiled { .. }
+            | Event::EDocRecorded(_) => None,
         })
         .collect()
 }
