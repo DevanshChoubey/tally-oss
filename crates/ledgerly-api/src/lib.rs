@@ -34,6 +34,7 @@ mod gst;
 mod gst_filing;
 mod gstr1_sections;
 mod gstr3b_payment;
+mod gstr9;
 mod home;
 mod itc_draft;
 mod maintenance;
@@ -92,6 +93,7 @@ pub use einvoice_irn::{
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
 pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
 pub use gst_filing::GstFiling;
+pub use gstr9::gstr9_text;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
     CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,
@@ -115,6 +117,7 @@ pub use ledgerly_assist::{
 pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
+pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };

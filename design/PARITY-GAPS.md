@@ -290,9 +290,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (tutorial.gst.gov.in/userguide/returns/manual_GSTR4annual.htm, read 2026-11-28) gives the annual
   return's tables (4A registered non-RC, 4B registered RC, 4C unregistered, 4D import of services,
   5 CMP-08 summary, 6 rate-wise RC inward and outward, 7 TDS/TCS); 05/2026-CT para 50 substitutes
-  table 5 with the CMP-08 rows above. Tables 4 and 6 need rate-wise values of a composition
-  company's purchases and sales, which voucher tax refuses, and table 5 is `<Auto>` from the CMP-08
-  statements "declared earlier" (instruction 5), a filing record the books do not keep.
+  table 5 with the CMP-08 rows above. The form text was read on 2026-11-29: FORM GSTR-4 as
+  substituted by Notification 31/2019-Central Tax para 23, with 12/2024-CT para 33 (due 30 June
+  from FY 2024-25) and 05/2026-CT para 50 (table 5). Tables 4 and 6 need rate-wise values of a
+  composition company's purchases and sales, which voucher tax refuses; table 6's tax columns are
+  `<Auto>`, worked out by the portal with no rounding rule stated, so a figure from the books could
+  differ from the portal's by the s.170 rounding of each CMP-08. Table 5 is `<Auto>` from the
+  CMP-08 statements "declared earlier" (instruction 5), and table 8 from the CMP-08 payments: a
+  filing record the books do not keep. Table 7 is TDS/TCS credit, auto-populated.
 - **NOT BUILT** GSTR-1 gaps of blocker 2: a supply to a UIN holder (the B2B row needs the UIN,
   and the party ledger's GSTIN field checks a PAN shape, so it cannot hold one; GSTR-1 says
   needs correction), a credit note on an SEZ or export supply, a credit note to an unregistered
@@ -328,16 +333,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   full 2026-11-28) names the tabs without the mapping, and gives Table 14's two tabs (s.52 TCS and
   s.9(5)). The GSTR-1 JSON keys are still not checked against a GSTN offline-tool sample (see
   `ledgerly-gst-formats` gstr1.rs).
-- **NOT BUILT** GSTR-9 and GSTR-9C working data: Rule 80 was read. FORM GSTR-9 and FORM GSTR-9C
-  as amended to 1 June 2021 were read in CBIC's CGST Rules Part-B forms
-  (cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf, read 2026-11-28), but that text
-  lacks the 6A1, 7A1 and 8H1 rows the portal manual names from FY 2024-25, so it is superseded and
-  no later form text was read. The GST
-  portal's GSTR-9 manual (tutorial.gst.gov.in/userguide/returns/Manual_gstr9.htm, read 2026-11-28)
-  names tables 4 to 19 but shows their rows (4A-4N, 5A-5N, 6A1/A2, 7A1/A2, 8H1 from FY 2024-25)
-  only as screenshots, so the rows' contents have no text source. No GSTR-9C manual page was found
-  (Manual_gstr9c.htm is 404), and the state copy statetax.goa.gov.in/PDF/gst_forms/Return.pdf holds
-  the 2017 forms only (no GSTR-9 or 9C). comtax.wb.gov.in did not answer.
+- **DELIBERATE** GSTR-9 is worked out for tables 4, 5 and 17 only, in the engine
+  (`ledgerly_gst::gstr9`), the API (`Api::gstr9`) and the CLI (`ledgerly export gstr9`), with no
+  screen. Sources, all read 2026-11-29 from cbic-gst.gov.in: FORM GSTR-9 in Notification
+  74/2018-Central Tax (rows 4A-4N, 5A-5N, table 17 and the instructions) as amended by Notification
+  12/2024-Central Tax para 39 (rows 4G1 and 5C1; 4H "Sub-total (A to G1 above)"; 5N "(4N + 5M - 4G
+  - 4G1 above)"). 248 of the 261 Central Tax notifications in CBIC's list from 2018 on were
+  downloaded and searched for "GSTR-9" (the other 13 did not download); 56/2019, 79/2020, 31/2019, 30/2021, 14/2022, 22/2022, 38/2023, 20/2024, 13/2025 and
+  05/2026 change no table 4, 5 or 17 row. The rows are the twelve months' GSTR-1 working added up
+  (4A-4F, 4I, 4J, 5A-5F, 5H, 5I, 17) with 4G from GSTR-3B 3.1(d); a month GSTR-1 cannot wholly
+  place, books that begin inside the year, or a year not yet ended refuse the whole working. Not
+  worked out, each a `#` line with its reason, never a figure: 4G1 and 5C1 when a supply could
+  come through an e-commerce operator (the books record none, s.9(5)), and 4H, which adds 4G1;
+  4G in a year with a credit note, because GSTR-3B refuses that month; 4K, 4L, 5J and 5K, the
+  amendments made in returns filed, since the books keep no filing record (4B-5F hold the books'
+  figures as amended); and 4M, 4N, 5L, 5M and 5N, which add them. Tables 6 to 16 are figures of
+  returns already filed or of the next year, and 18 is optional for FY 2025-26 on (14/2022 as
+  extended by 38/2023, 12/2024, 13/2025 and 05/2026 para 56). No screen: no sample company holds a
+  whole ended financial year and the mock has no GSTR-9 state. Amounts are to the paisa.
+- **NOT BUILT** GSTR-9C: its tables reconcile the annual return with the audited financial
+  statements and the auditor's figures, which the books do not hold, so no row can be filled.
 - **DELIBERATE** the create ledger form has one row more than the mock's compact one: a "More
   details: opening balance, party, bank and tax" link that opens the rest of the ledger master the
   help page "Ledgers" describes (help.tallysolutions.com/ledgers-in-tally/, read 2026-11-21); the

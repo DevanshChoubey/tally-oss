@@ -181,6 +181,29 @@ enum ExportCmd {
     Cmp08(Cmp08Args),
     /// Masters and vouchers in the XML import form (`masters.xml` and `vouchers.xml`).
     TallyXml(TallyXmlArgs),
+    /// The GSTR-9 working of one financial year (tables 4, 5 and 17), as tab-separated text:
+    /// row, column, amount in rupees. Not a filing format. Worked out only after the year ends.
+    Gstr9(Gstr9Args),
+}
+
+/// Arguments of `export gstr9`.
+#[derive(Debug, Args)]
+struct Gstr9Args {
+    /// The company file.
+    file: PathBuf,
+    /// GSTIN of the taxpayer.
+    #[arg(long)]
+    gstin: String,
+    /// The financial year, by the year it starts in (2025 for 2025-26).
+    #[arg(long)]
+    year: i32,
+    /// The day the working is made on (YYYY-MM-DD); today when left out. The year must have
+    /// ended by then.
+    #[arg(long)]
+    on: Option<String>,
+    /// Write the text to this file (atomically) instead of standard output.
+    #[arg(long)]
+    out: Option<PathBuf>,
 }
 
 /// Arguments of `export cmp08`.
@@ -301,6 +324,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
                 ExportCmd::Gstr3b(args) => export_gstr3b(args),
                 ExportCmd::Cmp08(args) => export_cmp08(args),
                 ExportCmd::TallyXml(args) => export_tally_xml(args),
+                ExportCmd::Gstr9(args) => export_gstr9(args),
             }
         }
         Cmd::RebuildCheck { file } => {
@@ -618,6 +642,35 @@ fn export_cmp08(args: &Cmp08Args) -> anyhow::Result<ExitCode> {
     match outcome {
         Outcome::Value(w) => {
             let text = cmp08::cmp08_text(&w);
+            match &args.out {
+                Some(path) => write_atomic(path, text.as_bytes())?,
+                None => print!("{text}"),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            Ok(ExitCode::from(EXIT_COULD_NOT_RUN))
+        }
+    }
+}
+
+fn export_gstr9(args: &Gstr9Args) -> anyhow::Result<ExitCode> {
+    let gstin = Gstin::parse(&args.gstin)
+        .map_err(|e| anyhow!("the GSTIN is not valid ({e}); check it against the GSTIN card"))?;
+    let year = ledgerly_core::FinancialYear::april(args.year)
+        .map_err(|e| anyhow!("--year is not a financial year ({e})"))?;
+    let today = match &args.on {
+        Some(on) => parse_date("--on", on)?,
+        None => time::OffsetDateTime::now_utc().date(),
+    };
+    let api = open_company(&args.file)?;
+    let outcome = api
+        .gstr9(&gstin, year, today)
+        .context("the GSTR-9 working failed")?;
+    match outcome {
+        Outcome::Value(w) => {
+            let text = ledgerly_api::gstr9_text(&w);
             match &args.out {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
