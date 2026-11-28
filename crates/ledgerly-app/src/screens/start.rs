@@ -258,23 +258,57 @@ impl StartScreen {
     fn draw_buttons(&self, ui: &mut egui::Ui) -> Option<Want> {
         let mut want = None;
         ui.horizontal(|ui| {
-            if button(ui, &crate::i18n::lit("Open selected"), Some("Enter"), ButtonKind::Primary).clicked() {
+            if button(
+                ui,
+                &crate::i18n::lit("Open selected"),
+                Some("Enter"),
+                ButtonKind::Primary,
+            )
+            .clicked()
+            {
                 want = Some(Want::Open);
             }
             if !self.switching
-                && button(ui, &crate::i18n::lit("Create company"), Some("Ctrl+N"), ButtonKind::Secondary).clicked()
+                && button(
+                    ui,
+                    &crate::i18n::lit("Create company"),
+                    Some("Ctrl+N"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
             {
                 want = Some(Want::Create);
             }
             if !self.switching
-                && button(ui, &crate::i18n::lit("Import from another app"), None, ButtonKind::Secondary).clicked()
+                && button(
+                    ui,
+                    &crate::i18n::lit("Import from another app"),
+                    None,
+                    ButtonKind::Secondary,
+                )
+                .clicked()
             {
                 want = Some(Want::Import);
             }
-            if button(ui, &crate::i18n::lit("Open a file"), None, ButtonKind::Secondary).clicked() {
+            if button(
+                ui,
+                &crate::i18n::lit("Open a file"),
+                None,
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
                 want = Some(Want::PickFile);
             }
-            if self.switching && button(ui, &crate::i18n::lit("Back"), Some("Esc"), ButtonKind::Secondary).clicked() {
+            if self.switching
+                && button(
+                    ui,
+                    &crate::i18n::lit("Back"),
+                    Some("Esc"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+            {
                 want = Some(Want::Back);
             }
         });
@@ -317,7 +351,11 @@ impl StartScreen {
                     let (head, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
                     for (x, align, text) in [
-                        (head.left() + 10.0, egui::Align2::LEFT_CENTER, &crate::i18n::lit("Company")),
+                        (
+                            head.left() + 10.0,
+                            egui::Align2::LEFT_CENTER,
+                            &crate::i18n::lit("Company"),
+                        ),
                         (
                             head.right() - 160.0,
                             egui::Align2::RIGHT_CENTER,

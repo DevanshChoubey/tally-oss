@@ -785,7 +785,11 @@ fn switch_data_folder() {
         registrations: Vec::new(),
         ..maharashtra_company("", Features::default(), NegativeStockPolicy::Block)
     };
-    drop(create_file(&folder, "kaveri-valley-traders.ledgerly", &kaveri));
+    drop(create_file(
+        &folder,
+        "kaveri-valley-traders.ledgerly",
+        &kaveri,
+    ));
     let narmada = Company {
         name: "Narmada Agro Supplies".to_owned(),
         registrations: Vec::new(),
