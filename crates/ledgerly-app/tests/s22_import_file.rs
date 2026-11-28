@@ -620,8 +620,9 @@ fn a_voucher_note_puts_the_voucher_and_the_reason_in_their_own_columns() {
     // object and what happened to it (the mock's `impFileCard` result table). A voucher's object
     // is "<type> voucher <number> dated <date>" (`voucher_label`), which has no quoted name, so
     // the reason must not be left in the object column. The second import with overwrite off
-    // warns that the GUID is in the books ("a duplicate voucher gets created":
-    // https://help.tallysolutions.com/import-data-faq/, read 2026-11-27).
+    // ignores the voucher whose GUID is in the books (S23: one "Exported from one company &
+    // imported to another company" "gets imported once":
+    // https://help.tallysolutions.com/import-data-faq/, read 2026-11-28).
     let worker = ApiWorker::spawn(sample("s22-file-columns.ledgerly")).unwrap();
     let masters = fixture("s22-file-columns-masters.xml", MASTERS);
     let payment = fixture("s22-file-columns-payment.xml", PAYMENT);
@@ -643,17 +644,17 @@ fn a_voucher_note_puts_the_voucher_and_the_reason_in_their_own_columns() {
         finished(&mut screen);
     }
     let sections = screen.file_note_rows();
-    let warnings = sections
+    let ignored = sections
         .iter()
-        .find(|(key, _)| *key == "import.file.warnings")
+        .find(|(key, _)| *key == "import.file.ignored")
         .map(|(_, rows)| rows.clone())
         .unwrap();
     assert_eq!(
-        warnings,
+        ignored,
         vec![(
             "Payment voucher (no number) dated 2026-11-25".to_owned(),
-            "a voucher with the same GUID is in the books; with overwrite off it is posted again \
-             as a duplicate"
+            "a voucher with the same GUID was imported before; a voucher from another company is \
+             imported once, and with overwrite off the one in the books is kept as it is"
                 .to_owned()
         )]
     );

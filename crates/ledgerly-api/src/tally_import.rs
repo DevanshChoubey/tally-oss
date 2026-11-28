@@ -13,9 +13,16 @@
 //! A company made by [`Api::create_company`] also holds its untouched predefined Cash and
 //! Profit & Loss A/c ledgers; the export's own Cash takes the first's place and the second is kept
 //! (see `in_place_of_predefined`).
-//! Any other company is refused with `Outcome::Unsupported` before Tally is contacted. Merging into existing books
-//! is not offered: an import into a company with data would need an id base and a merge rule that
-//! the spec does not give.
+//! Any other company is refused with `Outcome::Unsupported` before Tally is contacted.
+//!
+//! # Pull again
+//!
+//! [`Api::repull_tally_http`] pulls the same company again into books that were pulled from it
+//! before (books that hold the other program's GUIDs). The export is matched to the books by GUID
+//! and only what changed is committed (`ledgerly_tally_bridge::repull` has the rules): the same
+//! export pulled twice commits nothing. A backup of the company is taken first, into the
+//! `Backups` folder beside the company file, when there is anything to commit. Books with no
+//! GUID (never pulled) are refused before the other program is contacted.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -32,11 +39,15 @@ use ledgerly_model::{
 };
 use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::TallyTransport;
-use ledgerly_tally_bridge::import::{ImportCounts, ImportedTally, import_company, import_range};
+use ledgerly_tally_bridge::import::{
+    ImportCounts, ImportedTally, import_company, import_range, repull_company,
+};
+use ledgerly_tally_bridge::repull::holds_guids;
 use ledgerly_tally_bridge::transport::HttpTransport;
 
 use crate::ApiError;
 use crate::facade::Api;
+use crate::tally_file_import::BACKUP_FOLDER;
 
 /// Suffix of the folder that keeps the raw Tally responses, beside the company file.
 const CAPTURE_SUFFIX: &str = ".tally-capture";
@@ -58,15 +69,31 @@ pub struct ImportSummary {
     pub events: usize,
     /// Each thing in Tally's export that was not imported, as `place: message`.
     pub warnings: Vec<String>,
+    /// The backup taken before a pull again committed anything ([`Api::repull_tally_http`]).
+    pub backup: Option<PathBuf>,
+    /// `true` for a pull again into books pulled before, `false` for a first import.
+    pub pulled_again: bool,
 }
 
 impl fmt::Display for ImportSummary {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(
-            f,
-            "Imported from the other program's company \"{}\": {} events committed.",
-            self.company, self.events
-        )?;
+        if self.pulled_again {
+            writeln!(
+                f,
+                "Pulled again from the other program's company \"{}\": {} changes committed. \
+                 Only what differs from the books is changed.",
+                self.company, self.events
+            )?;
+        } else {
+            writeln!(
+                f,
+                "Imported from the other program's company \"{}\": {} events committed.",
+                self.company, self.events
+            )?;
+        }
+        if let Some(backup) = &self.backup {
+            writeln!(f, "A backup was taken first: {}", backup.display())?;
+        }
         writeln!(
             f,
             "Vouchers were requested for {} to {} in {} window(s). \
@@ -84,6 +111,11 @@ impl fmt::Display for ImportSummary {
         }
         if self.warnings.is_empty() {
             writeln!(f, "No warnings.")?;
+        } else if self.pulled_again {
+            writeln!(f, "{} warning(s):", self.warnings.len())?;
+            for warning in &self.warnings {
+                writeln!(f, "  {warning}")?;
+            }
         } else {
             writeln!(f, "{} not imported:", self.warnings.len())?;
             for warning in &self.warnings {
@@ -148,6 +180,109 @@ impl Api {
         Ok(Outcome::Value(summary(company, period, imported)))
     }
 
+    /// Pulls company `company` again from the other program on `host` and `port` into these
+    /// books, which were pulled from it before. See the module docs, "Pull again".
+    ///
+    /// # Errors
+    /// As [`Api::import_tally_http`], and [`ApiError::Store`] when the backup cannot be taken
+    /// (nothing is committed then).
+    pub fn repull_tally_http(
+        &mut self,
+        host: &str,
+        port: u16,
+        company: &str,
+    ) -> Result<Outcome<ImportSummary>, ApiError> {
+        let transport = HttpTransport::new(host, port);
+        self.repull_tally_with(&transport, company, &CancelToken::new())
+    }
+
+    /// [`Api::repull_tally_http`] over any transport, with a cancel token.
+    ///
+    /// # Errors
+    /// As [`Api::repull_tally_http`].
+    pub fn repull_tally_with(
+        &mut self,
+        transport: &dyn TallyTransport,
+        company: &str,
+        cancel: &CancelToken,
+    ) -> Result<Outcome<ImportSummary>, ApiError> {
+        let lock = self.lock();
+        let base = match self.loaded_books()? {
+            Outcome::Value(books) => books.clone(),
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        if !holds_guids(&base) {
+            return Ok(Outcome::Unsupported(Unsupported {
+                what: "Pull again from the other program".to_owned(),
+                reason: "these books were never pulled from the other program (nothing in them \
+                         carries its GUID), so there is nothing to match the export to. Import \
+                         into a new company instead. Nothing was imported"
+                    .to_owned(),
+            }));
+        }
+        let today = self.clock().now().date();
+        let period = import_range(base.company.books_begin, today)?;
+        let capture = self.capture_dir();
+        let imported =
+            match repull_company(transport, company, period, &capture, cancel, &base, lock)? {
+                Outcome::Value(imported) => imported,
+                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+            };
+        let mut backup = None;
+        if !imported.events.is_empty() {
+            let folder = self
+                .store()
+                .path()
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .join(BACKUP_FOLDER);
+            backup = Some(self.backup_to(&folder)?);
+            let actor = import_actor(self.actor(), today);
+            self.commit_as(&imported.events, &actor)?;
+        }
+        let mut out = summary(company, period, imported);
+        out.backup = backup;
+        out.pulled_again = true;
+        Ok(Outcome::Value(out))
+    }
+
+    /// Pulls `company` again when these books were pulled from the other program before (they
+    /// hold its GUIDs), and imports it otherwise: the one button of the import screen.
+    /// [`ImportSummary::pulled_again`] says which was done.
+    ///
+    /// # Errors
+    /// As [`Api::import_tally_http`] and [`Api::repull_tally_http`].
+    pub fn import_or_pull_again_tally_http(
+        &mut self,
+        host: &str,
+        port: u16,
+        company: &str,
+    ) -> Result<Outcome<ImportSummary>, ApiError> {
+        let transport = HttpTransport::new(host, port);
+        self.import_or_pull_again_tally_with(&transport, company, &CancelToken::new())
+    }
+
+    /// [`Api::import_or_pull_again_tally_http`] over any transport, with a cancel token.
+    ///
+    /// # Errors
+    /// As [`Api::import_or_pull_again_tally_http`].
+    pub fn import_or_pull_again_tally_with(
+        &mut self,
+        transport: &dyn TallyTransport,
+        company: &str,
+        cancel: &CancelToken,
+    ) -> Result<Outcome<ImportSummary>, ApiError> {
+        let pulled = match self.loaded_books()? {
+            Outcome::Value(books) => holds_guids(books),
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        if pulled {
+            self.repull_tally_with(transport, company, cancel)
+        } else {
+            self.import_tally_with(transport, company, cancel)
+        }
+    }
+
     /// The beginning of the books, when the company is empty enough to import into.
     fn import_target(&mut self) -> Result<Outcome<Date>, ApiError> {
         let locked = self.lock().is_some();
@@ -176,7 +311,7 @@ impl Api {
     }
 
     /// The folder for the raw Tally responses: `<company file>.tally-capture`, beside the file.
-    fn capture_dir(&self) -> PathBuf {
+    pub(crate) fn capture_dir(&self) -> PathBuf {
         let path = self.store().path();
         let mut name: OsString = path
             .file_name()
@@ -301,5 +436,7 @@ fn summary(company: &str, period: Period, imported: ImportedTally) -> ImportSumm
             .into_iter()
             .map(|w| format!("{}: {}", w.place, w.message))
             .collect(),
+        backup: None,
+        pulled_again: false,
     }
 }

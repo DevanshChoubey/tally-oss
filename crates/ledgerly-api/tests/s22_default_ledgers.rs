@@ -88,9 +88,10 @@ fn the_predefined_cash_ledger_cannot_be_deleted() {
     assert!(
         matches!(
             out,
-            Err(ApiError::Engine(EngineError::ReservedLedger(
-                ReservedLedger::Cash
-            )))
+            Err(ApiError::Engine(EngineError::ReservedLedger {
+                reserved: ReservedLedger::Cash,
+                ..
+            }))
         ),
         "{out:?}"
     );
@@ -132,9 +133,10 @@ fn the_profit_and_loss_ledger_cannot_be_deleted_but_can_be_renamed() {
     assert!(
         matches!(
             out,
-            Err(ApiError::Engine(EngineError::ReservedLedger(
-                ReservedLedger::ProfitAndLoss
-            )))
+            Err(ApiError::Engine(EngineError::ReservedLedger {
+                reserved: ReservedLedger::ProfitAndLoss,
+                ..
+            }))
         ),
         "{out:?}"
     );

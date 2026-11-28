@@ -52,12 +52,13 @@
 use std::str::FromStr;
 
 use ledgerly_core::{
-    Decimal, DrCr, GroupId, LedgerId, MoneyError, Paise, RoundingRule, SignedAmount, TallyRef,
-    VoucherId, round_rupees_to_paise,
+    BatchId, Decimal, DrCr, GroupId, LedgerId, MoneyError, Paise, RoundingRule, SignedAmount,
+    StockItemId, TallyRef, VoucherId, round_rupees_to_paise,
 };
 use ledgerly_model::{
-    BillAllocation, BillRefKind, BillWiseConfig, Books, Group, Ledger, LedgerLine, Masters,
-    NumberingMethod, ReservedGroup, Voucher, VoucherMode, VoucherStatus,
+    Batch, BillAllocation, BillRefKind, BillWiseConfig, Books, CostCategory, CostCentre, Godown,
+    Group, Ledger, LedgerLine, Masters, NumberingMethod, ReservedGroup, ReservedLedger, StockGroup,
+    StockItem, Unit, Voucher, VoucherMode, VoucherStatus,
 };
 pub use ledgerly_tally_xml::masters::{ImportMaster, ImportMasterKind};
 use ledgerly_tally_xml::masters::{RawElement, decode_xml_bytes, parse_import_masters_bytes};
@@ -65,9 +66,10 @@ pub use ledgerly_tally_xml::vouchers::TVoucher;
 use ledgerly_tally_xml::vouchers::{TLedgerEntry, check_envelope_root, parse_vouchers_xml};
 
 use crate::mapping::{
-    MapError, bill_kind, element_flag, extra_text, insert_unique, node_flag, normalize_parent,
-    voucher_extra, voucher_label,
+    MapError, bill_kind, element_flag, extra_text, insert_unique, is_profit_and_loss_in, node_flag,
+    normalize_parent, voucher_extra, voucher_label,
 };
+use crate::stock::{self, Built, Fields};
 
 /// How a master that already exists in the company is treated (the import screen's "Behaviour
 /// of import if masters already exists").
@@ -97,8 +99,73 @@ pub enum MasterStep {
         /// Whether this is Combine Opening Balance.
         combined: bool,
     },
+    /// Create this unit (id 0).
+    CreateUnit(Unit),
+    /// Alter the existing unit to this.
+    AlterUnit(Unit),
+    /// Create this stock group (id 0).
+    CreateStockGroup(StockGroup),
+    /// Alter the existing stock group to this.
+    AlterStockGroup(StockGroup),
+    /// Create this godown (id 0).
+    CreateGodown(Godown),
+    /// Alter the existing godown to this.
+    AlterGodown(Godown),
+    /// Create this cost category (id 0).
+    CreateCostCategory(CostCategory),
+    /// Alter the existing cost category to this.
+    AlterCostCategory(CostCategory),
+    /// Create this cost centre (id 0).
+    CreateCostCentre(CostCentre),
+    /// Alter the existing cost centre to this.
+    AlterCostCentre(CostCentre),
+    /// Create this stock item, then its batches and its openings in them.
+    CreateStockItem(StockItemPlan),
+    /// Alter the existing stock item to this.
+    AlterStockItem(StockItem),
     /// Nothing to change, and why.
     Ignore(String),
+}
+
+/// A stock item to create. Its openings in named batches need the batch masters, which need the
+/// item's id: create [`StockItemPlan::item`] first, then the batches and the altered item that
+/// [`StockItemPlan::after_create`] gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StockItemPlan {
+    /// The item with its openings outside batches (id 0).
+    pub item: StockItem,
+    batch_openings: Vec<stock::BatchOpening>,
+}
+
+impl StockItemPlan {
+    /// Whether the item has openings in named batches, to add after it is created.
+    #[must_use]
+    pub fn has_batch_openings(&self) -> bool {
+        !self.batch_openings.is_empty()
+    }
+
+    /// The batches to create, numbered from `first_batch`, and the item `created` (as the
+    /// company holds it now) with its openings in them.
+    ///
+    /// # Errors
+    /// An [`Exception`] when the batch ids run out.
+    pub fn after_create(
+        &self,
+        created: &StockItem,
+        first_batch: BatchId,
+    ) -> Result<(Vec<Batch>, StockItem), Exception> {
+        let plan = stock::ItemPlan {
+            item: self.item.clone(),
+            batch_openings: self.batch_openings.clone(),
+            dropped: Vec::new(),
+        };
+        let object = format!("stock item '{}'", created.name);
+        let batches = plan
+            .batches(created.id, first_batch.0)
+            .map_err(|e| from_map(&object, &e))?;
+        let after = plan.with_batch_openings(created, &batches);
+        Ok((batches, after))
+    }
 }
 
 /// Something in the file that was not imported, and why (the import's exceptions).
@@ -266,15 +333,219 @@ pub fn master_step(
                 ))
             }
         }
-        ImportMasterKind::StockItem
-        | ImportMasterKind::Unit
-        | ImportMasterKind::Godown
-        | ImportMasterKind::CostCentre
-        | ImportMasterKind::CostCategory
-        | ImportMasterKind::StockGroup => Err(exception(
-            &object,
-            "this kind of master is not imported from a file yet (pending)",
+        ImportMasterKind::Unit => unit_step(m, masters, behaviour, &object),
+        ImportMasterKind::StockGroup => {
+            let existing = masters.stock_groups.values().find(|g| named(&g.name, m));
+            simple_step(
+                existing,
+                behaviour,
+                &object,
+                || stock::stock_group(&fields(m, "stock group"), masters),
+                |after, before| after.id = before.id,
+                MasterStep::CreateStockGroup,
+                MasterStep::AlterStockGroup,
+            )
+        }
+        ImportMasterKind::Godown => {
+            let existing = masters.godowns.values().find(|g| named(&g.name, m));
+            simple_step(
+                existing,
+                behaviour,
+                &object,
+                || stock::godown(&fields(m, "godown"), masters),
+                |after, before| {
+                    after.id = before.id;
+                    if after.tally.is_none() {
+                        after.tally.clone_from(&before.tally);
+                    }
+                },
+                MasterStep::CreateGodown,
+                MasterStep::AlterGodown,
+            )
+        }
+        ImportMasterKind::CostCategory => {
+            let existing = masters.cost_categories.values().find(|c| named(&c.name, m));
+            simple_step(
+                existing,
+                behaviour,
+                &object,
+                || Ok(stock::cost_category(&fields(m, "cost category"))),
+                |after, before| after.id = before.id,
+                MasterStep::CreateCostCategory,
+                MasterStep::AlterCostCategory,
+            )
+        }
+        ImportMasterKind::CostCentre => {
+            let existing = masters.cost_centres.values().find(|c| named(&c.name, m));
+            simple_step(
+                existing,
+                behaviour,
+                &object,
+                || stock::cost_centre(&fields(m, "cost centre"), masters),
+                |after, before| after.id = before.id,
+                MasterStep::CreateCostCentre,
+                MasterStep::AlterCostCentre,
+            )
+        }
+        ImportMasterKind::StockItem => stock_item_step(m, masters, behaviour, &object),
+    }
+}
+
+fn named(existing: &str, m: &ImportMaster) -> bool {
+    existing.trim().to_lowercase() == m.name.trim().to_lowercase()
+}
+
+fn fields<'a>(m: &'a ImportMaster, kind: &'static str) -> Fields<'a> {
+    Fields {
+        kind,
+        name: &m.name,
+        parent: m.parent.as_deref(),
+        attributes: &m.attributes,
+        extra: &m.extra,
+        tally: tally_ref(m.guid.as_deref(), m.alter_id),
+    }
+}
+
+/// The step for a master with no opening balance: create it, or treat the one of its name as
+/// `behaviour` says. Combine Opening Balance has nothing to combine, so it keeps the master as
+/// Ignore Duplicates does.
+fn simple_step<T: Clone + PartialEq>(
+    existing: Option<&T>,
+    behaviour: MasterBehaviour,
+    object: &str,
+    make: impl FnOnce() -> Result<Built<T>, MapError>,
+    keep_identity: impl Fn(&mut T, &T),
+    create: fn(T) -> MasterStep,
+    alter: fn(T) -> MasterStep,
+) -> Result<MasterPlan, Exception> {
+    let ignore = |why: &str| {
+        Ok(MasterPlan {
+            step: MasterStep::Ignore(why.to_owned()),
+            dropped: Vec::new(),
+        })
+    };
+    match (existing, behaviour) {
+        (
+            None,
+            MasterBehaviour::IgnoreDuplicates
+            | MasterBehaviour::CombineOpeningBalance
+            | MasterBehaviour::ModifyWithNewData,
+        ) => {
+            let read = make().map_err(|e| from_map(object, &e))?;
+            Ok(MasterPlan {
+                step: create(read.value),
+                dropped: read.dropped,
+            })
+        }
+        (Some(_), MasterBehaviour::IgnoreDuplicates) => {
+            ignore("a master of this name exists; it is kept")
+        }
+        (Some(_), MasterBehaviour::CombineOpeningBalance) => {
+            ignore("a master of this name exists and has no opening balance to combine; it is kept")
+        }
+        (Some(before), MasterBehaviour::ModifyWithNewData) => {
+            let read = make().map_err(|e| from_map(object, &e))?;
+            let mut new = read.value;
+            keep_identity(&mut new, before);
+            if new == *before {
+                return ignore("a master of this name exists and the file changes nothing in it");
+            }
+            Ok(MasterPlan {
+                step: alter(new),
+                dropped: read.dropped,
+            })
+        }
+    }
+}
+
+fn unit_step(
+    m: &ImportMaster,
+    masters: &Masters,
+    behaviour: MasterBehaviour,
+    object: &str,
+) -> Result<MasterPlan, Exception> {
+    let existing = masters.units.values().find(|u| named(&u.symbol, m));
+    simple_step(
+        existing,
+        behaviour,
+        object,
+        || stock::unit(&fields(m, "unit"), masters),
+        |after, before| {
+            after.id = before.id;
+            after.uqc.clone_from(&before.uqc);
+            if after.tally.is_none() {
+                after.tally.clone_from(&before.tally);
+            }
+        },
+        MasterStep::CreateUnit,
+        MasterStep::AlterUnit,
+    )
+}
+
+fn stock_item_step(
+    m: &ImportMaster,
+    masters: &Masters,
+    behaviour: MasterBehaviour,
+    object: &str,
+) -> Result<MasterPlan, Exception> {
+    let existing = stock::item_named(masters, &m.name);
+    let build = || stock::stock_item(&fields(m, "stock item"), masters, false);
+    let ignore = |why: &str| {
+        Ok(MasterPlan {
+            step: MasterStep::Ignore(why.to_owned()),
+            dropped: Vec::new(),
+        })
+    };
+    match (existing, behaviour) {
+        (
+            None,
+            MasterBehaviour::IgnoreDuplicates
+            | MasterBehaviour::CombineOpeningBalance
+            | MasterBehaviour::ModifyWithNewData,
+        ) => {
+            let plan = build().map_err(|e| from_map(object, &e))?;
+            Ok(MasterPlan {
+                step: MasterStep::CreateStockItem(StockItemPlan {
+                    item: plan.item,
+                    batch_openings: plan.batch_openings,
+                }),
+                dropped: plan.dropped,
+            })
+        }
+        (Some(_), MasterBehaviour::IgnoreDuplicates) => {
+            ignore("a stock item of this name exists; it is kept")
+        }
+        (Some(_), MasterBehaviour::CombineOpeningBalance) => Err(exception(
+            object,
+            "combining the opening stock of a stock item that exists is not supported yet              (pending); import with Ignore Duplicates or Modify with New Data",
         )),
+        (Some(before), MasterBehaviour::ModifyWithNewData) => {
+            let plan = build().map_err(|e| from_map(object, &e))?;
+            if !plan.batch_openings.is_empty() {
+                return Err(exception(
+                    object,
+                    "replacing the opening stock in batches of a stock item that exists is not                      supported yet (pending)",
+                ));
+            }
+            let mut after = plan.item;
+            after.id = before.id;
+            after.standard_costs.clone_from(&before.standard_costs);
+            after.alt_unit = before.alt_unit;
+            after.ineligible_itc = before.ineligible_itc;
+            after.batches_enabled = before.batches_enabled;
+            if after.tally.is_none() {
+                after.tally.clone_from(&before.tally);
+            }
+            if after == *before {
+                return ignore(
+                    "a stock item of this name exists and the file changes nothing in it",
+                );
+            }
+            Ok(MasterPlan {
+                step: MasterStep::AlterStockItem(after),
+                dropped: plan.dropped,
+            })
+        }
     }
 }
 
@@ -286,8 +557,12 @@ fn dropped(m: &ImportMaster, consumed: &[&str]) -> Vec<String> {
             out.push(format!("field <{}> is not imported", element.name));
         }
     }
-    for (key, _) in &m.attributes {
-        if key != "NAME" && key != "ACTION" {
+    for (key, value) in &m.attributes {
+        // An empty RESERVEDNAME marks an ordinary master; a reserved name is read by the ledger
+        // and group steps.
+        let reserved = key == "RESERVEDNAME"
+            && (value.trim().is_empty() || consumed.contains(&"RESERVEDNAME"));
+        if key != "NAME" && key != "ACTION" && !reserved {
             out.push(format!("attribute {key} is not imported"));
         }
     }
@@ -396,7 +671,27 @@ fn opening(object: &str, extra: &[RawElement]) -> Result<Option<SignedAmount>, E
     Ok(Some(SignedAmount { amount, side }))
 }
 
-const LEDGER_FIELDS: [&str; 3] = ["OPENINGBALANCE", "ISBILLWISEON", "ISCOSTCENTRESON"];
+const LEDGER_FIELDS: [&str; 4] = [
+    "OPENINGBALANCE",
+    "ISBILLWISEON",
+    "ISCOSTCENTRESON",
+    "RESERVEDNAME",
+];
+
+/// The fields a new ledger reads: [`LEDGER_FIELDS`] and the party details.
+const LEDGER_CONSUMED: [&str; 11] = [
+    LEDGER_FIELDS[0],
+    LEDGER_FIELDS[1],
+    LEDGER_FIELDS[2],
+    LEDGER_FIELDS[3],
+    stock::PARTY_FIELDS[0],
+    stock::PARTY_FIELDS[1],
+    stock::PARTY_FIELDS[2],
+    stock::PARTY_FIELDS[3],
+    stock::PARTY_FIELDS[4],
+    stock::PARTY_FIELDS[5],
+    stock::PARTY_FIELDS[6],
+];
 
 fn ledger_step(
     m: &ImportMaster,
@@ -409,9 +704,17 @@ fn ledger_step(
         element_flag(object, &m.extra, "ISBILLWISEON").map_err(|e| from_map(object, &e))?;
     let cost_centres =
         element_flag(object, &m.extra, "ISCOSTCENTRESON").map_err(|e| from_map(object, &e))?;
-    let existing = masters.ledgers.values().find(|l| l.name == m.name);
+    let existing = masters
+        .ledgers
+        .values()
+        .find(|l| l.name == m.name)
+        .or_else(|| profit_and_loss_of_file(m, masters));
     let Some(existing) = existing else {
         let group = parent_id(m, masters, object)?;
+        let (party, mut party_notes) =
+            stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
+        let mut notes = dropped(m, &LEDGER_CONSUMED);
+        notes.append(&mut party_notes);
         let bill_wise = bill_wise.unwrap_or_else(|| under_parties(masters, group));
         return Ok(MasterPlan {
             step: MasterStep::CreateLedger(Ledger {
@@ -425,14 +728,14 @@ fn ledger_step(
                     default_credit_days: None,
                 }),
                 cost_centres_applicable: cost_centres.unwrap_or(false),
-                party: None,
+                party,
                 bank: None,
                 tax: None,
                 gst: None,
                 reserved: None,
                 tally: tally_ref(m.guid.as_deref(), m.alter_id),
             }),
-            dropped: dropped(m, &LEDGER_FIELDS),
+            dropped: notes,
         });
     };
     existing_ledger_step(
@@ -447,6 +750,25 @@ fn ledger_step(
             cost_centres,
         },
     )
+}
+
+/// The company's Profit & Loss A/c when the file's ledger under Primary is that ledger under
+/// another name: its reserved name says so, or its GUID is the one the company's Profit & Loss
+/// A/c carries from an earlier import. Matched by name otherwise.
+fn profit_and_loss_of_file<'a>(m: &ImportMaster, masters: &'a Masters) -> Option<&'a Ledger> {
+    if normalize_parent(m.parent.as_deref()).is_some() {
+        return None;
+    }
+    let pl = masters
+        .ledgers
+        .values()
+        .find(|l| l.reserved == Some(ReservedLedger::ProfitAndLoss))?;
+    let by_reserved_name = is_profit_and_loss_in(&m.name, &m.attributes, &m.extra);
+    let by_guid = matches!(
+        (m.guid.as_deref(), pl.tally.as_ref()),
+        (Some(file), Some(ours)) if !file.trim().is_empty() && file.trim() == ours.guid
+    );
+    (by_reserved_name || by_guid).then_some(pl)
 }
 
 /// Whether `group` is Sundry Debtors or Sundry Creditors, or a group under one of them: a party
@@ -478,6 +800,10 @@ struct LedgerFile {
     cost_centres: Option<bool>,
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one match over the three documented behaviours"
+)]
 fn existing_ledger_step(
     m: &ImportMaster,
     masters: &Masters,
@@ -529,6 +855,9 @@ fn existing_ledger_step(
         }
         MasterBehaviour::ModifyWithNewData => {
             let mut after = existing.clone();
+            // Only the Profit & Loss A/c is matched under another name; the file's name is new
+            // data for it.
+            after.name.clone_from(&m.name);
             if normalize_parent(m.parent.as_deref()).is_some() {
                 after.group = Some(parent_id(m, masters, object)?);
             }
@@ -545,6 +874,11 @@ fn existing_ledger_step(
             if let Some(on) = cost_centres {
                 after.cost_centres_applicable = on;
             }
+            let (party, mut notes) =
+                stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
+            if party.is_some() {
+                after.party = party;
+            }
             if after == *existing {
                 return ignore("a ledger of this name exists and the file changes nothing in it");
             }
@@ -553,30 +887,43 @@ fn existing_ledger_step(
                     ledger: after,
                     combined: false,
                 },
-                dropped: dropped(m, &LEDGER_FIELDS),
+                dropped: {
+                    let mut all = dropped(m, &LEDGER_CONSUMED);
+                    all.append(&mut notes);
+                    all
+                },
             })
         }
     }
+}
+
+/// A voucher to post, with the masters it needs first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoucherPlan {
+    /// The voucher, ready to post once the batches below exist.
+    pub voucher: Voucher,
+    /// Batches the voucher receives stock into that the company does not have yet; create them
+    /// (with these ids) before the voucher.
+    pub new_batches: Vec<Batch>,
+    /// Stock items to mark as kept in batches before the batches are created.
+    pub enable_batches: Vec<StockItemId>,
+    /// The fields of the voucher that were not imported.
+    pub dropped: Vec<String>,
 }
 
 /// Voucher `v` as a voucher of `books` with id `id`, ready to post, and the fields of it that
 /// were not imported.
 ///
 /// # Errors
-/// An [`Exception`] when the voucher cannot be imported: a voucher type or ledger the company
-/// does not have, inventory lines, bills that do not add up, a value that cannot be read.
-pub fn voucher_step(
-    v: &TVoucher,
-    books: &Books,
-    id: VoucherId,
-) -> Result<(Voucher, Vec<String>), Exception> {
+/// An [`Exception`] when the voucher cannot be imported: a voucher type, ledger, stock item,
+/// godown or cost centre the company does not have, bills or cost centres that do not add up,
+/// stock issued from a batch never received, a value that cannot be read.
+#[allow(
+    clippy::too_many_lines,
+    reason = "builds the voucher field by field, in the order of the model"
+)]
+pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<VoucherPlan, Exception> {
     let label = voucher_label(v);
-    if !v.inventory_entries.is_empty() {
-        return Err(exception(
-            &label,
-            "it has inventory lines, which are not imported from a file yet (pending)",
-        ));
-    }
     let masters = &books.masters;
     let vt = masters
         .voucher_types
@@ -596,7 +943,26 @@ pub fn voucher_step(
         .as_deref()
         .map(|name| known_ledger(masters, &label, name))
         .transpose()?;
-    let (ledger_lines, dropped) = lines(&label, v, masters)?;
+    let (mut ledger_lines, mut dropped) = lines(&label, v, masters)?;
+    let first_batch = masters
+        .batches
+        .keys()
+        .map(|b| b.0)
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or_else(|| exception(&label, "the batch ids have run out"))?;
+    let ledger_of = |name: &str| {
+        ledger_named(masters, name).ok_or_else(|| MapError::UnknownMaster {
+            object: label.clone(),
+            kind: "ledger",
+            name: name.to_owned(),
+        })
+    };
+    let stock = stock::voucher_stock(&label, v, vt.base, masters, &ledger_of, first_batch)
+        .map_err(|e| from_map(&label, &e))?;
+    ledger_lines.extend(stock.ledger_lines);
+    dropped.extend(stock.dropped);
     let status = status(&label, v)?;
     let invoice = node_flag(&label, &v.extra, "ISINVOICE")
         .map_err(|e| from_map(&label, &e))?
@@ -611,8 +977,14 @@ pub fn voucher_step(
             None
         }
     };
-    Ok((
-        Voucher {
+    let has_stock = !stock.inventory.is_empty();
+    let mode = match (invoice, has_stock) {
+        (true, true) => VoucherMode::ItemInvoice,
+        (true, false) => VoucherMode::AccountingInvoice,
+        (false, _) => VoucherMode::AsVoucher,
+    };
+    Ok(VoucherPlan {
+        voucher: Voucher {
             id,
             type_id: vt.id,
             number,
@@ -621,11 +993,7 @@ pub fn voucher_step(
             supply_date: None,
             payment_date: None,
             status,
-            mode: if invoice {
-                VoucherMode::AccountingInvoice
-            } else {
-                VoucherMode::AsVoucher
-            },
+            mode,
             party,
             place_of_supply: None,
             reverse_charge: false,
@@ -633,13 +1001,15 @@ pub fn voucher_step(
             reference_date: None,
             narration: v.narration.clone().unwrap_or_default(),
             ledger_lines,
-            inventory_lines: Vec::new(),
+            inventory_lines: stock.inventory,
             gst: None,
             tally: tally_ref(v.guid.as_deref(), v.alter_id),
             extra,
         },
+        new_batches: stock.new_batches,
+        enable_batches: stock.enable_batches,
         dropped,
-    ))
+    })
 }
 
 fn known_ledger(masters: &Masters, label: &str, name: &str) -> Result<LedgerId, Exception> {
@@ -660,7 +1030,7 @@ fn lines(
     let mut dropped = Vec::new();
     let mut out = Vec::new();
     for entry in &v.ledger_entries {
-        for node in &entry.extra {
+        for node in entry.extra.iter().filter(|n| !stock::is_read_here(n)) {
             dropped.push(format!(
                 "<{}> on the line for '{}' is not imported",
                 node.name, entry.ledger_name
@@ -705,7 +1075,7 @@ fn lines(
             ledger,
             amount,
             bills,
-            cost: Vec::new(),
+            cost: stock::line_cost(label, entry, masters).map_err(|e| from_map(label, &e))?,
             bank: None,
         });
     }

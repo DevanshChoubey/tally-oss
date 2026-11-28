@@ -2526,6 +2526,7 @@ dependencies = [
  "ledgerly-core",
  "ledgerly-model",
  "ledgerly-reports",
+ "ledgerly-stock",
  "ledgerly-store",
  "ledgerly-tally-xml",
  "tempfile",

@@ -40,19 +40,23 @@
 //!   ([`ReconReport`]). Differences are listed and counted, never hidden; a section that could not
 //!   be compared says so ([`ReconReport::summary`]).
 //!
-//! Beside the wizard, two paths that work today: the one-step import from a running app (the
-//! `direct` module) and the import of masters or vouchers from an XML file into the open company
-//! (the `file` module, S22; Alt+O opens the screen there).
+//! Beside the wizard, the paths that work today: the one-step import from a running app, which
+//! pulls again into books that came from an earlier pull (the `direct` module); the check of the
+//! books against that app's own figures, with its print (the `check` module, S23; Alt+R); and the
+//! import of masters or vouchers from an XML file into the open company (the `file` module, S22;
+//! Alt+O opens the screen there).
 //!
 //! Not built here, and said so rather than guessed: AI column mapping (spec 6.8), a pull period
 //! that is not a run of whole financial years, and the live two-way sync (v1.1).
 
+mod check;
 mod direct;
 mod file;
 mod types;
 mod view;
 mod wizard;
 
+pub use check::CheckState;
 pub use direct::DirectState;
 pub use file::{FileImportState, FileKind, state_lines, summary_line};
 pub use types::*;

@@ -1337,6 +1337,48 @@
    "description": "Yes chosen for the backup before importing: the company is copied into the Backups folder beside the company file first, and the summary says where the copy is."
   },
   {
+   "id": "import.pulled-again",
+   "kind": "happy",
+   "hash": "screen=import&state=pulled-again",
+   "title": "Import, pulled again into pulled books",
+   "description": "Enter on a company that came from an earlier pull reads the other app again: only what differs from the books is written (here nothing), after a backup when something is."
+  },
+  {
+   "id": "import.checking",
+   "kind": "loading",
+   "hash": "screen=import&state=checking",
+   "title": "Check against the other app, running",
+   "description": "Alt+R asks the running app for its own figures, year by year; both buttons wait."
+  },
+  {
+   "id": "import.checked",
+   "kind": "happy",
+   "hash": "screen=import&state=checked",
+   "title": "Check against the other app, differences",
+   "description": "The books against the other app's own trial balance and ledger closings: every figure that differs is listed with both amounts and the difference, then what is not compared and why. Print the check with Ctrl+P."
+  },
+  {
+   "id": "import.checked-clean",
+   "kind": "happy",
+   "hash": "screen=import&state=checked-clean",
+   "title": "Check against the other app, no difference",
+   "description": "Every section of every year compared and agreeing; what is not compared is still listed."
+  },
+  {
+   "id": "import.check-failed",
+   "kind": "error",
+   "hash": "screen=import&state=check-failed",
+   "title": "Check against the other app, not reached",
+   "description": "The other app could not be reached: the error names the company, the host and port, and nothing is changed."
+  },
+  {
+   "id": "import.print-preview",
+   "kind": "happy",
+   "hash": "screen=import&state=print-preview",
+   "title": "Check against the other app, print preview",
+   "description": "Ctrl+P on the check: every line of every year with ours, theirs and the result, then what is not compared, with the print settings and Save as PDF."
+  },
+  {
    "id": "import.failed",
    "kind": "error",
    "hash": "screen=import&state=failed",

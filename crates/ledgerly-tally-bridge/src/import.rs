@@ -19,7 +19,7 @@
 //!
 //! # Refusals
 //!
-//! Anything the mapping cannot represent faithfully (inventory lines, an unknown base voucher
+//! Anything the mapping cannot represent faithfully (stock the books would refuse, an unknown base voucher
 //! kind, an opening balance that is not a plain amount of at most two decimals) makes the whole
 //! import [`Outcome::Unsupported`], naming the first object. Nothing is half imported. A Tally
 //! export that does not parse is an [`ImportError`].
@@ -66,7 +66,7 @@ use ledgerly_core::{
     Unsupported, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::seed_voucher_types::default_voucher_types;
-use ledgerly_model::{MasterSnapshot, VoucherType};
+use ledgerly_model::{Books, MasterSnapshot, VoucherType};
 use ledgerly_store::Event;
 use ledgerly_tally_xml::masters::TallyMaster;
 use ledgerly_tally_xml::request::try_vouchers_request;
@@ -74,8 +74,9 @@ use ledgerly_tally_xml::vouchers::parse_vouchers_xml;
 use thiserror::Error;
 
 use crate::TallyTransport;
-use crate::mapping::{MapError, map_with_warnings};
+use crate::mapping::{MapError, map_onto, map_with_warnings};
 use crate::pull::{PullError, PullResult, pull};
+use crate::repull::rebase;
 
 /// First day asked for when looking for vouchers before the books' beginning.
 const PROBE_EARLIEST: (i32, Month, u8) = (1900, Month::January, 1);
@@ -188,14 +189,7 @@ pub fn import_company(
         Ok(events) => events,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
-    let mut warnings: Vec<ImportWarning> = pulled
-        .warnings
-        .iter()
-        .map(|w| ImportWarning {
-            place: w.file.clone(),
-            message: format!("{} (byte {})", w.warning.message, w.warning.offset),
-        })
-        .collect();
+    let mut warnings = pull_warnings(&pulled);
     warnings.extend(mapped.warnings.into_iter().map(|w| ImportWarning {
         place: w.object,
         message: w.message,
@@ -213,6 +207,78 @@ pub fn import_company(
         warnings,
         counts: count(&pulled),
     }))
+}
+
+/// Pulls `company` again into books that were pulled from it before (see [`crate::repull`]):
+/// like [`import_company`], but the export is mapped over `base` and compared with it, so only
+/// what changed is in the events. `lock` is the books' lock date.
+///
+/// # Errors
+/// As [`import_company`].
+pub fn repull_company(
+    t: &dyn TallyTransport,
+    company: &str,
+    range: Period,
+    capture_dir: &Path,
+    cancel: &CancelToken,
+    base: &Books,
+    lock: Option<Date>,
+) -> Result<Outcome<ImportedTally>, ImportError> {
+    let _span = tracing::info_span!("tally_repull").entered();
+    let pulled = pull(t, company, range, capture_dir, cancel)?;
+    let (masters, openings) = match split_openings(&pulled.masters) {
+        Ok(split) => split,
+        Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
+    };
+    let mut mapped = match map_onto(&masters, &pulled.vouchers, &base.masters, &base.vouchers) {
+        Ok(mapped) => mapped,
+        Err(MapError::Unsupported { what, reason }) => {
+            return Ok(Outcome::Unsupported(Unsupported {
+                what: format!("Pull again: {what}"),
+                reason: format!("{reason}. Nothing was imported."),
+            }));
+        }
+        Err(other) => return Err(other.into()),
+    };
+    let opening_warnings = match apply_openings(&mut mapped.events, openings) {
+        Ok(found) => found,
+        Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
+    };
+    let rebased = match rebase(mapped.events, base, lock) {
+        Ok(rebased) => rebased,
+        Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
+    };
+    let mut warnings = pull_warnings(&pulled);
+    warnings.extend(mapped.warnings.into_iter().map(|w| ImportWarning {
+        place: w.object,
+        message: w.message,
+    }));
+    warnings.extend(opening_warnings);
+    warnings.extend(rebased.warnings);
+    warnings.extend(probe_outside_period(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+    )?);
+    Ok(Outcome::Value(ImportedTally {
+        events: rebased.events,
+        warnings,
+        counts: count(&pulled),
+    }))
+}
+
+/// The pull's own warnings, placed at their capture file.
+fn pull_warnings(pulled: &PullResult) -> Vec<ImportWarning> {
+    pulled
+        .warnings
+        .iter()
+        .map(|w| ImportWarning {
+            place: w.file.clone(),
+            message: format!("{} (byte {})", w.warning.message, w.warning.offset),
+        })
+        .collect()
 }
 
 /// Gives every voucher type in `events` the id of the default type of the same name, or a new id

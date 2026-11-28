@@ -978,7 +978,8 @@ fn report_notes(scenario: &Scenario, as_of: Date, provisional: Option<&str>) -> 
     let mut notes = vec![
         scenario_note,
         "Profit and Loss A/c is the profit from the beginning of the books to the as-of date, \
-         including closing stock."
+         including closing stock, plus the balance of the Profit & Loss A/c ledger (profit from \
+         before the books began and adjustments entered on it)."
             .to_owned(),
     ];
     if let Some(reason) = provisional {

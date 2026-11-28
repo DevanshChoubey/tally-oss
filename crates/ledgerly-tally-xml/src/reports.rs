@@ -15,8 +15,14 @@
 //!   reader walks, and it returns its warnings separately. A wrapper would need either a change to
 //!   X1's `Envelope` or a re-serialised text, so it is an interface request. [`parse_report_xml`]
 //!   takes the decoded document text and yields the same rows plus warnings.
-//! * The tag names this parser reads (`DSPACCNAME`, `DSPACCINFO`, `BSNAME`, `BSAMT`, `DSPSTKINFO`,
-//!   `BILLFIXED`, ...) and the report ids in [`report_request`] are **recalled, not observed**.
+//! * The Trial Balance layout is the help's own: its "Gathering Reports" sample asks for the
+//!   report `Trial Balance` and shows the response, `DSPACCNAME/DSPDISPNAME` followed by
+//!   `DSPACCINFO` with `DSPCLDRAMT/DSPCLDRAMTA` (a debit, written negative) and
+//!   `DSPCLCRAMT/DSPCLCRAMTA` (a credit), an empty element where a side holds nothing
+//!   (<https://help.tallysolutions.com/sample-xml/>, read 2026-11-28; the sample is a test
+//!   fixture in `tests/s23_check_requests.rs`). The sample is of the default, group-level report.
+//! * The other tag names this parser reads (`BSNAME`, `BSAMT`, `DSPSTKINFO`, `BILLFIXED`, ...)
+//!   and the other report ids in [`report_request`] are **recalled, not observed**.
 //!   Research note R8 only documents the request shape (section 2.3(a)). The test fixtures are
 //!   hand-built in that recalled shape, so every assertion is `derived` from the fixture text
 //!   alone and the layout stays `pending` an `observed` capture (Prerequisite 4). A layout that
@@ -476,9 +482,9 @@ fn columns(
     if dr.is_none() && cr.is_none() {
         return Ok(TReportAmount::Nil);
     }
-    // Pending an observed capture: R8 2.3(e) writes a debit negative for voucher import lines only
-    // (tagged [vendor shape]). Applying it to report columns is recall, not a documented fact.
-    // A debit column that holds zero or a negative is read as a debit.
+    // The help's Trial Balance sample writes the debit column negative ("-43092.00" under Current
+    // Assets; sample-xml page, read 2026-11-28). A debit column that holds zero or a negative is
+    // read as a debit.
     let debit = match dr {
         None => Paise::ZERO,
         Some(p) if p.is_negative() => p

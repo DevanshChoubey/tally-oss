@@ -39,8 +39,24 @@ use crate::envelope::is_xml_char;
 const EXPORT_FORMAT_XML: &str = "$$SysName:XML";
 /// The common fields fetched for every master kind.
 const COMMON_FETCH: &str = "GUID, AlterID, Name, Parent";
-/// Ledger fields fetched in addition (names as in research 08 section 2.3 example b).
-const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN";
+/// Ledger fields fetched in addition (names as in research 08 section 2.3 example b), with the
+/// party details the importer reads (S23), named as the tags of an exported ledger.
+const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, \
+LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, \
+IsBillWiseOn, IsCostCentresOn";
+/// Stock item fields the importer reads (S23), named as the tags of an exported stock item
+/// ("Export Data from Tally Prime Using XML",
+/// <https://blog.ghanshyamdigital.com/how-to-use-xml-requests-for-exporting-data-from-tally-prime>,
+/// read 2026-11-27).
+const STOCK_ITEM_FETCH: &str = "GUID, AlterID, Name, Parent, BaseUnits, OpeningBalance, \
+OpeningValue, OpeningRate, BatchAllocations.*, GSTDetails.*, HSNDetails.*, CostingMethod, \
+LanguageName.*";
+/// Unit fields the importer reads (S23), named as the tags of the help's sample unit
+/// (<https://help.tallysolutions.com/sample-xml/>, read 2026-11-27).
+const UNIT_FETCH: &str = "GUID, AlterID, Name, Parent, IsSimpleUnit, OriginalName, \
+DecimalPlaces, BaseUnits, AdditionalUnits, Conversion";
+/// Cost centre fields the importer reads (S23): the category.
+const COST_CENTRE_FETCH: &str = "GUID, AlterID, Name, Parent, Category";
 /// Inline collection name for vouchers.
 const VOUCHER_COLLECTION: &str = "LedgerlyVouchers";
 /// Voucher fields fetched, with the nested entry lists. The status and invoice flags are fetched
@@ -129,12 +145,12 @@ impl MasterCollection {
     pub fn fetch_fields(self) -> &'static str {
         match self {
             MasterCollection::Ledgers => LEDGER_FETCH,
+            MasterCollection::StockItems => STOCK_ITEM_FETCH,
+            MasterCollection::Units => UNIT_FETCH,
+            MasterCollection::CostCentres => COST_CENTRE_FETCH,
             MasterCollection::Groups
-            | MasterCollection::StockItems
-            | MasterCollection::Units
             | MasterCollection::Godowns
             | MasterCollection::VoucherTypes
-            | MasterCollection::CostCentres
             | MasterCollection::CostCategories
             | MasterCollection::StockGroups
             | MasterCollection::StockCategories => COMMON_FETCH,
@@ -364,4 +380,69 @@ pub fn try_vouchers_request(company: &str, from: Date, to: Date) -> Result<Strin
         });
     }
     Ok(vouchers_request(company, from, to))
+}
+
+/// The masters whose closing balance [`closing_balances_request`] asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClosingObject {
+    /// Ledgers: `$ClosingBalance` is the closing balance, an amount.
+    Ledger,
+    /// Stock items: `$ClosingBalance` is the "Closing Balance in Quantity".
+    StockItem,
+}
+
+impl ClosingObject {
+    /// The inline collection name, also the request `ID`.
+    #[must_use]
+    pub const fn collection_name(self) -> &'static str {
+        match self {
+            ClosingObject::Ledger => "LedgerlyLedgerClosing",
+            ClosingObject::StockItem => "LedgerlyStockItemClosing",
+        }
+    }
+
+    const fn object_type(self) -> &'static str {
+        match self {
+            ClosingObject::Ledger => "Ledger",
+            ClosingObject::StockItem => "Stock Item",
+        }
+    }
+}
+
+/// The `FETCH` list of [`closing_balances_request`].
+const CLOSING_FETCH: &str = "GUID, AlterID, Name, Parent, ClosingBalance";
+
+/// The request for the closing balance of every ledger or stock item of `company` for the
+/// period `from` to `to`.
+///
+/// `ClosingBalance` is a documented method of the Ledger object (the help's "Simple Trial
+/// Balance" sample sets a field to `$ClosingBalance` over a Ledger collection) and of the Stock
+/// Item object, "Closing Balance in Quantity" (TDL reference appendix,
+/// <https://help.tallysolutions.com/developer-reference/tally-definition-language/appendix/>,
+/// and <https://help.tallysolutions.com/sample-xml/>, both read 2026-11-28). `SVFROMDATE` and
+/// `SVTODATE` "provide from-date" and "the To-date of the period" (the same sample-xml page,
+/// "Common Variables used in Tally Reports"). The field name in the response is `pending` an
+/// observed capture.
+///
+/// # Errors
+/// As [`try_vouchers_request`].
+pub fn closing_balances_request(
+    company: &str,
+    object: ClosingObject,
+    from: Date,
+    to: Date,
+) -> Result<String, TallyXmlError> {
+    try_vouchers_request(company, from, to)?;
+    let variables = [
+        ("SVCURRENTCOMPANY", escape_text(company)),
+        ("SVFROMDATE", format_date(from)),
+        ("SVTODATE", format_date(to)),
+        ("SVEXPORTFORMAT", EXPORT_FORMAT_XML.to_owned()),
+    ];
+    let def = CollectionDef {
+        name: object.collection_name(),
+        object_type: object.object_type(),
+        fetch: CLOSING_FETCH,
+    };
+    Ok(render("Collection", def.name, &variables, Some(&def)))
 }

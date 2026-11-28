@@ -861,13 +861,18 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   (help.tallysolutions.com/import-data-from-xml-or-json and /import-data-faq, read 2026-11-27).
 - Fixed in s22: the "Overwrite voucher when a voucher with same GUID exists" choice is offered for a
   transactions file, default No (the import FAQ, help.tallysolutions.com/import-data-faq/, read
-  2026-11-27, describes both settings but states no default; No is the coordinator's brief). With No a voucher whose GUID is in the company is posted again as a new voucher, with
-  a warning, and a later import overwrites the newest copy; with Yes it alters the voucher in place.
-  So importing the same file twice is safe only with Yes: with No, the default here, the second
-  import duplicates the vouchers that the engine accepts again.
-- **DELIBERATE** with overwrite No, a second import of a sales voucher whose New Ref bill name is
-  already on the party is refused by the engine ("bill ... already exists") and listed as an
-  exception; the other product's behaviour for that case is not in the pages read.
+  2026-11-27, describes both settings but states no default; No is the coordinator's brief). With Yes
+  the voucher in the books with that GUID is altered in place.
+- Fixed in s23: importing a file again no longer doubles its vouchers. S22 posted a voucher whose GUID
+  was in the books again under No, reading the FAQ's "a duplicate voucher gets created"; that sentence
+  is for "Export & Import of voucher in the same company". For a voucher "Exported from one company &
+  imported to another company" the FAQ says "The voucher gets imported once irrespective of whether the
+  option is Yes or No" (help.tallysolutions.com/import-data-faq/, read 2026-11-28). This app writes no
+  GUID of its own on a voucher, so every GUID in its books came from another company: with No the voucher
+  in the books is kept and the file's is ignored, with the reason listed. The duplicate-bill refusals a
+  second import used to give are gone with it.
+- **DELIBERATE** with Yes, a voucher from another company imported again overwrites the one in the
+  books (still one voucher); the FAQ gives no separate outcome for Yes across companies.
 - Fixed in s22: the file form asks "Take a backup of the company data before importing", Yes or
   No, for both masters and transactions, as the import help page's steps do ("Select Yes to take a
   backup of the company data before importing", help.tallysolutions.com/import-data-from-xml-or-json,
@@ -878,10 +883,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   unless Backups and updates names another), with the app's ordinary backup name; the help page does
   not say where the other product puts it. Since s23 a second backup in the same second takes the
   next sequence number in its name, so it never fails or overwrites.
-- Re-importing the same file: choose Overwrite = Yes. The import FAQ says of a file imported again
-  and again that "transactions will get duplicated" (help.tallysolutions.com/import-data-faq/, read
-  2026-11-27); here, with Overwrite = No every voucher in the file is posted again. The file form
-  says this under the GUID choice.
+- Re-importing the same file: every voucher is imported once (above); the FAQ's warning that a file
+  imported "again and again" duplicates its transactions (help.tallysolutions.com/import-data-faq/,
+  read 2026-11-27) is the same-company case. The file form says so under the GUID choice.
 - **NOT BUILT** voucher types named in a file are not created, a voucher of an unknown type is an
   exception.
 - Fixed in s22: a ledger created by an import under Sundry Debtors or Sundry Creditors (or a group
@@ -930,8 +934,19 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   of the errors stay 0-based.
 - Fixed in s22: the bill messages name the ledger ("bill 'INV-1' on ledger 'Debtor A' already
   exists"), and the unbalanced, bill-allocation and over-settle messages print amounts in the app's
-  money format (10,000.00), not debug form. The reserved-ledger and reserved-group messages and
-  "unknown ledger" still print an internal name or id.
+  money format (10,000.00), not debug form.
+- Fixed in s23: the reserved-group and reserved-ledger messages name the master as the books call
+  it ("group 'Customers' is a reserved group and cannot be deleted"); a line on a deleted ledger
+  names it from the audit log ("ledger 'Old Supplier' was deleted; choose another ledger"); an id
+  that never existed is said in words ("no ledger has id 999"), as is an unknown voucher type.
+- Fixed in s23: the balance sheet's note says the Profit and Loss A/c row also holds the balance of
+  the Profit & Loss A/c ledger. The Hindi text of the note is unsourced (`hi.toml`).
+- Fixed in s23: a ledger under Primary is the predefined Profit & Loss A/c when its reserved name
+  says so, whatever it is called (the `RESERVEDNAME` attribute an export writes on the master,
+  observed in a third-party capture: blog.ghanshyamdigital.com, "Export Data from Tally Prime
+  Using XML", read 2026-11-27), in the pull and in the file import; the file import also matches
+  it by the GUID it carries from an earlier import. A renamed reserved group given by the
+  attribute is found in the pull too (it was read only from a child element before).
 - Fixed in s22: the "Read but not imported" and warning lists of a file import show the object and
   the note in their own columns for every row; a note whose text held ": " was split in the wrong
   place before.
@@ -946,6 +961,92 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   Ctrl+Alt+O is also fixed in the purchase form, not in the keymap.
 - **NOT BUILT** Telugu names draw in Noto Sans Telugu, but egui does not shape Indic conjuncts, so a
   name such as a ledger in Telugu can show unjoined letters.
+- Fixed in s23: the file import and the live pull bring in units (simple and compound), stock
+  groups, stock items with their openings by godown and batch, godowns under their parents, cost
+  categories and centres, party GST and address details, and the stock and cost-centre parts of
+  sales and purchase vouchers (help.tallysolutions.com/sample-xml/ and the TDL appendix, read
+  2026-11-27). The engine accepts what they bring in; a value it refuses refuses the pull.
+- **DELIBERATE** a compound unit is kept under the export's own `NAME` as its symbol, so the items
+  that name it resolve; with no `NAME` it is called "<base> of <conversion> <additional>". The
+  costing methods read are the names on help.tallysolutions.com/costing-methods/ (read 2026-11-27);
+  Average Cost when none is given, as that page says.
+- **DELIBERATE** cost-centre allocations and stock lines are stored as amounts without sign, on the
+  side of the line they belong to; an allocation or stock line against its line's side is not
+  imported, and is listed. Batches, cost categories and cost centres are matched by name.
+- **NOT BUILT** (pending) batch manufacturing and expiry dates, alternate units, compound
+  quantities on voucher lines, a billed quantity that differs from the actual one, an item line
+  split across ledgers, additional costs on an item line, GST taxability other than Taxable, and
+  the stock effect of voucher kinds other than sales and purchase are not imported; each is listed
+  where it occurs. A file import's "Combine opening balance" for a stock item that exists, and
+  "Modify with new data" for one whose opening is in batches, are exceptions. The `CATEGORY` field
+  on a cost-centre master and the ledger's `LEDMAILINGDETAILS.LIST` / `LEDGSTREGDETAILS.LIST`
+  forms were not seen in a sample, so they are not read.
+- Fixed in s23: pulling a company again matches what the export holds to the books by GUID, alters
+  what changed, creates what is new and commits nothing when nothing differs, after a backup to the
+  `Backups` folder beside the company file. The import screen's one-step import (Enter) pulls
+  again when the open books came from a pull, and imports otherwise, and its summary says which. This follows the
+  import FAQ's "Overwrite voucher when a voucher with same GUID exists" and "Modify with new data"
+  (help.tallysolutions.com/import-data-faq/ and /import-data-from-xml-or-json, read 2026-11-27).
+- **DELIBERATE** a pull again overwrites local changes to a master or voucher the export also holds
+  ("Modify with new data"); party details the export leaves out keep the books' values. A master or
+  voucher the export no longer holds is kept, with a warning, and never deleted. A change to a
+  locked voucher, or a new voucher type named like a default type of another kind, refuses the
+  whole pull again.
+- Fixed in s23: after a pull the import screen checks the books against the other program's own
+  figures, year by year (April to March from the books' start): its trial balance (the "Trial
+  Balance" report, help.tallysolutions.com/sample-xml/, read 2026-11-28), and the closing balance of
+  each ledger and the closing quantity of each stock item from collections (`$ClosingBalance`, TDL
+  appendix), by Alt+R or "Check against the other app" on the one-step card, with its host, port
+  and company. The screen lists every figure that differs, with ours, theirs and the difference,
+  under the trial balance, balance sheet, profit and loss, party balances and stock; Ctrl+P prints
+  every line, matching or not, through the print preview. A field missing from an answer is
+  unreadable, never zero. The other program's answers are saved beside the pull's capture.
+- **DELIBERATE** after the first year the trial balance and the profit and loss lines are not
+  compared: the books' trial balance is cumulative from the books' start, while the other program
+  carries last year's profit into Profit & Loss A/c (help.tallysolutions.com/
+  ledgers-and-groups-in-tallyprime/, read 2026-11-27), so the two are not like for like. Lines for
+  Profit & Loss A/c are left out of later years, with a note.
+- **DELIBERATE** when the other program's ledger closings, added up per primary group, disagree
+  with its own trial balance for that group, the ledger sections of that year are not compared:
+  its answer is not consistent, so no line of it is trusted.
+- Fixed in s23: the check also works out two figures from the books' own reports. The net profit
+  (first year, no stock on either side) against the other program's income less expenses, added
+  up from its own ledger closings with Profit & Loss A/c left out; and, for each bill-wise ledger
+  under Sundry Debtors or Sundry Creditors, its open bills and on-account amounts in the books'
+  bills outstanding against its closing balance in the other program. A posting on a party that
+  names no bill shows as a difference there. What cannot be worked out for a year (a later year,
+  stock held, an opening balance on an income or expense ledger, no bill-wise party) is listed
+  with the reason and does not count, since the lines it comes from are compared in their own
+  sections.
+- **NOT BUILT** one bill-wise party with an opening balance leaves the whole bill-wise section of
+  the year not compared, not only that party: the books' bills outstanding report has no opening
+  bill breakup and refuses the whole report. An opening balance on an income or expense ledger
+  leaves the net profit not compared, as the books' profit and loss account refuses it.
+- **NOT BUILT** the check does not compare the closing stock value, bills one by one, or GSTR-1,
+  and says so on screen and on the printout. A stock item's `ClosingBalance` is a quantity in the
+  TDL reference appendix (read 2026-11-28), which has no value method for it and no bill object
+  with a closing balance (only a ledger's opening bill details); no public source documents the
+  layout of the Stock Summary or Bills Receivable and Bills Payable exports. GSTR-1: pulled
+  ledgers and vouchers carry no tax classification, and the other program exports GSTR-1 as the
+  portal's JSON. The net profit with stock needs the closing stock value, so it is not compared
+  either. The closing-balance field's name, its meaning for a period other than the current one,
+  whether a collection honours `SVTODATE`, and its sign (debit negative, read as the pull reads a
+  master's `OPENINGBALANCE`) are pending observation.
+- Fixed in s23: books made from files can be checked too, from the command line: `ledgerly
+  check-file <company> --masters <file> --as-of <date>` compares each ledger's closing balance with
+  a masters file the other program exported with "Export closing balance as opening balance",
+  which writes each closing balance as the opening balance (help.tallysolutions.com/
+  export-data-in-tally/ and /export-data-faq/, read 2026-11-28; the option is XML only). It
+  compares every asset and liability ledger, prints each one that differs, and exits 1 when one
+  does.
+- **DELIBERATE** the file check takes the date from the user, and says so: neither the help nor the
+  file states the date of the exported closing balances.
+- **NOT BUILT** the file check does not compare income and expense ledgers, Profit & Loss A/c or
+  stock (they are listed as not compared): the help does not say what the option writes for them.
+  The import screen has no file check; it is on the command line only. An exported Trial Balance
+  report file is not used: its layout as a file is not documented.
+- **NOT BUILT** the import screen's step-by-step wizard (choose, map, reconcile) is still not
+  connected; the check after a pull takes the place of its reconcile step.
 
 ## Captures with no real cause
 

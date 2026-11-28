@@ -469,6 +469,11 @@ window.HI={
 "Home": "होम",
 "Totals stay hidden until there is data. Ledgerly never shows a zero it did not compute.": "डेटा आने तक कुल योग छिपे रहते हैं। Ledgerly कभी वह शून्य नहीं दिखाता जिसकी गणना नहीं हुई।",
 "Waiting for your review": "आपकी समीक्षा की प्रतीक्षा है",
+"Check against the other app": "दूसरे ऐप से मिलान करें",
+"Checking": "मिलान हो रहा है",
+"Check against the other app compares the books, year by year, with that app's own trial balance, ledger balances and stock quantities, and lists every difference. Nothing in the books changes.": "दूसरे ऐप से मिलान बही को, वर्ष-दर-वर्ष, उस ऐप के अपने तलपट, खाता शेष और स्टॉक मात्राओं से मिलाता है और हर अंतर दिखाता है। बही में कुछ नहीं बदलता।",
+"Print the check": "मिलान छापें",
+"Checking against the other app...": "दूसरे ऐप से मिलान हो रहा है...",
 "Take a backup of the company data before importing": "आयात से पहले कंपनी के डेटा का बैकअप लें",
 "No: import without a backup": "नहीं: बिना बैकअप के आयात करें",
 "Yes: back up the company first, into the Backups folder beside the company file": "हाँ: पहले कंपनी का बैकअप लें, कंपनी फ़ाइल के पास के Backups फ़ोल्डर में",
@@ -484,7 +489,7 @@ window.HI={
 "When a master is already in the company": "जब कोई मास्टर कंपनी में पहले से हो",
 "XML file": "XML फ़ाइल",
 "When a voucher with the same GUID is in the company": "जब उसी GUID वाला वाउचर कंपनी में पहले से हो",
-"Do not overwrite: import it as a new voucher (a later import overwrites that copy)": "न बदलें: इसे नए वाउचर के रूप में आयात करें (अगला आयात उस प्रति को बदल देता है)",
+"Do not overwrite: keep the voucher in the company as it is": "न बदलें: कंपनी का वाउचर जैसा है वैसा रखें",
 "Overwrite the voucher in the company with the file's": "कंपनी के वाउचर को फ़ाइल के वाउचर से बदलें",
 "Import from an XML file": "XML फ़ाइल से आयात",
 "Ignore duplicates: keep the existing master as it is": "दोहराव छोड़ें: मौजूदा मास्टर जैसा है वैसा रखें",
@@ -493,7 +498,7 @@ window.HI={
 "Modify with new data: replace the existing master's details with the file's": "नए डेटा से बदलें: मौजूदा मास्टर का विवरण फ़ाइल के विवरण से बदलें",
 "Importing from a file needs an open company. Create or open one, then press Alt+O.": "फ़ाइल से आयात के लिए कंपनी खुली होनी चाहिए। कंपनी बनाएँ या खोलें, फिर Alt+O दबाएँ।",
 "path of the XML file": "XML फ़ाइल का पथ",
-"To import the same file again without doubling its vouchers, choose Overwrite. With Do not overwrite, every voucher in the file is posted again.": "उसी फ़ाइल को दोबारा आयात करते समय वाउचर दोहरे न हों, इसके लिए बदलें चुनें। न बदलें चुनने पर फ़ाइल का हर वाउचर फिर से दर्ज होता है।",
+"A voucher from another company is imported once: importing the same file again never doubles its vouchers. Choose Overwrite to replace them with the file's.": "दूसरी कंपनी का वाउचर एक ही बार आयात होता है: उसी फ़ाइल को दोबारा आयात करने पर वाउचर दोहरे नहीं होते। उन्हें फ़ाइल के वाउचर से बदलने के लिए बदलें चुनें।",
 "Import the file": "फ़ाइल आयात करें",
 "Importing the file...": "फ़ाइल आयात हो रही है...",
 "Transactions (vouchers)": "लेन-देन (वाउचर)",
@@ -868,7 +873,7 @@ window.HI={
 "Printed total": "छपा कुल",
 "Profit and loss": "लाभ और हानि",
 "Profit and Loss A/c": "लाभ-हानि खाता",
-"Profit and Loss A/c is the profit from the beginning of the books to the as-of date, including closing stock.": "लाभ-हानि खाता बही की शुरुआत से चुनी तारीख तक का लाभ है, जिसमें अंतिम स्टॉक शामिल है।",
+"Profit and Loss A/c is the profit from the beginning of the books to the as-of date, including closing stock, plus the balance of the Profit & Loss A/c ledger (profit from before the books began and adjustments entered on it).": "लाभ-हानि खाता बही की शुरुआत से चुनी तारीख तक का लाभ है, जिसमें अंतिम स्टॉक शामिल है, और इसमें लाभ-हानि खाता लेजर की शेष राशि (बही शुरू होने से पहले का लाभ और उसमें की गई समायोजन प्रविष्टियाँ) जुड़ी है।",
 "Profit and loss account": "लाभ-हानि खाता",
 "Pull": "खींचें",
 "Purchase from a bill photo": "बिल की फ़ोटो से खरीद",
@@ -887,7 +892,7 @@ window.HI={
 "Reading on this computer": "इसी कंप्यूटर पर पढ़ा जा रहा है",
 "Reading the audit log...": "ऑडिट लॉग पढ़ा जा रहा है...",
 "Reading with your cloud provider": "आपके क्लाउड प्रदाता से पढ़ा जा रहा है",
-"Reads the whole company from a running app into the open, empty company file.": "चल रहे ऐप से पूरी कंपनी को खुली, खाली कंपनी फ़ाइल में पढ़ता है।",
+"Reads the whole company from a running app into the open, empty company file. If the open company came from an earlier import from that app, it is read again instead: what changed there replaces the books' copy, after a backup.": "चल रहे ऐप से पूरी कंपनी को खुली, खाली कंपनी फ़ाइल में पढ़ता है। अगर खुली कंपनी उसी ऐप से पहले के आयात से आई है, तो उसे फिर से पढ़ा जाता है: वहाँ जो बदला है वह बैकअप के बाद बही की प्रति की जगह लेता है।",
 "recalls the last one for this party": "इस पार्टी की पिछली टिप्पणी वापस लाता है",
 "recalls the last one for this party (none yet)": "इस पार्टी की पिछली टिप्पणी वापस लाता है (अभी कोई नहीं)",
 "Recent companies": "हाल की कंपनियाँ",
@@ -1473,8 +1478,8 @@ window.HI={
 "जब उसी GUID वाला वाउचर कंपनी में पहले से हो"
 ],
 "import.file.guid_no": [
-"Do not overwrite: import it as a new voucher (a later import overwrites that copy)",
-"न बदलें: इसे नए वाउचर के रूप में आयात करें (अगला आयात उस प्रति को बदल देता है)"
+"Do not overwrite: keep the voucher in the company as it is",
+"न बदलें: कंपनी का वाउचर जैसा है वैसा रखें"
 ],
 "import.file.guid_yes": [
 "Overwrite the voucher in the company with the file's",
@@ -1517,8 +1522,8 @@ window.HI={
 "XML फ़ाइल का पथ"
 ],
 "import.file.reimport": [
-"To import the same file again without doubling its vouchers, choose Overwrite. With Do not overwrite, every voucher in the file is posted again.",
-"उसी फ़ाइल को दोबारा आयात करते समय वाउचर दोहरे न हों, इसके लिए बदलें चुनें। न बदलें चुनने पर फ़ाइल का हर वाउचर फिर से दर्ज होता है।"
+"A voucher from another company is imported once: importing the same file again never doubles its vouchers. Choose Overwrite to replace them with the file's.",
+"दूसरी कंपनी का वाउचर एक ही बार आयात होता है: उसी फ़ाइल को दोबारा आयात करने पर वाउचर दोहरे नहीं होते। उन्हें फ़ाइल के वाउचर से बदलने के लिए बदलें चुनें।"
 ],
 "import.file.run": [
 "Import the file",

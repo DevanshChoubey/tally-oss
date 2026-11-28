@@ -1,6 +1,6 @@
-//! `ledgerly` command line (card W2): import from TallyPrime, verify the audit chain, back up and
-//! restore (S23), export a GST return, rebuild check, and the golden conformance cases with the
-//! ratchet.
+//! `ledgerly` command line (card W2): import from TallyPrime, check against its masters file,
+//! verify the audit chain, back up and restore (S23), export a GST return, rebuild check, and the
+//! golden conformance cases with the ratchet.
 //!
 //! Exit codes: `0` when the command ran and its check passed; `1` when a check failed (a broken
 //! audit chain, projections that differ from the rebuild, a ratchet violation); `2` when the
@@ -48,6 +48,9 @@ struct Cli {
 enum Cmd {
     /// Import a company from a running TallyPrime (HTTP XML port) into a company file.
     ImportTally(ImportTallyArgs),
+    /// Check a company file's closing balances against a masters file the other program
+    /// exported with "Export closing balance as opening balance". Exit 1 when a figure differs.
+    CheckFile(CheckFileArgs),
     /// Verify the audit chain and checkpoints of a company file. Exit 1 when the chain is broken.
     Verify {
         /// The company file.
@@ -134,6 +137,20 @@ struct ImportTallyArgs {
     port: u16,
 }
 
+/// Arguments of `check-file`.
+#[derive(Debug, Args)]
+struct CheckFileArgs {
+    /// The company file to check.
+    file: PathBuf,
+    /// The masters file (XML) exported with "Export closing balance as opening balance".
+    #[arg(long)]
+    masters: PathBuf,
+    /// The day the file's closing balances are as on (YYYY-MM-DD). The file does not state it:
+    /// give the last day of the period that was exported.
+    #[arg(long)]
+    as_of: String,
+}
+
 /// What `export` can write.
 #[derive(Debug, Subcommand)]
 enum ExportCmd {
@@ -205,6 +222,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::ImportTally(args) => {
             let _span = tracing::info_span!("command", name = "import-tally").entered();
             import_tally(args)
+        }
+        Cmd::CheckFile(args) => {
+            let _span = tracing::info_span!("command", name = "check-file").entered();
+            check_file(args)
         }
         Cmd::Verify { file } => {
             let _span = tracing::info_span!("command", name = "verify").entered();
@@ -295,6 +316,28 @@ fn import_tally(args: &ImportTallyArgs) -> anyhow::Result<ExitCode> {
         Outcome::Value(summary) => {
             println!("{summary}");
             Ok(ExitCode::SUCCESS)
+        }
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            Ok(ExitCode::from(EXIT_COULD_NOT_RUN))
+        }
+    }
+}
+
+fn check_file(args: &CheckFileArgs) -> anyhow::Result<ExitCode> {
+    let as_of = parse_date("--as-of", &args.as_of)?;
+    let mut api = open_company(&args.file)?;
+    let outcome = api
+        .check_masters_file(&args.masters, as_of)
+        .context("the check against the masters file failed")?;
+    match outcome {
+        Outcome::Value(check) => {
+            print!("{check}");
+            Ok(if check.is_green() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(EXIT_CHECK_FAILED)
+            })
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);

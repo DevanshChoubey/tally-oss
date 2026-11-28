@@ -13,11 +13,21 @@ pub enum EngineError {
     #[error(transparent)]
     Money(#[from] MoneyError),
     /// Reserved groups cannot be deleted.
-    #[error("{0:?} is a reserved group and cannot be deleted")]
-    ReservedGroup(ReservedGroup),
+    #[error("group '{name}' is a reserved group and cannot be deleted")]
+    ReservedGroup {
+        /// Which reserved group it is.
+        reserved: ReservedGroup,
+        /// The group's name in these books (it may have been renamed).
+        name: String,
+    },
     /// Reserved ledgers cannot be deleted.
-    #[error("{0:?} is a reserved ledger and cannot be deleted")]
-    ReservedLedger(ReservedLedger),
+    #[error("ledger '{name}' is a reserved ledger and cannot be deleted")]
+    ReservedLedger {
+        /// Which reserved ledger it is.
+        reserved: ReservedLedger,
+        /// The ledger's name in these books (it may have been renamed).
+        name: String,
+    },
     /// The master is used by vouchers.
     #[error("in use by {vouchers} voucher(s); remove those first")]
     InUse {

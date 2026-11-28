@@ -8,6 +8,7 @@ use ledgerly_api::MasterBehaviour;
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, DrCr, FinancialYear, Outcome, PeriodError, SignedAmount};
 
+use super::check::{CheckRun, CheckState};
 use super::direct::{DirectImport, DirectState};
 use super::file::{FileImport, FileImportState, FileKind, FilePress, draw_file, state_lines};
 use super::types::{
@@ -76,6 +77,8 @@ pub struct ImportScreen {
     direct: DirectImport,
     /// Import from an XML file into the open company (see the `file` module).
     file: FileImport,
+    /// The check of the books against the other app (see the `check` module).
+    check: CheckRun,
 }
 
 impl ImportScreen {
@@ -91,6 +94,7 @@ impl ImportScreen {
             notice: None,
             direct: DirectImport::default(),
             file: FileImport::default(),
+            check: CheckRun::default(),
         })
     }
 
@@ -200,16 +204,64 @@ impl ImportScreen {
         company.clone_into(&mut self.direct.company);
     }
 
-    /// Starts the one-call import on `worker`: `Api::import_tally_http` with the form's host,
-    /// port and company. With no worker, or a bad field, the state becomes `Failed`.
+    /// Starts the one-call import on `worker`: `Api::import_or_pull_again_tally_http` with the
+    /// form's host, port and company. With no worker, or a bad field, the state becomes `Failed`.
+    /// A check shown before is forgotten, as the books are about to change.
     pub fn start_direct_import(&mut self, worker: Option<&ApiWorker>) {
+        self.check.forget();
         self.direct.start(worker);
     }
 
-    /// Takes a finished one-call import answer, if there is one.
+    /// What the check against the other app shows now.
+    #[must_use]
+    pub fn check_state(&self) -> &CheckState {
+        &self.check.state
+    }
+
+    /// Starts the check against the other app on `worker` (Alt+R): `Api::check_tally_http` with
+    /// the one-step form's host, port and company. With no worker, or a bad field, the state
+    /// becomes `Failed`.
+    pub fn start_check(&mut self, worker: Option<&ApiWorker>) {
+        let fields = self.direct.fields();
+        self.check.start(fields, worker);
+    }
+
+    /// Prints the check shown (Ctrl+P): the preview opens when the pages are laid out. `false`
+    /// when no check is shown.
+    pub fn print_check(&mut self, worker: Option<&ApiWorker>) -> bool {
+        self.check.print(worker)
+    }
+
+    /// The pages of the check's print preview, when it is open.
+    #[must_use]
+    pub fn check_preview(&self) -> Option<&ledgerly_api::PrintedDocument> {
+        self.check.preview()
+    }
+
+    /// `true` while the check's pages are being laid out (a first print, or an update the
+    /// preview asked for).
+    #[must_use]
+    pub fn check_printing(&self) -> bool {
+        self.check.printing()
+    }
+
+    /// Replaces the save dialog of the check's print preview (tests).
+    pub fn set_check_picker(&mut self, picker: crate::screens::print_job::SavePicker) {
+        self.check.set_picker(picker);
+    }
+
+    /// Takes the finished answers (import, file import, check, print), if there are any.
     pub fn tick(&mut self) {
         self.direct.tick();
         self.file.tick();
+        self.check.tick(None);
+    }
+
+    /// `true` while an import, a file import or a check runs.
+    fn busy(&self) -> bool {
+        self.direct.state == DirectState::Running
+            || self.file.state == FileImportState::Running
+            || self.check.state == CheckState::Running
     }
 
     /// The last refusal shown under the step, if any.
@@ -276,24 +328,33 @@ impl ImportScreen {
 
 impl ImportScreen {
     /// Enter imports (the file while the file form is where the user works, else the one-step
-    /// import) and Ctrl+O chooses the file.
+    /// import), Ctrl+O chooses the file, Alt+R checks the books against the other app and Ctrl+P
+    /// prints the check shown. None of them acts while the check's print preview is open.
     fn import_keys(&mut self, ui: &Ui, ctx: &AppCtx) {
-        let can_import = self.wizard.step() == Step::Detect
-            && self.direct.state != DirectState::Running
-            && self.file.state != FileImportState::Running;
+        let can_import =
+            self.wizard.step() == Step::Detect && !self.busy() && !self.check.preview_open();
         if !can_import {
             return;
         }
-        let (enter, open) = ui.ctx().input_mut(|i| {
+        let checked = matches!(self.check.state, CheckState::Checked(_));
+        let (enter, open, check, print) = ui.ctx().input_mut(|i| {
             (
                 i.consume_key(Modifiers::NONE, Key::Enter),
                 ctx.api.is_some() && i.consume_key(Modifiers::COMMAND, Key::O),
+                ctx.api.is_some() && i.consume_key(Modifiers::ALT, Key::R),
+                checked && i.consume_key(Modifiers::COMMAND, Key::P),
             )
         });
         if enter && self.file.active {
             self.file.start(ctx.api.as_ref());
         } else if enter {
-            self.direct.start(ctx.api.as_ref());
+            self.start_direct_import(ctx.api.as_ref());
+        }
+        if check {
+            self.start_check(ctx.api.as_ref());
+        }
+        if print {
+            self.check.print(ctx.api.as_ref());
         }
         if open {
             self.file.active = true;
@@ -348,13 +409,18 @@ impl ImportScreen {
             }
             ui.add_space(14.0);
         }
-        let direct = draw_direct(ui, &mut self.direct, !no_company);
+        let direct = draw_direct(ui, &mut self.direct, &self.check, !no_company);
         if direct.used {
             // The user is in the one-step form now: Enter is its import again.
             self.file.active = false;
         }
-        if direct.pressed {
-            self.direct.start(ctx.api.as_ref());
+        match direct.press {
+            DirectPress::None => {}
+            DirectPress::Import => self.start_direct_import(ctx.api.as_ref()),
+            DirectPress::Check => self.start_check(ctx.api.as_ref()),
+            DirectPress::Print => {
+                self.check.print(ctx.api.as_ref());
+            }
         }
         ui.add_space(12.0);
         let press = panel(ui, |ui| {
@@ -396,17 +462,26 @@ impl Screen for ImportScreen {
     }
 
     fn key_bar_name(&self, tr: &Tr) -> String {
-        if self.direct.state == DirectState::Running || self.file.state == FileImportState::Running
-        {
+        if self.check.state == CheckState::Running {
+            tr.t("import.check.key_bar_running")
+        } else if self.busy() {
             tr.t("import.key_bar_running")
+        } else if self.check.preview_open() {
+            tr.lit("Print preview")
         } else {
             self.title(tr)
         }
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
-        if self.direct.state == DirectState::Running || self.file.state == FileImportState::Running
-        {
+        if self.check.preview_open() {
+            // index.html:2547, the preview's key bar.
+            return vec![
+                KeyHint::new("Ctrl+P", tr.lit("Save as PDF")),
+                KeyHint::new("Esc", tr.lit("Close")),
+            ];
+        }
+        if self.busy() {
             return vec![KeyHint::new("Esc", tr.t("chrome.back"))];
         }
         // Enter imports the file while the file form is where the user works (`import_keys`).
@@ -415,14 +490,22 @@ impl Screen for ImportScreen {
         } else {
             tr.t("import.key_import")
         };
-        vec![
+        let mut hints = vec![
             KeyHint::new("Enter", enter),
-            KeyHint::new("Ctrl+O", tr.t("import.file.choose")),
-            KeyHint::new("Esc", tr.t("chrome.back")),
-        ]
+            KeyHint::new("Alt+R", tr.t("import.check.key")),
+        ];
+        if matches!(self.check.state, CheckState::Checked(_)) {
+            hints.push(KeyHint::new("Ctrl+P", tr.t("import.check.print")));
+        }
+        hints.push(KeyHint::new("Ctrl+O", tr.t("import.file.choose")));
+        hints.push(KeyHint::new("Esc", tr.t("chrome.back")));
+        hints
     }
 
     fn cursor_label(&self, ctx: &AppCtx) -> Option<String> {
+        if let Some(text) = self.check.state.text() {
+            return text.lines().next().map(str::to_owned);
+        }
         if let Some(text) = self.direct.state.text() {
             return text.lines().next().map(str::to_owned);
         }
@@ -438,9 +521,14 @@ impl Screen for ImportScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick();
-        if self.direct.state == DirectState::Running || self.file.state == FileImportState::Running
-        {
+        self.check.tick(ctx.api.as_ref());
+        if self.busy() || self.check.preview_open() {
             ui.ctx().request_repaint();
+        }
+        // The print preview takes the screen and its keys (Ctrl+P saves, Enter updates, Esc
+        // closes), so neither Enter nor Esc reaches the import below it.
+        if self.check.show_preview(ui) {
+            return ScreenAction::Stay;
         }
         let mut clicks = Vec::new();
         if ui
@@ -581,10 +669,23 @@ fn labelled_field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, enabl
 
 /// What the user did in the one-step form this frame.
 struct DirectUse {
-    /// Pressed Import the company.
-    pressed: bool,
-    /// Worked in the form: one of its fields has the keyboard, or the button was pressed.
+    /// The button pressed, if any.
+    press: DirectPress,
+    /// Worked in the form: one of its fields has the keyboard, or Import was pressed.
     used: bool,
+}
+
+/// A button of the one-step card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DirectPress {
+    /// None was pressed.
+    None,
+    /// Import the company.
+    Import,
+    /// Check against the other app.
+    Check,
+    /// Print the check.
+    Print,
 }
 
 /// A secondary or primary kit button that may be disabled. Returns `true` when clicked.
@@ -675,17 +776,25 @@ fn draw_detect(
 }
 
 /// The one-call import form.
-fn draw_direct(ui: &mut Ui, direct: &mut DirectImport, can_run: bool) -> DirectUse {
+fn draw_direct(
+    ui: &mut Ui,
+    direct: &mut DirectImport,
+    check: &CheckRun,
+    can_run: bool,
+) -> DirectUse {
     let mut pressed = false;
     let mut focused = false;
+    let mut checked = false;
+    let mut print = false;
     panel(ui, |ui| {
         heading(ui, &crate::i18n::lit("Import in one step"));
         meta(
             ui,
             &crate::i18n::lit(
-                "Reads the whole company from a running app into the open, empty company file.",
+                "Reads the whole company from a running app into the open, empty company file. If the open company came from an earlier import from that app, it is read again instead: what changed there replaces the books' copy, after a backup.",
             ),
         );
+        meta(ui, &crate::i18n::t("import.check.meta"));
         // Plain rows, not an `egui::Grid`: a grid's first layout asks egui to run the frame again,
         // and the second pass would no longer see a key (Esc) the first pass consumed.
         ui.columns(3, |cols| {
@@ -714,20 +823,14 @@ fn draw_direct(ui: &mut Ui, direct: &mut DirectImport, can_run: bool) -> DirectU
             }
         });
         ui.add_space(10.0);
-        let running = direct.state == DirectState::Running;
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(can_run && !running, |ui| {
-                pressed = button_icon(
-                    ui,
-                    Some(Icon::Upload),
-                    &crate::i18n::lit("Import the company"),
-                    None,
-                    ButtonKind::Primary,
-                )
-                .clicked();
-            });
-        });
-        if let Some(text) = direct.state.text() {
+        let running = direct.state == DirectState::Running || check.state == CheckState::Running;
+        (pressed, checked) = direct_buttons(ui, can_run && !running);
+        // A check shown (or running) takes the import's place under the buttons, as in the mock.
+        let import_text = direct
+            .state
+            .text()
+            .filter(|_| check.state == CheckState::Idle);
+        if let Some(text) = import_text {
             ui.add_space(10.0);
             let kind_of = match &direct.state {
                 DirectState::Failed(_) | DirectState::Refused(_) => NoteKind::Bad,
@@ -736,11 +839,88 @@ fn draw_direct(ui: &mut Ui, direct: &mut DirectImport, can_run: bool) -> DirectU
             };
             note(ui, kind_of, &text);
         }
+        print = draw_check(ui, check);
     });
+    let press = if pressed {
+        DirectPress::Import
+    } else if checked {
+        DirectPress::Check
+    } else if print {
+        DirectPress::Print
+    } else {
+        DirectPress::None
+    };
     DirectUse {
-        pressed,
+        press,
         used: pressed || focused,
     }
+}
+
+/// Import the company and Check against the other app, both disabled unless `usable`: which was
+/// pressed.
+fn direct_buttons(ui: &mut Ui, usable: bool) -> (bool, bool) {
+    ui.horizontal(|ui| {
+        ui.add_enabled_ui(usable, |ui| {
+            let import = button_icon(
+                ui,
+                Some(Icon::Upload),
+                &crate::i18n::lit("Import the company"),
+                None,
+                ButtonKind::Primary,
+            )
+            .clicked();
+            let check = button(
+                ui,
+                &crate::i18n::t("import.check.key"),
+                Some("Alt+R"),
+                ButtonKind::Secondary,
+            )
+            .clicked();
+            (import, check)
+        })
+        .inner
+    })
+    .inner
+}
+
+/// The check's result under the one-step form: the engine's text, then Print the check and what
+/// the print said. Returns `true` when Print the check was pressed. A check that found no
+/// difference in any year, with every section compared, is the only one shown as good.
+fn draw_check(ui: &mut Ui, check: &CheckRun) -> bool {
+    let Some(text) = check.state.text() else {
+        return false;
+    };
+    ui.add_space(10.0);
+    let kind_of = match &check.state {
+        CheckState::Checked(c) if c.is_green() => NoteKind::Ok,
+        CheckState::Checked(_) => NoteKind::Warn,
+        CheckState::Failed(_) | CheckState::Refused(_) => NoteKind::Bad,
+        CheckState::Idle | CheckState::Running => NoteKind::Info,
+    };
+    note(ui, kind_of, &text);
+    let mut print = false;
+    if matches!(check.state, CheckState::Checked(_)) {
+        ui.add_space(8.0);
+        print = button(
+            ui,
+            &crate::i18n::t("import.check.print"),
+            Some("Ctrl+P"),
+            ButtonKind::Secondary,
+        )
+        .clicked();
+    }
+    match &check.notice {
+        Some(crate::screens::report_view::Notice::Info(said)) => {
+            ui.add_space(8.0);
+            note(ui, NoteKind::Ok, said);
+        }
+        Some(crate::screens::report_view::Notice::Error(said)) => {
+            ui.add_space(8.0);
+            note(ui, NoteKind::Bad, said);
+        }
+        None => {}
+    }
+    print
 }
 
 /// One company of the list: a row that shows the accent when chosen.

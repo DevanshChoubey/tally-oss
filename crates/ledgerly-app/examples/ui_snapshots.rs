@@ -311,70 +311,108 @@ fn blank_company_with(dir: &Path, company: &Company) -> Api {
 
 /// A loopback server that answers the import's requests the way a running other app would: a
 /// small company (groups, three ledgers with opening balances, the Journal type and no vouchers).
-/// It runs for the life of the harness and returns the port it listens on, as text.
+/// It also answers the check against the other app (S23) with figures that agree with that
+/// company. It runs for the life of the harness and returns the port it listens on, as text.
 fn fake_import_server_port() -> &'static str {
+    static PORT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PORT.get_or_init(|| fake_server(39417, "-10000.00"))
+}
+
+/// As [`fake_import_server_port`], with the other app's own figures for Cash at Dr 9,500 in both
+/// its trial balance and its ledger closings (the mock's `import.checked`).
+fn fake_differing_server_port() -> &'static str {
+    static PORT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PORT.get_or_init(|| fake_server(39418, "-9500.00"))
+}
+
+/// One check row of the "Trial Balance" report as the help's sample-xml page writes it (read
+/// 2026-11-28): the name, then the closing debit (negative) and credit, empty for nothing.
+fn fake_tb_row(name: &str, debit: &str, credit: &str) -> String {
+    format!(
+        "<DSPACCNAME><DSPDISPNAME>{name}</DSPDISPNAME></DSPACCNAME><DSPACCINFO>\
+         <DSPCLDRAMT><DSPCLDRAMTA>{debit}</DSPCLDRAMTA></DSPCLDRAMT>\
+         <DSPCLCRAMT><DSPCLCRAMTA>{credit}</DSPCLCRAMTA></DSPCLCRAMT></DSPACCINFO>"
+    )
+}
+
+/// The fake other app's answer to `request`, with `cash` as Cash's closing balance.
+fn fake_answer(request: &str, cash: &str) -> String {
+    if request.contains("<ID>Trial Balance</ID>") {
+        return format!(
+            "<ENVELOPE>{}{}</ENVELOPE>",
+            fake_tb_row("Current Assets", cash, ""),
+            fake_tb_row("Capital Account", "", "10000.00")
+        );
+    }
+    let closings = format!(
+        "<LEDGER NAME=\"Cash\"><GUID>l-c</GUID><ALTERID>3</ALTERID><NAME>Cash</NAME><CLOSINGBALANCE>{cash}</CLOSINGBALANCE></LEDGER>\
+         <LEDGER NAME=\"Rent\"><GUID>l-r</GUID><ALTERID>3</ALTERID><NAME>Rent</NAME><CLOSINGBALANCE></CLOSINGBALANCE></LEDGER>\
+         <LEDGER NAME=\"Capital\"><GUID>l-k</GUID><ALTERID>3</ALTERID><NAME>Capital</NAME><CLOSINGBALANCE>10000.00</CLOSINGBALANCE></LEDGER>"
+    );
+    let inner = if request.contains("<ID>LedgerlyLedgerClosing</ID>") {
+        closings.as_str()
+    } else if request.contains("SVFROMDATE") {
+        ""
+    } else if request.contains("<ID>LedgerlyGroups</ID>") {
+        "<GROUP NAME=\"Current Assets\"><GUID>g-ca</GUID><ALTERID>1</ALTERID><NAME>Current Assets</NAME></GROUP>\
+         <GROUP NAME=\"Cash-in-Hand\"><GUID>g-cih</GUID><ALTERID>2</ALTERID><NAME>Cash-in-Hand</NAME><PARENT>Current Assets</PARENT></GROUP>"
+    } else if request.contains("<ID>LedgerlyLedgers</ID>") {
+        "<LEDGER NAME=\"Cash\"><GUID>l-c</GUID><ALTERID>3</ALTERID><NAME>Cash</NAME><PARENT>Cash-in-Hand</PARENT><OPENINGBALANCE>-10000.00</OPENINGBALANCE></LEDGER>\
+         <LEDGER NAME=\"Rent\"><GUID>l-r</GUID><ALTERID>3</ALTERID><NAME>Rent</NAME><PARENT>Indirect Expenses</PARENT><OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>\
+         <LEDGER NAME=\"Capital\"><GUID>l-k</GUID><ALTERID>3</ALTERID><NAME>Capital</NAME><PARENT>Capital Account</PARENT><OPENINGBALANCE>10000.00</OPENINGBALANCE></LEDGER>"
+    } else if request.contains("<ID>LedgerlyVoucherTypes</ID>") {
+        "<VOUCHERTYPE NAME=\"Journal\"><GUID>vt-j</GUID><ALTERID>4</ALTERID><NAME>Journal</NAME></VOUCHERTYPE>"
+    } else {
+        ""
+    };
+    format!(
+        "<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</STATUS></HEADER><BODY><DATA><COLLECTION>{inner}</COLLECTION></DATA></BODY></ENVELOPE>"
+    )
+}
+
+/// Starts the fake other app on `fixed` when it is free (so the capture is the same on every
+/// run), else on any port; returns the port as text.
+fn fake_server(fixed: u16, cash: &'static str) -> String {
     use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::sync::OnceLock;
-    static PORT: OnceLock<String> = OnceLock::new();
-    PORT.get_or_init(|| {
-        // A fixed port when it is free, so the capture is the same on every run.
-        let listener = TcpListener::bind("127.0.0.1:39417")
-            .or_else(|_| TcpListener::bind("127.0.0.1:0"))
-            .unwrap();
-        let port = listener.local_addr().unwrap().port().to_string();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { continue };
-                let mut raw = Vec::new();
-                let mut buf = [0_u8; 4096];
-                while let Ok(n) = stream.read(&mut buf) {
-                    if n == 0 {
+    let listener = TcpListener::bind(("127.0.0.1", fixed))
+        .or_else(|_| TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut raw = Vec::new();
+            let mut buf = [0_u8; 4096];
+            while let Ok(n) = stream.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&raw).into_owned();
+                if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                    let want = head
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .and_then(|v| v.trim().parse::<usize>().ok())
+                        })
+                        .unwrap_or(0);
+                    if body.len() >= want {
                         break;
                     }
-                    raw.extend_from_slice(&buf[..n]);
-                    let text = String::from_utf8_lossy(&raw).into_owned();
-                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
-                        let want = head
-                            .lines()
-                            .find_map(|l| {
-                                l.to_ascii_lowercase()
-                                    .strip_prefix("content-length:")
-                                    .and_then(|v| v.trim().parse::<usize>().ok())
-                            })
-                            .unwrap_or(0);
-                        if body.len() >= want {
-                            break;
-                        }
-                    }
                 }
-                let request = String::from_utf8_lossy(&raw).into_owned();
-                let inner = if request.contains("SVFROMDATE") {
-                    ""
-                } else if request.contains("<ID>LedgerlyGroups</ID>") {
-                    "<GROUP NAME=\"Current Assets\"><GUID>g-ca</GUID><ALTERID>1</ALTERID><NAME>Current Assets</NAME></GROUP>\
-                     <GROUP NAME=\"Cash-in-Hand\"><GUID>g-cih</GUID><ALTERID>2</ALTERID><NAME>Cash-in-Hand</NAME><PARENT>Current Assets</PARENT></GROUP>"
-                } else if request.contains("<ID>LedgerlyLedgers</ID>") {
-                    "<LEDGER NAME=\"Cash\"><GUID>l-c</GUID><ALTERID>3</ALTERID><NAME>Cash</NAME><PARENT>Cash-in-Hand</PARENT><OPENINGBALANCE>-10000.00</OPENINGBALANCE></LEDGER>\
-                     <LEDGER NAME=\"Rent\"><GUID>l-r</GUID><ALTERID>3</ALTERID><NAME>Rent</NAME><PARENT>Indirect Expenses</PARENT><OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>\
-                     <LEDGER NAME=\"Capital\"><GUID>l-k</GUID><ALTERID>3</ALTERID><NAME>Capital</NAME><PARENT>Capital Account</PARENT><OPENINGBALANCE>10000.00</OPENINGBALANCE></LEDGER>"
-                } else if request.contains("<ID>LedgerlyVoucherTypes</ID>") {
-                    "<VOUCHERTYPE NAME=\"Journal\"><GUID>vt-j</GUID><ALTERID>4</ALTERID><NAME>Journal</NAME></VOUCHERTYPE>"
-                } else {
-                    ""
-                };
-                let body = format!(
-                    "<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</STATUS></HEADER><BODY><DATA><COLLECTION>{inner}</COLLECTION></DATA></BODY></ENVELOPE>"
-                );
-                let reply = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                let _written = stream.write_all(reply.as_bytes());
             }
-        });
-        port
-    })
+            let body = fake_answer(&String::from_utf8_lossy(&raw), cash);
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _written = stream.write_all(reply.as_bytes());
+        }
+    });
+    port
 }
 
 /// A fictional Maharashtra trader with a bank, two GST buyers and a few November vouchers.
@@ -3279,6 +3317,99 @@ fn s13_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .wait(60)
             .expect_in("Import from another app", "Import from another app", "Error: could not import \"Godavari Drip & Pump Works\" from the other app at localhost:9000: The other program is not running or not accepting connections on port 9000"),
+        // S23: Enter again on books that came from the pull pulls again; nothing differs.
+        shot("import.pulled-again", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_import_server_port())
+            .click_named("Company in the other app")
+            .type_text("Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_in("Import from another app", "Import from another app", "Pulled again from the other program's company \"Godavari Drip & Pump Works\": 0 changes committed. Only what differs from the books is changed."),
+        // S23: Alt+R with the worker held: the check never answers.
+        shot("import.checking", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariHeld)
+            .click_named("Company in the other app")
+            .type_text("Godavari Drip & Pump Works")
+            .press(&[(Key::R, Modifiers::ALT)])
+            .wait(20)
+            .expect_in("Import from another app", "Checking", "Checking against the other app..."),
+        // S23: pulled, then checked against an app whose Cash closes at Dr 9,500.
+        shot("import.checked", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_differing_server_port())
+            .click_named("Company in the other app")
+            .type_text("Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .expect_in("Import from another app", "Import from another app", "Imported from the other program's company \"Godavari Drip & Pump Works\": 6 events committed.")
+            .press(&[(Key::R, Modifiers::ALT)])
+            .wait(60)
+            .expect_in("Import from another app", "Import from another app", "Check against the other program: Godavari Drip & Pump Works"),
+        shot("import.checked-clean", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_import_server_port())
+            .click_named("Company in the other app")
+            .type_text("Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .expect_in("Import from another app", "Import from another app", "Imported from the other program's company \"Godavari Drip & Pump Works\": 6 events committed.")
+            .press(&[(Key::R, Modifiers::ALT)])
+            .wait(60)
+            .expect_in("Import from another app", "Import from another app", "Check against the other program: Godavari Drip & Pump Works"),
+        shot("import.check-failed", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Company in the other app")
+            .type_text("Godavari Drip & Pump Works")
+            .press(&[(Key::R, Modifiers::ALT)])
+            .wait(60)
+            .expect_in("Import from another app", "Import from another app", "Error: could not check \"Godavari Drip & Pump Works\" against the other app at localhost:9000: The other program is not running or not accepting connections on port 9000"),
+        // S23: Ctrl+P on the check shown: the print preview of every line with both figures.
+        shot("import.print-preview", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_differing_server_port())
+            .click_named("Company in the other app")
+            .type_text("Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .expect_in("Import from another app", "Import from another app", "Imported from the other program's company \"Godavari Drip & Pump Works\": 6 events committed.")
+            .press(&[(Key::R, Modifiers::ALT)])
+            .wait(60)
+            .expect_in("Import from another app", "Import from another app", "Check against the other program: Godavari Drip & Pump Works")
+            .press(&[(Key::P, Modifiers::COMMAND)])
+            .wait(60)
+            .expect_bar("Import from another app", "Print preview"),
         // S22: Alt+O on the sample company opens the import screen at the import from a file.
         // Right from Create is the Import card (never Down, which reaches Open).
         shot(

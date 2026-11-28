@@ -8,36 +8,50 @@
 //!
 //! # What is mapped
 //!
-//! Events come out in dependency order: reserved groups, custom groups (parents first), ledgers,
-//! voucher types, then vouchers in the order given.
+//! Events come out in dependency order: reserved groups, custom groups (parents first), units (a
+//! compound unit after its units), stock groups, godowns, cost categories and centres (parents
+//! first), stock items with their batches, ledgers, voucher types, then vouchers in the order
+//! given.
 //!
 //! * **Groups.** A group whose `RESERVEDNAME` child (or, when absent, whose `NAME`) is the name of
 //!   one of the 28 reserved groups is that reserved group: it is never created again, it is
 //!   altered to carry the Tally identity (and the user's name for it). Any other group needs a
 //!   parent that resolves, otherwise [`MapError::UnknownParent`]. Ledgers resolve their parent
 //!   against the same table, so a ledger under a reserved group gets that group's id.
-//! * **Ledgers.** Name, group, Tally identity, bill-wise and cost-centre flags. An opening balance
+//! * **Ledgers.** Name, group, Tally identity, bill-wise and cost-centre flags, and a party's GST
+//!   and address details (`crate::stock`). An opening balance
 //!   other than zero is [`MapError::Unsupported`]: the sign convention of a master's
 //!   `OPENINGBALANCE` is documented nowhere in the research (R8 documents voucher lines only), so
 //!   the value stays pending instead of being guessed. An `OPENINGBALANCE` that is absent (or
 //!   empty) is [`MapError::Unsupported`] too: an absent value is unknown, never zero.
 //! * **Voucher types.** The base kind comes from the `PARENT` (a custom type) or the name (a
 //!   built-in one), matched against the names in research note R1.
-//! * **Vouchers.** Accounting vouchers with ledger lines and bill allocations. Inventory lines are
-//!   [`MapError::Unsupported`]. The `ISCANCELLED`, `ISOPTIONAL`, `ISPOSTDATED` and `ISINVOICE`
+//! * **Inventory and cost masters** are read by `crate::stock`, the same reader the file import
+//!   uses. The export's Main Location is the company's own and is altered to carry its identity.
+//!   A stock item is created with its openings outside batches, then its batches, then altered to
+//!   add its openings in them; an item whose vouchers name a batch is kept in batches.
+//! * **Vouchers.** Ledger lines with bill and cost-centre allocations, and inventory lines with
+//!   their batch and godown allocations (`crate::stock`); a batch a voucher receives stock
+//!   into is created before it. After the last voucher the stock they move is worked out as the
+//!   books will when they load the import, and a voucher the books would refuse is
+//!   [`MapError::Unsupported`], so nothing is committed that the company could not open. The
+//!   `ISCANCELLED`, `ISOPTIONAL`, `ISPOSTDATED` and `ISINVOICE`
 //!   flags must each be present: a flag absent from the response is unknown, so the voucher is
 //!   [`MapError::Unsupported`] rather than read as regular or as a plain accounting voucher.
 //!   Every element the mapping does not model is kept in `Voucher::extra` (rule A9).
-//! * **Other masters** (stock items, units, godowns, cost centres and categories, stock groups)
-//!   are not mapped yet: each one raises a [`MapWarning`] saying so. Vouchers that use them are
-//!   refused, so no number depends on a master that was skipped.
 //!
 //! # Ids
 //!
 //! Ids are allocated in this batch, deterministically, for a company that holds only the seeded
-//! reserved groups (ids 1 to 28): custom groups start at 29, every other kind at 1. Applying the
-//! events to a company with other masters needs an id base the frozen interface does not carry
-//! (see the interface request filed with this card).
+//! reserved groups (ids 1 to 28) and Main Location (godown 1): custom groups start at 29, godowns
+//! at 2, every other kind at 1.
+//!
+//! [`map_onto`] maps for a company that was pulled before (a pull again): an object whose GUID
+//! is in the company keeps the company's id for it, a cost category or centre the company holds
+//! by name keeps its id, a voucher type the company holds by name with no GUID (a default type)
+//! keeps its id, and every other object is numbered after the company's highest id of its kind.
+//! Batches are numbered after the company's highest; matching them is the caller's (they carry no
+//! GUID). The stock check is the caller's too, on the books the pull again leaves.
 //!
 //! # Warnings
 //!
@@ -50,17 +64,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 use ledgerly_core::{
-    Decimal, DrCr, GroupId, LedgerId, MoneyError, Paise, SignedAmount, TallyRef, VoucherId,
-    VoucherTypeId,
+    BatchId, CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, GroupId, LedgerId, MoneyError,
+    Paise, SignedAmount, StockGroupId, StockItemId, TallyRef, UnitId, VoucherId, VoucherTypeId,
 };
+use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::{
     BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Group, Ledger, LedgerLine,
-    MasterSnapshot, NumberingConfig, NumberingMethod, ReservedLedger, RestartPeriod, Voucher,
-    VoucherMode, VoucherStatus, VoucherType,
+    MasterSnapshot, Masters, NumberingConfig, NumberingMethod, ReservedLedger, RestartPeriod,
+    Voucher, VoucherMode, VoucherStatus, VoucherType,
 };
-use ledgerly_store::Event;
-use ledgerly_tally_xml::masters::{MasterRecord, RawElement, TallyMaster};
+use ledgerly_store::{Event, StoreError};
+
+use crate::stock::{self, Fields};
+use ledgerly_tally_xml::masters::{ImportMasterKind, MasterRecord, RawElement, TallyMaster};
 use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
 use thiserror::Error;
 
@@ -176,6 +193,41 @@ pub enum MapError {
         /// What is wrong.
         reason: String,
     },
+    /// A master or voucher names another master that is not in the company or the export.
+    #[error("{object} uses {kind} '{name}', which is not in the company or the export")]
+    UnknownMaster {
+        /// The object that names it.
+        object: String,
+        /// Kind of the master named.
+        kind: &'static str,
+        /// The name.
+        name: String,
+    },
+    /// A value inside an object could not be read.
+    #[error("{object}: {reason}")]
+    Read {
+        /// Object description.
+        object: String,
+        /// What the reader said.
+        reason: String,
+    },
+    /// Cost-centre allocations do not add up to their ledger line.
+    #[error(
+        "{voucher}: cost centres of category '{category}' on '{ledger}' total {allocated} paise \
+         as written, but the line is {line} paise"
+    )]
+    CostSumMismatch {
+        /// Voucher description.
+        voucher: String,
+        /// Ledger name.
+        ledger: String,
+        /// Cost category name.
+        category: String,
+        /// Sum of the allocations as written.
+        allocated: i64,
+        /// The line in the same convention.
+        line: i64,
+    },
     /// Something that is not handled yet (listed as pending, never guessed).
     #[error("not supported: {what}: {reason}")]
     Unsupported {
@@ -237,18 +289,158 @@ pub fn map_with_warnings(
     masters: &[TallyMaster],
     vouchers: &[TVoucher],
 ) -> Result<Mapped, MapError> {
-    let mut state = State::new()?;
-    state.map_groups(masters)?;
-    state.map_ledgers(masters)?;
-    state.map_voucher_types(masters)?;
-    state.warn_unmapped_masters(masters);
-    for voucher in vouchers {
-        state.map_voucher(voucher)?;
-    }
+    let mut state = State::new(Reuse::default())?;
+    state.map_all(masters, vouchers)?;
+    state.check_stock()?;
     Ok(Mapped {
         events: state.events,
         warnings: state.warnings,
     })
+}
+
+/// Like [`map_with_warnings`], for a company that was pulled before and holds `base` and
+/// `base_vouchers`: ids are taken from the company as the module docs say, and the stock is not
+/// checked. Every master and voucher in the export is still created by an event; the caller
+/// compares them with the company.
+///
+/// # Errors
+/// [`MapError`] for the first object that cannot be mapped, or when the company's ids leave no
+/// room to number a new object.
+pub fn map_onto(
+    masters: &[TallyMaster],
+    vouchers: &[TVoucher],
+    base: &Masters,
+    base_vouchers: &BTreeMap<VoucherId, Voucher>,
+) -> Result<Mapped, MapError> {
+    let mut state = State::new(Reuse::of(base, base_vouchers))?;
+    state.map_all(masters, vouchers)?;
+    Ok(Mapped {
+        events: state.events,
+        warnings: state.warnings,
+    })
+}
+
+/// The kinds of object a GUID is looked up for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Group,
+    Ledger,
+    VoucherType,
+    Unit,
+    StockGroup,
+    Godown,
+    StockItem,
+    Voucher,
+}
+
+/// The ids a company that was pulled before already gives to objects (see the module docs).
+#[derive(Default)]
+struct Reuse {
+    by_guid: BTreeMap<(Kind, String), u64>,
+    cost_categories: BTreeMap<String, CostCategoryId>,
+    cost_centres: BTreeMap<String, CostCentreId>,
+    /// Voucher types with no GUID (the defaults), by name, with their base kind.
+    voucher_types: BTreeMap<String, (VoucherTypeId, BaseVoucherKind)>,
+    /// The highest id of each kind in the company, by counter name.
+    highest: BTreeMap<&'static str, u64>,
+}
+
+impl Reuse {
+    fn of(base: &Masters, vouchers: &BTreeMap<VoucherId, Voucher>) -> Self {
+        let mut by_guid = BTreeMap::new();
+        let mut put = |kind: Kind, tally: Option<&TallyRef>, id: u64| {
+            if let Some(t) = tally {
+                by_guid.insert((kind, t.guid.clone()), id);
+            }
+        };
+        for g in base.groups.values() {
+            put(Kind::Group, g.tally.as_ref(), g.id.0);
+        }
+        for l in base.ledgers.values() {
+            put(Kind::Ledger, l.tally.as_ref(), l.id.0);
+        }
+        for t in base.voucher_types.values() {
+            put(Kind::VoucherType, t.tally.as_ref(), t.id.0);
+        }
+        for u in base.units.values() {
+            put(Kind::Unit, u.tally.as_ref(), u.id.0);
+        }
+        for g in base.stock_groups.values() {
+            put(Kind::StockGroup, g.tally.as_ref(), g.id.0);
+        }
+        for g in base.godowns.values() {
+            put(Kind::Godown, g.tally.as_ref(), g.id.0);
+        }
+        for i in base.stock_items.values() {
+            put(Kind::StockItem, i.tally.as_ref(), i.id.0);
+        }
+        for v in vouchers.values() {
+            put(Kind::Voucher, v.tally.as_ref(), v.id.0);
+        }
+        let highest = |ids: &mut dyn Iterator<Item = u64>| ids.max().unwrap_or(0);
+        Reuse {
+            by_guid,
+            cost_categories: base
+                .cost_categories
+                .values()
+                .map(|c| (c.name.clone(), c.id))
+                .collect(),
+            cost_centres: base
+                .cost_centres
+                .values()
+                .map(|c| (c.name.clone(), c.id))
+                .collect(),
+            voucher_types: base
+                .voucher_types
+                .values()
+                .filter(|t| t.tally.is_none())
+                .map(|t| (t.name.clone(), (t.id, t.base)))
+                .collect(),
+            highest: [
+                ("groups", highest(&mut base.groups.keys().map(|k| k.0))),
+                ("ledgers", highest(&mut base.ledgers.keys().map(|k| k.0))),
+                (
+                    "voucher types",
+                    highest(&mut base.voucher_types.keys().map(|k| k.0)),
+                ),
+                ("vouchers", highest(&mut vouchers.keys().map(|k| k.0))),
+                ("units", highest(&mut base.units.keys().map(|k| k.0))),
+                (
+                    "stock groups",
+                    highest(&mut base.stock_groups.keys().map(|k| k.0)),
+                ),
+                ("godowns", highest(&mut base.godowns.keys().map(|k| k.0))),
+                (
+                    "cost categories",
+                    highest(&mut base.cost_categories.keys().map(|k| k.0)),
+                ),
+                (
+                    "cost centres",
+                    highest(&mut base.cost_centres.keys().map(|k| k.0)),
+                ),
+                (
+                    "stock items",
+                    highest(&mut base.stock_items.keys().map(|k| k.0)),
+                ),
+                ("batches", highest(&mut base.batches.keys().map(|k| k.0))),
+            ]
+            .into_iter()
+            .collect(),
+        }
+    }
+
+    /// The first id to number new objects from: `first`, or past the company's highest.
+    fn counter(&self, what: &'static str, first: u64) -> Result<Counter, MapError> {
+        let past = match self.highest.get(what) {
+            Some(&high) => high.checked_add(1).ok_or(MapError::IdOverflow { what })?,
+            None => first,
+        };
+        Ok(Counter(past.max(first)))
+    }
+
+    fn guid(&self, kind: Kind, guid: &str) -> Option<u64> {
+        self.by_guid.get(&(kind, guid.to_owned())).copied()
+    }
 }
 
 /// A counter that refuses to wrap.
@@ -265,6 +457,7 @@ impl Counter {
 }
 
 struct State {
+    reuse: Reuse,
     events: Vec<Event>,
     warnings: Vec<MapWarning>,
     guids: BTreeSet<String>,
@@ -275,10 +468,23 @@ struct State {
     next_ledger: Counter,
     next_voucher_type: Counter,
     next_voucher: Counter,
+    /// The masters as the events so far leave a company that holds only the seeds (the stock
+    /// masters, ledgers and voucher types; groups are in `groups`), for the stock builders and
+    /// the stock check.
+    masters: Masters,
+    /// The vouchers mapped so far, for the stock check.
+    vouchers: BTreeMap<VoucherId, Voucher>,
+    next_unit: Counter,
+    next_stock_group: Counter,
+    next_godown: Counter,
+    next_cost_category: Counter,
+    next_cost_centre: Counter,
+    next_stock_item: Counter,
+    next_batch: Counter,
 }
 
 impl State {
-    fn new() -> Result<Self, MapError> {
+    fn new(reuse: Reuse) -> Result<Self, MapError> {
         let seeds = reserved_groups();
         let first_free = seeds
             .iter()
@@ -287,18 +493,65 @@ impl State {
             .unwrap_or(0)
             .checked_add(1)
             .ok_or(MapError::IdOverflow { what: "groups" })?;
+        // A new company holds Main Location (`ledgerly-api` seeds it with the groups).
+        let godowns = default_godowns();
+        let first_godown = godowns
+            .iter()
+            .map(|g| g.id.0)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(MapError::IdOverflow { what: "godowns" })?;
         Ok(State {
+            next_group: reuse.counter("groups", first_free)?,
+            next_ledger: reuse.counter("ledgers", 1)?,
+            next_voucher_type: reuse.counter("voucher types", 1)?,
+            next_voucher: reuse.counter("vouchers", 1)?,
+            next_unit: reuse.counter("units", 1)?,
+            next_stock_group: reuse.counter("stock groups", 1)?,
+            next_godown: reuse.counter("godowns", first_godown)?,
+            next_cost_category: reuse.counter("cost categories", 1)?,
+            next_cost_centre: reuse.counter("cost centres", 1)?,
+            next_stock_item: reuse.counter("stock items", 1)?,
+            next_batch: reuse.counter("batches", 1)?,
+            reuse,
             events: Vec::new(),
             warnings: Vec::new(),
             guids: BTreeSet::new(),
             groups: seeds.iter().map(|g| (g.name.clone(), g.id)).collect(),
             ledgers: BTreeMap::new(),
             voucher_types: BTreeMap::new(),
-            next_group: Counter(first_free),
-            next_ledger: Counter(1),
-            next_voucher_type: Counter(1),
-            next_voucher: Counter(1),
+            masters: Masters {
+                godowns: godowns.iter().map(|g| (g.id, g.clone())).collect(),
+                ..Masters::default()
+            },
+            vouchers: BTreeMap::new(),
         })
+    }
+
+    fn map_all(&mut self, masters: &[TallyMaster], vouchers: &[TVoucher]) -> Result<(), MapError> {
+        self.map_groups(masters)?;
+        self.map_stock_masters(masters, vouchers)?;
+        self.map_ledgers(masters)?;
+        self.map_voucher_types(masters)?;
+        for voucher in vouchers {
+            self.map_voucher(voucher)?;
+        }
+        Ok(())
+    }
+
+    /// The id the company gives the object of `kind` with `guid`, or the next from `counter`.
+    fn id_for(
+        reuse: &Reuse,
+        kind: Kind,
+        guid: &str,
+        counter: &mut Counter,
+        what: &'static str,
+    ) -> Result<u64, MapError> {
+        match reuse.guid(kind, guid) {
+            Some(id) => Ok(id),
+            None => counter.take(what),
+        }
     }
 
     fn warn(&mut self, object: &str, message: impl Into<String>) {
@@ -331,8 +584,14 @@ impl State {
                 );
             }
         }
-        for (key, _) in &rec.attributes {
-            if key != "NAME" && key != "ACTION" {
+        for (key, value) in &rec.attributes {
+            // An empty RESERVEDNAME marks an ordinary master: it carries nothing to import.
+            let empty_reserved = key == "RESERVEDNAME" && value.trim().is_empty();
+            if key != "NAME"
+                && key != "ACTION"
+                && !empty_reserved
+                && !consumed.contains(&key.as_str())
+            {
                 self.warn(
                     object,
                     format!("attribute {key} is not imported (kept only in the raw capture)"),
@@ -353,7 +612,7 @@ impl State {
             let TallyMaster::Group(rec) = master else {
                 continue;
             };
-            let explicit = extra_text(&rec.extra, "RESERVEDNAME");
+            let explicit = reserved_name(rec);
             let key = explicit.unwrap_or(rec.name.as_str());
             match (seeds.iter().find(|g| g.name == key), explicit) {
                 (Some(seed), _) => reserved.push((rec, seed)),
@@ -454,7 +713,13 @@ impl State {
             });
         }
         self.register_guid(&rec.tally_ref.guid)?;
-        let id = GroupId(self.next_group.take("groups")?);
+        let id = GroupId(Self::id_for(
+            &self.reuse,
+            Kind::Group,
+            &rec.tally_ref.guid,
+            &mut self.next_group,
+            "groups",
+        )?);
         self.groups.insert(rec.name.clone(), id);
         self.warn_dropped(&format!("group '{}'", rec.name), rec, &[]);
         self.events
@@ -485,6 +750,10 @@ impl State {
         Ok(())
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one ledger's fields, its id and its warnings, read in the order they are checked"
+    )]
     fn map_ledger(&mut self, rec: &MasterRecord) -> Result<(), MapError> {
         let object = format!("ledger '{}'", rec.name);
         // TallyPrime's predefined Profit & Loss A/c is "grouped under the Primary group" and takes
@@ -492,9 +761,7 @@ impl State {
         // (<https://help.tallysolutions.com/tally-prime/accounting/ledgers-and-groups-in-tallyprime/>,
         // read 2026-11-27): it is mapped as the books' own, with no group and the reserved role.
         let (group, reserved) = match normalize_parent(rec.parent.as_deref()) {
-            None if rec.name == PROFIT_AND_LOSS_LEDGER => {
-                (None, Some(ReservedLedger::ProfitAndLoss))
-            }
+            None if is_profit_and_loss(rec) => (None, Some(ReservedLedger::ProfitAndLoss)),
             None => {
                 return Err(MapError::LedgerWithoutGroup {
                     ledger: rec.name.clone(),
@@ -524,31 +791,55 @@ impl State {
             });
         let cost_centres_applicable =
             element_flag(&object, &rec.extra, "ISCOSTCENTRESON")?.unwrap_or(false);
+        let (party, party_notes) = stock::party_details(&object, &rec.extra)?;
         self.register_guid(&rec.tally_ref.guid)?;
-        let id = LedgerId(self.next_ledger.take("ledgers")?);
+        let id = LedgerId(Self::id_for(
+            &self.reuse,
+            Kind::Ledger,
+            &rec.tally_ref.guid,
+            &mut self.next_ledger,
+            "ledgers",
+        )?);
         self.ledgers.insert(rec.name.clone(), id);
         self.warn_dropped(
             &object,
             rec,
-            &["OPENINGBALANCE", "ISBILLWISEON", "ISCOSTCENTRESON"],
+            &[
+                "OPENINGBALANCE",
+                "ISBILLWISEON",
+                "ISCOSTCENTRESON",
+                "RESERVEDNAME",
+                stock::PARTY_FIELDS[0],
+                stock::PARTY_FIELDS[1],
+                stock::PARTY_FIELDS[2],
+                stock::PARTY_FIELDS[3],
+                stock::PARTY_FIELDS[4],
+                stock::PARTY_FIELDS[5],
+                stock::PARTY_FIELDS[6],
+            ],
         );
+        for note in party_notes {
+            self.warn(&object, note);
+        }
+        let ledger = Ledger {
+            ineligible_itc: None,
+            id,
+            name: rec.name.clone(),
+            aliases: Vec::new(),
+            group,
+            opening: SignedAmount::dr(Paise::ZERO),
+            bill_wise,
+            cost_centres_applicable,
+            party,
+            bank: None,
+            tax: None,
+            gst: None,
+            reserved,
+            tally: Some(rec.tally_ref.clone()),
+        };
+        self.masters.ledgers.insert(id, ledger.clone());
         self.events
-            .push(Event::MasterCreated(MasterSnapshot::Ledger(Ledger {
-                ineligible_itc: None,
-                id,
-                name: rec.name.clone(),
-                aliases: Vec::new(),
-                group,
-                opening: SignedAmount::dr(Paise::ZERO),
-                bill_wise,
-                cost_centres_applicable,
-                party: None,
-                bank: None,
-                tax: None,
-                gst: None,
-                reserved,
-                tally: Some(rec.tally_ref.clone()),
-            })));
+            .push(Event::MasterCreated(MasterSnapshot::Ledger(ledger)));
         Ok(())
     }
 
@@ -579,55 +870,374 @@ impl State {
             });
         }
         self.register_guid(&rec.tally_ref.guid)?;
-        let id = VoucherTypeId(self.next_voucher_type.take("voucher types")?);
+        let id = match self.reuse.voucher_types.get(&rec.name) {
+            Some(&(id, kind))
+                if self
+                    .reuse
+                    .guid(Kind::VoucherType, &rec.tally_ref.guid)
+                    .is_none() =>
+            {
+                if kind != base {
+                    return Err(MapError::Unsupported {
+                        what: object,
+                        reason: "the books have a default voucher type of this name with another \
+                                 behaviour, and the import cannot merge the two. Rename it in the \
+                                 other program and pull again"
+                            .to_owned(),
+                    });
+                }
+                id
+            }
+            Some(_) | None => VoucherTypeId(Self::id_for(
+                &self.reuse,
+                Kind::VoucherType,
+                &rec.tally_ref.guid,
+                &mut self.next_voucher_type,
+                "voucher types",
+            )?),
+        };
         self.voucher_types.insert(rec.name.clone(), id);
         self.warn_dropped(&object, rec, &[]);
         self.warn(
             &object,
             "numbering settings are not imported; numbers from the other program are kept as typed",
         );
+        let vt = VoucherType {
+            id,
+            name: rec.name.clone(),
+            base,
+            abbreviation: rec.name.clone(),
+            numbering: NumberingConfig {
+                method: NumberingMethod::Manual,
+                prevent_renumbering: true,
+                prefix: String::new(),
+                suffix: String::new(),
+                width: 0,
+                restart: RestartPeriod::Never,
+                series: Vec::new(),
+            },
+            active: true,
+            tally: Some(rec.tally_ref.clone()),
+        };
+        self.masters.voucher_types.insert(id, vt.clone());
         self.events
-            .push(Event::MasterCreated(MasterSnapshot::VoucherType(
-                VoucherType {
-                    id,
-                    name: rec.name.clone(),
-                    base,
-                    abbreviation: rec.name.clone(),
-                    numbering: NumberingConfig {
-                        method: NumberingMethod::Manual,
-                        prevent_renumbering: true,
-                        prefix: String::new(),
-                        suffix: String::new(),
-                        width: 0,
-                        restart: RestartPeriod::Never,
-                        series: Vec::new(),
-                    },
-                    active: true,
-                    tally: Some(rec.tally_ref.clone()),
-                },
-            )));
+            .push(Event::MasterCreated(MasterSnapshot::VoucherType(vt)));
         Ok(())
     }
 
-    fn warn_unmapped_masters(&mut self, masters: &[TallyMaster]) {
-        for master in masters {
-            let (kind, name) = match master {
-                TallyMaster::StockItem(r) => ("stock item", &r.name),
-                TallyMaster::Unit(r) => ("unit", &r.name),
-                TallyMaster::Godown(r) => ("godown", &r.name),
-                TallyMaster::CostCentre(r) => ("cost centre", &r.name),
-                TallyMaster::CostCategory(r) => ("cost category", &r.name),
-                TallyMaster::StockGroup(r) => ("stock group", &r.name),
-                TallyMaster::Group(_) | TallyMaster::Ledger(_) | TallyMaster::VoucherType(_) => {
-                    continue;
-                }
-            };
-            self.warn(
-                &format!("{kind} '{name}'"),
-                "not imported: this kind of master is not supported yet; vouchers that use it \
-                 are refused",
-            );
+    // ---------------------------------------------------------------------------------------
+    // Inventory and cost masters
+    // ---------------------------------------------------------------------------------------
+
+    /// Units (a compound unit after its units), stock groups, godowns, cost categories and
+    /// centres (each parents first), then stock items. `vouchers` is looked ahead so that an item
+    /// whose vouchers name a batch is kept in batches from the start.
+    fn map_stock_masters(
+        &mut self,
+        masters: &[TallyMaster],
+        vouchers: &[TVoucher],
+    ) -> Result<(), MapError> {
+        let of = |kind: ImportMasterKind| -> Vec<&MasterRecord> {
+            masters
+                .iter()
+                .map(kind_and_record)
+                .filter(|(k, _)| *k == kind)
+                .map(|(_, r)| r)
+                .collect()
+        };
+        let units = of(ImportMasterKind::Unit);
+        self.in_order(units, unit_ready, Self::map_unit)?;
+        let groups = of(ImportMasterKind::StockGroup);
+        self.in_order(groups, stock_group_ready, Self::map_stock_group)?;
+        let godowns = of(ImportMasterKind::Godown);
+        self.in_order(godowns, godown_ready, Self::map_godown)?;
+        for rec in of(ImportMasterKind::CostCategory) {
+            self.map_cost_category(rec)?;
         }
+        let centres = of(ImportMasterKind::CostCentre);
+        self.in_order(centres, centre_ready, Self::map_cost_centre)?;
+        for rec in of(ImportMasterKind::StockItem) {
+            self.map_stock_item(rec, vouchers)?;
+        }
+        Ok(())
+    }
+
+    /// Maps `pending` with `map`, each once `ready` says the masters it names are mapped. When no
+    /// more become ready, the rest are mapped anyway so the first one fails with its own reason.
+    fn in_order(
+        &mut self,
+        mut pending: Vec<&MasterRecord>,
+        ready: fn(&Masters, &MasterRecord) -> bool,
+        map: fn(&mut Self, &MasterRecord) -> Result<(), MapError>,
+    ) -> Result<(), MapError> {
+        while !pending.is_empty() {
+            let before = pending.len();
+            let mut waiting = Vec::new();
+            for rec in pending {
+                if ready(&self.masters, rec) {
+                    map(self, rec)?;
+                } else {
+                    waiting.push(rec);
+                }
+            }
+            if waiting.len() == before {
+                for rec in waiting {
+                    map(self, rec)?;
+                }
+                return Ok(());
+            }
+            pending = waiting;
+        }
+        Ok(())
+    }
+
+    fn warn_all(&mut self, object: &str, notes: Vec<String>) {
+        for note in notes {
+            self.warn(object, note);
+        }
+    }
+
+    fn map_unit(&mut self, rec: &MasterRecord) -> Result<(), MapError> {
+        let f = fields(rec, "unit");
+        let built = stock::unit(&f, &self.masters)?;
+        if stock::unit_named(&self.masters, &built.value.symbol).is_some() {
+            return Err(MapError::DuplicateName {
+                kind: "unit",
+                name: rec.name.clone(),
+            });
+        }
+        self.register_guid(&rec.tally_ref.guid)?;
+        let mut unit = built.value;
+        unit.id = UnitId(Self::id_for(
+            &self.reuse,
+            Kind::Unit,
+            &rec.tally_ref.guid,
+            &mut self.next_unit,
+            "units",
+        )?);
+        self.warn_all(&f.object(), built.dropped);
+        self.masters.units.insert(unit.id, unit.clone());
+        self.events
+            .push(Event::MasterCreated(MasterSnapshot::Unit(unit)));
+        Ok(())
+    }
+
+    fn map_stock_group(&mut self, rec: &MasterRecord) -> Result<(), MapError> {
+        let f = fields(rec, "stock group");
+        let built = stock::stock_group(&f, &self.masters)?;
+        if stock::stock_group_named(&self.masters, &rec.name).is_some() {
+            return Err(MapError::DuplicateName {
+                kind: "stock group",
+                name: rec.name.clone(),
+            });
+        }
+        self.register_guid(&rec.tally_ref.guid)?;
+        let mut group = built.value;
+        group.id = StockGroupId(Self::id_for(
+            &self.reuse,
+            Kind::StockGroup,
+            &rec.tally_ref.guid,
+            &mut self.next_stock_group,
+            "stock groups",
+        )?);
+        self.warn_all(&f.object(), built.dropped);
+        self.masters.stock_groups.insert(group.id, group.clone());
+        self.events
+            .push(Event::MasterCreated(MasterSnapshot::StockGroup(group)));
+        Ok(())
+    }
+
+    /// A godown. The export's Main Location is the company's own (both programs create it with
+    /// the company): it is altered to carry the export's identity, never created twice.
+    fn map_godown(&mut self, rec: &MasterRecord) -> Result<(), MapError> {
+        let f = fields(rec, "godown");
+        let built = stock::godown(&f, &self.masters)?;
+        self.register_guid(&rec.tally_ref.guid)?;
+        self.warn_all(&f.object(), built.dropped);
+        let mut godown = built.value;
+        if let Some(existing) = stock::godown_named(&self.masters, &rec.name) {
+            let seed = default_godowns().into_iter().find(|g| g.id == existing);
+            let Some(before) = seed.filter(|s| self.masters.godowns.get(&s.id) == Some(s)) else {
+                return Err(MapError::DuplicateName {
+                    kind: "godown",
+                    name: rec.name.clone(),
+                });
+            };
+            godown.id = before.id;
+            self.masters.godowns.insert(godown.id, godown.clone());
+            self.events.push(Event::MasterAltered {
+                before: MasterSnapshot::Godown(before),
+                after: MasterSnapshot::Godown(godown),
+            });
+            return Ok(());
+        }
+        godown.id = GodownId(Self::id_for(
+            &self.reuse,
+            Kind::Godown,
+            &rec.tally_ref.guid,
+            &mut self.next_godown,
+            "godowns",
+        )?);
+        self.masters.godowns.insert(godown.id, godown.clone());
+        self.events
+            .push(Event::MasterCreated(MasterSnapshot::Godown(godown)));
+        Ok(())
+    }
+
+    fn map_cost_category(&mut self, rec: &MasterRecord) -> Result<(), MapError> {
+        let f = fields(rec, "cost category");
+        let built = stock::cost_category(&f);
+        if stock::category_named(&self.masters, &rec.name).is_some() {
+            return Err(MapError::DuplicateName {
+                kind: "cost category",
+                name: rec.name.clone(),
+            });
+        }
+        self.register_guid(&rec.tally_ref.guid)?;
+        let mut category = built.value;
+        category.id = match self.reuse.cost_categories.get(&rec.name) {
+            Some(&id) => id,
+            None => CostCategoryId(self.next_cost_category.take("cost categories")?),
+        };
+        self.warn_all(&f.object(), built.dropped);
+        self.masters
+            .cost_categories
+            .insert(category.id, category.clone());
+        self.events
+            .push(Event::MasterCreated(MasterSnapshot::CostCategory(category)));
+        Ok(())
+    }
+
+    fn map_cost_centre(&mut self, rec: &MasterRecord) -> Result<(), MapError> {
+        let f = fields(rec, "cost centre");
+        let built = stock::cost_centre(&f, &self.masters)?;
+        if stock::centre_named(&self.masters, &rec.name).is_some() {
+            return Err(MapError::DuplicateName {
+                kind: "cost centre",
+                name: rec.name.clone(),
+            });
+        }
+        self.register_guid(&rec.tally_ref.guid)?;
+        let mut centre = built.value;
+        centre.id = match self.reuse.cost_centres.get(&rec.name) {
+            Some(&id) => id,
+            None => CostCentreId(self.next_cost_centre.take("cost centres")?),
+        };
+        self.warn_all(&f.object(), built.dropped);
+        self.masters.cost_centres.insert(centre.id, centre.clone());
+        self.events
+            .push(Event::MasterCreated(MasterSnapshot::CostCentre(centre)));
+        Ok(())
+    }
+
+    /// A stock item: created with its openings outside batches, then its batches, then altered
+    /// to add its openings in them (a batch names its item, so the item comes first).
+    fn map_stock_item(
+        &mut self,
+        rec: &MasterRecord,
+        vouchers: &[TVoucher],
+    ) -> Result<(), MapError> {
+        let f = fields(rec, "stock item");
+        let named = stock::vouchers_name_a_batch(vouchers, &rec.name);
+        let plan = stock::stock_item(&f, &self.masters, named)?;
+        if stock::item_named(&self.masters, &rec.name).is_some() {
+            return Err(MapError::DuplicateName {
+                kind: "stock item",
+                name: rec.name.clone(),
+            });
+        }
+        self.register_guid(&rec.tally_ref.guid)?;
+        let mut item = plan.item.clone();
+        item.id = StockItemId(Self::id_for(
+            &self.reuse,
+            Kind::StockItem,
+            &rec.tally_ref.guid,
+            &mut self.next_stock_item,
+            "stock items",
+        )?);
+        self.warn_all(&f.object(), plan.dropped.clone());
+        self.masters.stock_items.insert(item.id, item.clone());
+        self.events
+            .push(Event::MasterCreated(MasterSnapshot::StockItem(
+                item.clone(),
+            )));
+        let batches = plan.batches(item.id, self.next_batch.0)?;
+        for batch in &batches {
+            self.create_batch(batch.clone())?;
+        }
+        let after = plan.with_batch_openings(&item, &batches);
+        if after != item {
+            self.alter_item(item, after);
+        }
+        Ok(())
+    }
+
+    fn alter_item(&mut self, before: ledgerly_model::StockItem, after: ledgerly_model::StockItem) {
+        self.masters.stock_items.insert(after.id, after.clone());
+        self.events.push(Event::MasterAltered {
+            before: MasterSnapshot::StockItem(before),
+            after: MasterSnapshot::StockItem(after),
+        });
+    }
+
+    /// Creates `batch`, numbered by the batch counter.
+    fn create_batch(&mut self, batch: ledgerly_model::Batch) -> Result<(), MapError> {
+        let id = BatchId(self.next_batch.take("batches")?);
+        if id != batch.id {
+            return Err(MapError::Unsupported {
+                what: format!("batch '{}'", batch.name),
+                reason: format!(
+                    "it was numbered {} but the next batch number is {}",
+                    batch.id.0, id.0
+                ),
+            });
+        }
+        self.masters.batches.insert(batch.id, batch.clone());
+        self.events
+            .push(Event::MasterCreated(MasterSnapshot::Batch(batch)));
+        Ok(())
+    }
+
+    /// The masters a voucher's stock needs first: its items kept in batches and its new batches.
+    fn apply_stock_masters(
+        &mut self,
+        label: &str,
+        stock: &stock::VoucherStock,
+    ) -> Result<(), MapError> {
+        for note in &stock.dropped {
+            self.warn(label, note.clone());
+        }
+        for item in &stock.enable_batches {
+            self.enable_batches(*item)?;
+        }
+        for batch in &stock.new_batches {
+            self.create_batch(batch.clone())?;
+        }
+        Ok(())
+    }
+
+    /// Marks `item` as kept in batches, for a voucher that receives it into one.
+    fn enable_batches(&mut self, item: StockItemId) -> Result<(), MapError> {
+        let before = self
+            .masters
+            .stock_items
+            .get(&item)
+            .cloned()
+            .ok_or_else(|| MapError::Unsupported {
+                what: format!("stock item {}", item.0),
+                reason: "it is not in the export".to_owned(),
+            })?;
+        let mut after = before.clone();
+        after.batches_enabled = true;
+        self.alter_item(before, after);
+        Ok(())
+    }
+
+    /// The stock the vouchers move, worked out as the books will when they load the import: a
+    /// voucher whose stock effect they refuse is refused here, so the import never leaves a
+    /// company that cannot be opened.
+    fn check_stock(&self) -> Result<(), MapError> {
+        check_stock(&self.masters, &self.vouchers)
     }
 
     // ---------------------------------------------------------------------------------------
@@ -639,12 +1249,6 @@ impl State {
         let Some(guid) = v.guid.as_deref() else {
             return Err(MapError::MissingGuid { voucher: label });
         };
-        if !v.inventory_entries.is_empty() {
-            return Err(MapError::Unsupported {
-                what: format!("{label} has inventory lines"),
-                reason: "stock items are not mapped yet (pending)".to_owned(),
-            });
-        }
         let type_id = self.voucher_types.get(&v.voucher_type).copied();
         let type_id = type_id.ok_or_else(|| MapError::UnknownVoucherType {
             voucher: label.clone(),
@@ -660,9 +1264,40 @@ impl State {
         }
         let status = status_of(&label, &v.extra)?;
         let invoice = required_node_flag(&label, &v.extra, "ISINVOICE")?;
+        let base = self
+            .masters
+            .voucher_types
+            .get(&type_id)
+            .map(|t| t.base)
+            .ok_or_else(|| MapError::UnknownVoucherType {
+                voucher: label.clone(),
+                voucher_type: v.voucher_type.clone(),
+            })?;
+        let ledger_of = |name: &str| self.ledger_id(&label, name);
+        let stock = stock::voucher_stock(
+            &label,
+            v,
+            base,
+            &self.masters,
+            &ledger_of,
+            self.next_batch.0,
+        )?;
         self.register_guid(guid)?;
-        let id = VoucherId(self.next_voucher.take("vouchers")?);
-        self.events.push(Event::VoucherPosted(Voucher {
+        let id = VoucherId(Self::id_for(
+            &self.reuse,
+            Kind::Voucher,
+            guid,
+            &mut self.next_voucher,
+            "vouchers",
+        )?);
+        self.apply_stock_masters(&label, &stock)?;
+        ledger_lines.extend(stock.ledger_lines);
+        let mode = match (invoice, stock.inventory.is_empty()) {
+            (true, false) => VoucherMode::ItemInvoice,
+            (true, true) => VoucherMode::AccountingInvoice,
+            (false, _) => VoucherMode::AsVoucher,
+        };
+        let voucher = Voucher {
             id,
             type_id,
             number: v.number.clone(),
@@ -671,11 +1306,7 @@ impl State {
             supply_date: None,
             payment_date: None,
             status,
-            mode: if invoice {
-                VoucherMode::AccountingInvoice
-            } else {
-                VoucherMode::AsVoucher
-            },
+            mode,
             party,
             place_of_supply: None,
             reverse_charge: false,
@@ -683,14 +1314,16 @@ impl State {
             reference_date: None,
             narration: v.narration.clone().unwrap_or_default(),
             ledger_lines,
-            inventory_lines: Vec::new(),
+            inventory_lines: stock.inventory,
             gst: None,
             tally: Some(TallyRef {
                 guid: guid.to_owned(),
                 alter_id: v.alter_id,
             }),
             extra: voucher_extra(v),
-        }));
+        };
+        self.vouchers.insert(id, voucher.clone());
+        self.events.push(Event::VoucherPosted(voucher));
         Ok(())
     }
 
@@ -707,7 +1340,8 @@ impl State {
     fn map_line(&mut self, label: &str, entry: &TLedgerEntry) -> Result<LedgerLine, MapError> {
         let ledger = self.ledger_id(label, &entry.ledger_name)?;
         let bills = self.map_bills(label, entry)?;
-        for node in &entry.extra {
+        let cost = stock::line_cost(label, entry, &self.masters)?;
+        for node in entry.extra.iter().filter(|n| !stock::is_read_here(n)) {
             self.warn(
                 label,
                 format!(
@@ -724,7 +1358,7 @@ impl State {
                 side: entry.side,
             },
             bills,
-            cost: Vec::new(),
+            cost,
             bank: None,
         })
     }
@@ -782,6 +1416,93 @@ impl State {
     }
 }
 
+/// Works out the stock `vouchers` move as the books will when they load: a voucher whose stock
+/// effect they refuse is [`MapError::Unsupported`], named by type, number and date.
+pub(crate) fn check_stock(
+    masters: &Masters,
+    vouchers: &BTreeMap<VoucherId, Voucher>,
+) -> Result<(), MapError> {
+    match ledgerly_store::stock_load::moves_from_vouchers(masters, vouchers) {
+        Ok(_) => Ok(()),
+        Err(StoreError::Unsupported { voucher, reason }) => Err(MapError::Unsupported {
+            what: vouchers.get(&voucher).map_or_else(
+                || format!("voucher {}", voucher.0),
+                |v| describe_voucher(masters, v),
+            ),
+            reason: format!("the books would refuse its stock: {reason}"),
+        }),
+        Err(other) => Err(MapError::Unsupported {
+            what: "the stock of the imported vouchers".to_owned(),
+            reason: other.to_string(),
+        }),
+    }
+}
+
+/// A voucher as the user knows it: `Sales voucher 1 dated 2026-05-01`.
+pub(crate) fn describe_voucher(masters: &Masters, v: &Voucher) -> String {
+    format!(
+        "{} voucher {} dated {}",
+        masters
+            .voucher_types
+            .get(&v.type_id)
+            .map_or("", |t| t.name.as_str()),
+        v.number.as_deref().unwrap_or("(no number)"),
+        v.date
+    )
+}
+
+/// The builders' view of a record from the pull.
+fn fields<'a>(rec: &'a MasterRecord, kind: &'static str) -> Fields<'a> {
+    Fields {
+        kind,
+        name: &rec.name,
+        parent: rec.parent.as_deref(),
+        attributes: &rec.attributes,
+        extra: &rec.extra,
+        tally: Some(rec.tally_ref.clone()),
+    }
+}
+
+/// The kind of a master and its record.
+fn kind_and_record(m: &TallyMaster) -> (ImportMasterKind, &MasterRecord) {
+    match m {
+        TallyMaster::Group(r) => (ImportMasterKind::Group, r),
+        TallyMaster::Ledger(r) => (ImportMasterKind::Ledger, r),
+        TallyMaster::StockItem(r) => (ImportMasterKind::StockItem, r),
+        TallyMaster::Unit(r) => (ImportMasterKind::Unit, r),
+        TallyMaster::Godown(r) => (ImportMasterKind::Godown, r),
+        TallyMaster::VoucherType(r) => (ImportMasterKind::VoucherType, r),
+        TallyMaster::CostCentre(r) => (ImportMasterKind::CostCentre, r),
+        TallyMaster::CostCategory(r) => (ImportMasterKind::CostCategory, r),
+        TallyMaster::StockGroup(r) => (ImportMasterKind::StockGroup, r),
+    }
+}
+
+fn unit_ready(m: &Masters, rec: &MasterRecord) -> bool {
+    ["BASEUNITS", "ADDITIONALUNITS"].iter().all(|tag| {
+        extra_text(&rec.extra, tag)
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .is_none_or(|u| stock::unit_named(m, u).is_some())
+    }) || extra_text(&rec.extra, "ISSIMPLEUNIT").is_some_and(|t| t.trim() == "Yes")
+}
+
+fn parent_ready(rec: &MasterRecord, known: impl Fn(&str) -> bool) -> bool {
+    normalize_parent(rec.parent.as_deref()).is_none_or(|p| known(&p))
+}
+
+fn stock_group_ready(m: &Masters, rec: &MasterRecord) -> bool {
+    parent_ready(rec, |p| stock::stock_group_named(m, p).is_some())
+}
+
+fn godown_ready(m: &Masters, rec: &MasterRecord) -> bool {
+    parent_ready(rec, |p| stock::godown_named(m, p).is_some())
+}
+
+fn centre_ready(m: &Masters, rec: &MasterRecord) -> bool {
+    parent_ready(rec, |p| stock::centre_named(m, p).is_some())
+}
+
 pub(crate) fn bill_kind(label: &str, bill: &TBillAllocation) -> Result<BillRefKind, MapError> {
     match bill.bill_type.as_deref() {
         Some("New Ref") => Ok(BillRefKind::New),
@@ -828,6 +1549,42 @@ pub(crate) fn normalize_parent(raw: Option<&str>) -> Option<String> {
     } else {
         Some(trimmed.to_owned())
     }
+}
+
+/// The master's reserved name: the `RESERVEDNAME` attribute of the master element when it is
+/// not empty (as an observed export writes it, `<LEDGER NAME="Profit &amp; Loss A/c"
+/// RESERVEDNAME="Profit &amp; Loss A/c">`; blog.ghanshyamdigital.com, "Export Data from Tally
+/// Prime Using XML", read 2026-11-27), else a `RESERVEDNAME` child element.
+pub(crate) fn reserved_name(rec: &MasterRecord) -> Option<&str> {
+    reserved_name_in(&rec.attributes, &rec.extra)
+}
+
+/// [`reserved_name`] over a master's attributes and child elements.
+pub(crate) fn reserved_name_in<'a>(
+    attributes: &'a [(String, String)],
+    extra: &'a [RawElement],
+) -> Option<&'a str> {
+    attributes
+        .iter()
+        .find(|(k, _)| k == "RESERVEDNAME")
+        .map(|(_, v)| v.trim())
+        .filter(|v| !v.is_empty())
+        .or_else(|| extra_text(extra, "RESERVEDNAME"))
+}
+
+/// Whether a ledger under Primary is the predefined Profit & Loss A/c: by its reserved name, or
+/// by its name when the export gives no reserved name.
+pub(crate) fn is_profit_and_loss(rec: &MasterRecord) -> bool {
+    is_profit_and_loss_in(&rec.name, &rec.attributes, &rec.extra)
+}
+
+/// [`is_profit_and_loss`] over a master's name, attributes and child elements.
+pub(crate) fn is_profit_and_loss_in(
+    name: &str,
+    attributes: &[(String, String)],
+    extra: &[RawElement],
+) -> bool {
+    reserved_name_in(attributes, extra).unwrap_or(name) == PROFIT_AND_LOSS_LEDGER
 }
 
 /// Text of the first child element called `tag`, trimmed; `None` when absent or empty.
