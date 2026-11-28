@@ -5,7 +5,9 @@
 //! settings. Every figure comes from the engine or the report engines (spec section 4).
 
 mod ai;
+mod ai_cloud_bill;
 mod ai_drafts;
+mod ai_explain;
 mod ai_features;
 mod ai_settings;
 mod as_voucher;
@@ -48,6 +50,8 @@ pub use ai_drafts::{
     AiOutput, DraftEdits, NewAiDraft,
 };
 // The assistant's typed proposals, for the app (which reaches the assistant only through here).
+pub use ai_cloud_bill::{CloudBillChoice, CloudBillConsent, CloudBillText};
+pub use ai_explain::{ExplainRead, ExplanationFigures, ExplanationView};
 pub use ai_features::{AiGate, BillRead, WordsRead};
 pub use ai_settings::{
     ANTHROPIC_MESSAGES_URL, AiSettings, CLOUD_FORMATS, CloudAssistant, CloudSettings,
@@ -66,7 +70,8 @@ pub use command::{Command, CommandResult, CreatedId};
 pub use gst_filing::GstFiling;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
-    CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore, MemoryVault, UreqTransport,
+    CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,
+    MemoryVault, UreqTransport,
 };
 pub use ledgerly_assist::ocr::{OcrLine, OcrOutput, RejectedField};
 pub use ledgerly_assist::ocr_models::{
@@ -80,10 +85,12 @@ pub use ledgerly_assist::provider::{
 pub use ledgerly_assist::review::{DraftField, NEEDS_REVIEW_PERMILLE, needs_review};
 pub use ledgerly_assist::validate::DraftCheck;
 pub use ledgerly_assist::{
-    DraftItem, DraftLine, MappingSuggestion, MatchSuggestion, Proposal, ReportQuery, SourceRef,
-    Transcribed, VoucherDraft,
+    DifferenceQuestion, Direction, DraftItem, DraftLine, MappingSuggestion, MatchSuggestion,
+    Proposal, ReconExplanation, ReportQuery, SourceRef, Transcribed, VoucherDraft,
 };
-pub use ledgerly_gst::recon2b::{DocAmounts, ImsAction, MatchLevel, ReconState};
+pub use ledgerly_gst::recon2b::{
+    DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
+};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this

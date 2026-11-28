@@ -12,7 +12,8 @@
 //! * **Redaction first.** Every byte of user data goes through [`crate::redact`] before it is
 //!   put in a request; PAN, GSTIN, Aadhaar, phone, IFSC and account numbers never leave the
 //!   process. Placeholders in the answer are restored locally. Documents (images, PDFs) cannot be
-//!   redacted here, so a document input returns `Unsupported` for the cloud tier.
+//!   redacted, so a document input to [`CloudClient::propose_detailed`] is `Unsupported`; a bill goes
+//!   only through [`CloudClient::read_bill`], after the person confirms that one document.
 //! * **Key from the keychain only.** The key is read through the [`KeyStore`] seam on every call
 //!   (the production implementation is the OS keychain, spec 9), is never stored in the client,
 //!   never logged and never part of an error or a `Debug` string.
@@ -39,10 +40,18 @@ use serde_json::{Value, json};
 use time::macros::format_description;
 
 use crate::redact::{Redaction, Redactor, restore, to_original_range};
+
+mod bill;
+mod explain;
 use crate::{
     AssistError, Proposal, ProposalInput, Proposer, ReportQuery, SourceRef, Transcribed,
     VoucherDraft,
 };
+pub use bill::{
+    BILL_PROMPT_TEMPLATE_VERSION, BillPreview, BillToSend, CloudBillOutcome, base64_encode,
+    media_type_of,
+};
+pub use explain::EXPLAIN_PROMPT_TEMPLATE_VERSION;
 
 /// Version of the prompt template, recorded in the audit event (spec 6.8).
 pub const PROMPT_TEMPLATE_VERSION: &str = "cloud-v1";
@@ -602,43 +611,43 @@ fn prepare(input: &ProposalInput) -> Result<Prepared, AssistError> {
 
 /// Builds the provider request. The key goes in a header only, never in the URL or body.
 fn build_request(config: &CloudConfig, key: &str, message: &str) -> CloudRequest {
+    let body = match config.provider {
+        CloudProvider::OpenAiCompatible => json!({
+            "model": config.model,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": message},
+            ],
+            "response_format": {"type": "json_object"},
+        }),
+        CloudProvider::Anthropic => json!({
+            "model": config.model,
+            "max_tokens": config.max_output_tokens,
+            "system": SYSTEM_PROMPT,
+            "messages": [{"role": "user", "content": message}],
+        }),
+    };
+    request_with_body(config, key, &body)
+}
+
+/// The POST of `body` to the configured endpoint, with the format's credential header.
+fn request_with_body(config: &CloudConfig, key: &str, body: &Value) -> CloudRequest {
     let content_type = ("Content-Type".to_owned(), "application/json".to_owned());
-    match config.provider {
-        CloudProvider::OpenAiCompatible => {
-            let body = json!({
-                "model": config.model,
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": message},
-                ],
-                "response_format": {"type": "json_object"},
-            });
-            CloudRequest {
-                url: config.endpoint.clone(),
-                headers: vec![
-                    content_type,
-                    ("Authorization".to_owned(), format!("Bearer {key}")),
-                ],
-                body: body.to_string(),
-            }
-        }
-        CloudProvider::Anthropic => {
-            let body = json!({
-                "model": config.model,
-                "max_tokens": config.max_output_tokens,
-                "system": SYSTEM_PROMPT,
-                "messages": [{"role": "user", "content": message}],
-            });
-            CloudRequest {
-                url: config.endpoint.clone(),
-                headers: vec![
-                    content_type,
-                    ("x-api-key".to_owned(), key.to_owned()),
-                    ("anthropic-version".to_owned(), "2023-06-01".to_owned()),
-                ],
-                body: body.to_string(),
-            }
-        }
+    let headers = match config.provider {
+        CloudProvider::OpenAiCompatible => vec![
+            content_type,
+            ("Authorization".to_owned(), format!("Bearer {key}")),
+        ],
+        CloudProvider::Anthropic => vec![
+            content_type,
+            ("x-api-key".to_owned(), key.to_owned()),
+            ("anthropic-version".to_owned(), "2023-06-01".to_owned()),
+        ],
+    };
+    CloudRequest {
+        url: config.endpoint.clone(),
+        headers,
+        body: body.to_string(),
     }
 }
 
@@ -770,6 +779,10 @@ fn sanitize(proposal: &mut Proposal, input: &ProposalInput) -> Result<(), Assist
         }
         Proposal::ReportQuery(_) => Ok(()),
         Proposal::MappingSuggestion(m) => confidence_in_range(m.confidence_permille),
+        // A 2B explanation is asked for only through `CloudClient::explain_difference`.
+        Proposal::ReconExplanation(_) => Err(output_error(
+            "a 2B explanation is not an answer to this input",
+        )),
     }
 }
 
@@ -811,6 +824,9 @@ fn check_and_remap_sources(
         }
         Proposal::ReportQuery(query) => check_report_query(query, &prepared.original_text),
         Proposal::MatchSuggestion(_) | Proposal::MappingSuggestion(_) => Ok(()),
+        Proposal::ReconExplanation(_) => Err(output_error(
+            "a 2B explanation is not an answer to this input",
+        )),
     }
 }
 

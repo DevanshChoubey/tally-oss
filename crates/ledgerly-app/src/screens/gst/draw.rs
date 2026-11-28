@@ -17,6 +17,7 @@ use egui::{
     UiBuilder, vec2,
 };
 
+use super::explain;
 use super::look::{self, Line3b};
 use super::worker::Figures;
 use super::{
@@ -35,6 +36,7 @@ use crate::ui::badge::{BadgeKind, badge};
 use crate::ui::button::{ButtonKind, button, button_icon};
 use crate::ui::icon::{self, Icon};
 use crate::ui::note::{NoteKind, note};
+use crate::ui::prop::PropAction;
 use crate::ui::table::{self, CellPlace, RowState, T_HEAD_HEIGHT, T_ROW_HEIGHT};
 use crate::ui::{bold_font, kind, para, tokens};
 use ledgerly_core::Paise;
@@ -748,6 +750,27 @@ impl GstScreen {
         }
     }
 
+    /// The explanation in place of the side card, while one is asked for or shown for `row`.
+    /// Returns whether it was drawn.
+    fn draw_explain_side(&self, ui: &mut Ui, row: &ReconRow, events: &mut Vec<UiEvent>) -> bool {
+        let this =
+            |target: &explain::Target| target.supplier == row.gstin && target.doc == row.invoice_no;
+        if let Some(target) = self.explain.asking().filter(|t| this(t)) {
+            explain::draw_asking(ui, target, self.ai_tier, &self.tr);
+            return true;
+        }
+        let Some(card) = self.explain.card().filter(|c| this(&c.target)) else {
+            return false;
+        };
+        let keys_free = !ui.ctx().egui_wants_keyboard_input();
+        match explain::draw_card(ui, card, self.ai_tier, keys_free, &self.tr) {
+            Some(PropAction::Accept) => events.push(UiEvent::ExplainDecide(true)),
+            Some(PropAction::Reject) => events.push(UiEvent::ExplainDecide(false)),
+            Some(PropAction::Edit) | None => {}
+        }
+        true
+    }
+
     /// The card beside the table: the selected document, what the engine found and the three
     /// actions. When GSTR-3B was marked filed it is the lock bar instead.
     fn draw_recon_side(
@@ -763,6 +786,10 @@ impl GstScreen {
             lock_bar_card(ui, &lead, &rest);
             return;
         }
+        if self.draw_explain_side(ui, row, events) {
+            return;
+        }
+        let explainable = self.explainable(index);
         crate::ui::card::card(ui, |ui| {
             title(ui, &format!("{} \u{00B7} {}", row.supplier, row.invoice_no));
             let line = match (row.state, row.total_2b, row.total_books, row.difference) {
@@ -776,7 +803,20 @@ impl GstScreen {
             };
             para(ui, &line, TEXT_BODY, t.text_2);
             ui.add_space(SPACE_3);
-            ui.horizontal(|ui| {
+            // Wrapping, so Explain with the three IMS buttons stays inside the column.
+            ui.horizontal_wrapped(|ui| {
+                if explainable
+                    && button_icon(
+                        ui,
+                        Some(Icon::Spark),
+                        &crate::i18n::lit("Explain"),
+                        Some("X"),
+                        ButtonKind::Primary,
+                    )
+                    .clicked()
+                {
+                    events.push(UiEvent::Explain(index));
+                }
                 for action in ImsAction::ALL {
                     let key = match action {
                         ImsAction::Accept => "A",
@@ -1623,6 +1663,9 @@ fn read_keys(ui: &Ui) -> Vec<GstCmd> {
         }
         if i.consume_key(Modifiers::ALT, Key::F2) {
             out.push(GstCmd::PickPeriod);
+        }
+        if i.consume_key(Modifiers::NONE, Key::X) {
+            out.push(GstCmd::Explain);
         }
     });
     out

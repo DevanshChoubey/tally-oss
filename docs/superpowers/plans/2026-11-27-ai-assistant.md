@@ -197,8 +197,44 @@ untracked), look at each, update `PARITY-GAPS.md`.
   `OcrsReader` is tested over an empty folder and over files that are not models only, so real
   inference through it is unrun. Tests first, seen failing at compile; one test's setup was
   corrected before it first passed (the Cloud tier needs a key and settings to be chosen).
-- Not built at the end of round s21 (reasons in PARITY-GAPS): the cloud consent and cloud bill
-  read (decided, Q3); `gst.recon-explain` (decided: a typed template proposal); the
+- Cloud bill read (s23 brief, item 1): committed. Mock states `ai.purchase-bill.cloud-send`,
+  `.cloud-reading`, `.cloud-declined` first; `Api::read_bill_photo` returns `NeedsConsent` on the
+  cloud tier, `send_bill_to_cloud` / `decline_cloud_bill` log the answer; both provider formats
+  carry the text or the file; the app attaches the transport when a company opens. Honesty notes:
+  the assist bodies and the API consent were written with their tests; `an_attached_transport_..`
+  and `an_answer_for_an_image_that_cites_numbered_lines_is_refused` were seen failing first; the
+  other API consent tests and the app screen tests (`s21_cloud_bill_screen`) were written after
+  the code and checked by mutation (dropping the consent log fails two, logging a refusal as a
+  grant fails one, skipping the cancel check fails one; Down doing nothing and Esc sending each
+  fail one screen test). Sheet `s21-cloud-sheet-1.png`.
+- gst.recon-explain (s23 brief, item 2): committed. `Proposal::ReconExplanation` (no amount: the
+  record's key and a `DifferenceCause`), `DifferenceGaps` and `DifferenceCause::fits` in
+  ledgerly-gst, `AiProvider::explain_difference` (cloud prompt `cloud-2b-explain-v1`, the answer a
+  cause name only), `Api::explain_2b_difference`, `explanation_view` (recomputed figures, or
+  stale) and `accept_2b_explanation` (posts nothing). The screen: X on a value-differs row, the
+  asking state with Esc to stop, the card (sentences are templates over the engine's figures),
+  Ctrl+A / Alt+D / Esc. Mock state `gst.recon-explain-asking` added first. Honesty notes: the API
+  and app tests were written just before their code and seen failing at compile only; checked by
+  mutation (API 5 of 5 caught; app 5 of 5: a wrong total, a sentinel number put into the card,
+  the Esc arm removed, every row explainable, accept and reject swapped). The draft fix of the
+  mock's card is not built (DELIBERATE in PARITY-GAPS). Sheet `s21-explain-sheet-1.png`.
+- bank.ai-suggestions (s23 brief, item 3): committed. The bank screen's AI suggestions tab (A),
+  filtered to the assistant's lines, and its proposal card with the engine's figures and checks;
+  Y / N (and Ctrl+A / Alt+D) decide. The capture fixture moves RC/0219 to 14 Nov and gives it NEFT
+  bank details (the seed leaves them off uncleared lines, so its match could not be confirmed;
+  PARITY-GAPS). Honesty notes: the four tests (`s23_bank_ai_tab`) were written before the code but
+  first run after it, so none was seen failing on the missing feature; one failed on first run
+  and showed the bank-details gap. Mutation: 5 of 6 caught (no filter, no Y, wrong days, N
+  accepting, both A gates removed); removing only the `set_tab` guard survives, since the A key
+  and the tab strip are gated too. The 2B card's head chips now take rows of their own: four on
+  one row widened the card past its column in the 1280-wide capture.
+- Not built at the end of round s23 (s23 brief, item 4; time ran out in this round, each is
+  listed in PARITY-GAPS): Ask save as report, low confidence and Esc during a question (ask_books
+  has no cancelled answer yet, so the screen cannot say nothing was kept); the bill photo's item
+  rows, place of supply, duplicate check and JPEG/PDF (JPEG needs the image crate's jpeg feature
+  and a cargo deny run); the bank's new-ledger suggestion, a voucher from a bank line and the
+  cloud bank prompt.
+- Not built at the end of round s21 (reasons in PARITY-GAPS): `gst.recon-explain` (built in s23, above); the
   `bank.ai-suggestions` tab, card and capture (no room left in this round; a capture also needs a
   sample line the assistant could match, which Godavari lacks);
   the remaining Ask, bill-photo and bank items already listed as NOT BUILT.

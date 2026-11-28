@@ -33,7 +33,9 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use ledgerly_api::{AiBankMatch, BankAiAnswer, BrsLine, BrsStatement, Candidate, ExportFormat};
-use ledgerly_core::{BankStatementId, CancelToken, Date, EventSeq, LedgerId, Outcome, Paise};
+use ledgerly_core::{
+    BankStatementId, CancelToken, Date, EventSeq, LedgerId, Outcome, Paise, VoucherId,
+};
 use ledgerly_model::{BankMatch, MatchKind};
 
 use super::{
@@ -51,6 +53,9 @@ pub(super) struct Loaded {
     candidates: Vec<Candidate>,
     /// The assistant's checked suggestions; empty when the assistant was not asked.
     ai: Vec<AiBankMatch>,
+    /// The number (`None` when the voucher has none) and date of each voucher the assistant
+    /// names, as the books hold them.
+    ai_vouchers: std::collections::BTreeMap<VoucherId, (Option<String>, Date)>,
 }
 
 /// What a queued write does.
@@ -184,6 +189,7 @@ impl BankScreen {
             can_switch: false,
             switch_requested: false,
             rejected: Vec::new(),
+            ai_facts: std::collections::BTreeMap::new(),
         }
     }
 
@@ -395,6 +401,7 @@ impl BankScreen {
             kept.push(candidate);
         }
         let mut ai_kept = Vec::new();
+        self.ai_facts.clear();
         for m in loaded.ai {
             let waiting = self
                 .lines
@@ -402,7 +409,23 @@ impl BankScreen {
                 .any(|l| l.view.line_no == m.line && l.status == LineStatus::Pending);
             let taken = self.suggestions.iter().any(|s| s.lines.contains(&m.line));
             if waiting && !taken {
-                self.suggestions.push(ai_view_of(&m));
+                let (number, voucher_date) = match loaded.ai_vouchers.get(&m.voucher) {
+                    Some((Some(number), date)) => (number.clone(), Some(*date)),
+                    Some((None, date)) => (format!("voucher {}", m.voucher.0), Some(*date)),
+                    None => (format!("voucher {}", m.voucher.0), None),
+                };
+                self.ai_facts.insert(
+                    m.line,
+                    super::AiFacts {
+                        number: number.clone(),
+                        voucher_date,
+                        amount: m.amount,
+                        days_apart: m.days_apart,
+                    },
+                );
+                let mut view = ai_view_of(&m);
+                view.voucher_label = number;
+                self.suggestions.push(view);
                 ai_kept.push(m);
             }
         }
@@ -728,11 +751,22 @@ fn load_statement(api: &mut ledgerly_api::Api, ledger: LedgerId, ask_ai: bool) -
     } else {
         Vec::new()
     };
+    let mut ai_vouchers = std::collections::BTreeMap::new();
+    if !ai.is_empty()
+        && let Outcome::Value(books) = api.books().map_err(|e| e.to_string())?
+    {
+        for m in &ai {
+            if let Some(v) = books.vouchers.get(&m.voucher) {
+                ai_vouchers.insert(m.voucher, (v.number.clone(), v.date));
+            }
+        }
+    }
     Ok(Outcome::Value(Some(Loaded {
         statement: id,
         lines,
         candidates,
         ai,
+        ai_vouchers,
     })))
 }
 

@@ -435,6 +435,17 @@ enum Fixture {
     /// gives none: each value needs review ([`godavari_bill_ocrs_file`]), the mock's
     /// `ai.purchase-bill.needs-review`.
     GodavariBillOcrs,
+    /// [`Fixture::GodavariAssistant`] on the cloud tier, the Messages format, the capture's bill
+    /// reader and a transport that never sends ([`godavari_cloud_bill_file`]): the mock's
+    /// `ai.purchase-bill.cloud-*` states.
+    GodavariCloudBill,
+    /// [`Fixture::GodavariCloudBill`] with a transport that answers a 2B explanation with the
+    /// mock's cause and sends nothing ([`godavari_explain_file`]): the mock's
+    /// `ai.gst.recon-explain` states.
+    GodavariExplain,
+    /// The sample company with receipt RC/0219 moved to 14 Nov and the test provider naming it
+    /// for the KSK INDORE line ([`godavari_bank_ai_file`]): the mock's `bank.ai-suggestions`.
+    GodavariBankAi,
     /// [`Fixture::GodavariAssistant`] with the capture's OCR reader ready, as when both model
     /// files are there and load: the mock's `ai.ai-settings.local-ready`.
     GodavariOcrReady,
@@ -481,6 +492,9 @@ impl Fixture {
             Fixture::GodavariNoModel => Some(godavari_no_model_file(dir)),
             Fixture::GodavariBill => Some(godavari_bill_file(dir)),
             Fixture::GodavariBillOcrs => Some(godavari_bill_ocrs_file(dir)),
+            Fixture::GodavariCloudBill => Some(godavari_cloud_bill_file(dir)),
+            Fixture::GodavariExplain => Some(godavari_explain_file(dir)),
+            Fixture::GodavariBankAi => Some(godavari_bank_ai_file(dir)),
             Fixture::Main => Some(company_file(dir)),
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
@@ -510,6 +524,9 @@ impl Fixture {
                     | Fixture::GodavariNoModel
                     | Fixture::GodavariBill
                     | Fixture::GodavariBillOcrs
+                    | Fixture::GodavariCloudBill
+                    | Fixture::GodavariExplain
+                    | Fixture::GodavariBankAi
                     | Fixture::GodavariOcrReady
                     | Fixture::GodavariOcrHeld
                     | Fixture::Main
@@ -843,6 +860,18 @@ fn godavari_bill_ocrs_file(dir: &Path) -> Api {
 
 /// The bill fixture with every text line at `confidence_permille`.
 fn godavari_bill_file_read_at(dir: &Path, confidence_permille: u16) -> Api {
+    let ocr = godavari_bill_lines(confidence_permille);
+    let mut api = godavari_assistant_file(dir);
+    api.set_ai_tier(ledgerly_api::AiTier::Local).unwrap();
+    api.attach_assistant(Box::new(
+        ledgerly_api::FixedAnswers::new().with_document(ocr),
+    ));
+    api
+}
+
+/// The text lines of the fixture bill photo `examples/fixtures/rupa-bill.png`, each at
+/// `confidence_permille`.
+fn godavari_bill_lines(confidence_permille: u16) -> ledgerly_api::OcrOutput {
     use sha2::{Digest, Sha256};
     use std::fmt::Write as _;
     let bytes = std::fs::read(BILL_PNG).unwrap();
@@ -890,7 +919,7 @@ fn godavari_bill_file_read_at(dir: &Path, confidence_permille: u16) -> Api {
         ),
         ("for RUPA POLYMERS", [330, 543, 154, 11]),
     ];
-    let ocr = ledgerly_api::OcrOutput {
+    ledgerly_api::OcrOutput {
         doc_hash,
         lines: lines
             .into_iter()
@@ -901,12 +930,151 @@ fn godavari_bill_file_read_at(dir: &Path, confidence_permille: u16) -> Api {
                 confidence_permille,
             })
             .collect(),
+    }
+}
+
+/// The capture's OCR reader for the cloud bill shots: ready, and reading the fixture bill's lines
+/// as `ocrs` gives them, with no confidence.
+#[derive(Debug)]
+struct CaptureBillReader;
+
+impl ledgerly_api::BillOcr for CaptureBillReader {
+    fn info(&self) -> ledgerly_api::ProviderInfo {
+        CaptureReader(true).info()
+    }
+    fn status(&self) -> ledgerly_api::ProviderStatus {
+        ledgerly_api::ProviderStatus::Ready
+    }
+    fn read_png(
+        &self,
+        _png: &[u8],
+        _sha256: &str,
+        _cancel: &ledgerly_core::CancelToken,
+    ) -> Result<ledgerly_api::OcrOutput, ledgerly_api::AssistError> {
+        Ok(godavari_bill_lines(ledgerly_api::NEEDS_REVIEW_PERMILLE))
+    }
+}
+
+/// The capture's cloud transport: never opens a connection. The cloud shots photograph the
+/// confirmation, the held worker and the refusal, none of which sends.
+#[derive(Debug)]
+struct CaptureCloud;
+
+impl ledgerly_api::CloudTransport for CaptureCloud {
+    fn post(
+        &self,
+        _request: &ledgerly_api::CloudRequest,
+    ) -> Result<ledgerly_api::CloudResponse, ledgerly_api::AssistError> {
+        Err(ledgerly_api::AssistError::Network {
+            reason: "the capture tool sends nothing".to_owned(),
+        })
+    }
+}
+
+/// The capture tool's answer to a 2B explanation: the cause the mock's `recon-explain` names
+/// (`line_missing_from_voucher`), in the Messages envelope. Nothing is sent anywhere.
+struct CaptureExplainCloud;
+
+impl ledgerly_api::CloudTransport for CaptureExplainCloud {
+    fn post(
+        &self,
+        _request: &ledgerly_api::CloudRequest,
+    ) -> Result<ledgerly_api::CloudResponse, ledgerly_api::AssistError> {
+        Ok(ledgerly_api::CloudResponse {
+            status: 200,
+            body: r#"{"content":[{"type":"text","text":"{\"cause\": \"line_missing_from_voucher\"}"}]}"#
+                .to_owned(),
+        })
+    }
+}
+
+/// [`godavari_cloud_bill_file`] with [`CaptureExplainCloud`]: X on Nilgiri's NST/1145 goes the
+/// whole cloud path and comes back with the mock's cause.
+fn godavari_explain_file(dir: &Path) -> Api {
+    let mut api = godavari_cloud_bill_file(dir);
+    // The explanation goes to the provider's general model (`cloud_model_for`).
+    api.set_cloud_settings(&ledgerly_api::CloudSettings {
+        format: Some("messages".to_owned()),
+        model: Some("claude-sonnet-5-5".to_owned()),
+        ..ledgerly_api::CloudSettings::default()
+    })
+    .unwrap();
+    api.attach_cloud_transport(Box::new(CaptureExplainCloud))
+        .unwrap();
+    api
+}
+
+/// The KSK INDORE line's row in the sample statement (`saptagiri-nov-2026.mt940`, its `:61:`
+/// line counted from 1).
+const KSK_ROW: u32 = 23;
+
+/// The sample company with an assistant suggestion on the bank screen, as the mock's
+/// `bank.ai-suggestions` (L09, KSK INDORE to RC/0219). RC/0219 is moved from 20 Nov to 14 Nov, six
+/// days from the line and past the exact matcher's three, and given the NEFT bank details the
+/// seed leaves out of an uncleared line; the test provider names it for the line. The tier is
+/// this computer.
+fn godavari_bank_ai_file(dir: &Path) -> Api {
+    use ledgerly_api::{FixedAnswers, MatchSuggestion};
+    use ledgerly_model::{BankAllocation, InstrumentKind};
+    let mut api = godavari_company_file(dir);
+    let books = match api.books().unwrap() {
+        ledgerly_core::Outcome::Value(b) => b,
+        ledgerly_core::Outcome::Unsupported(u) => panic!("{u:?}"),
     };
-    let mut api = godavari_assistant_file(dir);
+    let bank = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Saptagiri Commercial Bank A/c")
+        .unwrap()
+        .id;
+    let mut receipt = books
+        .vouchers
+        .values()
+        .find(|v| v.number.as_deref() == Some("RC/0219"))
+        .cloned()
+        .unwrap();
+    receipt.date = date!(2026 - 11 - 14);
+    for line in &mut receipt.ledger_lines {
+        if line.ledger == bank {
+            line.bank = Some(BankAllocation {
+                instrument: InstrumentKind::Neft,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            });
+        }
+    }
+    let rc = receipt.id;
+    run(&mut api, Command::AlterVoucher(receipt));
+    api.attach_assistant(Box::new(FixedAnswers::new().with_bank_line(
+        KSK_ROW,
+        MatchSuggestion {
+            statement_row: KSK_ROW,
+            vouchers: vec![rc],
+            ledger_name: None,
+            reason: "KSK is the alias of Kisan Seva Kendra (Indore)".to_owned(),
+            confidence_permille: 600,
+        },
+    )));
     api.set_ai_tier(ledgerly_api::AiTier::Local).unwrap();
-    api.attach_assistant(Box::new(
-        ledgerly_api::FixedAnswers::new().with_document(ocr),
-    ));
+    api
+}
+
+/// [`godavari_assistant_file`] on the cloud tier with the Messages format and its default URL
+/// and models (`ledgerly-api`'s `s21_cloud_provider`), the capture's bill reader and a transport
+/// that never sends: the mock's `ai.purchase-bill.cloud-*` states.
+fn godavari_cloud_bill_file(dir: &Path) -> Api {
+    let mut api = godavari_assistant_file(dir);
+    api.set_cloud_settings(&ledgerly_api::CloudSettings {
+        format: Some("messages".to_owned()),
+        ..ledgerly_api::CloudSettings::default()
+    })
+    .unwrap();
+    api.attach_bill_ocr(Arc::new(CaptureBillReader));
+    api.attach_cloud_transport(Box::new(CaptureCloud)).unwrap();
+    api.set_ai_tier(ledgerly_api::AiTier::Cloud).unwrap();
     api
 }
 
@@ -2268,6 +2436,18 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::B, NONE)])
             .wait(30)
             .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None),
+        // A on Saptagiri: the AI suggestions tab, the KSK INDORE line and its proposal card.
+        shot("bank.ai-suggestions", &[palette])
+            .query("Bank Reconciliation")
+            .then(&[(Key::Enter, NONE)])
+            .seek("Saptagiri Commercial Bank A/c")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::A, NONE)])
+            .wait(10)
+            .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None)
+            .on(Fixture::GodavariBankAi)
+            .ai_on(),
         // Ctrl+E on the Statement tab writes the reconciliation statement; the save dialog is
         // scripted to a new .csv file, so the screen says where it went.
         shot("bank.brs-exported", &[palette])
@@ -2645,6 +2825,62 @@ fn light_shots() -> Vec<Shot> {
             .expect_bar("Purchase from bill photo", "Read a bill")
             .on(Fixture::GodavariBill)
             .ai_on(),
+        // On the cloud tier nothing is sent until the person answers for the one bill.
+        shot("ai.purchase-bill.cloud-send", &[palette])
+            .query("Purchase from bill photo")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .type_text(BILL_PNG)
+            .press(&[(Key::Enter, NONE)])
+            .wait(40)
+            .expect_bar("Purchase from bill photo", "Send to cloud")
+            .on(Fixture::GodavariCloudBill)
+            .ai_on(),
+        shot("ai.purchase-bill.cloud-reading", &[palette])
+            .query("Purchase from bill photo")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .type_text(BILL_PNG)
+            .press(&[(Key::Enter, NONE)])
+            .wait(40)
+            .hold_worker()
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .expect_bar("Purchase from bill photo", "Reading bill")
+            .on(Fixture::GodavariCloudBill)
+            .ai_on(),
+        shot("ai.purchase-bill.cloud-declined", &[palette])
+            .query("Purchase from bill photo")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .type_text(BILL_PNG)
+            .press(&[(Key::Enter, NONE)])
+            .wait(40)
+            .press(&[(Key::Escape, NONE)])
+            .wait(30)
+            .expect_bar("Purchase from bill photo", "Not sent")
+            .on(Fixture::GodavariCloudBill)
+            .ai_on(),
+        // X on Nilgiri's NST/1145, the mock's G2: the question goes to the capture's provider,
+        // which names the mock's cause; the card is the engine's figures in templates.
+        shot("gst.recon-explain", &[(Key::G, NONE), (Key::Num3, NONE)])
+            .seek("NST/1145")
+            .press(&[(Key::X, NONE)])
+            .wait(40)
+            .expect_bar("GST returns", "Explanation")
+            .on(Fixture::GodavariExplain)
+            .ai_on(),
+        shot(
+            "gst.recon-explain-asking",
+            &[(Key::G, NONE), (Key::Num3, NONE)],
+        )
+        .seek("NST/1145")
+        .hold_worker()
+        .press(&[(Key::X, NONE)])
+        .wait(10)
+        .expect_bar("GST returns", "Explaining")
+        .on(Fixture::GodavariExplain)
+        .ai_on(),
         shot("ai.quick-entry.not-installed", &[palette])
             .query("Plain-words entry")
             .then(&[(Key::Enter, NONE)])

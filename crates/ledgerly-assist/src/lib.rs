@@ -13,7 +13,8 @@ mod seam;
 pub mod validate;
 
 pub use proposal::{
-    BankLineQuestion, DraftItem, DraftLine, MappingSuggestion, MatchSuggestion, OpenVoucher,
-    Proposal, REPORT_NAMES, ReportQuery, SourceRef, Transcribed, UNSUPPORTED_REPORT, VoucherDraft,
+    BankLineQuestion, DifferenceQuestion, Direction, DraftItem, DraftLine, MappingSuggestion,
+    MatchSuggestion, OpenVoucher, Proposal, REPORT_NAMES, ReconExplanation, ReportQuery, SourceRef,
+    Transcribed, UNSUPPORTED_REPORT, VoucherDraft,
 };
 pub use seam::{AssistError, ProposalInput, Proposer};

@@ -18,6 +18,7 @@ use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 use sha2::{Digest, Sha256};
 
 use crate::ai::AiTier;
+use crate::ai_cloud_bill::CloudBillConsent;
 use crate::ai_drafts::NewAiDraft;
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -45,6 +46,10 @@ pub enum BillRead {
     Refused(AiGate),
     /// The provider or the reader could not read the photo; logged as a failed read.
     Failed(String),
+    /// The provider is the user's cloud provider: nothing is sent until the person confirms
+    /// this one document ([`Api::send_bill_to_cloud`]) or refuses it
+    /// ([`Api::decline_cloud_bill`]). Nothing ran and nothing was logged.
+    NeedsConsent(Box<CloudBillConsent>),
     /// The person cancelled the read before the provider ran: nothing ran, nothing is stored and
     /// nothing is logged. A cancel that comes later is the provider's to honour; a draft read
     /// in full is stored and waits in the review queue.
@@ -190,7 +195,8 @@ impl Api {
     /// Reads a bill photo through the gate for bill reading: the provider's OCR lines, then the
     /// bill reader against the company's masters. The image bytes go to the provider only; the
     /// log keeps `label` (the file name) and the SHA-256 of the bytes. A draft is stored and
-    /// waits in the review queue; a failure is logged; a refusal runs nothing.
+    /// waits in the review queue; a failure is logged; a refusal runs nothing. On the cloud
+    /// tier nothing is sent: the answer is [`BillRead::NeedsConsent`].
     ///
     /// # Errors
     /// [`ApiError`] when the books cannot be read or the log cannot be written.
@@ -212,6 +218,21 @@ impl Api {
             return Ok(BillRead::Cancelled);
         }
         let input_hash = hex(&Sha256::digest(bytes));
+        match self.assistant().map(AiProvider::cloud_bill_client) {
+            Some(Ok(Some(client))) => {
+                return Ok(BillRead::NeedsConsent(Box::new(self.cloud_bill_consent(
+                    &client,
+                    bytes,
+                    label,
+                    &input_hash,
+                    cancel,
+                ))));
+            }
+            Some(Err(e)) => {
+                return Ok(BillRead::Refused(AiGate::NotConfigured(e.to_string())));
+            }
+            Some(Ok(None)) | None => {}
+        }
         let ocr = match (self.assistant(), self.bill_ocr()) {
             (Some(provider), _) => provider.ocr(bytes, &input_hash, cancel),
             (None, Some(reader)) => reader.read_png(bytes, &input_hash, cancel),
@@ -293,7 +314,7 @@ fn status_gate(status: ProviderStatus, info: ProviderInfo) -> AiGate {
 }
 
 /// A draft's overall confidence: the lowest of the confidences the reader gave its fields.
-fn confidence_of(proposal: &Proposal) -> u16 {
+pub(crate) fn confidence_of(proposal: &Proposal) -> u16 {
     match proposal {
         Proposal::VoucherDraft(d) => d
             .lines
@@ -310,7 +331,8 @@ fn confidence_of(proposal: &Proposal) -> u16 {
             .unwrap_or(0),
         Proposal::MatchSuggestion(_)
         | Proposal::ReportQuery(_)
-        | Proposal::MappingSuggestion(_) => 0,
+        | Proposal::MappingSuggestion(_)
+        | Proposal::ReconExplanation(_) => 0,
     }
 }
 

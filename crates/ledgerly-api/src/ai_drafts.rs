@@ -241,7 +241,8 @@ impl Api {
             Proposal::VoucherDraft(d) => d.as_ref().clone(),
             Proposal::MatchSuggestion(_)
             | Proposal::ReportQuery(_)
-            | Proposal::MappingSuggestion(_) => {
+            | Proposal::MappingSuggestion(_)
+            | Proposal::ReconExplanation(_) => {
                 return Ok(Outcome::unsupported(
                     "an engine check of this proposal",
                     "only a draft voucher becomes a voucher; bank matches are checked on the bank screen and questions are run as reports",
@@ -552,6 +553,8 @@ pub enum AiOutput {
     ReportQuery,
     /// A column-mapping suggestion.
     MappingSuggestion,
+    /// A 2B difference explanation (a cause; the figures are the engine's).
+    ReconExplanation,
     /// An answer, as stored JSON.
     Answered,
     /// Nothing was read; the reason.
@@ -617,6 +620,7 @@ impl Api {
                         Proposal::MatchSuggestion(_) => AiOutput::MatchSuggestion,
                         Proposal::ReportQuery(_) => AiOutput::ReportQuery,
                         Proposal::MappingSuggestion(_) => AiOutput::MappingSuggestion,
+                        Proposal::ReconExplanation(_) => AiOutput::ReconExplanation,
                     }
                 }
                 AiActivityKind::Answered { .. } => AiOutput::Answered,
@@ -631,7 +635,8 @@ impl Api {
                 AiOutput::DraftVoucher(_)
                 | AiOutput::MatchSuggestion
                 | AiOutput::ReportQuery
-                | AiOutput::MappingSuggestion => entries
+                | AiOutput::MappingSuggestion
+                | AiOutput::ReconExplanation => entries
                     .iter()
                     .find_map(|e| match &e.activity.kind {
                         AiActivityKind::DraftAccepted { draft, voucher, .. }
@@ -746,6 +751,7 @@ fn output_words(output: &AiOutput) -> String {
         AiOutput::MatchSuggestion => "Match suggestion".to_owned(),
         AiOutput::ReportQuery => "Report query, run by the engine".to_owned(),
         AiOutput::MappingSuggestion => "Column mapping".to_owned(),
+        AiOutput::ReconExplanation => "2B explanation".to_owned(),
         AiOutput::Answered => "Answer".to_owned(),
         AiOutput::ReadFailed(reason) => format!("Not read: {reason}"),
         AiOutput::NotRun(reason) => format!("Not run: {reason}"),

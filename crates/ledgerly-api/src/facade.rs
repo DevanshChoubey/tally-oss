@@ -75,7 +75,10 @@ pub struct Api {
     pub(crate) bank: Statements,
     /// The assistant's provider, when one is attached ([`Api::attach_assistant`]). Opening a
     /// company attaches none, so it touches no network.
-    assistant: Option<Box<dyn AiProvider>>,
+    pub(crate) assistant: Option<Box<dyn AiProvider>>,
+    /// How the user's cloud provider is reached, when a transport is attached
+    /// ([`Api::attach_cloud_transport`]).
+    pub(crate) cloud_transport: Option<crate::ai_settings::SharedTransport>,
     /// Where the cloud key is kept, when a vault is attached ([`Api::attach_key_vault`]). The
     /// company file never holds the key.
     pub(crate) key_vault: Option<std::sync::Arc<dyn ledgerly_assist::cloud::KeyVault>>,
@@ -127,6 +130,7 @@ impl Api {
             bank: Statements::default(),
             assistant: None,
             key_vault: None,
+            cloud_transport: None,
             bill_ocr: None,
         };
         api.reload()?;
@@ -174,6 +178,7 @@ impl Api {
             bank: Statements::default(),
             assistant: None,
             key_vault: None,
+            cloud_transport: None,
             bill_ocr: None,
         };
         api.reload()?;

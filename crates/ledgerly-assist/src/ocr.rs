@@ -341,6 +341,12 @@ struct Hit<'a> {
     tail: &'a str,
 }
 
+/// The text after the label a line starts with, when it starts with one the reader knows (the
+/// cloud bill read checks that every word after it was printed on the bill).
+pub(crate) fn label_tail(text: &str) -> Option<&str> {
+    match_label(text).map(|(_, _, tail)| tail)
+}
+
 /// The field a line is labelled as, with the label as printed and the text after it. A minus sign
 /// is never stripped: a negative amount must reach the amount parser and be rejected there.
 fn match_label(text: &str) -> Option<(Field, &str, &str)> {

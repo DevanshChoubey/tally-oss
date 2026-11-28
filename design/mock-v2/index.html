@@ -398,6 +398,9 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"ai.purchase-bill.needs-review","kind":"low-confidence","hash":"screen=purchase-bill&state=needs-review&ai=on","title":"Bill photo, values to confirm (later release)","description":"Read on this computer by the OCR reader, which gives no confidence: every value it read needs review. Each value shows Needs review and a Confirm button until the person checks it against the photo (the open taxable line's ledger is confirmed by choosing it); the draft cannot be accepted while any is unconfirmed. Confirmations are logged as human edits."},
  {"id":"ai.purchase-bill.rejected","kind":"empty","hash":"screen=purchase-bill&state=rejected&ai=on","title":"Bill photo, draft rejected (later release)","description":"Alt+D: the draft is rejected and nothing is posted; the rejection is in the AI activity log. Another bill can be read, or the bill typed."},
  {"id":"ai.purchase-bill.error","kind":"error","hash":"screen=purchase-bill&state=error&ai=on","title":"Bill photo, unreadable file (later release)","description":"The file is a PDF, which this build does not read (PNG photos only); the error says what failed and what to do."},
+ {"id":"ai.purchase-bill.cloud-send","kind":"default","hash":"screen=purchase-bill&state=cloud-send&ai=on","title":"Bill photo, send to your cloud provider? (later release)","description":"AI is set to the user's own cloud provider: nothing is sent until the person answers for this one bill. The confirmation names the request format, the URL and the model, and offers two things to send: the text the OCR reader read on this computer with each identifier replaced (the default, shown exactly as it would go) or the image itself, which cannot be redacted. Enter sends, Esc does not; the answer is logged."},
+ {"id":"ai.purchase-bill.cloud-reading","kind":"loading","hash":"screen=purchase-bill&state=cloud-reading&ai=on","title":"Bill photo, read by your cloud provider (later release)","description":"After Send: the request is with the user's cloud provider. Esc cancels; an answer that arrives after it is not kept. Every value read back needs review."},
+ {"id":"ai.purchase-bill.cloud-declined","kind":"empty","hash":"screen=purchase-bill&state=cloud-declined&ai=on","title":"Bill photo, not sent (later release)","description":"Esc on the confirmation: nothing left this computer and the refusal is in the AI activity log. Another bill can be read, or the bill typed."},
  {"id":"hi.home.default","kind":"happy","hash":"screen=home&state=default&lang=hi","title":"Home, Hindi","description":"The default Home with every word the app translates shown in Hindi; figures, dates and digit grouping unchanged."},
  {"id":"hi.sales-invoice.default","kind":"happy","hash":"screen=sales-invoice&state=default&lang=hi","title":"Sales invoice, Hindi","description":"The intra-state item invoice in Hindi."},
  {"id":"hi.sales-invoice.print-preview","kind":"happy","hash":"screen=sales-invoice&state=print-preview&lang=hi","title":"Sales invoice, print preview, Hindi","description":"The print preview chrome in Hindi; the printed page stays English (the PDF font is Latin-only)."},
@@ -448,7 +451,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"purchase-bill.mismatch","kind":"validation-error","hash":"screen=purchase-bill&state=mismatch","title":"Bill photo, total mismatch","description":"Printed total differs from the engine total of the lines; Accept is blocked until resolved."},
  {"id":"purchase-bill.duplicate","kind":"validation-error","hash":"screen=purchase-bill&state=duplicate","title":"Bill photo, possible duplicate","description":"Same supplier and bill number already posted; the draft shows the existing voucher."},
  {"id":"purchase-bill.offline-ai","kind":"offline-ai","hash":"screen=purchase-bill&state=offline-ai","title":"Bill photo, AI off","description":"Bill reading is off for this company; the purchase form stays available with the image beside it."},
- {"id":"purchase-bill.cloud-consent","kind":"low-confidence","hash":"screen=purchase-bill&state=cloud-consent","title":"Bill photo, cloud consent","description":"Local reading was weak; the user may send this one image to their own cloud key, with redaction listed."},
+ {"id":"purchase-bill.cloud-consent","kind":"low-confidence","hash":"screen=purchase-bill&state=cloud-consent","title":"Bill photo, cloud consent","description":"Local reading was weak; the user may send this one image to their own cloud key. An image cannot be redacted; the built confirmation is ai.purchase-bill.cloud-send."},
  {"id":"purchase-bill.error","kind":"error","hash":"screen=purchase-bill&state=error","title":"Bill photo, unreadable file","description":"The file is a PDF, which this build does not read (PNG photos only); the error says what failed and what to do."},
  {"id":"purchase-bill.accepted","kind":"happy","hash":"screen=purchase-bill&state=accepted","title":"Bill photo, accepted","description":"The draft is posted as PB/0145 after the human accepted it; the audit note records the AI source."},
  {"id":"quick-entry.proposal","kind":"happy","hash":"screen=quick-entry&state=proposal","title":"Plain-words entry, draft payment","description":"'paid rent 25k to Sharma Properties from Saptagiri' becomes a draft payment with each value traced."},
@@ -476,7 +479,8 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"gst.gstr1-correction","kind":"validation-error","hash":"screen=gst&state=gstr1-correction","title":"GSTR-1, needs correction","description":"An item with no HSN code holds back the HSN summary; drill to the master to fix."},
  {"id":"gst.gstr3b","kind":"happy","hash":"screen=gst&state=gstr3b","title":"GSTR-3B working, November","description":"Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."},
  {"id":"gst.recon","kind":"happy","hash":"screen=gst&state=recon","title":"2B and IMS reconciliation","description":"Engine match status per 2B record and a suggested IMS action the user must confirm."},
- {"id":"gst.recon-explain","kind":"happy","hash":"screen=gst&state=recon-explain","title":"2B mismatch explained","description":"AI explanation of a value difference, with engine-bound figures and a draft fix."},
+ {"id":"gst.recon-explain","kind":"happy","hash":"screen=gst&state=recon-explain","title":"2B mismatch explained","description":"AI explanation of a value difference: the assistant names one cause from a fixed list with nothing else, the engine checks it against the row's figures, and the sentences are templates filled with the engine's figures only. No draft fix: nothing in the books changes."},
+ {"id":"gst.recon-explain-asking","kind":"loading","hash":"screen=gst&state=recon-explain-asking","title":"2B mismatch, asking the assistant","description":"X was pressed on a record whose value differs: the question runs. Only which way each figure differs is sent, with no amount, name or number; Esc stops it and nothing is kept."},
  {"id":"gst.recon-empty","kind":"empty","hash":"screen=gst&state=recon-empty","title":"2B reconciliation, nothing imported","description":"No 2B/IMS file for November yet; explains how to import the downloaded JSON."},
  {"id":"gst.recon-error","kind":"error","hash":"screen=gst&state=recon-error","title":"2B reconciliation, import failed","description":"The file is for another GSTIN; nothing is imported and the reason is shown."},
  {"id":"gst.recon-locked","kind":"period-locked","hash":"screen=gst&state=recon-locked","title":"2B reconciliation, October final","description":"GSTR-3B for October is filed, so IMS actions for October are final and read-only."},
@@ -1015,7 +1019,7 @@ function proposal(o){
   const acts = st!=='open' ? (o.after||'') :
    `<span class="why">${o.why||''}</span>
     <button class="btn primary" data-act="accept" ${o.blocked?'disabled title="'+esc(o.blocked)+'"':''}>${ic('check')}${esc(o.acceptLabel||'Accept')} ${kb('Ctrl+A')}</button>
-    <button class="btn" data-act="edit">${ic('edit')}${esc(o.editLabel||'Edit')} ${kb(o.editKey||'Enter')}</button>
+    ${o.noEdit?'':`<button class="btn" data-act="edit">${ic('edit')}${esc(o.editLabel||'Edit')} ${kb(o.editKey||'Enter')}</button>`}
     <button class="btn danger" data-act="reject">${ic('x')}${esc(o.rejectLabel||'Reject')} ${kb('Alt+D')}</button>`;
   return `<section class="prop ${st==='done'?'done':st==='rejected'?'rejected':''}" id="${o.id||''}" aria-label="${esc(o.kind)} proposal">
    <div class="ph">${head}<span class="src">${(o.src||[]).join('')}${st==='open'&&o.conf?conf(o.conf):''}</span></div>
@@ -1041,8 +1045,8 @@ function resolveTheme(p){const t=p.theme||store.get('ledgerly.theme')||'system';
 // with the hash parameter ai=on (states ai.*), read again on every render.
 const AI_RELEASE_SWITCH=false;
 let AI_IN_RELEASE=AI_RELEASE_SWITCH||/(^#|&)ai=on(&|$)/.test(location.hash);
-const AI_ONLY=p=>['quick-entry','ask','purchase-bill'].includes(p.screen)||(p.screen==='bank'&&/ai-suggestions|suggested-ledger/.test(p.state||''))||(p.screen==='masters'&&p.state==='suggested-ledger')||(p.screen==='gst'&&p.state==='recon-explain');
-function aiTier(p){const s=p.state||'';if(p.screen==='ai-settings')return AI_IN_RELEASE?(s==='cloud'||s==='cloud-edit'?'cloud':s==='off'?'off':'local'):'off';if(/ai-off|offline-ai/.test(s))return 'off';if(!AI_IN_RELEASE&&!AI_ONLY(p))return 'off';return 'local'}
+const AI_ONLY=p=>['quick-entry','ask','purchase-bill'].includes(p.screen)||(p.screen==='bank'&&/ai-suggestions|suggested-ledger/.test(p.state||''))||(p.screen==='masters'&&p.state==='suggested-ledger')||(p.screen==='gst'&&/^recon-explain(-asking)?$/.test(p.state||''));
+function aiTier(p){const s=p.state||'';if(p.screen==='ai-settings')return AI_IN_RELEASE?(s==='cloud'||s==='cloud-edit'?'cloud':s==='off'?'off':'local'):'off';if(/ai-off|offline-ai/.test(s))return 'off';if(p.screen==='purchase-bill'&&/^cloud-(send|reading|declined)$/.test(s))return 'cloud';if(p.screen==='gst'&&/^recon-explain(-asking)?$/.test(s))return 'cloud';if(!AI_IN_RELEASE&&!AI_ONLY(p))return 'off';return 'local'}
 const TIER = {local:{icon:'cpu',label:'AI on this computer',tip:'Local model. Nothing leaves this computer.'},cloud:{icon:'cloud',label:'AI cloud, your key',tip:'Your own provider key. Redacted fields never leave.'},off:{icon:'off',label:'AI off',tip:'No AI features for this company.'}};
 
 /* ---------- shell ---------- */
@@ -1210,7 +1214,7 @@ function REVIEW_ITEMS(){
    {id:'q3',icon:'bank',kind:'Draft payment',what:'ANNAPURNA CANTEEN to Staff welfare',src:'Statement line 16 Nov',conf:3,amt:R(2340),go:hashFor('bank','ai-suggestions',{sel:'L05'}),age:'1 h'},
    {id:'q4',icon:'bank',kind:'Draft receipt',what:'MEHTA AGRO IND against SI/0401',src:'Statement line 19 Nov',conf:2,amt:R(100000),go:hashFor('bank','ai-suggestions',{sel:'L08'}),age:'1 h'},
    {id:'q5',icon:'users',kind:'New ledger',what:'Printing and stationery, under Indirect expenses',src:'2 statement lines',conf:2,amt:null,go:hashFor('masters','suggested-ledger'),age:'1 h'},
-   {id:'q6',icon:'gst',kind:'2B explanation',what:'Nilgiri Steel NST/1145 value differs',src:'2B record + attached bill',conf:2,amt:recon()[1].diff,go:hashFor('gst','recon-explain'),age:'3 h'}]; }
+   {id:'q6',icon:'gst',kind:'2B explanation',what:'Nilgiri Steel NST/1145 value differs',src:'2B record + PB/0144',conf:1,amt:recon()[1].diff,go:hashFor('gst','recon-explain'),age:'3 h'}]; }
 function NUDGES(){
   const g1=gstr1(), r=recon(), noAct=r.filter(x=>x.action===null).length, od=openBills().filter(b=>LED[b.led].group==='debtors'&&b.overdue>30);
   return [
@@ -1703,6 +1707,9 @@ SCREENS['purchase-bill']={title:'Purchase from bill photo',default:'proposal',
   else if(st==='error')right=`<div class="note bad" role="alert">${ic('alert')}<div><b>Could not read RP-5521.pdf: a PDF is not read in this build; save the page as a PNG, or type the bill.</b><div>Nothing was stored except the file name in the AI log, when the assistant ran.</div><div class="actions" style="margin-top:8px"><button class="btn" data-go="${hashFor('purchase-bill','reading')}">${ic('upload')}Choose another file</button><button class="btn" data-go="${hashFor('purchase-bill','offline-ai')}">Type the bill instead</button></div></div></div>`;
   else if(st==='ledger-lines')right=billLedgerLines();
   else if(st==='needs-review')right=billNeedsReview();
+  else if(st==='cloud-send')right=`<div class="card pad"><h2>Read a bill</h2><p class="t2" style="margin-top:4px">rupa-bill.png is waiting for your answer. Nothing has been sent.</p></div>`;
+  else if(st==='cloud-reading')right=`<div class="card pad"><div class="row t2" style="margin-bottom:8px">${ic('cloud')}<b>Reading with your cloud provider</b> · claude-sonnet-5-5</div>${skelRows(9,[40,70,55,90,85,60,75,50,30])}<p class="meta" style="margin-top:10px">${kb('Esc')} cancels. An answer that arrives after that is not kept.</p></div>`;
+  else if(st==='cloud-declined')right=`<div class="note" role="status">${ic('x')}<div><b>Not sent. Nothing left this computer.</b><div>Your answer is in the AI activity log.</div><div class="actions" style="margin-top:8px"><button class="btn primary" data-go="${hashFor('purchase-bill','choose')}">${ic('camera')}Read another ${kb('Ctrl+Alt+O')}</button><button class="btn" data-go="${hashFor('purchase')}">Type the bill instead ${kb('F9')}</button></div></div></div>`;
   else if(st==='rejected')right=`<div class="note" role="status">${ic('x')}<div><b>Draft rejected. Nothing was posted.</b><div>The rejection is in the AI activity log.</div><div class="actions" style="margin-top:8px"><button class="btn primary" data-go="${hashFor('purchase-bill','choose')}">${ic('camera')}Read another ${kb('Ctrl+Alt+O')}</button><button class="btn" data-go="${hashFor('purchase')}">Type the bill instead ${kb('F9')}</button></div></div></div>`;
   else if(st==='offline-ai')right=`<div class="note" style="margin-bottom:12px">${ic('off')}<span><b>Bill reading is off for this company.</b> Type the bill below; the image stays attached to the voucher. <button class="btn ghost" data-go="${hashFor('ai-settings','off')}">AI and privacy</button></span></div>${manualPurchase()}`;
   else right=billProposal(st,d);
@@ -1714,12 +1721,15 @@ SCREENS['purchase-bill']={title:'Purchase from bill photo',default:'proposal',
   if(st==='cloud-consent')$('#overlay').innerHTML=`<div class="scrim"><div class="dialog" role="dialog" aria-label="Send to cloud">
    <h2>${ic('cloud')} Send this one image to your cloud provider?</h2>
    <p class="t2">The local reader left <b>1 field blank</b> (line 2 rate). Your cloud provider may read it better. This is your own key, set in AI and privacy.</p>
-   <table class="t" style="margin-top:10px"><tbody><tr><td class="t2">Sent</td><td>This image, cropped to the bill</td></tr><tr><td class="t2">Redacted before sending</td><td>Bank account number, phone numbers, PAN</td></tr><tr><td class="t2">Provider</td><td>Your key · region and retention per your provider's terms</td></tr><tr><td class="t2">Logged</td><td>AI event: provider, model, image hash, fields returned</td></tr></tbody></table>
+   <table class="t" style="margin-top:10px"><tbody><tr><td class="t2">Sent</td><td>This image, cropped to the bill</td></tr><tr><td class="t2">Redacted before sending</td><td>Nothing: an image cannot be redacted</td></tr><tr><td class="t2">Provider</td><td>Your key · region and retention per your provider's terms</td></tr><tr><td class="t2">Logged</td><td>AI event: provider, model, image hash, fields returned</td></tr></tbody></table>
    <div class="actions"><button class="btn" data-cmd="nocloud">Keep it local, I will type it ${kb('Esc')}</button><button class="btn primary" data-cmd="cloud">Send once ${kb('Enter')}</button></div></div></div>`;
+  if(st==='cloud-send')$('#overlay').innerHTML=cloudSendDialog();
   if(st==='accepted'&&parseHash().toast!=='none')toast('Posted PB/0145 · Rupa Polymers · ₹'+inr(billDraft('proposal').inv.total),true,FREEZE!=null);
-  const f=$('.prop input.blank')||$('.prop input');if(f&&st!=='cloud-consent')f.focus({preventScroll:true});
+  const f=$('.prop input.blank')||$('.prop input');if(f&&st!=='cloud-consent'&&st!=='cloud-send')f.focus({preventScroll:true});
  },
  key(k,e,st){
+  if(st==='cloud-send'){if(k==='Escape'){go(hashFor('purchase-bill','cloud-declined'));return true}if(k==='Enter'){go(hashFor('purchase-bill','cloud-reading'));return true}if(k==='ArrowUp'||k==='ArrowDown'){const r=$$('#overlay input[name=send]');const at=r.findIndex(x=>x.checked);r[(at+1)%r.length].checked=true;return true}return true}
+  if(st==='cloud-reading'&&k==='Escape'){go(hashFor('purchase-bill','choose'),'screen-pop');toast('Reading cancelled. Nothing was kept.');return true}
   if(st==='cloud-consent'){if(k==='Escape'){go(hashFor('purchase-bill','low-confidence'));return true}if(k==='Enter'){go(hashFor('purchase-bill','proposal'),'ai-proposal-arrive');return true}return true}
   if(['proposal','duplicate','low-confidence','mismatch'].includes(st)){
    if(k==='Ctrl+A'||k==='Ctrl+S'){const b=$('.prop [data-act="accept"]');if(b&&b.disabled){toast('Accept is blocked: '+b.title);return true}animateThen('proposal-accept',()=>go(hashFor('purchase-bill','accepted'),'toast-in'));return true}
@@ -1729,15 +1739,29 @@ SCREENS['purchase-bill']={title:'Purchase from bill photo',default:'proposal',
   if(st==='needs-review'){if(k==='Alt+D'){go(hashFor('purchase-bill','rejected'));return true}if(k==='Ctrl+A'){toast('Accept is blocked: confirm each value read from the bill.');return true}}
   if(st==='reading'&&k==='Escape'){go(hashFor('home'),'screen-pop');toast('Reading cancelled. Nothing was kept.');return true}
   return false},
- cmd(c){if(c==='cloud')go(hashFor('purchase-bill','proposal'),'ai-proposal-arrive');if(c==='nocloud')go(hashFor('purchase-bill','low-confidence'))},
+ cmd(c){if(c==='send')go(hashFor('purchase-bill','cloud-reading'));if(c==='nosend')go(hashFor('purchase-bill','cloud-declined'));if(c==='cloud')go(hashFor('purchase-bill','proposal'),'ai-proposal-arrive');if(c==='nocloud')go(hashFor('purchase-bill','low-confidence'))},
  back(st){return st==='accepted'?hashFor('home'):hashFor('review')},
- keys(st){return st==='rejected'?[['','Rejected'],['Ctrl+Alt+O','Read another'],['F9','Type the bill instead'],['Esc','Back']]:st==='ledger-lines'?[['','Draft purchase'],['Ctrl+A','Accept and post'],['Alt+D','Reject draft'],['Esc','Back, keep in queue']]:st==='choose'?[['','Read a bill'],['Enter','Read'],['F9','Type the bill instead'],['Esc','Back']]:['reading'].includes(st)?[['','Reading bill'],['Esc','Cancel']]:st==='accepted'?[['','Posted'],['Ctrl+Alt+O','Read another'],['Esc','Back']]:[['','Draft purchase'],['Enter','Next field'],['Ctrl+I','Show source'],['Ctrl+A','Accept and post'],['Alt+D','Reject draft'],['Esc','Back, keep in queue']]}
+ keys(st){return st==='cloud-send'?[['','Send to cloud'],['Up/Down','Choose'],['Enter','Send'],['Esc','Do not send']]:st==='cloud-reading'?[['','Reading bill'],['Esc','Cancel']]:st==='cloud-declined'?[['','Not sent'],['Ctrl+Alt+O','Read another'],['F9','Type the bill instead'],['Esc','Back']]:st==='rejected'?[['','Rejected'],['Ctrl+Alt+O','Read another'],['F9','Type the bill instead'],['Esc','Back']]:st==='ledger-lines'?[['','Draft purchase'],['Ctrl+A','Accept and post'],['Alt+D','Reject draft'],['Esc','Back, keep in queue']]:st==='choose'?[['','Read a bill'],['Enter','Read'],['F9','Type the bill instead'],['Esc','Back']]:['reading'].includes(st)?[['','Reading bill'],['Esc','Cancel']]:st==='accepted'?[['','Posted'],['Ctrl+Alt+O','Read another'],['Esc','Back']]:[['','Draft purchase'],['Enter','Next field'],['Ctrl+I','Show source'],['Ctrl+A','Accept and post'],['Alt+D','Reject draft'],['Esc','Back, keep in queue']]}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('.prop [data-act]');if(!b||b.disabled)return;const a=b.dataset.act;
   const map={accept:'Ctrl+A',reject:'Alt+D',edit:'Enter'};const p=parseHash();const def=SCREENS[p.screen];
   if(a==='edit'){const f=b.closest('.prop').querySelector('input');if(f){f.focus();return}}
   const ev={preventDefault(){}};if(def&&def.key&&def.key(map[a],ev,p.state||def.default,p)===true)return;
   if(a==='accept')toast('Accepted after engine checks (mock).',true);if(a==='reject')toast('Rejected. Nothing was posted.',true)});
+/* The cloud confirmation for one bill. The text is what the OCR reader read on this computer
+   from rupa-bill.png, after redaction, exactly as it would be sent (cloud/bill.rs bill_message). */
+const CLOUD_BILL_TEXT=['RUPA POLYMERS','Unit 12, Sample Polymer Park, Ahmedabad 382445','GSTIN [GSTIN_1]','TAX INVOICE','Supplier: Rupa Polymers','Invoice No: RP/5521','Date: 17/11/2026','To: Godavari Drip & Pump Works, Pune','GSTIN [GSTIN_2]  POS: 27','Description        HSN   Qty    Rate    Amount','HDPE PIPE COIL 32MM 3917   20 2500.00  50000.00','BALL VALVE 2" PVC   8481  100  180.00  18000.00','Taxable Value 68,000.00','IGST @ 18% 12,240.00','Total 80,240.00','Rupees Eighty Thousand Two Hundred Forty Only','Bank: Krishnaveni Commercial Bank A/c XXXXXX2210','for RUPA POLYMERS'];
+function cloudSendDialog(){
+  const text='TASK: Rewrite these lines of a bill as BillLines.\nINPUT:'+CLOUD_BILL_TEXT.map((t,i)=>`\nL${i+1}: ${t}`).join('');
+  return `<div class="scrim"><div class="dialog" role="dialog" aria-label="Send to your cloud provider" style="width:640px">
+   <h2>${ic('cloud')} Send this bill to your cloud provider?</h2>
+   <p class="t2">Nothing has been sent. AI is set to your own cloud provider, and each bill needs your answer: this one is rupa-bill.png.</p>
+   <table class="t" style="margin-top:10px"><tbody><tr><td class="t2">Format</td><td>Messages (Anthropic API)</td></tr><tr><td class="t2">Sent to</td><td>https://api.anthropic.com/v1/messages</td></tr><tr><td class="t2">Model</td><td>claude-sonnet-5-5</td></tr></tbody></table>
+   <label class="row" style="gap:8px;margin-top:12px;align-items:flex-start"><input type="radio" name="send" value="text" checked><span><b>The text read on this computer, identifiers replaced</b> (default)<div class="meta">2 identifiers replaced: GSTIN as [GSTIN_1], GSTIN as [GSTIN_2]. The originals stay here.</div></span></label>
+   <div style="white-space:pre;overflow:auto;max-height:180px;font-family:var(--mono,monospace);font-size:12px;border:var(--bw) solid var(--border);border-radius:var(--r-s);padding:6px 8px;margin:6px 0 0 24px">${esc(text)}</div>
+   <label class="row" style="gap:8px;margin-top:10px;align-items:flex-start"><input type="radio" name="send" value="file"><span><b>The image itself, 45 KB</b><div class="meta">It cannot be redacted: everything printed on it is sent.</div></span></label>
+   <p class="meta" style="margin-top:10px">Logged: your answer, the format, the model, the file name and its SHA-256. Every value read back needs review.</p>
+   <div class="actions"><button class="btn" data-cmd="nosend">Do not send ${kb('Esc')}</button><button class="btn primary" data-cmd="send">Send ${kb('Enter')}</button></div></div></div>`}
 function billImage(st){
   const smudge=st==='low-confidence'||st==='cloud-consent';
   return `<div class="bill" id="bill" aria-label="Photo of a fictional supplier bill">
@@ -2026,12 +2050,20 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
     <td>${actOf(r)?badge(actOf(r),actOf(r)==='Accept'?'b-ok':actOf(r)==='Reject'?'b-bad':'b-warn'):'<span class="t2">No action</span>'}${locked?' '+badge('Final','b-n','lock'):`<div class="meta">Suggested: ${r.suggest}</div>`}</td></tr>`).join('')}</tbody></table></div>`;
   let side='';
   if(locked)side=`<div class="lockbar">${ic('lock')}<span><b>October is final.</b> You marked GSTR-3B for October filed on 20 Nov 2026, so these IMS actions are read-only. A change now goes through an amendment in a later month.</span></div>`;
+  else if(st==='recon-explain-asking'){
+   /* The question is running: nothing but directions was sent; Esc stops it and keeps nothing. */
+   side=`<div class="card pad"><h2>${ic('spark')}Explaining ${srcChip('file','NST/1145')}</h2><p class="t2">Your cloud provider: asking which cause most likely explains NST/1145. Esc stops, and then nothing is kept.</p>
+    <p class="meta">Only which way each figure differs is sent: no amount, name or number.</p>
+    <div class="actions" style="margin-top:10px"><button class="btn" data-go="${hashFor('gst','recon')}">Stop ${kb('Esc')}</button></div></div>`;}
   else if(st==='recon-explain'){const r=rows.find(x=>x.id==='G2');const B=x=>`<span class="bind">${x}</span>`;
-   side=proposal({kind:'Explanation and draft fix',by:'the 2B assistant',src:[srcChip('file','2B record G2'),srcChip('book','PB/0144 + NST-1145.jpg'),srcChip('cpu','Local model')],conf:2,editLabel:'Edit the fix',
-    body:`<p>The 2B value is higher by ${B(inr(r.diff))}: taxable by ${B(inr(r.dTaxable))} and IGST by ${B(inr(r.dTax))}. The image attached to PB/0144 has a line "Freight" with amount ${B(inr(r.dTaxable))} that is not in the voucher.</p>
-     <p class="meta">Every figure above is bound from the engine's match result or the image reader; the sentence is a template. ${prov('eng','engine')} ${prov('doc','from image')}</p>
-     <table class="t" style="margin-top:8px"><thead><tr><th>Draft change to PB/0144</th><th class="num">Debit</th></tr></thead><tbody><tr><td>Add: Freight inward ${prov('ai','AI')}</td><td class="num">${inr(r.dTaxable)}</td></tr><tr><td>Add: IGST input ${prov('eng','engine, 18%')}</td><td class="num">${inr(r.dTax)}</td></tr><tr class="total"><td>Books value after the change</td><td class="num">${inr(r.books.taxable+r.books.tax+r.diff)}</td></tr></tbody></table>`,
-    checks:[['ok',`After the change, books ${inr(r.books.taxable+r.books.tax+r.diff)} equal 2B ${inr(r.taxable+taxOf(r))} (engine).`],['ok','PB/0144 is dated 20 Nov 2026, after the lock date, so it can be altered.'],['info','Then set the IMS action for G2 to Accept yourself.']],why:'Medium: the freight line was read from a photo'});}
+   /* The cause is the assistant's, a name from a fixed list with no payload; the engine keeps it
+      only when it fits the row's gaps (ledgerly-gst DifferenceCause::fits). Every figure is the
+      engine's and each sentence is a template (coordinator decision 2026-11-27). */
+   side=proposal({kind:'Explanation',by:'the 2B assistant',src:[srcChip('file','2B record G2'),srcChip('book','PB/0144'),srcChip('cloud','Your cloud provider')],conf:1,noEdit:true,
+    body:`<p>The 2B value is higher by ${B(inr(r.diff))}: taxable value by ${B(inr(r.dTaxable))} and tax by ${B(inr(r.dTax))}.</p>
+     <p>Possible cause: the supplier's invoice has a line, such as freight, that PB/0144 lacks.</p>
+     <p class="meta">The cause is the assistant's, chosen from a fixed list; the figures are the engine's and the sentences are templates. ${prov('eng','engine')}</p>`,
+    checks:[['ok','The cause fits the figures: 2B is higher on both taxable value and tax (engine).'],['info','Accepting records that you agree. Nothing in the books changes: compare PB/0144 with the supplier\'s invoice and alter it yourself.'],['info','Then set the IMS action for G2 yourself.']],why:'Low: the assistant gives no confidence'});}
   else{const r=rows.find(x=>x.id===sel);side=`<div class="card pad"><h2>${esc(LED[r.sup].name)} · ${r.inv}</h2><p class="t2">${r.status==='Value differs'?`2B shows ${inr(r.taxable+taxOf(r))}; your books show ${inr(r.books.taxable+r.books.tax)}. Difference ${inr(r.diff)} (engine).`:r.status}</p>
     <div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('gst','recon-explain')}">${ic('spark')}Explain ${kb('X')}</button><button class="btn" data-cmd="ims-A">Accept ${kb('A')}</button><button class="btn" data-cmd="ims-R">Reject ${kb('R')}</button><button class="btn" data-cmd="ims-P">Pending ${kb('P')}</button></div>
     <div class="hr"></div><p class="meta">IMS actions are yours. Ledgerly records them and lists them for you to apply on the portal. A record with no action by 2B generation is deemed accepted. G4 (Rupa Polymers) has a bill-photo draft waiting: <button class="btn ghost" data-go="${hashFor('purchase-bill','proposal')}">open it</button></p></div>`}
@@ -2040,16 +2072,17 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
  key(k,e,st){if(isTyping())return false;
   if(k==='1'){go(hashFor('gst','gstr1'));return true}if(k==='2'){go(hashFor('gst','gstr3b'));return true}if(k==='3'){go(hashFor('gst','recon'));return true}
   if(k==='Ctrl+E'){toast('Exported GSTR-1 JSON for the offline tool (mock). Sections marked Needs correction are held back and listed.');return true}
-  if(st==='recon'||st==='recon-explain'){const r=selRow('#rc');
+  if(st==='recon'||st==='recon-explain'||st==='recon-explain-asking'){const r=selRow('#rc');
    if(k==='X'){go(hashFor('gst','recon-explain'),'ai-proposal-arrive');return true}
    if(r&&['A','R','P','Y'].includes(k)){const row=recon().find(x=>x.id===r.dataset.row);IMS_ACT[row.id]=k==='Y'?row.suggest:{A:'Accept',R:'Reject',P:'Pending'}[k];render();toast(`IMS action for ${row.inv}: ${IMS_ACT[row.id]}. GSTR-3B credit recomputed by the engine.`,true);return true}
-   if(st==='recon-explain'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('gst','recon'));toast('PB/0144 altered: freight added. G2 now matches. Set its IMS action with A.',true)});return true}if(k==='Alt+D'){go(hashFor('gst','recon'));toast('Explanation dismissed. Nothing changed.',true);return true}}}
+   if(st==='recon-explain-asking'&&k==='Esc'){go(hashFor('gst','recon'));toast('Stopped. No explanation was kept.',true);return true}
+   if(st==='recon-explain'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('gst','recon'));toast('Explanation accepted. Nothing changed in the books.',true)});return true}if(k==='Alt+D'){go(hashFor('gst','recon'));toast('Explanation dismissed. Nothing changed.',true);return true}}}
   if(st.startsWith('gstr1')&&k==='Enter'){const r=selRow('#g1');if(r&&r.dataset.go){go(r.dataset.go);return true}}
   return listKeys(st.startsWith('gstr1')?'#g1':'#rc',k)},
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
   if(c.startsWith('ims-')){const r=selRow('#rc');if(r){IMS_ACT[r.dataset.row]={A:'Accept',R:'Reject',P:'Pending'}[c[4]];render()}}},
- back(st){return st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
- keys(st){return st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept fix'],['Enter','Edit the fix'],['Alt+D','Reject'],['Ctrl+I','Source'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
+ back(st){return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
+ keys(st){return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
 };
 
 /* ---------- bank reconciliation ---------- */

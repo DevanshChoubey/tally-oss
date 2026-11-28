@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use egui::epaint::{ClippedShape, Shape};
-use egui::{Event, PointerButton, Pos2, RawInput, Rect};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
 use ledgerly_api::{
     AiTier, Api, AssistError, BillOcr, ModelFetch, OCR_MODEL_FILES, OcrOutput, ProviderInfo,
     ProviderPlace, ProviderStatus,
@@ -212,6 +212,36 @@ impl Harness {
         panic!("never drew {wanted:?}; last frame:\n{text}");
     }
 
+    /// One frame; the labels of the widgets that gained keyboard focus in it.
+    fn focus_frame(&mut self, events: Vec<Event>) -> Vec<String> {
+        let out = self.ctx.run_ui(
+            RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1280.0, 1400.0))),
+                ..RawInput::default()
+            },
+            |ui| {
+                let _stay = self.screen.ui(ui, &mut self.app);
+            },
+        );
+        self.shapes.clone_from(&out.shapes);
+        let gained = out
+            .platform_output
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                egui::output::OutputEvent::FocusGained(info) => info.label.clone(),
+                egui::output::OutputEvent::Clicked(_)
+                | egui::output::OutputEvent::DoubleClicked(_)
+                | egui::output::OutputEvent::TripleClicked(_)
+                | egui::output::OutputEvent::TextSelectionChanged(_)
+                | egui::output::OutputEvent::ValueChanged(_) => None,
+            })
+            .collect();
+        out.drop_without_applying_deltas();
+        gained
+    }
+
     /// Clicks the drawn text `label` (a button's label) with the pointer.
     fn click(&mut self, label: &str) {
         let at = texts(&self.shapes)
@@ -314,6 +344,37 @@ fn pressing_download_fetches_the_fixed_url_and_a_mismatch_keeps_nothing() {
     );
     assert!(failed.contains(MISSING), "{failed}");
     // The first file was refused, so the second was never asked for.
+    assert_eq!(fetch.urls(), vec![OCR_MODEL_FILES[0].url.to_owned()]);
+    assert_eq!(kept(&dir), Vec::<String>::new());
+}
+
+/// The keyboard path the note names: Tab reaches the download button and Space presses it, the
+/// same fetch as a click (the fixed first URL, nothing else asked for).
+#[test]
+fn tab_reaches_the_download_button_and_space_presses_it() {
+    let dir = folder("s21-ocr-dl-keys");
+    let fetch = Arc::new(Recording::default());
+    let mut h = Harness::new("s21-ocr-dl-keys.ledgerly", missing(), &dir, fetch.clone());
+    let _ = h.settle_on(DOWNLOAD);
+    let key = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    let mut reached = false;
+    for _ in 0..60 {
+        let gained = h.focus_frame(vec![key(Key::Tab)]);
+        if gained.iter().any(|l| l.contains(DOWNLOAD)) {
+            reached = true;
+            break;
+        }
+    }
+    assert!(reached, "Tab never reached the download button");
+    assert_eq!(fetch.urls(), Vec::<String>::new(), "focus alone fetched");
+    let _ = h.focus_frame(vec![key(Key::Space)]);
+    let _ = h.settle_on("Download again");
     assert_eq!(fetch.urls(), vec![OCR_MODEL_FILES[0].url.to_owned()]);
     assert_eq!(kept(&dir), Vec::<String>::new());
 }

@@ -116,6 +116,11 @@ impl GstRun {
         }
     }
 
+    /// The return last asked for: the company's GSTIN and the period.
+    pub(super) fn scope(&self) -> Option<(Gstin, Period)> {
+        self.scope.clone()
+    }
+
     /// The period last asked for.
     pub(super) fn requested_period(&self) -> Option<Period> {
         self.scope.as_ref().map(|(_, period)| *period)
@@ -129,6 +134,11 @@ impl GstRun {
 }
 
 impl GstScreen {
+    /// The return last asked for, which an explanation is asked about.
+    pub(super) fn run_scope(&self) -> Option<(Gstin, Period)> {
+        self.run.scope()
+    }
+
     /// Asks for GSTR-1 and GSTR-3B of `gstin` for `period`. The next [`GstScreen::tick`] sends
     /// the request to the API worker.
     pub fn request_load(&mut self, gstin: Gstin, period: Period) {
@@ -353,6 +363,10 @@ impl GstScreen {
         }
         self.tick_export(worker);
         self.tick_ops(worker);
+        self.explain.tick(worker);
+        if let Some(said) = self.explain.take_said() {
+            self.notice = Some(said);
+        }
         let Some((gstin, period)) = self.run.want.take() else {
             return;
         };

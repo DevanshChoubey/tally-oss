@@ -315,12 +315,21 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   ("m.why"). A suggestion whose amounts differ is refused, not shown with a red check (the mock's
   "Amounts differ" line), so Accept is never live on a mismatch.
 - **DELIBERATE** a suggestion is accepted or rejected one line at a time; nothing is accepted in bulk.
-- **NOT BUILT** `bank.ai-suggestions` as a screen state: the "AI suggestions" tab, the proposal card
-  with its source chips and check lines, Y/N/E keys (the app's Enter accepts and S skips) and a
-  capture. The Godavari sample has no line the assistant could match to an existing voucher (every
-  same-amount pair is within the exact matcher's 3 days), and its two mock suggestions that post a
-  new voucher (ANNAPURNA CANTEEN, MEHTA AGRO) are not built: a voucher from a bank line is refused.
-  The mock's KSK INDORE line is an exact match in the app (same amount, same day).
+- **BUILT** (round s23) `bank.ai-suggestions`: with the assistant on, the "AI suggestions" tab (key
+  A, or a click) lists only the lines the assistant has a suggestion for, and the focused waiting
+  one shows a proposal card: the line's narration and where the assistant ran as chips, its
+  confidence, "Matches RC/0219", the engine's reason, the line and voucher amounts, and the
+  engine's checks (amounts equal, the voucher matched to no other line, the days apart). Y or
+  Ctrl+A accepts, N or Alt+D rejects (Enter and S still do, as on All lines). The capture's sample
+  moves RC/0219 to 14 Nov so the KSK INDORE line (the mock's L09) is six days from it and left
+  to the assistant (`s23_bank_ai_tab`).
+- **NOT BUILT** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the
+  ANNAPURNA CANTEEN and MEHTA AGRO suggestions that post a new voucher: a voucher from a bank line
+  is refused. The mock's tab strip has no reconciliation statement tab; the app keeps its own.
+- **NOT BUILT** (sample) the seed gives a bank line bank details only when it was cleared or names
+  a cheque, and the engine confirms a match only through bank details, so the sample's uncleared
+  NEFT receipts (RC/0219 among them) cannot be confirmed on the bank screen. The capture and the
+  test give RC/0219 its NEFT details; the seed is not changed in this round.
 - **NOT BUILT** `bank.suggested-ledger` (a new ledger for unexplained lines).
 - **NOT BUILT** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
   default). A line whose read failed is not asked again with the same provider and model
@@ -497,7 +506,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** (s21, `s21-ocr-sheet-1.png`) `ai.ai-settings.local`, `.local-downloading`,
   `.local-ready`, `.local-download-failed` (mock states added first): the Reader row is the
   attached ocrs reader's state. With its model files not there it says which and offers "Download
-  the OCR models" (a button, pressed by a click or, after Tab, by Space; the test clicks). It runs off the
+  the OCR models" (a button, pressed by a click or, after Tab, by Space; both are tested). It runs off the
   UI thread with the app's fetcher only when pressed, from the two fixed URLs; a file whose SHA-256
   is not the recorded one is not kept, and the note says so with both checksums. The Network row
   names the download as the one connection. Opening a company attaches a reader that loads
@@ -509,18 +518,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   reader and held fetcher; no capture shows real model files loading, and the real fetcher
   (`UreqModelFetch`) and `OcrsReader` over real files are wired in the real window only, unrun in
   tests. The models folder is `ocr-models` under the app's config folder.
-- **NOT BUILT** the cloud assistant (`Api::cloud_assistant`) reads no bill image, so the
-  `claude-sonnet-5-5` default is stored and shown but not yet used. Decided (coordinator,
-  2026-11-27): a cloud bill read sends the image only after a per-document confirmation showing
-  what is sent and to which provider; sending the redacted ocrs text instead is a choice on the
-  same confirmation, its default when ocrs is installed. Not built in round s21: the confirmation
-  screen (`purchase-bill.cloud-consent`, in the mock), the image and text request bodies for both
-  formats, and the provider's reply as OCR lines (whose values must still need review). Needed
-  tests: no transport call before the confirmation, no image bytes on the text path, the consent
-  and a decline both logged.
-- **NOT BUILT** the app does not yet attach the cloud assistant when a company with the Cloud tier
-  opens (the AI-in-release switch stays false); tests build it through the API with a recording
-  transport.
+- **BUILT** (s21, `s21-cloud-sheet-1.png`) the cloud bill read, asked per document
+  (coordinator decision 2026-11-27). On the cloud tier `read_bill_photo` sends nothing and returns
+  `NeedsConsent`: mock states `ai.purchase-bill.cloud-send`, `.cloud-reading`, `.cloud-declined`.
+  The confirmation names the format, URL and model, and offers the ocrs text with each identifier
+  replaced (the default when the reader can read the file, shown exactly as sent) or the file
+  itself. The API takes PNG, JPEG or PDF (PDF to the Messages format only, which has a document
+  block; the chat-completions format takes images only), but the screen still refuses a file that
+  is not a PNG before the confirmation, so JPEG and PDF do not reach the cloud from the app yet.
+  Enter sends, Esc logs `CloudConsent { granted: false }`; Esc while the provider reads keeps no
+  answer that arrives later and logs `ReadFailed` saying so. The reply is read back as OCR lines at `NEEDS_REVIEW_PERMILLE`, each citing the
+  numbered line it copied (text) or none (image); a number not printed on the bill, a bad citation
+  or an extra field is refused. Tests use recording transports and a loopback HTTP server, never
+  the network. The app attaches the system transport when a company opens and follows the tier
+  and settings.
+- **NOT BUILT** the cloud reading state is captured with the worker held, so no capture shows a
+  real provider's answer; `UreqTransport` is unrun in tests. The image path's draft depends on
+  what the provider returns: its lines carry no box on the photo (`bbox` zero), so the review
+  screen cannot outline them. The not-sent note has no cross icon and its buttons sit under it
+  rather than inside it (mock `cloud-declined`); the bill screens' header lacks the mock's Read
+  another button and subtitle (all `purchase-bill.*` states, older than s21).
 - **NOT BUILT** the form's text fields are egui's single-line edits, shorter than the mock's
   `.fld input` boxes.
 - **NOT BUILT** `ai.ai-settings.cloud`: the Removed before sending card keeps the 1.0 app's wording
@@ -596,16 +613,25 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Entries written before keep their bytes and record hash and still read as `ReadFailed`
   (`ledgerly-store/tests/s21_ai_event_compat.rs`, constants observed on the pre-change tree). A
   file with a `NotRun` entry does not open in a build from before this change.
-- **NOT BUILT** `gst.recon-explain`: the mock's card is an explanation in words around figures
-  bound to the engine, plus a draft fix. None of the four typed proposals (`VoucherDraft`,
-  `MatchSuggestion`, `ReportQuery`, `MappingSuggestion`) carries an explanation, and an
-  explanation the provider writes is prose, which may state a number the engine did not compute.
-  Building it needs a new typed proposal (the cause chosen from a fixed list the engine checks,
-  with every figure the engine's). Decided (coordinator, 2026-11-27): add such a proposal, its
-  explanation a template with typed slots filled from engine-computed fields only, with a test
-  that a provider number never reaches the screen. Not built in round s21 (time): the provider's
-  answer should be a payload-free cause enum, so the guarantee is structural. The review queue
-  keeps no 2B row for it.
+- **BUILT** (round s23) `gst.recon-explain` and `gst.recon-explain-asking`: X on a 2B record whose
+  value differs asks the assistant which cause from a fixed list (`DifferenceCause`) most likely
+  explains it. The provider's answer is the cause's name and nothing else; the engine keeps it
+  only when it fits the row's own figures (`DifferenceCause::fits`), else the read is logged as
+  failed. The new typed proposal `ReconExplanation` keeps no amount: the card's two sentences are
+  templates filled from figures the engine recomputes from the books and the 2B file each time it
+  is drawn, and an explanation whose row no longer differs, or whose cause no longer fits, is
+  stale and cannot be accepted. Ctrl+A accepts (posts nothing; logged `DraftAccepted` with no
+  voucher), Alt+D rejects, Esc closes the card; while asking, Esc stops and nothing is kept.
+  `ledgerly-app/tests/s23_recon_explain_screen.rs` puts numbers around the cause in the provider's
+  reply and checks none reaches the screen. A new mock state, `gst.recon-explain-asking`, covers
+  the wait.
+- **DELIBERATE** (coordinator, 2026-11-27) the mock's card also offers a draft fix (the freight
+  line added to PB/0144). It is not built: the provider returns only a cause with no payload, so
+  there is no amount to draft from, and a fix stays the user's own alteration of the voucher.
+- **NOT BUILT** the Review queue does not list open 2B explanations; its unlisted reason says
+  they are decided on GST returns.
+- **NOT BUILT** the card's document chip names the 2B document number (`2B record NST/1145`),
+  not the mock's row label `G2`, which the app's table does not show.
 - **DELIBERATE** (owner, 2026-11-27) OCR is `ocrs` (MIT OR Apache-2.0; `default-features = false`
   with `onnx`, and `rten` with `onnx_format`; `cargo deny check` passes). `ledgerly_assist::ocr_models`
   names the two model files and their fixed URLs (from the ocrs 0.14.0 crate's
@@ -654,7 +680,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   registered company stays Unsupported ("the place of supply is never guessed"); an owner/design
   decision whether to take it from the supplier master.
 - **NOT BUILT** `purchase-bill.duplicate` (no engine check finds an earlier read of the same image or
-  bill number), `.cloud-consent` (cloud provider refuses documents; owner decision on cloud), JPEG
+  bill number), `.cloud-consent` (superseded by the built `.cloud-send`), JPEG
   and PDF reading (PNG only: JPEG needs the `image` crate's jpeg feature and a cargo deny check;
   PDF needs a renderer; both refused with a typed reason, mock error state changed to say so), and
   keeping the image with the voucher (no image store; the choose text says so, mock changed first).

@@ -140,7 +140,8 @@ fn not_connected(source: ReviewSource) -> &'static str {
             "rule D-02 could not be run over the books, so no possible duplicate payments are listed"
         }
         ReviewSource::Gstr2bExplanation => {
-            "there is no GSTR-2B reader or IMS reconciliation yet (engine item E-3)"
+            "the queue does not list 2B explanations yet: they are asked for and decided on a differing \
+             2B record in GST returns (X)"
         }
     }
 }

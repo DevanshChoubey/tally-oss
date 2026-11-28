@@ -33,9 +33,10 @@ use crate::cloud::CloudClient;
 use crate::nl_entry::{MasterLedger, ModelClient, ModelRequest, NlEntry};
 use crate::ocr::{OcrOutput, read_bill};
 use crate::{
-    AssistError, BankLineQuestion, MatchSuggestion, OpenVoucher, Proposal, ProposalInput, Proposer,
-    ReportQuery,
+    AssistError, BankLineQuestion, DifferenceQuestion, MatchSuggestion, OpenVoucher, Proposal,
+    ProposalInput, Proposer, ReportQuery,
 };
+use ledgerly_gst::recon2b::DifferenceCause;
 
 /// Where a provider runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,6 +132,37 @@ pub trait AiProvider: Send + fmt::Debug {
             what: "bank match suggestions".to_owned(),
             reason: format!("{} does not suggest bank matches yet", self.info().name),
         }))
+    }
+
+    /// Which of `question.causes` most likely explains a GSTR-2B value difference. Only the
+    /// cause is taken: the engine checks that it fits the figures and fills the explanation's
+    /// figures itself.
+    ///
+    /// A provider that has no prompt for this refuses (the default).
+    ///
+    /// # Errors
+    /// [`AssistError`] when no cause can be named.
+    fn explain_difference(
+        &self,
+        question: &DifferenceQuestion,
+        cancel: &CancelToken,
+    ) -> Result<DifferenceCause, AssistError> {
+        let _ = (question, cancel);
+        Err(AssistError::Unsupported(Unsupported {
+            what: "2B explanations".to_owned(),
+            reason: format!("{} does not explain 2B differences yet", self.info().name),
+        }))
+    }
+
+    /// The client a bill goes to after the person confirms that one document may be sent
+    /// ([`crate::cloud::CloudClient::read_bill`]), when this provider is the user's cloud
+    /// provider. [`AiProvider::ocr`] never sends a bill: only this confirmed path does. Every
+    /// other provider has none (the default).
+    ///
+    /// # Errors
+    /// [`AssistError`] when the provider is a cloud one but cannot name a bill model.
+    fn cloud_bill_client(&self) -> Result<Option<CloudClient>, AssistError> {
+        Ok(None)
     }
 }
 
@@ -361,11 +393,20 @@ impl AiProvider for CloudModel {
             Proposal::ReportQuery(q) => Ok(q),
             Proposal::VoucherDraft(_)
             | Proposal::MatchSuggestion(_)
-            | Proposal::MappingSuggestion(_) => Err(AssistError::Output {
+            | Proposal::MappingSuggestion(_)
+            | Proposal::ReconExplanation(_) => Err(AssistError::Output {
                 reason: "the provider answered a question with something other than a report query"
                     .to_owned(),
             }),
         }
+    }
+
+    fn explain_difference(
+        &self,
+        question: &DifferenceQuestion,
+        cancel: &CancelToken,
+    ) -> Result<DifferenceCause, AssistError> {
+        self.client.explain_difference(question, cancel)
     }
 }
 
@@ -378,6 +419,7 @@ pub struct FixedAnswers {
     documents: Vec<OcrOutput>,
     questions: Vec<(String, ReportQuery)>,
     bank_lines: Vec<(u32, MatchSuggestion)>,
+    difference_cause: Option<DifferenceCause>,
     not_installed: Option<String>,
 }
 
@@ -415,6 +457,14 @@ impl FixedAnswers {
     #[must_use]
     pub fn with_bank_line(mut self, row: u32, suggestion: MatchSuggestion) -> Self {
         self.bank_lines.push((row, suggestion));
+        self
+    }
+
+    /// Records the cause named for every 2B difference it is asked about. It is answered as
+    /// recorded, even when the engine would not offer it, so tests can check the engine refuses it.
+    #[must_use]
+    pub fn with_difference_cause(mut self, cause: DifferenceCause) -> Self {
+        self.difference_cause = Some(cause);
         self
     }
 
@@ -530,5 +580,16 @@ impl AiProvider for FixedAnswers {
                 reason: "the test provider has no suggestion recorded for this statement line"
                     .to_owned(),
             })
+    }
+
+    fn explain_difference(
+        &self,
+        _question: &DifferenceQuestion,
+        cancel: &CancelToken,
+    ) -> Result<DifferenceCause, AssistError> {
+        self.check(cancel)?;
+        self.difference_cause.ok_or_else(|| AssistError::Output {
+            reason: "the test provider has no 2B explanation recorded".to_owned(),
+        })
     }
 }

@@ -67,6 +67,36 @@ pub fn use_system_keychain() {
     use_key_vault(system_keychain);
 }
 
+/// Makes the transport each opened company reaches the user's cloud provider through, while the
+/// release carries AI.
+type CloudTransportMaker = fn() -> Box<dyn ledgerly_api::CloudTransport>;
+
+/// The transport maker [`hand_over`] uses: none until the real window (HTTPS) registers one, so
+/// no test or capture can reach a network.
+static CLOUD_TRANSPORT_MAKER: Mutex<Option<CloudTransportMaker>> = Mutex::new(None);
+
+/// Registers the transport every company opened from now on gets, while the release carries AI.
+fn use_cloud_transport(maker: CloudTransportMaker) {
+    if let Ok(mut slot) = CLOUD_TRANSPORT_MAKER.lock() {
+        *slot = Some(maker);
+    }
+}
+
+/// HTTPS to the user's cloud provider, as the real window registers it.
+fn system_transport() -> Box<dyn ledgerly_api::CloudTransport> {
+    Box::new(ledgerly_api::UreqTransport::new())
+}
+
+/// Registers HTTPS as the cloud transport. Only the real window calls this.
+pub fn use_system_transport() {
+    use_cloud_transport(system_transport);
+}
+
+/// The registered transport maker, if any.
+fn cloud_transport_maker() -> Option<CloudTransportMaker> {
+    CLOUD_TRANSPORT_MAKER.lock().ok().and_then(|slot| *slot)
+}
+
 /// The registered vault maker, if any.
 fn key_vault_maker() -> Option<KeyVaultMaker> {
     KEY_VAULT_MAKER.lock().ok().and_then(|slot| *slot)
@@ -84,6 +114,15 @@ pub(crate) fn hand_over(ctx: &mut AppCtx, mut api: Api) -> Result<(), String> {
         // Attaching reads nothing: the vault is first asked about a key when the AI settings
         // are read, so opening a company touches neither the keychain nor the network.
         api.attach_key_vault(make());
+    }
+    if crate::release::ai_enabled()
+        && let Some(make) = cloud_transport_maker()
+    {
+        // Attaching sends nothing: the cloud provider is attached only on the cloud tier, and a
+        // request goes out only when the person asks for one (a bill only after its own
+        // confirmation).
+        api.attach_cloud_transport(make())
+            .map_err(|e| format!("Could not read the AI settings: {e}"))?;
     }
     if crate::release::ai_enabled()
         && let Some(setup) = crate::ocr_setup::ocr_setup()
