@@ -3214,8 +3214,8 @@ SCREENS.ca={title:'For the auditor',default:'export',
       <h2 style="margin-top:14px">Left out</h2><table class="t"><thead><tr><th>What</th><th>Why</th></tr></thead><tbody>${left.map(([a,b])=>`<tr><td>${a}</td><td class="t2">${b}</td></tr>`).join('')}</tbody></table></div>`;
   }
   const items=st==='sheet-stock-items';
-  const map=items?[['Name','A'],['Under (stock group)','B'],['Unit','C'],['Opening quantity','D'],['Opening rate','E'],['Godown','']]
-    :[['Date','A'],['Voucher type','B'],['Voucher number','C'],['Party','D'],['Ledger','E'],['Amount','F'],['Dr or Cr','G'],['Narration','H']];
+  const map=items?[['Name','A'],['Under (stock group) (optional)','B'],['Unit','C'],['Opening quantity (optional)','D'],['Opening rate (optional)','E'],['Godown (optional)','']]
+    :[['Date','A'],['Voucher type','B'],['Voucher number (optional)','C'],['Party (optional)','D'],['Ledger','E'],['Amount','F'],['Dr or Cr','G'],['Narration (optional)','H'],['Bill type (optional)',''],['Bill name (optional)','']];
   const kinds=['Vouchers','Ledgers','Groups','Stock items','Inventory vouchers'], on=items?'Stock items':'Vouchers';
   const tmpl=items?'Opening stock':'Bank payments', file=items?'~/Documents/opening-stock.xlsx':'~/Documents/may-payments.csv', sheet=items?'Items':'';
   const prev=items?[['2','1/2 inch lateral','Pipes','pcs','100','12.50',''],['3','Garden tap','','pcs','','',''],['4','Drip kit','Kits','box','10','450.00','there is no unit \'box\'; create it first']]
@@ -3234,6 +3234,7 @@ SCREENS.ca={title:'For the auditor',default:'export',
      <tr class="total"><td colspan="7">${items?'2 stock items ready, 1 exception.':'1 voucher ready, 1 exception.'} Nothing is imported until you press Import.</td></tr></tbody></table></div></div>`;
  },
  key(k){return false},
+ mount(st){const b=$('#delete-bar');if(b)b.scrollIntoView({block:'end'})},
  back(){return hashFor('home')},
  keys(st){if(st==='sheet-delete-template')return [['','Delete template?'],['Enter','Yes'],['Esc','No']];return st==='export'?[['','Export to XML'],['Enter','Export'],['Ctrl+O','Choose folder'],['Esc','Back']]:[['','Import from a spreadsheet'],['Enter','Import'],['Alt+P','Preview'],['Ctrl+S','Save template'],['Alt+D','Delete template'],['Esc','Back']]}
 };

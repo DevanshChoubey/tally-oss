@@ -2076,3 +2076,5 @@ name = "हिन्दी"
 "s23.lit.reports_display_print_and_export_only_voucher_en" = "केवल रिपोर्ट, देखना, प्रिंट और एक्सपोर्ट। इस स्तर पर वाउचर एंट्री नहीं दिखती।"  # unsourced
 "s23.lit.ledgers" = "लेजर"  # unsourced
 "s23.lit.groups" = "समूह"  # unsourced
+"s23.lit.opening" = "प्रारंभिक"  # unsourced
+"s23.lit.dr_cr" = "नामे/जमा"  # unsourced

@@ -424,7 +424,7 @@ impl SheetKind {
 #[derive(Debug)]
 enum SheetAnswer {
     Templates(Vec<MappingTemplate>),
-    Preview(SheetPlan, Vec<String>),
+    Preview(SheetPlan, Vec<String>, &'static [&'static str]),
     Imported(ledgerly_api::SheetImportSummary),
     Saved(String),
     Deleted(String),
@@ -443,9 +443,12 @@ pub struct SheetImportScreen {
     templates: Option<Vec<MappingTemplate>>,
     job: Option<Ticket<Result<SheetAnswer, String>>>,
     preview: Option<SheetPlan>,
+    preview_heads: &'static [&'static str],
     worksheets: Vec<String>,
     imported: Option<ledgerly_api::SheetImportSummary>,
     confirm_delete: Option<String>,
+    /// The delete question was just asked: the next frame scrolls it into view.
+    scroll_to_question: bool,
     notice: Option<String>,
     error: Option<String>,
 }
@@ -462,9 +465,11 @@ impl Default for SheetImportScreen {
             templates: None,
             job: None,
             preview: None,
+            preview_heads: &[],
             worksheets: Vec::new(),
             imported: None,
             confirm_delete: None,
+            scroll_to_question: false,
             notice: None,
             error: None,
         }
@@ -505,6 +510,19 @@ fn exception_table(ui: &mut egui::Ui, rows: Vec<Vec<mock_table::Cell<'static>>>)
     );
 }
 
+/// One row of the preview table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewLine {
+    /// The 1-based sheet row.
+    pub row: u32,
+    /// The shown cells as the sheet holds them.
+    pub cells: Vec<String>,
+    /// Why the row would not go in, on the row the exception names.
+    pub exception: Option<String>,
+    /// Whether the row goes in (false for every row of a refused voucher).
+    pub goes_in: bool,
+}
+
 impl SheetImportScreen {
     /// Fills the form as typing does (tests and the capture tool): the template name, the file,
     /// and the column of each field in the order the screen lists them.
@@ -532,6 +550,35 @@ impl SheetImportScreen {
     #[must_use]
     pub fn preview(&self) -> Option<&SheetPlan> {
         self.preview.as_ref()
+    }
+
+    /// The preview as the screen lists it: the headings of the shown columns (translated), then
+    /// every data row in sheet order with its cells and, on the row an exception names, why it
+    /// would not go in. Empty before a preview.
+    #[must_use]
+    pub fn preview_lines(&self) -> (Vec<String>, Vec<PreviewLine>) {
+        let Some(plan) = &self.preview else {
+            return (Vec::new(), Vec::new());
+        };
+        let heads = self.preview_heads.iter().map(|h| i18n::lit(h)).collect();
+        let lines = plan
+            .rows
+            .iter()
+            .map(|r| {
+                let refused = plan.exceptions.iter().find(|e| e.row == r.owner);
+                PreviewLine {
+                    row: r.row,
+                    cells: r.cells.clone(),
+                    exception: plan
+                        .exceptions
+                        .iter()
+                        .find(|e| e.row == r.row)
+                        .map(|e| e.reason.clone()),
+                    goes_in: refused.is_none(),
+                }
+            })
+            .collect();
+        (heads, lines)
     }
 
     /// The worksheets of the previewed workbook (empty for a CSV file).
@@ -762,7 +809,11 @@ impl SheetImportScreen {
                         .map_err(|e| format!("{e}."))
                         .and_then(value)?;
                     let sheets = ledgerly_api::sheet_names(&file).map_err(|e| format!("{e}."))?;
-                    Ok(SheetAnswer::Preview(plan, sheets))
+                    Ok(SheetAnswer::Preview(
+                        plan,
+                        sheets,
+                        template.mapping.shown_fields(),
+                    ))
                 }
                 SheetJob::Import => api
                     .import_sheet(&template, &file)
@@ -786,6 +837,7 @@ impl SheetImportScreen {
         if self.template_names().iter().any(|n| n == name) {
             self.error = None;
             self.confirm_delete = Some(name.to_owned());
+            self.scroll_to_question = true;
         } else {
             self.error = Some(i18n::lit("There is no saved template by this name."));
         }
@@ -822,9 +874,10 @@ impl SheetImportScreen {
                 }
                 self.templates = Some(list);
             }
-            Ok(SheetAnswer::Preview(plan, sheets)) => {
+            Ok(SheetAnswer::Preview(plan, sheets, heads)) => {
                 self.imported = None;
                 self.preview = Some(plan);
+                self.preview_heads = heads;
                 self.worksheets = sheets;
             }
             Ok(SheetAnswer::Imported(summary)) => {
@@ -980,7 +1033,37 @@ impl SheetImportScreen {
                 answer = Some(false);
             }
         });
+        if self.scroll_to_question {
+            ui.scroll_to_cursor(Some(egui::Align::Max));
+        }
         answer
+    }
+
+    /// Every row of the preview, ready or not, with the shown columns and the exception.
+    fn draw_preview_table(&self, ui: &mut egui::Ui) {
+        let (heads, lines) = self.preview_lines();
+        if lines.is_empty() {
+            return;
+        }
+        let row = i18n::lit("Row");
+        let exception = i18n::lit("Exception");
+        let mut head: Vec<&str> = vec![row.as_str()];
+        head.extend(heads.iter().map(String::as_str));
+        head.push(exception.as_str());
+        let mut widths = vec![Width::Fixed(52.0)];
+        widths.extend(heads.iter().map(|_| Width::Rest));
+        widths.push(Width::Rest);
+        let rows = lines
+            .into_iter()
+            .map(|l| {
+                let mut cells: Vec<mock_table::Cell<'static>> = vec![plain(l.row.to_string())];
+                cells.extend(l.cells.into_iter().map(plain));
+                cells.push(muted(l.exception.unwrap_or_default()));
+                cells
+            })
+            .collect();
+        mock_table::table(ui, &widths, Some(&head), rows);
+        ui.add_space(8.0);
     }
 
     fn draw_result(&self, ui: &mut egui::Ui) {
@@ -990,18 +1073,18 @@ impl SheetImportScreen {
                 + plan.ledgers.len()
                 + plan.groups.len()
                 + plan.stock_items.len();
-            let mut rows: Vec<Vec<mock_table::Cell<'static>>> = plan
-                .exceptions
-                .iter()
-                .map(|e| vec![plain(e.row.to_string()), muted(e.reason.clone())])
-                .collect();
-            rows.extend(plan.notes.iter().map(|n| {
-                vec![
-                    plain(n.row.to_string()),
-                    muted(i18n::tf("s23.ca.note", &[("reason", &n.reason)])),
-                ]
-            }));
-            if !rows.is_empty() {
+            self.draw_preview_table(ui);
+            if !plan.notes.is_empty() {
+                let rows = plan
+                    .notes
+                    .iter()
+                    .map(|n| {
+                        vec![
+                            plain(n.row.to_string()),
+                            muted(i18n::tf("s23.ca.note", &[("reason", &n.reason)])),
+                        ]
+                    })
+                    .collect();
                 exception_table(ui, rows);
                 ui.add_space(8.0);
             }
@@ -1152,48 +1235,61 @@ impl Screen for SheetImportScreen {
         );
         let mut clicked = None;
         let mut answered = None;
-        ui.columns(2, |cols| {
-            if let [left, right] = cols {
-                card(left, |ui| {
-                    clicked = self.draw_mapping(ui);
-                    answered = self.draw_confirm(ui);
-                    let names = self.template_names();
-                    if !names.is_empty() {
-                        ui.add_space(8.0);
-                        let t = tokens(ui);
-                        para(
-                            ui,
-                            &i18n::tf("s23.ca.saved_templates", &[("names", &names.join(", "))]),
-                            TEXT_META,
-                            t.text_3,
-                        );
-                    }
-                });
-                card_flush(right, |ui| {
-                    egui::Frame::new()
-                        .inner_margin(egui::Margin::same(12))
-                        .show(ui, |ui| {
-                            if let Some(error) = &self.error {
-                                note(ui, NoteKind::Bad, error);
+        // The mapping can be taller than the window; the page scrolls, and the delete question
+        // is scrolled into view when it is asked (mock `ca.sheet-delete-template`).
+        egui::ScrollArea::vertical()
+            .id_salt("sheet-import")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.columns(2, |cols| {
+                    if let [left, right] = cols {
+                        card(left, |ui| {
+                            clicked = self.draw_mapping(ui);
+                            answered = self.draw_confirm(ui);
+                            let names = self.template_names();
+                            if !names.is_empty() {
                                 ui.add_space(8.0);
-                            }
-                            if let Some(text) = &self.notice {
-                                note(ui, NoteKind::Ok, text);
-                                ui.add_space(8.0);
-                            }
-                            if self.job.is_some() {
+                                let t = tokens(ui);
                                 para(
                                     ui,
-                                    &i18n::lit("Reading the file..."),
+                                    &i18n::tf(
+                                        "s23.ca.saved_templates",
+                                        &[("names", &names.join(", "))],
+                                    ),
                                     TEXT_META,
-                                    tokens(ui).text_3,
+                                    t.text_3,
                                 );
                             }
-                            self.draw_result(ui);
                         });
+                        card_flush(right, |ui| {
+                            egui::Frame::new()
+                                .inner_margin(egui::Margin::same(12))
+                                .show(ui, |ui| {
+                                    if let Some(error) = &self.error {
+                                        note(ui, NoteKind::Bad, error);
+                                        ui.add_space(8.0);
+                                    }
+                                    if let Some(text) = &self.notice {
+                                        note(ui, NoteKind::Ok, text);
+                                        ui.add_space(8.0);
+                                    }
+                                    if self.job.is_some() {
+                                        para(
+                                            ui,
+                                            &i18n::lit("Reading the file..."),
+                                            TEXT_META,
+                                            tokens(ui).text_3,
+                                        );
+                                    }
+                                    self.draw_result(ui);
+                                });
+                        });
+                    }
                 });
-            }
-        });
+            });
+        if self.confirm_delete.is_some() {
+            self.scroll_to_question = false;
+        }
         match keyed {
             Some(SheetKey::Answer(yes)) => answered = Some(yes),
             Some(SheetKey::AskDelete) => self.ask_delete(),

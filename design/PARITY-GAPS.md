@@ -1182,6 +1182,11 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
 - **FIXED** the gate, Users and security, Export to XML, spreadsheet import and company switch
   screens are in the translation files; their Hindi is marked `# unsourced` in `hi.toml`.
 - **FIXED** the spreadsheet import screen lists the file's worksheets and maps the one named.
+- **FIXED** the sheet preview lists every data row, the ones that would go in and the ones that
+  would not, with the mapped cells as the sheet holds them and the exception on its row: the help
+  calls the step "the preview of what will get imported based on the selected file"
+  (<https://help.tallysolutions.com/import-data/import-data-using-any-excel-file/>, read
+  2026-11-28). The voucher mapping also offers Bill type and Bill name, which the import reads.
 - **DELIBERATE** (sources silent) the pages on security levels and data security
   (<https://help.tallysolutions.com/security-levels/>,
   <https://help.tallysolutions.com/data-security-faq/>, read 2026-11-28) say what a level may do,

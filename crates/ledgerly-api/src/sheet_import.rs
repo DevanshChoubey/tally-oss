@@ -237,6 +237,121 @@ pub struct SheetPlan {
     pub exceptions: Vec<SheetException>,
     /// Things done that the sheet did not say, such as an On Account allocation.
     pub notes: Vec<SheetException>,
+    /// Every data row, ready or not, as the sheet holds it ([`SheetMapping::shown_fields`]).
+    pub rows: Vec<SheetRow>,
+}
+
+/// One data row as the preview lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SheetRow {
+    /// The 1-based sheet row.
+    pub row: u32,
+    /// The text of the shown columns, in the order of [`SheetMapping::shown_fields`]; an
+    /// unmapped column is blank.
+    pub cells: Vec<String>,
+    /// The row that decides whether this one goes in: the voucher's first row for its later
+    /// rows, the row itself otherwise. It goes in when no exception names this row.
+    pub owner: u32,
+}
+
+impl SheetMapping {
+    /// The fields the preview shows for each row, in English, as headings.
+    #[must_use]
+    pub fn shown_fields(&self) -> &'static [&'static str] {
+        match self {
+            SheetMapping::Masters(_) => &["Name", "Group", "Opening", "Dr/Cr"],
+            SheetMapping::Transactions(_) => &["Date", "Type", "Ledger", "Amount", "Dr/Cr"],
+            SheetMapping::Groups(_) => &["Name", "Under"],
+            SheetMapping::StockItems(_) => &["Name", "Group", "Unit", "Qty", "Rate"],
+            SheetMapping::Inventory(_) => &["Date", "Type", "Stock item", "Qty", "Rate"],
+        }
+    }
+
+    /// The columns of [`SheetMapping::shown_fields`].
+    fn shown_columns(&self) -> Vec<Option<&SheetColumn>> {
+        match self {
+            SheetMapping::Masters(c) => vec![
+                Some(&c.name),
+                Some(&c.group),
+                c.opening.as_ref(),
+                c.opening_side.as_ref(),
+            ],
+            SheetMapping::Transactions(c) => vec![
+                Some(&c.date),
+                Some(&c.voucher_type),
+                Some(&c.ledger),
+                Some(&c.amount),
+                Some(&c.side),
+            ],
+            SheetMapping::Groups(c) => vec![Some(&c.name), Some(&c.under)],
+            SheetMapping::StockItems(c) => vec![
+                Some(&c.name),
+                c.under.as_ref(),
+                Some(&c.unit),
+                c.opening_qty.as_ref(),
+                c.opening_rate.as_ref(),
+            ],
+            SheetMapping::Inventory(c) => vec![
+                Some(&c.date),
+                Some(&c.voucher_type),
+                Some(&c.item),
+                Some(&c.quantity),
+                Some(&c.rate),
+            ],
+        }
+    }
+}
+
+/// The preview's rows of `rows` after the header: each non-blank row with the text of the shown
+/// columns and the row that decides it. A row belongs to the nearest row at or above it that
+/// starts a planned voucher or is an exception; ledgers, groups and stock items are one row each.
+fn shown_rows(
+    path: &Path,
+    rows: &Rows,
+    header_at: usize,
+    mapping: &SheetMapping,
+    plan: &SheetPlan,
+) -> Result<Vec<SheetRow>, ApiError> {
+    let header = rows.get(header_at).map_or(&[][..], Vec::as_slice);
+    let columns = mapping
+        .shown_columns()
+        .into_iter()
+        .map(|c| resolve_opt(path, header, c))
+        .collect::<Result<Vec<_>, _>>()?;
+    let multi_row = match mapping {
+        SheetMapping::Transactions(_) | SheetMapping::Inventory(_) => true,
+        SheetMapping::Masters(_) | SheetMapping::Groups(_) | SheetMapping::StockItems(_) => false,
+    };
+    let mut starts: Vec<u32> = plan
+        .vouchers
+        .iter()
+        .map(|(at, _)| *at)
+        .chain(plan.exceptions.iter().map(|e| e.row))
+        .collect();
+    starts.sort_unstable();
+    let mut out = Vec::new();
+    for (n, row) in rows.iter().enumerate().skip(header_at.saturating_add(1)) {
+        if blank_row(row) {
+            continue;
+        }
+        let at = row_no(n);
+        let owner = if multi_row {
+            starts
+                .iter()
+                .rev()
+                .find(|s| **s <= at)
+                .copied()
+                .unwrap_or(at)
+        } else {
+            at
+        };
+        out.push(SheetRow {
+            row: at,
+            cells: columns.iter().map(|c| opt_cell(row, *c)).collect(),
+            owner,
+        });
+    }
+    Ok(out)
 }
 
 /// What an import did.
@@ -1312,13 +1427,14 @@ impl Api {
                 ),
             ));
         }
-        let plan = match &template.mapping {
+        let mut plan = match &template.mapping {
             SheetMapping::Masters(c) => plan_masters(path, &rows, header_at, c, &books)?,
             SheetMapping::Transactions(c) => plan_vouchers(path, &rows, header_at, c, &books)?,
             SheetMapping::Groups(c) => plan_groups(path, &rows, header_at, c, &books)?,
             SheetMapping::StockItems(c) => plan_stock_items(path, &rows, header_at, c, &books)?,
             SheetMapping::Inventory(c) => plan_inventory(path, &rows, header_at, c, &books)?,
         };
+        plan.rows = shown_rows(path, &rows, header_at, &template.mapping, &plan)?;
         Ok(Outcome::Value(plan))
     }
 

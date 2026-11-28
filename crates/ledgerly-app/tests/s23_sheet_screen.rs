@@ -263,3 +263,61 @@ fn the_key_bar_names_the_delete_question() {
     assert_eq!(screen.confirming_delete(), Some("Opening stock"));
     assert_eq!(screen.key_bar_name(&tr), "Delete template?");
 }
+
+/// The preview lists the rows that would go in as well as the ones that would not, with each
+/// row's cells as the sheet holds them (mock `ca.sheet-stock-items`; "the preview of what will
+/// get imported based on the selected file",
+/// <https://help.tallysolutions.com/import-data/import-data-using-any-excel-file/>, read
+/// 2026-11-28).
+#[test]
+fn the_preview_lists_ready_rows_and_exceptions_in_sheet_order() {
+    // provenance: derived from the sheet below: rows 2 and 3 name the unit pcs, which the company
+    // has; row 4 names "box", which it does not.
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let sheet = files.path().join("items.csv");
+    std::fs::write(
+        &sheet,
+        "Name,Unit,Qty,Rate\nLateral,pcs,100,12.50\nGarden tap,pcs,,\nDrip kit,box,10,450.00\n",
+    )
+    .unwrap();
+    let mut app = AppCtx {
+        api: Some(ledgerly_app::worker::ApiWorker::spawn(Api::open(&path).unwrap()).unwrap()),
+        company_file: Some(path.clone()),
+        ..AppCtx::default()
+    };
+    let mut screen = SheetImportScreen::default();
+    settle(&mut screen, &mut app);
+    screen.fill(
+        SheetKind::StockItems,
+        "Opening stock",
+        sheet.to_str().unwrap(),
+        &["Name", "", "Unit", "Qty", "Rate", ""],
+    );
+    screen.start(SheetJob::Preview, &app);
+    settle(&mut screen, &mut app);
+    let (heads, lines) = screen.preview_lines();
+    assert_eq!(heads, ["Name", "Group", "Unit", "Qty", "Rate"]);
+    let got: Vec<(u32, Vec<&str>, Option<&str>)> = lines
+        .iter()
+        .map(|l| {
+            (
+                l.row,
+                l.cells.iter().map(String::as_str).collect(),
+                l.exception.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (2, vec!["Lateral", "", "pcs", "100", "12.50"], None),
+            (3, vec!["Garden tap", "", "pcs", "", ""], None),
+            (
+                4,
+                vec!["Drip kit", "", "box", "10", "450.00"],
+                Some("there is no unit 'box'; create it first")
+            ),
+        ]
+    );
+}

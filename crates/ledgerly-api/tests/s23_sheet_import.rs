@@ -367,3 +367,50 @@ fn an_amount_with_three_decimals_is_an_exception_not_a_rounded_figure() {
     assert_eq!(s.created, 0);
     assert_eq!(s.exceptions[0].row, 3);
 }
+
+/// The preview lists every data row, ready or not, as the sheet holds it: "the preview of what
+/// will get imported based on the selected file"
+/// (<https://help.tallysolutions.com/import-data/import-data-using-any-excel-file/>, read
+/// 2026-11-28). A voucher's later rows belong to its first row, which decides whether they go in.
+#[test]
+fn the_preview_lists_every_row_with_the_row_that_decides_it() {
+    // provenance: derived from VOUCHERS_CSV plus two rows: row 8 names a ledger the company does
+    // not have, so the voucher of rows 8 and 9 is an exception at row 8.
+    let (dir, _path, mut api) = setup();
+    add_parties(&mut api);
+    let body =
+        format!("{VOUCHERS_CSV}2026-05-22,Payment,P-1,,Nowhere,50,Dr,,,\n,,,,Cash,50,Cr,,,\n");
+    let file = write(dir.path(), "day.csv", &body);
+    let template = vouchers_template(by_header());
+    let plan = ok(api.preview_sheet_import(&template, &file));
+    assert_eq!(
+        template.mapping.shown_fields(),
+        ["Date", "Type", "Ledger", "Amount", "Dr/Cr"]
+    );
+    let rows: Vec<(u32, u32, Vec<&str>)> = plan
+        .rows
+        .iter()
+        .map(|r| (r.row, r.owner, r.cells.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                2,
+                2,
+                vec!["02-05-2026", "Sales", "Asha Traders", "1,000.00", "Dr"]
+            ),
+            (3, 2, vec!["", "", "Sales", "1000", "Cr"]),
+            (4, 4, vec!["2026-05-20", "Receipt", "Cash", "600", "Dr"]),
+            (5, 4, vec!["", "", "Asha Traders", "600", "Cr"]),
+            (6, 6, vec!["2026-05-21", "Journal", "Cash", "100", "Dr"]),
+            (7, 6, vec!["", "", "Sales", "90", "Cr"]),
+            (8, 8, vec!["2026-05-22", "Payment", "Nowhere", "50", "Dr"]),
+            (9, 8, vec!["", "", "Cash", "50", "Cr"]),
+        ]
+    );
+    assert_eq!(
+        plan.exceptions.iter().map(|e| e.row).collect::<Vec<_>>(),
+        [8]
+    );
+}
