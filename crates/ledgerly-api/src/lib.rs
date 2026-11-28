@@ -47,9 +47,9 @@ pub mod security;
 mod sheet_import;
 mod tally_file_import;
 mod tally_import;
+mod tally_xml_export;
 pub mod update_check;
 mod upgrade;
-mod tally_xml_export;
 mod users;
 mod voucher_audit;
 mod voucher_gst;
@@ -145,7 +145,7 @@ pub use ledgerly_reports::{
 pub use ledgerly_store::StoreError;
 pub use ledgerly_store::backup::{BackupFile, BackupKind, RebuildOutcome, RebuildReport};
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
-pub use ledgerly_store::{RecoveryKey, StoreError, VaultSecret, is_vault_file};
+pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
 
 /// The company record of the plain company file at `path`, read without changing the file (the
 /// company switch names the files of the data folder with it).
@@ -173,8 +173,8 @@ pub use tally_file_import::{
     BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,
 };
 pub use tally_import::ImportSummary;
-pub use upgrade::{APP_VERSION_KEY, UpgradeReport};
 pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};
+pub use upgrade::{APP_VERSION_KEY, UpgradeReport};
 pub use voucher_audit::{ChangeKind, VoucherAudit, VoucherChange, VoucherDetail};
 pub use voucher_gst::{EligibleItc, InvoiceGst, PartyBill, RateRow};
 

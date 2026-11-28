@@ -756,6 +756,12 @@ impl Fixture {
             | Fixture::GodavariWords
             | Fixture::GodavariNoModel
             | Fixture::GodavariBill
+            | Fixture::GodavariBillOcrs
+            | Fixture::GodavariCloudBill
+            | Fixture::GodavariExplain
+            | Fixture::GodavariBankAi
+            | Fixture::GodavariOcrReady
+            | Fixture::GodavariOcrHeld
             | Fixture::Main
             | Fixture::New
             | Fixture::Blank
