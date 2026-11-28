@@ -100,14 +100,13 @@ fn the_export_and_sheet_screens_show_and_read_home_paths_as_tilde() {
 
     let mut export = ExportScreen::for_company(&app);
     let shown = frame(&mut export, &mut app);
+    // Written with `/` on every system (paths.rs: a capture shows the same text on every
+    // machine), so Windows shows `~/Documents/Ledgerly/<company>/Exports` too.
+    let company_dir = path.parent().unwrap();
+    assert_eq!(company_dir.parent(), Some(books.as_path()));
     let folder = format!(
-        "~/{}",
-        path.parent()
-            .unwrap()
-            .join("Exports")
-            .strip_prefix(&home)
-            .unwrap()
-            .display()
+        "~/Documents/Ledgerly/{}/Exports",
+        company_dir.file_name().unwrap().to_string_lossy()
     );
     assert!(shown.contains(&folder), "{shown:?}");
     assert_no_machine_path(&shown, &home);
