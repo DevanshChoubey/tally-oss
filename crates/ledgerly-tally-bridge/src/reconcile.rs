@@ -92,6 +92,8 @@ pub enum LineKind {
     OpeningDifference,
     /// A Tally row that resolves to none of our masters.
     Unmatched,
+    /// A figure worked out from other lines on both sides, such as the net profit.
+    Figure,
 }
 
 /// How a line came out.
@@ -499,7 +501,8 @@ fn their_amount(row: &TReportRow) -> Result<ReconAmount, String> {
     }
 }
 
-fn compare(ours: ReconAmount, theirs: ReconAmount) -> LineStatus {
+/// How `ours` against `theirs` comes out, column by column.
+pub(crate) fn compare(ours: ReconAmount, theirs: ReconAmount) -> LineStatus {
     if ours == theirs {
         return LineStatus::Match;
     }

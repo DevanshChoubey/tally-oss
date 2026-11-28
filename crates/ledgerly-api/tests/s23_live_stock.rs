@@ -1370,3 +1370,28 @@ fn a_pull_again_that_commits_says_where_the_backup_is() {
         "{text}"
     );
 }
+
+#[test]
+fn with_stock_the_net_profit_is_not_compared_says_why_and_does_not_count() {
+    let (_dir, api, check) = checked_with_figures();
+    let year = &check.periods[0];
+    // derived: the books hold Sony and Samsung, and the other program's item closings are
+    // quantities, so the profit's closing stock value cannot be had from it.
+    assert_eq!(year.net_profit, None);
+    let why = year
+        .not_compared
+        .iter()
+        .find(|u| u.what.starts_with("Net profit"))
+        .unwrap_or_else(|| panic!("{:?}", year.not_compared));
+    assert!(why.reason.contains("stock"), "{why:?}");
+    assert!(check.to_string().contains(&why.reason), "{check}");
+    assert!(printed_text(&api, &check).contains("Net profit"));
+    // derived: ABC's bills, 1 Dr 21546 and P-1 Cr 6000, leave Dr 15546 open, its closing in
+    // the other program.
+    let abc = &year.bill_wise.as_ref().unwrap().lines;
+    assert_eq!(abc.len(), 1, "{abc:?}");
+    assert_eq!(
+        abc[0].status,
+        ledgerly_tally_bridge::reconcile::LineStatus::Match
+    );
+}

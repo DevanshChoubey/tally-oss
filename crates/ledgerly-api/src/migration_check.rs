@@ -114,14 +114,7 @@ fn period_rows(p: &PeriodCheck, rows: &mut Vec<Vec<String>>, styles: &mut Vec<Ro
             p.differences()
         ),
     );
-    let sections = [
-        ("Trial balance", &p.trial_balance),
-        ("Balance sheet ledgers", &p.balance_sheet),
-        ("Profit and loss ledgers", &p.profit_loss),
-        ("Party balances (debtors and creditors)", &p.outstanding),
-        ("Ledgers that could not be placed", &p.unplaced),
-    ];
-    for (name, section) in sections {
+    for (name, section) in p.sections() {
         if section.lines.is_empty() && section_status_text(&section.status).is_none() {
             continue;
         }
@@ -173,6 +166,15 @@ fn check_page(check: &MigrationCheck) -> ReportPage {
         .map(|(what, why)| format!("{what}: not compared, because {why}."))
         .collect();
     for p in &check.periods {
+        notes.extend(p.not_compared.iter().map(|u| {
+            format!(
+                "{} to {}: {}: not compared, because {}.",
+                dmy(p.period.from()),
+                dmy(p.period.to()),
+                u.what,
+                u.reason
+            )
+        }));
         notes.extend(
             p.warnings
                 .iter()

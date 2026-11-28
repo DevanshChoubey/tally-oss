@@ -1009,11 +1009,24 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **DELIBERATE** when the other program's ledger closings, added up per primary group, disagree
   with its own trial balance for that group, the ledger sections of that year are not compared:
   its answer is not consistent, so no line of it is trusted.
-- **NOT BUILT** the check does not compare net profit or closing stock value, bill-wise outstanding,
-  or GSTR-1, and says so on screen and on the printout: the other program's layouts for these
-  reports were not observed (pending a capture). The closing-balance field's name, its meaning for
-  a period other than the current one, whether a collection honours `SVTODATE`, and its sign
-  (debit negative, read as the pull reads a master's `OPENINGBALANCE`) are pending observation.
+- Fixed in s23: the check also works out two figures from the books' own reports. The net profit
+  (first year, no stock on either side) against the other program's income less expenses, added
+  up from its own ledger closings with Profit & Loss A/c left out; and, for each bill-wise ledger
+  under Sundry Debtors or Sundry Creditors, its open bills and on-account amounts in the books'
+  bills outstanding against its closing balance in the other program. A posting on a party that
+  names no bill shows as a difference there. What cannot be worked out for a year (a later year,
+  stock held, a bill-wise party with an opening balance, no bill-wise party) is listed with the
+  reason and does not count, since the lines it comes from are compared in their own sections.
+- **NOT BUILT** the check does not compare the closing stock value, bills one by one, or GSTR-1,
+  and says so on screen and on the printout. A stock item's `ClosingBalance` is a quantity in the
+  TDL reference appendix (read 2026-11-28), which has no value method for it and no bill object
+  with a closing balance (only a ledger's opening bill details); no public source documents the
+  layout of the Stock Summary or Bills Receivable and Bills Payable exports. GSTR-1: pulled
+  ledgers and vouchers carry no tax classification, and the other program exports GSTR-1 as the
+  portal's JSON. The net profit with stock needs the closing stock value, so it is not compared
+  either. The closing-balance field's name, its meaning for a period other than the current one,
+  whether a collection honours `SVTODATE`, and its sign (debit negative, read as the pull reads a
+  master's `OPENINGBALANCE`) are pending observation.
 - **NOT BUILT** the check is for a live pull only. An exported trial balance file does not state its
   period, and the ledger and stock closings need the live collections, so a file import has no
   check.

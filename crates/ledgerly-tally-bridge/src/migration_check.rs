@@ -29,12 +29,17 @@
 //!
 //! # Not compared
 //!
+//! The check also works out two figures from our own reports and compares them with the
+//! other program's ledger closings: the net profit (first year, no stock) and each bill-wise
+//! party's open bills in total. What cannot be worked out for a period is listed in
+//! [`PeriodCheck::not_compared`] with the reason.
+//!
 //! [`NOT_COMPARED`] lists what this check leaves out, with the reason, and the report prints it:
-//! the net profit and the closing stock value (no public source documents the layout of the other
-//! program's Balance Sheet, Profit and Loss or Stock Summary exports, nor a value field of a stock
-//! item's closing balance), bill-wise outstanding (no documented layout of the Bills reports) and
-//! GSTR-1 (pulled ledgers and vouchers carry no tax classification, and the other program exports
-//! GSTR-1 as the portal's JSON, not as XML).
+//! the closing stock value (the other program's stock item closing balance is a quantity, TDL
+//! reference appendix, read 2026-11-28, and no public source documents its Stock Summary export),
+//! bills one by one (the appendix has no bill object with a closing balance, and no layout of the
+//! Bills reports is documented) and GSTR-1 (pulled ledgers and vouchers carry no tax
+//! classification, and the other program exports GSTR-1 as the portal's JSON, not as XML).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -61,21 +66,27 @@ use crate::reconcile::{
 };
 use crate::seam::TallyTransport;
 
+mod figures;
+
+pub use figures::{BILL_WISE, NET_PROFIT};
+
 /// Deepest group nesting followed when walking from a ledger to its primary group.
 const MAX_GROUP_DEPTH: usize = 256;
 
 /// What the check leaves out, and why. Printed with every report.
 pub const NOT_COMPARED: [(&str, &str); 3] = [
     (
-        "Net profit and closing stock value",
-        "no public source documents the layout of the other program's Balance Sheet, Profit and \
-         Loss or Stock Summary exports, nor the value field of a stock item's closing balance; \
-         ledger balances and stock quantities are compared instead",
+        "Closing stock value",
+        "the other program's stock item closing balance is a quantity, no public source \
+         documents a value field for it nor the layout of its Stock Summary export; stock \
+         quantities are compared instead",
     ),
     (
-        "Bill-wise outstanding",
-        "no public source documents the layout of the other program's Bills Receivable and Bills \
-         Payable exports; each party's closing balance is compared instead",
+        "Bills one by one",
+        "the other program offers no bill with a closing balance to fetch, only a ledger's \
+         opening bills, and no public source documents the layout of its Bills Receivable and \
+         Bills Payable exports; each party's open bills are compared in total with its closing \
+         balance instead",
     ),
     (
         "GSTR-1",
@@ -224,19 +235,36 @@ pub struct PeriodCheck {
     pub unplaced: SectionReport,
     /// Closing quantities of stock items.
     pub stock: StockSection,
+    /// Our net profit against the other program's income less expenses; `None` when it is not
+    /// worked out (see [`PeriodCheck::not_compared`]).
+    pub net_profit: Option<SectionReport>,
+    /// Each bill-wise party's net outstanding in our bills against its closing balance in the
+    /// other program; `None` when it is not worked out.
+    pub bill_wise: Option<SectionReport>,
+    /// The figures of this period that could not be worked out, with the reason. They do not
+    /// count as differences: the lines they come from are compared in their own sections.
+    pub not_compared: Vec<Unsupported>,
     /// What the parsers set aside while reading this period's answers.
     pub warnings: Vec<String>,
 }
 
 impl PeriodCheck {
-    fn sections(&self) -> [(&'static str, &SectionReport); 5] {
-        [
+    /// Every compared section but the stock, with its name, in the order they are shown.
+    pub fn sections(&self) -> Vec<(&'static str, &SectionReport)> {
+        let mut out = vec![
             ("Trial balance", &self.trial_balance),
             ("Balance sheet ledgers", &self.balance_sheet),
             ("Profit and loss ledgers", &self.profit_loss),
             ("Party balances (debtors and creditors)", &self.outstanding),
             ("Ledgers that could not be placed", &self.unplaced),
-        ]
+        ];
+        if let Some(s) = &self.net_profit {
+            out.push((NET_PROFIT, s));
+        }
+        if let Some(s) = &self.bill_wise {
+            out.push((BILL_WISE, s));
+        }
+        out
     }
 
     /// The number of listed lines that do not match, and of sections not compared.
@@ -688,14 +716,17 @@ pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> Peri
     } else {
         unsupported_section("trial balance of a later year", LATER_YEAR)
     };
+    let mut worked = figures::Worked::ledgers_not_compared();
     let ledger_sections = match compare_rows(ours, &theirs.ledgers, period) {
-        Ok(lines) => match roll_up_mismatch(ours, &lines, &theirs.trial_balance) {
-            Some(reason) => {
+        Ok(lines) => {
+            if let Some(reason) = roll_up_mismatch(ours, &lines, &theirs.trial_balance) {
                 let s = unsupported_section("ledger closing balances", &reason);
                 [s.clone(), s.clone(), s.clone(), s]
+            } else {
+                worked = figures::Worked::work_out(ours, theirs, period, first_year, &lines);
+                place_lines(ours, lines, first_year, &mut notes).map(compared)
             }
-            None => place_lines(ours, lines, first_year, &mut notes).map(compared),
-        },
+        }
         Err(section) => [section.clone(), section.clone(), section.clone(), section],
     };
     let [balance_sheet, mut profit_loss, outstanding, unplaced] = ledger_sections;
@@ -710,6 +741,9 @@ pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> Peri
         outstanding,
         unplaced,
         stock: stock_section(ours, &theirs.items, period),
+        net_profit: worked.net_profit,
+        bill_wise: worked.bill_wise,
+        not_compared: worked.not_compared,
         warnings: notes,
     }
 }
@@ -1016,6 +1050,9 @@ impl fmt::Display for MigrationCheck {
                     qty_text(l.theirs, l.unit.as_deref()),
                     stock_status_text(&l.status)
                 )?;
+            }
+            for u in &p.not_compared {
+                writeln!(f, "  {}: not compared, because {}", u.what, u.reason)?;
             }
             for w in &p.warnings {
                 writeln!(f, "  Set aside while reading: {w}")?;

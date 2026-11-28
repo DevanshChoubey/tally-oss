@@ -205,13 +205,24 @@ fn the_check_lists_each_figure_that_differs_from_the_other_apps() {
         "Check against the other program: Fictional Traders",
         "Trial balance: Current Assets: ours Dr 10,000.00, theirs Dr 9,500.00: debit differs by 500.00 (ours minus theirs)",
         "Balance sheet ledgers: Cash: ours Dr 10,000.00, theirs Dr 9,500.00: debit differs by 500.00 (ours minus theirs)",
-        "Net profit and closing stock value: not compared, because",
-        "Bill-wise outstanding: not compared, because",
+        "Bill-wise outstanding against party balances: not compared, because the books have no \
+         bill-wise ledger under Sundry Debtors or Sundry Creditors",
+        "Closing stock value: not compared, because",
+        "Bills one by one: not compared, because",
         "GSTR-1: not compared, because",
     ] {
         assert!(text.contains(line), "{line}\n{text}");
     }
     assert!(text.contains("01-04-2026 to 31-03-2027: "), "{text}");
+    // derived: no income or expense ledger and no stock, so the net profit is nil on both sides.
+    let profit = &check.periods[0].net_profit.as_ref().unwrap().lines;
+    assert_eq!(profit.len(), 1, "{profit:?}");
+    assert_eq!(profit[0].ours, profit[0].theirs, "{profit:?}");
+    assert!(profit[0].ours.is_some(), "{profit:?}");
+    assert!(
+        check.to_string().matches("Net profit").count() == 0,
+        "{check}"
+    );
 }
 
 #[test]
