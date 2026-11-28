@@ -855,17 +855,22 @@ function openBills(asOf){
 const NOV_SALES = () => VOUCHERS.filter(v=>v.type==='Sales');
 function gstr1(){
   const b2b=[],b2cs={};let hsn={},needs=[];
+  /* Table 12 has a "B2B Supplies" and a "B2C Supplies" tab from the May 2025 return period
+     (GSTN advisory on HSN in Table 12, 25-04-2025): a supply to a registered recipient goes to B2B. */
+  const tab={b2b:{rows:{},needs:[]},b2c:{rows:{},needs:[]}};
   for(const v of NOV_SALES()){const p=LED[v.party];const inv=computeInvoice(v.lines.map(([item,qty,rate])=>({item,qty,rate})),p.st);
     if(p.gstin)b2b.push({v,p,inv}); else {const k=p.st;const r=b2cs[k]||(b2cs[k]={st:k,taxable:0,tax:0});r.taxable+=inv.taxable;r.tax+=inv.cgst+inv.sgst+inv.igst}
-    v.lines.forEach(([item,qty,rate],i)=>{const it=ITEM[item];if(!it.hsn){needs.push({v,item:it});return}
-      const h=hsn[it.hsn+'/'+it.gst]||(hsn[it.hsn+'/'+it.gst]={hsn:it.hsn,rate:it.gst,qty:0,taxable:0});h.qty+=qty;h.taxable+=qty*rate})}
+    const tb=tab[p.gstin?'b2b':'b2c'];
+    v.lines.forEach(([item,qty,rate],i)=>{const it=ITEM[item];if(!it.hsn){needs.push({v,item:it});tb.needs.push({v,item:it});return}
+      const h=hsn[it.hsn+'/'+it.gst]||(hsn[it.hsn+'/'+it.gst]={hsn:it.hsn,rate:it.gst,qty:0,taxable:0});h.qty+=qty;h.taxable+=qty*rate;
+      const t=tb.rows[it.hsn+'/'+it.gst]||(tb.rows[it.hsn+'/'+it.gst]={hsn:it.hsn,rate:it.gst,qty:0,taxable:0});t.qty+=qty;t.taxable+=qty*rate})}
   const sum=(arr,f)=>arr.reduce((s,x)=>s+f(x),0);
   const sections=[
     {id:'b2b',name:'4A B2B invoices',docs:b2b.length,taxable:sum(b2b,x=>x.inv.taxable),tax:sum(b2b,x=>x.inv.cgst+x.inv.sgst+x.inv.igst),bucket:'Ready'},
     {id:'b2cl',name:'5 B2C large (inter-state)',docs:0,taxable:0,tax:0,bucket:'Not relevant'},
     {id:'b2cs',name:'7 B2C others',docs:Object.keys(b2cs).length,taxable:sum(Object.values(b2cs),x=>x.taxable),tax:sum(Object.values(b2cs),x=>x.tax),bucket:'Ready'},
     {id:'cdnr',name:'9B Credit and debit notes',docs:0,taxable:0,tax:0,bucket:'Not relevant'},
-    {id:'hsn',name:'12 HSN summary',docs:Object.keys(hsn).length,taxable:sum(Object.values(hsn),x=>x.taxable),tax:null,bucket:needs.length?'Needs correction':'Ready'},
+    ...['b2b','b2c'].map(k=>{const t=tab[k],rows=Object.values(t.rows);return {id:'hsn-'+k,name:`12 HSN summary, ${k.toUpperCase()} supplies`,docs:rows.length,taxable:sum(rows,x=>x.taxable),tax:null,bucket:t.needs.length?'Needs correction':rows.length?'Ready':'Not relevant',needs:t.needs}}),
     {id:'doc',name:'13 Documents issued',docs:NOV_SALES().length,taxable:null,tax:null,bucket:'Ready'}];
   return {b2b,b2cs:Object.values(b2cs),hsn:Object.values(hsn),needs,sections}; }
 
@@ -2031,13 +2036,13 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · monthly`,
    `<button class="btn" data-cmd="period">${ic('cal')}${per} ${kb('Alt+F2')}</button><button class="btn" data-cmd="export">${ic('upload')}Export JSON ${kb('Ctrl+E')}</button>`)+gstTabs(st);
   if(st.endsWith('not-loaded')||st.endsWith('unsupported')||st.endsWith('failed')) return head+gstNotReady(st);
-  if(st==='gstr1'||st==='gstr1-correction'){const g=gstr1();
-   const rows=g.sections.map((s,i)=>`<tr data-row="${s.id}" class="${(st==='gstr1-correction'?s.id==='hsn':i===0)?'sel':''}" ${s.id==='hsn'?`data-go="${hashFor('gst','gstr1-correction')}"`:''}><td>${esc(s.name)}</td><td class="num">${s.docs}</td><td class="num">${money(s.taxable)}</td><td class="num">${money(s.tax)}</td><td>${badge(s.bucket,BUCKET[s.bucket])}</td></tr>`).join('');
+  if(st==='gstr1'||st==='gstr1-correction'){const g=gstr1();const short=g.sections.find(s=>s.id.startsWith('hsn')&&s.bucket==='Needs correction')||{id:'',name:'',needs:[]};
+   const rows=g.sections.map((s,i)=>`<tr data-row="${s.id}" class="${(st==='gstr1-correction'?s.id===short.id:i===0)?'sel':''}" ${s.id.startsWith('hsn')&&s.bucket==='Needs correction'?`data-go="${hashFor('gst','gstr1-correction')}"`:''}><td>${esc(s.name)}</td><td class="num">${s.docs}</td><td class="num">${money(s.taxable)}</td><td class="num">${money(s.tax)}</td><td>${badge(s.bucket,BUCKET[s.bucket])}</td></tr>`).join('');
    const cnt=b=>g.sections.filter(s=>s.bucket===b).length;
    return head+`<div class="grid g4" style="margin-bottom:12px">${['Ready','Not relevant','Mismatch','Needs correction'].map(b=>`<div class="kpi"><div class="lbl">${b}</div><div class="fig">${cnt(b)}</div><div class="foot">sections</div></div>`).join('')}</div>
     <div class="grid g-main"><div class="card"><table class="t" id="g1"><thead><tr><th>Section</th><th class="num">Records</th><th class="num">Taxable</th><th class="num">Tax</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
      <p class="meta" style="padding:10px 16px">Built from posted sales vouchers by the GST engine. Taxable value agrees with GSTR-3B table 3.1(a): ${inr(g.sections[0].taxable+g.sections[2].taxable)}.</p></div>
-    <div>${st==='gstr1-correction'?`<div class="card pad"><h2>${ic('alert')} HSN summary needs correction</h2>${g.needs.map(n=>`<p>${esc(n.item.name)} has no HSN code. It is used on ${n.v.id} (${fmtDate(n.v.date)}).</p>`).join('')}
+    <div>${st==='gstr1-correction'?`<div class="card pad"><h2>${ic('alert')} ${esc(short.name.replace(/^12 /,''))} needs correction</h2>${short.needs.map(n=>`<p>${esc(n.item.name)} has no HSN code. It is used on ${n.v.id} (${fmtDate(n.v.date)}).</p>`).join('')}
       <p class="t2">The HSN table cannot be complete without it, so the export marks this section as held back. Nothing is guessed.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('masters','items')}">Fix the item master ${kb('Enter')}</button></div></div>`
      :`<div class="card pad"><h2>What happens next</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Fix anything marked Needs correction or Mismatch.</li><li>${kb('Ctrl+E')} exports the JSON for the portal's offline tool.</li><li>Upload and file on the GST portal yourself. Ledgerly v1 does not file.</li><li>Mark the month filed here; that locks the period's GST data.</li></ul></div>`}</div></div>`;}
   if(st==='gstr3b'){const s=gstr3b(IMS_ACT);const c=(a,b,d)=>`<td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(d)}</td>`;

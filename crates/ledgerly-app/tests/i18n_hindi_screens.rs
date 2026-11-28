@@ -173,6 +173,7 @@ const ENGINE_TEXT: &[&str] = &[
     "5 B2C",
     "7 B2C",
     "9B Credit",
+    "12 HSN summary, B2",
     "13 Documents",
     // The notes the reports engine puts under a report.
     "Profit and Loss A/c is the profit",

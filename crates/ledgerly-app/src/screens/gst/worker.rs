@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 
 use ledgerly_api::{
     Api, Bucket as ApiBucket, BucketedVoucher, Gstr1Return, Gstr2bReconciliation, Gstr3bPayment,
-    Gstr3bTaxAmounts, Gstr3bWorking, MatchLevel, ReconState,
+    Gstr3bTaxAmounts, Gstr3bWorking, HsnSplit, MatchLevel, ReconState,
 };
 use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, Unsupported};
 
@@ -46,6 +46,7 @@ pub struct Figures {
 #[derive(Debug)]
 struct GstAnswer {
     gstr1: Result<Outcome<Gstr1Return>, String>,
+    hsn_split: Result<Outcome<HsnSplit>, String>,
     gstr3b: Result<Outcome<Gstr3bWorking>, String>,
     payment: Result<Outcome<Gstr3bPayment>, String>,
     recon: Result<Outcome<Gstr2bReconciliation>, String>,
@@ -95,6 +96,9 @@ pub(super) struct GstRun {
 fn fetch(api: &Api, gstin: &Gstin, period: Period) -> GstAnswer {
     GstAnswer {
         gstr1: api.gstr1(gstin, period).map_err(|e| e.to_string()),
+        hsn_split: api
+            .gstr1_hsn_split(gstin, period)
+            .map_err(|e| e.to_string()),
         gstr3b: api.gstr3b(gstin, period).map_err(|e| e.to_string()),
         payment: api.gstr3b_payment(gstin, period).map_err(|e| e.to_string()),
         recon: api
@@ -439,7 +443,16 @@ impl GstScreen {
                 let items = ret.buckets.iter().map(exception_item).collect();
                 self.set_gstr1(Feed::Loaded(items));
                 self.figures1 = gstr1_figures(&ret);
-                match ret.sections() {
+                // Table 12 as its B2B and B2C tabs when the engine gives them; an error in the
+                // split leaves the one Table 12 row and says why.
+                let split = match &answer.hsn_split {
+                    Ok(split) => split.clone(),
+                    Err(message) => {
+                        self.run.error = Some(format!("GSTR-1 Table 12 tabs: {message}"));
+                        Outcome::unsupported("Table 12 in B2B and B2C tabs", message.clone())
+                    }
+                };
+                match ret.sections_with_hsn_split(&split) {
                     Ok(sections) => self.set_sections(sections),
                     Err(e) => {
                         self.clear_sections();
