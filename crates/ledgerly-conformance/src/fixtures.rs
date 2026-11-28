@@ -434,6 +434,7 @@ fn plain_ledgers() -> Vec<Ledger> {
         hsn: None,
         taxability: Taxability::Taxable,
         rate_percent: None,
+        nature: None,
     };
     let mut cash = ledger(LEDGER_CASH, "Cash", G_CASH);
     cash.reserved = Some(ReservedLedger::Cash);

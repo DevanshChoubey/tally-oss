@@ -247,6 +247,7 @@ fn build(
         // A composition taxpayer charges no tax on a bill of supply (CGST Act s.10(4)); no rate
         // is recorded.
         rate_percent: None,
+        nature: None,
     });
     for l in [counter, sales] {
         let what = format!("ledger {}", l.name);

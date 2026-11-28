@@ -190,6 +190,7 @@ fn masters(base: BaseVoucherKind, gst_history: Vec<GstHistory>) -> Masters {
         hsn: None,
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::new(5, 0))),
+        nature: None,
     };
     m.ledgers.insert(
         SALES_LEDGER,

@@ -33,8 +33,8 @@ pub use inventory::{
     StockGroup, StockItem, Unit, UnitKind, ValuationMethod,
 };
 pub use ledger::{
-    BankDetails, BillWiseConfig, GstClassification, Ledger, PartyDetails, RegistrationType,
-    ReservedLedger, TaxDetails, TaxLedgerKind, Taxability,
+    BankDetails, BillWiseConfig, GstClassification, Ledger, NatureOfTransaction, PartyDetails,
+    RegistrationType, ReservedLedger, TaxDetails, TaxLedgerKind, Taxability,
 };
 pub use masters::{MasterSnapshot, Masters};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};

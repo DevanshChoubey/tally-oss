@@ -335,6 +335,7 @@ fn purchase_ledger(api: &mut Api, ineligible: Option<bool>) {
             hsn: None,
             taxability: Taxability::Taxable,
             rate_percent: Some(Rate(Decimal::from(18))),
+            nature: None,
         }),
         ..plain(GOODS, "Purchases (goods)", ReservedGroup::PurchaseAccounts)
     })));

@@ -207,6 +207,7 @@ fn fill(books: &mut Books) {
         hsn: None,
         taxability: Taxability::Exempt,
         rate_percent: None,
+        nature: None,
     });
     kaveri.tally = Some(ledgerly_core::TallyRef {
         guid: "guid-1".to_owned(),
@@ -949,6 +950,7 @@ fn bank_tax_and_gst_fields_are_checked() {
         hsn: "9983".to_owned(),
         taxability: Taxability::Exempt,
         rate_percent: "5".to_owned(),
+        nature: None,
     });
     // provenance: derived; only a taxable ledger carries a rate.
     assert_eq!(invalid_field(build_ledger(&b, d)), "GST rate");
@@ -1340,6 +1342,7 @@ fn every_screen_state_draws() {
             hsn: String::new(),
             taxability: Taxability::Taxable,
             rate_percent: String::new(),
+            nature: None,
         });
     }
     frame(&ctx, &mut s, &mut app, RawInput::default());

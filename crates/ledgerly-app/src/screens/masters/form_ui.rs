@@ -12,7 +12,8 @@
 use egui::{Align, Align2, FocusDirection, FontId, Id, Key, Layout, Modifiers, RichText, Ui, vec2};
 use ledgerly_core::{DrCr, StateCode};
 use ledgerly_model::{
-    Masters, Nature, RegistrationType, TaxLedgerKind, Taxability, ValuationMethod,
+    Masters, Nature, NatureOfTransaction, RegistrationType, TaxLedgerKind, Taxability,
+    ValuationMethod,
 };
 
 use super::draft::{
@@ -845,6 +846,7 @@ fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool) {
             hsn: String::new(),
             taxability: Taxability::Taxable,
             rate_percent: String::new(),
+            nature: None,
         },
     );
     ui.end_row();
@@ -997,7 +999,38 @@ fn draw_gst(ui: &mut Ui, g: &mut GstDraft) {
         &mut g.rate_percent,
     );
     ui.end_row();
+    choose_one(
+        ui,
+        2,
+        "g-nature",
+        &crate::i18n::lit("Nature of transaction"),
+        &mut g.nature,
+        &named(&TRANSACTION_NATURES, transaction_nature_label),
+    );
+    ui.end_row();
 }
+
+/// The nature of transaction of a sales ledger, with the accounting product's labels
+/// (`NatureOfTransaction`'s sources).
+fn transaction_nature_label(n: Option<NatureOfTransaction>) -> String {
+    crate::i18n::lit(match n {
+        None => "Not set",
+        Some(NatureOfTransaction::SystemInferred) => "System Inferred",
+        Some(NatureOfTransaction::ExportsTaxable) => "Exports Taxable",
+        Some(NatureOfTransaction::ExportsLutBond) => "Exports – LUT/Bond",
+        Some(NatureOfTransaction::SalesToSezTaxable) => "Sales to SEZ – Taxable",
+        Some(NatureOfTransaction::SalesToSezLutBond) => "Sales to SEZ – LUT/Bond",
+    })
+}
+
+const TRANSACTION_NATURES: [Option<NatureOfTransaction>; 6] = [
+    None,
+    Some(NatureOfTransaction::SystemInferred),
+    Some(NatureOfTransaction::ExportsTaxable),
+    Some(NatureOfTransaction::ExportsLutBond),
+    Some(NatureOfTransaction::SalesToSezTaxable),
+    Some(NatureOfTransaction::SalesToSezLutBond),
+];
 
 fn draw_unit(ui: &mut Ui, d: &mut UnitDraft) {
     text_row(

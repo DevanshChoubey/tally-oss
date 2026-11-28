@@ -336,6 +336,7 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
                 TaxabilitySeed::Taxable => Taxability::Taxable,
             },
             rate_percent: Some(Rate(parse_decimal(&field, &g.rate)?)),
+            nature: None,
         }),
         None => None,
     };

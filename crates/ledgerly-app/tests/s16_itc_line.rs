@@ -123,6 +123,7 @@ fn setup(name: &str, ineligible: Option<bool>, hsn: Option<&str>) -> (Api, Books
             hsn: hsn.map(|h| Hsn::parse(h).unwrap()),
             taxability: Taxability::Taxable,
             rate_percent: Some(Rate(Decimal::from(18))),
+            nature: None,
         }),
         ..ledger("Maintenance Charges", ReservedGroup::PurchaseAccounts)
     };

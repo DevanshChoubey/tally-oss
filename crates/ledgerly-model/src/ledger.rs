@@ -148,6 +148,29 @@ pub struct GstClassification {
     pub taxability: Taxability,
     /// Rate in percent, when fixed on the ledger.
     pub rate_percent: Option<Rate>,
+    /// The nature of transaction of a sales ledger used for zero-rated supplies; `None` when not
+    /// set. Added in round s23; older events decode with `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nature: Option<NatureOfTransaction>,
+}
+
+/// The nature of transaction set on a sales ledger for exports and supplies to an SEZ: it carries
+/// the supplier's IGST Act s.16(3) choice of paying IGST or supplying under bond or LUT. The labels
+/// are the accounting product's (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/
+/// and help.tallysolutions.com/supplies-to-sez-gst/, read 2026-11-29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum NatureOfTransaction {
+    /// "System Inferred": the supply is read from the party and the tax; for a supply to an SEZ
+    /// it is a taxable supply with payment of IGST.
+    SystemInferred,
+    /// "Exports Taxable": an export with payment of IGST (GSTR-1 6A `WPAY`).
+    ExportsTaxable,
+    /// "Exports – LUT/Bond": an export under bond or LUT, without IGST (GSTR-1 6A `WOPAY`).
+    ExportsLutBond,
+    /// "Sales to SEZ – Taxable": a supply to an SEZ with payment of IGST.
+    SalesToSezTaxable,
+    /// "Sales to SEZ – LUT/Bond": a supply to an SEZ under bond or LUT, without IGST.
+    SalesToSezLutBond,
 }
 
 /// GST taxability of a supply.
