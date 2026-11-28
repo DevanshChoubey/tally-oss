@@ -52,6 +52,7 @@ mod sheet_import;
 mod tally_file_import;
 mod tally_import;
 mod tally_xml_export;
+mod unpaid_bills;
 pub mod update_check;
 mod upgrade;
 mod upi_setting;
@@ -118,11 +119,13 @@ pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
 pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
+pub use ledgerly_gst::itc_conditions::{ReturnCycle, UnpaidReversal};
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
 pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
+pub use ledgerly_gst::unpaid_bills::{BillStatus, UnpaidBill, UnpaidBillsWorking};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};

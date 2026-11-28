@@ -687,7 +687,7 @@ pub fn build_gstr3b(
     Ok(Outcome::Value(working))
 }
 
-fn check_registration(
+pub(crate) fn check_registration(
     books: &Books,
     gstin: &Gstin,
     period: Period,
@@ -1573,6 +1573,30 @@ fn rc_credit(
         split.add(&eligibility, &line)?;
     }
     Ok(Outcome::Value(split.rounded(v)?))
+}
+
+/// The claimable input tax credit of one purchase, as the GSTR-3B working of `month` (the month
+/// of its voucher date) adds it to 4(A)(5); `None` when the purchase is routed to reverse charge
+/// (4(A)(3)). For the 180-day rule (`ledgerly_gst::unpaid_bills`), so both read one figure.
+pub(crate) fn purchase_claimable_credit(
+    books: &Books,
+    pack: &RulePack,
+    v: &Voucher,
+    month: Period,
+) -> Result<Outcome<Option<Gstr3bTaxAmounts>>, GstError> {
+    let scope = Scope {
+        books,
+        period: month,
+        pack,
+    };
+    match supported!(route(&scope, v)?) {
+        Route::Reverse => Ok(Outcome::Value(None)),
+        Route::Forward => {
+            let mut totals = Totals::default();
+            supported!(add_forward_purchase(&scope, v, &mut totals)?);
+            Ok(Outcome::Value(Some(totals.itc_all_other)))
+        }
+    }
 }
 
 fn add_forward_purchase(

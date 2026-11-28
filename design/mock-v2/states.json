@@ -868,6 +868,20 @@
    "description": "The company's CMP-02 category is not recorded, so no figure is shown; the four categories are offered and the choice is stored with the company."
   },
   {
+   "id": "gst.unpaid-bills",
+   "kind": "happy",
+   "hash": "screen=gst&state=unpaid-bills",
+   "title": "Unpaid purchase bills, 180-day rule",
+   "description": "From GSTR-3B (Alt+U): purchase bills with claimable credit not paid in full, the 180th day from the supplier's invoice, and the return that would carry the Rule 37 reversal; bills the books cannot place are listed with the reason."
+  },
+  {
+   "id": "gst.unpaid-bills-no-filing",
+   "kind": "empty",
+   "hash": "screen=gst&state=unpaid-bills-no-filing",
+   "title": "Unpaid purchase bills, no filing frequency",
+   "description": "The filing frequency is not recorded, so the return that carries a reversal is not named; M or Q records it with the company."
+  },
+  {
    "id": "gst.recon",
    "kind": "happy",
    "hash": "screen=gst&state=recon",

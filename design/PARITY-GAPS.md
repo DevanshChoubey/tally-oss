@@ -221,13 +221,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **NOT BUILT** a recipient that is an LLP for a class naming a body corporate (sl.15), or a trust,
   society or HUF for a class naming a body corporate or firm: whether either is a "body corporate"
   under Companies Act s.2(11) is not settled from the sources read, so it is Unsupported.
-- **NOT BUILT** the s.16(4)/(5) time limit, the 180-day reversal (s.16(2), Rule 37) and the
-  common-credit attribution (Rules 42, 43) as GSTR-3B table 4(B) rows: the engine works them out
-  (`ledgerly_gst::itc_conditions`), engine-only. The 180-day inputs are read from the books' bill
-  references (`unpaid_invoice_from_bills`: the purchase's `New` bill, payments `Against` it), but
-  no GSTR-3B row uses them yet: the books hold no annual-return date, no T1-T4 split, and a
-  supplier ledger that is not bill-wise, a payment on account, or a bill settled by a debit note
-  or journal leaves the amount not paid unknown (`Unsupported`).
+- **DELIBERATE** the 180-day rule (s.16(2) second proviso, Rule 37(1)) as its own working and
+  screen, not as GSTR-3B rows: `Api::unpaid_bills` (`ledgerly_gst::unpaid_bills`) lists every
+  forward-charge purchase with claimable credit that is not paid in full on the day, with the bill,
+  the unpaid balance, the credit, the 180th day and the tax period whose GSTR-3B carries the
+  reversal; after the 180 days, the Rule 37 reversal itself. The screen opens from the GSTR-3B tab
+  with Alt+U (mock `gst.unpaid-bills`, `gst.unpaid-bills-no-filing`). The tax period depends on the
+  filing frequency, so with none recorded the return is "Not named" and the screen asks Monthly
+  (M) or Quarterly (Q); it is never taken as monthly. A bill the books cannot place (no tax line, no
+  supplier, a payment that cannot be tied to it, a purchase from a party outside India) is a row
+  with the engine's reason. Each bill's
+  s.16(4) limit is 30 November after its financial year, shown with "or the annual return if
+  furnished earlier", because the books do not record the annual return's date. Sources: CGST
+  Act s.16 and CGST Rules Rule 37 on the CBIC tax information portal, read 2026-11-27.
+- **NOT BUILT** the 180-day reversal and the s.16(4)/(5) limit as GSTR-3B table 4(B)(2) and 4(D)
+  rows, and the common-credit attribution (Rules 42, 43) as 4(B)(1) rows: the engine works Rules
+  42 and 43 out (`ledgerly_gst::itc_conditions`), engine-only, but the books hold no T1-T4 split
+  and no annual-return date. A supplier ledger that is not bill-wise, a payment on account, or a
+  bill settled by a debit note or journal leaves the amount not paid unknown (`Unsupported`).
 - **NOT BUILT** the count of the 180 days: "from the date of issue" may or may not count the
   invoice day, and the General Clauses Act was not read. A payment on the disputed day, or 180 days
   whose two possible ends fall in different tax periods, is `Unsupported`.
@@ -338,8 +349,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   screen. Sources, all read 2026-11-29 from cbic-gst.gov.in: FORM GSTR-9 in Notification
   74/2018-Central Tax (rows 4A-4N, 5A-5N, table 17 and the instructions) as amended by Notification
   12/2024-Central Tax para 39 (rows 4G1 and 5C1; 4H "Sub-total (A to G1 above)"; 5N "(4N + 5M - 4G
-  - 4G1 above)"). 248 of the 261 Central Tax notifications in CBIC's list from 2018 on were
-  downloaded and searched for "GSTR-9" (the other 13 did not download); 56/2019, 79/2020, 31/2019, 30/2021, 14/2022, 22/2022, 38/2023, 20/2024, 13/2025 and
+  - 4G1 above)"). 260 of the 261 Central Tax notifications in CBIC's list from 2018 on were
+  read and searched for "GSTR-9" (the one not read, 19/2019-CT, predates 12/2024); 56/2019, 79/2020, 31/2019, 30/2021, 14/2022, 22/2022, 38/2023, 20/2024, 13/2025 and
   05/2026 change no table 4, 5 or 17 row. The rows are the twelve months' GSTR-1 working added up
   (4A-4F, 4I, 4J, 5A-5F, 5H, 5I, 17) with 4G from GSTR-3B 3.1(d); a month GSTR-1 cannot wholly
   place, books that begin inside the year, or a year not yet ended refuse the whole working. Not

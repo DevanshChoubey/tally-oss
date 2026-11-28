@@ -19,5 +19,6 @@ pub mod rcm_documents;
 pub mod recon2b;
 pub mod setoff;
 pub mod time_of_supply;
+pub mod unpaid_bills;
 
 pub use error::GstError;

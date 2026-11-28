@@ -516,6 +516,9 @@ enum Fixture {
     Composition,
     /// The composition sample with no category recorded: the mock's `gst.cmp08-no-category`.
     CompositionNoCategory,
+    /// The sample company with monthly filing recorded, so the unpaid bills name the return of
+    /// each reversal: the mock's `gst.unpaid-bills`.
+    GodavariMonthly,
     /// No company at all: the shell exactly as the app's `main` builds it
     /// (`Shell::cold_start`), with nothing opened. This is what a user sees on first launch.
     Cold,
@@ -636,6 +639,14 @@ impl Fixture {
             Fixture::GodavariStock => Some(godavari_templates_file(dir, true)),
             Fixture::Composition => Some(composition_file(dir, true)),
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
+            Fixture::GodavariMonthly => {
+                let mut api = godavari_company_file(dir);
+                let recorded = api
+                    .set_gst_filing(ledgerly_api::GstFiling::Monthly)
+                    .unwrap();
+                assert!(matches!(recorded, ledgerly_core::Outcome::Value(())));
+                Some(api)
+            }
             Fixture::Cold | Fixture::ColdRecent | Fixture::ColdLocked => None,
         }
     }
@@ -683,6 +694,7 @@ impl Fixture {
                     | Fixture::GodavariStock
                     | Fixture::Composition
                     | Fixture::CompositionNoCategory
+                    | Fixture::GodavariMonthly
                     | Fixture::Cold
                     | Fixture::ColdRecent
                     | Fixture::ColdLocked => None,
@@ -2931,6 +2943,21 @@ fn light_shots() -> Vec<Shot> {
         shot("gst.gstr3b", &[(Key::G, NONE), (Key::Num2, NONE)])
             .wait(60)
             .expect("GST returns", None),
+        // Alt+U on GSTR-3B opens the unpaid purchase bills (index.html unpaidScreen). The sample
+        // records no filing frequency, so the plain sample is the mock's no-filing state.
+        shot(
+            "gst.unpaid-bills",
+            &[(Key::G, NONE), (Key::Num2, NONE), (Key::U, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariMonthly)
+        .wait(60)
+        .expect_bar("Unpaid bills", "Unpaid bills"),
+        shot(
+            "gst.unpaid-bills-no-filing",
+            &[(Key::G, NONE), (Key::Num2, NONE), (Key::U, Modifiers::ALT)],
+        )
+        .wait(60)
+        .expect_bar("Unpaid bills", "Unpaid bills"),
         // The mock selects G2, Nilgiri's NST/1145 (index.html:1695).
         shot("gst.recon", &[(Key::G, NONE), (Key::Num3, NONE)])
             .seek("NST/1145")

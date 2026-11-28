@@ -59,10 +59,10 @@ const SECTION_16_5_LAST_DOCUMENT: Date = date!(2021 - 03 - 31);
 const SECTION_16_5_LIMIT: Date = date!(2021 - 11 - 30);
 
 /// The day the substituted Rule 37(1) comes into force.
-const RULE_37_FROM: Date = date!(2022 - 10 - 01);
+pub(crate) const RULE_37_FROM: Date = date!(2022 - 10 - 01);
 
 /// The days of the s.16(2) second proviso.
-const RULE_37_DAYS: i64 = 180;
+pub(crate) const RULE_37_DAYS: i64 = 180;
 
 /// The months over which Rule 43(1)(e) spreads common capital credit.
 const RULE_43_MONTHS: i64 = 60;
@@ -355,7 +355,7 @@ pub fn rule43_exempt_share(
 }
 
 /// The tax period that immediately follows the one containing `day`.
-fn next_tax_period(day: Date, cycle: ReturnCycle) -> Option<Period> {
+pub(crate) fn next_tax_period(day: Date, cycle: ReturnCycle) -> Option<Period> {
     let months: u8 = match cycle {
         ReturnCycle::Monthly => 1,
         ReturnCycle::Quarterly => 3,

@@ -1592,6 +1592,14 @@ impl Screen for GstScreen {
             let at = hints.len().saturating_sub(1);
             hints.insert(at, crate::screen::KeyHint::new("X", tr.lit("Explain")));
         }
+        // Alt+U opens the unpaid bills of the registration, so it is offered only with one.
+        if self.tab == GstTab::Gstr3b && self.own_gstin.is_some() {
+            let at = hints.len().saturating_sub(1);
+            hints.insert(
+                at,
+                crate::screen::KeyHint::new("Alt+U", tr.t("unpaid.crumb")),
+            );
+        }
         hints
     }
 
@@ -1601,6 +1609,24 @@ impl Screen for GstScreen {
         self.tick(ctx.api.as_ref());
         if self.is_loading() || self.explain.is_busy() {
             ui.ctx().request_repaint();
+        }
+        // Alt+U on GSTR-3B opens the unpaid purchase bills (the 180-day rule) of the registration.
+        let unpaid = self.tab == GstTab::Gstr3b
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui
+                .ctx()
+                .input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::U));
+        if unpaid
+            && let Some(gstin) = self.own_gstin.clone()
+            && let Some(state) = self.state.or_else(|| gstin.state())
+        {
+            return ScreenAction::Push(Box::new(
+                crate::screens::unpaid_bills::UnpaidBillsScreen::new(
+                    gstin,
+                    state,
+                    crate::shell::navigate::today(),
+                ),
+            ));
         }
         let action = self.draw(ui);
         // Enter or a double click asked for a voucher: open it on top, as the day book does.
