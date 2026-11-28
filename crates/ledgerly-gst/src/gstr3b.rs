@@ -493,7 +493,11 @@ impl CreditSplit {
                 self.not_claimable.add_line(line)?;
             }
             ItcEligibility::Ineligible {
-                cause: IneligibleCause::NoTaxCharged | IneligibleCause::SupplierRegistration,
+                cause:
+                    IneligibleCause::NoTaxCharged
+                    | IneligibleCause::SupplierRegistration
+                    // never reached: GSTR-3B refuses a composition registration first
+                    | IneligibleCause::CompositionRecipient,
                 ..
             } => {
                 self.no_input_tax.add_line(line)?;

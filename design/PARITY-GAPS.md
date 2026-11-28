@@ -244,10 +244,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 - **NOT BUILT** composition (CMP-08, GSTR-4) beyond the engine: `ledgerly_gst::composition` gives the
   Rule 7 central tax for a category and turnover and the Rule 62 due dates (30 June from FY 2024-25,
-  30 April before). Engine-only. The company has no composition category, voucher tax refuses
-  composition, the State/UT half of the levy is `Unsupported` (State GST and UTGST rules not read),
-  extended due dates are not modelled. FORM GST CMP-08 and FORM GSTR-4 would not download from CBIC
-  (2026-11-28); the GST portal's GSTR-4 manual
+  30 April before). Engine-only. The company has no composition category (a registration holds
+  only a composition flag, and the setup screen always makes a regular one), voucher tax refuses
+  a composition company's sale (it issues "instead of a tax invoice, a bill of supply", CGST Act
+  s.31(3)(c), with no tax collected, s.10(4); cbic-gst.gov.in CGST Act text, read 2026-11-28; a
+  bill of supply has no shape in the tax breakup or the print), a composition company's purchase
+  credit is `Ineligible` (s.10(4): no "credit of input tax"; G7, closed 2026-11-28), the State/UT half of the levy is `Unsupported` (State GST and UTGST rules not read),
+  extended due dates are not modelled. FORM GST CMP-08 and FORM GSTR-4 were read in CBIC's CGST
+  Rules Part-B forms, as amended to 1 June 2021
+  (cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf, read 2026-11-28; later
+  amendments not read); the GST portal's GSTR-4 manual
   (tutorial.gst.gov.in/userguide/returns/manual_GSTR4annual.htm, read 2026-11-28) gives the annual
   return's tables (4A registered non-RC, 4B registered RC, 4C unregistered, 4D import of services,
   5 CMP-08 summary, 6 rate-wise RC inward and outward, 7 TDS/TCS), but tables 4 and 6 need rate-wise
@@ -281,8 +287,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   full 2026-11-28) names the tabs without the mapping, and gives Table 14's two tabs (s.52 TCS and
   s.9(5)). The GSTR-1 JSON keys are still not checked against a GSTN offline-tool sample (see
   `ledgerly-gst-formats` gstr1.rs).
-- **NOT BUILT** GSTR-9 and GSTR-9C working data: Rule 80 was read, but FORM GSTR-9 and FORM GSTR-9C
-  would not download from CBIC (2026-11-28; content/pdf rejected by the site's firewall). The GST
+- **NOT BUILT** GSTR-9 and GSTR-9C working data: Rule 80 was read. FORM GSTR-9 and FORM GSTR-9C
+  as amended to 1 June 2021 were read in CBIC's CGST Rules Part-B forms
+  (cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-B-Forms.pdf, read 2026-11-28), but that text
+  lacks the 6A1, 7A1 and 8H1 rows the portal manual names from FY 2024-25, so it is superseded and
+  no later form text was read. The GST
   portal's GSTR-9 manual (tutorial.gst.gov.in/userguide/returns/Manual_gstr9.htm, read 2026-11-28)
   names tables 4 to 19 but shows their rows (4A-4N, 5A-5N, 6A1/A2, 7A1/A2, 8H1 from FY 2024-25)
   only as screenshots, so the rows' contents have no text source. No GSTR-9C manual page was found

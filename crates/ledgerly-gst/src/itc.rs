@@ -39,7 +39,8 @@
 //!
 //! # What is decided
 //!
-//! * `Ineligible`: the ledger is exempt, nil-rated or non-GST (no tax was charged); the supplier is
+//! * `Ineligible`: the company pays tax under composition on the purchase date (s.10(4): no
+//!   "credit of input tax"); the ledger is exempt, nil-rated or non-GST (no tax was charged); the supplier is
 //!   a composition dealer, or is unregistered/a consumer and the voucher is not under reverse charge
 //!   (no tax invoice with tax, CGST Act s.16(2)(a), s.10(4)); or an explicit setting is Yes.
 //! * `Eligible`: a taxable purchase from a registered (or SEZ) supplier, or a reverse-charge
@@ -106,8 +107,9 @@ pub enum ItcEligibility {
 /// Why a line's credit is [`ItcEligibility::Ineligible`].
 ///
 /// Only a line the user marked carries input tax that GSTR-3B reports: it is in table 4(A) and
-/// reversed in 4(B)(1) (CBIC Circular 170/02/2022-GST paras 4.3 A and B). The other two causes
-/// mean there is no input tax to report.
+/// reversed in 4(B)(1) (CBIC Circular 170/02/2022-GST paras 4.3 A and B). No tax charged and the
+/// supplier's registration mean there is no input tax to report; a composition company files no
+/// GSTR-3B.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IneligibleCause {
     /// The user marked it "ineligible for input credit" on the invoice, a master or the company.
@@ -117,6 +119,9 @@ pub enum IneligibleCause {
     /// The supplier is a composition dealer, or unregistered without reverse charge: there is no
     /// tax invoice with tax (CGST Act s.10(4), s.16(2)(a)).
     SupplierRegistration,
+    /// The company itself pays tax under composition (CGST Act s.10(1)) on the purchase date, and
+    /// such a person is not "entitled to any credit of input tax" (s.10(4)).
+    CompositionRecipient,
 }
 
 impl ItcEligibility {
@@ -214,6 +219,12 @@ pub fn itc_eligibility(
             ),
         );
     };
+    if supported!(composition_on(company, v.date)) {
+        return ineligible(
+            IneligibleCause::CompositionRecipient,
+            "the company pays tax under composition, and a composition taxpayer is not entitled to any credit of input tax (CGST Act s.10(4))",
+        );
+    }
     match class.taxability {
         Taxability::Taxable => {}
         Taxability::Exempt | Taxability::NilRated | Taxability::NonGst => {
@@ -233,6 +244,28 @@ pub fn itc_eligibility(
         ),
         Some(false) => value(ItcEligibility::Eligible),
         None => hsn_fallback(v, ledger, masters, rules),
+    }
+}
+
+/// Whether the company's registrations in force on `date` are composition: `true` when all of
+/// them are, `false` when none is (or the company has none in force), `Unsupported` when they
+/// differ, as a voucher does not say which registration it belongs to.
+fn composition_on(company: &Company, date: ledgerly_core::Date) -> Outcome<bool> {
+    let in_force: Vec<bool> = company
+        .registrations
+        .iter()
+        .filter(|r| r.effective_from <= date)
+        .map(|r| r.composition)
+        .collect();
+    if in_force.iter().all(|c| *c) && !in_force.is_empty() {
+        Outcome::Value(true)
+    } else if in_force.iter().any(|c| *c) {
+        Outcome::unsupported(
+            "ITC with composition and regular registrations",
+            "a voucher does not say which registration it belongs to, and a composition registration takes no credit (CGST Act s.10(4))",
+        )
+    } else {
+        Outcome::Value(false)
     }
 }
 

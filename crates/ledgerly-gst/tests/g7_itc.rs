@@ -953,3 +953,32 @@ fn an_ineligible_line_says_whether_the_user_marked_it_or_there_is_no_tax() {
         Some(IneligibleCause::SupplierRegistration)
     );
 }
+
+#[test]
+fn a_composition_company_takes_no_credit_even_on_a_regular_suppliers_invoice() {
+    // provenance: derived — CGST Act s.10(4) (https://cbic-gst.gov.in/hindi/CGST-bill-e.html,
+    // read 2026-11-28): a person paying tax under s.10(1) shall not collect tax from the
+    // recipient "nor shall he be entitled to any credit of input tax". The company's registration
+    // in force on the purchase date (from 1 Apr 2025) is composition, so the regular supplier's
+    // invoice with tax gives it no credit, whatever the line's settings.
+    let mut co = company(Some(false));
+    co.registrations = vec![ledgerly_model::GstRegistration {
+        gstin: ledgerly_core::Gstin::parse("29ABCDE1234F1ZW").unwrap(),
+        state: StateCode::new(29).unwrap(),
+        effective_from: date!(2025 - 04 - 01),
+        composition: true,
+    }];
+    let e = match itc_eligibility(
+        &purchase(PARTY, OFFICE),
+        0,
+        &co,
+        &masters(),
+        &rules(purchase_date()),
+    )
+    .unwrap()
+    {
+        Outcome::Value(e) => e,
+        Outcome::Unsupported(u) => panic!("unexpected Unsupported: {u:?}"),
+    };
+    assert_eq!(cause(&e), Some(IneligibleCause::CompositionRecipient));
+}
