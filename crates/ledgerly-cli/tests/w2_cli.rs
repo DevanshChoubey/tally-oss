@@ -361,3 +361,97 @@ fn check_file_rejects_a_date_that_is_not_a_calendar_date() {
     assert_eq!(exit_code(&out), 2);
     assert!(stderr(&out).contains("--as-of"), "{}", stderr(&out));
 }
+
+#[test]
+fn verify_writes_a_printable_certificate_when_asked() {
+    // derived: S23, the certificate is a PDF of the verifier's result; the exit code stays the
+    // verifier's (0 for a fresh company).
+    let (dir, path) = company_file();
+    let pdf = dir.path().join("certificate.pdf");
+    let out = ledgerly(&[
+        "verify",
+        path.to_str().unwrap(),
+        "--certificate",
+        pdf.to_str().unwrap(),
+    ]);
+    assert_eq!(exit_code(&out), 0, "{}", stderr(&out));
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+}
+
+#[test]
+fn verify_writes_the_certificate_of_a_tampered_chain_and_still_exits_1() {
+    let (dir, path) = company_file();
+    rewrite_bytes_in_file(&path, "Capital Account", "Capital Accounx");
+    let pdf = dir.path().join("certificate.pdf");
+    let out = ledgerly(&[
+        "verify",
+        path.to_str().unwrap(),
+        "--certificate",
+        pdf.to_str().unwrap(),
+    ]);
+    assert_eq!(exit_code(&out), 1);
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+}
+
+#[test]
+fn export_tally_xml_writes_both_files() {
+    let (dir, path) = company_file();
+    let out_dir = dir.path().join("xml");
+    std::fs::create_dir(&out_dir).unwrap();
+    let out = ledgerly(&[
+        "export",
+        "tally-xml",
+        path.to_str().unwrap(),
+        "--dir",
+        out_dir.to_str().unwrap(),
+    ]);
+    assert_eq!(exit_code(&out), 0, "{}", stderr(&out));
+    let masters = std::fs::read_to_string(out_dir.join("masters.xml")).unwrap();
+    assert!(
+        masters.contains("<REPORTNAME>All Masters</REPORTNAME>"),
+        "{masters}"
+    );
+    assert!(out_dir.join("vouchers.xml").is_file());
+}
+
+#[test]
+fn export_tally_xml_into_a_missing_folder_exits_2() {
+    let (dir, path) = company_file();
+    let out = ledgerly(&[
+        "export",
+        "tally-xml",
+        path.to_str().unwrap(),
+        "--dir",
+        dir.path().join("nope").to_str().unwrap(),
+    ]);
+    assert_eq!(exit_code(&out), 2);
+}
+
+/// S23. Provenance: derived. The command line cannot take a vault password (it has no sign-in;
+/// PARITY-GAPS NOT BUILT), so an encrypted file is refused with exit code 2 and a message that
+/// names it as encrypted, rather than read as a damaged file.
+#[test]
+fn verify_and_export_refuse_an_encrypted_file_clearly() {
+    let (dir, path) = company_file();
+    let mut api = Api::open(&path).unwrap();
+    let _key = api.encrypt_company("vault-pass").unwrap();
+    drop(api);
+    for args in [
+        vec!["verify", path.to_str().unwrap()],
+        vec![
+            "export",
+            "tally-xml",
+            path.to_str().unwrap(),
+            "--dir",
+            dir.path().to_str().unwrap(),
+        ],
+    ] {
+        let out = ledgerly(&args);
+        assert_eq!(exit_code(&out), 2, "{args:?}");
+        assert!(
+            stderr(&out).contains("is an encrypted company file"),
+            "{args:?}: {}",
+            stderr(&out)
+        );
+    }
+}

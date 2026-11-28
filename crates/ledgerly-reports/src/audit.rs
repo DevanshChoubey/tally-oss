@@ -157,18 +157,103 @@ pub fn audit_report(
         ));
     }
     let ordered = ordered_records(records)?;
-    match kind {
-        AuditReportKind::ObjectHistory => object_history(&ordered, books, params),
-        AuditReportKind::EditLog => Ok(edit_log(&ordered, books, params)),
-        AuditReportKind::DeletedAltered => deleted_altered(&ordered, books, params),
-        AuditReportKind::BackDated => Ok(back_dated(&ordered, books, params)),
-        AuditReportKind::EditsAfterLock => Ok(edits_after_lock(&ordered, books, params)),
-        AuditReportKind::IntegrityCertificate => Ok(unsupported(
+    let out = match kind {
+        AuditReportKind::ObjectHistory => object_history(&ordered, books, params)?,
+        AuditReportKind::EditLog => edit_log(&ordered, books, params),
+        AuditReportKind::DeletedAltered => deleted_altered(&ordered, books, params)?,
+        AuditReportKind::BackDated => back_dated(&ordered, books, params),
+        AuditReportKind::EditsAfterLock => edits_after_lock(&ordered, books, params),
+        AuditReportKind::IntegrityCertificate => unsupported(
             "integrity certificate from audit_report",
             "the certificate needs the chain verification result; call integrity_certificate \
              with the report from verify_chain",
-        )),
+        ),
+    };
+    Ok(match out {
+        Outcome::Value(report) => Outcome::Value(name_users(report, &ordered)),
+        Outcome::Unsupported(u) => Outcome::Unsupported(u),
+    })
+}
+
+/// The latest name of each user in the user directory: the last `SettingChanged` of the key
+/// `user.<id>.name` among `records` (S23). A user the records do not name has no entry.
+fn user_names(records: &[&AuditRecord]) -> BTreeMap<u64, String> {
+    let mut names = BTreeMap::new();
+    for rec in records {
+        if let Event::SettingChanged { key, after, .. } = &rec.event
+            && let Some(id) = key
+                .strip_prefix("user.")
+                .and_then(|rest| rest.strip_suffix(".name"))
+                .and_then(|id| id.parse::<u64>().ok())
+            && !after.is_empty()
+        {
+            names.insert(id, after.clone());
+        }
     }
+    names
+}
+
+/// The actor's label with each user shown by name when the directory names them.
+fn named_actor_label(actor: &Actor, names: &BTreeMap<u64, String>) -> String {
+    let who = |u: &ledgerly_core::UserId| {
+        names
+            .get(&u.0)
+            .cloned()
+            .unwrap_or_else(|| format!("user {}", u.0))
+    };
+    match actor {
+        Actor::User(u) => who(u),
+        Actor::Import { job, on_behalf_of } => format!("import '{job}' for {}", who(on_behalf_of)),
+        Actor::Assistant {
+            model,
+            on_behalf_of,
+        } => format!("assistant {model} for {}", who(on_behalf_of)),
+    }
+}
+
+/// Replaces each user label (the User column of event rows, and the per-user notes) with the
+/// user's name, and puts the notes back in label order.
+fn name_users(mut report: Report, records: &[&AuditRecord]) -> Report {
+    let names = user_names(records);
+    if names.is_empty() {
+        return report;
+    }
+    let mut labels: BTreeMap<String, String> = BTreeMap::new();
+    for rec in records {
+        labels.insert(
+            actor_label(&rec.meta.actor),
+            named_actor_label(&rec.meta.actor, &names),
+        );
+    }
+    for row in &mut report.rows {
+        if row.depth == 0
+            && let Some(Cell::Text(user)) = row.cells.get_mut(3)
+            && let Some(named) = labels.get(user.as_str())
+        {
+            user.clone_from(named);
+        }
+    }
+    // The per-user notes are renamed and put back in label order in the places they held;
+    // other notes stay where they are.
+    let mut places = Vec::new();
+    let mut counts = Vec::new();
+    for (i, note) in report.notes.iter().enumerate() {
+        let hit = labels.iter().find_map(|(plain, named)| {
+            note.strip_prefix(&format!("{plain}: "))
+                .map(|rest| format!("{named}: {rest}"))
+        });
+        if let Some(renamed) = hit {
+            places.push(i);
+            counts.push(renamed);
+        }
+    }
+    counts.sort();
+    for (i, note) in places.into_iter().zip(counts) {
+        if let Some(slot) = report.notes.get_mut(i) {
+            *slot = note;
+        }
+    }
+    report
 }
 
 fn unsupported(what: &str, reason: &str) -> Outcome<Report> {

@@ -47,6 +47,15 @@ pub enum ApiError {
         /// Why it could not be read.
         reason: String,
     },
+    /// An export file could not be written, or a value in the books cannot be written as XML.
+    /// No file of the export is left half-written.
+    #[error("cannot export {}: {reason}", path.display())]
+    FileExport {
+        /// The file.
+        path: std::path::PathBuf,
+        /// Why it could not be written.
+        reason: String,
+    },
     /// A GST computation failed: a rule pack is malformed, a master is missing or arithmetic
     /// overflowed.
     #[error(transparent)]
@@ -203,4 +212,19 @@ pub enum ApiError {
         "the books could not be reloaded after a saved change; run a command or reopen the company file"
     )]
     Stale,
+    /// The company uses security control and nobody is signed in, so nothing is read or changed
+    /// (S23).
+    #[error("this company uses security control; sign in with your user name and password first")]
+    SignInRequired,
+    /// The user name or the password is wrong, or the user is inactive. Which one is not said
+    /// for a wrong name or password; the password is never part of the message.
+    #[error("{0}")]
+    SignInRefused(String),
+    /// The signed-in user's security level does not allow this. Nothing was written.
+    #[error("{0}")]
+    AccessDenied(String),
+    /// A security control change was refused (a bad name, a missing level, a predefined level
+    /// that cannot be altered). Nothing was written.
+    #[error("{0}")]
+    Security(String),
 }

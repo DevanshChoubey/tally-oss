@@ -43,6 +43,8 @@ pub(super) enum ChromeCmd {
     NeedCompany(String),
     /// Go to the setup wizard at the root of the active tab.
     ToSetup,
+    /// Open the company switch (F3, or the company chip) on top of the active stack.
+    SwitchCompany,
     /// A key that would open the top screen again: the top screen goes to that part of itself
     /// ([`crate::Screen::reopen`]).
     Reopen(crate::keymap::Action),

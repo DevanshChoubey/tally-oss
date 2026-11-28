@@ -54,6 +54,7 @@ use crate::error::ApiError;
 use crate::events::{lock_date, read_all};
 use crate::report::{self, ExportFormat};
 use crate::search::{SearchHit, search_books, search_catalogue};
+use crate::security::Action;
 
 /// The app version written to every audit record.
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -85,6 +86,8 @@ pub struct Api {
     pub(crate) key_vault: Option<std::sync::Arc<dyn ledgerly_assist::cloud::KeyVault>>,
     /// The local bill reader, when one is attached ([`Api::attach_bill_ocr`]).
     bill_ocr: Option<std::sync::Arc<dyn ledgerly_assist::ocr_models::BillOcr>>,
+    /// Security control and the signed-in user (S23, `users.rs`).
+    pub(crate) session: crate::users::Session,
 }
 
 /// The state of the books cache.
@@ -133,6 +136,7 @@ impl Api {
             key_vault: None,
             cloud_transport: None,
             bill_ocr: None,
+            session: crate::users::Session::default(),
         };
         api.reload()?;
         Ok(api)
@@ -169,7 +173,11 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the file cannot be opened or read.
     pub fn open(path: &Path) -> Result<Self, ApiError> {
-        let store = SqliteStore::open(path)?;
+        Self::from_store(SqliteStore::open(path)?)
+    }
+
+    /// An `Api` over an opened store (plain or encrypted), with the books loaded.
+    pub(crate) fn from_store(store: SqliteStore) -> Result<Self, ApiError> {
         let mut api = Self {
             store,
             clock: Clock::System,
@@ -181,6 +189,7 @@ impl Api {
             key_vault: None,
             cloud_transport: None,
             bill_ocr: None,
+            session: crate::users::Session::default(),
         };
         api.reload()?;
         Ok(api)
@@ -287,6 +296,7 @@ impl Api {
         }
         let more = extra(&events);
         events.extend(more);
+        self.guard_change(&events, &self.actor)?;
         let meta = audit_meta(&self.actor, self.clock);
         let receipt = self.store.commit(&events, &meta)?;
         let result = CommandResult::committed(&events, receipt);
@@ -301,6 +311,7 @@ impl Api {
     /// - [`ApiError::Store`] when the audit log cannot be read for an audit report.
     /// - [`ApiError::Stale`] after a saved change whose reload failed; run a command to reload.
     pub fn report(&self, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
+        self.guard_report(crate::users::report_facility(&p.kind), Action::Display)?;
         match &self.cache {
             Cache::Ready(books) => report::run(&self.store, books, p),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
@@ -320,6 +331,7 @@ impl Api {
         format: ExportFormat,
         path: &Path,
     ) -> Result<Outcome<()>, ApiError> {
+        self.guard_report(crate::users::report_facility(&p.kind), Action::Print)?;
         match &self.cache {
             Cache::Ready(books) => report::export(&self.store, books, p, format, path),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
@@ -338,6 +350,7 @@ impl Api {
         format: ExportFormat,
         path: &Path,
     ) -> Result<Outcome<()>, ApiError> {
+        self.guard_report(crate::users::report_facility(&p.kind), Action::Print)?;
         match &self.cache {
             Cache::Ready(books) => report::export_by_group(&self.store, books, p, format, path),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
@@ -351,6 +364,7 @@ impl Api {
     /// # Errors
     /// [`ApiError::Stale`] after a saved change whose reload failed; run a command to reload.
     pub fn books(&self) -> Result<Outcome<Books>, ApiError> {
+        self.guard_signed_in()?;
         match &self.cache {
             Cache::Ready(books) => Ok(Outcome::Value(Books::clone(books))),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
@@ -366,6 +380,11 @@ impl Api {
     pub fn search(&self, q: &str) -> Vec<SearchHit> {
         if q.trim().is_empty() {
             return Vec::new();
+        }
+        if let Err(e) = self.guard_signed_in() {
+            return vec![SearchHit::Unavailable {
+                reason: e.to_string(),
+            }];
         }
         let mut hits = match &self.cache {
             Cache::Ready(books) => search_books(books, q),
@@ -400,6 +419,7 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when a needed reload fails.
     pub(crate) fn loaded_books(&mut self) -> Result<Outcome<&Books>, ApiError> {
+        self.guard_signed_in()?;
         if matches!(self.cache, Cache::Stale) {
             self.reload()?;
         }
@@ -416,6 +436,7 @@ impl Api {
     /// # Errors
     /// [`ApiError::Stale`] after a saved change whose reload failed.
     pub(crate) fn cached_books(&self) -> Result<Outcome<&Books>, ApiError> {
+        self.guard_signed_in()?;
         match &self.cache {
             Cache::Ready(books) => Ok(Outcome::Value(books)),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
@@ -426,6 +447,11 @@ impl Api {
     /// The company file, for read-only store calls (verify, backup, audit reads).
     pub(crate) fn store(&self) -> &SqliteStore {
         &self.store
+    }
+
+    /// The store, for writes outside a command (S23: encrypting the file in place).
+    pub(crate) fn store_mut(&mut self) -> &mut SqliteStore {
+        &mut self.store
     }
 
     /// The lock date in force, from the audit log.
@@ -447,6 +473,7 @@ impl Api {
         if events.is_empty() {
             return Ok(None);
         }
+        self.guard_change(events, actor)?;
         let meta = audit_meta(actor, self.clock);
         let receipt = self.store.commit(events, &meta)?;
         self.reload()?;
@@ -508,6 +535,7 @@ impl Api {
         };
         self.cache = cache;
         self.lock = lock_date(&records);
+        self.session.refresh(&records);
         Ok(())
     }
 }

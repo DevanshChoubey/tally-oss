@@ -1,0 +1,87 @@
+//! Encrypting a company file (S23, gap report blocker 6): the vault equivalent with a recovery
+//! key. The store does the cryptography (`ledgerly_store` module `vault`); this module guards who
+//! may do it and reopens the books.
+//!
+//! The product documents that the vault password is set by the company's owner and "cannot be
+//! recovered" (<https://help.tallysolutions.com/data-security-faq/>, read 2026-11-27). Here the
+//! administrator (or, with security control off, whoever opened the company) encrypts the file;
+//! a recovery key, shown once, opens it and sets a new password (DELIBERATE in PARITY-GAPS).
+
+use std::path::Path;
+
+use ledgerly_store::verify::{VerifyReport, verify_chain};
+use ledgerly_store::{RecoveryKey, SqliteStore, VaultSecret};
+
+use crate::error::ApiError;
+use crate::facade::Api;
+
+/// Opens an encrypted company file with its password or recovery key. The books are decrypted
+/// into memory only.
+///
+/// # Errors
+/// [`ApiError::Store`] wrapping `StoreError::VaultRefused` for a wrong password or key or a
+/// damaged file, and the errors of [`Api::open`].
+pub fn open_vault(path: &Path, secret: VaultSecret<'_>) -> Result<Api, ApiError> {
+    Api::from_store(SqliteStore::open_vault(path, secret)?)
+}
+
+/// Verifies the audit chain of an encrypted company file, as [`crate::verify_file`] does for a
+/// plain one.
+///
+/// # Errors
+/// As [`open_vault`].
+pub fn verify_vault_file(path: &Path, secret: VaultSecret<'_>) -> Result<VerifyReport, ApiError> {
+    let store = SqliteStore::open_vault(path, secret)?;
+    Ok(verify_chain(&store)?)
+}
+
+impl Api {
+    /// Whether the open company file is encrypted.
+    #[must_use]
+    pub fn is_encrypted(&self) -> bool {
+        self.store().is_vault()
+    }
+
+    /// Refuses unless the signed-in user may encrypt the company file with `password` (the
+    /// administrator; anyone when security control is off), the password is not empty and the
+    /// file is not encrypted yet.
+    ///
+    /// # Errors
+    /// [`ApiError::AccessDenied`] or [`ApiError::SignInRequired`]; [`ApiError::Security`] for an
+    /// empty password or a file that is already encrypted.
+    pub fn may_encrypt(&self, password: &str) -> Result<(), ApiError> {
+        self.guard_admin_when_secured("encrypt the company file")?;
+        if password.is_empty() {
+            return Err(ApiError::Security("enter a vault password".to_owned()));
+        }
+        if self.is_encrypted() {
+            return Err(ApiError::Security(
+                "this company file is already encrypted".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Encrypts the open company file in place with `password`; the company stays open.
+    /// Returns the recovery key, which is shown to the user once and never stored.
+    ///
+    /// # Errors
+    /// [`ApiError::AccessDenied`] or [`ApiError::SignInRequired`] when security control is on
+    /// and the signed-in user is not the administrator (nothing changes then);
+    /// [`ApiError::Store`] when the file cannot be encrypted; the plain file then stays as it
+    /// was and open.
+    pub fn encrypt_company(&mut self, password: &str) -> Result<RecoveryKey, ApiError> {
+        self.may_encrypt(password)?;
+        Ok(self.store_mut().convert_to_vault(password)?)
+    }
+
+    /// Sets a new vault password; the recovery key keeps working.
+    ///
+    /// # Errors
+    /// As for [`Api::encrypt_company`]'s guard; [`ApiError::Store`] when the file is not
+    /// encrypted or cannot be written.
+    pub fn change_vault_password(&self, password: &str) -> Result<(), ApiError> {
+        self.guard_admin_when_secured("change the vault password")?;
+        Ok(self.store().change_vault_password(password)?)
+    }
+}

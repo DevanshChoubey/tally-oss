@@ -309,6 +309,10 @@ fn ctrl_p_after_a_save_previews_the_invoice_and_esc_closes_it() {
         lock_date: None,
         ai_tier: None,
         tr: ledgerly_app::i18n::Tr::default(),
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     // Lines typed and not saved: asks to save first.
     press(&mut screen, &mut app, Key::P);

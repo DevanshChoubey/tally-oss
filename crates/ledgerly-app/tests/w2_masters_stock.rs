@@ -397,6 +397,10 @@ fn the_screen_asks_on_open_and_shows_the_engines_figures() {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let mut screen = MastersScreen::new();
     let ctx = egui::Context::default();

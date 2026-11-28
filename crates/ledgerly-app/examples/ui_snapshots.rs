@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use egui::{Event, Key, Modifiers};
-use ledgerly_api::{Api, Command};
+use ledgerly_api::{Api, Command, Password};
 use ledgerly_app::shell::{GatewayScreen, ScreenStack, Shell, submit};
 use ledgerly_app::theme::ThemeKind;
 use ledgerly_app::worker::{ApiWorker, Hold};
@@ -506,6 +506,70 @@ enum Fixture {
     /// list is a real record of the sample company in a folder under the output folder; no
     /// company is opened and the user's config folder is never touched.
     ColdRecent,
+    /// The sample company with security control on (S23): Meera the administrator, signed in;
+    /// Ravi and Suresh (inactive) at Data Entry; Kavya at Auditor. The mock's `security.users`.
+    GodavariSecured,
+    /// [`Fixture::GodavariSecured`] signed in as Kavya, the Auditor: the mock's `home.auditor`.
+    GodavariAuditor,
+    /// The sample company opened from the recent list, which also holds a second company
+    /// (a list entry only, never opened): the mock's `start.switch` (F3) and `ca.export`.
+    GodavariRecent,
+    /// The cold start whose recent list holds the sample company encrypted with the vault password
+    /// `vault-pass` and with security control on: the gate states `security.unlock`, `recover`,
+    /// `sign-in` and their refusals.
+    ColdLocked,
+    /// [`Fixture::GodavariSecured`] signed in as Ravi, Data Entry: the mock's
+    /// `security.change-password`.
+    GodavariRavi,
+    /// [`Fixture::GodavariSecured`] with the level "No payments" of the mock's `security.level`.
+    GodavariLevel,
+    /// [`Fixture::GodavariSecured`] with the file encrypted (vault password `vault-pass`): the
+    /// mock's `security.encrypted` and `security.vault-password`.
+    GodavariEncrypted,
+    /// The sample company with the saved template "Bank payments": the mock's
+    /// `ca.sheet-delete-template`.
+    GodavariTemplate,
+    /// The sample company with the unit `pcs`, the stock groups Pipes and Kits and the saved
+    /// templates "Bank payments" and "Opening stock": the mock's `ca.sheet-stock-items`.
+    GodavariStock,
+}
+
+/// The fictional recovery key of the mock (`S23_KEY` in `design/mock-v2/index.html`).
+const S23_KEY: &str =
+    "a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90-a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90";
+
+/// The users of the secured sample company, as the mock lists them: name, level, password,
+/// active.
+const S23_USERS: [(&str, &str, &str, bool); 3] = [
+    ("Ravi", "Data Entry", "ravi-pass", true),
+    ("Kavya", "Auditor", "kavya-pass", true),
+    ("Suresh", "Data Entry", "suresh-pass", false),
+];
+
+/// The sample company and its file.
+fn godavari_with_path(dir: &Path) -> (Api, std::path::PathBuf) {
+    ledgerly_sample::create_under(dir, sample_clock()).unwrap()
+}
+
+/// The sample company with security control on and `who` signed in (see
+/// [`Fixture::GodavariSecured`]).
+fn godavari_secured_file(dir: &Path, who: (&str, &str)) -> Api {
+    let mut api = godavari_company_file(dir);
+    api.enable_security("Meera", &Password::new("meera-pass"))
+        .unwrap();
+    for (name, level, password, active) in S23_USERS {
+        let id = api
+            .create_user(name, level, &Password::new(password))
+            .unwrap();
+        if !active {
+            api.alter_user(id, level, false).unwrap();
+        }
+    }
+    if who.0 != "Meera" {
+        api.sign_out();
+        api.sign_in(who.0, &Password::new(who.1)).unwrap();
+    }
+    api
 }
 
 impl Fixture {
@@ -513,7 +577,9 @@ impl Fixture {
     /// for [`Fixture::Cold`], which opens nothing.
     fn open(self, dir: &Path) -> Option<Api> {
         match self {
-            Fixture::Godavari | Fixture::GodavariHeld => Some(godavari_company_file(dir)),
+            Fixture::Godavari | Fixture::GodavariHeld | Fixture::GodavariRecent => {
+                Some(godavari_company_file(dir))
+            }
             Fixture::GodavariNo2b => Some(godavari_no_2b_file(dir)),
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
@@ -537,7 +603,18 @@ impl Fixture {
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
             Fixture::BlankInventory => Some(blank_inventory_company_file(dir)),
-            Fixture::Cold | Fixture::ColdRecent => None,
+            Fixture::GodavariSecured => Some(godavari_secured_file(dir, ("Meera", "meera-pass"))),
+            Fixture::GodavariAuditor => Some(godavari_secured_file(dir, ("Kavya", "kavya-pass"))),
+            Fixture::GodavariRavi => Some(godavari_secured_file(dir, ("Ravi", "ravi-pass"))),
+            Fixture::GodavariLevel => Some(godavari_level_file(dir)),
+            Fixture::GodavariEncrypted => {
+                let mut api = godavari_secured_file(dir, ("Meera", "meera-pass"));
+                drop(api.encrypt_company("vault-pass").unwrap());
+                Some(api)
+            }
+            Fixture::GodavariTemplate => Some(godavari_templates_file(dir, false)),
+            Fixture::GodavariStock => Some(godavari_templates_file(dir, true)),
+            Fixture::Cold | Fixture::ColdRecent | Fixture::ColdLocked => None,
         }
     }
 
@@ -571,8 +648,17 @@ impl Fixture {
                     | Fixture::New
                     | Fixture::Blank
                     | Fixture::BlankInventory
+                    | Fixture::GodavariSecured
+                    | Fixture::GodavariAuditor
+                    | Fixture::GodavariRecent
+                    | Fixture::GodavariRavi
+                    | Fixture::GodavariLevel
+                    | Fixture::GodavariEncrypted
+                    | Fixture::GodavariTemplate
+                    | Fixture::GodavariStock
                     | Fixture::Cold
-                    | Fixture::ColdRecent => None,
+                    | Fixture::ColdRecent
+                    | Fixture::ColdLocked => None,
                 };
                 let mut shell = Shell::new(Box::new(GatewayScreen::new()));
                 let worker = ApiWorker::spawn(api).unwrap();
@@ -583,6 +669,7 @@ impl Fixture {
                 });
                 shell.app_ctx_mut().api = Some(worker);
                 submit::note_changed();
+                self.dress(&mut shell, dir);
                 (shell, Stage::Warm, hold)
             }
             None if self == Fixture::ColdRecent => {
@@ -604,9 +691,333 @@ impl Fixture {
                     None,
                 )
             }
+            None if self == Fixture::ColdLocked => {
+                let config = dir.join("locked-config");
+                let _removed = std::fs::remove_dir_all(&config);
+                let (mut api, path) = godavari_with_path(dir);
+                api.enable_security("Meera", &Password::new("meera-pass"))
+                    .unwrap();
+                api.create_user("Ravi", "Data Entry", &Password::new("ravi-pass"))
+                    .unwrap();
+                let entry = ledgerly_app::recent::describe(&api, &path, capture_today())
+                    .expect("the sample's books are readable");
+                drop(api.encrypt_company("vault-pass").unwrap());
+                drop(api);
+                ledgerly_app::recent::record(&config, entry).unwrap();
+                (
+                    Shell::cold_start_with_recent(Some(config)),
+                    Stage::Home,
+                    None,
+                )
+            }
             None => (Shell::cold_start(), Stage::Home, None),
         }
     }
+
+    /// What a fixture adds to a company's shell: who is signed in, the recent list, or a
+    /// prepared screen on top of Home (S23).
+    fn dress(self, shell: &mut Shell, dir: &Path) {
+        let signed = |name: &str, level: &str| ledgerly_app::SignedIn {
+            name: name.to_owned(),
+            level: level.to_owned(),
+        };
+        match self {
+            Fixture::GodavariSecured | Fixture::GodavariLevel | Fixture::GodavariEncrypted => {
+                shell.app_ctx_mut().signed_in = Some(signed("Meera", ledgerly_api::ADMINISTRATOR));
+            }
+            Fixture::GodavariRavi => {
+                shell.app_ctx_mut().signed_in =
+                    Some(signed("Ravi", ledgerly_api::security::DATA_ENTRY));
+            }
+            Fixture::GodavariAuditor => {
+                shell.app_ctx_mut().signed_in =
+                    Some(signed("Kavya", ledgerly_api::security::AUDITOR));
+            }
+            Fixture::GodavariRecent => {
+                let config = dir.join("switch-config");
+                let _removed = std::fs::remove_dir_all(&config);
+                switch_data_folder();
+                let path = ledgerly_sample::path_under(dir);
+                let api = Api::open(&path).unwrap();
+                let entry = ledgerly_app::recent::describe(&api, &path, capture_today())
+                    .expect("the sample's books are readable");
+                drop(api);
+                ledgerly_app::recent::record(&config, entry).unwrap();
+                let ctx = shell.app_ctx_mut();
+                ctx.recent_dir = Some(config);
+                ctx.company_file = Some(path);
+            }
+            Fixture::Godavari
+            | Fixture::GodavariHeld
+            | Fixture::GodavariNo2b
+            | Fixture::GodavariBuyerNoPin
+            | Fixture::GodavariShortStock
+            | Fixture::GodavariAssistant
+            | Fixture::GodavariWords
+            | Fixture::GodavariNoModel
+            | Fixture::GodavariBill
+            | Fixture::GodavariBillOcrs
+            | Fixture::GodavariCloudBill
+            | Fixture::GodavariExplain
+            | Fixture::GodavariBankAi
+            | Fixture::GodavariOcrReady
+            | Fixture::GodavariOcrHeld
+            | Fixture::Main
+            | Fixture::New
+            | Fixture::Blank
+            | Fixture::BlankInventory
+            | Fixture::GodavariTemplate
+            | Fixture::GodavariStock
+            | Fixture::Cold
+            | Fixture::ColdRecent
+            | Fixture::ColdLocked => {}
+        }
+    }
+}
+
+/// The data folder of the mock's `start.switch` under the capture's home folder: Kaveri Valley
+/// Traders, never opened here, and `narmada-agro`, an encrypted file whose name is unknown until
+/// it is unlocked. Both are made again on each call.
+fn switch_data_folder() {
+    assert!(
+        ledgerly_app::paths::home_is_overridden(),
+        "the capture's home folder is set before a file is written under ~"
+    );
+    let folder = ledgerly_app::recent::data_folder().unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let kaveri = Company {
+        name: "Kaveri Valley Traders".to_owned(),
+        state: state(29),
+        registrations: Vec::new(),
+        ..maharashtra_company("", Features::default(), NegativeStockPolicy::Block)
+    };
+    drop(create_file(
+        &folder,
+        "kaveri-valley-traders.ledgerly",
+        &kaveri,
+    ));
+    let narmada = Company {
+        name: "Narmada Agro Supplies".to_owned(),
+        registrations: Vec::new(),
+        ..maharashtra_company("", Features::default(), NegativeStockPolicy::Block)
+    };
+    let mut api = create_file(&folder, "narmada-agro.ledgerly", &narmada);
+    drop(api.encrypt_company("narmada-pass").unwrap());
+}
+
+/// The sample company with security control on and the level "No payments" of the mock's
+/// `security.level`: Owner's facilities, Payment vouchers and the Day Book disallowed, the Day
+/// Book allowed for display and print.
+fn godavari_level_file(dir: &Path) -> Api {
+    use ledgerly_api::security::{Access, Facility, ReportFacility, Rule, SecurityLevel};
+    let mut api = godavari_secured_file(dir, ("Meera", "meera-pass"));
+    let payment = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(books)) => books
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == BaseVoucherKind::Payment)
+            .map(|t| t.id)
+            .expect("the sample has a Payment voucher type"),
+        other => panic!("no books: {other:?}"),
+    };
+    let day_book = Facility::Report(ReportFacility::DayBook);
+    api.save_security_level(&SecurityLevel {
+        name: "No payments".to_owned(),
+        base: Some(ledgerly_api::security::OWNER.to_owned()),
+        disallow: vec![
+            Rule {
+                access: Access::FullAccess,
+                facility: Facility::VoucherType(payment),
+            },
+            Rule {
+                access: Access::FullAccess,
+                facility: day_book,
+            },
+        ],
+        allow: vec![Rule {
+            access: Access::DisplayPrint,
+            facility: day_book,
+        }],
+        back_dated_days: 0,
+        cut_off: None,
+    })
+    .unwrap();
+    api
+}
+
+/// The sample company with the mock's saved templates: "Bank payments" (the payments sheet of
+/// `ca.sheet-import`) and, with `stock`, "Opening stock" (the Items worksheet of
+/// `ca.sheet-stock-items`) with the unit and stock groups that sheet names.
+fn godavari_templates_file(dir: &Path, stock: bool) -> Api {
+    use ledgerly_api::{
+        MappingTemplate, SheetColumn, SheetMapping, StockItemColumns, VoucherColumns,
+    };
+    let col = |l: &str| SheetColumn::Letter(l.to_owned());
+    let mut api = godavari_company_file(dir);
+    let payments = MappingTemplate {
+        name: "Bank payments".to_owned(),
+        sheet: None,
+        header_row: 1,
+        mapping: SheetMapping::Transactions(VoucherColumns {
+            date: col("A"),
+            voucher_type: col("B"),
+            number: Some(col("C")),
+            party: Some(col("D")),
+            ledger: col("E"),
+            amount: col("F"),
+            side: col("G"),
+            narration: Some(col("H")),
+            bill_type: None,
+            bill_name: None,
+        }),
+    };
+    ok(api.save_mapping_template(&payments).unwrap());
+    if stock {
+        run(
+            &mut api,
+            Command::CreateUnit(Unit {
+                id: UnitId(0),
+                symbol: "pcs".to_owned(),
+                formal_name: "Pieces".to_owned(),
+                decimals: 0,
+                kind: UnitKind::Simple,
+                uqc: None,
+                tally: None,
+            }),
+        );
+        for name in ["Pipes", "Kits"] {
+            run(
+                &mut api,
+                Command::CreateStockGroup(ledgerly_model::StockGroup {
+                    id: ledgerly_core::StockGroupId(0),
+                    name: name.to_owned(),
+                    parent: None,
+                    ineligible_itc: None,
+                    tally: None,
+                }),
+            );
+        }
+        let opening = MappingTemplate {
+            name: "Opening stock".to_owned(),
+            sheet: Some("Items".to_owned()),
+            header_row: 1,
+            mapping: SheetMapping::StockItems(StockItemColumns {
+                name: col("A"),
+                under: Some(col("B")),
+                unit: col("C"),
+                opening_qty: Some(col("D")),
+                opening_rate: Some(col("E")),
+                godown: None,
+            }),
+        };
+        ok(api.save_mapping_template(&opening).unwrap());
+    }
+    api
+}
+
+/// The value of an outcome the fixture needs.
+fn ok<T: std::fmt::Debug>(outcome: ledgerly_core::Outcome<T>) -> T {
+    match outcome {
+        ledgerly_core::Outcome::Value(v) => v,
+        other @ ledgerly_core::Outcome::Unsupported(_) => {
+            panic!("the fixture was refused: {other:?}")
+        }
+    }
+}
+
+/// The Users and security screen at the level "No payments" (mock `security.level`).
+fn level_screen(_dir: &Path) -> Box<dyn ledgerly_app::Screen> {
+    Box::new(ledgerly_app::screens::security::SecurityScreen::at(
+        ledgerly_app::screens::security::SecurityForm::Level(Some("No payments".to_owned())),
+    ))
+}
+
+/// The spreadsheet import screen at the mock's `ca.sheet-stock-items`: the template "Opening
+/// stock" over a workbook whose first worksheet holds notes and whose Items worksheet lists
+/// three items, the last with a unit the company does not have.
+fn stock_sheet_screen(_dir: &Path) -> Box<dyn ledgerly_app::Screen> {
+    assert!(
+        ledgerly_app::paths::home_is_overridden(),
+        "the capture's home folder is set before a file is written under ~"
+    );
+    let documents = ledgerly_app::paths::home().unwrap().join("Documents");
+    std::fs::create_dir_all(&documents).unwrap();
+    let mut wb = rust_xlsxwriter::Workbook::new();
+    wb.add_worksheet()
+        .set_name("Notes")
+        .unwrap()
+        .write_string(0, 0, "Opening stock, counted 31 March")
+        .unwrap();
+    let items = wb.add_worksheet().set_name("Items").unwrap();
+    for (r, row) in [
+        ["Name", "Group", "Unit", "Qty", "Rate"],
+        ["1/2 inch lateral", "Pipes", "pcs", "100", "12.50"],
+        ["Garden tap", "", "pcs", "", ""],
+        ["Drip kit", "Kits", "box", "10", "450.00"],
+    ]
+    .iter()
+    .enumerate()
+    {
+        for (c, text) in row.iter().enumerate() {
+            items
+                .write_string(u32::try_from(r).unwrap(), u16::try_from(c).unwrap(), *text)
+                .unwrap();
+        }
+    }
+    wb.save(documents.join("opening-stock.xlsx")).unwrap();
+    let mut screen = ledgerly_app::screens::ca::SheetImportScreen::default();
+    screen.fill(
+        ledgerly_app::screens::ca::SheetKind::StockItems,
+        "Opening stock",
+        "~/Documents/opening-stock.xlsx",
+        &["A", "B", "C", "D", "E", ""],
+    );
+    screen.set_worksheet("Items");
+    Box::new(screen)
+}
+
+/// The Users and security screen showing the mock's fixed recovery key (`security.recovery-key`).
+fn recovery_key_screen(_dir: &Path) -> Box<dyn ledgerly_app::Screen> {
+    Box::new(ledgerly_app::screens::security::SecurityScreen::showing_sample_key(S23_KEY))
+}
+
+/// The spreadsheet import screen filled as the mock's `ca.sheet-import` shows it, over a payments
+/// sheet written into `dir`.
+fn sheet_import_screen(_dir: &Path) -> Box<dyn ledgerly_app::Screen> {
+    assert!(
+        ledgerly_app::paths::home_is_overridden(),
+        "the capture's home folder is set before a file is written under ~"
+    );
+    let documents = ledgerly_app::paths::home().unwrap().join("Documents");
+    std::fs::create_dir_all(&documents).unwrap();
+    let sheet = documents.join("may-payments.csv");
+    std::fs::write(
+        &sheet,
+        "Date,Voucher type,Voucher number,Party,Ledger,Amount,Dr or Cr,Narration\n\
+         01-05-2026,Payment,,,Rent,\"25,000.00\",Dr,\n\
+         ,,,,Cash,\"25,000.00\",Cr,\n\
+         02-05-2026,Payment,,,Electricity,\"4,10.5\",Dr,\n",
+    )
+    .unwrap();
+    let mut screen = ledgerly_app::screens::ca::SheetImportScreen::default();
+    screen.fill(
+        ledgerly_app::screens::ca::SheetKind::Transactions,
+        "Bank payments",
+        "~/Documents/may-payments.csv",
+        &["A", "B", "C", "D", "E", "F", "G", "H"],
+    );
+    Box::new(screen)
+}
+
+/// Puts `screen` on top of the active tab.
+fn push(shell: &mut Shell, screen: Box<dyn ledgerly_app::Screen>) {
+    shell.tabs_mut().active_stack_mut().unwrap().push(screen);
+}
+
+/// The capture's today: 21 Nov 2026, the sample's own date.
+fn capture_today() -> ledgerly_core::Date {
+    ledgerly_core::Date::from_calendar_date(2026, time::Month::November, 21).unwrap()
 }
 
 /// The sample company, posted from its seed through the API in `dir`. Its clock is the sample's
@@ -1425,6 +1836,10 @@ enum Inject {
     /// ends. A flow takes it after its screen has loaded, so the next request (Ctrl+P on a
     /// report) stays "preparing" for the photograph (`profit-and-loss.print-busy`).
     HoldWorker,
+    /// Puts the screen this builds (from the capture folder) on top of the active tab: a prepared
+    /// state no key reaches the same way twice, such as a recovery key (drawn at random when the
+    /// file is encrypted) shown as the mock's fixed one (S23).
+    PushScreen(fn(&Path) -> Box<dyn ledgerly_app::Screen>),
     /// Panics unless the top screen is the expected one (see [`Expect`]). Every flow that drills
     /// or picks a row ends in one, so a capture of the wrong screen stops the run.
     Expect(Expect),
@@ -1672,6 +2087,13 @@ impl Shot {
     /// The same shot with the next save dialog answering `target`, after what came before it.
     fn script_save(mut self, target: SaveTarget) -> Self {
         self.after.push(Inject::ScriptSave(target));
+        self
+    }
+
+    /// The same shot with `build`'s screen pushed after what came before it (see
+    /// [`Inject::PushScreen`]).
+    fn push_screen(mut self, build: fn(&Path) -> Box<dyn ledgerly_app::Screen>) -> Self {
+        self.after.push(Inject::PushScreen(build));
         self
     }
 
@@ -3428,6 +3850,165 @@ fn s13_shots() -> Vec<Shot> {
         shot("start.recent", &[])
             .on(Fixture::ColdRecent)
             .expect("Start", Some("Godavari Drip & Pump Works")),
+        // S23: users and security. The administrator's users and levels, then the same screen
+        // before security control is on, then its encrypt view.
+        shot("security.users", &[palette])
+            .query("Users and security")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariSecured)
+            .wait(4)
+            .expect("Users and security", None),
+        shot("security.off", &[palette])
+            .query("Users and security")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Godavari)
+            .wait(4)
+            .expect("Users and security", None),
+        shot("security.encrypt", &[palette])
+            .query("Users and security")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Godavari)
+            .wait(4)
+            .press(&[(Key::E, Modifiers::ALT)])
+            .expect("Users and security", None),
+        shot("security.recovery-key", &[])
+            .on(Fixture::Godavari)
+            .push_screen(recovery_key_screen)
+            .expect("Users and security", None),
+        shot("home.auditor", &[])
+            .on(Fixture::GodavariAuditor)
+            .expect("Home", None),
+        // F3 from Home: the data folder and the recent list, A to Z, with the open company
+        // marked and the next one selected.
+        shot("start.switch", &[(Key::F3, NONE)])
+            .on(Fixture::GodavariRecent)
+            .expect("Switch company", Some("Kaveri Valley Traders")),
+        // Export to XML: the folder typed as the mock shows it, under the capture's home folder
+        // (never the machine's: the repository is public), then the done card.
+        shot("ca.export", &[palette])
+            .query("Export to XML")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariRecent)
+            .click_named("Folder")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("~/Documents/Ledgerly/Exports")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Export to XML", None),
+        shot("ca.sheet-import", &[])
+            .on(Fixture::GodavariTemplate)
+            .push_screen(sheet_import_screen)
+            .wait(6)
+            .press(&[(Key::P, Modifiers::ALT)])
+            .wait(20)
+            .expect("Import from a spreadsheet", None),
+        // The Items worksheet of a workbook as stock items, previewed.
+        shot("ca.sheet-stock-items", &[])
+            .on(Fixture::GodavariStock)
+            .push_screen(stock_sheet_screen)
+            .wait(6)
+            .press(&[(Key::P, Modifiers::ALT)])
+            .wait(20)
+            .expect("Import from a spreadsheet", None),
+        // Alt+D on the saved template "Bank payments" asks first.
+        shot("ca.sheet-delete-template", &[])
+            .on(Fixture::GodavariTemplate)
+            .push_screen(sheet_import_screen)
+            .wait(6)
+            .press(&[(Key::P, Modifiers::ALT)])
+            .wait(20)
+            .press(&[(Key::D, Modifiers::ALT)])
+            .expect_bar("Import from a spreadsheet", "Delete template?"),
+        // The forms of Users and security, each opened by its key.
+        shot("security.user-new", &[palette])
+            .query("Users and security")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariSecured)
+            .wait(4)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .click_named("User name")
+            .type_text("Anil")
+            .expect_bar("Users and security", "Create user"),
+        shot("security.user-alter", &[palette])
+            .query("Users and security")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariSecured)
+            .wait(4)
+            .seek("Ravi")
+            .press(&[(Key::Enter, NONE)])
+            .expect_bar("Users and security", "Alter user"),
+        shot("security.change-password", &[palette])
+            .query("Users and security")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariRavi)
+            .wait(4)
+            .press(&[(Key::W, Modifiers::ALT)])
+            .expect_bar("Users and security", "Change password"),
+        shot("security.level", &[])
+            .on(Fixture::GodavariLevel)
+            .push_screen(level_screen)
+            .wait(6)
+            .expect_bar("Users and security", "Security level"),
+        shot("security.off-confirm", &[palette])
+            .query("Users and security")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariSecured)
+            .wait(4)
+            .press(&[(Key::X, Modifiers::ALT)])
+            .expect_bar("Users and security", "Switch security control off"),
+        shot("security.encrypted", &[palette])
+            .query("Users and security")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariEncrypted)
+            .wait(4)
+            .expect("Users and security", None),
+        shot("security.vault-password", &[palette])
+            .query("Users and security")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariEncrypted)
+            .wait(4)
+            .press(&[(Key::V, Modifiers::ALT)])
+            .expect_bar("Users and security", "Vault password"),
+        // The gate on opening an encrypted, secured company from the recent list.
+        shot("security.unlock", &[(Key::Enter, NONE)])
+            .on(Fixture::ColdLocked)
+            .wait(4)
+            .expect("Unlock company", None),
+        shot("security.unlock-wrong", &[(Key::Enter, NONE)])
+            .on(Fixture::ColdLocked)
+            .wait(4)
+            .click_named("Vault password")
+            .type_text("wrongpw!")
+            .press(&[(Key::Enter, NONE)])
+            .wait(40)
+            .expect("Unlock company", None),
+        shot("security.recover", &[(Key::Enter, NONE)])
+            .on(Fixture::ColdLocked)
+            .wait(4)
+            .press(&[(Key::R, Modifiers::ALT)])
+            .expect("Unlock company", None),
+        shot("security.sign-in", &[(Key::Enter, NONE)])
+            .on(Fixture::ColdLocked)
+            .wait(4)
+            .click_named("Vault password")
+            .type_text("vault-pass")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect("Sign in", None),
+        shot("security.sign-in-wrong", &[(Key::Enter, NONE)])
+            .on(Fixture::ColdLocked)
+            .wait(4)
+            .click_named("Vault password")
+            .type_text("vault-pass")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .click_named("User name")
+            .type_text("Ravi")
+            .click_named("Password")
+            .type_text("nopass")
+            .press(&[(Key::Enter, NONE)])
+            .wait(40)
+            .expect("Sign in", None),
         shot("home.new-tab", &[new_tab]).expect("Home", None),
         // Ctrl+T and Ctrl+\ before any company is open.
         shot("setup.new-tab", &[new_tab]).on(Fixture::Cold),
@@ -3912,6 +4493,7 @@ impl eframe::App for Snapshots {
                 | Inject::ClickNamedStart(_)
                 | Inject::ClickNamedScrolling(..) => 0,
                 Inject::HoldWorker
+                | Inject::PushScreen(_)
                 | Inject::Key(..)
                 | Inject::Text(_)
                 | Inject::ScriptFile(_)
@@ -3943,6 +4525,7 @@ impl eframe::App for Snapshots {
                 | Inject::ClickNamed(_)
                 | Inject::ClickNamedStart(_)
                 | Inject::ClickNamedScrolling(..) => {}
+                Inject::PushScreen(build) => push(&mut self.shell, build(&self.out)),
                 Inject::HoldWorker => {
                     self.held = self.shell.app_ctx_mut().api.as_ref().map(ApiWorker::hold);
                 }
@@ -4088,9 +4671,10 @@ fn main() -> eframe::Result<()> {
     std::hint::black_box("ledgerly-sheet-marker");
     // The setup captures create a company file; the wizard never overwrites one, so clear the last.
     let _ = std::fs::create_dir_all(format!("{SETUP_HOME}/Documents/Ledgerly"));
-    if let Ok(home) = std::fs::canonicalize(SETUP_HOME) {
-        ledgerly_app::screens::setup::set_home_override(home);
-    }
+    // The home folder of every capture: `~/...` paths on screen resolve here, never in the
+    // machine's home folder.
+    let home = std::fs::canonicalize(SETUP_HOME).expect("the capture's home folder");
+    ledgerly_app::screens::setup::set_home_override(home);
     // Every screen reads "today" from the sample's own date, as the mock does (CO.today).
     // 15:00, so Home greets in the afternoon as the mock does (the mock's clock is a Saturday afternoon).
     ledgerly_app::shell::navigate::set_clock_override(ledgerly_sample::today().unwrap(), 15);

@@ -51,6 +51,7 @@ use egui::{Event, InputState, Key, Modifiers, Rect, Ui};
 use ledgerly_api::{CUSTOMER_LATE_DAYS, DuplicatePayment, ReviewQueue};
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, Outcome, Paise};
+use ledgerly_model::BaseVoucherKind;
 
 use self::chart::Chart;
 use self::load::{HomeLoad, home_load};
@@ -554,13 +555,55 @@ const HOME_KEYS: [(&str, &str); 8] = [
     ("Ctrl+K", "home.palette"),
 ];
 
-/// The target a key opens from the home screen, or `None` for a key it does not handle.
+/// The voucher kind a home key enters, if it enters one.
+fn key_kind(key: &str) -> Option<BaseVoucherKind> {
+    match key {
+        "F8" => Some(BaseVoucherKind::Sales),
+        "F5" => Some(BaseVoucherKind::Payment),
+        "F6" => Some(BaseVoucherKind::Receipt),
+        "F9" => Some(BaseVoucherKind::Purchase),
+        _ => None,
+    }
+}
+
+/// The voucher kind a home target enters, if it enters one.
+fn target_kind(target: &HomeTarget) -> Option<BaseVoucherKind> {
+    match target {
+        HomeTarget::SalesInvoice => Some(BaseVoucherKind::Sales),
+        HomeTarget::Payment => Some(BaseVoucherKind::Payment),
+        HomeTarget::Receipt => Some(BaseVoucherKind::Receipt),
+        HomeTarget::PurchaseFromBill => Some(BaseVoucherKind::Purchase),
+        HomeTarget::DescribeTransaction
+        | HomeTarget::BalanceSheet { .. }
+        | HomeTarget::DayBook
+        | HomeTarget::GstReturns { .. }
+        | HomeTarget::Masters
+        | HomeTarget::Palette
+        | HomeTarget::PendingIms
+        | HomeTarget::UnmatchedBankLines
+        | HomeTarget::ReviewQueue
+        | HomeTarget::AiSettings
+        | HomeTarget::ImportFromAnotherApp
+        | HomeTarget::OutstandingReceivables => None,
+    }
+}
+
+/// Whether a home target enters a voucher the signed-in user's level may not create, so Home
+/// leaves its key and button out ([`crate::permits`]).
+#[must_use]
+pub fn target_hidden(target: &HomeTarget) -> bool {
+    target_kind(target).is_some_and(crate::permits::entry_hidden)
+}
+
+/// The target a key opens from the home screen, or `None` for a key it does not handle or one
+/// whose voucher the signed-in user's level may not create.
 #[must_use]
 pub fn shortcut_target(key: Key, modifiers: Modifiers) -> Option<HomeTarget> {
     SHORTCUTS
         .iter()
         .find(|(k, m, _, _)| *k == key && *m == modifiers)
         .map(|(_, _, _, target)| target())
+        .filter(|target| !target_hidden(target))
 }
 
 /// Consumes the press of exactly `key` with exactly `modifiers` held, and reports whether there was
@@ -784,6 +827,7 @@ impl HomeScreen {
             let hit = SHORTCUTS
                 .iter()
                 .filter(|(_, _, plain_letter, _)| !(*plain_letter && typing))
+                .filter(|(_, _, _, target)| !target_hidden(&target()))
                 .find(|(key, modifiers, _, _)| consume_exact(i, *key, *modifiers))
                 .map(|(_, _, _, target)| target());
             let list = !typing && rows > 0;
@@ -878,6 +922,7 @@ impl Screen for HomeScreen {
         }
         let mut keys: Vec<KeyHint> = HOME_KEYS
             .iter()
+            .filter(|(keys, _)| !key_kind(keys).is_some_and(crate::permits::entry_hidden))
             .map(|(keys, label)| KeyHint::new(*keys, tr.t(label)))
             .collect();
         if self.review.as_ref().is_some_and(|p| !p.rows.is_empty()) {

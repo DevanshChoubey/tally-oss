@@ -117,6 +117,10 @@ fn note_for_default_invoice(strip_buyer_pin: bool) -> Option<String> {
         lock_date: None,
         ai_tier: None,
         tr: ledgerly_app::i18n::Tr::default(),
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let start = Instant::now();
     loop {

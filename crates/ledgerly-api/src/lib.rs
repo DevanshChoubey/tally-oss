@@ -17,7 +17,9 @@ mod balance;
 mod bank;
 mod bank_ai;
 mod brs_statement;
+mod certificate;
 mod command;
+mod company_vault;
 mod composition;
 mod day_book_meta;
 mod deleted_names;
@@ -34,16 +36,21 @@ mod itc_draft;
 mod maintenance;
 mod migration_check;
 mod nudges;
+pub mod password;
 mod print;
 mod recon;
 mod report;
 mod return_against;
 mod review;
 mod search;
+pub mod security;
+mod sheet_import;
 mod tally_file_import;
 mod tally_import;
+mod tally_xml_export;
 pub mod update_check;
 mod upgrade;
+mod users;
 mod voucher_audit;
 mod voucher_gst;
 
@@ -99,11 +106,15 @@ pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
+pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
+pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
 // crate only, so the report model is re-exported here instead of adding a manifest dependency.
 pub use as_voucher::is_gst_tax_ledger;
 pub use brs_statement::{BrsLine, BrsStatement};
+pub use certificate::{CERTIFICATE_TITLE, print_integrity_certificate};
+pub use company_vault::{open_vault, verify_vault_file};
 pub use day_book_meta::EntryOrigin;
 pub use error::ApiError;
 pub use facade::Api;
@@ -134,6 +145,18 @@ pub use ledgerly_reports::{
 pub use ledgerly_store::StoreError;
 pub use ledgerly_store::backup::{BackupFile, BackupKind, RebuildOutcome, RebuildReport};
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
+pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
+
+/// The company record of the plain company file at `path`, read without changing the file (the
+/// company switch names the files of the data folder with it).
+///
+/// # Errors
+/// As [`ledgerly_store::SqliteStore::peek_company`]: an encrypted file, a file that is not a
+/// company file, or one that cannot be read.
+pub fn peek_company(path: &std::path::Path) -> Result<Company, StoreError> {
+    ledgerly_store::SqliteStore::peek_company(path)
+}
+pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
 pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};
 pub use maintenance::{VoucherCheck, verify_file};
@@ -141,10 +164,16 @@ pub use nudges::{DuplicatePayment, Gstr1Due, HomeNudges, PaymentRef, gstr1_next_
 pub use report::ExportFormat;
 pub use return_against::{InvoicedAgainst, InvoicedLine};
 pub use search::{MatchedOn, SearchHit};
+pub use sheet_import::{
+    GroupColumns, InventoryColumns, MappingTemplate, MasterColumns, PlannedGroup, SheetColumn,
+    SheetException, SheetImportSummary, SheetMapping, SheetPlan, SheetRow, StockItemColumns,
+    VoucherColumns, sheet_names,
+};
 pub use tally_file_import::{
     BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,
 };
 pub use tally_import::ImportSummary;
+pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};
 pub use upgrade::{APP_VERSION_KEY, UpgradeReport};
 pub use voucher_audit::{ChangeKind, VoucherAudit, VoucherChange, VoucherDetail};
 pub use voucher_gst::{EligibleItc, InvoiceGst, PartyBill, RateRow};

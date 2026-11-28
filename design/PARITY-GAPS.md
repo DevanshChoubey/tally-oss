@@ -1106,6 +1106,95 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **NOT BUILT** the import screen's step-by-step wizard (choose, map, reconcile) is still not
   connected; the check after a pull takes the place of its reconcile step.
 
+## Users, security and the CA workflow (`security.*`, `ca.*`, card s23)
+
+Sources, read 2026-11-27: <https://help.tallysolutions.com/create-company/> (an administrator),
+<https://help.tallysolutions.com/docs/te9rel66/Data_Management/security-tally.htm> (Owner and
+Data Entry, only active users sign in, back-dated days, cut-off date),
+<https://help.tallysolutions.com/security-levels/> ("Basic facilities of", Disallow and Allow
+lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's rights),
+<https://help.tallysolutions.com/how-to-manage-mapping-templates-for-importing-data/> and
+<https://help.tallysolutions.com/import-data-using-any-excel-file/> (mapping templates, preview).
+
+- **DELIBERATE** the Auditor level is read-only (Disallow Full Access, Allow Display and Print).
+  The product's auditor works with the Owner's rights inside its own audit feature; ours is the
+  CA's view-only seat, and it is never offered as the product's auditor.
+- **DELIBERATE** Data Entry starts with the Owner's facilities and no Disallow list: the help says
+  it "has restricted access" but no page read lists which, so none are invented. The administrator
+  adds them.
+- **DELIBERATE** passwords are hashed with Argon2id (RFC 9106 second recommended option, t=3,
+  p=4, 64 MiB) and kept in the store's `meta` table, never in the event log, which records only
+  that a password changed. A forgotten password is reset by the administrator; nothing recovers it.
+- **DELIBERATE** a secured company opens signed out and reads nothing (books, reports, search,
+  home figures, print, GST, exports, saved templates) until a user signs in.
+- **NOT BUILT** the CLI cannot sign in: `ledgerly export tally-xml` and the other company commands
+  refuse a secured company and say to use the app (no password goes on a command line).
+- **DELIBERATE** the XML export leaves out, and lists, what the S22 import cannot read back yet:
+  inventory masters and vouchers with inventory lines, cost categories and centres, party, bank,
+  tax and GST details of ledgers, cost and bank allocations, bill due dates, and a voucher's GST
+  block, supply and payment dates, reference and place of supply. Whether the other program itself
+  accepts the files is `pending`: no capture backs the shape.
+- **DELIBERATE** read back through the import, a voucher of an automatically numbered type is
+  numbered again by the receiving company and keeps the file's number in `VOUCHERNUMBER`, as the
+  import FAQ says (<https://help.tallysolutions.com/import-data-faq/>).
+- **DELIBERATE** sheet import: a row with a date, type or number starts a voucher and blank ones
+  add lines to it (the help names "Ledger Details from Multiple Rows" but does not describe it);
+  amounts are unsigned with a Dr/Cr column, at most two decimals, never rounded; dates are date
+  cells or `YYYY-MM-DD`, `DD-MM-YYYY`, `DD/MM/YYYY`; an existing ledger is an exception, not
+  altered; templates are saved for this company only.
+- **FIXED** sheet import of groups, stock items (with their opening stock) and inventory vouchers
+  (receipt notes, delivery notes, rejections), from a named worksheet; a saved template can be
+  deleted, which removes the mapping only.
+- **NOT BUILT** templates saved for all companies: they are saved for this company only.
+- **DELIBERATE** the integrity certificate prints the verifier's result only (PASS or FAIL,
+  events, head hash, checkpoints, problems) and no figure from the books, so it needs no sign-in.
+- **DELIBERATE** an encrypted company has a recovery key, printed once when the file is
+  encrypted, that opens it and sets a new vault password. The FAQ says the product's vault password
+  cannot be recovered; without a key a lost password loses the books.
+- **DELIBERATE** encryption is one XChaCha20-Poly1305 envelope around the whole database
+  (`chacha20poly1305`, audited by NCC Group per its README read 2026-11-27), not `SQLCipher`, which
+  would change how SQLite is built. The books are decrypted into memory only, and every save
+  rewrites the whole file, so a large company saves more slowly.
+- **DELIBERATE** encrypting deletes the plain file and its `-wal` and `-shm` files but does not
+  overwrite their disk blocks; a copy can remain on the disk until it is reused.
+- **DELIBERATE** two programs cannot write one encrypted file: a save is refused when the file
+  changed since it was opened here, and after a failed save every later change is refused until
+  the company is opened again. A plain file keeps SQLite's own locking.
+- **NOT BUILT** the CLI cannot open an encrypted file (it takes no passwords); `verify` and the
+  exports refuse it and say it is encrypted. A backup of an encrypted company is encrypted and is
+  opened as a company itself; restore refuses it.
+- **FIXED** the Users and security screen creates, alters and deactivates users, sets a user's new
+  password, changes the signed-in user's own password, edits a level's Disallow and Allow lists,
+  back-dated days and cut-off date, switches security off and changes the vault password
+  (<https://help.tallysolutions.com/tally-prime/access-control-data-security/manage-users-in-tallyprime/>
+  and <https://help.tallysolutions.com/security-levels/>, read 2026-11-28).
+- **DELIBERATE** switching security control off is not described by the pages read; it asks first,
+  says that anyone opening the file may then read and change everything, and keeps the users and
+  levels for when it is switched on again (our own choice).
+- **DELIBERATE** the edit log reports name the user of each change (S23); there is no separate
+  "who changed what" screen beyond the audit screen's edit log.
+- **FIXED** the F3 switch lists every company file in the data folder (`~/Documents/Ledgerly`) and
+  the recent ones opened from elsewhere, A to Z, as the product's company selection lists its data
+  folder
+  (<https://help.tallysolutions.com/tally-prime/set-up-tally-prime/set-up-tallyprime-auto-login-language-multiple-addresses/>,
+  read 2026-11-28). An encrypted file shows its file name until it is unlocked.
+- **DELIBERATE** opening a company from the switch closes every tab of the previous one.
+- **FIXED** the gate, Users and security, Export to XML, spreadsheet import and company switch
+  screens are in the translation files; their Hindi is marked `# unsourced` in `hi.toml`.
+- **FIXED** the spreadsheet import screen lists the file's worksheets and maps the one named.
+- **FIXED** the sheet preview lists every data row, the ones that would go in and the ones that
+  would not, with the mapped cells as the sheet holds them and the exception on its row: the help
+  calls the step "the preview of what will get imported based on the selected file"
+  (<https://help.tallysolutions.com/import-data/import-data-using-any-excel-file/>, read
+  2026-11-28). The voucher mapping also offers Bill type and Bill name, which the import reads.
+- **DELIBERATE** (sources silent) the pages on security levels and data security
+  (<https://help.tallysolutions.com/security-levels/>,
+  <https://help.tallysolutions.com/data-security-faq/>, read 2026-11-28) say what a level may do,
+  not whether a disallowed entry is hidden, greyed or refused. We hide voucher entry of every
+  voucher type the level may not create: the sidebar's Enter rows, the palette, the voucher keys
+  and Home's New sale. The API still refuses the save on its own; the read-only banner says what
+  the level allows.
+
 ## Captures with no real cause
 
 - **DELIBERATE** `gst.gstr1-unsupported`, `gst.gstr1-failed`, `audit.failed`, `profit-and-loss.print-error`

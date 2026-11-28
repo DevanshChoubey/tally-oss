@@ -157,6 +157,10 @@ pub struct SetupScreen {
     recent_dir: Option<PathBuf>,
     /// A company file was opened: the next frame goes to its home screen.
     opened: bool,
+    /// The file being opened from "Open a Ledgerly file", kept for the sign-in.
+    open_path: Option<PathBuf>,
+    /// The file is encrypted or uses security control: the next frame shows the gate.
+    gate: Option<crate::screens::gate::GateScreen>,
     /// Continue was pressed on the Import card: the next frame opens the import screen.
     open_screen: Option<OpenScreen>,
 }
@@ -238,13 +242,10 @@ pub fn default_file_dialog() -> Option<PathBuf> {
     )
 }
 
-/// A home folder to use instead of `$HOME` for the default company file (captures and tests).
-static HOME_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
 /// Makes the default company file go under `home` instead of the user's home folder. The first
-/// call wins; the real window never calls it.
+/// call wins; the real window never calls it (see [`crate::paths::set_home_override`]).
 pub fn set_home_override(home: PathBuf) {
-    let _first = HOME_OVERRIDE.set(home);
+    crate::paths::set_home_override(home);
 }
 
 /// The path the company file gets when the field is left blank, as the field shows it.
@@ -329,6 +330,8 @@ impl SetupScreen {
             open_job: None,
             recent_dir: None,
             opened: false,
+            open_path: None,
+            gate: None,
             open_screen: None,
         }
     }
@@ -437,6 +440,11 @@ impl SetupScreen {
         let Some(path) = (self.picker)() else {
             return;
         };
+        if let Some(gate) = crate::screens::gate::gate_for_file(&path, self.recent_dir.clone()) {
+            self.gate = Some(gate);
+            return;
+        }
+        self.open_path = Some(path.clone());
         let dir = self.recent_dir.clone();
         match spawn_file_job(move || crate::recent::open_and_record(&path, dir.as_deref())) {
             Ok(rx) => {
@@ -453,6 +461,7 @@ impl SetupScreen {
         if self.open_job.is_some() {
             return;
         }
+        self.open_path = None;
         let (base, clock) = (self.sample_base.clone(), self.clock);
         let tr = crate::i18n::current();
         match spawn_file_job(move || {
@@ -479,10 +488,18 @@ impl SetupScreen {
             Err(TryRecvError::Disconnected) => Err(crate::i18n::t("setup.notice.open_failed")),
         };
         self.open_job = None;
-        match answer.and_then(|api| hand_over(ctx, api)) {
-            Ok(()) => {
+        let path = self.open_path.take();
+        let opened = path.clone();
+        let dir = self.recent_dir.clone();
+        match answer.and_then(|api| crate::screens::gate::after_open(ctx, api, path, dir)) {
+            Ok(None) => {
+                ctx.company_file = opened;
                 self.notice = None;
                 self.opened = true;
+            }
+            Ok(Some(gate)) => {
+                self.notice = None;
+                self.gate = Some(gate);
             }
             Err(reason) => self.notice = Some(reason),
         }
@@ -535,12 +552,7 @@ impl SetupScreen {
         if !self.file.trim().is_empty() {
             return Ok(PathBuf::from(self.file.trim()));
         }
-        let home = HOME_OVERRIDE
-            .get()
-            .cloned()
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-            .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from))
-            .ok_or_else(|| crate::i18n::t("setup.notice.no_home"))?;
+        let home = crate::paths::home().ok_or_else(|| crate::i18n::t("setup.notice.no_home"))?;
         let slug = file_slug(&self.name);
         Ok(home
             .join("Documents")
@@ -1605,6 +1617,9 @@ impl Screen for SetupScreen {
         self.collect(ctx);
         if std::mem::take(&mut self.opened) {
             return ScreenAction::Replace(Box::new(GatewayScreen::new()));
+        }
+        if let Some(gate) = self.gate.take() {
+            return ScreenAction::Push(Box::new(gate));
         }
         if self.job.is_some() || self.open_job.is_some() {
             ui.ctx().request_repaint();

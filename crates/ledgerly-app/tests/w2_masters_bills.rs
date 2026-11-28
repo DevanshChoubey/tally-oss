@@ -508,6 +508,10 @@ fn altering_a_bill_wise_party_asks_for_its_bills() {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     let mut screen = MastersScreen::new();

@@ -135,6 +135,8 @@ pub(crate) fn hand_over(ctx: &mut AppCtx, mut api: Api) -> Result<(), String> {
     // The books on screen belong to the previous company; the shell fetches the new ones from
     // the new worker.
     ctx.books = None;
+    ctx.signed_in = None;
+    ctx.company_file = None;
     super::submit::note_changed();
     if let Some(previous) = ctx.api.replace(worker) {
         let _stopping = std::thread::spawn(move || drop(previous));

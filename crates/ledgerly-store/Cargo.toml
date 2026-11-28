@@ -11,7 +11,11 @@ publish = false
 [dependencies]
 ledgerly-core.workspace = true
 ledgerly-model.workspace = true
-rusqlite.workspace = true
+rusqlite = { workspace = true, features = ["serialize", "backup"] }
+argon2.workspace = true
+rand_core.workspace = true
+chacha20poly1305.workspace = true
+zeroize.workspace = true
 sha2.workspace = true
 ciborium.workspace = true
 hex.workspace = true

@@ -131,28 +131,97 @@ pub fn describe(
     path: &Path,
     today: ledgerly_core::Date,
 ) -> Option<RecentCompany> {
-    use ledgerly_core::{FinancialYear, Outcome};
-    use ledgerly_model::EntityKind;
+    use ledgerly_core::Outcome;
     let Ok(Outcome::Value(books)) = api.books() else {
         return None;
     };
-    let kind = match books.company.entity_kind {
+    Some(RecentCompany {
+        last_opened: crate::ui::format::date(today),
+        ..of_company(path, &books.company)
+    })
+}
+
+/// The list line for `company` at `path`, not yet opened here.
+fn of_company(path: &Path, company: &ledgerly_model::Company) -> RecentCompany {
+    use ledgerly_core::FinancialYear;
+    use ledgerly_model::EntityKind;
+    let kind = match company.entity_kind {
         EntityKind::Company => "Company",
         EntityKind::Llp => "Limited liability partnership",
         EntityKind::Partnership => "Partnership firm",
         EntityKind::Proprietorship => "Sole proprietorship",
         EntityKind::Other => "Trust, society or other",
     };
-    Some(RecentCompany {
+    RecentCompany {
         path: path.to_path_buf(),
-        name: books.company.name.clone(),
-        detail: format!("{kind} · {}", books.company.state.name()),
+        name: company.name.clone(),
+        detail: format!("{kind} · {}", company.state.name()),
         financial_year: FinancialYear {
-            start: books.company.fy_start,
+            start: company.fy_start,
         }
         .label(),
-        last_opened: crate::ui::format::date(today),
-    })
+        last_opened: crate::i18n::lit("Not opened yet"),
+    }
+}
+
+/// The data folder new companies are saved in: `~/Documents/Ledgerly`.
+#[must_use]
+pub fn data_folder() -> Option<PathBuf> {
+    crate::paths::home().map(|home| home.join("Documents").join("Ledgerly"))
+}
+
+/// The company switch's list (F3, mock `start.switch`): every company file (`*.ledgerly`) in
+/// `folder` and every entry of `recent`, a file listed once, A to Z by name without regard to
+/// case. A recent entry keeps what it recorded; a file only in the folder is read without being
+/// changed. An encrypted file cannot be read without its password, so it shows its file name;
+/// a file that is not a company file says so. A folder that cannot be read adds nothing.
+///
+/// The product's company selection lists the companies in its data folder
+/// (<https://help.tallysolutions.com/tally-prime/set-up-tally-prime/set-up-tallyprime-auto-login-language-multiple-addresses/>,
+/// read 2026-11-28).
+#[must_use]
+pub fn switch_list(folder: Option<&Path>, recent: Vec<RecentCompany>) -> Vec<RecentCompany> {
+    let same = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let known: Vec<PathBuf> = recent.iter().map(|c| same(&c.path)).collect();
+    let mut list = recent;
+    let files = folder
+        .and_then(|f| std::fs::read_dir(f).ok())
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "ledgerly"));
+    for path in files {
+        if known.contains(&same(&path)) {
+            continue;
+        }
+        list.push(of_file(&path));
+    }
+    list.sort_by_cached_key(|c| c.name.to_lowercase());
+    list
+}
+
+/// The list line for a company file nobody opened here yet.
+fn of_file(path: &Path) -> RecentCompany {
+    let stem = path
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let unnamed = |detail: String| RecentCompany {
+        path: path.to_path_buf(),
+        name: stem.clone(),
+        detail,
+        financial_year: String::new(),
+        last_opened: crate::i18n::lit("Not opened yet"),
+    };
+    match ledgerly_api::peek_company(path) {
+        Ok(company) => of_company(path, &company),
+        Err(ledgerly_api::StoreError::Encrypted(_)) => unnamed(crate::i18n::lit(
+            "Encrypted: the name shows once it is unlocked",
+        )),
+        Err(_) => unnamed(crate::i18n::lit(
+            "This file could not be read as a company.",
+        )),
+    }
 }
 
 /// Opens the company file at `path` ([`crate::open_company::open_company_noted`]) and, when the

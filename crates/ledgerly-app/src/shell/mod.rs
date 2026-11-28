@@ -161,6 +161,9 @@ pub struct Shell {
     /// The lock date fetch in progress, if any. It runs with each books fetch, so a period lock
     /// shows as soon as it is saved.
     lock_ticket: Option<Ticket<Option<ledgerly_core::Date>>>,
+    /// The fetch of the voucher kinds the signed-in user's level may not enter, if any. It runs
+    /// with each books fetch, so a sign-in or a level change shows in the menus.
+    permits_ticket: Option<Ticket<Vec<ledgerly_model::BaseVoucherKind>>>,
     /// The key map the palette chords come from.
     keymap: Keymap,
     /// The command palette.
@@ -173,6 +176,38 @@ pub struct Shell {
     notice_action: Option<(String, ChromeCmd)>,
     /// The notice on screen and the time it first showed, for the toast's timeout.
     notice_born: Option<(String, f64)>,
+}
+
+/// The read-only banner above every screen while an Auditor is signed in (mock
+/// `home.auditor`, `#auditor-banner`). The Auditor level's rights come from the security
+/// control (`ledgerly_api::security`); the banner only says so.
+fn auditor_banner(ui: &mut egui::Ui, name: &str) {
+    use crate::ui::note::{NoteKind, note_with_icon};
+    let bold = crate::i18n::tf("s23.auditor.banner", &[("name", name)]);
+    let response = note_with_icon(ui, NoteKind::Warn, crate::ui::icon::Icon::Eye, |ui, ink| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(
+                egui::RichText::new(bold)
+                    .font(crate::ui::bold_font(ui, crate::theme::TEXT_META))
+                    .color(ink),
+            );
+            ui.label(crate::ui::para_text(
+                &crate::i18n::lit(
+                    "Reports, display, print and export only. Voucher entry is not shown at this level.",
+                ),
+                crate::theme::TEXT_META,
+                ink,
+            ));
+        });
+    });
+    crate::ui::a11y::name(
+        ui,
+        &response,
+        egui::Role::Status,
+        "auditor read-only banner",
+    );
+    ui.add_space(12.0);
 }
 
 /// How long a toast stays, in seconds (the mock's is 2.6; ours reads a little longer).
@@ -225,6 +260,7 @@ impl Shell {
             books_problem: None,
             ai_ticket: None,
             lock_ticket: None,
+            permits_ticket: None,
             keymap,
             palette: Palette::new(),
             search: PaletteSearch::new(),
@@ -519,6 +555,27 @@ impl Shell {
         self.books_problem.as_deref()
     }
 
+    /// Takes the voucher kinds the signed-in user's level may not enter once the worker has read
+    /// them ([`crate::permits`]); with no company open nothing is hidden.
+    fn poll_permits(&mut self) {
+        if self.app_ctx.api.is_none() {
+            crate::permits::set_hidden(Vec::new());
+        }
+        if let Some(ticket) = self.permits_ticket.as_mut() {
+            match ticket.poll() {
+                Poll::Pending | Poll::Taken => {}
+                Poll::Ready(kinds) => {
+                    self.permits_ticket = None;
+                    crate::permits::set_hidden(kinds);
+                }
+                Poll::Lost => {
+                    self.permits_ticket = None;
+                    crate::permits::set_hidden(Vec::new());
+                }
+            }
+        }
+    }
+
     /// Keeps `AppCtx::books` current without blocking the UI thread: when a company was opened
     /// or a command saved a change, a read of the books is queued on the worker, and the copy is
     /// taken from its ticket once it arrives. A change that arrives while a read is running
@@ -531,6 +588,7 @@ impl Shell {
             self.books_ticket = self.app_ctx.api.as_ref().map(submit::fetch_books);
             self.ai_ticket = self.app_ctx.api.as_ref().map(submit::fetch_ai_tier);
             self.lock_ticket = self.app_ctx.api.as_ref().map(submit::fetch_lock_date);
+            self.permits_ticket = self.app_ctx.api.as_ref().map(crate::permits::fetch);
             if self.books_ticket.is_none() {
                 self.app_ctx.books = None;
                 self.app_ctx.ai_tier = None;
@@ -545,7 +603,9 @@ impl Shell {
             self.books_ticket = self.app_ctx.api.as_ref().map(submit::fetch_books);
             self.ai_ticket = self.app_ctx.api.as_ref().map(submit::fetch_ai_tier);
             self.lock_ticket = self.app_ctx.api.as_ref().map(submit::fetch_lock_date);
+            self.permits_ticket = self.app_ctx.api.as_ref().map(crate::permits::fetch);
         }
+        self.poll_permits();
         if let Some(ticket) = self.lock_ticket.as_mut() {
             match ticket.poll() {
                 Poll::Pending | Poll::Taken => {}
@@ -620,12 +680,16 @@ impl Shell {
         let Some(dir) = recent_dir else {
             return Self::cold_start();
         };
-        match crate::recent::load(&dir) {
+        let mut shell = match crate::recent::load(&dir) {
             Ok(entries) if !entries.is_empty() => Self::new(Box::new(
-                crate::screens::start::StartScreen::new(dir, entries),
+                crate::screens::start::StartScreen::new(dir.clone(), entries),
             )),
-            Ok(_) | Err(_) => Self::new(Box::new(SetupScreen::default().with_recent_dir(dir))),
-        }
+            Ok(_) | Err(_) => Self::new(Box::new(
+                SetupScreen::default().with_recent_dir(dir.clone()),
+            )),
+        };
+        shell.app_ctx.recent_dir = Some(dir);
+        shell
     }
 
     /// The language the screens draw in: its code, such as `en` or `hi`.
@@ -715,6 +779,14 @@ impl Shell {
             if trail.len() > 1 && top.as_ref().is_none_or(|s| s.shows_breadcrumbs()) {
                 cmds.extend(chrome::breadcrumbs(ui, trail, t));
             }
+            if let Some(user) = self
+                .app_ctx
+                .signed_in
+                .as_ref()
+                .filter(|u| u.level == ledgerly_api::security::AUDITOR)
+            {
+                auditor_banner(ui, &user.name);
+            }
             if let Some(screen) = top {
                 crate::i18n::set_current(&self.app_ctx.tr);
                 screen_action = screen.ui(ui, &mut self.app_ctx);
@@ -722,6 +794,9 @@ impl Shell {
         });
         if let Some(stack) = self.tabs.active_stack_mut() {
             stack.apply(screen_action);
+        }
+        if std::mem::take(&mut self.app_ctx.reset_to_home) {
+            self.tabs = Tabs::new(Box::new(GatewayScreen::new()));
         }
         cmds
     }
@@ -873,11 +948,24 @@ impl Shell {
         }
         let text_focused = ui.ctx().text_edit_focused();
         let mut cmds: Vec<ChromeCmd> = import.into_iter().collect();
+        let on_switch = self
+            .tabs
+            .active_stack()
+            .is_some_and(|stack| stack.top_title(&self.tr) == self.tr.lit("Switch company"));
+        if !on_switch
+            && ui.input_mut(|i| {
+                self.keymap
+                    .consume_action_outside_text(i, Action::SwitchCompany, text_focused)
+            })
+        {
+            cmds.push(ChromeCmd::SwitchCompany);
+        }
         ui.input_mut(|i| {
             for action in OPENERS {
-                if self
-                    .keymap
-                    .consume_action_outside_text(i, action, text_focused)
+                if !crate::permits::action_hidden(action)
+                    && self
+                        .keymap
+                        .consume_action_outside_text(i, action, text_focused)
                 {
                     cmds.push(ChromeCmd::OpenOnTop(PaletteTarget::Command(action)));
                     break;
@@ -949,6 +1037,46 @@ impl Shell {
             ChromeCmd::Say(text) => self.notice = Some(text),
             ChromeCmd::NeedCompany(text) => self.say_need_company(text),
             ChromeCmd::ToSetup => self.go_to_setup(),
+            ChromeCmd::SwitchCompany => self.open_switch(),
+        }
+    }
+
+    /// Opens the company switch (mock `start.switch`) on top of the active stack: the recent
+    /// companies with the open one marked. With no list kept, or an empty one, the notice says
+    /// so and nothing opens.
+    fn open_switch(&mut self) {
+        let Some(dir) = self.app_ctx.recent_dir.clone() else {
+            self.notice = Some(crate::i18n::lit(
+                "There is no list of companies to switch to; open a file from the start screen.",
+            ));
+            return;
+        };
+        // Every company in the data folder, and the ones opened lately from elsewhere, A to Z.
+        let folder = crate::recent::data_folder();
+        match crate::recent::load(&dir)
+            .map(|recent| crate::recent::switch_list(folder.as_deref(), recent))
+        {
+            Ok(entries) if !entries.is_empty() => {
+                let open = self.app_ctx.company_file.clone();
+                let screen = crate::screens::start::StartScreen::new(dir, entries)
+                    .for_switch(open.as_deref())
+                    .with_folder(folder);
+                if let Some(stack) = self.tabs.active_stack_mut() {
+                    stack.open_screen(Box::new(screen), PaletteMode::OnTop);
+                }
+                self.notice = None;
+            }
+            Ok(_) => {
+                self.notice = Some(crate::i18n::lit(
+                    "There is no company in the data folder or the recent list to switch to.",
+                ));
+            }
+            Err(e) => {
+                self.notice = Some(crate::i18n::tf(
+                    "s23.switch.unreadable",
+                    &[("error", &e.to_string())],
+                ));
+            }
         }
     }
 

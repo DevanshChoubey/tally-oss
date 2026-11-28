@@ -873,3 +873,69 @@ fn certificate_of_an_empty_log_passes_with_no_head() {
     assert_eq!(value_of(&r, "Result"), "PASS");
     assert_eq!(value_of(&r, "Head"), "none (the log is empty)");
 }
+
+// ---------------------------------------------------------------------------------------------
+// S23: the edit log names the user who made each change
+// ---------------------------------------------------------------------------------------------
+
+fn named(seq: u64, by: u64, user: u64, name: &str) -> AuditRecord {
+    rec_by(
+        seq,
+        by,
+        datetime!(2026-04-15 09:00 +5:30),
+        Event::SettingChanged {
+            key: format!("user.{user}.name"),
+            before: String::new(),
+            after: name.to_owned(),
+        },
+    )
+}
+
+#[test]
+fn edit_log_shows_the_name_of_each_user_from_the_user_directory() {
+    // derived: the directory (setting user.<id>.name) names user 1 "Ravi" and user 2 "Asha";
+    // user 2 is later renamed "Asha K", and the log shows the latest name. User 3 has no name
+    // and keeps "user 3". An import job started by user 2 names Asha K.
+    let mut records = vec![
+        named(1, 1, 1, "Ravi"),
+        named(2, 1, 2, "Asha"),
+        rec_by(
+            3,
+            2,
+            datetime!(2026-04-15 10:00 +5:30),
+            posted(1, 1, date!(2026 - 04 - 15)),
+        ),
+        rec_by(
+            4,
+            3,
+            datetime!(2026-04-15 11:00 +5:30),
+            posted(2, 1, date!(2026 - 04 - 15)),
+        ),
+        named(5, 1, 2, "Asha K"),
+    ];
+    let mut import = rec(6, posted(3, 1, date!(2026 - 04 - 15)));
+    import.meta.actor = Actor::Import {
+        job: "file import".to_owned(),
+        on_behalf_of: UserId(2),
+    };
+    records.push(import);
+    let r = run(&records, AuditReportKind::EditLog);
+    assert_eq!(event_row_cells(&r, "1")[3], Cell::Text("Ravi".to_owned()));
+    assert_eq!(event_row_cells(&r, "3")[3], Cell::Text("Asha K".to_owned()));
+    assert_eq!(event_row_cells(&r, "4")[3], Cell::Text("user 3".to_owned()));
+    assert_eq!(
+        event_row_cells(&r, "6")[3],
+        Cell::Text("import 'file import' for Asha K".to_owned())
+    );
+    // derived: Ravi made seq 1, 2 and 5; Asha K made seq 3; user 3 made seq 4; the import is
+    // its own label. Notes are in label order.
+    assert_eq!(
+        r.notes,
+        [
+            "Asha K: 1 event",
+            "Ravi: 3 events",
+            "import 'file import' for Asha K: 1 event",
+            "user 3: 1 event"
+        ]
+    );
+}

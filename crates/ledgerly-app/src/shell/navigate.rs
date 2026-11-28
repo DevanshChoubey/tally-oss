@@ -302,6 +302,12 @@ pub const AI_SETTINGS_KEY: &str = "ai-settings";
 pub const SETUP_KEY: &str = "setup";
 /// The palette key of the Backups and updates screen (round s23).
 pub const BACKUP_KEY: &str = "backup";
+/// The palette key of the Users and security screen (S23).
+pub const SECURITY_KEY: &str = "security";
+/// The palette key of the Export to XML screen (S23).
+pub const EXPORT_XML_KEY: &str = "export-xml";
+/// The palette key of the Import from a spreadsheet screen (S23).
+pub const SHEET_IMPORT_KEY: &str = "sheet-import";
 
 /// The icon a palette row for `target` shows. Screens take the icon the mock's `PAL_SCREENS`
 /// gives them (`design/mock-v2/index.html:1109`); the kinds take the icons of `palResults`
@@ -348,7 +354,7 @@ fn report_icon(key: &str) -> Icon {
         "day-book" => Icon::Book,
         GST_KEY => Icon::Gst,
         BANK_RECON_KEY => Icon::Bank,
-        MASTERS_KEY => Icon::Users,
+        MASTERS_KEY | SECURITY_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
         KEYS_KEY => Icon::Kbd,
         AI_SETTINGS_KEY => Icon::Shield,
@@ -357,7 +363,8 @@ fn report_icon(key: &str) -> Icon {
         ASK_KEY => Icon::Spark,
         QUICK_ENTRY_KEY => Icon::Chat,
         PURCHASE_BILL_KEY => Icon::Purchase,
-        IMPORT_KEY => Icon::Recv,
+        IMPORT_KEY | SHEET_IMPORT_KEY => Icon::Recv,
+        EXPORT_XML_KEY => Icon::Upload,
         other if other.starts_with("bank:") => Icon::Bank,
         other if other.starts_with("ledger:") => Icon::Users,
         // A key is free text, not one of our enums: every other report draws the report icon.
@@ -388,6 +395,9 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(IMPORT_FILE_KEY, "Import masters or vouchers from a file"),
         screen(MASTERS_KEY, "Masters"),
         screen(BANK_RECON_KEY, "Bank reconciliation"),
+        screen(SECURITY_KEY, "Users and security"),
+        screen(EXPORT_XML_KEY, "Export to XML"),
+        screen(SHEET_IMPORT_KEY, "Import from a spreadsheet"),
         screen(KEYS_KEY, "Keyboard map"),
         screen(AI_SETTINGS_KEY, "AI and privacy"),
         screen(SETUP_KEY, "Company setup"),
@@ -792,6 +802,15 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         PURCHASE_BILL_KEY => Ok(Box::new(PurchaseBillScreen::default())),
         KEYS_KEY => Ok(Box::new(KeymapScreen::default())),
         AI_SETTINGS_KEY => Ok(Box::new(AiSettingsScreen::default())),
+        EXPORT_XML_KEY => company_open(ctx, "Export to XML").map(|()| {
+            Box::new(crate::screens::ca::ExportScreen::for_company(ctx)) as Box<dyn Screen>
+        }),
+        SHEET_IMPORT_KEY => company_open(ctx, "Import from a spreadsheet").map(|()| {
+            Box::new(crate::screens::ca::SheetImportScreen::default()) as Box<dyn Screen>
+        }),
+        SECURITY_KEY => company_open(ctx, "Users and security").map(|()| {
+            Box::new(crate::screens::security::SecurityScreen::default()) as Box<dyn Screen>
+        }),
         SETUP_KEY => Ok(Box::new(SetupScreen::default())),
         BACKUP_KEY => Ok(Box::new(BackupScreen::default())),
         other => {

@@ -185,6 +185,10 @@ pub fn restore_from(backup: &Path, target: &Path) -> Result<SqliteStore, StoreEr
             std::io::Error::from(std::io::ErrorKind::NotFound),
         ));
     }
+    // An encrypted backup is itself a vault: it is opened with its password, not restored here.
+    if crate::vault::is_vault_file(backup)? {
+        return Err(StoreError::Encrypted(backup.display().to_string()));
+    }
     check_integrity(backup)?;
     // Reserve the target atomically; fails when it exists, so no other file is touched.
     drop(
@@ -291,6 +295,11 @@ fn backup_file_name(company_file: &Path, clock: Clock) -> String {
 }
 
 fn write_and_verify(store: &SqliteStore, partial: &Path) -> Result<(), StoreError> {
+    // An encrypted company is backed up encrypted, under the same keys; the copy is decrypted
+    // again and its newest event compared before it is kept.
+    if store.is_vault() {
+        return store.write_vault_copy(partial);
+    }
     let partial_str = partial.to_str().ok_or_else(|| {
         StoreError::Encoding(format!(
             "backup path {} is not valid UTF-8",
@@ -320,6 +329,7 @@ fn write_and_verify(store: &SqliteStore, partial: &Path) -> Result<(), StoreErro
     let verifier = SqliteStore {
         conn: copy,
         path: partial.to_path_buf(),
+        vault: None,
     };
     let report = crate::verify::verify_chain(&verifier)?;
     if let Some(seq) = report.first_broken_seq() {
@@ -367,7 +377,7 @@ fn open_read_only(path: &Path) -> Result<Connection, StoreError> {
 }
 
 /// Sequence number and hash of the newest event, `None` for an empty log.
-fn chain_head(conn: &Connection) -> Result<Option<(i64, [u8; 32])>, StoreError> {
+pub(crate) fn chain_head(conn: &Connection) -> Result<Option<(i64, [u8; 32])>, StoreError> {
     Ok(conn
         .query_row(
             "SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1",

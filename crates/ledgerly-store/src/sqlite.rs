@@ -14,6 +14,8 @@ pub struct SqliteStore {
     pub(crate) conn: rusqlite::Connection,
     /// Path of the company file.
     pub(crate) path: PathBuf,
+    /// The keys of an encrypted file; `None` for a plain file. See [`SqliteStore::open_vault`].
+    pub(crate) vault: Option<crate::vault::VaultState>,
 }
 
 impl SqliteStore {

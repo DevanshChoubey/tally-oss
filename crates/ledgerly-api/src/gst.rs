@@ -167,6 +167,10 @@ impl Api {
         period: Period,
         pack: &RulePack,
     ) -> Result<Outcome<Gstr1Return>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -229,6 +233,10 @@ impl Api {
         period: Period,
         pack: &RulePack,
     ) -> Result<Outcome<String>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Print,
+        )?;
         let ret = match self.gstr1_with_pack(gstin, period, pack)? {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             Outcome::Value(ret) => ret,

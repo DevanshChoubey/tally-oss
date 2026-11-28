@@ -13,6 +13,8 @@ pub mod keymap;
 pub mod ocr_setup;
 pub mod open_company;
 pub mod palette;
+pub mod paths;
+pub mod permits;
 pub mod recent;
 pub mod release;
 pub mod screens;
@@ -22,4 +24,4 @@ pub mod ui;
 pub mod update_pref;
 pub mod worker;
 
-pub use screen::{AiTier, AppCtx, KeyHint, Screen, ScreenAction};
+pub use screen::{AiTier, AppCtx, KeyHint, Screen, ScreenAction, SignedIn};

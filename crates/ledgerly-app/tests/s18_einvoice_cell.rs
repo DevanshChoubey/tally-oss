@@ -292,6 +292,10 @@ fn note_for(name: &str, pin: bool) -> Option<String> {
         lock_date: None,
         ai_tier: None,
         tr: ledgerly_app::i18n::Tr::default(),
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     until(&mut screen, &mut app, "e-invoice answer", |s, masters| {
         s.einvoice_note(masters).is_some()
@@ -341,6 +345,10 @@ fn an_incomplete_invoice_does_not_say_json_ready() {
         lock_date: None,
         ai_tier: None,
         tr: ledgerly_app::i18n::Tr::default(),
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     until(&mut screen, &mut app, "e-invoice answer", |s, masters| {
         s.einvoice_note(masters) == Some("JSON ready (INV-01)")

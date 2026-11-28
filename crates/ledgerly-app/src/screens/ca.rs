@@ -1,0 +1,1312 @@
+//! The auditor's file work (S23, mock `SCREENS.ca`): export to XML (`ca.export`) and import from
+//! a spreadsheet (`ca.sheet-import`).
+//!
+//! - [`ExportScreen`] writes `masters.xml` and `vouchers.xml` through
+//!   `Api::export_tally_xml`, in the import form that the XML import reads back, and lists what
+//!   was left out with why (never dropped silently).
+//! - [`SheetImportScreen`] maps the columns of a CSV file or of one worksheet of an XLSX workbook
+//!   to the fields of a ledger, a group, a stock item, an accounting voucher or an inventory
+//!   voucher, previews what would go in (`Api::preview_sheet_import`), saves the mapping as a
+//!   template (`Api::save_mapping_template`) and imports (`Api::import_sheet`). Rows that cannot
+//!   go in are listed with the reason; nothing goes in until Import.
+//!
+//!   A saved template is deleted with Alt+D after a Yes (the product's mapping templates page,
+//!   <https://help.tallysolutions.com/how-to-manage-mapping-templates-for-importing-data/>, read
+//!   2026-11-28).
+//!
+//! Both compute nothing (rule C4): every count and reason comes from the API. Every word goes
+//! through the translations (`i18n::lit` and `i18n::tf`).
+
+#![allow(clippy::float_arithmetic, reason = "layout in points")]
+
+use egui::{Key, Modifiers, RichText};
+use ledgerly_api::{
+    GroupColumns, InventoryColumns, MappingTemplate, MasterColumns, SheetColumn, SheetMapping,
+    SheetPlan, StockItemColumns, VoucherColumns, XmlExportSummary,
+};
+use ledgerly_core::Outcome;
+
+use crate::i18n::{self, Tr};
+use crate::shell::KeyHint;
+use crate::theme::{TEXT_BODY, TEXT_META};
+use crate::ui::button::{ButtonKind, button_icon};
+use crate::ui::card::{card, card_flush};
+use crate::ui::icon::Icon;
+use crate::ui::mock_table::{self, Width, panel_title};
+use crate::ui::note::{NoteKind, note};
+use crate::ui::page_head::page_head;
+use crate::ui::{a11y, para, tokens};
+use crate::worker::{Poll, Ticket};
+use crate::{AppCtx, Screen, ScreenAction};
+
+/// A labelled one-line field.
+fn field(ui: &mut egui::Ui, label: &str, text: &mut String) {
+    let t = tokens(ui);
+    ui.label(RichText::new(label).size(TEXT_META).color(t.text_2));
+    a11y::text_edit(
+        ui,
+        label,
+        egui::TextEdit::singleline(text).desired_width(ui.available_width()),
+    );
+}
+
+/// A cell of owned secondary text.
+fn muted(text: String) -> mock_table::Cell<'static> {
+    Box::new(move |ui| {
+        let t = tokens(ui);
+        ui.add(egui::Label::new(crate::ui::para_text(&text, TEXT_BODY, t.text_2)).wrap());
+    })
+}
+
+/// A cell of owned body text.
+fn plain(text: String) -> mock_table::Cell<'static> {
+    Box::new(move |ui| {
+        let t = tokens(ui);
+        ui.add(egui::Label::new(crate::ui::para_text(&text, TEXT_BODY, t.text)).wrap());
+    })
+}
+
+/// What a ticket gave: the value, or the words for why not.
+fn taken<R>(poll: Poll<Result<R, String>>) -> Option<Result<R, String>> {
+    match poll {
+        Poll::Pending => None,
+        Poll::Ready(answer) => Some(answer),
+        Poll::Taken | Poll::Lost => Some(Err(i18n::lit(
+            "The worker stopped; open the company again.",
+        ))),
+    }
+}
+
+/// The value of an outcome, or why the engine could not produce it.
+fn value<R>(outcome: Outcome<R>) -> Result<R, String> {
+    match outcome {
+        Outcome::Value(v) => Ok(v),
+        Outcome::Unsupported(u) => Err(crate::screens::wire::unsupported_message(
+            &u.what, &u.reason,
+        )),
+    }
+}
+
+// ---- export ------------------------------------------------------------------------------------
+
+/// Export to XML (mock `ca.export`).
+#[derive(Debug)]
+pub struct ExportScreen {
+    folder: String,
+    job: Option<Ticket<Result<XmlExportSummary, String>>>,
+    done: Option<XmlExportSummary>,
+    error: Option<String>,
+}
+
+impl ExportScreen {
+    /// The screen with `folder` in the folder field.
+    #[must_use]
+    pub fn new(folder: String) -> Self {
+        Self {
+            folder,
+            job: None,
+            done: None,
+            error: None,
+        }
+    }
+
+    /// The screen for the open company: the folder field holds `Exports` beside the company
+    /// file, when the file is known, written `~/...` under the home folder (a company in the
+    /// default place gets `~/Documents/Ledgerly/Exports`).
+    #[must_use]
+    pub fn for_company(ctx: &AppCtx) -> Self {
+        let folder = ctx
+            .company_file
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map_or_default(|dir| crate::paths::display(&dir.join("Exports")));
+        Self::new(folder)
+    }
+
+    /// Starts the export into the folder field's folder (Enter).
+    pub fn export(&mut self, ctx: &AppCtx) {
+        if self.job.is_some() {
+            return;
+        }
+        let folder = crate::paths::expand(&self.folder);
+        if folder.as_os_str().is_empty() {
+            self.error = Some(i18n::lit("Type the folder to write the files to."));
+            return;
+        }
+        let Some(worker) = ctx.api.as_ref() else {
+            self.error = Some(i18n::lit("No company is open."));
+            return;
+        };
+        self.error = None;
+        self.done = None;
+        self.job = Some(worker.run(move |api| {
+            std::fs::create_dir_all(&folder).map_err(|e| {
+                i18n::tf(
+                    "s23.ca.folder_not_made",
+                    &[
+                        ("folder", &crate::paths::display(&folder)),
+                        ("error", &e.to_string()),
+                    ],
+                )
+            })?;
+            api.export_tally_xml(&folder)
+                .map_err(|e| i18n::tf("s23.ca.not_written", &[("error", &e.to_string())]))
+                .and_then(value)
+        }));
+    }
+
+    /// What the last export wrote, if it finished.
+    #[must_use]
+    pub fn summary(&self) -> Option<&XmlExportSummary> {
+        self.done.as_ref()
+    }
+
+    /// The refusal shown, if any.
+    #[must_use]
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    /// Whether the export is running.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        self.job.is_some()
+    }
+
+    fn poll(&mut self) {
+        if let Some(answer) = self.job.as_mut().and_then(|t| taken(t.poll())) {
+            self.job = None;
+            match answer {
+                Ok(summary) => self.done = Some(summary),
+                Err(reason) => self.error = Some(reason),
+            }
+        }
+    }
+
+    fn choose_folder(&mut self) {
+        if let Some(dir) = crate::ui::dialogs::pick_folder(&i18n::lit("Folder for the XML files")) {
+            self.folder = crate::paths::display(&dir);
+        }
+    }
+}
+
+impl Screen for ExportScreen {
+    fn title(&self, tr: &Tr) -> String {
+        tr.lit("Export to XML")
+    }
+
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        vec![
+            KeyHint::new("", tr.lit("Export to XML")),
+            KeyHint::new("Enter", tr.lit("Export")),
+            KeyHint::new("Ctrl+O", tr.lit("Choose folder")),
+            KeyHint::new("Esc", tr.lit("Back")),
+        ]
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
+        self.poll();
+        if self.job.is_some() {
+            ui.ctx().request_repaint();
+        }
+        let (enter, open) = ui.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::NONE, Key::Enter),
+                i.consume_key(Modifiers::COMMAND, Key::O),
+            )
+        });
+        let (mut go, mut pick) = (enter, open);
+        page_head(
+            ui,
+            &i18n::lit("Export to XML"),
+            Some(&i18n::lit(
+                "Masters and vouchers as XML that the import of another accounting program reads. Everything left out is listed.",
+            )),
+            |_| {},
+        );
+        ui.set_max_width(820.0);
+        card(ui, |ui| {
+            let t = tokens(ui);
+            field(ui, &i18n::lit("Folder"), &mut self.folder);
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                go |= button_icon(
+                    ui,
+                    Some(Icon::Upload),
+                    &i18n::lit("Export"),
+                    Some("Enter"),
+                    ButtonKind::Primary,
+                )
+                .clicked();
+                pick |= button_icon(
+                    ui,
+                    None,
+                    &i18n::lit("Choose folder"),
+                    Some("Ctrl+O"),
+                    ButtonKind::Secondary,
+                )
+                .clicked();
+            });
+            if self.job.is_some() {
+                ui.add_space(8.0);
+                para(ui, &i18n::lit("Writing the files..."), TEXT_META, t.text_3);
+            }
+            if let Some(error) = &self.error {
+                ui.add_space(10.0);
+                note(ui, NoteKind::Bad, error);
+            }
+            if let Some(done) = &self.done {
+                draw_done(ui, done);
+            }
+        });
+        if pick {
+            self.choose_folder();
+        }
+        if go {
+            self.export(ctx);
+        }
+        ScreenAction::Stay
+    }
+}
+
+/// What an export wrote, and what it left out with why.
+fn draw_done(ui: &mut egui::Ui, done: &XmlExportSummary) {
+    let t = tokens(ui);
+    ui.add_space(10.0);
+    note(
+        ui,
+        NoteKind::Ok,
+        &i18n::tf(
+            "s23.ca.wrote",
+            &[
+                ("masters", &done.masters.to_string()),
+                ("vouchers", &done.vouchers.to_string()),
+            ],
+        ),
+    );
+    ui.add_space(14.0);
+    panel_title(ui, None, &i18n::lit("Left out"));
+    if done.left_out.is_empty() {
+        para(ui, &i18n::lit("Nothing was left out."), TEXT_META, t.text_2);
+    } else {
+        let rows = done
+            .left_out
+            .iter()
+            .map(|l| vec![plain(l.object.clone()), muted(l.reason.clone())])
+            .collect();
+        let (what, why) = (i18n::lit("What"), i18n::lit("Why"));
+        mock_table::table(
+            ui,
+            &[Width::Rest, Width::Rest],
+            Some(&[what.as_str(), why.as_str()]),
+            rows,
+        );
+    }
+}
+
+// ---- spreadsheet import ------------------------------------------------------------------------
+
+/// The fields of a transactions mapping, in the mock's order, with whether each is mandatory.
+const VOUCHER_FIELDS: [(&str, bool); 10] = [
+    ("Date", true),
+    ("Voucher type", true),
+    ("Voucher number", false),
+    ("Party", false),
+    ("Ledger", true),
+    ("Amount", true),
+    ("Dr or Cr", true),
+    ("Narration", false),
+    ("Bill type", false),
+    ("Bill name", false),
+];
+
+/// The fields of a masters (ledger) mapping.
+const MASTER_FIELDS: [(&str, bool); 5] = [
+    ("Name", true),
+    ("Group", true),
+    ("Opening balance", false),
+    ("Dr or Cr", false),
+    ("Bill by bill", false),
+];
+
+/// The fields of a groups mapping.
+const GROUP_FIELDS: [(&str, bool); 2] = [("Name", true), ("Under", true)];
+
+/// The fields of a stock items mapping.
+const STOCK_ITEM_FIELDS: [(&str, bool); 6] = [
+    ("Name", true),
+    ("Under (stock group)", false),
+    ("Unit", true),
+    ("Opening quantity", false),
+    ("Opening rate", false),
+    ("Godown", false),
+];
+
+/// The fields of an inventory vouchers mapping.
+const INVENTORY_FIELDS: [(&str, bool); 10] = [
+    ("Date", true),
+    ("Voucher type", true),
+    ("Voucher number", false),
+    ("Party", false),
+    ("Stock item", true),
+    ("Quantity", true),
+    ("Rate", true),
+    ("Amount", false),
+    ("Godown", false),
+    ("Narration", false),
+];
+
+/// What the sheet holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SheetKind {
+    /// Accounting vouchers.
+    Transactions,
+    /// Ledgers.
+    Masters,
+    /// Account groups.
+    Groups,
+    /// Stock items with their opening stock.
+    StockItems,
+    /// Receipt notes, delivery notes and rejections, line by line.
+    Inventory,
+}
+
+impl SheetKind {
+    /// Every kind, in the order of the screen's buttons.
+    const ALL: [Self; 5] = [
+        Self::Transactions,
+        Self::Masters,
+        Self::Groups,
+        Self::StockItems,
+        Self::Inventory,
+    ];
+
+    /// The button's words.
+    fn label(self) -> String {
+        match self {
+            Self::Transactions => i18n::lit("Vouchers"),
+            Self::Masters => i18n::lit("Ledgers"),
+            Self::Groups => i18n::lit("Groups"),
+            Self::StockItems => i18n::lit("Stock items"),
+            Self::Inventory => i18n::lit("Inventory vouchers"),
+        }
+    }
+
+    /// The fields of a mapping of this kind, with whether each is mandatory.
+    fn fields(self) -> &'static [(&'static str, bool)] {
+        match self {
+            Self::Transactions => &VOUCHER_FIELDS,
+            Self::Masters => &MASTER_FIELDS,
+            Self::Groups => &GROUP_FIELDS,
+            Self::StockItems => &STOCK_ITEM_FIELDS,
+            Self::Inventory => &INVENTORY_FIELDS,
+        }
+    }
+
+    /// What one or several ready rows are: "1 voucher", "2 stock items".
+    fn ready(self, n: usize) -> String {
+        let one = n == 1;
+        let what = match (self, one) {
+            (Self::Transactions | Self::Inventory, true) => i18n::lit("voucher"),
+            (Self::Transactions | Self::Inventory, false) => i18n::lit("vouchers"),
+            (Self::Masters, true) => i18n::lit("ledger"),
+            (Self::Masters, false) => i18n::lit("ledgers"),
+            (Self::Groups, true) => i18n::lit("group"),
+            (Self::Groups, false) => i18n::lit("groups"),
+            (Self::StockItems, true) => i18n::lit("stock item"),
+            (Self::StockItems, false) => i18n::lit("stock items"),
+        };
+        format!("{n} {what}")
+    }
+}
+
+/// What a background job gave back.
+#[derive(Debug)]
+enum SheetAnswer {
+    Templates(Vec<MappingTemplate>),
+    Preview(SheetPlan, Vec<String>, &'static [&'static str]),
+    Imported(ledgerly_api::SheetImportSummary),
+    Saved(String),
+    Deleted(String),
+}
+
+/// Import from a spreadsheet (mock `ca.sheet-import`, `ca.sheet-stock-items` and
+/// `ca.sheet-delete-template`).
+#[derive(Debug)]
+pub struct SheetImportScreen {
+    kind: SheetKind,
+    template: String,
+    file: String,
+    worksheet: String,
+    header_row: String,
+    columns: Vec<String>,
+    templates: Option<Vec<MappingTemplate>>,
+    job: Option<Ticket<Result<SheetAnswer, String>>>,
+    preview: Option<SheetPlan>,
+    preview_heads: &'static [&'static str],
+    worksheets: Vec<String>,
+    imported: Option<ledgerly_api::SheetImportSummary>,
+    confirm_delete: Option<String>,
+    /// The delete question was just asked: the next frame scrolls it into view.
+    scroll_to_question: bool,
+    notice: Option<String>,
+    error: Option<String>,
+}
+
+impl Default for SheetImportScreen {
+    fn default() -> Self {
+        Self {
+            kind: SheetKind::Transactions,
+            template: String::new(),
+            file: String::new(),
+            worksheet: String::new(),
+            header_row: "1".to_owned(),
+            columns: vec![String::new(); VOUCHER_FIELDS.len()],
+            templates: None,
+            job: None,
+            preview: None,
+            preview_heads: &[],
+            worksheets: Vec::new(),
+            imported: None,
+            confirm_delete: None,
+            scroll_to_question: false,
+            notice: None,
+            error: None,
+        }
+    }
+}
+
+/// A column field's text as a column: one to three capital letters are a column letter,
+/// anything else is the header text.
+fn column(text: &str) -> Option<SheetColumn> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let letters = (1..=3).contains(&text.len()) && text.chars().all(|c| c.is_ascii_uppercase());
+    Some(if letters {
+        SheetColumn::Letter(text.to_owned())
+    } else {
+        SheetColumn::Header(text.to_owned())
+    })
+}
+
+/// A column as the field shows it.
+fn column_text(column: Option<&SheetColumn>) -> String {
+    match column {
+        None => String::new(),
+        Some(SheetColumn::Letter(t) | SheetColumn::Header(t)) => t.clone(),
+    }
+}
+
+/// The row and reason table of exceptions (and notes).
+fn exception_table(ui: &mut egui::Ui, rows: Vec<Vec<mock_table::Cell<'static>>>) {
+    let (row, exception) = (i18n::lit("Row"), i18n::lit("Exception"));
+    mock_table::table(
+        ui,
+        &[Width::Fixed(60.0), Width::Rest],
+        Some(&[row.as_str(), exception.as_str()]),
+        rows,
+    );
+}
+
+/// One row of the preview table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewLine {
+    /// The 1-based sheet row.
+    pub row: u32,
+    /// The shown cells as the sheet holds them.
+    pub cells: Vec<String>,
+    /// Why the row would not go in, on the row the exception names.
+    pub exception: Option<String>,
+    /// Whether the row goes in (false for every row of a refused voucher).
+    pub goes_in: bool,
+}
+
+impl SheetImportScreen {
+    /// Fills the form as typing does (tests and the capture tool): the template name, the file,
+    /// and the column of each field in the order the screen lists them.
+    pub fn fill(&mut self, kind: SheetKind, template: &str, file: &str, columns: &[&str]) {
+        self.set_kind(kind);
+        template.clone_into(&mut self.template);
+        file.clone_into(&mut self.file);
+        for (slot, text) in self.columns.iter_mut().zip(columns) {
+            (*text).clone_into(slot);
+        }
+    }
+
+    /// Types the worksheet to read (blank: the first).
+    pub fn set_worksheet(&mut self, name: &str) {
+        name.clone_into(&mut self.worksheet);
+    }
+
+    /// The English labels of the fields the form lists, in order.
+    #[must_use]
+    pub fn field_labels(&self) -> Vec<&'static str> {
+        self.kind.fields().iter().map(|f| f.0).collect()
+    }
+
+    /// The preview, once read.
+    #[must_use]
+    pub fn preview(&self) -> Option<&SheetPlan> {
+        self.preview.as_ref()
+    }
+
+    /// The preview as the screen lists it: the headings of the shown columns (translated), then
+    /// every data row in sheet order with its cells and, on the row an exception names, why it
+    /// would not go in. Empty before a preview.
+    #[must_use]
+    pub fn preview_lines(&self) -> (Vec<String>, Vec<PreviewLine>) {
+        let Some(plan) = &self.preview else {
+            return (Vec::new(), Vec::new());
+        };
+        let heads = self.preview_heads.iter().map(|h| i18n::lit(h)).collect();
+        let lines = plan
+            .rows
+            .iter()
+            .map(|r| {
+                let refused = plan.exceptions.iter().find(|e| e.row == r.owner);
+                PreviewLine {
+                    row: r.row,
+                    cells: r.cells.clone(),
+                    exception: plan
+                        .exceptions
+                        .iter()
+                        .find(|e| e.row == r.row)
+                        .map(|e| e.reason.clone()),
+                    goes_in: refused.is_none(),
+                }
+            })
+            .collect();
+        (heads, lines)
+    }
+
+    /// The worksheets of the previewed workbook (empty for a CSV file).
+    #[must_use]
+    pub fn worksheets(&self) -> &[String] {
+        &self.worksheets
+    }
+
+    /// What the import did, once it finished.
+    #[must_use]
+    pub fn imported(&self) -> Option<&ledgerly_api::SheetImportSummary> {
+        self.imported.as_ref()
+    }
+
+    /// The template the screen is asking to delete, while it asks.
+    #[must_use]
+    pub fn confirming_delete(&self) -> Option<&str> {
+        self.confirm_delete.as_deref()
+    }
+
+    /// The refusal shown, if any.
+    #[must_use]
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    /// The saved templates' names, once read.
+    #[must_use]
+    pub fn template_names(&self) -> Vec<String> {
+        self.templates
+            .as_ref()
+            .map_or_else(Vec::new, |ts| ts.iter().map(|t| t.name.clone()).collect())
+    }
+
+    /// Whether a job is running on the worker.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        self.job.is_some()
+    }
+
+    fn set_kind(&mut self, kind: SheetKind) {
+        if self.kind != kind {
+            self.kind = kind;
+            self.columns = vec![String::new(); kind.fields().len()];
+            self.preview = None;
+        }
+    }
+
+    /// The mapping the form describes, or which mandatory field has no column.
+    fn template_of_form(&self) -> Result<MappingTemplate, String> {
+        let name = self.template.trim();
+        if name.is_empty() {
+            return Err(i18n::lit("Give the template a name."));
+        }
+        let header_row: u32 = self
+            .header_row
+            .trim()
+            .parse()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| i18n::lit("The header row must be a row number, 1 or more."))?;
+        let at = |i: usize| self.columns.get(i).and_then(|t| column(t));
+        let need = |i: usize| {
+            at(i).ok_or_else(|| {
+                let label = self.kind.fields().get(i).map_or("", |f| f.0);
+                i18n::tf("s23.ca.needs_column", &[("field", &i18n::lit(label))])
+            })
+        };
+        let mapping = match self.kind {
+            SheetKind::Transactions => SheetMapping::Transactions(VoucherColumns {
+                date: need(0)?,
+                voucher_type: need(1)?,
+                number: at(2),
+                party: at(3),
+                ledger: need(4)?,
+                amount: need(5)?,
+                side: need(6)?,
+                narration: at(7),
+                bill_type: at(8),
+                bill_name: at(9),
+            }),
+            SheetKind::Masters => SheetMapping::Masters(MasterColumns {
+                name: need(0)?,
+                group: need(1)?,
+                opening: at(2),
+                opening_side: at(3),
+                bill_wise: at(4),
+            }),
+            SheetKind::Groups => SheetMapping::Groups(GroupColumns {
+                name: need(0)?,
+                under: need(1)?,
+            }),
+            SheetKind::StockItems => SheetMapping::StockItems(StockItemColumns {
+                name: need(0)?,
+                under: at(1),
+                unit: need(2)?,
+                opening_qty: at(3),
+                opening_rate: at(4),
+                godown: at(5),
+            }),
+            SheetKind::Inventory => SheetMapping::Inventory(InventoryColumns {
+                date: need(0)?,
+                voucher_type: need(1)?,
+                number: at(2),
+                party: at(3),
+                item: need(4)?,
+                quantity: need(5)?,
+                rate: need(6)?,
+                amount: at(7),
+                godown: at(8),
+                narration: at(9),
+            }),
+        };
+        let sheet = self.worksheet.trim();
+        Ok(MappingTemplate {
+            name: name.to_owned(),
+            sheet: (!sheet.is_empty()).then(|| sheet.to_owned()),
+            header_row,
+            mapping,
+        })
+    }
+
+    /// Puts a saved template into the form.
+    fn load_template(&mut self, template: &MappingTemplate) {
+        self.template.clone_from(&template.name);
+        self.header_row = template.header_row.to_string();
+        self.worksheet = template.sheet.clone().unwrap_or_default();
+        let (kind, columns): (SheetKind, Vec<Option<&SheetColumn>>) = match &template.mapping {
+            SheetMapping::Transactions(c) => (
+                SheetKind::Transactions,
+                vec![
+                    Some(&c.date),
+                    Some(&c.voucher_type),
+                    c.number.as_ref(),
+                    c.party.as_ref(),
+                    Some(&c.ledger),
+                    Some(&c.amount),
+                    Some(&c.side),
+                    c.narration.as_ref(),
+                    c.bill_type.as_ref(),
+                    c.bill_name.as_ref(),
+                ],
+            ),
+            SheetMapping::Masters(c) => (
+                SheetKind::Masters,
+                vec![
+                    Some(&c.name),
+                    Some(&c.group),
+                    c.opening.as_ref(),
+                    c.opening_side.as_ref(),
+                    c.bill_wise.as_ref(),
+                ],
+            ),
+            SheetMapping::Groups(c) => (SheetKind::Groups, vec![Some(&c.name), Some(&c.under)]),
+            SheetMapping::StockItems(c) => (
+                SheetKind::StockItems,
+                vec![
+                    Some(&c.name),
+                    c.under.as_ref(),
+                    Some(&c.unit),
+                    c.opening_qty.as_ref(),
+                    c.opening_rate.as_ref(),
+                    c.godown.as_ref(),
+                ],
+            ),
+            SheetMapping::Inventory(c) => (
+                SheetKind::Inventory,
+                vec![
+                    Some(&c.date),
+                    Some(&c.voucher_type),
+                    c.number.as_ref(),
+                    c.party.as_ref(),
+                    Some(&c.item),
+                    Some(&c.quantity),
+                    Some(&c.rate),
+                    c.amount.as_ref(),
+                    c.godown.as_ref(),
+                    c.narration.as_ref(),
+                ],
+            ),
+        };
+        self.set_kind(kind);
+        self.columns = columns.into_iter().map(column_text).collect();
+    }
+
+    /// Starts reading the saved templates.
+    fn read_templates(&mut self, ctx: &AppCtx) {
+        let Some(worker) = ctx.api.as_ref() else {
+            self.error = Some(i18n::lit("No company is open."));
+            return;
+        };
+        self.job = Some(worker.run(|api| {
+            api.mapping_templates()
+                .map_err(|e| i18n::tf("s23.ca.templates_unreadable", &[("error", &e.to_string())]))
+                .and_then(value)
+                .map(SheetAnswer::Templates)
+        }));
+    }
+
+    /// Starts the preview (Alt+P), the save (Ctrl+S) or the import (Enter).
+    pub fn start(&mut self, what: SheetJob, ctx: &AppCtx) {
+        if self.job.is_some() {
+            return;
+        }
+        let template = match self.template_of_form() {
+            Ok(t) => t,
+            Err(reason) => {
+                self.error = Some(reason);
+                return;
+            }
+        };
+        let file = crate::paths::expand(&self.file);
+        if what != SheetJob::Save && file.as_os_str().is_empty() {
+            self.error = Some(i18n::lit("Type the file to import."));
+            return;
+        }
+        let Some(worker) = ctx.api.as_ref() else {
+            self.error = Some(i18n::lit("No company is open."));
+            return;
+        };
+        self.error = None;
+        self.notice = None;
+        self.job = Some(worker.run(move |api| {
+            match what {
+                SheetJob::Preview => {
+                    let plan = api
+                        .preview_sheet_import(&template, &file)
+                        .map_err(|e| format!("{e}."))
+                        .and_then(value)?;
+                    let sheets = ledgerly_api::sheet_names(&file).map_err(|e| format!("{e}."))?;
+                    Ok(SheetAnswer::Preview(
+                        plan,
+                        sheets,
+                        template.mapping.shown_fields(),
+                    ))
+                }
+                SheetJob::Import => api
+                    .import_sheet(&template, &file)
+                    .map_err(|e| format!("{e}."))
+                    .and_then(value)
+                    .map(SheetAnswer::Imported),
+                SheetJob::Save => {
+                    let name = template.name.clone();
+                    api.save_mapping_template(&template)
+                        .map_err(|e| i18n::tf("s23.ca.not_saved", &[("error", &e.to_string())]))
+                        .and_then(value)
+                        .map(|()| SheetAnswer::Saved(name))
+                }
+            }
+        }));
+    }
+
+    /// Asks before deleting the saved template named in the form (Alt+D).
+    fn ask_delete(&mut self) {
+        let name = self.template.trim();
+        if self.template_names().iter().any(|n| n == name) {
+            self.error = None;
+            self.confirm_delete = Some(name.to_owned());
+            self.scroll_to_question = true;
+        } else {
+            self.error = Some(i18n::lit("There is no saved template by this name."));
+        }
+    }
+
+    /// Deletes the template the screen asked about (Yes).
+    fn delete(&mut self, ctx: &AppCtx) {
+        let Some(name) = self.confirm_delete.take() else {
+            return;
+        };
+        let Some(worker) = ctx.api.as_ref() else {
+            self.error = Some(i18n::lit("No company is open."));
+            return;
+        };
+        self.job = Some(worker.run(move |api| {
+            api.delete_mapping_template(&name)
+                .map_err(|e| i18n::tf("s23.ca.not_deleted", &[("error", &e.to_string())]))
+                .and_then(value)
+                .map(|()| SheetAnswer::Deleted(name))
+        }));
+    }
+
+    fn poll(&mut self) {
+        let Some(answer) = self.job.as_mut().and_then(|t| taken(t.poll())) else {
+            return;
+        };
+        self.job = None;
+        match answer {
+            Ok(SheetAnswer::Templates(list)) => {
+                if self.template.is_empty()
+                    && let Some(first) = list.first()
+                {
+                    self.load_template(first);
+                }
+                self.templates = Some(list);
+            }
+            Ok(SheetAnswer::Preview(plan, sheets, heads)) => {
+                self.imported = None;
+                self.preview = Some(plan);
+                self.preview_heads = heads;
+                self.worksheets = sheets;
+            }
+            Ok(SheetAnswer::Imported(summary)) => {
+                crate::shell::submit::note_changed();
+                self.preview = None;
+                self.imported = Some(summary);
+            }
+            Ok(SheetAnswer::Saved(name)) => {
+                self.notice = Some(i18n::tf("s23.ca.saved", &[("name", &name)]));
+                self.templates = None;
+            }
+            Ok(SheetAnswer::Deleted(name)) => {
+                self.notice = Some(i18n::tf("s23.ca.deleted", &[("name", &name)]));
+                self.templates = None;
+            }
+            Err(reason) => self.error = Some(reason),
+        }
+    }
+
+    #[allow(clippy::too_many_lines, reason = "one row per field of the kind")]
+    fn draw_mapping(&mut self, ui: &mut egui::Ui) -> Option<SheetJob> {
+        let mut want = None;
+        panel_title(ui, None, &i18n::lit("Mapping"));
+        ui.horizontal_wrapped(|ui| {
+            for kind in SheetKind::ALL {
+                let style = if self.kind == kind {
+                    ButtonKind::Primary
+                } else {
+                    ButtonKind::Secondary
+                };
+                if button_icon(ui, None, &kind.label(), None, style).clicked() {
+                    self.set_kind(kind);
+                }
+            }
+        });
+        ui.add_space(8.0);
+        ui.columns(2, |cols| {
+            if let [left, right] = cols {
+                field(left, &i18n::lit("Template"), &mut self.template);
+                field(right, &i18n::lit("File"), &mut self.file);
+            }
+        });
+        ui.add_space(6.0);
+        ui.columns(2, |cols| {
+            if let [left, right] = cols {
+                field(left, &i18n::lit("Worksheet"), &mut self.worksheet);
+                field(right, &i18n::lit("Header row"), &mut self.header_row);
+            }
+        });
+        let t = tokens(ui);
+        if !self.worksheets.is_empty() {
+            ui.add_space(4.0);
+            para(
+                ui,
+                &i18n::tf(
+                    "s23.ca.worksheets",
+                    &[("names", &self.worksheets.join(", "))],
+                ),
+                TEXT_META,
+                t.text_3,
+            );
+        }
+        ui.add_space(10.0);
+        let fields = self.kind.fields();
+        egui::Grid::new("sheet-mapping")
+            .num_columns(2)
+            .spacing([12.0, 6.0])
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(i18n::lit("Field"))
+                        .size(TEXT_META)
+                        .color(t.text_3),
+                );
+                ui.label(
+                    RichText::new(i18n::lit("Column (letter or header)"))
+                        .size(TEXT_META)
+                        .color(t.text_3),
+                );
+                ui.end_row();
+                for ((label, mandatory), text) in fields.iter().zip(self.columns.iter_mut()) {
+                    let words = i18n::lit(label);
+                    let shown = if *mandatory {
+                        words
+                    } else {
+                        i18n::tf("s23.ca.optional", &[("field", &words)])
+                    };
+                    ui.label(RichText::new(&shown).size(TEXT_BODY).color(t.text));
+                    a11y::text_edit(
+                        ui,
+                        label,
+                        egui::TextEdit::singleline(text).desired_width(160.0),
+                    );
+                    ui.end_row();
+                }
+            });
+        ui.add_space(12.0);
+        ui.horizontal_wrapped(|ui| {
+            let button = |ui: &mut egui::Ui, words: &str, key: &str, kind: ButtonKind| {
+                button_icon(ui, None, &i18n::lit(words), Some(key), kind).clicked()
+            };
+            if button(ui, "Import", "Enter", ButtonKind::Primary) {
+                want = Some(SheetJob::Import);
+            }
+            if button(ui, "Preview", "Alt+P", ButtonKind::Secondary) {
+                want = Some(SheetJob::Preview);
+            }
+            if button(ui, "Save template", "Ctrl+S", ButtonKind::Secondary) {
+                want = Some(SheetJob::Save);
+            }
+            if button(ui, "Delete template", "Alt+D", ButtonKind::Secondary) {
+                self.ask_delete();
+            }
+        });
+        want
+    }
+
+    /// The question before a template is deleted; answers whether Yes or No was clicked.
+    fn draw_confirm(&self, ui: &mut egui::Ui) -> Option<bool> {
+        let name = self.confirm_delete.as_deref()?;
+        let mut answer = None;
+        ui.add_space(10.0);
+        note(
+            ui,
+            NoteKind::Warn,
+            &format!(
+                "{} {}",
+                i18n::tf("s23.ca.delete_question", &[("name", name)]),
+                i18n::lit("Only the saved mapping goes; nothing imported with it changes.")
+            ),
+        );
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if button_icon(
+                ui,
+                None,
+                &i18n::lit("Yes, delete"),
+                Some("Enter"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
+                answer = Some(true);
+            }
+            if button_icon(
+                ui,
+                None,
+                &i18n::lit("No"),
+                Some("Esc"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
+                answer = Some(false);
+            }
+        });
+        if self.scroll_to_question {
+            ui.scroll_to_cursor(Some(egui::Align::Max));
+        }
+        answer
+    }
+
+    /// Every row of the preview, ready or not, with the shown columns and the exception.
+    fn draw_preview_table(&self, ui: &mut egui::Ui) {
+        let (heads, lines) = self.preview_lines();
+        if lines.is_empty() {
+            return;
+        }
+        let row = i18n::lit("Row");
+        let exception = i18n::lit("Exception");
+        let mut head: Vec<&str> = vec![row.as_str()];
+        head.extend(heads.iter().map(String::as_str));
+        head.push(exception.as_str());
+        let mut widths = vec![Width::Fixed(52.0)];
+        widths.extend(heads.iter().map(|_| Width::Rest));
+        widths.push(Width::Rest);
+        let rows = lines
+            .into_iter()
+            .map(|l| {
+                let mut cells: Vec<mock_table::Cell<'static>> = vec![plain(l.row.to_string())];
+                cells.extend(l.cells.into_iter().map(plain));
+                cells.push(muted(l.exception.unwrap_or_default()));
+                cells
+            })
+            .collect();
+        mock_table::table(ui, &widths, Some(&head), rows);
+        ui.add_space(8.0);
+    }
+
+    fn draw_result(&self, ui: &mut egui::Ui) {
+        let t = tokens(ui);
+        if let Some(plan) = &self.preview {
+            let ready = plan.vouchers.len()
+                + plan.ledgers.len()
+                + plan.groups.len()
+                + plan.stock_items.len();
+            self.draw_preview_table(ui);
+            if !plan.notes.is_empty() {
+                let rows = plan
+                    .notes
+                    .iter()
+                    .map(|n| {
+                        vec![
+                            plain(n.row.to_string()),
+                            muted(i18n::tf("s23.ca.note", &[("reason", &n.reason)])),
+                        ]
+                    })
+                    .collect();
+                exception_table(ui, rows);
+                ui.add_space(8.0);
+            }
+            let n = plan.exceptions.len();
+            let exceptions = if n == 1 {
+                i18n::lit("1 exception")
+            } else {
+                i18n::tf("s23.ca.exceptions", &[("n", &n.to_string())])
+            };
+            para(
+                ui,
+                &i18n::tf(
+                    "s23.ca.ready",
+                    &[
+                        ("ready", &self.kind.ready(ready)),
+                        ("exceptions", &exceptions),
+                    ],
+                ),
+                TEXT_BODY,
+                t.text,
+            );
+        } else if let Some(done) = &self.imported {
+            note(
+                ui,
+                NoteKind::Ok,
+                &i18n::tf(
+                    "s23.ca.imported",
+                    &[
+                        ("created", &done.created.to_string()),
+                        ("left", &done.exceptions.len().to_string()),
+                    ],
+                ),
+            );
+            if !done.exceptions.is_empty() {
+                ui.add_space(8.0);
+                let rows = done
+                    .exceptions
+                    .iter()
+                    .map(|e| vec![plain(e.row.to_string()), muted(e.reason.clone())])
+                    .collect();
+                exception_table(ui, rows);
+            }
+        } else {
+            para(
+                ui,
+                &i18n::lit(
+                    "Preview (Alt+P) lists what would go in and every row that would not, with why.",
+                ),
+                TEXT_META,
+                t.text_3,
+            );
+        }
+    }
+}
+
+/// What a sheet import button or key starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SheetJob {
+    /// Read the file and list what would go in (Alt+P).
+    Preview,
+    /// Import (Enter).
+    Import,
+    /// Save the mapping as a template (Ctrl+S).
+    Save,
+}
+
+/// What a key asked for this frame.
+enum SheetKey {
+    Job(SheetJob),
+    AskDelete,
+    Answer(bool),
+}
+
+impl Screen for SheetImportScreen {
+    fn title(&self, tr: &Tr) -> String {
+        tr.lit("Import from a spreadsheet")
+    }
+
+    /// The delete question while it is asked, else the title (mock `ca.sheet-delete-template`).
+    fn key_bar_name(&self, tr: &Tr) -> String {
+        if self.confirm_delete.is_some() {
+            tr.lit("Delete template?")
+        } else {
+            self.title(tr)
+        }
+    }
+
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        if self.confirm_delete.is_some() {
+            return vec![
+                KeyHint::new("", tr.lit("Delete template?")),
+                KeyHint::new("Enter", tr.lit("Yes")),
+                KeyHint::new("Esc", tr.lit("No")),
+            ];
+        }
+        vec![
+            KeyHint::new("", tr.lit("Import from a spreadsheet")),
+            KeyHint::new("Enter", tr.lit("Import")),
+            KeyHint::new("Alt+P", tr.lit("Preview")),
+            KeyHint::new("Ctrl+S", tr.lit("Save template")),
+            KeyHint::new("Alt+D", tr.lit("Delete template")),
+            KeyHint::new("Esc", tr.lit("Back")),
+        ]
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the keys, the views and the delete question"
+    )]
+    fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
+        if self.templates.is_none() && self.job.is_none() && self.error.is_none() {
+            self.read_templates(ctx);
+        }
+        self.poll();
+        if self.job.is_some() {
+            ui.ctx().request_repaint();
+        }
+        let asking = self.confirm_delete.is_some();
+        let keyed = ui.input_mut(|i| {
+            if asking {
+                // While the question is up, only its answers count; Esc stays on this screen.
+                if i.consume_key(Modifiers::NONE, Key::Enter) {
+                    Some(SheetKey::Answer(true))
+                } else if i.consume_key(Modifiers::NONE, Key::Escape) {
+                    Some(SheetKey::Answer(false))
+                } else {
+                    None
+                }
+            } else if i.consume_key(Modifiers::ALT, Key::P) {
+                Some(SheetKey::Job(SheetJob::Preview))
+            } else if i.consume_key(Modifiers::COMMAND, Key::S) {
+                Some(SheetKey::Job(SheetJob::Save))
+            } else if i.consume_key(Modifiers::ALT, Key::D) {
+                Some(SheetKey::AskDelete)
+            } else if i.consume_key(Modifiers::NONE, Key::Enter) {
+                Some(SheetKey::Job(SheetJob::Import))
+            } else {
+                None
+            }
+        });
+        page_head(
+            ui,
+            &i18n::lit("Import from a spreadsheet"),
+            Some(&i18n::lit(
+                "Masters, stock items or vouchers from a spreadsheet, with the columns mapped once and saved.",
+            )),
+            |_| {},
+        );
+        let mut clicked = None;
+        let mut answered = None;
+        // The mapping can be taller than the window; the page scrolls, and the delete question
+        // is scrolled into view when it is asked (mock `ca.sheet-delete-template`).
+        egui::ScrollArea::vertical()
+            .id_salt("sheet-import")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.columns(2, |cols| {
+                    if let [left, right] = cols {
+                        card(left, |ui| {
+                            clicked = self.draw_mapping(ui);
+                            answered = self.draw_confirm(ui);
+                            let names = self.template_names();
+                            if !names.is_empty() {
+                                ui.add_space(8.0);
+                                let t = tokens(ui);
+                                para(
+                                    ui,
+                                    &i18n::tf(
+                                        "s23.ca.saved_templates",
+                                        &[("names", &names.join(", "))],
+                                    ),
+                                    TEXT_META,
+                                    t.text_3,
+                                );
+                            }
+                        });
+                        card_flush(right, |ui| {
+                            egui::Frame::new()
+                                .inner_margin(egui::Margin::same(12))
+                                .show(ui, |ui| {
+                                    if let Some(error) = &self.error {
+                                        note(ui, NoteKind::Bad, error);
+                                        ui.add_space(8.0);
+                                    }
+                                    if let Some(text) = &self.notice {
+                                        note(ui, NoteKind::Ok, text);
+                                        ui.add_space(8.0);
+                                    }
+                                    if self.job.is_some() {
+                                        para(
+                                            ui,
+                                            &i18n::lit("Reading the file..."),
+                                            TEXT_META,
+                                            tokens(ui).text_3,
+                                        );
+                                    }
+                                    self.draw_result(ui);
+                                });
+                        });
+                    }
+                });
+            });
+        if self.confirm_delete.is_some() {
+            self.scroll_to_question = false;
+        }
+        match keyed {
+            Some(SheetKey::Answer(yes)) => answered = Some(yes),
+            Some(SheetKey::AskDelete) => self.ask_delete(),
+            Some(SheetKey::Job(job)) => clicked = clicked.or(Some(job)),
+            None => {}
+        }
+        match answered {
+            Some(true) => self.delete(ctx),
+            Some(false) => self.confirm_delete = None,
+            None => {
+                if let Some(what) = clicked
+                    && self.confirm_delete.is_none()
+                {
+                    self.start(what, ctx);
+                }
+            }
+        }
+        ScreenAction::Stay
+    }
+}

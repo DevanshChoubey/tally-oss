@@ -97,6 +97,15 @@ pub fn open_file(title: &str, filters: &[(&str, &[&str])]) -> Option<PathBuf> {
     dialog.pick_file()
 }
 
+/// A folder dialog: the folder chosen, or `None` when cancelled (or dialogs are off).
+#[must_use]
+pub fn pick_folder(title: &str) -> Option<PathBuf> {
+    if !system_dialogs_enabled() {
+        return None;
+    }
+    rfd::FileDialog::new().set_title(title).pick_folder()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

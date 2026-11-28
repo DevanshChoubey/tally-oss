@@ -217,6 +217,10 @@ fn app_with(masters: Masters) -> AppCtx {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     }
 }
 
@@ -576,6 +580,10 @@ fn a_create_from_the_palette_without_books_says_why() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let mut s = MastersScreen::creating_ledger("Ramesh Kirana");
     frame(&ctx, &mut s, &mut app, RawInput::default());

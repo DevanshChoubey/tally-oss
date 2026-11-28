@@ -97,11 +97,15 @@ pub fn command_route(action: Action) -> CommandRoute {
     }
 }
 
-/// Whether a palette row or sidebar entry for `target` is shown: a command with no route is not.
+/// Whether a palette row or sidebar entry for `target` is shown: a command with no route is not,
+/// nor one entering a voucher the signed-in user's level may not create ([`crate::permits`]).
 #[must_use]
 pub fn target_is_shown(target: &PaletteTarget) -> bool {
     match target {
-        PaletteTarget::Command(action) => command_route(*action) != CommandRoute::Hidden,
+        PaletteTarget::Command(action) => {
+            command_route(*action) != CommandRoute::Hidden
+                && !crate::permits::action_hidden(*action)
+        }
         PaletteTarget::Run(_)
         | PaletteTarget::Report(_)
         | PaletteTarget::Master(_)

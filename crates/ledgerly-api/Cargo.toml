@@ -20,6 +20,7 @@ ledgerly-reports.workspace = true
 ledgerly-bank.workspace = true
 ledgerly-bankfmt.workspace = true
 ledgerly-tally-bridge.workspace = true
+ledgerly-tally-xml.workspace = true
 ledgerly-assist.workspace = true
 ledgerly-print.workspace = true
 time.workspace = true
@@ -28,8 +29,14 @@ tracing.workspace = true
 sha2.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+serde.workspace = true
+argon2.workspace = true
+rand_core.workspace = true
+csv.workspace = true
+calamine.workspace = true
 
 [dev-dependencies]
+rust_xlsxwriter.workspace = true
 tempfile.workspace = true
 rusqlite.workspace = true
 

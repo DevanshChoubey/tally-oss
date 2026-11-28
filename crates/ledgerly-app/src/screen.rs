@@ -124,4 +124,24 @@ pub struct AppCtx {
     pub ai_tier: Option<AiTier>,
     /// The strings in the language the user chose (`i18n`). Screens draw their text with it.
     pub tr: crate::i18n::Tr,
+    /// The user signed in to the open company (S23); `None` with security control off or no
+    /// company open. The shell draws the read-only banner for the Auditor level from it.
+    pub signed_in: Option<SignedIn>,
+    /// The file of the open company, when it was opened from a file the user picked or listed
+    /// (the F3 switch marks it "open now").
+    pub company_file: Option<std::path::PathBuf>,
+    /// Where the list of recent companies lives, when the app keeps one (the F3 switch reads it).
+    pub recent_dir: Option<std::path::PathBuf>,
+    /// A company was just opened from the Start screen, the switch or the gate: the shell closes
+    /// every tab and shows the new company's home, so no screen of the old company stays open.
+    pub reset_to_home: bool,
+}
+
+/// Who is signed in to the open company, as `ledgerly_api::UserAccount` names them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedIn {
+    /// User name.
+    pub name: String,
+    /// Security level name (or the administrator's).
+    pub level: String,
 }

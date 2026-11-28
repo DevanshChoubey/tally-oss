@@ -75,6 +75,10 @@ fn app(books: Books, api: Option<Api>) -> AppCtx {
         api: api.map(|a| ApiWorker::spawn(a).unwrap()),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     }
 }
 

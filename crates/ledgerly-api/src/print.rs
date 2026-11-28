@@ -62,6 +62,7 @@ impl Api {
         id: VoucherId,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
+        self.guard_signed_in()?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -151,6 +152,10 @@ impl Api {
         p: &ReportParams,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
+        self.guard_report(
+            crate::users::report_facility(&p.kind),
+            crate::security::Action::Print,
+        )?;
         let printable = match &p.kind {
             ReportKind::TrialBalance
             | ReportKind::BalanceSheet

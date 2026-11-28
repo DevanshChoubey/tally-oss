@@ -191,6 +191,10 @@ fn bills_that_arrive_late_still_take_the_keyboard() {
         api: None,
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     let mut s = open(&b);

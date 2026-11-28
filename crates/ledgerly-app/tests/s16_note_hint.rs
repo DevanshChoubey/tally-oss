@@ -71,6 +71,10 @@ fn settle(s: &mut ItemInvoiceScreen, books: &Books, api: Api) {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
     };
     let ctx = egui::Context::default();
     for _ in 0..2000 {
