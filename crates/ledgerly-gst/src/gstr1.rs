@@ -14,7 +14,9 @@
 //! `period` gets exactly one [`BucketedVoucher`]; vouchers outside it are not part of this return
 //! and get none. The same date selects the period in GSTR-3B (card G10) for sales. A voucher whose
 //! time of supply cannot be decided is placed by its voucher date and listed as `NeedsCorrection`. The return holds Table 4 (B2B), 5
-//! (B2CL), 6A (exports), 7 (B2CS, net of credit notes), 8 (nil, exempt, non-GST), 9B (CDNR, and
+//! (B2CL), 6A (exports), 6B and 6C (SEZ supplies and deemed exports, as B2B rows of their
+//! invoice type), 7 (B2CS, net of
+//! credit notes), 8 (nil, exempt, non-GST), 9B (CDNR, and
 //! CDNUR for notes on B2CL invoices), 12 (HSN) and 13 (documents issued).
 //!
 //! # Buckets
@@ -93,7 +95,8 @@
 //!
 //! # Not built (`unsupported:` per voucher)
 //!
-//! Exports, SEZ supplies and reverse charge (the tax computation refuses them), advances
+//! Outward supplies under reverse charge and exports of services (the tax computation refuses
+//! them), advances
 //! (Tables 11A and 11B have no data shape), e-commerce operator supplies (all B2CS rows are "other
 //! than e-commerce"), amendments, and the time-of-supply rules of card G12 beyond the voucher's
 //! own `supply_date` (the same date rule as [`compute_voucher_tax`] is used, because it demands
