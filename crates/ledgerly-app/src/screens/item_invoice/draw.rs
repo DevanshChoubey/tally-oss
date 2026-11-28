@@ -10,6 +10,7 @@
 
 use super::compute;
 use super::draft::{line_amount, particular_side};
+use super::export::{ExportField, ZeroRatedParty, export_fields};
 use super::extras::BalanceShown;
 use super::keys::{Prompt, read_keys};
 use super::with_engine_lines;
@@ -38,7 +39,7 @@ use egui::{Frame, Id, Margin, Rect, Response, RichText, Ui};
 use ledgerly_api::{Command, is_gst_tax_ledger};
 use ledgerly_core::format::amount_in_words;
 use ledgerly_core::{DrCr, LedgerId, Outcome, StateCode};
-use ledgerly_model::{Masters, Voucher};
+use ledgerly_model::{Masters, RegistrationType, Voucher};
 
 /// The one-line purpose under the page title of an item invoice (index.html:1282). The screen asks
 /// the engine again after every edit that changes the invoice.
@@ -247,6 +248,17 @@ pub struct LineShown {
 }
 
 /// The row a field belongs to, for the field kinds that live in the line table.
+/// The id, caption and hint of an export field.
+fn export_spec(field: ExportField) -> (&'static str, &'static str, &'static str) {
+    match field {
+        ExportField::ZeroRated => ("zero-rated", "Zero rated", "IGST or LUT"),
+        ExportField::ShippingBillNo => ("ship-bill", "Shipping bill no.", ""),
+        ExportField::ShippingBillDate => ("ship-date", "Shipping bill date", "dd-mm-yyyy"),
+        ExportField::PortCode => ("port", "Port code", ""),
+        ExportField::Country => ("country", "Country", "two letters, e.g. AE"),
+    }
+}
+
 fn row_of(field: Field) -> Option<usize> {
     match field {
         Field::Item(i) | Field::Qty(i) | Field::Rate(i) | Field::Discount(i) | Field::Amount(i) => {
@@ -264,6 +276,7 @@ fn row_of(field: Field) -> Option<usize> {
         | Field::BillKind(_)
         | Field::BillName(_)
         | Field::BillAmount(_)
+        | Field::Export(_)
         | Field::Narration => None,
     }
 }
@@ -560,23 +573,24 @@ fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
         .get(&party)
         .and_then(|l| l.party.as_ref())
         .and_then(|p| p.gstin.as_ref());
-    match gstin {
-        Some(gstin) => {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(gstin.as_str()).size(TEXT_BODY).color(t.text));
-                // A `Gstin` exists only after `Gstin::parse`, which checks the check character.
-                badge(ui, BadgeKind::Ok, &tr.t("invoice.check_ok"));
-            });
-        }
-        None => {
-            ui.label(
-                RichText::new(tr.t("invoice.unregistered"))
-                    .size(TEXT_BODY)
-                    .color(t.text_2),
-            );
-        }
+    if let Some(gstin) = gstin {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(gstin.as_str()).size(TEXT_BODY).color(t.text));
+            // A `Gstin` exists only after `Gstin::parse`, which checks the check character.
+            badge(ui, BadgeKind::Ok, &tr.t("invoice.check_ok"));
+        });
+    } else {
+        let overseas =
+            super::export::zero_rated_party(masters, Some(party)) == Some(ZeroRatedParty::Overseas);
+        let text = if overseas {
+            crate::i18n::lit("Outside India: no GSTIN")
+        } else {
+            tr.t("invoice.unregistered")
+        };
+        ui.label(RichText::new(text).size(TEXT_BODY).color(t.text_2));
     }
 }
+
 /// The e-Invoice cell (index.html: "JSON ready (INV-01)", "Not ready" with the reason, "Not
 /// applicable: B2C"). It says "JSON ready" only when the API mapped this invoice to the schema;
 /// until it has answered the cell shows a dash, as the tax box does.
@@ -585,12 +599,13 @@ fn einvoice_cell(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>, state:
     let Some(party) = party else {
         return;
     };
-    let registered = masters
+    // An export maps too: the buyer outside India is named URP (`ledgerly_api::einvoice`).
+    let mapped = masters
         .ledgers
         .get(&party)
         .and_then(|l| l.party.as_ref())
-        .is_some_and(|p| p.gstin.is_some());
-    if !registered {
+        .is_some_and(|p| p.gstin.is_some() || p.registration == RegistrationType::Overseas);
+    if !mapped {
         ui.label(
             RichText::new(crate::i18n::lit("Not applicable: B2C"))
                 .size(TEXT_BODY)
@@ -697,6 +712,7 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         | Field::BillKind(_)
         | Field::BillName(_)
         | Field::BillAmount(_)
+        | Field::Export(_)
         | Field::Narration => "Choices",
     })
 }
@@ -921,14 +937,26 @@ impl ItemInvoiceScreen {
                     );
                     note_field(label, shown.response.rect);
                 }
+                let outside = self.zero_rated == Some(ZeroRatedParty::Overseas);
                 let shown = sheet::fld(
                     ui,
                     total,
                     1,
                     |ui| sheet::caption(ui, &crate::i18n::lit("Place of supply"), None),
                     |ui| {
-                        let s = spec("place", "Place of supply", Field::Place, "code or name");
-                        text_field(ui, cx, &s, &mut self.draft.place_text, BOXED);
+                        if outside {
+                            // IGST Act s.7(5): an export is inter-State; its place is not asked.
+                            sheet::read_only(ui, |ui| {
+                                ui.label(
+                                    RichText::new(crate::i18n::lit("Outside India"))
+                                        .size(TEXT_BODY)
+                                        .color(tokens(ui).text),
+                                );
+                            });
+                        } else {
+                            let s = spec("place", "Place of supply", Field::Place, "code or name");
+                            text_field(ui, cx, &s, &mut self.draft.place_text, BOXED);
+                        }
                     },
                 );
                 note_field("Place of supply", shown.response.rect);
@@ -1008,6 +1036,25 @@ impl ItemInvoiceScreen {
                     note_field("e-Invoice", shown.response.rect);
                 }
             });
+            // The head's four columns: the export fields wrap onto a second row.
+            for row in export_fields(self.zero_rated).chunks(4) {
+                sheet::head_row(ui, |ui| {
+                    for &field in row {
+                        let (id, name, hint) = export_spec(field);
+                        let shown = sheet::fld(
+                            ui,
+                            total,
+                            1,
+                            |ui| sheet::caption(ui, &crate::i18n::lit(name), None),
+                            |ui| {
+                                let s = spec(id, name, Field::Export(field), hint);
+                                text_field(ui, cx, &s, self.draft.export.text_mut(field), BOXED);
+                            },
+                        );
+                        note_field(name, shown.response.rect);
+                    }
+                });
+            }
             if required {
                 sheet::head_row(ui, |ui| {
                     let shown = sheet::fld(
@@ -1558,6 +1605,7 @@ impl ItemInvoiceScreen {
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
+            | Field::Export(_)
             | Field::Narration => None,
         };
         let party_focused = self.focus == Field::Party;
@@ -1661,6 +1709,7 @@ impl ItemInvoiceScreen {
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
+            | Field::Export(_)
             | Field::Narration => None,
         };
         let parts = &mut self.draft.particulars;
@@ -1765,6 +1814,9 @@ impl ItemInvoiceScreen {
         masters: &Masters,
         block: &GstBlock,
     ) -> Option<(String, &'static str, String)> {
+        if self.zero_rated == Some(ZeroRatedParty::Overseas) {
+            return None;
+        }
         let place = super::parse_place(&self.draft.place_text).ok()?;
         let supplier = self
             .draft
@@ -2185,6 +2237,7 @@ impl ItemInvoiceScreen {
     )]
     fn draw(&mut self, ui: &mut Ui, masters: &Masters) -> ScreenAction {
         let tr = &crate::i18n::current();
+        self.read_zero_rated(masters);
         self.shown = Shown::default();
         let base = ui.scope_id().with("item-invoice");
         // While a save is out the form stays on screen but takes no keys.

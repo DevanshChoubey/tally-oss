@@ -39,16 +39,10 @@ use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
 use crate::voucher_gst::compute_for;
 
-/// The `Voucher::extra` key of an export's shipping bill number (`ExpDtls.ShipBNo`).
-pub const EXPORT_SHIPPING_BILL_NO_KEY: &str = "export_shipping_bill_no";
-/// The `Voucher::extra` key of an export's shipping bill date, as `yyyy-mm-dd`
-/// (`ExpDtls.ShipBDt`).
-pub const EXPORT_SHIPPING_BILL_DATE_KEY: &str = "export_shipping_bill_date";
-/// The `Voucher::extra` key of an export's port code (`ExpDtls.Port`).
-pub const EXPORT_PORT_CODE_KEY: &str = "export_port_code";
-/// The `Voucher::extra` key of an export's two-letter destination country code
-/// (`ExpDtls.CntCode`).
-pub const EXPORT_COUNTRY_CODE_KEY: &str = "export_country_code";
+pub use ledgerly_gst::classify::{
+    EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY,
+    EXPORT_SHIPPING_BILL_NO_KEY,
+};
 
 impl Api {
     /// The e-invoice JSON of saved voucher `id`.

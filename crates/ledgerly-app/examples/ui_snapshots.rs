@@ -454,6 +454,9 @@ enum Fixture {
     /// of the mock's `sales-invoice.einvoice-not-ready` ("A registered buyer whose address has no
     /// PIN code"). Capture-only: the sample's own seed holds the PIN.
     GodavariBuyerNoPin,
+    /// The sample company with an overseas buyer, Pacific Imports, under Sundry Debtors: the
+    /// mock's `sales-invoice.export`.
+    GodavariExport,
     /// The sample company with SI/0412's IRN recorded from the IRP response
     /// ([`sample_irn_response`]) and the invoice then re-dated 15 Nov, so its QR code no longer
     /// matches it: the mock's `balance-sheet.voucher-irn-mismatch`.
@@ -602,6 +605,7 @@ impl Fixture {
             }
             Fixture::GodavariNo2b => Some(godavari_no_2b_file(dir)),
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
+            Fixture::GodavariExport => Some(godavari_export_file(dir)),
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
@@ -666,6 +670,7 @@ impl Fixture {
                     Fixture::Godavari
                     | Fixture::GodavariNo2b
                     | Fixture::GodavariBuyerNoPin
+                    | Fixture::GodavariExport
                     | Fixture::GodavariIrnMismatch
                     | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariEInvoicing
@@ -793,6 +798,7 @@ impl Fixture {
             | Fixture::GodavariHeld
             | Fixture::GodavariNo2b
             | Fixture::GodavariBuyerNoPin
+            | Fixture::GodavariExport
             | Fixture::GodavariShortStock
             | Fixture::GodavariAssistant
             | Fixture::GodavariWords
@@ -1069,6 +1075,39 @@ fn capture_today() -> ledgerly_core::Date {
 /// own "today" (21 Nov 2026, noon IST), so audit stamps and dates agree with the mock.
 fn godavari_company_file(dir: &Path) -> Api {
     let (api, _path) = ledgerly_sample::create_under(dir, sample_clock()).unwrap();
+    api
+}
+
+/// The sample company with Pacific Imports, a buyer outside India (registration Overseas, no
+/// GSTIN and no state; a street line and a place, as the e-invoice needs), under Sundry Debtors,
+/// at the next free ledger id.
+fn godavari_export_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let next = books.masters.ledgers.keys().map(|id| id.0).max().unwrap() + 1;
+    let mut pacific = ledger(
+        LedgerId(next),
+        "Pacific Imports",
+        ReservedGroup::SundryDebtors,
+    );
+    pacific.party = Some(PartyDetails {
+        registration: RegistrationType::Overseas,
+        gstin: None,
+        pan: None,
+        state: None,
+        address: Address {
+            lines: vec!["200 Market Street".to_owned(), "San Francisco".to_owned()],
+            country: "United States".to_owned(),
+            ..Address::default()
+        },
+    });
+    match api.execute(ledgerly_api::Command::CreateLedger(pacific)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => {}
+        other => panic!("the ledger was not created: {other:?}"),
+    }
     api
 }
 
@@ -3757,6 +3796,33 @@ fn light_shots() -> Vec<Shot> {
             "",
         ))
         .on(Fixture::GodavariBuyerNoPin)
+        .press(&[(Key::Enter, NONE)])
+        .expect("Sales invoice", None),
+        // An export to Pacific Imports under LUT (the mock's `sales-invoice.export`): the place
+        // is not asked, the zero-rated choice and the shipping bill, port and country are typed
+        // after the order number, and the engine charges no IGST. As for the other invoice states,
+        // a blank line after the last one moves to the narration, so no item list is open.
+        invoice_line(
+            shot("sales-invoice.export", &[(Key::F8, NONE)])
+                .on(Fixture::GodavariExport)
+                .type_text("Pacific")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("Sales")
+                .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+                .type_text("LUT")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("4411207")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("21-11-2026")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("INNSA1")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("US")
+                .press(&[(Key::Enter, NONE)]),
+            "Drip lateral",
+            "25",
+            "3850",
+        )
         .press(&[(Key::Enter, NONE)])
         .expect("Sales invoice", None),
         // A cash sale: Cash has no GSTIN, so the sale is B2C.

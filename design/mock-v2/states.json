@@ -511,6 +511,13 @@
    "description": "A fresh invoice opens after saving, with a toast naming the voucher saved."
   },
   {
+   "id": "sales-invoice.export",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=export",
+   "title": "Sales invoice, export under LUT",
+   "description": "A sale to a buyer outside India: the place of supply is outside India and not asked, the zero-rated choice (with payment of IGST, or under LUT/bond) and the shipping bill, port and country are asked; under LUT no IGST is charged."
+  },
+  {
    "id": "purchase-bill.choose",
    "kind": "empty",
    "hash": "screen=purchase-bill&state=choose",

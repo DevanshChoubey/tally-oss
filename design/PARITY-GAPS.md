@@ -176,14 +176,33 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (help.tallysolutions.com/tally-prime/gst-reverse-charge-transactions/india-gst-inward-supply-rcm-tally/,
   read 2026-11-27). Unmarked, a registered supplier's invoice that charges tax is taken as the
   supplier's forward charge; unmarked with no tax charged is Unsupported.
-- **NOT BUILT** a way to mark a sale as zero rated with payment of IGST or under LUT in the sales
-  voucher screen: voucher tax, GSTR-1 6A/6B and GSTR-3B 3.1(b) read the mark
-  (`Voucher::extra["gst_supply_option"]`, IGST Act s.16(3) as substituted by the Finance Act 2021),
-  but only an import or the engine sets it, and the mock's sales voucher has no such field, so the
-  screen is not built (engine-only). Exports of services stay `Unsupported` in voucher tax: s.13
-  and the s.2(6) conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the
-  returns. The 6A port code and shipping bill are left out of the GSTR-1 rows: the books hold
-  neither.
+- **NOT BUILT** no screen sets the reverse-charge mark or the supply date yet: only an import or the
+  engine does, so the mark above is declared through imported data. The product sets "Applicable
+  for Reverse Charge" on the stock item or service ledger, or per purchase from the voucher's GST
+  rate details (F12, "Set Reverse Charge applicability"; help page cited above, re-read
+  2026-11-29). A purchase can be entered only on the invoice screen, whose save needs voucher tax,
+  and voucher tax refuses a marked voucher ("reverse charge liability is not computed by voucher
+  tax", `ledgerly-gst` compute.rs); the liability is worked out by `rcm.rs`, which also needs the
+  supply date (s.12(3)/s.13(3)). Building the mark needs voucher tax (or the invoice API) to give
+  a marked purchase its tax-free lines and its `rcm.rs` liability, a change to the shared invoice
+  answer, and a supply-date field.
+- Built in s23: a sale to an overseas party or an SEZ unit asks "Zero rated" (with payment of IGST,
+  or under LUT/bond) in the sales voucher head, after the order number; voucher tax, GSTR-1 6A/6B,
+  GSTR-3B 3.1(b) and the e-invoice read it (`Voucher::extra["gst_supply_option"]`, IGST Act s.16(3)
+  as substituted by the Finance Act 2021). Left empty, the engine says the choice is needed; it is
+  never defaulted (`tests/s23_export_invoice_screen.rs`, mock `sales-invoice.export`).
+- **DELIBERATE** the zero-rated choice is a field of the sale. The accounting product records it
+  through the sales ledger's nature of transaction ("Sales to SEZ – LUT/Bond",
+  help.tallysolutions.com/supplies-to-sez-gst/, read 2026-11-29); the ledgers here hold no nature
+  of transaction and the engine reads the choice from the voucher, so the sale asks it.
+- Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
+  sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
+  GSTN manual's 6A Exports tile takes them
+  (tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm, read
+  2026-11-28); a number without its date, or the reverse, needs correction
+  (`ledgerly-gst/tests/g8_gstr1.rs`).
+- **NOT BUILT** exports of services stay `Unsupported` in voucher tax: s.13 and the s.2(6)
+  conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the returns.
 - **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
   the books hold no e-commerce operator, no interest working, and no reversal under Rule 37 or
   s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
@@ -1357,11 +1376,18 @@ Open, with the reason:
   read 2026-11-28). `ExpDtls` carries the shipping bill number, date and port only all together, as
   that page says, and the country code as given; `RefClm` is not written (the page has Claim refund
   set to No) and `ForCur` and `TotInvValFc` are not written (the books hold no foreign currency).
-- **NOT BUILT** the sales voucher screen has no Export Details fields (shipping bill, port, country)
-  and no LUT or payment choice: the e-invoice reads them from the voucher's `extra` keys
-  (`export_shipping_bill_no`, `export_shipping_bill_date`, `export_port_code`,
-  `export_country_code`, `gst_supply_option`), which only imported data sets. Exports of services
-  stay refused, as voucher tax refuses them (s.13 and s.2(6) are not modelled).
+- Built in s23: a sale to an overseas party asks the export details in the sales voucher head:
+  shipping bill number, shipping bill date, port code and country code, each optional, written to
+  the voucher's `extra` keys the e-invoice reads (`export_shipping_bill_no`,
+  `export_shipping_bill_date` as yyyy-mm-dd, `export_port_code`, `export_country_code`), as the
+  product's export e-invoice page lists them
+  (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29). The place
+  of supply is not asked for an export and shows "Outside India".
+- **DELIBERATE** the country is typed on the sale as a two-letter code; the product takes it from
+  the party details (same page). The party's address country here is free text, not the code the
+  e-invoice needs.
+- **NOT BUILT** exports of services stay refused in the e-invoice, as voucher tax refuses them
+  (s.13 and s.2(6) are not modelled).
 - **NOT BUILT** e-way bills of a stock transfer (godowns have no address or state), a delivery note
   (its tax is not computed by voucher tax) or a sale to an unregistered buyer (the mapper needs a
   registered buyer).

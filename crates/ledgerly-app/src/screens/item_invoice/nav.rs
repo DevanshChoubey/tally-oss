@@ -1,6 +1,9 @@
 //! Moving between fields: Enter order, validation on leaving a field, and Escape.
 
 use super::draft::{BillRow, InvoiceRow, ParticularRow, typed_amount};
+use super::export::{
+    ExportField, ZeroRatedOption, ZeroRatedParty, export_fields, zero_rated_party,
+};
 use super::picker::{ledger_hits, search_items};
 use super::{
     Field, InvoiceKind, InvoiceMode, ItemInvoiceScreen, Step, parse_decimal, parse_place,
@@ -41,11 +44,21 @@ impl ItemInvoiceScreen {
         };
         match self.draft.kind {
             InvoiceKind::Sales => {
-                head.extend([Field::Party, Field::Place]);
+                head.push(Field::Party);
+                // An export's place of supply is outside India and is not asked (`export`).
+                match self.zero_rated {
+                    Some(ZeroRatedParty::Overseas) => {}
+                    Some(ZeroRatedParty::Sez) | None => head.push(Field::Place),
+                }
                 if item {
                     head.push(Field::Account);
                 }
                 reference(&mut head);
+                head.extend(
+                    export_fields(self.zero_rated)
+                        .into_iter()
+                        .map(Field::Export),
+                );
             }
             InvoiceKind::Purchase => {
                 reference(&mut head);
@@ -125,6 +138,7 @@ impl ItemInvoiceScreen {
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
+            | Field::Export(_)
             | Field::Narration => field,
         };
         self.order().iter().position(|f| *f == key)
@@ -164,6 +178,7 @@ impl ItemInvoiceScreen {
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
+            | Field::Export(_)
             | Field::Narration => {}
         }
         if let Field::LedgerAmount(i) = self.focus
@@ -210,6 +225,7 @@ impl ItemInvoiceScreen {
             Field::Number | Field::Reference | Field::BillName(_) => Step::Next,
             Field::BillKind(i) => self.submit_bill_kind(i),
             Field::BillAmount(i) => self.submit_bill_amount(i),
+            Field::Export(f) => self.submit_export(f),
             Field::Narration => {
                 self.ask_save(masters);
                 Step::Stay
@@ -247,6 +263,7 @@ impl ItemInvoiceScreen {
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
+            | Field::Export(_)
             | Field::Narration => self.draft.party_text.clone(),
         };
         if self.is_waiting_for(&text) {
@@ -305,16 +322,63 @@ impl ItemInvoiceScreen {
     }
 
     fn submit_party(&mut self, masters: &Masters) -> Step {
-        if self.draft.party.is_some() {
-            return Step::Next;
+        if self.draft.party.is_none() {
+            match self.picked_ledger(masters, &self.draft.party_text) {
+                Some(hit) => {
+                    self.draft.party = Some(hit.id);
+                    self.draft.party_text = hit.name;
+                }
+                None => return self.no_ledger_match(),
+            }
         }
-        match self.picked_ledger(masters, &self.draft.party_text) {
-            Some(hit) => {
-                self.draft.party = Some(hit.id);
-                self.draft.party_text = hit.name;
+        self.read_zero_rated(masters);
+        Step::Next
+    }
+
+    /// Reads from the masters whether the party is one the zero-rated choice is asked for; the
+    /// Enter order follows it.
+    pub(super) fn read_zero_rated(&mut self, masters: &Masters) {
+        self.zero_rated = zero_rated_party(masters, self.draft.party);
+    }
+
+    /// Enter on an export field: the choice is written out in full and the shipping bill date as
+    /// `dd-mm-yyyy`; the other fields are text the engine checks.
+    fn submit_export(&mut self, field: ExportField) -> Step {
+        match field {
+            ExportField::ZeroRated => {
+                let text = self.draft.export.zero_rated_text.trim().to_owned();
+                if text.is_empty() {
+                    return Step::Next;
+                }
+                match ZeroRatedOption::parse(&text) {
+                    Some(option) => {
+                        option
+                            .label()
+                            .clone_into(&mut self.draft.export.zero_rated_text);
+                        Step::Next
+                    }
+                    None => self.refuse(
+                        "Zero rated: type IGST (with payment of IGST) or LUT (under LUT/bond)."
+                            .to_owned(),
+                    ),
+                }
+            }
+            ExportField::ShippingBillDate => {
+                let text = self.draft.export.shipping_bill_date_text.trim().to_owned();
+                if text.is_empty() {
+                    return Step::Next;
+                }
+                match parse_entry_date(&text, self.fy) {
+                    Ok(date) => {
+                        self.draft.export.shipping_bill_date_text = format_entry_date(date);
+                        Step::Next
+                    }
+                    Err(e) => self.refuse(e.to_string()),
+                }
+            }
+            ExportField::ShippingBillNo | ExportField::PortCode | ExportField::Country => {
                 Step::Next
             }
-            None => self.no_ledger_match(),
         }
     }
 
@@ -397,6 +461,7 @@ impl ItemInvoiceScreen {
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
+            | Field::Export(_)
             | Field::Narration => Ok(()),
         };
         match check {

@@ -1,5 +1,6 @@
 //! The invoice as typed: stock rows or particulars, the draft, and the voucher built from it.
 
+use super::export::{ExportDraft, ZeroRatedParty, zero_rated_party};
 use super::{InvoiceError, InvoiceKind, InvoiceMode, parse_decimal, parse_place};
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, eval_amount, parse_entry_date};
 use ledgerly_api::PartyBill;
@@ -239,6 +240,8 @@ pub struct InvoiceDraft {
     /// The bill references typed for the party line. Empty means the default: for a bill-wise
     /// party one New Ref for the whole value, named by the voucher number.
     pub bills: Vec<BillRow>,
+    /// The zero-rated choice and export details (a sale to a party outside India or to an SEZ).
+    pub export: ExportDraft,
 }
 
 impl InvoiceDraft {
@@ -268,6 +271,7 @@ impl InvoiceDraft {
             particulars: vec![ParticularRow::default()],
             narration: String::new(),
             bills: Vec::new(),
+            export: ExportDraft::default(),
         }
     }
 
@@ -291,6 +295,7 @@ impl InvoiceDraft {
             && self.rows.iter().all(InvoiceRow::is_blank)
             && self.particulars.iter().all(ParticularRow::is_blank)
             && self.bills.iter().all(BillRow::is_blank)
+            && self.export.is_blank()
     }
 
     /// The bill references to hand the engine with the invoice; rows with nothing typed are
@@ -457,7 +462,19 @@ impl InvoiceDraft {
         if !masters.ledgers.contains_key(&party) {
             return Err(missing_party);
         }
-        let place = parse_place(&self.place_text)?;
+        let zero_rated = zero_rated_party(masters, Some(party));
+        // An export's place of supply is outside India: it is not asked, and the engine does not
+        // read one (IGST Act s.7(5)).
+        let place = match zero_rated {
+            Some(ZeroRatedParty::Overseas) => None,
+            Some(ZeroRatedParty::Sez) | None => Some(parse_place(&self.place_text)?),
+        };
+        let extra = match self.kind {
+            InvoiceKind::Sales => self.export.extra(zero_rated, fy)?,
+            InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {
+                BTreeMap::new()
+            }
+        };
         let (mode, ledger_lines, inventory_lines) = match self.mode {
             InvoiceMode::Item => {
                 let account = self.account.ok_or(InvoiceError::Missing {
@@ -488,7 +505,7 @@ impl InvoiceDraft {
             status: VoucherStatus::Regular,
             mode,
             party: Some(party),
-            place_of_supply: Some(place),
+            place_of_supply: place,
             reverse_charge: false,
             reference: nonblank(&self.reference_text),
             reference_date,
@@ -497,7 +514,7 @@ impl InvoiceDraft {
             inventory_lines,
             gst: None,
             tally: None,
-            extra: BTreeMap::new(),
+            extra,
         })
     }
 

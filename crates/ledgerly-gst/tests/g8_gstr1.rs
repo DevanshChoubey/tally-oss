@@ -932,7 +932,8 @@ fn the_split_before_the_may_2025_return_period_is_unsupported() {
 // read 2026-11-28). The tile "4A, 4B, 4C, 6B, 6C - B2B Invoices" takes SEZ supplies, with the
 // checkbox "SEZ Supplies with payment or SEZ supplies without payment"; the tile 6A Exports takes
 // export invoices with a "GST Payment" choice (paid against the invoice or not), the port code
-// and the shipping bill, which the books do not hold and the portal lets the supplier add.
+// and the shipping bill, which the sale records under its export keys (or the portal lets the
+// supplier add).
 // Tax: IGST Act s.7(5)(a)/(b) (inter-State, so IGST) and s.16(3)/(4) (under LUT no tax; on
 // payment IGST at the rate).
 
@@ -1003,7 +1004,7 @@ fn an_sez_supply_under_lut_is_a_b2b_invoice_of_type_sez_without_payment() {
 #[test]
 fn exports_with_and_without_payment_are_table_6a_groups() {
     // provenance: derived. Export with payment: IGST 180,000, value 1,180,000; export under LUT:
-    // IGST 0, value 1,000,000 (s.16(3)). Port code and shipping bill are not in the books.
+    // IGST 0, value 1,000,000 (s.16(3)). These sales record no port code or shipping bill.
     let b = zero_rated_books(vec![
         zero_rated_sale(1, "EXP-1", OVERSEAS, "with_payment"),
         zero_rated_sale(2, "EXP-2", OVERSEAS, "under_lut"),
@@ -1028,6 +1029,47 @@ fn exports_with_and_without_payment_are_table_6a_groups() {
     assert_eq!(l.num, "EXP-2");
     assert_eq!(l.value, paise(1_000_000));
     assert_eq!(l.items.first().unwrap().igst, Paise::ZERO);
+}
+
+#[test]
+fn an_export_carries_the_port_code_and_shipping_bill_the_sale_records() {
+    // provenance: derived. The GSTN manual cited above: the 6A Exports tile takes the port code
+    // and the shipping bill (number and date) of an export invoice. The sale records them under
+    // the `Voucher::extra` keys the e-invoice reads; the row carries them as typed.
+    let mut v = zero_rated_sale(1, "EXP-1", OVERSEAS, "under_lut");
+    v.extra.insert(
+        ledgerly_gst::classify::EXPORT_SHIPPING_BILL_NO_KEY.to_owned(),
+        "4411207".to_owned(),
+    );
+    v.extra.insert(
+        ledgerly_gst::classify::EXPORT_SHIPPING_BILL_DATE_KEY.to_owned(),
+        "2026-01-12".to_owned(),
+    );
+    v.extra.insert(
+        ledgerly_gst::classify::EXPORT_PORT_CODE_KEY.to_owned(),
+        "INNSA1".to_owned(),
+    );
+    let (r, buckets) = build(&zero_rated_books(vec![v]), &full_pack());
+    assert_eq!(bucket_of(&buckets, 1).bucket, Bucket::Ready);
+    let inv = r.exp.first().unwrap().invoices.first().unwrap();
+    assert_eq!(inv.port_code.as_deref(), Some("INNSA1"));
+    assert_eq!(
+        inv.shipping_bill,
+        Some(("4411207".to_owned(), date!(2026 - 01 - 12)))
+    );
+}
+
+#[test]
+fn a_shipping_bill_number_without_its_date_needs_correction() {
+    // provenance: derived. The tile takes the shipping bill as a number and a date; one without
+    // the other is not a shipping bill, so the invoice is listed, never placed with half of it.
+    let mut v = zero_rated_sale(1, "EXP-1", OVERSEAS, "under_lut");
+    v.extra.insert(
+        ledgerly_gst::classify::EXPORT_SHIPPING_BILL_NO_KEY.to_owned(),
+        "4411207".to_owned(),
+    );
+    let (_, buckets) = build(&zero_rated_books(vec![v]), &full_pack());
+    assert_needs_correction(&buckets, 1, "shipping bill");
 }
 
 #[test]

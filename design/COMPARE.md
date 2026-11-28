@@ -1,6 +1,6 @@
 # App against mock
 
-681 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+684 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -119,6 +119,7 @@
 | hc | sales-invoice.validation-error | 0.6007 |
 | hc | ai.ask.result | 0.6008 |
 | dark | import.file-backed-up | 0.6008 |
+| hc | sales-invoice.export | 0.6009 |
 | dark | review.default | 0.6015 |
 | light | hi.import.file-backed-up | 0.6016 |
 | dark | hi.import.file-overwritten | 0.6017 |
@@ -267,6 +268,7 @@
 | dark | sales-invoice.default | 0.6523 |
 | dark | balance-sheet.voucher-irn-recorded | 0.6529 |
 | dark | ai.ai-settings.local-download-failed | 0.6533 |
+| light | sales-invoice.export | 0.6535 |
 | hc | security.off-confirm | 0.6541 |
 | dark | trial-balance.default | 0.6546 |
 | light | import.checking | 0.6546 |
@@ -319,6 +321,7 @@
 | light | keys.classic | 0.6676 |
 | dark | keys.classic | 0.6677 |
 | light | sales-invoice.print-preview | 0.6677 |
+| dark | sales-invoice.export | 0.6681 |
 | dark | balance-sheet.voucher-irn-cancel | 0.6690 |
 | dark | ca.sheet-import | 0.6691 |
 | dark | home.auditor | 0.6693 |
@@ -2063,6 +2066,18 @@ SSIM 0.6008
 <tr>
 <td><img src="mock-v2/captures/states/dark/import.file-backed-up.webp" width="480" alt="mock dark import.file-backed-up"></td>
 <td><img src="app-captures/dark/import.file-backed-up.webp" width="480" alt="app dark import.file-backed-up"></td>
+</tr>
+</table>
+
+## hc / sales-invoice.export
+
+SSIM 0.6009
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/sales-invoice.export.webp" width="480" alt="mock hc sales-invoice.export"></td>
+<td><img src="app-captures/hc/sales-invoice.export.webp" width="480" alt="app hc sales-invoice.export"></td>
 </tr>
 </table>
 
@@ -3842,6 +3857,18 @@ SSIM 0.6533
 </tr>
 </table>
 
+## light / sales-invoice.export
+
+SSIM 0.6535
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/sales-invoice.export.webp" width="480" alt="mock light sales-invoice.export"></td>
+<td><img src="app-captures/light/sales-invoice.export.webp" width="480" alt="app light sales-invoice.export"></td>
+</tr>
+</table>
+
 ## hc / security.off-confirm
 
 SSIM 0.6541
@@ -4463,6 +4490,18 @@ SSIM 0.6677
 <tr>
 <td><img src="mock-v2/captures/states/light/sales-invoice.print-preview.webp" width="480" alt="mock light sales-invoice.print-preview"></td>
 <td><img src="app-captures/light/sales-invoice.print-preview.webp" width="480" alt="app light sales-invoice.print-preview"></td>
+</tr>
+</table>
+
+## dark / sales-invoice.export
+
+SSIM 0.6681
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/sales-invoice.export.webp" width="480" alt="mock dark sales-invoice.export"></td>
+<td><img src="app-captures/dark/sales-invoice.export.webp" width="480" alt="app dark sales-invoice.export"></td>
 </tr>
 </table>
 

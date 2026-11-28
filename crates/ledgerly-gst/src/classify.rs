@@ -70,6 +70,19 @@ use crate::pack::RuleSet;
 /// declaration. Values: `with_payment`, `under_lut`, `deemed_export`.
 pub const SUPPLY_OPTION_KEY: &str = "gst_supply_option";
 
+/// The `Voucher::extra` key of an export's shipping bill number (GSTR-1 6A `sbnum`, e-invoice
+/// `ExpDtls.ShipBNo`).
+pub const EXPORT_SHIPPING_BILL_NO_KEY: &str = "export_shipping_bill_no";
+/// The `Voucher::extra` key of an export's shipping bill date, as `yyyy-mm-dd` (GSTR-1 6A
+/// `sbdt`, e-invoice `ExpDtls.ShipBDt`).
+pub const EXPORT_SHIPPING_BILL_DATE_KEY: &str = "export_shipping_bill_date";
+/// The `Voucher::extra` key of an export's port code (GSTR-1 6A `sbpcode`, e-invoice
+/// `ExpDtls.Port`).
+pub const EXPORT_PORT_CODE_KEY: &str = "export_port_code";
+/// The `Voucher::extra` key of an export's two-letter destination country code (e-invoice
+/// `ExpDtls.CntCode`).
+pub const EXPORT_COUNTRY_CODE_KEY: &str = "export_country_code";
+
 /// How a supply line is classified for returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SupplyKind {

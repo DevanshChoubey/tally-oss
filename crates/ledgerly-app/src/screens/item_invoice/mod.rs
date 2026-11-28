@@ -17,6 +17,10 @@
 //! and help.tallysolutions.com/tally-prime/sales-process/faq-sales/, read 2026-11-23). The engine
 //! adds the party line and the tax lines, as it does for an item invoice.
 //!
+//! A sale to a party outside India or to an SEZ unit also asks the zero-rated choice, and an
+//! export the shipping bill, port and country (the `export` module, round s23); an export's
+//! place of supply is outside India and not asked.
+//!
 //! # Where the numbers come from (rule C4: the UI never sums anything)
 //!
 //! * A line amount is quantity times rate, less the discount percent. It is arithmetic on what
@@ -58,6 +62,7 @@ mod compute;
 mod create;
 mod draft;
 mod draw;
+mod export;
 pub(crate) mod extras;
 mod keys;
 mod nav;
@@ -86,6 +91,9 @@ use thiserror::Error;
 
 pub use self::draft::{BillRow, InvoiceDraft, InvoiceRow, ParticularRow};
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, tax_rows};
+pub use self::export::{
+    ExportDraft, ExportField, ZeroRatedOption, ZeroRatedParty, export_fields, zero_rated_party,
+};
 pub use self::picker::{ItemHit, search_items};
 
 /// How many type-ahead entries are listed at most.
@@ -246,6 +254,9 @@ pub enum InvoiceError {
     /// An amount does not fit.
     #[error(transparent)]
     Money(#[from] MoneyError),
+    /// An export detail cannot be read.
+    #[error("{0}")]
+    Export(String),
     /// The input needs behaviour that is not built.
     #[error("not supported yet: {} ({})", .0.what, .0.reason)]
     Unsupported(Unsupported),
@@ -526,6 +537,8 @@ pub enum Field {
     BillName(usize),
     /// Amount of bill reference `n`.
     BillAmount(usize),
+    /// A field of the export details of a sale to a party outside India or to an SEZ.
+    Export(ExportField),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -666,6 +679,9 @@ pub struct ItemInvoiceScreen {
     entry_print: crate::screens::entry_print::EntryPrint,
     /// What the e-Invoice cell says about the invoice on screen.
     einvoice: EInvoiceState,
+    /// Whether the party is one the zero-rated choice is asked for, as last read from the
+    /// masters.
+    zero_rated: Option<ZeroRatedParty>,
 }
 
 /// The API's answer on whether the invoice on screen maps to e-invoice JSON (INV-01).
@@ -770,6 +786,7 @@ impl ItemInvoiceScreen {
             shown: draw::Shown::default(),
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             einvoice: EInvoiceState::Unknown,
+            zero_rated: None,
         };
         screen.focus = screen.first_field();
         Ok(Outcome::Value(screen))
@@ -1324,6 +1341,7 @@ impl ItemInvoiceScreen {
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
+            | Field::Export(_)
             | Field::Narration => return,
         }
         self.focus_pending = true;

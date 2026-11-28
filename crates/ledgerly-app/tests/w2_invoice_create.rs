@@ -219,6 +219,7 @@ fn alt_c_on_an_item_field_opens_nothing() {
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)
+            | Field::Export(_)
             | Field::Narration => s.submit(&m),
         }
         assert_ne!(
