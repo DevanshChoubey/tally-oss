@@ -248,6 +248,7 @@ fn build(
         // is recorded.
         rate_percent: None,
         nature: None,
+        reverse_charge: false,
     });
     for l in [counter, sales] {
         let what = format!("ledger {}", l.name);

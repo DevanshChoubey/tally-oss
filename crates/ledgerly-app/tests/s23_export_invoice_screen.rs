@@ -161,6 +161,7 @@ fn sales_with(id: LedgerId, name: &str, nature: NatureOfTransaction) -> Ledger {
             taxability: Taxability::Taxable,
             rate_percent: None,
             nature: Some(nature),
+            reverse_charge: false,
         }),
         ..plain(id, name, ReservedGroup::SalesAccounts)
     }
@@ -195,6 +196,7 @@ fn widget() -> StockItem {
         }],
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,

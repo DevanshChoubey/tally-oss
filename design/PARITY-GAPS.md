@@ -176,16 +176,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (help.tallysolutions.com/tally-prime/gst-reverse-charge-transactions/india-gst-inward-supply-rcm-tally/,
   read 2026-11-27). Unmarked, a registered supplier's invoice that charges tax is taken as the
   supplier's forward charge; unmarked with no tax charged is Unsupported.
-- **NOT BUILT** no screen sets the reverse-charge mark or the supply date yet: only an import or the
-  engine does, so the mark above is declared through imported data. The product sets "Applicable
-  for Reverse Charge" on the stock item or service ledger, or per purchase from the voucher's GST
-  rate details (F12, "Set Reverse Charge applicability"; help page cited above, re-read
-  2026-11-29). A purchase can be entered only on the invoice screen, whose save needs voucher tax,
-  and voucher tax refuses a marked voucher ("reverse charge liability is not computed by voucher
-  tax", `ledgerly-gst` compute.rs); the liability is worked out by `rcm.rs`, which also needs the
-  supply date (s.12(3)/s.13(3)). Building the mark needs voucher tax (or the invoice API) to give
-  a marked purchase its tax-free lines and its `rcm.rs` liability, a change to the shared invoice
-  answer, and a supply-date field.
+- Built in s23: "Applicable for Reverse Charge" on the stock item and on the service ledger's GST
+  details, and per purchase with F12 on the purchase screen, which sets it for that purchase alone
+  (help.tallysolutions.com/gst-reverse-charge-mechanism/, read 2026-11-29). A marked purchase posts
+  no tax (the supplier charges none); the invoice answer carries the tax the company owes from
+  `rcm.rs`, which the screen shows in a box of its own ("You pay under reverse charge"), and the
+  saved voucher is in 3.1(d). Only a purchase is marked; a sale or a note never is.
+- **DELIBERATE** the purchase screen asks a "Supply date" after the lines, and only on a purchase
+  marked reverse charge. The product's page (above) shows no such field. Under reverse charge the
+  time of supply follows CGST Act s.12(3) and s.13(3) (the receipt or the payment, or the 31st or
+  61st day after the supplier's invoice), which the voucher date does not give, so an
+  empty supply date is not filled in: the screen shows the engine's refusal ("set the supply date:
+  under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date")
+  and Save is off. Never a wrong number outranks matching the screen.
+- **NOT BUILT** the liability journal and its payment: the product raises the reverse-charge tax
+  with a Journal voucher's Stat Adjustment (Alt+J, "Increase in Tax Liability & Input Tax Credit")
+  and pays it with a Payment voucher (page above). Neither adjustment is offered on the journal
+  screen; 3B reads the tax owed straight from the marked purchases.
+- **NOT BUILT** a dated history of the item's or ledger's reverse-charge flag (whether the
+  product dates it, as it dates GST rate details, was not read): a change applies to every
+  purchase entered after it, and a saved purchase keeps the mark it was saved with.
 - Built in s23: the zero-rated choice comes from the sales ledger's nature of transaction, as the
   accounting product records it (help.tallysolutions.com/supplies-to-sez-gst/ and
   help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,

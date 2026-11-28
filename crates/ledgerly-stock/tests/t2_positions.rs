@@ -46,6 +46,7 @@ fn item(id: StockItemId, opening: Vec<OpeningStock>) -> StockItem {
         gst_history: vec![],
         valuation: ValuationMethod::AverageCost,
         batches_enabled: true,
+        reverse_charge: false,
         opening,
         standard_costs: vec![],
         tally: None,

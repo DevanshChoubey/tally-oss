@@ -142,6 +142,7 @@ impl ItemInvoiceScreen {
             | Field::Place
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::Qty(_)
             | Field::Rate(_)
             | Field::Discount(_)

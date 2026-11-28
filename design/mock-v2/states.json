@@ -1015,6 +1015,13 @@
    "description": "A party ledger registered as Overseas: no GSTIN, the address, and the country picked from the e-invoice system's country list, whose code the export e-invoice sends."
   },
   {
+   "id": "masters.rcm-service-ledger",
+   "kind": "happy",
+   "hash": "screen=masters&state=rcm-service-ledger",
+   "title": "Masters, service under reverse charge",
+   "description": "A purchase ledger for goods transport by road (SAC 996791, 5%) marked Applicable for Reverse Charge: a purchase through it is marked reverse charge."
+  },
+  {
    "id": "masters.ledger-detail",
    "kind": "happy",
    "hash": "screen=masters&state=ledger-detail",
@@ -1222,7 +1229,7 @@
    "kind": "happy",
    "hash": "screen=masters&state=create-item",
    "title": "Masters, new stock item",
-   "description": "The stock item form: name, alias, under, unit, valuation, HSN/SAC and batches; Save needs a unit."
+   "description": "The stock item form: name, alias, under, unit, valuation, HSN/SAC, batches and Applicable for Reverse Charge; Save needs a unit."
   },
   {
    "id": "home.new-tab",
@@ -1566,6 +1573,20 @@
    "hash": "screen=purchase&state=validation-error",
    "title": "Purchase, validation errors",
    "description": "A missing quantity and an unknown item block saving; each error names its line and the fix."
+  },
+  {
+   "id": "purchase.reverse-charge",
+   "kind": "happy",
+   "hash": "screen=purchase&state=reverse-charge",
+   "title": "Purchase under reverse charge",
+   "description": "A transporter's bill through the reverse-charge freight ledger: the purchase is marked, the supplier charges no tax, and the engine shows the CGST and SGST you owe from the supply date."
+  },
+  {
+   "id": "purchase.reverse-charge-no-date",
+   "kind": "validation-error",
+   "hash": "screen=purchase&state=reverse-charge-no-date",
+   "title": "Purchase under reverse charge, no supply date",
+   "description": "The same purchase with the supply date left empty: the engine refuses the reverse-charge tax and says why."
   },
   {
    "id": "credit-note.default",

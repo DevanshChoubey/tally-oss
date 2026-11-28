@@ -222,6 +222,9 @@ pub enum InvoiceError {
         /// The field's label.
         field: &'static str,
     },
+    /// The supply date text is not a date.
+    #[error("supply date: {0}")]
+    SupplyDate(String),
     /// The place of supply text is not a state or union territory.
     #[error("place of supply: {0}")]
     Place(String),
@@ -384,7 +387,10 @@ pub struct GstBlock {
     pub stored: StoredGst,
     /// The input credit a purchase draft is eligible for, from the engine; `None` for any other
     /// invoice.
-    pub eligible_itc: Option<Outcome<EligibleItc>>,
+    pub eligible_itc: Option<Box<Outcome<EligibleItc>>>,
+    /// The tax the company owes on a purchase marked reverse charge, from the engine; `None` for
+    /// any other invoice.
+    pub reverse_charge: Option<Box<ledgerly_api::RcmPayable>>,
 }
 
 /// The engine's answer to a compute request.
@@ -417,7 +423,7 @@ pub enum GstStatus<'a> {
 /// The caption and value of the eligible-credit line for `block`; `None` when the engine gave
 /// none (not a purchase).
 pub(super) fn itc_line_text(block: &GstBlock) -> Option<(String, String)> {
-    let value = match block.eligible_itc.as_ref()? {
+    let value = match block.eligible_itc.as_deref()? {
         Outcome::Value(itc) if itc.not_claimable.is_zero() => format::amount(itc.eligible),
         Outcome::Value(itc) => format!(
             "{} ({} not claimable)",
@@ -510,6 +516,8 @@ pub enum Field {
     Reference,
     /// Date of the reference: the supplier's bill date, or the original invoice's date.
     ReferenceDate,
+    /// The date of supply of a purchase marked reverse charge.
+    SupplyDate,
     /// Item of a line.
     Item(usize),
     /// Quantity of a line.
@@ -572,6 +580,8 @@ enum KeyCmd {
     RecallNarration,
     ToggleDiscount,
     More,
+    /// F12: reverse charge for this purchase.
+    ReverseCharge,
     ConfirmSave,
     PickUp,
     PickDown,
@@ -677,6 +687,9 @@ pub struct ItemInvoiceScreen {
     /// Whether the party is one the zero-rated choice is asked for, as last read from the
     /// masters.
     zero_rated: Option<ZeroRatedParty>,
+    /// The draft's reverse-charge mark as last read with the masters; the Enter order asks the
+    /// supply date when it is set.
+    marked: bool,
 }
 
 /// The API's answer on whether the invoice on screen maps to e-invoice JSON (INV-01).
@@ -782,6 +795,7 @@ impl ItemInvoiceScreen {
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             einvoice: EInvoiceState::Unknown,
             zero_rated: None,
+            marked: false,
         };
         screen.focus = screen.first_field();
         Ok(Outcome::Value(screen))
@@ -1063,10 +1077,13 @@ impl ItemInvoiceScreen {
         (date <= lock).then_some((date, lock))
     }
 
-    /// Whether the Save button is enabled: no line of the invoice is invalid.
+    /// Whether the Save button is enabled: no line of the invoice is invalid, and a purchase
+    /// marked reverse charge has its supply date (the engine refuses it without one).
     #[must_use]
     pub fn save_enabled(&self, masters: &Masters) -> bool {
-        self.draft.validation_summary(masters).is_none()
+        let supply_date_missing =
+            self.draft.is_reverse_charge(masters) && self.draft.supply_date_text.trim().is_empty();
+        self.draft.validation_summary(masters).is_none() && !supply_date_missing
     }
 
     /// The voucher a save would post, or the reason it cannot be saved yet. Every check a save
@@ -1262,6 +1279,28 @@ impl ItemInvoiceScreen {
         }));
     }
 
+    /// F12 on a purchase: sets "Applicable for Reverse Charge" for this purchase alone, the
+    /// opposite of what it is now (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>,
+    /// read 2026-11-29). A sale or a note is never marked, so it does nothing there.
+    pub fn toggle_reverse_charge(&mut self, masters: &Masters) {
+        match self.draft.kind {
+            InvoiceKind::Purchase => {}
+            InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => return,
+        }
+        let now = self.draft.is_reverse_charge(masters);
+        self.draft.reverse_charge = Some(!now);
+        self.marked = !now;
+        if !self.marked && self.focus == Field::SupplyDate {
+            self.move_to(Field::Narration);
+        }
+    }
+
+    /// `true` when this invoice is a purchase marked reverse charge.
+    #[must_use]
+    pub fn is_reverse_charge(&self, masters: &Masters) -> bool {
+        self.draft.is_reverse_charge(masters)
+    }
+
     /// Ctrl+I: opens or closes More details, the bill references of the party line.
     pub fn toggle_more(&mut self, masters: &Masters) {
         self.more_open = !self.more_open;
@@ -1333,6 +1372,7 @@ impl ItemInvoiceScreen {
             | Field::Account
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)

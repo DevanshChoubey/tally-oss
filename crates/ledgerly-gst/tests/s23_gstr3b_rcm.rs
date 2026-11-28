@@ -130,6 +130,7 @@ fn classified(id: LedgerId, code: &str, percent: i64) -> Ledger {
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::new(percent, 0))),
         nature: None,
+        reverse_charge: false,
     });
     l
 }

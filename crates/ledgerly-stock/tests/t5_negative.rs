@@ -73,6 +73,7 @@ fn stock_item(id: StockItemId, opening: i64) -> StockItem {
         gst_history: vec![],
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        reverse_charge: false,
         opening: vec![OpeningStock {
             godown: GodownId(1),
             batch: None,

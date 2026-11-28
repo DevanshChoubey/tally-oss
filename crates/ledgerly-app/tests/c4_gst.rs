@@ -219,6 +219,7 @@ fn setup(name: &str, registrations: Vec<GstRegistration>) -> Api {
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::from(18))),
         nature: None,
+        reverse_charge: false,
     });
     for l in [
         buyer(ALPHA, "Alpha", ALPHA_GSTIN, 29),

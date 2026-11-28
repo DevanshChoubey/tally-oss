@@ -539,6 +539,7 @@ pub(crate) fn stock_item(
             gst_history,
             valuation,
             batches_enabled: batch_names_used || !batch_openings.is_empty(),
+            reverse_charge: false,
             opening,
             standard_costs: Vec::new(),
             ineligible_itc: None,

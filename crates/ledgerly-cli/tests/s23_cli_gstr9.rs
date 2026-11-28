@@ -166,6 +166,7 @@ fn company_file() -> (tempfile::TempDir, Api) {
         taxability: Taxability::Exempt,
         rate_percent: None,
         nature: None,
+        reverse_charge: false,
     });
     for l in [customer, sales] {
         assert!(matches!(

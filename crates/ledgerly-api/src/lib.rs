@@ -153,6 +153,7 @@ pub use ledgerly_engine::bills::OpenBill;
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
+pub use ledgerly_gst::rcm::RcmPayable;
 pub use ledgerly_gst::setoff::SetOff;
 pub use ledgerly_model::{
     Address, Books, Company, EntityKind, Features, NegativeStockPolicy, Voucher,

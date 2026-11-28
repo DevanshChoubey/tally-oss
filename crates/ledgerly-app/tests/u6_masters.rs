@@ -209,6 +209,7 @@ fn fill(books: &mut Books) {
         taxability: Taxability::Exempt,
         rate_percent: None,
         nature: None,
+        reverse_charge: false,
     });
     kaveri.tally = Some(ledgerly_core::TallyRef {
         guid: "guid-1".to_owned(),
@@ -265,6 +266,7 @@ fn fill_inventory(m: &mut Masters) {
             gst_history: Vec::new(),
             valuation: ValuationMethod::AverageCost,
             batches_enabled: false,
+            reverse_charge: false,
             opening: vec![ledgerly_model::OpeningStock {
                 godown: GodownId(1),
                 batch: None,
@@ -952,6 +954,7 @@ fn bank_tax_and_gst_fields_are_checked() {
         taxability: Taxability::Exempt,
         rate_percent: "5".to_owned(),
         nature: None,
+        reverse_charge: false,
     });
     // provenance: derived; only a taxable ledger carries a rate.
     assert_eq!(invalid_field(build_ledger(&b, d)), "GST rate");
@@ -1344,6 +1347,7 @@ fn every_screen_state_draws() {
             taxability: Taxability::Taxable,
             rate_percent: String::new(),
             nature: None,
+            reverse_charge: false,
         });
     }
     frame(&ctx, &mut s, &mut app, RawInput::default());
@@ -1514,6 +1518,7 @@ fn the_nature_of_transaction_set_on_the_form_is_stored_and_shown_again() {
         taxability: Taxability::Taxable,
         rate_percent: "18".to_owned(),
         nature: Some(NatureOfTransaction::ExportsLutBond),
+        reverse_charge: false,
     });
     let snapshot = build_ledger(&b, d).unwrap();
     let MasterSnapshot::Ledger(l) = &snapshot else {
@@ -1530,6 +1535,52 @@ fn the_nature_of_transaction_set_on_the_form_is_stored_and_shown_again() {
         again.gst.unwrap().nature,
         Some(NatureOfTransaction::ExportsLutBond)
     );
+}
+
+// provenance: observed. "Applicable for Reverse Charge" is set on the stock item and in a service
+// ledger's GST details (help.tallysolutions.com/gst-reverse-charge-mechanism/, read 2026-11-29); the
+// form stores it and shows it again when the master is altered.
+#[test]
+fn applicable_for_reverse_charge_is_stored_and_shown_again_on_the_ledger_and_the_item() {
+    let b = books();
+    let mut d = LedgerDraft {
+        name: "GTA freight".to_owned(),
+        group: Some(gid(&b, ReservedGroup::PurchaseAccounts)),
+        ..LedgerDraft::default()
+    };
+    d.gst = Some(GstDraft {
+        hsn: "996791".to_owned(),
+        taxability: Taxability::Taxable,
+        rate_percent: "5".to_owned(),
+        nature: None,
+        reverse_charge: true,
+    });
+    let snapshot = build_ledger(&b, d).unwrap();
+    let MasterSnapshot::Ledger(l) = &snapshot else {
+        panic!("a ledger");
+    };
+    assert!(l.gst.as_ref().unwrap().reverse_charge);
+    let MasterDraft::Ledger(again) = MasterDraft::from_existing(&snapshot).value().unwrap() else {
+        panic!("a ledger form");
+    };
+    assert!(again.gst.unwrap().reverse_charge);
+
+    let item = MasterDraft::StockItem(StockItemDraft {
+        name: "Freight service".to_owned(),
+        unit: Some(NOS),
+        reverse_charge: true,
+        ..StockItemDraft::default()
+    });
+    let snapshot = item.build(&books_all_features(), None).unwrap();
+    let MasterSnapshot::StockItem(i) = &snapshot else {
+        panic!("a stock item");
+    };
+    assert!(i.reverse_charge);
+    let MasterDraft::StockItem(again) = MasterDraft::from_existing(&snapshot).value().unwrap()
+    else {
+        panic!("a stock item form");
+    };
+    assert!(again.reverse_charge);
 }
 
 // provenance: observed. The party's Country is picked from a list of names, as the accounting

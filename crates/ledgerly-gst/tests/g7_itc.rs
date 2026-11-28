@@ -128,6 +128,7 @@ fn class(hsn: Option<&str>, taxability: Taxability) -> GstClassification {
         taxability,
         rate_percent: Some(Rate(Decimal::new(18, 0))),
         nature: None,
+        reverse_charge: false,
     }
 }
 
@@ -178,6 +179,7 @@ fn masters_with(base: BaseVoucherKind, item_hsn: Option<&str>) -> Masters {
             gst_history: vec![],
             valuation: ValuationMethod::AverageCost,
             batches_enabled: false,
+            reverse_charge: false,
             opening: vec![],
             standard_costs: vec![],
             ineligible_itc: None,
@@ -695,6 +697,7 @@ fn plain_item(id: StockItemId, hsn: &str, group: Option<StockGroupId>) -> StockI
         gst_history: vec![],
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        reverse_charge: false,
         opening: vec![],
         standard_costs: vec![],
         ineligible_itc: None,

@@ -123,6 +123,7 @@ fn setup(name: &str) -> (Api, Books) {
             taxability: Taxability::Taxable,
             rate_percent: Some(Rate(Decimal::from(18))),
             nature: None,
+            reverse_charge: false,
         }),
         ..ledger("Service Charges", ReservedGroup::SalesAccounts)
     };

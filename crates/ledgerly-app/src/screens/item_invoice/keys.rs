@@ -108,6 +108,11 @@ pub(super) fn read_keys(
             if consume_exact(i, Key::D, Modifiers::COMMAND) {
                 out.push(KeyCmd::DeleteLine);
             }
+            // F12 on a purchase: "Applicable for Reverse Charge" for this purchase alone
+            // (help.tallysolutions.com/gst-reverse-charge-mechanism/, read 2026-11-29).
+            if consume_exact(i, Key::F12, Modifiers::NONE) {
+                out.push(KeyCmd::ReverseCharge);
+            }
         }
         if escape_wanted && i.consume_key(Modifiers::NONE, Key::Escape) {
             out.push(KeyCmd::Escape);
@@ -147,6 +152,7 @@ impl ItemInvoiceScreen {
             KeyCmd::RecallNarration => self.recall_narration(),
             KeyCmd::ToggleDiscount => self.toggle_discount(),
             KeyCmd::More => self.toggle_more(masters),
+            KeyCmd::ReverseCharge => self.toggle_reverse_charge(masters),
             KeyCmd::Escape => {
                 if self.confirm_discard {
                     self.confirm_discard = false;
@@ -217,6 +223,7 @@ impl ItemInvoiceScreen {
             | Field::Place
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::Qty(_)
             | Field::Rate(_)
             | Field::Discount(_)

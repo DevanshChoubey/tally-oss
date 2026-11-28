@@ -111,6 +111,7 @@ fn item(id: StockItemId, name: &str, aliases: &[&str], unit: UnitId, batches: bo
         gst_history: Vec::new(),
         valuation: ValuationMethod::AverageCost,
         batches_enabled: batches,
+        reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
@@ -359,6 +360,7 @@ fn block_for_10000() -> GstBlock {
             round_off: Paise::ZERO,
         },
         eligible_itc: None,
+        reverse_charge: None,
     }
 }
 

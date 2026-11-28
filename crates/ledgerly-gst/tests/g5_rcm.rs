@@ -142,6 +142,7 @@ fn class(hsn: Option<&str>, taxability: Taxability, percent: i64) -> GstClassifi
         taxability,
         rate_percent: Some(Rate(Decimal::new(percent, 0))),
         nature: None,
+        reverse_charge: false,
     }
 }
 
@@ -231,6 +232,7 @@ fn masters(base: BaseVoucherKind) -> Masters {
             }],
             valuation: ValuationMethod::AverageCost,
             batches_enabled: false,
+            reverse_charge: false,
             opening: vec![],
             standard_costs: vec![],
             tally: None,

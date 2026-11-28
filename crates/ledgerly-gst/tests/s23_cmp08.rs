@@ -144,6 +144,7 @@ fn classified(id: LedgerId, code: &str, taxability: Taxability, percent: Option<
         taxability,
         rate_percent: percent.map(|p| Rate(Decimal::new(p, 0))),
         nature: None,
+        reverse_charge: false,
     });
     l
 }
