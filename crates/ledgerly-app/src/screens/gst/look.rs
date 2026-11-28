@@ -290,8 +290,9 @@ fn table_4(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
             ),
             row("4(C) Net ITC, before 4(B)(2)", None, t.net),
         ]),
+        // "In your books" is 4(A)(5) in both cases: the credit before any reversal.
         Outcome::Unsupported(_) => lines.extend([
-            row(BOOKS_ROW, purchases, w.itc_all_other),
+            row(BOOKS_ROW, purchases, w.itc_available_all_other),
             row(
                 "Blocked or ineligible, not claimed",
                 None,

@@ -45,8 +45,11 @@
 //!   [`Gstr3bWorking::itc_table_4`]: 4(A) holds all credit, eligible and ineligible (para 4.3 A);
 //!   credit ineligible under s.17(5), and the Rules 38, 42 and 43 reversals, go in 4(B)(1) (para
 //!   4.3 B); 4(C) = 4(A) - 4(B) (para 4.3 D). A line the user marked ineligible for input credit
-//!   is taken as s.17(5) credit and goes in 4(B)(1), as the help page "GSTR-3B report"
-//!   (help.tallysolutions.com/gstr-3b-report/, read 2026-11-28) does with such purchases. A line
+//!   is taken as s.17(5) credit and goes in 4(B)(1): the help page "GSTR-3B report"
+//!   (help.tallysolutions.com/gstr-3b-report/, read 2026-11-28) lists purchases with "Is
+//!   ineligible for input credit?" enabled under 4(D)(1) "As per section 17(5)" of its report,
+//!   and says those details "will be reported in section 4B.1 (ITC Reversed) instead of section
+//!   4D.1". A line
 //!   with no input tax (exempt, or a supplier who cannot charge tax) is in no row: a taxed one
 //!   makes table 4 `Unsupported`. 4(B)(2) (Rule 37, s.16(2)(b) and (c)) and 4(D) are not worked
 //!   out: the books record no such reversal and no reclaim, so 4(C) is before 4(B)(2). An invoice
@@ -211,6 +214,11 @@ pub struct Gstr3bWorking {
     /// The part of [`Gstr3bWorking::itc_not_claimable`] on lines marked ineligible (or blocked
     /// under s.17(5)): reported in table 4(A)(5) and reversed in 4(B)(1).
     pub itc_permanent_reversal: Gstr3bTaxAmounts,
+    /// Table 4(A)(5) as the portal holds it: each purchase invoice's input tax on its eligible
+    /// and ineligible lines together, rounded once per invoice (Circular 170/02/2022-GST para
+    /// 4.3 A). Worked out even when [`Gstr3bWorking::itc_table_4`] is `Unsupported`, and the
+    /// figure compared with the portal's 4(A)(5).
+    pub itc_available_all_other: Gstr3bTaxAmounts,
     /// Tables 4(A)(3), 4(A)(5), 4(B)(1) and 4(C) as Circular 170/02/2022-GST para 4.3 asks (see
     /// the module docs). `Unsupported` when 4(A)(3) is, or a line cannot be placed in a row.
     pub itc_table_4: Outcome<ItcTable4>,
@@ -457,6 +465,8 @@ struct RoundedCredit {
     eligible: Gstr3bTaxAmounts,
     reversed: Gstr3bTaxAmounts,
     not_claimable: Gstr3bTaxAmounts,
+    /// Eligible and reversed lines rounded as one figure: the invoice's 4(A) credit.
+    in_4a: Gstr3bTaxAmounts,
     /// Why table 4 cannot hold this voucher, when it cannot.
     table_4_issue: Option<Unsupported>,
 }
@@ -493,6 +503,7 @@ impl CreditSplit {
     fn rounded(&self, v: &Voucher) -> Result<RoundedCredit, GstError> {
         let eligible = self.eligible.rounded()?;
         let reversed = self.reversed.rounded()?;
+        let in_4a = self.in_4a.rounded()?;
         let table_4_issue = if self.no_input_tax.rounded()? != Gstr3bTaxAmounts::default() {
             Some(Unsupported {
                 what: "GSTR-3B table 4".to_owned(),
@@ -501,7 +512,7 @@ impl CreditSplit {
                     label(v)
                 ),
             })
-        } else if add_amounts(eligible, reversed)? != self.in_4a.rounded()? {
+        } else if add_amounts(eligible, reversed)? != in_4a {
             Some(Unsupported {
                 what: "GSTR-3B table 4".to_owned(),
                 reason: format!(
@@ -516,6 +527,7 @@ impl CreditSplit {
             eligible,
             reversed,
             not_claimable: self.not_claimable.rounded()?,
+            in_4a,
             table_4_issue,
         })
     }
@@ -561,6 +573,7 @@ struct Totals {
     itc_vouchers: Vec<VoucherId>,
     itc_not_claimable: Gstr3bTaxAmounts,
     itc_permanent_reversal: Gstr3bTaxAmounts,
+    itc_available_all_other: Gstr3bTaxAmounts,
     /// The first line that cannot be placed in a row of table 4: table 4 is `Unsupported`.
     table_4_unsupported: Option<Unsupported>,
     reverse_charge_purchases: Vec<VoucherId>,
@@ -621,6 +634,7 @@ pub fn build_gstr3b(
         itc_vouchers: totals.itc_vouchers,
         itc_not_claimable: totals.itc_not_claimable,
         itc_permanent_reversal: totals.itc_permanent_reversal,
+        itc_available_all_other: totals.itc_available_all_other,
         itc_table_4: Outcome::unsupported("GSTR-3B table 4", "not yet worked out"),
         outward_nil_exempt_value: totals.outward_nil_exempt_value,
         outward_non_gst_value: totals.outward_non_gst_value,
@@ -1426,6 +1440,7 @@ fn add_forward_purchase(
     }
     totals.itc_not_claimable = add_amounts(totals.itc_not_claimable, credit.not_claimable)?;
     totals.itc_permanent_reversal = add_amounts(totals.itc_permanent_reversal, credit.reversed)?;
+    totals.itc_available_all_other = add_amounts(totals.itc_available_all_other, credit.in_4a)?;
     if let Some(u) = credit.table_4_issue {
         rc_unsupported(&mut totals.table_4_unsupported, u);
     }
@@ -1454,7 +1469,7 @@ fn table_4(
         return Ok(Outcome::Unsupported(u));
     }
     let reverse_charge = add_amounts(rc.itc, rc.permanent_reversal)?;
-    let all_other = add_amounts(w.itc_all_other, w.itc_permanent_reversal)?;
+    let all_other = w.itc_available_all_other;
     let reversed_permanently = add_amounts(rc.permanent_reversal, w.itc_permanent_reversal)?;
     let net = sub_amounts(
         add_amounts(reverse_charge, all_other)?,
@@ -1475,7 +1490,7 @@ fn compare(
     let books_out = working.outward_tax;
     let portal_out = portal.outward_tax;
     // The portal's 4(A)(5) includes ineligible credit (Circular 170/02/2022-GST para 4.3 A).
-    let books_itc = add_amounts(working.itc_all_other, working.itc_permanent_reversal)?;
+    let books_itc = working.itc_available_all_other;
     let portal_itc = portal.itc_all_other;
     Ok(vec![
         row(

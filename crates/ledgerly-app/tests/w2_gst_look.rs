@@ -151,6 +151,7 @@ fn working_with_every_row() -> Gstr3bWorking {
         itc_vouchers: Vec::new(),
         itc_not_claimable: tax(0, 9_000, 9_000, 0),
         itc_permanent_reversal: tax(0, 9_000, 9_000, 0),
+        itc_available_all_other: tax(2_952_000, 9_000, 9_000, 1_000),
         itc_table_4: Outcome::Value(ItcTable4 {
             reverse_charge: tax(0, 45_000, 45_000, 0),
             all_other: tax(2_952_000, 9_000, 9_000, 1_000),
@@ -363,6 +364,7 @@ fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() 
         itc_vouchers: Vec::new(),
         itc_not_claimable: tax(0, 0, 0, 0),
         itc_permanent_reversal: tax(0, 0, 0, 0),
+        itc_available_all_other: tax(0, 0, 0, 0),
         itc_table_4: Outcome::unsupported("reverse charge", "test"),
         outward_nil_exempt_value: Paise::ZERO,
         outward_non_gst_value: Paise::ZERO,
@@ -561,5 +563,34 @@ fn a_gstr3b_feed_not_loaded_is_one_card_with_a_heading_and_the_message() {
     assert!(
         !texts.iter().any(|t| t == "Read this before filing"),
         "no side card: {texts:?}"
+    );
+}
+
+#[test]
+fn with_table_4_unsupported_in_your_books_is_still_the_4_a_5_credit_before_reversal() {
+    // provenance: derived — "In your books" is the books' 4(A)(5), which holds ineligible credit
+    // (CBIC Circular 170/02/2022-GST para 4.3 A, read 2026-11-28), and the engine works it out
+    // as `itc_available_all_other` even when table 4 is `Unsupported`. So the row reads the same
+    // figure whether or not 4(B)(1) and 4(C) can be drawn: 29,520.00 IGST, 90.00 CGST, 90.00
+    // SGST and 10.00 cess here, not the claimable 29,520.00 / 0 / 0 / 10.00.
+    let mut w = working_with_every_row();
+    w.itc_table_4 = Outcome::unsupported("GSTR-3B table 4", "test");
+    let books = look::gstr3b_lines(&w)
+        .into_iter()
+        .find(|l| matches!(l, Line3b::Row { label, .. } if *label == "In your books"));
+    assert_eq!(
+        books,
+        Some(Line3b::Row {
+            label: "In your books",
+            source: Some("purchase vouchers"),
+            indent: true,
+            taxable: None,
+            tax: [
+                Paise::new(2_952_000),
+                Paise::new(9_000),
+                Paise::new(9_000),
+                Paise::new(1_000)
+            ],
+        })
     );
 }

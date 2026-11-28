@@ -929,7 +929,9 @@ fn an_ineligible_line_says_whether_the_user_marked_it_or_there_is_no_tax() {
     // provenance: derived — CBIC Circular 170/02/2022-GST (read 2026-11-28, gstcouncil.gov.in)
     // paras 4.3 A and B: credit the taxpayer finds ineligible is in table 4(A) and reversed in
     // 4(B)(1); help page "GSTR-3B report" (help.tallysolutions.com/gstr-3b-report/, read
-    // 2026-11-28) puts a purchase marked "ineligible for input credit" in 4(B)(1). An exempt
+    // 2026-11-28) lists purchases with "Is ineligible for input credit?" enabled under 4(D)(1)
+    // "As per section 17(5)" of its report, and says those details "will be reported in section
+    // 4B.1 (ITC Reversed) instead of section 4D.1". An exempt
     // purchase carries no tax (CGST Act s.11), and a composition or unregistered supplier without
     // reverse charge issues no tax invoice with tax (s.10(4), s.16(2)(a)), so those have no input
     // tax to report: a different cause.

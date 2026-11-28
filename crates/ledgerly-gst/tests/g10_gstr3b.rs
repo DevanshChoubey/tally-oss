@@ -1208,8 +1208,10 @@ fn credit_marked_ineligible_is_in_4_a_5_and_reversed_in_4_b_1() {
     // gstcouncil.gov.in/sites/default/files/2024-06/cir-170-02-2022-cgst.pdf) para 4.3 A: table
     // 4(A) holds the credit "including ineligible ITC"; para 4.3 B: ITC ineligible under s.17(5)
     // is reversed in 4(B)(1); para 4.3 D: 4(C) = 4(A) - [4(B)(1) + 4(B)(2)]. The help page "GSTR-3B
-    // report" (help.tallysolutions.com/gstr-3b-report/, read 2026-11-28) puts a purchase marked
-    // "ineligible for input credit" in 4(B)(1).
+    // report" (help.tallysolutions.com/gstr-3b-report/, read 2026-11-28) lists purchases with
+    // "Is ineligible for input credit?" enabled under 4(D)(1) "As per section 17(5)" of its
+    // report, and says those details "will be reported in section 4B.1 (ITC Reversed) instead of
+    // section 4D.1".
     //   P11 50,000.00 at 9% + 9%: CGST 4,500.00, SGST 4,500.00 (450,000 paise each), eligible.
     //   P16 10,000.00 at 9% + 9%: CGST 900.00, SGST 900.00 (90,000 paise each), marked.
     //   4(A)(5) = 450,000 + 90,000 = 540,000 each; 4(B)(1) = 90,000 each;
@@ -1262,4 +1264,31 @@ fn eligible_and_marked_lines_on_one_invoice_whose_rounding_splits_leave_table_4_
     let w = value(&books_with(vec![v]), None);
     assert_eq!(w.itc_all_other, amounts(0, 2, 2));
     assert!(matches!(w.itc_table_4, Outcome::Unsupported(_)));
+}
+
+#[test]
+fn the_portal_4_a_5_is_compared_with_each_invoices_tax_rounded_once_even_when_table_4_is_unsupported()
+ {
+    // provenance: derived — the invoice's tax per head is rounded once (G4), and the portal's
+    // 4(A)(5) holds the invoice's whole input tax, ineligible included (Circular
+    // 170/02/2022-GST para 4.3 A, read 2026-11-28). The invoice of
+    // eligible_and_marked_lines_on_one_invoice_whose_rounding_splits_leave_table_4_unsupported
+    // has CGST and SGST of 0.045 each, rounded half away from zero to 0.05: 5 paise each, not the
+    // 2 + 2 = 4 of its parts. A portal showing 5 paise per head differs in no row.
+    let jan = date!(2026 - 01 - 15);
+    let mut v = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 25);
+    let mut marked = line(PURCHASE18, 25, false);
+    marked.ineligible_itc = Some(true);
+    v.ledger_lines.push(marked);
+    let portal = Gstr3bPortalValues {
+        outward_taxable_value: Paise::ZERO,
+        outward_tax: Gstr3bTaxAmounts::default(),
+        itc_all_other: amounts(0, 5, 5),
+    };
+    let w = value(&books_with(vec![v]), Some(&portal));
+    assert_eq!(w.itc_available_all_other, amounts(0, 5, 5));
+    assert_eq!(
+        w.differences(),
+        [] as [&ledgerly_gst::gstr3b::ComparisonRow; 0]
+    );
 }
