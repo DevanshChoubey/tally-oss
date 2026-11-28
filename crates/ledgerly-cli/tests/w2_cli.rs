@@ -110,6 +110,7 @@ fn help_lists_the_subcommands() {
     let text = stdout(&out);
     for name in [
         "import-tally",
+        "check-file",
         "verify",
         "export",
         "rebuild-check",
@@ -289,4 +290,74 @@ fn conformance_with_a_missing_cases_directory_exits_2() {
         pass_list.to_str().unwrap(),
     ]);
     assert_eq!(exit_code(&out), 2);
+}
+
+/// A masters file in the help's import envelope (<https://help.tallysolutions.com/sample-xml/>,
+/// read 2026-11-27) holding `messages`.
+fn masters(dir: &Path, messages: &str) -> PathBuf {
+    let path = dir.join("Master.xml");
+    std::fs::write(
+        &path,
+        format!(
+            "<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY>\
+             <IMPORTDATA><REQUESTDESC><REPORTNAME>All Masters</REPORTNAME></REQUESTDESC>\
+             <REQUESTDATA>{messages}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>"
+        ),
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn check_file_passes_when_the_file_has_nothing_the_books_do_not() {
+    let (dir, file) = company_file();
+    let path = masters(dir.path(), "");
+    let out = ledgerly(&[
+        "check-file",
+        file.to_str().unwrap(),
+        "--masters",
+        path.to_str().unwrap(),
+        "--as-of",
+        "2027-03-31",
+    ]);
+    assert_eq!(exit_code(&out), 0, "{}{}", stdout(&out), stderr(&out));
+    assert!(stdout(&out).contains("0 difference(s)"), "{}", stdout(&out));
+}
+
+#[test]
+fn check_file_exits_1_and_names_a_ledger_the_books_do_not_hold() {
+    // derived: the seed-only books have no Petty Cash, and the file closes it at Dr 100.
+    let (dir, file) = company_file();
+    let path = masters(
+        dir.path(),
+        "<TALLYMESSAGE><LEDGER NAME=\"Petty Cash\"><NAME>Petty Cash</NAME>\
+         <PARENT>Cash-in-Hand</PARENT><OPENINGBALANCE>-100.00</OPENINGBALANCE></LEDGER>\
+         </TALLYMESSAGE>",
+    );
+    let out = ledgerly(&[
+        "check-file",
+        file.to_str().unwrap(),
+        "--masters",
+        path.to_str().unwrap(),
+        "--as-of",
+        "2027-03-31",
+    ]);
+    assert_eq!(exit_code(&out), 1, "{}{}", stdout(&out), stderr(&out));
+    assert!(stdout(&out).contains("Petty Cash"), "{}", stdout(&out));
+}
+
+#[test]
+fn check_file_rejects_a_date_that_is_not_a_calendar_date() {
+    let (dir, file) = company_file();
+    let path = masters(dir.path(), "");
+    let out = ledgerly(&[
+        "check-file",
+        file.to_str().unwrap(),
+        "--masters",
+        path.to_str().unwrap(),
+        "--as-of",
+        "2027-02-30",
+    ]);
+    assert_eq!(exit_code(&out), 2);
+    assert!(stderr(&out).contains("--as-of"), "{}", stderr(&out));
 }

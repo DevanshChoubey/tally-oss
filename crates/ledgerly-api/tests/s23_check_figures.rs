@@ -10,7 +10,12 @@
 //! `ISDEEMEDPOSITIVE` Yes and a negative amount, and a bill allocation's `BILLTYPE` is "New Ref"
 //! or "Agst Ref". The other program's answers use the layouts the check requests (the help's
 //! Trial Balance rows `DSPACCNAME` / `DSPACCINFO`, and `CLOSINGBALANCE` on a ledger, debit
-//! negative). Expected values are `derived`, with the working in each test.
+//! negative). The masters file follows the help's import envelope (`ENVELOPE`, `IMPORTDATA`,
+//! `TALLYMESSAGE`; <https://help.tallysolutions.com/sample-xml/>, read 2026-11-27) with each
+//! ledger's closing balance written as its `OPENINGBALANCE`, which is what the export option
+//! "Export closing balance as opening balance" does
+//! (<https://help.tallysolutions.com/export-data-in-tally/>, read 2026-11-28). Expected values are
+//! `derived`, with the working in each test.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -499,4 +504,145 @@ fn a_bill_wise_party_with_an_opening_balance_is_not_compared_and_says_why() {
         "{:?}",
         year.not_compared
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The check against a masters file exported with "Export closing balance as opening balance"
+// ---------------------------------------------------------------------------------------------
+
+fn masters_file(ledgers: &[(&str, &str, Option<&str>)]) -> String {
+    let mut parts = Vec::new();
+    for (name, parent, opening) in ledgers {
+        let opening = opening.map_or_else(String::new, |o| {
+            format!("<OPENINGBALANCE>{o}</OPENINGBALANCE>")
+        });
+        parts.push(format!(
+            "<TALLYMESSAGE xmlns:UDF=\"TallyUDF\"><LEDGER NAME=\"{name}\" RESERVEDNAME=\"\">\
+             <GUID>l-{name}</GUID><NAME>{name}</NAME><PARENT>{parent}</PARENT>{opening}\
+             </LEDGER></TALLYMESSAGE>"
+        ));
+    }
+    let messages = parts.concat();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ENVELOPE><HEADER><TALLYREQUEST>Import Data\
+         </TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>All Masters\
+         </REPORTNAME></REQUESTDESC><REQUESTDATA>{messages}</REQUESTDATA></IMPORTDATA></BODY>\
+         </ENVELOPE>"
+    )
+}
+
+/// [`Company2`] pulled, then checked as of 31 March 2027 against a masters file of `ledgers`.
+fn file_checked(
+    ledgers: &[(&str, &str, Option<&str>)],
+) -> ledgerly_tally_bridge::migration_check::FileCheck {
+    let (dir, mut api) = setup();
+    let books = Company2 {
+        bills_on_receipt: true,
+        abc_opening: "0",
+    };
+    committed(api.import_tally_with(&books, "Test Traders", &CancelToken::new()));
+    let path = dir.path().join("Master.xml");
+    std::fs::write(&path, masters_file(ledgers)).unwrap();
+    match api
+        .check_masters_file(&path, date!(2027 - 03 - 31))
+        .unwrap()
+    {
+        Outcome::Value(check) => check,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+}
+
+fn find<'a>(
+    section: &'a ledgerly_tally_bridge::reconcile::SectionReport,
+    label: &str,
+) -> &'a ReconLine {
+    section
+        .lines
+        .iter()
+        .find(|l| l.label == label)
+        .unwrap_or_else(|| panic!("no line {label} in {:?}", section.lines))
+}
+
+const CLOSINGS: [(&str, &str, Option<&str>); 4] = [
+    ("ABC Company Limited", "Sundry Debtors", Some("-6000.00")),
+    ("Petty Cash", "Cash-in-Hand", Some("-1000.00")),
+    ("Sales", "Sales Accounts", Some("10000.00")),
+    ("Rent", "Indirect Expenses", Some("-3000.00")),
+];
+
+#[test]
+fn a_masters_file_of_closing_balances_matches_the_books_and_leaves_income_and_expenses_out() {
+    let check = file_checked(&CLOSINGS);
+    // derived: on 31 March 2027 the books hold ABC Dr 6000 and Petty Cash Dr 1000 (worked out
+    // on Company2), and the file writes each closing as its opening, debit negative.
+    assert_eq!(
+        find(&check.balance_sheet, "ABC Company Limited").status,
+        LineStatus::Match
+    );
+    assert_eq!(
+        find(&check.balance_sheet, "Petty Cash").status,
+        LineStatus::Match
+    );
+    assert_eq!(
+        find(&check.outstanding, "ABC Company Limited").status,
+        LineStatus::Match
+    );
+    assert_eq!(
+        check.not_compared,
+        vec!["Sales".to_owned(), "Rent".to_owned()]
+    );
+    assert!(check.is_green(), "{check}");
+    let text = check.to_string();
+    assert!(
+        text.contains("31-03-2027") && text.contains("the file does not state it"),
+        "{text}"
+    );
+    assert!(text.contains("Ledgers: Sales, Rent"), "{text}");
+}
+
+#[test]
+fn a_closing_balance_in_the_file_that_differs_is_listed_with_both_figures() {
+    let mut closings = CLOSINGS;
+    closings[1] = ("Petty Cash", "Cash-in-Hand", Some("-1500.00"));
+    let check = file_checked(&closings);
+    // derived: ours Dr 1000, the file's Dr 1500; ours minus theirs is -500 on the debit side.
+    let cash = find(&check.balance_sheet, "Petty Cash");
+    assert_eq!(
+        (cash.ours, cash.theirs, cash.status.clone()),
+        (
+            Some(debit(1_000)),
+            Some(debit(1_500)),
+            LineStatus::Differs {
+                debit_difference: Paise::new(-50_000),
+                credit_difference: Paise::ZERO,
+            }
+        )
+    );
+    assert!(!check.is_green());
+    assert!(check.to_string().contains("Petty Cash"), "{check}");
+}
+
+#[test]
+fn a_ledger_of_the_file_without_an_opening_balance_is_unreadable_not_zero() {
+    let mut closings = CLOSINGS;
+    closings[1] = ("Petty Cash", "Cash-in-Hand", None);
+    let check = file_checked(&closings);
+    let cash = find(&check.balance_sheet, "Petty Cash");
+    assert!(
+        matches!(cash.status, LineStatus::Unreadable { .. }),
+        "{cash:?}"
+    );
+    assert_eq!(cash.theirs, None);
+    assert!(!check.is_green());
+}
+
+#[test]
+fn a_date_before_the_books_begin_is_refused() {
+    let (dir, mut api) = setup();
+    let path = dir.path().join("Master.xml");
+    std::fs::write(&path, masters_file(&CLOSINGS)).unwrap();
+    let err = api
+        .check_masters_file(&path, date!(2026 - 03 - 31))
+        .unwrap_err();
+    assert!(matches!(err, ApiError::Check(_)), "{err}");
 }

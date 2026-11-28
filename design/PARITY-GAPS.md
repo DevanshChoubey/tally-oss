@@ -1027,9 +1027,18 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   either. The closing-balance field's name, its meaning for a period other than the current one,
   whether a collection honours `SVTODATE`, and its sign (debit negative, read as the pull reads a
   master's `OPENINGBALANCE`) are pending observation.
-- **NOT BUILT** the check is for a live pull only. An exported trial balance file does not state its
-  period, and the ledger and stock closings need the live collections, so a file import has no
-  check.
+- Fixed in s23: books made from files can be checked too, from the command line: `ledgerly
+  check-file <company> --masters <file> --as-of <date>` compares each ledger's closing balance with
+  a masters file the other program exported with "Export closing balance as opening balance",
+  which writes each closing balance as the opening balance (help.tallysolutions.com/
+  export-data-in-tally/ and /export-data-faq/, read 2026-11-28; the option is XML only). It lists
+  every asset and liability ledger, matching or not, and exits 1 when one differs.
+- **DELIBERATE** the file check takes the date from the user, and says so: neither the help nor the
+  file states the date of the exported closing balances.
+- **NOT BUILT** the file check does not compare income and expense ledgers, Profit & Loss A/c or
+  stock (they are listed as not compared): the help does not say what the option writes for them.
+  The import screen has no file check; it is on the command line only. An exported Trial Balance
+  report file is not used: its layout as a file is not documented.
 - **NOT BUILT** the import screen's step-by-step wizard (choose, map, reconcile) is still not
   connected; the check after a pull takes the place of its reconcile step.
 

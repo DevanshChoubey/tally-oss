@@ -16,8 +16,9 @@ use ledgerly_print::template::PrintError;
 use ledgerly_tally_bridge::TallyTransport;
 use ledgerly_tally_bridge::import::import_range;
 use ledgerly_tally_bridge::migration_check::{
-    MigrationCheck, NOT_COMPARED, PeriodCheck, amount_text, check_period, check_periods,
-    fetch_figures, line_status_text, qty_text, section_status_text, stock_status_text,
+    FileCheck, MigrationCheck, NOT_COMPARED, PeriodCheck, amount_text, check_masters_file,
+    check_period, check_periods, fetch_figures, line_status_text, qty_text, section_status_text,
+    stock_status_text,
 };
 use ledgerly_tally_bridge::transport::HttpTransport;
 
@@ -70,6 +71,32 @@ impl Api {
             company: company.to_owned(),
             periods,
         }))
+    }
+
+    /// Checks the books' closing balances as of `as_of` against the masters file at `path`,
+    /// which the other program exported with "Export closing balance as opening balance". The
+    /// file does not state the date of its balances, so `as_of` is the user's: the last day of
+    /// the period they exported. Nothing is changed in the books
+    /// (`ledgerly_tally_bridge::migration_check::check_masters_file` has the sources).
+    ///
+    /// # Errors
+    /// [`ApiError::FileImport`] when the file cannot be read; [`ApiError::Check`] when it is not a
+    /// readable XML document of masters or `as_of` is before the books begin; store errors from
+    /// loading the books.
+    pub fn check_masters_file(
+        &mut self,
+        path: &std::path::Path,
+        as_of: ledgerly_core::Date,
+    ) -> Result<Outcome<FileCheck>, ApiError> {
+        let bytes = std::fs::read(path).map_err(|e| ApiError::FileImport {
+            path: path.to_owned(),
+            reason: e.to_string(),
+        })?;
+        let books = match self.loaded_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        Ok(Outcome::Value(check_masters_file(books, &bytes, as_of)?))
     }
 
     /// The migration check as a printed report: one table per period, every line with both

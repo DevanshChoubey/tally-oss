@@ -130,7 +130,7 @@ pub use ledgerly_store::StoreError;
 pub use ledgerly_store::backup::{BackupFile, BackupKind, RebuildOutcome, RebuildReport};
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
-pub use ledgerly_tally_bridge::migration_check::MigrationCheck;
+pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};
 pub use maintenance::{VoucherCheck, verify_file};
 pub use nudges::{DuplicatePayment, Gstr1Due, HomeNudges, PaymentRef, gstr1_next_due};
 pub use report::ExportFormat;

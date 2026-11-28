@@ -67,8 +67,10 @@ use crate::reconcile::{
 use crate::seam::TallyTransport;
 
 mod figures;
+mod file;
 
 pub use figures::{BILL_WISE, NET_PROFIT};
+pub use file::{FILE_NOT_COMPARED, FileCheck, check_masters_file};
 
 /// Deepest group nesting followed when walking from a ledger to its primary group.
 const MAX_GROUP_DEPTH: usize = 256;
@@ -125,6 +127,12 @@ pub enum CheckError {
         file: String,
         /// Why.
         error: MastersError,
+    },
+    /// A masters file to check against cannot be read.
+    #[error("cannot read the masters file: {reason}")]
+    File {
+        /// Why.
+        reason: String,
     },
     /// The periods to check cannot be formed from the books' dates.
     #[error("the periods to check cannot be formed from {from} to {to}")]
@@ -493,10 +501,16 @@ fn read_closing(master: TallyMaster, object: ClosingObject, file: &str, out: &mu
 /// A ledger's closing balance as a trial balance row. A negative amount is a debit (as a master's
 /// `OPENINGBALANCE`); an amount that cannot be read keeps no side and is listed as unreadable.
 fn ledger_row(rec: &MasterRecord) -> TReportRow {
-    let amount = match closing_text(rec) {
+    amount_row(&rec.name, guid_of(rec), closing_text(rec), "CLOSINGBALANCE")
+}
+
+/// A ledger's balance written in `field` (`raw`, `None` when the element is absent) as a trial
+/// balance row; see [`ledger_row`].
+fn amount_row(name: &str, guid: Option<String>, raw: Option<&str>, field: &str) -> TReportRow {
+    let amount = match raw {
         Some("") => Ok(ReconAmount::ZERO),
         None => Err(NO_CLOSING.to_owned()),
-        Some(raw) => parse_amount("CLOSINGBALANCE", raw)
+        Some(raw) => parse_amount(field, raw)
             .map_err(|e| e.to_string())
             .and_then(|p| {
                 if p.is_negative() {
@@ -515,8 +529,8 @@ fn ledger_row(rec: &MasterRecord) -> TReportRow {
             }),
     };
     TReportRow {
-        label: rec.name.clone(),
-        guid: guid_of(rec),
+        label: name.to_owned(),
+        guid,
         party: None,
         date_text: None,
         is_total: false,
