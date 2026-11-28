@@ -114,7 +114,17 @@ impl FileImport {
             } else {
                 api.import_tally_xml_file(what, &path)
             };
-            done.map_err(|e| e.to_string())
+            done.map_err(|e| {
+                // The refusal names the file as the app shows paths, never a local folder.
+                if let ledgerly_api::ApiError::FileImport { path, reason } = &e {
+                    format!(
+                        "cannot import {}: {reason}",
+                        crate::ui::shown_path::shown_path(path)
+                    )
+                } else {
+                    e.to_string()
+                }
+            })
         });
     }
 

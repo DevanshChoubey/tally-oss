@@ -265,7 +265,7 @@ impl BackupScreen {
                     NoteKind::Ok,
                     tr.tf(
                         "backup.notice.taken",
-                        &[("path", &path.display().to_string())],
+                        &[("path", &crate::ui::shown_path::shown_path(&path))],
                     ),
                 )),
                 Some(Done::Restored(Ok(restored))) => {
@@ -275,7 +275,7 @@ impl BackupScreen {
                         tr.tf(
                             "backup.notice.restored",
                             &[
-                                ("path", &restored.path.display().to_string()),
+                                ("path", &crate::ui::shown_path::shown_path(&restored.path)),
                                 ("count", &restored.verify.events_checked.to_string()),
                             ],
                         ),
@@ -495,7 +495,7 @@ impl BackupScreen {
                 tr.tf("backup.upgraded.title", &[("from", &up.from_version)]),
                 tr.tf(
                     "backup.upgraded.backup",
-                    &[("path", &up.backup.display().to_string())],
+                    &[("path", &crate::ui::shown_path::shown_path(&up.backup))],
                 ),
             ];
             for step in &up.ledgers {
@@ -565,7 +565,10 @@ impl BackupScreen {
                         ui,
                         &tr.tf(
                             "backup.folder_hint",
-                            &[("folder", &loaded.default_folder.display().to_string())],
+                            &[(
+                                "folder",
+                                &crate::ui::shown_path::shown_path(&loaded.default_folder),
+                            )],
                         ),
                         TEXT_META,
                         t.text_2,

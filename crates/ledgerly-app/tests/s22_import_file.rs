@@ -172,6 +172,31 @@ fn a_file_that_cannot_be_read_says_so() {
     assert!(text.starts_with("cannot import "), "{text}");
 }
 
+/// derived: a refusal names the file as the app shows paths (`ledgerly_app::ui::shown_path`), so a
+/// note never shows a local folder; here the test's folder is shown as `~/Documents`.
+#[test]
+fn a_file_that_cannot_be_read_is_named_as_the_app_shows_paths() {
+    let worker = ApiWorker::spawn(sample("s22-file-bad-shown.ledgerly")).unwrap();
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("s22-shown");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("notes.xml");
+    std::fs::write(&path, "this is not xml").unwrap();
+    ledgerly_app::ui::shown_path::show_paths_under(dir, "~/Documents");
+    let mut screen = screen();
+    screen.set_file_form(
+        Some(FileKind::Transactions),
+        &path.display().to_string(),
+        None,
+    );
+    screen.start_file_import(Some(&worker));
+    finished(&mut screen);
+    let text = failed(&screen);
+    assert!(
+        text.starts_with("cannot import ~/Documents/notes.xml: "),
+        "{text}"
+    );
+}
+
 fn input(events: Vec<Event>) -> RawInput {
     RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366.0, 768.0))),

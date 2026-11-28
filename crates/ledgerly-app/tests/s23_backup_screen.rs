@@ -391,6 +391,27 @@ fn alt_b_backs_up_now_and_the_list_shows_it() {
     assert_eq!(screen.backups().len(), 1);
 }
 
+/// derived: the screen's notes name folders and files as the app shows paths
+/// (`ledgerly_app::ui::shown_path`), so no note shows a local folder; here the company's folder is
+/// shown as `~/Documents`.
+#[test]
+fn the_folder_hint_and_the_taken_note_name_paths_as_the_app_shows_them() {
+    let (path, mut app) = app_with_company("tab-shown");
+    ledgerly_app::ui::shown_path::show_paths_under(
+        path.parent().unwrap().to_path_buf(),
+        "~/Documents",
+    );
+    let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
+    let text = settle_on(&mut screen, &mut app, "Backup settings");
+    assert!(text.contains("~/Documents/Backups"), "the hint:\n{text}");
+    let _ = frame(&mut screen, &mut app, &[(Key::B, ALT)]);
+    let text = settle_on(&mut screen, &mut app, "Backup taken and checked.");
+    assert!(
+        text.contains("Backup taken and checked. ~/Documents/Backups/"),
+        "the note:\n{text}"
+    );
+}
+
 #[test]
 fn enter_then_ctrl_a_restores_the_selected_backup_to_a_new_checked_file() {
     let (path, mut app) = app_with_company("tab-restore");
