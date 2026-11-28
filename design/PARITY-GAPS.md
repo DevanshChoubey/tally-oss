@@ -205,6 +205,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   supplies to an overseas or SEZ recipient stay Unsupported), the other natures the product lists
   for purchases and domestic sales, and the per-voucher override of the nature on the GST Rate and
   Related Details screen (help.tallysolutions.com/generate-e-invoices-for-export-transactions/).
+- **NOT BUILT** the nature of transaction is not read by the imports: the accounting product's XML
+  import, the spreadsheet import and the migration check create sales ledgers with no nature (a
+  sale through one then needs the choice, s.16(3)); set it on the ledger after the import. The XML
+  export leaves the whole GST classification out and lists it (`ledgerly-tally-bridge`
+  file_export.rs).
 - Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
   sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
   GSTN manual's 6A Exports tile takes them
