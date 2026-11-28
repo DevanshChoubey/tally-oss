@@ -123,9 +123,9 @@ pub use ledgerly_gst::itc_conditions::{ReturnCycle, UnpaidReversal};
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
+pub use ledgerly_gst::unpaid_bills::{BillStatus, UnpaidBill, UnpaidBillsWorking};
 pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
-pub use ledgerly_gst::unpaid_bills::{BillStatus, UnpaidBill, UnpaidBillsWorking};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};

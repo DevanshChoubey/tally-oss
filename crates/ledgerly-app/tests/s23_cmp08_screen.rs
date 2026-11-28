@@ -110,6 +110,7 @@ fn app(api: Api) -> AppCtx {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        ..AppCtx::default()
     }
 }
 

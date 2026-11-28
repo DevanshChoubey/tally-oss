@@ -1,6 +1,6 @@
 # App against mock
 
-666 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+681 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -19,6 +19,7 @@
 | hc | hi.import.file-backed-up | 0.4761 |
 | hc | sales-invoice.save-confirm | 0.4777 |
 | hc | profit-and-loss.print-config | 0.4910 |
+| hc | gst.unpaid-bills-no-filing | 0.4952 |
 | hc | backup.restore | 0.5023 |
 | hc | audit.default | 0.5098 |
 | hc | day-book.month | 0.5164 |
@@ -33,6 +34,7 @@
 | hc | ai.ai-settings.local-downloading | 0.5306 |
 | hc | ai.ai-settings.local-ready | 0.5311 |
 | hc | home.nudge-open | 0.5335 |
+| hc | gst.unpaid-bills | 0.5386 |
 | hc | import.checked-clean | 0.5417 |
 | hc | import.checked | 0.5437 |
 | hc | import.port-error | 0.5442 |
@@ -43,13 +45,13 @@
 | hc | import.imported | 0.5486 |
 | hc | import.check-failed | 0.5487 |
 | hc | einvoice.bulk-imported | 0.5489 |
-| hc | gst.gstr3b | 0.5492 |
 | hc | balance-sheet.voucher-irn-mismatch | 0.5499 |
 | dark | import.file-transactions | 0.5501 |
 | hc | ai.review.default | 0.5509 |
 | hc | bank.default | 0.5509 |
 | hc | bank.offline-ai | 0.5509 |
 | hc | balance-sheet.voucher-irn-recorded | 0.5521 |
+| hc | gst.gstr3b | 0.5524 |
 | hc | ai.purchase-bill.needs-review | 0.5525 |
 | hc | import.default | 0.5538 |
 | hc | stock-summary.provisional | 0.5540 |
@@ -85,6 +87,7 @@
 | hc | masters.ledgers | 0.5802 |
 | hc | ca.sheet-delete-template | 0.5802 |
 | hc | import.checking | 0.5803 |
+| light | gst.unpaid-bills-no-filing | 0.5828 |
 | hc | import.running | 0.5837 |
 | hc | ai.purchase-bill.ledger-lines | 0.5848 |
 | dark | hi.import.file-masters | 0.5854 |
@@ -102,6 +105,7 @@
 | hc | hi.masters.ledgers | 0.5929 |
 | dark | backup.restore | 0.5930 |
 | dark | hi.import.file-backed-up | 0.5938 |
+| dark | gst.unpaid-bills-no-filing | 0.5964 |
 | hc | security.level | 0.5967 |
 | hc | bank.brs-exported | 0.5976 |
 | light | ai.purchase-bill.needs-review | 0.5981 |
@@ -109,7 +113,6 @@
 | light | import.file-missing-choice | 0.5986 |
 | hc | home.new-tab | 0.5989 |
 | hc | sales-invoice.period-locked | 0.5996 |
-| light | gst.gstr3b | 0.5997 |
 | hc | keys.standard | 0.5998 |
 | light | review.default | 0.6003 |
 | light | ai.review.default | 0.6006 |
@@ -120,6 +123,7 @@
 | light | hi.import.file-backed-up | 0.6016 |
 | dark | hi.import.file-overwritten | 0.6017 |
 | dark | audit.default | 0.6018 |
+| light | gst.gstr3b | 0.6020 |
 | light | import.file-backed-up | 0.6033 |
 | dark | ai.purchase-bill.needs-review | 0.6034 |
 | hc | ai.ai-settings.cloud-edit | 0.6040 |
@@ -143,10 +147,10 @@
 | dark | bank.default | 0.6090 |
 | dark | bank.offline-ai | 0.6090 |
 | hc | ai.ai-settings.local | 0.6095 |
-| dark | gst.gstr3b | 0.6100 |
 | hc | keys.classic | 0.6101 |
 | dark | bank.ai-suggestions | 0.6112 |
 | hc | masters.items | 0.6116 |
+| dark | gst.gstr3b | 0.6120 |
 | hc | balance-sheet.default | 0.6125 |
 | hc | ai.quick-entry.accepted | 0.6125 |
 | dark | import.no-company | 0.6126 |
@@ -174,6 +178,7 @@
 | light | day-book.month | 0.6207 |
 | dark | ai.ai-settings.local-downloading | 0.6211 |
 | light | sales-invoice.period-locked | 0.6213 |
+| light | gst.unpaid-bills | 0.6215 |
 | hc | profit-and-loss.print-saved | 0.6218 |
 | dark | ai.ai-settings.local-ready | 0.6222 |
 | hc | sales-invoice.default | 0.6240 |
@@ -185,6 +190,7 @@
 | hc | einvoice.default | 0.6269 |
 | dark | home.nudge-open | 0.6269 |
 | hc | gst.recon-explain | 0.6270 |
+| dark | gst.unpaid-bills | 0.6271 |
 | light | hi.import.file-imported | 0.6278 |
 | light | profit-and-loss.detailed | 0.6280 |
 | dark | hi.bank.default | 0.6283 |
@@ -379,6 +385,7 @@
 | dark | hi.home.default | 0.7015 |
 | light | purchase.validation-error | 0.7018 |
 | light | masters.no-match | 0.7026 |
+| hc | gst.cmp08-no-category | 0.7031 |
 | dark | einvoice.default | 0.7033 |
 | hc | security.encrypted | 0.7037 |
 | hc | ai.purchase-bill.cloud-send | 0.7039 |
@@ -400,6 +407,7 @@
 | hc | setup.features | 0.7146 |
 | hc | journal.default | 0.7148 |
 | hc | stock-summary.default | 0.7155 |
+| hc | gst.cmp08 | 0.7157 |
 | light | payment.overdraft | 0.7169 |
 | dark | purchase.default | 0.7187 |
 | light | palette.search | 0.7189 |
@@ -448,11 +456,13 @@
 | light | balance-sheet.ledger | 0.7410 |
 | dark | balance-sheet.group | 0.7413 |
 | dark | payment.bill-wise | 0.7415 |
+| light | gst.cmp08-no-category | 0.7417 |
 | dark | gst.recon | 0.7422 |
 | light | security.encrypted | 0.7425 |
 | hc | day-book.default | 0.7425 |
 | light | outstanding.payables | 0.7429 |
 | dark | stock-summary.default | 0.7438 |
+| dark | gst.cmp08-no-category | 0.7446 |
 | hc | ai.quick-entry.read-failed | 0.7452 |
 | hc | outstanding.payables | 0.7458 |
 | light | security.users | 0.7479 |
@@ -463,6 +473,7 @@
 | light | payment.default | 0.7513 |
 | hc | bank.import-error | 0.7523 |
 | dark | ai.purchase-bill.cloud-reading | 0.7528 |
+| hc | setup.company-composition | 0.7533 |
 | hc | profit-and-loss.loading | 0.7546 |
 | hc | masters.create-ledger | 0.7562 |
 | dark | security.users | 0.7566 |
@@ -475,6 +486,7 @@
 | light | ai.quick-entry.loading | 0.7610 |
 | light | debit-note.default | 0.7612 |
 | light | gst.recon-explain-asking | 0.7618 |
+| light | gst.cmp08 | 0.7623 |
 | dark | credit-note.default | 0.7627 |
 | hc | home.empty | 0.7630 |
 | light | ai.ask.unsupported | 0.7636 |
@@ -482,6 +494,7 @@
 | hc | audit.integrity | 0.7641 |
 | light | payment.account-list | 0.7647 |
 | hc | balance-sheet.loading | 0.7648 |
+| dark | gst.cmp08 | 0.7657 |
 | hc | masters.gstin-error | 0.7660 |
 | dark | gst.recon-explain-asking | 0.7664 |
 | dark | debit-note.default | 0.7676 |
@@ -506,8 +519,11 @@
 | dark | setup.features | 0.7725 |
 | light | ai.quick-entry.not-installed | 0.7726 |
 | light | ai.purchase-bill.cloud-declined | 0.7728 |
+| dark | setup.company-composition | 0.7729 |
 | dark | ai.quick-entry.not-installed | 0.7731 |
 | dark | contra.default | 0.7740 |
+| hc | setup.company | 0.7747 |
+| light | setup.company-composition | 0.7748 |
 | dark | setup.new-tab | 0.7765 |
 | light | masters.ledger-detail | 0.7767 |
 | light | ai.ask.failed | 0.7787 |
@@ -515,7 +531,6 @@
 | hc | security.recovery-key | 0.7815 |
 | light | journal.default | 0.7820 |
 | dark | ai.ask.failed | 0.7821 |
-| hc | setup.company | 0.7822 |
 | dark | ai.quick-entry.read-failed | 0.7853 |
 | light | contra.validation-error | 0.7853 |
 | dark | journal.default | 0.7860 |
@@ -525,30 +540,31 @@
 | hc | masters.create-item | 0.7885 |
 | dark | ai.ask.idle | 0.7899 |
 | dark | contra.validation-error | 0.7918 |
+| light | setup.company | 0.7935 |
 | hc | gst.recon-locked | 0.7946 |
+| hc | setup.gstin-error | 0.7961 |
+| dark | setup.company | 0.7965 |
 | hc | masters.items-empty | 0.7969 |
 | hc | masters.empty | 0.7980 |
 | light | masters.gstin-error | 0.7996 |
-| dark | setup.company | 0.7997 |
 | hc | security.user-alter | 0.8000 |
 | hc | einvoice.not-set | 0.8000 |
 | dark | masters.gstin-error | 0.8003 |
 | light | masters.create-ledger | 0.8005 |
 | dark | masters.create-ledger | 0.8013 |
 | light | ai.quick-entry.idle | 0.8015 |
-| light | setup.company | 0.8016 |
 | hc | audit.unsupported | 0.8024 |
 | dark | bank.import-error | 0.8025 |
 | dark | ai.quick-entry.idle | 0.8027 |
 | hc | security.user-new | 0.8028 |
 | dark | home.empty | 0.8030 |
-| hc | setup.gstin-error | 0.8054 |
 | light | home.loading | 0.8060 |
 | light | audit.loading | 0.8063 |
 | hc | security.off | 0.8066 |
 | light | home.empty | 0.8075 |
 | hc | gst.recon-empty | 0.8083 |
 | light | bank.import-error | 0.8089 |
+| dark | setup.gstin-error | 0.8095 |
 | light | profit-and-loss.loading | 0.8098 |
 | hc | day-book.empty | 0.8124 |
 | hc | ai.purchase-bill.error | 0.8138 |
@@ -556,6 +572,7 @@
 | light | bank.empty | 0.8149 |
 | hc | bank-chooser.default | 0.8152 |
 | hc | review.empty | 0.8154 |
+| light | setup.gstin-error | 0.8154 |
 | hc | setup.ai | 0.8163 |
 | dark | gst.recon-locked | 0.8166 |
 | hc | ai.purchase-bill.choose | 0.8174 |
@@ -564,15 +581,13 @@
 | hc | security.recover | 0.8185 |
 | dark | security.user-alter | 0.8198 |
 | light | balance-sheet.loading | 0.8200 |
-| dark | setup.gstin-error | 0.8205 |
 | hc | gst.recon-error | 0.8218 |
-| light | setup.gstin-error | 0.8219 |
 | light | audit.integrity | 0.8221 |
 | light | security.user-alter | 0.8224 |
 | light | stock-summary.loading | 0.8241 |
 | light | masters.create-item | 0.8244 |
+| hc | gst.gstr3b-unsupported | 0.8246 |
 | light | outstanding.loading | 0.8251 |
-| hc | gst.gstr3b-unsupported | 0.8252 |
 | hc | security.change-password | 0.8254 |
 | light | trial-balance.loading | 0.8258 |
 | dark | profit-and-loss.loading | 0.8259 |
@@ -627,12 +642,12 @@
 | light | setup.keyboard | 0.8494 |
 | light | bank-chooser.default | 0.8495 |
 | light | ai.purchase-bill.error | 0.8497 |
+| dark | gst.gstr3b-unsupported | 0.8498 |
 | dark | setup.keyboard | 0.8498 |
 | dark | security.vault-password | 0.8500 |
+| light | gst.gstr3b-unsupported | 0.8500 |
 | hc | start.recent | 0.8501 |
 | dark | bank-chooser.default | 0.8503 |
-| dark | gst.gstr3b-unsupported | 0.8505 |
-| light | gst.gstr3b-unsupported | 0.8507 |
 | light | security.vault-password | 0.8515 |
 | light | gst.recon-error | 0.8516 |
 | dark | security.encrypt | 0.8522 |
@@ -642,16 +657,16 @@
 | hc | gst.gstr1-not-loaded | 0.8537 |
 | dark | backup.updates-off | 0.8537 |
 | light | backup.updates-off | 0.8538 |
+| hc | gst.gstr3b-not-loaded | 0.8550 |
 | light | hi.setup.welcome | 0.8555 |
-| hc | gst.gstr3b-not-loaded | 0.8555 |
 | hc | setup.backup | 0.8568 |
 | hc | setup.rail | 0.8570 |
 | dark | hi.setup.welcome | 0.8598 |
 | light | setup.backup | 0.8645 |
+| light | gst.gstr3b-not-loaded | 0.8654 |
 | light | gst.gstr1-not-loaded | 0.8657 |
-| light | gst.gstr3b-not-loaded | 0.8661 |
+| dark | gst.gstr3b-not-loaded | 0.8667 |
 | dark | gst.gstr1-not-loaded | 0.8670 |
-| dark | gst.gstr3b-not-loaded | 0.8675 |
 | dark | setup.backup | 0.8677 |
 | hc | security.sign-in | 0.8684 |
 | light | setup.rail | 0.8702 |
@@ -851,6 +866,18 @@ SSIM 0.4910
 </tr>
 </table>
 
+## hc / gst.unpaid-bills-no-filing
+
+SSIM 0.4952
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/gst.unpaid-bills-no-filing.webp" width="480" alt="mock hc gst.unpaid-bills-no-filing"></td>
+<td><img src="app-captures/hc/gst.unpaid-bills-no-filing.webp" width="480" alt="app hc gst.unpaid-bills-no-filing"></td>
+</tr>
+</table>
+
 ## hc / backup.restore
 
 SSIM 0.5023
@@ -1019,6 +1046,18 @@ SSIM 0.5335
 </tr>
 </table>
 
+## hc / gst.unpaid-bills
+
+SSIM 0.5386
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/gst.unpaid-bills.webp" width="480" alt="mock hc gst.unpaid-bills"></td>
+<td><img src="app-captures/hc/gst.unpaid-bills.webp" width="480" alt="app hc gst.unpaid-bills"></td>
+</tr>
+</table>
+
 ## hc / import.checked-clean
 
 SSIM 0.5417
@@ -1139,18 +1178,6 @@ SSIM 0.5489
 </tr>
 </table>
 
-## hc / gst.gstr3b
-
-SSIM 0.5492
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/gst.gstr3b.webp" width="480" alt="mock hc gst.gstr3b"></td>
-<td><img src="app-captures/hc/gst.gstr3b.webp" width="480" alt="app hc gst.gstr3b"></td>
-</tr>
-</table>
-
 ## hc / balance-sheet.voucher-irn-mismatch
 
 SSIM 0.5499
@@ -1220,6 +1247,18 @@ SSIM 0.5521
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-recorded.webp" width="480" alt="mock hc balance-sheet.voucher-irn-recorded"></td>
 <td><img src="app-captures/hc/balance-sheet.voucher-irn-recorded.webp" width="480" alt="app hc balance-sheet.voucher-irn-recorded"></td>
+</tr>
+</table>
+
+## hc / gst.gstr3b
+
+SSIM 0.5524
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/gst.gstr3b.webp" width="480" alt="mock hc gst.gstr3b"></td>
+<td><img src="app-captures/hc/gst.gstr3b.webp" width="480" alt="app hc gst.gstr3b"></td>
 </tr>
 </table>
 
@@ -1643,6 +1682,18 @@ SSIM 0.5803
 </tr>
 </table>
 
+## light / gst.unpaid-bills-no-filing
+
+SSIM 0.5828
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/gst.unpaid-bills-no-filing.webp" width="480" alt="mock light gst.unpaid-bills-no-filing"></td>
+<td><img src="app-captures/light/gst.unpaid-bills-no-filing.webp" width="480" alt="app light gst.unpaid-bills-no-filing"></td>
+</tr>
+</table>
+
 ## hc / import.running
 
 SSIM 0.5837
@@ -1847,6 +1898,18 @@ SSIM 0.5938
 </tr>
 </table>
 
+## dark / gst.unpaid-bills-no-filing
+
+SSIM 0.5964
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/gst.unpaid-bills-no-filing.webp" width="480" alt="mock dark gst.unpaid-bills-no-filing"></td>
+<td><img src="app-captures/dark/gst.unpaid-bills-no-filing.webp" width="480" alt="app dark gst.unpaid-bills-no-filing"></td>
+</tr>
+</table>
+
 ## hc / security.level
 
 SSIM 0.5967
@@ -1928,18 +1991,6 @@ SSIM 0.5996
 <tr>
 <td><img src="mock-v2/captures/states/hc/sales-invoice.period-locked.webp" width="480" alt="mock hc sales-invoice.period-locked"></td>
 <td><img src="app-captures/hc/sales-invoice.period-locked.webp" width="480" alt="app hc sales-invoice.period-locked"></td>
-</tr>
-</table>
-
-## light / gst.gstr3b
-
-SSIM 0.5997
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/gst.gstr3b.webp" width="480" alt="mock light gst.gstr3b"></td>
-<td><img src="app-captures/light/gst.gstr3b.webp" width="480" alt="app light gst.gstr3b"></td>
 </tr>
 </table>
 
@@ -2060,6 +2111,18 @@ SSIM 0.6018
 <tr>
 <td><img src="mock-v2/captures/states/dark/audit.default.webp" width="480" alt="mock dark audit.default"></td>
 <td><img src="app-captures/dark/audit.default.webp" width="480" alt="app dark audit.default"></td>
+</tr>
+</table>
+
+## light / gst.gstr3b
+
+SSIM 0.6020
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/gst.gstr3b.webp" width="480" alt="mock light gst.gstr3b"></td>
+<td><img src="app-captures/light/gst.gstr3b.webp" width="480" alt="app light gst.gstr3b"></td>
 </tr>
 </table>
 
@@ -2339,18 +2402,6 @@ SSIM 0.6095
 </tr>
 </table>
 
-## dark / gst.gstr3b
-
-SSIM 0.6100
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/gst.gstr3b.webp" width="480" alt="mock dark gst.gstr3b"></td>
-<td><img src="app-captures/dark/gst.gstr3b.webp" width="480" alt="app dark gst.gstr3b"></td>
-</tr>
-</table>
-
 ## hc / keys.classic
 
 SSIM 0.6101
@@ -2384,6 +2435,18 @@ SSIM 0.6116
 <tr>
 <td><img src="mock-v2/captures/states/hc/masters.items.webp" width="480" alt="mock hc masters.items"></td>
 <td><img src="app-captures/hc/masters.items.webp" width="480" alt="app hc masters.items"></td>
+</tr>
+</table>
+
+## dark / gst.gstr3b
+
+SSIM 0.6120
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/gst.gstr3b.webp" width="480" alt="mock dark gst.gstr3b"></td>
+<td><img src="app-captures/dark/gst.gstr3b.webp" width="480" alt="app dark gst.gstr3b"></td>
 </tr>
 </table>
 
@@ -2711,6 +2774,18 @@ SSIM 0.6213
 </tr>
 </table>
 
+## light / gst.unpaid-bills
+
+SSIM 0.6215
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/gst.unpaid-bills.webp" width="480" alt="mock light gst.unpaid-bills"></td>
+<td><img src="app-captures/light/gst.unpaid-bills.webp" width="480" alt="app light gst.unpaid-bills"></td>
+</tr>
+</table>
+
 ## hc / profit-and-loss.print-saved
 
 SSIM 0.6218
@@ -2840,6 +2915,18 @@ SSIM 0.6270
 <tr>
 <td><img src="mock-v2/captures/states/hc/gst.recon-explain.webp" width="480" alt="mock hc gst.recon-explain"></td>
 <td><img src="app-captures/hc/gst.recon-explain.webp" width="480" alt="app hc gst.recon-explain"></td>
+</tr>
+</table>
+
+## dark / gst.unpaid-bills
+
+SSIM 0.6271
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/gst.unpaid-bills.webp" width="480" alt="mock dark gst.unpaid-bills"></td>
+<td><img src="app-captures/dark/gst.unpaid-bills.webp" width="480" alt="app dark gst.unpaid-bills"></td>
 </tr>
 </table>
 
@@ -5171,6 +5258,18 @@ SSIM 0.7026
 </tr>
 </table>
 
+## hc / gst.cmp08-no-category
+
+SSIM 0.7031
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/gst.cmp08-no-category.webp" width="480" alt="mock hc gst.cmp08-no-category"></td>
+<td><img src="app-captures/hc/gst.cmp08-no-category.webp" width="480" alt="app hc gst.cmp08-no-category"></td>
+</tr>
+</table>
+
 ## dark / einvoice.default
 
 SSIM 0.7033
@@ -5420,6 +5519,18 @@ SSIM 0.7155
 <tr>
 <td><img src="mock-v2/captures/states/hc/stock-summary.default.webp" width="480" alt="mock hc stock-summary.default"></td>
 <td><img src="app-captures/hc/stock-summary.default.webp" width="480" alt="app hc stock-summary.default"></td>
+</tr>
+</table>
+
+## hc / gst.cmp08
+
+SSIM 0.7157
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/gst.cmp08.webp" width="480" alt="mock hc gst.cmp08"></td>
+<td><img src="app-captures/hc/gst.cmp08.webp" width="480" alt="app hc gst.cmp08"></td>
 </tr>
 </table>
 
@@ -5999,6 +6110,18 @@ SSIM 0.7415
 </tr>
 </table>
 
+## light / gst.cmp08-no-category
+
+SSIM 0.7417
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/gst.cmp08-no-category.webp" width="480" alt="mock light gst.cmp08-no-category"></td>
+<td><img src="app-captures/light/gst.cmp08-no-category.webp" width="480" alt="app light gst.cmp08-no-category"></td>
+</tr>
+</table>
+
 ## dark / gst.recon
 
 SSIM 0.7422
@@ -6056,6 +6179,18 @@ SSIM 0.7438
 <tr>
 <td><img src="mock-v2/captures/states/dark/stock-summary.default.webp" width="480" alt="mock dark stock-summary.default"></td>
 <td><img src="app-captures/dark/stock-summary.default.webp" width="480" alt="app dark stock-summary.default"></td>
+</tr>
+</table>
+
+## dark / gst.cmp08-no-category
+
+SSIM 0.7446
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/gst.cmp08-no-category.webp" width="480" alt="mock dark gst.cmp08-no-category"></td>
+<td><img src="app-captures/dark/gst.cmp08-no-category.webp" width="480" alt="app dark gst.cmp08-no-category"></td>
 </tr>
 </table>
 
@@ -6176,6 +6311,18 @@ SSIM 0.7528
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.purchase-bill.cloud-reading.webp" width="480" alt="mock dark ai.purchase-bill.cloud-reading"></td>
 <td><img src="app-captures/dark/ai.purchase-bill.cloud-reading.webp" width="480" alt="app dark ai.purchase-bill.cloud-reading"></td>
+</tr>
+</table>
+
+## hc / setup.company-composition
+
+SSIM 0.7533
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/setup.company-composition.webp" width="480" alt="mock hc setup.company-composition"></td>
+<td><img src="app-captures/hc/setup.company-composition.webp" width="480" alt="app hc setup.company-composition"></td>
 </tr>
 </table>
 
@@ -6323,6 +6470,18 @@ SSIM 0.7618
 </tr>
 </table>
 
+## light / gst.cmp08
+
+SSIM 0.7623
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/gst.cmp08.webp" width="480" alt="mock light gst.cmp08"></td>
+<td><img src="app-captures/light/gst.cmp08.webp" width="480" alt="app light gst.cmp08"></td>
+</tr>
+</table>
+
 ## dark / credit-note.default
 
 SSIM 0.7627
@@ -6404,6 +6563,18 @@ SSIM 0.7648
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.loading.webp" width="480" alt="mock hc balance-sheet.loading"></td>
 <td><img src="app-captures/hc/balance-sheet.loading.webp" width="480" alt="app hc balance-sheet.loading"></td>
+</tr>
+</table>
+
+## dark / gst.cmp08
+
+SSIM 0.7657
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/gst.cmp08.webp" width="480" alt="mock dark gst.cmp08"></td>
+<td><img src="app-captures/dark/gst.cmp08.webp" width="480" alt="app dark gst.cmp08"></td>
 </tr>
 </table>
 
@@ -6695,6 +6866,18 @@ SSIM 0.7728
 </tr>
 </table>
 
+## dark / setup.company-composition
+
+SSIM 0.7729
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/setup.company-composition.webp" width="480" alt="mock dark setup.company-composition"></td>
+<td><img src="app-captures/dark/setup.company-composition.webp" width="480" alt="app dark setup.company-composition"></td>
+</tr>
+</table>
+
 ## dark / ai.quick-entry.not-installed
 
 SSIM 0.7731
@@ -6716,6 +6899,30 @@ SSIM 0.7740
 <tr>
 <td><img src="mock-v2/captures/states/dark/contra.default.webp" width="480" alt="mock dark contra.default"></td>
 <td><img src="app-captures/dark/contra.default.webp" width="480" alt="app dark contra.default"></td>
+</tr>
+</table>
+
+## hc / setup.company
+
+SSIM 0.7747
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/setup.company.webp" width="480" alt="mock hc setup.company"></td>
+<td><img src="app-captures/hc/setup.company.webp" width="480" alt="app hc setup.company"></td>
+</tr>
+</table>
+
+## light / setup.company-composition
+
+SSIM 0.7748
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/setup.company-composition.webp" width="480" alt="mock light setup.company-composition"></td>
+<td><img src="app-captures/light/setup.company-composition.webp" width="480" alt="app light setup.company-composition"></td>
 </tr>
 </table>
 
@@ -6800,18 +7007,6 @@ SSIM 0.7821
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.ask.failed.webp" width="480" alt="mock dark ai.ask.failed"></td>
 <td><img src="app-captures/dark/ai.ask.failed.webp" width="480" alt="app dark ai.ask.failed"></td>
-</tr>
-</table>
-
-## hc / setup.company
-
-SSIM 0.7822
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/setup.company.webp" width="480" alt="mock hc setup.company"></td>
-<td><img src="app-captures/hc/setup.company.webp" width="480" alt="app hc setup.company"></td>
 </tr>
 </table>
 
@@ -6923,6 +7118,18 @@ SSIM 0.7918
 </tr>
 </table>
 
+## light / setup.company
+
+SSIM 0.7935
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/setup.company.webp" width="480" alt="mock light setup.company"></td>
+<td><img src="app-captures/light/setup.company.webp" width="480" alt="app light setup.company"></td>
+</tr>
+</table>
+
 ## hc / gst.recon-locked
 
 SSIM 0.7946
@@ -6932,6 +7139,30 @@ SSIM 0.7946
 <tr>
 <td><img src="mock-v2/captures/states/hc/gst.recon-locked.webp" width="480" alt="mock hc gst.recon-locked"></td>
 <td><img src="app-captures/hc/gst.recon-locked.webp" width="480" alt="app hc gst.recon-locked"></td>
+</tr>
+</table>
+
+## hc / setup.gstin-error
+
+SSIM 0.7961
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/setup.gstin-error.webp" width="480" alt="mock hc setup.gstin-error"></td>
+<td><img src="app-captures/hc/setup.gstin-error.webp" width="480" alt="app hc setup.gstin-error"></td>
+</tr>
+</table>
+
+## dark / setup.company
+
+SSIM 0.7965
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/setup.company.webp" width="480" alt="mock dark setup.company"></td>
+<td><img src="app-captures/dark/setup.company.webp" width="480" alt="app dark setup.company"></td>
 </tr>
 </table>
 
@@ -6968,18 +7199,6 @@ SSIM 0.7996
 <tr>
 <td><img src="mock-v2/captures/states/light/masters.gstin-error.webp" width="480" alt="mock light masters.gstin-error"></td>
 <td><img src="app-captures/light/masters.gstin-error.webp" width="480" alt="app light masters.gstin-error"></td>
-</tr>
-</table>
-
-## dark / setup.company
-
-SSIM 0.7997
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/setup.company.webp" width="480" alt="mock dark setup.company"></td>
-<td><img src="app-captures/dark/setup.company.webp" width="480" alt="app dark setup.company"></td>
 </tr>
 </table>
 
@@ -7055,18 +7274,6 @@ SSIM 0.8015
 </tr>
 </table>
 
-## light / setup.company
-
-SSIM 0.8016
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/setup.company.webp" width="480" alt="mock light setup.company"></td>
-<td><img src="app-captures/light/setup.company.webp" width="480" alt="app light setup.company"></td>
-</tr>
-</table>
-
 ## hc / audit.unsupported
 
 SSIM 0.8024
@@ -7124,18 +7331,6 @@ SSIM 0.8030
 <tr>
 <td><img src="mock-v2/captures/states/dark/home.empty.webp" width="480" alt="mock dark home.empty"></td>
 <td><img src="app-captures/dark/home.empty.webp" width="480" alt="app dark home.empty"></td>
-</tr>
-</table>
-
-## hc / setup.gstin-error
-
-SSIM 0.8054
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/setup.gstin-error.webp" width="480" alt="mock hc setup.gstin-error"></td>
-<td><img src="app-captures/hc/setup.gstin-error.webp" width="480" alt="app hc setup.gstin-error"></td>
 </tr>
 </table>
 
@@ -7208,6 +7403,18 @@ SSIM 0.8089
 <tr>
 <td><img src="mock-v2/captures/states/light/bank.import-error.webp" width="480" alt="mock light bank.import-error"></td>
 <td><img src="app-captures/light/bank.import-error.webp" width="480" alt="app light bank.import-error"></td>
+</tr>
+</table>
+
+## dark / setup.gstin-error
+
+SSIM 0.8095
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/setup.gstin-error.webp" width="480" alt="mock dark setup.gstin-error"></td>
+<td><img src="app-captures/dark/setup.gstin-error.webp" width="480" alt="app dark setup.gstin-error"></td>
 </tr>
 </table>
 
@@ -7292,6 +7499,18 @@ SSIM 0.8154
 <tr>
 <td><img src="mock-v2/captures/states/hc/review.empty.webp" width="480" alt="mock hc review.empty"></td>
 <td><img src="app-captures/hc/review.empty.webp" width="480" alt="app hc review.empty"></td>
+</tr>
+</table>
+
+## light / setup.gstin-error
+
+SSIM 0.8154
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/setup.gstin-error.webp" width="480" alt="mock light setup.gstin-error"></td>
+<td><img src="app-captures/light/setup.gstin-error.webp" width="480" alt="app light setup.gstin-error"></td>
 </tr>
 </table>
 
@@ -7391,18 +7610,6 @@ SSIM 0.8200
 </tr>
 </table>
 
-## dark / setup.gstin-error
-
-SSIM 0.8205
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/setup.gstin-error.webp" width="480" alt="mock dark setup.gstin-error"></td>
-<td><img src="app-captures/dark/setup.gstin-error.webp" width="480" alt="app dark setup.gstin-error"></td>
-</tr>
-</table>
-
 ## hc / gst.recon-error
 
 SSIM 0.8218
@@ -7412,18 +7619,6 @@ SSIM 0.8218
 <tr>
 <td><img src="mock-v2/captures/states/hc/gst.recon-error.webp" width="480" alt="mock hc gst.recon-error"></td>
 <td><img src="app-captures/hc/gst.recon-error.webp" width="480" alt="app hc gst.recon-error"></td>
-</tr>
-</table>
-
-## light / setup.gstin-error
-
-SSIM 0.8219
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/setup.gstin-error.webp" width="480" alt="mock light setup.gstin-error"></td>
-<td><img src="app-captures/light/setup.gstin-error.webp" width="480" alt="app light setup.gstin-error"></td>
 </tr>
 </table>
 
@@ -7475,6 +7670,18 @@ SSIM 0.8244
 </tr>
 </table>
 
+## hc / gst.gstr3b-unsupported
+
+SSIM 0.8246
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/gst.gstr3b-unsupported.webp" width="480" alt="mock hc gst.gstr3b-unsupported"></td>
+<td><img src="app-captures/hc/gst.gstr3b-unsupported.webp" width="480" alt="app hc gst.gstr3b-unsupported"></td>
+</tr>
+</table>
+
 ## light / outstanding.loading
 
 SSIM 0.8251
@@ -7484,18 +7691,6 @@ SSIM 0.8251
 <tr>
 <td><img src="mock-v2/captures/states/light/outstanding.loading.webp" width="480" alt="mock light outstanding.loading"></td>
 <td><img src="app-captures/light/outstanding.loading.webp" width="480" alt="app light outstanding.loading"></td>
-</tr>
-</table>
-
-## hc / gst.gstr3b-unsupported
-
-SSIM 0.8252
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/gst.gstr3b-unsupported.webp" width="480" alt="mock hc gst.gstr3b-unsupported"></td>
-<td><img src="app-captures/hc/gst.gstr3b-unsupported.webp" width="480" alt="app hc gst.gstr3b-unsupported"></td>
 </tr>
 </table>
 
@@ -8147,6 +8342,18 @@ SSIM 0.8497
 </tr>
 </table>
 
+## dark / gst.gstr3b-unsupported
+
+SSIM 0.8498
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/gst.gstr3b-unsupported.webp" width="480" alt="mock dark gst.gstr3b-unsupported"></td>
+<td><img src="app-captures/dark/gst.gstr3b-unsupported.webp" width="480" alt="app dark gst.gstr3b-unsupported"></td>
+</tr>
+</table>
+
 ## dark / setup.keyboard
 
 SSIM 0.8498
@@ -8171,6 +8378,18 @@ SSIM 0.8500
 </tr>
 </table>
 
+## light / gst.gstr3b-unsupported
+
+SSIM 0.8500
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/gst.gstr3b-unsupported.webp" width="480" alt="mock light gst.gstr3b-unsupported"></td>
+<td><img src="app-captures/light/gst.gstr3b-unsupported.webp" width="480" alt="app light gst.gstr3b-unsupported"></td>
+</tr>
+</table>
+
 ## hc / start.recent
 
 SSIM 0.8501
@@ -8192,30 +8411,6 @@ SSIM 0.8503
 <tr>
 <td><img src="mock-v2/captures/states/dark/bank-chooser.default.webp" width="480" alt="mock dark bank-chooser.default"></td>
 <td><img src="app-captures/dark/bank-chooser.default.webp" width="480" alt="app dark bank-chooser.default"></td>
-</tr>
-</table>
-
-## dark / gst.gstr3b-unsupported
-
-SSIM 0.8505
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/gst.gstr3b-unsupported.webp" width="480" alt="mock dark gst.gstr3b-unsupported"></td>
-<td><img src="app-captures/dark/gst.gstr3b-unsupported.webp" width="480" alt="app dark gst.gstr3b-unsupported"></td>
-</tr>
-</table>
-
-## light / gst.gstr3b-unsupported
-
-SSIM 0.8507
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/gst.gstr3b-unsupported.webp" width="480" alt="mock light gst.gstr3b-unsupported"></td>
-<td><img src="app-captures/light/gst.gstr3b-unsupported.webp" width="480" alt="app light gst.gstr3b-unsupported"></td>
 </tr>
 </table>
 
@@ -8327,6 +8522,18 @@ SSIM 0.8538
 </tr>
 </table>
 
+## hc / gst.gstr3b-not-loaded
+
+SSIM 0.8550
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/gst.gstr3b-not-loaded.webp" width="480" alt="mock hc gst.gstr3b-not-loaded"></td>
+<td><img src="app-captures/hc/gst.gstr3b-not-loaded.webp" width="480" alt="app hc gst.gstr3b-not-loaded"></td>
+</tr>
+</table>
+
 ## light / hi.setup.welcome
 
 SSIM 0.8555
@@ -8336,18 +8543,6 @@ SSIM 0.8555
 <tr>
 <td><img src="mock-v2/captures/states/light/hi.setup.welcome.webp" width="480" alt="mock light hi.setup.welcome"></td>
 <td><img src="app-captures/light/hi.setup.welcome.webp" width="480" alt="app light hi.setup.welcome"></td>
-</tr>
-</table>
-
-## hc / gst.gstr3b-not-loaded
-
-SSIM 0.8555
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/gst.gstr3b-not-loaded.webp" width="480" alt="mock hc gst.gstr3b-not-loaded"></td>
-<td><img src="app-captures/hc/gst.gstr3b-not-loaded.webp" width="480" alt="app hc gst.gstr3b-not-loaded"></td>
 </tr>
 </table>
 
@@ -8399,6 +8594,18 @@ SSIM 0.8645
 </tr>
 </table>
 
+## light / gst.gstr3b-not-loaded
+
+SSIM 0.8654
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/gst.gstr3b-not-loaded.webp" width="480" alt="mock light gst.gstr3b-not-loaded"></td>
+<td><img src="app-captures/light/gst.gstr3b-not-loaded.webp" width="480" alt="app light gst.gstr3b-not-loaded"></td>
+</tr>
+</table>
+
 ## light / gst.gstr1-not-loaded
 
 SSIM 0.8657
@@ -8411,15 +8618,15 @@ SSIM 0.8657
 </tr>
 </table>
 
-## light / gst.gstr3b-not-loaded
+## dark / gst.gstr3b-not-loaded
 
-SSIM 0.8661
+SSIM 0.8667
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/light/gst.gstr3b-not-loaded.webp" width="480" alt="mock light gst.gstr3b-not-loaded"></td>
-<td><img src="app-captures/light/gst.gstr3b-not-loaded.webp" width="480" alt="app light gst.gstr3b-not-loaded"></td>
+<td><img src="mock-v2/captures/states/dark/gst.gstr3b-not-loaded.webp" width="480" alt="mock dark gst.gstr3b-not-loaded"></td>
+<td><img src="app-captures/dark/gst.gstr3b-not-loaded.webp" width="480" alt="app dark gst.gstr3b-not-loaded"></td>
 </tr>
 </table>
 
@@ -8432,18 +8639,6 @@ SSIM 0.8670
 <tr>
 <td><img src="mock-v2/captures/states/dark/gst.gstr1-not-loaded.webp" width="480" alt="mock dark gst.gstr1-not-loaded"></td>
 <td><img src="app-captures/dark/gst.gstr1-not-loaded.webp" width="480" alt="app dark gst.gstr1-not-loaded"></td>
-</tr>
-</table>
-
-## dark / gst.gstr3b-not-loaded
-
-SSIM 0.8675
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/gst.gstr3b-not-loaded.webp" width="480" alt="mock dark gst.gstr3b-not-loaded"></td>
-<td><img src="app-captures/dark/gst.gstr3b-not-loaded.webp" width="480" alt="app dark gst.gstr3b-not-loaded"></td>
 </tr>
 </table>
 
@@ -8665,7 +8860,7 @@ SSIM 0.8986
 
 ## Mock states with no app capture yet
 
-### light (37)
+### light (38)
 
 - `ai.ask.loading`
 - `hi.payment.account-list`
@@ -8692,6 +8887,7 @@ SSIM 0.8986
 - `quick-entry.loading`
 - `quick-entry.rejected`
 - `balance-sheet.voucher-einvoice-exported`
+- `gst.unpaid-bills-due`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
 - `backup.restored`
@@ -8705,7 +8901,7 @@ SSIM 0.8986
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### dark (37)
+### dark (38)
 
 - `ai.ask.loading`
 - `hi.payment.account-list`
@@ -8732,6 +8928,7 @@ SSIM 0.8986
 - `quick-entry.loading`
 - `quick-entry.rejected`
 - `balance-sheet.voucher-einvoice-exported`
+- `gst.unpaid-bills-due`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
 - `backup.restored`
@@ -8745,7 +8942,7 @@ SSIM 0.8986
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### hc (37)
+### hc (38)
 
 - `ai.ask.loading`
 - `hi.payment.account-list`
@@ -8772,6 +8969,7 @@ SSIM 0.8986
 - `quick-entry.loading`
 - `quick-entry.rejected`
 - `balance-sheet.voucher-einvoice-exported`
+- `gst.unpaid-bills-due`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
 - `backup.restored`

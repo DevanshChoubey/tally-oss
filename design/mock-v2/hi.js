@@ -354,7 +354,6 @@ window.HI={
 "The IRN, the Ack and the QR code print on the invoice (Ctrl+P).": "IRN, Ack और QR कोड चालान पर छपते हैं (Ctrl+P)।",
 "The invoice was altered after its IRN, so the QR code no longer matches it. Cancel the IRN on the portal within 24 hours of the Ack Date and generate a new one, or alter the invoice back.": "IRN के बाद चालान बदला गया, इसलिए QR कोड अब उससे मेल नहीं खाता। Ack तारीख़ के 24 घंटे के भीतर पोर्टल पर IRN रद्द करके नया बनाएँ, या चालान को पहले जैसा कर दें।",
 "Ctrl+E exports the e-invoice JSON for the portal. Nothing is sent from here.": "Ctrl+E पोर्टल के लिए ई-चालान JSON निर्यात करता है। यहाँ से कुछ नहीं भेजा जाता।",
-"Record": "दर्ज करें",
 "Record as cancelled": "रद्द के रूप में दर्ज करें",
 "Record extension": "बढ़ी अवधि दर्ज करें",
 "Save JSON": "JSON सहेजें",

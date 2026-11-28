@@ -80,6 +80,7 @@ fn app(api: Api) -> AppCtx {
         api: Some(ApiWorker::spawn(api).unwrap()),
         lock_date: None,
         ai_tier: None,
+        ..AppCtx::default()
     }
 }
 
@@ -268,6 +269,7 @@ fn frame(gst: &mut GstScreen, events: Vec<Event>) -> ledgerly_app::ScreenAction 
         api: None,
         lock_date: None,
         ai_tier: None,
+        ..AppCtx::default()
     };
     let mut action = ledgerly_app::ScreenAction::Stay;
     let input = RawInput {

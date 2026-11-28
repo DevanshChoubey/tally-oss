@@ -810,6 +810,9 @@ impl Fixture {
             | Fixture::BlankInventory
             | Fixture::GodavariTemplate
             | Fixture::GodavariStock
+            | Fixture::Composition
+            | Fixture::CompositionNoCategory
+            | Fixture::GodavariMonthly
             | Fixture::Cold
             | Fixture::ColdRecent
             | Fixture::ColdLocked => {}
