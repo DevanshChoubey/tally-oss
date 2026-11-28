@@ -766,6 +766,9 @@ impl Fixture {
                 ctx.company_file = Some(path);
             }
             Fixture::Godavari
+            | Fixture::GodavariIrnMismatch
+            | Fixture::GodavariIrnCancelled
+            | Fixture::GodavariEInvoicing
             | Fixture::GodavariHeld
             | Fixture::GodavariNo2b
             | Fixture::GodavariBuyerNoPin

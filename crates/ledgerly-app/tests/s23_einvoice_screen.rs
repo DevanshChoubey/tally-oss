@@ -68,9 +68,7 @@ fn opened_with(
     let mut app = AppCtx {
         books: None,
         api: Some(worker),
-        lock_date: None,
-        ai_tier: None,
-        tr: ledgerly_app::i18n::Tr::default(),
+        ..AppCtx::default()
     };
     let mut screen = EInvoiceScreen::new(october());
     let ctx = egui::Context::default();

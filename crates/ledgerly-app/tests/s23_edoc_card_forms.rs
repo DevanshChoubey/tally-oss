@@ -98,9 +98,7 @@ fn opened_in(
     let app = AppCtx {
         books: Some(books),
         api: Some(worker),
-        lock_date: None,
-        ai_tier: None,
-        tr: ledgerly_app::i18n::Tr::default(),
+        ..AppCtx::default()
     };
     let mut app = app;
     let mut view = VoucherViewScreen::new(id);

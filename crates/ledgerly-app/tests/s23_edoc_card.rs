@@ -182,9 +182,7 @@ fn opened() -> (tempfile::TempDir, VoucherViewScreen, AppCtx, VoucherId) {
     let app = AppCtx {
         books: Some(books),
         api: Some(worker),
-        lock_date: None,
-        ai_tier: None,
-        tr: ledgerly_app::i18n::Tr::default(),
+        ..AppCtx::default()
     };
     (dir, VoucherViewScreen::new(id), app, id)
 }
@@ -327,9 +325,7 @@ fn alt_n_records_the_irn_of_a_credit_note() {
     let mut app = AppCtx {
         books: Some(books),
         api: Some(worker),
-        lock_date: None,
-        ai_tier: None,
-        tr: ledgerly_app::i18n::Tr::default(),
+        ..AppCtx::default()
     };
     let data = format!(
         "{{\"SellerGstin\":\"{}\",\"BuyerGstin\":\"{}\",\"DocNo\":\"CN/0001\",\"DocTyp\":\"CRN\",\
