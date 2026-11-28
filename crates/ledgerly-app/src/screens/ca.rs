@@ -1080,6 +1080,15 @@ impl Screen for SheetImportScreen {
         tr.lit("Import from a spreadsheet")
     }
 
+    /// The delete question while it is asked, else the title (mock `ca.sheet-delete-template`).
+    fn key_bar_name(&self, tr: &Tr) -> String {
+        if self.confirm_delete.is_some() {
+            tr.lit("Delete template?")
+        } else {
+            self.title(tr)
+        }
+    }
+
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
         if self.confirm_delete.is_some() {
             return vec![

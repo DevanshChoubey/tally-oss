@@ -233,3 +233,33 @@ fn each_kind_lists_its_own_fields() {
         ]
     );
 }
+
+/// While it asks before deleting a template, the key bar names the question, as the mock's
+/// `ca.sheet-delete-template` does ("Delete template?", index.html `SCREENS.ca.keys`).
+#[test]
+fn the_key_bar_names_the_delete_question() {
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let sheet = files.path().join("items.csv");
+    std::fs::write(&sheet, "Name,Unit\nLateral,pcs\n").unwrap();
+    let mut app = AppCtx {
+        api: Some(ledgerly_app::worker::ApiWorker::spawn(Api::open(&path).unwrap()).unwrap()),
+        company_file: Some(path.clone()),
+        ..AppCtx::default()
+    };
+    let tr = ledgerly_app::i18n::Tr::default();
+    let mut screen = SheetImportScreen::default();
+    settle(&mut screen, &mut app);
+    screen.fill(
+        SheetKind::StockItems,
+        "Opening stock",
+        sheet.to_str().unwrap(),
+        &["Name", "", "Unit", "", "", ""],
+    );
+    screen.start(SheetJob::Save, &app);
+    settle(&mut screen, &mut app);
+    assert_eq!(screen.key_bar_name(&tr), "Import from a spreadsheet");
+    frame(&mut screen, &mut app, vec![key(Key::D, Modifiers::ALT)]);
+    assert_eq!(screen.confirming_delete(), Some("Opening stock"));
+    assert_eq!(screen.key_bar_name(&tr), "Delete template?");
+}

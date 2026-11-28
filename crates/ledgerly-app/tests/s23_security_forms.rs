@@ -301,3 +301,30 @@ fn the_vault_password_of_an_encrypted_file_is_changed() {
     assert!(ledgerly_api::open_vault(&path, VaultSecret::Password("vault-pass")).is_err());
     assert!(ledgerly_api::open_vault(&path, VaultSecret::Password("vault-new")).is_ok());
 }
+
+/// The key bar names the open form, as the mock's `.keys .ctx` does (index.html, the `keys` of
+/// `SCREENS.security`: "Create user", "Alter user", "Change password", "Security level", "Vault
+/// password"), and the users list reports the selected user for the capture flows.
+#[test]
+fn the_key_bar_names_the_form_and_the_cursor_is_the_selected_user() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_path, api) = secured(dir.path());
+    let mut app = app_with(api);
+    let tr = ledgerly_app::i18n::Tr::default();
+    let mut screen = SecurityScreen::default();
+    settle(&mut screen, &mut app);
+    assert_eq!(screen.key_bar_name(&tr), "Users and security");
+    assert_eq!(screen.cursor_label(&app).as_deref(), Some("Meera"));
+    key(&mut screen, &mut app, Key::J, Modifiers::NONE);
+    assert_eq!(screen.cursor_label(&app).as_deref(), Some("Ravi"));
+    for (form, name) in [
+        (SecurityForm::CreateUser, "Create user"),
+        (SecurityForm::AlterUser("Ravi".to_owned()), "Alter user"),
+        (SecurityForm::ChangePassword, "Change password"),
+        (SecurityForm::Level(None), "Security level"),
+        (SecurityForm::VaultPassword, "Vault password"),
+    ] {
+        screen.open_form(form);
+        assert_eq!(screen.key_bar_name(&tr), name);
+    }
+}

@@ -1229,7 +1229,7 @@ impl SecurityScreen {
             },
         );
         let vault = if snapshot.encrypted {
-            i18n::lit("The company file is encrypted.")
+            i18n::lit("The company file is encrypted: Alt+V changes its vault password.")
         } else {
             i18n::lit("The company file is not encrypted: Alt+E encrypts it.")
         };
@@ -1719,7 +1719,7 @@ impl SecurityScreen {
         para(
             ui,
             &i18n::lit(
-                "A line in Allow wins over the same facility in Disallow; what neither list names comes from the level in Basic facilities of. Owner and Auditor are fixed.",
+                "A line in Allow wins over the same facility in Disallow; what neither list names comes from the level in \"Basic facilities of\". Owner and Auditor are fixed.",
             ),
             TEXT_META,
             t.text_3,
@@ -2017,6 +2017,27 @@ fn status(ui: &mut egui::Ui, active: &mut bool) {
 impl Screen for SecurityScreen {
     fn title(&self, tr: &Tr) -> String {
         tr.lit("Users and security")
+    }
+
+    /// The open form's name, as the mock's key bar names it: the first hint with no key.
+    fn key_bar_name(&self, tr: &Tr) -> String {
+        self.keys(tr)
+            .into_iter()
+            .find(|hint| hint.keys.is_empty())
+            .map_or_else(|| self.title(tr), |hint| hint.label)
+    }
+
+    /// The selected user on the users list (the capture flows move to a user by name).
+    fn cursor_label(&self, _ctx: &AppCtx) -> Option<String> {
+        match self.view {
+            View::Users => self
+                .snapshot
+                .as_ref()
+                .filter(|s| s.enabled)
+                .and_then(|s| s.users.get(self.selected))
+                .map(|user| user.name.clone()),
+            View::Encrypt | View::RecoveryKey | View::Form(_) => None,
+        }
     }
 
     #[allow(clippy::too_many_lines, reason = "one hint list per view")]
