@@ -1,6 +1,6 @@
 //! The composition levy's quarterly statement (FORM GST CMP-08) and annual return (FORM GSTR-4)
 //! (round s23): the central tax of Rule 7, the due dates of Rule 62, and the working of CMP-08
-//! table 3 from the books ([`build_cmp08`]). Engine-only: no screen, export or CLI shows it.
+//! table 3 from the books ([`build_cmp08`]).
 //!
 //! # CMP-08
 //!
@@ -13,8 +13,9 @@
 //!   supply is in the quarter, read as bills of supply (CGST Act s.31(3)(c), no tax collected,
 //!   s.10(4); see `compute::bill_of_supply_value`), less its credit notes (instruction
 //!   2), exempt lines included (s.2(47)). Central tax is Rule 7's on that turnover for the given
-//!   category; integrated tax is zero, every supply counted being intra-State; State/UT tax and
-//!   cess are `Unsupported`. A receipt in the quarter carrying an advance, a post-dated voucher,
+//!   category and State tax the State rule's (Maharashtra only, [`cmp08_state_tax_payable`]),
+//!   each rounded off to the nearest rupee (CGST Act s.170); integrated tax is zero, every
+//!   supply counted being intra-State; cess is nil (Compensation Cess Act s.8(1) proviso). A receipt in the quarter carrying an advance, a post-dated voucher,
 //!   and a net below zero (instruction 4 carries it to the next quarter) make the row
 //!   `Unsupported`.
 //! * Row 2, "Inward supplies attracting reverse charge including import of services": s.10(1)
@@ -24,6 +25,14 @@
 //!   under reverse charge, and `Unsupported` otherwise, or with an import or a debit note.
 //! * Row 3 is rows 1 + 2, so it is `Unsupported` while row 1's State/UT tax is. Rows 4 (interest)
 //!   and 5 (tax and interest paid) are not worked out: the books keep neither.
+//! * From the quarter October to December 2026 the table is the one substituted by Notification
+//!   05/2026-Central Tax para 27 (26 Oct 2026, in force 1 Nov 2026; taxinformation.cbic.gov.in,
+//!   read 2026-11-28; its corrigenda of 18 and 25 Nov 2026 change nothing in CMP-08): row 1 is
+//!   goods, 1(a) services other than through an ECO liable under s.9(5), 1(b) services through
+//!   such an ECO (no tax, instruction 3C), and row 3 is 1 + 1(a) + 2 ([`Cmp08Layout`]). A line
+//!   is a service when its HSN code is a SAC; a line with no code makes row 1 `Unsupported`, and
+//!   any service makes rows 1, 1(a), 1(b) and 3 `Unsupported`, because the books do not record
+//!   whether a sale went through an electronic commerce operator.
 //!
 //! # The law
 //!
@@ -42,11 +51,13 @@
 //!
 //! # Not decided
 //!
-//! * State and union territory tax: the State GST Rules and the UTGST Rules were not read, so
-//!   their half of the levy is `Unsupported`.
+//! * State and union territory tax outside Maharashtra: those State GST Rules and the UTGST
+//!   Rules were not read, so their half of the levy is `Unsupported`.
 //! * A quarter before 1 April 2020 (the earlier Rule 7 Table was not read), and a quarter or year
 //!   that ended before the 2019 substitution of Rule 62.
-//! * Rounding: a tax that is not a whole number of paise is `Unsupported`; Rule 7 gives none.
+//! * Rounding: [`cmp08_central_tax`] gives Rule 7's exact amount and refuses a fraction of a
+//!   paisa; the working rounds each row's tax off to the nearest rupee under s.170 (rows 1 and
+//!   1(a); row 2 is nil whenever it is a value, so row 3's sum is already in whole rupees).
 //! * Due dates extended by notification: only the dates in the rule text are given.
 //! * The category: the books do not record one, so [`build_cmp08`] takes it as an input. Voucher
 //!   tax still refuses a composition company's sale, which has no shape in the tax breakup.
@@ -54,7 +65,7 @@
 use crate::GstError;
 use crate::compute::bill_of_supply_value;
 use crate::pack::RulePack;
-use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period, VoucherId};
+use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period, StateCode, VoucherId};
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
 use time::Month;
 use time::macros::date;
@@ -67,6 +78,36 @@ const RULE_62_TEXT: Date = date!(2019 - 04 - 23);
 
 /// The first financial year the Rule 62 proviso (30 June) covers starts on this day.
 const GSTR4_JUNE_FROM: Date = date!(2024 - 04 - 01);
+
+/// The first quarter whose statement has the table 3 substituted by Notification 05/2026-CT
+/// (in force 1 November 2026): October to December 2026, due 18 January 2027. The statement for
+/// July to September 2026 is due on 18 October 2026, before the substitution.
+const SERVICES_SPLIT_FROM: Date = date!(2026 - 10 - 01);
+
+/// Maharashtra's state code: the one State whose GST Rules (rule 7) were read.
+const MAHARASHTRA: u8 = 27;
+
+/// Which table 3 a CMP-08 statement has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Cmp08Layout {
+    /// Rows 1 (all outward supplies), 2 and 3 = 1 + 2, as amended to 1 June 2021.
+    Original,
+    /// Rows 1 (goods), 1(a) (services, other than through an ECO liable under s.9(5)), 1(b)
+    /// (services through such an ECO), 2 and 3 = 1 + 1(a) + 2, as substituted by Notification
+    /// 05/2026-CT para 27, for quarters from October 2026.
+    ServicesSplit,
+}
+
+impl Cmp08Layout {
+    /// The layout of the statement for the quarter starting on `quarter_start`.
+    pub fn for_quarter(quarter_start: Date) -> Cmp08Layout {
+        if quarter_start >= SERVICES_SPLIT_FROM {
+            Cmp08Layout::ServicesSplit
+        } else {
+            Cmp08Layout::Original
+        }
+    }
+}
 
 /// The category of a composition taxpayer, as the rows of the Rule 7 Table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -137,6 +178,120 @@ pub fn cmp08_central_tax(
     let tax = i64::try_from(product / i128::from(den))
         .map_err(|_| GstError::Money(ledgerly_core::MoneyError::Overflow))?;
     Ok(Outcome::Value(Paise::new(tax)))
+}
+
+/// Validates a turnover: no negative amount, and the taxable part within the whole.
+fn check_turnover(turnover: CompositionTurnover) -> Result<(), GstError> {
+    if turnover.in_state.is_negative() || turnover.taxable_in_state.is_negative() {
+        return Err(invalid("turnover cannot be negative"));
+    }
+    if turnover.taxable_in_state > turnover.in_state {
+        return Err(invalid(
+            "the turnover of taxable supplies is part of the turnover in the State",
+        ));
+    }
+    Ok(())
+}
+
+/// `num/den` of `base`, rounded off to the nearest rupee as CGST Act s.170 has it: "if such
+/// part is fifty paise or more, it shall be increased to one rupee and if such part is less than
+/// fifty paise it shall be ignored" (taxinformation.cbic.gov.in, read 2026-11-28). The exact
+/// amount is a fraction of a paisa at most, so the part is compared before any rounding to paise.
+fn rounded_to_rupee(base: Paise, num: i64, den: i64) -> Result<Paise, GstError> {
+    let overflow = || GstError::Money(ledgerly_core::MoneyError::Overflow);
+    // rupees = floor(base * num / (den * 100) + 1/2) = floor((2 * base * num + den * 100) /
+    // (2 * den * 100)), for a base that is not negative.
+    let twice = i128::from(base.get())
+        .checked_mul(i128::from(num))
+        .and_then(|p| p.checked_mul(2))
+        .ok_or_else(overflow)?;
+    let unit = i128::from(den).checked_mul(100).ok_or_else(overflow)?;
+    let rupees = twice
+        .checked_add(unit)
+        .and_then(|n| n.checked_div(unit.checked_mul(2)?))
+        .ok_or_else(overflow)?;
+    let paise = rupees.checked_mul(100).ok_or_else(overflow)?;
+    Ok(Paise::new(i64::try_from(paise).map_err(|_| overflow())?))
+}
+
+/// The central tax for a quarter starting on `quarter_start` (Rule 7), rounded off to the
+/// nearest rupee (CGST Act s.170). Unlike [`cmp08_central_tax`], a tax that is not a whole
+/// number of paise is rounded rather than refused.
+///
+/// # Errors
+/// [`GstError::Invalid`] when an amount is negative or the taxable part exceeds the whole.
+pub fn cmp08_central_tax_payable(
+    category: CompositionCategory,
+    turnover: CompositionTurnover,
+    quarter_start: Date,
+) -> Result<Outcome<Paise>, GstError> {
+    check_turnover(turnover)?;
+    if quarter_start < RULE_7_FROM {
+        return Ok(Outcome::unsupported(
+            format!("the composition levy for the quarter from {quarter_start}"),
+            "the Rule 7 Table was substituted from 1 April 2020; the earlier one was not read",
+        ));
+    }
+    let ((num, den), base) = match category {
+        CompositionCategory::Manufacturer => ((5, 1000), turnover.in_state),
+        CompositionCategory::ScheduleIIRestaurant => ((25, 1000), turnover.in_state),
+        CompositionCategory::OtherSupplier => ((5, 1000), turnover.taxable_in_state),
+        CompositionCategory::Section10_2A => ((3, 100), turnover.in_state),
+    };
+    Ok(Outcome::Value(rounded_to_rupee(base, num, den)?))
+}
+
+/// The State tax of a composition taxpayer registered in `state`, for a quarter starting on
+/// `quarter_start`, rounded off to the nearest rupee (s.170 of the CGST Act, which the State
+/// Acts mirror; the State Act's own section was not read).
+///
+/// Only Maharashtra (27) is worked out, from rule 7 of the Maharashtra GST Rules in the
+/// consolidated copy "as on 23.11.2023" (mahagst.gov.in, read 2026-11-28), its Table substituted
+/// w.e.f. 1 April 2020 by Notification 50/2020 (GST-1020/C.R.68/Taxation-1): half per cent of the
+/// turnover in the State (sl.1), two and a half per cent of it (sl.2), half per cent of the
+/// turnover of taxable supplies (sl.3), and three per cent of "the turnover of taxable supplies
+/// of goods and services in the State" (sl.4; the CGST Rule's sl.4 has "turnover of supplies"
+/// after Corrigendum G.S.R. 412(E), and no Maharashtra corrigendum was found). The copy says only
+/// the Gazette has the force of law. Every other State and Union territory is `Unsupported`.
+///
+/// # Errors
+/// [`GstError::Invalid`] when an amount is negative or the taxable part exceeds the whole.
+pub fn cmp08_state_tax_payable(
+    state: StateCode,
+    category: CompositionCategory,
+    turnover: CompositionTurnover,
+    quarter_start: Date,
+) -> Result<Outcome<Paise>, GstError> {
+    check_turnover(turnover)?;
+    let what = format!(
+        "State/UT tax under the composition levy in state {} for the quarter from {quarter_start}",
+        state.get()
+    );
+    if state.get() != MAHARASHTRA {
+        return Ok(Outcome::unsupported(
+            what,
+            format!(
+                "the composition rule of the GST Rules of State {} ({}) was not read; only \
+                 Maharashtra's rule 7 was",
+                state.get(),
+                state.name()
+            ),
+        ));
+    }
+    if quarter_start < RULE_7_FROM {
+        return Ok(Outcome::unsupported(
+            what,
+            "the Maharashtra rule 7 Table was substituted from 1 April 2020; the earlier one was \
+             not read",
+        ));
+    }
+    let ((num, den), base) = match category {
+        CompositionCategory::Manufacturer => ((5, 1000), turnover.in_state),
+        CompositionCategory::ScheduleIIRestaurant => ((25, 1000), turnover.in_state),
+        CompositionCategory::OtherSupplier => ((5, 1000), turnover.taxable_in_state),
+        CompositionCategory::Section10_2A => ((3, 100), turnover.taxable_in_state),
+    };
+    Ok(Outcome::Value(rounded_to_rupee(base, num, den)?))
 }
 
 /// State or union territory tax under the composition levy: always `Unsupported`, because the
@@ -225,11 +380,14 @@ pub struct Cmp08Outward {
     pub taxable_value: Paise,
     /// Integrated tax: zero, every supply counted being intra-State.
     pub integrated: Paise,
-    /// Central tax under Rule 7 for the category.
+    /// Central tax under Rule 7 for the category, rounded off to the nearest rupee
+    /// ([`cmp08_central_tax_payable`]).
     pub central: Outcome<Paise>,
-    /// State/UT tax: `Unsupported` (see [`cmp08_state_tax`]).
+    /// State/UT tax, rounded off to the nearest rupee ([`cmp08_state_tax_payable`]).
     pub state_ut: Outcome<Paise>,
-    /// Cess: `Unsupported`, no rule on cess for a composition taxpayer was read.
+    /// Cess: nil, "no such cess shall be leviable on supplies made by a taxable person who has
+    /// decided to opt for composition levy under section 10" (GST (Compensation to States) Act
+    /// s.8(1) proviso, taxinformation.cbic.gov.in, read 2026-11-28).
     pub cess: Outcome<Paise>,
     /// The sales and credit notes counted, by id.
     pub vouchers: Vec<VoucherId>,
@@ -245,11 +403,21 @@ pub struct Cmp08Working {
     pub quarter: Period,
     /// The Rule 7 category the central tax is worked out for.
     pub category: CompositionCategory,
-    /// Row 1.
+    /// Which table 3 the statement has.
+    pub layout: Cmp08Layout,
+    /// Row 1: every outward supply ([`Cmp08Layout::Original`]), or the supplies of goods
+    /// ([`Cmp08Layout::ServicesSplit`]).
     pub outward: Outcome<Cmp08Outward>,
+    /// Row 1(a), services other than through an ECO liable under s.9(5); `None` in the original
+    /// layout. `Unsupported` when the quarter has a service line: the books do not record whether
+    /// a sale went through an electronic commerce operator.
+    pub services: Option<Outcome<Cmp08Amounts>>,
+    /// Row 1(b), services through an ECO liable under s.9(5), on which no tax is paid
+    /// (instruction 3C); `None` in the original layout.
+    pub services_eco: Option<Outcome<Cmp08Amounts>>,
     /// Row 2, "Inward supplies attracting reverse charge including import of services".
     pub inward_reverse_charge: Outcome<Cmp08Amounts>,
-    /// Row 3, "Tax payable (1+2)".
+    /// Row 3, "Tax payable (1+2)", or "(1+1(a)+2)" in the November 2026 layout.
     pub tax_payable: Outcome<Cmp08Amounts>,
     /// The last day to furnish the statement (Rule 62(1)(i)).
     pub due: Outcome<Date>,
@@ -308,18 +476,32 @@ pub fn build_cmp08(
             ),
         ));
     }
-    let outward = outward_row(books, quarter, category)?;
+    let layout = Cmp08Layout::for_quarter(quarter.from());
+    let (outward, services) = outward_rows(books, quarter, category, registration.state, layout)?;
+    let services_eco = match layout {
+        Cmp08Layout::Original => None,
+        Cmp08Layout::ServicesSplit => Some(services.clone().map_or_else(
+            || Outcome::Value(Cmp08Amounts::default()),
+            |row| match row {
+                Outcome::Value(_) => Outcome::Value(Cmp08Amounts::default()),
+                Outcome::Unsupported(u) => Outcome::Unsupported(u),
+            },
+        )),
+    };
     let inward_reverse_charge =
         match crate::gstr3b::composition_reverse_charge_nil(books, quarter, pack)? {
             Outcome::Value(()) => Outcome::Value(Cmp08Amounts::default()),
             Outcome::Unsupported(u) => Outcome::Unsupported(u),
         };
-    let tax_payable = tax_payable(&outward, &inward_reverse_charge)?;
+    let tax_payable = tax_payable(&outward, services.as_ref(), &inward_reverse_charge)?;
     Ok(Outcome::Value(Cmp08Working {
         gstin: gstin.clone(),
         quarter,
         category,
+        layout,
         outward,
+        services,
+        services_eco,
         inward_reverse_charge,
         tax_payable,
         due: cmp08_due(quarter.to()),
@@ -350,15 +532,58 @@ fn quarter_of(start: Date) -> Result<Period, GstError> {
     }
 }
 
-/// Row 1: the bills of supply whose time of supply is in the quarter, less the credit notes.
+/// Row 1 and, in the November 2026 layout, row 1(a): the bills of supply whose time of supply
+/// is in the quarter, less the credit notes.
+type OutwardRows = (Outcome<Cmp08Outward>, Option<Outcome<Cmp08Amounts>>);
+
+fn outward_rows(
+    books: &Books,
+    quarter: Period,
+    category: CompositionCategory,
+    state: StateCode,
+    layout: Cmp08Layout,
+) -> Result<OutwardRows, GstError> {
+    let services_row = |o: Outcome<Cmp08Amounts>| match layout {
+        Cmp08Layout::Original => None,
+        Cmp08Layout::ServicesSplit => Some(o),
+    };
+    let row = outward_row(books, quarter, category, state, layout)?;
+    match row {
+        Outcome::Value((row, 0)) => Ok((
+            Outcome::Value(row),
+            services_row(Outcome::Value(Cmp08Amounts::default())),
+        )),
+        Outcome::Value((_, services)) => {
+            let reason = format!(
+                "the quarter's bills of supply carry {services} paise of services; row 1(a) \
+                 excludes and row 1(b) holds supplies of services through an electronic \
+                 commerce operator liable under section 9(5), and the books do not record whether \
+                 a sale went through one"
+            );
+            Ok((
+                Outcome::unsupported("CMP-08 row 1", format!("row 1 is goods only: {reason}")),
+                services_row(Outcome::unsupported("CMP-08 row 1(a)", reason)),
+            ))
+        }
+        Outcome::Unsupported(u) => Ok((
+            Outcome::Unsupported(u.clone()),
+            services_row(Outcome::Unsupported(u)),
+        )),
+    }
+}
+
+/// Row 1 as one total, with the services in it (always counted in the original layout).
 fn outward_row(
     books: &Books,
     quarter: Period,
     category: CompositionCategory,
-) -> Result<Outcome<Cmp08Outward>, GstError> {
+    state: StateCode,
+    layout: Cmp08Layout,
+) -> Result<Outcome<(Cmp08Outward, i64)>, GstError> {
     let masters = &books.masters;
     let mut value: i64 = 0;
     let mut taxable: i64 = 0;
+    let mut services: i64 = 0;
     let mut vouchers = Vec::new();
     for v in books.vouchers.values() {
         match v.status {
@@ -399,6 +624,10 @@ fn outward_row(
                 ),
             ));
         }
+        services = match split_services(v, &bill, layout, services, sign)? {
+            Outcome::Value(total) => total,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         value = signed_add(value, bill.value.get(), sign)?;
         taxable = signed_add(taxable, bill.taxable_value.get(), sign)?;
         vouchers.push(v.id);
@@ -419,18 +648,49 @@ fn outward_row(
             "credit notes on exempt supplies exceed them, so the taxable turnover is more than the whole",
         ));
     }
-    Ok(Outcome::Value(Cmp08Outward {
-        value: turnover.in_state,
-        taxable_value: turnover.taxable_in_state,
-        integrated: Paise::ZERO,
-        central: cmp08_central_tax(category, turnover, quarter.from())?,
-        state_ut: cmp08_state_tax(category),
-        cess: Outcome::unsupported(
-            "cess under the composition levy",
-            "no rule on cess for a composition taxpayer was read",
-        ),
-        vouchers,
-    }))
+    Ok(Outcome::Value((
+        Cmp08Outward {
+            value: turnover.in_state,
+            taxable_value: turnover.taxable_in_state,
+            integrated: Paise::ZERO,
+            central: cmp08_central_tax_payable(category, turnover, quarter.from())?,
+            state_ut: cmp08_state_tax_payable(state, category, turnover, quarter.from())?,
+            cess: Outcome::Value(Paise::ZERO),
+            vouchers,
+        },
+        services,
+    )))
+}
+
+/// The running total of services in the November 2026 layout, with this bill's added; the
+/// original layout counts none. `Unsupported` for a line with no HSN or SAC code there.
+fn split_services(
+    v: &Voucher,
+    bill: &crate::compute::BillOfSupplyValue,
+    layout: Cmp08Layout,
+    services: i64,
+    sign: i64,
+) -> Result<Outcome<i64>, GstError> {
+    match layout {
+        Cmp08Layout::Original => Ok(Outcome::Value(services)),
+        Cmp08Layout::ServicesSplit => {
+            if bill.uncoded_value > Paise::ZERO {
+                return Ok(Outcome::unsupported(
+                    "CMP-08 row 1",
+                    format!(
+                        "voucher id {} dated {} has a line with no HSN or SAC code; from \
+                         October 2026 row 1 is goods and row 1(a) services",
+                        v.id.0, v.date
+                    ),
+                ));
+            }
+            Ok(Outcome::Value(signed_add(
+                services,
+                bill.services_value.get(),
+                sign,
+            )?))
+        }
+    }
 }
 
 /// How a voucher of `base` counts in row 1: +1 for a sale, -1 for a credit note, `None` for a
@@ -481,14 +741,22 @@ fn signed_add(total: i64, amount: i64, sign: i64) -> Result<i64, GstError> {
         .ok_or(GstError::Money(ledgerly_core::MoneyError::Overflow))
 }
 
-/// Row 3, rows 1 + 2 in every column, given only when every column of both is a value.
+/// Row 3, rows 1 + 1(a) + 2 in every column, given only when every column of each is a value.
+/// Rows 1 and 1(a) are already rounded to the rupee and row 2 is nil or `Unsupported`, so the
+/// sum is in whole rupees and the order of rounding and adding never matters.
 fn tax_payable(
     outward: &Outcome<Cmp08Outward>,
+    services: Option<&Outcome<Cmp08Amounts>>,
     inward: &Outcome<Cmp08Amounts>,
 ) -> Result<Outcome<Cmp08Amounts>, GstError> {
     let row_1 = match outward {
         Outcome::Value(row) => row,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u.clone())),
+    };
+    let row_1a = match services {
+        None => Cmp08Amounts::default(),
+        Some(Outcome::Value(row)) => *row,
+        Some(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u.clone())),
     };
     let row_2 = match inward {
         Outcome::Value(row) => row,
@@ -507,12 +775,13 @@ fn tax_payable(
             ));
         }
     };
+    let sum = |a: Paise, b: Paise, c: Paise| a.checked_add(b).and_then(|ab| ab.checked_add(c));
     Ok(Outcome::Value(Cmp08Amounts {
-        value: row_1.value.checked_add(row_2.value)?,
-        integrated: row_1.integrated.checked_add(row_2.integrated)?,
-        central: central.checked_add(row_2.central)?,
-        state_ut: state_ut.checked_add(row_2.state_ut)?,
-        cess: cess.checked_add(row_2.cess)?,
+        value: sum(row_1.value, row_1a.value, row_2.value)?,
+        integrated: sum(row_1.integrated, row_1a.integrated, row_2.integrated)?,
+        central: sum(central, row_1a.central, row_2.central)?,
+        state_ut: sum(state_ut, row_1a.state_ut, row_2.state_ut)?,
+        cess: sum(cess, row_1a.cess, row_2.cess)?,
     }))
 }
 

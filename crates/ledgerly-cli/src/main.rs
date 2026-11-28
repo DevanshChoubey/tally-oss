@@ -13,6 +13,8 @@
     reason = "the command line prints its results and its errors"
 )]
 
+mod cmp08;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -159,6 +161,26 @@ enum ExportCmd {
     /// The GSTR-3B working for one period (tables 3.1, 3.2, 4 and 5), as
     /// tab-separated text: table, column, amount in rupees. Not a filing format.
     Gstr3b(Gstr1Args),
+    /// The CMP-08 working of a composition taxpayer for one quarter (table 3), as
+    /// tab-separated text: row, column, amount in rupees. Not a filing format. Uses the
+    /// composition category stored in the company file.
+    Cmp08(Cmp08Args),
+}
+
+/// Arguments of `export cmp08`.
+#[derive(Debug, Args)]
+struct Cmp08Args {
+    /// The company file.
+    file: PathBuf,
+    /// GSTIN of the taxpayer.
+    #[arg(long)]
+    gstin: String,
+    /// First day of the quarter (YYYY-MM-DD): 1 April, 1 July, 1 October or 1 January.
+    #[arg(long)]
+    quarter: String,
+    /// Write the text to this file (atomically) instead of standard output.
+    #[arg(long)]
+    out: Option<PathBuf>,
 }
 
 /// Arguments of `export gstr1`.
@@ -251,6 +273,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
             match what {
                 ExportCmd::Gstr1(args) => export_gstr1(args),
                 ExportCmd::Gstr3b(args) => export_gstr3b(args),
+                ExportCmd::Cmp08(args) => export_cmp08(args),
             }
         }
         Cmd::RebuildCheck { file } => {
@@ -529,6 +552,30 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     match outcome {
         Outcome::Value(w) => {
             let text = gstr3b_text(&w);
+            match &args.out {
+                Some(path) => write_atomic(path, text.as_bytes())?,
+                None => print!("{text}"),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            Ok(ExitCode::from(EXIT_COULD_NOT_RUN))
+        }
+    }
+}
+
+fn export_cmp08(args: &Cmp08Args) -> anyhow::Result<ExitCode> {
+    let gstin = Gstin::parse(&args.gstin)
+        .map_err(|e| anyhow!("the GSTIN is not valid ({e}); check it against the GSTIN card"))?;
+    let quarter = parse_date("--quarter", &args.quarter)?;
+    let api = open_company(&args.file)?;
+    let outcome = api
+        .cmp08(&gstin, quarter)
+        .context("the CMP-08 working failed")?;
+    match outcome {
+        Outcome::Value(w) => {
+            let text = cmp08::cmp08_text(&w);
             match &args.out {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),

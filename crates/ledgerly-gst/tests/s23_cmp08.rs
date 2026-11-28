@@ -659,3 +659,224 @@ fn an_unknown_gstin_is_not_found() {
     );
     assert!(matches!(e, Err(GstError::NotFound { .. })));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Round 4: State tax in Maharashtra, cess, s.170 rounding and the November 2026 layout.
+//
+// Sources, read 2026-11-28:
+// * Maharashtra GST Rules, rule 7, consolidated "as on 23.11.2023" (mahagst.gov.in), its Table
+//   substituted w.e.f. 1 April 2020 by Notification 50/2020 (GST-1020/C.R.68/Taxation-1): State
+//   tax at half per cent of the turnover in the State (manufacturers), two and a half per cent of
+//   it (Schedule II 6(b)), half per cent of the turnover of taxable supplies (any other s.10(1)
+//   supplier), and "three percent. of the turnover of taxable supplies of goods and services in
+//   the State" (s.10(2A)). CGST Rule 7 sl.4, after Corrigendum G.S.R. 412(E), is three per cent
+//   of the "turnover of supplies".
+// * GST (Compensation to States) Act s.8(1) proviso (taxinformation.cbic.gov.in): "no such cess
+//   shall be leviable on supplies made by a taxable person who has decided to opt for
+//   composition levy under section 10".
+// * CGST Act s.170 (taxinformation.cbic.gov.in): tax payable "rounded off to the nearest rupee";
+//   a part of fifty paise or more "shall be increased to one rupee", less "shall be ignored".
+// * Notification 05/2026-Central Tax (26 Oct 2026, in force 1 Nov 2026), para 27: CMP-08
+//   table 3 rows 1 "Outward supplies of Goods (including exempt supplies)", 1(a) services other
+//   than through an ECO liable under s.9(5), 1(b) services through such an ECO, 2, 3 "Tax
+//   payable (1+1(a)+2)"; instruction 3C: no tax on 1(b).
+
+use ledgerly_gst::composition::Cmp08Layout;
+
+/// A fictional GSTIN in Maharashtra (state code 27), check character worked out by the GSTIN
+/// algorithm.
+const MH_GSTIN: &str = "27ABCDE1234F1Z0";
+
+/// The books moved to Maharashtra: registration, company, parties and places of supply.
+fn in_maharashtra(mut b: Books) -> Books {
+    let g = Gstin::parse(MH_GSTIN).unwrap();
+    b.company.state = state(MAHARASHTRA);
+    for r in &mut b.company.registrations {
+        r.gstin = g.clone();
+        r.state = state(MAHARASHTRA);
+    }
+    for l in b.masters.ledgers.values_mut() {
+        if let Some(p) = &mut l.party {
+            p.state = Some(state(MAHARASHTRA));
+        }
+    }
+    for v in b.vouchers.values_mut() {
+        v.place_of_supply = Some(state(MAHARASHTRA));
+    }
+    b
+}
+
+fn mh_working(b: &Books, quarter: Date, category: CompositionCategory) -> Cmp08Working {
+    let g = Gstin::parse(MH_GSTIN).unwrap();
+    match build_cmp08(b, &g, quarter, category, &pack()).unwrap() {
+        Outcome::Value(w) => w,
+        Outcome::Unsupported(u) => panic!("working unsupported: {u:?}"),
+    }
+}
+
+fn row_1(w: &Cmp08Working) -> &ledgerly_gst::composition::Cmp08Outward {
+    match &w.outward {
+        Outcome::Value(row) => row,
+        Outcome::Unsupported(u) => panic!("row 1 unsupported: {u:?}"),
+    }
+}
+
+#[test]
+fn in_maharashtra_the_state_tax_is_rule_7_of_the_state_rules() {
+    // provenance: derived — MGST rule 7 sl.1: 0.5% of the turnover in the State 1,20,000.00 =
+    // 600.00; sl.3: 0.5% of the taxable 1,00,000.00 = 500.00.
+    let b = in_maharashtra(books(two_sales()));
+    let m = mh_working(&b, QUARTER, CompositionCategory::Manufacturer);
+    assert_eq!(row_1(&m).state_ut, Outcome::Value(Paise::new(60_000)));
+    let o = mh_working(&b, QUARTER, CompositionCategory::OtherSupplier);
+    assert_eq!(row_1(&o).state_ut, Outcome::Value(Paise::new(50_000)));
+}
+
+#[test]
+fn a_section_10_2a_persons_state_tax_in_maharashtra_is_on_its_taxable_turnover() {
+    // provenance: derived — CGST Rule 7 sl.4: 3% of the turnover of supplies 1,20,000.00 =
+    // 3,600.00; MGST rule 7 sl.4 (consolidated text): 3% of the turnover of taxable supplies
+    // 1,00,000.00 = 3,000.00.
+    let b = in_maharashtra(books(two_sales()));
+    let w = mh_working(&b, QUARTER, CompositionCategory::Section10_2A);
+    assert_eq!(row_1(&w).central, Outcome::Value(Paise::new(360_000)));
+    assert_eq!(row_1(&w).state_ut, Outcome::Value(Paise::new(300_000)));
+}
+
+#[test]
+fn state_tax_outside_maharashtra_names_the_rule_not_read() {
+    // provenance: derived — only the Maharashtra GST Rules were read; Karnataka's were not.
+    let w = working(&books(two_sales()), CompositionCategory::Manufacturer);
+    let Outcome::Value(row) = &w.outward else {
+        panic!("row 1 unsupported: {:?}", w.outward)
+    };
+    assert!(reason(&row.state_ut).contains("29"));
+}
+
+#[test]
+fn no_cess_is_levied_on_a_composition_taxpayers_supplies() {
+    // provenance: derived — Compensation Cess Act s.8(1) proviso.
+    let w = working(&books(two_sales()), CompositionCategory::Manufacturer);
+    let Outcome::Value(row) = &w.outward else {
+        panic!("row 1 unsupported: {:?}", w.outward)
+    };
+    assert_eq!(row.cess, Outcome::Value(Paise::ZERO));
+}
+
+#[test]
+fn row_3_in_maharashtra_is_rows_1_and_2_rounded_to_the_rupee() {
+    // provenance: derived — 0.5% of 1,00,150.00 = 500.75; s.170: 75 paise is fifty or more, so
+    // 501.00 = 50,100 paise for central and for State tax; row 2 is nil; cess nil (s.8(1)).
+    let b = in_maharashtra(books(vec![sale(
+        1,
+        date!(2026 - 01 - 10),
+        vec![(GOODS, 10_015_000)],
+    )]));
+    let w = mh_working(&b, QUARTER, CompositionCategory::Manufacturer);
+    assert_eq!(row_1(&w).central, Outcome::Value(Paise::new(50_100)));
+    assert_eq!(
+        w.tax_payable,
+        Outcome::Value(Cmp08Amounts {
+            value: Paise::new(10_015_000),
+            integrated: Paise::ZERO,
+            central: Paise::new(50_100),
+            state_ut: Paise::new(50_100),
+            cess: Paise::ZERO,
+        })
+    );
+}
+
+#[test]
+fn fifty_paise_is_rounded_up_and_less_is_ignored() {
+    // provenance: derived — s.170: 0.5% of 1,00,100.00 = 500.50, fifty paise, so 501.00;
+    // 0.5% of 1,00,099.00 = 500.495, a part of 49.5 paise, ignored, so 500.00 (also a tax that
+    // is not a whole number of paise is now rounded instead of refused).
+    for (turnover, tax) in [(10_010_000, 50_100), (10_009_900, 50_000)] {
+        let b = in_maharashtra(books(vec![sale(
+            1,
+            date!(2026 - 01 - 10),
+            vec![(GOODS, turnover)],
+        )]));
+        let w = mh_working(&b, QUARTER, CompositionCategory::Manufacturer);
+        let Outcome::Value(t) = &w.tax_payable else {
+            panic!("row 3 unsupported: {:?}", w.tax_payable)
+        };
+        assert_eq!((t.central, t.state_ut), (Paise::new(tax), Paise::new(tax)));
+    }
+}
+
+#[test]
+fn until_september_2026_the_form_has_rows_1_and_2_only() {
+    // provenance: derived — 05/2026-CT is in force from 1 November 2026; the statement for July
+    // to September 2026 is due on 18 October 2026, before it.
+    let w = working(&books(two_sales()), CompositionCategory::Manufacturer);
+    assert_eq!(w.layout, Cmp08Layout::Original);
+    assert_eq!(w.services, None);
+    assert_eq!(w.services_eco, None);
+}
+
+#[test]
+fn from_october_2026_goods_go_to_row_1_and_rows_1a_and_1b_are_nil_without_services() {
+    // provenance: derived — 05/2026-CT para 27: row 1 is goods; with no service line the
+    // services rows are nil; row 3 = 1 + 1(a) + 2: 0.5% of 1,00,000.00 = 500.00 each.
+    let b = in_maharashtra(books(vec![sale(
+        1,
+        date!(2026 - 10 - 15),
+        vec![(GOODS, 10_000_000)],
+    )]));
+    let w = mh_working(&b, date!(2026 - 10 - 01), CompositionCategory::Manufacturer);
+    assert_eq!(w.layout, Cmp08Layout::ServicesSplit);
+    assert_eq!(w.services, Some(Outcome::Value(Cmp08Amounts::default())));
+    assert_eq!(
+        w.services_eco,
+        Some(Outcome::Value(Cmp08Amounts::default()))
+    );
+    assert_eq!(row_1(&w).value, Paise::new(10_000_000));
+    assert_eq!(
+        w.tax_payable,
+        Outcome::Value(Cmp08Amounts {
+            value: Paise::new(10_000_000),
+            integrated: Paise::ZERO,
+            central: Paise::new(50_000),
+            state_ut: Paise::new(50_000),
+            cess: Paise::ZERO,
+        })
+    );
+    assert_eq!(w.due, Outcome::Value(date!(2027 - 01 - 18)));
+}
+
+#[test]
+fn from_october_2026_a_service_line_makes_rows_1a_and_3_unsupported() {
+    // provenance: derived — 1(a) excludes and 1(b) holds services through an ECO liable under
+    // s.9(5); the books do not record whether a sale went through one.
+    let b = in_maharashtra(books(vec![sale(
+        1,
+        date!(2026 - 10 - 15),
+        vec![(GOODS, 10_000_000), (GTA, 500_000)],
+    )]));
+    let w = mh_working(&b, date!(2026 - 10 - 01), CompositionCategory::Manufacturer);
+    let Some(services) = &w.services else {
+        panic!("no row 1(a)")
+    };
+    assert!(reason(services).contains("electronic commerce operator"));
+    assert!(matches!(w.tax_payable, Outcome::Unsupported(_)));
+}
+
+#[test]
+fn from_october_2026_a_line_with_no_hsn_or_sac_is_unsupported() {
+    // provenance: derived — row 1 is goods and row 1(a) services; a line with neither code
+    // cannot be placed.
+    let mut b = books(vec![sale(
+        1,
+        date!(2026 - 10 - 15),
+        vec![(LedgerId(14), 10_000_000)],
+    )]);
+    let mut bare = classified(LedgerId(14), "482010", Taxability::Taxable, Some(18));
+    if let Some(g) = &mut bare.gst {
+        g.hsn = None;
+    }
+    b.masters.ledgers.insert(LedgerId(14), bare);
+    let b = in_maharashtra(b);
+    let w = mh_working(&b, date!(2026 - 10 - 01), CompositionCategory::Manufacturer);
+    assert!(reason(&w.outward).contains("HSN"));
+}
