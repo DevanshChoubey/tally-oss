@@ -37,7 +37,12 @@ pub fn display(path: &Path) -> String {
         if rest.as_os_str().is_empty() {
             return "~".to_owned();
         }
-        return format!("~/{}", rest.display());
+        // Joined with `/` on every system, so a capture taken on Windows shows the same text.
+        let parts: Vec<String> = rest
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        return format!("~/{}", parts.join("/"));
     }
     path.display().to_string()
 }
