@@ -899,7 +899,11 @@ function gstr3b(actions){
   const zero={taxable:0,igst:0};
   if(NOV_SALES().some(v=>LED[v.party]&&LED[v.party].reg))throw new Error('mock: an SEZ or overseas party is not modelled in gstr3b()');
   if(VOUCHERS.some(x=>x.type==='Purchase'&&x.rc))throw new Error('mock: a reverse-charge purchase is not modelled in gstr3b()');
-  return {out,itc,deemed,books,liabAfter:liab,cash,cashTotal:cash.igst+cash.cgst+cash.sgst,nilExempt,nonGst,rc,rcItc,zero}; }
+  /* 3.2 inter-State supplies to unregistered persons, composition taxable persons and UIN holders, place of supply-wise, a part of 3.1 (CBIC Circular 170/02/2022-GST para 3.2, read 2026-11-28 at gstcouncil.gov.in): the only November customer without a GSTIN is the Pune cash sale (state 27, the company's own), and no customer is composition or UIN, so there is no row */
+  const t32=[]; for(const v of NOV_SALES()){const p=LED[v.party]; if(!p.gstin&&p.st!==CO.state)throw new Error('mock: an inter-State sale to an unregistered party is not modelled in gstr3b()')}
+  /* 5 exempt, nil rated and non-GST inward supplies, inter-State and intra-State (GSTN manual "Create and Submit GSTR-3B", read 2026-11-28): every November purchase bill is a taxed purchase from a regular supplier (its lines are 'purch' with input tax), so all four figures are nil */
+  const t5={exemptInter:0,exemptIntra:0,nonGstInter:0,nonGstIntra:0};
+  return {out,itc,deemed,books,liabAfter:liab,cash,cashTotal:cash.igst+cash.cgst+cash.sgst,nilExempt,nonGst,rc,rcItc,zero,t32,t5}; }
 
 /* ---------- bank statement (Saptagiri), immutable imported facts ---------- */
 const STMT = {acct:'saptagiri',file:'saptagiri-nov-2026.csv',open:R(610000),lines:[
@@ -2034,11 +2038,18 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
     <tr><td>3.1(c) Nil rated and exempted ${prov('books','sales vouchers')}</td><td class="num">${inr(s.nilExempt)}</td><td></td><td></td><td></td></tr>
     <tr><td>3.1(d) Inward supplies liable to reverse charge ${prov('books','purchase vouchers')}</td><td class="num">${inr(s.rc.taxable)}</td>${c(s.rc.igst,s.rc.cgst,s.rc.sgst)}</tr>
     <tr><td>3.1(e) Non-GST outward supplies ${prov('books','sales vouchers')}</td><td class="num">${inr(s.nonGst)}</td><td></td><td></td><td></td></tr>
+    <tr class="sub"><td colspan="5">3.2 Inter-State supplies to unregistered, composition and UIN holders ${prov('books','sales vouchers')}</td></tr>
+    ${s.t32.length?'':'<tr><td class="ind1 t2" colspan="5">None in this period</td></tr>'}
     <tr class="sub"><td colspan="5">4 Eligible ITC</td></tr>
     <tr><td class="ind1">Reverse charge, 4(A)(3) ${prov('books','purchase vouchers')}</td><td></td>${c(s.rcItc.igst,s.rcItc.cgst,s.rcItc.sgst)}</tr>
     <tr><td class="ind1">In your books ${prov('books','purchase vouchers')}</td><td></td>${c(s.books.igst,s.books.cgst,s.books.sgst)}</tr>
     <tr><td class="ind1">Accepted in IMS ${prov('you','your actions')}</td><td></td>${c(s.itc.igst,s.itc.cgst,s.itc.sgst)}</tr>
     <tr><td class="ind1">No action yet: deemed accepted when 2B is generated</td><td></td>${c(s.deemed.igst,s.deemed.cgst,s.deemed.sgst)}</tr>
+    <tr class="sub"><td colspan="5">5 Exempt, nil and non-GST inward supplies ${prov('books','purchase vouchers')}</td></tr>
+    <tr><td class="ind1">Composition, exempt and nil rated, inter-State</td><td class="num">${inr(s.t5.exemptInter)}</td><td></td><td></td><td></td></tr>
+    <tr><td class="ind1">Composition, exempt and nil rated, intra-State</td><td class="num">${inr(s.t5.exemptIntra)}</td><td></td><td></td><td></td></tr>
+    <tr><td class="ind1">Non-GST, inter-State</td><td class="num">${inr(s.t5.nonGstInter)}</td><td></td><td></td><td></td></tr>
+    <tr><td class="ind1">Non-GST, intra-State</td><td class="num">${inr(s.t5.nonGstIntra)}</td><td></td><td></td><td></td></tr>
     <tr class="sub"><td colspan="5">6.1 Payment of tax ${prov('eng','engine set-off')}</td></tr>
     <tr><td class="ind1">Left after using accepted credit</td><td></td>${c(s.liabAfter.igst,s.liabAfter.cgst,s.liabAfter.sgst)}</tr>
     <tr class="total"><td>Payable in cash, rounded to rupees</td><td class="num">${inr(s.cashTotal)}</td>${c(s.cash.igst,s.cash.cgst,s.cash.sgst)}</tr></tbody></table></div>

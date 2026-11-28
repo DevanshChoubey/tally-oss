@@ -1404,6 +1404,33 @@ fn paint_3b_line(ui: &mut Ui, width: f32, line: &Line3b, tr: &Tr) {
             [Some(*igst), None, None, Some(*cess)],
             tr,
         ),
+        Line3b::Place {
+            recipient,
+            place,
+            value,
+            igst,
+        } => {
+            let label = format!(
+                "{}, {:02} {}",
+                look::text_in(recipient, tr),
+                place.get(),
+                place.name()
+            );
+            paint_3b_row(
+                ui,
+                width,
+                &label,
+                None,
+                true,
+                Some(*value),
+                [Some(*igst), None, None, None],
+                tr,
+            );
+        }
+        Line3b::ValueIndented { label, value } => {
+            paint_3b_row(ui, width, label, None, true, Some(*value), [None; 4], tr);
+        }
+        Line3b::Empty(label) => paint_3b_row(ui, width, label, None, true, None, [None; 4], tr),
     }
 }
 

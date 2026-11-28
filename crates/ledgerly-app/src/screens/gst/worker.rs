@@ -752,6 +752,12 @@ fn gstr3b_figures(w: &Gstr3bWorking) -> Figures {
     );
     let mut notes = vec![format!("Rule pack version {}.", w.pack_version)];
     reverse_charge_figures(w, &mut rows, &mut notes);
+    if let Outcome::Unsupported(u) = &w.inter_state_supplies {
+        notes.push(format!(
+            "Table 3.2 not worked out: {} ({})",
+            u.what, u.reason
+        ));
+    }
     if !w.reverse_charge_purchases.is_empty() {
         notes.push(format!(
             "{} purchase(s) under reverse charge are in neither 3.1(a) nor 4(A)(5).",

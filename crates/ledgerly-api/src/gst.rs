@@ -30,7 +30,8 @@ use crate::facade::Api;
 
 pub use ledgerly_gst::gstr1::{Bucket, BucketedVoucher};
 pub use ledgerly_gst::gstr3b::{
-    Gstr3bTaxAmounts, Gstr3bWorking, InwardReverseCharge, ItcReverseCharge,
+    Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient, InterStateSupply,
+    InwardExemptSupplies, InwardReverseCharge, ItcReverseCharge,
 };
 pub use ledgerly_gst::pack::{RulePack, load_pack};
 pub use ledgerly_gst_formats::gstr1::Gstr1;

@@ -499,6 +499,36 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     }
 }
 
+/// Table 3.2 as `(table, column, amount)` rows, one pair per recipient kind and place of supply,
+/// or the `#` line saying why it was not worked out.
+fn table_3_2(
+    w: &ledgerly_api::Gstr3bWorking,
+) -> (
+    Vec<(String, &'static str, ledgerly_core::Paise)>,
+    Option<String>,
+) {
+    match &w.inter_state_supplies {
+        Outcome::Value(rows) => {
+            let mut out = Vec::new();
+            for r in rows {
+                let to = match r.recipient {
+                    ledgerly_api::InterStateRecipient::Unregistered => "unregistered",
+                    ledgerly_api::InterStateRecipient::Composition => "composition",
+                    ledgerly_api::InterStateRecipient::Uin => "UIN",
+                };
+                let table = format!("3.2 {to} {:02}", r.place_of_supply.get());
+                out.push((table.clone(), "taxable value", r.taxable_value));
+                out.push((table, "integrated tax", r.igst));
+            }
+            (out, None)
+        }
+        Outcome::Unsupported(u) => (
+            Vec::new(),
+            Some(format!("# 3.2 not worked out: {}: {}", u.what, u.reason)),
+        ),
+    }
+}
+
 /// The working as `table<TAB>column<TAB>rupees` lines. A table the engine did not work out is a
 /// `#` line with the reason, never a figure.
 fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
@@ -519,6 +549,20 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
     heads(&mut line, "3.1(a)", w.outward_tax);
     line("3.1(b)", "zero rated taxable value", w.zero_rated_value);
     heads(&mut line, "3.1(b)", w.zero_rated_tax);
+    let t5 = w.inward_exempt;
+    let exempt = "composition, exempt and nil rated value";
+    line(
+        "5(a) inter-State",
+        exempt,
+        t5.exempt_nil_composition.inter_state,
+    );
+    line(
+        "5(a) intra-State",
+        exempt,
+        t5.exempt_nil_composition.intra_state,
+    );
+    line("5(b) inter-State", "non-GST value", t5.non_gst.inter_state);
+    line("5(b) intra-State", "non-GST value", t5.non_gst.intra_state);
     line(
         "3.1(c)",
         "nil rated and exempted value",
@@ -526,6 +570,11 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
     );
     line("3.1(e)", "non-GST value", w.outward_non_gst_value);
     let mut skipped = Vec::new();
+    let (rows_3_2, skip_3_2) = table_3_2(w);
+    for (table, column, amount) in rows_3_2 {
+        line(&table, column, amount);
+    }
+    skipped.extend(skip_3_2);
     match &w.inward_reverse_charge {
         Outcome::Value(d) => {
             line("3.1(d)", "taxable value", d.taxable_value);

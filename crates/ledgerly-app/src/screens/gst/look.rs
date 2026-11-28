@@ -6,17 +6,20 @@
 //! no figure for, such as the credit accepted in IMS or the cash payable after set-off, is not
 //! drawn; `design/PARITY-GAPS.md` lists them.
 
-use ledgerly_api::{Gstr3bPayment, Gstr3bTaxAmounts, Gstr3bWorking, TaxableAgreement};
+use ledgerly_api::{
+    Gstr3bPayment, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient,
+    TaxableAgreement,
+};
 use ledgerly_core::Outcome;
-use ledgerly_core::Paise;
 use ledgerly_core::format::format_inr;
+use ledgerly_core::{Paise, StateCode};
 
 use crate::i18n::Tr;
 
 /// The English words of the GSTR-3B table, its figure headings and its sources, with the key of
 /// each one's translation. The words are the ones [`gstr3b_lines`] and [`GSTR3B_COLUMNS`] build
 /// the table from; the form names and tax heads (IGST, CGST, SGST, Cess) stay in Latin letters.
-const TABLE_WORDS: [(&str, &str); 15] = [
+const TABLE_WORDS: [(&str, &str); 25] = [
     ("Table", "gst.3b.table"),
     ("Taxable", "gst.3b.taxable"),
     ("3.1(a) Outward taxable supplies", "gst.3b.outward"),
@@ -27,6 +30,28 @@ const TABLE_WORDS: [(&str, &str); 15] = [
         "gst.3b.inward_rc",
     ),
     ("3.1(e) Non-GST outward supplies", "gst.3b.non_gst"),
+    (
+        "3.2 Inter-State supplies to unregistered, composition and UIN holders",
+        "gst.3b.inter_state",
+    ),
+    ("Unregistered persons", "gst.3b.to_unregistered"),
+    ("Composition taxpayers", "gst.3b.to_composition"),
+    ("UIN holders", "gst.3b.to_uin"),
+    ("None in this period", "gst.3b.none"),
+    (
+        "5 Exempt, nil and non-GST inward supplies",
+        "gst.3b.inward_exempt",
+    ),
+    (
+        "Composition, exempt and nil rated, inter-State",
+        "gst.3b.exempt_inter",
+    ),
+    (
+        "Composition, exempt and nil rated, intra-State",
+        "gst.3b.exempt_intra",
+    ),
+    ("Non-GST, inter-State", "gst.3b.non_gst_inter"),
+    ("Non-GST, intra-State", "gst.3b.non_gst_intra"),
     ("Reverse charge, 4(A)(3)", "gst.3b.itc_rc"),
     ("4 Eligible ITC", "gst.3b.eligible_itc"),
     ("In your books", "gst.3b.in_books"),
@@ -112,6 +137,49 @@ pub enum Line3b {
         /// The cess paid.
         cess: Paise,
     },
+    /// A row of table 3.2: one recipient kind and place of supply, with the taxable value and
+    /// the IGST (the form's only columns there, CBIC Circular 170/02/2022-GST para 3.2).
+    Place {
+        /// Who the supplies were made to, such as "Unregistered persons".
+        recipient: &'static str,
+        /// The place of supply, drawn as its code and name.
+        place: StateCode,
+        /// The taxable value.
+        value: Paise,
+        /// The integrated tax.
+        igst: Paise,
+    },
+    /// An indented row with a value in the Taxable column and blank tax cells: the rows of
+    /// table 5, which has values only.
+    ValueIndented {
+        /// What the row is.
+        label: &'static str,
+        /// The value.
+        value: Paise,
+    },
+    /// An indented muted line saying a table has no rows, such as "None in this period".
+    Empty(&'static str),
+}
+
+/// The words of a table 3.2 recipient kind.
+fn recipient_words(r: InterStateRecipient) -> &'static str {
+    match r {
+        InterStateRecipient::Unregistered => "Unregistered persons",
+        InterStateRecipient::Composition => "Composition taxpayers",
+        InterStateRecipient::Uin => "UIN holders",
+    }
+}
+
+/// The inter-State and intra-State rows of one row of table 5.
+fn inter_intra(lines: &mut Vec<Line3b>, labels: [&'static str; 2], row: InterIntra) {
+    lines.push(Line3b::ValueIndented {
+        label: labels[0],
+        value: row.inter_state,
+    });
+    lines.push(Line3b::ValueIndented {
+        label: labels[1],
+        value: row.intra_state,
+    });
 }
 
 /// The four tax heads in the order of [`GSTR3B_COLUMNS`].
@@ -119,11 +187,11 @@ fn heads(t: Gstr3bTaxAmounts) -> [Paise; 4] {
     [t.integrated, t.central, t.state_ut, t.cess]
 }
 
-/// The GSTR-3B table for `w`, in the mock's order: tables 3.1(a), 3.1(b), 3.1(c), 3.1(d) and
-/// 3.1(e),
+/// The GSTR-3B table for `w`, in the mock's order: tables 3.1(a), 3.1(b), 3.1(c), 3.1(d),
+/// 3.1(e) and 3.2 (left out when the engine could not work it out),
 /// then under "4 Eligible ITC" the reverse-charge credit (table 4(A)(3)), the credit in the books
-/// (table 4(A)(5)) and the blocked or ineligible credit the engine keeps apart from it. A
-/// reverse-charge table the engine could not work out (`Unsupported`) is left out; its reason is
+/// (table 4(A)(5)) and the blocked or ineligible credit the engine keeps apart from it, then
+/// table 5 with its two rows, each inter-State and intra-State. A reverse-charge table the engine could not work out (`Unsupported`) is left out; its reason is
 /// a note under the table.
 #[must_use]
 pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
@@ -163,6 +231,24 @@ pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
         source: Some("sales vouchers"),
         value: w.outward_non_gst_value,
     });
+    match &w.inter_state_supplies {
+        Outcome::Value(rows) => {
+            lines.push(Line3b::SubSourced {
+                label: "3.2 Inter-State supplies to unregistered, composition and UIN holders",
+                source: "sales vouchers",
+            });
+            if rows.is_empty() {
+                lines.push(Line3b::Empty("None in this period"));
+            }
+            lines.extend(rows.iter().map(|r| Line3b::Place {
+                recipient: recipient_words(r.recipient),
+                place: r.place_of_supply,
+                value: r.taxable_value,
+                igst: r.igst,
+            }));
+        }
+        Outcome::Unsupported(_) => {}
+    }
     lines.push(Line3b::Sub("4 Eligible ITC"));
     match &w.itc_reverse_charge {
         Outcome::Value(c) => lines.push(Line3b::Row {
@@ -188,6 +274,23 @@ pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
         taxable: None,
         tax: heads(w.itc_not_claimable),
     });
+    lines.push(Line3b::SubSourced {
+        label: "5 Exempt, nil and non-GST inward supplies",
+        source: "purchase vouchers",
+    });
+    inter_intra(
+        &mut lines,
+        [
+            "Composition, exempt and nil rated, inter-State",
+            "Composition, exempt and nil rated, intra-State",
+        ],
+        w.inward_exempt.exempt_nil_composition,
+    );
+    inter_intra(
+        &mut lines,
+        ["Non-GST, inter-State", "Non-GST, intra-State"],
+        w.inward_exempt.non_gst,
+    );
     lines
 }
 

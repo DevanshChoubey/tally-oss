@@ -13,7 +13,10 @@
 )]
 
 use egui::{Event, Key, Modifiers, RawInput};
-use ledgerly_api::{Gstr3bTaxAmounts, Gstr3bWorking, InwardReverseCharge, ItcReverseCharge};
+use ledgerly_api::{
+    Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient, InterStateSupply,
+    InwardExemptSupplies, InwardReverseCharge, ItcReverseCharge,
+};
 use ledgerly_app::screens::gst::look::{self, Line3b};
 use ledgerly_app::screens::gst::{Bucket, ExceptionItem, Feed, GstScreen, GstTab};
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
@@ -153,6 +156,22 @@ fn working_with_every_row() -> Gstr3bWorking {
         zero_rated_value: Paise::new(200_000),
         zero_rated_tax: tax(18_000, 0, 0, 500),
         zero_rated_vouchers: vec![],
+        inter_state_supplies: Outcome::Value(vec![InterStateSupply {
+            recipient: InterStateRecipient::Unregistered,
+            place_of_supply: StateCode::new(24).unwrap(),
+            taxable_value: Paise::new(30_000),
+            igst: Paise::new(5_400),
+        }]),
+        inward_exempt: InwardExemptSupplies {
+            exempt_nil_composition: InterIntra {
+                inter_state: Paise::new(1_000),
+                intra_state: Paise::new(2_000),
+            },
+            non_gst: InterIntra {
+                inter_state: Paise::new(3_000),
+                intra_state: Paise::new(4_000),
+            },
+        },
         reverse_charge_purchases: Vec::new(),
         inward_reverse_charge: Outcome::Value(InwardReverseCharge {
             taxable_value: Paise::new(500_000),
@@ -177,12 +196,18 @@ fn the_3b_table_places_the_engines_figures_in_the_mocks_rows() {
     // value and tax; 3.1(b) "Zero rated (exports, SEZ)" with the chip "sales vouchers", a value
     // and IGST and blank CGST and SGST cells (the mock's row; a zero-rated supply is inter-State,
     // IGST Act s.7(5)(a)/(b), https://cbic-gst.gov.in/hindi/IGST-bill-e.html, read 2026-11-28, so
-    // it has no central or state tax; the engine's cess is drawn); then the "4 Eligible ITC" sub-heading, the indented 4(A)(3) row and the
+    // it has no central or state tax; the engine's cess is drawn); 3.2 as a sub-heading with the
+    // chip "sales vouchers" and one indented row per recipient kind and place of supply, the
+    // place written as its code and name, with value and IGST (FORM GSTR-3B table 3.2 columns,
+    // CBIC Circular 170/02/2022-GST para 3.2, read 2026-11-28); then the "4 Eligible ITC" sub-heading, the indented 4(A)(3) row and the
     // indented "In your books" row with the chip "purchase vouchers". Derived: the engine's credit that is
     // not claimable (`Gstr3bWorking::itc_not_claimable`) follows as its own indented row, since the
     // engine keeps it apart from 4(A)(5). The mock's IMS, deemed, 6.1 and cash rows have no engine
     // figure (engine items E-1 and E-3) and are not drawn. Cess stays as a column because the
-    // engine has a figure for it. Every amount is the working's own; nothing is added.
+    // engine has a figure for it. Table 5 follows the credit as a sub-heading with the chip
+    // "purchase vouchers" and four indented value rows, row (a) and row (b) each inter-State and
+    // intra-State (GSTN manual "Create and Submit GSTR-3B", read 2026-11-28; the mock's rows).
+    // Every amount is the working's own; nothing is added.
     let w = working_with_every_row();
     assert_eq!(
         look::gstr3b_lines(&w),
@@ -228,6 +253,16 @@ fn the_3b_table_places_the_engines_figures_in_the_mocks_rows() {
                 source: Some("sales vouchers"),
                 value: Paise::new(70_000),
             },
+            Line3b::SubSourced {
+                label: "3.2 Inter-State supplies to unregistered, composition and UIN holders",
+                source: "sales vouchers",
+            },
+            Line3b::Place {
+                recipient: "Unregistered persons",
+                place: StateCode::new(24).unwrap(),
+                value: Paise::new(30_000),
+                igst: Paise::new(5_400),
+            },
             Line3b::Sub("4 Eligible ITC"),
             Line3b::Row {
                 label: "Reverse charge, 4(A)(3)",
@@ -265,6 +300,26 @@ fn the_3b_table_places_the_engines_figures_in_the_mocks_rows() {
                     Paise::ZERO
                 ],
             },
+            Line3b::SubSourced {
+                label: "5 Exempt, nil and non-GST inward supplies",
+                source: "purchase vouchers",
+            },
+            Line3b::ValueIndented {
+                label: "Composition, exempt and nil rated, inter-State",
+                value: Paise::new(1_000),
+            },
+            Line3b::ValueIndented {
+                label: "Composition, exempt and nil rated, intra-State",
+                value: Paise::new(2_000),
+            },
+            Line3b::ValueIndented {
+                label: "Non-GST, inter-State",
+                value: Paise::new(3_000),
+            },
+            Line3b::ValueIndented {
+                label: "Non-GST, intra-State",
+                value: Paise::new(4_000),
+            },
         ]
     );
 }
@@ -290,6 +345,8 @@ fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() 
         zero_rated_value: Paise::ZERO,
         zero_rated_tax: Gstr3bTaxAmounts::default(),
         zero_rated_vouchers: vec![],
+        inter_state_supplies: Outcome::Value(vec![]),
+        inward_exempt: InwardExemptSupplies::default(),
         reverse_charge_purchases: Vec::new(),
         inward_reverse_charge: Outcome::unsupported("reverse charge", "test"),
         itc_reverse_charge: Outcome::unsupported("reverse charge", "test"),
@@ -303,7 +360,10 @@ fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() 
             | Line3b::Row { label, .. }
             | Line3b::ValueOnly { label, .. }
             | Line3b::ZeroRated { label, .. }
+            | Line3b::ValueIndented { label, .. }
+            | Line3b::Empty(label)
             | Line3b::Total { label, .. } => *label,
+            Line3b::Place { recipient, .. } => *recipient,
         })
         .collect();
     assert_eq!(
@@ -313,10 +373,34 @@ fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() 
             "3.1(b) Zero rated (exports, SEZ)",
             "3.1(c) Nil rated and exempted",
             "3.1(e) Non-GST outward supplies",
+            "3.2 Inter-State supplies to unregistered, composition and UIN holders",
+            "None in this period",
             "4 Eligible ITC",
             "In your books",
             "Blocked or ineligible, not claimed",
+            "5 Exempt, nil and non-GST inward supplies",
+            "Composition, exempt and nil rated, inter-State",
+            "Composition, exempt and nil rated, intra-State",
+            "Non-GST, inter-State",
+            "Non-GST, intra-State",
         ]
+    );
+}
+
+#[test]
+fn a_table_3_2_the_engine_cannot_work_out_is_left_out_of_the_table() {
+    // provenance: derived (rule "never a wrong number"): an `Unsupported` 3.2 has no rows to
+    // draw, and "None in this period" would read as nil, so neither its heading nor a row is
+    // drawn; the reason is a note under the table (worker.rs).
+    let mut w = working_with_every_row();
+    w.inter_state_supplies = Outcome::unsupported("GSTR-3B table 3.2", "test");
+    let lines = look::gstr3b_lines(&w);
+    assert!(
+        !lines.iter().any(|l| matches!(
+            l,
+            Line3b::SubSourced { label, .. } if label.starts_with("3.2")
+        ) || matches!(l, Line3b::Place { .. } | Line3b::Empty(_))),
+        "{lines:?}"
     );
 }
 

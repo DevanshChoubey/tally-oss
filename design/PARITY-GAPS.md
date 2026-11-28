@@ -184,11 +184,19 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   and the s.2(6) conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the
   returns. The 6A port code and shipping bill are left out of the GSTR-1 rows: the books hold
   neither.
-- **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 3.2, 4(B), 4(C), 4(D), 5 and
-  5.1, and a GSTR-3B JSON file: the books hold no e-commerce operator, no 2B-based 4(B)/4(D) split
-  and no interest working, and no GSTN offline-tool schema for GSTR-3B was read (the GST portal's
-  downloads are behind its firewall to automated clients, and CBIC's copy of FORM GSTR-3B would
-  not download, 2026-11-28). The export is the tab-separated text of `ledgerly export gstr3b`.
+- **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B), 4(C), 4(D) and 5.1:
+  the books hold no e-commerce operator and no interest working. Table 3.2 does not yet list
+  supplies to UIN holders (G6 refuses a UIN sale, so the working is `Unsupported`), and table 5
+  row (a) does not yet hold purchases from composition suppliers (G4 refuses them, so the working
+  is `Unsupported`); exempt or non-GST lines of a purchase routed to reverse charge are not in
+  table 5.
+- **NOT BUILT** a GSTR-3B JSON file and a JSON file of the Table 12 B2B/B2C split: GSTN publishes
+  no JSON schema for either that could be read. The GSTN manual "Create and Submit GSTR-3B"
+  (tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm, read 2026-11-28) describes
+  PDF downloads only, the GSTR-3B offline utility is a download behind the GST portal's firewall
+  to automated clients, and developer.gst.gov.in's returns page lists no GSTR-3B API detail
+  (2026-11-28). Only third-party API pages carry the keys, and those are not a source. The export
+  is the tab-separated text of `ledgerly export gstr3b`.
 - **NOT BUILT** table 6.1 (payment of tax) for a period with reverse-charge purchases: their tax
   is paid in cash (s.49(4) with s.2(82)) and their credit may be in the 2B file as reverse-charge
   documents, whose IMS handling was not read; the payment stays `Unsupported` for such a period.
