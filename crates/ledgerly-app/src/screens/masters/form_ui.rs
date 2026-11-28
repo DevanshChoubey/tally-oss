@@ -391,6 +391,33 @@ fn choose_one<T: Copy + PartialEq>(
     });
 }
 
+/// The party's Country, picked from the e-invoice system's Country Codes master by name
+/// (`ledgerly_model::country`), the names in alphabetical order. A country the list does not hold
+/// (from older data) stays shown until another is picked; saving it is refused.
+fn country_row(ui: &mut Ui, label: &str, country: &mut String) {
+    let mut names: Vec<&'static str> = ledgerly_model::country::COUNTRIES
+        .iter()
+        .map(|(_, name)| *name)
+        .collect();
+    names.sort_by_cached_key(|n| n.to_lowercase());
+    fld(ui, 1, label, |ui| {
+        let combo = egui::ComboBox::from_id_salt("p-country")
+            .selected_text(country.as_str())
+            .width(ui.available_width())
+            .show_ui(ui, |ui| {
+                for name in names {
+                    if ui
+                        .selectable_label(country.eq_ignore_ascii_case(name), name)
+                        .clicked()
+                    {
+                        name.clone_into(country);
+                    }
+                }
+            });
+        crate::ui::a11y::name(ui, &combo.response, egui::accesskit::Role::ComboBox, label);
+    });
+}
+
 fn named<T: Copy>(all: &[T], label: fn(T) -> String) -> Vec<(T, String)> {
     all.iter().map(|v| (*v, label(*v))).collect()
 }
@@ -924,12 +951,7 @@ fn draw_party_rest(ui: &mut Ui, p: &mut PartyDraft) {
         &crate::i18n::t("masters.field.pin_code"),
         &mut p.pincode,
     );
-    text_row(
-        ui,
-        1,
-        &crate::i18n::t("masters.field.country"),
-        &mut p.country,
-    );
+    country_row(ui, &crate::i18n::t("masters.field.country"), &mut p.country);
     ui.end_row();
     area_row(
         ui,

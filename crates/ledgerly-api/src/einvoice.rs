@@ -357,10 +357,11 @@ fn supply_type_of(
 /// `ExpDtls` from the voucher's export keys: `None` when none is set, refused when they are set
 /// on a supply that is not an export, when the shipping bill details are incomplete, or when the
 /// date cannot be read. The country is the voucher's key when imported data set one, else, on an
-/// export, the party's Country when it is a two-letter code: the product takes it from the party
-/// details (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read
-/// 2026-11-29). A Country written as a name is not turned into a code (no country table is sourced)
-/// and sends no `CntCode`, which the schema leaves optional.
+/// export, the code of the party's Country: the product takes it from the party details
+/// (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29), and
+/// the code is the e-invoice system's Country Codes master's ([`ledgerly_model::country`]). A
+/// Country that is not a name of that list has no code and sends no `CntCode`, which the schema
+/// leaves optional.
 fn export_details(
     books: &Books,
     v: &Voucher,
@@ -379,13 +380,11 @@ fn export_details(
         if !supply_type.is_export() {
             return None;
         }
-        let country = v
-            .party
+        v.party
             .and_then(|id| books.masters.ledgers.get(&id))
             .and_then(|l| l.party.as_ref())
-            .map(|p| p.address.country.trim())?;
-        (country.len() == 2 && country.chars().all(|c| c.is_ascii_alphabetic()))
-            .then(|| country.to_ascii_uppercase())
+            .and_then(|p| ledgerly_model::country::country_code(&p.address.country))
+            .map(str::to_owned)
     });
     if bill_no.is_none() && bill_date.is_none() && port.is_none() && country.is_none() {
         return Ok(None);

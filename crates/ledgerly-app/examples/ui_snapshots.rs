@@ -1079,8 +1079,8 @@ fn godavari_company_file(dir: &Path) -> Api {
 }
 
 /// The sample company with Pacific Imports, a buyer outside India (registration Overseas, no
-/// GSTIN and no state; a street line, a place and the country code, as the e-invoice needs),
-/// under Sundry Debtors, and the sales ledger Export sales (LUT/Bond), whose nature of transaction
+/// GSTIN and no state; a street line, a place and the country, United States of America, whose
+/// code US the e-invoice needs), under Sundry Debtors, and the sales ledger Export sales (LUT/Bond), whose nature of transaction
 /// is Exports – LUT/Bond (taxable at the sample Sales ledger's 18 per cent), at the next free
 /// ledger ids.
 fn godavari_export_file(dir: &Path) -> Api {
@@ -1102,7 +1102,7 @@ fn godavari_export_file(dir: &Path) -> Api {
         state: None,
         address: Address {
             lines: vec!["200 Market Street".to_owned(), "San Francisco".to_owned()],
-            country: "US".to_owned(),
+            country: "United States of America".to_owned(),
             ..Address::default()
         },
     });

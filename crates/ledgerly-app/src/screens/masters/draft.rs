@@ -816,6 +816,11 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
     };
     let pan = build_pan(&p.pan, gstin.as_ref())?;
     let country = clean_name("Country", &p.country)?;
+    // The country is picked from the e-invoice system's Country Codes master, as the accounting
+    // product picks it from a list (`ledgerly_model::country`).
+    if !ledgerly_model::country::is_listed_country(&country) {
+        return Err(invalid("Country", "choose a country from the list"));
+    }
     let pincode = p.pincode.trim();
     let pin_ok = pincode.is_empty()
         || p.registration == RegistrationType::Overseas

@@ -28,9 +28,10 @@ use ledgerly_core::{
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, Company, CostCategory, CostCentre, EntityKind,
     Features, Godown, Group, GstClassification, Ledger, LedgerLine, MasterSnapshot, Masters,
-    Nature, NatureOfTransaction, NegativeStockPolicy, PartyDetails, RegistrationType, ReservedGroup, ReservedLedger,
-    StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
-    Voucher, VoucherMode, VoucherStatus, seed_groups::reserved_groups,
+    Nature, NatureOfTransaction, NegativeStockPolicy, PartyDetails, RegistrationType,
+    ReservedGroup, ReservedLedger, StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability,
+    Unit, UnitKind, ValuationMethod, Voucher, VoucherMode, VoucherStatus,
+    seed_groups::reserved_groups,
 };
 use time::macros::date;
 
@@ -1529,4 +1530,20 @@ fn the_nature_of_transaction_set_on_the_form_is_stored_and_shown_again() {
         again.gst.unwrap().nature,
         Some(NatureOfTransaction::ExportsLutBond)
     );
+}
+
+// provenance: observed. The party's Country is picked from a list of names, as the accounting
+// product's is (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read
+// 2026-11-29); the list is the e-invoice system's Country Codes master
+// (einvoice1.gst.gov.in/Others/MasterCodes, read 2026-11-29), which names "United States of
+// America" and has no "United States".
+#[test]
+fn the_country_is_a_name_of_the_list() {
+    let b = books();
+    let mut p = party(RegistrationType::Overseas, "");
+    p.country = "United States".to_owned();
+    assert_eq!(invalid_field(with_party(&b, p.clone())), "Country");
+    p.country = "United States of America".to_owned();
+    let l = as_ledger(with_party(&b, p).unwrap());
+    assert_eq!(l.party.unwrap().address.country, "United States of America");
 }

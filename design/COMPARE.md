@@ -443,6 +443,7 @@
 | light | payment.bill-wise | 0.7321 |
 | light | balance-sheet.group | 0.7324 |
 | light | backup.default | 0.7327 |
+| hc | masters.overseas-party | 0.7329 |
 | dark | debit-note.validation-error | 0.7330 |
 | dark | palette.search | 0.7332 |
 | hc | ai.ask.failed | 0.7338 |
@@ -459,7 +460,6 @@
 | light | balance-sheet.ledger | 0.7410 |
 | dark | balance-sheet.group | 0.7413 |
 | dark | payment.bill-wise | 0.7415 |
-| hc | masters.overseas-party | 0.7416 |
 | light | gst.cmp08-no-category | 0.7417 |
 | dark | gst.recon | 0.7422 |
 | light | security.encrypted | 0.7425 |
@@ -490,6 +490,7 @@
 | light | day-book.default | 0.7607 |
 | light | ai.quick-entry.loading | 0.7610 |
 | light | debit-note.default | 0.7612 |
+| dark | masters.overseas-party | 0.7618 |
 | light | gst.recon-explain-asking | 0.7618 |
 | light | gst.cmp08 | 0.7623 |
 | dark | credit-note.default | 0.7627 |
@@ -499,7 +500,6 @@
 | hc | audit.integrity | 0.7641 |
 | light | payment.account-list | 0.7647 |
 | hc | balance-sheet.loading | 0.7648 |
-| dark | masters.overseas-party | 0.7654 |
 | dark | gst.cmp08 | 0.7657 |
 | hc | masters.gstin-error | 0.7660 |
 | dark | gst.recon-explain-asking | 0.7664 |
@@ -510,6 +510,7 @@
 | dark | masters.ledger-detail | 0.7688 |
 | dark | ai.ask.unsupported | 0.7691 |
 | dark | ai.purchase-bill.rejected | 0.7694 |
+| light | masters.overseas-party | 0.7696 |
 | light | ai.purchase-bill.rejected | 0.7696 |
 | dark | day-book.default | 0.7702 |
 | hc | stock-summary.loading | 0.7709 |
@@ -526,7 +527,6 @@
 | light | ai.quick-entry.not-installed | 0.7726 |
 | light | ai.purchase-bill.cloud-declined | 0.7728 |
 | dark | setup.company-composition | 0.7729 |
-| light | masters.overseas-party | 0.7729 |
 | dark | ai.quick-entry.not-installed | 0.7731 |
 | dark | contra.default | 0.7740 |
 | hc | setup.company | 0.7747 |
@@ -5963,6 +5963,18 @@ SSIM 0.7327
 </tr>
 </table>
 
+## hc / masters.overseas-party
+
+SSIM 0.7329
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.overseas-party.webp" width="480" alt="mock hc masters.overseas-party"></td>
+<td><img src="app-captures/hc/masters.overseas-party.webp" width="480" alt="app hc masters.overseas-party"></td>
+</tr>
+</table>
+
 ## dark / debit-note.validation-error
 
 SSIM 0.7330
@@ -6152,18 +6164,6 @@ SSIM 0.7415
 <tr>
 <td><img src="mock-v2/captures/states/dark/payment.bill-wise.webp" width="480" alt="mock dark payment.bill-wise"></td>
 <td><img src="app-captures/dark/payment.bill-wise.webp" width="480" alt="app dark payment.bill-wise"></td>
-</tr>
-</table>
-
-## hc / masters.overseas-party
-
-SSIM 0.7416
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/masters.overseas-party.webp" width="480" alt="mock hc masters.overseas-party"></td>
-<td><img src="app-captures/hc/masters.overseas-party.webp" width="480" alt="app hc masters.overseas-party"></td>
 </tr>
 </table>
 
@@ -6527,6 +6527,18 @@ SSIM 0.7612
 </tr>
 </table>
 
+## dark / masters.overseas-party
+
+SSIM 0.7618
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.overseas-party.webp" width="480" alt="mock dark masters.overseas-party"></td>
+<td><img src="app-captures/dark/masters.overseas-party.webp" width="480" alt="app dark masters.overseas-party"></td>
+</tr>
+</table>
+
 ## light / gst.recon-explain-asking
 
 SSIM 0.7618
@@ -6632,18 +6644,6 @@ SSIM 0.7648
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.loading.webp" width="480" alt="mock hc balance-sheet.loading"></td>
 <td><img src="app-captures/hc/balance-sheet.loading.webp" width="480" alt="app hc balance-sheet.loading"></td>
-</tr>
-</table>
-
-## dark / masters.overseas-party
-
-SSIM 0.7654
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/masters.overseas-party.webp" width="480" alt="mock dark masters.overseas-party"></td>
-<td><img src="app-captures/dark/masters.overseas-party.webp" width="480" alt="app dark masters.overseas-party"></td>
 </tr>
 </table>
 
@@ -6764,6 +6764,18 @@ SSIM 0.7694
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.purchase-bill.rejected.webp" width="480" alt="mock dark ai.purchase-bill.rejected"></td>
 <td><img src="app-captures/dark/ai.purchase-bill.rejected.webp" width="480" alt="app dark ai.purchase-bill.rejected"></td>
+</tr>
+</table>
+
+## light / masters.overseas-party
+
+SSIM 0.7696
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.overseas-party.webp" width="480" alt="mock light masters.overseas-party"></td>
+<td><img src="app-captures/light/masters.overseas-party.webp" width="480" alt="app light masters.overseas-party"></td>
 </tr>
 </table>
 
@@ -6956,18 +6968,6 @@ SSIM 0.7729
 <tr>
 <td><img src="mock-v2/captures/states/dark/setup.company-composition.webp" width="480" alt="mock dark setup.company-composition"></td>
 <td><img src="app-captures/dark/setup.company-composition.webp" width="480" alt="app dark setup.company-composition"></td>
-</tr>
-</table>
-
-## light / masters.overseas-party
-
-SSIM 0.7729
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/masters.overseas-party.webp" width="480" alt="mock light masters.overseas-party"></td>
-<td><img src="app-captures/light/masters.overseas-party.webp" width="480" alt="app light masters.overseas-party"></td>
 </tr>
 </table>
 

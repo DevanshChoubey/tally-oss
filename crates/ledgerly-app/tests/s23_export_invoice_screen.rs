@@ -11,7 +11,7 @@
 //! IGST (s.16(3)(b)) it is 18% of 10,000.00 = 1,800.00 and the value 11,800.00. With no choice the
 //! engine refuses, since the supplier makes it (s.16(3)). The keys and their formats are those
 //! `ledgerly_api::einvoice` reads (shipping bill date as yyyy-mm-dd); the e-invoice's country is
-//! the party's two-letter Country.
+//! the code of the party's Country in the Country Codes master (`ledgerly_model::country`).
 
 #![allow(
     clippy::unwrap_used,
@@ -119,7 +119,7 @@ fn ledgers() -> Vec<Ledger> {
                 state: None,
                 address: Address {
                     lines: vec!["200 Market Street".to_owned(), "San Francisco".to_owned()],
-                    country: "US".to_owned(),
+                    country: "United States of America".to_owned(),
                     ..Address::default()
                 },
             }),

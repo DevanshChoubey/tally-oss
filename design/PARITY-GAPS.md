@@ -1397,12 +1397,19 @@ Open, with the reason:
   yyyy-mm-dd, `export_port_code`), as the product's export e-invoice page lists them
   (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29). The place
   of supply is not asked for an export and shows "Outside India". The country comes from the
-  party's details, as that page says: the party ledger's Country, sent as `CntCode` when it is a
-  two-letter code (`ledgerly-api/tests/s23_einvoice_exports.rs`, mock `masters.overseas-party`). An
-  `export_country_code` key from imported data is still read first.
-- **NOT BUILT** a Country written as a name ("United States") is not turned into its code: no
-  country-code table is sourced, so the e-invoice sends no `CntCode` (optional in the schema). The
-  port code's length (six characters on the GSTR-1 data capture page) is not checked.
+  party's details, as that page says: the party ledger's Country is picked from a list of names,
+  the e-invoice system's Country Codes master (250 rows, transcribed in `ledgerly-model`
+  country.rs from einvoice1.gst.gov.in/Others/MasterCodes, read 2026-11-29 and checked against
+  the page by SHA-256), and the e-invoice sends the name's code as `CntCode`. A Country the list
+  does not hold (older data, an import) has no code and sends no `CntCode` (optional in the
+  schema); the form refuses to save it (`ledgerly-model/tests/s23_country.rs`,
+  `ledgerly-api/tests/s23_einvoice_exports.rs`, `ledgerly-app/tests/u6_masters.rs`, mock
+  `masters.overseas-party`). An `export_country_code` key from imported data is still read first.
+  The sample's parties now carry the listed name "India" instead of an empty Country.
+- **NOT BUILT** the port code's length (six characters on the GSTR-1 data capture page) is not
+  checked, and the port is typed, not picked from the master's Port Codes list. The State field of
+  a party outside India is shown as for any party: no product page read says how the product
+  shows it, except the UAE's Emirates option (export e-invoice page), which is not built.
 - **NOT BUILT** exports of services stay refused in the e-invoice, as voucher tax refuses them
   (s.13 and s.2(6) are not modelled).
 - **NOT BUILT** e-way bills of a stock transfer (godowns have no address or state), a delivery note

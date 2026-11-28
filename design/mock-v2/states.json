@@ -1012,7 +1012,7 @@
    "kind": "happy",
    "hash": "screen=masters&state=overseas-party",
    "title": "Masters, buyer outside India",
-   "description": "A party ledger registered as Overseas: no GSTIN or state, the address and the country code the export e-invoice sends."
+   "description": "A party ledger registered as Overseas: no GSTIN, the address, and the country picked from the e-invoice system's country list, whose code the export e-invoice sends."
   },
   {
    "id": "masters.ledger-detail",
