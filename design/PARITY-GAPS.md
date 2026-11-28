@@ -1142,8 +1142,10 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   amounts are unsigned with a Dr/Cr column, at most two decimals, never rounded; dates are date
   cells or `YYYY-MM-DD`, `DD-MM-YYYY`, `DD/MM/YYYY`; an existing ledger is an exception, not
   altered; templates are saved for this company only.
-- **NOT BUILT** sheet import of groups, stock and inventory vouchers, and templates saved for all
-  companies.
+- **FIXED** sheet import of groups, stock items (with their opening stock) and inventory vouchers
+  (receipt notes, delivery notes, rejections), from a named worksheet; a saved template can be
+  deleted, which removes the mapping only.
+- **NOT BUILT** templates saved for all companies: they are saved for this company only.
 - **DELIBERATE** the integrity certificate prints the verifier's result only (PASS or FAIL,
   events, head hash, checkpoints, problems) and no figure from the books, so it needs no sign-in.
 - **DELIBERATE** an encrypted company has a recovery key, printed once when the file is
@@ -1161,24 +1163,32 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
 - **NOT BUILT** the CLI cannot open an encrypted file (it takes no passwords); `verify` and the
   exports refuse it and say it is encrypted. A backup of an encrypted company is encrypted and is
   opened as a company itself; restore refuses it.
-- **NOT BUILT** the Users and security screen lists users and levels, switches security control
-  on and encrypts the file; creating, altering and deactivating users, editing a level's lists,
-  changing a password, switching security off and changing the vault password are in the API
-  only (`Api::create_user`, `alter_user`, `save_security_level`, `set_user_password`,
-  `change_own_password`, `disable_security`, `change_vault_password`), with no screen yet. The
-  gate's recovery-key path does set a new vault password in the app.
+- **FIXED** the Users and security screen creates, alters and deactivates users, sets a user's new
+  password, changes the signed-in user's own password, edits a level's Disallow and Allow lists,
+  back-dated days and cut-off date, switches security off and changes the vault password
+  (<https://help.tallysolutions.com/tally-prime/access-control-data-security/manage-users-in-tallyprime/>
+  and <https://help.tallysolutions.com/security-levels/>, read 2026-11-28).
+- **DELIBERATE** switching security control off is not described by the pages read; it asks first,
+  says that anyone opening the file may then read and change everything, and keeps the users and
+  levels for when it is switched on again (our own choice).
 - **DELIBERATE** the edit log reports name the user of each change (S23); there is no separate
   "who changed what" screen beyond the audit screen's edit log.
-- **DELIBERATE** the F3 switch lists the companies on the recent list only (the app keeps no other
-  list of company files); "Open a file" picks any other. Opening a company from the switch closes
-  every tab of the previous one.
-- **DELIBERATE** the gate, Users and security, Export to XML and spreadsheet import screens are in
-  English under Hindi: their strings are not in the translation files yet.
-- **NOT BUILT** the spreadsheet import screen maps the first worksheet of an XLSX file only (the
-  API takes a sheet name; the screen has no field for it) and does not delete a saved template.
-- **NOT BUILT** screens do not hide what a level disallows: an Auditor still sees "New sale" and
-  the voucher keys; the API refuses the change and the screen shows that refusal. The read-only
-  banner above every screen says what the level allows.
+- **FIXED** the F3 switch lists every company file in the data folder (`~/Documents/Ledgerly`) and
+  the recent ones opened from elsewhere, A to Z, as the product's company selection lists its data
+  folder
+  (<https://help.tallysolutions.com/tally-prime/set-up-tally-prime/set-up-tallyprime-auto-login-language-multiple-addresses/>,
+  read 2026-11-28). An encrypted file shows its file name until it is unlocked.
+- **DELIBERATE** opening a company from the switch closes every tab of the previous one.
+- **FIXED** the gate, Users and security, Export to XML, spreadsheet import and company switch
+  screens are in the translation files; their Hindi is marked `# unsourced` in `hi.toml`.
+- **FIXED** the spreadsheet import screen lists the file's worksheets and maps the one named.
+- **DELIBERATE** (sources silent) the pages on security levels and data security
+  (<https://help.tallysolutions.com/security-levels/>,
+  <https://help.tallysolutions.com/data-security-faq/>, read 2026-11-28) say what a level may do,
+  not whether a disallowed entry is hidden, greyed or refused. We hide voucher entry of every
+  voucher type the level may not create: the sidebar's Enter rows, the palette, the voucher keys
+  and Home's New sale. The API still refuses the save on its own; the read-only banner says what
+  the level allows.
 
 ## Captures with no real cause
 
