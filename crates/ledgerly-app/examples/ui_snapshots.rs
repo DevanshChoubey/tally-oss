@@ -914,7 +914,9 @@ fn godavari_templates_file(dir: &Path, stock: bool) -> Api {
 fn ok<T: std::fmt::Debug>(outcome: ledgerly_core::Outcome<T>) -> T {
     match outcome {
         ledgerly_core::Outcome::Value(v) => v,
-        other => panic!("the fixture was refused: {other:?}"),
+        other @ ledgerly_core::Outcome::Unsupported(_) => {
+            panic!("the fixture was refused: {other:?}")
+        }
     }
 }
 

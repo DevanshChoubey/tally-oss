@@ -144,5 +144,6 @@ fn with_no_data_folder_the_switch_lists_the_recent_companies() {
     let names: Vec<&str> = list.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["Alpha", "beta"]);
     let missing = elsewhere.path().join("no-such-folder");
-    assert!(switch_list(Some(&missing), Vec::new()).is_empty());
+    let none = switch_list(Some(&missing), Vec::new());
+    assert!(none.is_empty(), "a missing folder listed {none:?}");
 }
