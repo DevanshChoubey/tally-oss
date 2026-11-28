@@ -51,6 +51,13 @@ fn clock() -> Clock {
 fn file(dir: &Path, encrypt: bool, secure: bool) -> PathBuf {
     let path = dir.join("books.ledgerly");
     let mut api = Api::create(&path, &company(), clock()).unwrap();
+    // With Cash and Profit & Loss A/c, as a company the app builds, so opening it is not an
+    // upgrade (whose note would sit over the screens these tests look at).
+    let added = api.add_predefined_ledgers().unwrap();
+    assert!(
+        matches!(added, ledgerly_core::Outcome::Value(_)),
+        "{added:?}"
+    );
     if secure {
         api.enable_security("Meera", &Password::new("admin-pass"))
             .unwrap();
