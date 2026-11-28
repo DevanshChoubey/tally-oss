@@ -1981,29 +1981,29 @@ function listKeys(sel,k){ // shared J/K/arrows + Enter for tables with tr[data-r
    1 Nov 2026 and the IRN of SI/0412 recorded. */
 const EDOC_IRN='11f8ef701fe294d4a14aad0b12457e62775d0fdc41a0acf05b74fbb2ddc47acb';
 const EINV_ROWS=[
- ['Pending for Exchange with e-Invoice System',[['02-11-2026','SI/0401','Mahalaxmi Agro Inputs','INV',''],['06-11-2026','SI/0405','Laxmi Farm Supplies','INV',''],['20-11-2026','SI/0417','Patil Hardware Stores','INV','']]],
+ ['Pending for Exchange with e-Invoice System',[['02-11-2026','SI/0401','Mehta Agro Industries','INV',''],['06-11-2026','SI/0405','Lakshmi Farm Supplies','INV',''],['20-11-2026','SI/0417','Patil Hardware Stores','INV','']]],
  ['IRN Generated',[['14-11-2026','SI/0412','Shree Ganesh Traders','INV',EDOC_IRN]]]];
 const EINV_SECTIONS=['Missing/Invalid Information','Pending for Exchange with e-Invoice System','Voucher Information Mismatch with QR Code','IRN Generated','IRN Cancelled'];
 SCREENS.einvoice={title:'e-Invoice',default:'default',
  render(st){
   const head=phead([['Home',hashFor('home')],['e-Invoice']],'e-Invoice',st==='not-set'?'Sales invoices and credit notes · 1 Nov 2026 to 30 Nov 2026':'Sales invoices and credit notes from 1 Nov 2026 to 30 Nov 2026 · e-invoicing from 1 Nov 2026',
    `<button class="btn" data-go="${hashFor('einvoice','bulk-imported')}">${ic('upload')}Record bulk result ${kb('Ctrl+O')}</button><button class="btn" data-go="${hashFor('einvoice','settings')}">Alter ${kb('Ctrl+Enter')}</button>`);
-  const set=st==='not-set'?null:'1-Nov-2026';
+  const set=st==='not-set'?null:'1 Nov 2026';
   const settings=st==='settings'?`<div class="card pad"><h2>e-Invoicing settings</h2><div style="display:grid;gap:10px;margin-top:8px">
      <div class="fld"><label>e-Invoicing applicable from</label><input aria-label="e-Invoicing applicable from" value="01-11-2026"><span class="hint">dd-mm-yyyy; empty clears it</span></div>
-     <div class="fld"><label>UPI address</label><input aria-label="UPI address" value="godavaridrip@okaxis"><span class="hint">Prints a UPI payment QR code on the company's invoices; empty clears it</span></div></div>
+     <div class="fld"><label>UPI address</label><input aria-label="UPI address" value=""><span class="hint">Prints a UPI payment QR code on the company's invoices; empty clears it</span></div></div>
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('einvoice')}">Close ${kb('Esc')}</button></div></div>`
    :`<div class="card pad"><h2>e-Invoicing settings</h2><table class="t"><tbody><tr><td class="t2">e-Invoicing applicable from</td><td>${set||'Not set'}</td></tr><tr><td class="t2">UPI address</td><td>Not set</td></tr></tbody></table>
      <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Alter the e-invoicing date and the UPI address</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+O')}</td><td class="t2">Record the IRP's bulk result file</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Open the voucher</td></tr></tbody></table></div>`;
   if(st==='not-set')return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: set the date e-invoicing is applicable from for the company first (Company GST details). ${kb('Ctrl+Enter')} sets it.</span></div></div>${settings}</div>`;
   const note=st==='bulk-imported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<div><b>Read the IRP's bulk result ~/Documents/bulk-irn-result.csv: 1 recorded, 1 not recorded.</b>
-    <table class="t" style="margin-top:8px"><thead><tr><th class="num">Row</th><th>Document No.</th><th>Result</th></tr></thead><tbody><tr><td class="num">1</td><td>SI/0401</td><td>Recorded</td></tr><tr><td class="num">2</td><td>SI/0499</td><td>Not recorded: no sales invoice SI/0499 in the books</td></tr></tbody></table></div></div>`:'';
-  const rows=EINV_ROWS.map(([sec,list])=>st==='bulk-imported'&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0401')]:st==='bulk-imported'&&sec==='IRN Generated'?[sec,[['02-11-2026','SI/0401','Mahalaxmi Agro Inputs','INV','1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b']].concat(list)]:[sec,list]);
+    <table class="t" style="margin-top:8px"><thead><tr><th class="num">Row</th><th>Document No.</th><th>Result</th></tr></thead><tbody><tr><td class="num">2</td><td>SI/0401</td><td>Recorded</td></tr><tr><td class="num">3</td><td>SI/0499</td><td>Not recorded: no sales invoice SI/0499 in the books</td></tr></tbody></table></div></div>`:'';
+  const rows=EINV_ROWS.map(([sec,list])=>st==='bulk-imported'&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0401')]:st==='bulk-imported'&&sec==='IRN Generated'?[sec,[['02-11-2026','SI/0401','Mehta Agro Industries','INV','1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b']].concat(list)]:[sec,list]);
   const by=Object.fromEntries(rows);
   let first=true;
   const body=EINV_SECTIONS.map(sec=>{const list=by[sec]||[];return `<tr class="sub"><td colspan="4">${sec}</td><td class="num">${list.length}</td></tr>`+list.map(([d,n,party,ty,det])=>{const sel=first?'sel':'';first=false;return `<tr data-row="${n}" class="${sel}" data-go="${hashFor('balance-sheet',n==='SI/0412'?'voucher-irn-recorded':'voucher',{v:n})}"><td>${fmtDate(d)}</td><td>${n}</td><td>${esc(party)}</td><td class="t2">${ty}</td><td class="t2" style="word-break:break-all">${det}</td></tr>`}).join('')}).join('');
   return head+note+`<div class="grid g-main"><div class="card" id="report-body"><table class="t" id="ei"><thead><tr><th>Date</th><th>Number</th><th>Party</th><th>Type</th><th>IRN or reason</th></tr></thead><tbody>${body}</tbody></table>
-   <p class="meta" style="padding:10px 16px">2 sales not in e-invoicing scope (to unregistered buyers) are not listed.</p></div>${settings}</div>`;
+   <p class="meta" style="padding:10px 16px">1 sale not in e-invoicing scope (to an unregistered buyer) is not listed.</p></div>${settings}</div>`;
  },
  mount(){if(!$('#ei tr.sel[data-row]')){const r=$('#ei tr[data-row]');r&&r.classList.add('sel')}},
  key(k,e,st){
