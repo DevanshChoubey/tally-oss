@@ -210,7 +210,8 @@ fn coalesce(events: Vec<Event>) -> Result<Fresh, Unsupported> {
             | Event::Gstr3bFiled { .. }
             | Event::AiActivityRecorded(_)
             | Event::MatchConfirmed(_)
-            | Event::AiProposalRecorded(_)) => {
+            | Event::AiProposalRecorded(_)
+            | Event::EDocRecorded(_)) => {
                 return Err(Unsupported {
                     what: "Pull again".to_owned(),
                     reason: format!(
