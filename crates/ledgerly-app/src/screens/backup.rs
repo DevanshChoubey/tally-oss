@@ -236,7 +236,7 @@ impl BackupScreen {
                             .settings
                             .folder
                             .as_ref()
-                            .map_or_else(String::new, |f| f.display().to_string());
+                            .map_or_else(String::new, |f| crate::ui::shown_path::shown_path(f));
                         self.frequency = loaded.settings.frequency;
                         self.versions = loaded.settings.keep.to_string();
                     }
@@ -324,7 +324,7 @@ impl BackupScreen {
         };
         let folder = self.folder.trim();
         let settings = BackupSettings {
-            folder: (!folder.is_empty()).then(|| PathBuf::from(folder)),
+            folder: (!folder.is_empty()).then(|| crate::ui::shown_path::typed_path(folder)),
             frequency: self.frequency,
             keep,
         };
@@ -360,7 +360,8 @@ impl BackupScreen {
             return;
         }
         if self.restore_to.trim().is_empty() {
-            self.restore_to = restore_target(&loaded.company_file).display().to_string();
+            self.restore_to =
+                crate::ui::shown_path::shown_path(&restore_target(&loaded.company_file));
         }
         self.restoring = true;
     }
@@ -379,7 +380,7 @@ impl BackupScreen {
         else {
             return;
         };
-        let target = PathBuf::from(self.restore_to.trim());
+        let target = crate::ui::shown_path::typed_path(self.restore_to.trim());
         if self.restore_to.trim().is_empty() {
             self.notice = Some((NoteKind::Bad, tr.t("backup.notice.no_target")));
             return;

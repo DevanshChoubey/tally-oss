@@ -412,6 +412,46 @@ fn the_folder_hint_and_the_taken_note_name_paths_as_the_app_shows_them() {
     );
 }
 
+/// The "Restore to" and "Backup folder" fields are filled with paths as the app shows them (the
+/// company's folder shown as `~/Documents`), and the shown text still names the real file:
+/// Ctrl+A restores to it, and a saved folder reopens under its shown name.
+#[test]
+fn the_restore_and_folder_fields_show_paths_as_the_app_shows_them_and_still_name_the_real_file() {
+    let (path, mut app) = app_with_company("tab-restore-shown");
+    let parent = path.parent().unwrap().to_path_buf();
+    ledgerly_app::ui::shown_path::show_paths_under(parent.clone(), "~/Documents");
+    let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
+    let _ = settle_on(&mut screen, &mut app, "Backup settings");
+    screen.set_folder("~/Documents/chosen");
+    let _ = frame(&mut screen, &mut app, &[(Key::A, CTRL)]);
+    let _ = settle_on(&mut screen, &mut app, "Backup settings saved.");
+    let stored = on_worker(&app, |api| api.backup_settings().unwrap());
+    assert_eq!(stored.folder, Some(parent.join("chosen")));
+
+    let mut screen = BackupScreen::with_update_check(Tab::Backup, None, UpdateChecker::github());
+    let text = settle_on(&mut screen, &mut app, "Backup settings");
+    assert!(text.contains("~/Documents/chosen"), "the folder:\n{text}");
+    assert!(!text.contains(&parent.display().to_string()), "{text}");
+
+    let _ = frame(&mut screen, &mut app, &[(Key::B, ALT)]);
+    let _ = settle_on(&mut screen, &mut app, "Backup taken and checked.");
+    let text = frame(&mut screen, &mut app, &[(Key::Enter, NONE)]);
+    let text = if text.contains("Restore to") {
+        text
+    } else {
+        frame(&mut screen, &mut app, &[])
+    };
+    assert!(
+        text.contains("~/Documents/fictional-restored.ledgerly"),
+        "the field:\n{text}"
+    );
+    assert!(!text.contains(&parent.display().to_string()), "{text}");
+    let _ = frame(&mut screen, &mut app, &[(Key::A, CTRL)]);
+    let _ = settle_on(&mut screen, &mut app, "Restored to");
+    let target = path.with_file_name("fictional-restored.ledgerly");
+    assert!(Api::open(&target).unwrap().verify().unwrap().is_ok());
+}
+
 #[test]
 fn enter_then_ctrl_a_restores_the_selected_backup_to_a_new_checked_file() {
     let (path, mut app) = app_with_company("tab-restore");
