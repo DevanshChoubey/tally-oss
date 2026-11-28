@@ -209,7 +209,9 @@ impl Api {
     /// The GSTR-1 JSON for `gstin` and `period`, using the bundled rate pack.
     ///
     /// The JSON is written only when the return is complete ([`Gstr1Return::is_complete`]).
-    /// Otherwise the answer is `Unsupported`, naming the vouchers that must be fixed first.
+    /// Otherwise the answer is `Unsupported`, naming the vouchers that must be fixed first. From
+    /// the May 2025 return period Table 12 is written as its `hsn_b2b` and `hsn_b2c` lists
+    /// ([`Api::gstr1_hsn_split`]); before it, as the one combined list.
     ///
     /// # Errors
     /// As [`Api::gstr1`], and [`ApiError::Format`] when the writer refuses a value.
@@ -227,14 +229,34 @@ impl Api {
         period: Period,
         pack: &RulePack,
     ) -> Result<Outcome<String>, ApiError> {
-        match self.gstr1_with_pack(gstin, period, pack)? {
+        let ret = match self.gstr1_with_pack(gstin, period, pack)? {
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            Outcome::Value(ret) => ret,
+        };
+        if let Some(u) = incomplete(&ret) {
+            return Ok(Outcome::Unsupported(u));
+        }
+        // From the May 2025 return period Table 12 is written as its two tabs; before it the
+        // engine says the split does not apply and the one combined table is written.
+        match self.gstr1_hsn_split_with_pack(gstin, period, pack)? {
+            Outcome::Value(split) => {
+                if let Some(gap) = split.b2b_gaps.iter().chain(&split.b2c_gaps).next() {
+                    return Ok(Outcome::unsupported(
+                        "GSTR-1 JSON",
+                        format!("voucher {}: {}", gap.voucher.0, gap.reason),
+                    ));
+                }
+                Ok(Outcome::Value(
+                    ledgerly_gst_formats::gstr1::gstr1_to_json_with_hsn_tabs(
+                        &ret.gstr1, &split.b2b, &split.b2c,
+                    )?,
+                ))
+            }
+            Outcome::Unsupported(_) if period.from() < ledgerly_gst::gstr1::HSN_SPLIT_FROM => Ok(
+                Outcome::Value(ledgerly_gst_formats::gstr1::gstr1_to_json(&ret.gstr1)?),
+            ),
+            // The one combined table is not the layout of these periods, so nothing is written.
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
-            Outcome::Value(ret) => match incomplete(&ret) {
-                Some(u) => Ok(Outcome::Unsupported(u)),
-                None => Ok(Outcome::Value(ledgerly_gst_formats::gstr1::gstr1_to_json(
-                    &ret.gstr1,
-                )?)),
-            },
         }
     }
 

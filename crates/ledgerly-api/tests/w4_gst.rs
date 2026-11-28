@@ -626,6 +626,24 @@ fn gstr1_json_is_written_for_a_complete_return_in_the_documented_shape() {
     assert!(json.contains("\"val\":118000.00"));
 }
 
+/// Derivation: October 2026 is after the May 2025 return period, from which GSTN's advisory
+/// (<https://tutorial.gst.gov.in/downloads/news/updated_advisory_hsn_table12_25042025.pdf>, read 2026-11-28)
+/// splits Table 12 into "B2B Supplies" and "B2C Supplies", and the save payload carries them as
+/// the `hsn_b2b` and `hsn_b2c` lists (GSTN developer-portal release note of 23 January 2025,
+/// items 1 and 2, read 2026-11-28). V1 and V3 go to registered buyers (B2B tab), V2 to a consumer
+/// (B2C tab), so both lists are written, and the one combined `data` list is not.
+#[test]
+fn gstr1_json_after_may_2025_writes_table_12_in_its_two_tabs() {
+    let (_dir, mut api) = company_file(Some(true));
+    for v in [v1_alpha_b2b(), v2_consumer_b2cs(), v3_gamma_b2b()] {
+        post(&mut api, v);
+    }
+    let json = value(api.gstr1_json(&gstin_of(COMPANY), oct()));
+    assert!(json.contains("\"hsn\":{\"hsn_b2b\":["), "{json}");
+    assert!(json.contains("\"hsn_b2c\":["), "{json}");
+    assert!(!json.contains("\"data\":["), "{json}");
+}
+
 /// Derivation: V5 is inter-state B2C. A pack with no `gstr1.b2cl_threshold` entry (the slab pack
 /// alone) cannot say whether it is above the threshold, so the engine cannot place it and buckets
 /// it `NeedsCorrection` (rule A1). The JSON is therefore refused, and the reason names the
