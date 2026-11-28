@@ -875,6 +875,13 @@
    "description": "From GSTR-3B (Alt+U): purchase bills with claimable credit not paid in full, the 180th day from the supplier's invoice, and the return that would carry the Rule 37 reversal; bills the books cannot place are listed with the reason."
   },
   {
+   "id": "gst.unpaid-bills-due",
+   "kind": "happy",
+   "hash": "screen=gst&state=unpaid-bills-due",
+   "title": "Unpaid purchase bills, reversal due",
+   "description": "On 15 Jun 2027, after the 180 days of both unpaid bills: each row shows the Rule 37 reversal and the return that carries it (June 2027 for a monthly filer); the 180th-day column is blank."
+  },
+  {
    "id": "gst.unpaid-bills-no-filing",
    "kind": "empty",
    "hash": "screen=gst&state=unpaid-bills-no-filing",

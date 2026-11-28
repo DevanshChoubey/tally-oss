@@ -234,6 +234,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   s.16(4) limit is 30 November after its financial year, shown with "or the annual return if
   furnished earlier", because the books do not record the annual return's date. Sources: CGST
   Act s.16 and CGST Rules Rule 37 on the CBIC tax information portal, read 2026-11-27.
+- **NOT BUILT** an app capture of the mock's `gst.unpaid-bills-due`: the capture harness runs on
+  the sample's fixed day, 21 Nov 2026, before any 180th day. The due rows are checked by
+  `s23_unpaid_bills_screen` (`after_the_180_days_each_row_shows_its_reversal`, 15 Jun 2027) instead.
 - **NOT BUILT** the 180-day reversal and the s.16(4)/(5) limit as GSTR-3B table 4(B)(2) and 4(D)
   rows, and the common-credit attribution (Rules 42, 43) as 4(B)(1) rows: the engine works Rules
   42 and 43 out (`ledgerly_gst::itc_conditions`), engine-only, but the books hold no T1-T4 split

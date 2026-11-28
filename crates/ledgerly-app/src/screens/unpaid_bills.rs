@@ -116,10 +116,14 @@ impl UnpaidBillsScreen {
         {
             let (gstin, today) = (self.gstin.clone(), self.today);
             self.call.start(worker, move |api| {
-                if let Wanted::Record(filing) = record
-                    && let Err(e) = api.set_gst_filing(filing)
-                {
-                    return UnpaidFeed::Failed(e.to_string());
+                if let Wanted::Record(filing) = record {
+                    match api.set_gst_filing(filing) {
+                        Ok(Outcome::Value(())) => crate::shell::submit::note_changed(),
+                        Ok(Outcome::Unsupported(u)) => {
+                            return UnpaidFeed::Unsupported(unsupported_text(&u));
+                        }
+                        Err(e) => return UnpaidFeed::Failed(e.to_string()),
+                    }
                 }
                 fetch(api, &gstin, today)
             });
@@ -265,7 +269,11 @@ fn columns(line: Rect) -> [Rect; 8] {
 
 /// The credit of a bill as one figure: the sum of its heads.
 fn credit_total(b: &UnpaidBill) -> Option<Paise> {
-    let c = &b.credit;
+    heads_total(&b.credit)
+}
+
+/// The four heads of `c` as one figure; `None` on overflow, shown as a dash.
+fn heads_total(c: &ledgerly_api::Gstr3bTaxAmounts) -> Option<Paise> {
     c.integrated
         .checked_add(c.central)
         .and_then(|p| p.checked_add(c.state_ut))
@@ -335,17 +343,7 @@ fn bill_cells(
                 "unpaid.reverse",
                 &[
                     ("period", &period_text(r.tax_period, tr)),
-                    (
-                        "amount",
-                        &crate::ui::format::amount(
-                            r.reversal
-                                .integrated
-                                .checked_add(r.reversal.central)
-                                .and_then(|p| p.checked_add(r.reversal.state_ut))
-                                .and_then(|p| p.checked_add(r.reversal.cess))
-                                .unwrap_or(Paise::ZERO),
-                        ),
-                    ),
+                    ("amount", &amount(heads_total(&r.reversal))),
                 ],
             ),
         ),

@@ -84,11 +84,16 @@ fn app(api: Api) -> AppCtx {
 }
 
 fn screen() -> UnpaidBillsScreen {
-    // The sample's GSTIN (godavari.toml [company]) and its state, on the sample's today.
+    // The sample's today.
+    screen_on(date!(2026 - 11 - 21))
+}
+
+fn screen_on(today: time::Date) -> UnpaidBillsScreen {
+    // The sample's GSTIN (godavari.toml [company]) and its state.
     UnpaidBillsScreen::new(
         Gstin::parse("27ZZZZZ0000Z1ZQ").unwrap(),
         StateCode::new(27).unwrap(),
-        date!(2026 - 11 - 21),
+        today,
     )
 }
 
@@ -213,4 +218,100 @@ fn the_gstr3b_key_bar_offers_alt_u_with_a_registration() {
             ("Esc".to_owned(), "Back".to_owned()),
         ]
     );
+}
+
+#[test]
+fn after_the_180_days_each_row_shows_its_reversal() {
+    // 15 Jun 2027 is after both 180th days (7 May and 19 May 2027). Nothing was paid, so the
+    // whole credit is reversed (Rule 37(1): "proportionate to the amount not paid"), in June 2027
+    // for a monthly filer. Two bills are due; the mock's gst.unpaid-bills-due.
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app(sample(dir.path(), Some(GstFiling::Monthly)));
+    let mut s = screen_on(date!(2027 - 06 - 15));
+    let painted = settle(&mut s, &mut app, &[]);
+    for text in [
+        "on 15 Jun 2027",
+        "11,520.00 in June 2027",
+        "18,000.00 in June 2027",
+        "2 bills are due for reversal.",
+    ] {
+        assert!(has(&painted, text), "{text:?} not in {painted:?}");
+    }
+    assert!(!has(&painted, "7 May 2027"));
+    assert!(!has(&painted, "Nothing is due for reversal yet."));
+}
+
+#[test]
+fn a_quarterly_filer_reverses_in_the_quarter_after() {
+    // Both counts of KP/2231's 180 days (6 and 7 May 2027) fall in the April to June 2027
+    // quarter, so the quarter immediately following is July to September 2027. NST/1145 (18 and
+    // 19 May) is the same.
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app(sample(dir.path(), Some(GstFiling::Quarterly)));
+    let mut s = screen();
+    let painted = settle(&mut s, &mut app, &[]);
+    assert!(has(&painted, "quarterly"), "{painted:?}");
+    let quarters = painted
+        .iter()
+        .filter(|t| t.as_str() == "Jul to Sep 2027")
+        .count();
+    assert_eq!(quarters, 2, "{painted:?}");
+    assert!(!has(&painted, "June 2027"));
+}
+
+/// Runs one frame of `gst` with `events` and returns what it asked for.
+fn frame(gst: &mut GstScreen, events: Vec<Event>) -> ledgerly_app::ScreenAction {
+    let ctx = egui::Context::default();
+    let mut app = AppCtx {
+        tr: ledgerly_app::i18n::Tr::default(),
+        books: None,
+        api: None,
+        lock_date: None,
+        ai_tier: None,
+    };
+    let mut action = ledgerly_app::ScreenAction::Stay;
+    let input = RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, 900.0),
+        )),
+        events,
+        ..RawInput::default()
+    };
+    let out = ctx.run_ui(input, |ui| {
+        action = gst.ui(ui, &mut app);
+    });
+    out.drop_without_applying_deltas();
+    action
+}
+
+#[test]
+fn alt_u_on_gstr3b_opens_the_unpaid_bills() {
+    // The mock: Alt+U on gstr3b goes to gst.unpaid-bills (index.html key handler). On GSTR-1 the
+    // key does nothing.
+    let tr = ledgerly_app::i18n::Tr::default();
+    let alt_u = Event::Key {
+        key: Key::U,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::ALT,
+    };
+    let gstin = Gstin::parse("27ZZZZZ0000Z1ZQ").unwrap();
+    let mut gst = GstScreen::new("November 2026", Some(gstin));
+    gst.switch_tab(GstTab::Gstr1);
+    assert!(matches!(
+        frame(&mut gst, vec![alt_u.clone()]),
+        ledgerly_app::ScreenAction::Stay
+    ));
+    gst.switch_tab(GstTab::Gstr3b);
+    match frame(&mut gst, vec![alt_u]) {
+        ledgerly_app::ScreenAction::Push(screen) => {
+            assert_eq!(screen.title(&tr), "Unpaid bills");
+            assert_eq!(screen.page_title(&tr), "Unpaid purchase bills");
+        }
+        ledgerly_app::ScreenAction::Stay => panic!("Stay"),
+        ledgerly_app::ScreenAction::Replace(_) => panic!("Replace"),
+        ledgerly_app::ScreenAction::Pop => panic!("Pop"),
+    }
 }
