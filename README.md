@@ -233,7 +233,8 @@ Not in 1.0.0:
 - The AI assistant (see above).
 - Printing straight to a printer (save as PDF, then print).
 - GSTR-3B JSON export, and e-invoice upload (Ledgerly writes the e-invoice JSON; you upload it).
-- E-way bill JSON. Format code exists in `ledgerly-gst-formats`, but no screen or command uses it.
+- E-way bill JSON, the IRP's answer and the e-Invoice screen (they arrive after 1.0.0; see
+  CHANGELOG.md, Unreleased).
 - Cost-centre allocation on vouchers, and a cost-centre report (the masters exist).
 - Item invoices in a company with more than one godown.
 - Backup and restore, and the update check (both arrive after 1.0.0; see CHANGELOG.md, Unreleased).
