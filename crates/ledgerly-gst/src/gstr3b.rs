@@ -18,9 +18,25 @@
 //!   tax on it from G4. Deemed exports are here because the GST portal's GSTR-3B help fills
 //!   3.1(a) from GSTR-1 tables 4A and 6C (tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, read
 //!   2026-11-28).
+//! * **3.1(b)**, outward taxable supplies (zero rated): the taxable value of every line that G6
+//!   classifies as an export of goods or a supply to an SEZ, with or without payment of IGST,
+//!   and the IGST that G4 charges on those with payment (none under bond or LUT, IGST Act
+//!   s.16(3)). The same help page fills 3.1(b) from GSTR-1 tables 6A and 6B.
 //! * **3.1(c)**, nil rated and exempted outward supplies, and **3.1(e)**, non-GST outward
 //!   supplies: the value of the lines G6 classifies `NilRated` or `Exempt`, and `NonGst` (the same
 //!   help page: GSTR-1 table 8 columns 2 and 3, and column 4).
+//! * **3.2**, inter-State supplies to unregistered persons, composition taxable persons and UIN
+//!   holders: the 3.1(a) value and IGST of every sale charged IGST whose party is unregistered
+//!   (or a consumer, or no party at all), composition or a UIN holder, by place of supply. They
+//!   stay in 3.1(a) too: CBIC Circular 170/02/2022-GST para 3.2 says the table is furnished
+//!   "place of supply-wise, even though the details of said supplies are already part of" Table
+//!   3.1 (read 2026-11-28, gstcouncil.gov.in copy).
+//! * **5**, exempt, nil rated and non-GST inward supplies: the value of the forward-charge
+//!   purchase lines that are `Exempt` or `NilRated` (row (a)) and `NonGst` (row (b)), in the
+//!   inter-State column when the purchase is charged IGST heads and the intra-State column
+//!   otherwise (GSTN manual "Create and Submit GSTR-3B", read 2026-11-28). A purchase from a
+//!   composition supplier, the rest of row (a), is `Unsupported` in G4, so the working is too.
+//!   Lines of a purchase routed to reverse charge are not counted here.
 //! * **4(A)(5)**, all other ITC: the tax on every purchase line that G7 finds `Eligible`. Tax on
 //!   `Blocked` and `Ineligible` lines is never added; it is shown separately in
 //!   [`Gstr3bWorking::itc_not_claimable`].
@@ -91,9 +107,9 @@
 //!   (CGST Act s.34, and the s.16(2) conditions for the recipient) has not been checked against
 //!   the Act text yet, so it is `pending`.
 //! * Outward supplies under reverse charge, receipt vouchers that carry an advance (tax on
-//!   advances needs the time-of-supply rules of card G12), and outward lines that G6 classifies as
-//!   exports, SEZ supplies or advances (table 3.1(b) needs zero-rated voucher tax, which G4 does
-//!   not compute).
+//!   advances needs the time-of-supply rules of card G12), outward lines that G6 classifies as
+//!   advances, and zero-rated supplies G4 cannot price (no payment or LUT choice, an exported
+//!   service).
 //! * Anything G4, G6 or G7 returns `Unsupported` for, including a purchase whose "ineligible for
 //!   input credit" settings conflict (see [`crate::itc`]). The reason names the voucher.
 //!
@@ -103,9 +119,11 @@
 //! a missing master, [`GstError::Invalid`] when the G4/G6 results do not line up, and
 //! [`GstError::Money`] on overflow.
 
+use std::collections::BTreeMap;
+
 use ledgerly_core::{
-    Date, Decimal, Gstin, MoneyError, Outcome, Paise, Period, RoundingRule, Unsupported, VoucherId,
-    round_rupees_to_paise,
+    Date, Decimal, Gstin, MoneyError, Outcome, Paise, Period, RoundingRule, StateCode, Unsupported,
+    VoucherId, round_rupees_to_paise,
 };
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, Masters, RegistrationType, Taxability, Voucher,
@@ -116,7 +134,7 @@ pub use ledgerly_gst_formats::gstr3b::{Gstr3bPortalValues, Gstr3bTaxAmounts};
 
 use crate::GstError;
 use crate::classify::{SupplyKind, classify_line};
-use crate::compute::{GstBreakup, LineSource, LineTax, compute_voucher_tax};
+use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
 use crate::itc::itc_eligibility;
 use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{RcmLiability, RcmPayable, reverse_charge_for_company, unmarked_class_match};
@@ -184,6 +202,20 @@ pub struct Gstr3bWorking {
     pub outward_non_gst_value: Paise,
     /// The vouchers that contribute to 3.1(c) or 3.1(e), in voucher id order.
     pub other_outward_vouchers: Vec<VoucherId>,
+    /// Table 3.1(b): taxable value of zero-rated outward supplies (exports of goods, and
+    /// supplies to SEZ developers and units), with and without payment of IGST.
+    pub zero_rated_value: Paise,
+    /// Table 3.1(b): tax. Only IGST and cess: a zero-rated supply is inter-State (IGST Act
+    /// s.7(5)), and under bond or LUT it bears none.
+    pub zero_rated_tax: Gstr3bTaxAmounts,
+    /// The vouchers that contribute to 3.1(b), in voucher id order.
+    pub zero_rated_vouchers: Vec<VoucherId>,
+    /// Table 3.2: the inter-State supplies of 3.1(a) made to unregistered persons, composition
+    /// taxable persons and UIN holders, one row per recipient kind and place of supply, in that
+    /// order. `Unsupported` when a sale's recipient kind or place could not be read.
+    pub inter_state_supplies: Outcome<Vec<InterStateSupply>>,
+    /// Table 5: exempt, nil rated and non-GST inward supplies.
+    pub inward_exempt: InwardExemptSupplies,
     /// Purchases under reverse charge in the period (by time of supply), and those whose
     /// reverse-charge position could not be decided: in neither 3.1(a) nor 4(A)(5).
     pub reverse_charge_purchases: Vec<VoucherId>,
@@ -193,6 +225,48 @@ pub struct Gstr3bWorking {
     pub itc_reverse_charge: Outcome<ItcReverseCharge>,
     /// Books against portal, one row per figure; `None` when no portal values were given.
     pub comparison: Option<Vec<ComparisonRow>>,
+}
+
+/// Who a table 3.2 supply was made to (CBIC Circular 170/02/2022-GST para 3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum InterStateRecipient {
+    /// An unregistered person (a consumer, or a sale with no party).
+    Unregistered,
+    /// A registered person paying tax under CGST Act s.10 (composition).
+    Composition,
+    /// A UIN holder.
+    Uin,
+}
+
+/// One row of table 3.2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct InterStateSupply {
+    /// Who the supplies were made to.
+    pub recipient: InterStateRecipient,
+    /// Their place of supply.
+    pub place_of_supply: StateCode,
+    /// Total taxable value.
+    pub taxable_value: Paise,
+    /// Integrated tax.
+    pub igst: Paise,
+}
+
+/// A value split by the inter-State and intra-State columns of table 5.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct InterIntra {
+    /// Inter-State supplies.
+    pub inter_state: Paise,
+    /// Intra-State supplies.
+    pub intra_state: Paise,
+}
+
+/// Table 5 of the working: the value of inward supplies that bear no tax.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct InwardExemptSupplies {
+    /// Row (a): from composition suppliers, exempt and nil rated supplies.
+    pub exempt_nil_composition: InterIntra,
+    /// Row (b): supplies not covered by GST (non-GST).
+    pub non_gst: InterIntra,
 }
 
 /// Table 3.1(d) of the working.
@@ -221,6 +295,16 @@ pub struct ItcReverseCharge {
 }
 
 impl Gstr3bWorking {
+    /// The outward tax the return makes payable: the tax of table 3.1(a) plus the integrated tax
+    /// and cess paid on zero-rated supplies in table 3.1(b) (IGST Act s.16(3)(b) as substituted by
+    /// the Finance Act 2021). Tax under reverse charge (3.1(d)) is not in it.
+    ///
+    /// # Errors
+    /// [`GstError`] when a sum overflows.
+    pub fn outward_tax_payable(&self) -> Result<Gstr3bTaxAmounts, GstError> {
+        add_amounts(self.outward_tax, self.zero_rated_tax)
+    }
+
     /// The comparison rows whose books and portal figures differ. Empty when no portal values
     /// were given or everything agrees.
     pub fn differences(&self) -> Vec<&ComparisonRow> {
@@ -339,6 +423,9 @@ struct Totals {
     outward_nil_exempt_value: Paise,
     outward_non_gst_value: Paise,
     other_outward_vouchers: Vec<VoucherId>,
+    zero_rated_value: Paise,
+    zero_rated_tax: Gstr3bTaxAmounts,
+    zero_rated_vouchers: Vec<VoucherId>,
     itc_all_other: Gstr3bTaxAmounts,
     itc_vouchers: Vec<VoucherId>,
     itc_not_claimable: Gstr3bTaxAmounts,
@@ -349,6 +436,11 @@ struct Totals {
     rc_unsupported: Option<Unsupported>,
     /// The first reverse-charge credit that could not be decided: 4(A)(3) is `Unsupported`.
     itc_rc_unsupported: Option<Unsupported>,
+    /// Table 3.2 so far: taxable value and IGST by recipient kind and place of supply.
+    inter_state: BTreeMap<(InterStateRecipient, StateCode), (Paise, Paise)>,
+    /// The first sale whose table 3.2 position could not be read: 3.2 is `Unsupported`.
+    inter_state_unsupported: Option<Unsupported>,
+    inward_exempt: InwardExemptSupplies,
 }
 
 /// Where the working is built: the books, the period and the pack.
@@ -397,6 +489,27 @@ pub fn build_gstr3b(
         outward_nil_exempt_value: totals.outward_nil_exempt_value,
         outward_non_gst_value: totals.outward_non_gst_value,
         other_outward_vouchers: totals.other_outward_vouchers,
+        zero_rated_value: totals.zero_rated_value,
+        zero_rated_tax: totals.zero_rated_tax,
+        zero_rated_vouchers: totals.zero_rated_vouchers,
+        inter_state_supplies: match totals.inter_state_unsupported {
+            Some(u) => Outcome::Unsupported(u),
+            None => Outcome::Value(
+                totals
+                    .inter_state
+                    .into_iter()
+                    .map(
+                        |((recipient, place_of_supply), (taxable_value, igst))| InterStateSupply {
+                            recipient,
+                            place_of_supply,
+                            taxable_value,
+                            igst,
+                        },
+                    )
+                    .collect(),
+            ),
+        },
+        inward_exempt: totals.inward_exempt,
         reverse_charge_purchases: totals.reverse_charge_purchases,
         inward_reverse_charge: match &totals.rc_unsupported {
             Some(u) => Outcome::Unsupported(u.clone()),
@@ -635,6 +748,17 @@ fn price(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Priced>, GstError> {
     }))
 }
 
+/// The error for a sales line whose classification and tax disagree.
+fn disagree(v: &Voucher) -> GstError {
+    invalid(
+        "voucher lines",
+        format!(
+            "the classification and the tax of a line of {} disagree",
+            label(v)
+        ),
+    )
+}
+
 fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outcome<()>, GstError> {
     let tos = supported!(time_of_supply(v));
     if !scope.period.contains(tos) {
@@ -652,6 +776,8 @@ fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outc
     let mut heads = HeadSums::default();
     let mut nil_exempt = Paise::ZERO;
     let mut non_gst = Paise::ZERO;
+    let mut zero_value = Paise::ZERO;
+    let mut zero_heads = HeadSums::default();
     for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
         let kind = supported!(classify_line(v, *position, masters, &priced.rules)?);
         let expected = match kind {
@@ -659,28 +785,30 @@ fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outc
             SupplyKind::Exempt => Taxability::Exempt,
             SupplyKind::NilRated => Taxability::NilRated,
             SupplyKind::NonGst => Taxability::NonGst,
+            // table 3.1(b): GSTR-1 tables 6A and 6B
             SupplyKind::ExportWithPayment
             | SupplyKind::ExportUnderLut
             | SupplyKind::SezWithPayment
-            | SupplyKind::SezUnderLut
-            | SupplyKind::Advance => {
+            | SupplyKind::SezUnderLut => {
+                if line_tax.taxability != Taxability::Taxable {
+                    return Err(disagree(v));
+                }
+                zero_value = zero_value.checked_add(line_tax.taxable)?;
+                zero_heads.add_line(line_tax)?;
+                continue;
+            }
+            SupplyKind::Advance => {
                 return unsupported(
                     format!("a {kind:?} line in GSTR-3B"),
                     format!(
-                        "{} has a line outside table 3.1(a); zero-rated and other tables are not worked out",
+                        "{} has an advance line; tax on advances is not worked out",
                         label(v)
                     ),
                 );
             }
         };
         if line_tax.taxability != expected {
-            return Err(invalid(
-                "voucher lines",
-                format!(
-                    "the classification and the tax of a line of {} disagree",
-                    label(v)
-                ),
-            ));
+            return Err(disagree(v));
         }
         match expected {
             Taxability::Taxable => {
@@ -693,6 +821,7 @@ fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outc
             Taxability::NonGst => non_gst = non_gst.checked_add(line_tax.taxable)?,
         }
     }
+    add_zero_rated(totals, v.id, zero_value, &zero_heads)?;
     if !nil_exempt.is_zero() || !non_gst.is_zero() {
         totals.outward_nil_exempt_value =
             totals.outward_nil_exempt_value.checked_add(nil_exempt)?;
@@ -700,11 +829,105 @@ fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outc
         totals.other_outward_vouchers.push(v.id);
     }
     if !taxable.is_zero() {
+        let rounded = heads.rounded()?;
         totals.outward_taxable_value = totals.outward_taxable_value.checked_add(taxable)?;
-        totals.outward_tax = add_amounts(totals.outward_tax, heads.rounded()?)?;
+        totals.outward_tax = add_amounts(totals.outward_tax, rounded)?;
         totals.outward_vouchers.push(v.id);
+        if matches!(priced.breakup.heads, TaxHeads::Igst) {
+            add_inter_state(scope, v, taxable, rounded.integrated, totals)?;
+        }
     }
     Ok(Outcome::Value(()))
+}
+
+/// Adds a voucher's zero-rated lines to table 3.1(b), when it has any.
+fn add_zero_rated(
+    totals: &mut Totals,
+    id: VoucherId,
+    value: Paise,
+    heads: &HeadSums,
+) -> Result<(), GstError> {
+    if !value.is_zero() {
+        totals.zero_rated_value = totals.zero_rated_value.checked_add(value)?;
+        totals.zero_rated_tax = add_amounts(totals.zero_rated_tax, heads.rounded()?)?;
+        totals.zero_rated_vouchers.push(id);
+    }
+    Ok(())
+}
+
+/// Adds an inter-State sale's 3.1(a) value and IGST to table 3.2 when its recipient is
+/// unregistered, a composition taxpayer or a UIN holder (CBIC Circular 170/02/2022-GST para 3.2
+/// and 3.3). A sale with no party is an unregistered buyer's, as in GSTR-1.
+fn add_inter_state(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    taxable: Paise,
+    igst: Paise,
+    totals: &mut Totals,
+) -> Result<(), GstError> {
+    let recipient = match v.party {
+        None => InterStateRecipient::Unregistered,
+        Some(party_id) => {
+            let party = scope
+                .books
+                .masters
+                .ledgers
+                .get(&party_id)
+                .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
+            let Some(details) = &party.party else {
+                rc_unsupported(
+                    &mut totals.inter_state_unsupported,
+                    Unsupported {
+                        what: "GSTR-3B table 3.2".to_owned(),
+                        reason: format!(
+                            "{}: the party ledger `{}` has no registration details, so whether the sale belongs in 3.2 is not known",
+                            label(v),
+                            party.name
+                        ),
+                    },
+                );
+                return Ok(());
+            };
+            match details.registration {
+                RegistrationType::Unregistered | RegistrationType::Consumer => {
+                    InterStateRecipient::Unregistered
+                }
+                RegistrationType::Composition => InterStateRecipient::Composition,
+                RegistrationType::Uin => InterStateRecipient::Uin,
+                RegistrationType::Regular | RegistrationType::Sez | RegistrationType::Overseas => {
+                    return Ok(());
+                }
+            }
+        }
+    };
+    let Some(place) = v.place_of_supply else {
+        rc_unsupported(
+            &mut totals.inter_state_unsupported,
+            Unsupported {
+                what: "GSTR-3B table 3.2".to_owned(),
+                reason: format!("{} has no place of supply", label(v)),
+            },
+        );
+        return Ok(());
+    };
+    let entry = totals
+        .inter_state
+        .entry((recipient, place))
+        .or_insert((Paise::ZERO, Paise::ZERO));
+    entry.0 = entry.0.checked_add(taxable)?;
+    entry.1 = entry.1.checked_add(igst)?;
+    Ok(())
+}
+
+/// Adds a purchase line's value to the inter-State or intra-State column of a table 5 row.
+fn add_inter_intra(row: &mut InterIntra, heads: TaxHeads, value: Paise) -> Result<(), GstError> {
+    match heads {
+        TaxHeads::Igst => row.inter_state = row.inter_state.checked_add(value)?,
+        TaxHeads::CgstSgst | TaxHeads::CgstUtgst => {
+            row.intra_state = row.intra_state.checked_add(value)?;
+        }
+    }
+    Ok(())
 }
 
 /// The position in `ledger_lines` that carries the purchase line `k` for the ITC check.
@@ -1032,9 +1255,25 @@ fn add_forward_purchase(
         .zip(&priced.breakup.lines)
         .enumerate()
     {
+        // table 5: the value of the lines that bear no tax, by the voucher's heads
         match line_tax.taxability {
             Taxability::Taxable => {}
-            Taxability::Exempt | Taxability::NilRated | Taxability::NonGst => continue,
+            Taxability::Exempt | Taxability::NilRated => {
+                add_inter_intra(
+                    &mut totals.inward_exempt.exempt_nil_composition,
+                    priced.breakup.heads,
+                    line_tax.taxable,
+                )?;
+                continue;
+            }
+            Taxability::NonGst => {
+                add_inter_intra(
+                    &mut totals.inward_exempt.non_gst,
+                    priced.breakup.heads,
+                    line_tax.taxable,
+                )?;
+                continue;
+            }
         }
         let index = supported!(itc_line_index(v, k, *position));
         let eligibility = supported!(itc_eligibility(

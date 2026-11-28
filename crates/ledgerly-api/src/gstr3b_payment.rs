@@ -4,7 +4,8 @@
 //!
 //! # What is worked out
 //!
-//! * The liability is table 3.1(a) of [`Api::gstr3b`], by head.
+//! * The liability is the outward tax of tables 3.1(a) and 3.1(b) of [`Api::gstr3b`], by head
+//!   ([`Gstr3bWorking::outward_tax_payable`]).
 //! * The credit is the tax of the documents of the period's 2B file whose IMS action the user
 //!   recorded as Accept. A document with no action is shown apart as "deemed accepted when 2B is
 //!   generated" and is **not** used; a rejected or pending document is neither. That is a product
@@ -55,7 +56,7 @@ const RULE_86B_TURNOVER: Paise = Paise::new(500_000_000);
 pub struct Gstr3bPayment {
     /// The working the liability and the books' credit come from.
     pub working: Gstr3bWorking,
-    /// Output tax of the period, table 3.1(a), by head.
+    /// Output tax of the period, tables 3.1(a) and 3.1(b), by head.
     pub liability: Gstr3bTaxAmounts,
     /// Credit the books could claim, table 4(A)(5), by head.
     pub credit_in_books: Gstr3bTaxAmounts,
@@ -281,7 +282,7 @@ impl Api {
                 "the credit accepted in IMS is more than the credit the books show as eligible, so some of it is blocked or ineligible".to_owned(),
             ));
         }
-        let liability = working.outward_tax;
+        let liability = working.outward_tax_payable()?;
         let result = set_off(liability, accepted)?;
         Ok(Outcome::Value(Gstr3bPayment {
             credit_in_books: working.itc_all_other,

@@ -26,7 +26,8 @@ use ledgerly_core::{
 };
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr3b::{
-    Gstr3bField, Gstr3bPortalValues, Gstr3bTaxAmounts, Gstr3bWorking, build_gstr3b,
+    Gstr3bField, Gstr3bPortalValues, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra,
+    InterStateRecipient, InterStateSupply, InwardExemptSupplies, build_gstr3b,
 };
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_model::{
@@ -916,4 +917,275 @@ fn a_deemed_export_is_in_3_1_a() {
     assert_eq!(w.outward_taxable_value, Paise::new(100_000));
     assert_eq!(w.outward_tax, amounts(0, 9_000, 9_000));
     assert_eq!(w.outward_vouchers, vec![VoucherId(31)]);
+}
+
+// ---- S23 round 2: table 3.1(b), zero-rated outward supplies ----
+//
+// Source: GST portal FAQ "Form GSTR-3B" (https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm,
+// read 2026-11-28): table 3.1(b) is filled from GSTR-1 tables 6A (exports) and 6B (SEZ
+// supplies), with their notes and amendments. Tax: IGST Act s.7(5)(a)/(b) (inter-State: IGST)
+// and s.16(3)/(4) (under LUT no tax; on payment IGST at the rate).
+
+const OVERSEAS_CUSTOMER: LedgerId = LedgerId(15);
+const EXPORT_SALES: LedgerId = LedgerId(27);
+
+fn zero_rated_books(vouchers: Vec<Voucher>) -> Books {
+    let mut b = books_with(vouchers);
+    b.masters.ledgers.insert(
+        OVERSEAS_CUSTOMER,
+        ledger(
+            OVERSEAS_CUSTOMER,
+            Some((RegistrationType::Overseas, None)),
+            None,
+        ),
+    );
+    b.masters.ledgers.insert(
+        EXPORT_SALES,
+        ledger(
+            EXPORT_SALES,
+            None,
+            Some(class(Some("8471"), Taxability::Taxable, Some(18))),
+        ),
+    );
+    b
+}
+
+fn zero_rated_sale(id: u64, party: LedgerId, option: &str) -> Voucher {
+    let mut s = Voucher {
+        party: Some(party),
+        ..ledger_sale(
+            id,
+            date!(2026 - 01 - 20),
+            KARNATAKA,
+            &[(EXPORT_SALES, 100_000)],
+        )
+    };
+    if party == OVERSEAS_CUSTOMER {
+        s.place_of_supply = None;
+    }
+    s.extra.insert(
+        ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
+        option.to_owned(),
+    );
+    s
+}
+
+#[test]
+fn table_3_1_b_holds_sez_supplies_and_exports_with_and_without_payment() {
+    // provenance: derived — four zero-rated sales of 1,000.00 (100,000 paise) at 18%:
+    // SEZ with payment IGST 180.00, SEZ under LUT 0, export with payment 180.00, export under
+    // LUT 0. 3.1(b) value = 4 x 100,000 = 400,000 paise; IGST = 18,000 + 18,000 = 36,000 paise;
+    // no central or state tax (inter-State, s.7(5)). 3.1(a) holds none of them.
+    let w = value(
+        &zero_rated_books(vec![
+            zero_rated_sale(41, SEZ_CUSTOMER, "with_payment"),
+            zero_rated_sale(42, SEZ_CUSTOMER, "under_lut"),
+            zero_rated_sale(43, OVERSEAS_CUSTOMER, "with_payment"),
+            zero_rated_sale(44, OVERSEAS_CUSTOMER, "under_lut"),
+        ]),
+        None,
+    );
+    assert_eq!(w.zero_rated_value, Paise::new(400_000));
+    assert_eq!(w.zero_rated_tax, amounts(36_000, 0, 0));
+    assert_eq!(
+        w.zero_rated_vouchers,
+        vec![VoucherId(41), VoucherId(42), VoucherId(43), VoucherId(44)]
+    );
+    assert_eq!(w.outward_taxable_value, Paise::ZERO);
+    assert_eq!(w.outward_tax, amounts(0, 0, 0));
+    assert_eq!(w.outward_vouchers, [] as [VoucherId; 0]);
+}
+
+#[test]
+fn a_zero_rated_sale_beside_a_domestic_sale_keeps_3_1_a_to_the_domestic_one() {
+    // provenance: derived — the domestic sale of 1,000.00 at 18% in Karnataka is 3.1(a): CGST
+    // 90.00 and SGST 90.00 (9,000 paise each); the SEZ sale under LUT is 3.1(b): value 100,000,
+    // no tax.
+    let w = value(
+        &zero_rated_books(vec![
+            ledger_sale(45, date!(2026 - 01 - 20), KARNATAKA, &[(SALES18, 100_000)]),
+            zero_rated_sale(46, SEZ_CUSTOMER, "under_lut"),
+        ]),
+        None,
+    );
+    assert_eq!(w.outward_taxable_value, Paise::new(100_000));
+    assert_eq!(w.outward_tax, amounts(0, 9_000, 9_000));
+    assert_eq!(w.zero_rated_value, Paise::new(100_000));
+    assert_eq!(w.zero_rated_tax, amounts(0, 0, 0));
+    assert_eq!(w.zero_rated_vouchers, vec![VoucherId(46)]);
+}
+
+#[test]
+fn the_outward_tax_to_pay_adds_the_tax_paid_on_zero_rated_supplies() {
+    // provenance: derived — the tax payable that table 6.1 sets off is the tax on every outward
+    // supply the return declares, so 3.1(b)'s IGST is payable beside 3.1(a)'s (IGST Act s.16(3)(b)
+    // as substituted by the Finance Act 2021: a supply "on payment of integrated tax", read
+    // 2026-11-28 at https://www.advocatekhoj.com/library/bareacts/integratedgst2017/16.php).
+    // Domestic sale 1,000.00 at 18%: CGST 90.00 and SGST 90.00; SEZ sale with payment 1,000.00 at
+    // 18%: IGST 180.00. To pay: IGST 18,000, CGST 9,000, SGST 9,000 paise.
+    let w = value(
+        &zero_rated_books(vec![
+            ledger_sale(47, date!(2026 - 01 - 20), KARNATAKA, &[(SALES18, 100_000)]),
+            zero_rated_sale(48, SEZ_CUSTOMER, "with_payment"),
+        ]),
+        None,
+    );
+    assert_eq!(
+        w.outward_tax_payable().unwrap(),
+        amounts(18_000, 9_000, 9_000)
+    );
+}
+
+// ---- table 3.2: inter-State supplies to unregistered, composition and UIN recipients ----------
+
+const UNREGISTERED_MH: LedgerId = LedgerId(30);
+const COMPOSITION_MH: LedgerId = LedgerId(31);
+const UIN_DL: LedgerId = LedgerId(32);
+const GUJARAT: u8 = 24;
+const DELHI: u8 = 7;
+
+fn table_3_2_books(vouchers: Vec<Voucher>) -> Books {
+    let mut b = books_with(vouchers);
+    for (id, registration, st) in [
+        (UNREGISTERED_MH, RegistrationType::Unregistered, MAHARASHTRA),
+        (COMPOSITION_MH, RegistrationType::Composition, MAHARASHTRA),
+        (UIN_DL, RegistrationType::Uin, DELHI),
+    ] {
+        b.masters
+            .ledgers
+            .insert(id, ledger(id, Some((registration, Some(st))), None));
+    }
+    b
+}
+
+fn sale_to(id: u64, party: Option<LedgerId>, place: u8, paise: i64) -> Voucher {
+    Voucher {
+        party,
+        ..ledger_sale(id, date!(2026 - 01 - 20), place, &[(SALES18, paise)])
+    }
+}
+
+fn supply(recipient: InterStateRecipient, place: u8, taxable: i64, igst: i64) -> InterStateSupply {
+    InterStateSupply {
+        recipient,
+        place_of_supply: state(place),
+        taxable_value: Paise::new(taxable),
+        igst: Paise::new(igst),
+    }
+}
+
+#[test]
+fn table_3_2_lists_inter_state_supplies_to_unregistered_and_composition_buyers_by_place() {
+    // provenance: derived — CBIC Circular 170/02/2022-GST para 3.2 and 3.3 (read 2026-11-28,
+    // https://www.gstcouncil.gov.in/sites/default/files/2024-06/cir-170-02-2022-cgst.pdf): Table
+    // 3.2 holds inter-State supplies to unregistered persons, composition taxable persons and UIN
+    // holders "place of supply-wise", although they are already part of Table 3.1. The company is
+    // in Karnataka; every sale is at 18%, so IGST = 18% of the value:
+    // 51 unregistered, Maharashtra, 1,000.00 -> IGST 180.00; 52 no party (an unregistered buyer,
+    // as GSTR-1 treats it), Gujarat, 2,000.00 -> 360.00; 53 unregistered, Maharashtra, 500.00 ->
+    // 90.00; 54 composition, Maharashtra, 1,000.00 -> 180.00. Not in 3.2: 56 unregistered within
+    // Karnataka (intra-State) and 57 a regular customer in Maharashtra. Rows: unregistered 24
+    // (2,000.00 / 360.00), unregistered 27 (1,500.00 / 270.00), composition 27. 3.1(a) holds all
+    // six sales: 6,500.00. (A sale to a UIN holder is Unsupported in G6, see the next test.)
+    let w = value(
+        &table_3_2_books(vec![
+            sale_to(51, Some(UNREGISTERED_MH), MAHARASHTRA, 100_000),
+            sale_to(52, None, GUJARAT, 200_000),
+            sale_to(53, Some(UNREGISTERED_MH), MAHARASHTRA, 50_000),
+            sale_to(54, Some(COMPOSITION_MH), MAHARASHTRA, 100_000),
+            sale_to(56, Some(UNREGISTERED_MH), KARNATAKA, 100_000),
+            sale_to(57, Some(CUSTOMER), MAHARASHTRA, 100_000),
+        ]),
+        None,
+    );
+    assert_eq!(
+        w.inter_state_supplies,
+        Outcome::Value(vec![
+            supply(InterStateRecipient::Unregistered, GUJARAT, 200_000, 36_000),
+            supply(
+                InterStateRecipient::Unregistered,
+                MAHARASHTRA,
+                150_000,
+                27_000
+            ),
+            supply(
+                InterStateRecipient::Composition,
+                MAHARASHTRA,
+                100_000,
+                18_000
+            ),
+        ])
+    );
+    assert_eq!(w.outward_taxable_value, Paise::new(650_000));
+}
+
+#[test]
+fn a_sale_to_a_uin_holder_leaves_the_working_unsupported() {
+    // provenance: derived (rule "never a wrong number") — G6 does not classify a supply to a UIN
+    // holder, so its table (3.1(a) and 3.2) cannot be filled and nothing is shown.
+    assert_unsupported(&table_3_2_books(vec![sale_to(
+        55,
+        Some(UIN_DL),
+        DELHI,
+        100_000,
+    )]));
+}
+
+// ---- table 5: exempt, nil rated and non-GST inward supplies ------------------------------------
+
+const PURCHASE_EXEMPT: LedgerId = LedgerId(33);
+const PURCHASE_NIL: LedgerId = LedgerId(34);
+const PURCHASE_NON_GST: LedgerId = LedgerId(35);
+
+fn table_5_books(vouchers: Vec<Voucher>) -> Books {
+    let mut b = books_with(vouchers);
+    for (id, taxability) in [
+        (PURCHASE_EXEMPT, Taxability::Exempt),
+        (PURCHASE_NIL, Taxability::NilRated),
+        (PURCHASE_NON_GST, Taxability::NonGst),
+    ] {
+        b.masters
+            .ledgers
+            .insert(id, ledger(id, None, Some(class(None, taxability, None))));
+    }
+    b
+}
+
+#[test]
+fn table_5_splits_exempt_nil_and_non_gst_purchases_into_inter_and_intra_state() {
+    // provenance: derived — GSTN manual "Create and Submit GSTR-3B" (read 2026-11-28,
+    // https://tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm): Table 5 row (a)
+    // "From suppliers under composition scheme, Supplies exempt from tax and Nil rated supplies",
+    // row (b) "Supplies which are not covered under GST Act", each "Inter-state" and
+    // "Intra-state". Place of supply Karnataka (the fixture's default): the Karnataka supplier's
+    // purchases are intra-State, the Maharashtra supplier's inter-State (IGST Act s.7, s.8).
+    // 61 exempt from Karnataka 1,000.00 and 62 nil rated from Karnataka 500.00 -> (a) intra
+    // 1,500.00; 63 exempt from Maharashtra 2,000.00 -> (a) inter 2,000.00; 64 non-GST from
+    // Maharashtra 300.00 -> (b) inter; 65 non-GST from Karnataka 400.00 -> (b) intra. 4(A)(5)
+    // holds nothing: no tax was charged.
+    let jan = date!(2026 - 01 - 20);
+    let w = value(
+        &table_5_books(vec![
+            ledger_purchase(61, jan, SUPPLIER_KA, PURCHASE_EXEMPT, 100_000),
+            ledger_purchase(62, jan, SUPPLIER_KA, PURCHASE_NIL, 50_000),
+            ledger_purchase(63, jan, SUPPLIER_MH, PURCHASE_EXEMPT, 200_000),
+            ledger_purchase(64, jan, SUPPLIER_MH, PURCHASE_NON_GST, 30_000),
+            ledger_purchase(65, jan, SUPPLIER_KA, PURCHASE_NON_GST, 40_000),
+        ]),
+        None,
+    );
+    assert_eq!(
+        w.inward_exempt,
+        InwardExemptSupplies {
+            exempt_nil_composition: InterIntra {
+                inter_state: Paise::new(200_000),
+                intra_state: Paise::new(150_000),
+            },
+            non_gst: InterIntra {
+                inter_state: Paise::new(30_000),
+                intra_state: Paise::new(40_000),
+            },
+        }
+    );
+    assert_eq!(w.itc_all_other, Gstr3bTaxAmounts::default());
 }

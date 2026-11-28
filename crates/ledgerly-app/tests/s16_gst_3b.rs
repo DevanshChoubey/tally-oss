@@ -79,10 +79,31 @@ fn rows(s: &GstScreen) -> Vec<(&'static str, Option<Paise>, [Paise; 4])> {
                 taxable,
                 tax,
             } => Some((*label, Some(*taxable), *tax)),
-            Line3b::ValueOnly { label, value, .. } => {
+            Line3b::ValueOnly { label, value, .. } | Line3b::ValueIndented { label, value } => {
                 Some((*label, Some(*value), [Paise::ZERO; 4]))
             }
-            Line3b::Sub(_) | Line3b::SubSourced { .. } => None,
+            Line3b::ZeroRated {
+                label,
+                value,
+                igst,
+                cess,
+                ..
+            } => Some((
+                *label,
+                Some(*value),
+                [*igst, Paise::ZERO, Paise::ZERO, *cess],
+            )),
+            Line3b::Place {
+                recipient,
+                value,
+                igst,
+                ..
+            } => Some((
+                *recipient,
+                Some(*value),
+                [*igst, Paise::ZERO, Paise::ZERO, Paise::ZERO],
+            )),
+            Line3b::Sub(_) | Line3b::SubSourced { .. } | Line3b::Empty(_) => None,
         })
         .collect()
 }
@@ -102,9 +123,11 @@ fn find(
 
 #[test]
 fn the_tab_draws_the_mocks_set_off_rows_in_the_mocks_order() {
-    // provenance: the mock's gst.gstr3b rows, in order: 3.1(a), 3.1(c), 3.1(d), 3.1(e), "4
+    // provenance: the mock's gst.gstr3b rows, in order: 3.1(a), 3.1(b), 3.1(c), 3.1(d), 3.1(e), 3.2
+    // with "None in this period" (the sample's only unregistered buyer is in Pune, intra-State), "4
     // Eligible ITC" with Reverse charge 4(A)(3), In your books, Accepted in IMS, No action yet; "6.1 Payment of tax" with Left after using accepted
-    // credit and Payable in cash, rounded to rupees. The blocked row is ours and stays last in 4.
+    // credit and Payable in cash, rounded to rupees. The blocked row is ours and stays last in 4;
+    // table 5's four rows follow it, before 6.1.
     let (_d, w) = open(true);
     let s = screen(&w);
     let labels: Vec<&str> = s
@@ -115,22 +138,34 @@ fn the_tab_draws_the_mocks_set_off_rows_in_the_mocks_order() {
             | Line3b::SubSourced { label, .. }
             | Line3b::Row { label, .. }
             | Line3b::ValueOnly { label, .. }
+            | Line3b::ZeroRated { label, .. }
+            | Line3b::ValueIndented { label, .. }
+            | Line3b::Empty(label)
             | Line3b::Total { label, .. } => *label,
+            Line3b::Place { recipient, .. } => *recipient,
         })
         .collect();
     assert_eq!(
         labels,
         vec![
             "3.1(a) Outward taxable supplies",
+            "3.1(b) Zero rated (exports, SEZ)",
             "3.1(c) Nil rated and exempted",
             "3.1(d) Inward supplies liable to reverse charge",
             "3.1(e) Non-GST outward supplies",
+            "3.2 Inter-State supplies to unregistered, composition and UIN holders",
+            "None in this period",
             "4 Eligible ITC",
             "Reverse charge, 4(A)(3)",
             "In your books",
             "Accepted in IMS",
             "No action yet: deemed accepted when 2B is generated",
             "Blocked or ineligible, not claimed",
+            "5 Exempt, nil and non-GST inward supplies",
+            "Composition, exempt and nil rated, inter-State",
+            "Composition, exempt and nil rated, intra-State",
+            "Non-GST, inter-State",
+            "Non-GST, intra-State",
             "6.1 Payment of tax",
             "Left after using accepted credit",
             "Payable in cash, rounded to rupees",

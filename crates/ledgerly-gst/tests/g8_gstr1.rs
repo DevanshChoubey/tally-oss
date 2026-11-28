@@ -899,3 +899,151 @@ fn the_split_before_the_may_2025_return_period_is_unsupported() {
         Outcome::Value(v) => panic!("expected Unsupported, got {v:?}"),
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// S23 round 2: zero-rated supplies, Tables 6A (exports) and 6B (SEZ)
+//
+// Source: GSTN user manual "Creation and Submission of Statement of Outward Supplies"
+// (https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm,
+// read 2026-11-28). The tile "4A, 4B, 4C, 6B, 6C - B2B Invoices" takes SEZ supplies, with the
+// checkbox "SEZ Supplies with payment or SEZ supplies without payment"; the tile 6A Exports takes
+// export invoices with a "GST Payment" choice (paid against the invoice or not), the port code
+// and the shipping bill, which the books do not hold and the portal lets the supplier add.
+// Tax: IGST Act s.7(5)(a)/(b) (inter-State, so IGST) and s.16(3)/(4) (under LUT no tax; on
+// payment IGST at the rate).
+
+const SEZ_UNIT: LedgerId = LedgerId(20);
+const OVERSEAS: LedgerId = LedgerId(21);
+const UIN_HOLDER: LedgerId = LedgerId(22);
+
+fn zero_rated_books(vouchers: Vec<Voucher>) -> Books {
+    let mut b = books(vouchers);
+    b.masters.ledgers.insert(
+        SEZ_UNIT,
+        party_ledger(SEZ_UNIT, RegistrationType::Sez, Some(BUYER_GSTIN), GUJARAT),
+    );
+    let mut abroad = party_ledger(OVERSEAS, RegistrationType::Overseas, None, GUJARAT);
+    if let Some(p) = abroad.party.as_mut() {
+        p.state = None;
+    }
+    b.masters.ledgers.insert(OVERSEAS, abroad);
+    b.masters.ledgers.insert(
+        UIN_HOLDER,
+        party_ledger(UIN_HOLDER, RegistrationType::Uin, None, KARNATAKA),
+    );
+    b
+}
+
+fn zero_rated_sale(id: u64, number: &str, party: LedgerId, option: &str) -> Voucher {
+    let mut v = sale(id, number, party, GUJARAT, &[1_000_000]);
+    if party == OVERSEAS {
+        v.place_of_supply = None;
+    }
+    v.extra.insert(
+        ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
+        option.to_owned(),
+    );
+    v
+}
+
+#[test]
+fn an_sez_supply_with_payment_is_a_b2b_invoice_of_type_sez_with_payment() {
+    // provenance: derived. 1,000,000 paise at 18 percent, IGST 180,000, value 1,180,000; the
+    // B2B tile with "SEZ Supplies with payment" (Table 6B).
+    let b = zero_rated_books(vec![zero_rated_sale(1, "INV-1", SEZ_UNIT, "with_payment")]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 1).bucket, Bucket::Ready);
+    let inv = r.b2b.first().unwrap().invoices.first().unwrap();
+    assert_eq!(inv.inv_type, B2bInvoiceType::SezWithPayment);
+    assert_eq!(inv.value, paise(1_180_000));
+    assert_eq!(inv.pos, state(GUJARAT));
+    let item = inv.items.first().unwrap();
+    assert_eq!(item.taxable, paise(1_000_000));
+    assert_eq!(item.tax, ItemTax::Igst(paise(180_000)));
+    assert_eq!(r.exp, [] as [ledgerly_gst_formats::gstr1::ExpGroup; 0]);
+}
+
+#[test]
+fn an_sez_supply_under_lut_is_a_b2b_invoice_of_type_sez_without_payment() {
+    // provenance: derived. Under LUT no IGST is paid (s.16(3)): IGST 0, value 1,000,000.
+    let b = zero_rated_books(vec![zero_rated_sale(1, "INV-1", SEZ_UNIT, "under_lut")]);
+    let (r, _) = build(&b, &full_pack());
+    let inv = r.b2b.first().unwrap().invoices.first().unwrap();
+    assert_eq!(inv.inv_type, B2bInvoiceType::SezWithoutPayment);
+    assert_eq!(inv.value, paise(1_000_000));
+    let item = inv.items.first().unwrap();
+    assert_eq!(item.rate, rate(18));
+    assert_eq!(item.tax, ItemTax::Igst(Paise::ZERO));
+}
+
+#[test]
+fn exports_with_and_without_payment_are_table_6a_groups() {
+    // provenance: derived. Export with payment: IGST 180,000, value 1,180,000; export under LUT:
+    // IGST 0, value 1,000,000 (s.16(3)). Port code and shipping bill are not in the books.
+    let b = zero_rated_books(vec![
+        zero_rated_sale(1, "EXP-1", OVERSEAS, "with_payment"),
+        zero_rated_sale(2, "EXP-2", OVERSEAS, "under_lut"),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 1).bucket, Bucket::Ready);
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready);
+    assert!(r.b2b.is_empty() && r.b2cl.is_empty() && r.b2cs.is_empty());
+    assert_eq!(r.exp.len(), 2);
+    let paid = r.exp.iter().find(|g| g.with_payment).unwrap();
+    let lut = r.exp.iter().find(|g| !g.with_payment).unwrap();
+    let p = paid.invoices.first().unwrap();
+    assert_eq!(p.num, "EXP-1");
+    assert_eq!(p.value, paise(1_180_000));
+    assert_eq!(p.port_code, None);
+    assert_eq!(p.shipping_bill, None);
+    let pi = p.items.first().unwrap();
+    assert_eq!(pi.rate, rate(18));
+    assert_eq!(pi.taxable, paise(1_000_000));
+    assert_eq!(pi.igst, paise(180_000));
+    let l = lut.invoices.first().unwrap();
+    assert_eq!(l.num, "EXP-2");
+    assert_eq!(l.value, paise(1_000_000));
+    assert_eq!(l.items.first().unwrap().igst, Paise::ZERO);
+}
+
+#[test]
+fn table_12_puts_sez_supplies_in_the_b2b_tab_and_exports_in_the_b2c_tab() {
+    // provenance: derived. The Table 12 advisory (see the split tests above) checks the B2B tab
+    // against 6B and the B2C tab against 6A. SEZ with payment: taxable 1,000,000, IGST 180,000;
+    // export under LUT: taxable 1,000,000, IGST 0, value 1,000,000.
+    let b = zero_rated_books(vec![
+        zero_rated_sale(1, "INV-1", SEZ_UNIT, "with_payment"),
+        zero_rated_sale(2, "EXP-1", OVERSEAS, "under_lut"),
+    ]);
+    let Outcome::Value(s) = split(&b, january()) else {
+        panic!("unexpected Unsupported")
+    };
+    let (b2b, b2c) = (s.b2b.first().unwrap(), s.b2c.first().unwrap());
+    assert_eq!(b2b.igst, paise(180_000));
+    assert_eq!(b2b.value, paise(1_180_000));
+    assert_eq!(b2c.taxable, paise(1_000_000));
+    assert_eq!(b2c.igst, Paise::ZERO);
+    assert_eq!(b2c.value, paise(1_000_000));
+}
+
+#[test]
+fn zero_rated_credit_notes_and_uin_sales_need_correction() {
+    // provenance: derived. A credit note on an export goes to CDNUR with an export type and one
+    // on an SEZ supply to CDNR with its invoice type, which the note does not carry; a UIN holder
+    // is reported by its UIN, which the party ledger cannot hold (its GSTIN field checks a PAN
+    // shape). Each is listed, never placed.
+    let mut sez_note = voucher(2, CREDIT_NOTE, "CN-1", SEZ_UNIT, GUJARAT);
+    sez_note.inventory_lines = vec![inv_line(100_000)];
+    sez_note.extra.insert(
+        ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
+        "under_lut".to_owned(),
+    );
+    let b = zero_rated_books(vec![
+        sez_note,
+        sale(3, "INV-3", UIN_HOLDER, KARNATAKA, &[1_000_000]),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 2, "credit note");
+    assert_needs_correction(&buckets, 3, "UIN");
+    assert!(r.b2b.is_empty() && r.cdnr.is_empty() && r.exp.is_empty());
+}

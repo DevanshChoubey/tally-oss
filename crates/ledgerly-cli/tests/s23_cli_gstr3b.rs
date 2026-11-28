@@ -19,7 +19,10 @@ fn the_sample_novembers_working_is_written_with_every_table() {
     // nil: November's purchases PB/0141 and PB/0144 are from regular suppliers whose invoices
     // charge tax (mode "taxed" in assets/godavari.toml), and none is marked reverse charge.
     // 3.1(c) and 3.1(e) are nil: every GST classification in assets/godavari.toml is taxable
-    // (two ledgers `taxability = "Taxable"`, items with a `gst_rate` only).
+    // (two ledgers `taxability = "Taxable"`, items with a `gst_rate` only). 3.1(b) is nil: every
+    // party in assets/godavari.toml is `registration = "Regular"` or `"Unregistered"`, none SEZ or
+    // overseas, so no sale is zero rated (IGST Act s.16(1)).
+    // Table 5 is nil: every purchase of the sample is a taxed purchase from a regular supplier.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sample.ledgerly");
     drop(ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap());
@@ -53,12 +56,21 @@ fn the_sample_novembers_working_is_written_with_every_table() {
         "4(A)(3)\tintegrated tax\t0.00",
         "3.1(c)\tnil rated and exempted value\t0.00",
         "3.1(e)\tnon-GST value\t0.00",
+        "3.1(b)\tzero rated taxable value\t0.00",
+        "3.1(b)\tintegrated tax\t0.00",
+        "3.1(b)\tcess\t0.00",
+        "5(a) inter-State\tcomposition, exempt and nil rated value\t0.00",
+        "5(a) intra-State\tcomposition, exempt and nil rated value\t0.00",
+        "5(b) inter-State\tnon-GST value\t0.00",
+        "5(b) intra-State\tnon-GST value\t0.00",
     ] {
         assert!(
             text.lines().any(|l| l == expected),
             "no line {expected:?} in\n{text}"
         );
     }
+    // 3.2 has no row: the sample's only unregistered buyer is in Pune, intra-State.
+    assert!(!text.lines().any(|l| l.starts_with("3.2")), "{text}");
     assert!(!text.contains("not worked out"), "{text}");
 }
 

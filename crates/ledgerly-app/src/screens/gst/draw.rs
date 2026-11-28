@@ -1364,17 +1364,89 @@ fn paint_3b_line(ui: &mut Ui, width: f32, line: &Line3b, tr: &Tr) {
             indent,
             taxable,
             tax,
-        } => paint_3b_row(ui, width, label, *source, *indent, *taxable, Some(tax), tr),
+        } => paint_3b_row(
+            ui,
+            width,
+            label,
+            *source,
+            *indent,
+            *taxable,
+            tax.map(Some),
+            tr,
+        ),
         Line3b::ValueOnly {
             label,
             source,
             value,
-        } => paint_3b_row(ui, width, label, *source, false, Some(*value), None, tr),
+        } => paint_3b_row(
+            ui,
+            width,
+            label,
+            *source,
+            false,
+            Some(*value),
+            [None; 4],
+            tr,
+        ),
+        Line3b::ZeroRated {
+            label,
+            source,
+            value,
+            igst,
+            cess,
+        } => paint_3b_row(
+            ui,
+            width,
+            label,
+            *source,
+            false,
+            Some(*value),
+            [Some(*igst), None, None, Some(*cess)],
+            tr,
+        ),
+        Line3b::Place {
+            recipient,
+            place,
+            value,
+            igst,
+        } => paint_3b_place(ui, width, recipient, *place, *value, *igst, tr),
+        Line3b::ValueIndented { label, value } => {
+            paint_3b_row(ui, width, label, None, true, Some(*value), [None; 4], tr);
+        }
+        Line3b::Empty(label) => paint_3b_row(ui, width, label, None, true, None, [None; 4], tr),
     }
 }
 
+/// A table 3.2 row: the recipient kind and the place of supply, its value and IGST.
+fn paint_3b_place(
+    ui: &mut Ui,
+    width: f32,
+    recipient: &str,
+    place: ledgerly_core::StateCode,
+    value: ledgerly_core::Paise,
+    igst: ledgerly_core::Paise,
+    tr: &Tr,
+) {
+    let label = format!(
+        "{}, {:02} {}",
+        look::text_in(recipient, tr),
+        place.get(),
+        place.name()
+    );
+    paint_3b_row(
+        ui,
+        width,
+        &label,
+        None,
+        true,
+        Some(value),
+        [Some(igst), None, None, None],
+        tr,
+    );
+}
+
 /// One figure row of the GSTR-3B table: the label (indented under a sub-heading when `indent`),
-/// its provenance chip, the taxable value and the four tax heads (blank when `tax` is `None`).
+/// its provenance chip, the taxable value and the four tax heads (a head that is `None` is blank).
 #[allow(
     clippy::too_many_arguments,
     reason = "the parts of one row, as the look gives them"
@@ -1387,7 +1459,7 @@ fn paint_3b_row(
     source: Option<&str>,
     indent: bool,
     taxable: Option<Paise>,
-    tax: Option<&[Paise; 4]>,
+    tax: [Option<Paise>; 4],
     tr: &Tr,
 ) {
     let t = tokens(ui);
@@ -1452,14 +1524,11 @@ fn paint_3b_row(
 
 /// The taxable value (blank where the table has none) and the four tax heads of a GSTR-3B row,
 /// each as the engine's working holds it.
-fn paint_3b_figures(ui: &Ui, cells: [Rect; 5], taxable: Option<Paise>, tax: Option<&[Paise; 4]>) {
+fn paint_3b_figures(ui: &Ui, cells: [Rect; 5], taxable: Option<Paise>, tax: [Option<Paise>; 4]) {
     let t = tokens(ui);
     let font = egui::FontId::proportional(TEXT_BODY);
     let taxable_text = taxable.map_or_else(String::new, |p| amount_cell(Some(p)));
-    let tax_texts: [String; 4] = match tax {
-        Some(heads) => heads.map(|p| amount_cell(Some(p))),
-        None => Default::default(),
-    };
+    let tax_texts: [String; 4] = tax.map(|h| h.map_or_else(String::new, |p| amount_cell(Some(p))));
     let texts = std::iter::once(taxable_text).chain(tax_texts);
     for (r, text) in cells.into_iter().zip(texts) {
         table::paint_cell_text(ui, r, 1.0, &text, font.clone(), t.text, CellPlace::Right);
@@ -1572,8 +1641,8 @@ const NEXT_STEPS: [&str; 4] = [
 /// text, which the engine does not match. Set-off: CGST Act s.49(5) and Rule 88A (read
 /// 2026-11-26); cess credit pays cess only (Compensation Act s.11(2)).
 const GSTR3B_NOTES: [&str; 6] = [
-    "Ledgerly does not file GSTR-3B. It works out tables 3.1(a), 3.1(c), 3.1(d), 3.1(e), \
-     4(A)(3), 4(A)(5) and the payment of tax (6.1) from your books and the 2B file.",
+    "Ledgerly does not file GSTR-3B. It works out tables 3.1(a), 3.1(b), 3.1(c), 3.1(d), \
+     3.1(e), 4(A)(3), 4(A)(5) and the payment of tax (6.1) from your books and the 2B file.",
     "Table 4(A)(5) is the credit your books could claim. It is not checked against GSTR-2B, and \
      the conditions of CGST Act s.16(2) and s.16(4) are not checked.",
     "Only credit you accepted in IMS pays tax. Records with no action are shown apart and are \
