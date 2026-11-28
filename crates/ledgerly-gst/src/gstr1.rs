@@ -249,6 +249,20 @@ pub struct HsnSplit {
     pub b2b: Vec<HsnRow>,
     /// HSN rows of supplies to unregistered recipients.
     pub b2c: Vec<HsnRow>,
+    /// Vouchers to registered recipients that the B2B tab cannot take (an item with no HSN or
+    /// unit quantity code), so the tab is short.
+    pub b2b_gaps: Vec<HsnGap>,
+    /// The same for the B2C tab.
+    pub b2c_gaps: Vec<HsnGap>,
+}
+
+/// A voucher that a Table 12 tab cannot take, with the engine's reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HsnGap {
+    /// The voucher.
+    pub voucher: VoucherId,
+    /// Why its HSN rows cannot be made.
+    pub reason: String,
 }
 
 /// First day of the first return period with Table 12 in two tabs.
@@ -284,7 +298,22 @@ pub fn build_gstr1_hsn_split(
     };
     let mut b2b: BTreeMap<HsnKey, HsnAmounts> = BTreeMap::new();
     let mut b2c: BTreeMap<HsnKey, HsnAmounts> = BTreeMap::new();
-    for part in evals.iter().filter_map(|e| e.part.as_ref()) {
+    let (mut registered_gaps, mut other_gaps) = (Vec::new(), Vec::new());
+    for e in &evals {
+        let Some(part) = e.part.as_ref() else {
+            continue;
+        };
+        if let Some(reason) = &part.hsn_gap {
+            let gaps = if part.registered {
+                &mut registered_gaps
+            } else {
+                &mut other_gaps
+            };
+            gaps.push(HsnGap {
+                voucher: e.id,
+                reason: reason.clone(),
+            });
+        }
         let tab = if part.registered { &mut b2b } else { &mut b2c };
         for (key, amounts) in &part.hsn {
             let slot = tab.entry(key.clone()).or_default();
@@ -297,6 +326,8 @@ pub fn build_gstr1_hsn_split(
     Ok(Outcome::Value(HsnSplit {
         b2b: rows(b2b)?,
         b2c: rows(b2c)?,
+        b2b_gaps: registered_gaps,
+        b2c_gaps: other_gaps,
     }))
 }
 

@@ -2620,9 +2620,12 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Audit", "Audit"),
         // Godavari as it is: the pickaxe has no HSN, so Table 12 needs correction. The cursor goes
-        // to table 12 by its number, as the mock's `gstr1-correction` state selects it.
+        // to table 12 by its number, then one row down from the B2B tab to the B2C tab (the
+        // pickaxe is on a cash sale), as the mock's `gstr1-correction` state selects the tab
+        // that needs correction.
         shot("gst.gstr1-correction", &[(Key::G, NONE), (Key::Num1, NONE)])
             .seek("12")
+            .press(&[(Key::J, NONE)])
             .expect("GST returns", Some("12")),
         // Fictional Pumps has a stored statement whose lines match two vouchers.
         shot("review.default", &[palette])

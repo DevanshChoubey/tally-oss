@@ -24,7 +24,9 @@
 
 use ledgerly_core::{MoneyError, Outcome, Paise};
 use ledgerly_gst::gstr1::Bucket;
-use ledgerly_gst_formats::gstr1::{B2bInvoice, B2clInvoice, CdnrNote, ItemTax, LineItem};
+
+use crate::gst::{HsnGap, HsnSplit};
+use ledgerly_gst_formats::gstr1::{B2bInvoice, B2clInvoice, CdnrNote, HsnRow, ItemTax, LineItem};
 
 use crate::gst::{Gstr1, Gstr1Return};
 
@@ -223,6 +225,21 @@ fn hsn_row(ret: &Gstr1Return) -> Rows {
     Ok(section)
 }
 
+/// One tab of Table 12: its HSN rows, `NeedsCorrection` with the first held voucher's reason
+/// when a voucher of its recipients is short of an HSN.
+fn hsn_tab_row(name: &'static str, rows: &[HsnRow], gaps: &[HsnGap]) -> Rows {
+    let mut sum = Sum::default();
+    for line in rows {
+        sum.taxable = sum.taxable.checked_add(line.taxable)?;
+    }
+    let mut section = row("12", name, count(rows.len()), Some(sum), false);
+    if let Some(gap) = gaps.first() {
+        section.status = Bucket::NeedsCorrection;
+        section.note = Some(gap.reason.clone());
+    }
+    Ok(section)
+}
+
 fn docs_row(r: &Gstr1) -> Gstr1Section {
     let mut docs = 0_u64;
     for series in &r.doc_issue {
@@ -301,6 +318,31 @@ impl Gstr1Return {
         out.push(hsn_row(self)?);
         out.push(docs_row(r));
         out.extend(self.held_row());
+        Ok(out)
+    }
+
+    /// As [`Gstr1Return::sections`], with Table 12 as its two tabs, "B2B Supplies" and "B2C
+    /// Supplies", when `split` is a value (the engine's `build_gstr1_hsn_split`, from the May
+    /// 2025 return period). Otherwise the one Table 12 row of [`Gstr1Return::sections`].
+    ///
+    /// # Errors
+    /// [`MoneyError`] when a sum overflows.
+    pub fn sections_with_hsn_split(
+        &self,
+        split: &Outcome<HsnSplit>,
+    ) -> Result<Vec<Gstr1Section>, MoneyError> {
+        let mut out = self.sections()?;
+        let Outcome::Value(split) = split else {
+            return Ok(out);
+        };
+        let Some(at) = out.iter().position(|s| s.code == "12") else {
+            return Ok(out);
+        };
+        let tabs = [
+            hsn_tab_row("HSN summary, B2B supplies", &split.b2b, &split.b2b_gaps)?,
+            hsn_tab_row("HSN summary, B2C supplies", &split.b2c, &split.b2c_gaps)?,
+        ];
+        out.splice(at..=at, tabs);
         Ok(out)
     }
 

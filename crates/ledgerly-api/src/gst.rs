@@ -20,7 +20,7 @@
 //!   CGST Act s.17(5) cannot be ruled out, and the working would claim it.
 
 use ledgerly_core::{Gstin, Outcome, Period, Unsupported};
-use ledgerly_gst::gstr1::build_gstr1;
+use ledgerly_gst::gstr1::{build_gstr1, build_gstr1_hsn_split};
 use ledgerly_gst::gstr3b::build_gstr3b;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
@@ -28,7 +28,7 @@ use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 use crate::error::ApiError;
 use crate::facade::Api;
 
-pub use ledgerly_gst::gstr1::{Bucket, BucketedVoucher};
+pub use ledgerly_gst::gstr1::{Bucket, BucketedVoucher, HsnGap, HsnSplit};
 pub use ledgerly_gst::gstr3b::{
     Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient, InterStateSupply,
     InwardExemptSupplies, InwardReverseCharge, ItcReverseCharge, ItcTable4,
@@ -173,6 +173,37 @@ impl Api {
         };
         Ok(build_gstr1(books, gstin, period, pack)?
             .map(|(gstr1, buckets)| Gstr1Return { gstr1, buckets }))
+    }
+
+    /// GSTR-1 Table 12 in its "B2B Supplies" and "B2C Supplies" tabs for `gstin` and `period`,
+    /// using the bundled rate pack; `Unsupported` before the May 2025 return period. For
+    /// [`Gstr1Return::sections_with_hsn_split`].
+    ///
+    /// # Errors
+    /// As [`Api::gstr1`].
+    pub fn gstr1_hsn_split(
+        &self,
+        gstin: &Gstin,
+        period: Period,
+    ) -> Result<Outcome<HsnSplit>, ApiError> {
+        self.gstr1_hsn_split_with_pack(gstin, period, &bundled_pack()?)
+    }
+
+    /// As [`Api::gstr1_hsn_split`], with `pack` as the rule pack.
+    ///
+    /// # Errors
+    /// As [`Api::gstr1`].
+    pub fn gstr1_hsn_split_with_pack(
+        &self,
+        gstin: &Gstin,
+        period: Period,
+        pack: &RulePack,
+    ) -> Result<Outcome<HsnSplit>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        Ok(build_gstr1_hsn_split(books, gstin, period, pack)?)
     }
 
     /// The GSTR-1 JSON for `gstin` and `period`, using the bundled rate pack.

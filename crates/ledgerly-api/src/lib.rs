@@ -103,8 +103,8 @@ pub use day_book_meta::EntryOrigin;
 pub use error::ApiError;
 pub use facade::Api;
 pub use gst::{
-    Bucket, BucketedVoucher, Gstr1, Gstr1Return, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra,
-    InterStateRecipient, InterStateSupply, InwardExemptSupplies, InwardReverseCharge,
+    Bucket, BucketedVoucher, Gstr1, Gstr1Return, Gstr3bTaxAmounts, Gstr3bWorking, HsnGap, HsnSplit,
+    InterIntra, InterStateRecipient, InterStateSupply, InwardExemptSupplies, InwardReverseCharge,
     ItcReverseCharge, ItcTable4, RulePack,
 };
 pub use gstr1_sections::{Gstr1Section, TaxableAgreement};

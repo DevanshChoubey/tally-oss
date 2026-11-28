@@ -891,6 +891,28 @@ fn a_credit_note_to_a_registered_recipient_nets_in_the_b2b_tab() {
 }
 
 #[test]
+fn a_voucher_short_of_an_hsn_is_held_in_the_tab_of_its_recipient() {
+    // provenance: derived. The advisory puts a registered recipient's supplies in the B2B tab and
+    // an unregistered one's in the B2C tab, and an item with no HSN cannot be reported in Table 12
+    // (`a_missing_hsn_keeps_the_invoice_in_its_tables_and_only_table_12_waits`), so the tab that
+    // cannot be completed is the recipient's: INV-2 (registered) holds back B2B, INV-3
+    // (unregistered) holds back B2C.
+    let mut b = books(vec![
+        sale(2, "INV-2", REGISTERED, GUJARAT, &[1_000_000]),
+        sale(3, "INV-3", UNREGISTERED, GUJARAT, &[500_000]),
+    ]);
+    b.masters.stock_items.get_mut(&ITEM).unwrap().hsn = None;
+    let Outcome::Value(s) = split(&b, january()) else {
+        panic!("unexpected Unsupported")
+    };
+    let ids =
+        |gaps: &[ledgerly_gst::gstr1::HsnGap]| gaps.iter().map(|g| g.voucher).collect::<Vec<_>>();
+    assert_eq!(ids(&s.b2b_gaps), vec![VoucherId(2)]);
+    assert_eq!(ids(&s.b2c_gaps), vec![VoucherId(3)]);
+    assert!(s.b2b_gaps.first().unwrap().reason.contains("HSN"));
+}
+
+#[test]
 fn the_split_before_the_may_2025_return_period_is_unsupported() {
     // provenance: derived. The advisory implements the two tabs "from May 2025 return period";
     // April 2025 has one Table 12, so a split of it is not a layout the portal had.
