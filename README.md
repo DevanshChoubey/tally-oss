@@ -152,6 +152,7 @@ all options.
 | `ledgerly backup <file> [--to <folder>] [--if-due] [--list]` | After 1.0.0. Writes a checked backup of a company file into its backup folder (or `--to`); `--if-due` backs up only when the stored schedule is due, and rotates scheduled backups; `--list` lists the backups. |
 | `ledgerly restore <backup> <target>` | After 1.0.0. Restores a backup to a new file after checking its audit chain. It never replaces an existing file; a broken chain exits with `1`. |
 | `ledgerly check-update [--compare <file>]` | After 1.0.0. Asks the GitHub releases API for the latest release and checks that its `SHA256SUMS.txt` agrees with GitHub's record of each file; `--compare` checks a downloaded file against it. It never downloads or installs a release. |
+| `ledgerly check-file <file> --masters <xml> --as-of <YYYY-MM-DD>` | Compares the company's ledger closing balances with a masters file exported from Tally with "Export closing balance as opening balance". The file does not state its date, so give the last day of the exported period. Exits 1 when a figure differs. |
 | `ledgerly conformance [--cases <dir>] [--pass-list <file>]` | Runs the golden conformance cases and checks the pass-list ratchet. |
 | `ledgerly mcp --company <file>` | Serves the MCP server over stdio. See the next section. |
 
@@ -162,7 +163,7 @@ Exit codes:
 - `2`: the command could not run, for example bad arguments, a missing file, or input this build does
   not compute yet.
 
-`verify`, `rebuild-check` and `export` need an existing company file. None of them creates one.
+`verify`, `rebuild-check`, `check-file` and `export` need an existing company file. None of them creates one.
 
 ## AI and the MCP server
 

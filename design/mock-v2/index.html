@@ -2985,14 +2985,17 @@ function impFileCard(fs,noCo){
    new company; in `checked` the app's own figures put Cash at Dr 9,500. Enter on books that came from a pull pulls
    again (help.tallysolutions.com/import-data-faq/, "Modify with new data"): only what changed is written. */
 const IMP_NOT_COMPARED=['Not compared:',
- "  Net profit and closing stock value: not compared, because no public source documents the layout of the other program's Balance Sheet, Profit and Loss or Stock Summary exports, nor the value field of a stock item's closing balance; ledger balances and stock quantities are compared instead",
- "  Bill-wise outstanding: not compared, because no public source documents the layout of the other program's Bills Receivable and Bills Payable exports; each party's closing balance is compared instead",
+ "  Closing stock value: not compared, because the other program's stock item closing balance is a quantity, no public source documents a value field for it nor the layout of its Stock Summary export; stock quantities are compared instead",
+ "  Bills one by one: not compared, because the other program offers no bill with a closing balance to fetch, only a ledger's opening bills, and no public source documents the layout of its Bills Receivable and Bills Payable exports; each party's open bills are compared in total with its closing balance instead",
  "  GSTR-1: not compared, because ledgers and vouchers pulled from the other program carry no tax classification, and the other program exports GSTR-1 as the GST portal's JSON, not as XML"];
+/* S23 round 2: the year's own figures that cannot be worked out (the fake app's books have no bill-wise party);
+   the net profit, nil on both sides, matches and so is listed only on the printout. */
+const IMP_YEAR_NC='Bill-wise outstanding against party balances: not compared, because the books have no bill-wise ledger under Sundry Debtors or Sundry Creditors';
 const IMP_CO='Godavari Drip & Pump Works', IMP_FY='01-04-2026 to 31-03-2027';
 const IMP_CHECKED=[`Check against the other program: ${IMP_CO}`,`${IMP_FY}: 2 difference(s)`,
  '  Trial balance: Current Assets: ours Dr 10,000.00, theirs Dr 9,500.00: debit differs by 500.00 (ours minus theirs)',
- '  Balance sheet ledgers: Cash: ours Dr 10,000.00, theirs Dr 9,500.00: debit differs by 500.00 (ours minus theirs)',...IMP_NOT_COMPARED].join('\n');
-const IMP_CLEAN=[`Check against the other program: ${IMP_CO}`,`${IMP_FY}: 0 difference(s)`,...IMP_NOT_COMPARED].join('\n');
+ '  Balance sheet ledgers: Cash: ours Dr 10,000.00, theirs Dr 9,500.00: debit differs by 500.00 (ours minus theirs)','  '+IMP_YEAR_NC,...IMP_NOT_COMPARED].join('\n');
+const IMP_CLEAN=[`Check against the other program: ${IMP_CO}`,`${IMP_FY}: 0 difference(s)`,'  '+IMP_YEAR_NC,...IMP_NOT_COMPARED].join('\n');
 const IMP_AGAIN=[`Pulled again from the other program's company "${IMP_CO}": 0 changes committed. Only what differs from the books is changed.`,
  'Vouchers were requested for 2026-04-01 to 2027-03-31 in 12 window(s). Vouchers dated outside that period are not in this import.',
  'Read from the other program:','  2 group(s)','  3 ledger(s)','  1 voucher type(s)','1 warning(s):',
@@ -3006,10 +3009,11 @@ function printPaperCheck(){
   const diff='debit differs by 500.00 (ours minus theirs)';
   const rows=[band(`${IMP_FY}: 2 difference(s)`),band('Trial balance'),row('Current Assets','Dr 10,000.00','Dr 9,500.00',diff),row('Capital Account','Cr 10,000.00','Cr 10,000.00','matches'),
    band('Balance sheet ledgers'),row('Cash','Dr 10,000.00','Dr 9,500.00',diff),row('Capital','Cr 10,000.00','Cr 10,000.00','matches'),
-   band('Profit and loss ledgers'),row('Rent','Nil','Nil','matches'),band('Stock quantities')];
+   band('Profit and loss ledgers'),row('Rent','Nil','Nil','matches'),
+   band("Net profit (the other program's income less expenses)"),row('Net profit','Nil','Nil','matches'),band('Stock quantities')];
   return `<h2 style="margin:0;color:#1c1b19">${esc(IMP_CO)}</h2><div style="color:#4a4741">Check against the other program<br>${IMP_FY}</div>`
    +ptable(['Particulars','Ours','Theirs','Result'],rows,['l','r','r','l'])
-   +`<div style="margin-top:10px;color:#4a4741;font-size:12px">${IMP_NOT_COMPARED.slice(1).map(l=>'Note: '+esc(l.trim())+'.').join('<br>')}</div>`;
+   +`<div style="margin-top:10px;color:#4a4741;font-size:12px">${[...IMP_NOT_COMPARED.slice(1),`${IMP_FY}: ${IMP_YEAR_NC}`].map(l=>'Note: '+esc(l.trim())+'.').join('<br>')}</div>`;
 }
 SCREENS.import={title:'Import from another app',default:'default',
  render(st){
