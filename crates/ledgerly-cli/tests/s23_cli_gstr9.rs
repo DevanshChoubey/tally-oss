@@ -165,6 +165,7 @@ fn company_file() -> (tempfile::TempDir, Api) {
         hsn: Some(Hsn::parse("3917").unwrap()),
         taxability: Taxability::Exempt,
         rate_percent: None,
+        nature: None,
     });
     for l in [customer, sales] {
         assert!(matches!(

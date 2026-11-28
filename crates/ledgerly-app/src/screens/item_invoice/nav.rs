@@ -1,9 +1,7 @@
 //! Moving between fields: Enter order, validation on leaving a field, and Escape.
 
 use super::draft::{BillRow, InvoiceRow, ParticularRow, typed_amount};
-use super::export::{
-    ExportField, ZeroRatedOption, ZeroRatedParty, export_fields, zero_rated_party,
-};
+use super::export::{ExportField, ZeroRatedParty, export_fields, zero_rated_party};
 use super::picker::{ledger_hits, search_items};
 use super::{
     Field, InvoiceKind, InvoiceMode, ItemInvoiceScreen, Step, parse_decimal, parse_place,
@@ -345,24 +343,6 @@ impl ItemInvoiceScreen {
     /// `dd-mm-yyyy`; the other fields are text the engine checks.
     fn submit_export(&mut self, field: ExportField) -> Step {
         match field {
-            ExportField::ZeroRated => {
-                let text = self.draft.export.zero_rated_text.trim().to_owned();
-                if text.is_empty() {
-                    return Step::Next;
-                }
-                match ZeroRatedOption::parse(&text) {
-                    Some(option) => {
-                        option
-                            .label()
-                            .clone_into(&mut self.draft.export.zero_rated_text);
-                        Step::Next
-                    }
-                    None => self.refuse(
-                        "Zero rated: type IGST (with payment of IGST) or LUT (under LUT/bond)."
-                            .to_owned(),
-                    ),
-                }
-            }
             ExportField::ShippingBillDate => {
                 let text = self.draft.export.shipping_bill_date_text.trim().to_owned();
                 if text.is_empty() {
@@ -376,9 +356,7 @@ impl ItemInvoiceScreen {
                     Err(e) => self.refuse(e.to_string()),
                 }
             }
-            ExportField::ShippingBillNo | ExportField::PortCode | ExportField::Country => {
-                Step::Next
-            }
+            ExportField::ShippingBillNo | ExportField::PortCode => Step::Next,
         }
     }
 

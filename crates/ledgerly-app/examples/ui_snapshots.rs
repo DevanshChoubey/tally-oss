@@ -46,9 +46,9 @@ use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
     Address, BankDetails, BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Company,
     EntityKind, Features, GstClassification, GstRegistration, Ledger, LedgerLine,
-    NegativeStockPolicy, PartyDetails, RegistrationType, ReservedGroup, StockItem, TaxDetails,
-    TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod, Voucher, VoucherMode,
-    VoucherStatus,
+    NatureOfTransaction, NegativeStockPolicy, PartyDetails, RegistrationType, ReservedGroup,
+    StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod, Voucher,
+    VoucherMode, VoucherStatus,
 };
 use time::OffsetDateTime;
 use time::macros::date;
@@ -1079,8 +1079,10 @@ fn godavari_company_file(dir: &Path) -> Api {
 }
 
 /// The sample company with Pacific Imports, a buyer outside India (registration Overseas, no
-/// GSTIN and no state; a street line and a place, as the e-invoice needs), under Sundry Debtors,
-/// at the next free ledger id.
+/// GSTIN and no state; a street line, a place and the country, United States of America, whose
+/// code US the e-invoice needs), under Sundry Debtors, and the sales ledger Export sales (LUT/Bond), whose nature of transaction
+/// is Exports – LUT/Bond (taxable at the sample Sales ledger's 18 per cent), at the next free
+/// ledger ids.
 fn godavari_export_file(dir: &Path) -> Api {
     let mut api = godavari_company_file(dir);
     let books = match api.books() {
@@ -1100,13 +1102,26 @@ fn godavari_export_file(dir: &Path) -> Api {
         state: None,
         address: Address {
             lines: vec!["200 Market Street".to_owned(), "San Francisco".to_owned()],
-            country: "United States".to_owned(),
+            country: "United States of America".to_owned(),
             ..Address::default()
         },
     });
-    match api.execute(ledgerly_api::Command::CreateLedger(pacific)) {
-        Ok(ledgerly_core::Outcome::Value(_)) => {}
-        other => panic!("the ledger was not created: {other:?}"),
+    let mut export_sales = ledger(
+        LedgerId(next + 1),
+        "Export sales (LUT/Bond)",
+        ReservedGroup::SalesAccounts,
+    );
+    export_sales.gst = Some(GstClassification {
+        hsn: None,
+        taxability: Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(18))),
+        nature: Some(NatureOfTransaction::ExportsLutBond),
+    });
+    for l in [pacific, export_sales] {
+        match api.execute(ledgerly_api::Command::CreateLedger(l)) {
+            Ok(ledgerly_core::Outcome::Value(_)) => {}
+            other => panic!("the ledger was not created: {other:?}"),
+        }
     }
     api
 }
@@ -1906,6 +1921,7 @@ fn create_masters(api: &mut Api) {
         hsn: Some(Hsn::parse("998313").unwrap()),
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::from(18))),
+        nature: None,
     });
     // Sample Buyer is bill-wise with 30 credit days, so its detail has an Open bills card.
     let mut sample_buyer = buyer(BUYER, "Sample Buyer Pvt Ltd", "27FGHIJ5678K1Z", 27);
@@ -3025,6 +3041,18 @@ fn light_shots() -> Vec<Shot> {
             .seek("KP/2205")
             .expect("GST returns", Some("KP/2205")),
         shot("masters.ledgers", &[(Key::M, NONE)]),
+        // The export state's sales ledger and buyer, altered as the party detail is: the nature
+        // of transaction in the GST details, and the party's Country.
+        shot("masters.export-sales-ledger", &[(Key::M, NONE)])
+            .on(Fixture::GodavariExport)
+            .seek("Export sales (LUT/Bond)")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .expect_in("Masters", "Ledger", "Export sales (LUT/Bond)"),
+        shot("masters.overseas-party", &[(Key::M, NONE)])
+            .on(Fixture::GodavariExport)
+            .seek("Pacific Imports")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .expect_in("Masters", "Ledger", "Pacific Imports"),
         // The mock's party detail is the alter form of a bill-wise party ledger (index.html:1803).
         // The cursor goes to Shree Ganesh Traders by name, then Ctrl+Enter alters it.
         shot("masters.ledger-detail", &[(Key::M, NONE)])
@@ -3799,25 +3827,22 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE)])
         .expect("Sales invoice", None),
         // An export to Pacific Imports under LUT (the mock's `sales-invoice.export`): the place
-        // is not asked, the zero-rated choice and the shipping bill, port and country are typed
-        // after the order number, and the engine charges no IGST. As for the other invoice states,
+        // is not asked, the sales ledger Export sales (LUT/Bond) gives the zero-rated choice, the
+        // shipping bill and port are typed after the order number, and the engine charges no
+        // IGST. As for the other invoice states,
         // a blank line after the last one moves to the narration, so no item list is open.
         invoice_line(
             shot("sales-invoice.export", &[(Key::F8, NONE)])
                 .on(Fixture::GodavariExport)
                 .type_text("Pacific")
                 .press(&[(Key::Enter, NONE)])
-                .type_text("Sales")
+                .type_text("Export sales")
                 .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
-                .type_text("LUT")
-                .press(&[(Key::Enter, NONE)])
                 .type_text("4411207")
                 .press(&[(Key::Enter, NONE)])
                 .type_text("21-11-2026")
                 .press(&[(Key::Enter, NONE)])
                 .type_text("INNSA1")
-                .press(&[(Key::Enter, NONE)])
-                .type_text("US")
                 .press(&[(Key::Enter, NONE)]),
             "Drip lateral",
             "25",

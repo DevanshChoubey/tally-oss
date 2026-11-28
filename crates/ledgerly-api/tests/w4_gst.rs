@@ -165,6 +165,7 @@ fn classified(mut l: Ledger, hsn: &str, percent: i64) -> Ledger {
         hsn: Some(Hsn::parse(hsn).unwrap()),
         taxability: Taxability::Taxable,
         rate_percent: Some(rate(percent)),
+        nature: None,
     });
     l
 }

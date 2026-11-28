@@ -141,6 +141,7 @@ fn class(hsn: Option<&str>, taxability: Taxability, percent: i64) -> GstClassifi
         hsn: hsn.map(|h| Hsn::parse(h).unwrap()),
         taxability,
         rate_percent: Some(Rate(Decimal::new(percent, 0))),
+        nature: None,
     }
 }
 

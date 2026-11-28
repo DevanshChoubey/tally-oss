@@ -143,6 +143,7 @@ fn classified(id: LedgerId, code: &str, taxability: Taxability, percent: Option<
         hsn: Some(Hsn::parse(code).unwrap()),
         taxability,
         rate_percent: percent.map(|p| Rate(Decimal::new(p, 0))),
+        nature: None,
     });
     l
 }

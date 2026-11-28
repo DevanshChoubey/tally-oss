@@ -442,7 +442,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"sales-invoice.period-locked","kind":"period-locked","hash":"screen=sales-invoice&state=period-locked","title":"Sales invoice, period locked","description":"Date falls on or before the lock date 31 Oct 2026: saving is blocked and the reason is shown."},
  {"id":"sales-invoice.save-confirm","kind":"happy","hash":"screen=sales-invoice&state=save-confirm","title":"Sales invoice, confirm save","description":"Enter on the last field asks to save; Ctrl+A saves from anywhere."},
  {"id":"sales-invoice.saved","kind":"happy","hash":"screen=sales-invoice&state=saved","title":"Sales invoice, saved","description":"A fresh invoice opens after saving, with a toast naming the voucher saved."},
- {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India: the place of supply is outside India and not asked, the zero-rated choice (with payment of IGST, or under LUT/bond) and the shipping bill, port and country are asked; under LUT no IGST is charged."},
+ {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."},
  {"id":"purchase-bill.choose","kind":"empty","hash":"screen=purchase-bill&state=choose","title":"Bill photo, choose a file","description":"Ctrl+Alt+O: the path of a bill photo (PNG or JPEG) or PDF is typed; Enter reads it on this computer. Nothing is read or kept until then."},
  {"id":"purchase-bill.ledger-lines","kind":"validation-error","hash":"screen=purchase-bill&state=ledger-lines","title":"Bill photo, choose the purchase ledger","description":"What the bill reader reads today: the printed supplier, bill number, date, taxable value, tax and total, drafted as ledger lines with a box on the image for each. The taxable value names no purchase ledger, so the person chooses one; the engine checks the draft after every choice and its verdict is the check line. Item rows are not read yet."},
  {"id":"purchase-bill.rejected","kind":"empty","hash":"screen=purchase-bill&state=rejected","title":"Bill photo, draft rejected","description":"Alt+D: the draft is rejected and nothing is posted; the rejection is in the AI activity log. Another bill can be read, or the bill typed."},
@@ -512,6 +512,8 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"bank.brs","kind":"happy","hash":"screen=bank&state=brs","title":"Bank reconciliation statement","description":"Balance as per books, each entry the bank has not cleared under its total, the balance as per bank, the statement's balance and the difference."},
  {"id":"bank.brs-exported","kind":"happy","hash":"screen=bank&state=brs-exported","title":"Bank reconciliation statement, exported","description":"Ctrl+E wrote the statement to a CSV or XLSX file; a note says where it went."},
  {"id":"masters.ledgers","kind":"happy","hash":"screen=masters&state=ledgers","title":"Masters, ledgers","description":"Ledgers by group with engine balances; filter as you type."},
+ {"id":"masters.export-sales-ledger","kind":"happy","hash":"screen=masters&state=export-sales-ledger","title":"Masters, export sales ledger","description":"A sales ledger's GST classification with its nature of transaction, Exports – LUT/Bond: a sale through it is zero-rated under LUT."},
+ {"id":"masters.overseas-party","kind":"happy","hash":"screen=masters&state=overseas-party","title":"Masters, buyer outside India","description":"A party ledger registered as Overseas: no GSTIN, the address, and the country picked from the e-invoice system's country list, whose code the export e-invoice sends."},
  {"id":"masters.ledger-detail","kind":"happy","hash":"screen=masters&state=ledger-detail","title":"Masters, party detail","description":"Party ledger: GSTIN with check, state, credit days, open bills."},
  {"id":"masters.items","kind":"happy","hash":"screen=masters&state=items","title":"Masters, stock items","description":"Items with HSN, GST rate, stock and value from the stock engine."},
  {"id":"masters.create-ledger","kind":"happy","hash":"screen=masters&state=create-ledger","title":"Masters, create ledger","description":"Create a party ledger; GSTIN fills the state and checks the check character."},
@@ -1564,12 +1566,11 @@ const INV_SEED={
  saved:{party:'sgt',date:'21-11-2026',lines:[],no:'SI/0419'},
  /* An export under LUT (IGST Act s.16(1)(a), s.16(3)(a)): the buyer is outside India, so the supply is inter-State
     whatever the place (s.7(5)(a)) and no IGST is charged. The product takes the LUT choice from the sales ledger's
-    nature of transaction and the shipping bill and port with the sale's export details
-    (help.tallysolutions.com/supplies-to-sez-gst/ and /generate-e-invoices-for-export-transactions/, read 2026-11-29);
-    here the choice is a field of the sale (PARITY-GAPS). */
- export:{party:'pacific',date:'21-11-2026',lines:[['lat16',25,R(3850)]],exp:{zr:'Under LUT/bond',sb:'4411207',sbd:'21-11-2026',port:'INNSA1',cty:'US'}}};
+    nature of transaction, the country from the party, and the shipping bill and port with the sale's export details
+    (help.tallysolutions.com/supplies-to-sez-gst/ and /generate-e-invoices-for-export-transactions/, read 2026-11-29). */
+ export:{party:'pacific',date:'21-11-2026',ledger:'Export sales (LUT/Bond)',lines:[['lat16',25,R(3850)]],exp:{sb:'4411207',sbd:'21-11-2026',port:'INNSA1'}}};
 /* The overseas buyer of the export state only: kept out of LEDGERS so no list or balance changes. */
-LED.pacific={id:'pacific',name:'Pacific Imports',group:'debtors',ob:0,gstin:'',st:null,overseas:true,city:'San Francisco'};
+LED.pacific={id:'pacific',name:'Pacific Imports',group:'debtors',ob:0,gstin:'',st:null,overseas:true,city:'San Francisco',street:'200 Market Street',country:'United States of America'};
 let INV=null;
 function invTotals(){const p=LED[INV.party];const r=computeInvoice(INV.lines.map(l=>({item:l.item,qty:l.qty,rate:l.rate})),INV.pos||p.st);
   /* under LUT/bond no IGST is charged (IGST Act s.16(3)(a)): no tax row, the value is the taxable value */
@@ -1640,10 +1641,10 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
     <div class="fld span2"><label for="v-party">Party</label><input id="v-party" class="flow" data-ta="party" value="${esc(p.name)}" autocomplete="off"><span class="hint" id="v-party-hint"></span></div>
     ${p.overseas?'<div class="fld"><label>Place of supply</label><div class="ro">Outside India</div></div>':`<div class="fld"><label for="v-pos">Place of supply</label><input id="v-pos" class="flow" data-ta="pos" value="${p.st} ${STATES[p.st]}" autocomplete="off"></div>`}
     <div class="fld"><label>Party GSTIN</label><div class="ro" id="v-gstin">${p.gstin?`${p.gstin} ${gc.ok?badge('Check OK','b-ok','check'):badge('Invalid','b-bad','x')}`:p.overseas?'<span class="t2">Outside India: no GSTIN</span>':'<span class="t2">Unregistered (B2C)</span>'}</div></div>
-    <div class="fld"><label>Sales ledger</label><div class="ro">Sales</div></div>
+    <div class="fld"><label>Sales ledger</label><div class="ro">${esc(s.ledger||'Sales')}</div></div>
     <div class="fld"><label for="v-ref">Buyer's order no.</label><input id="v-ref" class="flow" value="${st==='default'||st==='mode-list'?'SGT/PO/1131':''}"></div>
     <div class="fld"><label>e-Invoice</label><div class="ro" id="v-einv"></div></div>
-    ${s.exp?[['v-zr','Zero rated',s.exp.zr],['v-sb','Shipping bill no.',s.exp.sb],['v-sbd','Shipping bill date',s.exp.sbd],['v-port','Port code',s.exp.port],['v-cty','Country',s.exp.cty]].map(([id,l,v])=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" class="flow" value="${esc(v)}" autocomplete="off"></div>`).join(''):''}
+    ${s.exp?[['v-sb','Shipping bill no.',s.exp.sb],['v-sbd','Shipping bill date',s.exp.sbd],['v-port','Port code',s.exp.port]].map(([id,l,v])=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" class="flow" value="${esc(v)}" autocomplete="off"></div>`).join(''):''}
    </div>
    <table class="lines" id="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody></tbody></table>
    <div class="vfoot"><div class="stack">
@@ -2425,6 +2426,21 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(st==='items'){const sp=stockPosition();return head+`<div class="card"><table class="t" id="ml"><thead><tr><th>Item</th><th>HSN</th><th class="num">GST</th><th class="num">Stock</th><th class="num">Value at average cost ${prov('eng','stock engine')}</th></tr></thead><tbody>
     ${ITEMS.map((i,n)=>`<tr data-row="${i.id}" class="${i.hsn?'':'sel'}"><td>${esc(i.name)}</td><td>${i.hsn||badge('Missing: add HSN','b-bad','alert')}</td><td class="num">${i.gst}%</td><td class="num">${sp.qty[i.id]} ${i.unit}</td><td class="num">${inr(Math.max(sp.qty[i.id],0)*i.cost)}</td></tr>`).join('')}
     <tr class="total"><td colspan="4">Closing stock</td><td class="num">${inr(sp.value)}</td></tr></tbody></table></div>`}
+  /* The sales ledger of the export state (help.tallysolutions.com/supplies-to-sez-gst/ and the GSTR-1 data capture page,
+     read 2026-11-29): the nature of transaction is set in the ledger's GST details, and a sale through it takes it. */
+  if(st==='export-sales-ledger')return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label>Name</label><input value="Export sales (LUT/Bond)"></div><div class="fld"><label>Under</label><input value="Sales Accounts"></div><div class="fld"><label>Balance</label><div class="ro">${inr(0)}</div></div>
+    <div class="fld span2"><label>GST classification</label><div class="ro">${badge('On','b-ok')}</div></div>
+    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Taxability</label><input value="Taxable"></div><div class="fld"><label>Rate %</label><input class="num" value="18"></div>
+    <div class="fld span2"><label for="ml-nature">Nature of transaction</label><input id="ml-nature" value="Exports – LUT/Bond"></div></div>
+    <div class="vfoot"><div class="meta">A sale through this ledger to a buyer outside India is zero-rated under LUT: no IGST is charged.</div></div></div>`;
+  /* The buyer of the export state: the export e-invoice takes the country from the party's details
+     (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29). */
+  if(st==='overseas-party'){const L=LED.pacific;return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label>Name</label><input value="${esc(L.name)}"></div><div class="fld"><label>Under</label><input value="Sundry Debtors"></div><div class="fld"><label>Balance</label><div class="ro">${inr(0)}</div></div>
+    <div class="fld"><label>Registration</label><input value="Overseas"></div><div class="fld"><label>GSTIN</label><input value=""></div><div class="fld"><label>State</label><input value="From the GSTIN"></div><div class="fld"><label for="ml-country">Country</label><input id="ml-country" value="${esc(L.country)}"></div>
+    <div class="fld span2"><label>Address</label><input value="${esc(L.street)}"></div><div class="fld span2"><label>City</label><input value="${esc(L.city)}"></div></div>
+    <div class="vfoot"><div class="meta">The country is picked from the list of the e-invoice system's country codes; the export e-invoice sends its code.</div></div></div>`}
   if(st==='ledger-detail'){const L=LED.sgt;const g=gstinCheck(L.gstin);const bills=openBills().filter(x=>x.led==='sgt');
    return head+`<div class="grid g-main"><div class="card vsheet"><div class="vhead">
     <div class="fld span2"><label>Name</label><input value="${esc(L.name)}"></div><div class="fld"><label>Alias</label><input value="${L.alias}"></div><div class="fld"><label>Under</label><input value="Sundry debtors"></div>
@@ -2445,7 +2461,8 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   return head;
  },
  mount(st){const f=$('#mf');if(f)f.addEventListener('input',()=>{const q=f.value.toLowerCase();$$('#ml tr[data-row]').forEach(r=>r.style.display=r.dataset.q.includes(q)?'':'none')});
-  if(st==='gstin-error'){const g=$('#cl-gstin');g&&g.focus()}},
+  if(st==='gstin-error'){const g=$('#cl-gstin');g&&g.focus()}
+  if(st==='export-sales-ledger'||st==='overseas-party'){const g=$(st==='overseas-party'?'#ml-country':'#ml-nature');g&&g.focus()}},
  key(k,e,st){
   if(k==='Alt+C'){go(hashFor('masters','create-ledger'),'screen-push');return true}
   if(st==='suggested-ledger'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('masters','ledgers'));toast('Ledger "Printing and stationery" created under Indirect expenses.',true)});return true}if(k==='Alt+D'){go(hashFor('bank','default'));toast('No ledger created.',true);return true}}
@@ -2455,7 +2472,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(isTyping()&&k==='ArrowDown'){document.activeElement.blur();listMove('#ml',0);return true}
   return listKeys('#ml',k)},
  back(st){return ['ledgers'].includes(st)?hashFor('home'):hashFor('masters','ledgers')},
- keys(st){return ['create-ledger','gstin-error','ledger-detail'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
+ keys(st){return ['create-ledger','gstin-error','ledger-detail','export-sales-ledger','overseas-party'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
 };
 
 /* ---------- keyboard map ---------- */

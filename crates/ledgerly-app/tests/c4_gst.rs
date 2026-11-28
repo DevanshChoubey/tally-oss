@@ -218,6 +218,7 @@ fn setup(name: &str, registrations: Vec<GstRegistration>) -> Api {
         hsn: Some(Hsn::parse("998313").unwrap()),
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::from(18))),
+        nature: None,
     });
     for l in [
         buyer(ALPHA, "Alpha", ALPHA_GSTIN, 29),

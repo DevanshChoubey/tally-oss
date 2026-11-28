@@ -28,7 +28,8 @@
 //!   (set the taxability to nil-rated).
 //! * Recipient overseas (goods only, IGST Act s.2(5), s.16(1)(a)) or in an SEZ (s.16(1)(b)):
 //!   zero-rated; the supplier's choice of paying IGST or supplying under bond or LUT
-//!   (s.16(3)) is never defaulted and is read from [`SUPPLY_OPTION_KEY`].
+//!   (s.16(3)) is never defaulted; it is read from the sales ledger's nature of transaction or
+//!   from [`SUPPLY_OPTION_KEY`].
 //! * Deemed export (CGST Act s.147): a taxable supply to a regular registered recipient that the
 //!   voucher marks with the option `deemed_export`. Whether a supply is one of the notified
 //!   categories is the user's declaration; it is not derived.
@@ -36,9 +37,16 @@
 //!
 //! # The supplier's option
 //!
-//! The model has no typed field for the s.16(3) choice or for a deemed export, so it is read from
+//! The accounting product records the s.16(3) choice on the sales ledger, as its GST nature of
+//! transaction (`NatureOfTransaction`: "Exports Taxable" and "Sales to SEZ – Taxable" with
+//! payment, "Exports – LUT/Bond" and "Sales to SEZ – LUT/Bond" without, "System Inferred" with
+//! payment for an SEZ; help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/
+//! and /supplies-to-sez-gst/, read 2026-11-29), and the sale takes it from the ledgers it posts
+//! to. Imported data, and a deemed export, may instead carry it in
 //! `Voucher::extra[SUPPLY_OPTION_KEY]` with the value `with_payment`, `under_lut` or
-//! `deemed_export` (see `docs/interface-requests.md`, G6). An unknown value is `Unsupported`.
+//! `deemed_export` (see `docs/interface-requests.md`, G6). An unknown value is `Unsupported`, and
+//! so are ledgers with different natures, a nature that does not fit the party, and a voucher
+//! value that disagrees with the ledger.
 //! `under_lut` on a voucher that also posts an IGST amount is `Unsupported` (the two contradict:
 //! no tax is charged under LUT, s.16(3)(a)).
 //!
@@ -59,8 +67,8 @@
 
 use ledgerly_core::{Date, DrCr, Outcome};
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, GstHistory, Masters, RegistrationType, StockItem, TaxLedgerKind,
-    Taxability, Voucher, VoucherMode, VoucherStatus,
+    BaseVoucherKind, BillRefKind, GstHistory, Masters, NatureOfTransaction, RegistrationType,
+    StockItem, TaxLedgerKind, Taxability, Voucher, VoucherMode, VoucherStatus,
 };
 
 use crate::GstError;
@@ -474,6 +482,7 @@ fn classify_outward(
     option: SupplyOption,
 ) -> Result<Outcome<SupplyKind>, GstError> {
     let recipient = supported!(recipient_of(v, masters)?);
+    let option = supported!(with_ledger_nature(v, masters, option, recipient));
     match option {
         SupplyOption::DeemedExport => match recipient {
             Recipient::Regular => match facts.taxability {
@@ -513,6 +522,77 @@ fn classify_outward(
             },
             Recipient::Regular | Recipient::OtherDomestic => Ok(by_taxability(facts)),
         },
+    }
+}
+
+/// The supply option once the sales ledgers' nature of transaction is read: the accounting
+/// product records an export or an SEZ supply through it ("Exports Taxable", "Exports – LUT/Bond",
+/// "Sales to SEZ – Taxable", "Sales to SEZ – LUT/Bond"; "System Inferred" for a taxable SEZ
+/// supply; help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/
+/// and /supplies-to-sez-gst/, read 2026-11-29). Ledgers with different natures, a nature that does
+/// not fit the party, or a voucher option (imported data) that disagrees with the ledger are
+/// `Unsupported`: nothing is picked.
+fn with_ledger_nature(
+    v: &Voucher,
+    masters: &Masters,
+    option: SupplyOption,
+    recipient: Recipient,
+) -> Outcome<SupplyOption> {
+    let natures: std::collections::BTreeSet<NatureOfTransaction> = v
+        .inventory_lines
+        .iter()
+        .filter_map(|l| l.ledger)
+        .chain(v.ledger_lines.iter().map(|l| l.ledger))
+        .filter_map(|id| masters.ledgers.get(&id))
+        .filter_map(|l| l.gst.as_ref().and_then(|g| g.nature))
+        .collect();
+    let mut it = natures.iter();
+    let Some(&nature) = it.next() else {
+        return Outcome::Value(option);
+    };
+    if it.next().is_some() {
+        return Outcome::unsupported(
+            "sales ledgers with different natures of transaction",
+            "one invoice is either with or without payment of IGST (IGST Act s.16(3)); use sales ledgers with one nature of transaction",
+        );
+    }
+    let mismatch = || {
+        Outcome::unsupported(
+            format!("nature of transaction {nature:?} on this party"),
+            "the sales ledger's nature of transaction names an export or a supply to an SEZ, and the party is not one; choose a sales ledger that fits the party",
+        )
+    };
+    let from_ledger = match (nature, recipient) {
+        (
+            NatureOfTransaction::SystemInferred | NatureOfTransaction::SalesToSezTaxable,
+            Recipient::Sez,
+        )
+        | (NatureOfTransaction::ExportsTaxable, Recipient::Overseas) => SupplyOption::WithPayment,
+        (
+            NatureOfTransaction::SystemInferred,
+            Recipient::Overseas | Recipient::Regular | Recipient::OtherDomestic,
+        ) => SupplyOption::NotStated,
+        (NatureOfTransaction::ExportsLutBond, Recipient::Overseas)
+        | (NatureOfTransaction::SalesToSezLutBond, Recipient::Sez) => SupplyOption::UnderLut,
+        (
+            NatureOfTransaction::ExportsTaxable | NatureOfTransaction::ExportsLutBond,
+            Recipient::Sez | Recipient::Regular | Recipient::OtherDomestic,
+        )
+        | (
+            NatureOfTransaction::SalesToSezTaxable | NatureOfTransaction::SalesToSezLutBond,
+            Recipient::Overseas | Recipient::Regular | Recipient::OtherDomestic,
+        ) => return mismatch(),
+    };
+    match (option, from_ledger) {
+        (SupplyOption::NotStated, from_ledger) => Outcome::Value(from_ledger),
+        (option, SupplyOption::NotStated) => Outcome::Value(option),
+        (option, from_ledger) if option == from_ledger => Outcome::Value(option),
+        (SupplyOption::WithPayment | SupplyOption::UnderLut | SupplyOption::DeemedExport, _) => {
+            Outcome::unsupported(
+                "the voucher's supply option and the sales ledger's nature of transaction",
+                "they disagree on payment of IGST (IGST Act s.16(3)); correct one of them",
+            )
+        }
     }
 }
 

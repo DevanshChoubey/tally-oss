@@ -244,6 +244,7 @@ fn masters() -> Masters {
                 hsn: None,
                 taxability: Taxability::Taxable,
                 rate_percent: Some(rate(5)),
+                nature: None,
             }),
             party: None,
             ..party_ledger(SALES_LEDGER, RegistrationType::Regular, None, KARNATAKA)

@@ -28,9 +28,10 @@ use ledgerly_core::{
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, Company, CostCategory, CostCentre, EntityKind,
     Features, Godown, Group, GstClassification, Ledger, LedgerLine, MasterSnapshot, Masters,
-    Nature, NegativeStockPolicy, PartyDetails, RegistrationType, ReservedGroup, ReservedLedger,
-    StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
-    Voucher, VoucherMode, VoucherStatus, seed_groups::reserved_groups,
+    Nature, NatureOfTransaction, NegativeStockPolicy, PartyDetails, RegistrationType,
+    ReservedGroup, ReservedLedger, StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability,
+    Unit, UnitKind, ValuationMethod, Voucher, VoucherMode, VoucherStatus,
+    seed_groups::reserved_groups,
 };
 use time::macros::date;
 
@@ -207,6 +208,7 @@ fn fill(books: &mut Books) {
         hsn: None,
         taxability: Taxability::Exempt,
         rate_percent: None,
+        nature: None,
     });
     kaveri.tally = Some(ledgerly_core::TallyRef {
         guid: "guid-1".to_owned(),
@@ -949,6 +951,7 @@ fn bank_tax_and_gst_fields_are_checked() {
         hsn: "9983".to_owned(),
         taxability: Taxability::Exempt,
         rate_percent: "5".to_owned(),
+        nature: None,
     });
     // provenance: derived; only a taxable ledger carries a rate.
     assert_eq!(invalid_field(build_ledger(&b, d)), "GST rate");
@@ -1340,6 +1343,7 @@ fn every_screen_state_draws() {
             hsn: String::new(),
             taxability: Taxability::Taxable,
             rate_percent: String::new(),
+            nature: None,
         });
     }
     frame(&ctx, &mut s, &mut app, RawInput::default());
@@ -1491,4 +1495,55 @@ fn an_empty_list_draws_the_glyph_of_the_empty_state_in_the_tertiary_colour() {
         colours.contains(&tertiary),
         "no glyph in the tertiary colour among {colours:?}"
     );
+}
+
+// provenance: derived. The accounting product records an export's zero-rated choice as the sales
+// ledger's nature of transaction in its GST details (help.tallysolutions.com/supplies-to-sez-gst/,
+// read 2026-11-29); the form is where it is set, so the choice the form holds is the one the
+// ledger stores, and opening that ledger again shows it.
+#[test]
+fn the_nature_of_transaction_set_on_the_form_is_stored_and_shown_again() {
+    let b = books();
+    let mut d = LedgerDraft {
+        name: "Export sales (LUT/Bond)".to_owned(),
+        group: Some(gid(&b, ReservedGroup::SalesAccounts)),
+        ..LedgerDraft::default()
+    };
+    d.gst = Some(GstDraft {
+        hsn: String::new(),
+        taxability: Taxability::Taxable,
+        rate_percent: "18".to_owned(),
+        nature: Some(NatureOfTransaction::ExportsLutBond),
+    });
+    let snapshot = build_ledger(&b, d).unwrap();
+    let MasterSnapshot::Ledger(l) = &snapshot else {
+        panic!("a ledger");
+    };
+    assert_eq!(
+        l.gst.as_ref().unwrap().nature,
+        Some(NatureOfTransaction::ExportsLutBond)
+    );
+    let MasterDraft::Ledger(again) = MasterDraft::from_existing(&snapshot).value().unwrap() else {
+        panic!("a ledger form");
+    };
+    assert_eq!(
+        again.gst.unwrap().nature,
+        Some(NatureOfTransaction::ExportsLutBond)
+    );
+}
+
+// provenance: observed. The party's Country is picked from a list of names, as the accounting
+// product's is (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read
+// 2026-11-29); the list is the e-invoice system's Country Codes master
+// (einvoice1.gst.gov.in/Others/MasterCodes, read 2026-11-29), which names "United States of
+// America" and has no "United States".
+#[test]
+fn the_country_is_a_name_of_the_list() {
+    let b = books();
+    let mut p = party(RegistrationType::Overseas, "");
+    p.country = "United States".to_owned();
+    assert_eq!(invalid_field(with_party(&b, p.clone())), "Country");
+    p.country = "United States of America".to_owned();
+    let l = as_ledger(with_party(&b, p).unwrap());
+    assert_eq!(l.party.unwrap().address.country, "United States of America");
 }

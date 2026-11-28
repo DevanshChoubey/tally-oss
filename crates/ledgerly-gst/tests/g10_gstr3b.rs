@@ -164,6 +164,7 @@ fn class(hsn: Option<&str>, taxability: Taxability, percent: Option<i64>) -> Gst
         hsn: hsn.map(|h| Hsn::parse(h).unwrap()),
         taxability,
         rate_percent: percent.map(|p| Rate(Decimal::new(p, 0))),
+        nature: None,
     }
 }
 

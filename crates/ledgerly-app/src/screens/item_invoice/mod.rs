@@ -17,9 +17,9 @@
 //! and help.tallysolutions.com/tally-prime/sales-process/faq-sales/, read 2026-11-23). The engine
 //! adds the party line and the tax lines, as it does for an item invoice.
 //!
-//! A sale to a party outside India or to an SEZ unit also asks the zero-rated choice, and an
-//! export the shipping bill, port and country (the `export` module, round s23); an export's
-//! place of supply is outside India and not asked.
+//! An export also asks the shipping bill and the port (the `export` module, round s23); the
+//! s.16(3) choice is the sales ledger's nature of transaction and the country the party's. An
+//! export's place of supply is outside India and not asked.
 //!
 //! # Where the numbers come from (rule C4: the UI never sums anything)
 //!
@@ -91,9 +91,7 @@ use thiserror::Error;
 
 pub use self::draft::{BillRow, InvoiceDraft, InvoiceRow, ParticularRow};
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, tax_rows};
-pub use self::export::{
-    ExportDraft, ExportField, ZeroRatedOption, ZeroRatedParty, export_fields, zero_rated_party,
-};
+pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
 pub use self::picker::{ItemHit, search_items};
 
 /// How many type-ahead entries are listed at most.
@@ -254,9 +252,6 @@ pub enum InvoiceError {
     /// An amount does not fit.
     #[error(transparent)]
     Money(#[from] MoneyError),
-    /// An export detail cannot be read.
-    #[error("{0}")]
-    Export(String),
     /// The input needs behaviour that is not built.
     #[error("not supported yet: {} ({})", .0.what, .0.reason)]
     Unsupported(Unsupported),

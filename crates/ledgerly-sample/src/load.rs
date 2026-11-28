@@ -320,7 +320,9 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
                     lines: l.street.iter().chain(l.city.iter()).cloned().collect(),
                     pincode: l.pincode.clone(),
                     state: Some(state_code(&field, state)?),
-                    country: String::new(),
+                    // A name of the country list the party form picks from
+                    // (`ledgerly_model::country`), so a sample party can be altered and saved.
+                    country: "India".to_owned(),
                 },
             })
         }
@@ -336,6 +338,7 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
                 TaxabilitySeed::Taxable => Taxability::Taxable,
             },
             rate_percent: Some(Rate(parse_decimal(&field, &g.rate)?)),
+            nature: None,
         }),
         None => None,
     };

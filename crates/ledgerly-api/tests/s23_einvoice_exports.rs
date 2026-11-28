@@ -19,7 +19,9 @@
 //!   read 2026-11-28). An SEZ unit is a registered person and keeps its GSTIN and state.
 //! * `ExpDtls.ShipBNo`, `ShipBDt` and `Port` go together: the accounting product sends the
 //!   shipping bill details only when all three are given (same page). `CntCode` is the two-letter
-//!   country code.
+//!   country code: the voucher's key when imported data set one, else the code of the party's
+//!   Country (the product takes it from the party details, same page) in the e-invoice system's
+//!   Country Codes master (einvoice1.gst.gov.in/Others/MasterCodes, read 2026-11-29).
 
 #![allow(
     clippy::unwrap_used,
@@ -480,6 +482,45 @@ fn the_shipping_bill_port_and_country_go_in_exp_dtls() {
     assert_eq!(v["ExpDtls"]["ShipBDt"], "07/10/2026");
     assert_eq!(v["ExpDtls"]["Port"], "INMAA1");
     assert_eq!(v["ExpDtls"]["CntCode"], "US");
+}
+
+// provenance: observed. The product takes an export's country from the party details
+// (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29), and the
+// e-invoice system's Country Codes master lists "United Arab Emirates" as AE
+// (einvoice1.gst.gov.in/Others/MasterCodes, read 2026-11-29); the sale carries no export key.
+#[test]
+fn the_country_comes_from_the_party() {
+    let (_dir, mut api) = company_file();
+    let mut buyer = foreign_buyer();
+    if let Some(p) = buyer.party.as_mut() {
+        p.address.country = "United Arab Emirates".to_owned();
+    }
+    ok(api.execute(Command::CreateLedger(buyer)));
+    let id = save_note(&mut api, "EX/0009", sale(OVERSEAS, None, "under_lut"));
+    let v = json_of(&api, id);
+    assert_eq!(v["ExpDtls"]["CntCode"], "AE");
+}
+
+// provenance: observed. "United States" is not a name of the Country Codes master (it lists
+// "United States of America"; einvoice1.gst.gov.in/Others/MasterCodes, read 2026-11-29), so it has
+// no code and no CntCode is sent (optional in the schema); a code typed as the Country ("AE") is
+// not a listed name either.
+#[test]
+fn a_country_named_in_words_sends_no_country_code() {
+    let (_dir, mut api) = books();
+    let id = save_note(&mut api, "EX/0010", sale(OVERSEAS, None, "under_lut"));
+    let v = json_of(&api, id);
+    assert!(v.get("ExpDtls").is_none(), "{v}");
+
+    let (_dir, mut api) = company_file();
+    let mut buyer = foreign_buyer();
+    if let Some(p) = buyer.party.as_mut() {
+        p.address.country = "AE".to_owned();
+    }
+    ok(api.execute(Command::CreateLedger(buyer)));
+    let id = save_note(&mut api, "EX/0011", sale(OVERSEAS, None, "under_lut"));
+    let v = json_of(&api, id);
+    assert!(v.get("ExpDtls").is_none(), "{v}");
 }
 
 // provenance: derived (module docs): the shipping bill details go together, so a number with no

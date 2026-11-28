@@ -160,6 +160,7 @@ fn company_file(composition: bool) -> (tempfile::TempDir, Api) {
         hsn: Some(Hsn::parse("3917").unwrap()),
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::from(18))),
+        nature: None,
     });
     for l in [customer, sales] {
         assert!(matches!(

@@ -71,7 +71,14 @@ fn mcp(company: &Path, lines: &[Value]) -> Output {
     {
         let mut stdin = child.stdin.take().unwrap();
         for line in lines {
-            writeln!(stdin, "{line}").unwrap();
+            // A server that exits first (a missing company file exits 2 before reading) closes
+            // its input; the rest of the lines then have nowhere to go. Every other write error
+            // still fails the test, and the caller checks the exit code and the output.
+            match writeln!(stdin, "{line}") {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => break,
+                Err(e) => panic!("writing to the server: {e}"),
+            }
         }
     }
     child.wait_with_output().unwrap()

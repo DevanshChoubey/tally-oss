@@ -356,8 +356,17 @@ fn supply_type_of(
 
 /// `ExpDtls` from the voucher's export keys: `None` when none is set, refused when they are set
 /// on a supply that is not an export, when the shipping bill details are incomplete, or when the
-/// date cannot be read.
-fn export_details(v: &Voucher, supply_type: SupplyType) -> Result<Option<ExportDetails>, String> {
+/// date cannot be read. The country is the voucher's key when imported data set one, else, on an
+/// export, the code of the party's Country: the product takes it from the party details
+/// (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29), and
+/// the code is the e-invoice system's Country Codes master's ([`ledgerly_model::country`]). A
+/// Country that is not a name of that list has no code and sends no `CntCode`, which the schema
+/// leaves optional.
+fn export_details(
+    books: &Books,
+    v: &Voucher,
+    supply_type: SupplyType,
+) -> Result<Option<ExportDetails>, String> {
     let get = |key: &str| {
         v.extra
             .get(key)
@@ -367,7 +376,16 @@ fn export_details(v: &Voucher, supply_type: SupplyType) -> Result<Option<ExportD
     let bill_no = get(EXPORT_SHIPPING_BILL_NO_KEY);
     let bill_date = get(EXPORT_SHIPPING_BILL_DATE_KEY);
     let port = get(EXPORT_PORT_CODE_KEY);
-    let country = get(EXPORT_COUNTRY_CODE_KEY);
+    let country = get(EXPORT_COUNTRY_CODE_KEY).or_else(|| {
+        if !supply_type.is_export() {
+            return None;
+        }
+        v.party
+            .and_then(|id| books.masters.ledgers.get(&id))
+            .and_then(|l| l.party.as_ref())
+            .and_then(|p| ledgerly_model::country::country_code(&p.address.country))
+            .map(str::to_owned)
+    });
     if bill_no.is_none() && bill_date.is_none() && port.is_none() && country.is_none() {
         return Ok(None);
     }
@@ -447,7 +465,7 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
         Outcome::Value(t) => t,
         Outcome::Unsupported(u) => return Ok(Mapped(Outcome::Unsupported(u))),
     };
-    let export = match export_details(v, supply_type) {
+    let export = match export_details(books, v, supply_type) {
         Ok(x) => x,
         Err(why) => return Ok(no(why)),
     };

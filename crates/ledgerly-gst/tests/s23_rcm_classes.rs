@@ -115,6 +115,7 @@ fn service(id: LedgerId, sac: &str, percent: i64) -> Ledger {
         hsn: Some(Hsn::parse(sac).unwrap()),
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::new(percent, 0))),
+        nature: None,
     });
     l
 }

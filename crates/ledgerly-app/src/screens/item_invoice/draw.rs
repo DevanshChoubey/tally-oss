@@ -251,11 +251,9 @@ pub struct LineShown {
 /// The id, caption and hint of an export field.
 fn export_spec(field: ExportField) -> (&'static str, &'static str, &'static str) {
     match field {
-        ExportField::ZeroRated => ("zero-rated", "Zero rated", "IGST or LUT"),
         ExportField::ShippingBillNo => ("ship-bill", "Shipping bill no.", ""),
         ExportField::ShippingBillDate => ("ship-date", "Shipping bill date", "dd-mm-yyyy"),
         ExportField::PortCode => ("port", "Port code", ""),
-        ExportField::Country => ("country", "Country", "two letters, e.g. AE"),
     }
 }
 

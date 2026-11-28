@@ -1,6 +1,6 @@
 # App against mock
 
-684 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+690 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -119,7 +119,6 @@
 | hc | sales-invoice.validation-error | 0.6007 |
 | hc | ai.ask.result | 0.6008 |
 | dark | import.file-backed-up | 0.6008 |
-| hc | sales-invoice.export | 0.6009 |
 | dark | review.default | 0.6015 |
 | light | hi.import.file-backed-up | 0.6016 |
 | dark | hi.import.file-overwritten | 0.6017 |
@@ -242,6 +241,7 @@
 | light | bank.ai-suggestions | 0.6440 |
 | light | balance-sheet.voucher-irn-type | 0.6443 |
 | light | ca.sheet-delete-template | 0.6444 |
+| hc | sales-invoice.export | 0.6446 |
 | dark | import.refused | 0.6449 |
 | light | import.validation-error | 0.6451 |
 | hc | debit-note.validation-error | 0.6452 |
@@ -268,7 +268,6 @@
 | dark | sales-invoice.default | 0.6523 |
 | dark | balance-sheet.voucher-irn-recorded | 0.6529 |
 | dark | ai.ai-settings.local-download-failed | 0.6533 |
-| light | sales-invoice.export | 0.6535 |
 | hc | security.off-confirm | 0.6541 |
 | dark | trial-balance.default | 0.6546 |
 | light | import.checking | 0.6546 |
@@ -321,7 +320,6 @@
 | light | keys.classic | 0.6676 |
 | dark | keys.classic | 0.6677 |
 | light | sales-invoice.print-preview | 0.6677 |
-| dark | sales-invoice.export | 0.6681 |
 | dark | balance-sheet.voucher-irn-cancel | 0.6690 |
 | dark | ca.sheet-import | 0.6691 |
 | dark | home.auditor | 0.6693 |
@@ -333,6 +331,7 @@
 | light | balance-sheet.voucher-ewb-extend | 0.6701 |
 | dark | profit-and-loss.print-busy | 0.6708 |
 | dark | balance-sheet.voucher-ewb-extend | 0.6715 |
+| light | sales-invoice.export | 0.6719 |
 | dark | gst.recon-explain | 0.6721 |
 | light | home.auditor | 0.6722 |
 | light | gst.gstr1-correction | 0.6727 |
@@ -364,6 +363,7 @@
 | light | sales-invoice.saved | 0.6852 |
 | hc | outstanding.receivables | 0.6870 |
 | hc | journal.validation-error | 0.6875 |
+| dark | sales-invoice.export | 0.6877 |
 | light | hi.gst.gstr1 | 0.6880 |
 | dark | ai-settings.off | 0.6890 |
 | light | einvoice.default | 0.6894 |
@@ -443,6 +443,7 @@
 | light | payment.bill-wise | 0.7321 |
 | light | balance-sheet.group | 0.7324 |
 | light | backup.default | 0.7327 |
+| hc | masters.overseas-party | 0.7329 |
 | dark | debit-note.validation-error | 0.7330 |
 | dark | palette.search | 0.7332 |
 | hc | ai.ask.failed | 0.7338 |
@@ -479,6 +480,7 @@
 | hc | setup.company-composition | 0.7533 |
 | hc | profit-and-loss.loading | 0.7546 |
 | hc | masters.create-ledger | 0.7562 |
+| hc | masters.export-sales-ledger | 0.7564 |
 | dark | security.users | 0.7566 |
 | light | credit-note.default | 0.7570 |
 | hc | ai.ask.idle | 0.7571 |
@@ -488,6 +490,7 @@
 | light | day-book.default | 0.7607 |
 | light | ai.quick-entry.loading | 0.7610 |
 | light | debit-note.default | 0.7612 |
+| dark | masters.overseas-party | 0.7618 |
 | light | gst.recon-explain-asking | 0.7618 |
 | light | gst.cmp08 | 0.7623 |
 | dark | credit-note.default | 0.7627 |
@@ -507,6 +510,7 @@
 | dark | masters.ledger-detail | 0.7688 |
 | dark | ai.ask.unsupported | 0.7691 |
 | dark | ai.purchase-bill.rejected | 0.7694 |
+| light | masters.overseas-party | 0.7696 |
 | light | ai.purchase-bill.rejected | 0.7696 |
 | dark | day-book.default | 0.7702 |
 | hc | stock-summary.loading | 0.7709 |
@@ -530,6 +534,7 @@
 | dark | setup.new-tab | 0.7765 |
 | light | masters.ledger-detail | 0.7767 |
 | light | ai.ask.failed | 0.7787 |
+| dark | masters.export-sales-ledger | 0.7795 |
 | light | journal.print-preview | 0.7796 |
 | hc | security.recovery-key | 0.7815 |
 | light | journal.default | 0.7820 |
@@ -538,6 +543,7 @@
 | light | contra.validation-error | 0.7853 |
 | dark | journal.default | 0.7860 |
 | light | ai.quick-entry.read-failed | 0.7873 |
+| light | masters.export-sales-ledger | 0.7876 |
 | light | ai.ask.idle | 0.7880 |
 | hc | bank.empty | 0.7882 |
 | hc | masters.create-item | 0.7885 |
@@ -2069,18 +2075,6 @@ SSIM 0.6008
 </tr>
 </table>
 
-## hc / sales-invoice.export
-
-SSIM 0.6009
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/sales-invoice.export.webp" width="480" alt="mock hc sales-invoice.export"></td>
-<td><img src="app-captures/hc/sales-invoice.export.webp" width="480" alt="app hc sales-invoice.export"></td>
-</tr>
-</table>
-
 ## dark / review.default
 
 SSIM 0.6015
@@ -3545,6 +3539,18 @@ SSIM 0.6444
 </tr>
 </table>
 
+## hc / sales-invoice.export
+
+SSIM 0.6446
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/sales-invoice.export.webp" width="480" alt="mock hc sales-invoice.export"></td>
+<td><img src="app-captures/hc/sales-invoice.export.webp" width="480" alt="app hc sales-invoice.export"></td>
+</tr>
+</table>
+
 ## dark / import.refused
 
 SSIM 0.6449
@@ -3854,18 +3860,6 @@ SSIM 0.6533
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.ai-settings.local-download-failed.webp" width="480" alt="mock dark ai.ai-settings.local-download-failed"></td>
 <td><img src="app-captures/dark/ai.ai-settings.local-download-failed.webp" width="480" alt="app dark ai.ai-settings.local-download-failed"></td>
-</tr>
-</table>
-
-## light / sales-invoice.export
-
-SSIM 0.6535
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/sales-invoice.export.webp" width="480" alt="mock light sales-invoice.export"></td>
-<td><img src="app-captures/light/sales-invoice.export.webp" width="480" alt="app light sales-invoice.export"></td>
 </tr>
 </table>
 
@@ -4493,18 +4487,6 @@ SSIM 0.6677
 </tr>
 </table>
 
-## dark / sales-invoice.export
-
-SSIM 0.6681
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/sales-invoice.export.webp" width="480" alt="mock dark sales-invoice.export"></td>
-<td><img src="app-captures/dark/sales-invoice.export.webp" width="480" alt="app dark sales-invoice.export"></td>
-</tr>
-</table>
-
 ## dark / balance-sheet.voucher-irn-cancel
 
 SSIM 0.6690
@@ -4634,6 +4616,18 @@ SSIM 0.6715
 <tr>
 <td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-ewb-extend.webp" width="480" alt="mock dark balance-sheet.voucher-ewb-extend"></td>
 <td><img src="app-captures/dark/balance-sheet.voucher-ewb-extend.webp" width="480" alt="app dark balance-sheet.voucher-ewb-extend"></td>
+</tr>
+</table>
+
+## light / sales-invoice.export
+
+SSIM 0.6719
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/sales-invoice.export.webp" width="480" alt="mock light sales-invoice.export"></td>
+<td><img src="app-captures/light/sales-invoice.export.webp" width="480" alt="app light sales-invoice.export"></td>
 </tr>
 </table>
 
@@ -5006,6 +5000,18 @@ SSIM 0.6875
 <tr>
 <td><img src="mock-v2/captures/states/hc/journal.validation-error.webp" width="480" alt="mock hc journal.validation-error"></td>
 <td><img src="app-captures/hc/journal.validation-error.webp" width="480" alt="app hc journal.validation-error"></td>
+</tr>
+</table>
+
+## dark / sales-invoice.export
+
+SSIM 0.6877
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/sales-invoice.export.webp" width="480" alt="mock dark sales-invoice.export"></td>
+<td><img src="app-captures/dark/sales-invoice.export.webp" width="480" alt="app dark sales-invoice.export"></td>
 </tr>
 </table>
 
@@ -5957,6 +5963,18 @@ SSIM 0.7327
 </tr>
 </table>
 
+## hc / masters.overseas-party
+
+SSIM 0.7329
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.overseas-party.webp" width="480" alt="mock hc masters.overseas-party"></td>
+<td><img src="app-captures/hc/masters.overseas-party.webp" width="480" alt="app hc masters.overseas-party"></td>
+</tr>
+</table>
+
 ## dark / debit-note.validation-error
 
 SSIM 0.7330
@@ -6389,6 +6407,18 @@ SSIM 0.7562
 </tr>
 </table>
 
+## hc / masters.export-sales-ledger
+
+SSIM 0.7564
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.export-sales-ledger.webp" width="480" alt="mock hc masters.export-sales-ledger"></td>
+<td><img src="app-captures/hc/masters.export-sales-ledger.webp" width="480" alt="app hc masters.export-sales-ledger"></td>
+</tr>
+</table>
+
 ## dark / security.users
 
 SSIM 0.7566
@@ -6494,6 +6524,18 @@ SSIM 0.7612
 <tr>
 <td><img src="mock-v2/captures/states/light/debit-note.default.webp" width="480" alt="mock light debit-note.default"></td>
 <td><img src="app-captures/light/debit-note.default.webp" width="480" alt="app light debit-note.default"></td>
+</tr>
+</table>
+
+## dark / masters.overseas-party
+
+SSIM 0.7618
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.overseas-party.webp" width="480" alt="mock dark masters.overseas-party"></td>
+<td><img src="app-captures/dark/masters.overseas-party.webp" width="480" alt="app dark masters.overseas-party"></td>
 </tr>
 </table>
 
@@ -6722,6 +6764,18 @@ SSIM 0.7694
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.purchase-bill.rejected.webp" width="480" alt="mock dark ai.purchase-bill.rejected"></td>
 <td><img src="app-captures/dark/ai.purchase-bill.rejected.webp" width="480" alt="app dark ai.purchase-bill.rejected"></td>
+</tr>
+</table>
+
+## light / masters.overseas-party
+
+SSIM 0.7696
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.overseas-party.webp" width="480" alt="mock light masters.overseas-party"></td>
+<td><img src="app-captures/light/masters.overseas-party.webp" width="480" alt="app light masters.overseas-party"></td>
 </tr>
 </table>
 
@@ -7001,6 +7055,18 @@ SSIM 0.7787
 </tr>
 </table>
 
+## dark / masters.export-sales-ledger
+
+SSIM 0.7795
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.export-sales-ledger.webp" width="480" alt="mock dark masters.export-sales-ledger"></td>
+<td><img src="app-captures/dark/masters.export-sales-ledger.webp" width="480" alt="app dark masters.export-sales-ledger"></td>
+</tr>
+</table>
+
 ## light / journal.print-preview
 
 SSIM 0.7796
@@ -7094,6 +7160,18 @@ SSIM 0.7873
 <tr>
 <td><img src="mock-v2/captures/states/light/ai.quick-entry.read-failed.webp" width="480" alt="mock light ai.quick-entry.read-failed"></td>
 <td><img src="app-captures/light/ai.quick-entry.read-failed.webp" width="480" alt="app light ai.quick-entry.read-failed"></td>
+</tr>
+</table>
+
+## light / masters.export-sales-ledger
+
+SSIM 0.7876
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.export-sales-ledger.webp" width="480" alt="mock light masters.export-sales-ledger"></td>
+<td><img src="app-captures/light/masters.export-sales-ledger.webp" width="480" alt="app light masters.export-sales-ledger"></td>
 </tr>
 </table>
 

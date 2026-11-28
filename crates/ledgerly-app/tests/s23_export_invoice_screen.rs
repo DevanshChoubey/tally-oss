@@ -1,5 +1,8 @@
-//! S23: the zero-rated choice and the export details of a sale on the invoice screen, and their
-//! way to the engine (`Voucher::extra`, read by voucher tax and the e-invoice).
+//! S23: an export or SEZ sale on the invoice screen. The zero-rated choice comes from the sales
+//! ledger's nature of transaction and the country from the party's details, as the accounting
+//! product takes them (help.tallysolutions.com/supplies-to-sez-gst/ and
+//! /generate-e-invoices-for-export-transactions/, read 2026-11-29); the sale asks only the
+//! shipping bill and port, which go to the engine in `Voucher::extra` (read by the e-invoice).
 //!
 //! Provenance: derived. Ten Widgets (HSN 8471, 18 per cent slab of the bundled pack) at
 //! Rs 1,000.00 are Rs 10,000.00 taxable. A sale to a party outside India is a zero-rated export
@@ -7,8 +10,8 @@
 //! LUT no IGST is charged (s.16(3)(a)): the value is 10,000.00 with no tax line. With payment of
 //! IGST (s.16(3)(b)) it is 18% of 10,000.00 = 1,800.00 and the value 11,800.00. With no choice the
 //! engine refuses, since the supplier makes it (s.16(3)). The keys and their formats are those
-//! `ledgerly_api::einvoice` reads (shipping bill date as yyyy-mm-dd, the country as a two-letter
-//! code).
+//! `ledgerly_api::einvoice` reads (shipping bill date as yyyy-mm-dd); the e-invoice's country is
+//! the code of the party's Country in the Country Codes master (`ledgerly_model::country`).
 
 #![allow(
     clippy::unwrap_used,
@@ -31,9 +34,10 @@ use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
-    Address, BaseVoucherKind, Books, Company, EntityKind, Features, GstHistory, GstRegistration,
-    Ledger, Masters, NegativeStockPolicy, PartyDetails, RegistrationType, ReservedGroup, StockItem,
-    TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
+    Address, BaseVoucherKind, Books, Company, EntityKind, Features, GstClassification, GstHistory,
+    GstRegistration, Ledger, Masters, NatureOfTransaction, NegativeStockPolicy, PartyDetails,
+    RegistrationType, ReservedGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit,
+    UnitKind, ValuationMethod,
 };
 use time::OffsetDateTime;
 use time::macros::date;
@@ -45,6 +49,9 @@ const SGST: LedgerId = LedgerId(31);
 const IGST: LedgerId = LedgerId(32);
 const OVERSEAS: LedgerId = LedgerId(13);
 const SEZ_UNIT: LedgerId = LedgerId(14);
+const EXPORT_LUT: LedgerId = LedgerId(21);
+const EXPORT_TAXABLE: LedgerId = LedgerId(22);
+const SEZ_LUT: LedgerId = LedgerId(23);
 
 fn state(code: u8) -> StateCode {
     StateCode::new(code).unwrap()
@@ -112,7 +119,7 @@ fn ledgers() -> Vec<Ledger> {
                 state: None,
                 address: Address {
                     lines: vec!["200 Market Street".to_owned(), "San Francisco".to_owned()],
-                    country: "United States".to_owned(),
+                    country: "United States of America".to_owned(),
                     ..Address::default()
                 },
             }),
@@ -129,10 +136,34 @@ fn ledgers() -> Vec<Ledger> {
             ..plain(SEZ_UNIT, "Sez Unit", ReservedGroup::SundryDebtors)
         },
         plain(SALES, "Sales", ReservedGroup::SalesAccounts),
+        sales_with(
+            EXPORT_LUT,
+            "Exports LUT",
+            NatureOfTransaction::ExportsLutBond,
+        ),
+        sales_with(
+            EXPORT_TAXABLE,
+            "Exports taxable",
+            NatureOfTransaction::ExportsTaxable,
+        ),
+        sales_with(SEZ_LUT, "SEZ LUT", NatureOfTransaction::SalesToSezLutBond),
         tax(CGST, "CGST", TaxLedgerKind::Cgst),
         tax(SGST, "SGST", TaxLedgerKind::Sgst),
         tax(IGST, "IGST", TaxLedgerKind::Igst),
     ]
+}
+
+/// A sales ledger whose GST details carry `nature` and no rate (the item's rate applies).
+fn sales_with(id: LedgerId, name: &str, nature: NatureOfTransaction) -> Ledger {
+    Ledger {
+        gst: Some(GstClassification {
+            hsn: None,
+            taxability: Taxability::Taxable,
+            rate_percent: None,
+            nature: Some(nature),
+        }),
+        ..plain(id, name, ReservedGroup::SalesAccounts)
+    }
 }
 
 fn unit() -> Unit {
@@ -297,18 +328,15 @@ fn app(books: Books, worker: ApiWorker) -> AppCtx {
     }
 }
 
-/// Types the party, the sales ledger and the reference, then `choice` and the export details
-/// of an overseas buyer, and one line of ten Widgets at 1,000.00.
-fn fill_export(s: &mut ItemInvoiceScreen, m: &Masters, choice: &str) {
+/// Types the overseas party, the sales ledger `account` and the reference, then the export
+/// details, and one line of ten Widgets at 1,000.00.
+fn fill_export(s: &mut ItemInvoiceScreen, m: &Masters, account: &str) {
     s.set_party_text("pacific");
     s.submit(m);
     assert_eq!(s.focus(), Field::Account, "an export's place is not asked");
-    s.set_account_text("sales");
+    s.set_account_text(account);
     s.submit(m);
     assert_eq!(s.focus(), Field::Reference);
-    s.submit(m);
-    assert_eq!(s.focus(), Field::Export(ExportField::ZeroRated));
-    choice.clone_into(&mut s.draft_mut().export.zero_rated_text);
     s.submit(m);
     assert_eq!(s.focus(), Field::Export(ExportField::ShippingBillNo));
     "4411207".clone_into(&mut s.draft_mut().export.shipping_bill_no);
@@ -317,8 +345,6 @@ fn fill_export(s: &mut ItemInvoiceScreen, m: &Masters, choice: &str) {
     s.submit(m);
     assert_eq!(s.draft().export.shipping_bill_date_text, "06-10-2026");
     "innsa1".clone_into(&mut s.draft_mut().export.port_code);
-    s.submit(m);
-    "us".clone_into(&mut s.draft_mut().export.country_code);
     s.submit(m);
     assert_eq!(s.focus(), Field::Item(0));
     s.set_item_text(0, "widget");
@@ -334,14 +360,13 @@ fn rupees(r: i64) -> Paise {
     Paise::new(r * 100)
 }
 
-// provenance: derived (module docs): under LUT, no IGST, value 10,000.00; the keys as the
-// e-invoice reads them.
+// provenance: derived (module docs): through an Exports – LUT/Bond ledger, no IGST, value
+// 10,000.00; the keys as the e-invoice reads them, and its country from the party.
 #[test]
 fn under_lut_the_engine_charges_no_igst_and_the_sale_carries_the_export_keys() {
     let (worker, books) = setup("under_lut");
     let mut screen = sales_screen(&books);
-    fill_export(&mut screen, &books.masters, "lut");
-    assert_eq!(screen.draft().export.zero_rated_text, "Under LUT/bond");
+    fill_export(&mut screen, &books.masters, "exports lut");
     let mut app = app(books, worker);
     until(&mut screen, &mut app, "tax block", |s, m| {
         matches!(s.gst_status(m), GstStatus::Computed(_))
@@ -367,11 +392,9 @@ fn under_lut_the_engine_charges_no_igst_and_the_sale_carries_the_export_keys() {
     assert_eq!(
         keys,
         vec![
-            ("export_country_code", "US"),
             ("export_port_code", "INNSA1"),
             ("export_shipping_bill_date", "2026-10-06"),
             ("export_shipping_bill_no", "4411207"),
-            ("gst_supply_option", "under_lut"),
         ]
     );
 
@@ -400,7 +423,8 @@ fn under_lut_the_engine_charges_no_igst_and_the_sale_carries_the_export_keys() {
     };
     assert_eq!(saved.extra, v.extra, "the saved sale keeps the keys");
     // The e-invoice reads the keys the screen wrote: an export without payment (EXPWOP) and its
-    // ExpDtls, the shipping bill date as dd/mm/yyyy (e-invoice schema, cited in einvoice.rs).
+    // ExpDtls, the shipping bill date as dd/mm/yyyy (e-invoice schema, cited in einvoice.rs), and
+    // the party's country.
     let compact: String = json.chars().filter(|c| !c.is_whitespace()).collect();
     for want in [
         "\"SupTyp\":\"EXPWOP\"",
@@ -413,16 +437,13 @@ fn under_lut_the_engine_charges_no_igst_and_the_sale_carries_the_export_keys() {
     }
 }
 
-// provenance: derived (module docs): with payment, IGST 18% of 10,000.00 = 1,800.00.
+// provenance: derived (module docs): through an Exports Taxable ledger, with payment, IGST 18%
+// of 10,000.00 = 1,800.00.
 #[test]
 fn with_payment_the_engine_charges_igst() {
     let (worker, books) = setup("with_payment");
     let mut screen = sales_screen(&books);
-    fill_export(&mut screen, &books.masters, "igst");
-    assert_eq!(
-        screen.draft().export.zero_rated_text,
-        "With payment of IGST"
-    );
+    fill_export(&mut screen, &books.masters, "exports taxable");
     let mut app = app(books, worker);
     until(&mut screen, &mut app, "tax block", |s, m| {
         matches!(s.gst_status(m), GstStatus::Computed(_))
@@ -440,13 +461,14 @@ fn with_payment_the_engine_charges_igst() {
     assert_eq!(block.invoice_total, rupees(11_800));
 }
 
-// provenance: derived (module docs): with no choice the engine says the supplier must make it
-// (IGST Act s.16(3)); the screen never picks one.
+// provenance: derived (module docs): through a sales ledger with no nature of transaction there
+// is no choice, and the engine says the supplier must make it (IGST Act s.16(3)); the screen
+// never picks one.
 #[test]
 fn with_no_choice_the_engine_says_one_is_needed() {
     let (worker, books) = setup("no_choice");
     let mut screen = sales_screen(&books);
-    fill_export(&mut screen, &books.masters, "");
+    fill_export(&mut screen, &books.masters, "sales");
     let mut app = app(books, worker);
     until(&mut screen, &mut app, "answer", |s, m| {
         matches!(s.gst_status(m), GstStatus::Unsupported(_))
@@ -458,25 +480,39 @@ fn with_no_choice_the_engine_says_one_is_needed() {
     assert!(u.reason.contains("s.16(3)"), "{}", u.reason);
 }
 
-// provenance: derived (module docs): an SEZ unit is asked only the choice (no shipping bill), and
-// keeps its place of supply.
+// provenance: derived (module docs): an SEZ unit keeps its place of supply and is asked no
+// export field (no shipping bill); through a Sales to SEZ – LUT/Bond ledger no IGST is charged
+// (s.16(3)(a)), so the value is 10,000.00 with no tax line.
 #[test]
-fn an_sez_sale_asks_the_choice_and_the_place() {
-    let (_worker, books) = setup("sez");
+fn an_sez_sale_asks_the_place_and_takes_the_choice_from_the_ledger() {
+    let (worker, books) = setup("sez");
     let mut screen = sales_screen(&books);
-    let m = &books.masters;
+    let m = books.masters.clone();
     screen.set_party_text("sez unit");
-    screen.submit(m);
+    screen.submit(&m);
     assert_eq!(screen.focus(), Field::Place);
     "27".clone_into(&mut screen.draft_mut().place_text);
-    screen.submit(m);
-    screen.set_account_text("sales");
-    screen.submit(m);
-    screen.submit(m);
-    assert_eq!(screen.focus(), Field::Export(ExportField::ZeroRated));
-    "bond".clone_into(&mut screen.draft_mut().export.zero_rated_text);
-    screen.submit(m);
+    screen.submit(&m);
+    screen.set_account_text("sez lut");
+    screen.submit(&m);
+    screen.submit(&m);
     assert_eq!(screen.focus(), Field::Item(0));
+    screen.set_item_text(0, "widget");
+    screen.submit(&m);
+    "10".clone_into(&mut screen.draft_mut().rows[0].qty_text);
+    screen.submit(&m);
+    "1000".clone_into(&mut screen.draft_mut().rows[0].rate_text);
+    screen.submit(&m);
+    let mut app = app(books, worker);
+    until(&mut screen, &mut app, "tax block", |s, m| {
+        matches!(s.gst_status(m), GstStatus::Computed(_))
+    });
+    let masters = &app.books.as_ref().unwrap().masters;
+    let GstStatus::Computed(block) = screen.gst_status(masters) else {
+        panic!("computed");
+    };
+    assert!(block.heads.is_empty(), "no tax: {:?}", block.heads);
+    assert_eq!(block.invoice_total, rupees(10_000));
 }
 
 // provenance: derived (module docs): a domestic buyer is asked no export field.
@@ -494,23 +530,6 @@ fn a_domestic_sale_asks_no_export_field() {
     screen.submit(m);
     screen.submit(m);
     assert_eq!(screen.focus(), Field::Item(0));
-}
-
-// provenance: derived (module docs): a choice that names neither option is refused on Enter.
-#[test]
-fn a_choice_naming_neither_option_is_refused() {
-    let (_worker, books) = setup("bad_choice");
-    let mut screen = sales_screen(&books);
-    let m = &books.masters;
-    screen.set_party_text("pacific");
-    screen.submit(m);
-    screen.set_account_text("sales");
-    screen.submit(m);
-    screen.submit(m);
-    "maybe".clone_into(&mut screen.draft_mut().export.zero_rated_text);
-    screen.submit(m);
-    assert_eq!(screen.focus(), Field::Export(ExportField::ZeroRated));
-    assert!(screen.error_text().unwrap().contains("LUT"));
 }
 
 /// Every piece of text a frame of `screen` paints.
@@ -552,13 +571,11 @@ fn the_head_of_an_export_says_outside_india_and_offers_the_export_fields() {
     assert!(text.contains("Outside India\n"), "{text}");
     assert!(text.contains("Outside India: no GSTIN"), "{text}");
     assert!(!text.contains("Not applicable: B2C"), "{text}");
-    for caption in [
-        "Zero rated",
-        "Shipping bill no.",
-        "Shipping bill date",
-        "Port code",
-        "Country",
-    ] {
+    for caption in ["Shipping bill no.", "Shipping bill date", "Port code"] {
         assert!(text.contains(caption), "{caption} in {text}");
     }
+    assert!(
+        !text.contains("Zero rated"),
+        "the choice is the ledger's: {text}"
+    );
 }

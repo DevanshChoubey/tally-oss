@@ -186,15 +186,30 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   supply date (s.12(3)/s.13(3)). Building the mark needs voucher tax (or the invoice API) to give
   a marked purchase its tax-free lines and its `rcm.rs` liability, a change to the shared invoice
   answer, and a supply-date field.
-- Built in s23: a sale to an overseas party or an SEZ unit asks "Zero rated" (with payment of IGST,
-  or under LUT/bond) in the sales voucher head, after the order number; voucher tax, GSTR-1 6A/6B,
-  GSTR-3B 3.1(b) and the e-invoice read it (`Voucher::extra["gst_supply_option"]`, IGST Act s.16(3)
-  as substituted by the Finance Act 2021). Left empty, the engine says the choice is needed; it is
-  never defaulted (`tests/s23_export_invoice_screen.rs`, mock `sales-invoice.export`).
-- **DELIBERATE** the zero-rated choice is a field of the sale. The accounting product records it
-  through the sales ledger's nature of transaction ("Sales to SEZ – LUT/Bond",
-  help.tallysolutions.com/supplies-to-sez-gst/, read 2026-11-29); the ledgers here hold no nature
-  of transaction and the engine reads the choice from the voucher, so the sale asks it.
+- Built in s23: the zero-rated choice comes from the sales ledger's nature of transaction, as the
+  accounting product records it (help.tallysolutions.com/supplies-to-sez-gst/ and
+  help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+  read 2026-11-29). The ledger master's GST details offer "Nature of transaction": System Inferred,
+  Exports Taxable, Exports – LUT/Bond, Sales to SEZ – Taxable, Sales to SEZ – LUT/Bond. Exports
+  Taxable and Sales to SEZ – Taxable are with payment of IGST, the two LUT/Bond natures without,
+  and System Inferred is with payment for an SEZ unit (the SEZ page uses it for taxable SEZ
+  sales) and gives no choice for an export. A sale takes it from the ledgers it posts to and does
+  not ask it; voucher tax, GSTR-1 6A/6B, GSTR-3B 3.1(b) and the e-invoice read it (IGST Act s.16(3)
+  as substituted by the Finance Act 2021). With no nature set, the engine says the choice is needed
+  (s.16(3)); it is never defaulted. Two ledgers with different natures, a nature that does not fit
+  the party (an export nature on an SEZ unit, say), or a `gst_supply_option` key from imported data
+  that disagrees with the ledger is Unsupported (`ledgerly-gst/tests/g6_classify.rs`,
+  `ledgerly-app/tests/s23_export_invoice_screen.rs`, mock `masters.export-sales-ledger` and
+  `sales-invoice.export`).
+- **NOT BUILT** the natures "Exports Exempt" and "Sales to SEZ – Exempt" (exempt or nil-rated
+  supplies to an overseas or SEZ recipient stay Unsupported), the other natures the product lists
+  for purchases and domestic sales, and the per-voucher override of the nature on the GST Rate and
+  Related Details screen (help.tallysolutions.com/generate-e-invoices-for-export-transactions/).
+- **NOT BUILT** the nature of transaction is not read by the imports: the accounting product's XML
+  import, the spreadsheet import and the migration check create sales ledgers with no nature (a
+  sale through one then needs the choice, s.16(3)); set it on the ledger after the import. The XML
+  export leaves the whole GST classification out and lists it (`ledgerly-tally-bridge`
+  file_export.rs).
 - Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
   sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
   GSTN manual's 6A Exports tile takes them
@@ -1374,18 +1389,27 @@ Open, with the reason:
   with state, place of supply 96 and PIN 999999 (schema validation 21; the product's export page,
   <https://help.tallysolutions.com/how-to-generate-e-invoices-for-export-transactions-tallyhelp/>,
   read 2026-11-28). `ExpDtls` carries the shipping bill number, date and port only all together, as
-  that page says, and the country code as given; `RefClm` is not written (the page has Claim refund
+  that page says, and the country code from the party; `RefClm` is not written (the page has Claim refund
   set to No) and `ForCur` and `TotInvValFc` are not written (the books hold no foreign currency).
 - Built in s23: a sale to an overseas party asks the export details in the sales voucher head:
-  shipping bill number, shipping bill date, port code and country code, each optional, written to
-  the voucher's `extra` keys the e-invoice reads (`export_shipping_bill_no`,
-  `export_shipping_bill_date` as yyyy-mm-dd, `export_port_code`, `export_country_code`), as the
-  product's export e-invoice page lists them
+  shipping bill number, shipping bill date and port code, each optional, written to the voucher's
+  `extra` keys the e-invoice reads (`export_shipping_bill_no`, `export_shipping_bill_date` as
+  yyyy-mm-dd, `export_port_code`), as the product's export e-invoice page lists them
   (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29). The place
-  of supply is not asked for an export and shows "Outside India".
-- **DELIBERATE** the country is typed on the sale as a two-letter code; the product takes it from
-  the party details (same page). The party's address country here is free text, not the code the
-  e-invoice needs.
+  of supply is not asked for an export and shows "Outside India". The country comes from the
+  party's details, as that page says: the party ledger's Country is picked from a list of names,
+  the e-invoice system's Country Codes master (250 rows, transcribed in `ledgerly-model`
+  country.rs from einvoice1.gst.gov.in/Others/MasterCodes, read 2026-11-29 and checked against
+  the page by SHA-256), and the e-invoice sends the name's code as `CntCode`. A Country the list
+  does not hold (older data, an import) has no code and sends no `CntCode` (optional in the
+  schema); the form refuses to save it (`ledgerly-model/tests/s23_country.rs`,
+  `ledgerly-api/tests/s23_einvoice_exports.rs`, `ledgerly-app/tests/u6_masters.rs`, mock
+  `masters.overseas-party`). An `export_country_code` key from imported data is still read first.
+  The sample's parties now carry the listed name "India" instead of an empty Country.
+- **NOT BUILT** the port code's length (six characters on the GSTR-1 data capture page) is not
+  checked, and the port is typed, not picked from the master's Port Codes list. The State field of
+  a party outside India is shown as for any party: no product page read says how the product
+  shows it, except the UAE's Emirates option (export e-invoice page), which is not built.
 - **NOT BUILT** exports of services stay refused in the e-invoice, as voucher tax refuses them
   (s.13 and s.2(6) are not modelled).
 - **NOT BUILT** e-way bills of a stock transfer (godowns have no address or state), a delivery note

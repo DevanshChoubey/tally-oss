@@ -28,9 +28,10 @@ use ledgerly_gst::classify::{SUPPLY_OPTION_KEY, SupplyKind, classify_line};
 use ledgerly_gst::pack::{RuleSet, load_pack};
 use ledgerly_model::{
     Address, BaseVoucherKind, BillAllocation, BillRefKind, GstClassification, GstHistory,
-    InventoryLine, Ledger, LedgerLine, Masters, NumberingConfig, NumberingMethod, PartyDetails,
-    RegistrationType, RestartPeriod, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit,
-    UnitKind, ValuationMethod, Voucher, VoucherMode, VoucherStatus, VoucherType,
+    InventoryLine, Ledger, LedgerLine, Masters, NatureOfTransaction, NumberingConfig,
+    NumberingMethod, PartyDetails, RegistrationType, RestartPeriod, StockItem, TaxDetails,
+    TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod, Voucher, VoucherMode,
+    VoucherStatus, VoucherType,
 };
 use time::macros::date;
 
@@ -121,6 +122,7 @@ fn class(taxability: Taxability, percent: Option<i64>, hsn: Option<&str>) -> Gst
         hsn: hsn.map(|h| Hsn::parse(h).unwrap()),
         taxability,
         rate_percent: percent.map(|p| Rate(Decimal::new(p, 0))),
+        nature: None,
     }
 }
 
@@ -865,4 +867,124 @@ fn two_item_history_entries_from_one_date_are_an_error() {
         run(&item_voucher(PARTY), 0, &m),
         Err(GstError::Invalid { .. })
     ));
+}
+
+// ---- S23: the s.16(3) choice from the sales ledger's nature of transaction -----------------
+//
+// Source: the accounting product records an export or a supply to an SEZ through the sales
+// ledger's nature of transaction: "Exports Taxable" is 6A WPAY, "Exports – LUT/Bond" is WOPAY,
+// "Sales to SEZ – Taxable" is an SEZ supply with payment and "Sales to SEZ – LUT/Bond" one without
+// (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+// read 2026-11-29); a taxable supply to an SEZ uses "System Inferred"
+// (help.tallysolutions.com/supplies-to-sez-gst/, read 2026-11-29).
+
+fn sales_with_nature(nature: NatureOfTransaction) -> Masters {
+    let mut m = sales(taxable18(), Some("8501"));
+    let ledger = m.ledgers.get_mut(&SALES_LEDGER).unwrap();
+    let mut gst = ledger
+        .gst
+        .clone()
+        .unwrap_or(class(Taxability::Taxable, None, None));
+    gst.nature = Some(nature);
+    ledger.gst = Some(gst);
+    m
+}
+
+#[test]
+fn an_export_through_an_exports_lut_bond_ledger_is_under_lut() {
+    // provenance: derived (source above): "Exports – LUT/Bond" is an export without payment.
+    let m = sales_with_nature(NatureOfTransaction::ExportsLutBond);
+    assert_eq!(
+        kind(&item_voucher(OVERSEAS_PARTY), 0, &m),
+        SupplyKind::ExportUnderLut
+    );
+}
+
+#[test]
+fn an_export_through_an_exports_taxable_ledger_is_with_payment() {
+    // provenance: derived (source above): "Exports Taxable" is an export with payment.
+    let m = sales_with_nature(NatureOfTransaction::ExportsTaxable);
+    assert_eq!(
+        kind(&item_voucher(OVERSEAS_PARTY), 0, &m),
+        SupplyKind::ExportWithPayment
+    );
+}
+
+#[test]
+fn sez_natures_give_the_sez_kinds() {
+    // provenance: derived (source above): "Sales to SEZ – Taxable" and "System Inferred" are with
+    // payment, "Sales to SEZ – LUT/Bond" without.
+    for (nature, want) in [
+        (
+            NatureOfTransaction::SalesToSezTaxable,
+            SupplyKind::SezWithPayment,
+        ),
+        (
+            NatureOfTransaction::SystemInferred,
+            SupplyKind::SezWithPayment,
+        ),
+        (
+            NatureOfTransaction::SalesToSezLutBond,
+            SupplyKind::SezUnderLut,
+        ),
+    ] {
+        let m = sales_with_nature(nature);
+        assert_eq!(kind(&item_voucher(SEZ_PARTY), 0, &m), want, "{nature:?}");
+    }
+}
+
+#[test]
+fn an_export_through_a_system_inferred_ledger_still_needs_the_choice() {
+    // provenance: derived. The product's export pages name "Exports Taxable" and "Exports –
+    // LUT/Bond" for exports and say nothing of "System Inferred" for one; s.16(3) is not defaulted.
+    let m = sales_with_nature(NatureOfTransaction::SystemInferred);
+    assert_unsupported(&item_voucher(OVERSEAS_PARTY), 0, &m);
+}
+
+#[test]
+fn a_nature_that_does_not_fit_the_party_is_refused() {
+    // provenance: derived. An export nature names a supply outside India and an SEZ nature one to
+    // an SEZ; on any other party the ledger and the party contradict, so nothing is picked.
+    let export = sales_with_nature(NatureOfTransaction::ExportsLutBond);
+    assert_unsupported(&item_voucher(SEZ_PARTY), 0, &export);
+    assert_unsupported(&item_voucher(PARTY), 0, &export);
+    let sez = sales_with_nature(NatureOfTransaction::SalesToSezLutBond);
+    assert_unsupported(&item_voucher(OVERSEAS_PARTY), 0, &sez);
+    assert_unsupported(&item_voucher(PARTY), 0, &sez);
+}
+
+#[test]
+fn a_voucher_choice_that_disagrees_with_the_ledger_is_refused() {
+    // provenance: derived. Imported data can carry the choice on the voucher; when the ledger says
+    // the other, neither is picked. When they agree the supply is classified.
+    let m = sales_with_nature(NatureOfTransaction::ExportsLutBond);
+    assert_unsupported(
+        &with_option(item_voucher(OVERSEAS_PARTY), "with_payment"),
+        0,
+        &m,
+    );
+    assert_eq!(
+        kind(
+            &with_option(item_voucher(OVERSEAS_PARTY), "under_lut"),
+            0,
+            &m
+        ),
+        SupplyKind::ExportUnderLut
+    );
+}
+
+#[test]
+fn two_sales_ledgers_with_different_natures_are_refused() {
+    // provenance: derived. One invoice cannot be both with and without payment of IGST.
+    let mut m = sales_with_nature(NatureOfTransaction::ExportsLutBond);
+    let mut other = m.ledgers.get(&SALES_LEDGER).unwrap().clone();
+    other.id = SERVICE_LEDGER;
+    other.name = "Export sales taxable".to_owned();
+    other.gst.as_mut().unwrap().nature = Some(NatureOfTransaction::ExportsTaxable);
+    m.ledgers.insert(SERVICE_LEDGER, other);
+    let mut v = item_voucher(OVERSEAS_PARTY);
+    let mut second = inv_line();
+    second.ledger = Some(SERVICE_LEDGER);
+    v.inventory_lines.push(second);
+    assert_unsupported(&v, 0, &m);
 }

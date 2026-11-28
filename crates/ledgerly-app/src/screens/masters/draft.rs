@@ -15,9 +15,9 @@ use ledgerly_core::{
 };
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, CostCategory, CostCentre, Features, Godown, Group,
-    GstClassification, Ledger, MasterSnapshot, Nature, PartyDetails, RegistrationType,
-    ReservedLedger, StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind,
-    ValuationMethod,
+    GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction, PartyDetails,
+    RegistrationType, ReservedLedger, StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability,
+    Unit, UnitKind, ValuationMethod,
 };
 
 use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
@@ -112,6 +112,9 @@ pub struct GstDraft {
     pub taxability: Taxability,
     /// Rate in percent; empty when none. Only a taxable ledger may carry one.
     pub rate_percent: String,
+    /// The nature of transaction of a sales ledger for exports and SEZ supplies; `None` when not
+    /// set.
+    pub nature: Option<NatureOfTransaction>,
 }
 
 /// A ledger form.
@@ -664,6 +667,7 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
             hsn: g.hsn.as_ref().map_or_default(|h| h.as_str().to_owned()),
             taxability: g.taxability,
             rate_percent: g.rate_percent.map_or_default(|r| r.0.to_string()),
+            nature: g.nature,
         }),
     }
 }
@@ -812,6 +816,11 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
     };
     let pan = build_pan(&p.pan, gstin.as_ref())?;
     let country = clean_name("Country", &p.country)?;
+    // The country is picked from the e-invoice system's Country Codes master, as the accounting
+    // product picks it from a list (`ledgerly_model::country`).
+    if !ledgerly_model::country::is_listed_country(&country) {
+        return Err(invalid("Country", "choose a country from the list"));
+    }
     let pincode = p.pincode.trim();
     let pin_ok = pincode.is_empty()
         || p.registration == RegistrationType::Overseas
@@ -899,6 +908,7 @@ fn build_gst(g: &GstDraft) -> Result<GstClassification, MasterError> {
         hsn: parse_hsn(&g.hsn)?,
         taxability: g.taxability,
         rate_percent,
+        nature: g.nature,
     })
 }
 
