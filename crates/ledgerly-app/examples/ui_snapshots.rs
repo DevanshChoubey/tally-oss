@@ -511,6 +511,11 @@ enum Fixture {
     Blank,
     /// [`Fixture::Blank`] with inventory on ([`blank_inventory_company_file`]).
     BlankInventory,
+    /// Sahyadri Agro Implements, the composition sample
+    /// ([`ledgerly_sample::composition::create_composition`]): the mock's `gst.cmp08`.
+    Composition,
+    /// The composition sample with no category recorded: the mock's `gst.cmp08-no-category`.
+    CompositionNoCategory,
     /// No company at all: the shell exactly as the app's `main` builds it
     /// (`Shell::cold_start`), with nothing opened. This is what a user sees on first launch.
     Cold,
@@ -629,6 +634,8 @@ impl Fixture {
             }
             Fixture::GodavariTemplate => Some(godavari_templates_file(dir, false)),
             Fixture::GodavariStock => Some(godavari_templates_file(dir, true)),
+            Fixture::Composition => Some(composition_file(dir, true)),
+            Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
             Fixture::Cold | Fixture::ColdRecent | Fixture::ColdLocked => None,
         }
     }
@@ -674,6 +681,8 @@ impl Fixture {
                     | Fixture::GodavariEncrypted
                     | Fixture::GodavariTemplate
                     | Fixture::GodavariStock
+                    | Fixture::Composition
+                    | Fixture::CompositionNoCategory
                     | Fixture::Cold
                     | Fixture::ColdRecent
                     | Fixture::ColdLocked => None,
@@ -1222,6 +1231,18 @@ fn godavari_einvoicing_file(dir: &Path) -> Api {
 }
 
 /// The sample company with no 2B file, no IMS action and no filing recorded.
+/// The composition sample in `dir`, with its Manufacturer category when `category`.
+fn composition_file(dir: &Path, category: bool) -> Api {
+    let path = dir.join("snapshot-composition.ledgerly");
+    let _removed = std::fs::remove_file(&path);
+    if category {
+        ledgerly_sample::composition::create_composition(&path, sample_clock()).unwrap()
+    } else {
+        ledgerly_sample::composition::create_composition_without_category(&path, sample_clock())
+            .unwrap()
+    }
+}
+
 fn godavari_no_2b_file(dir: &Path) -> Api {
     let path = ledgerly_sample::path_under(dir);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -2434,9 +2455,10 @@ fn setup_shot(state: &'static str, after_company: usize) -> Shot {
         .type_text(SETUP_CITY)
         .press(&[(Key::Tab, NONE)])
         .type_text(SETUP_GSTIN)
-        // State, GST filing, Books begin, then the Company file field, which stays blank: the
-        // capture shows the default path under the user's Documents folder.
+        // State, Registration type, GST filing, Books begin, then the Company file field, which
+        // stays blank: the capture shows the default path under the user's Documents folder.
         .press(&[
+            (Key::Tab, NONE),
             (Key::Tab, NONE),
             (Key::Tab, NONE),
             (Key::Tab, NONE),
@@ -2896,6 +2918,16 @@ fn light_shots() -> Vec<Shot> {
             .expect("Backups and updates", None),
         // The tabs are 1 GSTR-1, 2 GSTR-3B, 3 reconciliation (`screens/gst.rs`). The capture
         // company has no 2B data, so the reconciliation tab is the mock's empty state.
+        // A composition company's GST returns open on CMP-08 for the last quarter ended before
+        // the capture's 21 Nov 2026: July to September (index.html gst.cmp08).
+        shot("gst.cmp08", &[(Key::G, NONE)])
+            .on(Fixture::Composition)
+            .wait(60)
+            .expect_bar("GST returns", "CMP-08"),
+        shot("gst.cmp08-no-category", &[(Key::G, NONE)])
+            .on(Fixture::CompositionNoCategory)
+            .wait(60)
+            .expect_bar("GST returns", "CMP-08"),
         shot("gst.gstr3b", &[(Key::G, NONE), (Key::Num2, NONE)])
             .wait(60)
             .expect("GST returns", None),
@@ -3284,6 +3316,13 @@ fn light_shots() -> Vec<Shot> {
         setup_shot("setup.gstin-error", 0)
             .click_named("State")
             .click_named_scrolling("24 Gujarat", "01 Jammu and Kashmir")
+            .expect_bar("Company setup", "Setup, step 2 of 7"),
+        // The company step with Registration type set to Composition by clicks (no key opens the
+        // list): the CMP-02 category, Manufacturer first, replaces the GST filing choice
+        // (index.html setup.company-composition).
+        setup_shot("setup.company-composition", 0)
+            .click_named("Registration type")
+            .click_named("Composition")
             .expect_bar("Company setup", "Setup, step 2 of 7"),
         // A company with masters and no voucher: Home as it opens (index.html home.empty).
         shot("home.empty", &[]).on(Fixture::New),

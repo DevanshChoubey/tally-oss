@@ -491,6 +491,8 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"gst.gstr1","kind":"happy","hash":"screen=gst&state=gstr1","title":"GSTR-1, November","description":"Sections built from sales vouchers with exception buckets: Ready, Not relevant, Mismatch, Needs correction."},
  {"id":"gst.gstr1-correction","kind":"validation-error","hash":"screen=gst&state=gstr1-correction","title":"GSTR-1, needs correction","description":"An item with no HSN code holds back the HSN summary; drill to the master to fix."},
  {"id":"gst.gstr3b","kind":"happy","hash":"screen=gst&state=gstr3b","title":"GSTR-3B working, November","description":"Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."},
+ {"id":"gst.cmp08","kind":"happy","hash":"screen=gst&state=cmp08","title":"CMP-08, July to September","description":"A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are not in the books."},
+ {"id":"gst.cmp08-no-category","kind":"empty","hash":"screen=gst&state=cmp08-no-category","title":"CMP-08, no category recorded","description":"The company's CMP-02 category is not recorded, so no figure is shown; the four categories are offered and the choice is stored with the company."},
  {"id":"gst.recon","kind":"happy","hash":"screen=gst&state=recon","title":"2B and IMS reconciliation","description":"Engine match status per 2B record and a suggested IMS action the user must confirm."},
  {"id":"gst.recon-explain","kind":"happy","hash":"screen=gst&state=recon-explain","title":"2B mismatch explained","description":"AI explanation of a value difference: the assistant names one cause from a fixed list with nothing else, the engine checks it against the row's figures, and the sentences are templates filled with the engine's figures only. No draft fix: nothing in the books changes."},
  {"id":"gst.recon-explain-asking","kind":"loading","hash":"screen=gst&state=recon-explain-asking","title":"2B mismatch, asking the assistant","description":"X was pressed on a record whose value differs: the question runs. Only which way each figure differs is sent, with no amount, name or number; Esc stops it and nothing is kept."},
@@ -517,6 +519,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"keys.standard","kind":"happy","hash":"screen=keys&state=standard","title":"Keyboard map, standard preset","description":"Same map with the standard desktop preset (Ctrl+S, Ctrl+N)."},
  {"id":"setup.welcome","kind":"happy","hash":"screen=setup&state=welcome","title":"First run, welcome","description":"Create a company, import from another app, open a file or try the sample."},
  {"id":"setup.company","kind":"happy","hash":"screen=setup&state=company","title":"Setup, company details","description":"Name, GSTIN (fills state), financial year April to March, books begin date."},
+ {"id":"setup.company-composition","kind":"happy","hash":"screen=setup&state=company-composition","title":"Setup, composition company","description":"Registration type Composition: the CMP-02 category replaces the GST filing choice; the company files CMP-08 every quarter and GSTR-4 every year."},
  {"id":"setup.gstin-error","kind":"validation-error","hash":"screen=setup&state=gstin-error","title":"Setup, GSTIN error","description":"GSTIN state code does not match the chosen state; the fix is named."},
  {"id":"setup.features","kind":"happy","hash":"screen=setup&state=features","title":"Setup, features","description":"Inventory, GST, bank reconciliation, e-invoice JSON: each explained in one line."},
  {"id":"setup.keyboard","kind":"happy","hash":"screen=setup&state=keyboard","title":"Setup, keyboard preset","description":"Classic accountant keys (default) or standard desktop keys, with a preview."},
@@ -1117,7 +1120,7 @@ function renderShell(p,def,state){
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
-   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc(CO.short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
+   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
    <button class="chip" data-cmd="date" title="Change date or period (F2)">${ic('cal')}<b>Sat, 21 Nov 2026</b> ${kb('F2')}</button>
    ${noCompany?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${fmtDate(CO.lock)}</span>`}`}
    <button class="chip search" data-cmd="palette" aria-label="Open command palette"><span>${ic('search')}Search, jump or type an entry</span><span>${kb('Ctrl+K')}</span></button>
@@ -2183,8 +2186,35 @@ const BUCKET={'Ready':'b-ok','Not relevant':'b-n','Mismatch':'b-bad','Needs corr
 function gstTabs(st){const t=st.startsWith('gstr1')?1:st.startsWith('gstr3b')?2:3;
   return `<div class="tabs" role="tablist"><button role="tab" aria-selected="${t===1}" data-go="${hashFor('gst','gstr1')}">GSTR-1 ${kb('1')}</button><button role="tab" aria-selected="${t===2}" data-go="${hashFor('gst','gstr3b')}">GSTR-3B ${kb('2')}</button><button role="tab" aria-selected="${t===3}" data-go="${hashFor('gst','recon')}">2B and IMS ${kb('3')}</button></div>`}
 const taxOf=r=>r.igst+r.cgst+r.sgst;
+/* A second, fictional company for the composition states (CGST Act s.10): a manufacturer in
+   Maharashtra. Its quarter's bills of supply and the CMP-08 table 3 they give, worked by hand:
+   2,47,550.00 of sales less a 3,200.00 credit note = 2,44,350.00; Rule 7 and Maharashtra GST Rules
+   rule 7 sl.1: half per cent each = 1,221.75, rounded under s.170 to 1,222.00. */
+const COMP={name:'Sahyadri Agro Implements', short:'Sahyadri Agro', gstin:'27ZZZZZ0009Z1ZH', fy:'2026-27', category:'Manufacturer'};
+const CMP_CATS=[['Manufacturer','Manufacturers, other than of notified goods','0.5% central + 0.5% State tax on the turnover in the State'],
+ ['Restaurant service','Supplies in Schedule II para 6(b): food or drink served','2.5% + 2.5% on the turnover in the State'],
+ ['Other supplier','Any other supplier eligible under section 10(1)','0.5% + 0.5% on the turnover of taxable supplies'],
+ ['Section 10(2A)','Services or mixed supplies under section 10(2A)','3% + 3% (see the rule for each half)']];
+function cmp08Screen(st){
+  const none=st==='cmp08-no-category';
+  const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${COMP.gstin} · Maharashtra · July to September 2026 · composition`,
+   `<button class="btn" data-cmd="period">${ic('cal')}Jul to Sep 2026 ${kb('Alt+F2')}</button><button class="btn" data-cmd="cmp08-export">${ic('upload')}Export text ${kb('Ctrl+E')}</button>`)
+   +`<div class="tabs" role="tablist"><button role="tab" aria-selected="true">CMP-08 ${kb('1')}</button></div>`;
+  if(none)return head+`<div class="card pad"><h2>Which composition category did you declare?</h2>
+   <p class="t2" style="margin:0 0 12px">The rate depends on the category in your CMP-02 intimation, and the books cannot tell it. No figure is shown until you choose. ${prov('rule','Rule 7')}</p>
+   <div class="grid g2">${CMP_CATS.map(([t,d,r],i)=>optCard(i===0,'building',`${t} ${kb(String(i+1))}`,d,`<p class="meta">${r}</p>`)).join('')}</div>
+   <div class="actions" style="margin-top:14px"><button class="btn primary" data-go="${hashFor('gst','cmp08')}">Record the category ${kb('Enter')}</button></div></div>`;
+  const z='0.00';const row=(n,label,v,ig,c,s,ce,p)=>`<tr><td>${n} ${label}${p||''}</td><td class="num">${v}</td><td class="num">${ig}</td><td class="num">${c}</td><td class="num">${s}</td><td class="num">${ce}</td></tr>`;
+  return head+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Table 3</th><th class="num">Value</th><th class="num">Integrated</th><th class="num">Central</th><th class="num">State/UT</th><th class="num">Cess</th></tr></thead><tbody>
+   ${row('1','Outward supplies, including exempt','2,44,350.00',z,'1,222.00','1,222.00',z,' '+prov('books','bills of supply'))}
+   ${row('2','Inward supplies under reverse charge',z,z,z,z,z,' '+prov('books','purchase vouchers'))}
+   <tr class="total"><td>3 Tax payable (1+2)</td><td class="num">2,44,350.00</td><td class="num">${z}</td><td class="num">1,222.00</td><td class="num">1,222.00</td><td class="num">${z}</td></tr>
+   <tr><td class="t2" colspan="6">4 Interest and 5 Tax and interest paid: not in this working, the books record neither.</td></tr></tbody></table>
+   <p class="meta" style="padding:10px 16px">4 bills of supply and credit notes dated in the quarter. Each tax is rounded off to the nearest rupee (CGST Act s.170).</p></div>
+   <div class="card pad"><h2>Manufacturer</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Half per cent central tax and half per cent State tax on the turnover in the State (Rule 7; Maharashtra GST Rules rule 7).</li><li>No cess on a composition taxpayer's supplies.</li><li>Due by 18 Oct 2026, the 18th of the month after the quarter (Rule 62).</li><li>File CMP-08 on the GST portal yourself. Ledgerly v1 does not file.</li></ul></div></div>`;
+}
 SCREENS.gst={title:'GST returns',default:'gstr1',
- render(st){
+ render(st){if(st.startsWith('cmp08'))return cmp08Screen(st);
   const per=st==='recon-locked'?'October 2026':'November 2026';
   const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · monthly`,
    `<button class="btn" data-cmd="period">${ic('cal')}${per} ${kb('Alt+F2')}</button><button class="btn" data-cmd="export">${ic('upload')}Export JSON ${kb('Ctrl+E')}</button>`)+gstTabs(st);
@@ -2254,6 +2284,8 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   return head+`<div class="grid g-main" style="align-items:start">${table}<div>${side}</div></div>`;
  },
  key(k,e,st){if(isTyping())return false;
+  if(st.startsWith('cmp08')){if(st==='cmp08-no-category'&&k==='Enter'){go(hashFor('gst','cmp08'));toast('Category recorded: Manufacturer. The engine works out CMP-08 for it.',true);return true}
+   if(k==='Ctrl+E'){toast('Exported the CMP-08 working as text (mock).');return true}return false}
   if(k==='1'){go(hashFor('gst','gstr1'));return true}if(k==='2'){go(hashFor('gst','gstr3b'));return true}if(k==='3'){go(hashFor('gst','recon'));return true}
   if(k==='Ctrl+E'){toast('Exported GSTR-1 JSON for the offline tool (mock). Sections marked Needs correction are held back and listed.');return true}
   if(st==='recon'||st==='recon-explain'||st==='recon-explain-asking'){const r=selRow('#rc');
@@ -2266,7 +2298,7 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
   if(c.startsWith('ims-')){const r=selRow('#rc');if(r){IMS_ACT[r.dataset.row]={A:'Accept',R:'Reject',P:'Pending'}[c[4]];render()}}},
  back(st){return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
- keys(st){return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
+ keys(st){if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
 };
 
 /* ---------- bank reconciliation ---------- */
@@ -2467,7 +2499,7 @@ function updatesPane(st){
   return `<div class="card pad" style="max-width:860px">${sw}<div class="actions" style="margin-top:12px"><button class="btn primary" ${on?'':'disabled aria-disabled="true"'} data-go="${hashFor('backup','updates-available')}">Check now ${kb('U')}</button></div>${res}</div>`}
 
 const STEPS=[['welcome','Start'],['company','Company'],['features','Features'],['keyboard','Keyboard'],['ai','AI and privacy'],['backup','Backup'],['done','Done']];
-const stepIdx=st=>STEPS.findIndex(s=>s[0]===(st==='gstin-error'?'company':st));
+const stepIdx=st=>STEPS.findIndex(s=>s[0]===(st==='gstin-error'||st==='company-composition'?'company':st));
 const optCard=(on,icon,title,text,extra,go)=>`<button class="opt-card" role="radio" aria-checked="${on}" ${go?`data-go="${go}"`:''}>${ic(icon)}<div><b>${title}</b><p>${text}</p>${extra||''}</div></button>`;
 SCREENS.setup={title:'Company setup',default:'welcome',
  render(st){const i=stepIdx(st);
@@ -2476,11 +2508,12 @@ SCREENS.setup={title:'Company setup',default:'welcome',
   let pane='';
   if(st==='welcome')pane=`<h1>Welcome to Ledgerly</h1><p class="t2" style="margin:6px 0 18px">Accounting, GST and bank reconciliation on your own computer. Your books are a file you own.</p>
    <div class="grid g2">${optCard(true,'plus','Create a company','About 3 minutes. Name, GSTIN, financial year.')}${optCard(false,'upload','Import from another accounting app','A whole company from a running app, or masters and vouchers from an XML file. Create the company first; a summary shows what went in.','',hashFor('import'))}${optCard(false,'file','Open a Ledgerly file','From a backup or another computer.')}${optCard(false,'eye','Try the sample company','Godavari Drip & Pump Works, fictional data. Nothing you do there is kept.')}</div>${nav('company','Create a company')}`;
-  if(st==='company'||st==='gstin-error'){const bad=st==='gstin-error';const g=gstinCheck(CO.gstin);
+  if(st==='company'||st==='gstin-error'||st==='company-composition'){const bad=st==='gstin-error';const comp=st==='company-composition';const g=gstinCheck(CO.gstin);
    pane=`<h1>Your company</h1><p class="t2" style="margin:6px 0 18px">You can change all of this later except the financial year start.</p><div class="vhead" style="padding:0;border:0">
     <div class="fld span2"><label>Company name</label><input value="${esc(CO.name)}"></div><div class="fld"><label>Type</label><input value="Partnership firm"></div><div class="fld"><label>City</label><input value="Pune"></div>
     <div class="fld span2"><label for="s-gstin">GSTIN</label><input id="s-gstin" value="${CO.gstin}" class="${bad?'invalid':''}" aria-invalid="${bad}">${bad?`<span class="err" role="alert">${ic('x')}This GSTIN starts with 27 (Maharashtra), but the state is set to 24 Gujarat. Change the state to Maharashtra, or check the first two digits.</span>`:`<span class="hint">${badge('Check character OK','b-ok','check')} PAN ZZZZZ0000Z · fills the state</span>`}</div>
-    <div class="fld"><label>State</label><input value="${bad?'24 Gujarat':'27 Maharashtra'}" class="${bad?'invalid':''}"></div><div class="fld"><label>GST filing</label><input value="Monthly"></div>
+    <div class="fld"><label>State</label><input value="${bad?'24 Gujarat':'27 Maharashtra'}" class="${bad?'invalid':''}"></div><div class="fld"><label>Registration type</label><input value="${comp?'Composition':'Regular'}"></div>
+    ${comp?`<div class="fld span2"><label>Composition category</label><input value="Manufacturer"><span class="hint">As declared in CMP-02. CMP-08 every quarter, GSTR-4 every year; sales are bills of supply with no tax.</span></div><div class="fld span2"></div>`:`<div class="fld"><label>GST filing</label><input value="Monthly"></div><div class="fld span2"></div><div class="fld"></div>`}
     <div class="fld span2"><label>Financial year</label><div class="ro">1 Apr 2026 to 31 Mar 2027 ${prov('rule','April to March')}</div></div><div class="fld span2"><label>Books begin from</label><input value="1 Apr 2026"><span class="hint">Use a later date if you are moving in mid-year; opening balances go on this date.</span></div></div>${nav('features')}`}
   if(st==='features')pane=`<h1>What do you need?</h1><p class="t2" style="margin:6px 0 18px">Turn on only what you use. Each one adds fields and screens. ${kb('F11')} changes this later.</p>
    <table class="t"><tbody>${[['Inventory','Stock items, quantities and stock value in the balance sheet.',1],['GST','Tax on invoices, GSTR-1 and GSTR-3B data, 2B matching.',1],['Bank reconciliation','Import statements and match lines to vouchers.',1],['Bill-wise tracking','Track each invoice until it is paid; ageing and reminders.',1],['e-Invoice JSON','Export invoices in the government schema. You upload them yourself.',1],['Multiple currencies','For export and import. Off for most businesses.',0],['Cost centres','Split expenses by branch or project.',0]].map(([t,d,on])=>`<tr><td style="width:44px"><span class="switch" role="switch" aria-checked="${!!on}" aria-label="${t}"></span></td><td><b>${t}</b><div class="t2">${d}</div></td></tr>`).join('')}</tbody></table>${nav('keyboard')}`;

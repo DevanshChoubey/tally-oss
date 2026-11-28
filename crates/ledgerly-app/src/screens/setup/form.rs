@@ -9,7 +9,7 @@ use std::path::Path;
 
 use crate::i18n::Tr;
 
-use ledgerly_api::{AiTier, Api, GstFiling};
+use ledgerly_api::{AiTier, Api, CompositionCategory, GstFiling};
 use ledgerly_core::{Clock, CompanyId, Date, Gstin, GstinError, Outcome, Pan, StateCode};
 use ledgerly_model::{
     Address, Company, EntityKind, Features, GstRegistration, NegativeStockPolicy,
@@ -226,6 +226,92 @@ pub fn create_company_with_filing(
         )),
         Err(e) => Some(crate::i18n::tf(
             "setup.notice.filing_not_saved",
+            &[("reason", &e.to_string())],
+        )),
+    };
+    Ok((api, note))
+}
+
+/// The GST registration type the company step offers: "Choose Regular, Composition" ("Set Up
+/// GST Details in Company", <https://help.tallysolutions.com/set-up-gst-details-in-company/>,
+/// read 2026-11-28).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Registration {
+    /// A regular taxpayer, filing GSTR-1 and GSTR-3B.
+    Regular,
+    /// A composition taxpayer under CGST Act s.10, filing CMP-08 and GSTR-4.
+    Composition,
+}
+
+/// The registration types in the order the company step lists them.
+pub const REGISTRATIONS: [Registration; 2] = [Registration::Regular, Registration::Composition];
+
+impl Registration {
+    /// The name the company step shows.
+    #[must_use]
+    pub fn label(self) -> String {
+        match self {
+            Registration::Regular => crate::i18n::t("masters.reg.regular"),
+            Registration::Composition => crate::i18n::t("masters.reg.composition"),
+        }
+    }
+}
+
+/// The composition categories of FORM GST CMP-02 (Notification 05/2026-Central Tax para 25), in
+/// the order CGST Rule 7's Table lists them.
+pub const COMPOSITION_CATEGORIES: [CompositionCategory; 4] = [
+    CompositionCategory::Manufacturer,
+    CompositionCategory::ScheduleIIRestaurant,
+    CompositionCategory::OtherSupplier,
+    CompositionCategory::Section10_2A,
+];
+
+/// The short name of a composition category.
+#[must_use]
+pub fn category_label(category: CompositionCategory) -> String {
+    crate::i18n::t(match category {
+        CompositionCategory::Manufacturer => "composition.cat.manufacturer",
+        CompositionCategory::ScheduleIIRestaurant => "composition.cat.restaurant",
+        CompositionCategory::OtherSupplier => "composition.cat.other",
+        CompositionCategory::Section10_2A => "composition.cat.section_10_2a",
+    })
+}
+
+/// Marks the company's GST registration as composition ("Setup TallyPrime for GST Composition",
+/// <https://help.tallysolutions.com/tally-prime/india-gst-composition/setup-tallyprime-for-gst-composition/>,
+/// read 2026-11-28: the registration type is set to Composition). A composition taxpayer is a
+/// registered person (CGST Act s.10(1)), so a company with no GSTIN is refused.
+///
+/// # Errors
+/// A message asking for the GSTIN when the company has none.
+pub fn as_composition(mut company: Company) -> Result<Company, String> {
+    if company.registrations.is_empty() {
+        return Err(crate::i18n::t("setup.notice.composition_needs_gstin"));
+    }
+    for registration in &mut company.registrations {
+        registration.composition = true;
+    }
+    Ok(company)
+}
+
+/// Like [`create_company`], for a composition company: stores the category declared in CMP-02
+/// (Notification 05/2026-Central Tax para 25) and no GST filing frequency, as a composition
+/// taxpayer files CMP-08 every quarter and GSTR-4 every year.
+///
+/// # Errors
+/// The reason the company file could not be created.
+pub fn create_composition_company(
+    path: &Path,
+    company: &Company,
+    clock: Clock,
+    ai: AiTier,
+    category: CompositionCategory,
+) -> Result<(Api, Option<String>), String> {
+    let (mut api, note) = create_company(path, company, clock, ai)?;
+    let note = match api.set_composition_category(category) {
+        Ok(()) => note,
+        Err(e) => Some(crate::i18n::tf(
+            "setup.notice.category_not_saved",
             &[("reason", &e.to_string())],
         )),
     };

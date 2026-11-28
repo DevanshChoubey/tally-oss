@@ -854,6 +854,20 @@
    "description": "Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."
   },
   {
+   "id": "gst.cmp08",
+   "kind": "happy",
+   "hash": "screen=gst&state=cmp08",
+   "title": "CMP-08, July to September",
+   "description": "A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are not in the books."
+  },
+  {
+   "id": "gst.cmp08-no-category",
+   "kind": "empty",
+   "hash": "screen=gst&state=cmp08-no-category",
+   "title": "CMP-08, no category recorded",
+   "description": "The company's CMP-02 category is not recorded, so no figure is shown; the four categories are offered and the choice is stored with the company."
+  },
+  {
    "id": "gst.recon",
    "kind": "happy",
    "hash": "screen=gst&state=recon",
@@ -1034,6 +1048,13 @@
    "hash": "screen=setup&state=company",
    "title": "Setup, company details",
    "description": "Name, GSTIN (fills state), financial year April to March, books begin date."
+  },
+  {
+   "id": "setup.company-composition",
+   "kind": "happy",
+   "hash": "screen=setup&state=company-composition",
+   "title": "Setup, composition company",
+   "description": "Registration type Composition: the CMP-02 category replaces the GST filing choice; the company files CMP-08 every quarter and GSTR-4 every year."
   },
   {
    "id": "setup.gstin-error",

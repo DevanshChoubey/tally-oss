@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::Key;
-use ledgerly_api::{AiTier, Api, GstFiling};
+use ledgerly_api::{AiTier, Api, CompositionCategory, GstFiling};
 use ledgerly_core::{Clock, Date, StateCode};
 use ledgerly_model::{EntityKind, Features};
 
@@ -134,6 +134,11 @@ pub struct SetupScreen {
     ai: AiTier,
     /// How often GST returns are filed, stored with the new company.
     filing: GstFiling,
+    /// Regular or composition registration ("Set Up GST Details in Company",
+    /// help.tallysolutions.com/set-up-gst-details-in-company/, read 2026-11-28).
+    registration: form::Registration,
+    /// The CMP-02 category, stored with a composition company.
+    category: CompositionCategory,
     /// The backup folder typed; empty means Backups beside the company file.
     backup_folder: String,
     /// What the last action said, shown on the step.
@@ -319,6 +324,8 @@ impl SetupScreen {
             keyboard_classic: true,
             ai: AiTier::Off,
             filing: GstFiling::Monthly,
+            registration: form::Registration::Regular,
+            category: CompositionCategory::Manufacturer,
             backup_folder: String::new(),
             notice: None,
             job: None,
@@ -511,10 +518,14 @@ impl SetupScreen {
         if self.job.is_some() {
             return;
         }
+        let registration = self.registration;
         let company = match self
             .company_form()
             .and_then(|form| build_company(&form, self.features))
-        {
+            .and_then(|company| match registration {
+                form::Registration::Regular => Ok(company),
+                form::Registration::Composition => form::as_composition(company),
+            }) {
             Ok(company) => company,
             Err(reason) => {
                 self.notice = Some(reason);
@@ -529,11 +540,18 @@ impl SetupScreen {
             }
         };
         let (clock, ai, filing) = (self.clock, form::stored_ai_tier(self.ai), self.filing);
+        let category = self.category;
         let dir = self.recent_dir.clone();
         let backup_folder = self.backup_folder.clone();
         match spawn_file_job(move || {
-            let (mut api, note) =
-                form::create_company_with_filing(&path, &company, clock, ai, filing)?;
+            let (mut api, note) = match registration {
+                form::Registration::Regular => {
+                    form::create_company_with_filing(&path, &company, clock, ai, filing)?
+                }
+                form::Registration::Composition => {
+                    form::create_composition_company(&path, &company, clock, ai, category)?
+                }
+            };
             let note = note.or_else(|| form::store_backup_settings(&mut api, &backup_folder));
             let made = (api, note);
             crate::recent::note_opened(&made.0, &path, dir.as_deref());
@@ -816,6 +834,33 @@ impl SetupScreen {
             });
         });
         ui.add_space(FIELD_GAP_Y);
+        self.draw_registration_row(ui, col);
+        ui.add_space(FIELD_GAP_Y);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = FIELD_GAP_X;
+            match self.registration {
+                form::Registration::Regular => field(
+                    ui,
+                    col,
+                    &crate::i18n::t("setup.field.gst_filing"),
+                    |ui, w| self.draw_filing_box(ui, w),
+                ),
+                form::Registration::Composition => field(
+                    ui,
+                    span(col, 2),
+                    &crate::i18n::t("setup.field.composition_category"),
+                    |ui, w| {
+                        self.draw_category_box(ui, w);
+                        hint(ui, &crate::i18n::t("setup.field.composition_hint"));
+                    },
+                ),
+            }
+        });
+        self.draw_company_dates(ui, col);
+    }
+
+    /// The company step's second row: GSTIN, State and Registration type.
+    fn draw_registration_row(&mut self, ui: &mut egui::Ui, col: f32) {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = FIELD_GAP_X;
             field(ui, span(col, 2), "GSTIN", |ui, w| {
@@ -842,11 +887,10 @@ impl SetupScreen {
             field(
                 ui,
                 col,
-                &crate::i18n::t("setup.field.gst_filing"),
-                |ui, w| self.draw_filing_box(ui, w),
+                &crate::i18n::t("setup.field.registration"),
+                |ui, w| self.draw_registration_box(ui, w),
             );
         });
-        self.draw_company_dates(ui, col);
     }
 
     /// The entity type list of the company step.
@@ -870,6 +914,46 @@ impl SetupScreen {
             &kind_box.response,
             egui::accesskit::Role::ComboBox,
             &crate::i18n::t("setup.field.type"),
+        );
+    }
+
+    /// The registration type list of the company step: Regular or Composition.
+    fn draw_registration_box(&mut self, ui: &mut egui::Ui, w: f32) {
+        let registration_box = egui::ComboBox::from_id_salt("setup-registration")
+            .width(w)
+            .selected_text(self.registration.label())
+            .show_ui(ui, |ui| {
+                for registration in form::REGISTRATIONS {
+                    ui.selectable_value(&mut self.registration, registration, registration.label());
+                }
+            });
+        crate::ui::a11y::name(
+            ui,
+            &registration_box.response,
+            egui::accesskit::Role::ComboBox,
+            &crate::i18n::t("setup.field.registration"),
+        );
+    }
+
+    /// The CMP-02 category list of a composition company.
+    fn draw_category_box(&mut self, ui: &mut egui::Ui, w: f32) {
+        let category_box = egui::ComboBox::from_id_salt("setup-category")
+            .width(w)
+            .selected_text(form::category_label(self.category))
+            .show_ui(ui, |ui| {
+                for category in form::COMPOSITION_CATEGORIES {
+                    ui.selectable_value(
+                        &mut self.category,
+                        category,
+                        form::category_label(category),
+                    );
+                }
+            });
+        crate::ui::a11y::name(
+            ui,
+            &category_box.response,
+            egui::accesskit::Role::ComboBox,
+            &crate::i18n::t("setup.field.composition_category"),
         );
     }
 

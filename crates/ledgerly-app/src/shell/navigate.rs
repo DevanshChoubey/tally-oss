@@ -787,7 +787,13 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
     let built: Result<Box<dyn Screen>, NavError> = match key {
         HOME_KEY => company_open(ctx, "Home")
             .map(|()| Box::new(super::gateway::GatewayScreen::new()) as Box<dyn Screen>),
-        GST_KEY => books_of(ctx).and_then(|b| Ok(Box::new(gst_screen(b)?) as Box<dyn Screen>)),
+        // A composition company files CMP-08, not GSTR-1 and GSTR-3B (CGST Act s.10).
+        GST_KEY => {
+            books_of(ctx).and_then(|b| match crate::screens::cmp08::cmp08_screen(b, today())? {
+                Some(cmp08) => Ok(Box::new(cmp08) as Box<dyn Screen>),
+                None => Ok(Box::new(gst_screen(b)?) as Box<dyn Screen>),
+            })
+        }
         EINVOICE_KEY => books_of(ctx).and_then(|b| {
             let period = gst_return_period(b, today())?;
             Ok(Box::new(crate::screens::einvoice::EInvoiceScreen::new(period)) as Box<dyn Screen>)

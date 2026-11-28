@@ -241,17 +241,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 ## Masters (`masters.*`)
 
-- **NOT BUILT** composition screens (CMP-08, GSTR-4): the CMP-08 working is in the engine, the API
-  (`Api::cmp08`, `Api::composition_category`, `Api::set_composition_category`) and the CLI
-  (`ledgerly export cmp08`), but no screen shows it yet and Setup always makes a regular
-  registration. The working (`ledgerly_gst::composition::build_cmp08`): row 1 bills of supply net of
-  credit notes; central tax Rule 7 and State tax rule 7 of the Maharashtra GST Rules, each rounded
-  off to the nearest rupee (CGST Act s.170, taxinformation.cbic.gov.in, read 2026-11-28); cess nil
-  (GST (Compensation to States) Act s.8(1) proviso, "no such cess shall be leviable on supplies made
+- **DELIBERATE** composition company and CMP-08 screen (round s23): Setup's company step has
+  "Registration type" (Regular or Composition, "Set Up GST Details in Company",
+  help.tallysolutions.com/set-up-gst-details-in-company/, read 2026-11-28) and, for Composition,
+  the CMP-02 category in place of the GST filing frequency; a composition company needs a GSTIN
+  (CGST Act s.10(1)). Such a company's GST returns open on CMP-08 alone (no GSTR-1 or GSTR-3B
+  tab) for the last quarter that ended, with the four quarters before today in the Alt+F2 list;
+  with no category stored the screen asks for it and shows no figure. The working
+  (`ledgerly_gst::composition::build_cmp08`): row 1 bills of supply net of credit notes; central
+  tax Rule 7 and State tax rule 7 of the Maharashtra GST Rules, each rounded off to the nearest
+  rupee (CGST Act s.170, taxinformation.cbic.gov.in, read 2026-11-28); cess nil (GST
+  (Compensation to States) Act s.8(1) proviso, "no such cess shall be leviable on supplies made
   by a taxable person who has decided to opt for composition levy", taxinformation.cbic.gov.in,
   read 2026-11-28); row 2 nil when no purchase is under reverse charge; row 3 their sum. The
   category is the CMP-02 Table 5 declaration (Notification 05/2026-CT para 25), stored as the
-  setting `gst.composition_category`; with none stored the working is `Unsupported`.
+  setting `gst.composition_category`. The option cards show their key under the text, where the
+  mock puts it after the title (the shared option card has no title key). The assistant's
+  GSTR-3B link (`screens/ask.rs`) still opens the regular GST screen; release 1.0.0 has no AI.
 - **NOT BUILT** composition State tax outside Maharashtra: only the Maharashtra GST Rules rule 7 was
   read, in the consolidated copy "as on 23.11.2023, last amended by notification 52/2023-State Tax"
   (www.mahagst.gov.in/public/uploads/mvatservices/1768906128MGST%20Rules,%202017%20as%20updated%20upto%20Noti%2052-2023%20dt.%2023%20Nov%202023%20(1)%20(5).pdf,
