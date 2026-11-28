@@ -20,9 +20,13 @@
 //! (<https://help.tallysolutions.com/import-data-faq/>, read 2026-11-27; [`VoucherBehaviour`]):
 //! - Yes: "the existing voucher gets overwritten" (the latest one with that GUID, through the
 //!   engine's alter, so the lock and every check apply; an automatic number is kept);
-//! - No, the default: "a duplicate voucher gets created. The subsequent import of the same voucher
-//!   will overwrite the previously duplicated/created voucher". So with one voucher of that GUID in
-//!   the books it is posted again, and with two or more the latest is overwritten.
+//! - No, the default: the voucher in the books is kept as it is and the file's is not posted.
+//!
+//! The FAQ's duplicate under No ("a duplicate voucher gets created") is for a voucher exported
+//! from a company and imported back into the same company. For one "Exported from one company &
+//! imported to another company" it says "The voucher gets imported once irrespective of whether
+//! the option is Yes or No" (read 2026-11-28). This app writes no GUID of its own on a voucher, so
+//! every voucher with a GUID came from another company, and a file imported again never doubles.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -62,9 +66,10 @@ impl XmlImport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct VoucherBehaviour {
     /// "Overwrite voucher when a voucher with same GUID exists"
-    /// (<https://help.tallysolutions.com/import-data-faq/>, read 2026-11-27). Yes: the voucher in
-    /// the books with the file voucher's GUID is overwritten. No (the default): it is posted again
-    /// as a duplicate, and a later import of it overwrites that duplicate.
+    /// (<https://help.tallysolutions.com/import-data-faq/>, read 2026-11-28). Yes: the voucher in
+    /// the books with the file voucher's GUID is overwritten. No (the default): it is kept as it
+    /// is and the file's voucher is ignored, since a voucher from another company "gets imported
+    /// once" (see the module docs).
     pub overwrite_same_guid: bool,
 }
 
@@ -471,17 +476,20 @@ impl Api {
                     .collect(),
                 None => Vec::new(),
             };
-            let target = match (behaviour.overwrite_same_guid, same_guid.as_slice()) {
-                (_, []) | (false, [_]) => None,
-                (true, [.., last]) | (false, [_, .., last]) => Some(*last),
+            let target = match (behaviour.overwrite_same_guid, same_guid.last()) {
+                (_, None) => None,
+                (true, Some(last)) => Some(*last),
+                (false, Some(_)) => {
+                    summary.ignored = summary.ignored.saturating_add(1);
+                    summary.ignored_notes.push(ImportNote::new(
+                        object,
+                        "a voucher with the same GUID was imported before; a voucher from another \
+                         company is imported once, and with overwrite off the one in the books is \
+                         kept as it is",
+                    ));
+                    continue;
+                }
             };
-            if target.is_none() && !same_guid.is_empty() {
-                summary.warnings.push(ImportNote::new(
-                    object.clone(),
-                    "a voucher with the same GUID is in the books; with overwrite off it is \
-                     posted again as a duplicate",
-                ));
-            }
             let id = if let Some(existing) = target {
                 existing.id
             } else {

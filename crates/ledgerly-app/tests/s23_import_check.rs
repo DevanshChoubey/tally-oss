@@ -436,11 +436,20 @@ fn a_check_shown_takes_the_place_of_the_import_result_under_the_buttons() {
     };
     let shows = |texts: &[String], needle: &str| texts.iter().any(|t| t.contains(needle));
     let before = painted(&mut screen, &mut app);
-    assert!(shows(&before, "Imported from the other program's company"), "{before:?}");
+    assert!(
+        shows(&before, "Imported from the other program's company"),
+        "{before:?}"
+    );
     let worker = app.api.take().unwrap();
     let _ = checked(&mut screen, &worker);
     app.api = Some(worker);
     let after = painted(&mut screen, &mut app);
-    assert!(shows(&after, "Check against the other program: Fictional Traders"), "{after:?}");
-    assert!(!shows(&after, "Imported from the other program's company"), "{after:?}");
+    assert!(
+        shows(&after, "Check against the other program: Fictional Traders"),
+        "{after:?}"
+    );
+    assert!(
+        !shows(&after, "Imported from the other program's company"),
+        "{after:?}"
+    );
 }

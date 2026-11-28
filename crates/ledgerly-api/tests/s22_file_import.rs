@@ -515,15 +515,50 @@ fn a_line_on_a_bill_wise_ledger_with_no_bills_is_on_account() {
 // "Overwrite voucher when a voucher with same GUID exists" (Alt+O, Import, Configuration):
 // - Yes: "the existing voucher gets overwritten";
 // - No: "a duplicate voucher gets created. The subsequent import of the same voucher will
-//   overwrite the previously duplicated/created voucher".
+//   overwrite the previously duplicated/created voucher", for a voucher exported and imported
+//   back into the same company; one exported from another company "gets imported once" (S23,
+//   read 2026-11-28).
 // The default is No (the coordinator's brief; the FAQ states none). Counts by hand from the files.
 
 fn vouchers(api: &Api) -> Vec<ledgerly_model::Voucher> {
     books(api).vouchers.values().cloned().collect()
 }
 
+// S23: a voucher from another company is imported once.
+//
+// provenance: derived. <https://help.tallysolutions.com/import-data-faq/> (read 2026-11-28),
+// "What is the significance of the option to overwrite vouchers during import?": the duplicate
+// ("a duplicate voucher gets created") is the case "Export & Import of voucher in the same
+// company"; for "Exported from one company & imported to another company" the page says "The
+// voucher gets imported once irrespective of whether the option is Yes or No". Every GUID in
+// these books came from another company: this app writes no GUID of its own on a voucher, so a
+// file's voucher is never one exported from this company. Importing the file again therefore
+// posts nothing new: with overwrite off the voucher in the books is kept as it is (counted as
+// ignored), and the receipt below (no bill, so no bill check stops it) is not doubled.
 #[test]
-fn with_overwrite_off_a_second_import_duplicates_and_a_third_overwrites_the_duplicate() {
+fn a_voucher_from_another_company_is_imported_once_when_the_file_is_imported_again() {
+    let (dir, mut api) = with_parties();
+    let receipt = msg(
+        "<VOUCHER VCHTYPE=\"Receipt\" ACTION=\"Create\"><DATE>20261010</DATE><GUID>g-r</GUID>\
+         <NARRATION>first</NARRATION><VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME><VOUCHERNUMBER>1</VOUCHERNUMBER>\
+         <ALLLEDGERENTRIES.LIST><LEDGERNAME>Cash</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\
+         <ALLLEDGERENTRIES.LIST><LEDGERNAME>Sales</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00</AMOUNT></ALLLEDGERENTRIES.LIST></VOUCHER>",
+    );
+    let path = write(dir.path(), "r.xml", &envelope(&receipt));
+    let behaviour = XmlImport::default_transactions();
+    let first = import(&mut api, behaviour, &path);
+    assert_eq!(counts(&first), [1, 0, 0, 0, 0], "{first}");
+    let again = import(&mut api, behaviour, &path);
+    assert_eq!(counts(&again), [0, 0, 0, 1, 0], "{again}");
+    assert_eq!(vouchers(&api).len(), 1);
+    assert_eq!(vouchers(&api)[0].narration, "first");
+}
+
+#[test]
+fn with_overwrite_off_a_second_and_a_third_import_keep_the_voucher_as_it_is() {
+    // derived (S23, superseding S22's same-company reading): the file's voucher came from another
+    // company, so it "gets imported once" (the FAQ above); with overwrite off the voucher in the
+    // books is kept, even when the file's copy has changed.
     let (dir, mut api) = with_parties();
     let first = write(
         dir.path(),
@@ -542,27 +577,26 @@ fn with_overwrite_off_a_second_import_duplicates_and_a_third_overwrites_the_dupl
         [1, 0, 0, 0, 0]
     );
     let again = import(&mut api, behaviour, &first);
-    assert_eq!(counts(&again), [1, 0, 0, 0, 0], "{again}");
+    assert_eq!(counts(&again), [0, 0, 0, 1, 0], "{again}");
     assert!(
         again
-            .warnings
+            .ignored_notes
             .iter()
-            .any(|w| w.to_string().contains("duplicate")),
+            .any(|w| w.to_string().contains("imported once")),
         "{:?}",
-        again.warnings
+        again.ignored_notes
     );
-    assert_eq!(vouchers(&api).len(), 2);
+    assert_eq!(vouchers(&api).len(), 1);
     let changed = write(
         dir.path(),
         "b.xml",
         &envelope(&sale("Walk-in", "g-1", "third")),
     );
     let third = import(&mut api, behaviour, &changed);
-    assert_eq!(counts(&third), [0, 1, 0, 0, 0], "{third}");
+    assert_eq!(counts(&third), [0, 0, 0, 1, 0], "{third}");
     let after = vouchers(&api);
-    assert_eq!(after.len(), 2);
+    assert_eq!(after.len(), 1);
     assert_eq!(after[0].narration, "first");
-    assert_eq!(after[1].narration, "third");
 }
 
 #[test]
@@ -599,10 +633,10 @@ fn with_overwrite_on_the_voucher_with_the_same_guid_is_overwritten() {
 }
 
 #[test]
-fn a_duplicate_of_a_sale_that_opens_a_bill_is_refused_by_the_bill_check() {
-    // derived: with overwrite off the second import posts the sale again, and its New Ref bill
-    // "1" on Customer ABC is then opened twice; the engine refuses a bill name opened twice on one
-    // ledger, so the duplicate is an exception and the books keep one sale.
+fn a_sale_that_opens_a_bill_imported_again_is_kept_once_with_its_bill() {
+    // derived (S23): with overwrite off the second import of the sale (another company's
+    // voucher, "imported once") posts nothing, so its New Ref bill "1" on Customer ABC is not
+    // opened twice and nothing is refused.
     let (dir, mut api) = with_parties();
     let path = write(
         dir.path(),
@@ -612,11 +646,8 @@ fn a_duplicate_of_a_sale_that_opens_a_bill_is_refused_by_the_bill_check() {
     let behaviour = XmlImport::default_transactions();
     import(&mut api, behaviour, &path);
     let again = import(&mut api, behaviour, &path);
-    assert_eq!(counts(&again), [0, 0, 0, 0, 1], "{again}");
-    assert!(
-        again.exceptions[0].reason.contains("already exists"),
-        "{again}"
-    );
+    assert_eq!(counts(&again), [0, 0, 0, 1, 0], "{again}");
+    assert!(again.exceptions.is_empty(), "{again}");
     assert_eq!(vouchers(&api).len(), 1);
 }
 

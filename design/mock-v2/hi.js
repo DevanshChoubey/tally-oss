@@ -484,7 +484,7 @@ window.HI={
 "When a master is already in the company": "जब कोई मास्टर कंपनी में पहले से हो",
 "XML file": "XML फ़ाइल",
 "When a voucher with the same GUID is in the company": "जब उसी GUID वाला वाउचर कंपनी में पहले से हो",
-"Do not overwrite: import it as a new voucher (a later import overwrites that copy)": "न बदलें: इसे नए वाउचर के रूप में आयात करें (अगला आयात उस प्रति को बदल देता है)",
+"Do not overwrite: keep the voucher in the company as it is": "न बदलें: कंपनी का वाउचर जैसा है वैसा रखें",
 "Overwrite the voucher in the company with the file's": "कंपनी के वाउचर को फ़ाइल के वाउचर से बदलें",
 "Import from an XML file": "XML फ़ाइल से आयात",
 "Ignore duplicates: keep the existing master as it is": "दोहराव छोड़ें: मौजूदा मास्टर जैसा है वैसा रखें",
@@ -493,7 +493,7 @@ window.HI={
 "Modify with new data: replace the existing master's details with the file's": "नए डेटा से बदलें: मौजूदा मास्टर का विवरण फ़ाइल के विवरण से बदलें",
 "Importing from a file needs an open company. Create or open one, then press Alt+O.": "फ़ाइल से आयात के लिए कंपनी खुली होनी चाहिए। कंपनी बनाएँ या खोलें, फिर Alt+O दबाएँ।",
 "path of the XML file": "XML फ़ाइल का पथ",
-"To import the same file again without doubling its vouchers, choose Overwrite. With Do not overwrite, every voucher in the file is posted again.": "उसी फ़ाइल को दोबारा आयात करते समय वाउचर दोहरे न हों, इसके लिए बदलें चुनें। न बदलें चुनने पर फ़ाइल का हर वाउचर फिर से दर्ज होता है।",
+"A voucher from another company is imported once: importing the same file again never doubles its vouchers. Choose Overwrite to replace them with the file's.": "दूसरी कंपनी का वाउचर एक ही बार आयात होता है: उसी फ़ाइल को दोबारा आयात करने पर वाउचर दोहरे नहीं होते। उन्हें फ़ाइल के वाउचर से बदलने के लिए बदलें चुनें।",
 "Import the file": "फ़ाइल आयात करें",
 "Importing the file...": "फ़ाइल आयात हो रही है...",
 "Transactions (vouchers)": "लेन-देन (वाउचर)",
@@ -1473,8 +1473,8 @@ window.HI={
 "जब उसी GUID वाला वाउचर कंपनी में पहले से हो"
 ],
 "import.file.guid_no": [
-"Do not overwrite: import it as a new voucher (a later import overwrites that copy)",
-"न बदलें: इसे नए वाउचर के रूप में आयात करें (अगला आयात उस प्रति को बदल देता है)"
+"Do not overwrite: keep the voucher in the company as it is",
+"न बदलें: कंपनी का वाउचर जैसा है वैसा रखें"
 ],
 "import.file.guid_yes": [
 "Overwrite the voucher in the company with the file's",
@@ -1517,8 +1517,8 @@ window.HI={
 "XML फ़ाइल का पथ"
 ],
 "import.file.reimport": [
-"To import the same file again without doubling its vouchers, choose Overwrite. With Do not overwrite, every voucher in the file is posted again.",
-"उसी फ़ाइल को दोबारा आयात करते समय वाउचर दोहरे न हों, इसके लिए बदलें चुनें। न बदलें चुनने पर फ़ाइल का हर वाउचर फिर से दर्ज होता है।"
+"A voucher from another company is imported once: importing the same file again never doubles its vouchers. Choose Overwrite to replace them with the file's.",
+"दूसरी कंपनी का वाउचर एक ही बार आयात होता है: उसी फ़ाइल को दोबारा आयात करने पर वाउचर दोहरे नहीं होते। उन्हें फ़ाइल के वाउचर से बदलने के लिए बदलें चुनें।"
 ],
 "import.file.run": [
 "Import the file",

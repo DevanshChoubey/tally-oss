@@ -861,13 +861,18 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   (help.tallysolutions.com/import-data-from-xml-or-json and /import-data-faq, read 2026-11-27).
 - Fixed in s22: the "Overwrite voucher when a voucher with same GUID exists" choice is offered for a
   transactions file, default No (the import FAQ, help.tallysolutions.com/import-data-faq/, read
-  2026-11-27, describes both settings but states no default; No is the coordinator's brief). With No a voucher whose GUID is in the company is posted again as a new voucher, with
-  a warning, and a later import overwrites the newest copy; with Yes it alters the voucher in place.
-  So importing the same file twice is safe only with Yes: with No, the default here, the second
-  import duplicates the vouchers that the engine accepts again.
-- **DELIBERATE** with overwrite No, a second import of a sales voucher whose New Ref bill name is
-  already on the party is refused by the engine ("bill ... already exists") and listed as an
-  exception; the other product's behaviour for that case is not in the pages read.
+  2026-11-27, describes both settings but states no default; No is the coordinator's brief). With Yes
+  the voucher in the books with that GUID is altered in place.
+- Fixed in s23: importing a file again no longer doubles its vouchers. S22 posted a voucher whose GUID
+  was in the books again under No, reading the FAQ's "a duplicate voucher gets created"; that sentence
+  is for "Export & Import of voucher in the same company". For a voucher "Exported from one company &
+  imported to another company" the FAQ says "The voucher gets imported once irrespective of whether the
+  option is Yes or No" (help.tallysolutions.com/import-data-faq/, read 2026-11-28). This app writes no
+  GUID of its own on a voucher, so every GUID in its books came from another company: with No the voucher
+  in the books is kept and the file's is ignored, with the reason listed. The duplicate-bill refusals a
+  second import used to give are gone with it.
+- **DELIBERATE** with Yes, a voucher from another company imported again overwrites the one in the
+  books (still one voucher); the FAQ gives no separate outcome for Yes across companies.
 - Fixed in s22: the file form asks "Take a backup of the company data before importing", Yes or
   No, for both masters and transactions, as the import help page's steps do ("Select Yes to take a
   backup of the company data before importing", help.tallysolutions.com/import-data-from-xml-or-json,
@@ -878,10 +883,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   unless Backups and updates names another), with the app's ordinary backup name; the help page does
   not say where the other product puts it. Since s23 a second backup in the same second takes the
   next sequence number in its name, so it never fails or overwrites.
-- Re-importing the same file: choose Overwrite = Yes. The import FAQ says of a file imported again
-  and again that "transactions will get duplicated" (help.tallysolutions.com/import-data-faq/, read
-  2026-11-27); here, with Overwrite = No every voucher in the file is posted again. The file form
-  says this under the GUID choice.
+- Re-importing the same file: every voucher is imported once (above); the FAQ's warning that a file
+  imported "again and again" duplicates its transactions (help.tallysolutions.com/import-data-faq/,
+  read 2026-11-27) is the same-company case. The file form says so under the GUID choice.
 - **NOT BUILT** voucher types named in a file are not created, a voucher of an unknown type is an
   exception.
 - Fixed in s22: a ledger created by an import under Sundry Debtors or Sundry Creditors (or a group
