@@ -40,6 +40,18 @@
 //! * **4(A)(5)**, all other ITC: the tax on every purchase line that G7 finds `Eligible`. Tax on
 //!   `Blocked` and `Ineligible` lines is never added; it is shown separately in
 //!   [`Gstr3bWorking::itc_not_claimable`].
+//! * **4(A)(3), 4(A)(5), 4(B)(1) and 4(C)** as the form is filled since CBIC Circular
+//!   170/02/2022-GST (6 July 2022; read 2026-11-28 at gstcouncil.gov.in) para 4.3, in
+//!   [`Gstr3bWorking::itc_table_4`]: 4(A) holds all credit, eligible and ineligible (para 4.3 A);
+//!   credit ineligible under s.17(5), and the Rules 38, 42 and 43 reversals, go in 4(B)(1) (para
+//!   4.3 B); 4(C) = 4(A) - 4(B) (para 4.3 D). A line the user marked ineligible for input credit
+//!   is taken as s.17(5) credit and goes in 4(B)(1), as the help page "GSTR-3B report"
+//!   (help.tallysolutions.com/gstr-3b-report/, read 2026-11-28) does with such purchases. A line
+//!   with no input tax (exempt, or a supplier who cannot charge tax) is in no row: a taxed one
+//!   makes table 4 `Unsupported`. 4(B)(2) (Rule 37, s.16(2)(b) and (c)) and 4(D) are not worked
+//!   out: the books record no such reversal and no reclaim, so 4(C) is before 4(B)(2). An invoice
+//!   whose tax rounds differently as one figure than as its eligible and marked parts makes table
+//!   4 `Unsupported`, as no rule says how the rounded tax is split.
 //!
 //! The figures are computed from the invoice vouchers by the engine, never from ledger balances,
 //! so a journal posted straight to a tax ledger is not seen.
@@ -135,7 +147,7 @@ pub use ledgerly_gst_formats::gstr3b::{Gstr3bPortalValues, Gstr3bTaxAmounts};
 use crate::GstError;
 use crate::classify::{SupplyKind, classify_line};
 use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
-use crate::itc::itc_eligibility;
+use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
 use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{RcmLiability, RcmPayable, reverse_charge_for_company, unmarked_class_match};
 
@@ -196,6 +208,12 @@ pub struct Gstr3bWorking {
     pub itc_vouchers: Vec<VoucherId>,
     /// Tax on purchase lines that is blocked (s.17(5)) or otherwise ineligible. Not in 4(A)(5).
     pub itc_not_claimable: Gstr3bTaxAmounts,
+    /// The part of [`Gstr3bWorking::itc_not_claimable`] on lines marked ineligible (or blocked
+    /// under s.17(5)): reported in table 4(A)(5) and reversed in 4(B)(1).
+    pub itc_permanent_reversal: Gstr3bTaxAmounts,
+    /// Tables 4(A)(3), 4(A)(5), 4(B)(1) and 4(C) as Circular 170/02/2022-GST para 4.3 asks (see
+    /// the module docs). `Unsupported` when 4(A)(3) is, or a line cannot be placed in a row.
+    pub itc_table_4: Outcome<ItcTable4>,
     /// Table 3.1(c): value of nil-rated and exempted outward supplies.
     pub outward_nil_exempt_value: Paise,
     /// Table 3.1(e): value of non-GST outward supplies.
@@ -290,8 +308,25 @@ pub struct ItcReverseCharge {
     pub itc: Gstr3bTaxAmounts,
     /// Tax on reverse-charge lines that is blocked or otherwise ineligible: in 3.1(d), not here.
     pub not_claimable: Gstr3bTaxAmounts,
+    /// The part of `not_claimable` on lines marked ineligible (or blocked under s.17(5)):
+    /// reported in table 4(A)(3) and reversed in 4(B)(1).
+    pub permanent_reversal: Gstr3bTaxAmounts,
     /// The vouchers with claimable credit, in voucher id order.
     pub vouchers: Vec<VoucherId>,
+}
+
+/// GSTR-3B table 4 as CBIC Circular 170/02/2022-GST para 4.3 asks it to be filled (see the
+/// module docs). 4(B)(2) and 4(D) are not worked out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItcTable4 {
+    /// 4(A)(3): credit on inward supplies liable to reverse charge, ineligible credit included.
+    pub reverse_charge: Gstr3bTaxAmounts,
+    /// 4(A)(5): all other credit, ineligible credit included.
+    pub all_other: Gstr3bTaxAmounts,
+    /// 4(B)(1): credit reversed for good, here the s.17(5) credit of 4(A).
+    pub reversed_permanently: Gstr3bTaxAmounts,
+    /// 4(C): net credit available, 4(A) - 4(B)(1), before any 4(B)(2) reversal.
+    pub net: Gstr3bTaxAmounts,
 }
 
 impl Gstr3bWorking {
@@ -402,6 +437,102 @@ impl HeadSums {
     }
 }
 
+/// The tax of one voucher's taxed purchase lines by where GSTR-3B table 4 reports it, unrounded.
+#[derive(Debug, Clone, Copy, Default)]
+struct CreditSplit {
+    /// `Eligible` lines: 4(A) and 4(C).
+    eligible: HeadSums,
+    /// Lines marked ineligible, or blocked under s.17(5): 4(A) and 4(B)(1).
+    reversed: HeadSums,
+    /// Every line that is not `Eligible`, as [`Gstr3bWorking::itc_not_claimable`] has it.
+    not_claimable: HeadSums,
+    /// Eligible and reversed lines together: the invoice's input tax in 4(A).
+    in_4a: HeadSums,
+    /// Lines with no input tax (no tax charged, or a supplier who cannot charge it).
+    no_input_tax: HeadSums,
+}
+
+/// One voucher's credit, each head rounded once per figure.
+struct RoundedCredit {
+    eligible: Gstr3bTaxAmounts,
+    reversed: Gstr3bTaxAmounts,
+    not_claimable: Gstr3bTaxAmounts,
+    /// Why table 4 cannot hold this voucher, when it cannot.
+    table_4_issue: Option<Unsupported>,
+}
+
+impl CreditSplit {
+    fn add(&mut self, eligibility: &ItcEligibility, line: &LineTax) -> Result<(), GstError> {
+        match eligibility {
+            ItcEligibility::Eligible => {
+                self.eligible.add_line(line)?;
+                self.in_4a.add_line(line)?;
+            }
+            // Circular 170/02/2022-GST para 4.3 B: s.17(5) credit is reversed in 4(B)(1); a line
+            // the user marked is taken as such (module docs).
+            ItcEligibility::Blocked { .. }
+            | ItcEligibility::Ineligible {
+                cause: IneligibleCause::Marked,
+                ..
+            } => {
+                self.reversed.add_line(line)?;
+                self.in_4a.add_line(line)?;
+                self.not_claimable.add_line(line)?;
+            }
+            ItcEligibility::Ineligible {
+                cause: IneligibleCause::NoTaxCharged | IneligibleCause::SupplierRegistration,
+                ..
+            } => {
+                self.no_input_tax.add_line(line)?;
+                self.not_claimable.add_line(line)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn rounded(&self, v: &Voucher) -> Result<RoundedCredit, GstError> {
+        let eligible = self.eligible.rounded()?;
+        let reversed = self.reversed.rounded()?;
+        let table_4_issue = if self.no_input_tax.rounded()? != Gstr3bTaxAmounts::default() {
+            Some(Unsupported {
+                what: "GSTR-3B table 4".to_owned(),
+                reason: format!(
+                    "{} has tax on a line whose credit the supplier's registration or the line's taxability rules out; that tax is in no row of table 4",
+                    label(v)
+                ),
+            })
+        } else if add_amounts(eligible, reversed)? != self.in_4a.rounded()? {
+            Some(Unsupported {
+                what: "GSTR-3B table 4".to_owned(),
+                reason: format!(
+                    "the tax of {} rounds differently as one figure than as its eligible and ineligible lines, and no rule says how the rounded tax is split between 4(B)(1) and 4(C)",
+                    label(v)
+                ),
+            })
+        } else {
+            None
+        };
+        Ok(RoundedCredit {
+            eligible,
+            reversed,
+            not_claimable: self.not_claimable.rounded()?,
+            table_4_issue,
+        })
+    }
+}
+
+fn sub_amounts(
+    total: Gstr3bTaxAmounts,
+    less: Gstr3bTaxAmounts,
+) -> Result<Gstr3bTaxAmounts, GstError> {
+    Ok(Gstr3bTaxAmounts {
+        integrated: total.integrated.checked_sub(less.integrated)?,
+        central: total.central.checked_sub(less.central)?,
+        state_ut: total.state_ut.checked_sub(less.state_ut)?,
+        cess: total.cess.checked_sub(less.cess)?,
+    })
+}
+
 fn add_amounts(
     total: Gstr3bTaxAmounts,
     more: Gstr3bTaxAmounts,
@@ -429,6 +560,9 @@ struct Totals {
     itc_all_other: Gstr3bTaxAmounts,
     itc_vouchers: Vec<VoucherId>,
     itc_not_claimable: Gstr3bTaxAmounts,
+    itc_permanent_reversal: Gstr3bTaxAmounts,
+    /// The first line that cannot be placed in a row of table 4: table 4 is `Unsupported`.
+    table_4_unsupported: Option<Unsupported>,
     reverse_charge_purchases: Vec<VoucherId>,
     inward_rc: InwardReverseCharge,
     itc_rc: ItcReverseCharge,
@@ -486,6 +620,8 @@ pub fn build_gstr3b(
         itc_all_other: totals.itc_all_other,
         itc_vouchers: totals.itc_vouchers,
         itc_not_claimable: totals.itc_not_claimable,
+        itc_permanent_reversal: totals.itc_permanent_reversal,
+        itc_table_4: Outcome::unsupported("GSTR-3B table 4", "not yet worked out"),
         outward_nil_exempt_value: totals.outward_nil_exempt_value,
         outward_non_gst_value: totals.outward_non_gst_value,
         other_outward_vouchers: totals.other_outward_vouchers,
@@ -521,6 +657,7 @@ pub fn build_gstr3b(
         },
         comparison: None,
     };
+    working.itc_table_4 = table_4(&working, totals.table_4_unsupported)?;
     if let Some(portal) = portal {
         working.comparison = Some(compare(&working, portal)?);
     }
@@ -1150,12 +1287,18 @@ fn add_reverse_charge(
         return Ok(Outcome::Value(()));
     }
     match rc_credit(v, &payable, scope, &rules)? {
-        Outcome::Value((eligible, not_claimable)) => {
-            if eligible != Gstr3bTaxAmounts::default() {
-                totals.itc_rc.itc = add_amounts(totals.itc_rc.itc, eligible)?;
+        Outcome::Value(credit) => {
+            if credit.eligible != Gstr3bTaxAmounts::default() {
+                totals.itc_rc.itc = add_amounts(totals.itc_rc.itc, credit.eligible)?;
                 totals.itc_rc.vouchers.push(v.id);
             }
-            totals.itc_rc.not_claimable = add_amounts(totals.itc_rc.not_claimable, not_claimable)?;
+            totals.itc_rc.not_claimable =
+                add_amounts(totals.itc_rc.not_claimable, credit.not_claimable)?;
+            totals.itc_rc.permanent_reversal =
+                add_amounts(totals.itc_rc.permanent_reversal, credit.reversed)?;
+            if let Some(u) = credit.table_4_issue {
+                rc_unsupported(&mut totals.table_4_unsupported, u);
+            }
         }
         Outcome::Unsupported(u) => {
             let u = Unsupported {
@@ -1168,13 +1311,13 @@ fn add_reverse_charge(
     Ok(Outcome::Value(()))
 }
 
-/// The credit on a reverse-charge purchase: (claimable, not claimable), each head rounded once.
+/// The credit on a reverse-charge purchase, each head rounded once per figure.
 fn rc_credit(
     v: &Voucher,
     payable: &RcmPayable,
     scope: &Scope<'_>,
     rules: &RuleSet,
-) -> Result<Outcome<(Gstr3bTaxAmounts, Gstr3bTaxAmounts)>, GstError> {
+) -> Result<Outcome<RoundedCredit>, GstError> {
     // The credit check reads the supplier's registration: an unregistered supplier's purchase is
     // creditable only under reverse charge, which the liability just found establishes even when
     // the voucher is not marked.
@@ -1183,8 +1326,7 @@ fn rc_credit(
         ..v.clone()
     };
     let masters = &scope.books.masters;
-    let mut eligible = HeadSums::default();
-    let mut not_claimable = HeadSums::default();
+    let mut split = CreditSplit::default();
     for (k, rc_line) in payable.lines.iter().enumerate() {
         let index = match rc_line.source {
             LineSource::Inventory { index } => supported!(itc_line_index(v, k, index)),
@@ -1228,16 +1370,9 @@ fn rc_credit(
             igst: rc_line.igst,
             cess: Decimal::ZERO,
         };
-        if eligibility.is_claimable() {
-            eligible.add_line(&line)?;
-        } else {
-            not_claimable.add_line(&line)?;
-        }
+        split.add(&eligibility, &line)?;
     }
-    Ok(Outcome::Value((
-        eligible.rounded()?,
-        not_claimable.rounded()?,
-    )))
+    Ok(Outcome::Value(split.rounded(v)?))
 }
 
 fn add_forward_purchase(
@@ -1247,8 +1382,7 @@ fn add_forward_purchase(
 ) -> Result<Outcome<()>, GstError> {
     let priced = supported!(price(scope, v)?);
     let masters = &scope.books.masters;
-    let mut eligible = HeadSums::default();
-    let mut not_claimable = HeadSums::default();
+    let mut split = CreditSplit::default();
     for (k, (position, line_tax)) in priced
         .positions
         .iter()
@@ -1283,18 +1417,18 @@ fn add_forward_purchase(
             masters,
             &priced.rules,
         )?);
-        if eligibility.is_claimable() {
-            eligible.add_line(line_tax)?;
-        } else {
-            not_claimable.add_line(line_tax)?;
-        }
+        split.add(&eligibility, line_tax)?;
     }
-    let eligible = eligible.rounded()?;
-    if eligible != Gstr3bTaxAmounts::default() {
-        totals.itc_all_other = add_amounts(totals.itc_all_other, eligible)?;
+    let credit = split.rounded(v)?;
+    if credit.eligible != Gstr3bTaxAmounts::default() {
+        totals.itc_all_other = add_amounts(totals.itc_all_other, credit.eligible)?;
         totals.itc_vouchers.push(v.id);
     }
-    totals.itc_not_claimable = add_amounts(totals.itc_not_claimable, not_claimable.rounded()?)?;
+    totals.itc_not_claimable = add_amounts(totals.itc_not_claimable, credit.not_claimable)?;
+    totals.itc_permanent_reversal = add_amounts(totals.itc_permanent_reversal, credit.reversed)?;
+    if let Some(u) = credit.table_4_issue {
+        rc_unsupported(&mut totals.table_4_unsupported, u);
+    }
     Ok(Outcome::Value(()))
 }
 
@@ -1307,13 +1441,41 @@ fn row(field: Gstr3bField, books: Paise, portal: Paise) -> Result<ComparisonRow,
     })
 }
 
+/// Table 4 from the working's figures (Circular 170/02/2022-GST para 4.3, module docs).
+fn table_4(
+    w: &Gstr3bWorking,
+    unplaced: Option<Unsupported>,
+) -> Result<Outcome<ItcTable4>, GstError> {
+    let rc = match &w.itc_reverse_charge {
+        Outcome::Value(rc) => rc,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u.clone())),
+    };
+    if let Some(u) = unplaced {
+        return Ok(Outcome::Unsupported(u));
+    }
+    let reverse_charge = add_amounts(rc.itc, rc.permanent_reversal)?;
+    let all_other = add_amounts(w.itc_all_other, w.itc_permanent_reversal)?;
+    let reversed_permanently = add_amounts(rc.permanent_reversal, w.itc_permanent_reversal)?;
+    let net = sub_amounts(
+        add_amounts(reverse_charge, all_other)?,
+        reversed_permanently,
+    )?;
+    Ok(Outcome::Value(ItcTable4 {
+        reverse_charge,
+        all_other,
+        reversed_permanently,
+        net,
+    }))
+}
+
 fn compare(
     working: &Gstr3bWorking,
     portal: &Gstr3bPortalValues,
 ) -> Result<Vec<ComparisonRow>, GstError> {
     let books_out = working.outward_tax;
     let portal_out = portal.outward_tax;
-    let books_itc = working.itc_all_other;
+    // The portal's 4(A)(5) includes ineligible credit (Circular 170/02/2022-GST para 4.3 A).
+    let books_itc = add_amounts(working.itc_all_other, working.itc_permanent_reversal)?;
     let portal_itc = portal.itc_all_other;
     Ok(vec![
         row(

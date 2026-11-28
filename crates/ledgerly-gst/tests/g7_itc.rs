@@ -34,7 +34,7 @@ use ledgerly_core::{
     StateCode, StockGroupId, StockItemId, UnitId, VoucherId, VoucherTypeId,
 };
 use ledgerly_gst::GstError;
-use ledgerly_gst::itc::{BLOCKED_RULE_IDS, ItcEligibility, itc_eligibility};
+use ledgerly_gst::itc::{BLOCKED_RULE_IDS, IneligibleCause, ItcEligibility, itc_eligibility};
 use ledgerly_gst::pack::{RuleSet, load_pack};
 use ledgerly_model::{
     Address, Company, EntityKind, Features, Group, NegativeStockPolicy, StockGroup, TaxDetails,
@@ -379,6 +379,7 @@ fn blocked_and_ineligible_credit_is_never_claimable() {
     );
     assert!(
         !ItcEligibility::Ineligible {
+            cause: IneligibleCause::Marked,
             reason: "x".to_owned()
         }
         .is_claimable()
@@ -914,4 +915,39 @@ fn a_ledger_group_loop_is_unsupported_and_a_missing_parent_group_is_not_found() 
         ),
         Err(GstError::NotFound { .. })
     ));
+}
+
+fn cause(e: &ItcEligibility) -> Option<IneligibleCause> {
+    match e {
+        ItcEligibility::Ineligible { cause, .. } => Some(*cause),
+        ItcEligibility::Eligible | ItcEligibility::Blocked { .. } => None,
+    }
+}
+
+#[test]
+fn an_ineligible_line_says_whether_the_user_marked_it_or_there_is_no_tax() {
+    // provenance: derived — CBIC Circular 170/02/2022-GST (read 2026-11-28, gstcouncil.gov.in)
+    // paras 4.3 A and B: credit the taxpayer finds ineligible is in table 4(A) and reversed in
+    // 4(B)(1); help page "GSTR-3B report" (help.tallysolutions.com/gstr-3b-report/, read
+    // 2026-11-28) puts a purchase marked "ineligible for input credit" in 4(B)(1). An exempt
+    // purchase carries no tax (CGST Act s.11), and a composition or unregistered supplier without
+    // reverse charge issues no tax invoice with tax (s.10(4), s.16(2)(a)), so those have no input
+    // tax to report: a different cause.
+    let mut m = masters();
+    m.ledgers.get_mut(&CAR).unwrap().ineligible_itc = Some(true);
+    let marked = explicit(&purchase(PARTY, CAR), 0, &company(None), &m);
+    assert_eq!(cause(&marked), Some(IneligibleCause::Marked));
+    let r = rules(purchase_date());
+    let exempt = eligibility(&purchase(PARTY, EXEMPT), 0, &masters(), &r);
+    assert_eq!(cause(&exempt), Some(IneligibleCause::NoTaxCharged));
+    let composition = eligibility(&purchase(COMPOSITION_PARTY, OFFICE), 0, &masters(), &r);
+    assert_eq!(
+        cause(&composition),
+        Some(IneligibleCause::SupplierRegistration)
+    );
+    let unregistered = eligibility(&purchase(UNREGISTERED_PARTY, OFFICE), 0, &masters(), &r);
+    assert_eq!(
+        cause(&unregistered),
+        Some(IneligibleCause::SupplierRegistration)
+    );
 }

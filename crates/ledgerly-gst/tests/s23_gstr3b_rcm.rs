@@ -25,7 +25,9 @@ use ledgerly_core::{
     CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Period, Rate,
     SignedAmount, StateCode, VoucherId, VoucherTypeId,
 };
-use ledgerly_gst::gstr3b::{Gstr3bTaxAmounts, Gstr3bWorking, InwardReverseCharge, build_gstr3b};
+use ledgerly_gst::gstr3b::{
+    Gstr3bTaxAmounts, Gstr3bWorking, InwardReverseCharge, ItcTable4, build_gstr3b,
+};
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, Company, EntityKind, Features, Group, GstClassification,
@@ -519,4 +521,47 @@ fn an_unregistered_suppliers_goods_outside_every_class_carry_no_tax() {
     );
     assert_eq!(w.itc_all_other, Gstr3bTaxAmounts::default());
     assert_eq!(w.reverse_charge_purchases, Vec::<VoucherId>::new());
+}
+
+#[test]
+fn reverse_charge_credit_marked_ineligible_is_in_4_a_3_and_reversed_in_4_b_1() {
+    // provenance: derived — CBIC Circular 170/02/2022-GST (read 2026-11-28, gstcouncil.gov.in)
+    // paras 4.3 A, B and D: 4(A) holds all credit, ineligible included, s.17(5) credit is
+    // reversed in 4(B)(1), 4(C) = 4(A) - 4(B). The advocate's fee line is marked ineligible:
+    //   GTA 10,000.00 at 5%: 250.00 + 250.00, claimable (25,000 paise each).
+    //   Legal 50,000.00 at 18%: 4,500.00 + 4,500.00, marked (450,000 paise each).
+    //   4(A)(3) = 475,000 each; 4(B)(1) = 450,000 each; 4(C) = 25,000 each.
+    let mut fee = legal(2);
+    fee.ledger_lines.first_mut().unwrap().ineligible_itc = Some(true);
+    let w = working(vec![gta(1), fee], january());
+    let Outcome::Value(itc) = &w.itc_reverse_charge else {
+        panic!("4(A)(3) should be worked out: {:?}", w.itc_reverse_charge)
+    };
+    assert_eq!(itc.itc, amounts(25_000, 25_000));
+    assert_eq!(itc.permanent_reversal, amounts(450_000, 450_000));
+    assert_eq!(
+        w.itc_table_4,
+        Outcome::Value(ItcTable4 {
+            reverse_charge: amounts(475_000, 475_000),
+            all_other: Gstr3bTaxAmounts::default(),
+            reversed_permanently: amounts(450_000, 450_000),
+            net: amounts(25_000, 25_000),
+        })
+    );
+}
+
+#[test]
+fn an_undecided_reverse_charge_credit_leaves_table_4_unsupported() {
+    // provenance: derived — the hired cab of a_hired_cab_is_liable_but_its_credit_is_undecided
+    // makes 4(A)(3) Unsupported, and 4(C) adds 4(A)(3), so 4(C) cannot be known either.
+    let v = purchase(
+        1,
+        date!(2026 - 01 - 12),
+        Some(date!(2026 - 01 - 12)),
+        REG,
+        vec![line(CAB, 1_000_000)],
+        true,
+    );
+    let w = working(vec![v], january());
+    assert!(matches!(w.itc_table_4, Outcome::Unsupported(_)));
 }

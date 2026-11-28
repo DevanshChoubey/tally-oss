@@ -184,8 +184,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   and the s.2(6) conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the
   returns. The 6A port code and shipping bill are left out of the GSTR-1 rows: the books hold
   neither.
-- **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B), 4(C), 4(D) and 5.1:
-  the books hold no e-commerce operator and no interest working. Table 3.2 does not yet list
+- **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
+  the books hold no e-commerce operator, no interest working, and no reversal under Rule 37 or
+  s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
+  2026-11-28), so 4(C) is shown "before 4(B)(2)". 4(D)(2) (s.16(4) and place-of-supply limits) is
+  not worked out: the s.16(4) date needs the annual return's filing date, and the place-of-supply
+  restriction (an intra-State supply to a recipient in another State, para 4.3 A) is not checked. A purchase line marked "ineligible for input credit" is
+  taken as s.17(5) credit (4(A) and 4(B)(1)); the mark does not record why, so credit the user
+  marked for s.16(4) or the place of supply is reported there too. An invoice whose rounded tax
+  differs from the sum of its eligible and ineligible parts makes table 4 `Unsupported`. Table 3.2 does not yet list
   supplies to UIN holders (G6 refuses a UIN sale, so the working is `Unsupported`), and table 5
   row (a) does not yet hold purchases from composition suppliers (G4 refuses them, so the working
   is `Unsupported`); exempt or non-GST lines of a purchase routed to reverse charge are not in

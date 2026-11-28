@@ -704,6 +704,12 @@ impl GstScreen {
         &self.lines3b
     }
 
+    /// The GSTR-3B "Read this before filing" lines, in this screen's language.
+    #[must_use]
+    pub fn gstr3b_notes(&self) -> Vec<String> {
+        draw::gstr3b_notes(&self.tr)
+    }
+
     /// The reconciliation rows on show, as the engine gave them; empty until they are loaded.
     #[must_use]
     pub fn recon_rows(&self) -> &[ReconRow] {

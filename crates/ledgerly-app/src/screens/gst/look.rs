@@ -19,7 +19,7 @@ use crate::i18n::Tr;
 /// The English words of the GSTR-3B table, its figure headings and its sources, with the key of
 /// each one's translation. The words are the ones [`gstr3b_lines`] and [`GSTR3B_COLUMNS`] build
 /// the table from; the form names and tax heads (IGST, CGST, SGST, Cess) stay in Latin letters.
-const TABLE_WORDS: [(&str, &str); 25] = [
+const TABLE_WORDS: [(&str, &str); 27] = [
     ("Table", "gst.3b.table"),
     ("Taxable", "gst.3b.taxable"),
     ("3.1(a) Outward taxable supplies", "gst.3b.outward"),
@@ -56,6 +56,11 @@ const TABLE_WORDS: [(&str, &str); 25] = [
     ("4 Eligible ITC", "gst.3b.eligible_itc"),
     ("In your books", "gst.3b.in_books"),
     ("Blocked or ineligible, not claimed", "gst.3b.blocked"),
+    (
+        "4(B)(1) Reversed: s.17(5), rules 38, 42 and 43",
+        "gst.3b.reversed",
+    ),
+    ("4(C) Net ITC, before 4(B)(2)", "gst.3b.net_itc"),
     ("sales vouchers", "gst.3b.src_sales"),
     ("purchase vouchers", "gst.3b.src_purchase"),
     ("From the return", "gst.figures.from_return"),
@@ -190,8 +195,10 @@ fn heads(t: Gstr3bTaxAmounts) -> [Paise; 4] {
 /// The GSTR-3B table for `w`, in the mock's order: tables 3.1(a), 3.1(b), 3.1(c), 3.1(d),
 /// 3.1(e) and 3.2 (left out when the engine could not work it out),
 /// then under "4 Eligible ITC" the reverse-charge credit (table 4(A)(3)), the credit in the books
-/// (table 4(A)(5)) and the blocked or ineligible credit the engine keeps apart from it, then
-/// table 5 with its two rows, each inter-State and intra-State. A reverse-charge table the engine could not work out (`Unsupported`) is left out; its reason is
+/// (table 4(A)(5)), both with their ineligible credit, the credit reversed for good (4(B)(1)) and
+/// the net credit (4(C), before 4(B)(2)), as CBIC Circular 170/02/2022-GST para 4.3 asks. When the
+/// engine could not work table 4 out, the rows are the claimable credit in the books and the
+/// credit not claimed, with no 4(A) numbers. Then table 5 with its two rows, each inter-State and intra-State. A reverse-charge table the engine could not work out (`Unsupported`) is left out; its reason is
 /// a note under the table.
 #[must_use]
 pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
@@ -233,30 +240,7 @@ pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
     });
     table_3_2(&mut lines, w);
     lines.push(Line3b::Sub("4 Eligible ITC"));
-    match &w.itc_reverse_charge {
-        Outcome::Value(c) => lines.push(Line3b::Row {
-            label: "Reverse charge, 4(A)(3)",
-            source: Some("purchase vouchers"),
-            indent: true,
-            taxable: None,
-            tax: heads(c.itc),
-        }),
-        Outcome::Unsupported(_) => {}
-    }
-    lines.push(Line3b::Row {
-        label: BOOKS_ROW,
-        source: Some("purchase vouchers"),
-        indent: true,
-        taxable: None,
-        tax: heads(w.itc_all_other),
-    });
-    lines.push(Line3b::Row {
-        label: "Blocked or ineligible, not claimed",
-        source: None,
-        indent: true,
-        taxable: None,
-        tax: heads(w.itc_not_claimable),
-    });
+    table_4(&mut lines, w);
     table_5(&mut lines, w);
     lines
 }
@@ -281,6 +265,39 @@ fn table_3_2(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
             }));
         }
         Outcome::Unsupported(_) => {}
+    }
+}
+
+/// Table 4's rows (see [`gstr3b_lines`]).
+fn table_4(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
+    let row =
+        |label: &'static str, source: Option<&'static str>, t: Gstr3bTaxAmounts| Line3b::Row {
+            label,
+            source,
+            indent: true,
+            taxable: None,
+            tax: heads(t),
+        };
+    let purchases = Some("purchase vouchers");
+    match &w.itc_table_4 {
+        Outcome::Value(t) => lines.extend([
+            row("Reverse charge, 4(A)(3)", purchases, t.reverse_charge),
+            row(BOOKS_ROW, purchases, t.all_other),
+            row(
+                "4(B)(1) Reversed: s.17(5), rules 38, 42 and 43",
+                purchases,
+                t.reversed_permanently,
+            ),
+            row("4(C) Net ITC, before 4(B)(2)", None, t.net),
+        ]),
+        Outcome::Unsupported(_) => lines.extend([
+            row(BOOKS_ROW, purchases, w.itc_all_other),
+            row(
+                "Blocked or ineligible, not claimed",
+                None,
+                w.itc_not_claimable,
+            ),
+        ]),
     }
 }
 
@@ -330,7 +347,7 @@ pub fn gstr3b_lines_with_payment(
             taxable: None,
             tax: heads(t),
         };
-    // After "In your books", before the blocked row.
+    // After "In your books", before 4(B)(1) or the blocked row.
     let after_books = lines
         .iter()
         .position(|l| matches!(l, Line3b::Row { label, .. } if *label == BOOKS_ROW))

@@ -23,6 +23,10 @@ fn the_sample_novembers_working_is_written_with_every_table() {
     // party in assets/godavari.toml is `registration = "Regular"` or `"Unregistered"`, none SEZ or
     // overseas, so no sale is zero rated (IGST Act s.16(1)).
     // Table 5 is nil: every purchase of the sample is a taxed purchase from a regular supplier.
+    // Table 4: 4(A)(5) is the IGST of November's purchases, 29,520.00 (the mock's "In your books",
+    // crates/ledgerly-sample/tests/sample.rs); no purchase line in assets/godavari.toml is marked
+    // ineligible for input credit, so 4(B)(1) is nil and 4(C) = 4(A)(3) + 4(A)(5) - 4(B)(1) =
+    // 29,520.00 (CBIC Circular 170/02/2022-GST paras 4.3 A, B and D, read 2026-11-28).
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sample.ledgerly");
     drop(ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap());
@@ -54,6 +58,11 @@ fn the_sample_novembers_working_is_written_with_every_table() {
         "3.1(d)\ttaxable value\t0.00",
         "3.1(d)\tcentral tax\t0.00",
         "4(A)(3)\tintegrated tax\t0.00",
+        "4(A)(5)\tintegrated tax\t29520.00",
+        "4(B)(1)\tintegrated tax\t0.00",
+        "4(B)(1)\tcentral tax\t0.00",
+        "4(C)\tintegrated tax\t29520.00",
+        "4(C)\tcentral tax\t0.00",
         "3.1(c)\tnil rated and exempted value\t0.00",
         "3.1(e)\tnon-GST value\t0.00",
         "3.1(b)\tzero rated taxable value\t0.00",

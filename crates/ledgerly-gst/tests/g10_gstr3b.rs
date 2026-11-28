@@ -27,7 +27,7 @@ use ledgerly_core::{
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr3b::{
     Gstr3bField, Gstr3bPortalValues, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra,
-    InterStateRecipient, InterStateSupply, InwardExemptSupplies, build_gstr3b,
+    InterStateRecipient, InterStateSupply, InwardExemptSupplies, ItcTable4, build_gstr3b,
 };
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_model::{
@@ -1188,4 +1188,78 @@ fn table_5_splits_exempt_nil_and_non_gst_purchases_into_inter_and_intra_state() 
         }
     );
     assert_eq!(w.itc_all_other, Gstr3bTaxAmounts::default());
+}
+
+/// A purchase of 10,000.00 (HSN 482010) from the Karnataka supplier whose invoice line the user
+/// marked ineligible for input credit, beside the eligible 50,000.00 purchase P11.
+fn marked_books() -> Books {
+    let jan = date!(2026 - 01 - 15);
+    let mut marked = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 1_000_000);
+    marked.ledger_lines.first_mut().unwrap().ineligible_itc = Some(true);
+    books_with(vec![
+        ledger_purchase(11, jan, SUPPLIER_KA, PURCHASE18, 5_000_000),
+        marked,
+    ])
+}
+
+#[test]
+fn credit_marked_ineligible_is_in_4_a_5_and_reversed_in_4_b_1() {
+    // provenance: derived — CBIC Circular 170/02/2022-GST (6 July 2022; read 2026-11-28 at
+    // gstcouncil.gov.in/sites/default/files/2024-06/cir-170-02-2022-cgst.pdf) para 4.3 A: table
+    // 4(A) holds the credit "including ineligible ITC"; para 4.3 B: ITC ineligible under s.17(5)
+    // is reversed in 4(B)(1); para 4.3 D: 4(C) = 4(A) - [4(B)(1) + 4(B)(2)]. The help page "GSTR-3B
+    // report" (help.tallysolutions.com/gstr-3b-report/, read 2026-11-28) puts a purchase marked
+    // "ineligible for input credit" in 4(B)(1).
+    //   P11 50,000.00 at 9% + 9%: CGST 4,500.00, SGST 4,500.00 (450,000 paise each), eligible.
+    //   P16 10,000.00 at 9% + 9%: CGST 900.00, SGST 900.00 (90,000 paise each), marked.
+    //   4(A)(5) = 450,000 + 90,000 = 540,000 each; 4(B)(1) = 90,000 each;
+    //   4(C) = 540,000 - 90,000 = 450,000 each (no reverse charge, so 4(A)(3) is 0).
+    // The claimable credit itc_all_other stays 450,000 each.
+    let w = value(&marked_books(), None);
+    assert_eq!(w.itc_all_other, amounts(0, 450_000, 450_000));
+    assert_eq!(w.itc_permanent_reversal, amounts(0, 90_000, 90_000));
+    assert_eq!(
+        w.itc_table_4,
+        Outcome::Value(ItcTable4 {
+            reverse_charge: Gstr3bTaxAmounts::default(),
+            all_other: amounts(0, 540_000, 540_000),
+            reversed_permanently: amounts(0, 90_000, 90_000),
+            net: amounts(0, 450_000, 450_000),
+        })
+    );
+}
+
+#[test]
+fn the_portal_4_a_5_is_compared_with_the_credit_before_reversal() {
+    // provenance: derived — Circular 170/02/2022-GST para 4.3 A (read 2026-11-28): the portal's
+    // 4(A)(5) is filled from GSTR-2B and includes ineligible credit, so a portal showing the
+    // books' 4(A)(5) of 540,000 each (see credit_marked_ineligible_is_in_4_a_5_and_reversed_in_4_b_1)
+    // differs in no row.
+    let portal = Gstr3bPortalValues {
+        outward_taxable_value: Paise::ZERO,
+        outward_tax: Gstr3bTaxAmounts::default(),
+        itc_all_other: amounts(0, 540_000, 540_000),
+    };
+    let w = value(&marked_books(), Some(&portal));
+    assert_eq!(
+        w.differences(),
+        [] as [&ledgerly_gst::gstr3b::ComparisonRow; 0]
+    );
+}
+
+#[test]
+fn eligible_and_marked_lines_on_one_invoice_whose_rounding_splits_leave_table_4_unsupported() {
+    // provenance: derived — the invoice's tax per head is rounded once (G4). Two lines of 0.25
+    // at 9% + 9% bear 0.0225 each: the invoice's CGST is 0.045 -> 0.05 (half away from zero),
+    // but the eligible line alone rounds to 0.02 and the marked line to 0.02, 0.04 in all. No
+    // rule says how the invoice's tax is split between 4(B)(1) and the rest, so table 4 is
+    // Unsupported rather than off by a paisa; the claimable credit is still 0.02.
+    let jan = date!(2026 - 01 - 15);
+    let mut v = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 25);
+    let mut marked = line(PURCHASE18, 25, false);
+    marked.ineligible_itc = Some(true);
+    v.ledger_lines.push(marked);
+    let w = value(&books_with(vec![v]), None);
+    assert_eq!(w.itc_all_other, amounts(0, 2, 2));
+    assert!(matches!(w.itc_table_4, Outcome::Unsupported(_)));
 }
