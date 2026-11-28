@@ -295,3 +295,56 @@ fn altering_the_invoice_after_the_irn_flags_a_mismatch_with_the_qr_code() {
     assert_eq!(status.qr_mismatch.len(), 1, "{:?}", status.qr_mismatch);
     assert!(status.qr_mismatch[0].contains("TotInvVal"));
 }
+
+// provenance: derived: an IRN record is GST return work (`Facility::GstReturns`: "2B imports,
+// IMS actions, filing records"), so a level that disallows it is refused with the facility's
+// words, and the Owner level, which allows everything, records it.
+#[test]
+fn a_user_whose_level_disallows_gst_return_work_cannot_record_an_irn() {
+    use ledgerly_api::security::{Access, Facility, Rule, SecurityLevel};
+    use ledgerly_api::{ApiError, Password};
+    let (_dir, mut api) = company_file();
+    let id = sold(&mut api);
+    api.enable_security("Meera", &Password::new("admin-pass"))
+        .unwrap();
+    api.save_security_level(&SecurityLevel {
+        name: "No GST desk".to_owned(),
+        base: Some("Owner".to_owned()),
+        disallow: vec![Rule {
+            access: Access::FullAccess,
+            facility: Facility::GstReturns,
+        }],
+        allow: Vec::new(),
+        back_dated_days: 0,
+        cut_off: None,
+    })
+    .unwrap();
+    api.create_user("Sunil", "No GST desk", &Password::new("s"))
+        .unwrap();
+    api.create_user("Ravi", "Owner", &Password::new("r"))
+        .unwrap();
+    api.sign_out();
+    api.sign_in("Sunil", &Password::new("s")).unwrap();
+    let refused = api.record_irn_manual(
+        id,
+        IRN,
+        112_610_000_002_315,
+        datetime!(2026-10-05 15:18:00 +05:30),
+    );
+    match refused {
+        Err(ApiError::AccessDenied(why)) => {
+            assert!(why.contains("GST return records"), "{why}");
+        }
+        other => panic!("expected AccessDenied, got {other:?}"),
+    }
+    api.sign_out();
+    api.sign_in("Ravi", &Password::new("r")).unwrap();
+    assert!(ok(api.edoc_status(id)).irn.is_none());
+    ok(api.record_irn_manual(
+        id,
+        IRN,
+        112_610_000_002_315,
+        datetime!(2026-10-05 15:18:00 +05:30),
+    ));
+    assert!(ok(api.edoc_status(id)).irn.is_some());
+}

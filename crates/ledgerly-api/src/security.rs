@@ -182,7 +182,7 @@ pub enum Facility {
     InventoryMasters,
     /// Bank statements and reconciliation.
     Banking,
-    /// GST return work: 2B imports, IMS actions, filing records.
+    /// GST return work: 2B imports, IMS actions, filing records, IRN and e-way bill records.
     GstReturns,
     /// Company settings other than security, and the period lock.
     CompanySettings,
