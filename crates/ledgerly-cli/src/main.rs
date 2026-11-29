@@ -15,6 +15,7 @@
 
 mod cmp08;
 mod edoc;
+mod tds;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -106,6 +107,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: edoc::EdocCmd,
+    },
+    /// TDS and TCS: deductor details, ledger roles, the working of a voucher, stat payments with
+    /// their challans, outstandings and the quarterly return data (not the statement file).
+    Tds {
+        /// What to do.
+        #[command(subcommand)]
+        what: tds::TdsCmd,
     },
     /// Serve the MCP server over stdio for an AI client (spec 6.8). Read queries and
     /// `propose_voucher` only; nothing is posted.
@@ -338,6 +346,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Edoc { what } => {
             let _span = tracing::info_span!("command", name = "edoc").entered();
             edoc::run(what)
+        }
+        Cmd::Tds { what } => {
+            let _span = tracing::info_span!("command", name = "tds").entered();
+            tds::run(what)
         }
         Cmd::Mcp(args) => {
             let _span = tracing::info_span!("command", name = "mcp").entered();
