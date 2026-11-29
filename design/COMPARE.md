@@ -1,6 +1,6 @@
 # App against mock
 
-880 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+883 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -21,6 +21,7 @@
 | hc | profit-and-loss.print-config | 0.4910 |
 | hc | gst.unpaid-bills-no-filing | 0.4952 |
 | hc | backup.restore | 0.5023 |
+| hc | ratio-analysis.default | 0.5066 |
 | hc | audit.default | 0.5098 |
 | hc | sales-invoice.price-level | 0.5108 |
 | hc | day-book.month | 0.5164 |
@@ -128,6 +129,7 @@
 | hc | sales-invoice.validation-error | 0.6007 |
 | hc | ai.ask.result | 0.6008 |
 | dark | import.file-backed-up | 0.6008 |
+| light | ratio-analysis.default | 0.6012 |
 | dark | review.default | 0.6015 |
 | light | hi.import.file-backed-up | 0.6016 |
 | dark | hi.import.file-overwritten | 0.6017 |
@@ -214,6 +216,7 @@
 | hc | bank.brs | 0.6291 |
 | light | bank.default | 0.6294 |
 | light | bank.offline-ai | 0.6294 |
+| dark | ratio-analysis.default | 0.6300 |
 | light | sales-invoice.validation-error | 0.6301 |
 | light | import.default | 0.6303 |
 | light | sales-invoice.against-order | 0.6303 |
@@ -1086,6 +1089,18 @@ SSIM 0.5023
 <tr>
 <td><img src="mock-v2/captures/states/hc/backup.restore.webp" width="480" alt="mock hc backup.restore"></td>
 <td><img src="app-captures/hc/backup.restore.webp" width="480" alt="app hc backup.restore"></td>
+</tr>
+</table>
+
+## hc / ratio-analysis.default
+
+SSIM 0.5066
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/ratio-analysis.default.webp" width="480" alt="mock hc ratio-analysis.default"></td>
+<td><img src="app-captures/hc/ratio-analysis.default.webp" width="480" alt="app hc ratio-analysis.default"></td>
 </tr>
 </table>
 
@@ -2373,6 +2388,18 @@ SSIM 0.6008
 </tr>
 </table>
 
+## light / ratio-analysis.default
+
+SSIM 0.6012
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/ratio-analysis.default.webp" width="480" alt="mock light ratio-analysis.default"></td>
+<td><img src="app-captures/light/ratio-analysis.default.webp" width="480" alt="app light ratio-analysis.default"></td>
+</tr>
+</table>
+
 ## dark / review.default
 
 SSIM 0.6015
@@ -3402,6 +3429,18 @@ SSIM 0.6294
 <tr>
 <td><img src="mock-v2/captures/states/light/bank.offline-ai.webp" width="480" alt="mock light bank.offline-ai"></td>
 <td><img src="app-captures/light/bank.offline-ai.webp" width="480" alt="app light bank.offline-ai"></td>
+</tr>
+</table>
+
+## dark / ratio-analysis.default
+
+SSIM 0.6300
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/ratio-analysis.default.webp" width="480" alt="mock dark ratio-analysis.default"></td>
+<td><img src="app-captures/dark/ratio-analysis.default.webp" width="480" alt="app dark ratio-analysis.default"></td>
 </tr>
 </table>
 
