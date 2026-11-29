@@ -2696,6 +2696,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ledgerly-tds"
+version = "1.0.0"
+dependencies = [
+ "ledgerly-core",
+ "rust_decimal",
+ "serde",
+ "thiserror 2.0.21",
+ "time",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
