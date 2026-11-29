@@ -593,6 +593,18 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   help.tallysolutions.com/article/te9rel52/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_on_Ledger_Balances.htm.
   Interest worked out elsewhere can be booked by hand with a journal; no ledger setting for
   interest is kept, since nothing would read it.
+- Rechecked in s26 (2026-11-30). help.tallysolutions.com/tally-prime/accounting/interest-calculation-tally/
+  defines the four interest styles (30-Day Month, Calendar Month, 365-Day Year, Calendar Year)
+  and the balance options (All Balances, Debit Balances Only, Credit Balances Only). It gives no
+  worked figure and no rounding rule. "Calendar Month" is "30 or 31 days" with no rule for which.
+  Including or excluding the transaction date is an option, but the page does not say how it
+  changes the day count. The older pages were read on the same day and give no worked figure
+  either:
+  - help.tallysolutions.com/article/te9rel64/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_on_Ledger_Balances.htm
+    shows its report only as an image;
+  - help.tallysolutions.com/docs/te9rel49/04_ADVANCED_FEATURES_IN_TALLY/01_Advanced_Accounting_Features_in_Tally/Interest_Calculations/Interest_Calculation_in_Simple_Mode.htm
+    gives a 15% rate and the 365-Day Year style, but no amounts.
+  So the entry stays **NOT BUILT**.
 
 ### Cheque register and cheque printing (round s25)
 
@@ -1494,6 +1506,24 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
 - **NOT BUILT** the Show Vertical Analysis option (no page read says what it shows) and the Recv.
   Turnover drill to the Payment Performance of Debtors (the page names the report but gives no
   rule for its columns), both on the pages above.
+
+### Schedule III, Division I (round s26)
+
+- **NOT BUILT** the Schedule III (Division I) Balance Sheet and Statement of Profit and Loss.
+  help.tallysolutions.com/prepare-fs-for-schedule-iii-for-division-i/ (read 2026-11-30) says the
+  user maps each group to a Schedule III head (C1, C2 and C3 levels, "Unmapped" until mapped). It
+  gives no default mapping, and it does not print the format.
+- The format is statutory: Schedule III to the Companies Act, 2013. Secondary copies say it was
+  amended by MCA notification G.S.R. 207(E) of 24 March 2021, effective 1 April 2021. That
+  citation is as those copies report it; no primary page could be read to confirm it.
+- Primary sources tried on 2026-11-30, none readable:
+  - www.mca.gov.in/Ministry/pdf/ScheduleIIIAmendmentNotification_13042021.pdf (403);
+  - www.mca.gov.in/content/mca/global/en/acts-rules/ebooks/acts.html (403);
+  - www.indiacode.nic.in/handle/123456789/2114 (403);
+  - legislative.gov.in/actsofparliamentfromtheyear/the-companies-act-2013/ (403);
+  - egazette.gov.in (TLS certificate could not be verified).
+- Secondary copies (TaxGuru, advocatekhoj, firm PDFs) are not primary sources for statutory line
+  items, so the heads are not built from them.
 
 ### Cash Flow (`cash-flow.*`, `ledgerly export analysis cash-flow | cash-flow-summary`)
 
