@@ -3,6 +3,7 @@
 pub mod avg;
 pub mod fifo;
 pub mod journal;
+pub mod manufacture;
 pub mod negative;
 pub mod orders;
 pub mod other_methods;

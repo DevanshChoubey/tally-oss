@@ -84,6 +84,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ledger, whose rate and discount the engine fills on each line left untyped (a typed rate is
   kept). The level is saved on the voucher, shown when the voucher is opened, and kept by an
   alteration, a pull again or an overwriting import.
+- **Bills of materials and the manufacturing journal** (the API and `ledgerly stock bom`). A stock
+  item carries bills of materials, each a Name of BOM, a Unit of manufacture and lines of
+  components, co-products, by-products and scrap with their godown, quantity and Rate (%); a BOM
+  that cannot make anything is refused when the item is saved, and an item or godown a BOM names
+  cannot be deleted. The BOM fill scales each line to the quantity made. The engine works out a
+  manufacturing journal: the Cost of Components at the rates typed, plus any additional cost (a
+  value, posted to no ledger), is the Effective Cost; each co-product, by-product or scrap line
+  takes its % of Cost Allocation of it and the primary item the rest, at that amount over its
+  quantity. A journal whose amounts do not follow its allocations is refused.
+  An amount that does not divide into an exact rate over its quantity (1,800.00 over 7) is not
+  worked out, and the notice names the item; no page says how such a rate rounds.
+- **The Bill of materials screen and the manufacturing journal in the app.** Bill of materials
+  (palette) shows a stock item's BOM by its Name of BOM and saves it on the item, with the
+  engine's refusal as the notice (named once: "bill of materials: Standard: ..."). On the stock
+  journal, Ctrl+H (Use for Manufacturing Journal) asks the Name of Product, Name of BOM, Godown
+  and Quantity; the BOM fills the components, their rates and any additional costs are typed, and
+  every amount, total and rate shown is the engine's. A journal the engine does not work out shows
+  "Not computed" and why. Saving works the journal out again from what is on the screen and posts
+  it in the same step.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

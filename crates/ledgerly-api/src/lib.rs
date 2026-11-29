@@ -40,6 +40,7 @@ mod gstr9;
 mod home;
 mod itc_draft;
 mod maintenance;
+mod manufacture;
 mod migration_check;
 mod nudges;
 pub mod password;
@@ -134,6 +135,7 @@ pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use ledgerly_print::cheque::ChequeLayout;
 pub use ledgerly_reports::cheque_register::ChequeRange;
+pub use ledgerly_stock::manufacture::{BomFill, Manufactured};
 pub use ledgerly_stock::orders::Outstanding as OrderOutstanding;
 pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
@@ -167,7 +169,8 @@ pub use ledgerly_gst::compute::GstBreakup;
 pub use ledgerly_gst::rcm::RcmPayable;
 pub use ledgerly_gst::setoff::SetOff;
 pub use ledgerly_model::{
-    Address, Books, Company, EntityKind, Features, NegativeStockPolicy, Voucher,
+    AdditionalCost, Address, BomLineKind, Books, Company, EntityKind, Features, JournalSide,
+    NegativeStockPolicy, Voucher,
 };
 pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};

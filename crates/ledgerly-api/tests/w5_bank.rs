@@ -209,6 +209,7 @@ fn voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>) -> 
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        additional_costs: Vec::new(),
     }
 }
 

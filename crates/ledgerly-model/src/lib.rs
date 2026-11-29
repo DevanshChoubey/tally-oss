@@ -41,8 +41,8 @@ pub use ledger::{
 pub use masters::{MasterSnapshot, Masters};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
 pub use voucher::{
-    BankAllocation, BillAllocation, BillRefKind, CostAllocation, GodownAllocation, GstLine,
-    InstrumentKind, InventoryLine, JournalSide, LedgerLine, LineRefs, StoredGst, Voucher,
+    AdditionalCost, BankAllocation, BillAllocation, BillRefKind, CostAllocation, GodownAllocation,
+    GstLine, InstrumentKind, InventoryLine, JournalSide, LedgerLine, LineRefs, StoredGst, Voucher,
     VoucherMode, VoucherStatus,
 };
 pub use voucher_type::{

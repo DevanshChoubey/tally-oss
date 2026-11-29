@@ -120,6 +120,7 @@ fn voucher_with(id: u64, day: u8, bank: LedgerLine, counter: LedgerLine) -> Vouc
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        additional_costs: Vec::new(),
     }
 }
 

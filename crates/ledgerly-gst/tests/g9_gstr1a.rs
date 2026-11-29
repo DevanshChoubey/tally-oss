@@ -309,6 +309,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, number: &str, party: LedgerId, pos: 
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        additional_costs: Vec::new(),
     }
 }
 

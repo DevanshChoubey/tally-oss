@@ -186,6 +186,7 @@ fn voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>) -> 
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        additional_costs: Vec::new(),
     }
 }
 
@@ -483,6 +484,12 @@ enum Fixture {
     /// [`Fixture::GodavariPrices`] with SI/0412 saved on the Dealer price level (round s25,
     /// [`godavari_priced_voucher_file`]). The mock's `balance-sheet.voucher-price-level`.
     GodavariPricedVoucher,
+    /// [`Fixture::GodavariGodowns`] made a factory (round s25, [`godavari_factory_file`]): a unit
+    /// kg, a stock item "Lateral offcut" (kg), a ledger "Manufacturing wages" and the drip kit's
+    /// BOM Standard for 1 set: 2 rolls of lateral and 4 nozzle sets as components and 1 kg of
+    /// offcut as scrap at 5%, all in the Main Location. The mock's `bom.*` and
+    /// `stock-journal.manufacture*` (index.html `MFG_OFFCUT`).
+    GodavariFactory,
     /// The sample company with its API worker held ([`ApiWorker::hold`]): the books are given to
     /// the shell up front, so the title bar and the side rail are as in any shot, and every
     /// figure a screen asks the worker for stays "loading" for the whole shot. This is how
@@ -678,6 +685,7 @@ impl Fixture {
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
             Fixture::GodavariGodowns => Some(godavari_godowns_file(dir)),
+            Fixture::GodavariFactory => Some(godavari_factory_file(dir)),
             Fixture::GodavariBatches => Some(godavari_batches_file(dir)),
             Fixture::GodavariNotes => Some(godavari_notes_file(dir)),
             Fixture::GodavariOrders => Some(godavari_orders_file(dir)),
@@ -797,6 +805,7 @@ impl Fixture {
                     | Fixture::GodavariEInvoicing
                     | Fixture::GodavariShortStock
                     | Fixture::GodavariGodowns
+                    | Fixture::GodavariFactory
                     | Fixture::GodavariBatches
                     | Fixture::GodavariNotes
                     | Fixture::GodavariOrders
@@ -935,6 +944,7 @@ impl Fixture {
             | Fixture::GodavariRcmMore
             | Fixture::GodavariShortStock
             | Fixture::GodavariGodowns
+            | Fixture::GodavariFactory
             | Fixture::GodavariBatches
             | Fixture::GodavariNotes
             | Fixture::GodavariOrders
@@ -2238,6 +2248,124 @@ fn godavari_godowns_file(dir: &Path) -> Api {
     }
     run(&mut api, Command::PostVoucher(v));
     api
+}
+
+/// [`Fixture::GodavariFactory`]: [`godavari_godowns_file`] with the unit kg (3 decimals, UQC
+/// KGS), the stock item "Lateral offcut" in kg (a copy of the sprayer with no opening stock), the
+/// ledger "Manufacturing wages" (a copy of Freight inward) and the kit's BOM Standard.
+fn godavari_factory_file(dir: &Path) -> Api {
+    let mut api = godavari_godowns_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let kg = ledgerly_core::UnitId(books.masters.units.keys().map(|u| u.0).max().unwrap() + 1);
+    run(
+        &mut api,
+        Command::CreateUnit(ledgerly_model::Unit {
+            id: kg,
+            symbol: "kg".to_owned(),
+            formal_name: "Kilograms".to_owned(),
+            decimals: 3,
+            kind: ledgerly_model::UnitKind::Simple,
+            uqc: Some("KGS".to_owned()),
+            tally: None,
+        }),
+    );
+    let named = |name: &str| {
+        books
+            .masters
+            .stock_items
+            .values()
+            .find(|i| i.name.starts_with(name))
+            .cloned()
+            .unwrap()
+    };
+    let offcut_id = StockItemId(books.masters.stock_items.keys().map(|k| k.0).max().unwrap() + 1);
+    let mut offcut = named("Hand sprayer");
+    offcut.id = offcut_id;
+    "Lateral offcut".clone_into(&mut offcut.name);
+    offcut.aliases = Vec::new();
+    offcut.unit = kg;
+    offcut.opening = Vec::new();
+    run(&mut api, Command::CreateStockItem(offcut));
+    let mut wages = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Freight inward")
+        .cloned()
+        .unwrap();
+    wages.id =
+        ledgerly_core::LedgerId(books.masters.ledgers.keys().map(|l| l.0).max().unwrap() + 1);
+    "Manufacturing wages".clone_into(&mut wages.name);
+    wages.aliases = Vec::new();
+    run(&mut api, Command::CreateLedger(wages));
+    let main = books
+        .masters
+        .godowns
+        .values()
+        .find(|g| g.name == "Main Location")
+        .map(|g| g.id)
+        .unwrap();
+    let line = |item, qty: i64, kind| ledgerly_model::BomLine {
+        item,
+        godown: main,
+        qty: Qty(Decimal::from(qty)),
+        kind,
+    };
+    let mut kit = named("Drip kit");
+    kit.boms = vec![ledgerly_model::Bom {
+        name: "Standard".to_owned(),
+        unit_of_manufacture: Qty(Decimal::ONE),
+        lines: vec![
+            line(
+                named("Drip lateral").id,
+                2,
+                ledgerly_model::BomLineKind::Component,
+            ),
+            line(
+                named("Brass nozzle").id,
+                4,
+                ledgerly_model::BomLineKind::Component,
+            ),
+            line(
+                offcut_id,
+                1,
+                ledgerly_model::BomLineKind::Scrap {
+                    cost_percent: Rate(Decimal::from(5)),
+                },
+            ),
+        ],
+    }];
+    run(&mut api, Command::AlterStockItem(kit));
+    api
+}
+
+/// The manufacturing journal (Ctrl+H on the stock journal) of `qty` drip kits into the Main
+/// Location, the lateral at 3,120.00 and the nozzle set at 395.00, and `wages` of Manufacturing
+/// wages. The waits let the engine fill the BOM before Enter moves to the components' rates.
+fn manufacture(shot: Shot, qty: &'static str, wages: &'static str) -> Shot {
+    let enter = (Key::Enter, NONE);
+    shot.wait(10)
+        .press(&[(Key::H, Modifiers::COMMAND)])
+        .wait(5)
+        .type_text("Drip kit")
+        .press(&[enter, enter])
+        .type_text("Main")
+        .press(&[enter])
+        .type_text(qty)
+        .wait(30)
+        .press(&[enter])
+        .type_text("3120.00")
+        .press(&[enter])
+        .type_text("395.00")
+        .press(&[enter])
+        .type_text("Manufacturing")
+        .press(&[enter])
+        .type_text(wages)
+        .press(&[enter])
+        .wait(40)
 }
 
 /// [`Fixture::GodavariNotes`]: [`godavari_godowns_file`] with DlvN/0001 (Kisan Seva Kendra, 4
@@ -4573,6 +4701,50 @@ fn light_shots() -> Vec<Shot> {
         .wait(30)
         .expect("Stock Journal", None)
         .on(Fixture::GodavariGodowns),
+        // The manufacturing journal: 2 kits work out; 3 kits leave the offcut 1,178.00 over 3 kg,
+        // which the engine does not work out.
+        manufacture(
+            shot("stock-journal.manufacture", &[(Key::F7, Modifiers::ALT)]),
+            "2",
+            "360.00",
+        )
+        .click_named("Rate, Drip lateral 16 mm, 400 m roll")
+        .expect("Stock Journal", None)
+        .on(Fixture::GodavariFactory),
+        manufacture(
+            shot(
+                "stock-journal.manufacture-unsupported",
+                &[(Key::F7, Modifiers::ALT)],
+            ),
+            "3",
+            "100.00",
+        )
+        .click_named("Rate, Drip lateral 16 mm, 400 m roll")
+        .expect("Stock Journal", None)
+        .on(Fixture::GodavariFactory),
+        // The kit's BOM, picked by name; then the scrap at 100%, which the engine refuses.
+        shot("bom.default", &[palette])
+            .query("Bill of materials")
+            .then(&[(Key::Enter, NONE)])
+            .wait(10)
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .click_named("Stock item")
+            .expect_bar("Bill of materials", "Bill of materials")
+            .on(Fixture::GodavariFactory),
+        shot("bom.validation-error", &[palette])
+            .query("Bill of materials")
+            .then(&[(Key::Enter, NONE)])
+            .wait(10)
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .click_named("Rate (%), row 3")
+            .press(&[(Key::End, NONE), (Key::Backspace, NONE)])
+            .type_text("100")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .expect_bar("Bill of materials", "Bill of materials")
+            .on(Fixture::GodavariFactory),
         shot("cost-centres.default", &[palette])
             .query("Cost Category Summary")
             .then(&[(Key::Enter, NONE)])
@@ -5441,7 +5613,7 @@ fn light_shots() -> Vec<Shot> {
         // narration is clicked and typed.
         rcm_bill(purchase_start("purchase.reverse-charge-f12-no").on(Fixture::GodavariRcm))
             .press(&[(Key::F12, NONE)])
-            .click_named("Narration")
+            .click_named("Quantity")
             .type_text(RCM_NARRATION)
             .expect("Purchase", None),
         // The mock's `purchase.validation-error`: line 1 is HDPE at 2,050.00 with the quantity

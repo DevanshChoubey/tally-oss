@@ -345,6 +345,8 @@ pub const PURCHASE_ORDERS_KEY: &str = "purchase-order-outstandings";
 /// The palette key of the Price List screen (round s25). The keyboard research names no key for
 /// it, so it is reached from the palette.
 pub const PRICE_LIST_KEY: &str = "price-list";
+/// The palette key of the Bill of materials screen (round s25), reached from the palette.
+pub const BOM_KEY: &str = "bom";
 
 /// The icon a palette row for `target` shows. Screens take the icon the mock's `PAL_SCREENS`
 /// gives them (`design/mock-v2/index.html:1109`); the kinds take the icons of `palResults`
@@ -435,6 +437,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
         screen(PURCHASE_ORDERS_KEY, "Purchase order outstandings"),
         screen(PRICE_LIST_KEY, "Price list"),
+        screen(BOM_KEY, "Bill of materials"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST Returns"),
         screen(IMPORT_KEY, "Import from another app"),
@@ -870,6 +873,8 @@ fn stock_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
         PRICE_LIST_KEY => company_open(ctx, "Price list").map(|()| {
             Box::new(crate::screens::price_list::PriceListScreen::new(today())) as Box<dyn Screen>
         }),
+        BOM_KEY => company_open(ctx, "Bill of materials")
+            .map(|()| Box::new(crate::screens::bom::BomScreen::new()) as Box<dyn Screen>),
         other => Err(NavError::Unsupported {
             what: other.to_owned(),
             reason: "it is not a stock screen".to_owned(),
@@ -894,7 +899,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             Ok(Box::new(crate::screens::einvoice::EInvoiceScreen::new(period)) as Box<dyn Screen>)
         }),
         SALES_PENDING_KEY | PURCHASE_PENDING_KEY | SALES_ORDERS_KEY | PURCHASE_ORDERS_KEY
-        | PRICE_LIST_KEY => stock_screen(key, ctx),
+        | PRICE_LIST_KEY | BOM_KEY => stock_screen(key, ctx),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
         CHEQUES_KEY => company_open(ctx, "Cheque books")

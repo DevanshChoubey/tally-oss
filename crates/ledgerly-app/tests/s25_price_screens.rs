@@ -766,10 +766,11 @@ fn a_refusal_saves_no_item_of_the_list() {
     let notice = s.notice_text().unwrap().to_owned();
     assert!(s.notice_is_error());
     // provenance: derived. The slabs below 10 and from 5 both hold 5 to 9, which the engine
-    // refuses; its reason is shown, and nothing is saved.
-    assert!(
-        notice.starts_with("Not saved: ") && notice.contains("overlap"),
-        "{notice}"
+    // refuses; its reason names the refused item, Hand sprayer 16 L, and nothing is saved.
+    assert_eq!(
+        notice,
+        "Not saved: prices: Hand sprayer 16 L: price list: Dealer from 2026-11-01: quantity \
+         slabs overlap; one quantity would have two rates"
     );
     assert!(!notice.contains("Saved before it"), "{notice}");
     let after = books_now(&app);

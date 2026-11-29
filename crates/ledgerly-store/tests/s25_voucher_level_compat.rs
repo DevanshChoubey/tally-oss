@@ -73,6 +73,7 @@ fn sale() -> Voucher {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        additional_costs: Vec::new(),
     }
 }
 
@@ -98,6 +99,26 @@ fn an_old_voucher_record_decodes_with_no_price_level() {
 fn a_voucher_keeps_its_price_level_through_the_record() {
     let v = Voucher {
         price_level: Some("Wholesale".to_owned()),
+        ..sale()
+    };
+    let event = Event::VoucherPosted(v);
+    let mut bytes = Vec::new();
+    ciborium::into_writer(&event, &mut bytes).unwrap();
+    assert_ne!(hex(&bytes), OLD_VOUCHER_CBOR);
+    let back: Event = ciborium::from_reader(bytes.as_slice()).unwrap();
+    assert_eq!(back, event);
+}
+
+/// `Voucher.additional_costs` (round s25, the manufacturing journal's additional cost) is newer
+/// still: the old record above was written before it too, so the two tests above also show that
+/// an empty list leaves the bytes alone. A list round-trips.
+#[test]
+fn a_voucher_keeps_its_additional_costs_through_the_record() {
+    let v = Voucher {
+        additional_costs: vec![ledgerly_model::AdditionalCost {
+            ledger: LedgerId(41),
+            amount: ledgerly_core::Paise::new(10_000),
+        }],
         ..sale()
     };
     let event = Event::VoucherPosted(v);

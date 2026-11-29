@@ -8,16 +8,19 @@
 //!
 //! The screen holds no stock logic (rule C4). The engine refuses the shapes it cannot value (a
 //! quantity lost in transfer, a different amount on each side, production at no value or at last
-//! purchase cost), and the screen shows its reason.
+//! purchase cost), and the screen shows its reason. Ctrl+H turns the journal into a manufacturing
+//! journal ([`manufacture`]), whose every amount is the engine's.
 
 mod draft;
 mod draw;
+mod draw_mfg;
+pub mod manufacture;
 
 pub(crate) use draft::number;
 pub use draft::{JournalDraft, JournalError, JournalRow, asks_godown, row_amount, side_label};
 
 use egui::Ui;
-use ledgerly_core::{Date, FinancialYear, Outcome, VoucherTypeId};
+use ledgerly_core::{Date, FinancialYear, Outcome, Qty, StockItemId, VoucherTypeId};
 use ledgerly_model::{BaseVoucherKind, Books, JournalSide, Masters};
 
 use crate::i18n::Tr;
@@ -25,9 +28,11 @@ use crate::keymap::{self, Action, Keymap};
 use crate::screen::KeyHint;
 use crate::screens::item_invoice::extras::Extras;
 use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
+use crate::screens::wire::{Done, Latest};
 use crate::shell::submit::{self, CommandReply};
 use crate::worker::Ticket;
 use crate::{AppCtx, Screen, ScreenAction};
+use manufacture::{MfgDraft, MfgField, MfgInputs, MfgReply, Worked};
 
 /// The box that has the keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +49,8 @@ pub enum JournalField {
     Rate(JournalSide, usize),
     /// The narration.
     Narration,
+    /// A box of the manufacturing journal (Ctrl+H).
+    Mfg(MfgField),
 }
 
 /// The note under the lines.
@@ -71,6 +78,75 @@ pub struct StockJournalScreen {
     outbox: Option<ledgerly_model::Voucher>,
     posting: Option<Ticket<CommandReply>>,
     extras: Extras,
+    mfg: Option<MfgState>,
+    mfg_outbox: Option<MfgInputs>,
+}
+
+/// The product, BOM and quantity a fill is for.
+type FillKey = (StockItemId, String, Qty);
+
+/// A BOM fill, or why there is none.
+type FillAnswer = Result<Vec<manufacture::BomFill>, String>;
+
+/// The manufacturing journal's state (Ctrl+H): what is typed, the fill and the work-out last
+/// answered, and the call out.
+#[derive(Debug, Default)]
+pub struct MfgState {
+    /// What is typed.
+    pub draft: MfgDraft,
+    /// The fill last answered, with the product, BOM and quantity it is for.
+    fill: Option<(FillKey, FillAnswer)>,
+    /// The work-out last answered, with the inputs it is for.
+    shown: Option<(MfgInputs, Worked)>,
+    /// The inputs of the call out, with the books' change count it was asked at.
+    asked: Option<(MfgInputs, u64)>,
+    /// The books' change count the fill and work-out shown were made at.
+    seen: u64,
+    call: Latest<(MfgInputs, u64, MfgReply)>,
+}
+
+impl MfgState {
+    /// The BOM fill for `inputs`, when the worker has answered for its product, BOM and quantity.
+    #[must_use]
+    pub fn fill_for(
+        &self,
+        inputs: Option<&MfgInputs>,
+    ) -> Option<&Result<Vec<manufacture::BomFill>, String>> {
+        let key = inputs?.fill_key();
+        self.fill
+            .as_ref()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, f)| f)
+    }
+
+    /// The work-out for exactly `inputs`, when the worker has answered for them.
+    #[must_use]
+    pub fn worked_for(&self, inputs: Option<&MfgInputs>) -> Option<&Worked> {
+        let inputs = inputs?;
+        self.shown
+            .as_ref()
+            .filter(|(i, _)| i == inputs)
+            .map(|(_, w)| w)
+    }
+
+    /// Whether a call is out.
+    #[must_use]
+    pub fn is_working(&self) -> bool {
+        self.call.is_pending()
+    }
+
+    /// The component lines of the fill for `inputs`, in order.
+    #[must_use]
+    pub fn components(&self, inputs: Option<&MfgInputs>) -> Vec<manufacture::BomFill> {
+        match self.fill_for(inputs) {
+            Some(Ok(f)) => f
+                .iter()
+                .filter(|l| matches!(l.kind, ledgerly_model::BomLineKind::Component))
+                .copied()
+                .collect(),
+            Some(Err(_)) | None => Vec::new(),
+        }
+    }
 }
 
 impl std::fmt::Debug for StockJournalScreen {
@@ -140,7 +216,53 @@ impl StockJournalScreen {
             outbox: None,
             posting: None,
             extras: Extras::default(),
+            mfg: None,
+            mfg_outbox: None,
         }
+    }
+
+    /// The manufacturing journal's state, when Ctrl+H turned it on.
+    #[must_use]
+    pub fn manufacture(&self) -> Option<&MfgState> {
+        self.mfg.as_ref()
+    }
+
+    /// The manufacturing journal's state, to type into.
+    pub fn manufacture_mut(&mut self) -> Option<&mut MfgState> {
+        self.mfg.as_mut()
+    }
+
+    /// The manufacturing journal's inputs as typed: `Ok(None)` when it is off or incomplete.
+    ///
+    /// # Errors
+    /// What does not read.
+    pub fn manufacture_inputs(&self, masters: &Masters) -> Result<Option<MfgInputs>, String> {
+        match &self.mfg {
+            Some(m) => m.draft.inputs(masters, &self.draft.date_text, self.fy),
+            None => Ok(None),
+        }
+    }
+
+    /// Ctrl+H: Use for Manufacturing Journal, or back to a plain stock journal. Either way the
+    /// lines typed go, so nothing typed for one becomes part of the other; the date stays.
+    pub fn toggle_manufacture(&mut self) {
+        self.draft = JournalDraft::new(self.draft.type_id, self.draft.date_text.clone());
+        self.notice = None;
+        if self.mfg.take().is_none() {
+            let mut state = MfgState::default();
+            state.draft.keep_tail();
+            self.mfg = Some(state);
+            self.go(JournalField::Mfg(MfgField::Product));
+        } else {
+            self.go(JournalField::Item(JournalSide::Source, 0));
+        }
+    }
+
+    /// Whether anything is typed: the plain journal's lines and narration, or the manufacturing
+    /// journal's boxes.
+    #[must_use]
+    pub fn is_typed(&self) -> bool {
+        !self.draft.is_blank() || self.mfg.as_ref().is_some_and(|m| m.draft.is_typed())
     }
 
     /// Replaces the key map the screen reads its keys from.
@@ -170,6 +292,38 @@ impl StockJournalScreen {
     /// Ctrl+A: checks the journal and, when it builds, leaves it for posting
     /// ([`Self::take_save_request`]).
     pub fn save(&mut self, masters: &Masters) {
+        if self.mfg.is_some() {
+            match self.manufacture_inputs(masters) {
+                Ok(Some(inputs)) => {
+                    let refused =
+                        self.mfg
+                            .as_ref()
+                            .and_then(|m| match m.worked_for(Some(&inputs)) {
+                                Some(Worked::Unsupported(reason)) => {
+                                    Some(format!("the journal is not worked out: {reason}"))
+                                }
+                                Some(Worked::Failed(reason)) => Some(reason.clone()),
+                                Some(Worked::Made(_) | Worked::Waiting) | None => None,
+                            });
+                    if let Some(why) = refused {
+                        self.notice = Some(JournalNotice::Error(format!("Not saved: {why}")));
+                        return;
+                    }
+                    self.mfg_outbox = Some(inputs);
+                    self.notice = Some(JournalNotice::Info(
+                        "Checking with the engine...".to_owned(),
+                    ));
+                }
+                Ok(None) => {
+                    self.notice = Some(JournalNotice::Error(
+                        "Not saved: enter the Name of Product, the Name of BOM and the Quantity"
+                            .to_owned(),
+                    ));
+                }
+                Err(e) => self.notice = Some(JournalNotice::Error(format!("Not saved: {e}"))),
+            }
+            return;
+        }
         match self.draft.build(masters, self.fy) {
             Ok(v) => {
                 self.outbox = Some(v);
@@ -194,7 +348,13 @@ impl StockJournalScreen {
                 self.draft = JournalDraft::new(self.draft.type_id, self.draft.date_text.clone());
                 self.extras.forget_number();
                 self.notice = Some(JournalNotice::Info("Saved. Next stock journal.".to_owned()));
-                self.go(JournalField::Item(JournalSide::Source, 0));
+                if let Some(m) = self.mfg.as_mut() {
+                    *m = MfgState::default();
+                    m.draft.keep_tail();
+                    self.go(JournalField::Mfg(MfgField::Product));
+                } else {
+                    self.go(JournalField::Item(JournalSide::Source, 0));
+                }
             }
             CommandReply::Unsupported(u) => {
                 self.notice = Some(JournalNotice::Error(format!(
@@ -213,7 +373,13 @@ impl StockJournalScreen {
     pub fn submit(&mut self, masters: &Masters, field: JournalField) {
         self.focus = field;
         let next = match field {
-            JournalField::Date => JournalField::Item(JournalSide::Source, 0),
+            JournalField::Date => {
+                if self.mfg.is_some() {
+                    JournalField::Mfg(MfgField::Product)
+                } else {
+                    JournalField::Item(JournalSide::Source, 0)
+                }
+            }
             JournalField::Item(side, i) => {
                 if !self.pick_item(masters, side, i) {
                     let empty = self
@@ -246,6 +412,12 @@ impl StockJournalScreen {
                 JournalField::Item(side, i.saturating_add(1))
             }
             JournalField::Narration => JournalField::Narration,
+            JournalField::Mfg(f) => {
+                let Some(next) = self.submit_mfg(masters, f) else {
+                    return;
+                };
+                next
+            }
         };
         self.draft.keep_tails();
         self.go(next);
@@ -301,6 +473,18 @@ impl StockJournalScreen {
 
     /// Ctrl+D: removes the row the keyboard is on.
     pub fn delete_line(&mut self) {
+        if let JournalField::Mfg(MfgField::AddLedger(i) | MfgField::AddAmount(i)) = self.focus {
+            let Some(m) = self.mfg.as_mut() else {
+                return;
+            };
+            if i < m.draft.additional.len() {
+                m.draft.additional.remove(i);
+            }
+            m.draft.keep_tail();
+            let last = m.draft.additional.len().saturating_sub(1);
+            self.go(JournalField::Mfg(MfgField::AddLedger(i.min(last))));
+            return;
+        }
         let (JournalField::Item(side, i)
         | JournalField::Godown(side, i)
         | JournalField::Qty(side, i)
@@ -341,6 +525,7 @@ impl StockJournalScreen {
                 }
                 Some(_) | None => Vec::new(),
             },
+            JournalField::Mfg(f) => self.mfg_labels(masters, f),
             JournalField::Date
             | JournalField::Qty(..)
             | JournalField::Rate(..)
@@ -379,6 +564,54 @@ impl StockJournalScreen {
             self.posting = Some(submit::send_voucher(worker, Vec::new(), v));
             ui.ctx().request_repaint();
         }
+        if let Some(inputs) = self.mfg_outbox.take() {
+            let narration = self.draft.narration.trim().to_owned();
+            self.posting = Some(worker.run(move |api| manufacture::save(api, &inputs, narration)));
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Asks the worker for the fill and the work-out of the inputs on the screen, when they are
+    /// not the ones last asked, and takes its answer.
+    fn drive_mfg(&mut self, ui: &Ui, ctx: &AppCtx) {
+        let Some(masters) = ctx.books.as_ref().map(|b| &b.masters) else {
+            return;
+        };
+        let inputs = self.manufacture_inputs(masters).ok().flatten();
+        let Some(m) = self.mfg.as_mut() else {
+            return;
+        };
+        // A change to the books (a BOM altered, a voucher saved) makes what is shown stale: it is
+        // dropped and asked again.
+        let now = submit::change_count();
+        if m.seen != now {
+            m.seen = now;
+            m.fill = None;
+            m.shown = None;
+            m.asked = None;
+        }
+        match m.call.poll() {
+            Some(Done::Ready((asked, at, reply))) => {
+                if at == now {
+                    m.fill = Some((asked.fill_key(), reply.fill));
+                    m.shown = Some((asked, reply.worked));
+                }
+            }
+            Some(Done::Lost) => m.asked = None,
+            None => {}
+        }
+        if let (Some(worker), Some(inputs)) = (ctx.api.as_ref(), inputs)
+            && m.asked.as_ref() != Some(&(inputs.clone(), now))
+        {
+            m.asked = Some((inputs.clone(), now));
+            m.call.start(worker, move |api| {
+                let reply = manufacture::work(api, &inputs);
+                (inputs, now, reply)
+            });
+        }
+        if m.call.is_pending() {
+            ui.ctx().request_repaint();
+        }
     }
 }
 
@@ -388,6 +621,12 @@ impl Screen for StockJournalScreen {
     }
 
     fn subtitle(&self, tr: &Tr) -> Option<String> {
+        if self.mfg.is_some() {
+            return Some(tr.lit(
+                "Ctrl+H \u{b7} Use for Manufacturing Journal \u{b7} the BOM fills the components; \
+                 the engine works out the cost of what is made",
+            ));
+        }
         let text =
             tr.lit("stock moved between godowns, consumed or produced \u{b7} no account changes");
         Some(match self.keymap.shortcut_label(Action::NewStockJournal) {
@@ -397,7 +636,10 @@ impl Screen for StockJournalScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
-        let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
+        let mut hints = vec![
+            KeyHint::new("Enter", tr.t("voucher.key.next_field")),
+            KeyHint::new("Ctrl+H", tr.lit("Use for Manufacturing Journal")),
+        ];
         for (action, label) in [
             (Action::DeleteLine, tr.t("voucher.key.delete_line")),
             (Action::Save, tr.t("voucher.save")),
@@ -413,6 +655,7 @@ impl Screen for StockJournalScreen {
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
         self.drive_post(ui, ctx);
+        self.drive_mfg(ui, ctx);
         self.drive_number(ui, ctx);
         let action = if let Some(books) = ctx.books.as_ref() {
             self.draw(ui, &books.masters)
