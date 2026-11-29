@@ -36,7 +36,7 @@
 //!   voucher with inventory lines; a physical count that differs from the book quantity; a physical
 //!   count that shares a key with another movement on the same date.
 //! - `StoreError::Encoding` (stored data does not fit the model): an unknown item, godown, batch,
-//!   unit or voucher type; allocation quantities or amounts that do not add up to the line; a unit
+//!   unit or voucher type; a batch of another item (round s25); allocation quantities or amounts that do not add up to the line; a unit
 //!   that cannot be converted to the item's base unit.
 
 use std::collections::BTreeMap;
@@ -422,11 +422,18 @@ fn allocations(masters: &Masters, line: &InventoryLine) -> Result<Vec<Alloc>, St
         if !masters.godowns.contains_key(&allocation.godown) {
             return Err(format!("godown {:?} does not exist", allocation.godown));
         }
-        if let Some(batch) = allocation
-            .batch
-            .filter(|batch| !masters.batches.contains_key(batch))
-        {
-            return Err(format!("batch {batch:?} does not exist"));
+        if let Some(batch) = allocation.batch {
+            let owner = masters
+                .batches
+                .get(&batch)
+                .ok_or_else(|| format!("batch {batch:?} does not exist"))?
+                .item;
+            if owner != line.item {
+                return Err(format!(
+                    "batch {batch:?} belongs to stock item {owner:?}, not to {:?}",
+                    line.item
+                ));
+            }
         }
         qty_sum = qty_sum
             .checked_add(allocation.qty.0)

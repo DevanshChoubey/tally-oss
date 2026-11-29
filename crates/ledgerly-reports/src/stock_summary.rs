@@ -52,15 +52,18 @@
 //! valuation. Unsupported: comparative and monthly columns, and ledger, group and voucher type
 //! filters.
 
+mod batches;
 mod godowns;
 mod valuation;
 
+pub use self::batches::batch_summary;
 pub use self::godowns::godown_summary;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
-    Date, Decimal, GodownId, Outcome, Paise, PeriodError, Qty, StockItemId, Unsupported, VoucherId,
+    BatchId, Date, Decimal, GodownId, Outcome, Paise, PeriodError, Qty, StockItemId, Unsupported,
+    VoucherId,
 };
 use ledgerly_model::{Books, Scenario, StockItem, StockMove, VoucherStatus};
 use ledgerly_stock::StockValuation;
@@ -345,6 +348,8 @@ impl Flow {
 #[derive(Default)]
 struct ItemFlow {
     by_godown: BTreeMap<GodownId, Flow>,
+    /// The same quantities by batch (`None`: stock with no batch), for the batch summary.
+    by_batch: BTreeMap<Option<BatchId>, Flow>,
     /// Some included movement is dated before the period starts.
     moves_before: bool,
     /// Per voucher dated inside the period: whether it receives and whether it issues the item.
@@ -407,13 +412,13 @@ fn add_opening_stock(
                 o.godown,
                 &format!("the opening stock of item {}", item.id.0),
             )?;
-            let flow = flows
-                .entry(item.id)
-                .or_default()
-                .by_godown
-                .entry(o.godown)
-                .or_insert(Flow::ZERO);
-            flow.open = dec_add(flow.open, o.qty.0, "opening quantity")?;
+            let item_flow = flows.entry(item.id).or_default();
+            for flow in [
+                item_flow.by_godown.entry(o.godown).or_insert(Flow::ZERO),
+                item_flow.by_batch.entry(o.batch).or_insert(Flow::ZERO),
+            ] {
+                flow.open = dec_add(flow.open, o.qty.0, "opening quantity")?;
+            }
         }
     }
     Ok(())
@@ -432,28 +437,42 @@ fn collect_flows(
         }
         check_move(books, m)?;
         let item_flow = flows.entry(m.item).or_default();
-        let flow = item_flow.by_godown.entry(m.godown).or_insert(Flow::ZERO);
-        if m.date < params.period.from() {
-            let net = dec_add(flow.open, m.qty_in.0, "opening quantity")?
-                .checked_sub(m.qty_out.0)
-                .ok_or_else(|| overflow("opening quantity"))?;
-            flow.open = net;
+        let before = m.date < params.period.from();
+        for flow in [
+            item_flow.by_godown.entry(m.godown).or_insert(Flow::ZERO),
+            item_flow.by_batch.entry(m.batch).or_insert(Flow::ZERO),
+        ] {
+            add_move(flow, m, before)?;
+        }
+        if before {
             item_flow.moves_before = true;
         } else {
-            flow.inwards = dec_add(flow.inwards, m.qty_in.0, "inward quantity")?;
-            flow.outwards = dec_add(flow.outwards, m.qty_out.0, "outward quantity")?;
             let seen = item_flow
                 .directions
                 .entry(m.voucher)
                 .or_insert((false, false));
             seen.0 |= !m.qty_in.0.is_zero();
             seen.1 |= !m.qty_out.0.is_zero();
-            if !m.qty_in.0.is_zero() {
-                flow.in_value = flow.in_value.checked_add(m.value)?;
-            }
         }
     }
     Ok(flows)
+}
+
+/// Adds one movement to a godown's or a batch's quantities: to the opening when it is dated
+/// `before` the period, else to the inwards or outwards (and the inwards value).
+fn add_move(flow: &mut Flow, m: &StockMove, before: bool) -> Result<(), ReportError> {
+    if before {
+        flow.open = dec_add(flow.open, m.qty_in.0, "opening quantity")?
+            .checked_sub(m.qty_out.0)
+            .ok_or_else(|| overflow("opening quantity"))?;
+    } else {
+        flow.inwards = dec_add(flow.inwards, m.qty_in.0, "inward quantity")?;
+        flow.outwards = dec_add(flow.outwards, m.qty_out.0, "outward quantity")?;
+        if !m.qty_in.0.is_zero() {
+            flow.in_value = flow.in_value.checked_add(m.value)?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether the movement's voucher is in the scenario.

@@ -2962,7 +2962,14 @@ impl ItemInvoiceScreen {
             return;
         };
         if let Some(voucher) = self.take_save_request() {
-            self.posting = Some(submit::send(worker, Command::PostVoucher(voucher)));
+            // New batch numbers the lines name are created first, then the voucher is posted.
+            let mut cmds: Vec<Command> = self
+                .take_new_batches()
+                .into_iter()
+                .map(Command::CreateBatch)
+                .collect();
+            cmds.push(Command::PostVoucher(voucher));
+            self.posting = Some(submit::send_all(worker, cmds));
             self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
         }
     }

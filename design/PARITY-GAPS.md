@@ -1491,3 +1491,37 @@ Godown Summary (<https://help.tallysolutions.com/godown-summary-tally/>).
 - **NOT BUILT** sub-godowns in the godown summary (godowns under a parent are listed flat), and the
   godown summary from the CLI (the CLI has no report command; the API runs it as
   `ReportKind::GodownSummary`).
+
+### Batches (`sales-invoice.batch-allocation`, `batch-summary.default`, `masters.create-item-batches`)
+
+Sources read 2026-11-29: batches setup (<https://help.tallysolutions.com/batches-setup/>),
+batches (<https://help.tallysolutions.com/batches/>) and sales from specific batches
+(<https://help.tallysolutions.com/sales-with-batches/>: on a sale, "Select an active Batch or
+create a New Number", so New Number is offered on sales and purchases alike).
+
+- A stock item set to Track batches can also track the date of manufacturing and use expiry dates.
+  An item line of such an item opens Stock Item Allocations with the batch (an existing batch, or
+  a new number with New Number), the dates the item tracks and the quantity, plus the godown when
+  the company has more than one. A new batch is created when the invoice is saved, just before
+  the voucher is posted. The store refuses a batch that belongs to another item.
+- **Batch summary** (report menu and palette, "Batch Summary"): every item kept in batches with
+  its batches under it, with the stock summary's columns from the stock engine.
+- **DELIBERATE** a batch of an item held in more than one batch has no rate or value of its own
+  (`Unsupported` in the engine, blank on the screen with the note under the table): stock is
+  valued per item across its batches, and no source gives the value of one batch of several. The
+  inwards value of a batch is its own. The item's figures and the totals are the stock summary's.
+- **DELIBERATE** the batch summary lists every item kept in batches on one page; the product picks
+  one item first. The figures are the same, and nothing is computed differently.
+- **DELIBERATE** an existing batch's dates are shown, not edited, on the invoice (the sales page
+  says they default from the batch and can be changed); a batch is edited on its own master, so
+  one batch never carries two sets of dates.
+- **DELIBERATE** the new batches of an invoice are created before the voucher is posted, each as a
+  separate change; if the post is then refused, the new batch stays (with no stock), and saving
+  the invoice again uses it.
+- **NOT BUILT** rules for an expired batch (a warning or a refusal when selling from one): only
+  archived pages of the older release describe them, and the current help does not.
+- **NOT BUILT** an expiry given as a shelf life (a period after the manufacturing date); the
+  expiry date is typed as a date. The current help does not describe the period form.
+- **NOT BUILT** the batch summary from the CLI (the CLI has no report command; the API runs it as
+  `ReportKind::BatchSummary`), and the inward and outward columns of the batch summary in the
+  mock's look (the engine gives them; the screen shows the closing balance, as for godowns).

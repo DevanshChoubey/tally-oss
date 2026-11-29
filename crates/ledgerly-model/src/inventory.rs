@@ -59,6 +59,10 @@ pub struct StockGroup {
 
 /// A stock item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each switch is a separate setting of the item master, as the product's item form has"
+)]
 pub struct StockItem {
     /// Identifier.
     pub id: StockItemId,
@@ -80,6 +84,15 @@ pub struct StockItem {
     pub valuation: ValuationMethod,
     /// Whether batches are tracked.
     pub batches_enabled: bool,
+    /// "Track date of manufacturing" on an item kept in batches: each batch carries its
+    /// manufacturing date (<https://help.tallysolutions.com/batches-setup/>, read 2026-11-29).
+    /// Added in round s25; older events decode with `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub track_mfg_date: bool,
+    /// "Use expiry dates" on an item kept in batches: each batch carries its expiry date (the same
+    /// page). Added in round s25; older events decode with `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub use_expiry_dates: bool,
     /// Opening stock at books-begin.
     pub opening: Vec<OpeningStock>,
     /// Dated standard costs (for [`ValuationMethod::StandardCost`]).

@@ -233,6 +233,8 @@ fn stock_item(id: u64, name: &str, unit: UnitId, rate: i64) -> StockItem {
         }],
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
         reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),
@@ -447,6 +449,12 @@ enum Fixture {
     /// Store Room ([`godavari_godowns_file`]). The mock's `sales-invoice.godown-allocation` and
     /// `godown-summary.*` (index.html `GODOWNS`, `GODOWN_KIT`).
     GodavariGodowns,
+    /// The sample company with the stock item "Drip kit, 1 acre" kept in batches with the date of
+    /// manufacturing (round s25), batches KIT-2610 (15 Oct 2026) and KIT-2611 (12 Nov 2026), and
+    /// PB/0146 of 20 Nov: 12 sets at 5,400.00, 5 of KIT-2610 and 7 of KIT-2611
+    /// ([`godavari_batches_file`]). The mock's `sales-invoice.batch-allocation` and
+    /// `batch-summary.default` (index.html `BATCH_KIT`).
+    GodavariBatches,
     /// The sample company with its API worker held ([`ApiWorker::hold`]): the books are given to
     /// the shell up front, so the title bar and the side rail are as in any shot, and every
     /// figure a screen asks the worker for stays "loading" for the whole shot. This is how
@@ -626,6 +634,7 @@ impl Fixture {
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
             Fixture::GodavariGodowns => Some(godavari_godowns_file(dir)),
+            Fixture::GodavariBatches => Some(godavari_batches_file(dir)),
             Fixture::GodavariAssistant => {
                 Some(with_reader(godavari_assistant_file(dir), false, false))
             }
@@ -694,6 +703,7 @@ impl Fixture {
                     | Fixture::GodavariEInvoicing
                     | Fixture::GodavariShortStock
                     | Fixture::GodavariGodowns
+                    | Fixture::GodavariBatches
                     | Fixture::GodavariAssistant
                     | Fixture::GodavariWords
                     | Fixture::GodavariNoModel
@@ -822,6 +832,7 @@ impl Fixture {
             | Fixture::GodavariRcmMore
             | Fixture::GodavariShortStock
             | Fixture::GodavariGodowns
+            | Fixture::GodavariBatches
             | Fixture::GodavariAssistant
             | Fixture::GodavariWords
             | Fixture::GodavariNoModel
@@ -2083,6 +2094,130 @@ fn godavari_godowns_file(dir: &Path) -> Api {
             qty: Qty(Decimal::from(12)),
             amount,
         }];
+    }
+    match api.invoice_gst(&v) {
+        Ok(ledgerly_core::Outcome::Value(built)) => {
+            v.ledger_lines = built.ledger_lines;
+            v.gst = Some(built.stored);
+            if let (Some(mut bills), Some(first)) = (party_bills, v.ledger_lines.first_mut()) {
+                for b in &mut bills {
+                    "RP/5466".clone_into(&mut b.name);
+                    b.amount = first.amount;
+                }
+                first.bills = bills;
+            }
+        }
+        other => panic!("the engine did not build the invoice: {other:?}"),
+    }
+    run(&mut api, Command::PostVoucher(v));
+    api
+}
+
+/// [`Fixture::GodavariBatches`]: the sample company, the stock item "Drip kit, 1 acre" (set, HSN
+/// 8424, GST 18 per cent) kept in batches with the date of manufacturing, its batches KIT-2610
+/// (mfg 15 Oct 2026) and KIT-2611 (mfg 12 Nov 2026), and PB/0146 of 20 Nov, a copy of PB/0125
+/// (Rupa) with one line: 12 sets at 5,400.00 = 64,800.00, 5 of KIT-2610 and 7 of KIT-2611.
+fn godavari_batches_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let main = *books.masters.godowns.keys().next().unwrap();
+    let template = books
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name.starts_with("Hand sprayer"))
+        .cloned()
+        .unwrap();
+    let set = books
+        .masters
+        .units
+        .values()
+        .find(|u| u.symbol == "set")
+        .map(|u| u.id)
+        .unwrap();
+    let kit_id = StockItemId(books.masters.stock_items.keys().map(|k| k.0).max().unwrap() + 1);
+    let mut kit = template;
+    kit.id = kit_id;
+    "Drip kit, 1 acre".clone_into(&mut kit.name);
+    kit.aliases = Vec::new();
+    kit.unit = set;
+    kit.batches_enabled = true;
+    kit.track_mfg_date = true;
+    kit.use_expiry_dates = false;
+    kit.gst_history = vec![ledgerly_model::GstHistory {
+        effective_from: date!(2026 - 04 - 01),
+        taxability: Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(18))),
+    }];
+    kit.opening = Vec::new();
+    run(&mut api, Command::CreateStockItem(kit));
+    let first = books.masters.batches.keys().map(|k| k.0).max().unwrap_or(0) + 1;
+    let batches = [
+        (
+            ledgerly_core::BatchId(first),
+            "KIT-2610",
+            date!(2026 - 10 - 15),
+            5,
+        ),
+        (
+            ledgerly_core::BatchId(first + 1),
+            "KIT-2611",
+            date!(2026 - 11 - 12),
+            7,
+        ),
+    ];
+    for (id, name, mfg, _) in batches {
+        run(
+            &mut api,
+            Command::CreateBatch(ledgerly_model::Batch {
+                id,
+                item: kit_id,
+                name: name.to_owned(),
+                mfg: Some(mfg),
+                expiry: None,
+            }),
+        );
+    }
+    let mut v = books
+        .vouchers
+        .values()
+        .find(|v| v.number.as_deref() == Some("PB/0125"))
+        .cloned()
+        .unwrap();
+    v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
+    v.number = Some("PB/0146".to_owned());
+    v.reference = Some("RP/5466".to_owned());
+    v.date = date!(2026 - 11 - 20);
+    v.supply_date = None;
+    let party_bills = v
+        .ledger_lines
+        .iter()
+        .find(|l| !l.bills.is_empty())
+        .map(|l| l.bills.clone());
+    v.ledger_lines.clear();
+    v.gst = None;
+    v.inventory_lines.truncate(1);
+    for line in &mut v.inventory_lines {
+        // provenance: derived, 12 x 5,400.00 = 64,800.00; 5 x 5,400.00 = 27,000.00 and
+        // 7 x 5,400.00 = 37,800.00, which add up to it.
+        line.item = kit_id;
+        line.unit = set;
+        line.qty = Qty(Decimal::from(12));
+        line.rate = Rate(Decimal::from(5_400));
+        line.discount_percent = None;
+        line.amount = Paise::new(12 * 5_400 * 100);
+        line.godowns = batches
+            .iter()
+            .map(|(id, _, _, qty)| ledgerly_model::GodownAllocation {
+                godown: main,
+                batch: Some(*id),
+                qty: Qty(Decimal::from(*qty)),
+                amount: Paise::new(qty * 5_400 * 100),
+            })
+            .collect();
     }
     match api.invoice_gst(&v) {
         Ok(ledgerly_core::Outcome::Value(built)) => {
@@ -3758,6 +3893,34 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE)])
         .expect("Sales invoice", None)
         .on(Fixture::GodavariGodowns),
+        // Round s25: the mock's `sales-invoice.batch-allocation`. The drip kit is kept in batches:
+        // its line opens Stock Item Allocations on the batch; "2610" picks KIT-2610, whose date
+        // is its own, so the keyboard goes to the quantity; 3, and the second row is empty with
+        // the batch list open.
+        invoice_line(
+            invoice_line(
+                godavari_invoice("sales-invoice.batch-allocation", "Shree Ganesh", "27", ""),
+                "Drip lateral",
+                "25",
+                "3850",
+            ),
+            "Brass nozzle",
+            "67",
+            "505",
+        )
+        .type_text("Drip kit")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("2610")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("3")
+        .press(&[(Key::Enter, NONE)])
+        .expect("Sales invoice", None)
+        .on(Fixture::GodavariBatches),
+        shot("batch-summary.default", &[palette])
+            .query("Batch Summary")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Batch summary", "Batch summary")
+            .on(Fixture::GodavariBatches),
         shot("godown-summary.default", &[palette])
             .query("Godown Summary")
             .then(&[(Key::Enter, NONE)])
@@ -5010,6 +5173,14 @@ fn s13_shots() -> Vec<Shot> {
         shot("masters.create-item", &[(Key::M, NONE)])
             .seek_by(Key::ArrowRight, Modifiers::ALT, "Brass nozzle set (6 pc)")
             .press(&[(Key::C, Modifiers::ALT)])
+            .expect_bar("Masters", "Stock item"),
+        // Round s25: Track batches on asks whether to track the date of manufacturing and to use
+        // expiry dates; the first is switched on, as the mock draws it.
+        shot("masters.create-item-batches", &[(Key::M, NONE)])
+            .seek_by(Key::ArrowRight, Modifiers::ALT, "Brass nozzle set (6 pc)")
+            .press(&[(Key::C, Modifiers::ALT)])
+            .click_named("Track batches")
+            .click_named("Track date of manufacturing")
             .expect_bar("Masters", "Stock item"),
     ]
 }

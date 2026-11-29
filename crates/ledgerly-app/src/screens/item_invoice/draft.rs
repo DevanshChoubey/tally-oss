@@ -1,6 +1,6 @@
 //! The invoice as typed: stock rows or particulars, the draft, and the voucher built from it.
 
-use super::allocation::{AllocRow, line_allocations};
+use super::allocation::{AllocRow, line_allocations, planned_batches};
 use super::export::{ExportDraft, ZeroRatedParty, zero_rated_party};
 use super::{InvoiceError, InvoiceKind, InvoiceMode, parse_decimal, parse_place};
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, eval_amount, parse_entry_date};
@@ -8,10 +8,10 @@ use ledgerly_api::PartyBill;
 use ledgerly_api::is_gst_tax_ledger;
 use ledgerly_core::{
     Date, Decimal, DrCr, FinancialYear, LedgerId, MoneyError, Paise, Qty, Rate, RoundingRule,
-    SignedAmount, StockItemId, Unsupported, VoucherTypeId, round_rupees_to_paise,
+    SignedAmount, StockItemId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
-    BillRefKind, InventoryLine, LedgerLine, Masters, Voucher, VoucherMode, VoucherStatus,
+    Batch, BillRefKind, InventoryLine, LedgerLine, Masters, Voucher, VoucherMode, VoucherStatus,
 };
 use std::collections::BTreeMap;
 
@@ -30,8 +30,8 @@ pub struct InvoiceRow {
     pub discount_text: String,
     /// The line amount typed by the user; empty to use quantity x rate less discount.
     pub amount_text: String,
-    /// Stock Item Allocations: the godown rows, when the company has more than one godown
-    /// (the `allocation` module).
+    /// Stock Item Allocations: the godown and batch rows, when the company has more than one
+    /// godown or the item is kept in batches (the `allocation` module).
     pub allocations: Vec<AllocRow>,
 }
 
@@ -437,6 +437,15 @@ impl InvoiceDraft {
         self.build(masters, fy, false)
     }
 
+    /// The new batches the invoice's allocations name, which saving creates before the voucher
+    /// (round s25; see the `allocation` module).
+    ///
+    /// # Errors
+    /// [`InvoiceError::Line`] when a new batch's dates are wrong.
+    pub fn planned_batches(&self, masters: &Masters) -> Result<Vec<Batch>, InvoiceError> {
+        planned_batches(masters, &self.rows)
+    }
+
     /// The voucher of the lines that are valid, leaving out each line that has a problem (an
     /// item with no quantity, text that names no item). The engine is asked about it so the
     /// valid lines can show their own amount and rate while another line is still being fixed;
@@ -681,11 +690,12 @@ impl InvoiceDraft {
         lenient: bool,
     ) -> Result<Vec<InventoryLine>, InvoiceError> {
         let mut lines = Vec::new();
+        let planned = planned_batches(masters, &self.rows)?;
         for (index, row) in self.rows.iter().enumerate() {
             if row.is_blank() {
                 continue;
             }
-            match inventory_line(masters, row, index.saturating_add(1), account) {
+            match inventory_line(masters, &planned, row, index.saturating_add(1), account) {
                 Ok(line) => lines.push(line),
                 Err(InvoiceError::Line { .. } | InvoiceError::NeedsAmount { .. }) if lenient => {}
                 Err(e) => return Err(e),
@@ -701,6 +711,7 @@ impl InvoiceDraft {
 /// One typed row as an inventory line posted to `account`.
 fn inventory_line(
     masters: &Masters,
+    planned: &[Batch],
     row: &InvoiceRow,
     line: usize,
     account: LedgerId,
@@ -712,12 +723,6 @@ fn inventory_line(
             reason: "choose an item".to_owned(),
         });
     };
-    if item.batches_enabled {
-        return Err(InvoiceError::Unsupported(Unsupported {
-            what: format!("batch on item '{}'", item.name),
-            reason: "the screen cannot pick a batch yet".to_owned(),
-        }));
-    }
     let number = |label: &str, text: &str| {
         parse_decimal(text).map_err(|reason| InvoiceError::Line {
             line,
@@ -733,6 +738,8 @@ fn inventory_line(
     };
     let godowns = line_allocations(
         masters,
+        item,
+        planned,
         row,
         line,
         qty,

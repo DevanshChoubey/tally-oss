@@ -168,6 +168,7 @@ impl Api {
             | ReportKind::Outstanding { .. }
             | ReportKind::StockSummary
             | ReportKind::GodownSummary
+            | ReportKind::BatchSummary
             | ReportKind::Audit(_) => false,
         };
         if !printable {

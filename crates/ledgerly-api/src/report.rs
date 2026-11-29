@@ -69,6 +69,11 @@ pub(crate) fn run(
             p,
             &stock_summary_valuations(books, p.period),
         )?,
+        ReportKind::BatchSummary => ledgerly_reports::stock_summary::batch_summary(
+            books,
+            p,
+            &stock_summary_valuations(books, p.period),
+        )?,
         ReportKind::Audit(kind) => audit(store, books, kind, p)?,
     };
     Ok(out)

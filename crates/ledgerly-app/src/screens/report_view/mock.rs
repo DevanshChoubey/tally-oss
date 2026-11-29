@@ -295,6 +295,8 @@ pub(super) enum Mock {
     Stock,
     /// `godown-summary.*` (round s25).
     Godowns,
+    /// `batch-summary.*` (round s25): the godown summary's look, by batch.
+    Batches,
     /// `profit-and-loss.*`.
     ProfitLoss,
     /// `audit.*`.
@@ -311,6 +313,7 @@ impl Mock {
             }),
             ReportKind::StockSummary => Some(Mock::Stock),
             ReportKind::GodownSummary => Some(Mock::Godowns),
+            ReportKind::BatchSummary => Some(Mock::Batches),
             ReportKind::ProfitAndLoss => Some(Mock::ProfitLoss),
             ReportKind::Audit(AuditReportKind::EditLog) => Some(Mock::Audit(AuditTab::EditLog)),
             ReportKind::Audit(AuditReportKind::IntegrityCertificate) => {
@@ -341,6 +344,7 @@ impl Mock {
             Mock::Outstanding { receivable: false } => "Bills payable",
             Mock::Stock => "Stock summary",
             Mock::Godowns => "Godown summary",
+            Mock::Batches => "Batch summary",
             Mock::ProfitLoss => "Profit and loss",
             Mock::Audit(_) => "Audit",
         }
@@ -351,9 +355,12 @@ impl Mock {
         match self {
             Mock::Outstanding { receivable: true } => "Receivables",
             Mock::Outstanding { receivable: false } => "Payables",
-            Mock::Trial | Mock::Stock | Mock::Godowns | Mock::ProfitLoss | Mock::Audit(_) => {
-                self.page_title()
-            }
+            Mock::Trial
+            | Mock::Stock
+            | Mock::Godowns
+            | Mock::Batches
+            | Mock::ProfitLoss
+            | Mock::Audit(_) => self.page_title(),
         }
     }
 
@@ -361,9 +368,12 @@ impl Mock {
     pub(super) fn key_bar_name(self) -> &'static str {
         match self {
             Mock::Outstanding { .. } => "Outstanding bills",
-            Mock::Trial | Mock::Stock | Mock::Godowns | Mock::ProfitLoss | Mock::Audit(_) => {
-                self.page_title()
-            }
+            Mock::Trial
+            | Mock::Stock
+            | Mock::Godowns
+            | Mock::Batches
+            | Mock::ProfitLoss
+            | Mock::Audit(_) => self.page_title(),
         }
     }
 
@@ -376,6 +386,7 @@ impl Mock {
             Mock::Outstanding { .. } => tf("report.sub.outstanding", &[("date", &day(as_of))]),
             Mock::Stock => tf("report.sub.stock", &[("date", &day(as_of))]),
             Mock::Godowns => tf("report.sub.godowns", &[("date", &day(as_of))]),
+            Mock::Batches => tf("report.sub.batches", &[("date", &day(as_of))]),
             Mock::ProfitLoss => {
                 let from = period.from();
                 let to = period.to();
@@ -421,6 +432,7 @@ impl Mock {
                 vec![("J / K", "Move"), ("Enter", "Open ledger"), ("Esc", "Back")]
             }
             Mock::Stock => vec![("J / K", "Move"), ("Enter", "Stock items"), ("Esc", "Back")],
+            Mock::Batches => vec![("J / K", "Move"), ("Esc", "Back")],
             Mock::Godowns => vec![
                 ("J / K", "Move"),
                 ("Alt+F1", "Condensed or detailed"),
@@ -563,6 +575,48 @@ pub(super) fn godown_summary(
     }
 }
 
+/// The batch summary in the mock's `batch-summary.default` look (round s25): the godown summary's
+/// columns (closing quantity, unit, rate, value), each batch row with its item's unit. A batch
+/// has no value of its own when its item is in more than one batch: the engine's `Unsupported`
+/// rate and value are left blank there, and the report's note under the table says why.
+pub(super) fn batch_summary(
+    report: ViewReport,
+    facts: &dyn Fn(StockItemId) -> Option<ItemFacts>,
+) -> ViewReport {
+    let shown = godown_summary(report, facts);
+    let mut unit = ViewCell::Empty;
+    let rows = shown
+        .rows
+        .iter()
+        .map(|row| {
+            let mut cells: Vec<ViewCell> = row
+                .cells
+                .iter()
+                .map(|c| match c {
+                    ViewCell::Unsupported(_) => ViewCell::Empty,
+                    ViewCell::Amount(_)
+                    | ViewCell::Signed(_)
+                    | ViewCell::Qty(_)
+                    | ViewCell::Text(_)
+                    | ViewCell::Date(_)
+                    | ViewCell::Empty
+                    | ViewCell::Provisional { .. } => c.clone(),
+                })
+                .collect();
+            if row.depth == 0 {
+                unit = cells.get(1).cloned().unwrap_or(ViewCell::Empty);
+            } else if let Some(cell) = cells.get_mut(1) {
+                cell.clone_from(&unit);
+            }
+            ViewRow {
+                cells,
+                ..row.clone()
+            }
+        })
+        .collect();
+    ViewReport { rows, ..shown }
+}
+
 /// Heading of the debit amount column of the profit and loss.
 pub(super) const PL_DEBIT: &str = "Debit";
 /// Heading of the credit amount column of the profit and loss.
@@ -694,7 +748,7 @@ pub(super) fn provisional_banner(
                 capital(&reasons.join("; "))
             ),
         )),
-        Mock::Stock | Mock::Godowns => {
+        Mock::Stock | Mock::Godowns | Mock::Batches => {
             let tail = match (items, reasons) {
                 ([item], [reason]) => reason.strip_prefix(item.as_str()),
                 _ => None,

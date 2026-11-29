@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line amount is not split across godowns. **Godown summary** (palette, "Godown Summary"): closing
   stock by godown, condensed or detailed (Alt+F1); an item held in more than one godown has no
   value shown in each, since stock is valued per item.
+- **Batches on item invoices.** A stock item kept in batches can track the date of manufacturing
+  and use expiry dates. Its invoice line opens Stock Item Allocations with the batch (an existing
+  one, or a new number with New Number), its dates and the quantity; new batches are created when
+  the invoice is saved. **Batch summary** (palette, "Batch Summary"): every item kept in batches
+  with the closing quantity of each batch; a batch has no value of its own when its item is in
+  more than one batch.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

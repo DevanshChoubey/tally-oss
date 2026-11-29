@@ -246,6 +246,7 @@ fn look_of(kind: &ReportKind) -> Look {
         | ReportKind::Outstanding { .. }
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
+        | ReportKind::BatchSummary
         | ReportKind::Audit(_) => mock::Mock::of(kind).map_or(Look::Generic, Look::Mock),
     }
 }
@@ -267,6 +268,7 @@ pub fn drill_title(title: &str, kind: &ReportKind) -> String {
         | ReportKind::Outstanding { .. }
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
+        | ReportKind::BatchSummary
         | ReportKind::Audit(_) => return title.to_owned(),
     };
     title.strip_prefix(prefix).unwrap_or(title).to_owned()
@@ -976,6 +978,7 @@ impl ReportViewScreen {
                 | ReportKind::Outstanding { .. }
                 | ReportKind::StockSummary
                 | ReportKind::GodownSummary
+                | ReportKind::BatchSummary
                 | ReportKind::Audit(_) => false,
             })
     }
@@ -1104,6 +1107,7 @@ impl ReportViewScreen {
             mock::Mock::Trial
             | mock::Mock::Stock
             | mock::Mock::Godowns
+            | mock::Mock::Batches
             | mock::Mock::ProfitLoss => Vec::new(),
         };
         let (mut export, mut print, mut goto, mut drill) = (false, false, false, false);
@@ -1186,7 +1190,8 @@ impl ReportViewScreen {
                         )
                         .clicked();
                     }
-                    mock::Mock::Outstanding { .. } | mock::Mock::Audit(_) => {}
+                    mock::Mock::Outstanding { .. } | mock::Mock::Audit(_) | mock::Mock::Batches => {
+                    }
                 }
             },
         );
@@ -1219,6 +1224,7 @@ impl ReportViewScreen {
                 mock::Mock::Trial
                 | mock::Mock::Stock
                 | mock::Mock::Godowns
+                | mock::Mock::Batches
                 | mock::Mock::ProfitLoss => None,
             };
             if let Some(kind) = kind {
@@ -1388,9 +1394,15 @@ impl ReportViewScreen {
             // marked lines say which figures depend on it.
             let banner = match look {
                 Look::Mock(
-                    m @ (mock::Mock::ProfitLoss | mock::Mock::Stock | mock::Mock::Godowns),
+                    m @ (mock::Mock::ProfitLoss
+                    | mock::Mock::Stock
+                    | mock::Mock::Godowns
+                    | mock::Mock::Batches),
                 ) => {
-                    let items = if matches!(m, mock::Mock::Stock | mock::Mock::Godowns) {
+                    let items = if matches!(
+                        m,
+                        mock::Mock::Stock | mock::Mock::Godowns | mock::Mock::Batches
+                    ) {
                         mock::provisional_row_labels(&self.report)
                     } else {
                         Vec::new()

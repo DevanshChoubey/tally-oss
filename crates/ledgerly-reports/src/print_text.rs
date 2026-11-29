@@ -518,6 +518,7 @@ pub fn print_text(report: &Report) -> Result<PrintText, ReportError> {
         | ReportKind::Outstanding { .. }
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
+        | ReportKind::BatchSummary
         | ReportKind::Audit(_) => None,
     };
     match special {

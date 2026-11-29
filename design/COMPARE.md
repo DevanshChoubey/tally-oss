@@ -1,6 +1,6 @@
 # App against mock
 
-717 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+726 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -36,6 +36,7 @@
 | hc | home.nudge-open | 0.5335 |
 | hc | sales-invoice.godown-allocation | 0.5363 |
 | hc | gst.unpaid-bills | 0.5386 |
+| hc | sales-invoice.batch-allocation | 0.5405 |
 | hc | import.checked-clean | 0.5417 |
 | hc | import.checked | 0.5437 |
 | hc | import.port-error | 0.5442 |
@@ -184,6 +185,8 @@
 | light | gst.unpaid-bills | 0.6215 |
 | hc | profit-and-loss.print-saved | 0.6218 |
 | dark | ai.ai-settings.local-ready | 0.6222 |
+| light | sales-invoice.batch-allocation | 0.6223 |
+| dark | sales-invoice.batch-allocation | 0.6234 |
 | hc | sales-invoice.default | 0.6240 |
 | hc | hi.balance-sheet.default | 0.6241 |
 | hc | hi.gst.gstr1 | 0.6242 |
@@ -557,6 +560,7 @@
 | light | setup.company-composition | 0.7748 |
 | light | masters.ledger-detail | 0.7763 |
 | dark | setup.new-tab | 0.7765 |
+| hc | masters.create-item-batches | 0.7787 |
 | light | ai.ask.failed | 0.7787 |
 | light | masters.rcm-service-ledger | 0.7791 |
 | light | journal.print-preview | 0.7796 |
@@ -597,10 +601,12 @@
 | hc | security.off | 0.8066 |
 | light | home.empty | 0.8075 |
 | hc | gst.recon-empty | 0.8083 |
+| light | masters.create-item-batches | 0.8086 |
 | light | bank.import-error | 0.8089 |
 | dark | setup.gstin-error | 0.8095 |
 | light | profit-and-loss.loading | 0.8098 |
 | hc | day-book.empty | 0.8124 |
+| dark | masters.create-item-batches | 0.8126 |
 | hc | ai.purchase-bill.error | 0.8138 |
 | dark | bank.empty | 0.8144 |
 | light | bank.empty | 0.8149 |
@@ -609,6 +615,7 @@
 | light | setup.gstin-error | 0.8154 |
 | hc | setup.ai | 0.8163 |
 | dark | gst.recon-locked | 0.8166 |
+| light | batch-summary.default | 0.8168 |
 | light | masters.create-item | 0.8174 |
 | hc | ai.purchase-bill.choose | 0.8174 |
 | light | gst.recon-locked | 0.8175 |
@@ -616,6 +623,8 @@
 | hc | security.recover | 0.8185 |
 | dark | security.user-alter | 0.8198 |
 | light | balance-sheet.loading | 0.8200 |
+| hc | batch-summary.default | 0.8204 |
+| dark | batch-summary.default | 0.8210 |
 | dark | masters.create-item | 0.8213 |
 | hc | gst.recon-error | 0.8218 |
 | light | audit.integrity | 0.8221 |
@@ -1103,6 +1112,18 @@ SSIM 0.5386
 <tr>
 <td><img src="mock-v2/captures/states/hc/gst.unpaid-bills.webp" width="480" alt="mock hc gst.unpaid-bills"></td>
 <td><img src="app-captures/hc/gst.unpaid-bills.webp" width="480" alt="app hc gst.unpaid-bills"></td>
+</tr>
+</table>
+
+## hc / sales-invoice.batch-allocation
+
+SSIM 0.5405
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/sales-invoice.batch-allocation.webp" width="480" alt="mock hc sales-invoice.batch-allocation"></td>
+<td><img src="app-captures/hc/sales-invoice.batch-allocation.webp" width="480" alt="app hc sales-invoice.batch-allocation"></td>
 </tr>
 </table>
 
@@ -2879,6 +2900,30 @@ SSIM 0.6222
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.ai-settings.local-ready.webp" width="480" alt="mock dark ai.ai-settings.local-ready"></td>
 <td><img src="app-captures/dark/ai.ai-settings.local-ready.webp" width="480" alt="app dark ai.ai-settings.local-ready"></td>
+</tr>
+</table>
+
+## light / sales-invoice.batch-allocation
+
+SSIM 0.6223
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/sales-invoice.batch-allocation.webp" width="480" alt="mock light sales-invoice.batch-allocation"></td>
+<td><img src="app-captures/light/sales-invoice.batch-allocation.webp" width="480" alt="app light sales-invoice.batch-allocation"></td>
+</tr>
+</table>
+
+## dark / sales-invoice.batch-allocation
+
+SSIM 0.6234
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/sales-invoice.batch-allocation.webp" width="480" alt="mock dark sales-invoice.batch-allocation"></td>
+<td><img src="app-captures/dark/sales-invoice.batch-allocation.webp" width="480" alt="app dark sales-invoice.batch-allocation"></td>
 </tr>
 </table>
 
@@ -7358,6 +7403,18 @@ SSIM 0.7765
 </tr>
 </table>
 
+## hc / masters.create-item-batches
+
+SSIM 0.7787
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.create-item-batches.webp" width="480" alt="mock hc masters.create-item-batches"></td>
+<td><img src="app-captures/hc/masters.create-item-batches.webp" width="480" alt="app hc masters.create-item-batches"></td>
+</tr>
+</table>
+
 ## light / ai.ask.failed
 
 SSIM 0.7787
@@ -7838,6 +7895,18 @@ SSIM 0.8083
 </tr>
 </table>
 
+## light / masters.create-item-batches
+
+SSIM 0.8086
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.create-item-batches.webp" width="480" alt="mock light masters.create-item-batches"></td>
+<td><img src="app-captures/light/masters.create-item-batches.webp" width="480" alt="app light masters.create-item-batches"></td>
+</tr>
+</table>
+
 ## light / bank.import-error
 
 SSIM 0.8089
@@ -7883,6 +7952,18 @@ SSIM 0.8124
 <tr>
 <td><img src="mock-v2/captures/states/hc/day-book.empty.webp" width="480" alt="mock hc day-book.empty"></td>
 <td><img src="app-captures/hc/day-book.empty.webp" width="480" alt="app hc day-book.empty"></td>
+</tr>
+</table>
+
+## dark / masters.create-item-batches
+
+SSIM 0.8126
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.create-item-batches.webp" width="480" alt="mock dark masters.create-item-batches"></td>
+<td><img src="app-captures/dark/masters.create-item-batches.webp" width="480" alt="app dark masters.create-item-batches"></td>
 </tr>
 </table>
 
@@ -7982,6 +8063,18 @@ SSIM 0.8166
 </tr>
 </table>
 
+## light / batch-summary.default
+
+SSIM 0.8168
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/batch-summary.default.webp" width="480" alt="mock light batch-summary.default"></td>
+<td><img src="app-captures/light/batch-summary.default.webp" width="480" alt="app light batch-summary.default"></td>
+</tr>
+</table>
+
 ## light / masters.create-item
 
 SSIM 0.8174
@@ -8063,6 +8156,30 @@ SSIM 0.8200
 <tr>
 <td><img src="mock-v2/captures/states/light/balance-sheet.loading.webp" width="480" alt="mock light balance-sheet.loading"></td>
 <td><img src="app-captures/light/balance-sheet.loading.webp" width="480" alt="app light balance-sheet.loading"></td>
+</tr>
+</table>
+
+## hc / batch-summary.default
+
+SSIM 0.8204
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/batch-summary.default.webp" width="480" alt="mock hc batch-summary.default"></td>
+<td><img src="app-captures/hc/batch-summary.default.webp" width="480" alt="app hc batch-summary.default"></td>
+</tr>
+</table>
+
+## dark / batch-summary.default
+
+SSIM 0.8210
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/batch-summary.default.webp" width="480" alt="mock dark batch-summary.default"></td>
+<td><img src="app-captures/dark/batch-summary.default.webp" width="480" alt="app dark batch-summary.default"></td>
 </tr>
 </table>
 

@@ -916,10 +916,10 @@ fn every_sidebar_row_has_the_same_target_as_a_palette_row() {
 
 #[test]
 fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
-    // provenance: derived. The report menu keeps all nine reports (Trial Balance, Balance Sheet,
-    // Profit and Loss, Day Book, Stock Summary, Godown Summary (round s25, the mock's
-    // godown-summary state), Receivables and Payables Outstanding, Integrity Certificate: the menu
-    // has nine entries). The sidebar names none of the ones that the mock does not show.
+    // provenance: derived. The report menu keeps all ten reports (Trial Balance, Balance Sheet,
+    // Profit and Loss, Day Book, Stock Summary, Godown Summary and Batch Summary (round s25, the
+    // mock's godown-summary and batch-summary states), Receivables and Payables Outstanding,
+    // Integrity Certificate: the menu has ten entries). The sidebar names none of the ones that the mock does not show.
     let titles: Vec<String> = menu_entries().into_iter().map(|e| e.title).collect();
     assert_eq!(
         titles,
@@ -930,6 +930,7 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
             "Day Book",
             "Stock Summary",
             "Godown Summary",
+            "Batch Summary",
             "Receivables Outstanding",
             "Payables Outstanding",
             "Integrity Certificate",
@@ -946,6 +947,7 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
         "Profit and Loss",
         "Stock Summary",
         "Godown Summary",
+        "Batch Summary",
         "Receivables Outstanding",
         "Payables Outstanding",
         "Integrity Certificate",

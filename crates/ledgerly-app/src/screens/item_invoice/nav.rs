@@ -240,7 +240,7 @@ impl ItemInvoiceScreen {
             Field::Account => self.submit_account(masters),
             Field::Place => self.submit_place(),
             Field::Item(i) => self.submit_item(masters, i),
-            Field::Qty(i) if super::allocation::asks_godowns(masters) => {
+            Field::Qty(i) if self.line_asks_allocations(masters, i) => {
                 self.open_allocation(masters, i)
             }
             Field::Qty(i) | Field::Rate(i) | Field::Discount(i) | Field::Amount(i) => {

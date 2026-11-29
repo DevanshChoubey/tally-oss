@@ -417,6 +417,8 @@ fn named_item(id: u64, name: &str) -> StockItem {
         gst_history: vec![],
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
         reverse_charge: false,
         opening: vec![],
         standard_costs: vec![],

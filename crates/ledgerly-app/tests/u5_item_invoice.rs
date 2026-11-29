@@ -10,9 +10,9 @@
 //! Amount-in-words wording ("Rupees ... Only") is card C1's convention, which C1 itself marks as
 //! not sourced; these tests only check the number words, which are derived from the amount.
 //!
-//! Pending (no provenance, so the screen answers `Unsupported` and a test asserts that): godown
-//! and batch allocation, bill references on a bill-wise party, rounding of a quantity x rate
-//! product that has more than two decimals of a rupee.
+//! Pending (no provenance, so the screen answers `Unsupported` and a test asserts that): bill
+//! references on a bill-wise party, rounding of a quantity x rate product that has more than two
+//! decimals of a rupee. Godown and batch allocation are built (round s25).
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -26,17 +26,17 @@ use std::collections::BTreeMap;
 
 use egui::{Event, Key, Modifiers, RawInput};
 use ledgerly_app::screens::item_invoice::{
-    AllocColumn, AllocRow, Field, GstBlock, GstBlockLine, GstResult, GstStatus, GstTotal,
+    AllocColumn, AllocRow, BatchHit, Field, GstBlock, GstBlockLine, GstResult, GstStatus, GstTotal,
     InvoiceError, InvoiceKind, ItemInvoiceScreen, parse_place, place_label, search_items,
 };
 use ledgerly_app::screens::voucher_entry::{OpenError, format_entry_date};
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{
-    Date, Decimal, FinancialYear, GodownId, GroupId, Gstin, LedgerId, Outcome, Paise, Rate,
-    SignedAmount, StateCode, StockItemId, UnitId, Unsupported, VoucherTypeId,
+    BatchId, Date, Decimal, FinancialYear, GodownId, GroupId, Gstin, LedgerId, Outcome, Paise,
+    Rate, SignedAmount, StateCode, StockItemId, UnitId, Unsupported, VoucherTypeId,
 };
 use ledgerly_model::{
-    Address, BaseVoucherKind, BillWiseConfig, Books, Company, EntityKind, Features, Godown,
+    Address, BaseVoucherKind, Batch, BillWiseConfig, Books, Company, EntityKind, Features, Godown,
     GodownAllocation, GstLine, Ledger, LedgerLine, Masters, NegativeStockPolicy, NumberingConfig,
     NumberingMethod, PartyDetails, RegistrationType, RestartPeriod, StockItem, StoredGst,
     TaxLedgerKind, Unit, UnitKind, ValuationMethod, Voucher, VoucherMode, VoucherStatus,
@@ -111,6 +111,8 @@ fn item(id: StockItemId, name: &str, aliases: &[&str], unit: UnitId, batches: bo
         gst_history: Vec::new(),
         valuation: ValuationMethod::AverageCost,
         batches_enabled: batches,
+        track_mfg_date: false,
+        use_expiry_dates: false,
         reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),
@@ -745,14 +747,18 @@ fn bill_wise_party_godowns_and_batches_are_unsupported_not_guessed() {
         ),
         other => panic!("expected the line to ask for a godown, got {other:?}"),
     }
-    // pending: batch allocation.
+    // Round s25: a line of an item kept in batches asks for its batch allocations (stricter than
+    // the earlier `Unsupported`: the line is refused with the reason).
     let mut s = open(&b, T_SALES);
     fill(&mut s, m);
     s.draft_mut().rows[0].item = Some(BATCHED);
-    assert!(matches!(
-        s.draft().build_voucher(m, fy()),
-        Err(InvoiceError::Unsupported(_))
-    ));
+    match s.draft().build_voucher(m, fy()) {
+        Err(InvoiceError::Line { line: 1, reason }) => assert_eq!(
+            reason,
+            "choose a batch: press Enter on the item to open Stock Item Allocations"
+        ),
+        other => panic!("expected the line to ask for a batch, got {other:?}"),
+    }
 }
 
 // ---- the GST block shows engine output -------------------------------------------------------
@@ -1538,11 +1544,13 @@ fn allocations_that_do_not_fit_the_line_are_refused() {
             godown: Some(GodownId(2)),
             godown_text: "Store Room".to_owned(),
             qty_text: "60".to_owned(),
+            ..AllocRow::default()
         },
         AllocRow {
             godown: Some(GodownId(1)),
             godown_text: "Main Location".to_owned(),
             qty_text: "40".to_owned(),
+            ..AllocRow::default()
         },
     ];
     row.qty_text = "90".to_owned();
@@ -1567,4 +1575,194 @@ fn allocations_that_do_not_fit_the_line_are_refused() {
         }
         other => panic!("expected a refusal, got {other:?}"),
     }
+}
+
+// ---- batch allocation (round s25) ------------------------------------------------------------
+//
+// The product's batch help (https://help.tallysolutions.com/batches-setup/ and
+// https://help.tallysolutions.com/batches/, read 2026-11-29): an item set to "Maintain in batches"
+// asks, on each invoice line, for its batch: "Select an active Batch or create a New Number",
+// with the Mfg Dt. and Expiry Date when the item tracks them, and the quantity.
+
+/// The test books with one godown, Main Location, and Syrup tracking mfg and expiry dates, with
+/// one batch SY-01 (mfg 1-10-2026, expiry 30-9-2027).
+fn syrup_books() -> Books {
+    let mut b = books();
+    b.masters.godowns.insert(
+        GodownId(1),
+        Godown {
+            id: GodownId(1),
+            name: "Main Location".to_owned(),
+            parent: None,
+            tally: None,
+        },
+    );
+    let syrup = b.masters.stock_items.get_mut(&BATCHED).unwrap();
+    syrup.track_mfg_date = true;
+    syrup.use_expiry_dates = true;
+    b.masters.batches.insert(
+        BatchId(1),
+        Batch {
+            id: BatchId(1),
+            item: BATCHED,
+            name: "SY-01".to_owned(),
+            mfg: Some(date!(2026 - 10 - 01)),
+            expiry: Some(date!(2027 - 09 - 30)),
+        },
+    );
+    b
+}
+
+/// Party, place and ledger of the sale, then the item `item`.
+fn head_and(s: &mut ItemInvoiceScreen, m: &Masters, item: &str) {
+    s.set_party_text("sharma");
+    s.submit(m);
+    s.draft_mut().place_text = "27".to_owned();
+    s.submit(m);
+    s.set_account_text("sales");
+    s.submit(m);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Item(0));
+    s.set_item_text(0, item);
+    s.submit(m);
+}
+
+#[test]
+fn a_batched_line_takes_an_existing_batch_and_a_new_number() {
+    let b = syrup_books();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and(&mut s, m, "syrup");
+    let panel = s
+        .allocating()
+        .expect("the allocations open on a batched item");
+    // One godown: no godown column; the batch, its two dates and the quantity.
+    assert_eq!(
+        (panel.row, panel.column),
+        (0, AllocColumn::Batch),
+        "the panel starts on the batch"
+    );
+    let syrup = &m.stock_items[&BATCHED];
+    assert_eq!(
+        ledgerly_app::screens::item_invoice::alloc_columns(m, syrup),
+        vec![
+            AllocColumn::Batch,
+            AllocColumn::Mfg,
+            AllocColumn::Expiry,
+            AllocColumn::Qty
+        ]
+    );
+    // The list offers the item's batches, then New Number.
+    assert_eq!(
+        ledgerly_app::screens::item_invoice::search_batches(m, syrup, "sy"),
+        vec![
+            BatchHit::Existing(BatchId(1), "SY-01".to_owned()),
+            BatchHit::NewNumber
+        ]
+    );
+    // An existing batch: its dates are its own, so the keyboard goes straight to the quantity.
+    s.draft_mut().rows[0].allocations[0].batch_text = "sy".to_owned();
+    s.submit(m);
+    assert_eq!(s.draft().rows[0].allocations[0].batch, Some(BatchId(1)));
+    assert_eq!(s.allocating().unwrap().column, AllocColumn::Qty);
+    s.draft_mut().rows[0].allocations[0].qty_text = "30".to_owned();
+    s.submit(m);
+    // A new number: typed, then New Number (the only entry, as nothing matches); then its dates.
+    let panel = s.allocating().unwrap();
+    assert_eq!((panel.row, panel.column), (1, AllocColumn::Batch));
+    s.draft_mut().rows[0].allocations[1].batch_text = "SY-02".to_owned();
+    s.submit(m);
+    assert_eq!(s.draft().rows[0].allocations[1].batch, None);
+    assert_eq!(s.allocating().unwrap().column, AllocColumn::Mfg);
+    s.draft_mut().rows[0].allocations[1].mfg_text = "01-11-2026".to_owned();
+    s.submit(m);
+    assert_eq!(s.allocating().unwrap().column, AllocColumn::Expiry);
+    s.draft_mut().rows[0].allocations[1].expiry_text = "31-10-2027".to_owned();
+    s.submit(m);
+    assert_eq!(s.allocating().unwrap().column, AllocColumn::Qty);
+    s.draft_mut().rows[0].allocations[1].qty_text = "20".to_owned();
+    s.submit(m);
+    // End of List on the blank third row.
+    s.submit(m);
+    assert!(s.allocating().is_none());
+    assert_eq!(s.focus(), Field::Rate(0));
+    // provenance: derived, 30 + 20 = 50.
+    assert_eq!(s.draft().rows[0].qty_text, "50");
+    s.draft_mut().rows[0].rate_text = "100".to_owned();
+    syrup_voucher_is_split_by_batch(&s, m);
+}
+
+/// The voucher and the new batch of the syrup line of [`a_batched_line_takes_an_existing_batch_and_a_new_number`].
+fn syrup_voucher_is_split_by_batch(s: &ItemInvoiceScreen, m: &Masters) {
+    // The new batch the save creates first: the next id after SY-01, with the typed dates.
+    assert_eq!(
+        s.draft().planned_batches(m).unwrap(),
+        vec![Batch {
+            id: BatchId(2),
+            item: BATCHED,
+            name: "SY-02".to_owned(),
+            mfg: Some(date!(2026 - 11 - 01)),
+            expiry: Some(date!(2027 - 10 - 31)),
+        }]
+    );
+    let voucher = s.draft().build_voucher(m, fy()).unwrap();
+    // provenance: derived. 50 x 100.00 = 5,000.00 for the line; SY-01 30 x 100.00 = 3,000.00 and
+    // SY-02 20 x 100.00 = 2,000.00, both in the only godown.
+    assert_eq!(voucher.inventory_lines[0].amount, rupees(5_000));
+    assert_eq!(
+        voucher.inventory_lines[0].godowns,
+        vec![
+            GodownAllocation {
+                godown: GodownId(1),
+                batch: Some(BatchId(1)),
+                qty: ledgerly_core::Qty(Decimal::from(30)),
+                amount: rupees(3_000),
+            },
+            GodownAllocation {
+                godown: GodownId(1),
+                batch: Some(BatchId(2)),
+                qty: ledgerly_core::Qty(Decimal::from(20)),
+                amount: rupees(2_000),
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_new_batch_needs_sensible_dates() {
+    let b = syrup_books();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and(&mut s, m, "syrup");
+    // Enter in an empty batch box (on a row that is not blank: an empty row ends the list) takes
+    // the highlighted entry of the list, the item's first batch; the keyboard goes to the
+    // quantity.
+    s.draft_mut().rows[0].allocations[0].qty_text = "5".to_owned();
+    s.submit(m);
+    assert_eq!(s.draft().rows[0].allocations[0].batch, Some(BatchId(1)));
+    assert_eq!(s.allocating().unwrap().column, AllocColumn::Qty);
+    // An expiry before the manufacturing date is refused when the invoice is built.
+    let row = &mut s.draft_mut().rows[0];
+    row.allocations = vec![AllocRow {
+        batch_text: "SY-03".to_owned(),
+        mfg_text: "01-11-2026".to_owned(),
+        expiry_text: "01-10-2026".to_owned(),
+        qty_text: "5".to_owned(),
+        ..AllocRow::default()
+    }];
+    row.qty_text = "5".to_owned();
+    row.rate_text = "100".to_owned();
+    match s.draft().build_voucher(m, fy()) {
+        Err(InvoiceError::Line { line: 1, reason }) => assert_eq!(
+            reason,
+            "batch SY-03: the expiry date is before the manufacturing date"
+        ),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    // A date that is not DD-MM-YYYY is refused too.
+    s.draft_mut().rows[0].allocations[0].expiry_text = "next year".to_owned();
+    assert!(matches!(
+        s.draft().build_voucher(m, fy()),
+        Err(InvoiceError::Line { line: 1, .. })
+    ));
 }

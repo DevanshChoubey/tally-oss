@@ -1951,6 +1951,27 @@
    "hash": "screen=godown-summary&state=detailed",
    "title": "Godown summary, detailed",
    "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."
+  },
+  {
+   "id": "sales-invoice.batch-allocation",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=batch-allocation",
+   "title": "Sales invoice, batch allocation",
+   "description": "An item kept in batches: Enter on the item opens Stock Item Allocations with the batch, its manufacturing date and the quantity per row; an existing batch shows its own date, and the list offers the item's batches and New Number."
+  },
+  {
+   "id": "batch-summary.default",
+   "kind": "happy",
+   "hash": "screen=batch-summary&state=default",
+   "title": "Batch summary",
+   "description": "Every item kept in batches with its batches under it: closing quantity per batch from the stock engine; the item's rate and value, which a batch has none of its own."
+  },
+  {
+   "id": "masters.create-item-batches",
+   "kind": "happy",
+   "hash": "screen=masters&state=create-item-batches",
+   "title": "Masters, new stock item in batches",
+   "description": "Track batches on: the form asks whether to track the date of manufacturing and to use expiry dates."
   }
  ]
 }

@@ -1145,6 +1145,20 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft) {
         &crate::i18n::t("masters.field.track_batches"),
         &mut d.batches,
     );
+    if d.batches {
+        switch_row(
+            ui,
+            1,
+            &crate::i18n::lit("Track date of manufacturing"),
+            &mut d.mfg_date,
+        );
+        switch_row(
+            ui,
+            1,
+            &crate::i18n::lit("Use expiry dates"),
+            &mut d.expiry_dates,
+        );
+    }
     switch_row(
         ui,
         1,

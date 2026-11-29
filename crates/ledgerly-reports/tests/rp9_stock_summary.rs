@@ -57,6 +57,8 @@ fn item(id: u64, name: &str, method: ValuationMethod, opening: &[(u64, i64, i64)
         gst_history: vec![],
         valuation: method,
         batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
         reverse_charge: false,
         opening: opening
             .iter()

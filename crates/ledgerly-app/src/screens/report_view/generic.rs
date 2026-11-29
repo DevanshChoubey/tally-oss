@@ -55,6 +55,9 @@ pub fn label_heading(report: &ViewReport) -> &'static str {
         "Customer"
     } else if columns.iter().any(|c| c == "Open Cr") {
         "Supplier"
+    } else if report.title == "Batch Summary" {
+        // `batch-summary.default`: Item, Quantity, Unit, Rate, Value; batches under their item.
+        "Item"
     } else if columns
         .first()
         .is_some_and(|c| c == super::mock::GODOWN_QTY)

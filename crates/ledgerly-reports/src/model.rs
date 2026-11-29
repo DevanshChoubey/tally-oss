@@ -56,6 +56,8 @@ pub enum ReportKind {
     StockSummary,
     /// Godown summary: the stock summary by godown (round s25).
     GodownSummary,
+    /// Batch summary: every item kept in batches, with its batches (round s25).
+    BatchSummary,
     /// An auditor report.
     Audit(AuditReportKind),
 }
