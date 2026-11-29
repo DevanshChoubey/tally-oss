@@ -1236,7 +1236,8 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft, alter
             .unit
             .and_then(|u| masters.units.get(&u))
             .map_or_default(|u| u.symbol.clone());
-        draw_standard_prices(ui, &unit, &mut d.standard_prices);
+        draw_rate_rows(ui, &unit, &mut d.standard_costs, RateRows::Cost);
+        draw_rate_rows(ui, &unit, &mut d.standard_prices, RateRows::Selling);
     }
 }
 
@@ -1257,12 +1258,34 @@ fn draw_batch_switches(ui: &mut Ui, d: &mut StockItemDraft) {
     );
 }
 
-/// The Standard Selling Price rows (mock `masters.item-standard-price`; the set up standard
-/// selling price page, <https://help.tallysolutions.com/set-up-standard-selling-price/>, read
-/// 2026-11-29): Applicable From and the rate per `unit`, then one blank row; typing in the blank
-/// row adds it to the draft. The rates are kept as typed; the engine checks them when saved.
-fn draw_standard_prices(ui: &mut Ui, unit: &str, rows: &mut Vec<StandardPriceRow>) {
-    let title = crate::i18n::t("masters.field.standard_price");
+/// Which dated rates a block of rows edits.
+#[derive(Debug, Clone, Copy)]
+enum RateRows {
+    /// The Standard Cost rows.
+    Cost,
+    /// The Standard Selling Price rows.
+    Selling,
+}
+
+/// The Standard Cost or Standard Selling Price rows (mock `masters.item-standard-price`; the set
+/// up standard selling price page, <https://help.tallysolutions.com/set-up-standard-selling-price/>,
+/// read 2026-11-29: the Standard Rates of an altered item, Standard Cost and Standard Selling
+/// Price, each with Applicable From and the rate per `unit`), then one blank row; typing in the
+/// blank row adds it to the draft. The rates are kept as typed; the engine checks them when saved.
+fn draw_rate_rows(ui: &mut Ui, unit: &str, rows: &mut Vec<StandardPriceRow>, which: RateRows) {
+    let (title_key, note_key, grid) = match which {
+        RateRows::Cost => (
+            "masters.field.standard_cost",
+            "masters.note.standard_cost",
+            "i-std-costs",
+        ),
+        RateRows::Selling => (
+            "masters.field.standard_price",
+            "masters.note.standard_price",
+            "i-std-prices",
+        ),
+    };
+    let title = crate::i18n::t(title_key);
     let from_label = crate::i18n::t("masters.field.applicable_from");
     let rate_label = crate::i18n::tf("masters.field.rate_per", &[("unit", unit)]);
     fld(ui, COLUMNS, "", |ui| {
@@ -1274,13 +1297,13 @@ fn draw_standard_prices(ui: &mut Ui, unit: &str, rows: &mut Vec<StandardPriceRow
                 .color(t.text),
         );
         ui.label(
-            RichText::new(crate::i18n::t("masters.note.standard_price"))
+            RichText::new(crate::i18n::t(note_key))
                 .size(TEXT_META)
                 .color(t.text_3),
         );
         let width = span_width(ui, 1);
         let mut spare = StandardPriceRow::default();
-        egui::Grid::new("i-std-prices")
+        egui::Grid::new(grid)
             .num_columns(2)
             .min_col_width(width)
             .spacing(vec2(GAP_X, 6.0))

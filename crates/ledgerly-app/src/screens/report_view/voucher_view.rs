@@ -109,6 +109,8 @@ pub struct VoucherView {
     pub party: Option<String>,
     /// The narration.
     pub narration: String,
+    /// The Price Level saved on a sales voucher (round s25), when it has one.
+    pub price_level: Option<String>,
     /// The ledger lines in stored order.
     pub lines: Vec<VoucherViewLine>,
     /// The stock item lines in stored order (empty for a voucher with no items).
@@ -260,6 +262,7 @@ pub fn voucher_view(books: &Books, id: VoucherId) -> Result<VoucherView, Voucher
         status: status_text(voucher.status),
         party,
         narration: voucher.narration.clone(),
+        price_level: voucher.price_level.clone(),
         lines,
         items,
     })
@@ -743,6 +746,17 @@ impl VoucherViewScreen {
                 ui.add_space(8.0);
             }
             self.draw_postings(ui, view, width - 2.0);
+            if let Some(level) = &view.price_level {
+                Frame::new()
+                    .inner_margin(Margin::symmetric(16, 10))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(format!("Price Level: {level}"))
+                                .size(TEXT_META)
+                                .color(t.text_2),
+                        );
+                    });
+            }
             if !view.narration.is_empty() {
                 Frame::new()
                     .inner_margin(Margin::symmetric(16, 10))

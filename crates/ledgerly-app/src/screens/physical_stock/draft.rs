@@ -194,6 +194,7 @@ impl CountDraft {
             gst: None,
             tally: None,
             extra: BTreeMap::new(),
+            price_level: None,
         })
     }
 }

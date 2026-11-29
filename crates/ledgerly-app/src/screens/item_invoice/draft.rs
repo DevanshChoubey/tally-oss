@@ -661,6 +661,12 @@ impl InvoiceDraft {
             gst: None,
             tally: None,
             extra,
+            // The Price Level is a sales invoice's (the sales with price list page); kept on the
+            // voucher so it shows when the voucher is opened and an alteration keeps it.
+            price_level: match self.kind {
+                InvoiceKind::Sales => self.price_level.clone(),
+                InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => None,
+            },
         })
     }
 

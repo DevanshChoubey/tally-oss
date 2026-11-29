@@ -282,7 +282,8 @@ fn from_map(object: &str, error: &MapError) -> Exception {
     exception(object, error.to_string())
 }
 
-fn tally_ref(guid: Option<&str>, alter_id: Option<u64>) -> Option<TallyRef> {
+/// The identity in the other program of a record with `guid`, when it has one.
+pub(crate) fn tally_ref(guid: Option<&str>, alter_id: Option<u64>) -> Option<TallyRef> {
     guid.map(|g| TallyRef {
         guid: g.to_owned(),
         alter_id,
@@ -1018,6 +1019,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
             gst: None,
             tally: tally_ref(v.guid.as_deref(), v.alter_id),
             extra,
+            price_level: None,
         },
         new_batches: stock.new_batches,
         enable_batches: stock.enable_batches,

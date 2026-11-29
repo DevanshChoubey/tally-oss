@@ -189,6 +189,7 @@ fn sale(id: u64, on: Date, party: LedgerId, pos: u8, lines: Vec<LedgerLine>) -> 
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

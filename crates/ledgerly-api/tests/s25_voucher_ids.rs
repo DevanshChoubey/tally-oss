@@ -133,6 +133,7 @@ fn journal(b: &Books, type_id: Option<VoucherTypeId>, a: LedgerId, c: LedgerId) 
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

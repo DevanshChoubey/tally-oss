@@ -391,3 +391,89 @@ fn a_standard_price_given_twice_for_a_date_or_below_zero_is_refused() {
     assert!(below.contains("below zero"), "{below}");
     assert!(api.books().is_ok());
 }
+
+// One price list for many items is one command (round s25): the price list page sets a list per
+// stock group, price level and Applicable From date, so saving it is one change; a refusal of any
+// item's slabs saves none of them. Seen failing before the command existed (no variant
+// `SetPriceList`).
+
+fn gadget() -> StockItem {
+    StockItem {
+        id: ledgerly_core::StockItemId(2),
+        name: "Gadget".to_owned(),
+        ..widget()
+    }
+}
+
+fn set(lists: Vec<(ledgerly_core::StockItemId, Vec<PriceSlab>)>) -> Command {
+    Command::SetPriceList {
+        level: "Wholesale".to_owned(),
+        applicable_from: date!(2026 - 04 - 01),
+        lists,
+    }
+}
+
+#[test]
+fn a_price_list_for_several_items_is_saved_together() {
+    let (_dir, mut api) = company_file();
+    ok(api.execute(Command::CreateStockItem(gadget())));
+    ok(api.execute(set(vec![
+        (ITEM, wholesale().slabs),
+        (
+            ledgerly_core::StockItemId(2),
+            vec![slab(None, None, 250, None)],
+        ),
+    ])));
+    // provenance: derived. Each item gets its own slabs at Wholesale from 1 April 2026.
+    assert_eq!(
+        price(&api, "Wholesale", date!(2026 - 05 - 01), 5)
+            .unwrap()
+            .rate,
+        r(100)
+    );
+    let gadget = match api
+        .price_for(
+            ledgerly_core::StockItemId(2),
+            Some("Wholesale"),
+            date!(2026 - 05 - 01),
+            q(5),
+        )
+        .unwrap()
+    {
+        Outcome::Value(p) => p.unwrap(),
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!(gadget.rate, r(250));
+    // provenance: derived. No slabs for the Widget removes its Wholesale list of that date; the
+    // Gadget's is kept.
+    ok(api.execute(set(vec![(ITEM, Vec::new())])));
+    assert_eq!(price(&api, "Wholesale", date!(2026 - 05 - 01), 5), None);
+}
+
+#[test]
+fn a_refused_item_saves_no_item_of_the_list() {
+    let (_dir, mut api) = company_file();
+    ok(api.execute(Command::CreateStockItem(gadget())));
+    let overlapping = vec![
+        slab(None, Some(10), 100, None),
+        slab(Some(5), None, 90, None),
+    ];
+    let text = refusal(api.execute(set(vec![
+        (ITEM, wholesale().slabs),
+        (ledgerly_core::StockItemId(2), overlapping),
+    ])));
+    assert!(text.contains("overlap"), "{text}");
+    // provenance: derived. The Gadget's slabs are refused, so the Widget's list is not saved
+    // either: no Wholesale price for it.
+    assert_eq!(price(&api, "Wholesale", date!(2026 - 05 - 01), 5), None);
+    let twice = refusal(api.execute(set(vec![
+        (ITEM, wholesale().slabs),
+        (ITEM, wholesale().slabs),
+    ])));
+    assert!(twice.contains("twice"), "{twice}");
+    let missing = refusal(api.execute(set(vec![(
+        ledgerly_core::StockItemId(99),
+        wholesale().slabs,
+    )])));
+    assert!(missing.contains("99"), "{missing}");
+}

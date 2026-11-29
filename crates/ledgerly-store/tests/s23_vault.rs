@@ -115,6 +115,7 @@ fn voucher(id: u64, paise: i64) -> Voucher {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

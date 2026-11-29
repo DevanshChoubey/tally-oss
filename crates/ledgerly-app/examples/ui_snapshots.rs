@@ -185,6 +185,7 @@ fn voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>) -> 
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 
@@ -479,6 +480,9 @@ enum Fixture {
     /// and Kisan Seva Kendra on Dealer. The mock's `price-list.*`, `masters.party-price-level`,
     /// `masters.item-standard-price` and `sales-invoice.price-level` (index.html `PRICE_LIST`).
     GodavariPrices,
+    /// [`Fixture::GodavariPrices`] with SI/0412 saved on the Dealer price level (round s25,
+    /// [`godavari_priced_voucher_file`]). The mock's `balance-sheet.voucher-price-level`.
+    GodavariPricedVoucher,
     /// The sample company with its API worker held ([`ApiWorker::hold`]): the books are given to
     /// the shell up front, so the title bar and the side rail are as in any shot, and every
     /// figure a screen asks the worker for stays "loading" for the whole shot. This is how
@@ -678,6 +682,7 @@ impl Fixture {
             Fixture::GodavariNotes => Some(godavari_notes_file(dir)),
             Fixture::GodavariOrders => Some(godavari_orders_file(dir)),
             Fixture::GodavariPrices => Some(godavari_prices_file(dir)),
+            Fixture::GodavariPricedVoucher => Some(godavari_priced_voucher_file(dir)),
             Fixture::GodavariAssistant => {
                 Some(with_reader(godavari_assistant_file(dir), false, false))
             }
@@ -796,6 +801,7 @@ impl Fixture {
                     | Fixture::GodavariNotes
                     | Fixture::GodavariOrders
                     | Fixture::GodavariPrices
+                    | Fixture::GodavariPricedVoucher
                     | Fixture::GodavariAssistant
                     | Fixture::GodavariWords
                     | Fixture::GodavariNoModel
@@ -933,6 +939,7 @@ impl Fixture {
             | Fixture::GodavariNotes
             | Fixture::GodavariOrders
             | Fixture::GodavariPrices
+            | Fixture::GodavariPricedVoucher
             | Fixture::GodavariAssistant
             | Fixture::GodavariWords
             | Fixture::GodavariNoModel
@@ -2398,7 +2405,7 @@ fn godavari_orders_file(dir: &Path) -> Api {
 /// sprayers" holding the hand sprayer and the pump; the Dealer lists from 1 Nov 2026 (the sprayer
 /// at 1,420.00 below 10 and 1,400.00 less 2% from 10, the pump at 8,700.00), a Retail list for the
 /// sprayer at 1,450.00, the nozzle set's standard selling prices 495.00 from 1 Apr and 505.00 from
-/// 1 Nov, and Kisan Seva Kendra on the Dealer level. The mock's `PL_DEALER`, `price-list.*`,
+/// 1 Nov and its standard cost 410.00 from 1 Apr, and Kisan Seva Kendra on the Dealer level. The mock's `PL_DEALER`, `price-list.*`,
 /// `masters.party-price-level`, `masters.item-standard-price` and `sales-invoice.price-level`.
 fn godavari_prices_file(dir: &Path) -> Api {
     use ledgerly_model::{PriceList, PriceSlab, StandardCost};
@@ -2478,6 +2485,11 @@ fn godavari_prices_file(dir: &Path) -> Api {
             rate: Rate(d("505.00")),
         },
     ];
+    // The mock's Standard Cost row (its valuation stays average cost, so no figure uses it).
+    nozzle.standard_costs = vec![StandardCost {
+        from: date!(2026 - 04 - 01),
+        rate: Rate(d("410.00")),
+    }];
     run(&mut api, Command::AlterStockItem(nozzle));
     let mut ksk = books
         .masters
@@ -2488,6 +2500,25 @@ fn godavari_prices_file(dir: &Path) -> Api {
         .clone();
     ksk.party.as_mut().unwrap().price_level = Some("Dealer".to_owned());
     run(&mut api, Command::AlterLedger(ksk));
+    api
+}
+
+/// [`Fixture::GodavariPricedVoucher`]: [`godavari_prices_file`] with SI/0412 altered to the Dealer
+/// price level, as a sales invoice saved with that level keeps it.
+fn godavari_priced_voucher_file(dir: &Path) -> Api {
+    let mut api = godavari_prices_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let mut voucher = books
+        .vouchers
+        .values()
+        .find(|v| v.number.as_deref() == Some("SI/0412"))
+        .unwrap()
+        .clone();
+    voucher.price_level = Some("Dealer".to_owned());
+    run(&mut api, Command::AlterVoucher(voucher));
     api
 }
 
@@ -4241,6 +4272,8 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE)]),
         // From the ledger drill (balance-sheet.ledger), Enter opens the voucher on the cursor row.
         debtors_voucher("balance-sheet.voucher"),
+        // SI/0412 saved on the Dealer price level: the view shows the level above the narration.
+        debtors_voucher("balance-sheet.voucher-price-level").on(Fixture::GodavariPricedVoucher),
         // Alt+N reads the IRP's response file for SI/0412 and records its IRN; the card shows it.
         debtors_voucher("balance-sheet.voucher-irn-recorded")
             .script_file(ScriptedFile::IrnResponse)

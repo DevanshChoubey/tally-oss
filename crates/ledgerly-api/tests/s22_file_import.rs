@@ -632,6 +632,40 @@ fn with_overwrite_on_the_voucher_with_the_same_guid_is_overwritten() {
     assert_eq!(vouchers(&api).len(), 1);
 }
 
+/// Round s25: the file's voucher carries no Price Level this import reads (PARITY-GAPS), so an
+/// overwrite keeps the level saved on the voucher here, as Modify with New Data keeps an item's
+/// price lists. Seen failing before the import kept it: the overwrite cleared the level.
+#[test]
+fn with_overwrite_on_the_voucher_keeps_its_price_level() {
+    let (dir, mut api) = with_parties();
+    let overwrite = XmlImport::Transactions(VoucherBehaviour {
+        overwrite_same_guid: true,
+    });
+    let first = write(
+        dir.path(),
+        "a.xml",
+        &envelope(&sale("Customer ABC", "g-1", "first")),
+    );
+    import(&mut api, overwrite, &first);
+    let mut v = vouchers(&api)[0].clone();
+    v.price_level = Some("Wholesale".to_owned());
+    match api.execute(ledgerly_api::Command::AlterVoucher(v)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let changed = write(
+        dir.path(),
+        "b.xml",
+        &envelope(&sale("Customer ABC", "g-1", "second")),
+    );
+    let s = import(&mut api, overwrite, &changed);
+    assert_eq!(counts(&s), [0, 1, 0, 0, 0], "{s}");
+    let after = vouchers(&api);
+    // derived: the file changes the narration and names no level.
+    assert_eq!(after[0].narration, "second");
+    assert_eq!(after[0].price_level.as_deref(), Some("Wholesale"));
+}
+
 #[test]
 fn a_sale_that_opens_a_bill_imported_again_is_kept_once_with_its_bill() {
     // derived (S23): with overwrite off the second import of the sale (another company's

@@ -1460,3 +1460,24 @@ fn a_pull_again_keeps_the_price_lists_and_price_level_entered_here() {
     assert_eq!(again.events, 0, "{again:?}");
     assert_eq!(books(&api), before);
 }
+
+/// Round s25: the Price Level saved on a voucher is not in the pull, so a pull again keeps it.
+/// Seen failing before the merge kept it: the pull again altered the voucher back to no level.
+#[test]
+fn a_pull_again_keeps_a_voucher_s_price_level() {
+    let (_dir, mut api) = setup();
+    let first = fake(both());
+    committed(api.import_tally_with(&first, "Test Traders", &CancelToken::new()));
+    let pulled = books(&api);
+    let mut voucher = pulled.vouchers.values().next().unwrap().clone();
+    voucher.price_level = Some("Wholesale".to_owned());
+    match api.execute(Command::AlterVoucher(voucher)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let before = books(&api);
+    let again = pulled_again(&mut api, &first);
+    // derived: the export is the one pulled, and it names no price level, so nothing changes.
+    assert_eq!(again.events, 0, "{again:?}");
+    assert_eq!(books(&api), before);
+}

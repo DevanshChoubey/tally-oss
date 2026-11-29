@@ -192,6 +192,7 @@ fn company_file() -> tempfile::TempDir {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     };
     ok(&api.execute(Command::PostVoucher(journal)));
     drop(api);

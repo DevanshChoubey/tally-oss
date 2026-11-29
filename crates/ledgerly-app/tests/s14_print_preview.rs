@@ -117,6 +117,7 @@ fn journal(id: u64, on: Date) -> Voucher {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

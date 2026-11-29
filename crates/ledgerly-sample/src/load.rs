@@ -550,6 +550,7 @@ fn blank_voucher(id: u64, v: &VoucherSeed, date: Date) -> Result<Voucher, Sample
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     })
 }
 

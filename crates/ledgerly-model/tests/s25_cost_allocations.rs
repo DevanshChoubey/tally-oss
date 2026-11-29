@@ -170,6 +170,7 @@ fn journal(cost: Vec<CostAllocation>) -> Voucher {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

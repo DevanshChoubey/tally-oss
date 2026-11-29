@@ -244,6 +244,9 @@ pub struct StockItemDraft {
     pub reverse_charge: bool,
     /// The Standard Selling Price rows (round s25), in the order shown.
     pub standard_prices: Vec<StandardPriceRow>,
+    /// The Standard Cost rows (round s25), in the order shown; the same two cells as the selling
+    /// price rows (the set up standard selling price page's Standard Rates screen has both).
+    pub standard_costs: Vec<StandardPriceRow>,
 }
 
 /// One Standard Selling Price row as typed: "Applicable From" and "Rate per" the item's unit (the
@@ -271,6 +274,7 @@ impl Default for StockItemDraft {
             expiry_dates: false,
             reverse_charge: false,
             standard_prices: Vec::new(),
+            standard_costs: Vec::new(),
         }
     }
 }
@@ -401,14 +405,8 @@ impl MasterDraft {
                     expiry_dates: i.use_expiry_dates,
                     reverse_charge: i.reverse_charge,
                     // Shown exactly as stored, so an unchanged row saves the same rate.
-                    standard_prices: i
-                        .standard_prices
-                        .iter()
-                        .map(|p| StandardPriceRow {
-                            from: crate::screens::voucher_entry::format_entry_date(p.from),
-                            rate: p.rate.0.to_string(),
-                        })
-                        .collect(),
+                    standard_prices: rate_rows(&i.standard_prices),
+                    standard_costs: rate_rows(&i.standard_costs),
                 }))
             }
             MasterSnapshot::Godown(g) => Outcome::Value(MasterDraft::Godown(TreeDraft {
@@ -1218,7 +1216,10 @@ fn build_stock_item(
     if !masters.units.contains_key(&unit) {
         return Err(invalid("Unit", "the unit does not exist"));
     }
-    check_item_rules(d, books, orig, editing, unit)?;
+    // In date order, as the engine wants them; the rows may be typed in any order.
+    let mut standard_costs = parse_rate_rows(&d.standard_costs, books, "Standard Cost")?;
+    standard_costs.sort_by_key(|c| c.from);
+    check_item_rules(d, books, orig, editing, unit, &standard_costs)?;
     let mut names = labels.into_iter();
     let name = names.next().unwrap_or_default();
     Ok(MasterSnapshot::StockItem(StockItem {
@@ -1237,27 +1238,40 @@ fn build_stock_item(
         use_expiry_dates: d.batches && d.expiry_dates,
         reverse_charge: d.reverse_charge,
         opening: orig.map_or_default(|o| o.opening.clone()),
-        standard_costs: orig.map_or_default(|o| o.standard_costs.clone()),
+        standard_costs: standard_costs.clone(),
         tally: orig.and_then(|o| o.tally.clone()),
         // The price lists are edited on the price list screen (round s25), not on this form.
         prices: orig.map_or_default(|o| o.prices.clone()),
-        standard_prices: parse_standard_prices(&d.standard_prices, books)?,
+        standard_prices: parse_rate_rows(&d.standard_prices, books, "Standard Selling Price")?,
         // The bills of materials are edited on their own screen (round s25), not on this form.
         boms: orig.map_or_default(|o| o.boms.clone()),
     }))
 }
 
-/// The Standard Selling Price rows as the master holds them, in the order typed. A row with both
-/// cells blank is left out; half a row, a date that cannot be read or a rate that is not a number
-/// is refused here. Two rates for one date and a rate below zero are the engine's to refuse
-/// (`ledgerly_stock::prices::check_item`), so the form does not decide them.
-fn parse_standard_prices(
+/// Dated rates as the form shows them: each date as dd-mm-yyyy and each rate exactly as stored, so
+/// an unchanged row saves the same rate.
+fn rate_rows(rates: &[StandardCost]) -> Vec<StandardPriceRow> {
+    rates
+        .iter()
+        .map(|p| StandardPriceRow {
+            from: crate::screens::voucher_entry::format_entry_date(p.from),
+            rate: p.rate.0.to_string(),
+        })
+        .collect()
+}
+
+/// The Standard Selling Price or Standard Cost rows (`field`) as the master holds them, in the
+/// order typed. A row with both cells blank is left out; half a row, a date that cannot be read
+/// or a rate that is not a number is refused here. Two rates for one date and a rate below zero
+/// are the engine's to refuse (`ledgerly_stock::prices::check_item` and the stock item checks),
+/// so the form does not decide them.
+fn parse_rate_rows(
     rows: &[StandardPriceRow],
     books: &Books,
+    field: &'static str,
 ) -> Result<Vec<StandardCost>, MasterError> {
-    const FIELD: &str = "Standard Selling Price";
     let fy = FinancialYear::containing(books.company.fy_start)
-        .map_err(|e| invalid(FIELD, e.to_string()))?;
+        .map_err(|e| invalid(field, e.to_string()))?;
     let mut out = Vec::new();
     for row in rows {
         let (from, rate) = (row.from.trim(), row.rate.trim());
@@ -1266,15 +1280,15 @@ fn parse_standard_prices(
         }
         if from.is_empty() {
             return Err(invalid(
-                FIELD,
+                field,
                 format!("the rate {rate} has no Applicable From date"),
             ));
         }
         if rate.is_empty() {
-            return Err(invalid(FIELD, format!("the row from {from} has no rate")));
+            return Err(invalid(field, format!("the row from {from} has no rate")));
         }
         let date = crate::screens::voucher_entry::parse_entry_date(from, fy)
-            .map_err(|e| invalid(FIELD, e.to_string()))?;
+            .map_err(|e| invalid(field, e.to_string()))?;
         let plain = rate
             .strip_prefix('-')
             .unwrap_or(rate)
@@ -1283,7 +1297,7 @@ fn parse_standard_prices(
         let value = Decimal::from_str(rate)
             .ok()
             .filter(|_| plain)
-            .ok_or_else(|| invalid(FIELD, format!("'{rate}' is not a rate")))?;
+            .ok_or_else(|| invalid(field, format!("'{rate}' is not a rate")))?;
         out.push(StandardCost {
             from: date,
             rate: Rate(value),
@@ -1299,6 +1313,7 @@ fn check_item_rules(
     orig: Option<&StockItem>,
     editing: Option<StockItemId>,
     unit: UnitId,
+    standard_costs: &[StandardCost],
 ) -> Result<(), MasterError> {
     if let (Some(o), Some(id)) = (orig, editing)
         && o.unit != unit
@@ -1319,12 +1334,11 @@ fn check_item_rules(
     if d.batches && !books.company.features.batches && !orig.is_some_and(|o| o.batches_enabled) {
         return Err(MasterError::FeatureOff { feature: "Batches" });
     }
-    if d.valuation == ValuationMethod::StandardCost
-        && orig.is_none_or(|o| o.standard_costs.is_empty())
-    {
+    if d.valuation == ValuationMethod::StandardCost && standard_costs.is_empty() {
         return Err(unsupported(
             "standard cost valuation",
-            "standard cost rates are not entered on this screen yet, and valuation has no rate without them",
+            "the item has no Standard Cost row (they are entered when the item is altered), and \
+             valuation has no rate without one",
         ));
     }
     Ok(())

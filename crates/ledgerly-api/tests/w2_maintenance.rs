@@ -141,6 +141,7 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         gst: None,
         tally: None,
         extra: std::collections::BTreeMap::new(),
+        price_level: None,
     }
 }
 

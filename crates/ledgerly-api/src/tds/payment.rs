@@ -356,6 +356,7 @@ impl Api {
             gst: None,
             tally: None,
             extra,
+            price_level: None,
         }))
     }
 

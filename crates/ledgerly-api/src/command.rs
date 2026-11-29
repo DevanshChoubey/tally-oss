@@ -54,6 +54,17 @@ pub enum Command {
     AlterStockItem(StockItem),
     /// Delete a stock item.
     DeleteStockItem(StockItemId),
+    /// Save one price list (round s25): for each item, its slabs at `level` from
+    /// `applicable_from`, replacing the list of that level and date it has (no slabs removes it).
+    /// The whole list is one change: a refusal of any item saves none of them.
+    SetPriceList {
+        /// The price level.
+        level: String,
+        /// The Applicable From date.
+        applicable_from: Date,
+        /// Each item and its slabs, once each.
+        lists: Vec<(StockItemId, Vec<ledgerly_model::PriceSlab>)>,
+    },
     /// Create a godown.
     CreateGodown(Godown),
     /// Alter a godown.
@@ -135,6 +146,11 @@ pub(crate) fn run(
             masters_stock::alter_stock_item(it, books)
         }
         Command::DeleteStockItem(id) => masters_stock::delete_stock_item(id, books),
+        Command::SetPriceList {
+            level,
+            applicable_from,
+            lists,
+        } => set_price_list(&level, applicable_from, lists, books),
         Command::CreateGodown(g) => masters_stock::create_godown(g, books),
         Command::AlterGodown(g) => masters_stock::alter_godown(g, books),
         Command::DeleteGodown(id) => masters_stock::delete_godown(id, books),
@@ -263,6 +279,47 @@ fn check_counts_with(
     let mut vouchers = books.vouchers.clone();
     change(&mut vouchers);
     check_counts(&books.masters, &vouchers)
+}
+
+/// One price list for many items (round s25), as one change: every item is checked and altered
+/// against the same books, and the events of all of them are committed together, so a refusal of
+/// any item saves none.
+fn set_price_list(
+    level: &str,
+    from: Date,
+    lists: Vec<(StockItemId, Vec<ledgerly_model::PriceSlab>)>,
+    books: &Books,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut masters = books.masters.clone();
+    let mut events = Vec::new();
+    for (id, slabs) in lists {
+        let Some(item) = books.masters.stock_items.get(&id) else {
+            return Err(EngineError::NotFound {
+                what: format!("stock item {}", id.0),
+            });
+        };
+        if !seen.insert(id) {
+            return Err(EngineError::Invalid {
+                field: "prices".to_owned(),
+                reason: format!("{} is given twice in the price list", item.name),
+            });
+        }
+        let mut item = item.clone();
+        ledgerly_stock::prices::replace_list(&mut item, level, from, slabs);
+        ledgerly_stock::prices::check_item(&item).map_err(|e| EngineError::Invalid {
+            field: "prices".to_owned(),
+            reason: format!("{}: {e}", item.name),
+        })?;
+        check_journals_after_alter(&item, books)?;
+        masters.stock_items.insert(item.id, item.clone());
+        match masters_stock::alter_stock_item(item, books)? {
+            Outcome::Value(mut ev) => events.append(&mut ev),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        }
+    }
+    check_counts(&masters, &books.vouchers)?;
+    Ok(Outcome::Value(events))
 }
 
 /// The item's price lists (round s25), checked by the stock engine before the item is saved.
@@ -570,6 +627,7 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
         | Command::DeleteStockGroup(_)
         | Command::AlterStockItem(_)
         | Command::DeleteStockItem(_)
+        | Command::SetPriceList { .. }
         | Command::AlterGodown(_)
         | Command::DeleteGodown(_)
         | Command::AlterBatch(_)

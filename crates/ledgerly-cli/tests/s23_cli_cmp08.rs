@@ -139,6 +139,7 @@ fn sale(id: u64, on: Date, paise: i64) -> Voucher {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

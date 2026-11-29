@@ -169,6 +169,7 @@ fn purchase(id: u64, party: LedgerId, reference: &str, igst: i64) -> Voucher {
         }),
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

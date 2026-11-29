@@ -132,6 +132,7 @@ fn physical(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

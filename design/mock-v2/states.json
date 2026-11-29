@@ -707,6 +707,13 @@
    "description": "Shree Ganesh Traders: opening, vouchers and running balance."
   },
   {
+   "id": "balance-sheet.voucher-price-level",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-price-level",
+   "title": "Balance sheet, voucher, price level",
+   "description": "A saved sales invoice opened from the drill shows the Price Level it was saved with, above the narration; an alteration keeps it."
+  },
+  {
    "id": "balance-sheet.voucher-einvoice-exported",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher-einvoice-exported",
@@ -2271,8 +2278,8 @@
    "id": "masters.item-standard-price",
    "kind": "happy",
    "hash": "screen=masters&state=item-standard-price",
-   "title": "Masters, standard selling prices",
-   "description": "Brass nozzle set (6 pc) altered: its Standard Selling Price rows, each an Applicable From date and a rate per set."
+   "title": "Masters, standard rates",
+   "description": "Brass nozzle set (6 pc) altered: its Standard Cost and Standard Selling Price rows, each an Applicable From date and a rate per set."
   },
   {
    "id": "sales-invoice.price-level",

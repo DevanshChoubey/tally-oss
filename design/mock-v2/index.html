@@ -470,6 +470,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"balance-sheet.detailed","kind":"happy","hash":"screen=balance-sheet&state=detailed","title":"Balance sheet, detailed","description":"Alt+F1 expands every group to ledgers."},
  {"id":"balance-sheet.group","kind":"happy","hash":"screen=balance-sheet&state=group","title":"Balance sheet, group drill","description":"Drilled into Sundry debtors: ledgers with balances that sum to the group figure."},
  {"id":"balance-sheet.ledger","kind":"happy","hash":"screen=balance-sheet&state=ledger","title":"Balance sheet, ledger vouchers","description":"Shree Ganesh Traders: opening, vouchers and running balance."},
+ {"id":"balance-sheet.voucher-price-level","kind":"happy","hash":"screen=balance-sheet&state=voucher-price-level","title":"Balance sheet, voucher, price level","description":"A saved sales invoice opened from the drill shows the Price Level it was saved with, above the narration; an alteration keeps it."},
  {"id":"balance-sheet.voucher-einvoice-exported","kind":"happy","hash":"screen=balance-sheet&state=voucher-einvoice-exported","title":"Balance sheet, voucher, e-invoice exported","description":"Ctrl+E on a saved sales invoice wrote its e-invoice JSON (INV-01) to a file; a note says where. Upload is done by the user on the government portal."},
  {"id":"balance-sheet.voucher-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-irn-recorded","title":"Balance sheet, voucher, IRN recorded","description":"Alt+N read the IRP's response file: the e-Invoice card shows the IRN, Ack No., Ack Date and the e-way bill number; the QR code was checked against the invoice and prints with it."},
  {"id":"balance-sheet.voucher-irn-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-irn-refused","title":"Balance sheet, voucher, IRN response refused","description":"The response's signed QR code is for another invoice, so nothing is recorded and the reason is said."},
@@ -693,7 +694,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "stock-note.against-order", "kind": "happy", "hash": "screen=stock-note&state=against-order", "title": "Delivery note, against a sales order", "description": "A party with a sales order pending: the line's Order No. list offers the party's orders with the item still pending, from the engine, with Not Applicable."},
 {"id": "sales-invoice.against-order", "kind": "happy", "hash": "screen=sales-invoice&state=against-order", "title": "Sales invoice, against a sales order", "description": "A party with a sales order pending: the invoice takes its Order No., and the lines of the order's items carry it."},
 {"id": "masters.party-price-level", "kind": "happy", "hash": "screen=masters&state=party-price-level", "title": "Masters, a party's pricing level", "description": "Kisan Seva Kendra altered: Pricing level applicable offers the price levels the price lists name, or Not Applicable; no level is typed."},
-{"id": "masters.item-standard-price", "kind": "happy", "hash": "screen=masters&state=item-standard-price", "title": "Masters, standard selling prices", "description": "Brass nozzle set (6 pc) altered: its Standard Selling Price rows, each an Applicable From date and a rate per set."},
+{"id": "masters.item-standard-price", "kind": "happy", "hash": "screen=masters&state=item-standard-price", "title": "Masters, standard rates", "description": "Brass nozzle set (6 pc) altered: its Standard Cost and Standard Selling Price rows, each an Applicable From date and a rate per set."},
 {"id": "sales-invoice.price-level", "kind": "happy", "hash": "screen=sales-invoice&state=price-level", "title": "Sales invoice, with a price level", "description": "Kisan Seva Kendra's level Dealer comes from its ledger: the sprayer's rate and discount come from the Dealer price list for 12 nos, the nozzle set's from its standard selling price."},
 {"id": "price-list.default", "kind": "happy", "hash": "screen=price-list&state=default", "title": "Price list", "description": "The Dealer price list of the stock group Pumps and sprayers from 1 Nov 2026, prefilled from the items: per item its quantity slabs with From, Less Than, Rate and Disc %."},
 {"id": "price-list.new-level", "kind": "happy", "hash": "screen=price-list&state=new-level", "title": "Price list, a new price level", "description": "A level name no list has yet, Wholesale: the screen says it is a new level, and every item starts with an empty slab."},
@@ -2256,7 +2257,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
 };
 
 /* ---------- balance sheet with drill-down ---------- */
-const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,group:1,ledger:2,voucher:3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
+const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,group:1,ledger:2,voucher:3,'voucher-price-level':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
 /* ---------- e-invoice and e-way bill card (S23) ---------- */
 function edocNote(st,v){
  if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
@@ -2358,7 +2359,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
     <table class="t" style="margin-top:8px"><thead><tr><th>Ledger posting ${prov('eng','engine')}</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
     ${ps.map(([lid,a])=>`<tr><td>${esc(LED[lid].name)}</td><td class="num">${a>0?inr(a):''}</td><td class="num">${a<0?inr(-a):''}</td></tr>`).join('')}
     <tr class="total"><td>Total</td><td class="num">${inr(ps.filter(x=>x[1]>0).reduce((s,x)=>s+x[1],0))}</td><td class="num">${inr(-ps.filter(x=>x[1]<0).reduce((s,x)=>s+x[1],0))}</td></tr></tbody></table>
-    <p class="meta" style="padding:10px 16px">Narration: ${esc(v.narr||'none')}</p></div>
+    ${st==='voucher-price-level'?`<p class="meta" style="padding:10px 16px">Price Level: Dealer</p>`:''}<p class="meta" style="padding:10px 16px">Narration: ${esc(v.narr||'none')}</p></div>
     <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>Read-only here. ${kb('Ctrl+Enter')} alters, ${kb('Alt+X')} cancels with a reason.</li></ul></div>${v.type==='Sales'||v.type==='Credit note'?edocCard(st,v):''}</div></div></div>`;
   }
   return head+body;
@@ -2698,6 +2699,10 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld span2"><label>Name</label><input value="${esc(it.name)}"></div><div class="fld"><label>Alias</label><input value=""></div><div class="fld"><label>Under</label><div class="ro">(none)</div></div>
     <div class="fld"><label>Unit</label><div class="ro">${it.unit}</div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
     <div class="fld"><label>HSN/SAC</label><input value="${it.hsn}"></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div style="padding:0 16px 14px"><h3 style="margin:0 0 2px">Standard Cost</h3><p class="meta" style="margin:0 0 6px">The rate standard cost valuation uses, from its Applicable From date.</p>
+     <table class="t" style="max-width:420px"><thead><tr><th>Applicable From</th><th class="num">Rate per ${it.unit}</th></tr></thead><tbody>
+      <tr><td><input value="01-04-2026" aria-label="Applicable From"></td><td><input class="num" value="410.00" aria-label="Rate"></td></tr>
+      <tr><td><input value="" aria-label="Applicable From"></td><td><input class="num" value="" aria-label="Rate"></td></tr></tbody></table></div>
     <div style="padding:0 16px 14px"><h3 style="margin:0 0 2px">Standard Selling Price</h3><p class="meta" style="margin:0 0 6px">The rate of an invoice with no price level, from the voucher date.</p>
      <table class="t" style="max-width:420px"><thead><tr><th>Applicable From</th><th class="num">Rate per ${it.unit}</th></tr></thead><tbody>
       <tr><td><input value="01-04-2026" aria-label="Applicable From"></td><td><input class="num" value="495.00" aria-label="Rate"></td></tr>

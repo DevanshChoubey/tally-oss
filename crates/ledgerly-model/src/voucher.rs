@@ -51,6 +51,11 @@ pub struct Voucher {
     pub tally: Option<TallyRef>,
     /// Unknown imported fields, kept unchanged (rule A9).
     pub extra: BTreeMap<String, String>,
+    /// The Price Level selected on a sales voucher (round s25; the sales with price list page,
+    /// <https://help.tallysolutions.com/sales-with-price-list/>, read 2026-11-29), kept so the
+    /// invoice shows it and an alteration keeps it. Absent in records written before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_level: Option<String>,
 }
 
 /// Status of a voucher.
