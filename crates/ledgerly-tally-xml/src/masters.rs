@@ -1080,6 +1080,14 @@ impl<'a> Parser<'a> {
                 self.open.push(element);
             }
             Class::Voucher => {}
+            // No help page read gives the XML layout of a currency (sample-xml and the currency
+            // FAQ, read 2026-11-30), so a currency master is said by name, not read.
+            Class::Other if name == "CURRENCY" => self.warn(
+                offset,
+                "a currency master <CURRENCY> is not read from XML (its layout is not in the help \
+                 pages); create the currency in this company by hand"
+                    .to_owned(),
+            ),
             Class::Other => self.warn(offset, format!("skipped unsupported element <{name}>")),
         }
     }

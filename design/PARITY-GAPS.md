@@ -705,6 +705,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   bill-wise break-up in this program for any currency (`BillWiseConfig` holds only the credit
   days), so there is nothing to carry a foreign amount; a foreign opening is kept on a ledger kept
   in the currency instead.
+- **NOT BUILT** currencies in the XML import and the live pull: no help page read gives the XML
+  layout of a currency master, a ledger's currency or an amount in a foreign currency
+  (help.tallysolutions.com/sample-xml/ and the currency FAQ, read 2026-11-30). A `<CURRENCY>`
+  master in an import file is listed as not read, by name; a foreign amount that is not a plain
+  rupee amount is refused by the amount reader, so nothing is imported as a wrong rupee figure.
 - **NOT BUILT** on-account amounts in the foreign-currency outstandings (which are `Unsupported`):
   the currency FAQ (read 2026-11-30) says outstanding is not tracked for ledgers kept in a foreign
   currency and does not cover on-account amounts of a party with foreign bills.
