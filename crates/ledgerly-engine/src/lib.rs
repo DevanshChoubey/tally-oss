@@ -4,6 +4,7 @@
 pub mod bills;
 pub mod currency;
 mod error;
+pub mod forex_vouchers;
 pub mod locks;
 pub mod masters_accounts;
 pub mod masters_stock;

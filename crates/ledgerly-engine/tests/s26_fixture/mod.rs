@@ -1,6 +1,7 @@
 //! Shared books for the round s26 multi-currency tests: a debtor and a creditor kept bill-wise
 //! in rupees, sales, purchase, a rupee bank, a dollar bank kept in USD, and a forex gain or loss
-//! ledger under Indirect Expenses, with the voucher types the tests post.
+//! ledger under Indirect Expenses, with the voucher types the tests post. Each ledger sits under
+//! its reserved group (Sundry Debtors, Sundry Creditors, Sales, Purchase, Bank Accounts).
 
 #![allow(
     dead_code,
@@ -124,18 +125,35 @@ fn vtype(id: VoucherTypeId, base: BaseVoucherKind) -> VoucherType {
 
 /// The books with no currency and no voucher.
 pub(crate) fn books() -> Books {
+    use ledgerly_model::ReservedGroup as R;
     let mut masters = Masters::default();
     for g in ledgerly_model::seed_groups::reserved_groups() {
         masters.groups.insert(g.id, g);
     }
+    let reserved = |kind| {
+        ledgerly_model::seed_groups::reserved_groups()
+            .into_iter()
+            .find(|g| g.reserved == Some(kind))
+            .map(|g| g.id)
+    };
+    let in_group = |mut l: Ledger, kind| {
+        l.group = reserved(kind);
+        l
+    };
     for l in [
-        ledger(DEBTOR, "Overseas Buyer", true),
-        ledger(CREDITOR, "Overseas Supplier", true),
-        ledger(SALES, "Export Sales", false),
-        ledger(PURCHASE, "Import Purchase", false),
-        ledger(BANK, "Bank", false),
-        ledger(USD_BANK, "Dollar Bank", false),
-        ledger(FOREX, "Forex Gain/Loss", false),
+        in_group(ledger(DEBTOR, "Overseas Buyer", true), R::SundryDebtors),
+        in_group(
+            ledger(CREDITOR, "Overseas Supplier", true),
+            R::SundryCreditors,
+        ),
+        in_group(ledger(SALES, "Export Sales", false), R::SalesAccounts),
+        in_group(
+            ledger(PURCHASE, "Import Purchase", false),
+            R::PurchaseAccounts,
+        ),
+        in_group(ledger(BANK, "Bank", false), R::BankAccounts),
+        in_group(ledger(USD_BANK, "Dollar Bank", false), R::BankAccounts),
+        in_group(ledger(FOREX, "Forex Gain/Loss", false), R::IndirectExpenses),
     ] {
         masters.ledgers.insert(l.id, l);
     }

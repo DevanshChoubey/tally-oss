@@ -17,7 +17,8 @@
 //!   item's alternate unit, standard costs, HSN and GST history when the export has none, and its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
 //!   voucher's series, dates of supply and payment, place of supply, reverse charge, reference
-//!   and stored GST;
+//!   and stored GST, and its amounts in a foreign currency while its lines are unchanged (a
+//!   change to the lines of such a voucher is refused);
 //! - a new one is created, numbered after the company's highest id of its kind;
 //! - an object the company holds with a GUID that the export no longer has is kept, with a
 //!   warning; one made in the company (no GUID) is kept silently.
@@ -143,6 +144,31 @@ fn diff_masters(f: &Masters, b: &Masters) -> (Masters, Vec<Event>) {
     (fin, out)
 }
 
+/// A voucher given amounts in a foreign currency here (round s26), which the pull does not carry,
+/// keeps them only while its lines are unchanged: with other lines those amounts would no longer
+/// be the lines' amounts, so the pull is refused rather than dropping or mismatching them.
+fn check_forex_kept(
+    masters: &Masters,
+    before: &Voucher,
+    fresh: &Voucher,
+) -> Result<(), Unsupported> {
+    if before.forex.is_empty() || !fresh.forex.is_empty() {
+        return Ok(());
+    }
+    if before.ledger_lines == fresh.ledger_lines && before.inventory_lines == fresh.inventory_lines
+    {
+        return Ok(());
+    }
+    Err(Unsupported {
+        what: "Pull again".to_owned(),
+        reason: format!(
+            "{} has amounts in a foreign currency, which the export does not carry, and the \
+             export changes its lines. Nothing was imported.",
+            describe_voucher(masters, before)
+        ),
+    })
+}
+
 /// The vouchers the books hold after the pull again; pushes the postings and alterations.
 fn diff_vouchers(
     fresh: &Fresh,
@@ -154,6 +180,7 @@ fn diff_vouchers(
     let mut vouchers = base.vouchers.clone();
     for (id, v) in &fresh.vouchers {
         if let Some(before) = base.vouchers.get(id) {
+            check_forex_kept(fin, before, v)?;
             let after = merge::voucher(before, v);
             if after != *before {
                 check_lock(fin, before, lock)?;
@@ -682,6 +709,13 @@ mod merge {
             gst: base.gst.clone(),
             // Not in the pull (round s25): the level saved here is kept.
             price_level: base.price_level.clone(),
+            // Not in the pull (round s26): kept while the lines are unchanged
+            // (`check_forex_kept`).
+            forex: if fresh.forex.is_empty() {
+                base.forex.clone()
+            } else {
+                fresh.forex.clone()
+            },
             ..fresh.clone()
         }
     }

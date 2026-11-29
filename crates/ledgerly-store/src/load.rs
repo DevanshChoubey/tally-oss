@@ -15,7 +15,7 @@
 //!   sequence number. The log is never "repaired".
 //! - `VoucherCancelled` keeps the stored voucher (number, date, party, narration) with status
 //!   [`VoucherStatus::Cancelled`] and removes its amounts: ledger lines, inventory lines and
-//!   stored GST are cleared ("number kept, amounts removed", [`Event::VoucherCancelled`]).
+//!   stored GST and amounts in a foreign currency are cleared ("number kept, amounts removed", [`Event::VoucherCancelled`]).
 //! - `MatchConfirmed` sets the bank date of every bank line of each matched voucher (spec 6.5:
 //!   only user-confirmed matches set the bank date; [`BankMatch::bank_date`]).
 //! - Settings, period locks, statement imports and assistant records do not change [`Books`].
@@ -168,6 +168,7 @@ impl Replay {
         voucher.ledger_lines.clear();
         voucher.inventory_lines.clear();
         voucher.gst = None;
+        voucher.forex.clear();
         Ok(())
     }
 

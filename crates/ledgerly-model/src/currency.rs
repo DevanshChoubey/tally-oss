@@ -88,6 +88,15 @@ pub struct ForexAmount {
 }
 
 impl ForexAmount {
+    /// The foreign amount with debit positive and credit negative, for an amount on `side`.
+    #[must_use]
+    pub fn signed(&self, side: ledgerly_core::DrCr) -> Decimal {
+        match side {
+            ledgerly_core::DrCr::Dr => self.amount,
+            ledgerly_core::DrCr::Cr => -self.amount,
+        }
+    }
+
     /// A forex gain or loss adjustment: a base-currency amount with no foreign amount (the
     /// adjustment journal of <https://help.tallysolutions.com/account-for-forex-gain-or-loss/>).
     #[must_use]
@@ -185,3 +194,13 @@ pub struct LineForex {
     pub amount: ForexAmount,
 }
 
+impl crate::Voucher {
+    /// The foreign currency amount recorded for `target`, if any.
+    #[must_use]
+    pub fn forex_for(&self, target: ForexTarget) -> Option<&ForexAmount> {
+        self.forex
+            .iter()
+            .find(|f| f.target == target)
+            .map(|f| &f.amount)
+    }
+}

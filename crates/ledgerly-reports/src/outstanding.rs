@@ -42,13 +42,16 @@
 //! - a named scenario that includes optional or other statuses (open bills are only defined over
 //!   regular and post-dated vouchers);
 //! - a bill-wise party ledger with a non-zero opening balance: the model has no opening bill
-//!   breakup, so the list would omit it (same limit as card E7).
+//!   breakup, so the list would omit it (same limit as card E7);
+//! - a party with a bill in a foreign currency (round s26): what is left on such a bill after it
+//!   is settled at another rate is a forex gain or loss, which the currency FAQ shows in its own
+//!   column; this report has none.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, GroupId, LedgerId, MoneyError, Outcome, Paise, SignedAmount};
 use ledgerly_engine::EngineError;
-use ledgerly_engine::bills::{OpenBill, open_bills};
+use ledgerly_engine::bills::{OpenBill, has_forex_bills, open_bills};
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, Group, Ledger, ReservedGroup, Scenario, Voucher,
     VoucherStatus,
@@ -129,6 +132,21 @@ pub fn outstanding(
                 "ledger '{}' has an opening balance but the model has no opening bill breakup, \
                  so its bills would be incomplete; bill-by-bill opening balances are not \
                  supported yet",
+                ledger.name
+            ),
+        ));
+    }
+    if let Some(ledger) = parties
+        .bill_wise
+        .iter()
+        .find(|l| has_forex_bills(books, l.id))
+    {
+        return Ok(Outcome::unsupported(
+            "outstanding: bills in a foreign currency",
+            format!(
+                "ledger '{}' has bills in a foreign currency; their forex gain or loss is not a \
+                 bill owed, and this report has no column for it, so use the outstandings in \
+                 the foreign currency",
                 ledger.name
             ),
         ));
