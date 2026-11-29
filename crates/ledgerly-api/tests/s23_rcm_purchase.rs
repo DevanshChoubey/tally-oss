@@ -328,9 +328,11 @@ fn item_sale(party: LedgerId, pos: Option<u8>, qty: i64, amount: i64) -> Voucher
 const TRANSPORTER: LedgerId = LedgerId(40);
 const GTA: LedgerId = LedgerId(41);
 const STEEL: LedgerId = LedgerId(42);
+const PLASTIC_PIPE: LedgerId = LedgerId(43);
 
 /// A road transporter in Karnataka (state 29, as the company) with no GSTIN, a GTA freight ledger
-/// (SAC 996791 at 5%) and a steel purchase ledger (HSN 7306 at 18%), both marked reverse charge.
+/// (SAC 996791 at 5%), a steel purchase ledger (HSN 7306 at 18%) and a plastic pipe purchase
+/// ledger (HSN 3917 at 18%), all marked reverse charge.
 fn rcm_masters(api: &mut Api) {
     ok(api.execute(Command::CreateLedger(Ledger {
         party: Some(PartyDetails {
@@ -349,6 +351,7 @@ fn rcm_masters(api: &mut Api) {
     for (id, name, hsn, rate) in [
         (GTA, "GTA freight", "996791", 5),
         (STEEL, "Steel pipes", "7306", 18),
+        (PLASTIC_PIPE, "Plastic pipes", "3917", 18),
     ] {
         ok(api.execute(Command::CreateLedger(Ledger {
             gst: Some(GstClassification {
@@ -426,13 +429,45 @@ fn a_marked_purchase_without_a_supply_date_is_refused() {
     assert!(refusal(api.invoice_gst(&v)).contains("supply date"));
 }
 
-/// Derivation: steel pipes (HSN 7306) are in no class of 13/2017-CT(R), so the mark and the pack
+/// Derivation (s25): HSN 7306 is in chapter 73. Notification 4/2017-CT(R) sl.8, inserted by
+/// 06/2024-CT(R) from 10.10.2024 (read 2026-11-29, cited in `packs/rcm.toml`), puts "metal scrap"
+/// of chapters 72 to 81 from any unregistered person on the registered recipient. The chapter also
+/// holds goods that are not scrap, so the class needs the user's mark, which here declares that
+/// the goods are metal scrap. Until s24 this purchase was refused because the pack held no goods;
+/// the assertion is now on the worked tax and the declaration, which is stricter than a refusal
+/// string. Both in Karnataka, 18% on the ledger: CGST 9% and SGST 9% of 10,000.00 = 900.00 each;
+/// the supplier charges nothing, so the invoice total is 10,000.00.
+#[test]
+fn a_marked_purchase_of_metal_of_chapters_72_to_81_is_charged_as_declared_metal_scrap() {
+    let (_dir, mut api) = company_file();
+    rcm_masters(&mut api);
+    let gst = ok(api.invoice_gst(&rcm_purchase(STEEL, 1_000_000)));
+    assert_eq!(gst.invoice_total, Paise::new(1_000_000));
+    assert_eq!(
+        gst.ledger_lines,
+        vec![cr(TRANSPORTER, 1_000_000), dr(STEEL, 1_000_000)]
+    );
+    assert_eq!(gst.stored.lines, Vec::new());
+    let rcm = gst
+        .reverse_charge
+        .expect("the tax owed under reverse charge");
+    assert_eq!(rcm.class_id, "metal_scrap");
+    assert_eq!(rcm.declared.as_deref(), Some("the goods are metal scrap"));
+    assert!(rcm.legal_ref.contains("sl.8"), "{}", rcm.legal_ref);
+    assert_eq!(rcm.taxable_total, Paise::new(1_000_000));
+    assert_eq!(rcm.totals.cgst, Paise::new(90_000));
+    assert_eq!(rcm.totals.sgst, Paise::new(90_000));
+    assert_eq!(rcm.totals.igst, Paise::ZERO);
+}
+
+/// Derivation: plastic tubes and pipes (HSN 3917) are in no entry of 13/2017-CT(R) or of
+/// 4/2017-CT(R) as amended up to 04/2026 (only 3915, plastic scrap, is), so the mark and the pack
 /// disagree; the engine refuses rather than charge the purchase either way.
 #[test]
 fn a_marked_purchase_the_notification_does_not_cover_is_refused() {
     let (_dir, mut api) = company_file();
     rcm_masters(&mut api);
-    let reason = refusal(api.invoice_gst(&rcm_purchase(STEEL, 1_000_000)));
+    let reason = refusal(api.invoice_gst(&rcm_purchase(PLASTIC_PIPE, 1_000_000)));
     // Since s24 the refusal gives NoRcmReason::NotNotified in words, not the variant name.
     assert!(
         reason.contains("no notified class of the rule pack matches the HSN/SAC of its lines"),

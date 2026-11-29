@@ -167,8 +167,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   agent: no SAC read), 9 and 9A (copyright: the 99733 codes do not split music, art and literary
   works), 10 (RBI Overseeing Committee), 11 (DSAs), 12 (business facilitator), 13 (business
   correspondent agent) and 16 (securities lending); IGST sl.1 (import of services: the engine refuses
-  an overseas supplier); s.9(4) for promoters (Notification 7/2019-CT(R), not read); the goods of
-  Notification 4/2017-CT(R) (not read). A voucher marked reverse charge for one of these is
+  an overseas supplier); s.9(4) for promoters (Notification 7/2019-CT(R), not read); goods of
+  Notification 4/2017-CT(R) sl.5 (lottery: no tariff entry), 6 (used vehicles, seized and old goods,
+  waste and scrap from the government) and 7 (Priority Sector Lending Certificates), whose column (2)
+  reads "Any Chapter", so no HSN can select them (and 36/2017, 11/2018 and 19/2023-CT(R), which made
+  and changed them, were read only in the West Bengal Finance Department's consolidated chart). The
+  other goods entries (sl.1 to 4A, 8, and 2A, 3B, 3C and 9 of 04/2026-CT(R) from 1.11.2026) are
+  built since s25, cited in the pack header; an HSN shorter than a notified tariff item (1404 against
+  1404 90 10) is Unsupported. A voucher marked reverse charge for one of these is
   Unsupported ("the rule pack says it is not", with the reason in words since s24), never charged.
   The purchase screen shows that refusal for a goods item set "Applicable for Reverse Charge"
   (`purchase.reverse-charge-item`); Ctrl+A saves nothing and says why.

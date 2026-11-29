@@ -46,7 +46,11 @@
 //! ```
 //!
 //! The bundled classes are in `packs/rcm.toml`, each citing its entry of Notification No.
-//! 13/2017-CT(R) and 10/2017-IT(R).
+//! 13/2017-CT(R) and 10/2017-IT(R) (services) or 4/2017-CT(R) and 4/2017-IT(R) (goods).
+//!
+//! A line matches a class when its HSN/SAC starts with one of the class's prefixes. An HSN shorter
+//! than a prefix it begins (heading 1404 against tariff item 1404 90 10) may or may not be the
+//! notified goods, so it is `Unsupported` rather than "not notified".
 //!
 //! # What the books can and cannot tell
 //!
@@ -1050,7 +1054,23 @@ fn match_class<'a>(taxable: &[Base], classes: &'a [Class]) -> Outcome<Option<&'a
             .filter(|c| c.prefixes.iter().any(|p| hsn.starts_with(p.as_str())))
             .collect();
         match hits.as_slice() {
-            [] => unmatched = true,
+            [] => {
+                // An HSN shorter than a notified tariff item (heading 1404 against 1404 90 10) may
+                // or may not be that item: neither "notified" nor "not notified" can be said.
+                if let Some(c) = classes
+                    .iter()
+                    .find(|c| c.prefixes.iter().any(|p| p.starts_with(hsn.as_str())))
+                {
+                    return Outcome::unsupported(
+                        format!("reverse charge on HSN {hsn}"),
+                        format!(
+                            "the HSN is too short to tell: class `{}` ({}) names a longer code that starts with it; set the full HSN on the item or ledger",
+                            c.id, c.legal_ref
+                        ),
+                    );
+                }
+                unmatched = true;
+            }
             [one] => {
                 if let Some(f) = found
                     && f.id != one.id

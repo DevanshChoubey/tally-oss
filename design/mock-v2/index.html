@@ -602,7 +602,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "purchase.validation-error", "kind": "validation-error", "hash": "screen=purchase&state=validation-error", "title": "Purchase, validation errors", "description": "A missing quantity and an unknown item block saving; each error names its line and the fix."},
  {"id": "purchase.reverse-charge", "kind": "happy", "hash": "screen=purchase&state=reverse-charge", "title": "Purchase under reverse charge", "description": "A transporter's bill through the reverse-charge freight ledger: the purchase is marked, the supplier charges no tax, and the engine shows the CGST and SGST you owe from the supply date."},
  {"id": "purchase.reverse-charge-no-date", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-no-date", "title": "Purchase under reverse charge, no supply date", "description": "The same purchase with the supply date left empty: the engine refuses the reverse-charge tax and says why."},
- {"id": "purchase.reverse-charge-item", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-item", "title": "Purchase of an item set for reverse charge", "description": "An item invoice of HDPE pipe set Applicable for Reverse Charge: the item marks the purchase and the supply date is asked on a head row of its own; the rule pack has no class of goods under reverse charge, so the engine refuses the tax and says why."},
+ {"id": "purchase.reverse-charge-item", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-item", "title": "Purchase of an item set for reverse charge", "description": "An item invoice of HDPE pipe set Applicable for Reverse Charge: the item marks the purchase and the supply date is asked on a head row of its own; HSN 3917 is in no class of goods under reverse charge (only 3915, plastic scrap, is), so the engine refuses the tax and says why."},
  {"id": "purchase.reverse-charge-f12-yes", "kind": "happy", "hash": "screen=purchase&state=reverse-charge-f12-yes", "title": "Purchase, reverse charge set with F12", "description": "A transporter's bill through a freight ledger not set for reverse charge: F12 marks this purchase (Yes, set for this purchase) and the engine shows the CGST and SGST you owe."},
  {"id": "purchase.reverse-charge-f12-no", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-f12-no", "title": "Purchase, reverse charge cleared with F12", "description": "The GTA freight bill with the mark cleared by F12 (No, set for this purchase): no supply date is asked, and the engine refuses the tax of an untaxed bill from an unregistered supplier that may be under reverse charge."},
  {"id": "credit-note.default", "kind": "happy", "hash": "screen=credit-note&state=default", "title": "Credit note against SI/0412", "description": "Sales return of 10 sets of brass nozzles to Shree Ganesh Traders: CGST and SGST reversed, reference to the invoice kept."},
@@ -2880,8 +2880,8 @@ function rcmPurchase(dated,f12){
   </div>`;
 }
 /* A purchase of a stock item set "Applicable for Reverse Charge" (the same page: an item so set marks the purchase). Item invoice
-   head as in purchase.default, the readout and the supply date on a row of their own after it. The bundled rule pack holds only
-   the service classes of 13/2017-CT(R) (the goods of 4/2017-CT(R) are not built, packs/rcm.toml), so HSN 3917 matches no class:
+   head as in purchase.default, the readout and the supply date on a row of their own after it. The bundled rule pack holds
+   the service classes of 13/2017-CT(R) and the goods of 4/2017-CT(R) to 04/2026 (packs/rcm.toml), where HSN 3917 matches no class:
    the mark and the pack disagree and the engine refuses the tax instead of guessing it. With no answer from the engine the
    line's GST and amount stay empty: the screen never computes a figure. */
 function rcmItemPurchase(){

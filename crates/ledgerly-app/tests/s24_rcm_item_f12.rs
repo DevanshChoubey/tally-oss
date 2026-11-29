@@ -4,10 +4,11 @@
 //! Reverse Charge" set on a stock item or a ledger marks a purchase through it; F12 on the purchase
 //! ("Modify GST & HSN/SAC related details") sets the applicability for that purchase alone.
 //!
-//! The bundled rule pack holds the service classes of Notification No. 13/2017-CT(R) only; the goods
-//! of Notification No. 4/2017-CT(R) are not built (crates/ledgerly-gst/packs/rcm.toml, "Not
-//! built"). A purchase of goods marked reverse charge is therefore refused by the engine: the mark
-//! and the pack disagree, and no tax is guessed (rcm.rs, `not_applicable`).
+//! The bundled rule pack holds the service classes of Notification No. 13/2017-CT(R) and, since
+//! s25, the goods classes of Notification No. 4/2017-CT(R) as amended up to 04/2026
+//! (crates/ledgerly-gst/packs/rcm.toml). The item here, HDPE pipe of HSN 3917, is in none of them
+//! (only 3915, plastic scrap, is), so a purchase of it marked reverse charge is refused by the
+//! engine: the mark and the pack disagree, and no tax is guessed (rcm.rs, `not_applicable`).
 //!
 //! The company is the sample company (crate `ledgerly-sample`), with fictional masters added in
 //! the test. Every expected value is derived by hand and the derivation is written next to it.
@@ -281,7 +282,8 @@ fn on_an_item_invoice_the_reverse_charge_fields_sit_on_a_head_row_of_their_own()
 #[test]
 fn with_the_worker_a_goods_purchase_marked_from_its_item_is_refused_and_ctrl_a_saves_nothing() {
     // provenance: derived. HSN 3917 matches no class of the bundled pack (services of
-    // 13/2017-CT(R) only; the goods of 4/2017-CT(R) are not built), so the pack says the purchase
+    // 13/2017-CT(R); goods of 4/2017-CT(R) as amended up to 04/2026, where plastics appear only as
+    // 3915 scrap, sl.3B), so the pack says the purchase
     // is not under reverse charge while the item marks it: rcm.rs refuses ("the voucher is marked
     // reverse charge but the rule pack says it is not"), and Ctrl+A saves nothing and says why.
     let (api, books) = setup("s24_rcm_item_refused");
