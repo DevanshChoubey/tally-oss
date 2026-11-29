@@ -74,14 +74,14 @@ pub struct PayrollMasters {
     pub salary: Vec<SalaryDetails>,
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(key: &str, value: &str) -> Result<T, ApiError> {
+pub(super) fn parse<T: for<'de> Deserialize<'de>>(key: &str, value: &str) -> Result<T, ApiError> {
     serde_json::from_str(value).map_err(|_| ApiError::BadSetting {
         key: key.to_owned(),
         value: value.to_owned(),
     })
 }
 
-fn to_json<T: Serialize>(key: &str, value: &T) -> Result<String, ApiError> {
+pub(super) fn to_json<T: Serialize>(key: &str, value: &T) -> Result<String, ApiError> {
     serde_json::to_string(value).map_err(|e| ApiError::BadSetting {
         key: key.to_owned(),
         value: e.to_string(),
@@ -99,13 +99,13 @@ fn salary_key(owner: SalaryOwner) -> String {
     clippy::unnecessary_wraps,
     reason = "keeps every refusal a one-line return in the Api methods"
 )]
-fn refuse(what: &str, reason: impl Into<String>) -> Result<Outcome<()>, ApiError> {
+pub(super) fn refuse(what: &str, reason: impl Into<String>) -> Result<Outcome<()>, ApiError> {
     Ok(Outcome::unsupported(what, reason))
 }
 
 impl Api {
     /// The latest value of every `payroll.` setting, empty values left out.
-    fn payroll_settings(&self) -> Result<BTreeMap<String, String>, ApiError> {
+    pub(super) fn payroll_settings(&self) -> Result<BTreeMap<String, String>, ApiError> {
         let mut latest: BTreeMap<String, String> = BTreeMap::new();
         for record in read_all(self.store())? {
             match record.event {

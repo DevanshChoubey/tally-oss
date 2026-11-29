@@ -1,4 +1,5 @@
-//! `ledgerly payroll ...`: payroll masters (round s26).
+//! `ledgerly payroll ...`: payroll masters, attendance vouchers and payroll vouchers (round
+//! s26).
 //!
 //! Every figure comes from the API; this module only reads input and formats output. Masters are
 //! given as JSON files in the shape `ledgerly payroll masters --json` prints, so every field the
@@ -10,13 +11,20 @@ use std::str::FromStr;
 
 use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
-use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters};
-use ledgerly_api::payroll::rules::masters::{
-    AttendanceType, Employee, EmployeeGroup, PayHead, SalaryDetails, SalaryOwner,
-};
-use ledgerly_core::{Decimal, Outcome, Rate};
+use std::collections::BTreeMap;
 
-use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes};
+use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters};
+use ledgerly_api::payroll::rules::Process;
+use ledgerly_api::payroll::rules::masters::{
+    AttendanceType, AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId,
+    PayHead, SalaryDetails, SalaryOwner,
+};
+use ledgerly_api::payroll::vouchers::{AttendanceFill, AttendanceVoucher, PayrollFill};
+use ledgerly_api::{Books, Command};
+use ledgerly_core::{Decimal, Outcome, Rate};
+use ledgerly_core::{DrCr, LedgerId, Paise, VoucherId};
+
+use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
 /// The `payroll` subcommands.
 #[derive(Debug, Subcommand)]
@@ -29,6 +37,87 @@ pub(crate) enum PayrollCmd {
     Remove(RemoveArgs),
     /// Set the company's payroll settings.
     Config(ConfigArgs),
+    /// Save an attendance voucher from a JSON file, or by auto-fill for a group.
+    Attendance(AttendanceArgs),
+    /// Work a payroll voucher by auto-fill, print it, and post it with `--post`.
+    Process(ProcessArgs),
+}
+
+/// What a payroll voucher processes.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum ProcessFlag {
+    /// Salary.
+    Salary,
+    /// The employer's PF contributions and admin charges.
+    Pf,
+    /// The employer's ESI contribution.
+    Esi,
+    /// The employer's NPS contribution.
+    Nps,
+}
+
+impl ProcessFlag {
+    fn process(self) -> Process {
+        match self {
+            ProcessFlag::Salary => Process::Salary,
+            ProcessFlag::Pf => Process::PfContribution,
+            ProcessFlag::Esi => Process::EsiContribution,
+            ProcessFlag::Nps => Process::NpsContribution,
+        }
+    }
+}
+
+/// Arguments of `payroll attendance`.
+#[derive(Debug, Args)]
+pub(crate) struct AttendanceArgs {
+    /// The company file.
+    file: PathBuf,
+    /// A JSON file holding the whole voucher (number, date, narration, entries).
+    #[arg(long, conflicts_with_all = ["date", "attendance_type", "value", "group"])]
+    json: Option<PathBuf>,
+    /// Auto-fill: the voucher date.
+    #[arg(long)]
+    date: Option<String>,
+    /// Auto-fill: the attendance or production type's id.
+    #[arg(long = "type")]
+    attendance_type: Option<u64>,
+    /// Auto-fill: the value to fill for every employee.
+    #[arg(long)]
+    value: Option<String>,
+    /// Auto-fill: the employee group's id (every employee when left out).
+    #[arg(long)]
+    group: Option<u64>,
+}
+
+/// Arguments of `payroll process`.
+#[derive(Debug, Args)]
+pub(crate) struct ProcessArgs {
+    /// The company file.
+    file: PathBuf,
+    /// What to process for.
+    #[arg(long, value_enum)]
+    process: ProcessFlag,
+    /// First day of the month (YYYY-MM-DD).
+    #[arg(long)]
+    from: String,
+    /// Last day of the month (YYYY-MM-DD).
+    #[arg(long)]
+    to: String,
+    /// The payroll ledger credited, by name.
+    #[arg(long)]
+    ledger: String,
+    /// The voucher date (the last day of the month when left out).
+    #[arg(long)]
+    date: Option<String>,
+    /// The employee group's id (every employee when left out).
+    #[arg(long)]
+    group: Option<u64>,
+    /// A JSON file of typed values: {"<employee id>": {"<pay head ledger id>": paise}}.
+    #[arg(long)]
+    values: Option<PathBuf>,
+    /// Post the voucher.
+    #[arg(long)]
+    post: bool,
 }
 
 /// A kind of payroll master.
@@ -125,6 +214,8 @@ pub(crate) fn run(cmd: &PayrollCmd) -> anyhow::Result<ExitCode> {
         PayrollCmd::Put(a) => put(a),
         PayrollCmd::Remove(a) => remove(a),
         PayrollCmd::Config(a) => config(a),
+        PayrollCmd::Attendance(a) => attendance(a),
+        PayrollCmd::Process(a) => process(a),
     }
 }
 
@@ -230,5 +321,146 @@ fn config(a: &ConfigArgs) -> anyhow::Result<ExitCode> {
         pt_registration: a.pt_registration.clone(),
     })?);
     println!("payroll settings saved");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn attendance(a: &AttendanceArgs) -> anyhow::Result<ExitCode> {
+    let mut api = open_company_for_changes(&a.file)?;
+    let voucher = if let Some(path) = &a.json {
+        read_json::<AttendanceVoucher>(path)?
+    } else {
+        let (Some(date), Some(ty), Some(v)) = (&a.date, a.attendance_type, &a.value) else {
+            return Err(anyhow!(
+                "give --json, or --date, --type and --value for the auto-fill"
+            ));
+        };
+        let date = parse_date("--date", date)?;
+        let value = Decimal::from_str(v).map_err(|e| anyhow!("--value must be a number ({e})"))?;
+        let entries = take!(api.attendance_autofill(&AttendanceFill {
+            date,
+            group: a.group.map(EmployeeGroupId),
+            attendance_type: AttendanceTypeId(ty),
+            value,
+        })?);
+        AttendanceVoucher {
+            number: api.next_attendance_number()?,
+            date,
+            narration: String::new(),
+            entries,
+        }
+    };
+    take!(api.put_attendance_voucher(&voucher)?);
+    println!(
+        "attendance voucher {} saved\t{} entries",
+        voucher.number,
+        voucher.entries.len()
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn rupees(p: Paise) -> String {
+    format!("{:.2}", p.to_rupees())
+}
+
+fn ledger_name(books: &Books, id: LedgerId) -> String {
+    books
+        .masters
+        .ledgers
+        .get(&id)
+        .map_or_else(|| format!("ledger {}", id.0), |l| l.name.clone())
+}
+
+/// Typed values from a JSON file: {"<employee id>": {"<pay head ledger id>": paise}}.
+fn read_values(
+    values: Option<&PathBuf>,
+) -> anyhow::Result<BTreeMap<EmployeeId, BTreeMap<LedgerId, Paise>>> {
+    Ok(match values {
+        None => BTreeMap::new(),
+        Some(path) => read_json::<BTreeMap<u64, BTreeMap<u64, i64>>>(path)?
+            .into_iter()
+            .map(|(e, m)| {
+                (
+                    EmployeeId(e),
+                    m.into_iter()
+                        .map(|(l, p)| (LedgerId(l), Paise::new(p)))
+                        .collect(),
+                )
+            })
+            .collect(),
+    })
+}
+
+fn process(a: &ProcessArgs) -> anyhow::Result<ExitCode> {
+    let from = parse_date("--from", &a.from)?;
+    let to = parse_date("--to", &a.to)?;
+    let date = a
+        .date
+        .as_deref()
+        .map(|d| parse_date("--date", d))
+        .transpose()?
+        .unwrap_or(to);
+    let user_values = read_values(a.values.as_ref())?;
+    let mut api = open_company_for_changes(&a.file)?;
+    let books = take!(api.books().context("cannot read the company file")?);
+    let Some(ledger) = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == a.ledger)
+        .map(|l| l.id)
+    else {
+        return Err(anyhow!("no ledger is named {}", a.ledger));
+    };
+    // Voucher ids are not assigned by the engine: the next one after the largest in use.
+    let next = books
+        .vouchers
+        .keys()
+        .map(|id| id.0)
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or_else(|| anyhow!("the company file has no free voucher id left"))?;
+    let draft = take!(api.payroll_draft(&PayrollFill {
+        process: a.process.process(),
+        from,
+        to,
+        group: a.group.map(EmployeeGroupId),
+        ledger,
+        date,
+        id: VoucherId(next),
+        user_values,
+    })?);
+    let m = api.payroll_masters()?;
+    for w in &draft.record.workings {
+        let name = m.employees.get(&w.employee).map_or("", |e| e.name.as_str());
+        println!(
+            "employee\t{name}\tearnings {}\tdeductions {}\tnet {}",
+            rupees(w.earnings),
+            rupees(w.deductions),
+            rupees(w.net)
+        );
+    }
+    for e in &draft.without_salary_details {
+        let name = m.employees.get(e).map_or("", |e| e.name.as_str());
+        println!("left out\t{name}\tno salary details in force");
+    }
+    for l in &draft.voucher.ledger_lines {
+        let side = match l.amount.side {
+            DrCr::Dr => "Dr",
+            DrCr::Cr => "Cr",
+        };
+        println!(
+            "{side}\t{}\t{}",
+            ledger_name(&books, l.ledger),
+            rupees(l.amount.amount)
+        );
+    }
+    if a.post {
+        let result = take!(api.execute(Command::PostVoucher(draft.voucher))?);
+        let Some(posted) = result.posted else {
+            return Err(anyhow!("the payroll voucher was not posted"));
+        };
+        println!("posted\t{}", posted.id.0);
+    }
     Ok(ExitCode::SUCCESS)
 }
