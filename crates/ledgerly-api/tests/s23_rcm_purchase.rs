@@ -430,7 +430,11 @@ fn a_marked_purchase_the_notification_does_not_cover_is_refused() {
     let (_dir, mut api) = company_file();
     rcm_masters(&mut api);
     let reason = refusal(api.invoice_gst(&rcm_purchase(STEEL, 1_000_000)));
-    assert!(reason.contains("NotNotified"), "{reason}");
+    // Since s24 the refusal gives NoRcmReason::NotNotified in words, not the variant name.
+    assert!(
+        reason.contains("no notified class of the rule pack matches the HSN/SAC of its lines"),
+        "{reason}"
+    );
 }
 
 /// Derivation: only the recipient of a supply pays under reverse charge; a sale marked reverse
