@@ -90,7 +90,7 @@ use std::str::FromStr;
 use thiserror::Error;
 
 pub use self::draft::{BillRow, InvoiceDraft, InvoiceRow, ParticularRow};
-pub use self::draw::{LineShown, VoucherRow, place_note_parts, tax_rows};
+pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
 pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
 pub use self::picker::{ItemHit, search_items};
 

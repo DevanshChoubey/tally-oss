@@ -596,6 +596,9 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "purchase.validation-error", "kind": "validation-error", "hash": "screen=purchase&state=validation-error", "title": "Purchase, validation errors", "description": "A missing quantity and an unknown item block saving; each error names its line and the fix."},
  {"id": "purchase.reverse-charge", "kind": "happy", "hash": "screen=purchase&state=reverse-charge", "title": "Purchase under reverse charge", "description": "A transporter's bill through the reverse-charge freight ledger: the purchase is marked, the supplier charges no tax, and the engine shows the CGST and SGST you owe from the supply date."},
  {"id": "purchase.reverse-charge-no-date", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-no-date", "title": "Purchase under reverse charge, no supply date", "description": "The same purchase with the supply date left empty: the engine refuses the reverse-charge tax and says why."},
+ {"id": "purchase.reverse-charge-item", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-item", "title": "Purchase of an item set for reverse charge", "description": "An item invoice of HDPE pipe set Applicable for Reverse Charge: the item marks the purchase and the supply date is asked on a head row of its own; the rule pack has no class of goods under reverse charge, so the engine refuses the tax and says why."},
+ {"id": "purchase.reverse-charge-f12-yes", "kind": "happy", "hash": "screen=purchase&state=reverse-charge-f12-yes", "title": "Purchase, reverse charge set with F12", "description": "A transporter's bill through a freight ledger not set for reverse charge: F12 marks this purchase (Yes, set for this purchase) and the engine shows the CGST and SGST you owe."},
+ {"id": "purchase.reverse-charge-f12-no", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-f12-no", "title": "Purchase, reverse charge cleared with F12", "description": "The GTA freight bill with the mark cleared by F12 (No, set for this purchase): no supply date is asked, and the engine refuses the tax of an untaxed bill from an unregistered supplier that may be under reverse charge."},
  {"id": "credit-note.default", "kind": "happy", "hash": "screen=credit-note&state=default", "title": "Credit note against SI/0412", "description": "Sales return of 10 sets of brass nozzles to Shree Ganesh Traders: CGST and SGST reversed, reference to the invoice kept."},
  {"id": "credit-note.validation-error", "kind": "validation-error", "hash": "screen=credit-note&state=validation-error", "title": "Credit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."},
  {"id": "debit-note.default", "kind": "happy", "hash": "screen=debit-note&state=default", "title": "Debit note against RP/5398", "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."},
@@ -2435,7 +2438,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld span2"><label>Name</label><input value="Export sales (LUT/Bond)"></div><div class="fld"><label>Under</label><input value="Sales Accounts"></div><div class="fld"><label>Balance</label><div class="ro">${inr(0)}</div></div>
     <div class="fld span2"><label>GST classification</label><div class="ro">${badge('On','b-ok')}</div></div>
     <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Taxability</label><input value="Taxable"></div><div class="fld"><label>Rate %</label><input class="num" value="18"></div>
-    <div class="fld span2"><label for="ml-nature">Nature of transaction</label><input id="ml-nature" value="Exports – LUT/Bond"></div></div>
+    <div class="fld span2"><label for="ml-nature">Nature of transaction</label><input id="ml-nature" value="Exports – LUT/Bond"></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
     <div class="vfoot"><div class="meta">A sale through this ledger to a buyer outside India is zero-rated under LUT: no IGST is charged.</div></div></div>`;
   /* The buyer of the export state: the export e-invoice takes the country from the party's details
      (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29). */
@@ -2491,7 +2494,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
 const KEYMAP=[
  ['Go anywhere',[['Ctrl+K','Ctrl+K','Command palette: jump, search, type an entry'],['Alt+G','Ctrl+K','Go to (palette)'],['Ctrl+G','Ctrl+K','Switch to, replacing this screen'],['Esc','Esc','Back one level, never loses a saved voucher'],['?','?','This map'],['F3','Ctrl+Shift+O','Switch company'],['Alt+O','Alt+O','Import masters or vouchers from a file'],['Ctrl+\\','Ctrl+\\','Collapse the side bar']]],
  ['Vouchers',[['F8','Ctrl+Shift+S','Sales'],['F9','Ctrl+Shift+P','Purchase'],['F5','Ctrl+Shift+Y','Payment'],['F6','Ctrl+Shift+R','Receipt'],['F4','Ctrl+Shift+C','Contra'],['F7','Ctrl+Shift+J','Journal'],...(AI_IN_RELEASE?[['Ctrl+Alt+O','Ctrl+Alt+O','Read a bill photo or PDF']]:[])]],
- ['Inside a voucher',[['Enter','Enter','Next field (Tab works too)'],['Shift+Enter','Shift+Tab','Previous field'],['Ctrl+A','Ctrl+S','Save'],['Alt+C','Alt+C','Create a master from the field'],['Ctrl+Enter','Ctrl+Enter','Alter the master in the field'],['Ctrl+D','Ctrl+D','Delete line'],['Alt+R','Alt+R','Recall last narration'],['F2','F2','Voucher date'],['Ctrl+H','Ctrl+H','Change mode']]],
+ ['Inside a voucher',[['Enter','Enter','Next field (Tab works too)'],['Shift+Enter','Shift+Tab','Previous field'],['Ctrl+A','Ctrl+S','Save'],['Alt+C','Alt+C','Create a master from the field'],['Ctrl+Enter','Ctrl+Enter','Alter the master in the field'],['Ctrl+D','Ctrl+D','Delete line'],['Alt+R','Alt+R','Recall last narration'],['F2','F2','Voucher date'],['Ctrl+H','Ctrl+H','Change mode'],['F12','F12','Reverse charge on a purchase']]],
  ['Reports',[['Enter','Enter','Drill in'],['Esc','Esc','Back up'],['Alt+F1','Alt+F1','Detailed or condensed'],['Alt+F2','Alt+F2','Period'],['Ctrl+E','Ctrl+E','Export'],['Ctrl+J','Ctrl+J','Exceptions only'],['Ctrl+P','Ctrl+P','Print']]],
  ['AI proposals, everywhere',[['Ctrl+A','Ctrl+S','Accept (engine checks first)'],['Enter','Enter','Edit'],['Alt+D','Alt+D','Reject'],['Ctrl+I','Ctrl+I','Show the source']]],
  ['Lists and queues',[['J / ↓','J / ↓','Next'],['K / ↑','K / ↑','Previous'],['Y','Y','Accept selected'],['N','N','Reject selected'],['E','E','Edit selected'],['X','X','Explain (2B)']]],
@@ -2699,21 +2702,30 @@ const errNote = (lines) => `<div class="note bad" role="alert" style="margin:0 1
    place of supply 27, SAC 996791 at 5% (13/2017-CT(R) sl.1): CGST 2.5% = 250.00 and SGST 2.5% = 250.00, owed by Godavari.
    The supply date is asked only on a marked purchase: under reverse charge the time of supply follows s.12(3)/13(3) (receipt,
    payment or the 31st/61st day after the invoice), which the voucher date does not give; empty, the engine refuses. */
-function rcmPurchase(dated){
+/* F12 sets the mark for this purchase alone (the same page): through "Transport charges", a freight ledger not set, F12 gives
+   "Yes · set for this purchase" and the same 250.00 + 250.00 owed; on the GTA freight bill F12 gives "No · set for this purchase",
+   no supply date is asked, and the engine refuses the tax: an unregistered supplier's bill with no tax under a notified class
+   may be under reverse charge, which the books cannot tell. */
+function rcmPurchase(dated,f12){
   const taxable=R(10000), cg=R(250), sg=R(250);
   const nc='—';
+  const marked=f12!=='no';
+  const led=f12==='yes'?'Transport charges':'GTA freight';
+  const rc=f12==='no'?'No':'Yes', from=f12?'· set for this purchase':'· from GTA freight';
+  const refusal=f12==='no'?'GST on a purchase from a Unregistered supplier (an unregistered supplier charges no GST and reverse charge may apply; not computed)'
+    :'time of supply under reverse charge (set the supply date: under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date)';
   return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; tax is recomputed by the GST engine on every keystroke',
-    `<button class="btn primary" data-cmd="save" ${dated?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+    `<button class="btn primary" data-cmd="save" ${dated||!marked?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
     <div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0457</div></div>
     <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
     <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
-    <div class="fld"><label>Applicable for Reverse Charge ${kb('F12')}</label><div class="ro">Yes <span class="t2">· from GTA freight</span></div></div>
-    <div class="fld"><label for="p-supply">Supply date</label><input id="p-supply" value="${dated?'21 Nov 2026':''}" ${dated?'':'class="invalid"'}></div>`)}
+    <div class="fld"><label>Applicable for Reverse Charge ${kb('F12')}</label><div class="ro">${rc} <span class="t2">${from}</span></div></div>
+    ${marked?`<div class="fld"><label for="p-supply">Supply date</label><input id="p-supply" value="${dated?'21 Nov 2026':''}" ${dated?'':'class="invalid"'}></div>`:''}`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
-    <tr><td class="n">1</td><td>GTA freight</td><td class="num">10000</td><td class="num">${dated?'5%':''}</td></tr></tbody></table>
-   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Freight on the Nilgiri consignment, Pune to Ahmednagar"></div>
+    <tr><td class="n">1</td><td>${led}</td><td class="num">10000</td><td class="num">${dated?'5%':''}</td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input id="p-narr" value="Freight on the Nilgiri consignment, Pune to Ahmednagar"></div>
      <div class="meta">Each line is checked when you leave it. Save waits until every line is complete.</div></div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${dated?inr(taxable):nc}</span></div>
      <div class="taxrow"><span class="lab">Round off</span><span class="num">${dated?inr(0):nc}</span></div>
@@ -2721,13 +2733,42 @@ function rcmPurchase(dated){
      ${dated?`<div class="taxbox" style="margin-top:8px"><div class="taxrow"><span class="lab"><b>You pay under reverse charge</b></span><span class="num"></span></div>
      <div class="taxrow"><span class="lab">CGST</span><span class="num">${inr(cg)}</span></div><div class="taxrow"><span class="lab">SGST</span><span class="num">${inr(sg)}</span></div></div>
      <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>Not computed: credit under reverse charge follows the payment of the tax, which a draft cannot know</b></div>`
-     :`<div class="note warn" role="alert" style="margin-top:8px">Not supported yet: time of supply under reverse charge (set the supply date: under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date)</div>`}</div></div>
+     :`<div class="note warn" role="alert" style="margin-top:8px">Not supported yet: ${refusal}</div>`}</div></div>
+  </div>`;
+}
+/* A purchase of a stock item set "Applicable for Reverse Charge" (the same page: an item so set marks the purchase). Item invoice
+   head as in purchase.default, the readout and the supply date on a row of their own after it. The bundled rule pack holds only
+   the service classes of 13/2017-CT(R) (the goods of 4/2017-CT(R) are not built, packs/rcm.toml), so HSN 3917 matches no class:
+   the mark and the pack disagree and the engine refuses the tax instead of guessing it. With no answer from the engine the
+   line's GST and amount stay empty: the screen never computes a figure. */
+function rcmItemPurchase(){
+  const it=ITEM.hdpe32, nc='—';
+  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · tax is recomputed by the GST engine on every keystroke',
+    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
+    <div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
+    <div class="fld"><label>Bill date</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld"><label>Purchase ledger</label><div class="ro">Purchases</div></div>
+    <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld" style="grid-column:1"><label>Applicable for Reverse Charge ${kb('F12')}</label><div class="ro">Yes <span class="t2">· from ${esc(it.name)}</span></div></div>
+    <div class="fld"><label for="p-supply">Supply date</label><input id="p-supply" value="21 Nov 2026"></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody>
+    <tr><td class="n">1</td><td>${esc(it.name)}</td><td class="t2">${it.hsn}</td><td class="num">10</td><td class="num">${inr(R(2050))}</td><td class="num"></td><td class="num"></td></tr>
+    <tr><td class="n">2</td><td><input placeholder="Item, or Enter on empty to finish" aria-label="Item"></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input id="p-narr" value="Hand-typed, Nilgiri quote 19 Nov"></div>
+     <div class="meta">Each line is checked when you leave it. Save waits until every line is complete.</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${nc}</span></div>
+     <div class="taxrow"><span class="lab">Round off</span><span class="num">${nc}</span></div>
+     <div class="taxrow tot"><span class="lab">Invoice total</span><span class="num">${nc}</span></div></div>
+     <div class="note warn" role="alert" style="margin-top:8px">Not supported yet: a voucher marked as reverse charge (the voucher is marked reverse charge but the rule pack says it is not: no notified class of the rule pack matches the HSN/SAC of its lines; check the supplier, the HSN/SAC and the rule pack, or clear the mark)</div></div></div>
   </div>`;
 }
 const PURCH_LINES = [['hdpe32',10,R(2050)],['bv50',100,R(228.4)]];
 SCREENS.purchase = {title:'Purchase',default:'default',
  render(st){
-  if(st.startsWith('reverse-charge'))return rcmPurchase(st==='reverse-charge');
+  if(st==='reverse-charge-item')return rcmItemPurchase();
+  if(st.startsWith('reverse-charge'))return rcmPurchase(st==='reverse-charge'||st==='reverse-charge-f12-yes',st==='reverse-charge-f12-yes'?'yes':st==='reverse-charge-f12-no'?'no':'');
   const bad = st==='validation-error';
   const lines = bad ? [['hdpe32',null,R(2050)],[null,50,R(228.4),'Brass elbow 25 mm']] : PURCH_LINES;
   const inv = computeInvoice(lines.filter(l=>l[0]).map(([item,qty,rate])=>({item,qty,rate})), LED.nilgiri.st);
@@ -2755,7 +2796,7 @@ SCREENS.purchase = {title:'Purchase',default:'default',
      <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>${bad?'Not computed':inr(inv.igst)}</b></div></div></div>
   </div>`;
  },
- mount(st){if(st.startsWith('reverse-charge')){const d=$('#p-supply');d&&d.focus();return}const i=$('.lines tbody tr.active input, .lines tbody tr input');i&&i.focus()},
+ mount(st){if(st.startsWith('reverse-charge')){const d=$(['reverse-charge','reverse-charge-no-date'].includes(st)?'#p-supply':'#p-narr');d&&d.focus();return}const i=$('.lines tbody tr.active input, .lines tbody tr input');i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Purchase PB/0145 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},

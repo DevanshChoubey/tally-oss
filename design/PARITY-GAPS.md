@@ -169,7 +169,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   correspondent agent) and 16 (securities lending); IGST sl.1 (import of services: the engine refuses
   an overseas supplier); s.9(4) for promoters (Notification 7/2019-CT(R), not read); the goods of
   Notification 4/2017-CT(R) (not read). A voucher marked reverse charge for one of these is
-  Unsupported ("the pack says it is not"), never charged.
+  Unsupported ("the rule pack says it is not", with the reason in words since s24), never charged.
+  The purchase screen shows that refusal for a goods item set "Applicable for Reverse Charge"
+  (`purchase.reverse-charge-item`); Ctrl+A saves nothing and says why.
 - **DELIBERATE** for a class whose conditions the books cannot check (an advocate, an arbitral
   tribunal, a supplier that is not a body corporate, a passenger vehicle with fuel), the user's
   reverse-charge mark declares them, as the product's "Applicable for Reverse Charge" does

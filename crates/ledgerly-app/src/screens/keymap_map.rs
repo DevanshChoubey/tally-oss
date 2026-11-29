@@ -5,7 +5,9 @@
 //! replace it, so this screen cannot switch the keys. Its tabs choose which preset the map shows,
 //! for reference only, and the screen always says which preset is in use. Keys the mock lists
 //! that no [`Action`] exists for (Alt+R, Ctrl+H, Ctrl+J and the list and proposal keys)
-//! are not shown: nothing in the app can say what they do.
+//! are not shown: nothing in the app can say what they do. A key one screen handles itself, the
+//! same in both presets, is shown as a [`ScreenKeyRow`] under its group when the map lists it:
+//! F12, "Reverse charge on a purchase" (S24).
 
 use crate::i18n::Tr;
 use egui::{Key, Modifiers, RichText, Ui};
@@ -78,6 +80,13 @@ const MOCK_GROUPS: [(&str, &[(Action, &str)]); 4] = [
     ),
 ];
 
+/// Keys a screen handles itself, by the mock's group title, with the words the mock gives them.
+/// They are the same in both presets (the mock's classic and standard columns agree).
+const SCREEN_KEYS: [(&str, &[(&str, &str)]); 1] = [(
+    "Inside a voucher",
+    &[("F12", "Reverse charge on a purchase")],
+)];
+
 /// The size of a card title (`h3`, `--t-h3:14px`, index.html:24).
 const TEXT_H3: f32 = 14.0;
 
@@ -97,6 +106,15 @@ pub struct KeyRow {
     pub label: &'static str,
 }
 
+/// A row for a key one screen handles itself rather than the keymap: its keys and words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenKeyRow {
+    /// The key as the key bar writes it, such as `F12`.
+    pub keys: &'static str,
+    /// The words for what it does.
+    pub label: &'static str,
+}
+
 /// One card of the map: a title and its rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyGroup {
@@ -104,6 +122,8 @@ pub struct KeyGroup {
     pub title: &'static str,
     /// The rows, in order.
     pub rows: Vec<KeyRow>,
+    /// Keys a screen handles itself, drawn after [`Self::rows`].
+    pub screen_keys: Vec<ScreenKeyRow>,
 }
 
 /// The map's layout: the mock's groups, then an "Other actions" group for every remaining
@@ -117,6 +137,12 @@ pub fn layout() -> Vec<KeyGroup> {
             rows: rows
                 .iter()
                 .map(|&(action, label)| KeyRow { action, label })
+                .collect(),
+            screen_keys: SCREEN_KEYS
+                .iter()
+                .filter(|(group, _)| *group == title)
+                .flat_map(|(_, keys)| keys.iter())
+                .map(|&(keys, label)| ScreenKeyRow { keys, label })
                 .collect(),
         })
         .collect();
@@ -137,6 +163,7 @@ pub fn layout() -> Vec<KeyGroup> {
         groups.push(KeyGroup {
             title: "Other actions",
             rows: rest,
+            screen_keys: Vec::new(),
         });
     }
     groups
@@ -191,6 +218,21 @@ fn group_ui(ui: &mut Ui, group: &KeyGroup, keymap: &Keymap, t: &Tokens) {
                 |ui| {
                     ui.set_width(KEYS_WIDTH);
                     chord_keys(ui, keymap, row.action);
+                },
+            );
+            ui.add_space(SPACE_3);
+            crate::ui::para(ui, &crate::i18n::lit(row.label), TEXT_BODY, t.text);
+        });
+        ui.add_space(SPACE_2);
+    }
+    for row in &group.screen_keys {
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(KEYS_WIDTH, 0.0),
+                egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
+                |ui| {
+                    ui.set_width(KEYS_WIDTH);
+                    keycap(ui, row.keys);
                 },
             );
             ui.add_space(SPACE_3);

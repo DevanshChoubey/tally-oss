@@ -143,6 +143,26 @@ pub enum NoRcmReason {
     SupplierChargedTax,
 }
 
+impl NoRcmReason {
+    /// The reason in words, as a clause that follows "the rule pack says it is not:".
+    #[must_use]
+    pub fn describe(self) -> &'static str {
+        match self {
+            Self::NotNotified => {
+                "no notified class of the rule pack matches the HSN/SAC of its lines"
+            }
+            Self::SupplierRegistered => {
+                "the class that matches covers only unregistered suppliers, and this supplier is registered"
+            }
+            Self::NoTaxableLine => "it has no taxable line",
+            Self::RecipientNotCovered => {
+                "the class that matches does not name this company's kind of recipient"
+            }
+            Self::SupplierChargedTax => "the supplier's invoice charges the tax",
+        }
+    }
+}
+
 /// When input tax credit on the reverse-charge tax can be taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RcmItc {
@@ -393,7 +413,8 @@ fn not_applicable(v: &Voucher, reason: NoRcmReason) -> Outcome<RcmLiability> {
         return Outcome::unsupported(
             "a voucher marked as reverse charge",
             format!(
-                "the voucher is marked reverse charge but the rule pack says it is not ({reason:?}); check the supplier, the HSN/SAC and the rule pack, or clear the mark"
+                "the voucher is marked reverse charge but the rule pack says it is not: {}; check the supplier, the HSN/SAC and the rule pack, or clear the mark",
+                reason.describe()
             ),
         );
     }

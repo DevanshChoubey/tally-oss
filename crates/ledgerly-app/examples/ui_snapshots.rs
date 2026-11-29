@@ -461,6 +461,10 @@ enum Fixture {
     /// The sample company with a transporter and a GTA freight ledger marked reverse charge: the
     /// mock's `purchase.reverse-charge`.
     GodavariRcm,
+    /// [`Fixture::GodavariRcm`] with "HDPE pipe coil 32 mm" set "Applicable for Reverse Charge"
+    /// and a freight ledger not set, "Transport charges": the mock's
+    /// `purchase.reverse-charge-item` and `purchase.reverse-charge-f12-yes`.
+    GodavariRcmMore,
     /// The sample company with SI/0412's IRN recorded from the IRP response
     /// ([`sample_irn_response`]) and the invoice then re-dated 15 Nov, so its QR code no longer
     /// matches it: the mock's `balance-sheet.voucher-irn-mismatch`.
@@ -611,6 +615,7 @@ impl Fixture {
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
             Fixture::GodavariExport => Some(godavari_export_file(dir)),
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
+            Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
@@ -677,6 +682,7 @@ impl Fixture {
                     | Fixture::GodavariBuyerNoPin
                     | Fixture::GodavariExport
                     | Fixture::GodavariRcm
+                    | Fixture::GodavariRcmMore
                     | Fixture::GodavariIrnMismatch
                     | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariEInvoicing
@@ -806,6 +812,7 @@ impl Fixture {
             | Fixture::GodavariBuyerNoPin
             | Fixture::GodavariExport
             | Fixture::GodavariRcm
+            | Fixture::GodavariRcmMore
             | Fixture::GodavariShortStock
             | Fixture::GodavariAssistant
             | Fixture::GodavariWords
@@ -1173,6 +1180,46 @@ fn godavari_rcm_file(dir: &Path) -> Api {
             Ok(ledgerly_core::Outcome::Value(_)) => {}
             other => panic!("the ledger was not created: {other:?}"),
         }
+    }
+    api
+}
+
+/// [`godavari_rcm_file`] with "HDPE pipe coil 32 mm" set "Applicable for Reverse Charge" and the
+/// freight ledger "Transport charges" (SAC 996791 at 5%) not set.
+fn godavari_rcm_more_file(dir: &Path) -> Api {
+    let mut api = godavari_rcm_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let mut hdpe = books
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name == "HDPE pipe coil 32 mm")
+        .cloned()
+        .unwrap();
+    hdpe.reverse_charge = true;
+    match api.execute(ledgerly_api::Command::AlterStockItem(hdpe)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => {}
+        other => panic!("the item was not altered: {other:?}"),
+    }
+    let next = books.masters.ledgers.keys().map(|id| id.0).max().unwrap() + 1;
+    let mut transport = ledger(
+        LedgerId(next),
+        "Transport charges",
+        ReservedGroup::PurchaseAccounts,
+    );
+    transport.gst = Some(GstClassification {
+        hsn: Some(ledgerly_core::Hsn::parse("996791").unwrap()),
+        taxability: Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(5))),
+        nature: None,
+        reverse_charge: false,
+    });
+    match api.execute(ledgerly_api::Command::CreateLedger(transport)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => {}
+        other => panic!("the ledger was not created: {other:?}"),
     }
     api
 }
@@ -2624,6 +2671,11 @@ const RCM_NARRATION: &str = "Freight on the Nilgiri consignment, Pune to Ahmedna
 /// A purchase in accounting mode: Deccan Roadways' bill DR/0457 of 18-11-2026, place 27, GTA
 /// freight for 10,000 and Enter on the blank second line, so the keyboard is on the supply date.
 fn rcm_bill(start: Shot) -> Shot {
+    rcm_bill_through(start, "GTA")
+}
+
+/// [`rcm_bill`] with the line through the ledger typed as `ledger`.
+fn rcm_bill_through(start: Shot, ledger: &'static str) -> Shot {
     let enter = (Key::Enter, NONE);
     start
         .expect("Purchase", None)
@@ -2640,7 +2692,7 @@ fn rcm_bill(start: Shot) -> Shot {
         .press(&[enter])
         .type_text("27")
         .press(&[enter])
-        .type_text("GTA")
+        .type_text(ledger)
         .press(&[enter])
         .type_text("10000")
         .press(&[enter, enter])
@@ -4042,6 +4094,50 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .type_text(RCM_NARRATION)
             .click_named("Supply date")
+            .expect("Purchase", None),
+        // The mock's `purchase.reverse-charge-item`: purchase.default's head in item mode, 10 HDPE
+        // pipe coils at 2,050.00, the item set "Applicable for Reverse Charge"; Enter on the blank
+        // item row asks the supply date, 21-11-2026, then the narration. The engine refuses the
+        // tax: no class of the pack matches HSN 3917.
+        invoice_line(
+            godavari_bill(
+                purchase_start("purchase.reverse-charge-item").on(Fixture::GodavariRcmMore),
+                "Purchase",
+                "Nilgiri",
+                "27",
+                "Purchases",
+                "NST/1150",
+                "21-11-2026",
+            ),
+            "HDPE",
+            "10",
+            "2050",
+        )
+        .press(&[(Key::Enter, NONE)])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("Hand-typed, Nilgiri quote 19 Nov")
+        .expect("Purchase", None),
+        // The mock's `purchase.reverse-charge-f12-yes`: the freight bill through Transport
+        // charges, not set; F12 marks this purchase, the supply date now asked is clicked and
+        // typed, 21-11-2026, then the narration.
+        rcm_bill_through(
+            purchase_start("purchase.reverse-charge-f12-yes").on(Fixture::GodavariRcmMore),
+            "Transport",
+        )
+        .press(&[(Key::F12, NONE)])
+        .click_named("Supply date")
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .type_text(RCM_NARRATION)
+        .expect("Purchase", None),
+        // The mock's `purchase.reverse-charge-f12-no`: the GTA freight bill with F12 pressed on the
+        // supply date, so the mark is cleared for this purchase and no supply date is asked; the
+        // narration is clicked and typed.
+        rcm_bill(purchase_start("purchase.reverse-charge-f12-no").on(Fixture::GodavariRcm))
+            .press(&[(Key::F12, NONE)])
+            .click_named("Narration")
+            .type_text(RCM_NARRATION)
             .expect("Purchase", None),
         // The mock's `purchase.validation-error`: line 1 is HDPE at 2,050.00 with the quantity
         // left out (Tab skips it; Enter on an empty quantity is refused), line 2 is a name no item
