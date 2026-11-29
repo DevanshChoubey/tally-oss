@@ -111,6 +111,8 @@ fn item(id: u64, name: &str, unit_id: u64) -> StockItem {
         gst_history: Vec::new(),
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
         reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),

@@ -159,6 +159,8 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
             }
         }
         ReportKind::StockSummary => plain("stock-summary"),
+        ReportKind::GodownSummary => plain("godown-summary"),
+        ReportKind::BatchSummary => plain("batch-summary"),
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
@@ -181,6 +183,8 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "receivables" => Some(ReportKind::Outstanding { receivable: true }),
         "payables" => Some(ReportKind::Outstanding { receivable: false }),
         "stock-summary" => Some(ReportKind::StockSummary),
+        "godown-summary" => Some(ReportKind::GodownSummary),
+        "batch-summary" => Some(ReportKind::BatchSummary),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
             if let Some(id) = parse_id(other, "group:") {
@@ -208,6 +212,8 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         ("Profit and Loss", ReportKind::ProfitAndLoss),
         ("Day Book", ReportKind::DayBook),
         ("Stock Summary", ReportKind::StockSummary),
+        ("Godown Summary", ReportKind::GodownSummary),
+        ("Batch Summary", ReportKind::BatchSummary),
         (
             "Receivables Outstanding",
             ReportKind::Outstanding { receivable: true },

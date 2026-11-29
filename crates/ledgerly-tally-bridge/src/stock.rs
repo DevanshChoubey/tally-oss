@@ -583,6 +583,8 @@ pub(crate) fn stock_item(
             gst_history,
             valuation,
             batches_enabled: batch_names_used || !batch_openings.is_empty(),
+            track_mfg_date: false,
+            use_expiry_dates: false,
             reverse_charge: reverse_charge.unwrap_or(false),
             opening,
             standard_costs: Vec::new(),

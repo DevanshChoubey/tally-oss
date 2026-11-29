@@ -481,7 +481,9 @@ fn dates_text(params: &ReportParams) -> String {
         ReportKind::TrialBalance
         | ReportKind::BalanceSheet
         | ReportKind::Outstanding { .. }
-        | ReportKind::StockSummary => true,
+        | ReportKind::StockSummary
+        | ReportKind::GodownSummary
+        | ReportKind::BatchSummary => true,
         ReportKind::ProfitAndLoss
         | ReportKind::GroupSummary(_)
         | ReportKind::GroupLedgers(_)

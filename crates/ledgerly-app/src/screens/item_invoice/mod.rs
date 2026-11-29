@@ -58,6 +58,8 @@
 //! read their keys the same way. When the keymap is merged the one key table in `keys` is the
 //! place to switch over; until then remapping a key in the keymap does not change this screen.
 
+mod alloc_panel;
+mod allocation;
 mod compute;
 mod create;
 mod draft;
@@ -89,6 +91,10 @@ use std::collections::{BTreeMap, VecDeque};
 use std::str::FromStr;
 use thiserror::Error;
 
+pub use self::allocation::{
+    AllocColumn, AllocPanel, AllocRow, BatchHit, GodownHit, alloc_columns, asks_allocations,
+    asks_godowns, planned_batches, search_batches, search_godowns,
+};
 pub use self::draft::{BillRow, InvoiceDraft, InvoiceRow, ParticularRow};
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
 pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
@@ -637,6 +643,8 @@ pub struct ItemInvoiceScreen {
     /// The period lock date the host passes in each frame; `None` when none is known.
     lock_date: Option<Date>,
     notice: Option<Notice>,
+    /// The new batches of the queued voucher (see [`Self::take_new_batches`]).
+    new_batches: Vec<ledgerly_model::Batch>,
     requested: Option<Voucher>,
     /// The bill references the last tax request was made with.
     requested_bills: Vec<PartyBill>,
@@ -690,6 +698,8 @@ pub struct ItemInvoiceScreen {
     /// The draft's reverse-charge mark as last read with the masters; the Enter order asks the
     /// supply date when it is set.
     marked: bool,
+    /// The open Stock Item Allocations panel, if any (the `allocation` module).
+    alloc: Option<allocation::AllocPanel>,
 }
 
 /// The API's answer on whether the invoice on screen maps to e-invoice JSON (INV-01).
@@ -768,6 +778,7 @@ impl ItemInvoiceScreen {
             pick_index: 0,
             confirm_discard: false,
             notice: None,
+            new_batches: Vec::new(),
             requested: None,
             requested_bills: Vec::new(),
             answer: None,
@@ -795,6 +806,7 @@ impl ItemInvoiceScreen {
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             einvoice: EInvoiceState::Unknown,
             zero_rated: None,
+            alloc: None,
             marked: false,
         };
         screen.focus = screen.first_field();
@@ -1127,6 +1139,10 @@ impl ItemInvoiceScreen {
         match self.saveable(masters) {
             Ok(voucher) => {
                 self.save_info = Self::save_summary(masters, &voucher);
+                self.new_batches = match self.draft.planned_batches(masters) {
+                    Ok(batches) => batches,
+                    Err(e) => return self.fail(e.to_string()),
+                };
                 self.outbox = Some(voucher);
                 self.notice = Some(Notice::Info("Saving...".to_owned()));
             }
@@ -1197,6 +1213,12 @@ impl ItemInvoiceScreen {
     /// The voucher queued by [`Self::save`], for the host to post.
     pub fn take_save_request(&mut self) -> Option<Voucher> {
         self.outbox.take()
+    }
+
+    /// The new batches the voucher queued by [`Self::save`] names (round s25), for the host to
+    /// create before it posts the voucher. Empty when its lines name only existing batches.
+    pub fn take_new_batches(&mut self) -> Vec<ledgerly_model::Batch> {
+        std::mem::take(&mut self.new_batches)
     }
 
     /// The host posted the voucher: a fresh invoice of the same type starts, with the same date.

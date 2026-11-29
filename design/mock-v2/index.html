@@ -644,7 +644,13 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "security.vault-password", "kind": "happy", "hash": "screen=security&state=vault-password", "title": "Change the vault password", "description": "The new vault password, typed twice; the recovery key still opens the file."},
 {"id": "ca.sheet-stock-items", "kind": "happy", "hash": "screen=ca&state=sheet-stock-items", "title": "Import stock items from a workbook", "description": "The Items worksheet of a workbook mapped as stock items, with a unit that does not exist listed as an exception."},
 {"id": "ca.sheet-delete-template", "kind": "happy", "hash": "screen=ca&state=sheet-delete-template", "title": "Delete a mapping template?", "description": "Alt+D on a saved template asks before the mapping is deleted."},
-{"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."}
+{"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
+{"id": "sales-invoice.godown-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=godown-allocation", "title": "Sales invoice, Stock Item Allocations", "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."},
+{"id": "godown-summary.default", "kind": "happy", "hash": "screen=godown-summary&state=default", "title": "Godown summary", "description": "Closing stock in each godown from the stock engine: quantity only where the godown's items share a unit, value always; the total is the stock summary's."},
+{"id": "godown-summary.detailed", "kind": "happy", "hash": "screen=godown-summary&state=detailed", "title": "Godown summary, detailed", "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."},
+{"id": "sales-invoice.batch-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=batch-allocation", "title": "Sales invoice, batch allocation", "description": "An item kept in batches: Enter on the item opens Stock Item Allocations with the batch, its manufacturing date and the quantity per row; an existing batch shows its own date, and the list offers the item's batches and New Number."},
+{"id": "batch-summary.default", "kind": "happy", "hash": "screen=batch-summary&state=default", "title": "Batch summary", "description": "Every item kept in batches with its batches under it: closing quantity per batch from the stock engine; the item's rate and value, which a batch has none of its own."},
+{"id": "masters.create-item-batches", "kind": "happy", "hash": "screen=masters&state=create-item-batches", "title": "Masters, new stock item in batches", "description": "Track batches on: the form asks whether to track the date of manufacturing and to use expiry dates."}
 ],
 "transitions": [
  {"id":"screen-push","title":"Screen push","kind":"slide","start":"screen=home&state=default","end":"screen=balance-sheet&state=default","render":"end","targets":[{"selector":"#stage","keyframes":"push-in"}],"duration":"--dur-base","duration_ms":180,"easing":"--ease-out","frames_ms":[0,45,90,135,180]},
@@ -1570,6 +1576,15 @@ const INV_SEED={
  'period-locked':{party:'sgt',date:'28-10-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)]]},
  'save-confirm':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)],['spr16',40,R(1450)]]},
  saved:{party:'sgt',date:'21-11-2026',lines:[],no:'SI/0419'},
+ /* Round s25: a company with a second godown, Store Room (GODOWNS below). Enter on the item opens Stock Item Allocations:
+    godown and quantity per row, End of List on an empty godown, and the line's quantity is the sum
+    (help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/ and the godowns FAQ, read 2026-11-29). */
+ 'godown-allocation':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)],['spr16',null,null]],alloc:[['Main Location',30]]},
+ /* Round s25: an item kept in batches with the date of manufacturing tracked (BATCH_KIT below), in a company with one godown.
+    Enter on the item opens Stock Item Allocations: "Select an active Batch or create a New Number", the Mfg Dt. and the
+    quantity (help.tallysolutions.com/batches/ and /batches-setup/, read 2026-11-29). The first row took KIT-2610, whose
+    date is its own; the second row is empty with the batch list open. */
+ 'batch-allocation':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)],['kit',null,null]],batchAlloc:[['KIT-2610',3]]},
  /* An export under LUT (IGST Act s.16(1)(a), s.16(3)(a)): the buyer is outside India, so the supply is inter-State
     whatever the place (s.7(5)(a)) and no IGST is charged. The product takes the LUT choice from the sales ledger's
     nature of transaction, the country from the party, and the shipping bill and port with the sale's export details
@@ -1631,6 +1646,23 @@ function asVoucherSheet(){
      <div class="taxrow"><span class="lab">Round off</span><span class="num">${inr(inv.ro)}</span></div>
      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(inv.total)}</span></div></div></div></div></div>`;
 }
+/* Stock Item Allocations (round s25): the rows typed so far, then an empty row with the godown list open. */
+function allocPop(rows){const it=ITEM.spr16;
+  return `<div class="pop" style="right:40px;top:250px;width:480px" role="dialog" aria-label="Stock Item Allocations"><div class="spread"><h3>Stock Item Allocations for ${esc(it.name)}</h3>${kb('Esc')}</div>
+   <p class="meta" style="margin:4px 0 8px">The godowns this line's stock goes to or comes from, with the quantity in each. Their quantities make the line's quantity.</p>
+   <table class="t"><thead><tr><th>Godown</th><th class="num" style="width:140px">Quantity (${it.unit})</th></tr></thead><tbody>
+   ${rows.map(([g,q])=>`<tr><td><input class="flow" style="width:290px" value="${esc(g)}" aria-label="Godown"></td><td><input class="flow num" style="width:130px" value="${q}" aria-label="Quantity"></td></tr>`).join('')}
+   <tr><td><input class="flow" id="alloc-next" style="width:290px" value="" aria-label="Godown"><div class="ta" style="display:block;position:static;margin-top:4px;min-width:0;width:290px"><div class="cap">Godowns · ${GODOWNS.length} of ${GODOWNS.length}</div>${GODOWNS.map((g,i)=>`<div class="opt ${i===0?'hi':''}"><span>${esc(g)}</span></div>`).join('')}</div></td><td style="vertical-align:top"><input class="flow num" style="width:130px" value="" aria-label="Quantity"></td></tr></tbody></table>
+   <p class="meta" style="margin-top:6px;color:var(--text-3)">Enter on an empty godown ends the list (End of List).</p></div>`}
+/* Stock Item Allocations for an item in batches (round s25): batch, mfg date and quantity; an existing batch's date is shown,
+   not typed. */
+function batchPop(rows){const it=BATCH_KIT;const byName=Object.fromEntries(BATCH_KIT.batches.map(b=>[b.name,b]));
+  return `<div class="pop" style="right:40px;top:250px;width:640px" role="dialog" aria-label="Stock Item Allocations"><div class="spread"><h3>Stock Item Allocations for ${esc(it.name)}</h3>${kb('Esc')}</div>
+   <p class="meta" style="margin:4px 0 8px">The batches (and godowns) this line's stock goes to or comes from, with the quantity in each. Choose a batch, or type a new number and choose New Number.</p>
+   <table class="t"><thead><tr><th>Batch</th><th style="width:120px">Mfg date</th><th class="num" style="width:120px">Quantity (${it.unit})</th></tr></thead><tbody>
+   ${rows.map(([b,q])=>`<tr><td><input class="flow" style="width:160px" value="${esc(b)}" aria-label="Batch"></td><td class="t2">${fmtDate(byName[b].mfg)}</td><td><input class="flow num" style="width:100px" value="${q}" aria-label="Quantity"></td></tr>`).join('')}
+   <tr><td><input class="flow" id="alloc-next" style="width:160px" value="" aria-label="Batch"><div class="ta" style="display:block;position:static;margin-top:4px;min-width:0;width:160px"><div class="cap">Batches · 3 of 3</div>${[...BATCH_KIT.batches.map(b=>b.name),'New Number'].map((g,i)=>`<div class="opt ${i===0?'hi':''}"><span>${esc(g)}</span></div>`).join('')}</div></td><td style="vertical-align:top"><input class="flow" style="width:100px" value="" aria-label="Mfg date"></td><td style="vertical-align:top"><input class="flow num" style="width:100px" value="" aria-label="Quantity"></td></tr></tbody></table>
+   <p class="meta" style="margin-top:6px;color:var(--text-3)">Enter on an empty first box ends the list (End of List).</p></div>`}
 SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  render(st){
   if(st==='as-voucher')return asVoucherSheet();
@@ -1658,6 +1690,8 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
      <div id="v-errs"></div><div class="pos" id="v-pos-note"></div>
      <div class="meta" id="v-after"></div></div>
     <div><div class="taxbox" id="taxbox"></div><div class="words" id="v-words"></div></div></div>
+   ${s.alloc?allocPop(s.alloc):''}
+   ${s.batchAlloc?batchPop(s.batchAlloc):''}
    ${st==='save-confirm'?`<div class="note ok" style="margin:0 16px 16px" id="savebar" role="alertdialog">${ic('save')}<span style="flex:1"><b>Save ${INV.no}?</b> The engine re-validates, posts, and writes the audit event in one step.</span><button class="btn ok" data-cmd="save">Yes ${kb('Enter')}</button><button class="btn" data-cmd="nosave">No ${kb('Esc')}</button></div>`:''}
   </div>`;
  },
@@ -1691,6 +1725,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   else if(st==='validation-error'){const e=$('#lines tr[data-i="1"] .li-qty');e&&e.focus()}
   else if(st==='saved'||st==='default'||st==='gst-inter-state'||st==='b2c'||st==='export'){const f=$$('#lines .li-item').find(x=>!x.value);(st==='saved'?$('#v-party'):f||$('#v-party')).focus()}
   else if(st==='save-confirm'){$('#savebar .btn.ok').focus()}
+  else if(st==='godown-allocation'||st==='batch-allocation'){const g=$('#alloc-next');g&&g.focus()}
   TA.quiet=false;
   if(st==='mode-list')modeList(0);
  },
@@ -2425,6 +2460,14 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld"><label>Under</label><div class="ro">(none)</div></div>
     <div class="fld"><label>Unit</label><div class="ro"><span class="t2">(choose)</span></div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
     <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div class="vfoot"><div class="meta">A unit is needed before the item can be saved.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','items')}">Cancel ${kb('Esc')}</button><button class="btn primary">Save ${kb('Ctrl+A')}</button></div></div></div>`;
+  /* Round s25: Track batches on asks for the batch details the product's item has (help.tallysolutions.com/batches-setup/,
+     read 2026-11-29): "Track date of manufacturing" and "Use expiry dates". */
+  if(st==='create-item-batches') return phead([['Home',hashFor('home')],['Masters',hashFor('masters','items')],['New stock item']],'New stock item','Creating a stock item posts nothing. Esc goes back to the list.')+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label>Name</label><input value="" placeholder="name of the item"></div><div class="fld"><label>Alias</label><input value=""></div>
+    <div class="fld"><label>Under</label><div class="ro">(none)</div></div>
+    <div class="fld"><label>Unit</label><div class="ro"><span class="t2">(choose)</span></div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
+    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('On','b-ok')}</div></div><div class="fld"><label>Track date of manufacturing</label><div class="ro">${badge('On','b-ok')}</div></div><div class="fld"><label>Use expiry dates</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
     <div class="vfoot"><div class="meta">A unit is needed before the item can be saved.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','items')}">Cancel ${kb('Esc')}</button><button class="btn primary">Save ${kb('Ctrl+A')}</button></div></div></div>`;
   if(st==='items-empty') return head+`<div class="card"><div class="empty">${ic('users')}<h2>No stock items yet</h2><p>Create the first stock item with Alt+C.</p><div class="actions" style="justify-content:center;margin-top:12px"><button class="btn primary" data-go="${hashFor('masters','create-item')}">${ic('plus')}Create stock item ${kb('Alt+C')}</button></div></div></div>`;
   if(st==='ledgers'){return head+`<div class="qe" style="margin-bottom:12px">${ic('search')}<input id="mf" placeholder="Filter ledgers: name, group, GSTIN or alias" aria-label="Filter ledgers"></div><div class="card"><table class="t" id="ml"><thead><tr><th>Ledger</th><th>Group</th><th>GSTIN</th><th class="num">Balance ${prov('eng','engine')}</th></tr></thead><tbody>
@@ -3199,6 +3242,59 @@ SCREENS['stock-summary'] = {title:'Stock summary',default:'default',
  key(k){return listKeys('#ss',k)},
  back(){return hashFor('home')},
  keys(){return [['','Stock summary'],['J / K','Move'],['Enter','Stock items'],['Esc','Back']]}
+};
+
+/* godown-summary (round s25): the Godown Summary (help.tallysolutions.com/godown-summary-tally/, read 2026-11-29) lists the
+   godowns with the closing stock in each; Alt+F1 lists the items under each godown. Quantities add only for items that share a
+   unit, so a godown row shows a quantity only then; the value always adds. The company here is the sample with a second godown,
+   Store Room, and one purchase into it on 20 Nov: PB/0146, 12 sets of the drip kit at 5,400.00 = 64,800.00 (GODOWN_KIT). Every
+   other item is held in Main Location only, so its value there is its own (stock is valued per item across godowns; an item in
+   more than one godown has no value of its own in each, and the engine shows none). Hand check: Main Location 14,25,539.00 (the
+   stock summary's total), Store Room 12 x 5,400.00 = 64,800.00, total 14,90,339.00. */
+const GODOWNS=['Main Location','Store Room'];
+const GODOWN_KIT={name:'Drip kit, 1 acre',unit:'set',qty:12,cost:R(5400)};
+SCREENS['godown-summary'] = {title:'Godown summary',default:'default',
+ render(st){
+  const s = stockPosition(false); const det=st==='detailed';
+  const main=ITEMS.reduce((a,i)=>a+Math.max(s.qty[i.id],0)*i.cost,0), store=GODOWN_KIT.qty*GODOWN_KIT.cost;
+  const item=(name,q,unit,cost,id)=>`<tr data-row="${id}"><td style="padding-left:28px">${esc(name)}</td><td class="num">${q}</td><td class="t2">${unit}</td><td class="num">${inr(cost)}</td><td class="num">${inr(q*cost)}</td></tr>`;
+  return `${phead([['Home',hashFor('home')],['Godown summary']],'Godown summary','As at 20 Nov 2026 · closing stock by godown, from the stock engine',
+    `<button class="btn" data-go="${hashFor('godown-summary',det?'default':'detailed')}">${det?'Condensed':'Detailed'} ${kb('Alt+F1')}</button>`)}
+   <div class="card"><table class="t" id="gs"><thead><tr><th>Godown</th><th class="num">Quantity</th><th>Unit</th><th class="num">Rate</th><th class="num">Value</th></tr></thead><tbody>
+    <tr data-row="main" class="sel"><td><b>Main Location</b></td><td class="num"></td><td></td><td></td><td class="num"><b>${inr(main)}</b></td></tr>
+    ${det?ITEMS.map(it=>item(it.name,Math.max(s.qty[it.id],0),it.unit,it.cost,it.id)).join(''):''}
+    <tr data-row="store"><td><b>Store Room</b></td><td class="num"><b>${GODOWN_KIT.qty}</b></td><td></td><td></td><td class="num"><b>${inr(store)}</b></td></tr>
+    ${det?item(GODOWN_KIT.name,GODOWN_KIT.qty,GODOWN_KIT.unit,GODOWN_KIT.cost,'kit'):''}
+    <tr class="total"><td colspan="4">Total ${prov('eng','engine')}</td><td class="num">${inr(main+store)}</td></tr></tbody></table></div>
+   <div class="meta" style="padding:10px 4px">Stock is valued per item across godowns: an item held in more than one godown has no value of its own in each, so those values are not shown.</div>`;
+ },
+ key(k,e,st){if(k==='Alt+F1'){go(hashFor('godown-summary',st==='detailed'?'default':'detailed'));return true}return listKeys('#gs',k)},
+ back(){return hashFor('home')},
+ keys(){return [['','Godown summary'],['J / K','Move'],['Alt+F1','Condensed or detailed'],['Esc','Back']]}
+};
+
+/* batch-summary (round s25): the Batch Summary (help.tallysolutions.com/batches/, read 2026-11-29) shows the stock of an item
+   by batch: inward, outward and closing quantity, rate and value. The company here is the sample with BATCH_KIT, a drip kit
+   kept in batches with the date of manufacturing, and one purchase on 20 Nov: PB/0146, 12 sets at 5,400.00 = 64,800.00,
+   5 sets of batch KIT-2610 and 7 of KIT-2611. Stock is valued per item across its batches, so a batch shows its closing
+   quantity and no rate or value of its own; the item's rate and value are the stock summary's. Every item kept in batches
+   is listed (the product picks one item first; DELIBERATE in PARITY-GAPS). Hand check: 5 + 7 = 12 sets, 12 x 5,400.00 =
+   64,800.00, the total. */
+const BATCH_KIT={name:'Drip kit, 1 acre',unit:'set',cost:R(5400),batches:[{name:'KIT-2610',mfg:'15-10-2026',qty:5},{name:'KIT-2611',mfg:'12-11-2026',qty:7}]};
+ITEM.kit={id:'kit',name:BATCH_KIT.name,hsn:'8424',gst:18,rate:R(5400),cost:R(5400),qty:12,unit:'set'};
+SCREENS['batch-summary'] = {title:'Batch summary',default:'default',
+ render(st){
+  const q=BATCH_KIT.batches.reduce((a,b)=>a+b.qty,0);
+  return `${phead([['Home',hashFor('home')],['Batch summary']],'Batch summary','As at 20 Nov 2026 · closing stock by batch, from the stock engine')}
+   <div class="card"><table class="t" id="bs"><thead><tr><th>Item</th><th class="num">Quantity</th><th>Unit</th><th class="num">Rate</th><th class="num">Value</th></tr></thead><tbody>
+    <tr data-row="kit" class="sel"><td>${esc(BATCH_KIT.name)}</td><td class="num">${q}</td><td class="t2">${BATCH_KIT.unit}</td><td class="num">${inr(BATCH_KIT.cost)}</td><td class="num">${inr(q*BATCH_KIT.cost)}</td></tr>
+    ${BATCH_KIT.batches.map(b=>`<tr data-row="${b.name}"><td style="padding-left:28px">${esc(b.name)}</td><td class="num">${b.qty}</td><td class="t2">${BATCH_KIT.unit}</td><td class="num"></td><td class="num"></td></tr>`).join('')}
+    <tr class="total"><td colspan="4">Total ${prov('eng','engine')}</td><td class="num">${inr(q*BATCH_KIT.cost)}</td></tr></tbody></table></div>
+   <div class="meta" style="padding:10px 4px">Stock is valued per item across its batches: an item held in more than one batch has no value of its own in each, so those values are not shown.</div>`;
+ },
+ key(k){return listKeys('#bs',k)},
+ back(){return hashFor('home')},
+ keys(){return [['','Batch summary'],['J / K','Move'],['Esc','Back']]}
 };
 
 /* audit: the audit trail, read-only, in the shape the engine's reports give (crates/ledgerly-reports/src/audit.rs).

@@ -1930,6 +1930,48 @@
    "hash": "screen=start&state=switch",
    "title": "Switch company (F3)",
    "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."
+  },
+  {
+   "id": "sales-invoice.godown-allocation",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=godown-allocation",
+   "title": "Sales invoice, Stock Item Allocations",
+   "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."
+  },
+  {
+   "id": "godown-summary.default",
+   "kind": "happy",
+   "hash": "screen=godown-summary&state=default",
+   "title": "Godown summary",
+   "description": "Closing stock in each godown from the stock engine: quantity only where the godown's items share a unit, value always; the total is the stock summary's."
+  },
+  {
+   "id": "godown-summary.detailed",
+   "kind": "happy",
+   "hash": "screen=godown-summary&state=detailed",
+   "title": "Godown summary, detailed",
+   "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."
+  },
+  {
+   "id": "sales-invoice.batch-allocation",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=batch-allocation",
+   "title": "Sales invoice, batch allocation",
+   "description": "An item kept in batches: Enter on the item opens Stock Item Allocations with the batch, its manufacturing date and the quantity per row; an existing batch shows its own date, and the list offers the item's batches and New Number."
+  },
+  {
+   "id": "batch-summary.default",
+   "kind": "happy",
+   "hash": "screen=batch-summary&state=default",
+   "title": "Batch summary",
+   "description": "Every item kept in batches with its batches under it: closing quantity per batch from the stock engine; the item's rate and value, which a batch has none of its own."
+  },
+  {
+   "id": "masters.create-item-batches",
+   "kind": "happy",
+   "hash": "screen=masters&state=create-item-batches",
+   "title": "Masters, new stock item in batches",
+   "description": "Track batches on: the form asks whether to track the date of manufacturing and to use expiry dates."
   }
  ]
 }

@@ -93,6 +93,8 @@ fn item(id: StockItemId, name: &str, opening: Option<(i64, Decimal)>) -> StockIt
         gst_history: Vec::new(),
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
         reverse_charge: false,
         opening: opening
             .map(|(qty, rate)| OpeningStock {

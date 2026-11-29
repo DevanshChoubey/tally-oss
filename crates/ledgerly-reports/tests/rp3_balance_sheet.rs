@@ -977,6 +977,8 @@ fn stock_item(opening: Vec<OpeningStock>) -> StockItem {
         gst_history: vec![],
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
         reverse_charge: false,
         opening,
         standard_costs: vec![],

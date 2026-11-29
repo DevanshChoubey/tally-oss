@@ -100,6 +100,8 @@ fn item(id: u64, name: &str, hsn: Option<&str>, history: Vec<GstHistory>) -> Sto
         gst_history: history,
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
         reverse_charge: false,
         opening: Vec::<OpeningStock>::new(),
         standard_costs: Vec::new(),

@@ -146,10 +146,12 @@ pub(super) fn mock_lines(
                 | ReportKind::DayBook
                 | ReportKind::Register(_)
                 | ReportKind::StockSummary
+                | ReportKind::GodownSummary
+                | ReportKind::BatchSummary
                 | ReportKind::Audit(_) => mock::trial_balance(detailed),
             })
         }
-        ReportKind::StockSummary => {
+        ReportKind::StockSummary | ReportKind::GodownSummary | ReportKind::BatchSummary => {
             let books = match api.books() {
                 Ok(Outcome::Value(books)) => Some(books),
                 Ok(Outcome::Unsupported(_)) | Err(_) => None,
@@ -166,7 +168,13 @@ pub(super) fn mock_lines(
                     unit: unit.symbol.clone(),
                 })
             };
-            Some(mock::stock_summary(view.clone(), &facts))
+            Some(if params.kind == ReportKind::BatchSummary {
+                mock::batch_summary(view.clone(), &facts)
+            } else if params.kind == ReportKind::GodownSummary {
+                mock::godown_summary(view.clone(), &facts)
+            } else {
+                mock::stock_summary(view.clone(), &facts)
+            })
         }
         ReportKind::ProfitAndLoss => Some(mock::profit_loss(view.clone())),
         ReportKind::Audit(AuditReportKind::EditLog | AuditReportKind::EditsAfterLock) => {

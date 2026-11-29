@@ -1230,6 +1230,8 @@ fn plan_stock_items(
                 gst_history: Vec::new(),
                 valuation: ValuationMethod::AverageCost,
                 batches_enabled: false,
+                track_mfg_date: false,
+                use_expiry_dates: false,
                 reverse_charge: false,
                 opening,
                 standard_costs: Vec::new(),

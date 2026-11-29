@@ -266,6 +266,8 @@ fn fill_inventory(m: &mut Masters) {
             gst_history: Vec::new(),
             valuation: ValuationMethod::AverageCost,
             batches_enabled: false,
+            track_mfg_date: false,
+            use_expiry_dates: false,
             reverse_charge: false,
             opening: vec![ledgerly_model::OpeningStock {
                 godown: GodownId(1),
@@ -1597,4 +1599,43 @@ fn the_country_is_a_name_of_the_list() {
     p.country = "United States of America".to_owned();
     let l = as_ledger(with_party(&b, p).unwrap());
     assert_eq!(l.party.unwrap().address.country, "United States of America");
+}
+
+// provenance: observed in the product's help. Batches setup
+// (help.tallysolutions.com/batches-setup/, read 2026-11-29): an item set to maintain batches can
+// also track the date of manufacturing and use expiry dates; both are asked only when batches are
+// on.
+#[test]
+fn the_batch_dates_are_kept_only_with_batches() {
+    let item = MasterDraft::StockItem(StockItemDraft {
+        name: "Syrup".to_owned(),
+        unit: Some(NOS),
+        batches: true,
+        mfg_date: true,
+        expiry_dates: false,
+        ..StockItemDraft::default()
+    });
+    let snapshot = item.build(&books_all_features(), None).unwrap();
+    let MasterSnapshot::StockItem(i) = &snapshot else {
+        panic!("a stock item");
+    };
+    assert!(i.batches_enabled && i.track_mfg_date && !i.use_expiry_dates);
+    let MasterDraft::StockItem(again) = MasterDraft::from_existing(&snapshot).value().unwrap()
+    else {
+        panic!("a stock item form");
+    };
+    assert!(again.batches && again.mfg_date && !again.expiry_dates);
+    // Batches off: the dates switched on earlier are not kept.
+    let item = MasterDraft::StockItem(StockItemDraft {
+        name: "Syrup".to_owned(),
+        unit: Some(NOS),
+        batches: false,
+        mfg_date: true,
+        expiry_dates: true,
+        ..StockItemDraft::default()
+    });
+    let MasterSnapshot::StockItem(i) = item.build(&books_all_features(), None).unwrap() else {
+        panic!("a stock item");
+    };
+    assert!(!i.track_mfg_date && !i.use_expiry_dates);
 }

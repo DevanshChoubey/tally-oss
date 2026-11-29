@@ -213,6 +213,10 @@ pub struct CostCentreDraft {
 
 /// A stock item form.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one switch per setting of the stock item master"
+)]
 pub struct StockItemDraft {
     /// Name.
     pub name: String,
@@ -228,6 +232,10 @@ pub struct StockItemDraft {
     pub hsn: String,
     /// Batch tracking.
     pub batches: bool,
+    /// "Track date of manufacturing" (batches only, round s25).
+    pub mfg_date: bool,
+    /// "Use expiry dates" (batches only, round s25).
+    pub expiry_dates: bool,
     /// "Applicable for Reverse Charge": a purchase of the item is marked reverse charge.
     pub reverse_charge: bool,
 }
@@ -242,6 +250,8 @@ impl Default for StockItemDraft {
             valuation: ValuationMethod::AverageCost,
             hsn: String::new(),
             batches: false,
+            mfg_date: false,
+            expiry_dates: false,
             reverse_charge: false,
         }
     }
@@ -369,6 +379,8 @@ impl MasterDraft {
                     valuation: i.valuation,
                     hsn: i.hsn.as_ref().map_or_default(|h| h.as_str().to_owned()),
                     batches: i.batches_enabled,
+                    mfg_date: i.track_mfg_date,
+                    expiry_dates: i.use_expiry_dates,
                     reverse_charge: i.reverse_charge,
                 }))
             }
@@ -1190,6 +1202,8 @@ fn build_stock_item(
         gst_history: orig.map_or_default(|o| o.gst_history.clone()),
         valuation: d.valuation,
         batches_enabled: d.batches,
+        track_mfg_date: d.batches && d.mfg_date,
+        use_expiry_dates: d.batches && d.expiry_dates,
         reverse_charge: d.reverse_charge,
         opening: orig.map_or_default(|o| o.opening.clone()),
         standard_costs: orig.map_or_default(|o| o.standard_costs.clone()),

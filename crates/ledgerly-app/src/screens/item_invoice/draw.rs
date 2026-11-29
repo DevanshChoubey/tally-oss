@@ -2389,7 +2389,7 @@ impl ItemInvoiceScreen {
         // While a save is out the form stays on screen but takes no keys.
         let busy = self.posting.is_some();
         let mut labels = self.pick_labels(masters);
-        let (any_key, pop) = if busy {
+        let (any_key, pop) = if busy || self.alloc.is_some() {
             (false, false)
         } else {
             self.run_keys(ui, masters, &labels)
@@ -2493,10 +2493,13 @@ impl ItemInvoiceScreen {
 
         let mut events = Vec::new();
         let mut anchor = None;
-        let enabled =
-            !self.confirm_discard && self.mode_list.is_none() && self.create.is_none() && !busy;
+        let enabled = !self.confirm_discard
+            && self.mode_list.is_none()
+            && self.create.is_none()
+            && self.alloc.is_none()
+            && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
-        let want = self.focus_pending.then_some(self.focus);
+        let want = (self.focus_pending && self.alloc.is_none()).then_some(self.focus);
         ui.add_enabled_ui(enabled, |ui| {
             let mut cx = Cx {
                 want,
@@ -2556,7 +2559,7 @@ impl ItemInvoiceScreen {
                 events.push(UiEvent::Pick(j));
             }
         }
-        self.focus_pending = false;
+        self.focus_pending &= self.alloc.is_some();
         let listed = self.draw_mode_list(ui, base, mode_anchor);
         if let Some(mode) = listed {
             self.choose_mode(mode);
@@ -2572,6 +2575,7 @@ impl ItemInvoiceScreen {
             None => {}
         }
         self.draw_toast(ui);
+        self.draw_allocation(ui, masters);
         if any_key || self.focus_pending {
             ui.ctx().request_repaint();
         }
@@ -2958,7 +2962,14 @@ impl ItemInvoiceScreen {
             return;
         };
         if let Some(voucher) = self.take_save_request() {
-            self.posting = Some(submit::send(worker, Command::PostVoucher(voucher)));
+            // New batch numbers the lines name are created first, then the voucher is posted.
+            let mut cmds: Vec<Command> = self
+                .take_new_batches()
+                .into_iter()
+                .map(Command::CreateBatch)
+                .collect();
+            cmds.push(Command::PostVoucher(voucher));
+            self.posting = Some(submit::send_all(worker, cmds));
             self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
         }
     }

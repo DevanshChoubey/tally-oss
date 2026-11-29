@@ -40,6 +40,8 @@ fn item(method: ValuationMethod, opening: &[(i64, i64)], stds: &[(Date, i64)]) -
         gst_history: vec![],
         valuation: method,
         batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
         reverse_charge: false,
         opening: opening
             .iter()

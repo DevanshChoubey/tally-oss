@@ -1459,3 +1459,69 @@ Open, with the reason:
   e-invoice); the mock's sample has no credit note, so there is no capture of it.
 - **DELIBERATE** the bulk result's rows are numbered as lines of the file, the header being line 1,
   so the first invoice is row 2 (`einvoice.bulk-imported`).
+
+## Inventory depth (`sales-invoice.godown-allocation`, `godown-summary.*`, round s25)
+
+Sources read 2026-11-29: the godowns FAQ
+(<https://help.tallysolutions.com/tally-prime/godowns-locations/godowns-locations-faq-tally/>),
+inventory storage using godowns
+(<https://help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/>) and the
+Godown Summary (<https://help.tallysolutions.com/godown-summary-tally/>).
+
+- Item invoices in a company with more than one godown are no longer refused: Enter on the item
+  (or on the quantity) opens Stock Item Allocations, one godown and quantity per row, End of List
+  on an empty godown; the line's quantity is the sum. With one godown nothing is asked, as the FAQ
+  says (Main Location).
+- **DELIBERATE** the line keeps one rate and one discount, and each allocation's amount is its
+  quantity at that rate. A different rate per godown is entered as a second line of the same item.
+  The model stores one rate per item line; storing per-allocation rates would change every reader
+  of the line's amount.
+- **DELIBERATE** a typed line amount (no rate) is refused when the line is split across godowns:
+  no source says how a typed amount divides, and dividing it by quantity could leave a paisa that
+  belongs to no godown.
+- **DELIBERATE** the godown summary shows the closing balance (quantity, unit, rate, value), as the
+  stock summary does; the engine's report also has the opening, inwards and outwards columns
+  (`ledgerly_reports::stock_summary::godown_summary`).
+- **DELIBERATE** an item held in more than one godown has no value in each godown (`Unsupported`,
+  and so is that godown's value): stock is valued per item across godowns and no source gives the
+  value of an item in one of several godowns. The totals are the item's own values, the same as the
+  stock summary's.
+- **NOT BUILT** a godown row's unit: the engine gives a godown's quantity only when its items share
+  a unit, and the row shows the quantity without the unit's symbol (the mock does the same).
+- **NOT BUILT** sub-godowns in the godown summary (godowns under a parent are listed flat), and the
+  godown summary from the CLI (the CLI has no report command; the API runs it as
+  `ReportKind::GodownSummary`).
+
+### Batches (`sales-invoice.batch-allocation`, `batch-summary.default`, `masters.create-item-batches`)
+
+Sources read 2026-11-29: batches setup (<https://help.tallysolutions.com/batches-setup/>),
+batches (<https://help.tallysolutions.com/batches/>) and sales from specific batches
+(<https://help.tallysolutions.com/sales-with-batches/>: on a sale, "Select an active Batch or
+create a New Number", so New Number is offered on sales and purchases alike).
+
+- A stock item set to Track batches can also track the date of manufacturing and use expiry dates.
+  An item line of such an item opens Stock Item Allocations with the batch (an existing batch, or
+  a new number with New Number), the dates the item tracks and the quantity, plus the godown when
+  the company has more than one. A new batch is created when the invoice is saved, just before
+  the voucher is posted. The store refuses a batch that belongs to another item.
+- **Batch summary** (report menu and palette, "Batch Summary"): every item kept in batches with
+  its batches under it, with the stock summary's columns from the stock engine.
+- **DELIBERATE** a batch of an item held in more than one batch has no rate or value of its own
+  (`Unsupported` in the engine, blank on the screen with the note under the table): stock is
+  valued per item across its batches, and no source gives the value of one batch of several. The
+  inwards value of a batch is its own. The item's figures and the totals are the stock summary's.
+- **DELIBERATE** the batch summary lists every item kept in batches on one page; the product picks
+  one item first. The figures are the same, and nothing is computed differently.
+- **DELIBERATE** an existing batch's dates are shown, not edited, on the invoice (the sales page
+  says they default from the batch and can be changed); a batch is edited on its own master, so
+  one batch never carries two sets of dates.
+- **DELIBERATE** the new batches of an invoice are created before the voucher is posted, each as a
+  separate change; if the post is then refused, the new batch stays (with no stock), and saving
+  the invoice again uses it.
+- **NOT BUILT** rules for an expired batch (a warning or a refusal when selling from one): only
+  archived pages of the older release describe them, and the current help does not.
+- **NOT BUILT** an expiry given as a shelf life (a period after the manufacturing date); the
+  expiry date is typed as a date. The current help does not describe the period form.
+- **NOT BUILT** the batch summary from the CLI (the CLI has no report command; the API runs it as
+  `ReportKind::BatchSummary`), and the inward and outward columns of the batch summary in the
+  mock's look (the engine gives them; the screen shows the closing balance, as for godowns).

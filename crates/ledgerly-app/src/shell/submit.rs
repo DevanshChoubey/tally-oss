@@ -104,6 +104,33 @@ pub fn send(worker: &ApiWorker, cmd: Command) -> Ticket<CommandReply> {
     })
 }
 
+/// Queues `cmds` on the worker, to run one after another, and returns the ticket for the answer
+/// to the last one. Never blocks. The run stops at the first command that is not booked, and that
+/// command's answer is the ticket's; the commands before it stay saved (each is its own change).
+///
+/// An item invoice uses it to create the new batches its lines name, then post the voucher.
+#[must_use]
+pub fn send_all(worker: &ApiWorker, cmds: Vec<Command>) -> Ticket<CommandReply> {
+    worker.run(move |api| {
+        let mut last = CommandReply::Failed("nothing to send".to_owned());
+        for cmd in cmds {
+            last = match api.execute(cmd) {
+                Ok(Outcome::Value(result)) => {
+                    if result.receipt.is_some() {
+                        note_changed();
+                    }
+                    CommandReply::Booked(Box::new(result))
+                }
+                Ok(Outcome::Unsupported(unsupported)) => {
+                    return CommandReply::Unsupported(unsupported);
+                }
+                Err(e) => return CommandReply::Failed(e.to_string()),
+            };
+        }
+        last
+    })
+}
+
 /// Checks a ticket without blocking. `None` while the command is still running.
 ///
 /// A ticket whose worker stopped gives a [`CommandReply::Failed`], because nothing is known to be

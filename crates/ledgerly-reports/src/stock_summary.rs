@@ -52,12 +52,18 @@
 //! valuation. Unsupported: comparative and monthly columns, and ledger, group and voucher type
 //! filters.
 
+mod batches;
+mod godowns;
 mod valuation;
+
+pub use self::batches::batch_summary;
+pub use self::godowns::godown_summary;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
-    Date, Decimal, GodownId, Outcome, Paise, PeriodError, Qty, StockItemId, Unsupported, VoucherId,
+    BatchId, Date, Decimal, GodownId, Outcome, Paise, PeriodError, Qty, StockItemId, Unsupported,
+    VoucherId,
 };
 use ledgerly_model::{Books, Scenario, StockItem, StockMove, VoucherStatus};
 use ledgerly_stock::StockValuation;
@@ -108,6 +114,51 @@ pub fn stock_summary(
             reason: "the stock summary engine only runs the stock summary".to_owned(),
         });
     }
+    let collected = match collect(books, params, valuations, params.detail)? {
+        Outcome::Value(c) => c,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let mut rows = Vec::new();
+    let mut shown = Vec::new();
+    for built in collected.items {
+        rows.push(built.row);
+        rows.extend(built.godown_rows.into_iter().map(|part| part.row));
+        shown.push(built.vals);
+    }
+    Ok(Outcome::Value(Report {
+        title: "Stock Summary".to_owned(),
+        params: params.clone(),
+        columns: column_headers(),
+        rows,
+        totals: totals(&shown)?,
+        notes: collected.notes,
+    }))
+}
+
+/// The column headers, in cell order.
+fn column_headers() -> Vec<ColumnHeader> {
+    COLUMN_LABELS
+        .iter()
+        .map(|label| ColumnHeader {
+            label: (*label).to_owned(),
+            period: None,
+        })
+        .collect()
+}
+
+/// The items the report shows, with their godown parts when `detail` is detailed, and the notes.
+struct Collected {
+    items: Vec<BuiltItem>,
+    notes: Vec<String>,
+}
+
+/// Everything the stock summary and the godown summary share (module docs).
+fn collect(
+    books: &Books,
+    params: &ReportParams,
+    valuations: &Outcome<Vec<StockValuation>>,
+    detail: Detail,
+) -> Result<Outcome<Collected>, ReportError> {
     if let Some(unsupported) = unsupported_params(params) {
         return Ok(unsupported);
     }
@@ -128,8 +179,7 @@ pub fn stock_summary(
     };
     let flows = collect_flows(books, params)?;
     let wanted = wanted_items(books, params)?;
-    let mut rows = Vec::new();
-    let mut shown = Vec::new();
+    let mut items = Vec::new();
     let mut notes = vec![BASIS_NOTE.to_owned()];
     for item in books.masters.stock_items.values() {
         if wanted.as_ref().is_some_and(|w| !w.contains(&item.id)) {
@@ -139,33 +189,18 @@ pub fn stock_summary(
         if flow.is_none() && !table.has(item.id) {
             continue;
         }
-        let built = build_item(books, item, flow, &table, params.detail)?;
+        let built = build_item(books, item, flow, &table, detail)?;
         if params.exceptions_only && !built.exception {
             continue;
         }
         notes.extend(built.vals.provisional_notes(&item.name));
-        rows.push(built.row);
-        rows.extend(built.godown_rows);
-        shown.push(built.vals);
+        items.push(built);
     }
-    Ok(Outcome::Value(Report {
-        title: "Stock Summary".to_owned(),
-        params: params.clone(),
-        columns: COLUMN_LABELS
-            .iter()
-            .map(|label| ColumnHeader {
-                label: (*label).to_owned(),
-                period: None,
-            })
-            .collect(),
-        rows,
-        totals: totals(&shown)?,
-        notes,
-    }))
+    Ok(Outcome::Value(Collected { items, notes }))
 }
 
 /// Parameters this card does not compute.
-fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
+fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
         ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
@@ -313,6 +348,8 @@ impl Flow {
 #[derive(Default)]
 struct ItemFlow {
     by_godown: BTreeMap<GodownId, Flow>,
+    /// The same quantities by batch (`None`: stock with no batch), for the batch summary.
+    by_batch: BTreeMap<Option<BatchId>, Flow>,
     /// Some included movement is dated before the period starts.
     moves_before: bool,
     /// Per voucher dated inside the period: whether it receives and whether it issues the item.
@@ -375,13 +412,13 @@ fn add_opening_stock(
                 o.godown,
                 &format!("the opening stock of item {}", item.id.0),
             )?;
-            let flow = flows
-                .entry(item.id)
-                .or_default()
-                .by_godown
-                .entry(o.godown)
-                .or_insert(Flow::ZERO);
-            flow.open = dec_add(flow.open, o.qty.0, "opening quantity")?;
+            let item_flow = flows.entry(item.id).or_default();
+            for flow in [
+                item_flow.by_godown.entry(o.godown).or_insert(Flow::ZERO),
+                item_flow.by_batch.entry(o.batch).or_insert(Flow::ZERO),
+            ] {
+                flow.open = dec_add(flow.open, o.qty.0, "opening quantity")?;
+            }
         }
     }
     Ok(())
@@ -400,28 +437,42 @@ fn collect_flows(
         }
         check_move(books, m)?;
         let item_flow = flows.entry(m.item).or_default();
-        let flow = item_flow.by_godown.entry(m.godown).or_insert(Flow::ZERO);
-        if m.date < params.period.from() {
-            let net = dec_add(flow.open, m.qty_in.0, "opening quantity")?
-                .checked_sub(m.qty_out.0)
-                .ok_or_else(|| overflow("opening quantity"))?;
-            flow.open = net;
+        let before = m.date < params.period.from();
+        for flow in [
+            item_flow.by_godown.entry(m.godown).or_insert(Flow::ZERO),
+            item_flow.by_batch.entry(m.batch).or_insert(Flow::ZERO),
+        ] {
+            add_move(flow, m, before)?;
+        }
+        if before {
             item_flow.moves_before = true;
         } else {
-            flow.inwards = dec_add(flow.inwards, m.qty_in.0, "inward quantity")?;
-            flow.outwards = dec_add(flow.outwards, m.qty_out.0, "outward quantity")?;
             let seen = item_flow
                 .directions
                 .entry(m.voucher)
                 .or_insert((false, false));
             seen.0 |= !m.qty_in.0.is_zero();
             seen.1 |= !m.qty_out.0.is_zero();
-            if !m.qty_in.0.is_zero() {
-                flow.in_value = flow.in_value.checked_add(m.value)?;
-            }
         }
     }
     Ok(flows)
+}
+
+/// Adds one movement to a godown's or a batch's quantities: to the opening when it is dated
+/// `before` the period, else to the inwards or outwards (and the inwards value).
+fn add_move(flow: &mut Flow, m: &StockMove, before: bool) -> Result<(), ReportError> {
+    if before {
+        flow.open = dec_add(flow.open, m.qty_in.0, "opening quantity")?
+            .checked_sub(m.qty_out.0)
+            .ok_or_else(|| overflow("opening quantity"))?;
+    } else {
+        flow.inwards = dec_add(flow.inwards, m.qty_in.0, "inward quantity")?;
+        flow.outwards = dec_add(flow.outwards, m.qty_out.0, "outward quantity")?;
+        if !m.qty_in.0.is_zero() {
+            flow.in_value = flow.in_value.checked_add(m.value)?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether the movement's voucher is in the scenario.
@@ -506,7 +557,7 @@ impl Vals {
 
 struct BuiltItem {
     row: ReportRow,
-    godown_rows: Vec<ReportRow>,
+    godown_rows: Vec<GodownPart>,
     vals: Vals,
     exception: bool,
 }
@@ -581,12 +632,19 @@ fn row_cells(flow: &Flow, vals: &Vals) -> Result<Vec<Cell>, ReportError> {
     ])
 }
 
+/// One item's figures in one godown.
+struct GodownPart {
+    godown: GodownId,
+    row: ReportRow,
+    vals: Vals,
+}
+
 fn godown_rows(
     books: &Books,
     item: &StockItem,
     flow: &ItemFlow,
     item_vals: &Vals,
-) -> Result<Vec<ReportRow>, ReportError> {
+) -> Result<Vec<GodownPart>, ReportError> {
     let single = flow.by_godown.len() == 1;
     let mut rows = Vec::new();
     for (id, part) in &flow.by_godown {
@@ -620,12 +678,16 @@ fn godown_rows(
                 }),
             }
         };
-        rows.push(ReportRow {
-            key: Some(DrillKey::Item(item.id)),
-            label: godown.name.clone(),
-            depth: 1,
-            kind: RowKind::Item,
-            cells: row_cells(part, &vals)?,
+        rows.push(GodownPart {
+            godown: *id,
+            row: ReportRow {
+                key: Some(DrillKey::Item(item.id)),
+                label: godown.name.clone(),
+                depth: 1,
+                kind: RowKind::Item,
+                cells: row_cells(part, &vals)?,
+            },
+            vals,
         });
     }
     Ok(rows)

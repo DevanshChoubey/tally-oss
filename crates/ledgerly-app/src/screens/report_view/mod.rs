@@ -245,6 +245,8 @@ fn look_of(kind: &ReportKind) -> Look {
         | ReportKind::ProfitAndLoss
         | ReportKind::Outstanding { .. }
         | ReportKind::StockSummary
+        | ReportKind::GodownSummary
+        | ReportKind::BatchSummary
         | ReportKind::Audit(_) => mock::Mock::of(kind).map_or(Look::Generic, Look::Mock),
     }
 }
@@ -265,6 +267,8 @@ pub fn drill_title(title: &str, kind: &ReportKind) -> String {
         | ReportKind::Register(_)
         | ReportKind::Outstanding { .. }
         | ReportKind::StockSummary
+        | ReportKind::GodownSummary
+        | ReportKind::BatchSummary
         | ReportKind::Audit(_) => return title.to_owned(),
     };
     title.strip_prefix(prefix).unwrap_or(title).to_owned()
@@ -973,6 +977,8 @@ impl ReportViewScreen {
                 | ReportKind::Register(_)
                 | ReportKind::Outstanding { .. }
                 | ReportKind::StockSummary
+                | ReportKind::GodownSummary
+                | ReportKind::BatchSummary
                 | ReportKind::Audit(_) => false,
             })
     }
@@ -1098,7 +1104,11 @@ impl ReportViewScreen {
                     (crate::i18n::lit("Payables"), !receivable),
                 ]
             }
-            mock::Mock::Trial | mock::Mock::Stock | mock::Mock::ProfitLoss => Vec::new(),
+            mock::Mock::Trial
+            | mock::Mock::Stock
+            | mock::Mock::Godowns
+            | mock::Mock::Batches
+            | mock::Mock::ProfitLoss => Vec::new(),
         };
         let (mut export, mut print, mut goto, mut drill) = (false, false, false, false);
         let mut detail = false;
@@ -1144,6 +1154,15 @@ impl ReportViewScreen {
                         )
                         .clicked();
                     }
+                    mock::Mock::Godowns => {
+                        detail = button(
+                            ui,
+                            &crate::i18n::lit(detail_switch),
+                            Some("Alt+F1"),
+                            ButtonKind::Secondary,
+                        )
+                        .clicked();
+                    }
                     mock::Mock::ProfitLoss => {
                         // index.html:2234: Detailed (Alt+F1), Print preview, Export; the head
                         // is laid out right to left, so Detailed is drawn last.
@@ -1171,7 +1190,8 @@ impl ReportViewScreen {
                         )
                         .clicked();
                     }
-                    mock::Mock::Outstanding { .. } | mock::Mock::Audit(_) => {}
+                    mock::Mock::Outstanding { .. } | mock::Mock::Audit(_) | mock::Mock::Batches => {
+                    }
                 }
             },
         );
@@ -1201,7 +1221,11 @@ impl ReportViewScreen {
                 mock::Mock::Outstanding { .. } => {
                     Some(ReportKind::Outstanding { receivable: i == 0 })
                 }
-                mock::Mock::Trial | mock::Mock::Stock | mock::Mock::ProfitLoss => None,
+                mock::Mock::Trial
+                | mock::Mock::Stock
+                | mock::Mock::Godowns
+                | mock::Mock::Batches
+                | mock::Mock::ProfitLoss => None,
             };
             if let Some(kind) = kind {
                 self.switch_kind(kind);
@@ -1369,8 +1393,16 @@ impl ReportViewScreen {
             // over the figures. The engine's reason (it names the item) is the note's text; the
             // marked lines say which figures depend on it.
             let banner = match look {
-                Look::Mock(m @ (mock::Mock::ProfitLoss | mock::Mock::Stock)) => {
-                    let items = if matches!(m, mock::Mock::Stock) {
+                Look::Mock(
+                    m @ (mock::Mock::ProfitLoss
+                    | mock::Mock::Stock
+                    | mock::Mock::Godowns
+                    | mock::Mock::Batches),
+                ) => {
+                    let items = if matches!(
+                        m,
+                        mock::Mock::Stock | mock::Mock::Godowns | mock::Mock::Batches
+                    ) {
                         mock::provisional_row_labels(&self.report)
                     } else {
                         Vec::new()
