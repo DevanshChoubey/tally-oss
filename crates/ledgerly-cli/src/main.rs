@@ -350,6 +350,10 @@ fn init_tracing() {
 ///
 /// # Errors
 /// Any failure that stops the command from running (reported by `main` with exit code 2).
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per command, so a new command fails to compile until it is dispatched"
+)]
 fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
     match cmd {
         Cmd::ImportTally(args) => {
