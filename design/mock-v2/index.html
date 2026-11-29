@@ -488,7 +488,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"tds.return","kind":"happy","hash":"screen=tds&state=return","title":"TDS quarterly return data","description":"Form 140 rows for July to September 2026: deductees with PAN (PANNOTAVBL when none), provision, rate and tax, and the challans; the statement file is not written."},
  {"id":"tds.details","kind":"happy","hash":"screen=tds&state=details","title":"TDS company details and ledger roles","description":"The company's TAN, deductor type and person responsible, and each ledger's TDS role: deductee, nature of payment or duty ledger."},
  {"id":"tds.not-enabled","kind":"empty","hash":"screen=tds&state=not-enabled","title":"TDS not enabled","description":"No TDS details are recorded for the company, so nothing is worked out; Ctrl+Enter records them."},
- {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, rate, the year's total over the Rs 1,00,000 limit, tax) and the lines saving posts."},
+ {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Voucher SI/0412 read-only, with its audit line."},
  {"id":"balance-sheet.loading","kind":"loading","hash":"screen=balance-sheet&state=loading","title":"Balance sheet, computing","description":"Report is computing; cancellable; the last result is never shown as current."},
  {"id":"balance-sheet.provisional","kind":"error","hash":"screen=balance-sheet&state=provisional","title":"Balance sheet, provisional stock","description":"Negative stock makes closing stock Provisional; the figure is marked and explained, never silently used."},
@@ -2131,7 +2131,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      <tr class="total"><td colspan="5">Dr TDS payable, Cr Bhima Co-op Bank A/c ${prov('eng','engine')}</td><td class="num">${inr(p[4])}</td></tr></tbody></table>
     <h2 style="margin-top:16px">Challan</h2><div class="grid g3" style="margin-top:8px"><div class="fld"><label>BSR code</label><input aria-label="BSR code" value=""><span class="hint">Seven digits, from the bank's counterfoil</span></div><div class="fld"><label>Challan No.</label><input aria-label="Challan No." value=""></div><div class="fld"><label>Challan date</label><input aria-label="Challan date" value=""><span class="hint">dd-mm-yyyy</span></div></div>
     <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('save')}Post the payment ${kb('Ctrl+A')}</button></div></div>
-    <div class="card pad"><h2>Paying TDS</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payment debits each duty ledger with what is still pending for deductions dated in the period.</li><li>Pay on the income-tax portal yourself, then enter the challan details here; they can be filled in later with ${kb('Alt+C')} on the payment.</li><li>Due by the 7th of the next month; deductions of March by 30 April (Rules 2026 r.218).</li></ul></div></div>`}
+    <div class="card pad"><h2>Paying TDS</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payment debits each duty ledger with what is still pending for deductions dated in the period.</li><li>Pay on the income-tax portal yourself, then enter the challan details here.</li><li>Due by the 7th of the next month; deductions of March by 30 April (Rules 2026 r.218).</li></ul></div></div>`}
   if(st==='return'){
    const d=[['12-08-2026','JV/0001','Deccan Civil Contractors','ZZZZZ0011Z','393(1) Sl. 6(i)','2','',R(45000),R(900),'00042'],['18-09-2026','JV/0002','Sahil Joshi & Associates','PANNOTAVBL','393(1) Sl. 6(iii)','20','No PAN',R(60000),R(12000),'']];
    return head+`<div><div><div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Date</th><th>Voucher</th><th>Deductee</th><th>PAN</th><th>Provision</th><th class="num">Rate %</th><th class="num">Amount paid or credited</th><th class="num">Tax</th><th>Challan</th></tr></thead><tbody>
@@ -2143,7 +2143,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='details'){
    return head+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Ledger</th><th>TDS role</th><th>Type or nature</th></tr></thead><tbody>
      ${TDS_ROLES.map((r,i)=>`<tr class="${i===0?'sel':''}"><td>${esc(r[0])}</td><td>${r[1]}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table>
-     <p class="meta" style="padding:10px 16px">${kb('Enter')} alters the role of the ledger. A duty ledger needs the type of duty TDS in its master.</p></div>
+     <p class="meta" style="padding:10px 16px">Roles are set with the command line (ledgerly tds ledger). A duty ledger needs the type of duty TDS in its master.</p></div>
     <div class="card pad"><h2>Company TDS details</h2><div style="display:grid;gap:10px;margin-top:8px">
      <div class="fld"><label>TAN</label><input aria-label="TAN" value="${TDSCO.tan}"><span class="hint">Ten capital letters and digits</span></div>
      <div class="fld"><label>Deductor type</label><input aria-label="Deductor type" value="Company, firm or other (not individual/HUF)"></div>
@@ -2154,8 +2154,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      <p class="meta" style="margin-top:10px">TCS: not enabled. ${kb('T')} shows the TCS details.</p></div></div>`}
   const rows=TDS_PENDING.map(([d,n,party,sec,amt,due,late],i)=>`<tr class="${i===0?'sel':''}"><td>${fmtDate(d)}</td><td>${n}</td><td>${esc(party)}</td><td>${sec}</td><td class="num">${inr(amt)}</td><td class="num">${inr(amt)}</td><td>${fmtDate(due)}</td><td class="num">${late?`<span style="color:var(--bad)">${late}</span>`:'<span class="t2">Not yet due</span>'}</td></tr>`).join('');
   return head+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Provision</th><th class="num">Deducted</th><th class="num">Pending</th><th>Due</th><th class="num">Days late</th></tr></thead><tbody>${rows}
-    <tr class="total"><td colspan="5">Total pending on 21 Nov 2026 ${prov('eng','engine')}</td><td class="num">${inr(R(13300))}</td><td colspan="2"></td></tr></tbody></table>
-    <p class="meta" style="padding:10px 16px">JV/0001 (900.00) was paid by PY/0001 on 5 Sep 2026. JV/0003 had nothing to deduct.</p></div>
+    <tr class="total"><td colspan="5">Total pending on 21 Nov 2026 ${prov('eng','engine')}</td><td class="num">${inr(R(13300))}</td><td colspan="2"></td></tr></tbody></table></div>
    <div class="card pad"><h2>By provision</h2><table class="t"><tbody><tr><td>393(1) Sl. 6(iii)</td><td class="num">${inr(R(12000))}</td></tr><tr><td>393(1) Sl. 6(i)</td><td class="num">${inr(R(1300))}</td></tr><tr class="total"><td>Total</td><td class="num">${inr(R(13300))}</td></tr></tbody></table>
     <p class="meta" style="margin-top:10px">${kb('2')} pays what is pending for a period.</p></div></div>`;
  },
@@ -2171,7 +2170,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
  back(){return hashFor('home')},
  keys(st){if(st==='not-enabled')return [['','TDS and TCS'],['Ctrl+Enter','Record details'],['Esc','Back']];
   if(st==='payment')return [['','Stat payment'],['Tab','Next field'],['Ctrl+A','Post'],['1 2 3 4','Tabs'],['Esc','Back']];
-  if(st==='details')return [['','TDS details'],['Tab','Next field'],['Ctrl+A','Save'],['Enter','Alter role'],['Esc','Back']];
+  if(st==='details')return [['','TDS details'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']];
   return [['','TDS and TCS'],['1 2 3 4','Tabs'],['T','TDS or TCS'],['Ctrl+Enter','Alter details'],['Esc','Back']]}
 };
 
@@ -3016,10 +3015,11 @@ function tdsJournal(){
     <tr><td class="n">3</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Shed repairs, November bill"></div>
      <div class="card pad" style="margin:0"><h2>TDS ${prov('eng','engine')}</h2><table class="t"><tbody>
-      <tr><td class="t2">Provision</td><td>393(1) Sl. 6(i), payments to contractors</td></tr>
+      <tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr>
+      <tr><td class="t2">Nature of payment</td><td>Payments to contractors</td></tr>
       <tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr>
       <tr><td class="t2">This bill</td><td class="num">${inr(R(20000))}</td></tr>
-      <tr><td class="t2">Year to date</td><td class="num">${inr(R(130000))} <span class="t2">over Rs 1,00,000</span></td></tr>
+      <tr><td class="t2">Year to date</td><td class="num">${inr(R(130000))}</td></tr>
       <tr class="total"><td>Tax</td><td class="num">${inr(R(400))}</td></tr></tbody></table>
       <p class="meta" style="margin:8px 0 0">Saving posts TDS on contracts Cr ${inr(R(400))} and Deccan Civil Contractors Cr ${inr(R(19600))}.</p></div></div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(R(20000))}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(R(20000))}</span></div>
@@ -3049,7 +3049,7 @@ SCREENS.journal = {title:'Journal',default:'default',
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){return st==='tds'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){return st==='tds'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* contra, CT/0022: cash paid into the Saptagiri account. Hand check: 30,000.00 both sides.

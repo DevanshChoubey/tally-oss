@@ -1564,3 +1564,10 @@ rate.
 - **DELIBERATE** under the 2025 Act, professional and technical fees share one Rs 50,000 threshold
   in Sl. 6(iii); when the year's bills of both natures together cross it and it is not clear
   which bill is taxed, the working is refused (`Unsupported`), not guessed.
+- **NOT BUILT** in the app, a ledger's TDS or TCS role is set with `ledgerly tds ledger` only: the
+  "Company and ledgers" tab lists the roles but does not alter them. The challan of a payment
+  posted without one is filled later with `ledgerly tds challan` only.
+- **NOT BUILT** in the app, the TCS working card on a sale (the journal's Alt+T card shows TDS
+  only). A sale's TCS is still worked out and posted when it is saved.
+- **DELIBERATE** the app's stat payment chooses the bank, and the details tab the deductor type
+  and office, by clicking a box that steps through the choices; there is no list.

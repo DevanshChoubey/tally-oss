@@ -837,7 +837,7 @@
    "kind": "happy",
    "hash": "screen=journal&state=tds",
    "title": "Journal with TDS",
-   "description": "A contractor's bill: Alt+T shows the engine's TDS working (provision, rate, the year's total over the Rs 1,00,000 limit, tax) and the lines saving posts."
+   "description": "A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."
   },
   {
    "id": "balance-sheet.voucher",

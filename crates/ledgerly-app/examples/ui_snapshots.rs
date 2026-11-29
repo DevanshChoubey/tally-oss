@@ -540,6 +540,11 @@ enum Fixture {
     Composition,
     /// The composition sample with no category recorded: the mock's `gst.cmp08-no-category`.
     CompositionNoCategory,
+    /// Indrayani Steel Fabricators, the TDS sample ([`ledgerly_sample::tds::create_tds`]): the
+    /// mock's `tds.*` states and `journal.tds`.
+    Tds,
+    /// The TDS sample's masters with no TDS details recorded: the mock's `tds.not-enabled`.
+    TdsNotEnabled,
     /// The sample company with monthly filing recorded, so the unpaid bills name the return of
     /// each reversal: the mock's `gst.unpaid-bills`.
     GodavariMonthly,
@@ -668,6 +673,8 @@ impl Fixture {
             Fixture::GodavariStock => Some(godavari_templates_file(dir, true)),
             Fixture::Composition => Some(composition_file(dir, true)),
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
+            Fixture::Tds => Some(tds_file(dir, true)),
+            Fixture::TdsNotEnabled => Some(tds_file(dir, false)),
             Fixture::GodavariMonthly => {
                 let mut api = godavari_company_file(dir);
                 let recorded = api
@@ -728,6 +735,8 @@ impl Fixture {
                     | Fixture::GodavariStock
                     | Fixture::Composition
                     | Fixture::CompositionNoCategory
+                    | Fixture::Tds
+                    | Fixture::TdsNotEnabled
                     | Fixture::GodavariMonthly
                     | Fixture::Cold
                     | Fixture::ColdRecent
@@ -851,6 +860,8 @@ impl Fixture {
             | Fixture::GodavariStock
             | Fixture::Composition
             | Fixture::CompositionNoCategory
+            | Fixture::Tds
+            | Fixture::TdsNotEnabled
             | Fixture::GodavariMonthly
             | Fixture::Cold
             | Fixture::ColdRecent
@@ -1426,6 +1437,16 @@ fn composition_file(dir: &Path, category: bool) -> Api {
     } else {
         ledgerly_sample::composition::create_composition_without_category(&path, sample_clock())
             .unwrap()
+    }
+}
+
+fn tds_file(dir: &Path, enabled: bool) -> Api {
+    let path = dir.join("snapshot-tds.ledgerly");
+    let _removed = std::fs::remove_file(&path);
+    if enabled {
+        ledgerly_sample::tds::create_tds(&path, sample_clock()).unwrap()
+    } else {
+        ledgerly_sample::tds::create_tds_not_enabled(&path, sample_clock()).unwrap()
     }
 }
 
@@ -3394,6 +3415,44 @@ fn light_shots() -> Vec<Shot> {
             .on(Fixture::CompositionNoCategory)
             .wait(60)
             .expect_bar("GST returns", "CMP-08"),
+        // The TDS and TCS screen from the palette (S25), on the TDS sample: the tabs are keys 1
+        // to 4. The payment tab opens on the month of the oldest pending deduction, September.
+        shot("tds.outstandings", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("TDS and TCS", None),
+        shot("tds.payment", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num2, NONE)])
+            .wait(30)
+            .expect("TDS and TCS", None),
+        shot("tds.return", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(10)
+            .expect("TDS and TCS", None),
+        shot("tds.details", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(10)
+            .expect("TDS and TCS", None),
+        shot("tds.not-enabled", &[palette])
+            .on(Fixture::TdsNotEnabled)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("TDS and TCS", None),
         shot("gst.gstr3b", &[(Key::G, NONE), (Key::Num2, NONE)])
             .wait(60)
             .expect("GST returns", None),
@@ -4574,6 +4633,20 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Purchases")
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
             .type_text("Freight inward on the Nilgiri consignment, moved from Purchases")
+            .expect("Journal", None),
+        // The mock's `journal.tds`: a contract bill of 20,000.00 to Deccan Civil Contractors in the
+        // TDS sample, and Alt+T for the engine's working.
+        shot("journal.tds", &[(Key::F7, NONE)])
+            .on(Fixture::Tds)
+            .type_text("Contract charges")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("20000")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Deccan Civil")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Shed repairs, November bill")
+            .press(&[(Key::T, Modifiers::ALT)])
+            .wait(60)
             .expect("Journal", None),
         // The mock's `journal.validation-error`: the credit is typed as 1,480.00 against the
         // debit of 1,840.00. The prefilled third line is deleted (Ctrl+D) and Ctrl+A is refused
