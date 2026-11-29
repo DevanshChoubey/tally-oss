@@ -490,6 +490,13 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"tds.return","kind":"happy","hash":"screen=tds&state=return","title":"TDS quarterly return data","description":"Form 140 rows for July to September 2026: deductees with PAN (PANNOTAVBL when none), provision, rate and tax, and the challans; the statement file is not written."},
  {"id":"tds.details","kind":"happy","hash":"screen=tds&state=details","title":"TDS company details and ledger roles","description":"The company's TAN, deductor type and person responsible, and each ledger's TDS role: deductee, nature of payment or duty ledger."},
  {"id":"tds.not-enabled","kind":"empty","hash":"screen=tds&state=not-enabled","title":"TDS not enabled","description":"No TDS details are recorded for the company, so nothing is worked out; Ctrl+Enter records them."},
+ {"id":"payroll.pay-sheet","kind":"happy","hash":"screen=payroll&state=pay-sheet","title":"Payroll, pay sheet","description":"The Factory's salary for November 2026 by employee and pay head, with the column totals and the net salary, read from the posted salary vouchers."},
+ {"id":"payroll.pay-slip","kind":"happy","hash":"screen=payroll&state=pay-slip","title":"Payroll, pay slip","description":"Ravi Patil's pay slip for November 2026: earnings and deductions for the month and the year to date, and the days present."},
+ {"id":"payroll.attendance","kind":"happy","hash":"screen=payroll&state=attendance","title":"Payroll, attendance sheet","description":"Days present and absent in November 2026 for each employee with attendance, with the totals."},
+ {"id":"payroll.process","kind":"happy","hash":"screen=payroll&state=process","title":"Payroll, process salary","description":"The Office salary for November 2026 filled by the engine: Meera Shah's salary and income tax spread over the months left, and the journal that posting makes."},
+ {"id":"payroll.statutory","kind":"happy","hash":"screen=payroll&state=statutory","title":"Payroll, PF, ESI and professional tax","description":"November 2026's PF statement (employee 12%, EPS and EPF), ESI statement (employee and employer) and the Maharashtra professional tax statement for the Factory."},
+ {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted."},
+ {"id":"payroll.not-set","kind":"empty","hash":"screen=payroll&state=not-set","title":"Payroll not set","description":"No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Voucher SI/0412 read-only, with its audit line."},
  {"id":"balance-sheet.loading","kind":"loading","hash":"screen=balance-sheet&state=loading","title":"Balance sheet, computing","description":"Report is computing; cancellable; the last result is never shown as current."},
@@ -1195,7 +1202,7 @@ function renderShell(p,def,state){
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
-   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')?TDSCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
+   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')?TDSCO:p.screen==='payroll'?PAYCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
    <button class="chip" data-cmd="date" title="Change date or period (F2)">${ic('cal')}<b>Sat, 21 Nov 2026</b> ${kb('F2')}</button>
    ${noCompany||p.screen==='tds'||(p.screen==='journal'&&state==='tds')?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${fmtDate(CO.lock)}</span>`}`}
    <button class="chip search" data-cmd="palette" aria-label="Open command palette"><span>${ic('search')}Search, jump or type an entry</span><span>${kb('Ctrl+K')}</span></button>
@@ -1432,7 +1439,7 @@ function nudgeDialog(inOverlay){
 }
 
 /* ---------- palette ---------- */
-const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank']];
+const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Payroll','payroll',null,'users'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank']];
 const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['Price list','','price-list'],['Bill of materials','','bom'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
@@ -2263,6 +2270,120 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='payment')return [['','Stat payment'],['Tab','Next field'],['Ctrl+A','Post'],['1 2 3 4','Tabs'],['Esc','Back']];
   if(st==='details')return [['','TDS details'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']];
   return [['','TDS and TCS'],['1 2 3 4','Tabs'],['T','TDS or TCS'],['Ctrl+Enter','Alter details'],['Esc','Back']]}
+};
+
+/* ---------- payroll (S26) ----------
+   Krishna Valley Pump Assembly (crates/ledgerly-sample/src/payroll.rs), worked by hand from the rule packs'
+   sources (EPF Scheme para 29 and the EPS 8.33% (S.O. 5109(E)); ESI rule 51: 0.75% and 3.25%, rounded up to
+   the rupee; the Maharashtra professional tax schedule: Rs 200 a month above Rs 10,000; the Income-tax Act 2025
+   s.202 slabs; all read 2026-11-30) and the report columns in the accounting product's payroll help (Pay Sheet,
+   Pay Slip, Attendance Sheet, Monthly Statement - PF and - ESI, Professional Tax Statement, read 2026-11-30).
+   November 2026 has 30 days. Factory: Basic 12,000 on attendance, HRA 4,000.
+   Ravi Patil (E001): present 30 of 30: Basic 12,000.00, HRA 4,000.00, earnings 16,000.00; PF 12% x 12,000 =
+     1,440.00; ESI 0.75% x 16,000 = 120.00; PT 200.00; deductions 1,760.00; net 14,240.00. EPS 8.33% x 12,000 =
+     999.60, 1,000.00; EPF 1,440 - 1,000 = 440.00; employer ESI 3.25% x 16,000 = 520.00.
+   Arjun Rao (E002): present 27, absent 3: Basic 12,000 x 27/30 = 10,800.00, HRA 4,000.00, earnings 14,800.00;
+     PF 1,296.00; ESI 0.75% x 14,800 = 111.00; PT 200.00; deductions 1,607.00; net 13,193.00. EPS 8.33% x 10,800
+     = 899.64, 900.00; EPF 396.00; employer ESI 3.25% x 14,800 = 481.00.
+   Factory, November: earnings 30,800.00; deductions 3,367.00; net 27,433.00.
+   Ravi, October and November (year to date on the slip): earnings 32,000.00; PF 2,880.00; ESI 240.00; PT
+     400.00; net 28,480.00; present 61 days.
+   Meera Shah (E003, Office): Staff Salary 1,56,250.00 a month, 18,75,000.00 a year, less the standard deduction
+     75,000 = 18,00,000.00; s.202 slabs: 4L nil, 4-8L 5% 20,000, 8-12L 10% 40,000, 12-16L 15% 60,000, 16-18L
+     20% 40,000 = 1,60,000; cess 4% 6,400; 1,66,400.00. April to October 1,66,400 / 12 = 13,866.67, rounded up
+     13,867.00 each; seven months 97,069.00. November, left to process: (1,66,400 - 97,069) / 5 months =
+     13,866.20, rounded up 13,867.00; net 1,56,250 - 13,867 = 1,42,383.00.
+   The working column is the engine's text (ledgerly-payroll compute.rs and statutory.rs): the estimated salary is
+     7 x 1,56,250 posted + 1,56,250 this month + 4 months left x 1,56,250 = 18,75,000.00; 4 months left + 1 = 5.
+   Form 24Q, quarter 2 (July to September): three rows of 1,56,250.00 paid and 13,867.00 deducted: 41,601.00.
+   Quarter 1 the same; quarter 3 so far October 13,867.00. */
+const PAYCO={name:'Krishna Valley Pump Assembly',short:'Krishna Valley Pump Assembly',pf:'MHSTA0045678000',esi:'31000456780001001',pt:'27987654321P'};
+const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/0000001',esi:'3100456701',days:30,abs:0,
+  basic:R(12000),hra:R(4000),pfee:R(1440),esiee:R(120),pt:R(200),net:R(14240),eps:R(1000),epf:R(440),esier:R(520)},
+ {id:'E002',name:'Arjun Rao',des:'Welder',pf:'MH/STA/0045678/000/0000002',esi:'3100456702',days:27,abs:3,
+  basic:R(10800),hra:R(4000),pfee:R(1296),esiee:R(111),pt:R(200),net:R(13193),eps:R(900),epf:R(396),esier:R(481)}];
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6}[st]||1;
+  return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
+function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 2026 to 30 Nov 2026 · ${group} ${kb('Alt+F2')} period ${kb('F4')} group</p>`}
+SCREENS.payroll={title:'Payroll',default:'pay-sheet',
+ render(st){
+  const off=st==='not-set';
+  const head=phead([['Home',hashFor('home')],['Payroll']],'Payroll',off?`${PAYCO.name} · payroll not set`:`${PAYCO.name} · PF ${PAYCO.pf} · ESI ${PAYCO.esi}`,
+   `<button class="btn" data-go="${hashFor('payroll','process')}">Process ${kb('Ctrl+F4')}</button>`)+(off?'':payTabs(st));
+  if(off)return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: no payroll settings are recorded for the company. Record the PF rate and the PF, ESI and professional tax registrations first, then the employee groups, attendance types, pay heads, employees and salary details.</span></div></div>
+   <div class="card pad"><h2>What payroll needs</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payroll settings: ledgerly payroll config.</li><li>The masters, one JSON file each: ledgerly payroll put.</li><li>Attendance for the month, then the salary processed from it.</li></ul></div></div>`;
+  if(st==='pay-slip'){const e=PAY_EMP[0];
+   return head+`<div class="grid g-main"><div class="card pad"><h2>Pay slip, November 2026</h2>
+    <p class="meta" style="margin:4px 0 10px">${esc(e.name)} · ${e.id} · ${e.des} · Factory · PAN ZZZZZ0101Z · PF ${e.pf}</p>
+    <div class="grid g2"><table class="t"><thead><tr><th>Earnings</th><th class="num">This month</th><th class="num">Year to date</th></tr></thead><tbody>
+     <tr><td>Basic Pay</td><td class="num">${inr(R(12000))}</td><td class="num">${inr(R(24000))}</td></tr>
+     <tr><td>House Rent Allowance</td><td class="num">${inr(R(4000))}</td><td class="num">${inr(R(8000))}</td></tr>
+     <tr class="total"><td>Total earnings</td><td class="num">${inr(R(16000))}</td><td class="num">${inr(R(32000))}</td></tr></tbody></table>
+    <table class="t"><thead><tr><th>Deductions</th><th class="num">This month</th><th class="num">Year to date</th></tr></thead><tbody>
+     <tr><td>Employee PF @ 12%</td><td class="num">${inr(R(1440))}</td><td class="num">${inr(R(2880))}</td></tr>
+     <tr><td>Employee ESI @ 0.75%</td><td class="num">${inr(R(120))}</td><td class="num">${inr(R(240))}</td></tr>
+     <tr><td>Professional Tax</td><td class="num">${inr(R(200))}</td><td class="num">${inr(R(400))}</td></tr>
+     <tr class="total"><td>Total deductions</td><td class="num">${inr(R(1760))}</td><td class="num">${inr(R(3520))}</td></tr></tbody></table></div>
+    <table class="t" style="margin-top:12px"><tbody><tr class="total"><td>Net salary ${prov('eng','engine')}</td><td class="num">${inr(R(14240))}</td><td class="num">${inr(R(28480))}</td></tr></tbody></table></div>
+    <div class="card pad"><h2>Attendance</h2><table class="t"><thead><tr><th>Type</th><th class="num">This month</th><th class="num">Year to date</th></tr></thead><tbody><tr><td>Present</td><td class="num">30</td><td class="num">61</td></tr></tbody></table>
+     <p class="meta" style="margin-top:10px">The slip is read from the posted salary voucher; nothing is worked again. ${kb('F4')} another employee.</p></div></div>`}
+  if(st==='attendance'){
+   return head+payPeriod('All employees')+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Employee</th><th class="num">Present</th><th class="num">Absent</th></tr></thead><tbody>
+     ${PAY_EMP.map((e,i)=>`<tr class="${i===0?'sel':''}"><td>${esc(e.name)}</td><td class="num">${e.days}</td><td class="num">${e.abs||''}</td></tr>`).join('')}
+     <tr class="total"><td>Total</td><td class="num">57</td><td class="num">3</td></tr></tbody></table></div>
+    <div class="card pad"><h2>Attendance vouchers</h2><p class="t2" style="margin:0">Attendance is recorded on attendance vouchers; the salary for Basic Pay is worked from the days present in the calendar month.</p></div></div>`}
+  if(st==='process'){
+   return head+`<div class="grid g-main"><div class="card pad"><h2>Salary, Office, November 2026</h2>
+    <div class="grid g2" style="margin:8px 0 12px"><div class="fld"><label>Process for</label><input aria-label="Process for" value="Salary"></div><div class="fld"><label>Employee group</label><input aria-label="Employee group" value="Office"></div>
+     <div class="fld"><label>Payroll ledger</label><input aria-label="Payroll ledger" value="Salary Payable"></div><div class="fld"><label>Voucher date</label><input aria-label="Voucher date" value="30-11-2026"></div></div>
+    <table class="t"><thead><tr><th>Employee</th><th>Pay head</th><th>Working</th><th class="num">Amount</th></tr></thead><tbody>
+     <tr class="sel"><td>Meera Shah</td><td>Staff Salary</td><td class="t2">flat rate 156250.00</td><td class="num">${inr(R(156250))}</td></tr>
+     <tr><td></td><td>TDS on Salary</td><td class="t2">estimated salary 1875000.00 less standard deduction 75000.00 = total income 1800000.00; tax 160000.00 less rebate 0.00 plus cess 6400.00 = 166400.00 for the year; less 97069.00 deducted, over 5 months</td><td class="num">${inr(R(13867))}</td></tr>
+     <tr class="total"><td colspan="3">Net salary ${prov('eng','engine')}</td><td class="num">${inr(R(142383))}</td></tr></tbody></table>
+    <h2 style="margin-top:16px">Journal</h2><table class="t"><thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+     <tr><td>Staff Salary</td><td class="num">${inr(R(156250))}</td><td></td></tr><tr><td>TDS on Salary</td><td></td><td class="num">${inr(R(13867))}</td></tr><tr><td>Salary Payable</td><td></td><td class="num">${inr(R(142383))}</td></tr></tbody></table>
+    <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('save')}Post the salary ${kb('Ctrl+A')}</button></div></div>
+    <div class="card pad"><h2>Auto-fill</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Each employee of the group with salary details in force is filled from the attendance and the pay heads.</li><li>Income tax is the year's tax less what was deducted, spread over the months left.</li><li>PF and ESI contributions are processed on their own, from the posted salary.</li></ul></div></div>`}
+  if(st==='statutory'){const tot=(k)=>inr(PAY_EMP.reduce((s,e)=>s+e[k],0));
+   return head+payPeriod('Factory')+`<div><div class="card" style="margin-bottom:12px"><h2 style="padding:12px 16px 0">PF, monthly statement</h2><table class="t"><thead><tr><th>Employee</th><th>PF number</th><th class="num">Days</th><th class="num">PF wages</th><th class="num">Employee 12%</th><th class="num">EPS 8.33%</th><th class="num">EPF</th></tr></thead><tbody>
+     ${PAY_EMP.map((e,i)=>`<tr class="${i===0?'sel':''}"><td>${esc(e.name)}</td><td>${e.pf}</td><td class="num">${e.days}</td><td class="num">${inr(e.basic)}</td><td class="num">${inr(e.pfee)}</td><td class="num">${inr(e.eps)}</td><td class="num">${inr(e.epf)}</td></tr>`).join('')}
+     <tr class="total"><td colspan="3">Total ${prov('eng','engine')}</td><td class="num">${tot('basic')}</td><td class="num">${tot('pfee')}</td><td class="num">${tot('eps')}</td><td class="num">${tot('epf')}</td></tr></tbody></table></div>
+    <div class="grid g2"><div class="card"><h2 style="padding:12px 16px 0">ESI, monthly statement</h2><table class="t"><thead><tr><th>Employee</th><th>ESI number</th><th class="num">Days</th><th class="num">Wages</th><th class="num">Employee</th><th class="num">Employer</th></tr></thead><tbody>
+     ${PAY_EMP.map(e=>`<tr><td>${esc(e.name)}</td><td>${e.esi}</td><td class="num">${e.days}</td><td class="num">${inr(e.basic+e.hra)}</td><td class="num">${inr(e.esiee)}</td><td class="num">${inr(e.esier)}</td></tr>`).join('')}
+     <tr class="total"><td colspan="3">Total</td><td class="num">${inr(R(30800))}</td><td class="num">${tot('esiee')}</td><td class="num">${tot('esier')}</td></tr></tbody></table></div>
+    <div class="card"><h2 style="padding:12px 16px 0">Professional tax, Maharashtra</h2><table class="t"><thead><tr><th>Employee</th><th class="num">Gross wages</th><th class="num">Tax</th></tr></thead><tbody>
+     ${PAY_EMP.map(e=>`<tr><td>${esc(e.name)}</td><td class="num">${inr(e.basic+e.hra)}</td><td class="num">${inr(e.pt)}</td></tr>`).join('')}
+     <tr class="total"><td>Total</td><td class="num">${inr(R(30800))}</td><td class="num">${tot('pt')}</td></tr></tbody></table></div></div></div>`}
+  if(st==='income-tax'){
+   const rows=[['31-07-2026'],['31-08-2026'],['30-09-2026']];
+   return head+`<div class="grid g-main"><div class="card"><h2 style="padding:12px 16px 0">Form 24Q, quarter 2 (July to September 2026)</h2><table class="t"><thead><tr><th>Employee</th><th>PAN</th><th>Date</th><th class="num">Amount paid</th><th class="num">Tax deducted</th></tr></thead><tbody>
+     ${rows.map(([d],i)=>`<tr class="${i===0?'sel':''}"><td>Meera Shah</td><td>ZZZZZ0103Z</td><td>${fmtDate(d)}</td><td class="num">${inr(R(156250))}</td><td class="num">${inr(R(13867))}</td></tr>`).join('')}
+     <tr class="total"><td colspan="3">Total ${prov('eng','engine')}</td><td class="num">${inr(R(468750))}</td><td class="num">${inr(R(41601))}</td></tr></tbody></table>
+     <p class="meta" style="padding:10px 16px">The rows are the data of the statement. Ledgerly does not write the statement file or the challan rows.</p></div>
+    <div class="card pad"><h2>Form 16</h2><div class="note warn" role="status">${ic('alert')}<span>Not shown: Form 16 needs the whole tax year. Meera Shah's salary is posted to October 2026; Part B is worked once March 2027 is posted.</span></div>
+     <p class="meta" style="margin-top:10px">${kb('Q')} next quarter ${kb('F4')} another employee</p></div></div>`}
+  const cols=['Basic Pay','House Rent Allowance','Employee PF @ 12%','Employee ESI @ 0.75%','Professional Tax'];
+  return head+payPeriod('Factory')+`<div class="card"><table class="t"><thead><tr><th>Employee</th>${cols.map(c=>`<th class="num">${c}</th>`).join('')}<th class="num">Net salary</th></tr></thead><tbody>
+    ${PAY_EMP.map((e,i)=>`<tr class="${i===0?'sel':''}"><td>${esc(e.name)}</td>${[e.basic,e.hra,e.pfee,e.esiee,e.pt].map(a=>`<td class="num">${inr(a)}</td>`).join('')}<td class="num">${inr(e.net)}</td></tr>`).join('')}
+    <tr class="total"><td>Total ${prov('eng','engine')}</td>${[22800,8000,2736,231,400].map(a=>`<td class="num">${inr(R(a))}</td>`).join('')}<td class="num">${inr(R(27433))}</td></tr></tbody></table>
+   <p class="meta" style="padding:10px 16px">Earnings ${inr(R(30800))} · deductions ${inr(R(3367))} · from the posted salary vouchers. ${kb('Enter')} opens the pay slip.</p></div>`;
+ },
+ key(k,e,st){if(isTyping())return false;
+  const tabs={'1':'pay-sheet','2':'pay-slip','3':'attendance','4':'process','5':'statutory','6':'income-tax'};
+  if(tabs[k]&&st!=='not-set'){go(hashFor('payroll',tabs[k]));return true}
+  if(k==='Ctrl+F4'&&st!=='not-set'){go(hashFor('payroll','process'));return true}
+  if(st==='pay-sheet'&&k==='Enter'){go(hashFor('payroll','pay-slip'));return true}
+  if(st==='process'&&k==='Ctrl+A'){toast('Posts the salary through the engine (mock).',true);return true}
+  if(k==='F4'&&st!=='not-set'){toast('Chooses another employee group or employee (mock).');return true}
+  if(k==='Alt+F2'&&st!=='not-set'){toast('Changes the period (mock).');return true}
+  if(st==='income-tax'&&k==='Q'){toast('Shows the next quarter (mock).');return true}
+  return false},
+ cmd(c){},
+ back(){return hashFor('home')},
+ keys(st){if(st==='not-set')return [['','Payroll'],['Esc','Back']];
+  if(st==='process')return [['','Process salary'],['Tab','Next field'],['Ctrl+A','Post'],['1-6','Tabs'],['Esc','Back']];
+  if(st==='income-tax')return [['','Income tax'],['Q','Quarter'],['F4','Employee'],['1-6','Tabs'],['Esc','Back']];
+  return [['','Payroll'],['1-6','Tabs'],['Alt+F2','Period'],['F4','Group'],['Ctrl+F4','Process'],['Esc','Back']]}
 };
 
 /* ---------- balance sheet with drill-down ---------- */
