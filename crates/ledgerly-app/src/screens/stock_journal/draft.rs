@@ -214,8 +214,9 @@ pub fn asks_godown(masters: &Masters) -> bool {
     masters.godowns.len() > 1
 }
 
-/// Reads a plain non-negative number: digits and at most one decimal point.
-fn number(label: &str, text: &str) -> Result<Decimal, String> {
+/// Reads a plain non-negative number: digits and at most one decimal point (also the stock
+/// note's, round s25).
+pub(crate) fn number(label: &str, text: &str) -> Result<Decimal, String> {
     let t = text.trim();
     if t.is_empty() {
         return Err(format!("{label} is missing"));

@@ -334,6 +334,10 @@ pub const SECURITY_KEY: &str = "security";
 pub const EXPORT_XML_KEY: &str = "export-xml";
 /// The palette key of the Import from a spreadsheet screen (S23).
 pub const SHEET_IMPORT_KEY: &str = "sheet-import";
+/// The palette key of the sales bills pending list (round s25).
+pub const SALES_PENDING_KEY: &str = "sales-bills-pending";
+/// The palette key of the purchase bills pending list (round s25).
+pub const PURCHASE_PENDING_KEY: &str = "purchase-bills-pending";
 
 /// The icon a palette row for `target` shows. Screens take the icon the mock's `PAL_SCREENS`
 /// gives them (`design/mock-v2/index.html:1109`); the kinds take the icons of `palResults`
@@ -419,6 +423,8 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(EINVOICE_KEY, "e-Invoice"),
         screen(TDS_KEY, "TDS and TCS"),
         screen(CHEQUES_KEY, "Cheque books"),
+        screen(SALES_PENDING_KEY, "Sales bills pending"),
+        screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST Returns"),
         screen(IMPORT_KEY, "Import from another app"),
@@ -834,6 +840,18 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         EINVOICE_KEY => books_of(ctx).and_then(|b| {
             let period = gst_return_period(b, today())?;
             Ok(Box::new(crate::screens::einvoice::EInvoiceScreen::new(period)) as Box<dyn Screen>)
+        }),
+        SALES_PENDING_KEY => company_open(ctx, "Sales bills pending").map(|()| {
+            Box::new(crate::screens::bills_pending::BillsPendingScreen::new(
+                ledgerly_api::TrackingSide::Sales,
+                today(),
+            )) as Box<dyn Screen>
+        }),
+        PURCHASE_PENDING_KEY => company_open(ctx, "Purchase bills pending").map(|()| {
+            Box::new(crate::screens::bills_pending::BillsPendingScreen::new(
+                ledgerly_api::TrackingSide::Purchase,
+                today(),
+            )) as Box<dyn Screen>
         }),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),

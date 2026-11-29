@@ -253,6 +253,9 @@ pub struct InvoiceDraft {
     /// The date of supply as typed, asked only on a purchase marked reverse charge: the time of
     /// supply then follows CGST Act s.12(3)/13(3), not the voucher date.
     pub supply_date_text: String,
+    /// The tracking number of a delivery or receipt note the invoice bills (round s25,
+    /// `tracking`): every stock line carries it and so moves no stock, the note moved it.
+    pub tracking: Option<String>,
 }
 
 impl InvoiceDraft {
@@ -285,6 +288,7 @@ impl InvoiceDraft {
             export: ExportDraft::default(),
             reverse_charge: None,
             supply_date_text: String::new(),
+            tracking: None,
         }
     }
 
@@ -696,7 +700,10 @@ impl InvoiceDraft {
                 continue;
             }
             match inventory_line(masters, &planned, row, index.saturating_add(1), account) {
-                Ok(line) => lines.push(line),
+                Ok(mut line) => {
+                    line.refs.tracking.clone_from(&self.tracking);
+                    lines.push(line);
+                }
                 Err(InvoiceError::Line { .. } | InvoiceError::NeedsAmount { .. }) if lenient => {}
                 Err(e) => return Err(e),
             }

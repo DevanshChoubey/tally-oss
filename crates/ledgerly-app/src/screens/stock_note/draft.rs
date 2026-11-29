@@ -1,0 +1,337 @@
+//! A delivery note, receipt note or rejection as typed, and the voucher it builds (round s25).
+//!
+//! The head is the date and the party; each row is an item, its tracking number, its godown
+//! (asked only when the company has more than one), a quantity and a rate. A row's amount is its
+//! quantity at its rate, worked out as on the stock journal ([`crate::screens::stock_journal::row_amount`]);
+//! the note's total comes from the model ([`ledgerly_model::validate::inventory_total`]), and the
+//! engine checks the tracking numbers again when it posts the note (rule C4).
+
+use std::collections::BTreeMap;
+
+use ledgerly_core::{
+    Date, FinancialYear, GodownId, LedgerId, Paise, Qty, Rate, StockItemId, VoucherTypeId,
+};
+use ledgerly_model::{
+    BaseVoucherKind, GodownAllocation, InventoryLine, LineRefs, Masters, Voucher, VoucherMode,
+    VoucherStatus,
+};
+use thiserror::Error;
+
+use crate::screens::stock_journal::{JournalRow, asks_godown, number, row_amount};
+use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, parse_entry_date};
+
+/// What the tracking box holds when the line carries no tracking number: the product's Not
+/// Applicable (the delivery note and receipt note pages, read 2026-11-29).
+pub const NOT_APPLICABLE: &str = "Not Applicable";
+
+/// The four notes of the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteKind {
+    /// Goods delivered to a customer before the sales invoice.
+    DeliveryNote,
+    /// Goods received from a supplier before the purchase invoice.
+    ReceiptNote,
+    /// Goods a customer returns.
+    RejectionIn,
+    /// Goods returned to a supplier.
+    RejectionOut,
+}
+
+impl NoteKind {
+    /// The voucher kind it posts.
+    #[must_use]
+    pub fn base(self) -> BaseVoucherKind {
+        match self {
+            NoteKind::DeliveryNote => BaseVoucherKind::DeliveryNote,
+            NoteKind::ReceiptNote => BaseVoucherKind::ReceiptNote,
+            NoteKind::RejectionIn => BaseVoucherKind::RejectionIn,
+            NoteKind::RejectionOut => BaseVoucherKind::RejectionOut,
+        }
+    }
+
+    /// The kind's name, as the mock's `STOCK_NOTE` writes it.
+    #[must_use]
+    pub fn title(self) -> &'static str {
+        match self {
+            NoteKind::DeliveryNote => "Delivery Note",
+            NoteKind::ReceiptNote => "Receipt Note",
+            NoteKind::RejectionIn => "Rejection In",
+            NoteKind::RejectionOut => "Rejection Out",
+        }
+    }
+
+    /// `true` for a rejection, whose tracking number is one of the party's notes.
+    #[must_use]
+    pub fn is_rejection(self) -> bool {
+        match self {
+            NoteKind::RejectionIn | NoteKind::RejectionOut => true,
+            NoteKind::DeliveryNote | NoteKind::ReceiptNote => false,
+        }
+    }
+
+    /// `true` for the sales side (a delivery note and a rejection in).
+    #[must_use]
+    pub fn is_sales(self) -> bool {
+        match self {
+            NoteKind::DeliveryNote | NoteKind::RejectionIn => true,
+            NoteKind::ReceiptNote | NoteKind::RejectionOut => false,
+        }
+    }
+}
+
+/// One row, as typed.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NoteRow {
+    /// The item, once picked.
+    pub item: Option<StockItemId>,
+    /// The text in the item field.
+    pub item_text: String,
+    /// The tracking number, or [`NOT_APPLICABLE`].
+    pub tracking_text: String,
+    /// The godown, once picked.
+    pub godown: Option<GodownId>,
+    /// The text in the godown field.
+    pub godown_text: String,
+    /// The quantity, in the item's unit.
+    pub qty_text: String,
+    /// The rate per unit, in rupees.
+    pub rate_text: String,
+}
+
+impl NoteRow {
+    /// `true` when nothing is typed in the row.
+    #[must_use]
+    pub fn is_blank(&self) -> bool {
+        self.item.is_none()
+            && self.godown.is_none()
+            && [
+                &self.item_text,
+                &self.tracking_text,
+                &self.godown_text,
+                &self.qty_text,
+                &self.rate_text,
+            ]
+            .iter()
+            .all(|t| t.trim().is_empty())
+    }
+
+    /// The row as the stock journal's, whose amount rule it shares.
+    fn as_journal(&self) -> JournalRow {
+        JournalRow {
+            item: self.item,
+            item_text: self.item_text.clone(),
+            godown: self.godown,
+            godown_text: self.godown_text.clone(),
+            qty_text: self.qty_text.clone(),
+            rate_text: self.rate_text.clone(),
+        }
+    }
+
+    /// The amount of the row, or what is wrong.
+    ///
+    /// # Errors
+    /// What is missing or does not read.
+    pub fn amount(&self, masters: &Masters) -> Result<Paise, String> {
+        row_amount(masters, &self.as_journal())
+    }
+}
+
+/// Why the typed note does not build a voucher.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum NoteError {
+    /// The date does not read as a date of the year.
+    #[error("date: {0}")]
+    Date(String),
+    /// No party is picked.
+    #[error("party: choose the party")]
+    Party,
+    /// A row is incomplete or does not read.
+    #[error("inventory line {line}: {reason}")]
+    Line {
+        /// The line, from 1.
+        line: usize,
+        /// What is wrong.
+        reason: String,
+    },
+    /// No row is typed.
+    #[error("enter at least one item")]
+    Empty,
+}
+
+/// A note being entered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteDraft {
+    /// The kind of note.
+    pub kind: NoteKind,
+    /// The voucher type.
+    pub type_id: VoucherTypeId,
+    /// Date text, `dd-mm-yyyy`.
+    pub date_text: String,
+    /// The party, once picked.
+    pub party: Option<LedgerId>,
+    /// The text in the party field.
+    pub party_text: String,
+    /// The rows; the last is always blank.
+    pub rows: Vec<NoteRow>,
+    /// The narration.
+    pub narration: String,
+}
+
+impl NoteDraft {
+    /// An empty note of `kind` and `type_id` dated `date_text`.
+    #[must_use]
+    pub fn new(kind: NoteKind, type_id: VoucherTypeId, date_text: String) -> Self {
+        Self {
+            kind,
+            type_id,
+            date_text,
+            party: None,
+            party_text: String::new(),
+            rows: vec![NoteRow::default()],
+            narration: String::new(),
+        }
+    }
+
+    /// Keeps exactly one blank row at the end.
+    pub fn keep_tail(&mut self) {
+        while self.rows.len() > 1 && self.rows.iter().rev().take(2).all(NoteRow::is_blank) {
+            self.rows.pop();
+        }
+        if self.rows.last().is_none_or(|r| !r.is_blank()) {
+            self.rows.push(NoteRow::default());
+        }
+    }
+
+    /// `true` when nothing is typed.
+    #[must_use]
+    pub fn is_blank(&self) -> bool {
+        self.party.is_none()
+            && self.party_text.trim().is_empty()
+            && self.rows.iter().all(NoteRow::is_blank)
+            && self.narration.trim().is_empty()
+    }
+
+    /// The typed rows as inventory lines. Blank rows are skipped.
+    ///
+    /// # Errors
+    /// [`NoteError::Line`] for the first row that does not build.
+    pub fn lines(&self, masters: &Masters) -> Result<Vec<InventoryLine>, NoteError> {
+        let mut out = Vec::new();
+        for (i, row) in self.rows.iter().enumerate() {
+            if row.is_blank() {
+                continue;
+            }
+            let line = row_line(masters, row).map_err(|reason| NoteError::Line {
+                line: i.saturating_add(1),
+                reason,
+            })?;
+            out.push(line);
+        }
+        Ok(out)
+    }
+
+    /// The voucher to post: id 0 and no number, so the API gives the next number of the series.
+    ///
+    /// # Errors
+    /// [`NoteError`] for a bad date, no party, a row that does not build, or no row at all.
+    pub fn build(&self, masters: &Masters, fy: FinancialYear) -> Result<Voucher, NoteError> {
+        let date: Date =
+            parse_entry_date(&self.date_text, fy).map_err(|e| NoteError::Date(e.to_string()))?;
+        let party = self.party.ok_or(NoteError::Party)?;
+        let lines = self.lines(masters)?;
+        if lines.is_empty() {
+            return Err(NoteError::Empty);
+        }
+        Ok(Voucher {
+            id: UNASSIGNED_VOUCHER_ID,
+            type_id: self.type_id,
+            number: None,
+            series: None,
+            date,
+            supply_date: None,
+            payment_date: None,
+            status: VoucherStatus::Regular,
+            mode: VoucherMode::ItemInvoice,
+            party: Some(party),
+            place_of_supply: None,
+            reverse_charge: false,
+            reference: None,
+            reference_date: None,
+            narration: self.narration.trim().to_owned(),
+            ledger_lines: Vec::new(),
+            inventory_lines: lines,
+            gst: None,
+            tally: None,
+            extra: BTreeMap::new(),
+        })
+    }
+}
+
+/// The tracking number a row's text names: `None` for Not Applicable.
+///
+/// # Errors
+/// An empty box.
+pub fn tracking_of(text: &str) -> Result<Option<String>, String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Err(format!("choose a tracking number, or {NOT_APPLICABLE}"));
+    }
+    if t.eq_ignore_ascii_case(NOT_APPLICABLE) {
+        return Ok(None);
+    }
+    Ok(Some(t.to_owned()))
+}
+
+/// One typed row as an inventory line.
+fn row_line(masters: &Masters, row: &NoteRow) -> Result<InventoryLine, String> {
+    let amount = row.amount(masters)?;
+    let item = row
+        .item
+        .and_then(|id| masters.stock_items.get(&id))
+        .ok_or_else(|| "choose an item".to_owned())?;
+    if item.batches_enabled {
+        // Not built: a note's batch allocation (round s25, PARITY-GAPS).
+        return Err(format!(
+            "'{}' is kept in batches, and a note with batches is not built yet",
+            item.name
+        ));
+    }
+    let tracking = tracking_of(&row.tracking_text)?;
+    let qty = number("quantity", &row.qty_text)?;
+    let rate = number("rate", &row.rate_text)?;
+    let godown = if asks_godown(masters) {
+        row.godown.ok_or_else(|| {
+            let typed = row.godown_text.trim();
+            if typed.is_empty() {
+                "choose a godown".to_owned()
+            } else {
+                format!("no godown named \"{typed}\"")
+            }
+        })?
+    } else {
+        *masters
+            .godowns
+            .keys()
+            .next()
+            .ok_or_else(|| "the company has no godown".to_owned())?
+    };
+    Ok(InventoryLine {
+        refs: LineRefs {
+            side: None,
+            tracking,
+        },
+        item: item.id,
+        qty: Qty(qty),
+        unit: item.unit,
+        rate: Rate(rate),
+        discount_percent: None,
+        amount,
+        ledger: None,
+        godowns: vec![GodownAllocation {
+            godown,
+            batch: None,
+            qty: Qty(qty),
+            amount,
+        }],
+    })
+}

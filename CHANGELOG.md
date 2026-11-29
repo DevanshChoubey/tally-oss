@@ -49,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an average cost item, a purchase against a receipt note at another rate adds the difference to
   the stock's cost, and a rejection out against it takes its quantity and value off the cost;
   under the other methods a bill at another rate is refused.
+  In the app: Alt+F8 Delivery Note, Alt+F9 Receipt Note, Ctrl+F6 Rejection In and Ctrl+F5
+  Rejection Out, each line with its Tracking No. (the note's own number; for a rejection, the
+  party's numbers pending), godown, quantity and rate, and the engine's total; Sales and Purchase
+  bills pending (palette); and a Tracking No. box on a sales or purchase invoice for a party with
+  numbers pending, which bills the note. A note line of an item kept in batches is not built.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

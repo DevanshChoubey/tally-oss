@@ -31,6 +31,12 @@ new-debit-note = ["Alt+F5"]
 # Alt+F7 Stock Journal: the stock journal page (https://help.tallysolutions.com/stock-journal/),
 # read 2026-11-29.
 new-stock-journal = ["Alt+F7"]
+# Alt+F8 Delivery Note, Alt+F9 Receipt Note, Ctrl+F6 Rejection In, Ctrl+F5 Rejection Out: the
+# keyboard shortcut page, read 2026-11-23 (docs/research/02-ux-keyboard.md section 3.2).
+new-delivery-note = ["Alt+F8"]
+new-receipt-note = ["Alt+F9"]
+new-rejection-in = ["Ctrl+F6"]
+new-rejection-out = ["Ctrl+F5"]
 
 # Context and screens.
 change-period = ["F2"]

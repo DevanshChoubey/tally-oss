@@ -1744,6 +1744,26 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - A note not yet billed moves the closing stock on the profit and loss and the balance sheet and
   posts no entry: the TallyPrime delivery note, receipt note and Purchase Bills Pending pages give
   no accounting entry for it (it shows in the bills pending list).
+
+### Delivery and receipt notes in the app (round s25, `stock-note.*`, `bills-pending.*`, `sales-invoice.tracking`)
+
+- Alt+F8 Delivery Note, Alt+F9 Receipt Note, Ctrl+F6 Rejection In, Ctrl+F5 Rejection Out (the
+  shortcut page read 2026-11-23, docs/research/02-ux-keyboard.md section 3.2): the party, then
+  each line's item, Tracking No., godown (with more than one), quantity, rate and amount; the
+  total is the engine's. A note's Tracking No. starts as its own number (the New Number of the
+  pages); a rejection's list is the party's numbers still pending in the engine's bills pending
+  list, with Not Applicable. Refusals (another party's number, say) are the engine's reason.
+- Sales bills pending and Purchase bills pending (palette): the engine's list as on today, per
+  tracking number, party and item, with the quantity noted, billed and pending.
+- A sales or purchase invoice for a party with numbers pending shows a Tracking No. box under the
+  head; the number picked goes on every stock line of the invoice, which then moves no stock.
+- **DIFFERENT** the invoice's Tracking No. is one per invoice, picked from a list box with the
+  mouse, not asked per line with the keyboard as the pages show; a bill of two notes is two
+  invoices here. It keeps the shared invoice screen's key order unchanged.
+- **NOT BUILT** a note or rejection line of an item kept in batches (the screen refuses it with
+  the reason): the batch allocation of the invoice is not on the note screen yet.
+- **NOT BUILT** an invoice line that bills only part of a note's quantity under the number of one
+  line and the rest without: every stock line of the invoice takes the number.
 - **DELIBERATE** an invoice line with no tracking number moves stock as before. An older release's
   receipt note page (<https://help.tallysolutions.com/docs/te9rel66/Voucher_Entry/Inventory_Vouchers/Receipt_Note_Voucher_GRN.htm>)
   says a purchase with Tracking No. Not Applicable updates the accounts "without increasing the

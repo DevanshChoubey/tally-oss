@@ -13,6 +13,7 @@
 mod draft;
 mod draw;
 
+pub(crate) use draft::number;
 pub use draft::{JournalDraft, JournalError, JournalRow, asks_godown, row_amount, side_label};
 
 use egui::Ui;

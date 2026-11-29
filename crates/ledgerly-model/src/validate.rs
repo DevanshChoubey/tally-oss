@@ -156,8 +156,19 @@ fn check_party(v: &Voucher, base: BaseVoucherKind, masters: &Masters) -> Result<
     Ok(())
 }
 
-/// The debit and credit totals of a set of ledger lines.
+/// The total of a delivery note's, receipt note's or rejection's lines (round s25), for the stock
+/// note screen, which asks here instead of adding lines itself (rule C4).
 ///
+/// # Errors
+/// [`VoucherError::Money`] when the total overflows.
+pub fn inventory_total(lines: &[crate::voucher::InventoryLine]) -> Result<Paise, VoucherError> {
+    let mut total = Paise::ZERO;
+    for line in lines {
+        total = total.checked_add(line.amount)?;
+    }
+    Ok(total)
+}
+
 /// The Source and Destination totals of a stock journal's lines (round s25), for the stock
 /// journal screen, which asks here instead of adding lines itself (rule C4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,6 +212,8 @@ impl JournalTotals {
     }
 }
 
+/// The debit and credit totals of a set of ledger lines.
+///
 /// The same sums `validate_voucher` checks for balance (spec 5 invariant 1); a screen that shows
 /// a voucher's totals asks here instead of adding lines itself (rule C4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

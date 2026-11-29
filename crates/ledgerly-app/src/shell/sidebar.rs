@@ -20,6 +20,7 @@ use super::navigate::{self, NavError, SidebarEntry, SidebarGroup};
 use crate::i18n::Tr;
 use crate::keymap::Action;
 use crate::palette::{PaletteTarget, RunCommand};
+use crate::screens::stock_note::NoteKind;
 use crate::screens::voucher_entry::VoucherEntryScreen;
 use crate::theme::{RADIUS_S, TEXT_BODY, TEXT_CAP, Tokens};
 use crate::ui::icon::{self, ICON_SIZE, Icon};
@@ -72,6 +73,10 @@ pub fn command_route(action: Action) -> CommandRoute {
         | Action::NewCreditNote
         | Action::NewDebitNote
         | Action::NewStockJournal
+        | Action::NewDeliveryNote
+        | Action::NewReceiptNote
+        | Action::NewRejectionIn
+        | Action::NewRejectionOut
         | Action::Help => CommandRoute::Screen,
         Action::ChangePeriod
         | Action::SwitchCompany
@@ -176,6 +181,10 @@ fn command_screen(action: Action, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavEr
         Action::NewReceipt => entry_screen(ctx, BaseVoucherKind::Receipt),
         Action::NewJournal => entry_screen(ctx, BaseVoucherKind::Journal),
         Action::NewStockJournal => stock_journal_screen(ctx),
+        Action::NewDeliveryNote => stock_note_screen(ctx, NoteKind::DeliveryNote),
+        Action::NewReceiptNote => stock_note_screen(ctx, NoteKind::ReceiptNote),
+        Action::NewRejectionIn => stock_note_screen(ctx, NoteKind::RejectionIn),
+        Action::NewRejectionOut => stock_note_screen(ctx, NoteKind::RejectionOut),
         Action::Help => {
             navigate::open_target(&PaletteTarget::Report(navigate::KEYS_KEY.to_owned()), ctx)
         }
@@ -253,6 +262,26 @@ fn stock_journal_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
         }),
         Err(e) => Err(NavError::Unsupported {
             what: "a new stock journal".to_owned(),
+            reason: e.to_string(),
+        }),
+    }
+}
+
+fn stock_note_screen(ctx: &AppCtx, kind: NoteKind) -> Result<Box<dyn Screen>, NavError> {
+    let books = loaded(ctx)?;
+    match crate::screens::stock_note::StockNoteScreen::open(
+        books,
+        kind,
+        year_of(books),
+        navigate::today(),
+    ) {
+        Ok(Outcome::Value(screen)) => Ok(Box::new(screen)),
+        Ok(Outcome::Unsupported(u)) => Err(NavError::Unsupported {
+            what: u.what,
+            reason: u.reason,
+        }),
+        Err(e) => Err(NavError::Unsupported {
+            what: format!("a new {}", kind.title().to_lowercase()),
             reason: e.to_string(),
         }),
     }

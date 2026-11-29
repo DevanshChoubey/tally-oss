@@ -1,0 +1,673 @@
+//! Delivery notes, receipt notes and rejections (round s25): goods moved under a tracking number,
+//! with no account changed.
+//!
+//! Sources, read 2026-11-29: the delivery note page (<https://help.tallysolutions.com/delivery-note/>)
+//! and the receipt note page (<https://help.tallysolutions.com/receipt-note/>): the party, then
+//! each item line with its godown, quantity, rate and amount, and a Tracking No. (a New Number,
+//! or Not Applicable); the stock moves when the note is recorded and the invoice against the
+//! number is accounted for. The purchases FAQ (<https://help.tallysolutions.com/purchases-faq/>):
+//! a Rejection Out returns goods against a receipt note; the delivery note page names Rejections
+//! In for customer returns. The screen is drawn to the mock's `stock-note.*` states
+//! (`design/mock-v2/index.html`).
+//!
+//! The screen holds no stock logic (rule C4): a note's own tracking number is the number the
+//! engine predicts for it, a rejection offers the party's numbers from the engine's bills pending
+//! list, and the engine refuses a number of another side or party, and the screen shows its
+//! reason.
+
+mod draft;
+mod draw;
+
+pub use draft::{NOT_APPLICABLE, NoteDraft, NoteError, NoteKind, NoteRow, tracking_of};
+
+use crate::worker::Poll;
+
+use egui::Ui;
+use ledgerly_api::{TrackingPending as Pending, TrackingSide};
+use ledgerly_core::{Date, FinancialYear, Outcome, VoucherTypeId};
+use ledgerly_model::{Books, Masters};
+
+use crate::i18n::Tr;
+use crate::keymap::{self, Action, Keymap};
+use crate::screen::KeyHint;
+use crate::screens::item_invoice::extras::Extras;
+use crate::screens::voucher_entry::{
+    OpenError, PickerItem, format_entry_date, parse_entry_date, search_ledgers,
+};
+use crate::shell::submit::{self, CommandReply};
+use crate::worker::Ticket;
+use crate::{AppCtx, Screen, ScreenAction};
+
+/// The box that has the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteField {
+    /// The date.
+    Date,
+    /// The party.
+    Party,
+    /// The item of a row.
+    Item(usize),
+    /// The tracking number of a row.
+    Tracking(usize),
+    /// The godown of a row (a company with more than one godown).
+    Godown(usize),
+    /// The quantity of a row.
+    Qty(usize),
+    /// The rate of a row.
+    Rate(usize),
+    /// The narration.
+    Narration,
+}
+
+/// The note under the lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoteNotice {
+    /// What happened.
+    Info(String),
+    /// Why nothing was saved.
+    Error(String),
+}
+
+/// One entry of the list under the box: what it shows and what picking it puts in the box.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Choice {
+    label: String,
+    value: String,
+}
+
+/// The pending list asked of the engine, and the date it was asked for.
+type PendingTicket = Ticket<Result<Outcome<Vec<Pending>>, String>>;
+
+/// The delivery note, receipt note and rejection entry screen.
+pub struct StockNoteScreen {
+    tr: Tr,
+    keymap: Keymap,
+    type_name: String,
+    fy: FinancialYear,
+    /// The note as typed.
+    pub draft: NoteDraft,
+    focus: NoteField,
+    focus_pending: bool,
+    pick: usize,
+    notice: Option<NoteNotice>,
+    confirm_discard: bool,
+    outbox: Option<ledgerly_model::Voucher>,
+    posting: Option<Ticket<CommandReply>>,
+    extras: Extras,
+    /// The engine's bills pending list of the note's side, as on the date it was asked for.
+    pending: Option<(Date, Vec<Pending>)>,
+    pending_ticket: Option<(Date, PendingTicket)>,
+}
+
+impl std::fmt::Debug for StockNoteScreen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StockNoteScreen")
+            .field("draft", &self.draft)
+            .field("focus", &self.focus)
+            .field("notice", &self.notice)
+            .finish_non_exhaustive()
+    }
+}
+
+impl StockNoteScreen {
+    /// A new note of `kind` of the company's first active voucher type of that kind, dated
+    /// `today`, in financial year `fy`.
+    ///
+    /// Returns `Unsupported` when the company has no such voucher type, or does not keep
+    /// inventory.
+    ///
+    /// # Errors
+    /// [`OpenError`] is kept for the shape the other entry screens share; none is raised today.
+    pub fn open(
+        books: &Books,
+        kind: NoteKind,
+        fy: FinancialYear,
+        today: Date,
+    ) -> Result<Outcome<Self>, OpenError> {
+        let what = format!("a {}", kind.title().to_lowercase());
+        if !books.company.features.inventory {
+            return Ok(Outcome::unsupported(
+                what,
+                "the company does not keep inventory (F11)",
+            ));
+        }
+        let Some(vt) = books
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == kind.base() && t.active)
+        else {
+            return Ok(Outcome::unsupported(
+                what,
+                format!("the company has no active {} voucher type", kind.title()),
+            ));
+        };
+        Ok(Outcome::Value(Self::for_type(
+            kind,
+            vt.id,
+            vt.name.clone(),
+            fy,
+            today,
+        )))
+    }
+
+    /// A new note of `kind` of voucher type `type_id`, called `type_name`.
+    #[must_use]
+    pub fn for_type(
+        kind: NoteKind,
+        type_id: VoucherTypeId,
+        type_name: String,
+        fy: FinancialYear,
+        today: Date,
+    ) -> Self {
+        Self {
+            tr: Tr::default(),
+            keymap: keymap::classic(),
+            type_name,
+            fy,
+            draft: NoteDraft::new(kind, type_id, format_entry_date(today)),
+            focus: NoteField::Party,
+            focus_pending: true,
+            pick: 0,
+            notice: None,
+            confirm_discard: false,
+            outbox: None,
+            posting: None,
+            extras: Extras::default(),
+            pending: None,
+            pending_ticket: None,
+        }
+    }
+
+    /// Replaces the key map the screen reads its keys from.
+    pub fn set_keymap(&mut self, keymap: Keymap) {
+        self.keymap = keymap;
+    }
+
+    /// The box that has the keyboard.
+    #[must_use]
+    pub fn focus(&self) -> NoteField {
+        self.focus
+    }
+
+    /// The note under the lines.
+    #[must_use]
+    pub fn notice(&self) -> Option<&NoteNotice> {
+        self.notice.as_ref()
+    }
+
+    /// The number the engine predicts for the note, once it has answered.
+    #[must_use]
+    pub fn predicted_number(&self) -> Option<&str> {
+        self.extras.number.as_deref()
+    }
+
+    /// Sets the number the engine predicts (as its answer does; for tests without a worker).
+    pub fn set_predicted_number(&mut self, number: Option<String>) {
+        self.extras.number = number;
+    }
+
+    /// Sets the engine's bills pending list as on `date` (as its answer does; for tests without
+    /// a worker).
+    pub fn set_pending(&mut self, date: Date, rows: Vec<Pending>) {
+        self.pending = Some((date, rows));
+    }
+
+    /// Puts the keyboard on `field`.
+    pub fn go(&mut self, field: NoteField) {
+        self.focus = field;
+        self.focus_pending = true;
+        self.pick = 0;
+    }
+
+    /// Ctrl+A: checks the note and, when it builds, leaves it for posting
+    /// ([`Self::take_save_request`]).
+    pub fn save(&mut self, masters: &Masters) {
+        match self.draft.build(masters, self.fy) {
+            Ok(v) => {
+                self.outbox = Some(v);
+                self.notice = Some(NoteNotice::Info("Checking with the engine...".to_owned()));
+            }
+            Err(e) => self.notice = Some(NoteNotice::Error(e.to_string())),
+        }
+    }
+
+    /// The voucher the user asked to save, once.
+    pub fn take_save_request(&mut self) -> Option<ledgerly_model::Voucher> {
+        self.outbox.take()
+    }
+
+    /// Shows the engine's answer: a posted note starts a fresh one with the same date; anything
+    /// else keeps the note and says why nothing was saved.
+    pub fn finish_post(&mut self, reply: CommandReply) {
+        match reply {
+            CommandReply::Booked(_) => {
+                self.draft = NoteDraft::new(
+                    self.draft.kind,
+                    self.draft.type_id,
+                    self.draft.date_text.clone(),
+                );
+                self.extras.forget_number();
+                self.pending = None;
+                self.notice = Some(NoteNotice::Info(format!(
+                    "Saved. Next {}.",
+                    self.draft.kind.title().to_lowercase()
+                )));
+                self.go(NoteField::Party);
+            }
+            CommandReply::Unsupported(u) => {
+                self.notice = Some(NoteNotice::Error(format!(
+                    "Not saved: not supported yet: {} ({})",
+                    u.what, u.reason
+                )));
+            }
+            CommandReply::Failed(reason) => {
+                self.notice = Some(NoteNotice::Error(format!("Not saved: {reason}")));
+            }
+        }
+    }
+
+    /// Enter on `field`: picks the highlighted entry of the list, then moves to the next box.
+    /// Enter on an empty item ends the list (End of List).
+    pub fn submit(&mut self, masters: &Masters, field: NoteField) {
+        self.focus = field;
+        let next = match field {
+            NoteField::Date => NoteField::Party,
+            NoteField::Party => {
+                if !self.pick_party(masters) {
+                    return;
+                }
+                NoteField::Item(0)
+            }
+            NoteField::Item(i) => {
+                if self.pick_item(masters, i) {
+                    self.fill_own_number(i);
+                    NoteField::Tracking(i)
+                } else {
+                    let empty = self
+                        .draft
+                        .rows
+                        .get(i)
+                        .is_none_or(|r| r.item.is_none() && r.item_text.trim().is_empty());
+                    if !empty {
+                        return;
+                    }
+                    NoteField::Narration
+                }
+            }
+            NoteField::Tracking(i) => {
+                self.pick_tracking(masters, i);
+                if crate::screens::stock_journal::asks_godown(masters) {
+                    NoteField::Godown(i)
+                } else {
+                    NoteField::Qty(i)
+                }
+            }
+            NoteField::Godown(i) => {
+                if !self.pick_godown(masters, i) {
+                    return;
+                }
+                NoteField::Qty(i)
+            }
+            NoteField::Qty(i) => NoteField::Rate(i),
+            NoteField::Rate(i) => {
+                self.draft.keep_tail();
+                NoteField::Item(i.saturating_add(1))
+            }
+            NoteField::Narration => NoteField::Narration,
+        };
+        self.draft.keep_tail();
+        self.go(next);
+    }
+
+    /// A delivery or receipt note's row takes the note's own number, the New Number the engine
+    /// predicts, when nothing is typed in its tracking box.
+    fn fill_own_number(&mut self, i: usize) {
+        if self.draft.kind.is_rejection() {
+            return;
+        }
+        let Some(number) = self.extras.number.clone() else {
+            return;
+        };
+        if let Some(row) = self.draft.rows.get_mut(i)
+            && row.tracking_text.trim().is_empty()
+        {
+            row.tracking_text = number;
+        }
+    }
+
+    /// Picks the highlighted party, or keeps the one already picked. `false` when none is.
+    fn pick_party(&mut self, masters: &Masters) -> bool {
+        if self.draft.party.is_some() {
+            return true;
+        }
+        let hits = party_hits(masters, &self.draft.party_text);
+        let Some(hit) = hits.get(self.pick).or_else(|| hits.first()) else {
+            self.notice = Some(NoteNotice::Error(format!(
+                "No ledger named \"{}\". Pick one from the list or create it in Masters.",
+                self.draft.party_text.trim()
+            )));
+            return false;
+        };
+        self.draft.party = Some(hit.0);
+        self.draft.party_text.clone_from(&hit.1);
+        true
+    }
+
+    /// Picks the highlighted item for row `i`, or keeps the one already picked. `false` when the
+    /// row has no item.
+    fn pick_item(&mut self, masters: &Masters, i: usize) -> bool {
+        let pick = self.pick;
+        let Some(row) = self.draft.rows.get_mut(i) else {
+            return false;
+        };
+        if row.item.is_some() {
+            return true;
+        }
+        if row.item_text.trim().is_empty() {
+            return false;
+        }
+        let hits = crate::screens::item_invoice::search_items(masters, &row.item_text);
+        let Some(hit) = hits.get(pick).or_else(|| hits.first()) else {
+            self.notice = Some(NoteNotice::Error(format!(
+                "No item named \"{}\". Pick one from the list or create it in Masters.",
+                row.item_text.trim()
+            )));
+            return false;
+        };
+        row.item = Some(hit.id);
+        row.item_text.clone_from(&hit.name);
+        true
+    }
+
+    /// Puts the highlighted tracking choice in row `i`'s box; with no choice the typed text
+    /// stays, a number the engine checks when the note posts.
+    fn pick_tracking(&mut self, masters: &Masters, i: usize) {
+        let choices = self.tracking_choices(masters, i);
+        let Some(choice) = choices.get(self.pick).or_else(|| choices.first()) else {
+            return;
+        };
+        let value = choice.value.clone();
+        if let Some(row) = self.draft.rows.get_mut(i) {
+            row.tracking_text = value;
+        }
+    }
+
+    /// As [`Self::pick_item`] for the godown.
+    fn pick_godown(&mut self, masters: &Masters, i: usize) -> bool {
+        let pick = self.pick;
+        let Some(row) = self.draft.rows.get_mut(i) else {
+            return false;
+        };
+        if row.godown.is_some() {
+            return true;
+        }
+        let hits = crate::screens::item_invoice::search_godowns(masters, &row.godown_text);
+        let Some(hit) = hits.get(pick).or_else(|| hits.first()) else {
+            self.notice = Some(NoteNotice::Error(format!(
+                "No godown named \"{}\".",
+                row.godown_text.trim()
+            )));
+            return false;
+        };
+        row.godown = Some(hit.id);
+        row.godown_text.clone_from(&hit.name);
+        true
+    }
+
+    /// Ctrl+D: removes the row the keyboard is on.
+    pub fn delete_line(&mut self) {
+        let (NoteField::Item(i)
+        | NoteField::Tracking(i)
+        | NoteField::Godown(i)
+        | NoteField::Qty(i)
+        | NoteField::Rate(i)) = self.focus
+        else {
+            return;
+        };
+        if i < self.draft.rows.len() {
+            self.draft.rows.remove(i);
+        }
+        self.draft.keep_tail();
+        let last = self.draft.rows.len().saturating_sub(1);
+        self.go(NoteField::Item(i.min(last)));
+    }
+
+    /// The tracking numbers row `i` may take, filtered by what is typed in its box: a note's own
+    /// predicted number, or a rejection's party's numbers still pending in the engine's list for
+    /// the row's item; then Not Applicable.
+    fn tracking_choices(&self, masters: &Masters, i: usize) -> Vec<Choice> {
+        let Some(row) = self.draft.rows.get(i) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        if self.draft.kind.is_rejection() {
+            if let (Some(party), Some((_, rows))) = (self.draft.party, self.pending.as_ref()) {
+                // The line names its item, so the list does not repeat it: the pending quantity
+                // and the note's date fit beside the number.
+                for p in rows.iter().filter(|p| {
+                    p.party == party
+                        && row.item.is_none_or(|item| item == p.item)
+                        && p.pending.0.is_sign_positive()
+                        && !p.pending.0.is_zero()
+                }) {
+                    let unit = masters
+                        .stock_items
+                        .get(&p.item)
+                        .and_then(|it| masters.units.get(&it.unit))
+                        .map_or("", |u| u.symbol.as_str());
+                    out.push(Choice {
+                        label: format!(
+                            "{}   \u{b7} {} {unit} pending \u{b7} {}",
+                            p.tracking,
+                            p.pending.0.normalize(),
+                            crate::ui::format::date(p.first_date)
+                        ),
+                        value: p.tracking.clone(),
+                    });
+                }
+            }
+        } else if let Some(number) = &self.extras.number {
+            out.push(Choice {
+                label: format!("{number}   \u{b7} New Number"),
+                value: number.clone(),
+            });
+        }
+        out.push(Choice {
+            label: NOT_APPLICABLE.to_owned(),
+            value: NOT_APPLICABLE.to_owned(),
+        });
+        let typed = row.tracking_text.trim().to_lowercase();
+        if typed.is_empty() {
+            return out;
+        }
+        out.into_iter()
+            .filter(|c| c.value.to_lowercase().contains(&typed))
+            .filter(|c| c.value.to_lowercase() != typed)
+            .collect()
+    }
+
+    /// The list under the box that has the keyboard: parties, items, tracking numbers or godowns
+    /// matching what is typed.
+    fn picker_labels(&self, masters: &Masters) -> Vec<String> {
+        match self.focus {
+            NoteField::Party => {
+                if self.draft.party.is_some() {
+                    return Vec::new();
+                }
+                party_hits(masters, &self.draft.party_text)
+                    .into_iter()
+                    .map(|(_, name)| name)
+                    .collect()
+            }
+            NoteField::Item(i) => match self.draft.rows.get(i) {
+                Some(row) if row.item.is_none() && !row.item_text.trim().is_empty() => {
+                    crate::screens::item_invoice::search_items(masters, &row.item_text)
+                        .into_iter()
+                        .map(|h| match h.unit {
+                            Some(unit) => format!("{}   {unit}", h.name),
+                            None => h.name,
+                        })
+                        .collect()
+                }
+                Some(_) | None => Vec::new(),
+            },
+            NoteField::Tracking(i) => self
+                .tracking_choices(masters, i)
+                .into_iter()
+                .map(|c| c.label)
+                .collect(),
+            NoteField::Godown(i) => match self.draft.rows.get(i) {
+                Some(row) if row.godown.is_none() => {
+                    crate::screens::item_invoice::search_godowns(masters, &row.godown_text)
+                        .into_iter()
+                        .map(|h| h.name)
+                        .collect()
+                }
+                Some(_) | None => Vec::new(),
+            },
+            NoteField::Date | NoteField::Qty(..) | NoteField::Rate(..) | NoteField::Narration => {
+                Vec::new()
+            }
+        }
+    }
+
+    /// Asks the engine for the number the note will get.
+    fn drive_number(&mut self, ui: &Ui, ctx: &AppCtx) {
+        let Some(worker) = ctx.api.as_ref() else {
+            return;
+        };
+        let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
+        if self
+            .extras
+            .drive_number(worker, date.map(|d| (self.draft.type_id, d)))
+        {
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Asks the engine for a rejection's bills pending list as on the note's date.
+    fn drive_pending(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if let Some((date, mut ticket)) = self.pending_ticket.take() {
+            match ticket.poll() {
+                Poll::Pending | Poll::Taken => {
+                    self.pending_ticket = Some((date, ticket));
+                    ui.ctx().request_repaint();
+                }
+                Poll::Ready(reply) => {
+                    let rows = match reply {
+                        Ok(Outcome::Value(rows)) => rows,
+                        Ok(Outcome::Unsupported(_)) | Err(_) => Vec::new(),
+                    };
+                    self.pending = Some((date, rows));
+                }
+                Poll::Lost => self.pending = Some((date, Vec::new())),
+            }
+        }
+        if !self.draft.kind.is_rejection() || self.pending_ticket.is_some() {
+            return;
+        }
+        let Some(worker) = ctx.api.as_ref() else {
+            return;
+        };
+        let Ok(date) = parse_entry_date(&self.draft.date_text, self.fy) else {
+            return;
+        };
+        if self.pending.as_ref().is_some_and(|(d, _)| *d == date) {
+            return;
+        }
+        let side = if self.draft.kind.is_sales() {
+            TrackingSide::Sales
+        } else {
+            TrackingSide::Purchase
+        };
+        let ticket = worker.run(move |api: &mut ledgerly_api::Api| {
+            api.tracking_pending(side, date).map_err(|e| e.to_string())
+        });
+        self.pending_ticket = Some((date, ticket));
+        ui.ctx().request_repaint();
+    }
+
+    /// Sends a save request to the worker, and polls the one out.
+    fn drive_post(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if let Some(ticket) = self.posting.as_mut() {
+            if let Some(reply) = submit::settle(ticket) {
+                self.posting = None;
+                self.finish_post(reply);
+            } else {
+                ui.ctx().request_repaint();
+            }
+        }
+        let Some(worker) = ctx.api.as_ref() else {
+            return;
+        };
+        if let Some(v) = self.take_save_request() {
+            self.posting = Some(submit::send_voucher(worker, Vec::new(), v));
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// The key that opens this kind of note.
+    fn opener(&self) -> Action {
+        match self.draft.kind {
+            NoteKind::DeliveryNote => Action::NewDeliveryNote,
+            NoteKind::ReceiptNote => Action::NewReceiptNote,
+            NoteKind::RejectionIn => Action::NewRejectionIn,
+            NoteKind::RejectionOut => Action::NewRejectionOut,
+        }
+    }
+}
+
+/// The ledgers matching `query`, as (id, name).
+fn party_hits(masters: &Masters, query: &str) -> Vec<(ledgerly_core::LedgerId, String)> {
+    search_ledgers(masters, query, &[], &std::collections::BTreeMap::new())
+        .into_iter()
+        .filter_map(|item| match item {
+            PickerItem::Ledger(hit) => Some((hit.id, hit.name)),
+            PickerItem::Create { .. } => None,
+        })
+        .collect()
+}
+
+impl Screen for StockNoteScreen {
+    fn title(&self, _tr: &Tr) -> String {
+        self.type_name.clone()
+    }
+
+    fn subtitle(&self, tr: &Tr) -> Option<String> {
+        let text = tr.lit("goods moved under a tracking number \u{b7} no account changes");
+        Some(match self.keymap.shortcut_label(self.opener()) {
+            Some(key) => format!("{key} \u{b7} {text}"),
+            None => text,
+        })
+    }
+
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
+        for (action, label) in [
+            (Action::DeleteLine, tr.t("voucher.key.delete_line")),
+            (Action::Save, tr.t("voucher.save")),
+            (Action::Back, tr.t("voucher.discard")),
+        ] {
+            if let Some(keys) = self.keymap.shortcut_label(action) {
+                hints.push(KeyHint::new(keys, label));
+            }
+        }
+        hints
+    }
+
+    fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        self.tr = ctx.tr.clone();
+        self.drive_post(ui, ctx);
+        self.drive_number(ui, ctx);
+        self.drive_pending(ui, ctx);
+        let action = if let Some(books) = ctx.books.as_ref() {
+            self.draw(ui, &books.masters)
+        } else {
+            ui.label(self.tr.t("voucher.no_company"));
+            ScreenAction::Stay
+        };
+        self.drive_post(ui, ctx);
+        action
+    }
+}

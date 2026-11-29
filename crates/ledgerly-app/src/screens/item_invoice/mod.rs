@@ -69,6 +69,7 @@ pub(crate) mod extras;
 mod keys;
 mod nav;
 mod picker;
+mod tracking;
 
 use self::picker::ledger_hits;
 use crate::screens::voucher_entry::{CreateForm, CreateLedgerRequest};
@@ -700,6 +701,8 @@ pub struct ItemInvoiceScreen {
     marked: bool,
     /// The open Stock Item Allocations panel, if any (the `allocation` module).
     alloc: Option<allocation::AllocPanel>,
+    /// The engine's bills pending list, for the Tracking No. (the `tracking` module).
+    tracking: tracking::TrackingState,
 }
 
 /// The API's answer on whether the invoice on screen maps to e-invoice JSON (INV-01).
@@ -807,6 +810,7 @@ impl ItemInvoiceScreen {
             einvoice: EInvoiceState::Unknown,
             zero_rated: None,
             alloc: None,
+            tracking: tracking::TrackingState::default(),
             marked: false,
         };
         screen.focus = screen.first_field();

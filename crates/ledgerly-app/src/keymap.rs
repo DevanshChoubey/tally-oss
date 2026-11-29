@@ -70,6 +70,14 @@ pub enum Action {
     NewDebitNote,
     /// Create a stock journal (round s25).
     NewStockJournal,
+    /// Create a delivery note (round s25).
+    NewDeliveryNote,
+    /// Create a receipt note (round s25).
+    NewReceiptNote,
+    /// Create a rejection in (round s25).
+    NewRejectionIn,
+    /// Create a rejection out (round s25).
+    NewRejectionOut,
     /// Change the date or the report period.
     ChangePeriod,
     /// Switch or select the company.
@@ -137,6 +145,10 @@ impl Action {
         Action::NewCreditNote,
         Action::NewDebitNote,
         Action::NewStockJournal,
+        Action::NewDeliveryNote,
+        Action::NewReceiptNote,
+        Action::NewRejectionIn,
+        Action::NewRejectionOut,
         Action::ChangePeriod,
         Action::SwitchCompany,
         Action::CompanyFeatures,
@@ -178,6 +190,10 @@ impl Action {
             Action::NewCreditNote => "new-credit-note",
             Action::NewDebitNote => "new-debit-note",
             Action::NewStockJournal => "new-stock-journal",
+            Action::NewDeliveryNote => "new-delivery-note",
+            Action::NewReceiptNote => "new-receipt-note",
+            Action::NewRejectionIn => "new-rejection-in",
+            Action::NewRejectionOut => "new-rejection-out",
             Action::ChangePeriod => "change-period",
             Action::SwitchCompany => "switch-company",
             Action::CompanyFeatures => "company-features",
@@ -226,6 +242,10 @@ impl Action {
             Action::NewCreditNote => "New credit note",
             Action::NewDebitNote => "New debit note",
             Action::NewStockJournal => "New stock journal",
+            Action::NewDeliveryNote => "New delivery note",
+            Action::NewReceiptNote => "New receipt note",
+            Action::NewRejectionIn => "New rejection in",
+            Action::NewRejectionOut => "New rejection out",
             Action::ChangePeriod => "Change date or period",
             Action::SwitchCompany => "Switch company",
             Action::CompanyFeatures => "Company features",

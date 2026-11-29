@@ -673,7 +673,15 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "stock-journal.default", "kind": "happy", "hash": "screen=stock-journal&state=default", "title": "Stock journal", "description": "Alt+F7: a new stock journal with the Source (Consumption) and Destination (Production) sides empty, the cursor on the first Source item."},
 {"id": "stock-journal.transfer", "kind": "happy", "hash": "screen=stock-journal&state=transfer", "title": "Stock journal, transfer between godowns", "description": "4 drip kits leave the Store Room and arrive in Main Location at the same rate: the quantity moves, the item's value stays, and no account changes."},
 {"id": "stock-journal.production", "kind": "happy", "hash": "screen=stock-journal&state=production", "title": "Stock journal, consumption and production", "description": "Laterals and nozzle sets consumed on the Source side make one drip kit on the Destination side at the amount typed."},
-{"id": "stock-journal.validation-error", "kind": "validation-error", "hash": "screen=stock-journal&state=validation-error", "title": "Stock journal, quantities differ", "description": "4 drip kits leave and 3 arrive: the engine refuses the entry, since the difference is a stock discrepancy whose value no page gives."}
+{"id": "stock-journal.validation-error", "kind": "validation-error", "hash": "screen=stock-journal&state=validation-error", "title": "Stock journal, quantities differ", "description": "4 drip kits leave and 3 arrive: the engine refuses the entry, since the difference is a stock discrepancy whose value no page gives."},
+{"id": "stock-note.delivery-note", "kind": "happy", "hash": "screen=stock-note&state=delivery-note", "title": "Delivery note", "description": "Alt+F8: 4 drip kits leave the Store Room for Kisan Seva Kendra under the note's own number; the stock moves and no account changes."},
+{"id": "stock-note.receipt-note", "kind": "happy", "hash": "screen=stock-note&state=receipt-note", "title": "Receipt note", "description": "Alt+F9: 6 drip kits come into the Store Room from Rupa Polymers under the note's own number; the stock moves and no account changes."},
+{"id": "stock-note.rejection-in", "kind": "happy", "hash": "screen=stock-note&state=rejection-in", "title": "Rejection in, tracking number list", "description": "Ctrl+F6: goods a customer returns; the Tracking No. list offers the party's delivery notes still pending, with Not Applicable."},
+{"id": "stock-note.rejection-out", "kind": "happy", "hash": "screen=stock-note&state=rejection-out", "title": "Rejection out", "description": "Ctrl+F5: 2 drip kits go back to Rupa Polymers against RN/0001; stock only, no account."},
+{"id": "stock-note.validation-error", "kind": "validation-error", "hash": "screen=stock-note&state=validation-error", "title": "Rejection in, another party's number", "description": "A rejection in by Shree Ganesh Traders against DlvN/0001: the engine refuses it, since the number is another party's."},
+{"id": "bills-pending.sales", "kind": "happy", "hash": "screen=bills-pending&state=sales", "title": "Sales bills pending", "description": "Delivery notes not yet fully billed: per tracking number, party and item, the quantity noted, billed and pending, from the stock engine."},
+{"id": "bills-pending.purchase", "kind": "happy", "hash": "screen=bills-pending&state=purchase", "title": "Purchase bills pending", "description": "Receipt notes not yet fully billed: RN/0001, 6 drip kits from Rupa Polymers, none billed."},
+{"id": "sales-invoice.tracking", "kind": "happy", "hash": "screen=sales-invoice&state=tracking", "title": "Sales invoice, against a delivery note", "description": "A party with a delivery note not yet billed: the invoice takes its Tracking No., and its line moves no stock, since the note moved it."}
 ],
 "transitions": [
  {"id":"screen-push","title":"Screen push","kind":"slide","start":"screen=home&state=default","end":"screen=balance-sheet&state=default","render":"end","targets":[{"selector":"#stage","keyframes":"push-in"}],"duration":"--dur-base","duration_ms":180,"easing":"--ease-out","frames_ms":[0,45,90,135,180]},
@@ -1399,7 +1407,7 @@ function nudgeDialog(inOverlay){
 
 /* ---------- palette ---------- */
 const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank']];
-const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
+const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
 function palResults(q,tierOff){
@@ -1608,6 +1616,10 @@ const INV_SEED={
     quantity (help.tallysolutions.com/batches/ and /batches-setup/, read 2026-11-29). The first row took KIT-2610, whose
     date is its own; the second row is empty with the batch list open. */
  'batch-allocation':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)],['kit',null,null]],batchAlloc:[['KIT-2610',3]]},
+ /* Round s25: a party with a delivery note not yet billed (DlvN/0001, 4 sets of the drip kit, STOCK_NOTE above). The invoice
+    takes the note's Tracking No. (the delivery note page, help.tallysolutions.com/delivery-note/, read 2026-11-29: an
+    invoice and a delivery note with the same tracking number are linked); its line moves no stock, the note moved it. */
+ tracking:{party:'ksk',date:'21-11-2026',lines:[['kit',4,R(7200)]],track:'DlvN/0001'},
  /* An export under LUT (IGST Act s.16(1)(a), s.16(3)(a)): the buyer is outside India, so the supply is inter-State
     whatever the place (s.7(5)(a)) and no IGST is charged. The product takes the LUT choice from the sales ledger's
     nature of transaction, the country from the party, and the shipping bill and port with the sale's export details
@@ -1705,6 +1717,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
     <div class="fld"><label>Sales ledger</label><div class="ro">${esc(s.ledger||'Sales')}</div></div>
     <div class="fld"><label for="v-ref">Buyer's order no.</label><input id="v-ref" class="flow" value="${st==='default'||st==='mode-list'?'SGT/PO/1131':''}"></div>
     <div class="fld"><label>e-Invoice</label><div class="ro" id="v-einv"></div></div>
+    ${s.track?`<div class="fld span2"><label for="v-track">Tracking No.</label><input id="v-track" class="flow" value="${esc(s.track)}" autocomplete="off"><span class="hint">4 set delivered on ${esc(s.track)}, not yet billed · the stock moved with the note</span></div>`:''}
     ${s.exp?[['v-sb','Shipping bill no.',s.exp.sb],['v-sbd','Shipping bill date',s.exp.sbd],['v-port','Port code',s.exp.port]].map(([id,l,v])=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" class="flow" value="${esc(v)}" autocomplete="off"></div>`).join(''):''}
    </div>
    <table class="lines" id="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody></tbody></table>
@@ -3143,6 +3156,71 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
  keys(){return [['','Stock journal'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+};
+
+/* stock-note (round s25): delivery notes, receipt notes and rejections. The delivery note page
+   (help.tallysolutions.com/delivery-note/) and the receipt note page (help.tallysolutions.com/receipt-note/), read 2026-11-29:
+   party, then each item line with its godown, quantity, rate and amount, and a Tracking No. (a New Number, or Not
+   Applicable); the stock moves when the note is recorded and no account changes until the invoice against the number.
+   The purchases FAQ (help.tallysolutions.com/purchases-faq/): a Rejection Out returns goods against a receipt note; the
+   delivery note page names Rejections In for customer returns. Shortcuts Alt+F8, Alt+F9, Ctrl+F6, Ctrl+F5: the product's keyboard
+   shortcut page, read 2026-11-23 (docs/research/02-ux-keyboard.md section 3.2). Hand check: DlvN/0001 4 sets of the drip kit at 7,200.00
+   = 28,800.00 from the Store Room to Kisan Seva Kendra; RN/0001 6 sets at 5,400.00 = 32,400.00 into the Store Room from
+   Rupa Polymers; Rejection Out 2 sets at 5,400.00 = 10,800.00 against RN/0001. Refusal: a Rejection In by Shree Ganesh
+   Traders against DlvN/0001, another party's number (crates/ledgerly-stock/src/tracking.rs). A new note's number is the
+   engine's next number of its voucher type (1 in the sample, whose types have no prefix), and its Tracking No. starts as
+   that number; the notes already posted in the rejection, bills pending and invoice states were numbered DlvN/0001 and
+   RN/0001 by hand (ui_snapshots `GodavariNotes`). The rejection's list leaves out the item, which the line names. */
+const STOCK_NOTE={
+ 'delivery-note':{t:'Delivery Note',no:'1',key:'Alt+F8',party:'ksk',track:'1',qty:4,rate:R(7200),
+   note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'},
+ 'receipt-note':{t:'Receipt Note',no:'1',key:'Alt+F9',party:'rupa',track:'1',qty:6,rate:R(5400),
+   note:'The goods come into the godown. No account changes until a purchase invoice is made against the tracking number.'},
+ 'rejection-in':{t:'Rejection In',no:'1',key:'Ctrl+F6',party:'ksk',track:'',qty:null,rate:null,list:true,
+   note:'Goods a customer returns, against the tracking number of the delivery note. Stock only, no account.'},
+ 'rejection-out':{t:'Rejection Out',no:'1',key:'Ctrl+F5',party:'rupa',track:'RN/0001',qty:2,rate:R(5400),
+   note:'Goods returned to the supplier, against the tracking number of the receipt note. Stock only, no account.'},
+ 'validation-error':{t:'Rejection In',no:'1',key:'Ctrl+F6',party:'sgt',track:'DlvN/0001',qty:1,rate:R(7200),bad:true}};
+SCREENS['stock-note'] = {title:'Delivery note',default:'delivery-note',
+ render(st){
+  const n=STOCK_NOTE[st]||STOCK_NOTE['delivery-note']; const kit=GODOWN_KIT; const p=LED[n.party];
+  const amt=n.qty!=null&&n.rate!=null?n.qty*n.rate:null;
+  const list=n.list?`<div class="ta open" style="position:static;margin:4px 0 0;max-width:420px" role="listbox"><div class="opt hi" role="option">DlvN/0001 <span class="meta">· 4 ${esc(kit.unit)} pending · 21 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
+  return `${phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">${n.no}</span>`,`${n.key} · goods moved under a tracking number · no account changes`,
+   `<button class="btn primary" data-cmd="save" ${n.list?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="sn-party">Party</label><input id="sn-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:150px">Tracking No.</th><th style="width:140px">Godown</th><th class="num" style="width:100px">Quantity</th><th class="num" style="width:120px">Rate</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td>${n.list?`<input id="sn-track" value="" placeholder="Pick a tracking number" aria-label="Tracking No.">${list}`:`<span style="${n.bad?'color:var(--bad)':''}">${esc(n.track)}</span>`}</td><td class="t2">Store Room</td><td class="num">${n.qty!=null?`${n.qty} ${esc(kit.unit)}`:''}</td><td class="num">${n.rate!=null?inr(n.rate):''}</td><td class="num">${amt!=null?inr(amt):''}</td></tr>
+    <tr><td class="n">2</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
+    ${n.bad?errNote(['Not saved: inventory_lines: inventory line 1: tracking number DlvN/0001 is another party\'s (DlvN/0001 on 2026-11-21)']):`<div class="meta">${n.note}</div>`}</div>
+    <div><div class="taxbox"><div class="taxrow tot"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${amt!=null?inr(amt):''}</span></div></div></div></div>
+  </div>`;
+ },
+ mount(st){const i=$('#sn-track')||$('#sn-party');i&&i.focus()},
+ key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ cmd(c){if(c==='save')toast('Saved (mock).',true)},
+ back(){return hashFor('home')},
+ keys(){return [['','Note'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+};
+
+/* bills-pending (round s25): the tracking numbers whose notes are not yet fully billed. The Purchase Bills Pending page
+   (help.tallysolutions.com/purchase-bills-pending/, read 2026-11-29) lists receipt notes not yet billed, and a partly
+   billed note stays in it; the delivery note page names the sales side. Per tracking number, party and item: the quantity
+   noted (notes less rejections), billed and pending (crates/ledgerly-stock/src/tracking.rs, `pending`). Hand check:
+   DlvN/0001 noted 4, billed 0, pending 4; RN/0001 noted 6, billed 0, pending 6. */
+SCREENS['bills-pending'] = {title:'Bills pending',default:'sales',
+ render(st){
+  const sales=st!=='purchase'; const kit=GODOWN_KIT;
+  const row=sales?['DlvN/0001','ksk',4]:['RN/0001','rupa',6];
+  return `${phead([['Home',hashFor('home')],[sales?'Sales bills pending':'Purchase bills pending']],sales?'Sales bills pending':'Purchase bills pending',`As on 21 Nov 2026 · ${sales?'delivery notes':'receipt notes'} not yet fully billed`,'')}
+   <div class="card"><table class="t" id="bp"><thead><tr><th>Tracking No.</th><th>Party</th><th>Item</th><th>Date</th><th class="num">Noted</th><th class="num">Billed</th><th class="num">Pending ${prov('eng','engine')}</th></tr></thead><tbody>
+    <tr class="sel"><td>${row[0]}</td><td>${esc(LED[row[1]].name)}</td><td>${esc(kit.name)}</td><td class="t2">21 Nov 2026</td><td class="num">${row[2]} ${esc(kit.unit)}</td><td class="num">0 ${esc(kit.unit)}</td><td class="num">${row[2]} ${esc(kit.unit)}</td></tr></tbody></table></div>
+   <p class="meta">A negative pending quantity is a bill made before its goods. The list comes from the stock engine.</p>`;
+ },
+ key(k){return listKeys('#bp',k)},
+ back(){return hashFor('home')},
+ keys(){return [['','Bills pending'],['J / K','Move'],['Esc','Back']]}
 };
 
 /* bank account chooser: shown when a company has more than one bank account (Bank reconciliation key). */
