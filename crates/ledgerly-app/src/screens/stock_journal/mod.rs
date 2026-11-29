@@ -16,7 +16,6 @@ mod draw;
 pub use draft::{JournalDraft, JournalError, JournalRow, asks_godown, row_amount, side_label};
 
 use egui::Ui;
-use ledgerly_api::Command;
 use ledgerly_core::{Date, FinancialYear, Outcome, VoucherTypeId};
 use ledgerly_model::{BaseVoucherKind, Books, JournalSide, Masters};
 
@@ -376,7 +375,7 @@ impl StockJournalScreen {
             return;
         };
         if let Some(v) = self.take_save_request() {
-            self.posting = Some(submit::send(worker, Command::PostVoucher(v)));
+            self.posting = Some(submit::send_voucher(worker, Vec::new(), v));
             ui.ctx().request_repaint();
         }
     }

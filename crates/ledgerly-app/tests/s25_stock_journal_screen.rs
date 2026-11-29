@@ -217,3 +217,27 @@ fn the_screen_draws_with_and_without_books() {
         assert!(matches!(action, ScreenAction::Stay));
     }
 }
+
+#[test]
+fn the_screen_posts_through_the_voucher_save_of_the_worker() {
+    use ledgerly_app::shell::submit::{CommandReply, send_voucher};
+    use ledgerly_app::worker::{ApiWorker, Poll};
+    let (api, books) = sample("s25_sj_worker.ledgerly", true);
+    let mut s = screen(&books);
+    s.draft.source[0] = item_row(&books, "Hand sprayer", Some("Main Location"), "4", "1080");
+    s.draft.destination[0] = item_row(&books, "Hand sprayer", Some("Store Room"), "4", "1080");
+    let v = s.draft.build(&books.masters, fy()).unwrap();
+    let worker = ApiWorker::spawn(api).unwrap();
+    let mut ticket = send_voucher(&worker, Vec::new(), v);
+    let mut reply = None;
+    for _ in 0..2000 {
+        if let Poll::Ready(r) = ticket.poll() {
+            reply = Some(r);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // provenance: derived. A stock journal has no ledger line, so no TDS or TCS applies and the
+    // voucher save posts it as it is.
+    assert!(matches!(reply, Some(CommandReply::Booked(_))), "{reply:?}");
+}

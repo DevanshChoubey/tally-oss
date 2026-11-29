@@ -215,6 +215,7 @@ fn a_tax_refusal_on_an_item_invoice_creates_no_batches() {
             qty: Qty(Decimal::from(2)),
             amount: Paise::new(2_000_000),
         }],
+        refs: ledgerly_model::LineRefs::default(),
     }];
     let reply = wait(send_voucher(
         &worker,
