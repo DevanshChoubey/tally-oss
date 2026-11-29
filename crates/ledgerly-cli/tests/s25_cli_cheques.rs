@@ -182,14 +182,14 @@ fn overlapping_ranges_and_ranges_on_other_ledgers_are_refused() {
     assert!(String::from_utf8_lossy(&backwards.stderr).contains("runs upward"));
 }
 
-const LAYOUT: &str = r#"
+const LAYOUT: &str = r"
 width_mm = 203
 height_mm = 92
 date = { x_mm = 160, y_mm = 10, width_mm = 40 }
 payee = { x_mm = 20, y_mm = 25, width_mm = 150 }
 amount_words = { x_mm = 20, y_mm = 40, width_mm = 120 }
 amount_figures = { x_mm = 160, y_mm = 40, width_mm = 40 }
-"#;
+";
 
 #[test]
 fn a_cheque_prints_on_the_layout_stored_for_its_bank() {

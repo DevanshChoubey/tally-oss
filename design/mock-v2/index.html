@@ -630,6 +630,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "stock-summary.provisional", "kind": "error", "hash": "screen=stock-summary&state=provisional", "title": "Stock summary, provisional item", "description": "Steel pickaxe went 30 nos below zero on 19 Nov and is back to 70: its value is kept and marked Provisional, and so is the total."},
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
+ {"id": "cheque-register.default", "kind": "happy", "hash": "screen=cheque-register&state=default", "title": "Cheque register", "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."},
  {"id": "audit.default", "kind": "happy", "hash": "screen=audit&state=default", "title": "Audit, edit log", "description": "The engine's edit log for 1 to 20 Nov: one line per posted voucher with Seq, Date, Time, User, Action, Object, Reason, Field, Before, After; read-only."},
  {"id": "audit.integrity", "kind": "happy", "hash": "screen=audit&state=integrity", "title": "Audit, integrity certificate", "description": "Vouchers checked against the log and the count of broken hash links."},
  {"id": "audit.unsupported", "kind": "empty", "hash": "screen=audit&state=unsupported", "title": "Audit, edits after lock", "description": "The engine's edits-after-lock table, empty: every voucher was posted before the books were locked, so none is listed."},
@@ -3521,6 +3522,28 @@ SCREENS['cost-centres']={title:'Cost centres',default:'default',
  key(k){return listKeys('#cc',k)},
  back(st){return st==='breakup'?hashFor('cost-centres'):hashFor('home')},
  keys(st){return st==='breakup'?[['','Pune'],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period']]:[['','Cost centres'],['J / K','Move'],['Enter','Break-up'],['Esc','Back']]}
+};
+
+/* cheque register (s25): one row per bank account with a cheque range or an issued cheque, as the report engine gives it
+   (crates/ledgerly-reports/src/cheque_register.rs; help.tallysolutions.com/tally-prime/banking-utilities/cheque-register/
+   and help.tallysolutions.com/cheque-payments-set-up/, read 2026-11-29). The capture harness sets one range on the sample
+   (Fixture::GodavariCheques): Saptagiri Commercial Bank A/c, leaves 4501 to 4525, "Book 1". The sample's only cheque is
+   004512 on PY/0318 of 20 Nov 2026, not cleared by the bank. Hand check: 25 leaves less 1 issued = 24 available;
+   004512 is dated inside 1 Apr to 20 Nov 2026 and has no bank date, so it is Unreconciled. */
+const CHQ_ROWS=[{name:'Saptagiri Commercial Bank A/c',avail:24,unrec:1,rec:0,canc:0,oop:0}];
+SCREENS['cheque-register']={title:'Cheque register',default:'default',
+ render(st){
+  const cells=r=>`<td class="num">${r.avail}</td><td class="num">${r.unrec}</td><td class="num">${r.rec}</td><td class="num">${r.canc}</td><td class="num">${r.oop}</td>`;
+  const tot=CHQ_ROWS.reduce((a,r)=>({avail:a.avail+r.avail,unrec:a.unrec+r.unrec,rec:a.rec+r.rec,canc:a.canc+r.canc,oop:a.oop+r.oop}),{avail:0,unrec:0,rec:0,canc:0,oop:0});
+  return `${phead([['Home',hashFor('home')],['Cheque register']],'Cheque register','1 Apr to 20 Nov 2026 · cheques issued from each bank account, by status')}
+   <div class="card" id="report-body"><table class="t" id="chq"><thead><tr><th>Particulars</th><th class="num">Available Cheques</th><th class="num">Unreconciled</th><th class="num">Reconciled</th><th class="num">Cancelled</th><th class="num">Out of Period</th></tr></thead><tbody>
+    ${CHQ_ROWS.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(r.name)}</td>${cells(r)}</tr>`).join('')}
+    <tr class="total"><td>Total</td>${cells(tot)}</tr></tbody></table></div>
+   <p class="meta">Cheques issued from each bank account (credit lines by cheque). Out of Period goes by the cheque's date. Blank cheques and leaves voided without a voucher are not recorded.</p>`;
+ },
+ key(k){return listKeys('#chq',k)},
+ back(st){return hashFor('home')},
+ keys(st){return [['','Cheque register'],['J / K','Move'],['Esc','Back']]}
 };
 
 /* audit: the audit trail, read-only, in the shape the engine's reports give (crates/ledgerly-reports/src/audit.rs).

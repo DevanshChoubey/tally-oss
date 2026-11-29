@@ -553,6 +553,9 @@ enum Fixture {
     /// ([`ledgerly_sample::cost_centres::create_with_cost_centres`]): the mock's
     /// `cost-centres.*` and `payment.cost-centres`.
     GodavariCost,
+    /// The sample company with one cheque range, leaves 4501 to 4525 ("Book 1") on Saptagiri
+    /// Commercial Bank A/c: the mock's `cheque-register.default`.
+    GodavariCheques,
     /// No company at all: the shell exactly as the app's `main` builds it
     /// (`Shell::cold_start`), with nothing opened. This is what a user sees on first launch.
     Cold,
@@ -688,6 +691,23 @@ impl Fixture {
                         .unwrap(),
                 )
             }
+            Fixture::GodavariCheques => {
+                let mut api = godavari_company_file(dir);
+                let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+                    panic!("the sample's books are not readable");
+                };
+                let bank = books
+                    .masters
+                    .ledgers
+                    .values()
+                    .find(|l| l.name == "Saptagiri Commercial Bank A/c")
+                    .map(|l| l.id)
+                    .unwrap();
+                let range = ledgerly_api::ChequeRange::new(bank, 4501, 4525, "Book 1").unwrap();
+                let added = api.add_cheque_range(range).unwrap();
+                assert!(matches!(added, ledgerly_core::Outcome::Value(())));
+                Some(api)
+            }
             Fixture::GodavariMonthly => {
                 let mut api = godavari_company_file(dir);
                 let recorded = api
@@ -752,6 +772,7 @@ impl Fixture {
                     | Fixture::TdsNotEnabled
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariCost
+                    | Fixture::GodavariCheques
                     | Fixture::Cold
                     | Fixture::ColdRecent
                     | Fixture::ColdLocked => None,
@@ -878,6 +899,7 @@ impl Fixture {
             | Fixture::TdsNotEnabled
             | Fixture::GodavariMonthly
             | Fixture::GodavariCost
+            | Fixture::GodavariCheques
             | Fixture::Cold
             | Fixture::ColdRecent
             | Fixture::ColdLocked => {}
@@ -4126,6 +4148,11 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .expect("Pune", None)
             .on(Fixture::GodavariCost),
+        shot("cheque-register.default", &[palette])
+            .query("Cheque Register")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Cheque register", "Cheque register")
+            .on(Fixture::GodavariCheques),
         shot("stock-summary.provisional", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])

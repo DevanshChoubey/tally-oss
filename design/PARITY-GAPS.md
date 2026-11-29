@@ -604,6 +604,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Cancelled and Out of Period, as help.tallysolutions.com/tally-prime/banking-utilities/cheque-register/
   (read 2026-11-29). It opens from the report menu and the palette ("Cheque Register") and
   `ledgerly export cheque-register`. Available is "not supported" for a bank with no range.
+- **DELIBERATE** against the mock's `cheque-register.default`: the count headings sit at the right
+  over their counts (the mock leaves them at the left), and the engine's note is at the foot of the
+  page, as in every report drawn in the generic look.
 - **DELIBERATE** the page names the columns but gives no rule for them. Ours: a cheque is Out of
   Period when its cheque date (else the voucher date) is outside the report period; else
   Cancelled when its voucher is cancelled; else Reconciled when the bank date is set; else
@@ -615,6 +618,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   nothing has a default: a bank with no layout, or a cheque with no cheque date, is refused with
   the reason. The date prints DD-MM-YYYY. The payee is the favouring name, else the one debit
   ledger's name.
+- **NOT BUILT** in the app, setting a cheque layout or a range and printing a cheque: these are
+  reached from the CLI and the API only. The app shows the Cheque Register (mock state
+  `cheque-register.default`); the mock has no state for the layout or the range forms.
 - **NOT BUILT** the built-in bank formats (no source gives their dimensions), the cheque
   alignment (Horizontal, Vertical-Centre, Vertical-Left, Vertical-Right) and the company name on
   the cheque; printing goes to a PDF only (see "no printing to a device").

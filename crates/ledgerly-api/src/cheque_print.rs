@@ -204,26 +204,25 @@ impl Api {
             Err(reason) => return Ok(Outcome::unsupported(what, reason)),
         };
         let stored;
-        let layout = match layout {
-            Some(l) => l,
-            None => {
-                let name = books
-                    .masters
-                    .ledgers
-                    .get(&bank)
-                    .map_or_else(|| format!("ledger {}", bank.0), |l| l.name.clone());
-                let Some(text) = self.cheque_layout(bank)? else {
-                    return Ok(Outcome::unsupported(
-                        what,
-                        format!("no cheque layout is set for {name}"),
-                    ));
-                };
-                stored = match ChequeLayout::from_toml(&text) {
-                    Ok(l) => l,
-                    Err(e) => return Ok(Outcome::unsupported(what, e.to_string())),
-                };
-                &stored
-            }
+        let layout = if let Some(l) = layout {
+            l
+        } else {
+            let name = books
+                .masters
+                .ledgers
+                .get(&bank)
+                .map_or_else(|| format!("ledger {}", bank.0), |l| l.name.clone());
+            let Some(text) = self.cheque_layout(bank)? else {
+                return Ok(Outcome::unsupported(
+                    what,
+                    format!("no cheque layout is set for {name}"),
+                ));
+            };
+            stored = match ChequeLayout::from_toml(&text) {
+                Ok(l) => l,
+                Err(e) => return Ok(Outcome::unsupported(what, e.to_string())),
+            };
+            &stored
         };
         match render_cheque(layout, &fields) {
             Ok(doc) => Ok(Outcome::Value(doc)),

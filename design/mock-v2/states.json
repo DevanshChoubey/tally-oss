@@ -1827,6 +1827,13 @@
    "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."
   },
   {
+   "id": "cheque-register.default",
+   "kind": "happy",
+   "hash": "screen=cheque-register&state=default",
+   "title": "Cheque register",
+   "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."
+  },
+  {
    "id": "audit.default",
    "kind": "happy",
    "hash": "screen=audit&state=default",

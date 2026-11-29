@@ -183,6 +183,8 @@ const ENGINE_TEXT: &[&str] = &[
     "Stock is valued per item",
     "The check covers the events",
     "Not listed because bill-wise",
+    // The Cheque Register's reason for a bank with no cheque range (an Unsupported cell).
+    "available cheques of ",
     // The integrity head, as the audit log writes it.
     "event ",
     // The reasons the review queue's sources give for being unlisted.

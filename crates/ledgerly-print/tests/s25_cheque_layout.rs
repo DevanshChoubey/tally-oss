@@ -21,14 +21,14 @@ use ledgerly_print::pdf::PageItem;
 use ledgerly_print::template::PrintError;
 use time::macros::date;
 
-const LAYOUT: &str = r#"
+const LAYOUT: &str = r"
 width_mm = 203
 height_mm = 92
 date = { x_mm = 160, y_mm = 10, width_mm = 40 }
 payee = { x_mm = 20, y_mm = 25, width_mm = 150 }
 amount_words = { x_mm = 20, y_mm = 40, width_mm = 30 }
 amount_figures = { x_mm = 160, y_mm = 40, width_mm = 40 }
-"#;
+";
 
 fn texts(items: &[PageItem]) -> Vec<(i32, i32, String)> {
     items
@@ -37,7 +37,9 @@ fn texts(items: &[PageItem]) -> Vec<(i32, i32, String)> {
             PageItem::Text {
                 x, baseline, text, ..
             } => (*x, *baseline, text.clone()),
-            other => panic!("only text is printed on a cheque: {other:?}"),
+            other @ (PageItem::Rule { .. } | PageItem::Fill { .. }) => {
+                panic!("only text is printed on a cheque: {other:?}")
+            }
         })
         .collect()
 }

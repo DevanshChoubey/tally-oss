@@ -303,6 +303,8 @@ pub(super) enum Mock {
     Audit(AuditTab),
     /// `cost-centres.default`: the Cost Category Summary.
     CostSummary,
+    /// `cheque-register.default` (round s25): the Cheque Register.
+    Cheques,
 }
 
 impl Mock {
@@ -317,6 +319,7 @@ impl Mock {
             ReportKind::GodownSummary => Some(Mock::Godowns),
             ReportKind::BatchSummary => Some(Mock::Batches),
             ReportKind::CostCategorySummary => Some(Mock::CostSummary),
+            ReportKind::ChequeRegister => Some(Mock::Cheques),
             ReportKind::ProfitAndLoss => Some(Mock::ProfitLoss),
             ReportKind::Audit(AuditReportKind::EditLog) => Some(Mock::Audit(AuditTab::EditLog)),
             ReportKind::Audit(AuditReportKind::IntegrityCertificate) => {
@@ -337,8 +340,7 @@ impl Mock {
             | ReportKind::DayBook
             | ReportKind::Register(_)
             | ReportKind::CostCentreBreakup(_)
-            | ReportKind::CostLedgerBreakup(_)
-            | ReportKind::ChequeRegister => None,
+            | ReportKind::CostLedgerBreakup(_) => None,
         }
     }
 
@@ -354,6 +356,7 @@ impl Mock {
             Mock::ProfitLoss => "Profit and loss",
             Mock::Audit(_) => "Audit",
             Mock::CostSummary => "Cost category summary",
+            Mock::Cheques => "Cheque register",
         }
     }
 
@@ -368,7 +371,8 @@ impl Mock {
             | Mock::Batches
             | Mock::ProfitLoss
             | Mock::Audit(_)
-            | Mock::CostSummary => self.page_title(),
+            | Mock::CostSummary
+            | Mock::Cheques => self.page_title(),
         }
     }
 
@@ -382,7 +386,8 @@ impl Mock {
             | Mock::Godowns
             | Mock::Batches
             | Mock::ProfitLoss
-            | Mock::Audit(_) => self.page_title(),
+            | Mock::Audit(_)
+            | Mock::Cheques => self.page_title(),
         }
     }
 
@@ -439,6 +444,19 @@ impl Mock {
                     &[("start", &start), ("end", &day(period.to()))],
                 )
             }
+            Mock::Cheques => {
+                // index.html `cheque-register.default`: "1 Apr to 20 Nov 2026 · ...".
+                let from = period.from();
+                let start = format!(
+                    "{} {}",
+                    from.day(),
+                    crate::ui::format::month_abbrev_in(from.month(), &crate::i18n::current())
+                );
+                tf(
+                    "report.sub.cheques",
+                    &[("start", &start), ("end", &day(period.to()))],
+                )
+            }
             Mock::Audit(AuditTab::Integrity) => crate::i18n::t("report.sub.audit_integrity"),
             Mock::Audit(AuditTab::EditLog | AuditTab::AfterLock) => tf(
                 "report.sub.audit_period",
@@ -454,7 +472,7 @@ impl Mock {
                 vec![("J / K", "Move"), ("Enter", "Open ledger"), ("Esc", "Back")]
             }
             Mock::Stock => vec![("J / K", "Move"), ("Enter", "Stock items"), ("Esc", "Back")],
-            Mock::Batches => vec![("J / K", "Move"), ("Esc", "Back")],
+            Mock::Batches | Mock::Cheques => vec![("J / K", "Move"), ("Esc", "Back")],
             Mock::Godowns => vec![
                 ("J / K", "Move"),
                 ("Alt+F1", "Condensed or detailed"),
@@ -797,7 +815,11 @@ pub(super) fn provisional_banner(
                 format!("{why}. The value is shown and marked, and the total with it."),
             ))
         }
-        Mock::Trial | Mock::Outstanding { .. } | Mock::Audit(_) | Mock::CostSummary => None,
+        Mock::Trial
+        | Mock::Outstanding { .. }
+        | Mock::Audit(_)
+        | Mock::CostSummary
+        | Mock::Cheques => None,
     }
 }
 
@@ -1442,6 +1464,24 @@ mod tests {
             ))),
             None
         );
+    }
+
+    #[test]
+    fn the_cheque_register_is_worded_as_the_mock_words_it() {
+        // provenance: derived from design/mock-v2/index.html `cheque-register.default` (s25):
+        // title and crumb "Cheque register", key bar name "Cheque register", subtitle "1 Apr to
+        // 20 Nov 2026 · cheques issued from each bank account, by status", keys J / K Move, Esc Back.
+        let as_of = date!(2026 - 11 - 20);
+        let period = ledgerly_core::Period::new(date!(2026 - 04 - 01), as_of).unwrap();
+        let cheques = Mock::of(&ReportKind::ChequeRegister).unwrap();
+        assert_eq!(cheques.page_title(), "Cheque register");
+        assert_eq!(cheques.crumb(), "Cheque register");
+        assert_eq!(cheques.key_bar_name(), "Cheque register");
+        assert_eq!(
+            cheques.subtitle(as_of, period, ViewDetail::Condensed),
+            "1 Apr to 20 Nov 2026 \u{b7} cheques issued from each bank account, by status"
+        );
+        assert_eq!(cheques.keys(), vec![("J / K", "Move"), ("Esc", "Back")]);
     }
 
     fn cr(n: i64) -> ViewCell {

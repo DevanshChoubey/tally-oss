@@ -19,10 +19,15 @@ use crate::ui::{a11y, bold_font, kind, tokens};
 
 /// Heading of the label column.
 const LABEL_HEADING: &str = "Particulars";
+/// The engine's title of the Cheque Register (`ledgerly-reports/src/cheque_register.rs`).
+const CHEQUE_REGISTER_TITLE: &str = "Cheque Register";
 /// Heading of the label column of the group ledgers report (index.html:1600, "Ledger or group").
 const GROUP_LABEL_HEADING: &str = "Ledger or group";
 /// Width a figure column takes when there is room (the table's earlier width).
 const FIGURE_WIDTH: f32 = 170.0;
+/// Width a count column of the Cheque Register takes when there is room, so the bank's name keeps
+/// the rest (index.html `cheque-register.default`).
+const COUNT_WIDTH: f32 = 130.0;
 /// The narrowest a figure column gets on a narrow window.
 const FIGURE_MIN: f32 = 90.0;
 /// The narrowest the label and each text column get before the figure columns give way.
@@ -83,6 +88,11 @@ pub fn column_kinds(report: &ViewReport) -> Vec<ColumnKind> {
             if report.columns.get(i).is_some_and(|c| c == "Overdue") {
                 return ColumnKind::Figure;
             }
+            // The Cheque Register's counts are words to the engine but figures in the mock
+            // (index.html `cheque-register.default`: every count column is `num`).
+            if report.title == CHEQUE_REGISTER_TITLE {
+                return ColumnKind::Figure;
+            }
             report
                 .rows
                 .iter()
@@ -115,18 +125,20 @@ pub fn column_spans(width: f32, kinds: &[ColumnKind]) -> Vec<(f32, f32)> {
     let mut all = Vec::with_capacity(kinds.len() + 1);
     all.push(ColumnKind::Text);
     all.extend_from_slice(kinds);
-    ordered_spans(width, &all)
+    ordered_spans(width, &all, FIGURE_WIDTH)
 }
 
 /// The left and right of each place in a line `width` wide, in the order given (the label's
 /// place is a text place wherever it sits). Sized as [`column_spans`] says.
-fn ordered_spans(width: f32, kinds: &[ColumnKind]) -> Vec<(f32, f32)> {
+/// `widest` caps a figure column ([`FIGURE_WIDTH`] but for the Cheque Register's counts).
+fn ordered_spans(width: f32, kinds: &[ColumnKind], widest: f32) -> Vec<(f32, f32)> {
     let figures = kinds.iter().filter(|k| **k == ColumnKind::Figure).count();
     let fills = kinds.len() - figures;
     let figure = if figures == 0 {
         0.0
     } else {
-        ((width - FILL_MIN * f32_of(fills)) / f32_of(figures)).clamp(FIGURE_MIN, FIGURE_WIDTH)
+        ((width - FILL_MIN * f32_of(fills)) / f32_of(figures))
+            .clamp(FIGURE_MIN, widest.max(FIGURE_MIN))
     };
     let fill = if fills == 0 {
         0.0
@@ -724,7 +736,12 @@ impl Columns {
         let spans = if is_ledger_report(report) {
             ledger_spans(width, order.len())
         } else {
-            ordered_spans(width, &order_kinds)
+            let widest = if report.title == CHEQUE_REGISTER_TITLE {
+                COUNT_WIDTH
+            } else {
+                FIGURE_WIDTH
+            };
+            ordered_spans(width, &order_kinds, widest)
         };
         let mut label = (0.0, width);
         let mut cols = vec![None; kinds.len()];
@@ -971,6 +988,37 @@ mod provisional_marks {
             totals,
             notes: Vec::new(),
         }
+    }
+
+    #[test]
+    fn the_cheque_register_counts_sit_at_the_right_like_figures() {
+        // provenance: derived from design/mock-v2/index.html `cheque-register.default` (s25):
+        // every count column is `class="num"`, so the counts are right-aligned and the bank's
+        // name keeps the rest of the row.
+        let cols = [
+            "Available Cheques",
+            "Unreconciled",
+            "Reconciled",
+            "Cancelled",
+            "Out of Period",
+        ];
+        let counts = || {
+            ["24", "1", "0", "0", "0"]
+                .iter()
+                .map(|n| ViewCell::Text((*n).to_owned()))
+                .collect::<Vec<_>>()
+        };
+        let mut r = report(
+            &cols,
+            vec![line("Saptagiri Commercial Bank A/c", counts())],
+            counts(),
+        );
+        r.title = "Cheque Register".to_owned();
+        assert_eq!(column_kinds(&r), vec![ColumnKind::Figure; 5]);
+        // The mock's Particulars column is about 310 of the card's 1022 points (the 1280-point
+        // capture): the bank's name is shown whole.
+        let cols = Columns::new(&r, 1022.0);
+        assert!(cols.label.1 - cols.label.0 >= 300.0, "{:?}", cols.label);
     }
 
     fn line(label: &str, cells: Vec<ViewCell>) -> ViewRow {

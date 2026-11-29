@@ -135,22 +135,12 @@ fn add(n: &mut u64) -> Result<(), ReportError> {
     Ok(())
 }
 
-/// The Cheque Register for `params.period`, from the books and the stored cheque ranges.
-///
-/// `Unsupported` for comparative or monthly columns, a named scenario, filters or
-/// `exceptions_only`.
-///
-/// # Errors
-/// [`ReportError::Invalid`] when a range names a ledger that is not a bank account.
-pub fn cheque_register(
-    books: &Books,
-    params: &ReportParams,
-    ranges: &[ChequeRange],
-) -> Result<Outcome<Report>, ReportError> {
+/// The reason the register cannot be drawn for `params`, if any.
+fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
         ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
-            return Ok(Outcome::unsupported(
+            return Some(Outcome::unsupported(
                 "Cheque Register with comparative or monthly columns",
                 "the register has one set of status columns",
             ));
@@ -159,7 +149,7 @@ pub fn cheque_register(
     match &params.scenario {
         ledgerly_model::Scenario::Actual => {}
         ledgerly_model::Scenario::Including(_) => {
-            return Ok(Outcome::unsupported(
+            return Some(Outcome::unsupported(
                 "Cheque Register under a named scenario",
                 "cheques are counted from the actual books",
             ));
@@ -172,19 +162,20 @@ pub fn cheque_register(
         || !f.items.is_empty()
         || params.exceptions_only
     {
-        return Ok(Outcome::unsupported(
+        return Some(Outcome::unsupported(
             "Cheque Register with a filter",
             "filters are not built for the Cheque Register",
         ));
     }
-    for r in ranges {
-        if !is_bank(books, r.bank) {
-            return Err(invalid(format!(
-                "the cheque range '{}' is set for ledger {}, which is not a bank account",
-                r.name, r.bank.0
-            )));
-        }
-    }
+    None
+}
+
+/// The cheques issued from each bank account (a range's bank counts even with none issued).
+fn count_cheques(
+    books: &Books,
+    params: &ReportParams,
+    ranges: &[ChequeRange],
+) -> Result<BTreeMap<LedgerId, Counts>, ReportError> {
     let mut banks: BTreeMap<LedgerId, Counts> = BTreeMap::new();
     for r in ranges {
         banks.entry(r.bank).or_default();
@@ -233,6 +224,77 @@ pub fn cheque_register(
             }
         }
     }
+    Ok(banks)
+}
+
+/// The unused leaves of a bank's ranges, or the reason they cannot be counted.
+fn available(
+    name: &str,
+    c: &Counts,
+    own: &[&ChequeRange],
+) -> Result<Result<u64, String>, ReportError> {
+    if own.is_empty() {
+        return Ok(Err(format!("no cheque range is set for {name}")));
+    }
+    if let Some((number, which)) = &c.unreadable {
+        return Ok(Err(format!(
+            "voucher {which} has the cheque number '{number}', which cannot be read as a leaf, so the unused leaves cannot be counted"
+        )));
+    }
+    let mut leaves: BTreeSet<u64> = BTreeSet::new();
+    let mut count: u64 = 0;
+    for r in own {
+        count = count
+            .checked_add(r.leaves())
+            .ok_or_else(|| invalid("too many cheque leaves to count"))?;
+        leaves.extend(c.used.iter().copied().filter(|n| r.contains(*n)));
+    }
+    let used =
+        u64::try_from(leaves.len()).map_err(|_| invalid("too many cheque leaves to count"))?;
+    Ok(Ok(count.saturating_sub(used)))
+}
+
+/// The register's five status columns.
+fn columns() -> Vec<ColumnHeader> {
+    [
+        "Available Cheques",
+        "Unreconciled",
+        "Reconciled",
+        "Cancelled",
+        "Out of Period",
+    ]
+    .iter()
+    .map(|l| ColumnHeader {
+        label: (*l).to_owned(),
+        period: None,
+    })
+    .collect()
+}
+
+/// The Cheque Register for `params.period`, from the books and the stored cheque ranges.
+///
+/// `Unsupported` for comparative or monthly columns, a named scenario, filters or
+/// `exceptions_only`.
+///
+/// # Errors
+/// [`ReportError::Invalid`] when a range names a ledger that is not a bank account.
+pub fn cheque_register(
+    books: &Books,
+    params: &ReportParams,
+    ranges: &[ChequeRange],
+) -> Result<Outcome<Report>, ReportError> {
+    if let Some(refusal) = refused(params) {
+        return Ok(refusal);
+    }
+    for r in ranges {
+        if !is_bank(books, r.bank) {
+            return Err(invalid(format!(
+                "the cheque range '{}' is set for ledger {}, which is not a bank account",
+                r.name, r.bank.0
+            )));
+        }
+    }
+    let banks = count_cheques(books, params, ranges)?;
     let mut rows = Vec::with_capacity(banks.len());
     let mut total_available: Option<u64> = Some(0);
     let mut totals = [0_u64; 4];
@@ -250,26 +312,7 @@ pub fn cheque_register(
     named.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
     for (name, id, c) in named {
         let own: Vec<&ChequeRange> = ranges.iter().filter(|r| r.bank == id).collect();
-        let available = match (&c.unreadable, own.is_empty()) {
-            (_, true) => Err(format!("no cheque range is set for {name}")),
-            (Some((number, which)), false) => Err(format!(
-                "voucher {which} has the cheque number '{number}', which cannot be read as a leaf, so the unused leaves cannot be counted"
-            )),
-            (None, false) => {
-                let mut leaves: BTreeSet<u64> = BTreeSet::new();
-                let mut count: u64 = 0;
-                for r in &own {
-                    count = count
-                        .checked_add(r.leaves())
-                        .ok_or_else(|| invalid("too many cheque leaves to count"))?;
-                    leaves.extend(c.used.iter().copied().filter(|n| r.contains(*n)));
-                }
-                let used = u64::try_from(leaves.len())
-                    .map_err(|_| invalid("too many cheque leaves to count"))?;
-                Ok(count.saturating_sub(used))
-            }
-        };
-        let first = match available {
+        let first = match available(&name, &c, &own)? {
             Ok(n) => {
                 total_available = total_available.and_then(|t| t.checked_add(n));
                 Cell::Text(n.to_string())
@@ -306,23 +349,10 @@ pub fn cheque_register(
         }),
     }];
     total_cells.extend(totals.iter().map(|n| Cell::Text(n.to_string())));
-    let columns = [
-        "Available Cheques",
-        "Unreconciled",
-        "Reconciled",
-        "Cancelled",
-        "Out of Period",
-    ]
-    .iter()
-    .map(|l| ColumnHeader {
-        label: (*l).to_owned(),
-        period: None,
-    })
-    .collect();
     Ok(Outcome::Value(Report {
         title: "Cheque Register".to_owned(),
         params: params.clone(),
-        columns,
+        columns: columns(),
         rows,
         totals: total_cells,
         notes: vec![

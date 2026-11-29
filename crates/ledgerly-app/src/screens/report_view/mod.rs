@@ -1123,7 +1123,8 @@ impl ReportViewScreen {
             | mock::Mock::Godowns
             | mock::Mock::Batches
             | mock::Mock::ProfitLoss
-            | mock::Mock::CostSummary => Vec::new(),
+            | mock::Mock::CostSummary
+            | mock::Mock::Cheques => Vec::new(),
         };
         let (mut export, mut print, mut goto, mut drill) = (false, false, false, false);
         let mut detail = false;
@@ -1208,7 +1209,8 @@ impl ReportViewScreen {
                     mock::Mock::Outstanding { .. }
                     | mock::Mock::Audit(_)
                     | mock::Mock::Batches
-                    | mock::Mock::CostSummary => {}
+                    | mock::Mock::CostSummary
+                    | mock::Mock::Cheques => {}
                 }
             },
         );
@@ -1243,7 +1245,8 @@ impl ReportViewScreen {
                 | mock::Mock::Godowns
                 | mock::Mock::Batches
                 | mock::Mock::ProfitLoss
-                | mock::Mock::CostSummary => None,
+                | mock::Mock::CostSummary
+                | mock::Mock::Cheques => None,
             };
             if let Some(kind) = kind {
                 self.switch_kind(kind);
@@ -1431,7 +1434,8 @@ impl ReportViewScreen {
                     mock::Mock::Trial
                     | mock::Mock::Outstanding { .. }
                     | mock::Mock::Audit(_)
-                    | mock::Mock::CostSummary,
+                    | mock::Mock::CostSummary
+                    | mock::Mock::Cheques,
                 )
                 | Look::Generic
                 | Look::DayBook

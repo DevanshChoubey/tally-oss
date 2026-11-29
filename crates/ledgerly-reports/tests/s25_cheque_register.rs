@@ -224,10 +224,10 @@ fn value(out: Outcome<Report>) -> Report {
 }
 
 fn text(c: &Cell) -> &str {
-    match c {
-        Cell::Text(t) => t,
-        other => panic!("not a count: {other:?}"),
-    }
+    let Cell::Text(t) = c else {
+        panic!("not a count: {c:?}")
+    };
+    t
 }
 
 fn row<'r>(r: &'r Report, label: &str) -> &'r [Cell] {
@@ -296,10 +296,10 @@ fn each_bank_account_shows_its_cheques_by_status() {
     assert_eq!(alpha, ["6", "2", "1", "1", "1"]);
     let beta = row(&r, "Beta Bank");
     // No range is set for Beta Bank, so its available cheques are not known.
-    match &beta[0] {
-        Cell::Unsupported(u) => assert!(u.reason.contains("no cheque range"), "{u:?}"),
-        other => panic!("{other:?}"),
-    }
+    let Cell::Unsupported(u) = &beta[0] else {
+        panic!("{:?}", beta[0])
+    };
+    assert!(u.reason.contains("no cheque range"), "{u:?}");
     let rest: Vec<&str> = beta[1..].iter().map(text).collect();
     assert_eq!(rest, ["1", "0", "0", "0"]);
     // Totals: the counts add up across banks; the available total is not known while one bank
@@ -317,10 +317,10 @@ fn an_unreadable_cheque_number_leaves_the_available_count_unknown() {
     ];
     let r = value(cheque_register(&books(&cheques), &params(), &alpha_range()).unwrap());
     let alpha = row(&r, "Alpha Bank");
-    match &alpha[0] {
-        Cell::Unsupported(u) => assert!(u.reason.contains("10A"), "{u:?}"),
-        other => panic!("{other:?}"),
-    }
+    let Cell::Unsupported(u) = &alpha[0] else {
+        panic!("{:?}", alpha[0])
+    };
+    assert!(u.reason.contains("10A"), "{u:?}");
     // Both are issued cheques, not cleared: derived 2 unreconciled.
     assert_eq!(text(&alpha[1]), "2");
 }

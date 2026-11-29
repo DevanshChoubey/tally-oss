@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   quantity lost in transfer, a different amount on each side, production at no value or at last
   purchase cost) are refused with the reason. The Alt+F7 screen has the two sides, each line an
   item, its godown, quantity and rate, with each side's total from the engine.
+- **Cheque register** (palette, "Cheque Register"): each bank account's unused cheque leaves and
+  its issued cheques by status (Unreconciled, Reconciled, Cancelled, Out of Period). Cheque ranges
+  are kept with `ledgerly cheque-range add|list|remove`; `ledgerly export cheque-register` writes
+  the register as CSV. `ledgerly cheque-layout set` stores a bank account's cheque layout in mm and
+  `ledgerly print-cheque` prints a payment's cheque to PDF from it.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you
