@@ -256,6 +256,19 @@ pub struct InvoiceDraft {
     /// The tracking number of a delivery or receipt note the invoice bills (round s25,
     /// `tracking`): every stock line carries it and so moves no stock, the note moved it.
     pub tracking: Option<String>,
+    /// The sales or purchase order the invoice bills, with the items the engine lists as pending
+    /// on it (round s25, `order`): the stock lines of those items carry its Order No.
+    pub order: Option<OrderPick>,
+}
+
+/// The order an invoice is made against: its Order No. and the items the engine lists as
+/// pending on it for the party.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrderPick {
+    /// The Order No.
+    pub number: String,
+    /// The order's items still pending; only lines of these items carry the Order No.
+    pub items: Vec<ledgerly_core::StockItemId>,
 }
 
 impl InvoiceDraft {
@@ -289,6 +302,7 @@ impl InvoiceDraft {
             reverse_charge: None,
             supply_date_text: String::new(),
             tracking: None,
+            order: None,
         }
     }
 
@@ -702,6 +716,10 @@ impl InvoiceDraft {
             match inventory_line(masters, &planned, row, index.saturating_add(1), account) {
                 Ok(mut line) => {
                     line.refs.tracking.clone_from(&self.tracking);
+                    if let Some(pick) = self.order.as_ref().filter(|p| p.items.contains(&line.item))
+                    {
+                        line.refs.order = Some(pick.number.clone());
+                    }
                     lines.push(line);
                 }
                 Err(InvoiceError::Line { .. } | InvoiceError::NeedsAmount { .. }) if lenient => {}

@@ -68,6 +68,7 @@ mod export;
 pub(crate) mod extras;
 mod keys;
 mod nav;
+mod order;
 mod picker;
 mod tracking;
 
@@ -96,7 +97,7 @@ pub use self::allocation::{
     AllocColumn, AllocPanel, AllocRow, BatchHit, GodownHit, alloc_columns, asks_allocations,
     asks_godowns, planned_batches, search_batches, search_godowns,
 };
-pub use self::draft::{BillRow, InvoiceDraft, InvoiceRow, ParticularRow};
+pub use self::draft::{BillRow, InvoiceDraft, InvoiceRow, OrderPick, ParticularRow};
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
 pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
 pub use self::picker::{ItemHit, search_items};
@@ -703,6 +704,8 @@ pub struct ItemInvoiceScreen {
     alloc: Option<allocation::AllocPanel>,
     /// The engine's bills pending list, for the Tracking No. (the `tracking` module).
     tracking: tracking::TrackingState,
+    /// The engine's order outstandings, for the Order No. (the `order` module).
+    order: order::OrderState,
 }
 
 /// The API's answer on whether the invoice on screen maps to e-invoice JSON (INV-01).
@@ -811,6 +814,7 @@ impl ItemInvoiceScreen {
             zero_rated: None,
             alloc: None,
             tracking: tracking::TrackingState::default(),
+            order: order::OrderState::default(),
             marked: false,
         };
         screen.focus = screen.first_field();
@@ -1243,6 +1247,8 @@ impl ItemInvoiceScreen {
             (Some(_) | None, Some(_) | None) => None,
         };
         self.extras.forget_number();
+        // A posted invoice changes what is still pending on the party's orders: ask again.
+        self.order = order::OrderState::default();
         // The party and the place of supply carry over, as the mock's saved state shows (a run of
         // invoices to one buyer); the lines, the number and the narration start empty.
         let (party, party_text, place_text) = (

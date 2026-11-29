@@ -681,7 +681,17 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "stock-note.validation-error", "kind": "validation-error", "hash": "screen=stock-note&state=validation-error", "title": "Rejection in, another party's number", "description": "A rejection in by Shree Ganesh Traders against DlvN/0001: the engine refuses it, since the number is another party's."},
 {"id": "bills-pending.sales", "kind": "happy", "hash": "screen=bills-pending&state=sales", "title": "Sales bills pending", "description": "Delivery notes not yet fully billed: per tracking number, party and item, the quantity noted, billed and pending, from the stock engine."},
 {"id": "bills-pending.purchase", "kind": "happy", "hash": "screen=bills-pending&state=purchase", "title": "Purchase bills pending", "description": "Receipt notes not yet fully billed: RN/0001, 6 drip kits from Rupa Polymers, none billed."},
-{"id": "sales-invoice.tracking", "kind": "happy", "hash": "screen=sales-invoice&state=tracking", "title": "Sales invoice, against a delivery note", "description": "A party with a delivery note not yet billed: the invoice takes its Tracking No., and its line moves no stock, since the note moved it."}
+{"id": "sales-invoice.tracking", "kind": "happy", "hash": "screen=sales-invoice&state=tracking", "title": "Sales invoice, against a delivery note", "description": "A party with a delivery note not yet billed: the invoice takes its Tracking No., and its line moves no stock, since the note moved it."},
+{"id": "physical-stock.default", "kind": "happy", "hash": "screen=physical-stock&state=default", "title": "Physical stock", "description": "Ctrl+F7: a new physical stock voucher with no line, the cursor on the first item."},
+{"id": "physical-stock.counted", "kind": "happy", "hash": "screen=physical-stock&state=counted", "title": "Physical stock, a count below the book", "description": "11 drip kits counted in the Store Room against a book quantity of 12 from the stock engine; the engine takes the shortage out when the count is saved."},
+{"id": "physical-stock.validation-error", "kind": "validation-error", "hash": "screen=physical-stock&state=validation-error", "title": "Physical stock, an excess", "description": "13 drip kits counted against a book quantity of 12: the engine refuses the count, since no page gives the value of an excess."},
+{"id": "order.sales-order", "kind": "happy", "hash": "screen=order&state=sales-order", "title": "Sales order", "description": "Ctrl+F8: 10 drip kits ordered by Kisan Seva Kendra, due 30 Nov, under the order's own number; no stock or account changes."},
+{"id": "order.purchase-order", "kind": "happy", "hash": "screen=order&state=purchase-order", "title": "Purchase order", "description": "Ctrl+F9: 8 drip kits ordered from Rupa Polymers, due 28 Nov; no stock or account changes."},
+{"id": "order.validation-error", "kind": "validation-error", "hash": "screen=order&state=validation-error", "title": "Sales order, a number already used", "description": "A new sales order numbered SO/0001, the number of an order already posted: the engine refuses it."},
+{"id": "order-outstanding.sales", "kind": "happy", "hash": "screen=order-outstanding&state=sales", "title": "Sales order outstandings", "description": "Sales orders not yet fully delivered or billed: per Order No., party and item, the quantity ordered, cleared and pending, from the stock engine."},
+{"id": "order-outstanding.purchase", "kind": "happy", "hash": "screen=order-outstanding&state=purchase", "title": "Purchase order outstandings", "description": "Purchase orders not yet fully received or billed: PO/0001, 8 drip kits from Rupa Polymers, none received."},
+{"id": "stock-note.against-order", "kind": "happy", "hash": "screen=stock-note&state=against-order", "title": "Delivery note, against a sales order", "description": "A party with a sales order pending: the line's Order No. list offers the party's orders with the item still pending, from the engine, with Not Applicable."},
+{"id": "sales-invoice.against-order", "kind": "happy", "hash": "screen=sales-invoice&state=against-order", "title": "Sales invoice, against a sales order", "description": "A party with a sales order pending: the invoice takes its Order No., and the lines of the order's items carry it."}
 ],
 "transitions": [
  {"id":"screen-push","title":"Screen push","kind":"slide","start":"screen=home&state=default","end":"screen=balance-sheet&state=default","render":"end","targets":[{"selector":"#stage","keyframes":"push-in"}],"duration":"--dur-base","duration_ms":180,"easing":"--ease-out","frames_ms":[0,45,90,135,180]},
@@ -1407,7 +1417,7 @@ function nudgeDialog(inOverlay){
 
 /* ---------- palette ---------- */
 const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank']];
-const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
+const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
 function palResults(q,tierOff){
@@ -1620,6 +1630,11 @@ const INV_SEED={
     takes the note's Tracking No. (the delivery note page, help.tallysolutions.com/delivery-note/, read 2026-11-29: an
     invoice and a delivery note with the same tracking number are linked); its line moves no stock, the note moved it. */
  tracking:{party:'ksk',date:'21-11-2026',lines:[['kit',4,R(7200)]],track:'DlvN/0001'},
+ /* Round s25, orders: the party has a sales order pending (SO/0001, 10 sets of the drip kit ordered, 4 delivered on
+    DlvN/0001, 6 pending in the engine's order outstandings, ORDER_OUT below). The invoice takes its Order No. (the sales
+    order page, help.tallysolutions.com/sales-order-tally/, read 2026-11-29: the order stays partly open until the rest is
+    billed or closed); the lines of the order's items carry it. Hand check: 6 x 7,200.00 = 43,200.00 before tax. */
+ 'against-order':{party:'ksk',date:'21-11-2026',lines:[['kit',6,R(7200)]],order:'SO/0001'},
  /* An export under LUT (IGST Act s.16(1)(a), s.16(3)(a)): the buyer is outside India, so the supply is inter-State
     whatever the place (s.7(5)(a)) and no IGST is charged. The product takes the LUT choice from the sales ledger's
     nature of transaction, the country from the party, and the shipping bill and port with the sale's export details
@@ -1717,6 +1732,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
     <div class="fld"><label>Sales ledger</label><div class="ro">${esc(s.ledger||'Sales')}</div></div>
     <div class="fld"><label for="v-ref">Buyer's order no.</label><input id="v-ref" class="flow" value="${st==='default'||st==='mode-list'?'SGT/PO/1131':''}"></div>
     <div class="fld"><label>e-Invoice</label><div class="ro" id="v-einv"></div></div>
+    ${s.order?`<div class="fld span2"><label for="v-order">Order No.</label><input id="v-order" class="flow" value="${esc(s.order)}" autocomplete="off"><span class="hint">Drip kit, 1 acre: 6 set pending on ${esc(s.order)}, due 30 Nov 2026</span></div>`:''}
     ${s.track?`<div class="fld span2"><label for="v-track">Tracking No.</label><input id="v-track" class="flow" value="${esc(s.track)}" autocomplete="off"><span class="hint">4 set delivered on ${esc(s.track)}, not yet billed · the stock moved with the note</span></div>`:''}
     ${s.exp?[['v-sb','Shipping bill no.',s.exp.sb],['v-sbd','Shipping bill date',s.exp.sbd],['v-port','Port code',s.exp.port]].map(([id,l,v])=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" class="flow" value="${esc(v)}" autocomplete="off"></div>`).join(''):''}
    </div>
@@ -3180,24 +3196,32 @@ const STOCK_NOTE={
    note:'Goods a customer returns, against the tracking number of the delivery note. Stock only, no account.'},
  'rejection-out':{t:'Rejection Out',no:'1',key:'Ctrl+F5',party:'rupa',track:'RN/0001',qty:2,rate:R(5400),
    note:'Goods returned to the supplier, against the tracking number of the receipt note. Stock only, no account.'},
- 'validation-error':{t:'Rejection In',no:'1',key:'Ctrl+F6',party:'sgt',track:'DlvN/0001',qty:1,rate:R(7200),bad:true}};
+ 'validation-error':{t:'Rejection In',no:'1',key:'Ctrl+F6',party:'sgt',track:'DlvN/0001',qty:1,rate:R(7200),bad:true},
+ /* Round s25, orders: the party has a sales order pending, so the line asks its Order No. (the delivery note page, read
+    2026-11-29: a delivery note against a sales order is selected under Order No(s), and the line's Order No. is prefilled;
+    otherwise it is Not Applicable). The list is the party's orders with the item still pending in the engine's order
+    outstandings (ORDER_OUT below): SO/0001, 10 ordered less 4 delivered on DlvN/0001 = 6 pending. The note's number is
+    the engine's next number of the type, 1, as on the other notes (DlvN/0001 carries a number typed by hand). */
+ 'against-order':{t:'Delivery Note',no:'1',key:'Alt+F8',party:'ksk',track:'1',qty:null,rate:null,orders:true,
+   note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'}};
 SCREENS['stock-note'] = {title:'Delivery note',default:'delivery-note',
  render(st){
   const n=STOCK_NOTE[st]||STOCK_NOTE['delivery-note']; const kit=GODOWN_KIT; const p=LED[n.party];
   const amt=n.qty!=null&&n.rate!=null?n.qty*n.rate:null;
   const list=n.list?`<div class="ta open" style="position:static;margin:4px 0 0;max-width:420px" role="listbox"><div class="opt hi" role="option">DlvN/0001 <span class="meta">· 4 ${esc(kit.unit)} pending · 21 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
+  const olist=n.orders?`<div class="ta open" style="position:absolute;left:8px;top:40px;margin:0" role="listbox"><div class="cap">Order numbers</div><div class="opt hi" role="option">SO/0001 <span class="meta">· 6 ${esc(kit.unit)} pending · due 30 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
   return `${phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">${n.no}</span>`,`${n.key} · goods moved under a tracking number · no account changes`,
-   `<button class="btn primary" data-cmd="save" ${n.list?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+   `<button class="btn primary" data-cmd="save" ${n.list||n.orders?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="sn-party">Party</label><input id="sn-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
-   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:150px">Tracking No.</th><th style="width:140px">Godown</th><th class="num" style="width:100px">Quantity</th><th class="num" style="width:120px">Rate</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody>
-    <tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td>${n.list?`<input id="sn-track" value="" placeholder="Pick a tracking number" aria-label="Tracking No.">${list}`:`<span style="${n.bad?'color:var(--bad)':''}">${esc(n.track)}</span>`}</td><td class="t2">Store Room</td><td class="num">${n.qty!=null?`${n.qty} ${esc(kit.unit)}`:''}</td><td class="num">${n.rate!=null?inr(n.rate):''}</td><td class="num">${amt!=null?inr(amt):''}</td></tr>
-    <tr><td class="n">2</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th>${n.orders?'<th style="width:150px">Order No.</th>':''}<th style="width:150px">Tracking No.</th><th style="width:140px">Godown</th><th class="num" style="width:100px">Quantity</th><th class="num" style="width:120px">Rate</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td>${n.orders?`<td style="position:relative"><input id="sn-order" value="" placeholder="Pick an Order No." aria-label="Order No.">${olist}</td>`:''}<td>${n.list?`<input id="sn-track" value="" placeholder="Pick a tracking number" aria-label="Tracking No.">${list}`:`<span style="${n.bad?'color:var(--bad)':''}">${esc(n.track)}</span>`}</td><td class="t2">${n.orders?'':'Store Room'}</td><td class="num">${n.qty!=null?`${n.qty} ${esc(kit.unit)}`:''}</td><td class="num">${n.rate!=null?inr(n.rate):''}</td><td class="num">${amt!=null?inr(amt):''}</td></tr>
+    <tr><td class="n">2</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td>${n.orders?'<td></td>':''}<td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
     ${n.bad?errNote(['Not saved: inventory_lines: inventory line 1: tracking number DlvN/0001 is another party\'s (DlvN/0001 on 2026-11-21)']):`<div class="meta">${n.note}</div>`}</div>
     <div><div class="taxbox"><div class="taxrow tot"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${amt!=null?inr(amt):''}</span></div></div></div></div>
   </div>`;
  },
- mount(st){const i=$('#sn-track')||$('#sn-party');i&&i.focus()},
+ mount(st){const i=$('#sn-order')||$('#sn-track')||$('#sn-party');i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
@@ -3221,6 +3245,92 @@ SCREENS['bills-pending'] = {title:'Bills pending',default:'sales',
  key(k){return listKeys('#bp',k)},
  back(){return hashFor('home')},
  keys(){return [['','Bills pending'],['J / K','Move'],['Esc','Back']]}
+};
+
+/* physical-stock (round s25): the physical stock voucher (help.tallysolutions.com/physical-stock/, read 2026-11-29): the item,
+   its godown and batch and the quantity counted, and the inventory in the books is adjusted to the count. Shortcut Ctrl+F7: the
+   keyboard shortcut page, read 2026-11-23 (docs/research/02-ux-keyboard.md section 3.2). Book is the quantity the stock engine
+   holds for the item and godown on the date (Api::stock_positions); the screen shows it and works out no difference. A count
+   below the book takes the shortage out at the item's costing method; an excess is refused, since no page gives its value
+   (crates/ledgerly-store/src/stock_load.rs, apply_counts). Hand check, the sample with the Store Room (GODOWN_KIT): PB/0146
+   put 12 sets of the drip kit into the Store Room on 20 Nov and nothing has moved them since, so the book on 21 Nov is 12;
+   a count of 11 is a shortage of 1, and a count of 13 is an excess of 1, refused. The new voucher's number is the engine's
+   next number of its type (1 in the sample, whose types have no prefix). Items kept in batches are not counted here yet. */
+const PHYS={default:{lines:[]},counted:{lines:[[12,11]]},'validation-error':{lines:[[12,13]],bad:true}};
+SCREENS['physical-stock'] = {title:'Physical stock',default:'default',
+ render(st){
+  const n=PHYS[st]||PHYS.default; const kit=GODOWN_KIT; const empty=!n.lines.length;
+  return `${phead([['Home',hashFor('home')],['Physical Stock']],`Physical Stock <span class="t2" style="font-weight:500">1</span>`,'Ctrl+F7 · the quantity counted in each godown · the books are adjusted to the count',
+   `<button class="btn primary" data-cmd="save" ${empty?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th><th class="num" style="width:130px">Book ${prov('eng','engine')}</th><th class="num" style="width:130px">Counted</th></tr></thead><tbody>
+    ${n.lines.map(([b,c],i)=>`<tr><td class="n">${i+1}</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td class="t2">Store Room</td><td class="num">${b} ${esc(kit.unit)}</td><td class="num" style="${n.bad?'color:var(--bad)':''}">${c} ${esc(kit.unit)}</td></tr>`).join('')}
+    <tr class="${empty?'active':''}"><td class="n">${n.lines.length+1}</td><td><input ${empty?'id="ps-first"':''} placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
+    ${n.bad?errNote(['Not saved: inventory_lines: the physical stock voucher: the physical count 13 is an excess over the book quantity 12; no page gives the value of an excess']):`<div class="meta">Book is the quantity the stock engine holds on the date. A count below it takes the shortage out at the item's costing method; a count above it is refused, since no page gives the value of an excess.</div>`}</div><div></div></div>
+  </div>`;
+ },
+ mount(){const i=$('#ps-first')||$('.lines input');i&&i.focus()},
+ key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ cmd(c){if(c==='save')toast('Saved (mock).',true)},
+ back(){return hashFor('home')},
+ keys(){return [['','Physical stock'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+};
+
+/* order (round s25): sales and purchase orders. The sales order page (help.tallysolutions.com/sales-order-tally/, read
+   2026-11-29): the party, the Order No. (per voucher, or per item), each item with its Due on date, quantity and rate, and the
+   amount; the order stays partly open until the rest is billed or closed. Shortcuts Ctrl+F8 Sales Order and Ctrl+F9 Purchase
+   Order: the keyboard shortcut page, read 2026-11-23 (docs/research/02-ux-keyboard.md section 3.2). An order moves no stock and
+   no account (crates/ledgerly-stock/src/orders.rs), so its lines ask no godown. A new order's Order No. starts as the number the
+   engine predicts for it (1 in the sample, whose types have no prefix). Hand check: 10 sets of the drip kit at 7,200.00 =
+   72,000.00 for Kisan Seva Kendra, due 30 Nov; 8 sets at 5,400.00 = 43,200.00 from Rupa Polymers, due 28 Nov. Refusal: with
+   SO/0001 already posted (ORDER_OUT), a new sales order numbered SO/0001 is refused by the engine. */
+const ORDER={
+ 'sales-order':{t:'Sales Order',key:'Ctrl+F8',party:'ksk',no:'1',due:'30 Nov 2026',qty:10,rate:R(7200),
+   note:'An order moves no stock and no account. It stays open until its goods are delivered or billed against the Order No.'},
+ 'purchase-order':{t:'Purchase Order',key:'Ctrl+F9',party:'rupa',no:'1',due:'28 Nov 2026',qty:8,rate:R(5400),
+   note:'An order moves no stock and no account. It stays open until its goods are received or billed against the Order No.'},
+ 'validation-error':{t:'Sales Order',key:'Ctrl+F8',party:'ksk',no:'SO/0001',due:'',qty:2,rate:R(7200),bad:true}};
+SCREENS['order'] = {title:'Sales order',default:'sales-order',
+ render(st){
+  const n=ORDER[st]||ORDER['sales-order']; const kit=GODOWN_KIT; const p=LED[n.party]; const amt=n.qty*n.rate;
+  return `${phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">1</span>`,`${n.key} · goods ordered · no stock or account changes`,
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="or-party">Party</label><input id="or-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:150px">Order No.</th><th style="width:140px">Due on</th><th class="num" style="width:100px">Quantity</th><th class="num" style="width:120px">Rate</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td><span style="${n.bad?'color:var(--bad)':''}">${esc(n.no)}</span></td><td class="t2">${esc(n.due)}</td><td class="num">${n.qty} ${esc(kit.unit)}</td><td class="num">${inr(n.rate)}</td><td class="num">${inr(amt)}</td></tr>
+    <tr><td class="n">2</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
+    ${n.bad?errNote(['Not saved: inventory_lines: inventory line 1: Order No. SO/0001 is already the number of SO/0001 on 2026-11-18']):`<div class="meta">${n.note}</div>`}</div>
+    <div><div class="taxbox"><div class="taxrow tot"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${inr(amt)}</span></div></div></div></div>
+  </div>`;
+ },
+ mount(){const i=$('#or-party');i&&i.focus()},
+ key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ cmd(c){if(c==='save')toast('Saved (mock).',true)},
+ back(){return hashFor('home')},
+ keys(){return [['','Order'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+};
+
+/* order-outstanding (round s25): the Sales Order Outstandings page (help.tallysolutions.com/sales-order-outstandings/, read
+   2026-11-29) tracks the orders pending, cleared or due. Per Order No., party and item: the quantity ordered, the quantity the
+   notes and invoices against the order moved (Cleared) and the rest (Pending), from the stock engine
+   (crates/ledgerly-stock/src/orders.rs, `outstanding`). Hand check: SO/0001 of 18 Nov, Kisan Seva Kendra, 10 sets of the drip
+   kit due 30 Nov, 4 delivered on DlvN/0001: 10 - 4 = 6 pending. PO/0001 of 18 Nov, Rupa Polymers, 8 sets due 28 Nov, nothing
+   received: 8 pending. */
+const ORDER_OUT={sales:['SO/0001','ksk','18 Nov 2026','30 Nov 2026',10,4,6],purchase:['PO/0001','rupa','18 Nov 2026','28 Nov 2026',8,0,8]};
+SCREENS['order-outstanding'] = {title:'Order outstandings',default:'sales',
+ render(st){
+  const sales=st!=='purchase'; const kit=GODOWN_KIT; const r=ORDER_OUT[sales?'sales':'purchase'];
+  const title=sales?'Sales order outstandings':'Purchase order outstandings';
+  return `${phead([['Home',hashFor('home')],[title]],title,`As on 21 Nov 2026 · ${sales?'sales orders not yet fully delivered or billed':'purchase orders not yet fully received or billed'}`,'')}
+   <div class="card"><table class="t" id="oo"><thead><tr><th>Order No.</th><th>Party</th><th>Item</th><th>Date</th><th>Due on</th><th class="num">Ordered</th><th class="num">Cleared</th><th class="num">Pending ${prov('eng','engine')}</th></tr></thead><tbody>
+    <tr class="sel"><td>${r[0]}</td><td>${esc(LED[r[1]].name)}</td><td>${esc(kit.name)}</td><td class="t2">${r[2]}</td><td class="t2">${r[3]}</td><td class="num">${r[4]} ${esc(kit.unit)}</td><td class="num">${r[5]} ${esc(kit.unit)}</td><td class="num">${r[6]} ${esc(kit.unit)}</td></tr></tbody></table></div>
+   <p class="meta">A line leaves the list once its quantity is met. A negative pending quantity is more moved than ordered. The list comes from the stock engine.</p>`;
+ },
+ key(k){return listKeys('#oo',k)},
+ back(){return hashFor('home')},
+ keys(){return [['','Order outstandings'],['J / K','Move'],['Esc','Back']]}
 };
 
 /* bank account chooser: shown when a company has more than one bank account (Bank reconciliation key). */

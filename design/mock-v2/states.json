@@ -2189,6 +2189,76 @@
    "hash": "screen=sales-invoice&state=tracking",
    "title": "Sales invoice, against a delivery note",
    "description": "A party with a delivery note not yet billed: the invoice takes its Tracking No., and its line moves no stock, since the note moved it."
+  },
+  {
+   "id": "physical-stock.default",
+   "kind": "happy",
+   "hash": "screen=physical-stock&state=default",
+   "title": "Physical stock",
+   "description": "Ctrl+F7: a new physical stock voucher with no line, the cursor on the first item."
+  },
+  {
+   "id": "physical-stock.counted",
+   "kind": "happy",
+   "hash": "screen=physical-stock&state=counted",
+   "title": "Physical stock, a count below the book",
+   "description": "11 drip kits counted in the Store Room against a book quantity of 12 from the stock engine; the engine takes the shortage out when the count is saved."
+  },
+  {
+   "id": "physical-stock.validation-error",
+   "kind": "validation-error",
+   "hash": "screen=physical-stock&state=validation-error",
+   "title": "Physical stock, an excess",
+   "description": "13 drip kits counted against a book quantity of 12: the engine refuses the count, since no page gives the value of an excess."
+  },
+  {
+   "id": "order.sales-order",
+   "kind": "happy",
+   "hash": "screen=order&state=sales-order",
+   "title": "Sales order",
+   "description": "Ctrl+F8: 10 drip kits ordered by Kisan Seva Kendra, due 30 Nov, under the order's own number; no stock or account changes."
+  },
+  {
+   "id": "order.purchase-order",
+   "kind": "happy",
+   "hash": "screen=order&state=purchase-order",
+   "title": "Purchase order",
+   "description": "Ctrl+F9: 8 drip kits ordered from Rupa Polymers, due 28 Nov; no stock or account changes."
+  },
+  {
+   "id": "order.validation-error",
+   "kind": "validation-error",
+   "hash": "screen=order&state=validation-error",
+   "title": "Sales order, a number already used",
+   "description": "A new sales order numbered SO/0001, the number of an order already posted: the engine refuses it."
+  },
+  {
+   "id": "order-outstanding.sales",
+   "kind": "happy",
+   "hash": "screen=order-outstanding&state=sales",
+   "title": "Sales order outstandings",
+   "description": "Sales orders not yet fully delivered or billed: per Order No., party and item, the quantity ordered, cleared and pending, from the stock engine."
+  },
+  {
+   "id": "order-outstanding.purchase",
+   "kind": "happy",
+   "hash": "screen=order-outstanding&state=purchase",
+   "title": "Purchase order outstandings",
+   "description": "Purchase orders not yet fully received or billed: PO/0001, 8 drip kits from Rupa Polymers, none received."
+  },
+  {
+   "id": "stock-note.against-order",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=against-order",
+   "title": "Delivery note, against a sales order",
+   "description": "A party with a sales order pending: the line's Order No. list offers the party's orders with the item still pending, from the engine, with Not Applicable."
+  },
+  {
+   "id": "sales-invoice.against-order",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=against-order",
+   "title": "Sales invoice, against a sales order",
+   "description": "A party with a sales order pending: the invoice takes its Order No., and the lines of the order's items carry it."
   }
  ]
 }

@@ -1793,7 +1793,16 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   gives the value it comes in at. The engine refuses it with that reason.
 - **NOT BUILT** a count that shares item and godown with another movement on the same date: no
   page says which is applied first.
-- **NOT BUILT** the Physical Stock voucher screen (Ctrl+F7).
+- The screen (Ctrl+F7, round s25, mock `physical-stock.*`): the date, then per line the item,
+  its godown (asked when the company has more than one) and the quantity counted. Book is the
+  engine's quantity held at the end of the day before the count (`Api::stock_positions`), and
+  shows "..." while the engine answers; the screen works out no difference. The engine's refusal
+  of an excess is the notice shown.
+- **DIFFERENT** the screen asks no rate or amount on a count line: the store values a shortage at
+  the item's costing method and ignores a count's own value, so a typed value would be a number
+  shown and not used.
+- **NOT BUILT** on the screen, counting an item kept in batches: the line is refused with that
+  reason (the API takes a batch).
 
 ### Sales and purchase orders (round s25, engine, API and CLI)
 
@@ -1817,8 +1826,23 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   outstandings): no page read says what either does to the pending quantity.
 - **NOT BUILT** the value of a pending order (the outstandings page shows quantity, rate and
   value by stock group): the rounding of pending quantity at the order rate is not given.
-- **NOT BUILT** the order screens (Ctrl+F8, Ctrl+F9), the Order No. on the note and invoice
-  screens, and the outstandings screen.
+- The screens (round s25): Ctrl+F8 Sales Order and Ctrl+F9 Purchase Order (mock `order.*`), each
+  line an item, its Order No. (starting at the number the engine predicts for the order), Due on,
+  quantity and rate, with the engine's total and no godown. A delivery or receipt note shows an
+  Order No. column when the party has an order pending in the engine's outstandings, offering
+  the party's Order Nos. pending for the line's item, or Not Applicable (mock
+  `stock-note.against-order`). A sales or purchase invoice for such a party has an Order No. box
+  under the head (mock `sales-invoice.against-order`). Sales and Purchase order outstandings
+  (palette, mock `order-outstanding.*`) list the engine's rows. The engine's refusals (a used
+  Order No., another party's order, a line with a tracking number and an order) are the notice
+  shown.
+- **DIFFERENT** the invoice takes one Order No. for the whole invoice, not one per line: the
+  number picked goes on the lines of the items the engine lists as pending on that order, and
+  the other lines carry none. The sales order page's per-item Order No. on the invoice is not
+  offered. The box sits on one row with its pending hint beside it; the mock puts the hint under
+  a wider box.
+- **NOT BUILT** the delivery note page's "Order No(s)" list in the note's head, which picks
+  several orders at once: each line picks its own order instead.
 
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 

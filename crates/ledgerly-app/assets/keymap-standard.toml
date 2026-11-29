@@ -37,6 +37,11 @@ new-delivery-note = ["Alt+F8"]
 new-receipt-note = ["Alt+F9"]
 new-rejection-in = ["Ctrl+F6"]
 new-rejection-out = ["Ctrl+F5"]
+# Ctrl+F7 Physical Stock, Ctrl+F8 Sales Order, Ctrl+F9 Purchase Order: the keyboard shortcut page,
+# read 2026-11-23 (docs/research/02-ux-keyboard.md section 3.2), round s25.
+new-physical-stock = ["Ctrl+F7"]
+new-sales-order = ["Ctrl+F8"]
+new-purchase-order = ["Ctrl+F9"]
 
 # Context and screens.
 change-period = ["F2"]

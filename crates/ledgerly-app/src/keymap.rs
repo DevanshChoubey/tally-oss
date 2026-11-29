@@ -78,6 +78,12 @@ pub enum Action {
     NewRejectionIn,
     /// Create a rejection out (round s25).
     NewRejectionOut,
+    /// Create a physical stock voucher (round s25).
+    NewPhysicalStock,
+    /// Create a sales order (round s25).
+    NewSalesOrder,
+    /// Create a purchase order (round s25).
+    NewPurchaseOrder,
     /// Change the date or the report period.
     ChangePeriod,
     /// Switch or select the company.
@@ -149,6 +155,9 @@ impl Action {
         Action::NewReceiptNote,
         Action::NewRejectionIn,
         Action::NewRejectionOut,
+        Action::NewPhysicalStock,
+        Action::NewSalesOrder,
+        Action::NewPurchaseOrder,
         Action::ChangePeriod,
         Action::SwitchCompany,
         Action::CompanyFeatures,
@@ -194,6 +203,9 @@ impl Action {
             Action::NewReceiptNote => "new-receipt-note",
             Action::NewRejectionIn => "new-rejection-in",
             Action::NewRejectionOut => "new-rejection-out",
+            Action::NewPhysicalStock => "new-physical-stock",
+            Action::NewSalesOrder => "new-sales-order",
+            Action::NewPurchaseOrder => "new-purchase-order",
             Action::ChangePeriod => "change-period",
             Action::SwitchCompany => "switch-company",
             Action::CompanyFeatures => "company-features",
@@ -246,6 +258,9 @@ impl Action {
             Action::NewReceiptNote => "New receipt note",
             Action::NewRejectionIn => "New rejection in",
             Action::NewRejectionOut => "New rejection out",
+            Action::NewPhysicalStock => "New physical stock",
+            Action::NewSalesOrder => "New sales order",
+            Action::NewPurchaseOrder => "New purchase order",
             Action::ChangePeriod => "Change date or period",
             Action::SwitchCompany => "Switch company",
             Action::CompanyFeatures => "Company features",

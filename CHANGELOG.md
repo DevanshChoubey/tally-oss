@@ -59,11 +59,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   out at the item's costing method, and later entries start from the count. A negative count, a
   count above the books (whose value no page gives), and a change that would put a posted count
   above the books are refused. `ledgerly stock held --on` prints the quantity held on a date.
-  The screen is not built yet.
+  In the app, Ctrl+F7 Physical Stock: each line an item, its godown and the quantity counted,
+  beside the engine's book quantity. An item kept in batches is not counted on the screen yet.
 - **Sales and purchase orders** (the API and `ledgerly stock orders`). An order line carries its
   Order No. and Due on date and moves no stock; a delivery note, receipt note or invoice line can
   be against an order of the same party and item. The order outstandings give, per order and
-  item, the quantity ordered, done and pending. The screens are not built yet.
+  item, the quantity ordered, done and pending. In the app: Ctrl+F8 Sales Order and Ctrl+F9
+  Purchase Order, each line with its Order No., Due on, quantity and rate; an Order No. column on
+  a delivery or receipt note for a party with orders pending; an Order No. box on a sales or
+  purchase invoice; and Sales and Purchase order outstandings (palette).
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

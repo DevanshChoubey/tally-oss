@@ -474,6 +474,9 @@ impl Shell {
             | Action::NewReceiptNote
             | Action::NewRejectionIn
             | Action::NewRejectionOut
+            | Action::NewPhysicalStock
+            | Action::NewSalesOrder
+            | Action::NewPurchaseOrder
             | Action::ChangePeriod
             | Action::SwitchCompany
             | Action::CompanyFeatures
@@ -940,13 +943,16 @@ impl Shell {
     /// screens that offer them. Runs after the screen, so a screen that owns a chord
     /// (Home's F9) has already consumed it.
     fn voucher_key_cmds(&self, ui: &egui::Ui) -> Vec<ChromeCmd> {
-        const OPENERS: [Action; 10] = [
+        const OPENERS: [Action; 13] = [
             Action::NewContra,
             Action::NewStockJournal,
             Action::NewDeliveryNote,
             Action::NewReceiptNote,
             Action::NewRejectionIn,
             Action::NewRejectionOut,
+            Action::NewPhysicalStock,
+            Action::NewSalesOrder,
+            Action::NewPurchaseOrder,
             Action::NewJournal,
             Action::NewPurchase,
             Action::NewCreditNote,
@@ -1205,6 +1211,9 @@ fn asked_name(target: &PaletteTarget) -> &str {
             Action::NewReceiptNote => "Receipt note",
             Action::NewRejectionIn => "Rejection in",
             Action::NewRejectionOut => "Rejection out",
+            Action::NewPhysicalStock => "Physical stock",
+            Action::NewSalesOrder => "Sales order",
+            Action::NewPurchaseOrder => "Purchase order",
             other @ (Action::ChangePeriod
             | Action::SwitchCompany
             | Action::CompanyFeatures

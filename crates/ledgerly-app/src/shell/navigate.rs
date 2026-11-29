@@ -338,6 +338,10 @@ pub const SHEET_IMPORT_KEY: &str = "sheet-import";
 pub const SALES_PENDING_KEY: &str = "sales-bills-pending";
 /// The palette key of the purchase bills pending list (round s25).
 pub const PURCHASE_PENDING_KEY: &str = "purchase-bills-pending";
+/// The palette key of the sales order outstandings (round s25).
+pub const SALES_ORDERS_KEY: &str = "sales-order-outstandings";
+/// The palette key of the purchase order outstandings (round s25).
+pub const PURCHASE_ORDERS_KEY: &str = "purchase-order-outstandings";
 
 /// The icon a palette row for `target` shows. Screens take the icon the mock's `PAL_SCREENS`
 /// gives them (`design/mock-v2/index.html:1109`); the kinds take the icons of `palResults`
@@ -425,6 +429,8 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(CHEQUES_KEY, "Cheque books"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
+        screen(SALES_ORDERS_KEY, "Sales order outstandings"),
+        screen(PURCHASE_ORDERS_KEY, "Purchase order outstandings"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST Returns"),
         screen(IMPORT_KEY, "Import from another app"),
@@ -852,6 +858,22 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
                 ledgerly_api::TrackingSide::Purchase,
                 today(),
             )) as Box<dyn Screen>
+        }),
+        SALES_ORDERS_KEY => company_open(ctx, "Sales order outstandings").map(|()| {
+            Box::new(
+                crate::screens::order_outstanding::OrderOutstandingScreen::new(
+                    ledgerly_api::TrackingSide::Sales,
+                    today(),
+                ),
+            ) as Box<dyn Screen>
+        }),
+        PURCHASE_ORDERS_KEY => company_open(ctx, "Purchase order outstandings").map(|()| {
+            Box::new(
+                crate::screens::order_outstanding::OrderOutstandingScreen::new(
+                    ledgerly_api::TrackingSide::Purchase,
+                    today(),
+                ),
+            ) as Box<dyn Screen>
         }),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),

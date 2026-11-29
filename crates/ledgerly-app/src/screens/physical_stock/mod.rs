@@ -1,0 +1,532 @@
+//! The physical stock voucher (round s25): the quantity counted of each item in each godown, to
+//! which the books are adjusted.
+//!
+//! Sources, read 2026-11-29: the physical stock page (<https://help.tallysolutions.com/physical-stock/>):
+//! the item, its godown and batch and the quantity counted, and the inventory in the books is
+//! adjusted to the count. Key Ctrl+F7: the keyboard shortcut page, read 2026-11-23
+//! (`docs/research/02-ux-keyboard.md` section 3.2). The screen is drawn to the mock's
+//! `physical-stock.*` states (`design/mock-v2/index.html`).
+//!
+//! The screen holds no stock logic (rule C4). The Book column is the engine's quantity held for
+//! the item and godown before the count's date (`Api::stock_positions`); the screen works out no
+//! difference. The engine takes a shortage out at the item's costing method and refuses an
+//! excess, whose value no page gives, and the screen shows its reason.
+
+mod draft;
+mod draw;
+
+pub use draft::{CountDraft, CountError, CountRow};
+
+use egui::Ui;
+use ledgerly_api::StockPosition;
+use ledgerly_core::{Date, Decimal, FinancialYear, Outcome, Qty, VoucherTypeId};
+use ledgerly_model::{BaseVoucherKind, Books, Masters};
+
+use crate::i18n::Tr;
+use crate::keymap::{self, Action, Keymap};
+use crate::screen::KeyHint;
+use crate::screens::item_invoice::extras::Extras;
+use crate::screens::stock_journal::asks_godown;
+use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
+use crate::shell::submit::{self, CommandReply};
+use crate::worker::{Poll, Ticket};
+use crate::{AppCtx, Screen, ScreenAction};
+
+/// The box that has the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountField {
+    /// The date.
+    Date,
+    /// The item of a row.
+    Item(usize),
+    /// The godown of a row (a company with more than one godown).
+    Godown(usize),
+    /// The quantity counted of a row.
+    Counted(usize),
+    /// The narration.
+    Narration,
+}
+
+/// The note under the lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CountNotice {
+    /// What happened.
+    Info(String),
+    /// Why nothing was saved.
+    Error(String),
+}
+
+/// What the Book column shows for a row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Book {
+    /// The engine has not answered yet.
+    Asking,
+    /// The engine's quantity held, in the item's unit; zero when the engine lists no holding.
+    Held(Qty),
+    /// The engine gives no quantity, and why.
+    Missing(String),
+}
+
+/// The worker's answer for the quantities held.
+type HeldReply = Result<Outcome<Vec<StockPosition>>, String>;
+
+/// The physical stock entry screen.
+pub struct PhysicalStockScreen {
+    tr: Tr,
+    keymap: Keymap,
+    type_name: String,
+    fy: FinancialYear,
+    /// The count as typed.
+    pub draft: CountDraft,
+    focus: CountField,
+    focus_pending: bool,
+    pick: usize,
+    notice: Option<CountNotice>,
+    confirm_discard: bool,
+    outbox: Option<ledgerly_model::Voucher>,
+    posting: Option<Ticket<CommandReply>>,
+    extras: Extras,
+    /// The engine's quantities held on the day before the count, as asked for that count date.
+    held: Option<(Date, Result<Vec<StockPosition>, String>)>,
+    held_ticket: Option<(Date, Ticket<HeldReply>)>,
+}
+
+impl std::fmt::Debug for PhysicalStockScreen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PhysicalStockScreen")
+            .field("draft", &self.draft)
+            .field("focus", &self.focus)
+            .field("notice", &self.notice)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PhysicalStockScreen {
+    /// A new count of the company's first active physical stock voucher type, dated `today`, in
+    /// financial year `fy`.
+    ///
+    /// Returns `Unsupported` when the company has no such voucher type, or does not keep
+    /// inventory.
+    ///
+    /// # Errors
+    /// [`OpenError`] is kept for the shape the other entry screens share; none is raised today.
+    pub fn open(books: &Books, fy: FinancialYear, today: Date) -> Result<Outcome<Self>, OpenError> {
+        let what = "a physical stock voucher";
+        if !books.company.features.inventory {
+            return Ok(Outcome::unsupported(
+                what,
+                "the company does not keep inventory (F11)",
+            ));
+        }
+        let Some(vt) = books
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == BaseVoucherKind::PhysicalStock && t.active)
+        else {
+            return Ok(Outcome::unsupported(
+                what,
+                "the company has no active Physical Stock voucher type",
+            ));
+        };
+        Ok(Outcome::Value(Self::for_type(
+            vt.id,
+            vt.name.clone(),
+            fy,
+            today,
+        )))
+    }
+
+    /// A new count of voucher type `type_id`, called `type_name`.
+    #[must_use]
+    pub fn for_type(
+        type_id: VoucherTypeId,
+        type_name: String,
+        fy: FinancialYear,
+        today: Date,
+    ) -> Self {
+        Self {
+            tr: Tr::default(),
+            keymap: keymap::classic(),
+            type_name,
+            fy,
+            draft: CountDraft::new(type_id, format_entry_date(today)),
+            focus: CountField::Item(0),
+            focus_pending: true,
+            pick: 0,
+            notice: None,
+            confirm_discard: false,
+            outbox: None,
+            posting: None,
+            extras: Extras::default(),
+            held: None,
+            held_ticket: None,
+        }
+    }
+
+    /// Replaces the key map the screen reads its keys from.
+    pub fn set_keymap(&mut self, keymap: Keymap) {
+        self.keymap = keymap;
+    }
+
+    /// The box that has the keyboard.
+    #[must_use]
+    pub fn focus(&self) -> CountField {
+        self.focus
+    }
+
+    /// The note under the lines.
+    #[must_use]
+    pub fn notice(&self) -> Option<&CountNotice> {
+        self.notice.as_ref()
+    }
+
+    /// The number the engine predicts for the voucher, once it has answered.
+    #[must_use]
+    pub fn predicted_number(&self) -> Option<&str> {
+        self.extras.number.as_deref()
+    }
+
+    /// Sets the engine's quantities held for a count dated `date` (as its answer does; for tests
+    /// and captures without a worker).
+    pub fn set_held(&mut self, date: Date, rows: Vec<StockPosition>) {
+        self.held = Some((date, Ok(rows)));
+    }
+
+    /// Sets the number the engine predicts (as its answer does; for captures without a worker).
+    pub fn set_predicted_number(&mut self, number: Option<String>) {
+        self.extras.number = number;
+    }
+
+    /// What the Book column shows for row `i`: `None` while the row names no item and godown.
+    #[must_use]
+    pub fn book(&self, masters: &Masters, i: usize) -> Option<Book> {
+        let row = self.draft.rows.get(i)?;
+        let item = match row.stock_item(masters) {
+            Ok(item) => item,
+            Err(reason) => return row.item.map(|_| Book::Missing(reason)),
+        };
+        let godown = row.godown_of(masters).ok()?;
+        let Ok(date) = parse_entry_date(&self.draft.date_text, self.fy) else {
+            return Some(Book::Missing("the date does not read".to_owned()));
+        };
+        let Some((_, held)) = self.held.as_ref().filter(|(d, _)| *d == date) else {
+            return Some(Book::Asking);
+        };
+        match held {
+            Ok(rows) => {
+                let qty = rows
+                    .iter()
+                    .find(|p| p.item == item.id && p.godown == godown && p.batch.is_none())
+                    .map_or(Qty(Decimal::ZERO), |p| p.qty);
+                Some(Book::Held(qty))
+            }
+            Err(reason) => Some(Book::Missing(reason.clone())),
+        }
+    }
+
+    /// Puts the keyboard on `field`.
+    pub fn go(&mut self, field: CountField) {
+        self.focus = field;
+        self.focus_pending = true;
+        self.pick = 0;
+    }
+
+    /// Ctrl+A: checks the count and, when it builds, leaves it for posting
+    /// ([`Self::take_save_request`]).
+    pub fn save(&mut self, masters: &Masters) {
+        match self.draft.build(masters, self.fy) {
+            Ok(v) => {
+                self.outbox = Some(v);
+                self.notice = Some(CountNotice::Info("Checking with the engine...".to_owned()));
+            }
+            Err(e) => self.notice = Some(CountNotice::Error(e.to_string())),
+        }
+    }
+
+    /// The voucher the user asked to save, once.
+    pub fn take_save_request(&mut self) -> Option<ledgerly_model::Voucher> {
+        self.outbox.take()
+    }
+
+    /// Shows the engine's answer: a posted count starts a fresh one with the same date and asks
+    /// the engine for the quantities held again; anything else keeps the count and says why
+    /// nothing was saved.
+    pub fn finish_post(&mut self, reply: CommandReply) {
+        match reply {
+            CommandReply::Booked(_) => {
+                self.draft = CountDraft::new(self.draft.type_id, self.draft.date_text.clone());
+                self.extras.forget_number();
+                self.held = None;
+                self.notice = Some(CountNotice::Info(
+                    "Saved. Next physical stock voucher.".to_owned(),
+                ));
+                self.go(CountField::Item(0));
+            }
+            CommandReply::Unsupported(u) => {
+                self.notice = Some(CountNotice::Error(format!(
+                    "Not saved: not supported yet: {} ({})",
+                    u.what, u.reason
+                )));
+            }
+            CommandReply::Failed(reason) => {
+                self.notice = Some(CountNotice::Error(format!("Not saved: {reason}")));
+            }
+        }
+    }
+
+    /// Enter on `field`: picks the highlighted entry of the list, then moves to the next box.
+    /// Enter on an empty item ends the list (End of List).
+    pub fn submit(&mut self, masters: &Masters, field: CountField) {
+        self.focus = field;
+        let next = match field {
+            CountField::Date => CountField::Item(0),
+            CountField::Item(i) => {
+                if self.pick_item(masters, i) {
+                    if asks_godown(masters) {
+                        CountField::Godown(i)
+                    } else {
+                        CountField::Counted(i)
+                    }
+                } else {
+                    let empty = self
+                        .draft
+                        .rows
+                        .get(i)
+                        .is_none_or(|r| r.item.is_none() && r.item_text.trim().is_empty());
+                    if !empty {
+                        return;
+                    }
+                    CountField::Narration
+                }
+            }
+            CountField::Godown(i) => {
+                if !self.pick_godown(masters, i) {
+                    return;
+                }
+                CountField::Counted(i)
+            }
+            CountField::Counted(i) => {
+                self.draft.keep_tail();
+                CountField::Item(i.saturating_add(1))
+            }
+            CountField::Narration => CountField::Narration,
+        };
+        self.draft.keep_tail();
+        self.go(next);
+    }
+
+    /// Picks the highlighted item for row `i`, or keeps the one already picked. `false` when the
+    /// row has no item.
+    fn pick_item(&mut self, masters: &Masters, i: usize) -> bool {
+        let pick = self.pick;
+        let Some(row) = self.draft.rows.get_mut(i) else {
+            return false;
+        };
+        if row.item.is_some() {
+            return true;
+        }
+        if row.item_text.trim().is_empty() {
+            return false;
+        }
+        let hits = crate::screens::item_invoice::search_items(masters, &row.item_text);
+        let Some(hit) = hits.get(pick).or_else(|| hits.first()) else {
+            self.notice = Some(CountNotice::Error(format!(
+                "No item named \"{}\". Pick one from the list or create it in Masters.",
+                row.item_text.trim()
+            )));
+            return false;
+        };
+        row.item = Some(hit.id);
+        row.item_text.clone_from(&hit.name);
+        true
+    }
+
+    /// As [`Self::pick_item`] for the godown.
+    fn pick_godown(&mut self, masters: &Masters, i: usize) -> bool {
+        let pick = self.pick;
+        let Some(row) = self.draft.rows.get_mut(i) else {
+            return false;
+        };
+        if row.godown.is_some() {
+            return true;
+        }
+        let hits = crate::screens::item_invoice::search_godowns(masters, &row.godown_text);
+        let Some(hit) = hits.get(pick).or_else(|| hits.first()) else {
+            self.notice = Some(CountNotice::Error(format!(
+                "No godown named \"{}\".",
+                row.godown_text.trim()
+            )));
+            return false;
+        };
+        row.godown = Some(hit.id);
+        row.godown_text.clone_from(&hit.name);
+        true
+    }
+
+    /// Ctrl+D: removes the row the keyboard is on.
+    pub fn delete_line(&mut self) {
+        let (CountField::Item(i) | CountField::Godown(i) | CountField::Counted(i)) = self.focus
+        else {
+            return;
+        };
+        if i < self.draft.rows.len() {
+            self.draft.rows.remove(i);
+        }
+        self.draft.keep_tail();
+        let last = self.draft.rows.len().saturating_sub(1);
+        self.go(CountField::Item(i.min(last)));
+    }
+
+    /// The list under the box that has the keyboard: items or godowns matching what is typed.
+    fn picker_labels(&self, masters: &Masters) -> Vec<String> {
+        match self.focus {
+            CountField::Item(i) => match self.draft.rows.get(i) {
+                Some(row) if row.item.is_none() && !row.item_text.trim().is_empty() => {
+                    crate::screens::item_invoice::search_items(masters, &row.item_text)
+                        .into_iter()
+                        .map(|h| match h.unit {
+                            Some(unit) => format!("{}   {unit}", h.name),
+                            None => h.name,
+                        })
+                        .collect()
+                }
+                Some(_) | None => Vec::new(),
+            },
+            CountField::Godown(i) => match self.draft.rows.get(i) {
+                Some(row) if row.godown.is_none() => {
+                    crate::screens::item_invoice::search_godowns(masters, &row.godown_text)
+                        .into_iter()
+                        .map(|h| h.name)
+                        .collect()
+                }
+                Some(_) | None => Vec::new(),
+            },
+            CountField::Date | CountField::Counted(..) | CountField::Narration => Vec::new(),
+        }
+    }
+
+    /// Asks the engine for the number the voucher will get.
+    fn drive_number(&mut self, ui: &Ui, ctx: &AppCtx) {
+        let Some(worker) = ctx.api.as_ref() else {
+            return;
+        };
+        let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
+        if self
+            .extras
+            .drive_number(worker, date.map(|d| (self.draft.type_id, d)))
+        {
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Asks the engine for the quantities held at the end of the day before the count's date:
+    /// the book the count replaces (a movement on the count's own date is refused by the engine,
+    /// since no page says which comes first).
+    fn drive_held(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if let Some((date, mut ticket)) = self.held_ticket.take() {
+            match ticket.poll() {
+                Poll::Pending | Poll::Taken => {
+                    self.held_ticket = Some((date, ticket));
+                    ui.ctx().request_repaint();
+                }
+                Poll::Ready(reply) => {
+                    let held = match reply {
+                        Ok(Outcome::Value(rows)) => Ok(rows),
+                        Ok(Outcome::Unsupported(u)) => Err(format!("{} ({})", u.what, u.reason)),
+                        Err(e) => Err(e),
+                    };
+                    self.held = Some((date, held));
+                    ui.ctx().request_repaint();
+                }
+                Poll::Lost => {
+                    self.held = Some((date, Err("the engine did not answer".to_owned())));
+                }
+            }
+        }
+        if self.held_ticket.is_some() {
+            return;
+        }
+        let Some(worker) = ctx.api.as_ref() else {
+            return;
+        };
+        let Ok(date) = parse_entry_date(&self.draft.date_text, self.fy) else {
+            return;
+        };
+        if self.held.as_ref().is_some_and(|(d, _)| *d == date) {
+            return;
+        }
+        let Some(before) = date.previous_day() else {
+            self.held = Some((date, Ok(Vec::new())));
+            return;
+        };
+        let ticket = worker.run(move |api: &mut ledgerly_api::Api| {
+            api.stock_positions(before).map_err(|e| e.to_string())
+        });
+        self.held_ticket = Some((date, ticket));
+        ui.ctx().request_repaint();
+    }
+
+    /// Sends a save request to the worker, and polls the one out.
+    fn drive_post(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if let Some(ticket) = self.posting.as_mut() {
+            if let Some(reply) = submit::settle(ticket) {
+                self.posting = None;
+                self.finish_post(reply);
+            } else {
+                ui.ctx().request_repaint();
+            }
+        }
+        let Some(worker) = ctx.api.as_ref() else {
+            return;
+        };
+        if let Some(v) = self.take_save_request() {
+            self.posting = Some(submit::send_voucher(worker, Vec::new(), v));
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+impl Screen for PhysicalStockScreen {
+    fn title(&self, _tr: &Tr) -> String {
+        self.type_name.clone()
+    }
+
+    fn subtitle(&self, tr: &Tr) -> Option<String> {
+        let text = tr
+            .lit("the quantity counted in each godown \u{b7} the books are adjusted to the count");
+        Some(match self.keymap.shortcut_label(Action::NewPhysicalStock) {
+            Some(key) => format!("{key} \u{b7} {text}"),
+            None => text,
+        })
+    }
+
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
+        for (action, label) in [
+            (Action::DeleteLine, tr.t("voucher.key.delete_line")),
+            (Action::Save, tr.t("voucher.save")),
+            (Action::Back, tr.t("voucher.discard")),
+        ] {
+            if let Some(keys) = self.keymap.shortcut_label(action) {
+                hints.push(KeyHint::new(keys, label));
+            }
+        }
+        hints
+    }
+
+    fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        self.tr = ctx.tr.clone();
+        self.drive_post(ui, ctx);
+        self.drive_number(ui, ctx);
+        self.drive_held(ui, ctx);
+        let action = if let Some(books) = ctx.books.as_ref() {
+            self.draw(ui, &books.masters)
+        } else {
+            ui.label(self.tr.t("voucher.no_company"));
+            ScreenAction::Stay
+        };
+        self.drive_post(ui, ctx);
+        action
+    }
+}

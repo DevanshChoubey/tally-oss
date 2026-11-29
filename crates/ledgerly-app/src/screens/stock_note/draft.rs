@@ -5,6 +5,12 @@
 //! quantity at its rate, worked out as on the stock journal ([`crate::screens::stock_journal::row_amount`]);
 //! the note's total comes from the model ([`ledgerly_model::validate::inventory_total`]), and the
 //! engine checks the tracking numbers again when it posts the note (rule C4).
+//!
+//! Sales and purchase orders share the screen (round s25): an order's row is an item, its Order
+//! No. and Due on date, a quantity and a rate, with no godown and no tracking number, since an
+//! order moves no stock (<https://help.tallysolutions.com/sales-order-tally/>, read 2026-11-29).
+//! A delivery or receipt note's row may name the party's pending order it delivers against
+//! (<https://help.tallysolutions.com/delivery-note/>, read 2026-11-29).
 
 use std::collections::BTreeMap;
 
@@ -24,7 +30,7 @@ use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, parse_entry_date};
 /// Applicable (the delivery note and receipt note pages, read 2026-11-29).
 pub const NOT_APPLICABLE: &str = "Not Applicable";
 
-/// The four notes of the screen.
+/// The four notes and the two orders of the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteKind {
     /// Goods delivered to a customer before the sales invoice.
@@ -35,6 +41,10 @@ pub enum NoteKind {
     RejectionIn,
     /// Goods returned to a supplier.
     RejectionOut,
+    /// Goods a customer orders (round s25).
+    SalesOrder,
+    /// Goods ordered from a supplier (round s25).
+    PurchaseOrder,
 }
 
 impl NoteKind {
@@ -46,6 +56,8 @@ impl NoteKind {
             NoteKind::ReceiptNote => BaseVoucherKind::ReceiptNote,
             NoteKind::RejectionIn => BaseVoucherKind::RejectionIn,
             NoteKind::RejectionOut => BaseVoucherKind::RejectionOut,
+            NoteKind::SalesOrder => BaseVoucherKind::SalesOrder,
+            NoteKind::PurchaseOrder => BaseVoucherKind::PurchaseOrder,
         }
     }
 
@@ -57,6 +69,8 @@ impl NoteKind {
             NoteKind::ReceiptNote => "Receipt Note",
             NoteKind::RejectionIn => "Rejection In",
             NoteKind::RejectionOut => "Rejection Out",
+            NoteKind::SalesOrder => "Sales Order",
+            NoteKind::PurchaseOrder => "Purchase Order",
         }
     }
 
@@ -65,16 +79,44 @@ impl NoteKind {
     pub fn is_rejection(self) -> bool {
         match self {
             NoteKind::RejectionIn | NoteKind::RejectionOut => true,
-            NoteKind::DeliveryNote | NoteKind::ReceiptNote => false,
+            NoteKind::DeliveryNote
+            | NoteKind::ReceiptNote
+            | NoteKind::SalesOrder
+            | NoteKind::PurchaseOrder => false,
         }
     }
 
-    /// `true` for the sales side (a delivery note and a rejection in).
+    /// `true` for the sales side (a delivery note, a rejection in and a sales order).
     #[must_use]
     pub fn is_sales(self) -> bool {
         match self {
-            NoteKind::DeliveryNote | NoteKind::RejectionIn => true,
-            NoteKind::ReceiptNote | NoteKind::RejectionOut => false,
+            NoteKind::DeliveryNote | NoteKind::RejectionIn | NoteKind::SalesOrder => true,
+            NoteKind::ReceiptNote | NoteKind::RejectionOut | NoteKind::PurchaseOrder => false,
+        }
+    }
+
+    /// `true` for a sales or purchase order, whose rows carry an Order No. and a Due on date and
+    /// move no stock.
+    #[must_use]
+    pub fn is_order(self) -> bool {
+        match self {
+            NoteKind::SalesOrder | NoteKind::PurchaseOrder => true,
+            NoteKind::DeliveryNote
+            | NoteKind::ReceiptNote
+            | NoteKind::RejectionIn
+            | NoteKind::RejectionOut => false,
+        }
+    }
+
+    /// `true` for a delivery or receipt note, whose rows may be made against an order.
+    #[must_use]
+    pub fn fulfils_orders(self) -> bool {
+        match self {
+            NoteKind::DeliveryNote | NoteKind::ReceiptNote => true,
+            NoteKind::RejectionIn
+            | NoteKind::RejectionOut
+            | NoteKind::SalesOrder
+            | NoteKind::PurchaseOrder => false,
         }
     }
 }
@@ -88,6 +130,11 @@ pub struct NoteRow {
     pub item_text: String,
     /// The tracking number, or [`NOT_APPLICABLE`].
     pub tracking_text: String,
+    /// The Order No.: an order's own, or the order a delivery or receipt note line is against
+    /// (blank or [`NOT_APPLICABLE`] for none).
+    pub order_text: String,
+    /// An order line's Due on date, `dd-mm-yyyy`; blank for none.
+    pub due_text: String,
     /// The godown, once picked.
     pub godown: Option<GodownId>,
     /// The text in the godown field.
@@ -107,6 +154,8 @@ impl NoteRow {
             && [
                 &self.item_text,
                 &self.tracking_text,
+                &self.order_text,
+                &self.due_text,
                 &self.godown_text,
                 &self.qty_text,
                 &self.rate_text,
@@ -215,13 +264,17 @@ impl NoteDraft {
     ///
     /// # Errors
     /// [`NoteError::Line`] for the first row that does not build.
-    pub fn lines(&self, masters: &Masters) -> Result<Vec<InventoryLine>, NoteError> {
+    pub fn lines(
+        &self,
+        masters: &Masters,
+        fy: FinancialYear,
+    ) -> Result<Vec<InventoryLine>, NoteError> {
         let mut out = Vec::new();
         for (i, row) in self.rows.iter().enumerate() {
             if row.is_blank() {
                 continue;
             }
-            let line = row_line(masters, row).map_err(|reason| NoteError::Line {
+            let line = row_line(masters, self.kind, fy, row).map_err(|reason| NoteError::Line {
                 line: i.saturating_add(1),
                 reason,
             })?;
@@ -238,7 +291,7 @@ impl NoteDraft {
         let date: Date =
             parse_entry_date(&self.date_text, fy).map_err(|e| NoteError::Date(e.to_string()))?;
         let party = self.party.ok_or(NoteError::Party)?;
-        let lines = self.lines(masters)?;
+        let lines = self.lines(masters, fy)?;
         if lines.is_empty() {
             return Err(NoteError::Empty);
         }
@@ -282,8 +335,64 @@ pub fn tracking_of(text: &str) -> Result<Option<String>, String> {
     Ok(Some(t.to_owned()))
 }
 
+/// The Order No. a delivery or receipt note row's text names: `None` for blank or Not
+/// Applicable.
+#[must_use]
+pub fn order_of(text: &str) -> Option<String> {
+    let t = text.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case(NOT_APPLICABLE) {
+        return None;
+    }
+    Some(t.to_owned())
+}
+
+/// One typed order row as an inventory line: its Order No. and Due on date, and no godown, since
+/// an order moves no stock.
+fn order_line(
+    masters: &Masters,
+    fy: FinancialYear,
+    row: &NoteRow,
+) -> Result<InventoryLine, String> {
+    let amount = row.amount(masters)?;
+    let item = row
+        .item
+        .and_then(|id| masters.stock_items.get(&id))
+        .ok_or_else(|| "choose an item".to_owned())?;
+    let order = order_of(&row.order_text).ok_or_else(|| "enter the Order No.".to_owned())?;
+    let due = if row.due_text.trim().is_empty() {
+        None
+    } else {
+        Some(parse_entry_date(&row.due_text, fy).map_err(|e| format!("due on: {e}"))?)
+    };
+    let qty = number("quantity", &row.qty_text)?;
+    let rate = number("rate", &row.rate_text)?;
+    Ok(InventoryLine {
+        refs: LineRefs {
+            order: Some(order),
+            due,
+            ..LineRefs::default()
+        },
+        item: item.id,
+        qty: Qty(qty),
+        unit: item.unit,
+        rate: Rate(rate),
+        discount_percent: None,
+        amount,
+        ledger: None,
+        godowns: Vec::new(),
+    })
+}
+
 /// One typed row as an inventory line.
-fn row_line(masters: &Masters, row: &NoteRow) -> Result<InventoryLine, String> {
+fn row_line(
+    masters: &Masters,
+    kind: NoteKind,
+    fy: FinancialYear,
+    row: &NoteRow,
+) -> Result<InventoryLine, String> {
+    if kind.is_order() {
+        return order_line(masters, fy, row);
+    }
     let amount = row.amount(masters)?;
     let item = row
         .item
@@ -319,6 +428,11 @@ fn row_line(masters: &Masters, row: &NoteRow) -> Result<InventoryLine, String> {
         refs: LineRefs {
             side: None,
             tracking,
+            order: if kind.fulfils_orders() {
+                order_of(&row.order_text)
+            } else {
+                None
+            },
             ..LineRefs::default()
         },
         item: item.id,

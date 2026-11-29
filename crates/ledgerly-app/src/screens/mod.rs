@@ -21,6 +21,8 @@ pub mod import;
 pub mod item_invoice;
 pub mod keymap_map;
 pub mod masters;
+pub mod order_outstanding;
+pub mod physical_stock;
 pub mod print_job;
 pub mod print_preview;
 pub mod purchase_bill;

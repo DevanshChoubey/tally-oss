@@ -285,13 +285,12 @@ fn check_counts(
             l.qty.0.is_sign_negative() || l.godowns.iter().any(|g| g.qty.0.is_sign_negative())
         });
         if negative {
-            let name = v
-                .number
-                .clone()
-                .unwrap_or_else(|| "the physical stock voucher".to_owned());
             return Err(EngineError::Invalid {
                 field: "inventory_lines".to_owned(),
-                reason: format!("physical stock {name}: a physical count cannot be negative"),
+                reason: format!(
+                    "{}: a physical count cannot be negative",
+                    count_name(v.number.as_deref())
+                ),
             });
         }
     }
@@ -299,17 +298,23 @@ fn check_counts(
         Err(ledgerly_store::StoreError::Unsupported { voucher, reason })
             if vouchers.get(&voucher).is_some_and(is_count) =>
         {
-            let name = vouchers
-                .get(&voucher)
-                .and_then(|v| v.number.clone())
-                .unwrap_or_else(|| "the physical stock voucher".to_owned());
+            let name = count_name(vouchers.get(&voucher).and_then(|v| v.number.as_deref()));
             Err(EngineError::Invalid {
                 field: "inventory_lines".to_owned(),
-                reason: format!("physical stock {name}: {reason}"),
+                reason: format!("{name}: {reason}"),
             })
         }
         Ok(_) | Err(_) => Ok(()),
     }
+}
+
+/// How a refusal names a physical stock voucher: by its number, or, before it has one (a new
+/// voucher the API has not numbered yet), as "the physical stock voucher".
+fn count_name(number: Option<&str>) -> String {
+    number.map_or_else(
+        || "the physical stock voucher".to_owned(),
+        |n| format!("physical stock {n}"),
+    )
 }
 
 /// Refuses order numbers that do not fit the books (round s25,
