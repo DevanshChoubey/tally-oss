@@ -29,6 +29,7 @@ ledgerly-sample = { path = "crates/ledgerly-sample" }
 ledgerly-mcp = { path = "crates/ledgerly-mcp" }
 ledgerly-conformance = { path = "crates/ledgerly-conformance" }
 ledgerly-tds = { path = "crates/ledgerly-tds" }
+ledgerly-payroll = { path = "crates/ledgerly-payroll" }
 # Numbers and time (rule A3: money is Paise(i64); quantities and rates are Decimal)
 rust_decimal = { version = "1.43", default-features = false, features = ["std", "serde-str"] }
 time = { version = "0.3.55", features = ["serde", "macros", "parsing", "formatting"] }

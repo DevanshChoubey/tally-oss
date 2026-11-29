@@ -1,0 +1,22 @@
+[package]
+name = "ledgerly-payroll"
+description = "Payroll: employee and pay head masters, salary details, attendance, the pay computation, and effective-dated statutory rule packs (PF, ESI, Professional Tax, income tax on salary)."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "AGPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[dependencies]
+ledgerly-core.workspace = true
+rust_decimal.workspace = true
+time.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

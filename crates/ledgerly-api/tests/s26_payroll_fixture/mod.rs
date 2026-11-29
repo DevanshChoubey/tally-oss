@@ -1,0 +1,344 @@
+//! A fictional company with payroll ledgers and masters, shared by the s26 payroll tests.
+
+#![allow(
+    dead_code,
+    unreachable_pub,
+    reason = "each test file uses part of the fixture"
+)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+use ledgerly_api::payroll::masters::PayrollConfig;
+use ledgerly_api::payroll::rules::masters::{
+    AttendanceKind, AttendanceType, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn, Employee,
+    EmployeeGroup, EmployeeGroupId, EmployeeId, EsiDetails, Gender, IncomeType, PanEntry, PayHead,
+    PayHeadType, PerDayBasis, PfDetails, Rounding, RoundingMethod, SalaryDetails, SalaryLine,
+    SalaryOwner, StatutoryType, TaxRegime,
+};
+use ledgerly_api::{Api, Command};
+use ledgerly_core::{
+    Clock, CompanyId, Date, Decimal, GroupId, LedgerId, Outcome, Paise, Rate, SignedAmount,
+    StateCode,
+};
+use ledgerly_model::seed_groups::reserved_groups;
+use ledgerly_model::{
+    Address, Company, EntityKind, Features, Ledger, NegativeStockPolicy, ReservedGroup, TaxDetails,
+    TaxLedgerKind,
+};
+use time::OffsetDateTime;
+use time::macros::date;
+
+pub const BASIC: LedgerId = LedgerId(100);
+pub const HRA: LedgerId = LedgerId(101);
+pub const CONVEYANCE: LedgerId = LedgerId(102);
+pub const PIECE: LedgerId = LedgerId(104);
+pub const CANTEEN: LedgerId = LedgerId(110);
+pub const PF_EE: LedgerId = LedgerId(120);
+pub const ESI_EE: LedgerId = LedgerId(121);
+pub const PT: LedgerId = LedgerId(122);
+pub const TDS: LedgerId = LedgerId(123);
+pub const EPF_ER: LedgerId = LedgerId(130);
+pub const EPS_ER: LedgerId = LedgerId(131);
+pub const EDLI_ER: LedgerId = LedgerId(132);
+pub const ADMIN_ER: LedgerId = LedgerId(133);
+pub const ESI_ER: LedgerId = LedgerId(134);
+pub const SALARY_PAYABLE: LedgerId = LedgerId(140);
+pub const PF_PAYABLE: LedgerId = LedgerId(141);
+pub const ESI_PAYABLE: LedgerId = LedgerId(142);
+pub const BANK: LedgerId = LedgerId(150);
+
+pub const FACTORY: EmployeeGroupId = EmployeeGroupId(1);
+pub const OFFICE: EmployeeGroupId = EmployeeGroupId(2);
+pub const PRESENT: AttendanceTypeId = AttendanceTypeId(1);
+pub const ABSENT: AttendanceTypeId = AttendanceTypeId(2);
+pub const PIECES: AttendanceTypeId = AttendanceTypeId(3);
+pub const RAVI: EmployeeId = EmployeeId(1);
+pub const MEERA: EmployeeId = EmployeeId(2);
+pub const ARJUN: EmployeeId = EmployeeId(3);
+
+pub fn rs(r: i64) -> Paise {
+    Paise::new(r * 100)
+}
+
+fn group_id(group: ReservedGroup) -> GroupId {
+    reserved_groups()
+        .into_iter()
+        .find(|g| g.reserved == Some(group))
+        .unwrap()
+        .id
+}
+
+fn ledger(id: LedgerId, name: &str, group: ReservedGroup) -> Ledger {
+    Ledger {
+        ineligible_itc: None,
+        id,
+        name: name.to_owned(),
+        aliases: Vec::new(),
+        group: Some(group_id(group)),
+        opening: SignedAmount::dr(Paise::ZERO),
+        bill_wise: None,
+        cost_centres_applicable: false,
+        party: None,
+        bank: None,
+        tax: None,
+        gst: None,
+        reserved: None,
+        tally: None,
+    }
+}
+
+fn duty(id: LedgerId, name: &str, kind: TaxLedgerKind) -> Ledger {
+    let mut l = ledger(id, name, ReservedGroup::DutiesAndTaxes);
+    l.tax = Some(TaxDetails {
+        kind,
+        rate_percent: None,
+    });
+    l
+}
+
+pub fn company() -> Company {
+    Company {
+        ineligible_itc_default: None,
+        id: CompanyId(1),
+        name: "Fictional Fabricators".to_owned(),
+        mailing_name: None,
+        address: Address::default(),
+        state: StateCode::new(27).unwrap(),
+        pan: None,
+        registrations: Vec::new(),
+        fy_start: date!(2026 - 04 - 01),
+        books_begin: date!(2026 - 04 - 01),
+        entity_kind: EntityKind::Company,
+        features: Features::default(),
+        negative_stock: NegativeStockPolicy::Block,
+    }
+}
+
+/// A company file with the payroll ledgers and no payroll masters.
+pub fn bare_file() -> (tempfile::TempDir, Api) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("company.ledgerly");
+    let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    for l in [
+        ledger(BASIC, "Basic Pay", ReservedGroup::IndirectExpenses),
+        ledger(HRA, "House Rent Allowance", ReservedGroup::IndirectExpenses),
+        ledger(CONVEYANCE, "Conveyance", ReservedGroup::IndirectExpenses),
+        ledger(PIECE, "Piece Rate Wages", ReservedGroup::IndirectExpenses),
+        ledger(
+            CANTEEN,
+            "Canteen Recovery",
+            ReservedGroup::CurrentLiabilities,
+        ),
+        ledger(
+            PF_EE,
+            "Employee PF @ 12%",
+            ReservedGroup::CurrentLiabilities,
+        ),
+        ledger(
+            ESI_EE,
+            "Employee ESI @ 0.75%",
+            ReservedGroup::CurrentLiabilities,
+        ),
+        duty(PT, "Professional Tax", TaxLedgerKind::Other),
+        duty(TDS, "TDS on Salary", TaxLedgerKind::Tds),
+        ledger(EPF_ER, "Employer EPF", ReservedGroup::IndirectExpenses),
+        ledger(
+            EPS_ER,
+            "Employer EPS @ 8.33%",
+            ReservedGroup::IndirectExpenses,
+        ),
+        ledger(
+            EDLI_ER,
+            "EDLI Contribution",
+            ReservedGroup::IndirectExpenses,
+        ),
+        ledger(
+            ADMIN_ER,
+            "PF Admin Charges",
+            ReservedGroup::IndirectExpenses,
+        ),
+        ledger(
+            ESI_ER,
+            "Employer ESI @ 3.25%",
+            ReservedGroup::IndirectExpenses,
+        ),
+        ledger(
+            SALARY_PAYABLE,
+            "Salary Payable",
+            ReservedGroup::CurrentLiabilities,
+        ),
+        ledger(PF_PAYABLE, "PF Payable", ReservedGroup::CurrentLiabilities),
+        ledger(
+            ESI_PAYABLE,
+            "ESI Payable",
+            ReservedGroup::CurrentLiabilities,
+        ),
+        ledger(BANK, "State Bank", ReservedGroup::BankAccounts),
+    ] {
+        let r = api.execute(Command::CreateLedger(l));
+        assert!(matches!(r, Ok(Outcome::Value(_))), "{r:?}");
+    }
+    (dir, api)
+}
+
+pub fn rupee() -> Rounding {
+    Rounding {
+        method: RoundingMethod::Normal,
+        limit: rs(1),
+    }
+}
+
+pub fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> PayHead {
+    PayHead {
+        ledger,
+        kind,
+        income: IncomeType::Fixed,
+        affects_net: kind.net_effect().is_some(),
+        gratuity: false,
+        statutory: None,
+        calculation,
+        rounding: rupee(),
+        taxable: kind.is_earning(),
+    }
+}
+
+pub fn statutory(
+    ledger: LedgerId,
+    kind: PayHeadType,
+    ty: StatutoryType,
+    compute: ComputeOn,
+) -> PayHead {
+    let mut h = head(ledger, kind, Calculation::Statutory { compute });
+    h.statutory = Some(ty);
+    h
+}
+
+pub fn basic_only() -> ComputeOn {
+    ComputeOn::Formula {
+        add: vec![BASIC],
+        subtract: Vec::new(),
+    }
+}
+
+pub fn employee(id: EmployeeId, name: &str, group: EmployeeGroupId) -> Employee {
+    Employee {
+        id,
+        name: name.to_owned(),
+        group: Some(group),
+        joined: date!(2026 - 04 - 01),
+        number: format!("E{:03}", id.0),
+        designation: "Fitter".to_owned(),
+        location: "Pune".to_owned(),
+        gender: Some(Gender::Male),
+        date_of_birth: Some(date!(1990 - 06 - 15)),
+        blood_group: String::new(),
+        address: String::new(),
+        bank: None,
+        pan: PanEntry::Pan("ABCPK1234F".to_owned()),
+        aadhaar: String::new(),
+        pf: PfDetails {
+            uan: "100200300400".to_owned(),
+            pf_number: format!("MH/PUN/0012345/000/{:07}", id.0),
+            eps_member: true,
+            eps_number: String::new(),
+            joined: Some(date!(2026 - 04 - 01)),
+            relieved: None,
+        },
+        esi: EsiDetails::default(),
+        pran: String::new(),
+        pt_state: StateCode::new(27).ok(),
+        tax_regime: TaxRegime::Section202,
+        previous_employment: Vec::new(),
+        resigned: None,
+        leaving_reason: String::new(),
+    }
+}
+
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "takes the outcome straight from the call"
+)]
+pub fn ok(o: Outcome<()>) {
+    assert_eq!(o, Outcome::Value(()));
+}
+
+pub fn twelve() -> Rate {
+    Rate(Decimal::from(12_u8))
+}
+
+/// The bare file with payroll settings, two groups, three attendance types, the pay heads,
+/// three employees and their salary details from 1-4-2026.
+pub fn payroll_file() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = bare_file();
+    ok(api
+        .set_payroll_config(&PayrollConfig {
+            pf_rate: twelve(),
+            pf_establishment: "MHPUN0012345000".to_owned(),
+            esi_employer_code: "31000123450001001".to_owned(),
+            pt_registration: "27123456789P".to_owned(),
+        })
+        .unwrap());
+    for (id, name) in [(FACTORY, "Factory"), (OFFICE, "Office")] {
+        ok(api
+            .put_employee_group(&EmployeeGroup {
+                id,
+                name: name.to_owned(),
+                under: None,
+            })
+            .unwrap());
+    }
+    for (id, name, kind, unit) in [
+        (PRESENT, "Present", AttendanceKind::AttendanceWithPay, ""),
+        (ABSENT, "Absent", AttendanceKind::LeaveWithoutPay, ""),
+        (PIECES, "Pieces", AttendanceKind::Production, "Pcs"),
+    ] {
+        ok(api
+            .put_attendance_type(&AttendanceType {
+                id,
+                name: name.to_owned(),
+                under: None,
+                kind,
+                unit: unit.to_owned(),
+            })
+            .unwrap());
+    }
+    for h in [
+        head(
+            BASIC,
+            PayHeadType::Earnings,
+            Calculation::OnAttendance {
+                attendance: PRESENT,
+                period: CalcPeriod::Months,
+                per_day: PerDayBasis::CalendarPeriod,
+            },
+        ),
+        head(HRA, PayHeadType::Earnings, Calculation::FlatRate),
+        head(CONVEYANCE, PayHeadType::Earnings, Calculation::FlatRate),
+        head(
+            PIECE,
+            PayHeadType::Earnings,
+            Calculation::OnProduction { production: PIECES },
+        ),
+        head(CANTEEN, PayHeadType::Deductions, Calculation::UserDefined),
+    ] {
+        ok(api.put_pay_head(&h).unwrap());
+    }
+    (dir, api)
+}
+
+pub fn salary(owner: SalaryOwner, from: Date, lines: &[(LedgerId, Option<i64>)]) -> SalaryDetails {
+    SalaryDetails {
+        owner,
+        from,
+        lines: lines
+            .iter()
+            .map(|(pay_head, rate)| SalaryLine {
+                pay_head: *pay_head,
+                rate: rate.map(rs),
+            })
+            .collect(),
+    }
+}

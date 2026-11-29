@@ -2348,6 +2348,7 @@ dependencies = [
  "ledgerly-gst",
  "ledgerly-gst-formats",
  "ledgerly-model",
+ "ledgerly-payroll",
  "ledgerly-print",
  "ledgerly-reports",
  "ledgerly-stock",
@@ -2466,6 +2467,7 @@ dependencies = [
  "ledgerly-sample",
  "ledgerly-store",
  "rusqlite",
+ "serde",
  "serde_json",
  "tempfile",
  "time",
@@ -2572,6 +2574,18 @@ dependencies = [
  "proptest",
  "rust_decimal",
  "serde",
+ "thiserror 2.0.21",
+ "time",
+]
+
+[[package]]
+name = "ledgerly-payroll"
+version = "1.0.0"
+dependencies = [
+ "ledgerly-core",
+ "rust_decimal",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "time",
 ]

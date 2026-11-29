@@ -44,6 +44,7 @@ mod manufacture;
 mod migration_check;
 mod nudges;
 pub mod password;
+pub mod payroll;
 mod prices;
 mod print;
 mod recon;
