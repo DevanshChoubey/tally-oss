@@ -46,6 +46,11 @@
 //! - **Worksheets**: any worksheet of a workbook, by name ([`sheet_names`] lists them; "Select
 //!   the Worksheet Name" on the mapping template page).
 //!
+//! - **Reverse charge** (S24): a sheet row has no column for the purchase's reverse-charge mark
+//!   or its supply date, so a purchase through a ledger set "Applicable for Reverse Charge" is an
+//!   exception, never saved unmarked. A stock item from a sheet has no GST details (no HSN, rate
+//!   or reverse-charge flag); tax on a purchase of it is refused until they are set on the item.
+//!
 //! Every exception names the 1-based sheet row a spreadsheet program shows.
 
 use std::collections::BTreeMap;
@@ -933,7 +938,10 @@ fn plan_vouchers(
     // The voucher being built: its first row, and the voucher or why it is refused.
     let mut current: Option<(u32, Result<Voucher, String>)> = None;
     let finish = |plan: &mut SheetPlan, cur: Option<(u32, Result<Voucher, String>)>| match cur {
-        Some((at, Ok(v))) => plan.vouchers.push((at, v)),
+        Some((at, Ok(v))) => match reverse_charge_refusal(&v, books) {
+            None => plan.vouchers.push((at, v)),
+            Some(reason) => plan.exceptions.push(SheetException { row: at, reason }),
+        },
         Some((at, Err(reason))) => plan.exceptions.push(SheetException { row: at, reason }),
         None => {}
     };
@@ -971,6 +979,37 @@ fn plan_vouchers(
     }
     finish(&mut plan, current.take());
     Ok(plan)
+}
+
+/// Why a purchase cannot come in from a sheet: a line's ledger is set "Applicable for Reverse
+/// Charge", which marks the purchase reverse charge on the purchase screen
+/// (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>, read 2026-11-29), and a sheet
+/// row has no column for the mark or for the supply date such a purchase needs. Saved unmarked,
+/// it would be taken as the supplier's forward charge.
+fn reverse_charge_refusal(v: &Voucher, books: &Books) -> Option<String> {
+    let purchase = books
+        .masters
+        .voucher_types
+        .get(&v.type_id)
+        .is_some_and(|t| t.base == BaseVoucherKind::Purchase);
+    if !purchase {
+        return None;
+    }
+    v.ledger_lines.iter().find_map(|line| {
+        let ledger = books.masters.ledgers.get(&line.ledger)?;
+        ledger
+            .gst
+            .as_ref()
+            .is_some_and(|g| g.reverse_charge)
+            .then(|| {
+                format!(
+                    "'{}' is set \"Applicable for Reverse Charge\", so this purchase is under \
+                     reverse charge, and a sheet row cannot give the mark or the supply date: enter \
+                     it on the purchase screen",
+                    ledger.name
+                )
+            })
+    })
 }
 
 /// Whether no cell of `row` holds anything.

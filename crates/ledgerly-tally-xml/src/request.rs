@@ -40,10 +40,12 @@ const EXPORT_FORMAT_XML: &str = "$$SysName:XML";
 /// The common fields fetched for every master kind.
 const COMMON_FETCH: &str = "GUID, AlterID, Name, Parent";
 /// Ledger fields fetched in addition (names as in research 08 section 2.3 example b), with the
-/// party details the importer reads (S23), named as the tags of an exported ledger.
+/// party details the importer reads (S23), named as the tags of an exported ledger, and the GST
+/// Details aggregate (S24), whose "Applicable for Reverse Charge" the importer checks
+/// (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-11-29).
 const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, \
 LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, \
-IsBillWiseOn, IsCostCentresOn";
+IsBillWiseOn, IsCostCentresOn, GSTDetails.*";
 /// Stock item fields the importer reads (S23), named as the tags of an exported stock item
 /// ("Export Data from Tally Prime Using XML",
 /// <https://blog.ghanshyamdigital.com/how-to-use-xml-requests-for-exporting-data-from-tally-prime>,

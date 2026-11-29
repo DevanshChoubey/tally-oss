@@ -29,6 +29,14 @@
 //!   `TAXABILITY`, `STATEWISEDETAILS.LIST` / `RATEDETAILS.LIST` with `GSTRATEDUTYHEAD` and
 //!   `GSTRATE`) and the HSN in `HSNDETAILS.LIST` / `HSNCODE`. The opening value is written
 //!   negative in the export and positive in the help's import sample, so only its size is read.
+//! - "Applicable for Reverse Charge": `IsReverseChargeApplicable` (Logical) of the common object
+//!   GST Details, which the Stock Item (row 84) and the Ledger (row 103) hold as their "GST
+//!   Details" aggregate (TallyPrime Release 3.0 "Schema Changes in GST Details",
+//!   <https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-11-29). It is
+//!   read as `ISREVERSECHARGEAPPLICABLE` inside `GSTDETAILS.LIST`, the export's spelling of the
+//!   other GST Details fields above; that spelling is derived, not observed in an export (pending
+//!   an observed capture). The books keep one undated flag, so dated entries that disagree are
+//!   refused; a ledger's GST details are not imported, so a ledger that says Yes is refused.
 //! - Costing method: Average Cost "is the default costing method"
 //!   (<https://help.tallysolutions.com/costing-methods/>), so an item without `COSTINGMETHOD` is
 //!   valued at average cost; the names on that page are the values read.
@@ -421,6 +429,9 @@ pub(crate) struct ItemPlan {
     pub(crate) item: StockItem,
     pub(crate) batch_openings: Vec<BatchOpening>,
     pub(crate) dropped: Vec<String>,
+    /// "Applicable for Reverse Charge" as the export says it; `None` when it does not say, so a
+    /// master already in the company keeps its own value (`item.reverse_charge` is then No).
+    pub(crate) reverse_charge: Option<bool>,
 }
 
 impl ItemPlan {
@@ -527,6 +538,15 @@ pub(crate) fn stock_item(
         }
     };
     let aliases = item_aliases(f);
+    let reverse_charge = reverse_charge_said(&object, f.extra)?;
+    if reverse_charge.is_none() && children(f.extra, "GSTDETAILS.LIST").next().is_some() {
+        dropped.push(
+            "the GST details do not say whether \"Applicable for Reverse Charge\" is set: a new \
+             item is created with No, an item already here keeps its own; check it before a \
+             purchase of it"
+                .to_owned(),
+        );
+    }
     Ok(ItemPlan {
         item: StockItem {
             id: StockItemId(0),
@@ -539,7 +559,7 @@ pub(crate) fn stock_item(
             gst_history,
             valuation,
             batches_enabled: batch_names_used || !batch_openings.is_empty(),
-            reverse_charge: false,
+            reverse_charge: reverse_charge.unwrap_or(false),
             opening,
             standard_costs: Vec::new(),
             ineligible_itc: None,
@@ -547,7 +567,65 @@ pub(crate) fn stock_item(
         },
         batch_openings,
         dropped,
+        reverse_charge,
     })
+}
+
+/// The tag of "Applicable for Reverse Charge" in a `GSTDETAILS.LIST` entry (module sources).
+const REVERSE_CHARGE_TAG: &str = "ISREVERSECHARGEAPPLICABLE";
+
+/// What a master's GST details say of "Applicable for Reverse Charge": `Some` when every
+/// `GSTDETAILS.LIST` entry gives the same value, `None` when none gives one. Entries that differ,
+/// or that give it only in part, are refused: the books keep one undated flag, and a flag that
+/// changes on a date (or is unknown on one) cannot be held without being wrong on some purchase.
+///
+/// # Errors
+/// [`MapError::Unsupported`] for entries that do not agree; [`MapError::BadValue`] for a value
+/// other than Yes or No.
+pub(crate) fn reverse_charge_said(
+    object: &str,
+    extra: &[RawElement],
+) -> Result<Option<bool>, MapError> {
+    let mut said: Vec<Option<bool>> = Vec::new();
+    for details in children(extra, "GSTDETAILS.LIST") {
+        said.push(match extra_text(&details.children, REVERSE_CHARGE_TAG) {
+            None => None,
+            Some(text) => Some(parse_yes_no(object, REVERSE_CHARGE_TAG, text)?),
+        });
+    }
+    match said.split_first() {
+        None => Ok(None),
+        Some((first, rest)) if rest.iter().all(|s| s == first) => Ok(*first),
+        Some(_) => Err(unsupported(
+            format!(
+                "{object}: its dated GST details do not all give the same \"Applicable for \
+                 Reverse Charge\""
+            ),
+            "the books keep one undated reverse-charge flag per item or ledger (a dated flag is \
+             not built yet), so a flag that changes on a date is not imported with either value",
+        )),
+    }
+}
+
+/// Refuses a ledger whose GST details say "Applicable for Reverse Charge" Yes: a ledger's GST
+/// details are not imported, so the mark would be lost and a purchase through the ledger taken as
+/// forward charge.
+///
+/// # Errors
+/// [`MapError::Unsupported`] for such a ledger, and as [`reverse_charge_said`].
+pub(crate) fn refuse_ledger_reverse_charge(
+    object: &str,
+    extra: &[RawElement],
+) -> Result<(), MapError> {
+    match reverse_charge_said(object, extra)? {
+        Some(true) => Err(unsupported(
+            format!("{object} is set \"Applicable for Reverse Charge\" in its GST details"),
+            "a ledger's GST details are not imported yet, so the mark would be lost and a \
+             purchase through the ledger taken as forward charge; create the ledger here with its \
+             GST details instead (pending)",
+        )),
+        Some(false) | None => Ok(()),
+    }
 }
 
 fn item_aliases(f: &Fields<'_>) -> Vec<String> {

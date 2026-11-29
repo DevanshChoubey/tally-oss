@@ -14,7 +14,8 @@
 //! - a changed one is altered in place and keeps its id. Fields the export does not carry keep
 //!   the company's value: a ledger's aliases, bank, tax and GST details, reserved role and
 //!   ineligible-credit flag; a voucher type's numbering and abbreviation; a unit's UQC; a stock
-//!   item's alternate unit, standard costs, HSN and GST history when the export has none; a
+//!   item's alternate unit, standard costs, HSN and GST history when the export has none, and its
+//!   "Applicable for Reverse Charge" when the export does not say it; a
 //!   voucher's series, dates of supply and payment, place of supply, reverse charge, reference
 //!   and stored GST;
 //! - a new one is created, numbered after the company's highest id of its kind;
@@ -28,7 +29,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{BatchId, Date, TallyRef, Unsupported, VoucherId};
+use ledgerly_core::{BatchId, Date, StockItemId, TallyRef, Unsupported, VoucherId};
 use ledgerly_model::{Books, MasterSnapshot, Masters, Voucher};
 use ledgerly_store::Event;
 
@@ -53,16 +54,27 @@ struct Fresh {
 
 /// Compares the mapped export `events` (from [`crate::mapping::map_onto`] over `base`, with the
 /// openings set) with `base` and returns what to commit. `lock` is the company's lock date.
+/// `reverse_charge_unsaid` lists the stock items whose export does not say "Applicable for
+/// Reverse Charge" ([`crate::mapping::Mapped::reverse_charge_unsaid`]): they keep the company's.
 ///
 /// # Errors
 /// [`Unsupported`] for the refusals in the module documentation.
 pub fn rebase(
     events: Vec<Event>,
+    reverse_charge_unsaid: &BTreeSet<StockItemId>,
     base: &Books,
     lock: Option<Date>,
 ) -> Result<Rebased, Unsupported> {
     check_base_guids(base)?;
     let mut fresh = coalesce(events)?;
+    for id in reverse_charge_unsaid {
+        if let (Some(f), Some(b)) = (
+            fresh.masters.stock_items.get_mut(id),
+            base.masters.stock_items.get(id),
+        ) {
+            f.reverse_charge = b.reverse_charge;
+        }
+    }
     match_batches(&mut fresh, &base.masters);
     check_same_company(&fresh, base)?;
     let (fin, mut out) = diff_masters(&fresh.masters, &base.masters);
@@ -625,7 +637,6 @@ mod merge {
             },
             ineligible_itc: base.ineligible_itc,
             batches_enabled: base.batches_enabled || fresh.batches_enabled,
-            reverse_charge: false,
             ..fresh.clone()
         }
     }

@@ -196,6 +196,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **NOT BUILT** a dated history of the item's or ledger's reverse-charge flag (whether the
   product dates it, as it dates GST rate details, was not read): a change applies to every
   purchase entered after it, and a saved purchase keeps the mark it was saved with.
+- Built in s24: the accounting product's XML import and live pull read "Applicable for Reverse
+  Charge" on a stock item (`IsReverseChargeApplicable` of GST Details, TallyPrime Release 3.0
+  "Schema Changes in GST Details", help.tallysolutions.com/what-are-the-changes-in-xml-tags/, read
+  2026-11-29; written `ISREVERSECHARGEAPPLICABLE` inside `GSTDETAILS.LIST`, a spelling derived from
+  the storage name, pending an observed export). Dated GST details that disagree on it refuse the
+  item. GST details that leave it out create a new item with No and a note naming the flag; Modify
+  with New Data and a pull again keep the company's own value then.
+- **NOT BUILT** a ledger's GST details from the XML import or live pull (the ledger comes in
+  without them): a ledger whose GST details say "Applicable for Reverse Charge" Yes is refused (an
+  exception in the file import, the whole pull in the live pull), so its mark is never lost. Stock
+  group and account group GST details are not read either; an item or ledger whose GST details
+  come from its group has no rate here, and its tax is refused until it is set.
+- **NOT BUILT** the voucher's own reverse-charge override from the XML import or live pull
+  (`GSTOvrdnIsRevChargeAppl` on the voucher's entries, same page): an imported voucher is not
+  marked, and keeps the tax lines the other program wrote.
+- **DELIBERATE** the spreadsheet import has no column for a purchase's reverse-charge mark or
+  supply date, so a purchase through a ledger set "Applicable for Reverse Charge" is an exception
+  ("enter it on the purchase screen"), never saved unmarked. A stock item from a sheet has no GST
+  details (no HSN, rate or reverse-charge flag); tax on a purchase of it is refused until they are
+  set on the item form, where the flag sits beside them.
 - Built in s23: the zero-rated choice comes from the sales ledger's nature of transaction, as the
   accounting product records it (help.tallysolutions.com/supplies-to-sez-gst/ and
   help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,

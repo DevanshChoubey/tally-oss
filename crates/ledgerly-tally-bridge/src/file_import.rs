@@ -158,6 +158,7 @@ impl StockItemPlan {
             item: self.item.clone(),
             batch_openings: self.batch_openings.clone(),
             dropped: Vec::new(),
+            reverse_charge: Some(self.item.reverse_charge),
         };
         let object = format!("stock item '{}'", created.name);
         let batches = plan
@@ -533,6 +534,8 @@ fn stock_item_step(
             after.alt_unit = before.alt_unit;
             after.ineligible_itc = before.ineligible_itc;
             after.batches_enabled = before.batches_enabled;
+            // A file that does not say keeps the company's flag (an item set here stays set).
+            after.reverse_charge = plan.reverse_charge.unwrap_or(before.reverse_charge);
             if after.tally.is_none() {
                 after.tally.clone_from(&before.tally);
             }
@@ -699,6 +702,7 @@ fn ledger_step(
     behaviour: MasterBehaviour,
     object: &str,
 ) -> Result<MasterPlan, Exception> {
+    stock::refuse_ledger_reverse_charge(object, &m.extra).map_err(|e| from_map(object, &e))?;
     let file_opening = opening(object, &m.extra)?;
     let bill_wise =
         element_flag(object, &m.extra, "ISBILLWISEON").map_err(|e| from_map(object, &e))?;

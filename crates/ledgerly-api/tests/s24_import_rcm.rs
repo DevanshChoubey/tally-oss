@@ -1,0 +1,500 @@
+//! S24: the accounting product's XML import and live pull read "Applicable for Reverse Charge".
+//!
+//! Source. TallyPrime Release 3.0 "Schema Changes in GST Details"
+//! (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-11-29) lists the
+//! common object GST Details, held by the Stock Item (row 84) and the Ledger (row 103) as the
+//! aggregate "GST Details", with `ApplicableFrom` (Date), `Taxability` (String) and
+//! `IsReverseChargeApplicable` (Logical). The XML spelling used here, an upper-case
+//! `<ISREVERSECHARGEAPPLICABLE>Yes</ISREVERSECHARGEAPPLICABLE>` inside `GSTDETAILS.LIST`, is
+//! `derived` from the storage name by the export's own convention for the fields the importer
+//! already reads (`APPLICABLEFROM`, `TAXABILITY` inside `GSTDETAILS.LIST`, observed by a third
+//! party in "Export Data from Tally Prime Using XML",
+//! <https://blog.ghanshyamdigital.com/how-to-use-xml-requests-for-exporting-data-from-tally-prime>,
+//! read 2026-11-27). It is not observed from a real export: `pending` an observed capture.
+//!
+//! Every file and export here is a fictional, hand-built fixture. Expected values are `derived`,
+//! with the working in each test.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+use std::path::{Path, PathBuf};
+
+use ledgerly_api::{
+    Api, ApiError, Command, FileImportSummary, ImportSummary, MasterBehaviour, XmlImport,
+};
+use ledgerly_core::{CancelToken, Clock, CompanyId, Outcome, StateCode};
+use ledgerly_model::{
+    Address, Books, Company, EntityKind, Features, NegativeStockPolicy, StockItem,
+};
+use ledgerly_tally_bridge::{TallyTransport, TransportError};
+use time::OffsetDateTime;
+use time::macros::date;
+
+fn clock() -> Clock {
+    Clock::Fixed(OffsetDateTime::new_utc(
+        date!(2026 - 11 - 21),
+        time::Time::MIDNIGHT,
+    ))
+}
+
+fn company() -> Company {
+    Company {
+        ineligible_itc_default: None,
+        id: CompanyId(1),
+        name: "Test Traders".to_owned(),
+        mailing_name: None,
+        address: Address::default(),
+        state: StateCode::new(29).unwrap(),
+        pan: None,
+        registrations: Vec::new(),
+        fy_start: date!(2026 - 04 - 01),
+        books_begin: date!(2026 - 04 - 01),
+        entity_kind: EntityKind::Company,
+        features: Features::default(),
+        negative_stock: NegativeStockPolicy::Block,
+    }
+}
+
+fn setup() -> (tempfile::TempDir, Api) {
+    let dir = tempfile::tempdir().unwrap();
+    let api = match Api::create_company(&dir.path().join("company.ledgerly"), &company(), clock())
+        .unwrap()
+    {
+        Outcome::Value(api) => api,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    (dir, api)
+}
+
+fn books(api: &Api) -> Books {
+    match api.books().unwrap() {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => panic!("books unsupported: {u:?}"),
+    }
+}
+
+fn item(b: &Books, name: &str) -> StockItem {
+    b.masters
+        .stock_items
+        .values()
+        .find(|i| i.name == name)
+        .unwrap_or_else(|| panic!("no item {name}"))
+        .clone()
+}
+
+/// One `GSTDETAILS.LIST` entry, taxable at 5% IGST from `from` (YYYYMMDD), with `rcm` written
+/// inside it as given (an empty string leaves the flag out).
+fn gst_details(from: &str, rcm: &str) -> String {
+    format!(
+        "<GSTDETAILS.LIST><APPLICABLEFROM>{from}</APPLICABLEFROM><TAXABILITY>Taxable</TAXABILITY>\
+         {rcm}<STATEWISEDETAILS.LIST><STATENAME>&#4; Any</STATENAME><RATEDETAILS.LIST>\
+         <GSTRATEDUTYHEAD>IGST</GSTRATEDUTYHEAD><GSTRATE>5</GSTRATE></RATEDETAILS.LIST>\
+         </STATEWISEDETAILS.LIST></GSTDETAILS.LIST>"
+    )
+}
+
+const YES: &str = "<ISREVERSECHARGEAPPLICABLE>Yes</ISREVERSECHARGEAPPLICABLE>";
+const NO: &str = "<ISREVERSECHARGEAPPLICABLE>No</ISREVERSECHARGEAPPLICABLE>";
+
+// ------------------------------------------------------------------------------------------
+// File import
+// ------------------------------------------------------------------------------------------
+
+fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, body).unwrap();
+    path
+}
+
+fn envelope(messages: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ENVELOPE><HEADER><TALLYREQUEST>Import Data\
+         </TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>All Masters\
+         </REPORTNAME></REQUESTDESC><REQUESTDATA><TALLYMESSAGE xmlns:UDF=\"TallyUDF\">{messages}\
+         </TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>"
+    )
+}
+
+const UNIT: &str = "<UNIT Action=\"Create\"><NAME>nos</NAME><ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>\
+<ORIGINALNAME>Numbers</ORIGINALNAME><DECIMALPLACES>0</DECIMALPLACES></UNIT>";
+
+fn file_item(name: &str, details: &str) -> String {
+    format!(
+        "<STOCKITEM Action=\"Create\"><NAME>{name}</NAME><BASEUNITS>nos</BASEUNITS>{details}\
+         </STOCKITEM>"
+    )
+}
+
+fn import_file(
+    api: &mut Api,
+    dir: &Path,
+    behaviour: MasterBehaviour,
+    body: &str,
+) -> FileImportSummary {
+    let path = write(dir, "masters.xml", &envelope(body));
+    match api
+        .import_tally_xml_file(XmlImport::Masters(behaviour), &path)
+        .unwrap()
+    {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("import unsupported: {u:?}"),
+    }
+}
+
+#[test]
+fn a_file_item_whose_gst_details_say_reverse_charge_is_imported_marked() {
+    let (dir, mut api) = setup();
+    let body = [
+        UNIT.to_owned(),
+        file_item("Legal advice", &gst_details("20260401", YES)),
+        file_item("Steel rod", &gst_details("20260401", NO)),
+    ]
+    .concat();
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &body,
+    );
+    // derived: one unit and two items created, nothing refused.
+    assert_eq!((s.created, s.errors), (3, 0), "{s}");
+    let b = books(&api);
+    // derived: IsReverseChargeApplicable Yes is the item's "Applicable for Reverse Charge" Yes;
+    // No is No.
+    assert!(item(&b, "Legal advice").reverse_charge);
+    assert!(!item(&b, "Steel rod").reverse_charge);
+    // derived: the flag is read, so no note says it is not.
+    assert!(
+        !s.warnings.iter().any(|w| w.note.contains("Reverse Charge")),
+        "{s}"
+    );
+}
+
+#[test]
+fn a_file_item_whose_dated_gst_details_disagree_on_reverse_charge_is_refused() {
+    let (dir, mut api) = setup();
+    let details = [gst_details("20260401", NO), gst_details("20260901", YES)].concat();
+    let body = [UNIT.to_owned(), file_item("Transport", &details)].concat();
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &body,
+    );
+    // derived: the books keep one undated flag per item (PARITY-GAPS "NOT BUILT a dated history
+    // of the item's or ledger's reverse-charge flag"), so a flag that changes on 1 September
+    // cannot be held: the item is an exception, not imported with either value.
+    assert_eq!((s.created, s.errors), (1, 1), "{s}");
+    assert_eq!(s.exceptions[0].object, "stock item 'Transport'");
+    assert!(
+        s.exceptions[0]
+            .reason
+            .contains("Applicable for Reverse Charge"),
+        "{s}"
+    );
+    assert!(
+        !books(&api)
+            .masters
+            .stock_items
+            .values()
+            .any(|i| i.name == "Transport")
+    );
+}
+
+#[test]
+fn a_file_item_whose_gst_details_leave_the_flag_out_is_imported_as_no_with_a_note() {
+    let (dir, mut api) = setup();
+    let body = [
+        UNIT.to_owned(),
+        file_item("Cement", &gst_details("20260401", "")),
+    ]
+    .concat();
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &body,
+    );
+    assert_eq!((s.created, s.errors), (2, 0), "{s}");
+    // derived: the file does not say, so the item is created with the product's default No and
+    // a note names the flag for the user to check.
+    assert!(!item(&books(&api), "Cement").reverse_charge);
+    let note = s
+        .warnings
+        .iter()
+        .find(|w| {
+            w.object == "stock item 'Cement'" && w.note.contains("Applicable for Reverse Charge")
+        })
+        .unwrap_or_else(|| panic!("no note on the flag: {s}"));
+    assert!(note.note.contains("No"), "{note:?}");
+}
+
+#[test]
+fn modify_with_new_data_keeps_the_flag_set_here_when_the_file_leaves_it_out() {
+    let (dir, mut api) = setup();
+    let first = [
+        UNIT.to_owned(),
+        file_item("Cement", &gst_details("20260401", "")),
+    ]
+    .concat();
+    import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &first,
+    );
+    let mut cement = item(&books(&api), "Cement");
+    cement.reverse_charge = true;
+    match api.execute(Command::AlterStockItem(cement)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    // The same item again, with a new HSN so the file changes something.
+    let again = file_item(
+        "Cement",
+        &[
+            gst_details("20260401", ""),
+            "<HSNDETAILS.LIST><HSNCODE>2523</HSNCODE></HSNDETAILS.LIST>".to_owned(),
+        ]
+        .concat(),
+    );
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::ModifyWithNewData,
+        &again,
+    );
+    assert_eq!((s.altered, s.errors), (1, 0), "{s}");
+    let after = item(&books(&api), "Cement");
+    // derived: the file does not carry the flag, so the company's Yes is kept, as the item's
+    // standard costs and alternate unit are; the HSN the file carries is taken.
+    assert!(after.reverse_charge);
+    assert_eq!(
+        after.hsn.as_ref().map(ledgerly_core::Hsn::as_str),
+        Some("2523")
+    );
+}
+
+#[test]
+fn modify_with_new_data_takes_the_flag_the_file_says() {
+    let (dir, mut api) = setup();
+    let first = [
+        UNIT.to_owned(),
+        file_item("Cement", &gst_details("20260401", NO)),
+    ]
+    .concat();
+    import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &first,
+    );
+    assert!(!item(&books(&api), "Cement").reverse_charge);
+    let again = file_item("Cement", &gst_details("20260401", YES));
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::ModifyWithNewData,
+        &again,
+    );
+    assert_eq!((s.altered, s.errors), (1, 0), "{s}");
+    // derived: the file says Yes now.
+    assert!(item(&books(&api), "Cement").reverse_charge);
+}
+
+#[test]
+fn a_file_ledger_whose_gst_details_say_reverse_charge_is_refused() {
+    let (dir, mut api) = setup();
+    let body = format!(
+        "<LEDGER Action=\"Create\"><NAME>Legal Fees</NAME><PARENT>Indirect Expenses</PARENT>{}\
+         </LEDGER><LEDGER Action=\"Create\"><NAME>Rent</NAME><PARENT>Indirect Expenses</PARENT>{}\
+         </LEDGER>",
+        gst_details("20260401", YES),
+        gst_details("20260401", NO),
+    );
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &body,
+    );
+    // derived: a ledger's GST details are not imported, so its Yes would be lost and a purchase
+    // through it taken as forward charge: that ledger is an exception. The No ledger loses
+    // nothing that marks a purchase, and is created.
+    assert_eq!((s.created, s.errors), (1, 1), "{s}");
+    assert_eq!(s.exceptions[0].object, "ledger 'Legal Fees'");
+    assert!(
+        s.exceptions[0]
+            .reason
+            .contains("Applicable for Reverse Charge"),
+        "{s}"
+    );
+}
+
+// ------------------------------------------------------------------------------------------
+// Live pull and pull again
+// ------------------------------------------------------------------------------------------
+
+fn wrap(inner: &str) -> String {
+    format!(
+        "<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</STATUS></HEADER><BODY><DATA>\
+         <COLLECTION>{inner}</COLLECTION></DATA></BODY></ENVELOPE>"
+    )
+}
+
+fn between<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
+    let (_, rest) = text.split_once(format!("<{tag}>").as_str())?;
+    let (value, _) = rest.split_once(format!("</{tag}>").as_str())?;
+    Some(value)
+}
+
+const LIVE_UNIT: &str = "<UNIT NAME=\"nos\" RESERVEDNAME=\"\"><GUID>u-nos</GUID><ALTERID>1</ALTERID>\
+<NAME>nos</NAME><ISSIMPLEUNIT>Yes</ISSIMPLEUNIT><ORIGINALNAME>Numbers</ORIGINALNAME>\
+<DECIMALPLACES>0</DECIMALPLACES></UNIT>";
+
+fn live_item(name: &str, guid: &str, details: &str) -> String {
+    format!(
+        "<STOCKITEM NAME=\"{name}\" RESERVEDNAME=\"\"><GUID>{guid}</GUID><ALTERID>9</ALTERID>\
+         <NAME>{name}</NAME><BASEUNITS>nos</BASEUNITS>{details}</STOCKITEM>"
+    )
+}
+
+struct Fake {
+    ledgers: String,
+    stock_items: String,
+}
+
+impl TallyTransport for Fake {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        if between(xml_request, "SVFROMDATE").is_some() {
+            return Ok(wrap(""));
+        }
+        let body = match between(xml_request, "ID").unwrap_or_default() {
+            "LedgerlyLedgers" => self.ledgers.clone(),
+            "LedgerlyUnits" => LIVE_UNIT.to_owned(),
+            "LedgerlyStockItems" => self.stock_items.clone(),
+            _ => String::new(),
+        };
+        Ok(wrap(&body))
+    }
+}
+
+fn fake(stock_items: String) -> Fake {
+    Fake {
+        ledgers: String::new(),
+        stock_items,
+    }
+}
+
+fn committed(out: Result<Outcome<ImportSummary>, ApiError>) -> ImportSummary {
+    match out {
+        Ok(Outcome::Value(summary)) => summary,
+        other => panic!("expected a committed import, got {other:?}"),
+    }
+}
+
+fn live_setup() -> (tempfile::TempDir, Api) {
+    let dir = tempfile::tempdir().unwrap();
+    let api = Api::create(&dir.path().join("company.ledgerly"), &company(), clock()).unwrap();
+    (dir, api)
+}
+
+#[test]
+fn the_live_pull_reads_the_items_reverse_charge_flag() {
+    let (_dir, mut api) = live_setup();
+    let items = [
+        live_item("Legal advice", "si-legal", &gst_details("20260401", YES)),
+        live_item("Steel rod", "si-steel", &gst_details("20260401", NO)),
+    ]
+    .concat();
+    committed(api.import_tally_with(&fake(items), "Test Traders", &CancelToken::new()));
+    let b = books(&api);
+    // derived: Yes and No as the export says.
+    assert!(item(&b, "Legal advice").reverse_charge);
+    assert!(!item(&b, "Steel rod").reverse_charge);
+}
+
+#[test]
+fn a_pull_again_keeps_the_flag_set_here_when_the_export_leaves_it_out() {
+    let (_dir, mut api) = live_setup();
+    let export = fake(live_item("Cement", "si-cem", &gst_details("20260401", "")));
+    let first = committed(api.import_tally_with(&export, "Test Traders", &CancelToken::new()));
+    // derived: the export does not say, so the pull warns about the flag by name.
+    assert!(
+        first
+            .warnings
+            .iter()
+            .any(|w| w.contains("Cement") && w.contains("Applicable for Reverse Charge")),
+        "{first:?}"
+    );
+    let mut cement = item(&books(&api), "Cement");
+    cement.reverse_charge = true;
+    match api.execute(Command::AlterStockItem(cement)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let before = books(&api);
+    let again = committed(api.repull_tally_with(&export, "Test Traders", &CancelToken::new()));
+    // derived: the export is the same and does not carry the flag, so nothing changes: the
+    // company's Yes stays, as its other fields the export does not carry do.
+    assert_eq!(again.events, 0, "{again:?}");
+    assert_eq!(books(&api), before);
+    assert!(item(&books(&api), "Cement").reverse_charge);
+}
+
+#[test]
+fn a_pull_again_takes_the_flag_the_export_says() {
+    let (_dir, mut api) = live_setup();
+    let first = fake(live_item("Cement", "si-cem", &gst_details("20260401", NO)));
+    committed(api.import_tally_with(&first, "Test Traders", &CancelToken::new()));
+    assert!(!item(&books(&api), "Cement").reverse_charge);
+    let second = fake(live_item("Cement", "si-cem", &gst_details("20260401", YES)));
+    let again = committed(api.repull_tally_with(&second, "Test Traders", &CancelToken::new()));
+    // derived: one item altered, to Yes.
+    assert_eq!(again.events, 1, "{again:?}");
+    assert!(item(&books(&api), "Cement").reverse_charge);
+}
+
+#[test]
+fn a_pull_again_takes_no_when_the_export_says_no() {
+    let (_dir, mut api) = live_setup();
+    let first = fake(live_item("Cement", "si-cem", &gst_details("20260401", YES)));
+    committed(api.import_tally_with(&first, "Test Traders", &CancelToken::new()));
+    assert!(item(&books(&api), "Cement").reverse_charge);
+    let second = fake(live_item("Cement", "si-cem", &gst_details("20260401", NO)));
+    let again = committed(api.repull_tally_with(&second, "Test Traders", &CancelToken::new()));
+    // derived: one item altered, to No.
+    assert_eq!(again.events, 1, "{again:?}");
+    assert!(!item(&books(&api), "Cement").reverse_charge);
+}
+
+#[test]
+fn the_live_pull_refuses_a_ledger_whose_gst_details_say_reverse_charge() {
+    let (_dir, mut api) = live_setup();
+    let export = Fake {
+        ledgers: format!(
+            "<LEDGER NAME=\"Legal Fees\" RESERVEDNAME=\"\"><GUID>l-legal</GUID><ALTERID>11</ALTERID>\
+             <NAME>Legal Fees</NAME><PARENT>Indirect Expenses</PARENT>\
+             <OPENINGBALANCE>0</OPENINGBALANCE>{}</LEDGER>",
+            gst_details("20260401", YES)
+        ),
+        stock_items: String::new(),
+    };
+    match api.import_tally_with(&export, "Test Traders", &CancelToken::new()) {
+        // derived: the ledger's mark cannot be held, so the pull is refused, nothing written.
+        Ok(Outcome::Unsupported(u)) => {
+            assert!(u.what.contains("Legal Fees"), "{u:?}");
+            assert!(
+                u.reason.contains("Applicable for Reverse Charge")
+                    || u.what.contains("Applicable for Reverse Charge"),
+                "{u:?}"
+            );
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}

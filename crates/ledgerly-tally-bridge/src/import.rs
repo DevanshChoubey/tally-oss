@@ -244,7 +244,7 @@ pub fn repull_company(
         Ok(found) => found,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
-    let rebased = match rebase(mapped.events, base, lock) {
+    let rebased = match rebase(mapped.events, &mapped.reverse_charge_unsaid, base, lock) {
         Ok(rebased) => rebased,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
