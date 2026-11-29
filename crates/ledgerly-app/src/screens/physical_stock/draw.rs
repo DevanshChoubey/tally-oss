@@ -22,7 +22,8 @@ const COLS: [Col; 5] = [
     Col::text("#", 36.0),
     Col::rest("Item"),
     Col::text("Godown", 170.0),
-    Col::num("Book", 130.0),
+    // The Book heading is painted over this column with the engine tag ([`paint_book_head`]).
+    Col::num("", 130.0),
     Col::num("Counted", 130.0),
 ];
 
@@ -346,7 +347,7 @@ impl PhysicalStockScreen {
             .collect();
         let count = self.draft.rows.len();
         let rows = &mut self.draft.rows;
-        sheet::lines(
+        let heads = sheet::lines(
             ui,
             &COLS,
             count,
@@ -416,6 +417,9 @@ impl PhysicalStockScreen {
                 }
             },
         );
+        if let Some(rect) = heads.get(3) {
+            paint_book_head(ui, *rect);
+        }
         ui.add_space(8.0);
     }
 
@@ -451,4 +455,33 @@ impl PhysicalStockScreen {
             }
         });
     }
+}
+
+/// The Book heading, right-aligned with the engine tag after it, as the mock's
+/// `Book ${prov('eng','engine')}`: the quantity in the column is the stock engine's.
+fn paint_book_head(ui: &Ui, rect: Rect) {
+    let t = crate::ui::tokens(ui);
+    let pad_x = 8.0;
+    let tag_font = egui::FontId::proportional(crate::theme::TEXT_META - 2.0);
+    let tag = ui
+        .painter()
+        .layout_no_wrap(crate::i18n::lit("engine"), tag_font, t.ok);
+    let pad = egui::vec2(6.0, 2.0);
+    let size = tag.size() + pad * 2.0;
+    let tag_rect = Rect::from_min_size(
+        egui::pos2(
+            rect.right() - pad_x - size.x,
+            rect.center().y - size.y / 2.0,
+        ),
+        size,
+    );
+    ui.painter().rect_filled(tag_rect, 3.0, t.ok_soft);
+    ui.painter().galley(tag_rect.min + pad, tag, t.ok);
+    ui.painter().text(
+        egui::pos2(tag_rect.left() - 6.0, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        crate::i18n::lit("Book"),
+        crate::ui::bold_font(ui, crate::theme::TEXT_META),
+        t.text_3,
+    );
 }
