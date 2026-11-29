@@ -1676,9 +1676,10 @@ Destination (Production) side").
   summary, the balance sheet and the profit and loss for every item.
 - **DELIBERATE** the negative-stock check is per item: a transfer can leave a godown below zero
   while the item as a whole stays positive.
-- **NOT BUILT** additional costs of a stock journal ("Track Additional Costs"), the "Allow
-  zero-valued transactions" option, stock discrepancies and transfers at another rate: no page
-  gives how each is valued.
+- An additional cost given as a value per ledger is built: it makes the journal a manufacturing
+  journal (see "Bills of materials and the manufacturing journal" below). **NOT BUILT** the
+  additional cost as a percentage, the "Allow zero-valued transactions" option, stock
+  discrepancies and transfers at another rate: no page gives how each is valued.
 - **NOT BUILT** a stock journal from a workbook (a sheet row does not say which side a line is
   on), from a file import (refused with the reason) and in the file export (vouchers with
   inventory lines are left out with the reason); printing a stock journal.
