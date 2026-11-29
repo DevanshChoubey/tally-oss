@@ -77,6 +77,9 @@ fn a_journal_on_contract_charges_is_saved_with_its_tds() {
         amount_text: "20000".to_owned(),
         bills: Vec::new(),
         bills_done: false,
+        cost: Vec::new(),
+        cost_done: false,
+        refs: Vec::new(),
     };
     s.draft_mut().rows = vec![
         row(CONTRACT_CHARGES, DrCr::Dr, "Contract charges"),
