@@ -21,7 +21,7 @@ use ledgerly_core::{
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, Company, EntityKind, Features, Ledger, LedgerLine,
-    NegativeStockPolicy, ReservedGroup, ReservedLedger, Voucher, VoucherMode, VoucherStatus,
+    NegativeStockPolicy, ReservedGroup, Voucher, VoucherMode, VoucherStatus,
 };
 use time::OffsetDateTime;
 use time::macros::date;
@@ -59,10 +59,7 @@ fn books(api: &Api) -> Books {
 }
 
 fn new_company(dir: &std::path::Path) -> Api {
-    match Api::create_company(&dir.join("c.ledgerly"), &company(), clock()).unwrap() {
-        Outcome::Value(api) => api,
-        Outcome::Unsupported(u) => panic!("{u:?}"),
-    }
+    Api::create(&dir.join("c.ledgerly"), &company(), clock()).unwrap()
 }
 
 fn creditor(name: &str) -> Ledger {
@@ -76,7 +73,7 @@ fn creditor(name: &str) -> Ledger {
         id: LedgerId(0),
         name: name.to_owned(),
         aliases: Vec::new(),
-        group: Some(group),
+        group,
         opening: SignedAmount::dr(Paise::ZERO),
         bill_wise: None,
         cost_centres_applicable: false,
@@ -136,11 +133,12 @@ fn journal(b: &Books, type_id: Option<VoucherTypeId>, a: LedgerId, c: LedgerId) 
     }
 }
 
+/// The other side of each journal: a second party ledger (a 1.0 company has no reserved Cash ledger).
 fn cash(b: &Books) -> LedgerId {
     b.masters
         .ledgers
         .values()
-        .find(|l| l.reserved == Some(ReservedLedger::Cash))
+        .find(|l| l.name == "Buyer")
         .unwrap()
         .id
 }
@@ -150,6 +148,8 @@ fn two_vouchers_posted_with_id_0_are_both_saved_under_distinct_ids() {
     let dir = tempfile::tempdir().unwrap();
     let mut api = new_company(dir.path());
     api.execute(Command::CreateLedger(creditor("Supplier")))
+        .unwrap();
+    api.execute(Command::CreateLedger(creditor("Buyer")))
         .unwrap();
     let b = books(&api);
     let supplier = b
@@ -189,6 +189,8 @@ fn a_voucher_posted_with_a_named_id_keeps_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut api = new_company(dir.path());
     api.execute(Command::CreateLedger(creditor("Supplier")))
+        .unwrap();
+    api.execute(Command::CreateLedger(creditor("Buyer")))
         .unwrap();
     let b = books(&api);
     let supplier = b

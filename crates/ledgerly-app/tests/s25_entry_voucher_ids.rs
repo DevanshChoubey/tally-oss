@@ -18,7 +18,7 @@ use ledgerly_app::screens::voucher_entry::{
     DraftRow, EntryKind, LedgerRef, UNASSIGNED_VOUCHER_ID, VoucherDraft,
 };
 use ledgerly_core::{Clock, DrCr, FinancialYear, Outcome, VoucherId};
-use ledgerly_model::{BaseVoucherKind, Books, ReservedLedger};
+use ledgerly_model::{BaseVoucherKind, Books};
 use time::OffsetDateTime;
 use time::macros::date;
 
@@ -55,7 +55,7 @@ fn two_journals_from_the_entry_draft_are_both_saved_under_new_ids() {
         .masters
         .ledgers
         .values()
-        .find(|l| l.reserved == Some(ReservedLedger::Cash))
+        .find(|l| l.name == "Cash")
         .unwrap()
         .id;
     let welfare = b
