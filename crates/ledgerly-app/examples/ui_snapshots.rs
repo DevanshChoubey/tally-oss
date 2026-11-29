@@ -4805,6 +4805,25 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::D, Modifiers::COMMAND)])
             .press(&[(Key::A, Modifiers::COMMAND)])
             .expect("Journal", None),
+        // s25: the mock's `journal.bill-wise`: freight inward of 1,840.00 credited to Vardhaman
+        // Logistics. Its line opens the bill-wise details with VL/861 (on the same side, so it
+        // takes no amount) and the bill is typed as a New Ref, VL/902, for the whole line; the
+        // keyboard is on the next, empty reference.
+        shot("journal.bill-wise", &[(Key::F7, NONE)])
+            .on(Fixture::Godavari)
+            .type_text("Freight inward")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("1840")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Vardhaman")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            // The worker sends the open bills; the keyboard then moves to the first reference.
+            .wait(120)
+            .type_text("n")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("VL/902")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .expect("Journal", None),
         // The mock's `contra.default`: 30,000.00 of cash paid into the Saptagiri account.
         shot("contra.default", &[(Key::F4, NONE)])
             .on(Fixture::Godavari)

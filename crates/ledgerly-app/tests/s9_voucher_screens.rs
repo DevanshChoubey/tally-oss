@@ -312,9 +312,16 @@ fn bills_that_do_not_add_up_to_the_line_are_refused_and_none_means_on_account() 
     let m = &b.masters;
     let mut s = paying_the_party(&b);
     s.set_open_bills(PARTY, vec![bill("VL/861", 3, 1000)]);
+    // Changed in s25: the bill settles 1,000.00 of the 1,500.00 line, so Enter on it goes on to
+    // the other references (where the rest can be typed as an Advance or On Account) instead of
+    // refusing at once. Enter on the empty type then refuses with the same words, and the
+    // keyboard stays on the type.
+    s.submit(m);
+    assert_eq!(s.focus(), Field::RefKind(0));
+    assert_eq!(s.error_text(), None);
     s.submit(m);
     assert!(s.error_text().unwrap().contains("1,000.00 of 1,500.00"));
-    assert_eq!(s.focus(), Field::Bill(0));
+    assert_eq!(s.focus(), Field::RefKind(0));
     s.draft_mut().rows[1].bills[0].amount_text.clear();
     s.submit(m);
     assert_eq!(s.focus(), Field::Ledger(2));

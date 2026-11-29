@@ -1187,23 +1187,29 @@ fn leaving_a_started_voucher_asks_first() {
 // ---- pending / unsupported -------------------------------------------------------------------
 
 #[test]
-fn ledgers_that_need_bill_allocations_are_unsupported_not_posted_without_them() {
-    // pending: the bill allocation sub-form (spec 7: "sub-forms pop automatically") is not built,
-    // and a bill-wise line without allocations would break spec 5 invariant 2.
+fn ledgers_that_need_bill_allocations_are_not_posted_without_them() {
+    // Changed in s25: the bill-wise details are built on a journal (the mock's
+    // `journal.bill-wise`), so the line is no longer Unsupported; a bill-wise line whose details
+    // were not accepted is still never posted (spec 5 invariant 2): derived, `BillsNeeded` for
+    // line 1.
     let b = books();
     let d = draft(
         EntryKind::Journal,
         "15-4",
         vec![row(BILLWISE, DrCr::Dr, "10"), row(CASH, DrCr::Cr, "10")],
     );
-    let out = d
-        .build_voucher(&b.masters, fy(), b.company.books_begin)
-        .unwrap();
-    assert!(out.is_unsupported());
+    assert_eq!(
+        d.build_voucher(&b.masters, fy(), b.company.books_begin)
+            .unwrap_err(),
+        ledgerly_app::screens::voucher_entry::DraftError::BillsNeeded { line: 1 }
+    );
 }
 
 #[test]
-fn saving_with_an_unsupported_ledger_says_so() {
+fn saving_a_bill_wise_line_without_its_bill_wise_details_says_so() {
+    // Changed in s25 (was: saving with an unsupported ledger says so): the journal opens the
+    // bill-wise details of a bill-wise line; Esc leaves them not accepted, and saving then says
+    // which line needs them and hands nothing to the host.
     let b = books();
     let m = &b.masters;
     let mut s = open(&b, T_JOURNAL);
@@ -1211,11 +1217,15 @@ fn saving_with_an_unsupported_ledger_says_so() {
     s.submit(m);
     s.set_amount_text(0, "10");
     s.submit(m);
-    s.set_ledger_text(1, "cash");
-    s.submit(m);
-    s.submit(m);
-    s.submit(m);
-    assert!(s.error_text().unwrap().contains("Not supported yet"));
+    assert_eq!(s.focus(), Field::Bill(0));
+    s.close_bills();
+    assert_eq!(s.focus(), Field::Amount(0));
+    s.save(m);
+    let message = s.error_text().unwrap();
+    assert!(
+        message.contains("line 1: settle the amount against bills first"),
+        "{message}"
+    );
     assert!(s.take_save_request().is_none());
 }
 
@@ -1479,19 +1489,22 @@ fn arrow_down_and_up_move_the_highlight_in_a_frame() {
 }
 
 #[test]
-fn a_ledger_that_needs_bill_allocations_is_refused_when_picked() {
-    // pending (see above): the bill allocation sub-form is not built. The user hears it at the
-    // pick, not after typing the whole voucher.
+fn a_ledger_that_needs_bill_allocations_opens_its_bill_wise_details_on_a_journal() {
+    // Changed in s25 (was: refused when picked): the journal has the bill-wise details, so the
+    // ledger is taken at the pick and its details open after the amount (the mock's
+    // `journal.bill-wise`).
     let b = books();
     let m = &b.masters;
     let mut s = open(&b, T_JOURNAL);
     s.set_ledger_text(0, "kaveri");
     s.submit(m);
-    assert_eq!(s.draft().rows[0].ledger, None);
-    assert_eq!(s.focus(), Field::Ledger(0));
-    let message = s.error_text().unwrap();
-    assert!(message.contains("Not supported yet"));
-    assert!(message.contains("Kaveri Packaging"));
+    assert_eq!(s.draft().rows[0].ledger, Some(LedgerRef::Chosen(BILLWISE)));
+    assert_eq!(s.focus(), Field::Amount(0));
+    assert_eq!(s.error_text(), None);
+    s.set_amount_text(0, "10");
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Bill(0));
+    assert!(!s.draft().rows[0].bills_done);
 }
 
 #[test]

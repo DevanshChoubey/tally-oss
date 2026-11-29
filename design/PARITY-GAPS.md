@@ -552,6 +552,30 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** a debit note goes back to the supplier, as a purchase return is a Debit Note against
   the supplier in the accounting product; a note is titled "Credit Note" or "Debit Note".
 
+### Bill-wise details on every voucher kind (round s25)
+
+- Built in s25: the bill-wise details open on a payment, receipt, contra and journal line (and a
+  memorandum or reversing journal's) whose ledger tracks bills, after the line's amount (and its
+  cost centres). Under the party's open bills a second table takes Other references typed by hand,
+  of the four types the Bill-wise Details screen lists (New Ref, Agst Ref, Advance, On Account;
+  help.tallysolutions.com/advances-received/, read 2026-11-25); a type is typed as any start of
+  its name. Mock `journal.bill-wise`. Before s25 a journal line of a bill-wise ledger was refused
+  at the pick as not supported.
+- **DELIBERATE** an open bill on the same side as the line (a credit to a supplier whose bill is
+  open on the credit side) takes no amount: the engine settles a bill only from the opposite side
+  (`ledgerly_engine::bills::validate_bill_refs`), so a further amount to that bill is a New Ref.
+  Its "Left open" row shows the whole open amount.
+- **DELIBERATE** a New Ref, Agst Ref or Advance needs a name, and an Agst Ref typed by hand must name
+  a bill open for the party; On Account takes no name. Enter on an empty type with nothing typed
+  leaves the whole line On Account, as before. An Agst Ref typed by hand on a bill listed above is
+  sent to that bill's row, and one on a bill of the line's own side is refused with the reason.
+- **DELIBERATE** the app draws the empty Type box of the next reference under the typed ones (the
+  keyboard is on it); the mock's `journal.bill-wise` shows only the hint row there. The popup's
+  words are English only, like the bill and cost-centre popups before it.
+- **NOT BUILT** on this screen, a Dr or Cr and a due date (credit period) per reference: each
+  reference takes the line's side, and a New Ref typed here is saved without a due date or credit
+  days (the voucher model and the XML import carry both; the screen has no column for them yet).
+
 ### Cost centres (round s25)
 
 - Built in s25: the Cost Category Summary, a Cost Centre Break-up (a centre's ledgers by ledger group)

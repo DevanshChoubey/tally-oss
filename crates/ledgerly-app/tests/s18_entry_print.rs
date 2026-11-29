@@ -129,6 +129,7 @@ fn fill(
         bills_done: false,
         cost: Vec::new(),
         cost_done: false,
+        refs: Vec::new(),
     };
     screen.draft_mut().rows = vec![
         row(dep, DrCr::Dr, "Depreciation"),

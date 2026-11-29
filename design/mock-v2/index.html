@@ -1807,7 +1807,7 @@ function billPop(led,word,rows,refs){
     </tbody></table>
     <table class="t" style="margin-top:8px"><thead><tr><th style="width:110px">Other references</th><th>Name</th><th class="num">Amount</th></tr></thead><tbody>
     ${refs.map(r=>`<tr class="sel"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="num">${r[2]==null?'':inr(r[2])}</td></tr>`).join('')}
-    <tr><td colspan="3" class="t2">New Ref, Agst Ref, Advance or On Account; Enter on an empty type accepts</td></tr>
+    <tr><td colspan="3" class="t2">Type: New Ref, Agst Ref, Advance or On Account</td></tr>
     </tbody></table></div>`;}
 function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',default:'default',
  render(st){const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);

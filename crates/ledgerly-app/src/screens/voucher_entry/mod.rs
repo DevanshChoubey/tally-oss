@@ -41,6 +41,7 @@ mod draw;
 mod keys;
 mod kind;
 mod post;
+mod refs;
 mod save;
 mod search;
 mod state;
@@ -56,6 +57,7 @@ pub use draft::{
 };
 pub use kind::EntryKind;
 pub(crate) use post::{created_ledger, new_ledger};
+pub use refs::RefDraft;
 pub use search::{LedgerHit, PickerItem, is_cash_or_bank, search_ledgers, search_ledgers_where};
 pub(crate) use state::CreateForm;
 pub use state::{CreateLedgerRequest, Field, OpenError, VoucherEntryScreen};

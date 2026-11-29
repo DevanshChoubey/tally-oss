@@ -294,7 +294,7 @@ fn the_payment_subtitle_says_single_entry_with_its_key() {
 }
 
 #[test]
-fn a_bill_wise_particular_needs_its_bill_details_in_single_entry_and_stays_unsupported_elsewhere() {
+fn a_bill_wise_particular_needs_its_bill_details_in_single_entry_and_on_a_journal() {
     // Changed in s9: payment and receipt now have the bill-wise details (the mock's popup,
     // design/mock-v2/index.html lines 1398-1403), so a bill-wise particular is no longer refused
     // outright there, but it is still never saved without them. derived: a draft whose details
@@ -327,13 +327,30 @@ fn a_bill_wise_particular_needs_its_bill_details_in_single_entry_and_stays_unsup
     let bills = &v.ledger_lines[1].bills;
     assert_eq!(bills.len(), 1);
     assert_eq!(bills[0].amount.amount, ledgerly_core::Paise::new(1000));
-    let journal = VoucherDraft {
+    // Changed in s25: a journal has the bill-wise details too (the mock's `journal.bill-wise`),
+    // so the same line is no longer Unsupported there. derived: not accepted, it is
+    // `BillsNeeded` for line 2; accepted with nothing typed, the whole 10 is On Account.
+    let mut journal = VoucherDraft {
         type_id: T_PAYMENT,
         kind: EntryKind::Journal,
         ..d
     };
-    let out = journal
+    journal.rows[1].bills_done = false;
+    assert_eq!(
+        journal
+            .build_voucher(&b.masters, fy(), b.company.books_begin)
+            .unwrap_err(),
+        ledgerly_app::screens::voucher_entry::DraftError::BillsNeeded { line: 2 }
+    );
+    journal.rows[1].bills_done = true;
+    let ledgerly_core::Outcome::Value(v) = journal
         .build_voucher(&b.masters, fy(), b.company.books_begin)
-        .unwrap();
-    assert!(out.is_unsupported());
+        .unwrap()
+    else {
+        panic!("accepted details build on a journal");
+    };
+    let bills = &v.ledger_lines[1].bills;
+    assert_eq!(bills.len(), 1);
+    assert_eq!(bills[0].kind, ledgerly_model::BillRefKind::OnAccount);
+    assert_eq!(bills[0].amount.amount, ledgerly_core::Paise::new(1000));
 }
