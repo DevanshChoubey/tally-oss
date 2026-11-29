@@ -798,6 +798,48 @@
    "description": "Ctrl+Enter opens the e-invoicing date and the UPI address for editing; Ctrl+A saves both as audited setting changes."
   },
   {
+   "id": "tds.outstandings",
+   "kind": "happy",
+   "hash": "screen=tds&state=outstandings",
+   "title": "TDS outstandings",
+   "description": "Tax deducted and not yet paid on 21 Nov 2026, with the due date by Rules 2026 r.218 and the days late; by provision under the Income-tax Act 2025 s.393(1)."
+  },
+  {
+   "id": "tds.payment",
+   "kind": "happy",
+   "hash": "screen=tds&state=payment",
+   "title": "TDS stat payment",
+   "description": "The payment of September's pending deduction: each duty ledger debited by the engine, the bank credited, and the challan's BSR code, number and date to fill."
+  },
+  {
+   "id": "tds.return",
+   "kind": "happy",
+   "hash": "screen=tds&state=return",
+   "title": "TDS quarterly return data",
+   "description": "Form 140 rows for July to September 2026: deductees with PAN (PANNOTAVBL when none), provision, rate and tax, and the challans; the statement file is not written."
+  },
+  {
+   "id": "tds.details",
+   "kind": "happy",
+   "hash": "screen=tds&state=details",
+   "title": "TDS company details and ledger roles",
+   "description": "The company's TAN, deductor type and person responsible, and each ledger's TDS role: deductee, nature of payment or duty ledger."
+  },
+  {
+   "id": "tds.not-enabled",
+   "kind": "empty",
+   "hash": "screen=tds&state=not-enabled",
+   "title": "TDS not enabled",
+   "description": "No TDS details are recorded for the company, so nothing is worked out; Ctrl+Enter records them."
+  },
+  {
+   "id": "journal.tds",
+   "kind": "happy",
+   "hash": "screen=journal&state=tds",
+   "title": "Journal with TDS",
+   "description": "A contractor's bill: Alt+T shows the engine's TDS working (provision, rate, the year's total over the Rs 1,00,000 limit, tax) and the lines saving posts."
+  },
+  {
    "id": "balance-sheet.voucher",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher",
