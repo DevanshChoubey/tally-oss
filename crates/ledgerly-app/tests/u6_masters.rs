@@ -127,6 +127,7 @@ fn voucher_using(ledger: LedgerId) -> Voucher {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }
@@ -370,7 +371,9 @@ fn as_ledger(s: MasterSnapshot) -> Ledger {
         | MasterSnapshot::Godown(_)
         | MasterSnapshot::Batch(_)
         | MasterSnapshot::CostCategory(_)
-        | MasterSnapshot::CostCentre(_)) => panic!("expected a ledger, got {other:?}"),
+        | MasterSnapshot::CostCentre(_)
+        | MasterSnapshot::Currency(_)
+        | MasterSnapshot::LedgerCurrency(_)) => panic!("expected a ledger, got {other:?}"),
     }
 }
 
@@ -385,7 +388,9 @@ fn as_group(s: MasterSnapshot) -> Group {
         | MasterSnapshot::Godown(_)
         | MasterSnapshot::Batch(_)
         | MasterSnapshot::CostCategory(_)
-        | MasterSnapshot::CostCentre(_)) => panic!("expected a group, got {other:?}"),
+        | MasterSnapshot::CostCentre(_)
+        | MasterSnapshot::Currency(_)
+        | MasterSnapshot::LedgerCurrency(_)) => panic!("expected a group, got {other:?}"),
     }
 }
 
@@ -1406,7 +1411,9 @@ fn a_create_carries_the_unassigned_id_for_every_kind() {
             | MasterSnapshot::Unit(_)
             | MasterSnapshot::StockItem(_)
             | MasterSnapshot::Batch(_)
-            | MasterSnapshot::CostCentre(_)) => panic!("unexpected {other:?}"),
+            | MasterSnapshot::CostCentre(_)
+            | MasterSnapshot::Currency(_)
+            | MasterSnapshot::LedgerCurrency(_)) => panic!("unexpected {other:?}"),
         };
         assert_eq!(id, UNASSIGNED_ID);
     }

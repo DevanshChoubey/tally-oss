@@ -193,6 +193,7 @@ fn company_file() -> tempfile::TempDir {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     };
     ok(&api.execute(Command::PostVoucher(journal)));

@@ -1,0 +1,594 @@
+//! `ledgerly payroll ...`: payroll masters, attendance vouchers, payroll vouchers and payroll
+//! reports (round s26).
+//!
+//! Every figure comes from the API; this module only reads input and formats output. Masters are
+//! given as JSON files in the shape `ledgerly payroll masters --json` prints, so every field the
+//! product records can be set from the command line.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::str::FromStr;
+
+use anyhow::{Context, anyhow};
+use clap::{Args, Subcommand, ValueEnum};
+use std::collections::BTreeMap;
+
+use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters};
+use ledgerly_api::payroll::rules::Process;
+use ledgerly_api::payroll::rules::masters::{
+    AttendanceType, AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId,
+    PayHead, SalaryDetails, SalaryOwner,
+};
+use ledgerly_api::payroll::vouchers::{AttendanceFill, AttendanceVoucher, PayrollFill};
+use ledgerly_api::{Books, Command};
+use ledgerly_core::{Decimal, Outcome, Rate};
+use ledgerly_core::{DrCr, LedgerId, Paise, VoucherId};
+
+use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
+
+/// The `payroll` subcommands.
+#[derive(Debug, Subcommand)]
+pub(crate) enum PayrollCmd {
+    /// List the payroll masters (tab-separated), or print them all as JSON with `--json`.
+    Masters(MastersArgs),
+    /// Create or alter one master from a JSON file.
+    Put(PutArgs),
+    /// Remove one master by its key (as `masters` prints it).
+    Remove(RemoveArgs),
+    /// Set the company's payroll settings.
+    Config(ConfigArgs),
+    /// Save an attendance voucher from a JSON file, or by auto-fill for a group.
+    Attendance(AttendanceArgs),
+    /// Work a payroll voucher by auto-fill, print it, and post it with `--post`.
+    Process(ProcessArgs),
+    /// Print a payroll report as JSON.
+    Report(ReportArgs),
+}
+
+/// What a payroll voucher processes.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum ProcessFlag {
+    /// Salary.
+    Salary,
+    /// The employer's PF contributions and admin charges.
+    Pf,
+    /// The employer's ESI contribution.
+    Esi,
+    /// The employer's NPS contribution.
+    Nps,
+}
+
+impl ProcessFlag {
+    fn process(self) -> Process {
+        match self {
+            ProcessFlag::Salary => Process::Salary,
+            ProcessFlag::Pf => Process::PfContribution,
+            ProcessFlag::Esi => Process::EsiContribution,
+            ProcessFlag::Nps => Process::NpsContribution,
+        }
+    }
+}
+
+/// Arguments of `payroll attendance`.
+#[derive(Debug, Args)]
+pub(crate) struct AttendanceArgs {
+    /// The company file.
+    file: PathBuf,
+    /// A JSON file holding the whole voucher (number, date, narration, entries).
+    #[arg(long, conflicts_with_all = ["date", "attendance_type", "value", "group"])]
+    json: Option<PathBuf>,
+    /// Auto-fill: the voucher date.
+    #[arg(long)]
+    date: Option<String>,
+    /// Auto-fill: the attendance or production type's id.
+    #[arg(long = "type")]
+    attendance_type: Option<u64>,
+    /// Auto-fill: the value to fill for every employee.
+    #[arg(long)]
+    value: Option<String>,
+    /// Auto-fill: the employee group's id (every employee when left out).
+    #[arg(long)]
+    group: Option<u64>,
+}
+
+/// Arguments of `payroll process`.
+#[derive(Debug, Args)]
+pub(crate) struct ProcessArgs {
+    /// The company file.
+    file: PathBuf,
+    /// What to process for.
+    #[arg(long, value_enum)]
+    process: ProcessFlag,
+    /// First day of the month (YYYY-MM-DD).
+    #[arg(long)]
+    from: String,
+    /// Last day of the month (YYYY-MM-DD).
+    #[arg(long)]
+    to: String,
+    /// The payroll ledger credited, by name.
+    #[arg(long)]
+    ledger: String,
+    /// The voucher date (the last day of the month when left out).
+    #[arg(long)]
+    date: Option<String>,
+    /// The employee group's id (every employee when left out).
+    #[arg(long)]
+    group: Option<u64>,
+    /// A JSON file of typed values: `{"<employee id>": {"<pay head ledger id>": paise}}`.
+    #[arg(long)]
+    values: Option<PathBuf>,
+    /// Post the voucher.
+    #[arg(long)]
+    post: bool,
+}
+
+/// A kind of payroll master.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum KindFlag {
+    /// An employee group.
+    Group,
+    /// An employee.
+    Employee,
+    /// An attendance or production type.
+    AttendanceType,
+    /// A pay head (the payroll settings of a ledger).
+    PayHead,
+    /// Salary details effective from a date.
+    Salary,
+}
+
+/// Arguments of `payroll masters`.
+#[derive(Debug, Args)]
+pub(crate) struct MastersArgs {
+    /// The company file.
+    file: PathBuf,
+    /// Print every master as JSON instead of the list.
+    #[arg(long)]
+    json: bool,
+}
+
+/// Arguments of `payroll put`.
+#[derive(Debug, Args)]
+pub(crate) struct PutArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The kind of master.
+    #[arg(long, value_enum)]
+    kind: KindFlag,
+    /// A JSON file holding the master.
+    #[arg(long)]
+    json: PathBuf,
+}
+
+/// Arguments of `payroll remove`.
+#[derive(Debug, Args)]
+pub(crate) struct RemoveArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The master's key, such as `payroll.employee.3`.
+    #[arg(long)]
+    key: String,
+}
+
+/// Arguments of `payroll config`.
+#[derive(Debug, Args)]
+pub(crate) struct ConfigArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The PF rate in per cent: 10, or 12 for notified establishments.
+    #[arg(long)]
+    pf_rate: String,
+    /// PF establishment code.
+    #[arg(long, default_value = "")]
+    pf_establishment: String,
+    /// ESI employer code.
+    #[arg(long, default_value = "")]
+    esi_employer_code: String,
+    /// Professional tax registration number.
+    #[arg(long, default_value = "")]
+    pt_registration: String,
+}
+
+/// Prints an unsupported outcome and returns exit code 2, or passes the value on.
+fn value<T>(out: Outcome<T>) -> Result<T, ExitCode> {
+    match out {
+        Outcome::Value(v) => Ok(v),
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            Err(ExitCode::from(EXIT_COULD_NOT_RUN))
+        }
+    }
+}
+
+macro_rules! take {
+    ($e:expr) => {
+        match value($e) {
+            Ok(v) => v,
+            Err(code) => return Ok(code),
+        }
+    };
+}
+
+/// Runs one `payroll` subcommand.
+pub(crate) fn run(cmd: &PayrollCmd) -> anyhow::Result<ExitCode> {
+    match cmd {
+        PayrollCmd::Masters(a) => masters(a),
+        PayrollCmd::Put(a) => put(a),
+        PayrollCmd::Remove(a) => remove(a),
+        PayrollCmd::Config(a) => config(a),
+        PayrollCmd::Attendance(a) => attendance(a),
+        PayrollCmd::Process(a) => process(a),
+        PayrollCmd::Report(a) => report(a),
+    }
+}
+
+/// Every master as one JSON document.
+fn masters_json(m: &PayrollMasters) -> anyhow::Result<String> {
+    let doc = serde_json::json!({
+        "config": m.config,
+        "groups": m.groups.values().collect::<Vec<_>>(),
+        "employees": m.employees.values().collect::<Vec<_>>(),
+        "attendance_types": m.attendance_types.values().collect::<Vec<_>>(),
+        "pay_heads": m.pay_heads.values().collect::<Vec<_>>(),
+        "salary": m.salary,
+    });
+    serde_json::to_string_pretty(&doc).context("cannot write the masters as JSON")
+}
+
+fn masters(a: &MastersArgs) -> anyhow::Result<ExitCode> {
+    let api = open_company(&a.file)?;
+    let m = api.payroll_masters()?;
+    if a.json {
+        println!("{}", masters_json(&m)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    match &m.config {
+        None => println!("config\tnot set"),
+        Some(c) => println!("config\tPF rate {}%", c.pf_rate.0.normalize()),
+    }
+    for g in m.groups.values() {
+        println!("payroll.group.{}\tgroup\t{}", g.id.0, g.name);
+    }
+    for e in m.employees.values() {
+        println!(
+            "payroll.employee.{}\temployee\t{}\t{}\tjoined {}",
+            e.id.0, e.number, e.name, e.joined
+        );
+    }
+    for t in m.attendance_types.values() {
+        println!(
+            "payroll.attendance_type.{}\tattendance type\t{}",
+            t.id.0, t.name
+        );
+    }
+    for h in m.pay_heads.values() {
+        println!(
+            "payroll.pay_head.{}\tpay head\t{}\t{}",
+            h.ledger.0,
+            h.kind.label(),
+            h.statutory.map_or("", |s| s.label())
+        );
+    }
+    for d in &m.salary {
+        let owner = match d.owner {
+            SalaryOwner::Employee(e) => format!("employee {}", e.0),
+            SalaryOwner::Group(g) => format!("group {}", g.0),
+        };
+        println!(
+            "salary\t{owner}\tfrom {}\t{} pay heads",
+            d.from,
+            d.lines.len()
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn read_json<T: for<'de> serde::Deserialize<'de>>(path: &PathBuf) -> anyhow::Result<T> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    serde_json::from_str(&text)
+        .map_err(|e| anyhow!("{} is not a valid master: {e}", path.display()))
+}
+
+fn put(a: &PutArgs) -> anyhow::Result<ExitCode> {
+    let mut api = open_company_for_changes(&a.file)?;
+    let out = match a.kind {
+        KindFlag::Group => api.put_employee_group(&read_json::<EmployeeGroup>(&a.json)?)?,
+        KindFlag::Employee => api.put_employee(&read_json::<Employee>(&a.json)?)?,
+        KindFlag::AttendanceType => {
+            api.put_attendance_type(&read_json::<AttendanceType>(&a.json)?)?
+        }
+        KindFlag::PayHead => api.put_pay_head(&read_json::<PayHead>(&a.json)?)?,
+        KindFlag::Salary => api.put_salary_details(&read_json::<SalaryDetails>(&a.json)?)?,
+    };
+    take!(out);
+    println!("saved");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn remove(a: &RemoveArgs) -> anyhow::Result<ExitCode> {
+    let mut api = open_company_for_changes(&a.file)?;
+    take!(api.remove_payroll_master(&a.key)?);
+    println!("removed {}", a.key);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn config(a: &ConfigArgs) -> anyhow::Result<ExitCode> {
+    let rate =
+        Decimal::from_str(&a.pf_rate).map_err(|e| anyhow!("--pf-rate must be a number ({e})"))?;
+    let mut api = open_company_for_changes(&a.file)?;
+    take!(api.set_payroll_config(&PayrollConfig {
+        pf_rate: Rate(rate),
+        pf_establishment: a.pf_establishment.clone(),
+        esi_employer_code: a.esi_employer_code.clone(),
+        pt_registration: a.pt_registration.clone(),
+    })?);
+    println!("payroll settings saved");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn attendance(a: &AttendanceArgs) -> anyhow::Result<ExitCode> {
+    let mut api = open_company_for_changes(&a.file)?;
+    let voucher = if let Some(path) = &a.json {
+        read_json::<AttendanceVoucher>(path)?
+    } else {
+        let (Some(date), Some(ty), Some(v)) = (&a.date, a.attendance_type, &a.value) else {
+            return Err(anyhow!(
+                "give --json, or --date, --type and --value for the auto-fill"
+            ));
+        };
+        let date = parse_date("--date", date)?;
+        let value = Decimal::from_str(v).map_err(|e| anyhow!("--value must be a number ({e})"))?;
+        let entries = take!(api.attendance_autofill(&AttendanceFill {
+            date,
+            group: a.group.map(EmployeeGroupId),
+            attendance_type: AttendanceTypeId(ty),
+            value,
+        })?);
+        AttendanceVoucher {
+            number: api.next_attendance_number()?,
+            date,
+            narration: String::new(),
+            entries,
+        }
+    };
+    take!(api.put_attendance_voucher(&voucher)?);
+    println!(
+        "attendance voucher {} saved\t{} entries",
+        voucher.number,
+        voucher.entries.len()
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn rupees(p: Paise) -> String {
+    format!("{:.2}", p.to_rupees())
+}
+
+fn ledger_name(books: &Books, id: LedgerId) -> String {
+    books
+        .masters
+        .ledgers
+        .get(&id)
+        .map_or_else(|| format!("ledger {}", id.0), |l| l.name.clone())
+}
+
+/// Typed values from a JSON file: `{"<employee id>": {"<pay head ledger id>": paise}}`.
+fn read_values(
+    values: Option<&PathBuf>,
+) -> anyhow::Result<BTreeMap<EmployeeId, BTreeMap<LedgerId, Paise>>> {
+    Ok(match values {
+        None => BTreeMap::new(),
+        Some(path) => read_json::<BTreeMap<u64, BTreeMap<u64, i64>>>(path)?
+            .into_iter()
+            .map(|(e, m)| {
+                (
+                    EmployeeId(e),
+                    m.into_iter()
+                        .map(|(l, p)| (LedgerId(l), Paise::new(p)))
+                        .collect(),
+                )
+            })
+            .collect(),
+    })
+}
+
+fn process(a: &ProcessArgs) -> anyhow::Result<ExitCode> {
+    let from = parse_date("--from", &a.from)?;
+    let to = parse_date("--to", &a.to)?;
+    let date = a
+        .date
+        .as_deref()
+        .map(|d| parse_date("--date", d))
+        .transpose()?
+        .unwrap_or(to);
+    let user_values = read_values(a.values.as_ref())?;
+    let mut api = open_company_for_changes(&a.file)?;
+    let books = take!(api.books().context("cannot read the company file")?);
+    let Some(ledger) = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == a.ledger)
+        .map(|l| l.id)
+    else {
+        return Err(anyhow!("no ledger is named {}", a.ledger));
+    };
+    // Voucher ids are not assigned by the engine: the next one after the largest in use.
+    let next = books
+        .vouchers
+        .keys()
+        .map(|id| id.0)
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or_else(|| anyhow!("the company file has no free voucher id left"))?;
+    let draft = take!(api.payroll_draft(&PayrollFill {
+        process: a.process.process(),
+        from,
+        to,
+        group: a.group.map(EmployeeGroupId),
+        ledger,
+        date,
+        id: VoucherId(next),
+        user_values,
+    })?);
+    let m = api.payroll_masters()?;
+    for w in &draft.record.workings {
+        let name = m.employees.get(&w.employee).map_or("", |e| e.name.as_str());
+        println!(
+            "employee\t{name}\tearnings {}\tdeductions {}\tnet {}",
+            rupees(w.earnings),
+            rupees(w.deductions),
+            rupees(w.net)
+        );
+    }
+    for e in &draft.without_salary_details {
+        let name = m.employees.get(e).map_or("", |e| e.name.as_str());
+        println!("left out\t{name}\tno salary details in force");
+    }
+    for l in &draft.voucher.ledger_lines {
+        let side = match l.amount.side {
+            DrCr::Dr => "Dr",
+            DrCr::Cr => "Cr",
+        };
+        println!(
+            "{side}\t{}\t{}",
+            ledger_name(&books, l.ledger),
+            rupees(l.amount.amount)
+        );
+    }
+    if a.post {
+        let result = take!(api.execute(Command::PostVoucher(draft.voucher))?);
+        let Some(posted) = result.posted else {
+            return Err(anyhow!("the payroll voucher was not posted"));
+        };
+        println!("posted\t{}", posted.id.0);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// A payroll report.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum ReportFlag {
+    /// One employee's pay slip, with the year to date (`--employee`).
+    Slip,
+    /// Employees by pay heads.
+    Sheet,
+    /// Employees by attendance and production types.
+    Attendance,
+    /// One pay head by employee (`--pay-head`).
+    Statement,
+    /// The PF monthly statement.
+    Pf,
+    /// The ESI monthly statement.
+    Esi,
+    /// The professional tax statement.
+    Pt,
+    /// Form 24Q (Form 138) data for a quarter of 2026-27 (`--quarter`).
+    Form24q,
+    /// Form 16 (Form 130) data for an employee and 2026-27 (`--employee`).
+    Form16,
+}
+
+/// Arguments of `payroll report`.
+#[derive(Debug, Args)]
+pub(crate) struct ReportArgs {
+    /// The company file.
+    file: PathBuf,
+    /// Which report.
+    #[arg(long, value_enum)]
+    kind: ReportFlag,
+    /// First day of the period (YYYY-MM-DD).
+    #[arg(long)]
+    from: Option<String>,
+    /// Last day of the period (YYYY-MM-DD).
+    #[arg(long)]
+    to: Option<String>,
+    /// The employee's id.
+    #[arg(long)]
+    employee: Option<u64>,
+    /// The employee group's id (every employee when left out).
+    #[arg(long)]
+    group: Option<u64>,
+    /// The pay head, by ledger name.
+    #[arg(long)]
+    pay_head: Option<String>,
+    /// The quarter, 1 to 4.
+    #[arg(long)]
+    quarter: Option<u8>,
+}
+
+fn print_json<T: serde::Serialize>(value: &T) -> anyhow::Result<ExitCode> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value).context("cannot write the report as JSON")?
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn report_period(a: &ReportArgs) -> anyhow::Result<(ledgerly_core::Date, ledgerly_core::Date)> {
+    let from = a.from.as_deref().ok_or_else(|| anyhow!("give --from"))?;
+    let to = a.to.as_deref().ok_or_else(|| anyhow!("give --to"))?;
+    Ok((parse_date("--from", from)?, parse_date("--to", to)?))
+}
+
+fn report_employee(a: &ReportArgs) -> anyhow::Result<EmployeeId> {
+    a.employee
+        .map(EmployeeId)
+        .ok_or_else(|| anyhow!("give --employee"))
+}
+
+fn report(a: &ReportArgs) -> anyhow::Result<ExitCode> {
+    let api = open_company(&a.file)?;
+    let group = a.group.map(EmployeeGroupId);
+    match a.kind {
+        ReportFlag::Slip => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.pay_slip(report_employee(a)?, from, to)?))
+        }
+        ReportFlag::Sheet => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.pay_sheet(from, to, group)?))
+        }
+        ReportFlag::Attendance => {
+            let (from, to) = report_period(a)?;
+            print_json(&api.attendance_sheet(from, to, group)?)
+        }
+        ReportFlag::Statement => {
+            let (from, to) = report_period(a)?;
+            let name = a
+                .pay_head
+                .as_deref()
+                .ok_or_else(|| anyhow!("give --pay-head"))?;
+            let books = take!(api.books().context("cannot read the company file")?);
+            let Some(ledger) = books
+                .masters
+                .ledgers
+                .values()
+                .find(|l| l.name == name)
+                .map(|l| l.id)
+            else {
+                return Err(anyhow!("no ledger is named {name}"));
+            };
+            print_json(&take!(api.payroll_statement(ledger, from, to, group)?))
+        }
+        ReportFlag::Pf => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.pf_statement(from, to, group)?))
+        }
+        ReportFlag::Esi => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.esi_statement(from, to, group)?))
+        }
+        ReportFlag::Pt => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.pt_statement(from, to, group)?))
+        }
+        ReportFlag::Form24q => {
+            let quarter = a.quarter.ok_or_else(|| anyhow!("give --quarter"))?;
+            print_json(&take!(api.form_24q(quarter)?))
+        }
+        ReportFlag::Form16 => print_json(&take!(api.form_16(report_employee(a)?)?)),
+    }
+}

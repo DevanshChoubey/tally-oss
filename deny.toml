@@ -32,6 +32,7 @@ exceptions = [
   { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-gst" },
   { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-mcp" },
   { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-model" },
+  { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-payroll" },
   { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-print" },
   { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-reports" },
   { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-sample" },

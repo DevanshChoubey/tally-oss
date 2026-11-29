@@ -147,6 +147,7 @@ fn stock_journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }

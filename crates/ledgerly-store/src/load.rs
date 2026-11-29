@@ -15,7 +15,7 @@
 //!   sequence number. The log is never "repaired".
 //! - `VoucherCancelled` keeps the stored voucher (number, date, party, narration) with status
 //!   [`VoucherStatus::Cancelled`] and removes its amounts: ledger lines, inventory lines and
-//!   stored GST are cleared ("number kept, amounts removed", [`Event::VoucherCancelled`]).
+//!   stored GST and amounts in a foreign currency are cleared ("number kept, amounts removed", [`Event::VoucherCancelled`]).
 //! - `MatchConfirmed` sets the bank date of every bank line of each matched voucher (spec 6.5:
 //!   only user-confirmed matches set the bank date; [`BankMatch::bank_date`]).
 //! - Settings, period locks, statement imports and assistant records do not change [`Books`].
@@ -168,6 +168,7 @@ impl Replay {
         voucher.ledger_lines.clear();
         voucher.inventory_lines.clear();
         voucher.gst = None;
+        voucher.forex.clear();
         Ok(())
     }
 
@@ -315,6 +316,13 @@ fn apply_master(masters: &mut Masters, snapshot: MasterSnapshot, op: Op) -> Resu
         MasterSnapshot::CostCentre(v) => {
             op.apply(&mut masters.cost_centres, v.id, v, "cost centre")
         }
+        MasterSnapshot::Currency(v) => op.apply(&mut masters.currencies, v.id, v, "currency"),
+        MasterSnapshot::LedgerCurrency(v) => op.apply(
+            &mut masters.ledger_currencies,
+            v.ledger,
+            v,
+            "ledger currency",
+        ),
     }
 }
 
@@ -331,5 +339,7 @@ fn master_key(snapshot: &MasterSnapshot) -> (&'static str, u64) {
         MasterSnapshot::Batch(v) => ("batch", v.id.0),
         MasterSnapshot::CostCategory(v) => ("cost category", v.id.0),
         MasterSnapshot::CostCentre(v) => ("cost centre", v.id.0),
+        MasterSnapshot::Currency(v) => ("currency", v.id.0),
+        MasterSnapshot::LedgerCurrency(v) => ("ledger currency", v.ledger.0),
     }
 }

@@ -60,6 +60,10 @@ pub struct Voucher {
     /// before it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub additional_costs: Vec<AdditionalCost>,
+    /// The amounts entered in a foreign currency, each with its rate (round s26). Absent in
+    /// records written before it, and in every voucher kept wholly in the company's currency.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forex: Vec<crate::currency::LineForex>,
 }
 
 /// An additional cost of manufacture (round s25): a value added to the Effective Cost of a

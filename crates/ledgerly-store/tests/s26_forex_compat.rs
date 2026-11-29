@@ -1,0 +1,171 @@
+//! Round s26: `Voucher.forex` (amounts in a foreign currency) and the currency masters are new. A
+//! company file written before them must still open: its voucher records keep their bytes and
+//! record hashes, and decode with no foreign amount.
+//!
+//! Provenance: `OLD_VOUCHER_CBOR` and `OLD_VOUCHER_HASH` are the canonical CBOR of the event below
+//! and its record hash with the fixed meta, observed on branch s25/inventory after commit
+//! 945192fa (before `price_level`, `additional_costs` and `forex` existed) and recorded in
+//! `s25_voucher_level_compat.rs`. They are not produced by the new code.
+#![allow(
+    clippy::unwrap_used,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+use std::collections::BTreeMap;
+
+use ledgerly_core::{
+    CurrencyId, Date, Decimal, EventSeq, LedgerId, Month, OffsetDateTime, Rate, UserId, VoucherId,
+    VoucherTypeId,
+};
+use ledgerly_model::{
+    Currency, ForexAmount, ForexTarget, LedgerCurrency, LineForex, MasterSnapshot, RateOfExchange,
+    Voucher, VoucherMode, VoucherStatus,
+};
+use ledgerly_store::commit::record_hash;
+use ledgerly_store::{Actor, AuditMeta, Event};
+
+fn meta() -> AuditMeta {
+    AuditMeta {
+        actor: Actor::User(UserId(1)),
+        at: OffsetDateTime::UNIX_EPOCH,
+        reason: Some("test".to_owned()),
+        app_version: "0.0.0-test".to_owned(),
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    for b in bytes {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+const OLD_VOUCHER_CBOR: &str = "a16d566f7563686572506f73746564b46269640767747970655f696403666e756d626572613166736572696573f66464617465821907ea18796b737570706c795f64617465f66c7061796d656e745f64617465f66673746174757367526567756c6172646d6f64656b4974656d496e766f69636565706172747918286f706c6163655f6f665f737570706c79f66e726576657273655f636861726765f4697265666572656e6365f66e7265666572656e63655f64617465f6696e6172726174696f6e606c6c65646765725f6c696e6573806f696e76656e746f72795f6c696e65738063677374f66574616c6c79f6656578747261a0";
+const OLD_VOUCHER_HASH: &str = "eb24b2bd05c99f154370e8e4ffca79da5e17e55fb07e4805de85982b58e92320";
+
+fn sale() -> Voucher {
+    Voucher {
+        id: VoucherId(7),
+        type_id: VoucherTypeId(3),
+        number: Some("1".to_owned()),
+        series: None,
+        date: Date::from_calendar_date(2026, Month::May, 1).unwrap(),
+        supply_date: None,
+        payment_date: None,
+        status: VoucherStatus::Regular,
+        mode: VoucherMode::ItemInvoice,
+        party: Some(LedgerId(40)),
+        place_of_supply: None,
+        reverse_charge: false,
+        reference: None,
+        reference_date: None,
+        narration: String::new(),
+        ledger_lines: Vec::new(),
+        inventory_lines: Vec::new(),
+        gst: None,
+        tally: None,
+        extra: BTreeMap::new(),
+        price_level: None,
+        additional_costs: Vec::new(),
+        forex: Vec::new(),
+    }
+}
+
+fn cbor(event: &Event) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    ciborium::into_writer(event, &mut bytes).unwrap();
+    bytes
+}
+
+#[test]
+fn an_old_voucher_record_keeps_its_bytes_and_hash_with_no_foreign_amount() {
+    let event = Event::VoucherPosted(sale());
+    let h = record_hash(EventSeq(1), &[0u8; 32], &meta(), &event).unwrap();
+    assert_eq!(
+        (hex(&cbor(&event)).as_str(), hex(&h).as_str()),
+        (OLD_VOUCHER_CBOR, OLD_VOUCHER_HASH)
+    );
+}
+
+#[test]
+fn an_old_voucher_record_decodes_with_no_foreign_amount() {
+    let event: Event = ciborium::from_reader(unhex(OLD_VOUCHER_CBOR).as_slice()).unwrap();
+    let Event::VoucherPosted(v) = &event else {
+        panic!("expected a voucher, got {event:?}");
+    };
+    assert_eq!(v.forex, Vec::new());
+    assert_eq!(cbor(&event), unhex(OLD_VOUCHER_CBOR));
+}
+
+fn usd() -> ForexAmount {
+    ForexAmount {
+        currency: CurrencyId(1),
+        amount: Decimal::new(10_000, 2),
+        rate: Rate(Decimal::new(90, 0)),
+    }
+}
+
+#[test]
+fn a_voucher_keeps_its_foreign_amounts_through_the_record() {
+    let v = Voucher {
+        forex: vec![
+            LineForex {
+                target: ForexTarget::Line(0),
+                amount: usd(),
+            },
+            LineForex {
+                target: ForexTarget::Bill(0, 0),
+                amount: usd(),
+            },
+        ],
+        ..sale()
+    };
+    let event = Event::VoucherPosted(v);
+    let bytes = cbor(&event);
+    assert_ne!(hex(&bytes), OLD_VOUCHER_CBOR);
+    let back: Event = ciborium::from_reader(bytes.as_slice()).unwrap();
+    assert_eq!(back, event);
+}
+
+#[test]
+fn a_currency_and_a_ledger_currency_round_trip_through_the_record() {
+    let c = Currency {
+        id: CurrencyId(1),
+        symbol: "$".to_owned(),
+        formal_name: "USD".to_owned(),
+        iso_code: "USD".to_owned(),
+        decimal_places: 2,
+        show_in_millions: true,
+        suffix_symbol: false,
+        space_between: true,
+        word_after_decimal: "Cent".to_owned(),
+        words_decimal_places: 2,
+        rates: vec![RateOfExchange {
+            date: Date::from_calendar_date(2021, Month::May, 2).unwrap(),
+            standard: Some(Rate(Decimal::new(7416, 2))),
+            selling: None,
+            buying: None,
+        }],
+        tally: None,
+    };
+    for event in [
+        Event::MasterCreated(MasterSnapshot::Currency(c)),
+        Event::MasterCreated(MasterSnapshot::LedgerCurrency(LedgerCurrency {
+            ledger: LedgerId(31),
+            currency: CurrencyId(1),
+            opening: Some(usd()),
+        })),
+    ] {
+        let back: Event = ciborium::from_reader(cbor(&event).as_slice()).unwrap();
+        assert_eq!(back, event);
+    }
+}

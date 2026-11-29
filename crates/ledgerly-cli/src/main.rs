@@ -17,6 +17,7 @@ mod cheques;
 mod cmp08;
 mod cost_centres;
 mod edoc;
+mod payroll;
 mod stock;
 mod tds;
 
@@ -117,6 +118,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: tds::TdsCmd,
+    },
+    /// Payroll: employee groups, employees, attendance and production types, pay heads, salary
+    /// details and the company's payroll settings.
+    Payroll {
+        /// What to do.
+        #[command(subcommand)]
+        what: payroll::PayrollCmd,
     },
     /// The cheque ranges of the bank accounts (From Number, To Number, Name of Cheque Book), read
     /// by the Cheque Register.
@@ -387,6 +395,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
             let _span = tracing::info_span!("command", name = "tds").entered();
             tds::run(what)
         }
+        Cmd::Payroll { what } => payroll::run(what),
         Cmd::ChequeRange { what } => {
             let _span = tracing::info_span!("command", name = "cheque-range").entered();
             cheques::run_range(what)

@@ -190,6 +190,7 @@ fn sale(id: u64, on: Date, party: LedgerId, pos: u8, lines: Vec<LedgerLine>) -> 
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }

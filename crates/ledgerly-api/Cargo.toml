@@ -24,6 +24,7 @@ ledgerly-tally-xml.workspace = true
 ledgerly-assist.workspace = true
 ledgerly-print.workspace = true
 ledgerly-tds.workspace = true
+ledgerly-payroll.workspace = true
 time.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

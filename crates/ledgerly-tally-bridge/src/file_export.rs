@@ -33,7 +33,10 @@
 //! - party, bank, tax and GST details of a ledger, the cost-centre and bank allocations of a
 //!   voucher line, a bill's due date or credit days, and a voucher's GST block, supply and payment
 //!   dates, reference and place of supply: the import's form carries no field for them yet. The
-//!   tax amounts themselves are on the ledger lines and are exported.
+//!   tax amounts themselves are on the ledger lines and are exported;
+//! - currency masters, the currency a ledger is kept in, and a voucher's amounts in a foreign
+//!   currency (round s26): the S22 import does not read them back yet; the base amounts are
+//!   exported.
 
 use ledgerly_core::{DrCr, Paise, SignedAmount, TallyRef};
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
@@ -186,6 +189,9 @@ fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> Tall
     if !l.aliases.is_empty() {
         lost.push("aliases");
     }
+    if books.masters.ledger_currencies.contains_key(&l.id) {
+        lost.push("the foreign currency it is kept in (its base amounts are exported)");
+    }
     if !lost.is_empty() {
         left_out.push(LeftOut {
             object: object.clone(),
@@ -242,6 +248,9 @@ fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
     }
     if v.place_of_supply.is_some() || v.reverse_charge {
         lost.push("place of supply or reverse charge");
+    }
+    if !v.forex.is_empty() {
+        lost.push("amounts in a foreign currency (the base amounts are on the ledger lines)");
     }
     lost
 }
@@ -398,6 +407,7 @@ pub fn export_books(books: &Books) -> XmlExport {
         ("batch", m.batches.len()),
         ("cost category", m.cost_categories.len()),
         ("cost centre", m.cost_centres.len()),
+        ("currency", m.currencies.len()),
     ];
     for (kind, n) in not_read {
         if n > 0 {

@@ -140,6 +140,7 @@ fn sale(id: u64, on: Date, paise: i64) -> Voucher {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }

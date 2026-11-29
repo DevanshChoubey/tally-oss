@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
-    BatchId, CostCategoryId, CostCentreId, GodownId, GroupId, LedgerId, StockGroupId, StockItemId,
-    UnitId, VoucherTypeId,
+    BatchId, CostCategoryId, CostCentreId, CurrencyId, GodownId, GroupId, LedgerId, StockGroupId,
+    StockItemId, UnitId, VoucherTypeId,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::currency::{Currency, LedgerCurrency};
 use crate::group::Group;
 use crate::inventory::{Batch, CostCategory, CostCentre, Godown, StockGroup, StockItem, Unit};
 use crate::ledger::Ledger;
@@ -34,6 +35,13 @@ pub struct Masters {
     pub cost_categories: BTreeMap<CostCategoryId, CostCategory>,
     /// Cost centres.
     pub cost_centres: BTreeMap<CostCentreId, CostCentre>,
+    /// Foreign currencies (round s26). Left out of the stored form while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub currencies: BTreeMap<CurrencyId, Currency>,
+    /// The ledgers kept in a foreign currency (round s26). Left out of the stored form while
+    /// empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ledger_currencies: BTreeMap<LedgerId, LedgerCurrency>,
 }
 
 /// A full copy of one master, as stored in audit events.
@@ -59,4 +67,8 @@ pub enum MasterSnapshot {
     CostCategory(CostCategory),
     /// A cost centre.
     CostCentre(CostCentre),
+    /// A foreign currency, with its rates of exchange (round s26).
+    Currency(Currency),
+    /// The currency a ledger is kept in, with its opening balance in it (round s26).
+    LedgerCurrency(LedgerCurrency),
 }

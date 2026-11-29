@@ -424,7 +424,8 @@ fn recheck_settlements(
 }
 
 /// The state of a cancelled voucher: number, series, date, party and narration stay; lines and
-/// GST are removed (spec section 5: cancelled, number kept, no amounts).
+/// GST, and any amounts in a foreign currency, are removed (spec section 5: cancelled, number
+/// kept, no amounts).
 ///
 /// The store applies a `VoucherCancelled { before }` event by replacing the stored voucher with
 /// this value.
@@ -434,6 +435,7 @@ pub fn cancelled_form(before: &Voucher) -> Voucher {
     after.ledger_lines = Vec::new();
     after.inventory_lines = Vec::new();
     after.gst = None;
+    after.forex = Vec::new();
     after
 }
 
@@ -478,6 +480,9 @@ pub fn post_voucher_with_lock(
         VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => {}
     }
     validate_voucher(&v, &books.masters, &books.company)?;
+    if let Outcome::Unsupported(u) = crate::forex_vouchers::check_voucher_forex(&v, books)? {
+        return Ok(Outcome::Unsupported(u));
+    }
     let vt = type_of(books, &v)?;
     if !vt.active {
         return Err(invalid(
@@ -583,6 +588,9 @@ pub fn alter_voucher_with_lock(
         ));
     }
     validate_voucher(&v, &books.masters, &books.company)?;
+    if let Outcome::Unsupported(u) = crate::forex_vouchers::check_voucher_forex(&v, books)? {
+        return Ok(Outcome::Unsupported(u));
+    }
     let vt = type_of(books, &v)?;
     check_renumbering(before, &v, vt, books)?;
     validate_altered_bills(books, before, &v)?;

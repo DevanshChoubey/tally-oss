@@ -1,0 +1,19 @@
+//! Payroll over a company file (round S26).
+//!
+//! * [`masters`]: employee groups, employees, attendance and production types, pay heads and
+//!   salary details, and the company's payroll settings.
+//! * [`vouchers`]: attendance vouchers and payroll vouchers, with their auto-fill.
+//! * [`reports`]: pay slip, pay sheet, attendance sheet, payroll statement, PF, ESI and
+//!   professional tax statements, and Form 24Q and Form 16 data.
+//!
+//! The behaviour follows the accounting product's public payroll help pages
+//! (help.tallysolutions.com/tally-prime/payroll/..., read 2026-11-30); the statutory figures come
+//! from the Acts, schemes, rules and notifications cited in `ledgerly-payroll`.
+//!
+//! Storage: every master is a `SettingChanged` event holding JSON (an empty value removes it).
+
+pub mod masters;
+pub mod reports;
+pub mod vouchers;
+
+pub use ledgerly_payroll as rules;

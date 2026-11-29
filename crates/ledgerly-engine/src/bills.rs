@@ -32,12 +32,25 @@
 //!   non-zero opening balance therefore cannot be projected and `open_bills` returns an error
 //!   instead of a list that omits it.
 //! - **Order**: output is sorted by `(date, name)`; voucher application order is `(date, id)`.
+//! - **Bills in a foreign currency** (round s26, the currency FAQ
+//!   <https://help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/>, read
+//!   2026-11-30): a bill opened with an amount in a foreign currency is that currency's bill. It
+//!   is settled by the foreign amount: an `Against` must give its amount in that currency, on the
+//!   opposite side, and no more than is open in it. Its base amount moves by each allocation's
+//!   own base value, so a bill settled in full at another rate keeps the difference (the FAQ's
+//!   18,400 forex gain on $10,000 sold at 74.16 and received at 76) until a forex adjustment
+//!   ([`ledgerly_model::ForexAmount::is_adjustment`]) moves it. A rupee bill takes no foreign
+//!   amount, and an adjustment is made only against a bill in a foreign currency. On a bill
+//!   settled in full in its currency an adjustment must be on the other side of what is left and
+//!   no larger, so it cannot reopen the bill on the other side; on a bill still open in its
+//!   currency (a revaluation) it may be either side.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, LedgerId, Paise, SignedAmount, VoucherId};
+use ledgerly_core::{CurrencyId, Date, Decimal, LedgerId, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{
-    BaseVoucherKind, BillAllocation, BillRefKind, Books, Voucher, VoucherError, VoucherStatus,
+    BaseVoucherKind, BillAllocation, BillRefKind, Books, ForexAmount, ForexTarget, Voucher,
+    VoucherError, VoucherStatus,
 };
 
 use crate::EngineError;
@@ -76,6 +89,8 @@ struct BillState {
     has_new: bool,
     /// Signed open amount, Dr positive.
     open: Paise,
+    /// For a bill in a foreign currency: the currency and the signed amount open in it.
+    forex: Option<(CurrencyId, Decimal)>,
 }
 
 /// Which vouchers a projection includes.
@@ -220,6 +235,36 @@ fn ledger_label(books: &Books, ledger: LedgerId) -> String {
     )
 }
 
+/// The foreign currency of a bill's opening allocation, checked against the bill's earlier ones.
+fn opening_forex(
+    st: &BillState,
+    fresh: bool,
+    a: &BillAllocation,
+    fx: Option<&ForexAmount>,
+) -> Result<Option<(CurrencyId, Decimal)>, EngineError> {
+    let this = match fx {
+        Some(f) if f.is_adjustment() => {
+            return Err(invalid(
+                format!("bill '{}'", a.name),
+                "a forex gain or loss adjustment settles a bill; it cannot open one",
+            ));
+        }
+        Some(f) => Some((f.currency, f.signed(a.amount.side))),
+        None => None,
+    };
+    if fresh {
+        return Ok(this);
+    }
+    match (st.forex, this) {
+        (None, None) => Ok(None),
+        (Some((c, open)), Some((d, add))) if c == d => Ok(Some((c, open + add))),
+        (Some(_) | None, Some(_) | None) => Err(invalid(
+            format!("bill '{}'", a.name),
+            "the bill was opened in another currency; open it again in one currency",
+        )),
+    }
+}
+
 fn open_bill(
     books: &Books,
     map: &mut BTreeMap<BillKey, BillState>,
@@ -227,10 +272,14 @@ fn open_bill(
     date: Date,
     a: &BillAllocation,
     rank: u8,
+    fx: Option<&ForexAmount>,
 ) -> Result<(), EngineError> {
     let signed = signed_amount(a)?;
     let due = resolve_due(date, a)?;
-    let st = map.entry((ledger, a.name.clone())).or_default();
+    let key = (ledger, a.name.clone());
+    let fresh = !map.contains_key(&key);
+    let st = map.entry(key).or_default();
+    st.forex = opening_forex(st, fresh, a, fx)?;
     if a.kind == BillRefKind::New {
         if st.has_new {
             return Err(EngineError::Duplicate {
@@ -270,11 +319,80 @@ fn missing_bill(ctx: &Ctx<'_>, ledger: LedgerId, name: &str) -> EngineError {
     }
 }
 
+/// Settles a bill in a foreign currency by `fx` (see the module note).
+fn settle_forex(
+    st: &mut BillState,
+    currency: CurrencyId,
+    open_fx: Decimal,
+    a: &BillAllocation,
+    signed: Paise,
+    fx: Option<&ForexAmount>,
+) -> Result<(), EngineError> {
+    let field = format!("bill '{}'", a.name);
+    let Some(f) = fx else {
+        return Err(invalid(
+            field,
+            "the bill is in a foreign currency; give the amount settled in that currency",
+        ));
+    };
+    if !f.is_adjustment() {
+        if f.currency != currency {
+            return Err(invalid(field, "the bill is in another foreign currency"));
+        }
+        let settling = f.signed(a.amount.side);
+        if open_fx.is_zero() {
+            return Err(invalid(
+                field,
+                "the bill is already settled in full in its currency",
+            ));
+        }
+        if open_fx.is_sign_negative() == settling.is_sign_negative() {
+            return Err(invalid(
+                field,
+                "an Against reference must be on the opposite side (Dr/Cr) of the bill it settles",
+            ));
+        }
+        if settling.abs() > open_fx.abs() {
+            return Err(invalid(
+                field,
+                format!(
+                    "{} is settled but only {} is open in the bill's currency",
+                    settling.abs(),
+                    open_fx.abs()
+                ),
+            ));
+        }
+        st.forex = Some((currency, open_fx + settling));
+    } else if open_fx.is_zero() {
+        // Settled in full in its currency: what is left is the forex gain or loss, and an
+        // adjustment can only move it towards nothing.
+        if st.open.is_zero() || st.open.is_negative() == signed.is_negative() {
+            return Err(invalid(
+                field,
+                "the bill is settled in its currency; an adjustment must be on the other side \
+                 of what is left on it",
+            ));
+        }
+        if signed.checked_abs()? > st.open.checked_abs()? {
+            return Err(invalid(
+                field,
+                format!(
+                    "the adjustment is more than the {} left on the bill",
+                    st.open.checked_abs()?.to_rupees()
+                ),
+            ));
+        }
+    }
+    st.open = st.open.checked_add(signed)?;
+    Ok(())
+}
+
 fn settle(
     ctx: &Ctx<'_>,
     map: &mut BTreeMap<BillKey, BillState>,
     ledger: LedgerId,
     a: &BillAllocation,
+    fx: Option<&ForexAmount>,
 ) -> Result<(), EngineError> {
     let signed = signed_amount(a)?;
     let settling = a.amount.amount;
@@ -287,6 +405,15 @@ fn settle(
     let Some(st) = map.get_mut(&(ledger, a.name.clone())) else {
         return Err(missing_bill(ctx, ledger, &a.name));
     };
+    if let Some((currency, open_fx)) = st.forex {
+        return settle_forex(st, currency, open_fx, a, signed, fx);
+    }
+    if fx.is_some() {
+        return Err(invalid(
+            format!("bill '{}'", a.name),
+            "the bill is in the company's currency; settle it without a foreign amount",
+        ));
+    }
     if st.open.is_zero() {
         return Err(EngineError::OverSettled {
             bill: a.name.clone(),
@@ -312,21 +439,36 @@ fn settle(
     Ok(())
 }
 
+/// The foreign amount recorded on bill `j` of line `i` of `v`.
+fn bill_forex(v: &Voucher, i: usize, j: usize) -> Result<Option<&ForexAmount>, EngineError> {
+    let too_many = || {
+        invalid(
+            "voucher",
+            "the voucher has too many lines or bills to number",
+        )
+    };
+    let i = u32::try_from(i).map_err(|_| too_many())?;
+    let j = u32::try_from(j).map_err(|_| too_many())?;
+    Ok(v.forex_for(ForexTarget::Bill(i, j)))
+}
+
 fn apply_origins(
     ctx: &Ctx<'_>,
     map: &mut BTreeMap<BillKey, BillState>,
     v: &Voucher,
 ) -> Result<(), EngineError> {
-    for line in v
-        .ledger_lines
-        .iter()
-        .filter(|l| ctx.ledgers.contains(&l.ledger))
-    {
-        for a in &line.bills {
+    for (i, line) in v.ledger_lines.iter().enumerate() {
+        if !ctx.ledgers.contains(&line.ledger) {
+            continue;
+        }
+        for (j, a) in line.bills.iter().enumerate() {
+            let fx = bill_forex(v, i, j)?;
             match a.kind {
-                BillRefKind::New => open_bill(ctx.books, map, line.ledger, v.date, a, RANK_NEW)?,
+                BillRefKind::New => {
+                    open_bill(ctx.books, map, line.ledger, v.date, a, RANK_NEW, fx)?;
+                }
                 BillRefKind::Advance => {
-                    open_bill(ctx.books, map, line.ledger, v.date, a, RANK_ADVANCE)?;
+                    open_bill(ctx.books, map, line.ledger, v.date, a, RANK_ADVANCE, fx)?;
                 }
                 BillRefKind::Against | BillRefKind::OnAccount => {}
             }
@@ -340,14 +482,13 @@ fn apply_settlements(
     map: &mut BTreeMap<BillKey, BillState>,
     v: &Voucher,
 ) -> Result<(), EngineError> {
-    for line in v
-        .ledger_lines
-        .iter()
-        .filter(|l| ctx.ledgers.contains(&l.ledger))
-    {
-        for a in &line.bills {
+    for (i, line) in v.ledger_lines.iter().enumerate() {
+        if !ctx.ledgers.contains(&line.ledger) {
+            continue;
+        }
+        for (j, a) in line.bills.iter().enumerate() {
             match a.kind {
-                BillRefKind::Against => settle(ctx, map, line.ledger, a)?,
+                BillRefKind::Against => settle(ctx, map, line.ledger, a, bill_forex(v, i, j)?)?,
                 BillRefKind::New | BillRefKind::Advance | BillRefKind::OnAccount => {}
             }
         }
@@ -422,6 +563,14 @@ pub fn open_bills(
     };
     let mut out = Vec::new();
     for ((_, name), st) in project(&ctx, horizon)? {
+        let forex_open = st.forex.is_some_and(|(_, f)| !f.is_zero());
+        if st.open.is_zero() && forex_open {
+            return Err(invalid(
+                format!("bill '{name}'"),
+                "the bill is open in its foreign currency with nothing open in the company's \
+                 currency; listing it would need a value the help pages do not give",
+            ));
+        }
         if st.open.is_zero() {
             continue;
         }
@@ -497,4 +646,20 @@ pub fn validate_bill_refs(v: &Voucher, books: &Books) -> Result<(), EngineError>
     let mut map = project(&ctx, horizon)?;
     apply_origins(&ctx, &mut map, v)?;
     apply_settlements(&ctx, &mut map, v)
+}
+
+/// Whether any voucher records a bill allocation on `ledger` with an amount in a foreign
+/// currency (round s26). Reports that show bills only in the company's currency use this to say
+/// they cannot show such a ledger, instead of listing a forex difference as an ordinary bill.
+#[must_use]
+pub fn has_forex_bills(books: &Books, ledger: LedgerId) -> bool {
+    books.vouchers.values().any(|v| {
+        v.forex.iter().any(|f| match f.target {
+            ForexTarget::Bill(i, _) => v
+                .ledger_lines
+                .get(i as usize)
+                .is_some_and(|l| l.ledger == ledger),
+            ForexTarget::Line(_) | ForexTarget::Item(_) => false,
+        })
+    })
 }
