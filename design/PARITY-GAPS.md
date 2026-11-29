@@ -576,6 +576,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   reference takes the line's side, and a New Ref typed here is saved without a due date or credit
   days (the voucher model and the XML import carry both; the screen has no column for them yet).
 
+### Interest calculation (round s25)
+
+- **NOT BUILT** interest calculation (a ledger's interest parameters, interest on outstanding bills
+  or on balances, and the interest reports). The pages read give the settings and reports but no
+  rule to compute a figure from: no formula for the interest of a period, no day-count rule (365 or
+  366 days, whether the first or last day counts), and no rounding rule beyond the words "rounded
+  off normally or upward or downward" with no limit or place. A figure worked out without them
+  would be a guess. Pages read on 2026-11-29:
+  help.tallysolutions.com/tally-prime/accounting/interest-calculation-tally/,
+  help.tallysolutions.com/docs/te9rel66/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_in_TallyERP.htm,
+  help.tallysolutions.com/docs/te9rel50/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_in_Simple_Mode.htm,
+  help.tallysolutions.com/docs/te9rel49/04_ADVANCED_FEATURES_IN_TALLY/01_Advanced_Accounting_Features_in_Tally/Interest_Calculations/Interest_Calculation_in_Advance_Mode.htm,
+  help.tallysolutions.com/article/te9rel52/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_Reports.htm and
+  help.tallysolutions.com/article/te9rel52/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_on_Ledger_Balances.htm.
+  Interest worked out elsewhere can be booked by hand with a journal; no ledger setting for
+  interest is kept, since nothing would read it.
+
 ### Cost centres (round s25)
 
 - Built in s25: the Cost Category Summary, a Cost Centre Break-up (a centre's ledgers by ledger group)
