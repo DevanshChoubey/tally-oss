@@ -8,6 +8,7 @@ use ledgerly_model::validate::JournalTotals;
 use ledgerly_model::{JournalSide, Masters};
 
 use super::draft::{asks_godown, row_amount, side_label};
+use super::manufacture::MfgField;
 use super::{JournalField, JournalNotice, StockJournalScreen};
 use crate::ScreenAction;
 use crate::keymap::Action;
@@ -43,7 +44,7 @@ const COLS: [Col; 5] = [
 const NEXT_ITEM_HINT: &str = "Next item, or Enter on empty to end the list";
 
 /// What the widgets reported this frame, applied after drawing.
-enum Event {
+pub(super) enum Event {
     Focus(JournalField),
     Typed,
     Submit(JournalField),
@@ -51,15 +52,15 @@ enum Event {
 }
 
 /// The state shared by the fields of one frame.
-struct Cx<'a> {
+pub(super) struct Cx<'a> {
     want: Option<JournalField>,
-    focus: JournalField,
+    pub(super) focus: JournalField,
     events: &'a mut Vec<Event>,
     anchor: &'a mut Option<Rect>,
 }
 
 /// One text box of the sheet.
-fn field(
+pub(super) fn field(
     ui: &mut Ui,
     cx: &mut Cx<'_>,
     id: Id,
@@ -84,6 +85,7 @@ fn field(
     crate::ui::a11y::name(ui, &response, egui::accesskit::Role::TextInput, name);
     if cx.want == Some(at) {
         response.request_focus();
+        response.scroll_to_me(None);
     }
     if response.has_focus() {
         cx.events.push(Event::Focus(at));
@@ -101,7 +103,7 @@ fn field(
 }
 
 /// A cell of plain text in the quiet ink.
-fn cell_text(ui: &mut Ui, text: &str) {
+pub(super) fn cell_text(ui: &mut Ui, text: &str) {
     let t = tokens(ui);
     ui.label(para_text(text, TEXT_BODY, t.text_2));
 }
@@ -131,13 +133,17 @@ impl StockJournalScreen {
         let mut save_clicked = false;
         let want = self.focus_pending.then_some(self.focus);
         let focus = self.focus;
+        let can_save = match self.manufacture() {
+            Some(_) => !self.mfg_refused(masters),
+            None => !self.draft.is_blank(),
+        };
         if self.confirm_discard {
             note(ui, NoteKind::Warn, &tr.t("voucher.confirm_discard"));
         }
         ui.add_enabled_ui(!busy && !self.confirm_discard, |ui| {
             page_head_numbered(ui, &title, number.as_deref(), subtitle.as_deref(), |ui| {
                 save_clicked = ui
-                    .add_enabled_ui(!self.draft.is_blank(), |ui| {
+                    .add_enabled_ui(can_save, |ui| {
                         button_icon(
                             ui,
                             Some(Icon::Save),
@@ -155,20 +161,39 @@ impl StockJournalScreen {
                 events: &mut events,
                 anchor: &mut anchor,
             };
-            sheet::sheet(ui, |ui| {
-                self.draw_date(ui, base, &mut cx);
-                for side in [JournalSide::Source, JournalSide::Destination] {
-                    self.draw_side(ui, base, masters, side, &mut cx);
-                }
-                self.draw_foot(ui, base, &mut cx);
-            });
+            // The sheet scrolls when it is taller than the window (the mock scrolls its page), so
+            // the narration and the note at its foot are never cut off.
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    sheet::sheet(ui, |ui| {
+                        if self.mfg.is_some() {
+                            self.draw_mfg(ui, base, masters, &mut cx);
+                        } else {
+                            self.draw_date(ui, base, &mut cx);
+                            for side in [JournalSide::Source, JournalSide::Destination] {
+                                self.draw_side(ui, base, masters, side, &mut cx);
+                            }
+                        }
+                        let note = self.mfg_note(masters);
+                        self.draw_foot(ui, base, &mut cx, note.as_ref());
+                    });
+                });
         });
         if let Some(anchor) = anchor
             && !labels.is_empty()
         {
             let caption = match self.focus {
-                JournalField::Godown(..) => "Godowns",
-                JournalField::Date
+                JournalField::Godown(..) | JournalField::Mfg(MfgField::Godown) => "Godowns",
+                JournalField::Mfg(MfgField::AddLedger(_)) => "Ledgers",
+                JournalField::Mfg(
+                    MfgField::Product
+                    | MfgField::Bom
+                    | MfgField::Qty
+                    | MfgField::Rate(_)
+                    | MfgField::AddAmount(_),
+                )
+                | JournalField::Date
                 | JournalField::Item(..)
                 | JournalField::Qty(..)
                 | JournalField::Rate(..)
@@ -233,6 +258,7 @@ impl StockJournalScreen {
                     row.godown = None;
                 }
             }
+            JournalField::Mfg(f) => self.mfg_forget(f),
             JournalField::Date
             | JournalField::Qty(..)
             | JournalField::Rate(..)
@@ -244,10 +270,14 @@ impl StockJournalScreen {
     /// The keys the screen reads before its widgets: save, delete line, the list's Up and Down,
     /// Esc, and Y or N while it asks whether to discard.
     fn read_keys(&mut self, ui: &Ui, masters: &Masters, list_len: usize) -> ScreenAction {
-        let escape_wanted = self.confirm_discard || !self.draft.is_blank();
+        let escape_wanted = self.confirm_discard || self.is_typed();
         let (mut save, mut delete, mut up, mut down, mut escape, mut yes, mut no) =
             (false, false, false, false, false, false, false);
+        let mut change_mode = false;
         ui.ctx().input_mut(|i| {
+            // Ctrl+H is the product's Change Mode; it is read raw, before the boxes, so a focused
+            // box never takes it as a key of its own.
+            change_mode = !self.confirm_discard && i.consume_key(Modifiers::COMMAND, Key::H);
             if self.confirm_discard {
                 yes = i.consume_key(Modifiers::NONE, Key::Y);
                 no = i.consume_key(Modifiers::NONE, Key::N);
@@ -272,6 +302,10 @@ impl StockJournalScreen {
         if escape {
             self.confirm_discard = true;
         }
+        if change_mode {
+            self.toggle_manufacture();
+            return ScreenAction::Stay;
+        }
         if save {
             self.save(masters);
         }
@@ -291,41 +325,7 @@ impl StockJournalScreen {
     fn draw_date(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>) {
         sheet::head(ui, |ui, total| {
             sheet::head_row(ui, |ui| {
-                sheet::fld(
-                    ui,
-                    total,
-                    1,
-                    |ui| sheet::caption(ui, &crate::i18n::lit("Date"), Some("F2")),
-                    |ui| {
-                        let long = super::parse_entry_date(&self.draft.date_text, self.fy)
-                            .ok()
-                            .map(crate::ui::format::date);
-                        match long {
-                            Some(mut text) if cx.focus != JournalField::Date => {
-                                field(
-                                    ui,
-                                    cx,
-                                    base.with("date"),
-                                    JournalField::Date,
-                                    &mut text,
-                                    ("Date", "dd-mm-yyyy"),
-                                    false,
-                                );
-                            }
-                            Some(_) | None => {
-                                field(
-                                    ui,
-                                    cx,
-                                    base.with("date"),
-                                    JournalField::Date,
-                                    &mut self.draft.date_text,
-                                    ("Date", "dd-mm-yyyy"),
-                                    false,
-                                );
-                            }
-                        }
-                    },
-                );
+                date_cell(ui, (total, base), cx, &mut self.draft.date_text, self.fy);
             });
         });
     }
@@ -370,7 +370,8 @@ impl StockJournalScreen {
             | JournalField::Qty(..)
             | JournalField::Rate(..)
             | JournalField::Date
-            | JournalField::Narration => None,
+            | JournalField::Narration
+            | JournalField::Mfg(_) => None,
         };
         let units: Vec<String> = self
             .draft
@@ -508,7 +509,7 @@ impl StockJournalScreen {
     }
 
     /// The foot: the narration and the notice.
-    fn draw_foot(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>) {
+    fn draw_foot(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>, mfg: Option<&(bool, String)>) {
         let notice = self.notice.clone();
         sheet::foot(ui, |left, _right| {
             sheet::fld(
@@ -535,13 +536,64 @@ impl StockJournalScreen {
                 Some(JournalNotice::Info(text)) => {
                     note(left, NoteKind::Info, text);
                 }
-                None => sheet::hint(
-                    left,
-                    &crate::i18n::lit("A stock journal changes stock only, no account."),
-                ),
+                None => match mfg {
+                    Some((true, text)) => {
+                        note(left, NoteKind::Bad, text);
+                    }
+                    Some((false, text)) => sheet::hint(left, text),
+                    None => sheet::hint(
+                        left,
+                        &crate::i18n::lit("A stock journal changes stock only, no account."),
+                    ),
+                },
             }
         });
     }
+}
+
+/// The date box, one column of a head `total` wide.
+pub(super) fn date_cell(
+    ui: &mut Ui,
+    (total, base): (f32, Id),
+    cx: &mut Cx<'_>,
+    date_text: &mut String,
+    fy: ledgerly_core::FinancialYear,
+) {
+    sheet::fld(
+        ui,
+        total,
+        1,
+        |ui| sheet::caption(ui, &crate::i18n::lit("Date"), Some("F2")),
+        |ui| {
+            let long = super::parse_entry_date(date_text, fy)
+                .ok()
+                .map(crate::ui::format::date);
+            match long {
+                Some(mut text) if cx.focus != JournalField::Date => {
+                    field(
+                        ui,
+                        cx,
+                        base.with("date"),
+                        JournalField::Date,
+                        &mut text,
+                        ("Date", "dd-mm-yyyy"),
+                        false,
+                    );
+                }
+                Some(_) | None => {
+                    field(
+                        ui,
+                        cx,
+                        base.with("date"),
+                        JournalField::Date,
+                        date_text,
+                        ("Date", "dd-mm-yyyy"),
+                        false,
+                    );
+                }
+            }
+        },
+    );
 }
 
 /// A side as a number, for the boxes' ids.

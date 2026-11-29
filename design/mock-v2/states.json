@@ -2142,6 +2142,34 @@
    "description": "4 drip kits leave and 3 arrive: the engine refuses the entry, since the difference is a stock discrepancy whose value no page gives."
   },
   {
+   "id": "stock-journal.manufacture",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=manufacture",
+   "title": "Stock journal, used for manufacturing",
+   "description": "Ctrl+H, Use for Manufacturing Journal: 2 drip kits by the BOM Standard; the BOM fills the components, their rates are typed, and the engine works out the Cost of Components, the Effective Cost with the wages, the offcut's 5% and the kit's rest."
+  },
+  {
+   "id": "stock-journal.manufacture-unsupported",
+   "kind": "validation-error",
+   "hash": "screen=stock-journal&state=manufacture-unsupported",
+   "title": "Stock journal, manufacturing not worked out",
+   "description": "3 kits with 100.00 of wages: the offcut's 5% of 23,560.00 is 1,178.00 over 3 kg, not an exact rate, so the engine works out nothing rather than round a rate no page gives."
+  },
+  {
+   "id": "bom.default",
+   "kind": "happy",
+   "hash": "screen=bom&state=default",
+   "title": "Bill of materials",
+   "description": "The BOM Standard of the drip kit for 1 set: two components, and a scrap line that takes 5% of the cost; Ctrl+A saves it on the item."
+  },
+  {
+   "id": "bom.validation-error",
+   "kind": "validation-error",
+   "hash": "screen=bom&state=validation-error",
+   "title": "Bill of materials, nothing left for the item",
+   "description": "The scrap line at 100%: the engine refuses the BOM, since it leaves nothing of the cost for the kit, and nothing is saved."
+  },
+  {
    "id": "stock-note.delivery-note",
    "kind": "happy",
    "hash": "screen=stock-note&state=delivery-note",

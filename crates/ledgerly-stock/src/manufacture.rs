@@ -354,7 +354,11 @@ fn exact_rate(amount: Paise, qty: Qty) -> Option<Rate> {
     }
     let num = i128::from(amount.get()).checked_mul(10_i128.checked_pow(q.scale())?)?;
     let den = m.checked_mul(100)?;
-    let mut rest = den.checked_div(gcd(num.unsigned_abs(), den.unsigned_abs()).try_into().ok()?)?;
+    let mut rest = den.checked_div(
+        gcd(num.unsigned_abs(), den.unsigned_abs())
+            .try_into()
+            .ok()?,
+    )?;
     for p in [2, 5] {
         while rest % p == 0 {
             rest /= p;

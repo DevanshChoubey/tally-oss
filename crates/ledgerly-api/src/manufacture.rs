@@ -10,11 +10,33 @@ use ledgerly_stock::manufacture::{BomFill, JournalInput, Manufactured, fill, jou
 use crate::error::ApiError;
 use crate::facade::Api;
 
-fn stock_error(e: &ledgerly_stock::StockError) -> ApiError {
-    ApiError::Engine(ledgerly_engine::EngineError::Invalid {
-        field: "bill of materials".to_owned(),
-        reason: e.to_string(),
-    })
+/// A stock crate refusal as the engine's, naming its field once: an `Invalid` keeps its own
+/// field and reason, and any other error is the reason under `field`.
+pub(crate) fn stock_invalid(
+    field: &str,
+    e: ledgerly_stock::StockError,
+) -> ledgerly_engine::EngineError {
+    use ledgerly_stock::StockError;
+    match e {
+        StockError::Invalid { field, reason } => {
+            ledgerly_engine::EngineError::Invalid { field, reason }
+        }
+        e @ (StockError::Money(_)
+        | StockError::Unit { .. }
+        | StockError::NoStandardCost { .. }
+        | StockError::NegativeStockBlocked { .. }) => ledgerly_engine::EngineError::Invalid {
+            field: field.to_owned(),
+            reason: e.to_string(),
+        },
+    }
+}
+
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "used as a map_err function, which hands the error by value"
+)]
+fn stock_error(e: ledgerly_stock::StockError) -> ApiError {
+    ApiError::Engine(stock_invalid("bill of materials", e))
 }
 
 impl Api {
@@ -41,7 +63,7 @@ impl Api {
                 reason: format!("there is no stock item {}", item.0),
             }));
         };
-        fill(it, bom, qty, &books.masters).map_err(|e| stock_error(&e))
+        fill(it, bom, qty, &books.masters).map_err(stock_error)
     }
 
     /// A manufacturing journal's amounts worked out from its quantities and component rates:
@@ -58,7 +80,7 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        ledgerly_stock::manufacture::manufacture(v, &books.masters).map_err(|e| stock_error(&e))
+        ledgerly_stock::manufacture::manufacture(v, &books.masters).map_err(stock_error)
     }
 
     /// The manufacturing journal of making `qty` of `item` by its BOM `bom` on `date`, before its
@@ -127,6 +149,6 @@ impl Api {
             rates,
             additional_costs,
         };
-        journal_from_fill(input, &books.masters).map_err(|e| stock_error(&e))
+        journal_from_fill(input, &books.masters).map_err(stock_error)
     }
 }

@@ -95,6 +95,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   quantity. A journal whose amounts do not follow its allocations is refused.
   An amount that does not divide into an exact rate over its quantity (1,800.00 over 7) is not
   worked out, and the notice names the item; no page says how such a rate rounds.
+- **The Bill of materials screen and the manufacturing journal in the app.** Bill of materials
+  (palette) shows a stock item's BOM by its Name of BOM and saves it on the item, with the
+  engine's refusal as the notice (named once: "bill of materials: Standard: ..."). On the stock
+  journal, Ctrl+H (Use for Manufacturing Journal) asks the Name of Product, Name of BOM, Godown
+  and Quantity; the BOM fills the components, their rates and any additional costs are typed, and
+  every amount, total and rate shown is the engine's. A journal the engine does not work out shows
+  "Not computed" and why. Saving works the journal out again from what is on the screen and posts
+  it in the same step.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

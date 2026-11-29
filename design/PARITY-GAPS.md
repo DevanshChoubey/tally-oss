@@ -1917,7 +1917,7 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
     print does not. The app has no voucher alteration screen yet, and the CLI has no voucher
     display, so neither shows the level.
 
-### Bills of materials and the manufacturing journal (round s25, engine, API and CLI)
+### Bills of materials and the manufacturing journal (round s25, engine, API, CLI and app)
 
 Sources, read 2026-11-29: the manage inventory in manufacturing page
 (<https://help.tallysolutions.com/manage-inventory-in-manufacturing-tally/>), the manufacturing
@@ -1977,6 +1977,24 @@ and the inventory and manufacturing FAQ (<https://help.tallysolutions.com/invent
 - `ledgerly stock bom FILE --item --bom --qty` prints the fill; with `--rate ITEM=RATE` for each
   component (and `--additional LEDGER=AMOUNT`) it prints the Cost of Components, additional cost,
   Effective Cost and each item made with its rate and amount. Nothing is posted from the CLI.
+- The app (mock `bom.*`, `stock-journal.manufacture*`): the Bill of materials screen (palette)
+  picks a stock item, fills its first BOM (or the one named in Name of BOM) and saves the BOM on
+  the item by name, replacing the one of that name; the engine's refusal is the notice. **Ours**:
+  the product enters a BOM from the stock item master (the manage inventory in manufacturing page:
+  Set Components (BOM) on the item); here it is a screen of its own, as the item form has no room
+  for a lines table. The Type of Item box takes the first type whose name starts with what is
+  typed (Component before Co-Product).
+- Ctrl+H on the stock journal turns it to Use for Manufacturing Journal and back (the
+  manufacturing journal page). **Ours**: either way the lines typed go and the date stays, so
+  nothing typed for one becomes part of the other; no page says what the product keeps. The head is the
+  Date, Name of Product, Name of BOM, Godown (a company with more than one) and Quantity; the
+  BOM's components fill the Source side with a rate box each, additional costs are a ledger and an
+  amount, and the Destination side is the engine's lines. A work-out is shown only while the
+  inputs it was made from are the ones on the screen; saving works it out again and posts it in
+  one step. A journal the engine does not work out shows "Not computed" and its reason, and Save
+  is off. A change to the books (a BOM altered, a voucher saved) drops the work-out shown and asks
+  the engine again. Ctrl+D removes an additional cost row; Esc on a typed journal asks before
+  dropping it.
 
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 

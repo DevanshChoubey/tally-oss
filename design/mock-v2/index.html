@@ -675,6 +675,10 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "stock-journal.transfer", "kind": "happy", "hash": "screen=stock-journal&state=transfer", "title": "Stock journal, transfer between godowns", "description": "4 drip kits leave the Store Room and arrive in Main Location at the same rate: the quantity moves, the item's value stays, and no account changes."},
 {"id": "stock-journal.production", "kind": "happy", "hash": "screen=stock-journal&state=production", "title": "Stock journal, consumption and production", "description": "Laterals and nozzle sets consumed on the Source side make one drip kit on the Destination side at the amount typed."},
 {"id": "stock-journal.validation-error", "kind": "validation-error", "hash": "screen=stock-journal&state=validation-error", "title": "Stock journal, quantities differ", "description": "4 drip kits leave and 3 arrive: the engine refuses the entry, since the difference is a stock discrepancy whose value no page gives."},
+{"id": "stock-journal.manufacture", "kind": "happy", "hash": "screen=stock-journal&state=manufacture", "title": "Stock journal, used for manufacturing", "description": "Ctrl+H, Use for Manufacturing Journal: 2 drip kits by the BOM Standard; the BOM fills the components, their rates are typed, and the engine works out the Cost of Components, the Effective Cost with the wages, the offcut's 5% and the kit's rest."},
+{"id": "stock-journal.manufacture-unsupported", "kind": "validation-error", "hash": "screen=stock-journal&state=manufacture-unsupported", "title": "Stock journal, manufacturing not worked out", "description": "3 kits with 100.00 of wages: the offcut's 5% of 23,560.00 is 1,178.00 over 3 kg, not an exact rate, so the engine works out nothing rather than round a rate no page gives."},
+{"id": "bom.default", "kind": "happy", "hash": "screen=bom&state=default", "title": "Bill of materials", "description": "The BOM Standard of the drip kit for 1 set: two components, and a scrap line that takes 5% of the cost; Ctrl+A saves it on the item."},
+{"id": "bom.validation-error", "kind": "validation-error", "hash": "screen=bom&state=validation-error", "title": "Bill of materials, nothing left for the item", "description": "The scrap line at 100%: the engine refuses the BOM, since it leaves nothing of the cost for the kit, and nothing is saved."},
 {"id": "stock-note.delivery-note", "kind": "happy", "hash": "screen=stock-note&state=delivery-note", "title": "Delivery note", "description": "Alt+F8: 4 drip kits leave the Store Room for Kisan Seva Kendra under the note's own number; the stock moves and no account changes."},
 {"id": "stock-note.receipt-note", "kind": "happy", "hash": "screen=stock-note&state=receipt-note", "title": "Receipt note", "description": "Alt+F9: 6 drip kits come into the Store Room from Rupa Polymers under the note's own number; the stock moves and no account changes."},
 {"id": "stock-note.rejection-in", "kind": "happy", "hash": "screen=stock-note&state=rejection-in", "title": "Rejection in, tracking number list", "description": "Ctrl+F6: goods a customer returns; the Tracking No. list offers the party's delivery notes still pending, with Not Applicable."},
@@ -1424,7 +1428,7 @@ function nudgeDialog(inOverlay){
 
 /* ---------- palette ---------- */
 const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank']];
-const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['Price list','','price-list'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
+const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['Price list','','price-list'],['Bill of materials','','bom'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
 function palResults(q,tierOff){
@@ -3200,6 +3204,7 @@ SCREENS.contra = {title:'Contra',default:'default',
    leave and 3 arrive; the engine refuses a stock discrepancy (crates/ledgerly-stock/src/journal.rs). */
 SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
  render(st){
+  if(st.startsWith('manufacture')) return mfgRender(st);
   const kit=GODOWN_KIT, L=ITEM.lat16, N=ITEM.noz6;
   const rows = st==='transfer'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',4,kit.unit,kit.cost]]}
    : st==='production'?{src:[[L.name,'Main Location',2,L.unit,L.cost],[N.name,'Main Location',4,N.unit,N.cost]],dst:[[kit.name,'Main Location',1,kit.unit,R(7820)]]}
@@ -3221,11 +3226,83 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
     ${bad?errNote([`Drip kit, 1 acre: the Source and Destination quantities of the item differ; the product records the difference as a stock discrepancy, whose value its pages do not give.`]):`<div class="meta">${note}</div>`}</div><div></div></div>
   </div>`;
  },
- mount(st){const i=$('#sj-first')||$('.lines input');i&&i.focus()},
+ mount(st){const i=st==='manufacture'?$('#mj-rate'):st==='manufacture-unsupported'?$('#mj-qty'):($('#sj-first')||$('.lines input'));i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(){return [['','Stock journal'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(){return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+};
+
+/* Manufacturing journal (round s25): the stock journal used for manufacturing (Ctrl+H, Change Mode, Use for Manufacturing
+   Journal), help.tallysolutions.com/manufacturing-journal/ (read 2026-11-29): Name of Product, Name of BOM, Godown and
+   Quantity; the BOM fills the Components (Consumption) side and their rates are entered; the release 4.9 page: Effective
+   Cost = Cost of Components + additional cost; the release 6.3 page: a co-product, by-product or scrap line's Amount =
+   Effective Cost x % of Cost Allocation, and the Allocation to Primary Item is the rest. Every amount, rate and total is the
+   engine's (Api::bom_journal, Api::manufacture). Hand check, 2 kits by BOM Standard (1 set: 2 rolls of lateral, 4 nozzle
+   sets, 1 kg of offcut as scrap at 5%): 4 x 3,120.00 = 12,480.00 and 8 x 395.00 = 3,160.00, Cost of Components 15,640.00;
+   Manufacturing wages 360.00; Effective Cost 16,000.00; offcut 2 kg at 5% = 800.00, rate 400.00; drip kit 16,000.00 -
+   800.00 = 15,200.00, rate 7,600.00. Not worked out: 3 kits and 100.00 of wages, 6 x 3,120.00 + 12 x 395.00 = 23,460.00,
+   Effective 23,560.00, 5% = 1,178.00 over 3 kg is not an exact rate, and no page says how a rate rounds
+   (crates/ledgerly-stock/src/manufacture.rs). */
+const MFG_OFFCUT={name:'Lateral offcut',unit:'kg'};
+function mfgRender(st){
+  const kit=GODOWN_KIT, L=ITEM.lat16, N=ITEM.noz6, bad=st==='manufacture-unsupported', n=bad?3:2, wages=bad?R(100):R(360);
+  const src=[[L.name,2*n,L.unit,L.cost],[N.name,4*n,N.unit,N.cost]];
+  const cost=src.reduce((a,l)=>a+l[1]*l[3],0), eff=cost+wages;
+  const dst=[[kit.name,n,kit.unit,'',eff-eff*5/100],[MFG_OFFCUT.name,n,MFG_OFFCUT.unit,'5',eff*5/100]];
+  const v=x=>bad?'':x;
+  const tot=(lab,val)=>`<div class="taxrow tot"><span class="lab">${lab} ${prov('eng','engine')}</span><span class="num">${bad?'Not computed':inr(val)}</span></div>`;
+  const right=(inner)=>`<div style="display:flex;justify-content:flex-end;padding:6px 12px 10px"><div class="taxbox" style="width:340px">${inner}</div></div>`;
+  return `${phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Ctrl+H · Use for Manufacturing Journal · the BOM fills the components; the engine works out the cost of what is made',
+   `<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+   <div class="fld span2"><label for="mj-item">Name of Product</label><input id="mj-item" value="${esc(kit.name)}"></div>
+   <div class="fld"><label for="mj-bom">Name of BOM</label><input id="mj-bom" value="Standard"></div>
+   <div class="fld"><label for="mj-godown">Godown</label><input id="mj-godown" value="Main Location"></div>
+   <div class="fld"><label for="mj-qty">Quantity</label><input id="mj-qty" class="num" value="${n}"><span class="hint">${kit.unit}</span></div>`)}
+   <div class="card" style="margin-bottom:12px"><h3 style="padding:10px 12px 0">Source (Consumption)</h3><table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th><th class="num" style="width:110px">Quantity</th><th class="num" style="width:130px">Rate</th><th class="num" style="width:150px">Amount</th></tr></thead><tbody>
+    ${src.map((l,i)=>`<tr><td class="n">${i+1}</td><td class="t2">${esc(l[0])}</td><td class="t2">Main Location</td><td class="num">${l[1]} ${esc(l[2])}</td><td><input class="num" ${i===0?'id="mj-rate"':''} value="${(l[3]/100).toFixed(2)}" aria-label="Rate"></td><td class="num">${v(inr(l[1]*l[3]))}</td></tr>`).join('')}
+   </tbody></table>${right(tot('Cost of Components',cost))}
+   <h3 style="padding:4px 12px 0">Additional Cost</h3><table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th class="num" style="width:150px">Amount</th></tr></thead><tbody>
+    <tr><td class="n">1</td><td><input value="Manufacturing wages" aria-label="Ledger"></td><td><input class="num" value="${(wages/100).toFixed(2)}" aria-label="Amount"></td></tr>
+    <tr><td class="n">2</td><td><input placeholder="Next ledger, or Enter on empty to end the list" aria-label="Ledger"></td><td></td></tr></tbody></table>
+   ${right(tot('Additional cost',wages)+tot('Effective Cost',eff))}</div>
+   <div class="card" style="margin-bottom:12px"><h3 style="padding:10px 12px 0">Destination (Production)</h3><table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th><th class="num" style="width:110px">Quantity</th><th class="num" style="width:130px">% of Cost Allocation</th><th class="num" style="width:130px">Rate</th><th class="num" style="width:150px">Amount</th></tr></thead><tbody>
+    ${dst.map((l,i)=>`<tr><td class="n">${i+1}</td><td class="t2">${esc(l[0])}</td><td class="t2">Main Location</td><td class="num">${l[1]} ${esc(l[2])}</td><td class="num">${l[3]}</td><td class="num">${v(inr(l[4]/l[1]))}</td><td class="num">${v(inr(l[4]))}</td></tr>`).join('')}
+   </tbody></table></div>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
+    ${bad?errNote(['Not worked out: Lateral offcut: 1178.00 over 3 is not an exact rate; no page says how the rate rounds']):`<div class="meta">The components leave at the rates typed; each co-product, by-product or scrap line takes its % of the Effective Cost and the product the rest. No account changes.</div>`}</div><div></div></div>
+  </div>`;
+}
+
+/* bom (round s25): a stock item's bill of materials, help.tallysolutions.com/manage-inventory-in-manufacturing-tally/ (read
+   2026-11-29): a Name of BOM and a Unit of manufacture; each line an item, its godown, its type (Component, Co-Product,
+   By-Product or Scrap), the quantity for the unit of manufacture and, for a line made, its Rate (%) of the cost. Saving
+   alters the item (Command::AlterStockItem) and the engine's refusal (ledgerly_stock::manufacture::check_boms) is the
+   notice. Sample BOM (the capture company): Standard of the drip kit for 1 set, 2 rolls of lateral and 4 nozzle sets as
+   components and 1 kg of offcut as scrap at 5%. Refusal: the scrap at 100% leaves nothing of the cost for the kit. */
+SCREENS.bom = {title:'Bill of materials',default:'default',
+ render(st){
+  const bad=st==='validation-error', kit=GODOWN_KIT, L=ITEM.lat16, N=ITEM.noz6;
+  const rows=[[L.name,'Component',2,L.unit,''],[N.name,'Component',4,N.unit,''],[MFG_OFFCUT.name,'Scrap',1,MFG_OFFCUT.unit,bad?'100':'5']];
+  return `${phead([['Home',hashFor('home')],['Bill of materials']],'Bill of materials','A stock item\'s components and what else it makes, for one unit of manufacture',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld span2"><label for="bom-item">Stock item</label><input id="bom-item" value="${esc(kit.name)}"></div>
+   <div class="fld"><label for="bom-name">Name of BOM</label><input id="bom-name" value="Standard"></div>
+   <div class="fld"><label for="bom-unit">Unit of manufacture</label><input id="bom-unit" class="num" value="1"><span class="hint">${kit.unit}</span></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th><th style="width:140px">Type of Item</th><th class="num" style="width:120px">Quantity</th><th class="num" style="width:110px">Rate (%)</th></tr></thead><tbody>
+    ${rows.map((l,i)=>`<tr><td class="n">${i+1}</td><td><input value="${esc(l[0])}" aria-label="Item"></td><td><input value="Main Location" aria-label="Godown"></td><td><input value="${l[1]}" aria-label="Type of Item"></td><td><input class="num" value="${l[2]}" aria-label="Quantity"><span class="hint">${esc(l[3])}</span></td><td><input class="num" ${bad&&i===2?'id="bom-bad"':''} value="${l[4]}" aria-label="Rate (%)"></td></tr>`).join('')}
+    <tr><td class="n">4</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack">
+    ${bad?errNote([`Not saved: bill of materials: Standard: the Rate (%) of the lines made total 100, so 100 per cent or more of the cost leaves nothing for ${esc(kit.name)}`]):''}
+    <div class="meta">The quantities are for 1 ${kit.unit} of ${esc(kit.name)}. A co-product, by-product or scrap line takes its Rate (%) of the cost; the item takes the rest. Saving puts the BOM on the item.</div></div><div></div></div>
+  </div>`;
+ },
+ mount(st){const i=st==='validation-error'?$('#bom-bad'):$('#bom-item');i&&i.focus()},
+ key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ cmd(c){if(c==='save')toast('Saved (mock).',true)},
+ back(){return hashFor('home')},
+ keys(){return [['','Bill of materials'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* stock-note (round s25): delivery notes, receipt notes and rejections. The delivery note page
@@ -3416,7 +3493,7 @@ SCREENS['price-list'] = {title:'Price list',default:'default',
    <div class="fld"><label for="pl-from">Applicable From</label><input id="pl-from" value="01-11-2026" autocomplete="off"></div>`)}
    <table class="lines"><thead><tr><th class="num">From</th><th class="num">Less Than</th><th class="num">Rate</th><th class="num" style="width:110px">Disc %</th></tr></thead><tbody>${body}</tbody></table>
    <div class="vfoot"><div class="stack">
-    ${n.bad?errNote(['Not saved: Hand sprayer 16 L: prices: price list: Dealer from 2026-11-01: quantity slabs overlap; one quantity would have two rates']):''}
+    ${n.bad?errNote(['Not saved: prices: Hand sprayer 16 L: price list: Dealer from 2026-11-01: quantity slabs overlap; one quantity would have two rates']):''}
     <div class="meta">${n.fresh?'Every item starts with an empty slab. ':`Prefilled from each item's ${esc(n.level)} list from 1 Nov 2026. `}Saving replaces that list on each changed item; an item with every slab cleared loses it. From and Less Than blank mean any quantity: a quantity is in a slab from its From up to, not including, its Less Than.</div></div><div></div></div>
   </div>`;
  },

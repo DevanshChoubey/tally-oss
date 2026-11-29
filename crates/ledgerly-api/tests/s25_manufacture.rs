@@ -633,3 +633,20 @@ fn a_rate_that_is_not_exact_names_the_item_and_is_not_worked_out() {
         "Gadget: 1800.00 over 7 is not an exact rate; no page says how the rate rounds"
     );
 }
+
+/// Seen failing (round s25): the refusal read "bill of materials: bill of materials: Standard:
+/// ...", the field named twice, since the stock crate's error already carries it.
+#[test]
+fn a_bom_refusal_names_the_field_once() {
+    let mut all = standard_bom();
+    all.lines[1].kind = BomLineKind::Scrap {
+        cost_percent: r(100),
+    };
+    // provenance: derived. The Offcut takes 100 per cent of the cost, which leaves nothing for
+    // the Gadget (check_boms: a total of 100 or more is refused).
+    assert_eq!(
+        refused_bom(all),
+        "bill of materials: Standard: the Rate (%) of the lines made total 100, so 100 per cent \
+         or more of the cost leaves nothing for Gadget"
+    );
+}

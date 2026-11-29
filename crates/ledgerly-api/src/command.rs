@@ -358,20 +358,14 @@ fn check_manufacture(v: &Voucher, books: &Books) -> Result<(), EngineError> {
                 .to_owned(),
         });
     }
-    ledgerly_stock::manufacture::check_voucher(v, &books.masters).map_err(|e| {
-        EngineError::Invalid {
-            field: "% of Cost Allocation".to_owned(),
-            reason: e.to_string(),
-        }
-    })
+    ledgerly_stock::manufacture::check_voucher(v, &books.masters)
+        .map_err(|e| crate::manufacture::stock_invalid("% of Cost Allocation", e))
 }
 
 /// The item's bills of materials (round s25), checked against the masters before it is saved.
 fn check_boms(it: &ledgerly_model::StockItem, books: &Books) -> Result<(), EngineError> {
-    ledgerly_stock::manufacture::check_boms(it, &books.masters).map_err(|e| EngineError::Invalid {
-        field: "bill of materials".to_owned(),
-        reason: e.to_string(),
-    })
+    ledgerly_stock::manufacture::check_boms(it, &books.masters)
+        .map_err(|e| crate::manufacture::stock_invalid("bill of materials", e))
 }
 
 /// Refuses deleting a stock item or godown that a bill of materials names (round s25): the BOM
