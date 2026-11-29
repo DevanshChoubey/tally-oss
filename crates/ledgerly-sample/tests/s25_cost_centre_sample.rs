@@ -4,6 +4,9 @@
 //! (design/mock-v2/index.html): Pune Dr 7,500.00 and Cr 2,000.00, closing 5,500.00 Dr; Nashik
 //! Dr 4,500.00; Branches, holding both, Dr 12,000.00 Cr 2,000.00 closing 10,000.00 Dr; Head Office
 //! Dr 6,000.00; the category Dr 18,000.00 Cr 2,000.00 closing 16,000.00 Dr.
+//!
+//! Seen failing (2026-11-29) against one mutation, then restored: the sample's first journal in
+//! `src/cost_centres.rs` allocating 7,400 to Pune instead of 7,500.
 
 #![allow(
     clippy::unwrap_used,

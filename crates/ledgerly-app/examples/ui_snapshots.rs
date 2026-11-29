@@ -554,8 +554,11 @@ enum Fixture {
     /// `cost-centres.*` and `payment.cost-centres`.
     GodavariCost,
     /// The sample company with one cheque range, leaves 4501 to 4525 ("Book 1") on Saptagiri
-    /// Commercial Bank A/c: the mock's `cheque-register.default`.
+    /// Commercial Bank A/c: the mock's `cheque-register.default` and `cheque-book.print-refused`.
     GodavariCheques,
+    /// [`Fixture::GodavariCheques`] with the cheque layout of the CLI test (203 x 92 mm, an example,
+    /// not a bank's format) stored for Saptagiri Commercial Bank A/c: the mock's `cheque-book.*`.
+    GodavariChequeBook,
     /// No company at all: the shell exactly as the app's `main` builds it
     /// (`Shell::cold_start`), with nothing opened. This is what a user sees on first launch.
     Cold,
@@ -708,6 +711,25 @@ impl Fixture {
                 assert!(matches!(added, ledgerly_core::Outcome::Value(())));
                 Some(api)
             }
+            Fixture::GodavariChequeBook => {
+                let mut api = godavari_company_file(dir);
+                let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+                    panic!("the sample's books are not readable");
+                };
+                let bank = books
+                    .masters
+                    .ledgers
+                    .values()
+                    .find(|l| l.name == "Saptagiri Commercial Bank A/c")
+                    .map(|l| l.id)
+                    .unwrap();
+                let range = ledgerly_api::ChequeRange::new(bank, 4501, 4525, "Book 1").unwrap();
+                let added = api.add_cheque_range(range).unwrap();
+                assert!(matches!(added, ledgerly_core::Outcome::Value(())));
+                let set = api.set_cheque_layout(bank, Some(CHEQUE_LAYOUT)).unwrap();
+                assert!(matches!(set, ledgerly_core::Outcome::Value(())));
+                Some(api)
+            }
             Fixture::GodavariMonthly => {
                 let mut api = godavari_company_file(dir);
                 let recorded = api
@@ -773,6 +795,7 @@ impl Fixture {
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariCost
                     | Fixture::GodavariCheques
+                    | Fixture::GodavariChequeBook
                     | Fixture::Cold
                     | Fixture::ColdRecent
                     | Fixture::ColdLocked => None,
@@ -900,6 +923,7 @@ impl Fixture {
             | Fixture::GodavariMonthly
             | Fixture::GodavariCost
             | Fixture::GodavariCheques
+            | Fixture::GodavariChequeBook
             | Fixture::Cold
             | Fixture::ColdRecent
             | Fixture::ColdLocked => {}
@@ -1154,6 +1178,9 @@ fn capture_today() -> ledgerly_core::Date {
 
 /// The sample company, posted from its seed through the API in `dir`. Its clock is the sample's
 /// own "today" (21 Nov 2026, noon IST), so audit stamps and dates agree with the mock.
+/// The cheque layout of [`Fixture::GodavariChequeBook`]: the CLI test's (`s25_cli_cheques.rs`).
+const CHEQUE_LAYOUT: &str = "width_mm = 203\nheight_mm = 92\ndate = { x_mm = 160, y_mm = 10, width_mm = 40 }\npayee = { x_mm = 20, y_mm = 25, width_mm = 150 }\namount_words = { x_mm = 20, y_mm = 40, width_mm = 120 }\namount_figures = { x_mm = 160, y_mm = 40, width_mm = 40 }\n";
+
 fn godavari_company_file(dir: &Path) -> Api {
     let (api, _path) = ledgerly_sample::create_under(dir, sample_clock()).unwrap();
     api
@@ -2557,6 +2584,9 @@ enum SaveTarget {
     MissingFolder,
     /// A new `.csv` file in a folder that exists (the reconciliation statement's export).
     WritableCsv,
+    /// A new `.pdf` file in a folder that exists, named as the cheque books screen suggests for
+    /// PY/0318 (the mock's `cheque-book.printed`).
+    ChequePdf,
 }
 
 impl SaveTarget {
@@ -2573,6 +2603,11 @@ impl SaveTarget {
             SaveTarget::MissingFolder => dir.join("no-such-folder").join("Profit and loss.pdf"),
             SaveTarget::WritableCsv => {
                 let path = dir.join("bank-reconciliation-statement.csv");
+                let _removed = std::fs::remove_file(&path);
+                path
+            }
+            SaveTarget::ChequePdf => {
+                let path = dir.join("cheque-PY-0318.pdf");
                 let _removed = std::fs::remove_file(&path);
                 path
             }
@@ -4153,6 +4188,68 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Cheque register", "Cheque register")
             .on(Fixture::GodavariCheques),
+        // The cheque books screen (s25): the mock's `cheque-book.*`.
+        shot("cheque-book.default", &[palette])
+            .query("Cheque books")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect_bar("Cheque books", "Cheque books")
+            .on(Fixture::GodavariChequeBook),
+        shot("cheque-book.empty", &[palette])
+            .query("Cheque books")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect_bar("Cheque books", "Cheque books"),
+        shot("cheque-book.range-form", &[palette])
+            .query("Cheque books")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .expect_bar("Cheque books", "New cheque book")
+            .on(Fixture::GodavariChequeBook),
+        shot("cheque-book.layout-form", &[palette])
+            .query("Cheque books")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .expect_bar("Cheque books", "Cheque layout")
+            .on(Fixture::GodavariChequeBook),
+        shot("cheque-book.print-form", &[palette])
+            .query("Cheque books")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::P, Modifiers::COMMAND)])
+            .expect_bar("Cheque books", "Print cheque")
+            .on(Fixture::GodavariChequeBook),
+        shot("cheque-book.print-refused", &[palette])
+            .query("Cheque books")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::P, Modifiers::COMMAND)])
+            .type_text("PY/0318")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .expect_bar("Cheque books", "Print cheque")
+            .on(Fixture::GodavariCheques),
+        shot("cheque-book.printed", &[palette])
+            .query("Cheque books")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::P, Modifiers::COMMAND)])
+            .type_text("PY/0318")
+            .script_save(SaveTarget::ChequePdf)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(120)
+            .expect_bar("Cheque books", "Cheque books")
+            .on(Fixture::GodavariChequeBook),
+        shot("cheque-book.removed", &[palette])
+            .query("Cheque books")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::D, Modifiers::ALT)])
+            .wait(60)
+            .expect_bar("Cheque books", "Cheque books")
+            .on(Fixture::GodavariChequeBook),
         shot("stock-summary.provisional", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])

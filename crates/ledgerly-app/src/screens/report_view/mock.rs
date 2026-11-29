@@ -1443,6 +1443,8 @@ mod tests {
         // provenance: derived from design/mock-v2/index.html `cost-centres.default` (s25): title
         // "Cost category summary", subtitle "1 Apr to 20 Nov 2026 · cost-centre allocations of
         // the period; a centre includes its sub-centres", keys J / K Move, Enter Break-up, Esc Back.
+        // Seen failing (2026-11-29) against one mutation, then restored: the key bar name
+        // `Mock::CostSummary => "Cost centre"` instead of "Cost centres".
         let as_of = date!(2026 - 11 - 20);
         let period = ledgerly_core::Period::new(date!(2026 - 04 - 01), as_of).unwrap();
         let cost = Mock::of(&ReportKind::CostCategorySummary).unwrap();

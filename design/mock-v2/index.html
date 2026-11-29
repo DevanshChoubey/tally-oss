@@ -631,6 +631,14 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
  {"id": "cheque-register.default", "kind": "happy", "hash": "screen=cheque-register&state=default", "title": "Cheque register", "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."},
+ {"id": "cheque-book.default", "kind": "happy", "hash": "screen=cheque-book&state=default", "title": "Cheque books", "description": "Each cheque book set on a bank account with its first and last leaf and the engine's count of leaves; beside it, the cheque layout of each bank account."},
+ {"id": "cheque-book.empty", "kind": "empty", "hash": "screen=cheque-book&state=empty", "title": "Cheque books, none set", "description": "No cheque book is set for any bank account: the screen says how to set one; no layout is set either."},
+ {"id": "cheque-book.range-form", "kind": "happy", "hash": "screen=cheque-book&state=range-form", "title": "Cheque books, new cheque book", "description": "Alt+C opens the form for a new cheque book: the bank account, the first and last leaf number and the name of the book; Ctrl+A saves it as an audited setting change."},
+ {"id": "cheque-book.layout-form", "kind": "happy", "hash": "screen=cheque-book&state=layout-form", "title": "Cheque books, cheque layout", "description": "Ctrl+Enter opens the cheque layout of the bank on the cursor: the cheque's size and where the date, payee and amount print, in millimetres, as stored."},
+ {"id": "cheque-book.print-form", "kind": "happy", "hash": "screen=cheque-book&state=print-form", "title": "Cheque books, print cheque", "description": "Ctrl+P asks for the payment whose cheque to print, by its voucher number."},
+ {"id": "cheque-book.print-refused", "kind": "error", "hash": "screen=cheque-book&state=print-refused", "title": "Cheque books, cheque not printed", "description": "The bank account has no cheque layout, so nothing is printed and the form says why, in the engine's words."},
+ {"id": "cheque-book.printed", "kind": "happy", "hash": "screen=cheque-book&state=printed", "title": "Cheque books, cheque printed", "description": "The cheque of PY/0318 is written as a PDF on the layout of its bank, and the screen says where."},
+ {"id": "cheque-book.removed", "kind": "happy", "hash": "screen=cheque-book&state=removed", "title": "Cheque books, cheque book removed", "description": "Alt+D removed the cheque book on the cursor, as an audited setting change; the screen says which."},
  {"id": "audit.default", "kind": "happy", "hash": "screen=audit&state=default", "title": "Audit, edit log", "description": "The engine's edit log for 1 to 20 Nov: one line per posted voucher with Seq, Date, Time, User, Action, Object, Reason, Field, Before, After; read-only."},
  {"id": "audit.integrity", "kind": "happy", "hash": "screen=audit&state=integrity", "title": "Audit, integrity certificate", "description": "Vouchers checked against the log and the count of broken hash links."},
  {"id": "audit.unsupported", "kind": "empty", "hash": "screen=audit&state=unsupported", "title": "Audit, edits after lock", "description": "The engine's edits-after-lock table, empty: every voucher was posted before the books were locked, so none is listed."},
@@ -1390,7 +1398,7 @@ function nudgeDialog(inOverlay){
 }
 
 /* ---------- palette ---------- */
-const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Cost category summary','cost-centres',null,'scale']];
+const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank']];
 const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
@@ -3544,6 +3552,71 @@ SCREENS['cheque-register']={title:'Cheque register',default:'default',
  key(k){return listKeys('#chq',k)},
  back(st){return hashFor('home')},
  keys(st){return [['','Cheque register'],['J / K','Move'],['Esc','Back']]}
+};
+
+/* cheque books (s25): the cheque ranges and the cheque layouts of the bank accounts, and cheque printing
+   (crates/ledgerly-app/src/screens/cheques.rs). A range is From Number, To Number and the Name of Cheque Book,
+   set on the bank account; cheque dimensions are set in millimetres (help.tallysolutions.com/cheque-payments-set-up/,
+   read 2026-11-29). The words, layout and keys are ours; the product's own screens appear only in screenshots.
+   The capture harness sets, on the sample (Fixture::GodavariChequeBook), the range Saptagiri Commercial Bank A/c
+   4501 to 4525 "Book 1" and the layout 203 x 92 mm below (the CLI test's layout, an example, not a bank's format).
+   Leaves is the engine's count (ChequeRange::leaves): 4525 - 4501 + 1 = 25. The sample's two bank ledgers, in
+   ledger order: Saptagiri Commercial Bank A/c and Mula Valley Co-op Bank, current A/c. PY/0318 pays cheque 004512
+   from Saptagiri; with no layout set it is refused with the API's reason (print-refused, Fixture::GodavariCheques). */
+const CHQ_BOOKS=[{bank:'Saptagiri Commercial Bank A/c',name:'Book 1',from:4501,to:4525,leaves:25}];
+const CHQ_BANKS=['Saptagiri Commercial Bank A/c','Mula Valley Co-op Bank, current A/c'];
+const CHQ_LAYOUT={width:203,height:92,spots:[['Date',160,10,40],['Payee',20,25,150],['Amount in words',20,40,120],['Amount in figures',160,40,40]]};
+SCREENS['cheque-book']={title:'Cheque books',default:'default',
+ render(st){
+  const set=!['empty','print-refused'].includes(st);
+  const books=['empty','removed'].includes(st)?[]:CHQ_BOOKS;
+  const head=phead([['Home',hashFor('home')],['Cheque books']],'Cheque books','Cheque books and cheque layouts of the bank accounts',
+   `<button class="btn" data-go="${hashFor('cheque-book','range-form')}">New cheque book ${kb('Alt+C')}</button><button class="btn" data-go="${hashFor('cheque-book','layout-form')}">Alter layout ${kb('Ctrl+Enter')}</button><button class="btn" data-go="${hashFor('cheque-book','print-form')}">Print cheque ${kb('Ctrl+P')}</button>`);
+  const fld=(label,value,hint)=>`<div class="fld"><label>${label}</label><input aria-label="${esc(label)}" value="${esc(value)}"><span class="hint">${hint}</span></div>`;
+  const actions=(primary,close)=>`<div class="actions" style="margin-top:10px"><button class="btn primary">${primary} ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('cheque-book',close)}">Close ${kb('Esc')}</button></div>`;
+  let right;
+  if(st==='range-form')right=`<div class="card pad"><h2>New cheque book</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Bank account','Saptagiri Commercial Bank A/c','The bank ledger, by name')}${fld('From number','','The number of the first leaf')}${fld('To number','','The number of the last leaf, inclusive')}${fld('Name of cheque book','','As printed on the book; may be empty')}</div>${actions('Save','default')}</div>`;
+  else if(st==='layout-form'){
+   const cell=(label,v)=>`<td><input aria-label="${esc(label)}" value="${v}" style="width:100%"></td>`;
+   right=`<div class="card pad"><h2>Cheque layout</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Bank account','Saptagiri Commercial Bank A/c','The bank ledger, by name')}
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${fld('Cheque width (mm)',CHQ_LAYOUT.width,'')}${fld('Cheque height (mm)',CHQ_LAYOUT.height,'')}</div>
+     <table class="t" style="table-layout:fixed"><thead><tr><th style="width:34%">Printed</th><th>Left (mm)</th><th>Top (mm)</th><th>Width (mm)</th></tr></thead><tbody>
+      ${CHQ_LAYOUT.spots.map(([n,x,y,w])=>`<tr><td>${n}</td>${cell(n+', left (mm)',x)}${cell(n+', top (mm)',y)}${cell(n+', width (mm)',w)}</tr>`).join('')}</tbody></table>
+     <span class="hint">Measured on a cheque leaf in whole millimetres from its top-left corner; all fields empty clears the layout</span></div>${actions('Save','default')}</div>`;
+  }
+  else if(st==='print-form'||st==='print-refused')right=`<div class="card pad"><h2>Print cheque</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Voucher number',st==='print-refused'?'PY/0318':'','The payment that pays the cheque, as numbered on the voucher')}</div>
+     ${st==='print-refused'?`<div class="note bad" role="alert" style="margin-top:10px">${ic('alert')}<span>Not printed: no cheque layout is set for Saptagiri Commercial Bank A/c.</span></div>`:''}${actions('Print','default')}</div>`;
+  else right=`<div class="card pad"><h2>Cheque layouts</h2><table class="t"><thead><tr><th>Bank account</th><th>Layout</th></tr></thead><tbody>
+     ${CHQ_BANKS.map((b,i)=>`<tr><td>${esc(b)}</td><td class="${set&&i===0?'':'t2'}">${set&&i===0?`${CHQ_LAYOUT.width} × ${CHQ_LAYOUT.height} mm`:'Not set'}</td></tr>`).join('')}</tbody></table>
+     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Alt+C')}</td><td class="t2">Set a new cheque book on a bank account</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+D')}</td><td class="t2">Remove the cheque book on the cursor</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Alter the cheque layout of its bank</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+P')}</td><td class="t2">Print the cheque of a payment</td></tr></tbody></table></div>`;
+  const note=st==='printed'?`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span>Printed the cheque of PY/0318 to ~/Documents/cheque-PY-0318.pdf.</span></div>`
+   :st==='removed'?`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span>Removed the cheque book 4501 to 4525 of Saptagiri Commercial Bank A/c.</span></div>`:'';
+  const left=books.length?`<div class="card" id="report-body"><table class="t" id="chb"><thead><tr><th>Bank account</th><th>Cheque book</th><th>From</th><th>To</th><th>Leaves</th></tr></thead><tbody>
+    ${books.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(r.bank)}</td><td>${esc(r.name)}</td><td>${r.from}</td><td>${r.to}</td><td>${r.leaves}</td></tr>`).join('')}</tbody></table></div>`
+   :`<div><div class="note warn" role="status">${ic('alert')}<span>No cheque book is set for any bank account. Alt+C sets one: the bank account, the first and last leaf, and the name of the cheque book.</span></div></div>`;
+  return head+note+`<div class="grid g-main" style="align-items:start">${left}${right}</div>`;
+ },
+ key(k,e,st){
+  const form=['range-form','layout-form','print-form','print-refused'].includes(st);
+  if(form&&k==='Escape'){go(hashFor('cheque-book'));return true}
+  if(st==='range-form'&&k==='Ctrl+A'){toast('Saves the cheque book through the engine, as an audited setting change (mock).');return true}
+  if(st==='layout-form'&&k==='Ctrl+A'){toast('Saves the layout through the engine, as an audited setting change (mock).');return true}
+  if(st==='print-form'&&k==='Ctrl+A'){go(hashFor('cheque-book','printed'));return true}
+  if(form)return false;
+  if(k==='Alt+C'){go(hashFor('cheque-book','range-form'));return true}
+  if(k==='Alt+D'&&!['empty','removed'].includes(st)){go(hashFor('cheque-book','removed'));return true}
+  if(k==='Ctrl+Enter'){go(hashFor('cheque-book','layout-form'));return true}
+  if(k==='Ctrl+P'){go(hashFor('cheque-book','print-form'));return true}
+  return listKeys('#chb',k)},
+ back(st){return ['range-form','layout-form','print-form','print-refused'].includes(st)?hashFor('cheque-book'):hashFor('home')},
+ keys(st){
+  if(st==='range-form')return [['','New cheque book'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
+  if(st==='layout-form')return [['','Cheque layout'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
+  if(st==='print-form'||st==='print-refused')return [['','Print cheque'],['Ctrl+A','Print'],['Tab','Next field'],['Esc','Close']];
+  return [['','Cheque books'],['J / K','Move'],['Alt+C','New cheque book'],['Alt+D','Remove'],['Ctrl+Enter','Alter layout'],['Ctrl+P','Print cheque'],['Esc','Back']]}
 };
 
 /* audit: the audit trail, read-only, in the shape the engine's reports give (crates/ledgerly-reports/src/audit.rs).

@@ -10,6 +10,12 @@
 //! account, paid on 20 Nov 2026 (PY/0318) and not cleared by the bank. With the range 4501 to 4525
 //! (25 leaves), 24 are available. Out of Period goes by the cheque's date (`pending`: the page
 //! does not say which date decides).
+//!
+//! Seen failing (2026-11-29), each against one mutation, then restored: `ChequeRange::leaves`
+//! without the `+ 1` (ledgerly-reports) fails the first test (23 available, not 24);
+//! `add_cheque_range` with no overlap check (ledgerly-api) fails the second (4520 to 4530 is
+//! saved); `print_cheque` looking for the cheque on a debit line instead of the credit line
+//! (ledgerly-api) fails the third (PY/0318 "pays nothing by cheque").
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
