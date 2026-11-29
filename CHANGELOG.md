@@ -54,6 +54,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   party's numbers pending), godown, quantity and rate, and the engine's total; Sales and Purchase
   bills pending (palette); and a Tracking No. box on a sales or purchase invoice for a party with
   numbers pending, which bills the note. A note line of an item kept in batches is not built.
+- **Physical stock** (the API and `ledgerly stock held`). A physical stock voucher posted through
+  the API sets the count per item, godown and batch: a count below the books takes the shortage
+  out at the item's costing method, and later entries start from the count. A negative count, a
+  count above the books (whose value no page gives), and a change that would put a posted count
+  above the books are refused. `ledgerly stock held --on` prints the quantity held on a date.
+  The screen is not built yet.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

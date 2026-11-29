@@ -29,15 +29,21 @@
 //!   journal vouchers are neither carried nor counted: their direction is not decided.
 //! - Physical stock (regular): the count becomes the book quantity. The book quantity at the voucher
 //!   date is the item's opening stock plus the regular movements dated before it, per item, godown
-//!   and batch (physical-stock page). A count equal to the book quantity gives no movement. A
-//!   different count would give an adjustment whose value the page does not state, so it is
-//!   refused. A count sharing item and godown with any other movement on the same date is refused,
-//!   because the page does not say which is applied first. An optional physical-stock voucher gives
-//!   no movement.
+//!   and batch, with an earlier count's quantity in place of the book's (physical-stock page; the
+//!   Physical Stock Voucher page, te9rel62: "all transactions subsequent to the physical stock
+//!   voucher will use the balance as mentioned in that voucher"). A count equal to the book
+//!   quantity gives no movement. A count below it gives an outward of the shortage (round s25: the
+//!   Physical Stock Register page, te9rel65, read 2026-11-29: "the difference in stock is
+//!   automatically added as inwards or outwards"), with no value of its own, since the costing
+//!   method values every issue. A count above it would be an inward whose value no page gives, so
+//!   it is refused; so is a negative count (the closing balance mismatch page, te9rel64: "The
+//!   quantity in a physical stock voucher cannot be a negative value"). A count sharing item and
+//!   godown with any other movement on the same date is refused, because the page does not say
+//!   which is applied first. An optional physical-stock voucher gives no movement.
 //! - Typed `StoreError::Unsupported` (the voucher is valid input whose effect is not handled): a
 //!   debit note with items; a stock journal line with no Source or Destination side; a non-stock kind with items; a post-dated voucher with inventory lines; a cancelled
-//!   voucher with inventory lines; a physical count that differs from the book quantity; a physical
-//!   count that shares a key with another movement on the same date.
+//!   voucher with inventory lines; a physical count above the book quantity or below zero; a
+//!   physical count that shares a key with another movement on the same date.
 //! - `StoreError::Encoding` (stored data does not fit the model): an unknown item, godown, batch,
 //!   unit or voucher type; a batch of another item (round s25); allocation quantities or amounts that do not add up to the line; a unit
 //!   that cannot be converted to the item's base unit.
@@ -108,7 +114,11 @@ pub fn moves_from_vouchers(
     }
     // Stable sort: moves of one voucher keep line and allocation order.
     carried.sort_by_key(|m: &StockMove| (m.date, m.voucher));
-    check_counts(masters, &carried, counts)?;
+    let shortages = apply_counts(masters, &carried, counts)?;
+    if !shortages.is_empty() {
+        carried.extend(shortages);
+        carried.sort_by_key(|m: &StockMove| (m.date, m.voucher));
+    }
     Ok(carried)
 }
 
@@ -334,16 +344,35 @@ fn line_error(voucher: &Voucher, index: usize, message: &str) -> Reject {
     ))
 }
 
-/// Checks every physical count against the book quantity at its date.
+/// The book quantity at books-begin: opening stock per item, godown and batch.
+fn opening_book(masters: &Masters) -> Result<BTreeMap<BookKey, Decimal>, StoreError> {
+    let mut book: BTreeMap<BookKey, Decimal> = BTreeMap::new();
+    for item in masters.stock_items.values() {
+        for opening in &item.opening {
+            add_to(
+                &mut book,
+                (item.id, opening.godown, opening.batch),
+                opening.qty.0,
+            )?;
+        }
+    }
+    Ok(book)
+}
+
+/// Applies every physical count to the book quantity at its date, returning the outward of each
+/// shortage.
 ///
 /// The book quantity is opening stock plus the regular movements dated before the count, per item,
-/// godown and batch. Each movement and each count line is counted per (date, item, godown); a count
-/// whose key is counted more than once that day is refused.
-fn check_counts(
+/// godown and batch, with each earlier count's quantity in place of the book's. Each movement and
+/// each count line is counted per (date, item, godown); a count whose key is counted more than
+/// once that day is refused. A count below the book quantity gives an outward of the difference
+/// with no value of its own (the costing method values issues); a count above it, an inward whose
+/// value no page gives, is refused, and so is a negative count.
+fn apply_counts(
     masters: &Masters,
     carried: &[StockMove],
     mut counts: Vec<PhysicalCount>,
-) -> Result<(), StoreError> {
+) -> Result<Vec<StockMove>, StoreError> {
     counts.sort_by_key(|c| (c.date, c.voucher));
     let mut per_day: BTreeMap<(Date, StockItemId, GodownId), usize> = BTreeMap::new();
     for m in carried {
@@ -355,17 +384,7 @@ fn check_counts(
         }
     }
 
-    // Opening stock is the book quantity at books-begin.
-    let mut book: BTreeMap<BookKey, Decimal> = BTreeMap::new();
-    for item in masters.stock_items.values() {
-        for opening in &item.opening {
-            add_to(
-                &mut book,
-                (item.id, opening.godown, opening.batch),
-                opening.qty.0,
-            )?;
-        }
-    }
+    let mut book = opening_book(masters)?;
 
     // Only regular movements change the book quantity. `carried` is sorted by date.
     let regular: Vec<&StockMove> = carried
@@ -373,6 +392,7 @@ fn check_counts(
         .filter(|m| m.status == VoucherStatus::Regular)
         .collect();
     let mut next = 0_usize;
+    let mut shortages = Vec::new();
     for count in &counts {
         while let Some(m) = regular.get(next) {
             if m.date >= count.date {
@@ -393,22 +413,44 @@ fn check_counts(
                     reason: "the count shares item and godown with another movement on the same date, and the page does not say which is applied first".to_owned(),
                 });
             }
-            let book_qty = book
-                .get(&(line.item, line.godown, line.batch))
-                .copied()
-                .unwrap_or(Decimal::ZERO);
-            if line.count != book_qty {
+            if line.count.is_sign_negative() && !line.count.is_zero() {
                 return Err(StoreError::Unsupported {
                     voucher: count.voucher,
                     reason: format!(
-                        "the physical count {} differs from the book quantity {}; the value of an adjustment is not documented",
+                        "the physical count {} is negative; a physical stock quantity cannot be negative",
+                        line.count
+                    ),
+                });
+            }
+            let key = (line.item, line.godown, line.batch);
+            let book_qty = book.get(&key).copied().unwrap_or(Decimal::ZERO);
+            if line.count > book_qty {
+                return Err(StoreError::Unsupported {
+                    voucher: count.voucher,
+                    reason: format!(
+                        "the physical count {} is an excess over the book quantity {}; no page gives the value of an excess",
                         line.count, book_qty
                     ),
                 });
             }
+            if line.count < book_qty {
+                let shortage = book_qty.checked_sub(line.count).ok_or_else(overflow)?;
+                shortages.push(StockMove {
+                    voucher: count.voucher,
+                    date: count.date,
+                    item: line.item,
+                    godown: line.godown,
+                    batch: line.batch,
+                    qty_in: Qty(Decimal::ZERO),
+                    qty_out: Qty(shortage),
+                    value: Paise::ZERO,
+                    status: VoucherStatus::Regular,
+                });
+                book.insert(key, line.count);
+            }
         }
     }
-    Ok(())
+    Ok(shortages)
 }
 
 fn bump<K: Ord>(counter: &mut BTreeMap<K, usize>, key: K) {

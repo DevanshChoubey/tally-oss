@@ -1,4 +1,5 @@
-//! Round s25: `ledgerly stock pending` prints the bills pending list of delivery and receipt
+//! Round s25: `ledgerly stock held` prints the stock held per godown and batch on a date; `ledgerly
+//! stock pending` prints the bills pending list of delivery and receipt
 //! notes (tracking numbers not yet fully billed), from the API's `tracking_pending`.
 //!
 //! Sources, read 2026-11-29: the delivery note page (<https://help.tallysolutions.com/delivery-note/>)
@@ -6,8 +7,11 @@
 //! the note's tracking number; a partly billed note stays pending. Expected figures are derived by
 //! hand next to each one. All data is fictional.
 //!
-//! Seen failing (round s25): both tests failed before the `stock` command existed (exit 2,
-//! unknown subcommand).
+//! Seen failing (round s25): the two pending tests failed before the `stock` command existed (exit
+//! 2, unknown subcommand); the held test failed before `stock held` existed (unrecognized
+//! subcommand). `stock held` sources: the physical stock page
+//! (<https://help.tallysolutions.com/physical-stock/>, read 2026-11-29): a count is entered per
+//! item, godown and batch.
 
 #![allow(
     clippy::unwrap_used,
@@ -212,5 +216,19 @@ fn the_purchase_side_lists_the_receipt_note_and_the_date_limits_it() {
     assert!(
         before.ends_with("tracking\tparty\titem\tfirst date\tnoted\tbilled\tpending\n"),
         "{before}"
+    );
+}
+
+#[test]
+fn stock_held_lists_the_book_quantity_per_godown_for_a_count() {
+    let (_dir, file) = company();
+    let text = stdout(&ledgerly(&["stock", "held", &file, "--on", "2026-06-30"]));
+    // provenance: derived. 100 bought on 1 May, 10 out on DN/1, 12 in on RN/1, all in Main
+    // Location (MAIN): 100 - 10 + 12 = 102 held on 30 June; no batches.
+    assert_eq!(
+        text,
+        "as on\t2026-06-30\n\
+         item\tgodown\tbatch\tbook\n\
+         Widget\tMain Location\t\t102\n"
     );
 }

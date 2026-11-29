@@ -125,6 +125,9 @@ pub(crate) fn run(
         Command::CreateStockItem(it) => masters_stock::create_stock_item(it, books),
         Command::AlterStockItem(it) => {
             check_journals_after_alter(&it, books)?;
+            let mut masters = books.masters.clone();
+            masters.stock_items.insert(it.id, it.clone());
+            check_counts(&masters, &books.vouchers)?;
             masters_stock::alter_stock_item(it, books)
         }
         Command::DeleteStockItem(id) => masters_stock::delete_stock_item(id, books),
@@ -143,6 +146,20 @@ pub(crate) fn run(
         Command::PostVoucher(v) => {
             check_stock_journal(&v, books)?;
             check_tracking(&v, books)?;
+            check_counts_with(books, |vouchers| {
+                let mut new = v.clone();
+                if vouchers.contains_key(&new.id) {
+                    // An id the engine assigns on posting: any free id does for the projection.
+                    let free = vouchers
+                        .keys()
+                        .map(|k| k.0)
+                        .max()
+                        .unwrap_or(0)
+                        .saturating_add(1);
+                    new.id = ledgerly_core::VoucherId(free);
+                }
+                vouchers.insert(new.id, new);
+            })?;
             vouchers::post_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
         }
         Command::AlterVoucherType(vt) => {
@@ -151,10 +168,26 @@ pub(crate) fn run(
         Command::AlterVoucher(v) => {
             check_stock_journal(&v, books)?;
             check_tracking(&v, books)?;
+            check_counts_with(books, |vouchers| {
+                vouchers.insert(v.id, v.clone());
+            })?;
             vouchers::alter_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
         }
-        Command::CancelVoucher(id) => vouchers::cancel_voucher_with_lock(id, books, lock),
-        Command::DeleteVoucher(id) => vouchers::delete_voucher_with_lock(id, books, lock),
+        Command::CancelVoucher(id) => {
+            // A cancelled voucher keeps no stock lines (load.rs, "amounts removed").
+            check_counts_with(books, |vouchers| {
+                if let Some(v) = vouchers.get_mut(&id) {
+                    v.inventory_lines.clear();
+                }
+            })?;
+            vouchers::cancel_voucher_with_lock(id, books, lock)
+        }
+        Command::DeleteVoucher(id) => {
+            check_counts_with(books, |vouchers| {
+                vouchers.remove(&id);
+            })?;
+            vouchers::delete_voucher_with_lock(id, books, lock)
+        }
         Command::LockPeriod(until) => locks::lock_period(until, books),
         Command::ConfirmBankMatch(matched) => confirm_bank_match(matched, books, lock),
     }
@@ -177,6 +210,69 @@ fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
         field: "inventory_lines".to_owned(),
         reason: e.to_string(),
     })
+}
+
+/// Refuses a voucher change that leaves a physical stock count the stock engine cannot apply
+/// (round s25, `ledgerly_store::stock_load`): an excess over the book quantity, whose value no
+/// page gives, or a negative count. `change` edits a copy of the books' vouchers.
+fn check_counts_with(
+    books: &Books,
+    change: impl FnOnce(&mut std::collections::BTreeMap<ledgerly_core::VoucherId, Voucher>),
+) -> Result<(), EngineError> {
+    let mut vouchers = books.vouchers.clone();
+    change(&mut vouchers);
+    check_counts(&books.masters, &vouchers)
+}
+
+/// As [`check_counts_with`] for a set of vouchers and masters as they would be. Only a refusal
+/// that names a physical stock voucher is reported here; any other projection problem is the
+/// business of the checks that own it.
+fn check_counts(
+    masters: &ledgerly_model::Masters,
+    vouchers: &std::collections::BTreeMap<ledgerly_core::VoucherId, Voucher>,
+) -> Result<(), EngineError> {
+    let is_count = |v: &Voucher| {
+        !v.inventory_lines.is_empty()
+            && masters
+                .voucher_types
+                .get(&v.type_id)
+                .is_some_and(|t| t.base == ledgerly_model::BaseVoucherKind::PhysicalStock)
+    };
+    if !vouchers.values().any(is_count) {
+        return Ok(());
+    }
+    // The help (te9rel64 rectify_closing_bal_mismatch, read 2026-11-29): "The quantity in a
+    // physical stock voucher cannot be a negative value." Checked here, before the store sees it.
+    for v in vouchers.values().filter(|v| is_count(v)) {
+        let negative = v.inventory_lines.iter().any(|l| {
+            l.qty.0.is_sign_negative() || l.godowns.iter().any(|g| g.qty.0.is_sign_negative())
+        });
+        if negative {
+            let name = v
+                .number
+                .clone()
+                .unwrap_or_else(|| "the physical stock voucher".to_owned());
+            return Err(EngineError::Invalid {
+                field: "inventory_lines".to_owned(),
+                reason: format!("physical stock {name}: a physical count cannot be negative"),
+            });
+        }
+    }
+    match ledgerly_store::stock_load::moves_from_vouchers(masters, vouchers) {
+        Err(ledgerly_store::StoreError::Unsupported { voucher, reason })
+            if vouchers.get(&voucher).is_some_and(is_count) =>
+        {
+            let name = vouchers
+                .get(&voucher)
+                .and_then(|v| v.number.clone())
+                .unwrap_or_else(|| "the physical stock voucher".to_owned());
+            Err(EngineError::Invalid {
+                field: "inventory_lines".to_owned(),
+                reason: format!("physical stock {name}: {reason}"),
+            })
+        }
+        Ok(_) | Err(_) => Ok(()),
+    }
 }
 
 /// Refuses tracking numbers that do not fit the books (round s25,

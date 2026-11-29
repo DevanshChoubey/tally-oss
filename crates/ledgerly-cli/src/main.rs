@@ -135,7 +135,8 @@ enum Cmd {
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
-    /// Stock: the bills pending list of delivery and receipt notes not yet fully billed.
+    /// Stock: the bills pending list of delivery and receipt notes not yet fully billed, and the
+    /// stock held per godown and batch on a date (the book side of a physical count).
     Stock {
         /// What to do.
         #[command(subcommand)]

@@ -1769,9 +1769,31 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   says a purchase with Tracking No. Not Applicable updates the accounts "without increasing the
   stock"; that holds under a "use tracking numbers" company feature we do not have, and applied
   to every invoice it would drop the stock of every purchase. The TallyPrime page does not say it.
-- **NOT BUILT** the delivery note, receipt note and rejection screens, the tracking number on the
-  item invoice and the bills pending screen (the CLI lists the pending rows; no CLI command posts a
-  note).
+- **NOT BUILT** posting a note from the command line (the CLI lists the pending rows only).
+
+### Physical stock (round s25, engine, API and CLI)
+
+- Sources, read 2026-11-29: the physical stock page (<https://help.tallysolutions.com/physical-stock/>),
+  the Physical Stock Register page
+  (<https://help.tallysolutions.com/docs/te9rel65/Reports/Display_Inventory_Reports/Physical_Stock_Register.htm>):
+  "the difference in stock is automatically added as inwards or outwards as the case may be",
+  the physical stock voucher page
+  (<https://help.tallysolutions.com/docs/te9rel62/Voucher_Entry/Inventory_Vouchers/PSV.htm>): later
+  transactions use the counted balance, and the closing balance mismatch page
+  (<https://help.tallysolutions.com/docs/te9rel64/Creating_Masters/Inventory_Info/rectify_closing_bal_mismatch.htm>):
+  a count cannot be negative.
+- A count below the book quantity (per item, godown and batch, on the count's date) is an outward
+  of the shortage, valued by the item's costing method like any issue; a later count starts from
+  the earlier one. An equal count changes nothing.
+- Refused at posting, naming the count: a negative count, and any change (a backdated sale, a
+  deleted purchase, an item alteration) that would leave a posted count above the book quantity.
+- `Api::stock_positions` and `ledgerly stock held --on`: the quantity held per item, godown and
+  batch on a date, the book side of a count.
+- **NOT BUILT** a count above the book quantity (an excess): it would be an inward, and no page
+  gives the value it comes in at. The engine refuses it with that reason.
+- **NOT BUILT** a count that shares item and godown with another movement on the same date: no
+  page says which is applied first.
+- **NOT BUILT** the Physical Stock voucher screen (Ctrl+F7).
 
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 

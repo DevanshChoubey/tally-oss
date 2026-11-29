@@ -1,4 +1,5 @@
-//! `ledgerly stock ...`: the bills pending list of delivery and receipt notes (round s25).
+//! `ledgerly stock ...`: the bills pending list of delivery and receipt notes, and the stock held
+//! per godown and batch for a physical count (round s25).
 //!
 //! Every figure comes from the API; this module only formats it. Output is tab-separated text.
 
@@ -17,6 +18,18 @@ use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date};
 pub(crate) enum StockCmd {
     /// Tracking numbers of delivery or receipt notes not yet fully billed, as on a date.
     Pending(PendingArgs),
+    /// The quantity held per item, godown and batch on a date: the book side of a physical count.
+    Held(HeldArgs),
+}
+
+/// Arguments of `stock held`.
+#[derive(Debug, Args)]
+pub(crate) struct HeldArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The date (YYYY-MM-DD).
+    #[arg(long)]
+    on: String,
 }
 
 /// The sales or purchase side of the list.
@@ -45,6 +58,7 @@ pub(crate) struct PendingArgs {
 pub(crate) fn run(cmd: &StockCmd) -> anyhow::Result<ExitCode> {
     match cmd {
         StockCmd::Pending(a) => pending(a),
+        StockCmd::Held(a) => held(a),
     }
 }
 
@@ -100,6 +114,54 @@ fn pending(a: &PendingArgs) -> anyhow::Result<ExitCode> {
     println!("side\t{label}");
     println!("as on\t{on}");
     println!("tracking\tparty\titem\tfirst date\tnoted\tbilled\tpending");
+    for l in &lines {
+        println!("{l}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn held(a: &HeldArgs) -> anyhow::Result<ExitCode> {
+    let on = parse_date("--on", &a.on)?;
+    let api = open_company(&a.file)?;
+    let books = match api.books()? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+        }
+    };
+    let rows = match api.stock_positions(on)? {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+        }
+    };
+    let m = &books.masters;
+    let mut lines = Vec::with_capacity(rows.len());
+    for r in &rows {
+        let item = m
+            .stock_items
+            .get(&r.item)
+            .map(|i| i.name.as_str())
+            .ok_or_else(|| anyhow!("stock item id {} is not in the masters", r.item.0))?;
+        let godown = m
+            .godowns
+            .get(&r.godown)
+            .map(|g| g.name.as_str())
+            .ok_or_else(|| anyhow!("godown id {} is not in the masters", r.godown.0))?;
+        let batch = match r.batch {
+            None => "",
+            Some(b) => m
+                .batches
+                .get(&b)
+                .map(|x| x.name.as_str())
+                .ok_or_else(|| anyhow!("batch id {} is not in the masters", b.0))?,
+        };
+        lines.push(format!("{item}\t{godown}\t{batch}\t{}", qty(r.qty)));
+    }
+    println!("as on\t{on}");
+    println!("item\tgodown\tbatch\tbook");
     for l in &lines {
         println!("{l}");
     }

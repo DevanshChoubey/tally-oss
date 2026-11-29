@@ -133,6 +133,7 @@ pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use ledgerly_print::cheque::ChequeLayout;
 pub use ledgerly_reports::cheque_register::ChequeRange;
+pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
