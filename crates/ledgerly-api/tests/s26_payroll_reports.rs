@@ -15,6 +15,8 @@
 //! assertion). With the real module, the PF statement test failed when the check for a missing
 //! PF contribution month was removed. The Form 16 test failed when the check for a complete
 //! year was removed.
+//! The two totals tests failed on their assertions (0 and `None`) with `pf_totals` and the
+//! others returning zero and no employer total.
 
 #![allow(
     clippy::unwrap_used,
@@ -513,4 +515,40 @@ fn form_16_is_the_years_computation_once_march_is_posted() {
     assert_eq!(f.computation.annual, rs(1_66_400));
     assert_eq!(f.deducted, rs(1_66_400));
     assert_eq!(f.computation.monthly, Decimal::ZERO);
+}
+
+#[test]
+fn the_statement_totals_add_up_each_column() {
+    // provenance: derived — PF wages 12,000 + 10,800 = 22,800; employee 1,440 + 1,296 = 2,736;
+    // EPS 1,000 + 900 = 1,900; EPF 440 + 396 = 836. ESI wages 16,000 + 14,800 = 30,800;
+    // employee 120 + 111 = 231; employer 520 + 481 = 1,001. PT wages 30,800; tax 200 + 200 =
+    // 400. October and November together: no PF contribution voucher for October, so the
+    // employer's columns have no total.
+    use ledgerly_api::payroll::reports::{esi_totals, pf_totals, pt_totals};
+    let (_dir, api) = factory_books();
+    let pf = pf_totals(&value(api.pf_statement(NOV.0, NOV.1, None))).unwrap();
+    assert_eq!(
+        (pf.earned_wages, pf.employee_share, pf.eps, pf.epf),
+        (rs(22_800), rs(2_736), Some(rs(1_900)), Some(rs(836)))
+    );
+    let both = pf_totals(&value(api.pf_statement(OCT.0, NOV.1, None))).unwrap();
+    assert_eq!((both.eps, both.epf), (None, None));
+    let esi = esi_totals(&value(api.esi_statement(NOV.0, NOV.1, None))).unwrap();
+    assert_eq!(
+        (esi.earned_wages, esi.employee_share, esi.employer_share),
+        (rs(30_800), rs(231), Some(rs(1_001)))
+    );
+    let pt = pt_totals(&value(api.pt_statement(NOV.0, NOV.1, None))).unwrap();
+    assert_eq!((pt.gross_wages, pt.value), (rs(30_800), rs(400)));
+}
+
+#[test]
+fn the_form_24q_totals_add_up_the_quarter() {
+    // provenance: derived — April and May: 1,56,250 × 2 = 3,12,500 paid; 13,867 × 2 = 27,734.
+    use ledgerly_api::payroll::reports::tds_totals;
+    let (_dir, mut api) = file();
+    office_month(&mut api, 2026, 4, 9101);
+    office_month(&mut api, 2026, 5, 9102);
+    let t = tds_totals(&value(api.form_24q(1))).unwrap();
+    assert_eq!((t.amount_paid, t.tax_deducted), (rs(3_12_500), rs(27_734)));
 }

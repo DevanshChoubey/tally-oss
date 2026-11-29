@@ -2184,3 +2184,43 @@ rate.
   only). A sale's TCS is still worked out and posted when it is saved.
 - **DELIBERATE** the app's stat payment chooses the bank, and the details tab the deductor type
   and office, by clicking a box that steps through the choices; there is no list.
+
+## Payroll (`payroll.*`, `ledgerly payroll`, card s26)
+
+Sources, all read 2026-11-30, are cited on each rule in `crates/ledgerly-payroll`:
+- the accounting product's payroll help (help.tallysolutions.com/tally-prime/payroll/ and its pages on masters, attendance, payroll vouchers, auto-fill, statutory payroll and the payroll reports);
+- the Code on Social Security 2020 and the EPF, EPS and EDLI Schemes;
+- S.O. 5109(E) and the EPFO wage ceiling circular of 25/28-09-2026 (Rs 25,000 from 17-09-2026);
+- the ESI (Central) Rules 2026, rule 51;
+- the Maharashtra, Gujarat and West Bengal professional tax schedules;
+- the Income-tax Act 2025 as amended by the Finance Act 2026 (s.202 slabs, s.156 rebate, standard deduction, cess).
+
+The screen's figures are the engine's: the reports read the workings stored on the posted payroll vouchers and are not worked out again.
+
+- **NOT BUILT** professional tax for any state other than Maharashtra, Gujarat and West Bengal. Karnataka's ctax.kar.nic.in refused the connection, gst.kar.nic.in did not resolve and indiacode.nic.in answered 403; for Tamil Nadu and the rest no primary source was reached. Also not built: a Gujarat employee for part of a month, and a Maharashtra employee whose gender is not recorded. Each is refused (`Unsupported`).
+- **NOT BUILT** these ESI cases:
+  - wage months before June 2026: the rounding rule in force before 8-5-2026 was not read;
+  - the exemption for an average daily wage of Rs 176 or less: it is on the ESIC page but not in the rules read;
+  - an insured employee whose wages rise above the ceiling: the Code's version of the repealed s.2(9) continuation was not found.
+- **NOT BUILT** these PF cases:
+  - wage months before April 2026;
+  - admin charges before September 2026: the rate then in force was not read;
+  - members who join or leave inside September 2026 (EPFO FAQ Q7 scenarios A and B);
+  - members aged 58 or over: the EPS rule was not read;
+  - contributions on wages above the ceiling.
+- **NOT BUILT** these income tax cases, each refused:
+  - other tax years: the Finance Act 2025 rates were not read;
+  - total income above 50,00,000 (surcharge and marginal relief);
+  - non-residents;
+  - an employee without a PAN: the higher rate was not read;
+  - the regular regime without a date of birth;
+  - exemptions and Chapter VIII deductions (HRA, LTA, declarations);
+  - the employer's NPS contribution;
+  - reimbursements and earnings marked not taxable.
+- **NOT BUILT** employee categories, the auto-fill's "User Defined" process, the VPF column of the PF statement (Ledgerly has no voluntary PF pay type), and the ESI statement's "Fixed Wages" column: the help does not say which pay heads it holds.
+- **NOT BUILT** the challan columns of Form 24Q (Ledgerly does not record TDS challans for salary) and the statement file for the validation utility: the Protean layout is published only as spreadsheet downloads, which were not fetched. The quarter's rows are shown and printed by `ledgerly payroll report --kind form24q`.
+- **DELIBERATE** Form 16 data is refused until the salary for March 2027, or for the month an employee leaves, is posted. Part B of a part year would be a projection, not the year's figure.
+- **DELIBERATE** EDLI and PF admin charges are company figures in the rule pack: the payroll statement of those heads is refused, not split by employee.
+- **DELIBERATE** a statutory pay head (PF, EPS, EDLI, admin charges, ESI, professional tax) must use the statutory calculation, and an income tax head the income-tax slab, so the rate always comes from the rule pack. A pay head that gives such a type any other calculation, such as typed slabs, is refused when it is saved.
+- **NOT BUILT** in the app, the masters (pay heads, employees, salary details) and attendance vouchers are entered with `ledgerly payroll put` and `ledgerly payroll attendance` only. The screen shows the reports and processes salary, PF and ESI from the auto-fill.
+- **DELIBERATE** in the app, F4 steps through the groups or employees and Alt+F2 through the months that have posted salary; there is no list to pick from.

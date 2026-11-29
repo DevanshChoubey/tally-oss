@@ -44,6 +44,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **TDS and TCS** screen (palette): outstandings, stat payment with the challan, the quarterly
   return data, and the company's details and ledger roles. A journal, payment or purchase saved
   from the app gets its TDS, and a sale its TCS. Alt+T on a journal shows the engine's TDS working.
+- **Payroll** (card s26).
+  - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
+  - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.
+  - Rule packs, each rate citing its source:
+    - PF, EPS, EDLI and admin charges, with the Rs 25,000 wage ceiling from 17-09-2026;
+    - ESI under rule 51 of the 2026 rules;
+    - professional tax for Maharashtra, Gujarat and West Bengal;
+    - income tax on salary under the Income-tax Act 2025, spread over the months left.
+  - Reports from the posted payroll vouchers: pay slip, pay sheet, attendance sheet, payroll statement, the PF, ESI and professional tax statements, Form 24Q rows and Form 16 data (for a completed year).
+  - Commands: `ledgerly payroll`.
+  - **Payroll** screen (palette) with six tabs: pay sheet, pay slip, attendance, process (Ctrl+A posts the engine's draft), PF, ESI and PT, and income tax.
+  - Masters and attendance are entered from the command line. The Form 24Q statement file is not built.
 - **Stock journal** (Alt+F7, and the API). A stock journal voucher's lines are on the Source or the Destination
   side: a transfer moves stock between godowns or batches and keeps the item's value; consumption
   and production add the produced item at its amount. Entries the stock engine cannot value (a

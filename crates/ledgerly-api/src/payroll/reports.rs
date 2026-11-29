@@ -663,6 +663,112 @@ fn employee_statutory(
     Ok(found)
 }
 
+/// The column totals of the PF monthly statement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PfTotals {
+    /// PF wages.
+    pub earned_wages: Paise,
+    /// The employee's share.
+    pub employee_share: Paise,
+    /// The employer's EPS share; `None` when a row has none.
+    pub eps: Option<Paise>,
+    /// The employer's EPF share; `None` when a row has none.
+    pub epf: Option<Paise>,
+}
+
+/// The column totals of the ESI monthly statement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EsiTotals {
+    /// ESI wages.
+    pub earned_wages: Paise,
+    /// The employee's share.
+    pub employee_share: Paise,
+    /// The employer's share; `None` when a row has none.
+    pub employer_share: Option<Paise>,
+}
+
+/// The column totals of the professional tax statement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PtTotals {
+    /// Gross wages.
+    pub gross_wages: Paise,
+    /// Tax.
+    pub value: Paise,
+}
+
+/// The column totals of a Form 24Q quarter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TdsTotals {
+    /// Amount paid.
+    pub amount_paid: Paise,
+    /// Tax deducted.
+    pub tax_deducted: Paise,
+}
+
+/// Adds a column of amounts.
+fn column(mut amounts: impl Iterator<Item = Paise>) -> Result<Paise, ApiError> {
+    amounts.try_fold(Paise::ZERO, add)
+}
+
+/// Adds a column in which a row may have no figure: `None` when any row has none.
+fn optional_column(
+    amounts: impl Iterator<Item = Option<Paise>>,
+) -> Result<Option<Paise>, ApiError> {
+    let mut total = Paise::ZERO;
+    for a in amounts {
+        let Some(a) = a else { return Ok(None) };
+        total = add(total, a)?;
+    }
+    Ok(Some(total))
+}
+
+/// The totals of the PF monthly statement's rows.
+///
+/// # Errors
+/// [`ApiError::Payroll`] when a total overflows.
+pub fn pf_totals(rows: &[PfRow]) -> Result<PfTotals, ApiError> {
+    Ok(PfTotals {
+        earned_wages: column(rows.iter().map(|r| r.earned_wages))?,
+        employee_share: column(rows.iter().map(|r| r.employee_share))?,
+        eps: optional_column(rows.iter().map(|r| r.eps))?,
+        epf: optional_column(rows.iter().map(|r| r.epf))?,
+    })
+}
+
+/// The totals of the ESI monthly statement's rows.
+///
+/// # Errors
+/// [`ApiError::Payroll`] when a total overflows.
+pub fn esi_totals(rows: &[EsiRow]) -> Result<EsiTotals, ApiError> {
+    Ok(EsiTotals {
+        earned_wages: column(rows.iter().map(|r| r.earned_wages))?,
+        employee_share: column(rows.iter().map(|r| r.employee_share))?,
+        employer_share: optional_column(rows.iter().map(|r| r.employer_share))?,
+    })
+}
+
+/// The totals of the professional tax statement's rows.
+///
+/// # Errors
+/// [`ApiError::Payroll`] when a total overflows.
+pub fn pt_totals(rows: &[PtRow]) -> Result<PtTotals, ApiError> {
+    Ok(PtTotals {
+        gross_wages: column(rows.iter().map(|r| r.gross_wages))?,
+        value: column(rows.iter().map(|r| r.value))?,
+    })
+}
+
+/// The totals of a Form 24Q quarter's rows.
+///
+/// # Errors
+/// [`ApiError::Payroll`] when a total overflows.
+pub fn tds_totals(rows: &[TdsRow]) -> Result<TdsTotals, ApiError> {
+    Ok(TdsTotals {
+        amount_paid: column(rows.iter().map(|r| r.amount_paid))?,
+        tax_deducted: column(rows.iter().map(|r| r.tax_deducted))?,
+    })
+}
+
 impl Api {
     /// The PF monthly statement for `from` to `to`: each PF member's wages and the employee's
     /// and employer's shares, from the salary and PF contribution vouchers.

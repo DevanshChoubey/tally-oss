@@ -17,7 +17,7 @@ use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{EmployeeGroupId, EmployeeId};
 use ledgerly_core::{Date, Outcome};
 
-pub use fetch::{EsiTotals, PayrollData, PayrollFeed, PfTotals, Selection, quarter_dates};
+pub use fetch::{PayrollData, PayrollFeed, Selection, quarter_dates};
 
 use crate::i18n::Tr;
 use crate::screens::wire::{Done, Latest};

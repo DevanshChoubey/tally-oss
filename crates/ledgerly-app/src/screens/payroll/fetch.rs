@@ -6,16 +6,15 @@ use std::collections::BTreeMap;
 
 use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters};
 use ledgerly_api::payroll::reports::{
-    AttendanceSheet, EsiRow, Form16, PaySheet, PaySlip, PfRow, PtRow, TdsRow,
+    AttendanceSheet, EsiRow, EsiTotals, Form16, PaySheet, PaySlip, PfRow, PfTotals, PtRow,
+    PtTotals, TdsRow, TdsTotals, esi_totals, pf_totals, pt_totals, tds_totals,
 };
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::income_tax::TAX_YEAR;
-use ledgerly_api::payroll::rules::masters::{
-    Employee, EmployeeGroupId, EmployeeId, PayHeadType, StatutoryType,
-};
+use ledgerly_api::payroll::rules::masters::{Employee, EmployeeGroupId, EmployeeId};
 use ledgerly_api::payroll::vouchers::{PayrollDraft, PayrollFill, PostedPayroll, in_group};
 use ledgerly_api::{Api, Command};
-use ledgerly_core::{Date, LedgerId, Outcome, Paise, VoucherId};
+use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
 use time::Month;
 
 use crate::screens::tds::month_of;
@@ -41,26 +40,6 @@ pub struct Selection {
     pub quarter: u8,
     /// The employee of Form 16.
     pub form16: Option<EmployeeId>,
-}
-
-/// The column totals of the PF statement that the engine gives (see `statement_total`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct PfTotals {
-    /// The employee's shares.
-    pub employee: Option<Paise>,
-    /// The employer's EPS shares.
-    pub eps: Option<Paise>,
-    /// The employer's EPF shares.
-    pub epf: Option<Paise>,
-}
-
-/// The column totals of the ESI statement that the engine gives.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct EsiTotals {
-    /// The employees' contributions.
-    pub employee: Option<Paise>,
-    /// The employer's contributions.
-    pub employer: Option<Paise>,
 }
 
 /// Everything the screen shows.
@@ -93,22 +72,22 @@ pub struct PayrollData {
     pub attendance: AttendanceSheet,
     /// The PF monthly statement.
     pub pf: Outcome<Vec<PfRow>>,
-    /// Its totals.
-    pub pf_totals: PfTotals,
+    /// Its totals (`None` when the statement is refused).
+    pub pf_totals: Option<PfTotals>,
     /// The ESI monthly statement.
     pub esi: Outcome<Vec<EsiRow>>,
-    /// Its totals.
-    pub esi_totals: EsiTotals,
+    /// Its totals (`None` when the statement is refused).
+    pub esi_totals: Option<EsiTotals>,
     /// The professional tax statement.
     pub pt: Outcome<Vec<PtRow>>,
-    /// Its tax total.
-    pub pt_total: Option<Paise>,
+    /// Its totals (`None` when the statement is refused).
+    pub pt_totals: Option<PtTotals>,
     /// Form 24Q rows of the quarter.
     pub form_24q: Outcome<Vec<TdsRow>>,
     /// The quarter's first and last day.
     pub quarter_dates: Option<(Date, Date)>,
-    /// The tax deducted in the quarter.
-    pub tax_total: Option<Paise>,
+    /// The quarter's totals (`None` when the rows are refused).
+    pub tax_totals: Option<TdsTotals>,
     /// Form 16 of the selected employee.
     pub form_16: Option<Outcome<Form16>>,
     /// The payroll ledger of the process tab: that of the newest posted voucher of the process.
@@ -268,51 +247,6 @@ fn resolve(
     })
 }
 
-/// The one pay head of statutory type `ty` on the employer's side (`employer`) or the
-/// employee's, or `None` when there is none or more than one.
-fn head_of(m: &PayrollMasters, ty: StatutoryType, employer: bool) -> Option<LedgerId> {
-    let mut found = m.pay_heads.values().filter(|h| {
-        let is_employer = match h.kind {
-            PayHeadType::EmployerStatutoryContributions | PayHeadType::EmployerOtherCharges => true,
-            PayHeadType::Earnings
-            | PayHeadType::Reimbursements
-            | PayHeadType::Deductions
-            | PayHeadType::LoansAndAdvances
-            | PayHeadType::EmployeeStatutoryDeductions
-            | PayHeadType::Gratuity
-            | PayHeadType::NotApplicable => false,
-        };
-        h.statutory == Some(ty) && is_employer == employer
-    });
-    let first = found.next()?;
-    found.next().is_none().then_some(first.ledger)
-}
-
-/// A statutory column's total: the engine's payroll statement total of the column's pay head
-/// for the same period and group. A statement column holds exactly the amounts of one statutory
-/// pay head, so when the company has one pay head of that type and side, the statement of that
-/// head is the column's total. `None` (nothing shown) when the head is not single, a row of the
-/// column has no amount (`complete` false), or the engine refuses the statement.
-fn statement_total(
-    api: &Api,
-    m: &PayrollMasters,
-    (ty, employer): (StatutoryType, bool),
-    (from, to): (Date, Date),
-    group: Option<EmployeeGroupId>,
-    complete: bool,
-) -> Result<Option<Paise>, String> {
-    let Some(head) = head_of(m, ty, employer).filter(|_| complete) else {
-        return Ok(None);
-    };
-    match api
-        .payroll_statement(head, from, to, group)
-        .map_err(|e| e.to_string())?
-    {
-        Outcome::Value(s) => Ok(Some(s.total)),
-        Outcome::Unsupported(_) => Ok(None),
-    }
-}
-
 /// Reads everything the screen shows for `selection`, or for the first selection ([`resolve`])
 /// when none is given.
 pub(super) fn fetch(api: &Api, today: Date, selection: Option<Selection>) -> PayrollFeed {
@@ -407,68 +341,24 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
     let pf = api.pf_statement(from, to, s.group).map_err(e)?;
     let esi = api.esi_statement(from, to, s.group).map_err(e)?;
     let pt = api.pt_statement(from, to, s.group).map_err(e)?;
-    let pf_totals = match &pf {
-        Outcome::Value(rows) => PfTotals {
-            employee: statement_total(
-                api,
-                &m,
-                (StatutoryType::PfAccount, false),
-                s.period,
-                s.group,
-                true,
-            )?,
-            eps: statement_total(
-                api,
-                &m,
-                (StatutoryType::EpsAccount, true),
-                s.period,
-                s.group,
-                rows.iter().all(|r| r.eps.is_some()),
-            )?,
-            epf: statement_total(
-                api,
-                &m,
-                (StatutoryType::PfAccount, true),
-                s.period,
-                s.group,
-                rows.iter().all(|r| r.epf.is_some()),
-            )?,
-        },
-        Outcome::Unsupported(_) => PfTotals::default(),
+    let totals = |e: ledgerly_api::ApiError| e.to_string();
+    let provident = match &pf {
+        Outcome::Value(rows) => Some(pf_totals(rows).map_err(totals)?),
+        Outcome::Unsupported(_) => None,
     };
-    let esi_ty = StatutoryType::EmployeeStateInsurance;
-    let esi_totals = match &esi {
-        Outcome::Value(rows) => EsiTotals {
-            employee: statement_total(api, &m, (esi_ty, false), s.period, s.group, true)?,
-            employer: statement_total(
-                api,
-                &m,
-                (esi_ty, true),
-                s.period,
-                s.group,
-                rows.iter().all(|r| r.employer_share.is_some()),
-            )?,
-        },
-        Outcome::Unsupported(_) => EsiTotals::default(),
+    let insurance = match &esi {
+        Outcome::Value(rows) => Some(esi_totals(rows).map_err(totals)?),
+        Outcome::Unsupported(_) => None,
     };
-    let pt_total = match &pt {
-        Outcome::Value(_) => statement_total(
-            api,
-            &m,
-            (StatutoryType::ProfessionalTax, false),
-            s.period,
-            s.group,
-            true,
-        )?,
+    let professional = match &pt {
+        Outcome::Value(rows) => Some(pt_totals(rows).map_err(totals)?),
         Outcome::Unsupported(_) => None,
     };
     let quarter = quarter_dates(s.quarter);
     let form_24q = api.form_24q(s.quarter).map_err(e)?;
-    let tax_total = match (&form_24q, quarter) {
-        (Outcome::Value(_), Some(q)) => {
-            statement_total(api, &m, (StatutoryType::IncomeTax, false), q, None, true)?
-        }
-        (Outcome::Value(_) | Outcome::Unsupported(_), _) => None,
+    let quarterly = match &form_24q {
+        Outcome::Value(rows) => Some(tds_totals(rows).map_err(totals)?),
+        Outcome::Unsupported(_) => None,
     };
     let form_16 = match s.form16 {
         Some(emp) => Some(api.form_16(emp).map_err(e)?),
@@ -499,14 +389,14 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         slip_year: slips.1,
         attendance: api.attendance_sheet(from, to, s.group).map_err(e)?,
         pf,
-        pf_totals,
+        pf_totals: provident,
         esi,
-        esi_totals,
+        esi_totals: insurance,
         pt,
-        pt_total,
+        pt_totals: professional,
         form_24q,
         quarter_dates: quarter,
-        tax_total,
+        tax_totals: quarterly,
         form_16,
         ledger,
         draft,

@@ -923,15 +923,15 @@ impl PayrollScreen {
                             ]
                         })
                         .collect();
-                    let totals = data.pf_totals;
+                    let totals = data.pf_totals.as_ref();
                     let total = vec![
                         bold(label.clone()),
                         bold(String::new()),
                         bold(String::new()),
-                        bold(String::new()),
-                        bold_num(maybe(totals.employee)),
-                        bold_num(maybe(totals.eps)),
-                        bold_num(maybe(totals.epf)),
+                        bold_num(maybe(totals.map(|t| t.earned_wages))),
+                        bold_num(maybe(totals.map(|t| t.employee_share))),
+                        bold_num(maybe(totals.and_then(|t| t.eps))),
+                        bold_num(maybe(totals.and_then(|t| t.epf))),
                     ];
                     let selected = if rows.is_empty() { None } else { Some(0) };
                     total_table(ui, &widths, &head, cells, total, selected, Some(&label));
@@ -981,14 +981,14 @@ impl PayrollScreen {
                                     ]
                                 })
                                 .collect();
-                            let totals = data.esi_totals;
+                            let totals = data.esi_totals.as_ref();
                             let total = vec![
                                 bold(label.clone()),
                                 bold(String::new()),
                                 bold(String::new()),
-                                bold(String::new()),
-                                bold_num(maybe(totals.employee)),
-                                bold_num(maybe(totals.employer)),
+                                bold_num(maybe(totals.map(|t| t.earned_wages))),
+                                bold_num(maybe(totals.map(|t| t.employee_share))),
+                                bold_num(maybe(totals.and_then(|t| t.employer_share))),
                             ];
                             total_table(ui, &widths, &head, cells, total, None, None);
                         }
@@ -1022,10 +1022,11 @@ impl PayrollScreen {
                                     ]
                                 })
                                 .collect();
+                            let totals = data.pt_totals.as_ref();
                             let total = vec![
                                 bold(label.clone()),
-                                bold(String::new()),
-                                bold_num(maybe(data.pt_total)),
+                                bold_num(maybe(totals.map(|t| t.gross_wages))),
+                                bold_num(maybe(totals.map(|t| t.value))),
                             ];
                             total_table(ui, &widths, &head, cells, total, None, None);
                         }
@@ -1116,8 +1117,8 @@ impl PayrollScreen {
                                 bold(label.clone()),
                                 bold(String::new()),
                                 bold(String::new()),
-                                bold(String::new()),
-                                bold_num(maybe(data.tax_total)),
+                                bold_num(maybe(data.tax_totals.as_ref().map(|t| t.amount_paid))),
+                                bold_num(maybe(data.tax_totals.as_ref().map(|t| t.tax_deducted))),
                             ];
                             let selected = if rows.is_empty() { None } else { Some(0) };
                             total_table(ui, &widths, &head, cells, total, selected, Some(&label));

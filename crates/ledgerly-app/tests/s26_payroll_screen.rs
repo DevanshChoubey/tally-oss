@@ -48,6 +48,12 @@
 //! The cursor rows of the attendance and statutory tabs (the capture flows wait on them) came
 //! after: against the screen without them, both tests failed on
 //! `assert_eq!(s.cursor_label(&app), Some("Ravi Patil"))`, which saw `Some("Payroll")`.
+//!
+//! The wage totals (PF wages 12,000 + 10,800 = 22,800.00; ESI and PT wages 30,800.00; 24Q amount
+//! paid 3 x 1,56,250 = 4,68,750.00) came with the engine's statement totals
+//! (`ledgerly_api::payroll::reports::pf_totals` and the others): before the screen used them,
+//! the statutory test failed on no "22,800.00" painted and the income tax test on no
+//! "4,68,750.00".
 
 #![allow(
     clippy::unwrap_used,
@@ -340,8 +346,12 @@ fn the_statutory_tab_shows_pf_esi_and_professional_tax() {
             "1,001.00",
             "200.00",
             "400.00",
+            "22,800.00",
         ],
     );
+    // ESI wages and PT gross wages: 16,000 + 14,800 = 30,800.00 each.
+    let wages = painted.iter().filter(|p| *p == "30,800.00").count();
+    assert_eq!(wages, 2, "{painted:?}");
 }
 
 #[test]
@@ -364,6 +374,7 @@ fn the_income_tax_tab_lists_24q_and_gives_the_form_16_reason() {
             "1,56,250.00",
             "13,867.00",
             "41,601.00",
+            "4,68,750.00",
         ],
     );
     let rows = painted.iter().filter(|p| *p == "13,867.00").count();
