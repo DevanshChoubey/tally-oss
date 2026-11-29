@@ -9,7 +9,7 @@
 //! overdue), the column is left out or shows the engine's own wording, and
 //! `design/PARITY-GAPS.md` says so.
 
-use ledgerly_api::{AnalysisKind, AuditReportKind, ReportKind};
+use ledgerly_api::{AuditReportKind, ReportKind};
 use ledgerly_core::{Date, Period, StockItemId};
 
 use super::{ViewCell, ViewDetail, ViewKey, ViewReport, ViewRow, ViewRowKind};
@@ -307,6 +307,8 @@ pub(super) enum Mock {
     Cheques,
     /// `ratio-analysis.default` (round s26): Ratio Analysis.
     Ratios,
+    /// `cash-flow.*` and `funds-flow.*` (round s26): the flow reports.
+    Flow(super::flow_look::FlowLook),
 }
 
 impl Mock {
@@ -344,7 +346,7 @@ impl Mock {
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_)
             | ReportKind::Forex(_) => None,
-            ReportKind::Analysis(AnalysisKind::RatioAnalysis) => Some(Mock::Ratios),
+            ReportKind::Analysis(kind) => Some(super::flow_look::mock_of(kind)),
         }
     }
 
@@ -362,6 +364,7 @@ impl Mock {
             Mock::CostSummary => "Cost category summary",
             Mock::Cheques => "Cheque register",
             Mock::Ratios => "Ratio Analysis",
+            Mock::Flow(f) => f.page_title(),
         }
     }
 
@@ -371,6 +374,7 @@ impl Mock {
             Mock::Outstanding { receivable: true } => "Receivables",
             Mock::Outstanding { receivable: false } => "Payables",
             Mock::Ratios => "Ratio analysis",
+            Mock::Flow(f) => f.crumb(),
             Mock::Trial
             | Mock::Stock
             | Mock::Godowns
@@ -388,6 +392,7 @@ impl Mock {
             Mock::Outstanding { .. } => "Outstanding bills",
             Mock::CostSummary => "Cost centres",
             Mock::Ratios => "Ratio analysis",
+            Mock::Flow(f) => f.crumb(),
             Mock::Trial
             | Mock::Stock
             | Mock::Godowns
@@ -478,6 +483,7 @@ impl Mock {
                     &[("start", &start), ("end", &day(period.to()))],
                 )
             }
+            Mock::Flow(f) => f.subtitle(period),
             Mock::Audit(AuditTab::Integrity) => crate::i18n::t("report.sub.audit_integrity"),
             Mock::Audit(AuditTab::EditLog | AuditTab::AfterLock) => tf(
                 "report.sub.audit_period",
@@ -514,6 +520,7 @@ impl Mock {
                 ("Ctrl+E", "Export"),
                 ("F2", "Period"),
             ],
+            Mock::Flow(f) => f.keys(),
         }
     }
 }
@@ -850,7 +857,8 @@ pub(super) fn provisional_banner(
         | Mock::Audit(_)
         | Mock::CostSummary
         | Mock::Cheques
-        | Mock::Ratios => None,
+        | Mock::Ratios
+        | Mock::Flow(_) => None,
     }
 }
 

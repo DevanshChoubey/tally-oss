@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Cash Flow and Funds Flow** (round s26). Cash Flow: the inflow, outflow and nett flow of cash
+  and bank for each month, and a month's Cash Flow Summary by group. Funds Flow: the working
+  capital before and after each month and its movement, and a month's Funds Flow Summary of
+  sources (nett profit, groups whose debit balance fell) and applications. A summary that does
+  not balance to the change in working capital, or whose month has no Profit & Loss A/c, shows as
+  not supported. Opened from the menu, with Hindi strings. Commands: `ledgerly export analysis
+  cash-flow | cash-flow-summary | funds-flow | funds-flow-summary`.
 - **Ratio Analysis** (round s26). The principal groups (working capital, cash, bank, overdraft,
   debtors, creditors, sales, purchases, stock, nett profit and the two turnovers) and the
   principal ratios (current, quick, debt/equity, gross and nett profit %, receivables turnover in

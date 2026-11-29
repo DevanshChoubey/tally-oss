@@ -40,6 +40,21 @@ const ANALYSIS_WORDS: &[&str] = &[
     "(for the period)",
     "(from the Profit & Loss A/c)",
     "Balances are as on the report date; sales, purchases and profit are for the period.",
+    // The cash flow and funds flow engines (`ledgerly_reports::cash_flow`, `funds_flow`).
+    "Cash Flow",
+    "Cash Flow Summary",
+    "Funds Flow",
+    "Funds Flow Summary",
+    "Inflow",
+    "Outflow",
+    "Nett Flow",
+    "Opening Balance",
+    "Closing Balance",
+    "Sources",
+    "Applications",
+    "Nett Loss",
+    "Cash is the cash and bank balances. A transfer between them is neither inflow nor outflow; each other line of a voucher is a flow of its group.",
+    "Working capital is Current Assets less Current Liabilities. A positive funds flow means the sources were more than the applications.",
 ];
 
 /// The subject the ratio engine puts before each unsupported ratio's name.
@@ -51,11 +66,24 @@ const RATIO_REASONS: &[&str] = &[
     "the help pages give it as a percentage of the Sales Accounts but do not define operating cost",
 ];
 
-/// `text` in the current language when the analysis engine wrote it.
+/// `text` in the current language when the analysis engine wrote it: one of its words, or a
+/// month row of the cash or funds flow ("Apr 2026").
 pub(super) fn words(text: &str) -> Option<String> {
-    ANALYSIS_WORDS
-        .contains(&text)
-        .then(|| crate::i18n::lit(text))
+    if ANALYSIS_WORDS.contains(&text) {
+        return Some(crate::i18n::lit(text));
+    }
+    month_label(text)
+}
+
+/// A month label as the engine writes it ("Apr 2026"), in the current language.
+fn month_label(text: &str) -> Option<String> {
+    let (month, year) = text.split_once(' ')?;
+    let month = crate::ui::format::month_from_abbrev(month)?;
+    let year: i32 = year.parse().ok()?;
+    Some(format!(
+        "{} {year}",
+        crate::ui::format::month_abbrev_in(month, &crate::i18n::current())
+    ))
 }
 
 /// The text of an unsupported ratio cell in the current language, when the ratio engine wrote
@@ -88,5 +116,13 @@ mod tests {
             reason: "some other reason".to_owned(),
         });
         assert_eq!(unsupported(&cell), None);
+    }
+
+    #[test]
+    fn only_a_month_and_a_year_read_as_a_month_row() {
+        // provenance: derived; the flow engines label a month "Apr 2026".
+        assert_eq!(month_label("Apr 2026").as_deref(), Some("Apr 2026"));
+        assert_eq!(month_label("Apr twenty"), None);
+        assert_eq!(month_label("Cash 2026"), None);
     }
 }

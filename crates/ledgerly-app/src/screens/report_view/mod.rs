@@ -42,6 +42,7 @@ pub mod balance;
 pub mod day_book;
 mod edoc_card;
 pub mod edoc_form;
+mod flow_look;
 pub mod generic;
 mod ledger_side;
 mod mock;
@@ -1132,7 +1133,8 @@ impl ReportViewScreen {
             | mock::Mock::ProfitLoss
             | mock::Mock::CostSummary
             | mock::Mock::Cheques
-            | mock::Mock::Ratios => Vec::new(),
+            | mock::Mock::Ratios
+            | mock::Mock::Flow(_) => Vec::new(),
         };
         let (mut export, mut print, mut goto, mut drill) = (false, false, false, false);
         let mut detail = false;
@@ -1219,7 +1221,8 @@ impl ReportViewScreen {
                     | mock::Mock::Batches
                     | mock::Mock::CostSummary
                     | mock::Mock::Cheques
-                    | mock::Mock::Ratios => {}
+                    | mock::Mock::Ratios
+                    | mock::Mock::Flow(_) => {}
                 }
             },
         );
@@ -1256,7 +1259,8 @@ impl ReportViewScreen {
                 | mock::Mock::ProfitLoss
                 | mock::Mock::CostSummary
                 | mock::Mock::Cheques
-                | mock::Mock::Ratios => None,
+                | mock::Mock::Ratios
+                | mock::Mock::Flow(_) => None,
             };
             if let Some(kind) = kind {
                 self.switch_kind(kind);
@@ -1418,8 +1422,7 @@ impl ReportViewScreen {
             self.footer = Some(footer);
             let report = self.shown();
             let side = &self.side;
-            let mut alter = false;
-            let mut open_stock = false;
+            let (mut alter, mut open_stock) = (false, false);
             // index.html `plScreen` and `stockScreen`: a provisional stock puts a warning note
             // over the figures. The engine's reason (it names the item) is the note's text; the
             // marked lines say which figures depend on it.
@@ -1446,7 +1449,8 @@ impl ReportViewScreen {
                     | mock::Mock::Audit(_)
                     | mock::Mock::CostSummary
                     | mock::Mock::Cheques
-                    | mock::Mock::Ratios,
+                    | mock::Mock::Ratios
+                    | mock::Mock::Flow(_),
                 )
                 | Look::Generic
                 | Look::DayBook

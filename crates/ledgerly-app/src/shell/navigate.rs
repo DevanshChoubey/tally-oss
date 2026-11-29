@@ -167,6 +167,10 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::CostLedgerBreakup(ledger) => Some(format!("cost-ledger:{}", ledger.0)),
         ReportKind::ChequeRegister => plain("cheque-register"),
         ReportKind::Analysis(AnalysisKind::RatioAnalysis) => plain("ratio-analysis"),
+        ReportKind::Analysis(AnalysisKind::CashFlow) => plain("cash-flow"),
+        ReportKind::Analysis(AnalysisKind::CashFlowSummary) => plain("cash-flow-summary"),
+        ReportKind::Analysis(AnalysisKind::FundsFlow) => plain("funds-flow"),
+        ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
@@ -194,6 +198,10 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "cost-category-summary" => Some(ReportKind::CostCategorySummary),
         "cheque-register" => Some(ReportKind::ChequeRegister),
         "ratio-analysis" => Some(ReportKind::Analysis(AnalysisKind::RatioAnalysis)),
+        "cash-flow" => Some(ReportKind::Analysis(AnalysisKind::CashFlow)),
+        "cash-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::CashFlowSummary)),
+        "funds-flow" => Some(ReportKind::Analysis(AnalysisKind::FundsFlow)),
+        "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
             if let Some(id) = parse_id(other, "group:") {
@@ -235,6 +243,8 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
             "Ratio Analysis",
             ReportKind::Analysis(AnalysisKind::RatioAnalysis),
         ),
+        ("Cash Flow", ReportKind::Analysis(AnalysisKind::CashFlow)),
+        ("Funds Flow", ReportKind::Analysis(AnalysisKind::FundsFlow)),
         (
             "Receivables Outstanding",
             ReportKind::Outstanding { receivable: true },

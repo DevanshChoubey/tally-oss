@@ -1,6 +1,6 @@
 //! The analysis reports of round s26, behind one [`crate::ReportKind::Analysis`] variant so that the
-//! shared `ReportKind` grows by one arm: ratio analysis ([`crate::ratios`]) first, the others
-//! added here as they are built.
+//! shared `ReportKind` grows by one arm: ratio analysis ([`crate::ratios`]), cash flow
+//! ([`crate::cash_flow`]) and funds flow ([`crate::funds_flow`]).
 //!
 //! A row of an analysis report that is explained by another whole report (the Current Ratio by
 //! the Balance Sheet, the Gross Profit % by the Profit & Loss A/c) carries
@@ -20,6 +20,14 @@ use serde::{Deserialize, Serialize};
 pub enum AnalysisKind {
     /// Ratio Analysis: the principal groups and principal ratios ([`crate::ratios`]).
     RatioAnalysis,
+    /// Cash Flow: the inflow and outflow of cash and bank for each month ([`crate::cash_flow`]).
+    CashFlow,
+    /// Cash Flow Summary: one period's cash flow by group ([`crate::cash_flow`]).
+    CashFlowSummary,
+    /// Funds Flow: the movement of working capital for each month ([`crate::funds_flow`]).
+    FundsFlow,
+    /// Funds Flow Summary: one period's sources and applications of funds ([`crate::funds_flow`]).
+    FundsFlowSummary,
 }
 
 impl AnalysisKind {
@@ -28,6 +36,10 @@ impl AnalysisKind {
     pub fn title(&self) -> &'static str {
         match self {
             AnalysisKind::RatioAnalysis => crate::ratios::TITLE,
+            AnalysisKind::CashFlow => crate::cash_flow::TITLE,
+            AnalysisKind::CashFlowSummary => crate::cash_flow::SUMMARY_TITLE,
+            AnalysisKind::FundsFlow => crate::funds_flow::TITLE,
+            AnalysisKind::FundsFlowSummary => crate::funds_flow::SUMMARY_TITLE,
         }
     }
 }
@@ -39,6 +51,10 @@ pub enum AnalysisDrill {
     BalanceSheet,
     /// The Profit & Loss A/c for the same period.
     ProfitAndLoss,
+    /// The Cash Flow Summary of one month of the Cash Flow.
+    CashFlowSummary(ledgerly_core::Period),
+    /// The Funds Flow Summary of one month of the Funds Flow.
+    FundsFlowSummary(ledgerly_core::Period),
 }
 
 /// Places a non-money figure is rounded to.
@@ -63,17 +79,32 @@ pub(crate) fn two_places(value: Decimal) -> String {
     v.to_string()
 }
 
-/// The parameters of the report `drill` names, run over the same period, date and scenario as
-/// `base`. The Balance Sheet and the Profit & Loss A/c open condensed, in one column, unfiltered:
-/// the only form they compute.
+/// The parameters of the report `drill` names. The Balance Sheet and the Profit & Loss A/c run
+/// over the same period, date and scenario as `base`; a month's summary runs over that month, as
+/// of its last day. All open condensed, in one column, unfiltered: the only form they compute.
 #[must_use]
 pub fn drill_params(drill: AnalysisDrill, base: &crate::ReportParams) -> crate::ReportParams {
-    let kind = match drill {
-        AnalysisDrill::BalanceSheet => crate::ReportKind::BalanceSheet,
-        AnalysisDrill::ProfitAndLoss => crate::ReportKind::ProfitAndLoss,
+    let (kind, period) = match drill {
+        AnalysisDrill::BalanceSheet => (crate::ReportKind::BalanceSheet, base.period),
+        AnalysisDrill::ProfitAndLoss => (crate::ReportKind::ProfitAndLoss, base.period),
+        AnalysisDrill::CashFlowSummary(month) => (
+            crate::ReportKind::Analysis(AnalysisKind::CashFlowSummary),
+            month,
+        ),
+        AnalysisDrill::FundsFlowSummary(month) => (
+            crate::ReportKind::Analysis(AnalysisKind::FundsFlowSummary),
+            month,
+        ),
+    };
+    let as_of = if period == base.period {
+        base.as_of
+    } else {
+        period.to()
     };
     crate::ReportParams {
         kind,
+        period,
+        as_of,
         detail: crate::Detail::Condensed,
         columns: crate::ColumnSpec::Single,
         filter: crate::ReportFilter::default(),

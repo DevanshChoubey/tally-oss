@@ -1495,6 +1495,45 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   Turnover drill to the Payment Performance of Debtors (the page names the report but gives no
   rule for its columns), both on the pages above.
 
+### Cash Flow (`cash-flow.*`, `ledgerly export analysis cash-flow | cash-flow-summary`)
+
+- Built in s26: Cash Flow (`ledgerly-reports/src/cash_flow.rs`), one row per month of the period
+  with Inflow, Outflow and Nett Flow and their totals, and the Cash Flow Summary a month opens,
+  as help.tallysolutions.com/tally-prime/accounting-financial-reports/cash-flow-and-projection-report-tally/
+  and help.tallysolutions.com/article/Tally.ERP9/Reports/MIS_Reports/Cash_Flow_in_Tally.ERP.htm
+  (read 2026-11-30): cash is "cash and bank balances" (every ledger under Cash-in-Hand, Bank
+  Accounts or Bank OD A/c); the Nett Flow is negative when outflow is more.
+- **DELIBERATE** how a voucher splits into inflow and outflow (no page read says): each line of
+  a voucher that touches cash, other than its cash lines, is one flow of its primary group, a
+  credit coming in and a debit going out. A transfer between cash and bank accounts is neither.
+  So the Nett Flow is the change in the cash and bank balances. The summary lists primary groups
+  by name, and a group row opens nothing (the pages do not say what it opens).
+- **NOT BUILT** the Cash Flow Projection the first page also describes (Current Balance,
+  Receivables, Payables and a Nett Balance per month for the rest of the year). The page does not
+  say how a bill is placed in a period, and its detailed view lists Sundry Debtors under both
+  Receivables and Payables, so the rule cannot be read from it.
+- **NOT BUILT** the voucher types the page says the Cash Flow Summary also shows: it names them
+  but not their columns. The summary shows the groups only.
+
+### Funds Flow (`funds-flow.*`, `ledgerly export analysis funds-flow | funds-flow-summary`)
+
+- Built in s26: Funds Flow (`ledgerly-reports/src/funds_flow.rs`), one row per month with the
+  working capital before and after it and the Funds Flow (blank when nothing moved, negative
+  when applications are more), and the Funds Flow Summary of Sources and Applications a month
+  opens, as help.tallysolutions.com/tally-prime/accounting-financial-reports/funds-flow-report-tally/
+  (read 2026-11-30). Working capital is Current Assets less Current Liabilities (the Ratio
+  Analysis page), read from the Balance Sheet on each date, or from the opening balances before
+  the books begin.
+- **DELIBERATE** the summary's lines (the page names Nett Profit or Nett Loss and the assets and
+  liabilities that moved the funds, but lists none): every primary balance sheet group other
+  than the two working capital groups, a decrease of its debit balance a source and an increase
+  an application, from the balance sheet equation. The summary must balance to the change in
+  working capital or it is "not supported", never balanced by a made-up line. It is also not
+  supported when the Profit & Loss A/c of the month is (a Stock-in-Hand ledger states the stock
+  on the books' first day only, so a month after the first has no opening stock).
+- **NOT BUILT** the Nett Profit drill to the transactions the page mentions: Enter on the Nett
+  Profit opens the Profit & Loss A/c of the month instead.
+
 ## Captures with no real cause
 
 - **DELIBERATE** `gst.gstr1-unsupported`, `gst.gstr1-failed`, `audit.failed`, `profit-and-loss.print-error`

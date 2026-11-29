@@ -17,12 +17,24 @@ pub(crate) enum AnalysisReport {
     /// Ratio Analysis: the principal groups and the principal ratios for the period, balances as
     /// on its last day.
     RatioAnalysis,
+    /// Cash Flow: the inflow, outflow and nett flow of cash and bank for each month.
+    CashFlow,
+    /// Cash Flow Summary: the period's cash in and out by group.
+    CashFlowSummary,
+    /// Funds Flow: the working capital before and after each month and its movement.
+    FundsFlow,
+    /// Funds Flow Summary: the period's sources and applications of funds.
+    FundsFlowSummary,
 }
 
 impl AnalysisReport {
     fn kind(self) -> AnalysisKind {
         match self {
             AnalysisReport::RatioAnalysis => AnalysisKind::RatioAnalysis,
+            AnalysisReport::CashFlow => AnalysisKind::CashFlow,
+            AnalysisReport::CashFlowSummary => AnalysisKind::CashFlowSummary,
+            AnalysisReport::FundsFlow => AnalysisKind::FundsFlow,
+            AnalysisReport::FundsFlowSummary => AnalysisKind::FundsFlowSummary,
         }
     }
 }

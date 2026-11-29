@@ -1848,6 +1848,34 @@
    "description": "The principal groups and principal ratios of the period, each with its formula, worked from the balance sheet and the profit and loss; the Operating Cost % is not supported."
   },
   {
+   "id": "cash-flow.default",
+   "kind": "happy",
+   "hash": "screen=cash-flow&state=default",
+   "title": "Cash flow",
+   "description": "Inflow, outflow and nett flow of cash and bank for each month of the period, with the totals; Enter on a month opens its summary."
+  },
+  {
+   "id": "cash-flow.summary",
+   "kind": "happy",
+   "hash": "screen=cash-flow&state=summary",
+   "title": "Cash flow, summary of a month",
+   "description": "One month's cash and bank in and out by the group it came from or went to."
+  },
+  {
+   "id": "funds-flow.default",
+   "kind": "happy",
+   "hash": "screen=funds-flow&state=default",
+   "title": "Funds flow",
+   "description": "Working capital before and after each month and its movement, blank when nothing moved; Enter on a month opens its sources and applications."
+  },
+  {
+   "id": "funds-flow.summary",
+   "kind": "happy",
+   "hash": "screen=funds-flow&state=summary",
+   "title": "Funds flow, summary of a month",
+   "description": "One month's sources and applications of funds: the nett profit or loss and the balance sheet groups that moved, and the funds flow."
+  },
+  {
    "id": "cheque-book.default",
    "kind": "happy",
    "hash": "screen=cheque-book&state=default",

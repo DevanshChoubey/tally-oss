@@ -4,12 +4,14 @@
 pub mod analysis;
 pub mod audit;
 pub mod balance_sheet;
+pub mod cash_flow;
 pub mod cheque_register;
 pub mod cost_centres;
 pub mod drill;
 pub mod export;
 mod figures;
 pub mod forex;
+pub mod funds_flow;
 pub mod ledger;
 mod model;
 pub mod outstanding;

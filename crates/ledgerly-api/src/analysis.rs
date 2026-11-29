@@ -2,12 +2,18 @@
 //!
 //! Ratio Analysis divides figures of the Balance Sheet as of the report date and of the Profit &
 //! Loss A/c for the period, so it runs both statements here, with the stock valued as those
-//! statements value it, and hands them to the engine.
+//! statements value it, and hands them to the engine. The Funds Flow reads the Balance Sheet of
+//! every date [`ledgerly_reports::funds_flow::sheet_dates`] names, and its summary the Profit &
+//! Loss A/c of the period too; the Cash Flow reads the postings alone.
 
-use ledgerly_core::Outcome;
+use std::collections::BTreeMap;
+
+use ledgerly_core::{Date, Outcome};
 use ledgerly_model::Books;
 use ledgerly_reports::analysis::AnalysisKind;
 use ledgerly_reports::balance_sheet::balance_sheet;
+use ledgerly_reports::cash_flow::{cash_flow, cash_flow_summary};
+use ledgerly_reports::funds_flow::{self, funds_flow, funds_flow_summary, sheet_dates};
 use ledgerly_reports::profit_loss::profit_loss;
 use ledgerly_reports::ratios::{ratio_analysis, refused};
 use ledgerly_reports::{ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
@@ -26,6 +32,10 @@ pub(crate) fn run(
 ) -> Result<Outcome<Report>, ApiError> {
     match kind {
         AnalysisKind::RatioAnalysis => ratios(books, p),
+        AnalysisKind::CashFlow => Ok(cash_flow(books, p)?),
+        AnalysisKind::CashFlowSummary => Ok(cash_flow_summary(books, p)?),
+        AnalysisKind::FundsFlow => funds(books, p, false),
+        AnalysisKind::FundsFlowSummary => funds(books, p, true),
     }
 }
 
@@ -42,6 +52,37 @@ fn statement(p: &ReportParams, kind: ReportKind, detail: Detail) -> ReportParams
     }
 }
 
+/// The Profit & Loss A/c of `p`'s period, its stock valued as that statement values it.
+fn period_profit_loss(books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
+    let pl_params = statement(p, ReportKind::ProfitAndLoss, Detail::Condensed);
+    let opening = opening_valuations(books, p.period.from());
+    let closing = valuations_at(books, p.period.to());
+    Ok(profit_loss(books, &pl_params, &opening, &closing)?)
+}
+
+/// The Funds Flow (`summary` false) or its summary, from the balance sheets it reads.
+fn funds(books: &Books, p: &ReportParams, summary: bool) -> Result<Outcome<Report>, ApiError> {
+    // Refused before the statements run, so that the refusal names the funds flow.
+    if let Some(refused) = funds_flow::refused(p) {
+        return Ok(refused);
+    }
+    let mut sheets: BTreeMap<Date, Outcome<Report>> = BTreeMap::new();
+    for on in sheet_dates(books, p)? {
+        let bs_params = ReportParams {
+            as_of: on,
+            ..statement(p, ReportKind::BalanceSheet, Detail::Condensed)
+        };
+        let bs = balance_sheet(books, &bs_params, &valuations_at(books, on))?;
+        sheets.insert(on, bs);
+    }
+    if summary {
+        let pl = period_profit_loss(books, p)?;
+        Ok(funds_flow_summary(books, p, &sheets, &pl)?)
+    } else {
+        Ok(funds_flow(books, p, &sheets)?)
+    }
+}
+
 fn ratios(books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
     // Refused before the statements run, so that the refusal names the ratio report.
     if let Some(refused) = refused(p) {
@@ -50,9 +91,6 @@ fn ratios(books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> 
     // Detailed, so that the sub-groups (Cash-in-Hand, Bank Accounts, Sundry Debtors) have rows.
     let bs_params = statement(p, ReportKind::BalanceSheet, Detail::Detailed);
     let bs = balance_sheet(books, &bs_params, &valuations_at(books, p.as_of))?;
-    let pl_params = statement(p, ReportKind::ProfitAndLoss, Detail::Condensed);
-    let opening = opening_valuations(books, p.period.from());
-    let closing = valuations_at(books, p.period.to());
-    let pl = profit_loss(books, &pl_params, &opening, &closing)?;
+    let pl = period_profit_loss(books, p)?;
     Ok(ratio_analysis(books, p, &bs, &pl)?)
 }
