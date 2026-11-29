@@ -169,6 +169,10 @@ impl Api {
             | ReportKind::StockSummary
             | ReportKind::GodownSummary
             | ReportKind::BatchSummary
+            | ReportKind::CostCategorySummary
+            | ReportKind::CostCentreBreakup(_)
+            | ReportKind::CostLedgerBreakup(_)
+            | ReportKind::ChequeRegister
             | ReportKind::Audit(_) => false,
         };
         if !printable {

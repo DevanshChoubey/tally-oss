@@ -77,6 +77,9 @@ impl VoucherEntryScreen {
                         } else {
                             self.draw_bill_rows(ui, base, cx, panel.row, &open, this);
                         }
+                        if answered {
+                            self.draw_ref_rows(ui, base, cx, panel.row);
+                        }
                     });
             });
     }
@@ -90,11 +93,9 @@ impl VoucherEntryScreen {
             .map_or_else(String::new, |r| r.ledger_text.clone());
         let this = match self.draft.kind {
             EntryKind::Receipt => "receipt",
-            EntryKind::Payment
-            | EntryKind::Contra
-            | EntryKind::Journal
-            | EntryKind::Memorandum
-            | EntryKind::ReversingJournal => "payment",
+            EntryKind::Payment => "payment",
+            EntryKind::Contra => "contra",
+            EntryKind::Journal | EntryKind::Memorandum | EntryKind::ReversingJournal => "journal",
         };
         (name, this)
     }
@@ -188,6 +189,9 @@ impl VoucherEntryScreen {
                 FontId::proportional(TEXT_BODY),
                 t.text,
             );
+            // A bill on the line's own side cannot be settled by it (the engine refuses an Against
+            // on the bill's side): no amount, and the bill stays open in full.
+            let settles = self.settles(k);
             let Some(r) = self.draft.rows.get_mut(row) else {
                 return;
             };
@@ -210,7 +214,7 @@ impl VoucherEntryScreen {
                 egui::pos2(line.left() + x_of(4), line.top() + 2.0),
                 vec2(widths[4] - 4.0, T_ROW_HEIGHT - 5.0),
             );
-            if let Some(b) = r.bills.get_mut(at) {
+            if settles && let Some(b) = r.bills.get_mut(at) {
                 ui.scope_builder(
                     UiBuilder::new()
                         .max_rect(cell)
@@ -256,12 +260,19 @@ impl VoucherEntryScreen {
                     },
                 );
             }
+            // Nothing typed settles nothing: the bill is left open in full.
             let left = self
                 .draft
                 .rows
                 .get(row)
                 .and_then(|r| r.bills.iter().find(|b| b.name == bill.name))
-                .and_then(|b| eval_amount(&b.amount_text).ok())
+                .map_or(Some(ledgerly_core::Paise::ZERO), |b| {
+                    if b.amount_text.trim().is_empty() || !settles {
+                        Some(ledgerly_core::Paise::ZERO)
+                    } else {
+                        eval_amount(&b.amount_text).ok()
+                    }
+                })
                 .and_then(|part| bill.open.amount.checked_sub(part).ok());
             let (quiet, _) =
                 ui.allocate_exact_size(vec2(total, T_ROW_HEIGHT), egui::Sense::hover());

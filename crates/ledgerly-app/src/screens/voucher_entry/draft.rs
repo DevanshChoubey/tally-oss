@@ -55,6 +55,13 @@ pub struct DraftRow {
     /// Whether the bill-wise details of the line were accepted. With none typed they mean the
     /// whole amount is On Account (not linked to a bill).
     pub bills_done: bool,
+    /// The parts of the line given to cost centres, for a ledger with cost centres applicable.
+    pub cost: Vec<super::cost::CostDraft>,
+    /// Whether the cost centres of the line were accepted.
+    pub cost_done: bool,
+    /// The references typed by hand under the open bills (New Ref, Agst Ref, Advance, On
+    /// Account).
+    pub refs: Vec<super::refs::RefDraft>,
 }
 
 impl DraftRow {
@@ -68,6 +75,9 @@ impl DraftRow {
             amount_text: String::new(),
             bills: Vec::new(),
             bills_done: false,
+            cost: Vec::new(),
+            cost_done: false,
+            refs: Vec::new(),
         }
     }
 
@@ -154,29 +164,50 @@ pub enum DraftError {
     /// A mode is set but the account is not a bank account.
     #[error("a mode applies to a bank account; the account is not one")]
     ModeNeedsBank,
+    /// A line's ledger takes cost centres and its cost centres were not accepted.
+    #[error("line {line}: give the amount to cost centres first (Enter on its amount opens them)")]
+    CostNeeded {
+        /// 1-based line number.
+        line: usize,
+    },
+    /// A ledger takes cost centres but the company has no cost category.
+    #[error("line {line}: the ledger takes cost centres, but the company has no cost category")]
+    NoCostCategory {
+        /// 1-based line number.
+        line: usize,
+    },
+    /// A typed cost centre is not in the category.
+    #[error("line {line}: no cost centre '{name}' in {category}")]
+    UnknownCostCentre {
+        /// 1-based line number.
+        line: usize,
+        /// The name as typed.
+        name: String,
+        /// The category's name.
+        category: String,
+    },
     /// The line does not exist.
     #[error("there is no line {line}")]
     NoSuchLine {
         /// 1-based line number.
         line: usize,
     },
-}
-
-/// `Unsupported` when `ledger` needs cost centres, or bill allocations on a screen without the
-/// bill-wise details (`bill_details` is true on payment and receipt, which have them): a line
-/// without them would be wrong. Checked when the ledger is picked
-/// and again when the voucher is built.
-pub(super) fn entry_support(ledger: &Ledger, bill_details: bool) -> Outcome<()> {
-    if (ledger.bill_wise.is_some() && !bill_details) || ledger.cost_centres_applicable {
-        return Outcome::unsupported(
-            format!(
-                "posting to '{}' on the accounting entry screen",
-                ledger.name
-            ),
-            "the ledger needs bill allocations or cost centres, whose entry sub-forms are not built yet",
-        );
-    }
-    Outcome::Value(())
+    /// A reference typed under the open bills names none of the four types.
+    #[error("line {line}: the type '{typed}' is none of New Ref, Agst Ref, Advance or On Account")]
+    RefKind {
+        /// 1-based line number.
+        line: usize,
+        /// What was typed.
+        typed: String,
+    },
+    /// A New Ref, Agst Ref or Advance typed without a name.
+    #[error("line {line}: give the {kind} a name")]
+    RefName {
+        /// 1-based line number.
+        line: usize,
+        /// The type's label.
+        kind: &'static str,
+    },
 }
 
 /// A voucher being entered: text fields as typed, turned into a [`Voucher`] only by
@@ -331,8 +362,8 @@ impl VoucherDraft {
     /// Turns the draft into a voucher: no number (the store allocates it), regular status,
     /// as-voucher mode, id [`UNASSIGNED_VOUCHER_ID`]. Blank lines are skipped.
     ///
-    /// Returns `Unsupported` when a line uses a ledger that needs bill allocations or cost
-    /// centres: this screen has no sub-forms for them, and a voucher without them would be wrong.
+    /// A line whose ledger tracks bills needs its bill-wise details (every kind has them since
+    /// s25) and a ledger with cost centres its cost centres; without them the draft is an error.
     ///
     /// # Errors
     /// A [`DraftError`] naming the line or field that is wrong, including
@@ -420,9 +451,6 @@ impl VoucherDraft {
             .ledgers
             .get(&id)
             .ok_or(VoucherError::UnknownLedger(id))?;
-        if let Outcome::Unsupported(u) = entry_support(ledger, self.is_single_entry()) {
-            return Ok(Outcome::Unsupported(u));
-        }
         if amount.is_zero() {
             return Err(DraftError::ZeroAmount { line });
         }
@@ -439,13 +467,18 @@ impl VoucherDraft {
                 side: row.side,
             },
             bills,
-            cost: Vec::new(),
+            cost: if ledger.cost_centres_applicable && !(index == 0 && self.is_single_entry()) {
+                super::cost::cost_allocations(masters, row, line)?
+            } else {
+                Vec::new()
+            },
             bank: self.bank_allocation(ledger, index)?,
         }))
     }
 
     /// The bill references of a line of a bill-wise ledger: each typed amount against its open
-    /// bill, or, with the details accepted and none typed, the whole amount On Account.
+    /// bill and each reference typed by hand, or, with the details accepted and none typed, the
+    /// whole amount On Account.
     fn bill_allocations(
         row: &DraftRow,
         amount: Paise,
@@ -472,6 +505,11 @@ impl VoucherDraft {
                 credit_days: None,
                 amount: SignedAmount { amount: part, side },
             });
+        }
+        for r in super::refs::typed_refs(row) {
+            let allocation = super::refs::ref_allocation(r, side, line)?;
+            settled = settled.checked_add(allocation.amount.amount)?;
+            out.push(allocation);
         }
         if out.is_empty() {
             return Ok(vec![BillAllocation {

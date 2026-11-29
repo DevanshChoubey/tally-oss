@@ -247,6 +247,10 @@ fn look_of(kind: &ReportKind) -> Look {
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
         | ReportKind::BatchSummary
+        | ReportKind::CostCategorySummary
+        | ReportKind::CostCentreBreakup(_)
+        | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister
         | ReportKind::Audit(_) => mock::Mock::of(kind).map_or(Look::Generic, Look::Mock),
     }
 }
@@ -260,6 +264,12 @@ pub fn drill_title(title: &str, kind: &ReportKind) -> String {
         ReportKind::GroupSummary(_) => "Group Summary: ",
         ReportKind::GroupLedgers(_) => "Group Ledgers: ",
         ReportKind::LedgerVouchers(_) => "Ledger Vouchers: ",
+        ReportKind::CostCentreBreakup(_) => "Cost Centre Break-up: ",
+        ReportKind::CostCategorySummary
+        | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister => {
+            return title.to_owned();
+        }
         ReportKind::BalanceSheet
         | ReportKind::DayBook
         | ReportKind::TrialBalance
@@ -969,8 +979,12 @@ impl ReportViewScreen {
             .is_some_and(|run| match run.engine.kind {
                 ReportKind::GroupSummary(_)
                 | ReportKind::GroupLedgers(_)
-                | ReportKind::LedgerVouchers(_) => true,
-                ReportKind::BalanceSheet
+                | ReportKind::LedgerVouchers(_)
+                | ReportKind::CostCentreBreakup(_) => true,
+                ReportKind::CostCategorySummary
+                | ReportKind::CostLedgerBreakup(_)
+                | ReportKind::ChequeRegister
+                | ReportKind::BalanceSheet
                 | ReportKind::DayBook
                 | ReportKind::TrialBalance
                 | ReportKind::ProfitAndLoss
@@ -1108,7 +1122,9 @@ impl ReportViewScreen {
             | mock::Mock::Stock
             | mock::Mock::Godowns
             | mock::Mock::Batches
-            | mock::Mock::ProfitLoss => Vec::new(),
+            | mock::Mock::ProfitLoss
+            | mock::Mock::CostSummary
+            | mock::Mock::Cheques => Vec::new(),
         };
         let (mut export, mut print, mut goto, mut drill) = (false, false, false, false);
         let mut detail = false;
@@ -1190,8 +1206,11 @@ impl ReportViewScreen {
                         )
                         .clicked();
                     }
-                    mock::Mock::Outstanding { .. } | mock::Mock::Audit(_) | mock::Mock::Batches => {
-                    }
+                    mock::Mock::Outstanding { .. }
+                    | mock::Mock::Audit(_)
+                    | mock::Mock::Batches
+                    | mock::Mock::CostSummary
+                    | mock::Mock::Cheques => {}
                 }
             },
         );
@@ -1225,7 +1244,9 @@ impl ReportViewScreen {
                 | mock::Mock::Stock
                 | mock::Mock::Godowns
                 | mock::Mock::Batches
-                | mock::Mock::ProfitLoss => None,
+                | mock::Mock::ProfitLoss
+                | mock::Mock::CostSummary
+                | mock::Mock::Cheques => None,
             };
             if let Some(kind) = kind {
                 self.switch_kind(kind);
@@ -1410,7 +1431,11 @@ impl ReportViewScreen {
                     mock::provisional_banner(m, &mock::pl_provisional_reasons(&self.report), &items)
                 }
                 Look::Mock(
-                    mock::Mock::Trial | mock::Mock::Outstanding { .. } | mock::Mock::Audit(_),
+                    mock::Mock::Trial
+                    | mock::Mock::Outstanding { .. }
+                    | mock::Mock::Audit(_)
+                    | mock::Mock::CostSummary
+                    | mock::Mock::Cheques,
                 )
                 | Look::Generic
                 | Look::DayBook
@@ -1462,8 +1487,9 @@ impl ReportViewScreen {
     fn draw_footer(&self, ui: &mut Ui, look: Look) {
         let t = crate::ui::tokens(ui);
         for line in &self.report.notes {
+            // A note the catalogue knows reads in the screen's language; others stay as written.
             ui.label(
-                egui::RichText::new(line.as_str())
+                egui::RichText::new(crate::i18n::lit(line))
                     .size(crate::theme::TEXT_META)
                     .color(t.text_3),
             );

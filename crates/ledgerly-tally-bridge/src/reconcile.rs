@@ -388,7 +388,12 @@ fn read_ours(report: &Report) -> Result<OurTb, String> {
             Some(DrillKey::Group(id)) => {
                 ours.by_group.insert(*id, amount);
             }
-            Some(DrillKey::Voucher(_) | DrillKey::Item(_) | DrillKey::Bill { .. }) => {
+            Some(
+                DrillKey::Voucher(_)
+                | DrillKey::Item(_)
+                | DrillKey::CostCentre(_)
+                | DrillKey::Bill { .. },
+            ) => {
                 return Err(format!(
                     "our trial balance row {} drills to something other than a group or ledger",
                     row.label

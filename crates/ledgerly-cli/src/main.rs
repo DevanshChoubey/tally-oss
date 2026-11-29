@@ -13,7 +13,9 @@
     reason = "the command line prints its results and its errors"
 )]
 
+mod cheques;
 mod cmp08;
+mod cost_centres;
 mod edoc;
 mod tds;
 
@@ -115,6 +117,23 @@ enum Cmd {
         #[command(subcommand)]
         what: tds::TdsCmd,
     },
+    /// The cheque ranges of the bank accounts (From Number, To Number, Name of Cheque Book), read
+    /// by the Cheque Register.
+    ChequeRange {
+        /// What to do.
+        #[command(subcommand)]
+        what: cheques::ChequeRangeCmd,
+    },
+    /// The cheque layout of a bank account: where the date, payee and amount print, in
+    /// millimetres (no bank format is built in).
+    ChequeLayout {
+        /// What to do.
+        #[command(subcommand)]
+        what: cheques::ChequeLayoutCmd,
+    },
+    /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
+    /// account's stored layout or on `--layout`.
+    PrintCheque(cheques::PrintChequeArgs),
     /// Serve the MCP server over stdio for an AI client (spec 6.8). Read queries and
     /// `propose_voucher` only; nothing is posted.
     Mcp(McpArgs),
@@ -192,6 +211,12 @@ enum ExportCmd {
     /// The GSTR-9 working of one financial year (tables 4, 5 and 17), as tab-separated text:
     /// row, column, amount in rupees. Not a filing format. Worked out only after the year ends.
     Gstr9(Gstr9Args),
+    /// The Cost Category Summary for a period, or with `--centre` one cost centre's break-up,
+    /// or with `--ledger` one ledger's break-up by cost centre, as CSV or XLSX.
+    CostCentres(cost_centres::CostCentresArgs),
+    /// The Cheque Register for a period: each bank account's cheques by status (Available
+    /// Cheques, Unreconciled, Reconciled, Cancelled, Out of Period), as CSV or XLSX.
+    ChequeRegister(cheques::ChequeRegisterArgs),
 }
 
 /// Arguments of `export gstr9`.
@@ -333,6 +358,8 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
                 ExportCmd::Cmp08(args) => export_cmp08(args),
                 ExportCmd::TallyXml(args) => export_tally_xml(args),
                 ExportCmd::Gstr9(args) => export_gstr9(args),
+                ExportCmd::CostCentres(args) => cost_centres::run(args),
+                ExportCmd::ChequeRegister(args) => cheques::run_register(args),
             }
         }
         Cmd::RebuildCheck { file } => {
@@ -350,6 +377,18 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Tds { what } => {
             let _span = tracing::info_span!("command", name = "tds").entered();
             tds::run(what)
+        }
+        Cmd::ChequeRange { what } => {
+            let _span = tracing::info_span!("command", name = "cheque-range").entered();
+            cheques::run_range(what)
+        }
+        Cmd::ChequeLayout { what } => {
+            let _span = tracing::info_span!("command", name = "cheque-layout").entered();
+            cheques::run_layout(what)
+        }
+        Cmd::PrintCheque(args) => {
+            let _span = tracing::info_span!("command", name = "print-cheque").entered();
+            cheques::run_print(args)
         }
         Cmd::Mcp(args) => {
             let _span = tracing::info_span!("command", name = "mcp").entered();

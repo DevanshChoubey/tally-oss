@@ -13,9 +13,7 @@ use crate::worker::Ticket;
 
 use super::amount::eval_amount;
 use super::date::{format_entry_date, parse_entry_date};
-use super::draft::{
-    Balance, BillDraft, DraftRow, LedgerRef, VoucherDraft, entry_support, mode_label, parse_mode,
-};
+use super::draft::{Balance, BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label, parse_mode};
 use super::kind::EntryKind;
 use super::search::{PickerItem, is_cash_or_bank, search_ledgers, search_ledgers_where};
 
@@ -35,6 +33,16 @@ pub enum Field {
     Mode,
     /// The amount settled against open bill `0` (0-based) in the bill-wise details.
     Bill(usize),
+    /// The cost centre of part `0` (0-based) in the cost centres of the open line.
+    CostCentre(usize),
+    /// The amount of part `0` (0-based) in the cost centres of the open line.
+    CostAmount(usize),
+    /// The type of reference `0` (0-based) typed under the open bills.
+    RefKind(usize),
+    /// The name of reference `0` (0-based) typed under the open bills.
+    RefName(usize),
+    /// The amount of reference `0` (0-based) typed under the open bills.
+    RefAmount(usize),
     /// The narration.
     Narration,
 }
@@ -111,6 +119,8 @@ pub struct VoucherEntryScreen {
     pub(super) extras: Extras,
     /// The line whose bill-wise details are open, and whether they were filled in already.
     pub(super) panel: Option<BillPanel>,
+    /// The line whose cost centres are open.
+    pub(super) cost_panel: Option<usize>,
     /// Whether the account is a bank account, so Enter on it goes to the mode.
     pub(super) mode_stop: bool,
     /// Ctrl+P: the voucher saved last and its print preview.
@@ -176,6 +186,7 @@ impl VoucherEntryScreen {
             shown: super::draw::Shown::default(),
             extras: Extras::default(),
             panel: None,
+            cost_panel: None,
             mode_stop: false,
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             tds_card: super::tds_card::TdsCard::default(),
@@ -411,6 +422,11 @@ impl VoucherEntryScreen {
             Field::Amount(i) => self.submit_amount(masters, i),
             Field::Mode => self.submit_mode(),
             Field::Bill(k) => self.submit_bill(k),
+            Field::CostCentre(k) => self.submit_cost_centre(masters, k),
+            Field::CostAmount(k) => self.submit_cost_amount(k),
+            Field::RefKind(k) => self.submit_ref_kind(k),
+            Field::RefName(k) => self.submit_ref_name(k),
+            Field::RefAmount(k) => self.submit_ref_amount(k),
             Field::Narration => self.save(masters),
         }
     }
@@ -425,7 +441,19 @@ impl VoucherEntryScreen {
             Field::Bill(0) => self
                 .panel
                 .map_or(Field::Ledger(0), |p| Field::Amount(p.row)),
-            Field::Bill(k) => Field::Bill(k.saturating_sub(1)),
+            Field::Bill(k) => self.previous_bill(k).map_or_else(
+                || {
+                    self.panel
+                        .map_or(Field::Ledger(0), |p| Field::Amount(p.row))
+                },
+                Field::Bill,
+            ),
+            Field::RefKind(_) | Field::RefName(_) | Field::RefAmount(_) => {
+                self.ref_step_back(self.focus)
+            }
+            Field::CostCentre(0) => self.cost_panel.map_or(Field::Ledger(0), Field::Amount),
+            Field::CostCentre(k) => Field::CostAmount(k.saturating_sub(1)),
+            Field::CostAmount(k) => Field::CostCentre(k),
             Field::Ledger(i) => Field::Amount(i.saturating_sub(1)),
             Field::Amount(i) => Field::Ledger(i),
             Field::Narration => Field::Amount(self.draft.rows.len().saturating_sub(1)),
@@ -460,16 +488,6 @@ impl VoucherEntryScreen {
         }
         match self.picker_items(masters).get(self.pick_index).cloned() {
             Some(PickerItem::Ledger(hit)) => {
-                if let Some(Outcome::Unsupported(u)) = masters
-                    .ledgers
-                    .get(&hit.id)
-                    .map(|l| entry_support(l, self.draft.is_single_entry()))
-                {
-                    return self.fail(self.tr.tf(
-                        "voucher.not_supported",
-                        &[("what", &u.what), ("reason", &u.reason)],
-                    ));
-                }
                 if let Some(r) = self.draft.rows.get_mut(i) {
                     r.ledger = Some(LedgerRef::Chosen(hit.id));
                     r.ledger_text = hit.name;
@@ -540,7 +558,18 @@ impl VoucherEntryScreen {
         if let Some(r) = self.draft.rows.get_mut(i) {
             r.amount_text = amount.to_rupees().to_string();
         }
-        if self.draft.is_single_entry() && self.line_tracks_bills(masters, i) {
+        if self.line_takes_cost(masters, i) {
+            // The ledger takes cost centres: they open before the bills and the next line.
+            return self.open_cost(i);
+        }
+        self.after_cost(masters, i);
+    }
+
+    /// What follows an accepted amount and its cost centres: the bill-wise details of a ledger
+    /// that tracks bills, or the next line.
+    pub(super) fn after_cost(&mut self, masters: &Masters, i: usize) {
+        let account_line = i == 0 && self.draft.is_single_entry();
+        if !account_line && self.line_tracks_bills(masters, i) {
             // The ledger tracks bills: its bill-wise details open before the next line.
             if let Some(r) = self.draft.rows.get_mut(i) {
                 r.bills_done = false;
@@ -627,9 +656,9 @@ impl VoucherEntryScreen {
         let Some(row) = self.draft.rows.get_mut(panel.row) else {
             return;
         };
+        let first = side.and_then(|side| open.iter().find(|b| b.open.side != side));
         if row.bills.is_empty()
-            && let (Some(first), Some(amount), Some(side)) = (open.first(), amount, side)
-            && first.open.side != side
+            && let (Some(first), Some(amount)) = (first, amount)
         {
             let part = first.open.amount.min(amount);
             row.bills.push(BillDraft {
@@ -641,15 +670,70 @@ impl VoucherEntryScreen {
             offered: true,
             ..panel
         });
+        // The keyboard waits on the first bill while the list is read; once it is here, it goes
+        // to the first bill the line can settle, or to the other references when there is none.
+        if self.focus == Field::Bill(0) && !self.settles(0) {
+            match self.next_bill(0) {
+                Some(k) => self.go(Field::Bill(k)),
+                None => self.go_ref(0),
+            }
+        }
     }
 
-    /// Enter on an open bill's amount: the next bill, or, after the last, accepts the details.
-    pub(super) fn submit_bill(&mut self, k: usize) {
-        let count = self.open_bills().map_or(0, <[_]>::len);
-        if k.saturating_add(1) < count {
-            return self.go(Field::Bill(k.saturating_add(1)));
+    /// Whether open bill `k` can be settled by the open line: an Against reference must be on
+    /// the side opposite the bill (`ledgerly_engine::bills::validate_bill_refs`), so a bill on
+    /// the line's own side takes no amount here.
+    pub(super) fn settles(&self, k: usize) -> bool {
+        let side = self
+            .panel
+            .and_then(|p| self.draft.rows.get(p.row))
+            .map(|r| r.side);
+        match (self.open_bills().and_then(|o| o.get(k)), side) {
+            (Some(bill), Some(side)) => bill.open.side != side,
+            (Some(_) | None, None) | (None, Some(_)) => false,
         }
-        self.accept_bills();
+    }
+
+    /// The first bill after `k` the open line can settle.
+    fn next_bill(&self, k: usize) -> Option<usize> {
+        let count = self.open_bills().map_or(0, <[_]>::len);
+        (k.saturating_add(1)..count).find(|j| self.settles(*j))
+    }
+
+    /// The last bill before `k` the open line can settle.
+    fn previous_bill(&self, k: usize) -> Option<usize> {
+        (0..k).rev().find(|j| self.settles(*j))
+    }
+
+    /// What the open line's typed bills and references add up to, when everything typed reads.
+    fn typed_total(&self) -> Option<ledgerly_core::Paise> {
+        let row = self.draft.rows.get(self.panel?.row)?;
+        let mut sum = ledgerly_core::Paise::ZERO;
+        let texts = row
+            .bills
+            .iter()
+            .map(|b| b.amount_text.as_str())
+            .chain(row.refs.iter().map(|r| r.amount_text.as_str()));
+        for text in texts.filter(|t| !t.trim().is_empty()) {
+            sum = sum.checked_add(eval_amount(text).ok()?).ok()?;
+        }
+        Some(sum)
+    }
+
+    /// Enter on an open bill's amount: the next bill the line can settle; after the last, the
+    /// details are accepted when the bills add up to the line, and otherwise the keyboard goes on
+    /// to the other references.
+    pub(super) fn submit_bill(&mut self, k: usize) {
+        if let Some(next) = self.next_bill(k) {
+            return self.go(Field::Bill(next));
+        }
+        let line = self
+            .panel
+            .and_then(|p| self.draft.line_amount(p.row).ok().flatten());
+        if line.is_some() && self.typed_total() == line {
+            return self.accept_bills();
+        }
+        self.go_ref(0);
     }
 
     /// Accepts the bill-wise details of the open line: what is settled must add up to the line's
@@ -685,7 +769,27 @@ impl VoucherEntryScreen {
                 Err(e) => return self.fail(e.to_string()),
             };
         }
-        if !typed.is_empty() && settled != amount {
+        let refs: Vec<super::refs::RefDraft> = self
+            .draft
+            .rows
+            .get(i)
+            .map_or_else(Vec::new, |r| super::refs::typed_refs(r).cloned().collect());
+        let side = self
+            .draft
+            .rows
+            .get(i)
+            .map_or(ledgerly_core::DrCr::Dr, |r| r.side);
+        for r in &refs {
+            let allocation = match super::refs::ref_allocation(r, side, i.saturating_add(1)) {
+                Ok(allocation) => allocation,
+                Err(e) => return self.fail(e.to_string()),
+            };
+            settled = match settled.checked_add(allocation.amount.amount) {
+                Ok(sum) => sum,
+                Err(e) => return self.fail(e.to_string()),
+            };
+        }
+        if !(typed.is_empty() && refs.is_empty()) && settled != amount {
             return self.fail(format!(
                 "The bills settle {} of {}. Make them add up to the line, or clear them to leave it On Account.",
                 crate::ui::format::amount(settled),
@@ -694,6 +798,7 @@ impl VoucherEntryScreen {
         }
         if let Some(row) = self.draft.rows.get_mut(i) {
             row.bills = typed;
+            row.refs = refs;
             row.bills_done = true;
         }
         self.panel = None;
@@ -701,7 +806,7 @@ impl VoucherEntryScreen {
     }
 
     /// Esc in the bill-wise details: back to the amount, with the details not accepted.
-    pub(super) fn close_bills(&mut self) {
+    pub fn close_bills(&mut self) {
         if let Some(panel) = self.panel.take() {
             self.go(Field::Amount(panel.row));
         }

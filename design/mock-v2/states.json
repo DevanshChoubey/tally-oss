@@ -658,6 +658,13 @@
    "description": "Paying a supplier pops the bill-wise allocation with open bills from the engine."
   },
   {
+   "id": "payment.cost-centres",
+   "kind": "happy",
+   "hash": "screen=payment&state=cost-centres",
+   "title": "Payment, cost centre allocation",
+   "description": "Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."
+  },
+  {
    "id": "payment.overdraft",
    "kind": "validation-error",
    "hash": "screen=payment&state=overdraft",
@@ -1635,7 +1642,7 @@
    "kind": "validation-error",
    "hash": "screen=purchase&state=reverse-charge-item",
    "title": "Purchase of an item set for reverse charge",
-   "description": "An item invoice of HDPE pipe set Applicable for Reverse Charge: the item marks the purchase and the supply date is asked on a head row of its own; the rule pack has no class of goods under reverse charge, so the engine refuses the tax and says why."
+   "description": "An item invoice of HDPE pipe set Applicable for Reverse Charge: the item marks the purchase and the supply date is asked on a head row of its own; HSN 3917 is in no class of goods under reverse charge (only 3915, plastic scrap, is), so the engine refuses the tax and says why."
   },
   {
    "id": "purchase.reverse-charge-f12-yes",
@@ -1692,6 +1699,13 @@
    "hash": "screen=journal&state=validation-error",
    "title": "Journal, does not balance",
    "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."
+  },
+  {
+   "id": "journal.bill-wise",
+   "kind": "happy",
+   "hash": "screen=journal&state=bill-wise",
+   "title": "Journal, bill-wise details",
+   "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."
   },
   {
    "id": "contra.default",
@@ -1797,6 +1811,27 @@
    "hash": "screen=stock-summary&state=provisional",
    "title": "Stock summary, provisional item",
    "description": "Steel pickaxe went 30 nos below zero on 19 Nov and is back to 70: its value is kept and marked Provisional, and so is the total."
+  },
+  {
+   "id": "cost-centres.default",
+   "kind": "happy",
+   "hash": "screen=cost-centres&state=default",
+   "title": "Cost category summary",
+   "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."
+  },
+  {
+   "id": "cost-centres.breakup",
+   "kind": "happy",
+   "hash": "screen=cost-centres&state=breakup",
+   "title": "Cost centre break-up",
+   "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."
+  },
+  {
+   "id": "cheque-register.default",
+   "kind": "happy",
+   "hash": "screen=cheque-register&state=default",
+   "title": "Cheque register",
+   "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."
   },
   {
    "id": "audit.default",

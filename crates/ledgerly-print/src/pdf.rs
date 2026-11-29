@@ -1438,6 +1438,29 @@ mod page {
         }
     }
 
+    /// One page of `width` by `height` points holding only `texts` (left edge, baseline, size,
+    /// text), with no margin and no page number: a cheque.
+    pub(super) fn free_page(
+        width: i32,
+        height: i32,
+        texts: &[(i32, i32, i32, String)],
+    ) -> Result<PrintedDocument, PrintError> {
+        let mut ops = Vec::with_capacity(texts.len());
+        for (x, baseline, size, text) in texts {
+            push_text(&mut ops, *x, *baseline, *size, false, text)?;
+        }
+        let pdf = write_pdf(width, height, std::slice::from_ref(&ops))?;
+        Ok(PrintedDocument {
+            pdf,
+            pages: vec![PageLayout {
+                width,
+                height,
+                items: ops.iter().map(Op::item).collect(),
+            }],
+            copies: 1,
+        })
+    }
+
     fn too_large() -> PrintError {
         PrintError::Render {
             reason: "the document has too many pages to number".to_owned(),
@@ -1755,6 +1778,25 @@ fn render_edoc(canvas: &mut Canvas, e: &EDocPrint<'_>) -> Result<(), PrintError>
         .collect();
     let module = (EDOC_QR_BOX / i32::try_from(side.max(1)).unwrap_or(EDOC_QR_BOX)).max(1);
     canvas.modules(&dark, side, module)
+}
+
+/// Splits `text` into lines no wider than `max_width` points at `size` (regular face).
+pub(crate) fn wrap_text(text: &str, max_width: i32, size: i32) -> Vec<String> {
+    page::wrap(text, max_width, size, false)
+}
+
+/// The line height of text of `size`.
+pub(crate) fn line_height(size: i32) -> i32 {
+    page::leading(size)
+}
+
+/// One page holding only the given texts (see `page::free_page`).
+pub(crate) fn free_page(
+    width: i32,
+    height: i32,
+    texts: &[(i32, i32, i32, String)],
+) -> Result<PrintedDocument, PrintError> {
+    page::free_page(width, height, texts)
 }
 
 /// Millimetres to whole points (72 per 25.4 mm), rounded to the nearest point.

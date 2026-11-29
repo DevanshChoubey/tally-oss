@@ -548,6 +548,14 @@ enum Fixture {
     /// The sample company with monthly filing recorded, so the unpaid bills name the return of
     /// each reversal: the mock's `gst.unpaid-bills`.
     GodavariMonthly,
+    /// The sample company with cost centres on, Branches (Nashik, Pune) and Head Office in
+    /// Primary Cost Category, and three journals allocated to them
+    /// ([`ledgerly_sample::cost_centres::create_with_cost_centres`]): the mock's
+    /// `cost-centres.*` and `payment.cost-centres`.
+    GodavariCost,
+    /// The sample company with one cheque range, leaves 4501 to 4525 ("Book 1") on Saptagiri
+    /// Commercial Bank A/c: the mock's `cheque-register.default`.
+    GodavariCheques,
     /// No company at all: the shell exactly as the app's `main` builds it
     /// (`Shell::cold_start`), with nothing opened. This is what a user sees on first launch.
     Cold,
@@ -675,6 +683,31 @@ impl Fixture {
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
             Fixture::Tds => Some(tds_file(dir, true)),
             Fixture::TdsNotEnabled => Some(tds_file(dir, false)),
+            Fixture::GodavariCost => {
+                let path = dir.join("snapshot-cost-centres.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                Some(
+                    ledgerly_sample::cost_centres::create_with_cost_centres(&path, sample_clock())
+                        .unwrap(),
+                )
+            }
+            Fixture::GodavariCheques => {
+                let mut api = godavari_company_file(dir);
+                let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+                    panic!("the sample's books are not readable");
+                };
+                let bank = books
+                    .masters
+                    .ledgers
+                    .values()
+                    .find(|l| l.name == "Saptagiri Commercial Bank A/c")
+                    .map(|l| l.id)
+                    .unwrap();
+                let range = ledgerly_api::ChequeRange::new(bank, 4501, 4525, "Book 1").unwrap();
+                let added = api.add_cheque_range(range).unwrap();
+                assert!(matches!(added, ledgerly_core::Outcome::Value(())));
+                Some(api)
+            }
             Fixture::GodavariMonthly => {
                 let mut api = godavari_company_file(dir);
                 let recorded = api
@@ -738,6 +771,8 @@ impl Fixture {
                     | Fixture::Tds
                     | Fixture::TdsNotEnabled
                     | Fixture::GodavariMonthly
+                    | Fixture::GodavariCost
+                    | Fixture::GodavariCheques
                     | Fixture::Cold
                     | Fixture::ColdRecent
                     | Fixture::ColdLocked => None,
@@ -863,6 +898,8 @@ impl Fixture {
             | Fixture::Tds
             | Fixture::TdsNotEnabled
             | Fixture::GodavariMonthly
+            | Fixture::GodavariCost
+            | Fixture::GodavariCheques
             | Fixture::Cold
             | Fixture::ColdRecent
             | Fixture::ColdLocked => {}
@@ -3636,6 +3673,27 @@ fn light_shots() -> Vec<Shot> {
             // the first particular.
             .press(&[SHIFT_ENTER, SHIFT_ENTER])
             .expect("Payment", None),
+        // s25: the mock's cost centres: 6,500 of freight split Pune 4,000 and Nashik 2,500, the
+        // keyboard on the next, empty centre.
+        shot("payment.cost-centres", &[(Key::F5, NONE)])
+            .type_text("Saptagiri")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("NEFT")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Freight inward")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("6500")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Pune")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("4000")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Nashik")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("2500")
+            .press(&[(Key::Enter, NONE)])
+            .expect("Payment", None)
+            .on(Fixture::GodavariCost),
         // A payment just opened: the keyboard is on the Account, whose list holds only the cash
         // and bank ledgers (mock `payment.account-list`).
         shot("payment.account-list", &[(Key::F5, NONE)]).expect("Payment", None),
@@ -4077,6 +4135,24 @@ fn light_shots() -> Vec<Shot> {
         .wait(30)
         .expect("Stock Journal", None)
         .on(Fixture::GodavariGodowns),
+        shot("cost-centres.default", &[palette])
+            .query("Cost Category Summary")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Cost category summary", "Cost centres")
+            .on(Fixture::GodavariCost),
+        shot("cost-centres.breakup", &[palette])
+            .query("Cost Category Summary")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Cost category summary", "Cost centres")
+            .seek("Pune")
+            .press(&[(Key::Enter, NONE)])
+            .expect("Pune", None)
+            .on(Fixture::GodavariCost),
+        shot("cheque-register.default", &[palette])
+            .query("Cheque Register")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Cheque register", "Cheque register")
+            .on(Fixture::GodavariCheques),
         shot("stock-summary.provisional", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])
@@ -4755,6 +4831,25 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::D, Modifiers::COMMAND)])
             .press(&[(Key::A, Modifiers::COMMAND)])
+            .expect("Journal", None),
+        // s25: the mock's `journal.bill-wise`: freight inward of 1,840.00 credited to Vardhaman
+        // Logistics. Its line opens the bill-wise details with VL/861 (on the same side, so it
+        // takes no amount) and the bill is typed as a New Ref, VL/902, for the whole line; the
+        // keyboard is on the next, empty reference.
+        shot("journal.bill-wise", &[(Key::F7, NONE)])
+            .on(Fixture::Godavari)
+            .type_text("Freight inward")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("1840")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Vardhaman")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            // The worker sends the open bills; the keyboard then moves to the first reference.
+            .wait(120)
+            .type_text("n")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("VL/902")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
             .expect("Journal", None),
         // The mock's `contra.default`: 30,000.00 of cash paid into the Saptagiri account.
         shot("contra.default", &[(Key::F4, NONE)])

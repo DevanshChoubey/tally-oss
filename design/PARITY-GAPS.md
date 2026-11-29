@@ -167,8 +167,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   agent: no SAC read), 9 and 9A (copyright: the 99733 codes do not split music, art and literary
   works), 10 (RBI Overseeing Committee), 11 (DSAs), 12 (business facilitator), 13 (business
   correspondent agent) and 16 (securities lending); IGST sl.1 (import of services: the engine refuses
-  an overseas supplier); s.9(4) for promoters (Notification 7/2019-CT(R), not read); the goods of
-  Notification 4/2017-CT(R) (not read). A voucher marked reverse charge for one of these is
+  an overseas supplier); s.9(4) for promoters (Notification 7/2019-CT(R), not read); goods of
+  Notification 4/2017-CT(R) sl.5 (lottery: no tariff entry), 6 (used vehicles, seized and old goods,
+  waste and scrap from the government) and 7 (Priority Sector Lending Certificates), whose column (2)
+  reads "Any Chapter", so no HSN can select them (and 36/2017, 11/2018 and 19/2023-CT(R), which made
+  and changed them, were read only in the West Bengal Finance Department's consolidated chart). The
+  other goods entries (sl.1 to 4A, 8, and 2A, 3B, 3C and 9 of 04/2026-CT(R) from 1.11.2026) are
+  built since s25, cited in the pack header; an HSN shorter than a notified tariff item (1404 against
+  1404 90 10) is Unsupported. A voucher marked reverse charge for one of these is
   Unsupported ("the rule pack says it is not", with the reason in words since s24), never charged.
   The purchase screen shows that refusal for a goods item set "Applicable for Reverse Charge"
   (`purchase.reverse-charge-item`); Ctrl+A saves nothing and says why.
@@ -545,6 +551,113 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   number is not an error).
 - **DELIBERATE** a debit note goes back to the supplier, as a purchase return is a Debit Note against
   the supplier in the accounting product; a note is titled "Credit Note" or "Debit Note".
+
+### Bill-wise details on every voucher kind (round s25)
+
+- Built in s25: the bill-wise details open on a payment, receipt, contra and journal line (and a
+  memorandum or reversing journal's) whose ledger tracks bills, after the line's amount (and its
+  cost centres). Under the party's open bills a second table takes Other references typed by hand,
+  of the four types the Bill-wise Details screen lists (New Ref, Agst Ref, Advance, On Account;
+  help.tallysolutions.com/article/Tally.ERP9/sales/sales-of-goods-services-tally.htm, read 2026-11-29; Advance and Agst Ref also in
+  help.tallysolutions.com/advances-received/, read 2026-11-29); a type is typed as any start of
+  its name. Mock `journal.bill-wise`. Before s25 a journal line of a bill-wise ledger was refused
+  at the pick as not supported.
+- **DELIBERATE** an open bill on the same side as the line (a credit to a supplier whose bill is
+  open on the credit side) takes no amount: the engine settles a bill only from the opposite side
+  (`ledgerly_engine::bills::validate_bill_refs`), so a further amount to that bill is a New Ref.
+  Its "Left open" row shows the whole open amount.
+- **DELIBERATE** a New Ref, Agst Ref or Advance needs a name, and an Agst Ref typed by hand must name
+  a bill open for the party; On Account takes no name. Enter on an empty type with nothing typed
+  leaves the whole line On Account, as before. An Agst Ref typed by hand on a bill listed above is
+  sent to that bill's row, and one on a bill of the line's own side is refused with the reason.
+- **DELIBERATE** the app draws the empty Type box of the next reference under the typed ones (the
+  keyboard is on it); the mock's `journal.bill-wise` shows only the hint row there. The popup's
+  words are English only, like the bill and cost-centre popups before it.
+- **NOT BUILT** on this screen, a Dr or Cr and a due date (credit period) per reference: each
+  reference takes the line's side, and a New Ref typed here is saved without a due date or credit
+  days (the voucher model and the XML import carry both; the screen has no column for them yet).
+
+### Interest calculation (round s25)
+
+- **NOT BUILT** interest calculation (a ledger's interest parameters, interest on outstanding bills
+  or on balances, and the interest reports). The pages read give the settings and reports but no
+  rule to compute a figure from: no formula for the interest of a period, no day-count rule (365 or
+  366 days, whether the first or last day counts), and no rounding rule beyond the words "rounded
+  off normally or upward or downward" with no limit or place. A figure worked out without them
+  would be a guess. Pages read on 2026-11-29:
+  help.tallysolutions.com/tally-prime/accounting/interest-calculation-tally/,
+  help.tallysolutions.com/docs/te9rel66/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_in_TallyERP.htm,
+  help.tallysolutions.com/docs/te9rel50/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_in_Simple_Mode.htm,
+  help.tallysolutions.com/docs/te9rel49/04_ADVANCED_FEATURES_IN_TALLY/01_Advanced_Accounting_Features_in_Tally/Interest_Calculations/Interest_Calculation_in_Advance_Mode.htm,
+  help.tallysolutions.com/article/te9rel52/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_Reports.htm and
+  help.tallysolutions.com/article/te9rel52/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_on_Ledger_Balances.htm.
+  Interest worked out elsewhere can be booked by hand with a journal; no ledger setting for
+  interest is kept, since nothing would read it.
+
+### Cheque register and cheque printing (round s25)
+
+- Built in s25: cheque ranges per bank account (From Number, To Number, Name of Cheque Book, as
+  help.tallysolutions.com/cheque-payments-set-up/, read 2026-11-29), kept as a `SettingChanged`
+  event (`cheque.ranges`); `ledgerly cheque-range list|add|remove` and `Api::add_cheque_range`.
+  A range must lie on a bank account, run upward and share no leaf with another range.
+- Built in s25: the Cheque Register (`ledgerly-reports/src/cheque_register.rs`), one row per bank
+  account with a range or an issued cheque, with Available Cheques, Unreconciled, Reconciled,
+  Cancelled and Out of Period, as help.tallysolutions.com/tally-prime/banking-utilities/cheque-register/
+  (read 2026-11-29). It opens from the report menu and the palette ("Cheque Register") and
+  `ledgerly export cheque-register`. Available is "not supported" for a bank with no range.
+- **DELIBERATE** against the mock's `cheque-register.default`: the count headings sit at the right
+  over their counts (the mock leaves them at the left), and the engine's note is at the foot of the
+  page, as in every report drawn in the generic look.
+- **DELIBERATE** the page names the columns but gives no rule for them. Ours: a cheque is Out of
+  Period when its cheque date (else the voucher date) is outside the report period; else
+  Cancelled when its voucher is cancelled; else Reconciled when the bank date is set; else
+  Unreconciled. A cheque on an optional voucher falls in no column but still uses its leaf.
+- Built in s25: a cheque printed to PDF from a user-defined layout (`ledgerly cheque-layout set`,
+  `ledgerly print-cheque`, `Api::print_cheque`). The layout gives the cheque's width and height
+  and, for the date, the payee, the amount in words and the amount in figures, a spot in mm.
+- **DELIBERATE** the layout's field names are ours (the product's appear only in screenshots) and
+  nothing has a default: a bank with no layout, or a cheque with no cheque date, is refused with
+  the reason. The date prints DD-MM-YYYY. The payee is the favouring name, else the one debit
+  ledger's name.
+- **NOT BUILT** in the app, setting a cheque layout or a range and printing a cheque: these are
+  reached from the CLI and the API only. The app shows the Cheque Register (mock state
+  `cheque-register.default`); the mock has no state for the layout or the range forms.
+- **NOT BUILT** the built-in bank formats (no source gives their dimensions), the cheque
+  alignment (Horizontal, Vertical-Centre, Vertical-Left, Vertical-Right) and the company name on
+  the cheque; printing goes to a PDF only (see "no printing to a device").
+- **NOT BUILT** the Blank column and marking a leaf blank or cancelled without a voucher: no page
+  read gives the fields such a mark keeps. Also not built: drilling from a register row to its
+  cheques, and the cheque status view.
+
+### Cost centres (round s25)
+
+- Built in s25: the Cost Category Summary, a Cost Centre Break-up (a centre's ledgers by ledger group)
+  and a Ledger Break-up (a ledger's centres in each category), from the report engine
+  (`ledgerly-reports/src/cost_centres.rs`), as help.tallysolutions.com/tally-prime/financial-controlling/cost-centre-or-profit-centre-tally/
+  and /docs/te9rel65/Reports/MIS_Reports/Cost_Category_Summary.htm (read 2026-11-29) describe. The CLI
+  writes each one as CSV or XLSX: `ledgerly export cost-centres FILE --from --to [--centre NAME
+  [--category NAME] | --ledger NAME] --out PATH`.
+- **DELIBERATE** a voucher line's cost allocations must add up to the line in each cost category they
+  use, or the voucher is refused (`validate_voucher`). The help pages read (allocate-payments-to-cost-centre,
+  cost-centre-allocation-tally, read 2026-11-29) do not say whether part of a line may stay unallocated;
+  the XML import already refuses such a line (`CostSumMismatch`), and a part left out would make a
+  centre's break-up disagree with the ledger without saying so. The reports refuse a category whose
+  allocations exceed the line.
+- **NOT BUILT** cost centre classes (F12 "Select Cost Centre/Class", splitting a line by percentages):
+  the help pages give no rounding rule for a percentage split that is not a whole paisa, so a split
+  could not be shown without guessing one. Missing source: the product's rounding of class splits.
+- **NOT BUILT** the reports' Monthly and Comparative columns, filters and other scenarios than Actual:
+  each is Unsupported with its reason.
+- Built in s25 (app): the Cost Category Summary opens from the palette ("Cost Category Summary",
+  mock `cost-centres.default`); Enter on a centre opens its break-up (`cost-centres.breakup`). On the
+  voucher entry screen (payment, receipt, contra, journal), Enter on the amount of a ledger with cost
+  centres applicable opens its cost centres (`payment.cost-centres`): a centre and its part per row,
+  Enter on an empty centre accepts, Esc goes back to the amount. The parts are saved under the line;
+  the engine refuses them on save when they do not add up.
+- **NOT BUILT** in the app: the Ledger Break-up (CLI and API only; the report viewer has no ledger
+  picker for it), and more than one cost category on a line: the popup allocates to the company's
+  first category (Primary Cost Category) and has no category list. The item invoice does not open
+  cost centres; a line there is saved without them.
 
 ## Sales invoice and item invoices (`sales-invoice.*`)
 

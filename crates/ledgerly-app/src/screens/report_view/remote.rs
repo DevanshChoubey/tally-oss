@@ -56,6 +56,7 @@ pub(super) fn drill_params(base: &ReportParams, key: &ViewKey) -> Result<ReportP
     let kind = match key {
         ViewKey::Group(group) => ReportKind::GroupLedgers(*group),
         ViewKey::Ledger(ledger) => ReportKind::LedgerVouchers(*ledger),
+        ViewKey::CostCentre(centre) => ReportKind::CostCentreBreakup(*centre),
         ViewKey::Voucher(_) => {
             return Err(Notice::Info(
                 "A voucher opens as its own screen, not as a report.".to_owned(),
@@ -148,6 +149,10 @@ pub(super) fn mock_lines(
                 | ReportKind::StockSummary
                 | ReportKind::GodownSummary
                 | ReportKind::BatchSummary
+                | ReportKind::CostCategorySummary
+                | ReportKind::CostCentreBreakup(_)
+                | ReportKind::CostLedgerBreakup(_)
+                | ReportKind::ChequeRegister
                 | ReportKind::Audit(_) => mock::trial_balance(detailed),
             })
         }
@@ -186,6 +191,10 @@ pub(super) fn mock_lines(
         | ReportKind::LedgerVouchers(_)
         | ReportKind::DayBook
         | ReportKind::Register(_)
+        | ReportKind::CostCategorySummary
+        | ReportKind::CostCentreBreakup(_)
+        | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister
         | ReportKind::Audit(
             AuditReportKind::IntegrityCertificate
             | AuditReportKind::ObjectHistory
@@ -237,6 +246,7 @@ fn view_key(key: &DrillKey) -> ViewKey {
         DrillKey::Ledger(l) => ViewKey::Ledger(*l),
         DrillKey::Voucher(v) => ViewKey::Voucher(*v),
         DrillKey::Item(i) => ViewKey::Item(*i),
+        DrillKey::CostCentre(c) => ViewKey::CostCentre(*c),
         DrillKey::Bill { ledger, name } => ViewKey::Bill {
             ledger: *ledger,
             name: name.clone(),

@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use ledgerly_api::ReportParams;
 use ledgerly_core::{
-    Date, GroupId, LedgerId, Outcome, Paise, Period, Qty, SignedAmount, StockItemId, Unsupported,
-    VoucherId,
+    CostCentreId, Date, GroupId, LedgerId, Outcome, Paise, Period, Qty, SignedAmount, StockItemId,
+    Unsupported, VoucherId,
 };
 use thiserror::Error;
 
@@ -66,6 +66,8 @@ pub enum ViewKey {
     Voucher(VoucherId),
     /// A stock item.
     Item(StockItemId),
+    /// A cost centre.
+    CostCentre(CostCentreId),
     /// A bill.
     Bill {
         /// Ledger the bill belongs to.

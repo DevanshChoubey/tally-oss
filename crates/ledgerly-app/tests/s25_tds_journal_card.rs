@@ -83,6 +83,9 @@ fn journal(name: &str, lines: &[(LedgerId, DrCr, &str)]) -> (VoucherEntryScreen,
             amount_text: "20000".to_owned(),
             bills: Vec::new(),
             bills_done: false,
+            cost: Vec::new(),
+            cost_done: false,
+            refs: Vec::new(),
         })
         .collect();
     let app = AppCtx {

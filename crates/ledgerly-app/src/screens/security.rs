@@ -1751,7 +1751,7 @@ const ACCESSES: [Access; 7] = [
 ];
 
 /// The reports a level can name one by one.
-const REPORTS: [ReportFacility; 11] = [
+const REPORTS: [ReportFacility; 12] = [
     ReportFacility::BalanceSheet,
     ReportFacility::ProfitAndLoss,
     ReportFacility::TrialBalance,
@@ -1763,6 +1763,7 @@ const REPORTS: [ReportFacility; 11] = [
     ReportFacility::StockSummary,
     ReportFacility::EditLog,
     ReportFacility::GstReports,
+    ReportFacility::CostCentres,
 ];
 
 /// Every facility a line can name: the broad ones, each voucher type and each report.

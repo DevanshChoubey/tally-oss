@@ -259,6 +259,10 @@ fn check_kind(params: &ReportParams) -> Result<(), ReportError> {
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
         | ReportKind::BatchSummary
+        | ReportKind::CostCategorySummary
+        | ReportKind::CostCentreBreakup(_)
+        | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister
         | ReportKind::Audit(_) => Err(ReportError::Invalid {
             field: "kind".to_owned(),
             reason: "balance_sheet needs ReportKind::BalanceSheet".to_owned(),

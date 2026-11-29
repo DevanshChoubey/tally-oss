@@ -141,6 +141,8 @@ pub enum ReportFacility {
     Outstandings,
     /// Stock summary.
     StockSummary,
+    /// The cost-centre reports (cost category summary, cost centre and ledger break-up).
+    CostCentres,
     /// The edit log and the other audit reports.
     EditLog,
     /// GST returns and their exports.
@@ -161,6 +163,7 @@ impl ReportFacility {
             Self::Registers => "Registers",
             Self::Outstandings => "Outstandings",
             Self::StockSummary => "Stock Summary",
+            Self::CostCentres => "Cost Centres",
             Self::EditLog => "Edit Log",
             Self::GstReports => "GST Reports",
         }

@@ -1,5 +1,7 @@
-# Reverse charge on services: the classes of CGST Act s.9(3) (Notification No. 13/2017-Central Tax (Rate))
-# and IGST Act s.5(3) (Notification No. 10/2017-Integrated Tax (Rate)), as amended. Read by `rcm.rs`.
+# Reverse charge: the classes of services of CGST Act s.9(3) (Notification No. 13/2017-Central Tax
+# (Rate)) and IGST Act s.5(3) (Notification No. 10/2017-Integrated Tax (Rate)), and the classes of
+# goods of Notification No. 4/2017-Central Tax (Rate) and 4/2017-Integrated Tax (Rate), as amended.
+# Read by `rcm.rs`.
 #
 # Sources, all read on 2026-11-27 from CBIC's tax information portal
 # <https://taxinformation.cbic.gov.in/view-pdf/<id>/ENG/Notifications> (the PDF behind each id was
@@ -48,29 +50,82 @@
 # books cannot check. A class with `requires` is charged only when the user marks the voucher reverse
 # charge, which declares those conditions.
 #
+# Goods (CGST Act s.9(3), Notification No. 4/2017-Central Tax (Rate), and IGST Act s.5(3),
+# Notification No. 4/2017-Integrated Tax (Rate)), as amended. Read on 2026-11-29:
+#   4/2017-CT(R), GSR 676(E) 28.06.2017, in force 1.7.2017: GST Council's copy
+#     <https://gstcouncil.gov.in/sites/default/files/2024-05/download_6.pdf> (sl.1 0801 cashew nuts,
+#     not shelled or peeled; sl.2 1404 90 10 bidi wrapper leaves (tendu); sl.3 2401 tobacco leaves;
+#     each from an agriculturist to any registered person; sl.4 5004 to 5006 silk yarn, from any
+#     person who manufactures silk yarn from raw silk or silk worm cocoons for supply of silk yarn;
+#     sl.5 supply of lottery, no tariff entry).
+#   43/2017-CT(R) 14.11.2017, from 15.11.2017 (sl.4A 5201 raw cotton, agriculturist):
+#     <https://www.gstcouncil.gov.in/sites/default/files/2024-05/download_68.pdf>; its note names
+#     36/2017-CT(R) (GSR 1285(E), 13.10.2017) as the amendment before it.
+#   10/2021-CT(R) 30.09.2021, from 1.10.2021 (sl.3A essential oils 33012400, 33012510, 33012520,
+#     33012530, 33012540, any unregistered person): <https://cbic-gst.gov.in/pdf/central-tax-rate/notfctn-10-2021-cgst-rate.pdf>;
+#     its note names 11/2018-CT(R) (GSR 504(E), 28.05.2018) as the amendment before it.
+#   14/2022-CT(R) 30.12.2022, from 1.1.2023 (sl.3A substituted: adds 3301 25 90 and Mentha
+#     arvensis): <https://cbic-gst.gov.in/pdf/central-tax-rate/14_2022-ctr-eng.pdf>.
+#   06/2024-CT(R) 08.10.2024, GSR 614(E), from 10.10.2024 (sl.8 chapters 72 to 81, metal scrap, any
+#     unregistered person): <https://gstcouncil.gov.in/sites/default/files/2024-10/ctr-06-2024.pdf>;
+#     its note names 19/2023-CT(R) (GSR 780(E), 19.10.2023) as the amendment before it.
+#   04/2026-CT(R) and 04/2026-IT(R), from 1.11.2026 (sl.2A 1518 used cooking oil, sl.3B 3915 waste
+#     and scrap of plastics, sl.3C 4004 waste and scrap of tyres, sl.9 8549 electrical and
+#     electronics waste and scrap; each from any unregistered person): read in the gazette-format
+#     copies <https://caalley.com/gst26/cgst-rate-notification-04.pdf> and
+#     <https://caalley.com/gst26/igst-rate-notification-04.pdf> (no CBIC or Council copy could be
+#     opened). Both copies say "New Delhi, the 27th October, 2026"; CBIC's notification list
+#     (taxinformation.cbic.gov.in, GST > Notifications > Central Tax (Rate), 2026) dates 04/2026-CT(R)
+#     28-Oct-2026. The date in force (1.11.2026) is the same in both. Their notes name 06/2024-CT(R)
+#     and 06/2024-IT(R) (GSR 616(E)) as the amendments before them, so the chain is complete.
+#   Amendment history on CBIC's portal (history page of 4/2017-CT(R) and 4/2017-IT(R)) lists
+#     36/2017, 43/2017, 11/2018, 10/2021 and 14/2022-CT(R) and 37/2017, 45/2017, 12/2018, 10/2021 and
+#     14/2022-IT(R); 19/2023, 06/2024 and 04/2026 are not on it. 36/2017 (sl.6), 11/2018 (sl.7) and
+#     19/2023 (sl.6 supplier) were read only in the West Bengal Finance Department's consolidated
+#     chart "as amended up to 20.10.2023" <https://comtax.wb.gov.in/GST/GST_PPU/RCM_Goods_9(3).pdf>,
+#     which carries a disclaimer; none of them is built. The IGST serial numbers are the CGST ones
+#     (04/2026-IT(R) inserts after the same S. Nos. 2, 3A and 8); of 4/2017-IT(R)'s chain only
+#     04/2026-IT(R) was read in full.
+# Column (3) is narrower than the heading of column (2) for most goods entries (unshelled cashew in
+# 0801, metal scrap in chapters 72 to 81, used cooking oil in 1518, tyres in 4004). Where the books
+# cannot tell the description or the supplier (an agriculturist, a silk-yarn maker), the class
+# carries `requires`, so it is charged only when the user marks the purchase. 3915 (waste, parings
+# and scrap of plastics), 8549 (electrical and electronic waste and scrap) and the essential-oil
+# tariff items are the description itself.
+#
 # Not built (see design/PARITY-GAPS.md, "Reverse charge"): CT sl.5/5A (IT 6/6A) government services,
 # 5B/5C (TDR, FSI, long-term lease to a promoter), 6 (directors), 7 (insurance agents), 8 (recovery
 # agents), 9/9A (copyright), 10 (RBI Overseeing Committee), 11 (DSAs), 12 (business facilitators),
-# 13 (business correspondent agents), 16 (securities lending), IT sl.1 (import of services), the
-# goods of Notification No. 4/2017-CT(R), s.9(4) (Notification No. 7/2019-CT(R), promoters), and
-# every date before 18 July 2022: the index starts on the day 05/2022-CT(R) came into force, so
-# earlier dates are Unsupported.
+# 13 (business correspondent agents), 16 (securities lending), IT sl.1 (import of services); goods
+# sl.5 (lottery: no tariff entry), sl.6 (used vehicles, seized and confiscated goods, old and used
+# goods, waste and scrap from the government: "Any Chapter") and sl.7 (Priority Sector Lending
+# Certificates: "Any Chapter"), which no HSN prefix can express; s.9(4) (Notification No.
+# 7/2019-CT(R), promoters); and every date before 18 July 2022: the index starts on the day
+# 05/2022-CT(R) came into force, so earlier dates are Unsupported.
 version = "2026.1-rcm"
 
 [[entry]]
 id = "rcm.classes"
 effective_from = "2022-07-18"
 effective_to = "2024-10-09"
-legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 14/2023-CT(R) and 17/2023-IT(R)"
+legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 14/2023-CT(R) and 17/2023-IT(R); Notification No. 4/2017-CT(R) and 4/2017-IT(R) as amended up to 14/2022"
 [entry.params]
-ids = "gta,legal,arbitral,sponsorship,security,motor_vehicle_rental,residential_rent"
+ids = "gta,legal,arbitral,sponsorship,security,motor_vehicle_rental,residential_rent,cashew,bidi_leaves,tobacco_leaves,mint_oils,silk_yarn,raw_cotton"
 
 [[entry]]
 id = "rcm.classes"
 effective_from = "2024-10-10"
-legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 08/2026-CT(R) and 08/2026-IT(R)"
+effective_to = "2026-10-31"
+legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 08/2026-CT(R) and 08/2026-IT(R); Notification No. 4/2017-CT(R) and 4/2017-IT(R) as amended up to 06/2024"
 [entry.params]
-ids = "gta,legal,arbitral,sponsorship,security,motor_vehicle_rental,residential_rent,commercial_rent_unregistered"
+ids = "gta,legal,arbitral,sponsorship,security,motor_vehicle_rental,residential_rent,commercial_rent_unregistered,cashew,bidi_leaves,tobacco_leaves,mint_oils,silk_yarn,raw_cotton,metal_scrap"
+
+[[entry]]
+id = "rcm.classes"
+effective_from = "2026-11-01"
+legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 08/2026-CT(R) and 08/2026-IT(R); Notification No. 4/2017-CT(R) and 4/2017-IT(R) as amended up to 04/2026"
+[entry.params]
+ids = "gta,legal,arbitral,sponsorship,security,motor_vehicle_rental,residential_rent,commercial_rent_unregistered,cashew,bidi_leaves,tobacco_leaves,mint_oils,silk_yarn,raw_cotton,metal_scrap,used_cooking_oil,plastic_scrap,tyre_scrap,e_waste"
 
 # GTA, road transport. Column (4) lists any person registered under the GST Acts among the
 # recipients, so a registered company is always one. The first proviso (29/2018) excludes
@@ -194,5 +249,138 @@ effective_from = "2024-10-10"
 legal_ref = "Notification No. 13/2017-CT(R) sl.5AB and 10/2017-IT(R) sl.6AB, inserted by 09/2024-CT(R) and 09/2024-IT(R) from 10 October 2024"
 [entry.params]
 hsn_prefixes = "997212"
+supplier = "unregistered"
+recipient = "registered"
+
+# ---- Goods: Notification No. 4/2017-CT(R) and 4/2017-IT(R) (sources in the header) ----
+
+# Cashew nuts, not shelled or peeled (0801 also holds shelled cashew, coconuts and brazil nuts), from
+# an agriculturist, to any registered person.
+[[entry]]
+id = "rcm.class.cashew"
+effective_from = "2017-07-01"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.1"
+[entry.params]
+hsn_prefixes = "0801"
+supplier = "any"
+recipient = "registered"
+requires = "the goods are cashew nuts, not shelled or peeled, and the supplier is an agriculturist"
+
+# Bidi wrapper leaves (tendu), tariff item 1404 90 10, from an agriculturist.
+[[entry]]
+id = "rcm.class.bidi_leaves"
+effective_from = "2017-07-01"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.2"
+[entry.params]
+hsn_prefixes = "14049010"
+supplier = "any"
+recipient = "registered"
+requires = "the supplier is an agriculturist"
+
+# Tobacco leaves (2401 also holds tobacco refuse), from an agriculturist.
+[[entry]]
+id = "rcm.class.tobacco_leaves"
+effective_from = "2017-07-01"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.3"
+[entry.params]
+hsn_prefixes = "2401"
+supplier = "any"
+recipient = "registered"
+requires = "the goods are tobacco leaves and the supplier is an agriculturist"
+
+# Essential oils of peppermint and other mints, by tariff item, from any unregistered person
+# (10/2021, from 1.10.2021; substituted by 14/2022 from 1.1.2023, adding 3301 25 90).
+[[entry]]
+id = "rcm.class.mint_oils"
+effective_from = "2021-10-01"
+effective_to = "2022-12-31"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.3A, inserted by 10/2021-CT(R) and 10/2021-IT(R) from 1 October 2021"
+[entry.params]
+hsn_prefixes = "33012400,33012510,33012520,33012530,33012540"
+supplier = "unregistered"
+recipient = "registered"
+
+[[entry]]
+id = "rcm.class.mint_oils"
+effective_from = "2023-01-01"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.3A, as substituted by 14/2022-CT(R) and 14/2022-IT(R) from 1 January 2023"
+[entry.params]
+hsn_prefixes = "33012400,33012510,33012520,33012530,33012540,33012590"
+supplier = "unregistered"
+recipient = "registered"
+
+# Silk yarn (5004 to 5006), from a person who manufactures silk yarn from raw silk or silk worm
+# cocoons for supply of silk yarn.
+[[entry]]
+id = "rcm.class.silk_yarn"
+effective_from = "2017-07-01"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.4"
+[entry.params]
+hsn_prefixes = "5004,5005,5006"
+supplier = "any"
+recipient = "registered"
+requires = "the supplier manufactures silk yarn from raw silk or silk worm cocoons for supply of silk yarn"
+
+# Raw cotton (5201), from an agriculturist (43/2017, from 15.11.2017).
+[[entry]]
+id = "rcm.class.raw_cotton"
+effective_from = "2017-11-15"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.4A, inserted by 43/2017-CT(R) and 45/2017-IT(R) from 15 November 2017"
+[entry.params]
+hsn_prefixes = "5201"
+supplier = "any"
+recipient = "registered"
+requires = "the supplier is an agriculturist"
+
+# Metal scrap falling in chapters 72 to 81, from any unregistered person (06/2024, from 10.10.2024).
+# The chapters hold every article of those metals, so the books cannot tell scrap.
+[[entry]]
+id = "rcm.class.metal_scrap"
+effective_from = "2024-10-10"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.8, inserted by 06/2024-CT(R) and 06/2024-IT(R) from 10 October 2024"
+[entry.params]
+hsn_prefixes = "72,73,74,75,76,77,78,79,80,81"
+supplier = "unregistered"
+recipient = "registered"
+requires = "the goods are metal scrap"
+
+# Used cooking oil (1518 also holds other chemically modified fats and oils), from any unregistered
+# person (04/2026, from 1.11.2026).
+[[entry]]
+id = "rcm.class.used_cooking_oil"
+effective_from = "2026-11-01"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.2A, inserted by 04/2026-CT(R) and 04/2026-IT(R) from 1 November 2026"
+[entry.params]
+hsn_prefixes = "1518"
+supplier = "unregistered"
+recipient = "registered"
+requires = "the goods are used cooking oil"
+
+[[entry]]
+id = "rcm.class.plastic_scrap"
+effective_from = "2026-11-01"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.3B, inserted by 04/2026-CT(R) and 04/2026-IT(R) from 1 November 2026"
+[entry.params]
+hsn_prefixes = "3915"
+supplier = "unregistered"
+recipient = "registered"
+
+# Waste and scrap of tyres (4004 holds waste, parings and scrap of all soft rubber).
+[[entry]]
+id = "rcm.class.tyre_scrap"
+effective_from = "2026-11-01"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.3C, inserted by 04/2026-CT(R) and 04/2026-IT(R) from 1 November 2026"
+[entry.params]
+hsn_prefixes = "4004"
+supplier = "unregistered"
+recipient = "registered"
+requires = "the goods are waste and scrap of tyres"
+
+[[entry]]
+id = "rcm.class.e_waste"
+effective_from = "2026-11-01"
+legal_ref = "Notification No. 4/2017-CT(R) and 4/2017-IT(R) sl.9, inserted by 04/2026-CT(R) and 04/2026-IT(R) from 1 November 2026"
+[entry.params]
+hsn_prefixes = "8549"
 supplier = "unregistered"
 recipient = "registered"

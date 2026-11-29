@@ -1,6 +1,6 @@
 use ledgerly_core::{
-    Date, GroupId, LedgerId, MoneyError, Paise, Period, PeriodError, Qty, SignedAmount,
-    StockItemId, Unsupported, VoucherId, VoucherTypeId,
+    CostCentreId, Date, GroupId, LedgerId, MoneyError, Paise, Period, PeriodError, Qty,
+    SignedAmount, StockItemId, Unsupported, VoucherId, VoucherTypeId,
 };
 use ledgerly_model::{BaseVoucherKind, Scenario};
 use serde::{Deserialize, Serialize};
@@ -58,6 +58,16 @@ pub enum ReportKind {
     GodownSummary,
     /// Batch summary: every item kept in batches, with its batches (round s25).
     BatchSummary,
+    /// Cost Category Summary: each cost category with its cost centres.
+    CostCategorySummary,
+    /// Cost Centre Break-up of one cost centre: its ledgers by group.
+    CostCentreBreakup(CostCentreId),
+    /// Ledger Break-up of one ledger: the cost centres it was allocated to.
+    CostLedgerBreakup(LedgerId),
+    /// Cheque Register, bank-wise: each bank account's cheques by status (round s25). The cheque
+    /// ranges are company settings, so the API reads them and passes them to
+    /// [`crate::cheque_register::cheque_register`].
+    ChequeRegister,
     /// An auditor report.
     Audit(AuditReportKind),
 }
@@ -123,6 +133,8 @@ pub enum DrillKey {
     Voucher(VoucherId),
     /// A stock item.
     Item(StockItemId),
+    /// A cost centre (its Cost Centre Break-up).
+    CostCentre(CostCentreId),
     /// A bill.
     Bill {
         /// Ledger.

@@ -107,6 +107,8 @@ impl VoucherEntryScreen {
             self.create = None;
         } else if self.panel.is_some() {
             self.close_bills();
+        } else if self.cost_panel.is_some() {
+            self.close_cost();
         } else if self.confirm_discard {
             self.confirm_discard = false;
         } else if self.searching() {
