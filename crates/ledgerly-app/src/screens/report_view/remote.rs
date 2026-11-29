@@ -152,6 +152,7 @@ pub(super) fn mock_lines(
                 | ReportKind::CostCategorySummary
                 | ReportKind::CostCentreBreakup(_)
                 | ReportKind::CostLedgerBreakup(_)
+                | ReportKind::ChequeRegister
                 | ReportKind::Audit(_) => mock::trial_balance(detailed),
             })
         }
@@ -193,6 +194,7 @@ pub(super) fn mock_lines(
         | ReportKind::CostCategorySummary
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister
         | ReportKind::Audit(
             AuditReportKind::IntegrityCertificate
             | AuditReportKind::ObjectHistory

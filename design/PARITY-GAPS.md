@@ -593,6 +593,35 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Interest worked out elsewhere can be booked by hand with a journal; no ledger setting for
   interest is kept, since nothing would read it.
 
+### Cheque register and cheque printing (round s25)
+
+- Built in s25: cheque ranges per bank account (From Number, To Number, Name of Cheque Book, as
+  help.tallysolutions.com/cheque-payments-set-up/, read 2026-11-29), kept as a `SettingChanged`
+  event (`cheque.ranges`); `ledgerly cheque-range list|add|remove` and `Api::add_cheque_range`.
+  A range must lie on a bank account, run upward and share no leaf with another range.
+- Built in s25: the Cheque Register (`ledgerly-reports/src/cheque_register.rs`), one row per bank
+  account with a range or an issued cheque, with Available Cheques, Unreconciled, Reconciled,
+  Cancelled and Out of Period, as help.tallysolutions.com/tally-prime/banking-utilities/cheque-register/
+  (read 2026-11-29). It opens from the report menu and the palette ("Cheque Register") and
+  `ledgerly export cheque-register`. Available is "not supported" for a bank with no range.
+- **DELIBERATE** the page names the columns but gives no rule for them. Ours: a cheque is Out of
+  Period when its cheque date (else the voucher date) is outside the report period; else
+  Cancelled when its voucher is cancelled; else Reconciled when the bank date is set; else
+  Unreconciled. A cheque on an optional voucher falls in no column but still uses its leaf.
+- Built in s25: a cheque printed to PDF from a user-defined layout (`ledgerly cheque-layout set`,
+  `ledgerly print-cheque`, `Api::print_cheque`). The layout gives the cheque's width and height
+  and, for the date, the payee, the amount in words and the amount in figures, a spot in mm.
+- **DELIBERATE** the layout's field names are ours (the product's appear only in screenshots) and
+  nothing has a default: a bank with no layout, or a cheque with no cheque date, is refused with
+  the reason. The date prints DD-MM-YYYY. The payee is the favouring name, else the one debit
+  ledger's name.
+- **NOT BUILT** the built-in bank formats (no source gives their dimensions), the cheque
+  alignment (Horizontal, Vertical-Centre, Vertical-Left, Vertical-Right) and the company name on
+  the cheque; printing goes to a PDF only (see "no printing to a device").
+- **NOT BUILT** the Blank column and marking a leaf blank or cancelled without a voucher: no page
+  read gives the fields such a mark keeps. Also not built: drilling from a register row to its
+  cheques, and the cheque status view.
+
 ### Cost centres (round s25)
 
 - Built in s25: the Cost Category Summary, a Cost Centre Break-up (a centre's ledgers by ledger group)

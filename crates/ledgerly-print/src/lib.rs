@@ -1,5 +1,6 @@
 //! Print templates and PDF rendering.
 
+pub mod cheque;
 pub mod pdf;
 pub mod setup;
 pub mod template;

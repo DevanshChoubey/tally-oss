@@ -493,6 +493,7 @@ fn dates_text(params: &ReportParams) -> String {
         | ReportKind::CostCategorySummary
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister
         | ReportKind::Audit(_) => false,
     };
     let (from, to) = (params.period.from(), params.period.to());

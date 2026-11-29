@@ -18,6 +18,8 @@ mod bank;
 mod bank_ai;
 mod brs_statement;
 mod certificate;
+mod cheque_print;
+mod cheque_ranges;
 mod command;
 mod company_vault;
 mod composition;
@@ -128,6 +130,8 @@ pub use ledgerly_gst::unpaid_bills::{BillStatus, UnpaidBill, UnpaidBillsWorking}
 pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
+pub use ledgerly_print::cheque::ChequeLayout;
+pub use ledgerly_reports::cheque_register::ChequeRange;
 pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
 pub use users::{ADMINISTRATOR, UserAccount};

@@ -64,6 +64,10 @@ pub enum ReportKind {
     CostCentreBreakup(CostCentreId),
     /// Ledger Break-up of one ledger: the cost centres it was allocated to.
     CostLedgerBreakup(LedgerId),
+    /// Cheque Register, bank-wise: each bank account's cheques by status (round s25). The cheque
+    /// ranges are company settings, so the API reads them and passes them to
+    /// [`crate::cheque_register::cheque_register`].
+    ChequeRegister,
     /// An auditor report.
     Audit(AuditReportKind),
 }

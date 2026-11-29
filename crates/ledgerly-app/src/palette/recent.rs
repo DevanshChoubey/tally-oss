@@ -47,6 +47,7 @@ fn live_detail(api: &Api, books: &Books, target: &PaletteTarget) -> Option<Strin
             | ReportKind::CostCategorySummary
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_)
+            | ReportKind::ChequeRegister
             | ReportKind::Audit(_) => None,
         },
         PaletteTarget::Master(key) => match report_from_key(key)? {
@@ -75,6 +76,7 @@ fn live_detail(api: &Api, books: &Books, target: &PaletteTarget) -> Option<Strin
             | ReportKind::CostCategorySummary
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_)
+            | ReportKind::ChequeRegister
             | ReportKind::Audit(_) => None,
         },
         PaletteTarget::Command(_)

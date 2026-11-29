@@ -337,7 +337,8 @@ impl Mock {
             | ReportKind::DayBook
             | ReportKind::Register(_)
             | ReportKind::CostCentreBreakup(_)
-            | ReportKind::CostLedgerBreakup(_) => None,
+            | ReportKind::CostLedgerBreakup(_)
+            | ReportKind::ChequeRegister => None,
         }
     }
 

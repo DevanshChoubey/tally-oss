@@ -250,6 +250,7 @@ fn look_of(kind: &ReportKind) -> Look {
         | ReportKind::CostCategorySummary
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister
         | ReportKind::Audit(_) => mock::Mock::of(kind).map_or(Look::Generic, Look::Mock),
     }
 }
@@ -264,7 +265,9 @@ pub fn drill_title(title: &str, kind: &ReportKind) -> String {
         ReportKind::GroupLedgers(_) => "Group Ledgers: ",
         ReportKind::LedgerVouchers(_) => "Ledger Vouchers: ",
         ReportKind::CostCentreBreakup(_) => "Cost Centre Break-up: ",
-        ReportKind::CostCategorySummary | ReportKind::CostLedgerBreakup(_) => {
+        ReportKind::CostCategorySummary
+        | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister => {
             return title.to_owned();
         }
         ReportKind::BalanceSheet
@@ -980,6 +983,7 @@ impl ReportViewScreen {
                 | ReportKind::CostCentreBreakup(_) => true,
                 ReportKind::CostCategorySummary
                 | ReportKind::CostLedgerBreakup(_)
+                | ReportKind::ChequeRegister
                 | ReportKind::BalanceSheet
                 | ReportKind::DayBook
                 | ReportKind::TrialBalance

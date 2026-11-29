@@ -78,6 +78,10 @@ pub(crate) fn run(
         ReportKind::CostCategorySummary => cost_category_summary(books, p)?,
         ReportKind::CostCentreBreakup(centre) => cost_centre_breakup(books, p, *centre)?,
         ReportKind::CostLedgerBreakup(ledger) => ledger_breakup(books, p, *ledger)?,
+        ReportKind::ChequeRegister => {
+            let ranges = crate::cheque_ranges::ranges_in(&read_all(store)?)?;
+            ledgerly_reports::cheque_register::cheque_register(books, p, &ranges)?
+        }
         ReportKind::Audit(kind) => audit(store, books, kind, p)?,
     };
     Ok(out)
