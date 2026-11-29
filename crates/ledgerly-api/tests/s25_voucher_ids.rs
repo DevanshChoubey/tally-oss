@@ -206,3 +206,52 @@ fn a_voucher_posted_with_a_named_id_keeps_it() {
     };
     assert_eq!(posted, VoucherId(40));
 }
+
+#[test]
+fn a_voucher_posted_after_the_highest_one_was_deleted_is_saved_and_survives_a_reopen() {
+    // derived: `next_id` gives one more than the largest id in use; once voucher 2 is deleted the
+    // largest in use is 1, so the next post is saved as 2 (the same rule `Create*` commands use for
+    // masters). The store must accept that id again and keep it after the file is reopened.
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = new_company(dir.path());
+    api.execute(Command::CreateLedger(creditor("Supplier")))
+        .unwrap();
+    let b = books(&api);
+    let supplier = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Supplier")
+        .unwrap()
+        .id;
+    for _ in 0..2 {
+        let b = books(&api);
+        match api
+            .execute(Command::PostVoucher(journal(&b, None, cash(&b), supplier)))
+            .unwrap()
+        {
+            Outcome::Value(_) => {}
+            Outcome::Unsupported(u) => panic!("{u:?}"),
+        }
+    }
+    match api.execute(Command::DeleteVoucher(VoucherId(2))).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let b = books(&api);
+    let mut again = journal(&b, None, cash(&b), supplier);
+    again.narration = "after the delete".to_owned();
+    let id = match api.execute(Command::PostVoucher(again)).unwrap() {
+        Outcome::Value(r) => r.posted.unwrap().id,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!(id, VoucherId(2));
+    drop(api);
+    let api = Api::open(&dir.path().join("c.ledgerly")).unwrap();
+    let b = books(&api);
+    assert_eq!(
+        b.vouchers.keys().copied().collect::<Vec<_>>(),
+        vec![VoucherId(1), VoucherId(2)]
+    );
+    assert_eq!(b.vouchers[&VoucherId(2)].narration, "after the delete");
+}
