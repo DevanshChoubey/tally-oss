@@ -152,6 +152,49 @@ fn check_party(v: &Voucher, base: BaseVoucherKind, masters: &Masters) -> Result<
 
 /// The debit and credit totals of a set of ledger lines.
 ///
+/// The Source and Destination totals of a stock journal's lines (round s25), for the stock
+/// journal screen, which asks here instead of adding lines itself (rule C4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JournalTotals {
+    /// Total of the Source (Consumption) lines.
+    pub source: Paise,
+    /// Total of the Destination (Production) lines.
+    pub destination: Paise,
+}
+
+impl JournalTotals {
+    /// Totals the lines per side.
+    ///
+    /// # Errors
+    /// [`VoucherError::Invalid`] for a line with no side; [`VoucherError::Money`] when a total
+    /// overflows.
+    pub fn of(lines: &[crate::voucher::InventoryLine]) -> Result<JournalTotals, VoucherError> {
+        let mut source = Paise::ZERO;
+        let mut destination = Paise::ZERO;
+        for (i, line) in lines.iter().enumerate() {
+            match line.refs.side {
+                Some(crate::voucher::JournalSide::Source) => {
+                    source = source.checked_add(line.amount)?;
+                }
+                Some(crate::voucher::JournalSide::Destination) => {
+                    destination = destination.checked_add(line.amount)?;
+                }
+                None => {
+                    return Err(VoucherError::Invalid {
+                        field: format!("inventory line {}", i.saturating_add(1)),
+                        reason: "a stock journal line goes on the Source or the Destination side"
+                            .to_owned(),
+                    });
+                }
+            }
+        }
+        Ok(JournalTotals {
+            source,
+            destination,
+        })
+    }
+}
+
 /// The same sums `validate_voucher` checks for balance (spec 5 invariant 1); a screen that shows
 /// a voucher's totals asks here instead of adding lines itself (rule C4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

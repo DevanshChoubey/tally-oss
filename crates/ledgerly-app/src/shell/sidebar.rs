@@ -71,6 +71,7 @@ pub fn command_route(action: Action) -> CommandRoute {
         | Action::NewPurchase
         | Action::NewCreditNote
         | Action::NewDebitNote
+        | Action::NewStockJournal
         | Action::Help => CommandRoute::Screen,
         Action::ChangePeriod
         | Action::SwitchCompany
@@ -174,6 +175,7 @@ fn command_screen(action: Action, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavEr
         Action::NewPayment => entry_screen(ctx, BaseVoucherKind::Payment),
         Action::NewReceipt => entry_screen(ctx, BaseVoucherKind::Receipt),
         Action::NewJournal => entry_screen(ctx, BaseVoucherKind::Journal),
+        Action::NewStockJournal => stock_journal_screen(ctx),
         Action::Help => {
             navigate::open_target(&PaletteTarget::Report(navigate::KEYS_KEY.to_owned()), ctx)
         }
@@ -235,6 +237,25 @@ fn type_of(books: &Books, kind: BaseVoucherKind) -> Result<ledgerly_core::Vouche
 /// The invoice screen for a new voucher of `kind`.
 fn invoice(ctx: &AppCtx, kind: BaseVoucherKind) -> Result<Box<dyn Screen>, NavError> {
     navigate::invoice_screen(loaded(ctx)?, kind, navigate::today())
+}
+
+fn stock_journal_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    let books = loaded(ctx)?;
+    match crate::screens::stock_journal::StockJournalScreen::open(
+        books,
+        year_of(books),
+        navigate::today(),
+    ) {
+        Ok(Outcome::Value(screen)) => Ok(Box::new(screen)),
+        Ok(Outcome::Unsupported(u)) => Err(NavError::Unsupported {
+            what: u.what,
+            reason: u.reason,
+        }),
+        Err(e) => Err(NavError::Unsupported {
+            what: "a new stock journal".to_owned(),
+            reason: e.to_string(),
+        }),
+    }
 }
 
 fn entry_screen(ctx: &AppCtx, kind: BaseVoucherKind) -> Result<Box<dyn Screen>, NavError> {

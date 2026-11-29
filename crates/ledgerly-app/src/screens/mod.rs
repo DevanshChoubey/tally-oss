@@ -31,6 +31,7 @@ pub mod review;
 pub mod security;
 pub mod setup;
 pub mod start;
+pub mod stock_journal;
 pub mod tds;
 pub mod unpaid_bills;
 pub mod voucher_entry;

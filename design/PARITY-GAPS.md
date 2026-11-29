@@ -1561,6 +1561,13 @@ Destination (Production) side").
 - **NOT BUILT** a stock journal from a workbook (a sheet row does not say which side a line is
   on), from a file import (refused with the reason) and in the file export (vouchers with
   inventory lines are left out with the reason); printing a stock journal.
+- The stock journal screen (Alt+F7; bare F7 stays the journal): a Source (Consumption) and a
+  Destination (Production) list, each line an item, its godown (asked when the company has more
+  than one), quantity, rate and amount; each side's total comes from the model; Enter on an empty
+  item ends a side; Ctrl+A posts and the engine's refusal is the reason shown.
+- **NOT BUILT** on the screen: batches on a stock journal line (the API takes them), the rate
+  filled in from the item's valuation rate, and the side of each line on the Day Book's voucher
+  view (it lists the lines without their side).
 
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 

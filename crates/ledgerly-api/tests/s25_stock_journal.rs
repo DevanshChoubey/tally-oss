@@ -582,7 +582,11 @@ fn a_batch_moved_to_another_godown_keeps_its_quantity_and_the_item_its_value() {
     assert_eq!(gadget_row.cells.get(6), Some(&qty(10)));
     assert_eq!(gadget_row.cells.get(7), Some(&dr(1_000)));
     let batch_summary = ok(api.report(&report(ReportKind::BatchSummary)));
-    let batch = batch_summary.rows.iter().find(|r| r.label == "G-0801").unwrap();
+    let batch = batch_summary
+        .rows
+        .iter()
+        .find(|r| r.label == "G-0801")
+        .unwrap();
     assert_eq!(batch.cells.get(6), Some(&qty(10)));
 }
 

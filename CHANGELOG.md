@@ -29,11 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **TDS and TCS** screen (palette): outstandings, stat payment with the challan, the quarterly
   return data, and the company's details and ledger roles. A journal, payment or purchase saved
   from the app gets its TDS, and a sale its TCS. Alt+T on a journal shows the engine's TDS working.
-- **Stock journal** (API). A stock journal voucher's lines are on the Source or the Destination
+- **Stock journal** (Alt+F7, and the API). A stock journal voucher's lines are on the Source or the Destination
   side: a transfer moves stock between godowns or batches and keeps the item's value; consumption
   and production add the produced item at its amount. Entries the stock engine cannot value (a
   quantity lost in transfer, a different amount on each side, production at no value or at last
-  purchase cost) are refused with the reason.
+  purchase cost) are refused with the reason. The Alt+F7 screen has the two sides, each line an
+  item, its godown, quantity and rate, with each side's total from the engine.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

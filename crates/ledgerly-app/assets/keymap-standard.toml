@@ -28,6 +28,9 @@ new-purchase = ["Ctrl+Shift+P", "F9"]
 # The mock names no standard key for the notes; Tally's Alt+F6 and Alt+F5 stay as in classic.
 new-credit-note = ["Alt+F6"]
 new-debit-note = ["Alt+F5"]
+# Alt+F7 Stock Journal: the stock journal page (https://help.tallysolutions.com/stock-journal/),
+# read 2026-11-29.
+new-stock-journal = ["Alt+F7"]
 
 # Context and screens.
 change-period = ["F2"]

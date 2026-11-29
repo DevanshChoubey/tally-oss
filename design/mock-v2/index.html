@@ -656,7 +656,11 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "godown-summary.detailed", "kind": "happy", "hash": "screen=godown-summary&state=detailed", "title": "Godown summary, detailed", "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."},
 {"id": "sales-invoice.batch-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=batch-allocation", "title": "Sales invoice, batch allocation", "description": "An item kept in batches: Enter on the item opens Stock Item Allocations with the batch, its manufacturing date and the quantity per row; an existing batch shows its own date, and the list offers the item's batches and New Number."},
 {"id": "batch-summary.default", "kind": "happy", "hash": "screen=batch-summary&state=default", "title": "Batch summary", "description": "Every item kept in batches with its batches under it: closing quantity per batch from the stock engine; the item's rate and value, which a batch has none of its own."},
-{"id": "masters.create-item-batches", "kind": "happy", "hash": "screen=masters&state=create-item-batches", "title": "Masters, new stock item in batches", "description": "Track batches on: the form asks whether to track the date of manufacturing and to use expiry dates."}
+{"id": "masters.create-item-batches", "kind": "happy", "hash": "screen=masters&state=create-item-batches", "title": "Masters, new stock item in batches", "description": "Track batches on: the form asks whether to track the date of manufacturing and to use expiry dates."},
+{"id": "stock-journal.default", "kind": "happy", "hash": "screen=stock-journal&state=default", "title": "Stock journal", "description": "Alt+F7: a new stock journal with the Source (Consumption) and Destination (Production) sides empty, the cursor on the first Source item."},
+{"id": "stock-journal.transfer", "kind": "happy", "hash": "screen=stock-journal&state=transfer", "title": "Stock journal, transfer between godowns", "description": "4 drip kits leave the Store Room and arrive in Main Location at the same rate: the quantity moves, the item's value stays, and no account changes."},
+{"id": "stock-journal.production", "kind": "happy", "hash": "screen=stock-journal&state=production", "title": "Stock journal, consumption and production", "description": "Laterals and nozzle sets consumed on the Source side make one drip kit on the Destination side at the amount typed."},
+{"id": "stock-journal.validation-error", "kind": "validation-error", "hash": "screen=stock-journal&state=validation-error", "title": "Stock journal, quantities differ", "description": "4 drip kits leave and 3 arrive: the engine refuses the entry, since the difference is a stock discrepancy whose value no page gives."}
 ],
 "transitions": [
  {"id":"screen-push","title":"Screen push","kind":"slide","start":"screen=home&state=default","end":"screen=balance-sheet&state=default","render":"end","targets":[{"selector":"#stage","keyframes":"push-in"}],"duration":"--dur-base","duration_ms":180,"easing":"--ease-out","frames_ms":[0,45,90,135,180]},
@@ -1382,7 +1386,7 @@ function nudgeDialog(inOverlay){
 
 /* ---------- palette ---------- */
 const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file']];
-const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
+const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
 function palResults(q,tierOff){
@@ -2632,7 +2636,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
 /* ---------- keyboard map ---------- */
 const KEYMAP=[
  ['Go anywhere',[['Ctrl+K','Ctrl+K','Command palette: jump, search, type an entry'],['Alt+G','Ctrl+K','Go to (palette)'],['Ctrl+G','Ctrl+K','Switch to, replacing this screen'],['Esc','Esc','Back one level, never loses a saved voucher'],['?','?','This map'],['F3','Ctrl+Shift+O','Switch company'],['Alt+O','Alt+O','Import masters or vouchers from a file'],['Ctrl+\\','Ctrl+\\','Collapse the side bar']]],
- ['Vouchers',[['F8','Ctrl+Shift+S','Sales'],['F9','Ctrl+Shift+P','Purchase'],['F5','Ctrl+Shift+Y','Payment'],['F6','Ctrl+Shift+R','Receipt'],['F4','Ctrl+Shift+C','Contra'],['F7','Ctrl+Shift+J','Journal'],...(AI_IN_RELEASE?[['Ctrl+Alt+O','Ctrl+Alt+O','Read a bill photo or PDF']]:[])]],
+ ['Vouchers',[['F8','Ctrl+Shift+S','Sales'],['F9','Ctrl+Shift+P','Purchase'],['F5','Ctrl+Shift+Y','Payment'],['F6','Ctrl+Shift+R','Receipt'],['F4','Ctrl+Shift+C','Contra'],['F7','Ctrl+Shift+J','Journal'],['Alt+F7','Alt+F7','Stock journal'],...(AI_IN_RELEASE?[['Ctrl+Alt+O','Ctrl+Alt+O','Read a bill photo or PDF']]:[])]],
  ['Inside a voucher',[['Enter','Enter','Next field (Tab works too)'],['Shift+Enter','Shift+Tab','Previous field'],['Ctrl+A','Ctrl+S','Save'],['Alt+C','Alt+C','Create a master from the field'],['Ctrl+Enter','Ctrl+Enter','Alter the master in the field'],['Ctrl+D','Ctrl+D','Delete line'],['Alt+R','Alt+R','Recall last narration'],['F2','F2','Voucher date'],['Ctrl+H','Ctrl+H','Change mode'],['F12','F12','Reverse charge on a purchase']]],
  ['Reports',[['Enter','Enter','Drill in'],['Esc','Esc','Back up'],['Alt+F1','Alt+F1','Detailed or condensed'],['Alt+F2','Alt+F2','Period'],['Ctrl+E','Ctrl+E','Export'],['Ctrl+J','Ctrl+J','Exceptions only'],['Ctrl+P','Ctrl+P','Print']]],
  ['AI proposals, everywhere',[['Ctrl+A','Ctrl+S','Accept (engine checks first)'],['Enter','Enter','Edit'],['Alt+D','Alt+D','Reject'],['Ctrl+I','Ctrl+I','Show the source']]],
@@ -3072,6 +3076,43 @@ SCREENS.contra = {title:'Contra',default:'default',
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
  keys(){return [['','Contra'],['Enter','Next field'],['Alt+C','Create account'],['Ctrl+A','Save'],['Esc','Back']]}
+};
+
+/* stock-journal (round s25): the stock journal (help.tallysolutions.com/stock-journal/, read 2026-11-29) has a Source
+   (Consumption) side and a Destination (Production) side, each line an item, its godown, quantity, rate and amount; it
+   changes stock only, no account. A transfer carries the same item, quantity and rate on both sides (inventory and
+   manufacturing FAQ, read 2026-11-29). Hand check, transfer: 4 sets of the drip kit (GODOWN_KIT, 5,400.00) from the Store
+   Room to Main Location, 4 x 5,400.00 = 21,600.00 on each side. Production: 2 rolls of lateral at 3,120.00 = 6,240.00 and
+   4 nozzle sets at 395.00 = 1,580.00 consumed, 7,820.00 on the Source side; 1 drip kit produced at 7,820.00. Refusal: 4
+   leave and 3 arrive; the engine refuses a stock discrepancy (crates/ledgerly-stock/src/journal.rs). */
+SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
+ render(st){
+  const kit=GODOWN_KIT, L=ITEM.lat16, N=ITEM.noz6;
+  const rows = st==='transfer'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',4,kit.unit,kit.cost]]}
+   : st==='production'?{src:[[L.name,'Main Location',2,L.unit,L.cost],[N.name,'Main Location',4,N.unit,N.cost]],dst:[[kit.name,'Main Location',1,kit.unit,R(7820)]]}
+   : st==='validation-error'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',3,kit.unit,kit.cost]]}
+   : {src:[],dst:[]};
+  const bad = st==='validation-error';
+  const sum = r=>r.reduce((a,l)=>a+l[2]*l[4],0);
+  const table=(side,lines,first)=>`<div class="card" style="margin-bottom:12px"><h3 style="padding:10px 12px 0">${side}</h3><table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th><th class="num" style="width:110px">Quantity</th><th class="num" style="width:130px">Rate</th><th class="num" style="width:150px">Amount</th></tr></thead><tbody>
+    ${lines.map((l,i)=>`<tr><td class="n">${i+1}</td><td><input value="${esc(l[0])}" aria-label="Item"></td><td class="t2">${esc(l[1])}</td><td class="num" style="${bad&&side.startsWith('Destination')?'color:var(--bad)':''}">${l[2]} ${esc(l[3])}</td><td class="num">${inr(l[4])}</td><td class="num">${inr(l[2]*l[4])}</td></tr>`).join('')}
+    <tr class="${first&&!lines.length?'active':''}"><td class="n">${lines.length+1}</td><td><input ${first&&!lines.length?'id="sj-first"':''} placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+    <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${lines.length?inr(sum(lines)):''}</span></div></div>`;
+  const note = st==='transfer'?'The drip kits move to Main Location; the item\'s value is unchanged and no account changes.'
+   : st==='production'?'The consumed items leave at their cost; the drip kit comes in at 7,820.00.':'A stock journal changes stock only, no account.';
+  return `${phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
+   `<button class="btn primary" data-cmd="save" ${st==='default'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   ${table('Source (Consumption)',rows.src,true)}${table('Destination (Production)',rows.dst,false)}
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${st==='transfer'?'Kits moved to the shop floor':''}"></div>
+    ${bad?errNote([`Drip kit, 1 acre: the Source and Destination quantities of the item differ; the product records the difference as a stock discrepancy, whose value its pages do not give.`]):`<div class="meta">${note}</div>`}</div><div></div></div>
+  </div>`;
+ },
+ mount(st){const i=$('#sj-first')||$('.lines input');i&&i.focus()},
+ key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
+ cmd(c){if(c==='save')toast('Saved (mock).',true)},
+ back(){return hashFor('home')},
+ keys(){return [['','Stock journal'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* bank account chooser: shown when a company has more than one bank account (Bank reconciliation key). */

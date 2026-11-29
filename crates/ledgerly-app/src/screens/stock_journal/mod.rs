@@ -1,0 +1,426 @@
+//! The stock journal (round s25): stock moved between godowns, consumed or produced, with no
+//! account changed.
+//!
+//! Source: the stock journal page (<https://help.tallysolutions.com/stock-journal/>, read
+//! 2026-11-29): a Source (Consumption) side and a Destination (Production) side, each line an item,
+//! its godown, quantity, rate and amount; a transfer "affects only your inventory". The screen is
+//! drawn to the mock's `stock-journal.*` states (`design/mock-v2/index.html`).
+//!
+//! The screen holds no stock logic (rule C4). The engine refuses the shapes it cannot value (a
+//! quantity lost in transfer, a different amount on each side, production at no value or at last
+//! purchase cost), and the screen shows its reason.
+
+mod draft;
+mod draw;
+
+pub use draft::{JournalDraft, JournalError, JournalRow, asks_godown, row_amount, side_label};
+
+use egui::Ui;
+use ledgerly_api::Command;
+use ledgerly_core::{Date, FinancialYear, Outcome, VoucherTypeId};
+use ledgerly_model::{BaseVoucherKind, Books, JournalSide, Masters};
+
+use crate::i18n::Tr;
+use crate::keymap::{self, Action, Keymap};
+use crate::screen::KeyHint;
+use crate::screens::item_invoice::extras::Extras;
+use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
+use crate::shell::submit::{self, CommandReply};
+use crate::worker::Ticket;
+use crate::{AppCtx, Screen, ScreenAction};
+
+/// The box that has the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JournalField {
+    /// The date.
+    Date,
+    /// The item of a row.
+    Item(JournalSide, usize),
+    /// The godown of a row (a company with more than one godown).
+    Godown(JournalSide, usize),
+    /// The quantity of a row.
+    Qty(JournalSide, usize),
+    /// The rate of a row.
+    Rate(JournalSide, usize),
+    /// The narration.
+    Narration,
+}
+
+/// The note under the lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JournalNotice {
+    /// What happened.
+    Info(String),
+    /// Why nothing was saved.
+    Error(String),
+}
+
+/// The stock journal entry screen.
+pub struct StockJournalScreen {
+    tr: Tr,
+    keymap: Keymap,
+    type_name: String,
+    fy: FinancialYear,
+    /// The journal as typed.
+    pub draft: JournalDraft,
+    focus: JournalField,
+    focus_pending: bool,
+    pick: usize,
+    notice: Option<JournalNotice>,
+    confirm_discard: bool,
+    outbox: Option<ledgerly_model::Voucher>,
+    posting: Option<Ticket<CommandReply>>,
+    extras: Extras,
+}
+
+impl std::fmt::Debug for StockJournalScreen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StockJournalScreen")
+            .field("draft", &self.draft)
+            .field("focus", &self.focus)
+            .field("notice", &self.notice)
+            .finish_non_exhaustive()
+    }
+}
+
+impl StockJournalScreen {
+    /// A new stock journal of the company's first active Stock Journal voucher type, dated
+    /// `today`, in financial year `fy`.
+    ///
+    /// Returns `Unsupported` when the company has no stock journal voucher type, or does not keep
+    /// inventory.
+    ///
+    /// # Errors
+    /// [`OpenError`] when the voucher type is inactive.
+    pub fn open(books: &Books, fy: FinancialYear, today: Date) -> Result<Outcome<Self>, OpenError> {
+        if !books.company.features.inventory {
+            return Ok(Outcome::unsupported(
+                "a stock journal",
+                "the company does not keep inventory (F11)",
+            ));
+        }
+        let Some(vt) = books
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == BaseVoucherKind::StockJournal && t.active)
+        else {
+            return Ok(Outcome::unsupported(
+                "a stock journal",
+                "the company has no active Stock Journal voucher type",
+            ));
+        };
+        Ok(Outcome::Value(Self::for_type(
+            vt.id,
+            vt.name.clone(),
+            fy,
+            today,
+        )))
+    }
+
+    /// A new stock journal of voucher type `type_id`, called `type_name`.
+    #[must_use]
+    pub fn for_type(
+        type_id: VoucherTypeId,
+        type_name: String,
+        fy: FinancialYear,
+        today: Date,
+    ) -> Self {
+        Self {
+            tr: Tr::default(),
+            keymap: keymap::classic(),
+            type_name,
+            fy,
+            draft: JournalDraft::new(type_id, format_entry_date(today)),
+            focus: JournalField::Item(JournalSide::Source, 0),
+            focus_pending: true,
+            pick: 0,
+            notice: None,
+            confirm_discard: false,
+            outbox: None,
+            posting: None,
+            extras: Extras::default(),
+        }
+    }
+
+    /// Replaces the key map the screen reads its keys from.
+    pub fn set_keymap(&mut self, keymap: Keymap) {
+        self.keymap = keymap;
+    }
+
+    /// The box that has the keyboard.
+    #[must_use]
+    pub fn focus(&self) -> JournalField {
+        self.focus
+    }
+
+    /// The note under the lines.
+    #[must_use]
+    pub fn notice(&self) -> Option<&JournalNotice> {
+        self.notice.as_ref()
+    }
+
+    /// Puts the keyboard on `field`.
+    pub fn go(&mut self, field: JournalField) {
+        self.focus = field;
+        self.focus_pending = true;
+        self.pick = 0;
+    }
+
+    /// Ctrl+A: checks the journal and, when it builds, leaves it for posting
+    /// ([`Self::take_save_request`]).
+    pub fn save(&mut self, masters: &Masters) {
+        match self.draft.build(masters, self.fy) {
+            Ok(v) => {
+                self.outbox = Some(v);
+                self.notice = Some(JournalNotice::Info(
+                    "Checking with the engine...".to_owned(),
+                ));
+            }
+            Err(e) => self.notice = Some(JournalNotice::Error(e.to_string())),
+        }
+    }
+
+    /// The voucher the user asked to save, once.
+    pub fn take_save_request(&mut self) -> Option<ledgerly_model::Voucher> {
+        self.outbox.take()
+    }
+
+    /// Shows the engine's answer: a posted journal starts a fresh one with the same date; anything
+    /// else keeps the journal and says why nothing was saved.
+    pub fn finish_post(&mut self, reply: CommandReply) {
+        match reply {
+            CommandReply::Booked(_) => {
+                self.draft = JournalDraft::new(self.draft.type_id, self.draft.date_text.clone());
+                self.extras.forget_number();
+                self.notice = Some(JournalNotice::Info("Saved. Next stock journal.".to_owned()));
+                self.go(JournalField::Item(JournalSide::Source, 0));
+            }
+            CommandReply::Unsupported(u) => {
+                self.notice = Some(JournalNotice::Error(format!(
+                    "Not saved: not supported yet: {} ({})",
+                    u.what, u.reason
+                )));
+            }
+            CommandReply::Failed(reason) => {
+                self.notice = Some(JournalNotice::Error(format!("Not saved: {reason}")));
+            }
+        }
+    }
+
+    /// Enter on `field`: picks the highlighted entry of the list, then moves to the next box. Enter
+    /// on an empty item ends that side's list (End of List).
+    pub fn submit(&mut self, masters: &Masters, field: JournalField) {
+        self.focus = field;
+        let next = match field {
+            JournalField::Date => JournalField::Item(JournalSide::Source, 0),
+            JournalField::Item(side, i) => {
+                if !self.pick_item(masters, side, i) {
+                    let empty = self
+                        .draft
+                        .rows(side)
+                        .get(i)
+                        .is_none_or(|r| r.item.is_none() && r.item_text.trim().is_empty());
+                    if !empty {
+                        return;
+                    }
+                    match side {
+                        JournalSide::Source => JournalField::Item(JournalSide::Destination, 0),
+                        JournalSide::Destination => JournalField::Narration,
+                    }
+                } else if asks_godown(masters) {
+                    JournalField::Godown(side, i)
+                } else {
+                    JournalField::Qty(side, i)
+                }
+            }
+            JournalField::Godown(side, i) => {
+                if !self.pick_godown(masters, side, i) {
+                    return;
+                }
+                JournalField::Qty(side, i)
+            }
+            JournalField::Qty(side, i) => JournalField::Rate(side, i),
+            JournalField::Rate(side, i) => {
+                self.draft.keep_tails();
+                JournalField::Item(side, i.saturating_add(1))
+            }
+            JournalField::Narration => JournalField::Narration,
+        };
+        self.draft.keep_tails();
+        self.go(next);
+    }
+
+    /// Picks the highlighted item for row `i` of `side`, or keeps the one already picked.
+    /// `false` when the row has no item.
+    fn pick_item(&mut self, masters: &Masters, side: JournalSide, i: usize) -> bool {
+        let pick = self.pick;
+        let Some(row) = self.draft.rows_mut(side).get_mut(i) else {
+            return false;
+        };
+        if row.item.is_some() {
+            return true;
+        }
+        if row.item_text.trim().is_empty() {
+            return false;
+        }
+        let hits = crate::screens::item_invoice::search_items(masters, &row.item_text);
+        let Some(hit) = hits.get(pick).or_else(|| hits.first()) else {
+            self.notice = Some(JournalNotice::Error(format!(
+                "No item named \"{}\". Pick one from the list or create it in Masters.",
+                row.item_text.trim()
+            )));
+            return false;
+        };
+        row.item = Some(hit.id);
+        row.item_text.clone_from(&hit.name);
+        true
+    }
+
+    /// As [`Self::pick_item`] for the godown.
+    fn pick_godown(&mut self, masters: &Masters, side: JournalSide, i: usize) -> bool {
+        let pick = self.pick;
+        let Some(row) = self.draft.rows_mut(side).get_mut(i) else {
+            return false;
+        };
+        if row.godown.is_some() {
+            return true;
+        }
+        let hits = crate::screens::item_invoice::search_godowns(masters, &row.godown_text);
+        let Some(hit) = hits.get(pick).or_else(|| hits.first()) else {
+            self.notice = Some(JournalNotice::Error(format!(
+                "No godown named \"{}\".",
+                row.godown_text.trim()
+            )));
+            return false;
+        };
+        row.godown = Some(hit.id);
+        row.godown_text.clone_from(&hit.name);
+        true
+    }
+
+    /// Ctrl+D: removes the row the keyboard is on.
+    pub fn delete_line(&mut self) {
+        let (JournalField::Item(side, i)
+        | JournalField::Godown(side, i)
+        | JournalField::Qty(side, i)
+        | JournalField::Rate(side, i)) = self.focus
+        else {
+            return;
+        };
+        let rows = self.draft.rows_mut(side);
+        if i < rows.len() {
+            rows.remove(i);
+        }
+        self.draft.keep_tails();
+        let last = self.draft.rows(side).len().saturating_sub(1);
+        self.go(JournalField::Item(side, i.min(last)));
+    }
+
+    /// The list under the box that has the keyboard: items or godowns matching what is typed.
+    fn picker_labels(&self, masters: &Masters) -> Vec<String> {
+        match self.focus {
+            JournalField::Item(side, i) => match self.draft.rows(side).get(i) {
+                Some(row) if row.item.is_none() && !row.item_text.trim().is_empty() => {
+                    crate::screens::item_invoice::search_items(masters, &row.item_text)
+                        .into_iter()
+                        .map(|h| match h.unit {
+                            Some(unit) => format!("{}   {unit}", h.name),
+                            None => h.name,
+                        })
+                        .collect()
+                }
+                Some(_) | None => Vec::new(),
+            },
+            JournalField::Godown(side, i) => match self.draft.rows(side).get(i) {
+                Some(row) if row.godown.is_none() => {
+                    crate::screens::item_invoice::search_godowns(masters, &row.godown_text)
+                        .into_iter()
+                        .map(|h| h.name)
+                        .collect()
+                }
+                Some(_) | None => Vec::new(),
+            },
+            JournalField::Date
+            | JournalField::Qty(..)
+            | JournalField::Rate(..)
+            | JournalField::Narration => Vec::new(),
+        }
+    }
+
+    /// Asks the engine for the number the journal will get.
+    fn drive_number(&mut self, ui: &Ui, ctx: &AppCtx) {
+        let Some(worker) = ctx.api.as_ref() else {
+            return;
+        };
+        let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
+        if self
+            .extras
+            .drive_number(worker, date.map(|d| (self.draft.type_id, d)))
+        {
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Sends a save request to the worker, and polls the one out.
+    fn drive_post(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if let Some(ticket) = self.posting.as_mut() {
+            if let Some(reply) = submit::settle(ticket) {
+                self.posting = None;
+                self.finish_post(reply);
+            } else {
+                ui.ctx().request_repaint();
+            }
+        }
+        let Some(worker) = ctx.api.as_ref() else {
+            return;
+        };
+        if let Some(v) = self.take_save_request() {
+            self.posting = Some(submit::send(worker, Command::PostVoucher(v)));
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+impl Screen for StockJournalScreen {
+    fn title(&self, _tr: &Tr) -> String {
+        self.type_name.clone()
+    }
+
+    fn subtitle(&self, tr: &Tr) -> Option<String> {
+        let text =
+            tr.lit("stock moved between godowns, consumed or produced \u{b7} no account changes");
+        Some(match self.keymap.shortcut_label(Action::NewStockJournal) {
+            Some(key) => format!("{key} \u{b7} {text}"),
+            None => text,
+        })
+    }
+
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
+        for (action, label) in [
+            (Action::DeleteLine, tr.t("voucher.key.delete_line")),
+            (Action::Save, tr.t("voucher.save")),
+            (Action::Back, tr.t("voucher.discard")),
+        ] {
+            if let Some(keys) = self.keymap.shortcut_label(action) {
+                hints.push(KeyHint::new(keys, label));
+            }
+        }
+        hints
+    }
+
+    fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        self.tr = ctx.tr.clone();
+        self.drive_post(ui, ctx);
+        self.drive_number(ui, ctx);
+        let action = if let Some(books) = ctx.books.as_ref() {
+            self.draw(ui, &books.masters)
+        } else {
+            ui.label(self.tr.t("voucher.no_company"));
+            ScreenAction::Stay
+        };
+        self.drive_post(ui, ctx);
+        action
+    }
+}

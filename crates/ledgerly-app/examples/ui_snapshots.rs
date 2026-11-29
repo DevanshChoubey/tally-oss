@@ -2279,6 +2279,26 @@ fn godown_line(
         .press(&[enter])
 }
 
+/// Types one stock journal line: the item, its godown, the quantity and the rate, each closed by
+/// Enter (the stock journal screen asks the godown when the company has more than one).
+fn journal_line(
+    shot: Shot,
+    item: &'static str,
+    godown: &'static str,
+    qty: &'static str,
+    rate: &'static str,
+) -> Shot {
+    let enter = (Key::Enter, NONE);
+    shot.type_text(item)
+        .press(&[enter])
+        .type_text(godown)
+        .press(&[enter])
+        .type_text(qty)
+        .press(&[enter])
+        .type_text(rate)
+        .press(&[enter])
+}
+
 /// The clock the sample company is made on and the screens read: 21 Nov 2026, 10:00 IST.
 fn sample_clock() -> Clock {
     let today = ledgerly_sample::today().unwrap();
@@ -3990,6 +4010,73 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE), (Key::F1, Modifiers::ALT)])
             .expect_bar("Godown summary", "Godown summary")
             .on(Fixture::GodavariGodowns),
+        // Round s25: the mock's `stock-journal.*`. Alt+F7 opens the stock journal from Home; each
+        // side's list ends with Enter on an empty item.
+        shot("stock-journal.default", &[(Key::F7, Modifiers::ALT)])
+            .expect("Stock Journal", None)
+            .on(Fixture::GodavariGodowns),
+        journal_line(
+            journal_line(
+                shot("stock-journal.transfer", &[(Key::F7, Modifiers::ALT)]),
+                "Drip kit",
+                "Store",
+                "4",
+                "5400",
+            )
+            .press(&[(Key::Enter, NONE)]),
+            "Drip kit",
+            "Main",
+            "4",
+            "5400",
+        )
+        .press(&[(Key::Enter, NONE)])
+        .type_text("Kits moved to the shop floor")
+        .expect("Stock Journal", None)
+        .on(Fixture::GodavariGodowns),
+        journal_line(
+            journal_line(
+                journal_line(
+                    shot("stock-journal.production", &[(Key::F7, Modifiers::ALT)]),
+                    "Drip lateral",
+                    "Main",
+                    "2",
+                    "3120",
+                ),
+                "Brass nozzle",
+                "Main",
+                "4",
+                "395",
+            )
+            .press(&[(Key::Enter, NONE)]),
+            "Drip kit",
+            "Main",
+            "1",
+            "7820",
+        )
+        .expect("Stock Journal", None)
+        .on(Fixture::GodavariGodowns),
+        // Four leave and three arrive: Ctrl+A posts, and the engine's refusal is the reason shown.
+        journal_line(
+            journal_line(
+                shot(
+                    "stock-journal.validation-error",
+                    &[(Key::F7, Modifiers::ALT)],
+                ),
+                "Drip kit",
+                "Store",
+                "4",
+                "5400",
+            )
+            .press(&[(Key::Enter, NONE)]),
+            "Drip kit",
+            "Main",
+            "3",
+            "5400",
+        )
+        .press(&[(Key::A, Modifiers::COMMAND)])
+        .wait(30)
+        .expect("Stock Journal", None)
+        .on(Fixture::GodavariGodowns),
         shot("stock-summary.provisional", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])
