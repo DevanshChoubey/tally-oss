@@ -55,6 +55,7 @@
 //! `ledgerly-gst` accepts one calendar month or one calendar quarter (`check_period`), so a monthly
 //! period is a valid input to the engine.
 
+use ledgerly_api::AnalysisKind;
 use ledgerly_api::{AuditReportKind, ReportKind, ReportParams};
 use ledgerly_core::{
     Date, FinancialYear, GroupId, LedgerId, Outcome, Period, PeriodError, VoucherId,
@@ -165,6 +166,7 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::CostCentreBreakup(centre) => Some(format!("cost-centre:{}", centre.0)),
         ReportKind::CostLedgerBreakup(ledger) => Some(format!("cost-ledger:{}", ledger.0)),
         ReportKind::ChequeRegister => plain("cheque-register"),
+        ReportKind::Analysis(AnalysisKind::RatioAnalysis) => plain("ratio-analysis"),
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
@@ -191,6 +193,7 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "batch-summary" => Some(ReportKind::BatchSummary),
         "cost-category-summary" => Some(ReportKind::CostCategorySummary),
         "cheque-register" => Some(ReportKind::ChequeRegister),
+        "ratio-analysis" => Some(ReportKind::Analysis(AnalysisKind::RatioAnalysis)),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
             if let Some(id) = parse_id(other, "group:") {
@@ -228,6 +231,10 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         ("Batch Summary", ReportKind::BatchSummary),
         ("Cost Category Summary", ReportKind::CostCategorySummary),
         ("Cheque Register", ReportKind::ChequeRegister),
+        (
+            "Ratio Analysis",
+            ReportKind::Analysis(AnalysisKind::RatioAnalysis),
+        ),
         (
             "Receivables Outstanding",
             ReportKind::Outstanding { receivable: true },

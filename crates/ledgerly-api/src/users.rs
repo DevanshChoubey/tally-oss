@@ -223,6 +223,7 @@ pub(crate) fn report_facility(kind: &ReportKind) -> ReportFacility {
         ReportKind::CostCategorySummary
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_) => ReportFacility::CostCentres,
+        ReportKind::Analysis(_) => ReportFacility::Analysis,
         ReportKind::Audit(_) => ReportFacility::EditLog,
     }
 }

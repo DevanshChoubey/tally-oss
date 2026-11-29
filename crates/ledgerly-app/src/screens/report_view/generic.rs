@@ -11,7 +11,7 @@ use egui::{Frame, Rect, Role, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 use ledgerly_core::DrCr;
 
 use super::text::{amount_on_side, cell_text};
-use super::{TableEvents, ViewCell, ViewReport, ViewRow, ViewRowKind};
+use super::{TableEvents, ViewCell, ViewKey, ViewReport, ViewRow, ViewRowKind};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_META, border_width, shadow_1};
 use crate::ui::badge::{BadgeKind, badge_width, paint_badge};
 use crate::ui::table::{self, CellPlace, RowState, T_HEAD_HEIGHT, T_ROW_HEIGHT, T_TOTAL_HEIGHT};
@@ -317,6 +317,10 @@ fn drawn_cell_text(heading: &str, cell: &ViewCell) -> String {
         ViewCell::Text(text) if fixed_words(text).is_some() => {
             fixed_words(text).unwrap_or_default()
         }
+        // An unsupported ratio's subject and reason are the engine's own words.
+        ViewCell::Unsupported(_) if super::analysis_words::unsupported(cell).is_some() => {
+            super::analysis_words::unsupported(cell).unwrap_or_default()
+        }
         // The mock writes a date as "15 Sep 2026" (`fmtDate`), not as the export's 15-Sep-2026.
         ViewCell::Date(d) => crate::ui::format::date(*d),
         ViewCell::Provisional { amount, .. } => {
@@ -368,6 +372,9 @@ pub(super) fn fixed_words(text: &str) -> Option<String> {
     if FIXED_CELL_WORDS.contains(&text) || RESERVED_ROWS.contains(&text) || text == "Total" {
         return Some(crate::i18n::lit(text));
     }
+    if let Some(words) = super::analysis_words::words(text) {
+        return Some(words);
+    }
     if let Some(date) = english_date(text) {
         return Some(date);
     }
@@ -397,6 +404,12 @@ fn english_date(text: &str) -> Option<String> {
 pub(super) fn row_label(row: &ViewRow) -> String {
     if RESERVED_ROWS.contains(&row.label.as_str()) {
         return crate::i18n::lit(&row.label);
+    }
+    // The analysis reports name their rows themselves; a ledger or voucher row is the company's.
+    if !matches!(row.key, Some(ViewKey::Ledger(_) | ViewKey::Voucher(_)))
+        && let Some(words) = super::analysis_words::words(&row.label)
+    {
+        return words;
     }
     match row.kind {
         ViewRowKind::Subtotal | ViewRowKind::Text | ViewRowKind::Difference => {

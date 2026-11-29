@@ -82,6 +82,7 @@ pub(crate) fn run(
             let ranges = crate::cheque_ranges::ranges_in(&read_all(store)?)?;
             ledgerly_reports::cheque_register::cheque_register(books, p, &ranges)?
         }
+        ReportKind::Analysis(kind) => crate::analysis::run(books, p, kind)?,
         ReportKind::Audit(kind) => audit(store, books, kind, p)?,
     };
     Ok(out)
@@ -113,7 +114,7 @@ fn audit(
 
 /// Valuations of every stock item at the end of `as_of`'s day (the balance sheet's closing
 /// stock). `Unsupported` names the first item that cannot be valued.
-fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValuation>> {
+pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValuation>> {
     let period = match valuation_period(books.company.books_begin, as_of) {
         Ok(period) => period,
         Err(e) => {
@@ -167,7 +168,7 @@ fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValuation>> {
 }
 
 /// Valuations at the day before `from` (the opening stock of a period starting on `from`).
-fn opening_valuations(books: &Books, from: Date) -> Outcome<Vec<StockValuation>> {
+pub(crate) fn opening_valuations(books: &Books, from: Date) -> Outcome<Vec<StockValuation>> {
     match from.previous_day() {
         Some(day) => valuations_at(books, day),
         None => Outcome::unsupported(

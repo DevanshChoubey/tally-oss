@@ -9,7 +9,7 @@
 //! overdue), the column is left out or shows the engine's own wording, and
 //! `design/PARITY-GAPS.md` says so.
 
-use ledgerly_api::{AuditReportKind, ReportKind};
+use ledgerly_api::{AnalysisKind, AuditReportKind, ReportKind};
 use ledgerly_core::{Date, Period, StockItemId};
 
 use super::{ViewCell, ViewDetail, ViewKey, ViewReport, ViewRow, ViewRowKind};
@@ -305,6 +305,8 @@ pub(super) enum Mock {
     CostSummary,
     /// `cheque-register.default` (round s25): the Cheque Register.
     Cheques,
+    /// `ratio-analysis.default` (round s26): Ratio Analysis.
+    Ratios,
 }
 
 impl Mock {
@@ -341,6 +343,7 @@ impl Mock {
             | ReportKind::Register(_)
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_) => None,
+            ReportKind::Analysis(AnalysisKind::RatioAnalysis) => Some(Mock::Ratios),
         }
     }
 
@@ -357,6 +360,7 @@ impl Mock {
             Mock::Audit(_) => "Audit",
             Mock::CostSummary => "Cost category summary",
             Mock::Cheques => "Cheque register",
+            Mock::Ratios => "Ratio Analysis",
         }
     }
 
@@ -365,6 +369,7 @@ impl Mock {
         match self {
             Mock::Outstanding { receivable: true } => "Receivables",
             Mock::Outstanding { receivable: false } => "Payables",
+            Mock::Ratios => "Ratio analysis",
             Mock::Trial
             | Mock::Stock
             | Mock::Godowns
@@ -381,6 +386,7 @@ impl Mock {
         match self {
             Mock::Outstanding { .. } => "Outstanding bills",
             Mock::CostSummary => "Cost centres",
+            Mock::Ratios => "Ratio analysis",
             Mock::Trial
             | Mock::Stock
             | Mock::Godowns
@@ -457,6 +463,20 @@ impl Mock {
                     &[("start", &start), ("end", &day(period.to()))],
                 )
             }
+            Mock::Ratios => {
+                // index.html `ratio-analysis.default`: "1 Apr to 21 Nov 2026 · balances as on 21
+                // Nov 2026; ...".
+                let from = period.from();
+                let start = format!(
+                    "{} {}",
+                    from.day(),
+                    crate::ui::format::month_abbrev_in(from.month(), &crate::i18n::current())
+                );
+                tf(
+                    "report.sub.ratios",
+                    &[("start", &start), ("end", &day(period.to()))],
+                )
+            }
             Mock::Audit(AuditTab::Integrity) => crate::i18n::t("report.sub.audit_integrity"),
             Mock::Audit(AuditTab::EditLog | AuditTab::AfterLock) => tf(
                 "report.sub.audit_period",
@@ -486,6 +506,13 @@ impl Mock {
             ],
             Mock::Audit(_) => vec![("J / K", "Move"), ("Ctrl+E", "Export"), ("Esc", "Back")],
             Mock::CostSummary => vec![("J / K", "Move"), ("Enter", "Break-up"), ("Esc", "Back")],
+            Mock::Ratios => vec![
+                ("J / K", "Move"),
+                ("Enter", "Open"),
+                ("Esc", "Back"),
+                ("Ctrl+E", "Export"),
+                ("F2", "Period"),
+            ],
         }
     }
 }
@@ -527,7 +554,8 @@ pub(super) fn stock_summary(
                     | ViewKey::Ledger(_)
                     | ViewKey::Voucher(_)
                     | ViewKey::CostCentre(_)
-                    | ViewKey::Bill { .. },
+                    | ViewKey::Bill { .. }
+                    | ViewKey::Analysis(_),
                 )
                 | None => None,
             };
@@ -592,7 +620,8 @@ pub(super) fn godown_summary(
                     | ViewKey::Ledger(_)
                     | ViewKey::Voucher(_)
                     | ViewKey::Bill { .. }
-                    | ViewKey::CostCentre(_),
+                    | ViewKey::CostCentre(_)
+                    | ViewKey::Analysis(_),
                 )
                 | None => ViewCell::Empty,
             };
@@ -819,7 +848,8 @@ pub(super) fn provisional_banner(
         | Mock::Outstanding { .. }
         | Mock::Audit(_)
         | Mock::CostSummary
-        | Mock::Cheques => None,
+        | Mock::Cheques
+        | Mock::Ratios => None,
     }
 }
 

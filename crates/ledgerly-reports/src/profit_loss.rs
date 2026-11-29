@@ -189,6 +189,7 @@ fn check_kind(params: &ReportParams) -> Result<(), ReportError> {
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_)
         | ReportKind::ChequeRegister
+        | ReportKind::Analysis(_)
         | ReportKind::Audit(_) => Err(ReportError::Invalid {
             field: "kind".into(),
             reason: "profit_loss needs ReportKind::ProfitAndLoss".into(),

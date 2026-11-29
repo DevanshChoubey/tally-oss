@@ -13,6 +13,7 @@
     reason = "the command line prints its results and its errors"
 )]
 
+mod analysis;
 mod cheques;
 mod cmp08;
 mod cost_centres;
@@ -234,6 +235,9 @@ enum ExportCmd {
     /// The Cheque Register for a period: each bank account's cheques by status (Available
     /// Cheques, Unreconciled, Reconciled, Cancelled, Out of Period), as CSV or XLSX.
     ChequeRegister(cheques::ChequeRegisterArgs),
+    /// An analysis report (round s26) for a period, as CSV or XLSX: `ratio-analysis`, the
+    /// principal groups and principal ratios.
+    Analysis(analysis::AnalysisArgs),
 }
 
 /// Arguments of `export gstr9`.
@@ -377,6 +381,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
                 ExportCmd::Gstr9(args) => export_gstr9(args),
                 ExportCmd::CostCentres(args) => cost_centres::run(args),
                 ExportCmd::ChequeRegister(args) => cheques::run_register(args),
+                ExportCmd::Analysis(args) => analysis::run(args),
             }
         }
         Cmd::RebuildCheck { file } => {

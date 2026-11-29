@@ -173,6 +173,7 @@ impl Api {
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_)
             | ReportKind::ChequeRegister
+            | ReportKind::Analysis(_)
             | ReportKind::Audit(_) => false,
         };
         if !printable {

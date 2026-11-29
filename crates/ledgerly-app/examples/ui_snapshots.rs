@@ -4764,6 +4764,11 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Cheque register", "Cheque register")
             .on(Fixture::GodavariCheques),
+        // Ratio Analysis (s26): the mock's `ratio-analysis.default`.
+        shot("ratio-analysis.default", &[palette])
+            .query("Ratio Analysis")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Ratio analysis", "Ratio analysis"),
         // The cheque books screen (s25): the mock's `cheque-book.*`.
         shot("cheque-book.default", &[palette])
             .query("Cheque books")

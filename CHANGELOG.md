@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ratio Analysis** (round s26). The principal groups (working capital, cash, bank, overdraft,
+  debtors, creditors, sales, purchases, stock, nett profit and the two turnovers) and the
+  principal ratios (current, quick, debt/equity, gross and nett profit %, receivables turnover in
+  days, return on investment and on working capital), each with its formula beside it, from the
+  Balance Sheet and the Profit & Loss A/c of the same period. A ratio with a zero divisor, and the
+  Operating Cost % (no definition of operating cost was found), show as not supported. Opened from the
+  menu as Ratio Analysis, with Hindi strings; Enter on a group opens it, on a ratio its statement.
+  Command: `ledgerly export analysis ratio-analysis`.
 - **Godowns on item invoices.** In a company with more than one godown, Enter on an item line of a
   sales or purchase invoice opens Stock Item Allocations: a godown and a quantity per row, End of
   List on an empty godown, and the line's quantity is their sum. The line keeps one rate; a typed

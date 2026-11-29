@@ -1,18 +1,21 @@
 //! Reports (spec 6.2): pure functions `(&Books, &ReportParams) -> Result<Outcome<Report>, ReportError>`.
 //! The shared report model (params, rows, cells, errors) is re-exported at the crate root.
 
+pub mod analysis;
 pub mod audit;
 pub mod balance_sheet;
 pub mod cheque_register;
 pub mod cost_centres;
 pub mod drill;
 pub mod export;
+mod figures;
 pub mod ledger;
 mod model;
 pub mod outstanding;
 pub mod params;
 pub mod print_text;
 pub mod profit_loss;
+pub mod ratios;
 pub mod registers;
 mod stock_reason;
 pub mod stock_summary;

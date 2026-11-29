@@ -6,6 +6,7 @@
 //! |---|---|---|
 //! | `Group(g)` | `GroupSummary(g)`, `Detailed` | one level down: sub-groups and ledgers |
 //! | `Ledger(l)` | `LedgerVouchers(l)`, `Detailed`, `Single` column, `exceptions_only` off | a voucher list has no period columns and must show every voucher |
+//! | `Analysis(d)` | the whole report `d` names (round s26, [`crate::analysis::drill_params`]) | |
 //! | `Voucher`, `Item`, `Bill` | nothing (`None`) | no report kind exists for them; the app opens a voucher itself |
 //!
 //! Period, as-of date, scenario and filter carry over unchanged, so the drilled figures belong to
@@ -37,6 +38,7 @@ pub fn drill_down(report: &Report, row: usize) -> Option<ReportParams> {
             exceptions_only: false,
             ..base.clone()
         }),
+        DrillKey::Analysis(drill) => Some(crate::analysis::drill_params(*drill, base)),
         DrillKey::Voucher(_) | DrillKey::Item(_) | DrillKey::Bill { .. } => None,
     }
 }

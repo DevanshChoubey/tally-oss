@@ -10,6 +10,7 @@ mod ai_drafts;
 mod ai_explain;
 mod ai_features;
 mod ai_settings;
+mod analysis;
 mod as_voucher;
 mod ask_books;
 mod backup;
@@ -175,6 +176,9 @@ pub use ledgerly_model::{
 };
 pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
+pub use ledgerly_reports::analysis::{
+    AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
+};
 pub use ledgerly_reports::outstanding::days_overdue;
 pub use ledgerly_reports::{
     AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportFilter,

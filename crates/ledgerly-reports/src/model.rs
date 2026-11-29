@@ -68,6 +68,9 @@ pub enum ReportKind {
     /// ranges are company settings, so the API reads them and passes them to
     /// [`crate::cheque_register::cheque_register`].
     ChequeRegister,
+    /// An analysis report of round s26 (ratio analysis, cash and funds flow, Schedule III,
+    /// budget variance, interest): one variant, the kinds inside [`crate::analysis::AnalysisKind`].
+    Analysis(crate::analysis::AnalysisKind),
     /// An auditor report.
     Audit(AuditReportKind),
 }
@@ -135,6 +138,8 @@ pub enum DrillKey {
     Item(StockItemId),
     /// A cost centre (its Cost Centre Break-up).
     CostCentre(CostCentreId),
+    /// Another report an analysis row explains itself with (round s26).
+    Analysis(crate::analysis::AnalysisDrill),
     /// A bill.
     Bill {
         /// Ledger.

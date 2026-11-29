@@ -632,6 +632,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
  {"id": "cheque-register.default", "kind": "happy", "hash": "screen=cheque-register&state=default", "title": "Cheque register", "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."},
+ {"id": "ratio-analysis.default", "kind": "happy", "hash": "screen=ratio-analysis&state=default", "title": "Ratio analysis", "description": "The principal groups and principal ratios of the period, each with its formula, worked from the balance sheet and the profit and loss; the Operating Cost % is not supported."},
  {"id": "cheque-book.default", "kind": "happy", "hash": "screen=cheque-book&state=default", "title": "Cheque books", "description": "Each cheque book set on a bank account with its first and last leaf and the engine's count of leaves; beside it, the cheque layout of each bank account."},
  {"id": "cheque-book.empty", "kind": "empty", "hash": "screen=cheque-book&state=empty", "title": "Cheque books, none set", "description": "No cheque book is set for any bank account: the screen says how to set one; no layout is set either."},
  {"id": "cheque-book.range-form", "kind": "happy", "hash": "screen=cheque-book&state=range-form", "title": "Cheque books, new cheque book", "description": "Alt+C opens the form for a new cheque book: the bank account, the first and last leaf number and the name of the book; Ctrl+A saves it as an audited setting change."},
@@ -3911,6 +3912,63 @@ SCREENS['cheque-register']={title:'Cheque register',default:'default',
  key(k){return listKeys('#chq',k)},
  back(st){return hashFor('home')},
  keys(st){return [['','Cheque register'],['J / K','Move'],['Esc','Back']]}
+};
+
+/* ratio analysis (s26): the principal groups and principal ratios, as the report engine gives them
+   (crates/ledgerly-reports/src/ratios.rs; help.tallysolutions.com/tally-prime/accounting-financial-reports/ratio-analysis-tally/,
+   help.tallysolutions.com/article/te9rel54/Reports/MIS_Reports/Principal_Ratios.htm and help.tallysolutions.com/ratio-analysis-tally/,
+   read 2026-11-30). Every figure is worked here from the same balance sheet and profit and loss the other screens show
+   (balanceSheet(), plRows()), so nothing is typed: Working Capital = Current Assets - Current Liabilities; Current Ratio
+   = CA : CL; Quick Ratio = CA - Stock : CL; Debt/Equity = Loans (Liability) : Capital + Nett Profit; Gross and Nett
+   Profit % of the Sales Accounts; Recv. Turnover = Debtors / Sales x days of the period (both ends counted); Return on
+   Investment % = Nett Profit / (Capital + Nett Profit); Return on Wkg. Capital % = Nett Profit / Working Capital;
+   Wkg. Capital Turnover = Sales / Working Capital; Inventory Turnover = Sales / Closing Stock. Quotients are rounded to
+   two places, half away from zero (ours: no page gives the places). Operating Cost % is not supported: no page read
+   defines operating cost. The words are ours; the product's screen appears only in screenshots. */
+const RATIO_PERIOD={from:'2026-04-01',to:'2026-11-20',days:234}; // 30+31+30+31+31+30+31 + 20 = 234
+function ratioFigures(){
+  const bs=balanceSheet(), pl=plRows(); const n=id=>findNode([...bs.liab,...bs.assets],id);
+  const ca=n('curassets').amt, cl=n('curliab').amt; // CA debit-positive, CL credit-positive
+  return {ca,cl,wc:ca-cl,cash:n('cash').amt,bank:n('bank').amt,od:0,debtors:n('debtors').amt,creditors:n('creditors').amt,
+   sales:pl.sales.amt,purch:pl.purch.amt,stock:pl.close.amt,gp:pl.gp,net:pl.net,loans:n('loans').amt,capital:n('capital').amt};
+}
+/* n / d x scale to two places, half away from zero, in integers; null for a zero divisor. */
+function ratioQ(num,den,scale){if(den===0)return null;const a=num*scale*100,s=(a<0)!==(den<0)?-1:1,q=Math.floor((2*Math.abs(a)+Math.abs(den))/(2*Math.abs(den)));
+  const v=s*q;return (v<0?'-':'')+Math.floor(Math.abs(v)/100)+'.'+String(Math.abs(v)%100).padStart(2,'0')}
+SCREENS['ratio-analysis']={title:'Ratio analysis',default:'default',
+ render(st){
+  const f=ratioFigures(); const dc=(p,credit)=>{const v=credit?-p:p;return v===0?inr(0)+' Dr':inr(Math.abs(v))+(v<0?' Cr':' Dr')};
+  const nos='Unsupported';
+  const q=(what,num,den,scale,form)=>{const v=ratioQ(num,den,scale);if(v===null)return `<span class="t2" style="white-space:normal;display:block">${nos}: ratio analysis: ${esc(what)} (its divisor is zero for this period)</span>`;
+   return form==='to1'?`${v} : 1`:form==='pc'?`${v} %`:v};
+  const eq=f.capital+f.net;
+  const groups=[['Working Capital',dc(f.wc),'(Current Assets - Current Liabilities)'],
+   ['Cash-in-Hand',dc(f.cash),'(balance as on the report date)'],['Bank Accounts',dc(f.bank),'(balance as on the report date)'],
+   ['Bank OD A/c',dc(f.od),'(balance as on the report date)'],['Sundry Debtors (due till today)',dc(f.debtors),'(balance as on the report date)'],
+   ['Sundry Creditors (due till today)',dc(f.creditors,true),'(balance as on the report date)'],['Sales Accounts',dc(f.sales,true),'(for the period)'],
+   ['Purchase Accounts',dc(f.purch),'(for the period)'],['Stock-in-Hand',dc(f.stock),'(as on the report date)'],
+   ['Nett Profit',dc(f.net,true),'(from the Profit & Loss A/c)'],
+   ['Wkg. Capital Turnover',q('Wkg. Capital Turnover',f.sales,f.wc,1),'(Sales Accounts / Working Capital)'],
+   ['Inventory Turnover',q('Inventory Turnover',f.sales,f.stock,1),'(Sales Accounts / Closing Stock)']];
+  const ratios=[['Current Ratio',q('Current Ratio',f.ca,f.cl,1,'to1'),'(Current Assets : Current Liabilities)'],
+   ['Quick Ratio',q('Quick Ratio',f.ca-f.stock,f.cl,1,'to1'),'(Current Assets - Stock-in-Hand : Current Liabilities)'],
+   ['Debt/Equity Ratio',q('Debt/Equity Ratio',f.loans,eq,1,'to1'),'(Loans (Liability) : Capital Account + Nett Profit)'],
+   ['Gross Profit %',q('Gross Profit %',f.gp,f.sales,100,'pc'),'(Gross Profit / Sales Accounts)'],
+   ['Nett Profit %',q('Nett Profit %',f.net,f.sales,100,'pc'),'(Nett Profit / Sales Accounts)'],
+   ['Operating Cost %',`<span class="t2" style="white-space:normal;display:block">${nos}: ratio analysis: Operating Cost % (the help pages give it as a percentage of the Sales Accounts but do not define operating cost)</span>`,'(as a percentage of Sales Accounts)'],
+   ['Recv. Turnover in days',q('Recv. Turnover in days',f.debtors,f.sales,RATIO_PERIOD.days),'(Sundry Debtors / Sales Accounts x days in the period)'],
+   ['Return on Investment %',q('Return on Investment %',f.net,eq,100,'pc'),'(Nett Profit / Capital Account + Nett Profit)'],
+   ['Return on Wkg. Capital %',q('Return on Wkg. Capital %',f.net,f.wc,100,'pc'),'(Nett Profit / Working Capital)']];
+  let i=0; const line=([l,v,x])=>`<tr data-row="${i}" class="${i++===0?'sel':''}"><td style="padding-left:28px;white-space:nowrap">${esc(l)}</td><td class="num">${v}</td><td class="t2">${esc(x)}</td></tr>`;
+  const band=t=>`<tr class="sub"><td colspan="3"><b>${t}</b></td></tr>`;
+  return `${phead([['Home',hashFor('home')],['Ratio analysis']],'Ratio Analysis','1 Apr to 20 Nov 2026 · balances as on 20 Nov 2026; Enter on a group opens it, on a ratio its statement')}
+   <div class="card" id="report-body"><table class="t" id="ratios"><thead><tr><th style="width:26%">Particulars</th><th class="num" style="width:30%">${RATIO_PERIOD.from} to ${RATIO_PERIOD.to}</th><th>Explanation</th></tr></thead><tbody>
+    ${band('Principal Groups')}${groups.map(line).join('')}${band('Principal Ratios')}${ratios.map(line).join('')}</tbody></table></div>
+   <p class="meta">From the Balance Sheet as on the last day and the Profit &amp; Loss A/c for the period. A ratio whose divisor is zero is not supported, never zero.</p>`;
+ },
+ key(k){return listKeys('#ratios',k)},
+ back(st){return hashFor('home')},
+ keys(st){return [['','Ratio analysis'],['J / K','Move'],['Enter','Open'],['Esc','Back'],['Ctrl+E','Export'],['F2','Period']]}
 };
 
 /* cheque books (s25): the cheque ranges and the cheque layouts of the bank accounts, and cheque printing

@@ -1841,6 +1841,13 @@
    "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."
   },
   {
+   "id": "ratio-analysis.default",
+   "kind": "happy",
+   "hash": "screen=ratio-analysis&state=default",
+   "title": "Ratio analysis",
+   "description": "The principal groups and principal ratios of the period, each with its formula, worked from the balance sheet and the profit and loss; the Operating Cost % is not supported."
+  },
+  {
    "id": "cheque-book.default",
    "kind": "happy",
    "hash": "screen=cheque-book&state=default",

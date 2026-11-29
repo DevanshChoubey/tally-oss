@@ -207,7 +207,10 @@ fn host_source(host: &Rc<Host>) -> ReportSource {
         move |_token, key, p| {
             for_drill.drills.borrow_mut().push((key.clone(), p));
             match key {
-                ViewKey::Group(_) | ViewKey::Ledger(_) | ViewKey::CostCentre(_) => {
+                ViewKey::Group(_)
+                | ViewKey::Ledger(_)
+                | ViewKey::CostCentre(_)
+                | ViewKey::Analysis(_) => {
                     Ok(Outcome::Value(DrillTarget::Report(ledger_vouchers(p))))
                 }
                 ViewKey::Voucher(_) => Ok(Outcome::Value(DrillTarget::Screen(Box::new(Leaf(

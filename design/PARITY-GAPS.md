@@ -1422,6 +1422,32 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   and Home's New sale. The API still refuses the save on its own; the read-only banner says what
   the level allows.
 
+## Analysis reports (round s26)
+
+### Ratio Analysis (`ratio-analysis.*`, `ledgerly export analysis ratio-analysis`)
+
+- Built in s26: Ratio Analysis (`ledgerly-reports/src/ratios.rs`), from the Balance Sheet as of the
+  report date and the Profit & Loss A/c for the period, as
+  help.tallysolutions.com/tally-prime/accounting-financial-reports/ratio-analysis-tally/,
+  help.tallysolutions.com/article/te9rel54/Reports/MIS_Reports/Principal_Ratios.htm and
+  help.tallysolutions.com/ratio-analysis-tally/ (read 2026-11-30). Principal Groups: Working
+  Capital, Cash-in-Hand, Bank Accounts, Bank OD A/c, Sundry Debtors and Creditors (due till
+  today), Sales and Purchase Accounts, Stock-in-Hand, Nett Profit, Wkg. Capital Turnover and
+  Inventory Turnover. Principal Ratios: Current, Quick, Debt/Equity, Gross Profit %, Nett Profit
+  %, Recv. Turnover in days, Return on Investment % and Return on Wkg. Capital %. The explanation
+  column is shown (the page's default). Group rows drill to the group; the statement ratios drill
+  to the Balance Sheet or the Profit & Loss A/c. A ratio with a zero divisor is "not supported",
+  never zero.
+- **DELIBERATE** ratios, percentages and days are rounded to two places, half away from zero: no
+  page read gives the places shown. Total turnover is the Sales Accounts (the te9 page's
+  Operating Cost % names "Sales Accounts" as its base). Recv. Turnover counts both ends of the
+  period.
+- **NOT BUILT** Operating Cost %: the pages give it "as percentage of Sales Accounts" but no page
+  read defines operating cost, so the row is "not supported".
+- **NOT BUILT** the Show Vertical Analysis option (no page read says what it shows) and the Recv.
+  Turnover drill to the Payment Performance of Debtors (the page names the report but gives no
+  rule for its columns), both on the pages above.
+
 ## Captures with no real cause
 
 - **DELIBERATE** `gst.gstr1-unsupported`, `gst.gstr1-failed`, `audit.failed`, `profit-and-loss.print-error`
