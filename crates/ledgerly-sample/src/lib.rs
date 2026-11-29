@@ -12,6 +12,7 @@ pub mod composition;
 mod error;
 mod load;
 mod seed;
+pub mod tds;
 
 use std::path::{Path, PathBuf};
 
