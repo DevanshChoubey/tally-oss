@@ -55,6 +55,10 @@ pub struct DraftRow {
     /// Whether the bill-wise details of the line were accepted. With none typed they mean the
     /// whole amount is On Account (not linked to a bill).
     pub bills_done: bool,
+    /// The parts of the line given to cost centres, for a ledger with cost centres applicable.
+    pub cost: Vec<super::cost::CostDraft>,
+    /// Whether the cost centres of the line were accepted.
+    pub cost_done: bool,
 }
 
 impl DraftRow {
@@ -68,6 +72,8 @@ impl DraftRow {
             amount_text: String::new(),
             bills: Vec::new(),
             bills_done: false,
+            cost: Vec::new(),
+            cost_done: false,
         }
     }
 
@@ -154,6 +160,28 @@ pub enum DraftError {
     /// A mode is set but the account is not a bank account.
     #[error("a mode applies to a bank account; the account is not one")]
     ModeNeedsBank,
+    /// A line's ledger takes cost centres and its cost centres were not accepted.
+    #[error("line {line}: give the amount to cost centres first (Enter on its amount opens them)")]
+    CostNeeded {
+        /// 1-based line number.
+        line: usize,
+    },
+    /// A ledger takes cost centres but the company has no cost category.
+    #[error("line {line}: the ledger takes cost centres, but the company has no cost category")]
+    NoCostCategory {
+        /// 1-based line number.
+        line: usize,
+    },
+    /// A typed cost centre is not in the category.
+    #[error("line {line}: no cost centre '{name}' in {category}")]
+    UnknownCostCentre {
+        /// 1-based line number.
+        line: usize,
+        /// The name as typed.
+        name: String,
+        /// The category's name.
+        category: String,
+    },
     /// The line does not exist.
     #[error("there is no line {line}")]
     NoSuchLine {
@@ -162,18 +190,18 @@ pub enum DraftError {
     },
 }
 
-/// `Unsupported` when `ledger` needs cost centres, or bill allocations on a screen without the
-/// bill-wise details (`bill_details` is true on payment and receipt, which have them): a line
-/// without them would be wrong. Checked when the ledger is picked
-/// and again when the voucher is built.
+/// `Unsupported` when `ledger` needs bill allocations on a screen without the bill-wise details
+/// (`bill_details` is true on payment and receipt, which have them): a line without them would
+/// be wrong. Checked when the ledger is picked and again when the voucher is built. Cost centres
+/// have their own sub-form (`cost.rs`) on every kind this screen enters.
 pub(super) fn entry_support(ledger: &Ledger, bill_details: bool) -> Outcome<()> {
-    if (ledger.bill_wise.is_some() && !bill_details) || ledger.cost_centres_applicable {
+    if ledger.bill_wise.is_some() && !bill_details {
         return Outcome::unsupported(
             format!(
                 "posting to '{}' on the accounting entry screen",
                 ledger.name
             ),
-            "the ledger needs bill allocations or cost centres, whose entry sub-forms are not built yet",
+            "the ledger needs bill allocations, whose entry sub-form is not built for this voucher kind yet",
         );
     }
     Outcome::Value(())
@@ -331,8 +359,8 @@ impl VoucherDraft {
     /// Turns the draft into a voucher: no number (the store allocates it), regular status,
     /// as-voucher mode, id [`UNASSIGNED_VOUCHER_ID`]. Blank lines are skipped.
     ///
-    /// Returns `Unsupported` when a line uses a ledger that needs bill allocations or cost
-    /// centres: this screen has no sub-forms for them, and a voucher without them would be wrong.
+    /// Returns `Unsupported` when a line uses a ledger that needs bill allocations on a kind
+    /// without the bill-wise details: a voucher without them would be wrong.
     ///
     /// # Errors
     /// A [`DraftError`] naming the line or field that is wrong, including
@@ -439,7 +467,11 @@ impl VoucherDraft {
                 side: row.side,
             },
             bills,
-            cost: Vec::new(),
+            cost: if ledger.cost_centres_applicable && !(index == 0 && self.is_single_entry()) {
+                super::cost::cost_allocations(masters, row, line)?
+            } else {
+                Vec::new()
+            },
             bank: self.bank_allocation(ledger, index)?,
         }))
     }

@@ -548,6 +548,11 @@ enum Fixture {
     /// The sample company with monthly filing recorded, so the unpaid bills name the return of
     /// each reversal: the mock's `gst.unpaid-bills`.
     GodavariMonthly,
+    /// The sample company with cost centres on, Branches (Nashik, Pune) and Head Office in
+    /// Primary Cost Category, and three journals allocated to them
+    /// ([`ledgerly_sample::cost_centres::create_with_cost_centres`]): the mock's
+    /// `cost-centres.*` and `payment.cost-centres`.
+    GodavariCost,
     /// No company at all: the shell exactly as the app's `main` builds it
     /// (`Shell::cold_start`), with nothing opened. This is what a user sees on first launch.
     Cold,
@@ -675,6 +680,14 @@ impl Fixture {
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
             Fixture::Tds => Some(tds_file(dir, true)),
             Fixture::TdsNotEnabled => Some(tds_file(dir, false)),
+            Fixture::GodavariCost => {
+                let path = dir.join("snapshot-cost-centres.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                Some(
+                    ledgerly_sample::cost_centres::create_with_cost_centres(&path, sample_clock())
+                        .unwrap(),
+                )
+            }
             Fixture::GodavariMonthly => {
                 let mut api = godavari_company_file(dir);
                 let recorded = api
@@ -738,6 +751,7 @@ impl Fixture {
                     | Fixture::Tds
                     | Fixture::TdsNotEnabled
                     | Fixture::GodavariMonthly
+                    | Fixture::GodavariCost
                     | Fixture::Cold
                     | Fixture::ColdRecent
                     | Fixture::ColdLocked => None,
@@ -863,6 +877,7 @@ impl Fixture {
             | Fixture::Tds
             | Fixture::TdsNotEnabled
             | Fixture::GodavariMonthly
+            | Fixture::GodavariCost
             | Fixture::Cold
             | Fixture::ColdRecent
             | Fixture::ColdLocked => {}
@@ -3636,6 +3651,27 @@ fn light_shots() -> Vec<Shot> {
             // the first particular.
             .press(&[SHIFT_ENTER, SHIFT_ENTER])
             .expect("Payment", None),
+        // s25: the mock's cost centres: 6,500 of freight split Pune 4,000 and Nashik 2,500, the
+        // keyboard on the next, empty centre.
+        shot("payment.cost-centres", &[(Key::F5, NONE)])
+            .type_text("Saptagiri")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("NEFT")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Freight inward")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("6500")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Pune")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("4000")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Nashik")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("2500")
+            .press(&[(Key::Enter, NONE)])
+            .expect("Payment", None)
+            .on(Fixture::GodavariCost),
         // A payment just opened: the keyboard is on the Account, whose list holds only the cash
         // and bank ledgers (mock `payment.account-list`).
         shot("payment.account-list", &[(Key::F5, NONE)]).expect("Payment", None),
@@ -4077,6 +4113,19 @@ fn light_shots() -> Vec<Shot> {
         .wait(30)
         .expect("Stock Journal", None)
         .on(Fixture::GodavariGodowns),
+        shot("cost-centres.default", &[palette])
+            .query("Cost Category Summary")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Cost category summary", "Cost centres")
+            .on(Fixture::GodavariCost),
+        shot("cost-centres.breakup", &[palette])
+            .query("Cost Category Summary")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Cost category summary", "Cost centres")
+            .seek("Pune")
+            .press(&[(Key::Enter, NONE)])
+            .expect("Pune", None)
+            .on(Fixture::GodavariCost),
         shot("stock-summary.provisional", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])

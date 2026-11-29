@@ -301,6 +301,8 @@ pub(super) enum Mock {
     ProfitLoss,
     /// `audit.*`.
     Audit(AuditTab),
+    /// `cost-centres.default`: the Cost Category Summary.
+    CostSummary,
 }
 
 impl Mock {
@@ -314,6 +316,7 @@ impl Mock {
             ReportKind::StockSummary => Some(Mock::Stock),
             ReportKind::GodownSummary => Some(Mock::Godowns),
             ReportKind::BatchSummary => Some(Mock::Batches),
+            ReportKind::CostCategorySummary => Some(Mock::CostSummary),
             ReportKind::ProfitAndLoss => Some(Mock::ProfitLoss),
             ReportKind::Audit(AuditReportKind::EditLog) => Some(Mock::Audit(AuditTab::EditLog)),
             ReportKind::Audit(AuditReportKind::IntegrityCertificate) => {
@@ -333,7 +336,6 @@ impl Mock {
             | ReportKind::LedgerVouchers(_)
             | ReportKind::DayBook
             | ReportKind::Register(_)
-            | ReportKind::CostCategorySummary
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_) => None,
         }
@@ -350,6 +352,7 @@ impl Mock {
             Mock::Batches => "Batch summary",
             Mock::ProfitLoss => "Profit and loss",
             Mock::Audit(_) => "Audit",
+            Mock::CostSummary => "Cost category summary",
         }
     }
 
@@ -363,7 +366,8 @@ impl Mock {
             | Mock::Godowns
             | Mock::Batches
             | Mock::ProfitLoss
-            | Mock::Audit(_) => self.page_title(),
+            | Mock::Audit(_)
+            | Mock::CostSummary => self.page_title(),
         }
     }
 
@@ -371,6 +375,7 @@ impl Mock {
     pub(super) fn key_bar_name(self) -> &'static str {
         match self {
             Mock::Outstanding { .. } => "Outstanding bills",
+            Mock::CostSummary => "Cost centres",
             Mock::Trial
             | Mock::Stock
             | Mock::Godowns
@@ -420,6 +425,19 @@ impl Mock {
                     ),
                 }
             }
+            Mock::CostSummary => {
+                // index.html `cost-centres.default`: "1 Apr to 20 Nov 2026 · ...".
+                let from = period.from();
+                let start = format!(
+                    "{} {}",
+                    from.day(),
+                    crate::ui::format::month_abbrev_in(from.month(), &crate::i18n::current())
+                );
+                tf(
+                    "report.sub.cost",
+                    &[("start", &start), ("end", &day(period.to()))],
+                )
+            }
             Mock::Audit(AuditTab::Integrity) => crate::i18n::t("report.sub.audit_integrity"),
             Mock::Audit(AuditTab::EditLog | AuditTab::AfterLock) => tf(
                 "report.sub.audit_period",
@@ -448,6 +466,7 @@ impl Mock {
                 ("Esc", "Back"),
             ],
             Mock::Audit(_) => vec![("J / K", "Move"), ("Ctrl+E", "Export"), ("Esc", "Back")],
+            Mock::CostSummary => vec![("J / K", "Move"), ("Enter", "Break-up"), ("Esc", "Back")],
         }
     }
 }
@@ -776,7 +795,7 @@ pub(super) fn provisional_banner(
                 format!("{why}. The value is shown and marked, and the total with it."),
             ))
         }
-        Mock::Trial | Mock::Outstanding { .. } | Mock::Audit(_) => None,
+        Mock::Trial | Mock::Outstanding { .. } | Mock::Audit(_) | Mock::CostSummary => None,
     }
 }
 
@@ -1392,6 +1411,34 @@ mod tests {
             pl.subtitle(as_of, period, ViewDetail::Detailed),
             // provenance: index.html:2235: `detailed ? 'ledgers under each group' : 'by group'`.
             "From 1 Apr to 20 Nov 2026 \u{b7} FY 2026-27 \u{b7} ledgers under each group"
+        );
+    }
+
+    #[test]
+    fn the_cost_category_summary_is_worded_as_the_mock_words_it() {
+        // provenance: derived from design/mock-v2/index.html `cost-centres.default` (s25): title
+        // "Cost category summary", subtitle "1 Apr to 20 Nov 2026 · cost-centre allocations of
+        // the period; a centre includes its sub-centres", keys J / K Move, Enter Break-up, Esc Back.
+        let as_of = date!(2026 - 11 - 20);
+        let period = ledgerly_core::Period::new(date!(2026 - 04 - 01), as_of).unwrap();
+        let cost = Mock::of(&ReportKind::CostCategorySummary).unwrap();
+        assert_eq!(cost.page_title(), "Cost category summary");
+        assert_eq!(cost.crumb(), "Cost category summary");
+        assert_eq!(cost.key_bar_name(), "Cost centres");
+        assert_eq!(
+            cost.subtitle(as_of, period, ViewDetail::Condensed),
+            "1 Apr to 20 Nov 2026 \u{b7} cost-centre allocations of the period; a centre includes its sub-centres"
+        );
+        assert_eq!(
+            cost.keys(),
+            vec![("J / K", "Move"), ("Enter", "Break-up"), ("Esc", "Back")]
+        );
+        // A centre's break-up stays the generic drill look.
+        assert_eq!(
+            Mock::of(&ReportKind::CostCentreBreakup(ledgerly_core::CostCentreId(
+                3
+            ))),
+            None
         );
     }
 

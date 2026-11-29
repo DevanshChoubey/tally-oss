@@ -185,8 +185,22 @@ pub(crate) fn build(
     negative_stock: NegativeStockPolicy,
     with_2b: bool,
 ) -> Result<Built, SampleError> {
+    build_with(seed, path, clock, negative_stock, with_2b, false)
+}
+
+/// Builds the sample company as [`build`] does, with the company's cost centres feature on when
+/// `cost_centres` is true (the cost centre sample, [`crate::cost_centres`]).
+pub(crate) fn build_with(
+    seed: &Seed,
+    path: &Path,
+    clock: Clock,
+    negative_stock: NegativeStockPolicy,
+    with_2b: bool,
+    cost_centres: bool,
+) -> Result<Built, SampleError> {
     let mut company = company(seed)?;
     company.negative_stock = negative_stock;
+    company.features.cost_centres = cost_centres;
     let mut api = Api::create(path, &company, clock).map_err(|source| SampleError::Api {
         what: "creating the company file".to_owned(),
         source: Box::new(source),

@@ -224,6 +224,7 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         ("Stock Summary", ReportKind::StockSummary),
         ("Godown Summary", ReportKind::GodownSummary),
         ("Batch Summary", ReportKind::BatchSummary),
+        ("Cost Category Summary", ReportKind::CostCategorySummary),
         (
             "Receivables Outstanding",
             ReportKind::Outstanding { receivable: true },

@@ -32,6 +32,7 @@
 //! [`VoucherEntryScreen::set_balances`]; a ledger without one shows no balance, never zero.
 mod amount;
 mod bills;
+mod cost;
 mod create;
 mod date;
 mod display;
@@ -46,6 +47,7 @@ mod state;
 mod tds_card;
 
 pub use amount::{AmountError, eval_amount};
+pub use cost::CostDraft;
 pub(crate) use create::{FormAnswer, check_new_ledger, create_form_ui};
 pub use date::{EntryDateError, format_entry_date, parse_entry_date};
 pub use draft::{

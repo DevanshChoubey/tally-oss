@@ -35,6 +35,10 @@ pub enum Field {
     Mode,
     /// The amount settled against open bill `0` (0-based) in the bill-wise details.
     Bill(usize),
+    /// The cost centre of part `0` (0-based) in the cost centres of the open line.
+    CostCentre(usize),
+    /// The amount of part `0` (0-based) in the cost centres of the open line.
+    CostAmount(usize),
     /// The narration.
     Narration,
 }
@@ -111,6 +115,8 @@ pub struct VoucherEntryScreen {
     pub(super) extras: Extras,
     /// The line whose bill-wise details are open, and whether they were filled in already.
     pub(super) panel: Option<BillPanel>,
+    /// The line whose cost centres are open.
+    pub(super) cost_panel: Option<usize>,
     /// Whether the account is a bank account, so Enter on it goes to the mode.
     pub(super) mode_stop: bool,
     /// Ctrl+P: the voucher saved last and its print preview.
@@ -176,6 +182,7 @@ impl VoucherEntryScreen {
             shown: super::draw::Shown::default(),
             extras: Extras::default(),
             panel: None,
+            cost_panel: None,
             mode_stop: false,
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             tds_card: super::tds_card::TdsCard::default(),
@@ -411,6 +418,8 @@ impl VoucherEntryScreen {
             Field::Amount(i) => self.submit_amount(masters, i),
             Field::Mode => self.submit_mode(),
             Field::Bill(k) => self.submit_bill(k),
+            Field::CostCentre(k) => self.submit_cost_centre(masters, k),
+            Field::CostAmount(k) => self.submit_cost_amount(k),
             Field::Narration => self.save(masters),
         }
     }
@@ -426,6 +435,9 @@ impl VoucherEntryScreen {
                 .panel
                 .map_or(Field::Ledger(0), |p| Field::Amount(p.row)),
             Field::Bill(k) => Field::Bill(k.saturating_sub(1)),
+            Field::CostCentre(0) => self.cost_panel.map_or(Field::Ledger(0), Field::Amount),
+            Field::CostCentre(k) => Field::CostAmount(k.saturating_sub(1)),
+            Field::CostAmount(k) => Field::CostCentre(k),
             Field::Ledger(i) => Field::Amount(i.saturating_sub(1)),
             Field::Amount(i) => Field::Ledger(i),
             Field::Narration => Field::Amount(self.draft.rows.len().saturating_sub(1)),
@@ -540,6 +552,16 @@ impl VoucherEntryScreen {
         if let Some(r) = self.draft.rows.get_mut(i) {
             r.amount_text = amount.to_rupees().to_string();
         }
+        if self.line_takes_cost(masters, i) {
+            // The ledger takes cost centres: they open before the bills and the next line.
+            return self.open_cost(i);
+        }
+        self.after_cost(masters, i);
+    }
+
+    /// What follows an accepted amount and its cost centres: the bill-wise details of a ledger
+    /// that tracks bills, or the next line.
+    pub(super) fn after_cost(&mut self, masters: &Masters, i: usize) {
         if self.draft.is_single_entry() && self.line_tracks_bills(masters, i) {
             // The ledger tracks bills: its bill-wise details open before the next line.
             if let Some(r) = self.draft.rows.get_mut(i) {

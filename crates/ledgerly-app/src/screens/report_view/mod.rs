@@ -1118,7 +1118,8 @@ impl ReportViewScreen {
             | mock::Mock::Stock
             | mock::Mock::Godowns
             | mock::Mock::Batches
-            | mock::Mock::ProfitLoss => Vec::new(),
+            | mock::Mock::ProfitLoss
+            | mock::Mock::CostSummary => Vec::new(),
         };
         let (mut export, mut print, mut goto, mut drill) = (false, false, false, false);
         let mut detail = false;
@@ -1200,8 +1201,10 @@ impl ReportViewScreen {
                         )
                         .clicked();
                     }
-                    mock::Mock::Outstanding { .. } | mock::Mock::Audit(_) | mock::Mock::Batches => {
-                    }
+                    mock::Mock::Outstanding { .. }
+                    | mock::Mock::Audit(_)
+                    | mock::Mock::Batches
+                    | mock::Mock::CostSummary => {}
                 }
             },
         );
@@ -1235,7 +1238,8 @@ impl ReportViewScreen {
                 | mock::Mock::Stock
                 | mock::Mock::Godowns
                 | mock::Mock::Batches
-                | mock::Mock::ProfitLoss => None,
+                | mock::Mock::ProfitLoss
+                | mock::Mock::CostSummary => None,
             };
             if let Some(kind) = kind {
                 self.switch_kind(kind);
@@ -1420,7 +1424,10 @@ impl ReportViewScreen {
                     mock::provisional_banner(m, &mock::pl_provisional_reasons(&self.report), &items)
                 }
                 Look::Mock(
-                    mock::Mock::Trial | mock::Mock::Outstanding { .. } | mock::Mock::Audit(_),
+                    mock::Mock::Trial
+                    | mock::Mock::Outstanding { .. }
+                    | mock::Mock::Audit(_)
+                    | mock::Mock::CostSummary,
                 )
                 | Look::Generic
                 | Look::DayBook
@@ -1472,8 +1479,9 @@ impl ReportViewScreen {
     fn draw_footer(&self, ui: &mut Ui, look: Look) {
         let t = crate::ui::tokens(ui);
         for line in &self.report.notes {
+            // A note the catalogue knows reads in the screen's language; others stay as written.
             ui.label(
-                egui::RichText::new(line.as_str())
+                egui::RichText::new(crate::i18n::lit(line))
                     .size(crate::theme::TEXT_META)
                     .color(t.text_3),
             );

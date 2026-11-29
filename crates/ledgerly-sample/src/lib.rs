@@ -9,6 +9,7 @@
 //! character), bank accounts and IFSC codes are invented.
 
 pub mod composition;
+pub mod cost_centres;
 mod error;
 mod load;
 mod seed;

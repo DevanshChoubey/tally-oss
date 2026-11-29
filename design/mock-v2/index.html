@@ -463,6 +463,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payment.default","kind":"happy","hash":"screen=payment&state=default","title":"Payment","description":"F5 payment in single-entry style: bank balance now and after saving."},
  {"id":"payment.account-list","kind":"happy","hash":"screen=payment&state=account-list","title":"Payment, account list open","description":"A fresh payment with the keyboard on Account: the list under the field holds only the cash and bank ledgers (Cash-in-hand, Bank accounts, Bank OD) and the form stays in view."},
  {"id":"payment.bill-wise","kind":"happy","hash":"screen=payment&state=bill-wise","title":"Payment, bill allocation","description":"Paying a supplier pops the bill-wise allocation with open bills from the engine."},
+ {"id":"payment.cost-centres","kind":"happy","hash":"screen=payment&state=cost-centres","title":"Payment, cost centre allocation","description":"Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."},
  {"id":"payment.overdraft","kind":"validation-error","hash":"screen=payment&state=overdraft","title":"Payment, overdraft warning","description":"Amount exceeds the bank balance: a warning, with the shortfall computed by the engine."},
  {"id":"receipt.default","kind":"happy","hash":"screen=receipt&state=default","title":"Receipt","description":"F6 receipt against an open sales bill."},
  {"id":"balance-sheet.default","kind":"happy","hash":"screen=balance-sheet&state=default","title":"Balance sheet","description":"Condensed balance sheet as at 20 Nov 2026 with a 'both sides agree' check."},
@@ -611,6 +612,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "debit-note.validation-error", "kind": "validation-error", "hash": "screen=debit-note&state=validation-error", "title": "Debit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."},
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
+ {"id": "journal.bill-wise", "kind": "happy", "hash": "screen=journal&state=bill-wise", "title": "Journal, bill-wise details", "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."},
  {"id": "contra.default", "kind": "happy", "hash": "screen=contra&state=default", "title": "Contra, cash to bank", "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."},
  {"id": "contra.validation-error", "kind": "validation-error", "hash": "screen=contra&state=validation-error", "title": "Contra, no account and zero amount", "description": "Neither account is picked and the amount is zero: both errors shown, Save blocked."},
  {"id": "bank-chooser.default", "kind": "happy", "hash": "screen=bank-chooser&state=default", "title": "Choose bank account", "description": "Two bank accounts: balances per books and whether a statement is imported, with Enter to open the one selected."},
@@ -626,6 +628,8 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "outstanding.payables", "kind": "happy", "hash": "screen=outstanding&state=payables", "title": "Bills payable", "description": "Open supplier bills, including the Kaveri and Nilgiri bills, with due dates and overdue days."},
  {"id": "stock-summary.default", "kind": "happy", "hash": "screen=stock-summary&state=default", "title": "Stock summary", "description": "Each item with quantity from the stock engine, cost and value; the total is the balance sheet's closing stock."},
  {"id": "stock-summary.provisional", "kind": "error", "hash": "screen=stock-summary&state=provisional", "title": "Stock summary, provisional item", "description": "Steel pickaxe went 30 nos below zero on 19 Nov and is back to 70: its value is kept and marked Provisional, and so is the total."},
+ {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
+ {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
  {"id": "audit.default", "kind": "happy", "hash": "screen=audit&state=default", "title": "Audit, edit log", "description": "The engine's edit log for 1 to 20 Nov: one line per posted voucher with Seq, Date, Time, User, Action, Object, Reason, Field, Before, After; read-only."},
  {"id": "audit.integrity", "kind": "happy", "hash": "screen=audit&state=integrity", "title": "Audit, integrity certificate", "description": "Vouchers checked against the log and the count of broken hash links."},
  {"id": "audit.unsupported", "kind": "empty", "hash": "screen=audit&state=unsupported", "title": "Audit, edits after lock", "description": "The engine's edits-after-lock table, empty: every voucher was posted before the books were locked, so none is listed."},
@@ -1385,7 +1389,7 @@ function nudgeDialog(inOverlay){
 }
 
 /* ---------- palette ---------- */
-const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file']];
+const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Cost category summary','cost-centres',null,'scale']];
 const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
@@ -1790,8 +1794,21 @@ const PAY_SEED={
  'payment.default':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['freight',R(6500)]],narr:'Freight, Vardhaman Logistics, LR 4471'},
  'payment.account-list':{type:'Payment',no:'PY/0319',acct:null,lines:[],narr:''},
  'payment.bill-wise':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['vardhaman',R(150000)]],narr:'NEFT, against VL/861',bills:'vardhaman'},
+ 'payment.cost-centres':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['freight',R(6500)]],narr:'',cost:[['Pune',R(4000)],['Nashik',R(2500)]]},
  'payment.overdraft':{type:'Payment',no:'PY/0319',acct:'mulacur',lines:[['nilgiri',R(250000)]],narr:'RTGS to Nilgiri Steel Traders'},
  'receipt.default':{type:'Receipt',no:'RC/0220',acct:'saptagiri',lines:[['mai',R(100000)]],narr:'NEFT, part against SI/0401',bills:'mai'}};
+/* The bill-wise details of a line (payment, receipt, journal, contra): the party's open bills from
+   the engine, each with the part this voucher settles (null: nothing typed, the bill stays open in
+   full), then the other references typed by hand: [type, name, amount]. */
+function billPop(led,word,rows,refs){
+ return `<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Bill-wise details"><div class="spread"><h3>Bill-wise details for ${esc(LED[led].name)}</h3>${kb('Esc')}</div><p class="meta" style="margin:4px 0 8px">Opened automatically because this party tracks bills. Enter accepts.</p>
+    <table class="t"><thead><tr><th>Type</th><th>Bill</th><th>Date</th><th class="num">Open</th><th class="num">This ${word}</th></tr></thead><tbody>
+    ${rows.map(([x,al])=>`<tr class="sel"><td>Against</td><td>${x.ref}</td><td>${fmtDate(x.date)}</td><td class="num">${inr(Math.abs(x.open))}</td><td class="num">${al==null?'':inr(al)}</td></tr><tr><td colspan="4" class="t2">Left open on ${x.ref} after saving</td><td class="num">${inr(Math.abs(x.open)-(al||0))}</td></tr>`).join('')}
+    </tbody></table>
+    <table class="t" style="margin-top:8px"><thead><tr><th style="width:110px">Other references</th><th>Name</th><th class="num">Amount</th></tr></thead><tbody>
+    ${refs.map(r=>`<tr class="sel"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="num">${r[2]==null?'':inr(r[2])}</td></tr>`).join('')}
+    <tr><td colspan="3" class="t2">New Ref, Agst Ref, Advance or On Account; Enter on an empty type accepts</td></tr>
+    </tbody></table></div>`;}
 function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',default:'default',
  render(st){const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
   const now=s.acct?b[s.acct]:0, after=kind==='payment'?now-tot:now+tot; const od=after<0;
@@ -1807,9 +1824,12 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${esc(s.narr)}"></div>
      ${od?`<div class="note warn" role="alert">${ic('alert')}<span><b>This takes ${esc(LED[s.acct].name)} below zero.</b> Shortfall ₹${inr(-after)} (engine). The account has no overdraft limit in its master. You can still save; the policy is set per company (Block, Warn, Allow).</span></div>`:''}</div>
     <div class="taxbox"><div class="taxrow"><span class="lab">${kind==='payment'?'Paid out':'Received'}</span><span class="num">${inr(tot)}</span></div><div class="taxrow"><span class="lab">Balance now</span><span class="num">${inr(now)}</span></div><div class="taxrow tot"><span class="lab">Balance after ${prov('eng','engine')}</span><span class="num" style="${od?'color:var(--bad)':''}">${inr(after)}</span></div></div></div></div>
-   ${bills.length?`<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Bill-wise details"><div class="spread"><h3>Bill-wise details for ${esc(LED[s.bills].name)}</h3>${kb('Esc')}</div><p class="meta" style="margin:4px 0 8px">Opened automatically because this party tracks bills. Enter accepts.</p>
-    <table class="t"><thead><tr><th>Type</th><th>Bill</th><th>Date</th><th class="num">Open</th><th class="num">This ${kind}</th></tr></thead><tbody>
-    ${bills.map(x=>{const al=Math.min(-1*Math.sign(balances()[s.bills])*0+Math.abs(x.open),s.lines[0][1]);return `<tr class="sel"><td>Against</td><td>${x.ref}</td><td>${fmtDate(x.date)}</td><td class="num">${inr(Math.abs(x.open))}</td><td class="num">${inr(al)}</td></tr><tr><td colspan="4" class="t2">Left open on ${x.ref} after saving</td><td class="num">${inr(Math.abs(x.open)-al)}</td></tr>`}).join('')}
+   ${bills.length?billPop(s.bills,kind,bills.map(x=>[x,Math.min(Math.abs(x.open),s.lines[0][1])]),[]):''}
+   ${s.cost?`<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Cost centres"><div class="spread"><h3>Cost centres for ${esc(LED[s.lines[0][0]].name)}</h3>${kb('Esc')}</div><p class="meta" style="margin:4px 0 8px">Opened because this ledger takes cost centres. The parts must add up to the line, ${inr(s.lines[0][1])}. Enter on an empty centre accepts.</p>
+    <div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(COST_CATS[0])}" aria-label="Cost category"></div>
+    <table class="t"><thead><tr><th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
+    ${s.cost.map(c=>`<tr class="sel"><td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
+    <tr><td class="t2">Next centre, or Enter on empty to finish</td><td></td></tr>
     </tbody></table></div>`:''}`;
  },
  mount(st){if(st==='account-list'){const a=$('#p-acct');a.focus();taOpen(a,'cashbank');return}const i=$('.lines input');i&&i.focus()},
@@ -3033,21 +3053,22 @@ function tdsJournal(){
 SCREENS.journal = {title:'Journal',default:'default',
  render(st){
   if(st==='tds')return tdsJournal();
-  const bad = st==='validation-error';
-  const dr = [['freight',R(1840)]]; const cr = [['purch', bad?R(1480):R(1840)]];
+  const bad = st==='validation-error', bw = st==='bill-wise';
+  const dr = [['freight',R(1840)]]; const cr = [[bw?'vardhaman':'purch', bad?R(1480):R(1840)]];
   const dsum = dr.reduce((a,l)=>a+l[1],0), csum = cr.reduce((a,l)=>a+l[1],0), diff = dsum-csum;
-  const line = (led,amt,side,i)=>`<tr class="${i===0?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(LED[led].name)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${esc(groupOf(LED[led].group).name)}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount" style="${bad&&side==='Cr'?'color:var(--bad)':''}"></td></tr>`;
+  const line = (led,amt,side,i)=>`<tr class="${i===(bw?1:0)?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(LED[led].name)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${esc(groupOf(LED[led].group).name)}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount" style="${bad&&side==='Cr'?'color:var(--bad)':''}"></td></tr>`;
   return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0033</span>`,'F7 · debit and credit lines, no cash or bank account set once · the entry must balance before it saves',
    `<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
     ${dr.map((l,i)=>line(l[0],l[1],'Dr',i)).join('')}${cr.map((l,i)=>line(l[0],l[1],'Cr',i+dr.length)).join('')}
     <tr><td class="n">${dr.length+cr.length+1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
-   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${bad?'':'Freight inward on the Nilgiri consignment, moved from Purchases'}"></div>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${bad||bw?'':'Freight inward on the Nilgiri consignment, moved from Purchases'}"></div>
      ${bad?errNote([`Debit and credit differ by ${inr(diff)}. Enter ${inr(diff)} more on the credit side to save.`]):''}</div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(dsum)}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(csum)}</span></div>
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num" style="${diff?'color:var(--bad)':''}">${inr(diff)}</span></div></div></div></div>
-  </div>`;
+  </div>
+  ${bw?billPop('vardhaman','journal',openBills().filter(x=>x.led==='vardhaman').map(x=>[x,null]),[['New Ref','VL/902',R(1840)]]):''}`;
  },
  mount(){const i=$('.lines input');i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
@@ -3456,6 +3477,50 @@ SCREENS['batch-summary'] = {title:'Batch summary',default:'default',
  key(k){return listKeys('#bs',k)},
  back(){return hashFor('home')},
  keys(){return [['','Batch summary'],['J / K','Move'],['Esc','Back']]}
+};
+
+/* cost centres (s25): the Cost Category Summary and a Cost Centre Break-up, as the report engine gives them
+   (crates/ledgerly-reports/src/cost_centres.rs; help.tallysolutions.com/cost-centre-or-profit-centre-tally/ and
+   /docs/te9rel65/Reports/MIS_Reports/Cost_Category_Summary.htm, read 2026-11-29). The sample's cost data, posted on top
+   of the sample by the capture harness (Fixture::CostCentres): category Primary Cost Category; centres Branches, with
+   Nashik and Pune under it, and Head Office; three journals of 18 to 20 Nov 2026 against Cash:
+   JV Freight inward Dr 12,000.00 (Pune 7,500.00, Nashik 4,500.00), JV Staff welfare Dr 6,000.00 (Head Office),
+   JV Discount received Cr 2,000.00 (Pune). Hand check: Branches Dr 12,000.00 Cr 2,000.00 closing 10,000.00 Dr;
+   Pune Dr 7,500.00 Cr 2,000.00 closing 5,500.00 Dr; the category Dr 18,000.00 Cr 2,000.00 closing 16,000.00 Dr.
+   A centre includes its sub-centres. Rows are sorted by name. */
+const COST_CATS=['Primary Cost Category'];
+const COST_CENTRES=[{id:'branches',name:'Branches',parent:null},{id:'nashik',name:'Nashik',parent:'branches'},{id:'pune',name:'Pune',parent:'branches'},{id:'ho',name:'Head Office',parent:null}];
+const COST_ALLOC=[{led:'freight',c:'pune',dr:R(7500),cr:0},{led:'freight',c:'nashik',dr:R(4500),cr:0},{led:'welfare',c:'ho',dr:R(6000),cr:0},{led:'disc',c:'pune',dr:0,cr:R(2000)}];
+function costUnder(id){const ids=[id];for(const c of COST_CENTRES)if(c.parent===id)ids.push(...costUnder(c.id));return ids}
+function costSides(list){return list.reduce((a,x)=>({dr:a.dr+x.dr,cr:a.cr+x.cr}),{dr:0,cr:0})}
+function costCells(t){const net=t.dr-t.cr;return `<td class="num">${t.dr?inr(t.dr):''}</td><td class="num">${t.cr?inr(t.cr):''}</td><td class="num">${inr(Math.abs(net))} ${net>=0?'Dr':'Cr'}</td>`}
+SCREENS['cost-centres']={title:'Cost centres',default:'default',
+ render(st){
+  const cols=`<thead><tr><th>Particulars</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Closing Balance</th></tr></thead>`;
+  if(st==='breakup'){
+   const ids=costUnder('pune'); const mine=COST_ALLOC.filter(a=>ids.includes(a.c));
+   const groups=[...new Set(mine.map(a=>LED[a.led].group))].sort((a,b)=>groupOf(a).name.localeCompare(groupOf(b).name));
+   let i=0;
+   return `${phead([['Home',hashFor('home')],['Cost category summary',hashFor('cost-centres')],['Pune']],'Pune','As at 20 Nov 2026 · FY 2026-27 · Enter goes deeper, Esc goes back up')}
+    <div class="card" id="report-body"><table class="t" id="cc">${cols}<tbody>
+    ${groups.map(g=>{const gl=mine.filter(a=>LED[a.led].group===g);const leds=[...new Set(gl.map(a=>a.led))].sort((a,b)=>LED[a].name.localeCompare(LED[b].name));
+      return `<tr data-row="${i}" class="${i++===0?'sel':''} sub"><td>${esc(groupOf(g).name)}</td>${costCells(costSides(gl))}</tr>`+leds.map(l=>`<tr data-row="${i++}"><td style="padding-left:28px">${esc(LED[l].name)}</td>${costCells(costSides(gl.filter(a=>a.led===l)))}</tr>`).join('')}).join('')}
+    <tr class="total"><td>Total</td>${costCells(costSides(mine))}</tr></tbody></table></div>
+    <p class="meta">Cost-centre allocations of the vouchers in the period; a centre includes its sub-centres. Closing Balance is Debit less Credit.</p>`;
+  }
+  let i=0;
+  const rows=(parent,depth)=>COST_CENTRES.filter(c=>c.parent===parent&&COST_ALLOC.some(a=>costUnder(c.id).includes(a.c))).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>{
+    const t=costSides(COST_ALLOC.filter(a=>costUnder(c.id).includes(a.c)));const kids=COST_CENTRES.some(k=>k.parent===c.id);
+    return `<tr data-row="${i}" data-go="${c.id==='pune'?hashFor('cost-centres','breakup'):''}" class="${i++,''}${kids?' sub':''}"><td style="padding-left:${12+16*depth}px">${esc(c.name)}</td>${costCells(t)}</tr>`+rows(c.id,depth+1)}).join('');
+  return `${phead([['Home',hashFor('home')],['Cost category summary']],'Cost category summary','1 Apr to 20 Nov 2026 · cost-centre allocations of the period; a centre includes its sub-centres')}
+   <div class="card" id="report-body"><table class="t" id="cc">${cols}<tbody>
+    <tr class="sel sub"><td>${esc(COST_CATS[0])}</td>${costCells(costSides(COST_ALLOC))}</tr>
+    ${rows(null,1)}</tbody></table></div>
+   <p class="meta">Cost-centre allocations of the vouchers in the period; a centre includes its sub-centres. Closing Balance is Debit less Credit.</p>`;
+ },
+ key(k){return listKeys('#cc',k)},
+ back(st){return st==='breakup'?hashFor('cost-centres'):hashFor('home')},
+ keys(st){return st==='breakup'?[['','Pune'],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period']]:[['','Cost centres'],['J / K','Move'],['Enter','Break-up'],['Esc','Back']]}
 };
 
 /* audit: the audit trail, read-only, in the shape the engine's reports give (crates/ledgerly-reports/src/audit.rs).

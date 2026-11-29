@@ -481,6 +481,7 @@ impl VoucherEntryScreen {
         let focused_row = match self.focus {
             Field::Ledger(i) | Field::Amount(i) => Some(i),
             Field::Bill(_) => self.panel.map(|p| p.row),
+            Field::CostCentre(_) | Field::CostAmount(_) => self.cost_panel,
             Field::Date | Field::Mode | Field::Narration => None,
         };
         // The side that is short while the lines do not balance: its amounts are drawn in the
@@ -799,6 +800,7 @@ impl VoucherEntryScreen {
         let busy = self.posting.is_some();
         let escape_wanted = self.create.is_some()
             || self.panel.is_some()
+            || self.cost_panel.is_some()
             || self.confirm_discard
             || self.searching()
             || !self.draft.is_blank();
@@ -873,6 +875,7 @@ impl VoucherEntryScreen {
                 self.draw_foot(ui, base, masters, &mut cx);
             });
             self.draw_bill_panel(ui, base, &mut cx);
+            self.draw_cost_panel(ui, base, masters, &mut cx);
         });
         if let Some(anchor) = anchor
             && !items.is_empty()
