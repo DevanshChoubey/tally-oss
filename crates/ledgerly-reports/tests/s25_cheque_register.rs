@@ -326,6 +326,28 @@ fn an_unreadable_cheque_number_leaves_the_available_count_unknown() {
 }
 
 #[test]
+fn a_cheque_with_no_number_leaves_the_available_count_unknown() {
+    // derived: a cheque with no number used some leaf, but which one is not known, so the unused
+    // leaves cannot be counted (counting all ten would overstate them).
+    let cheques = vec![
+        chq(1, ALPHA, "100", date!(2026 - 05 - 02)),
+        chq(2, ALPHA, "101", date!(2026 - 05 - 03)),
+    ];
+    let mut b = books(&cheques);
+    let v = b.vouchers.get_mut(&VoucherId(2)).unwrap();
+    v.ledger_lines[1].bank.as_mut().unwrap().instrument_number = None;
+    let r = value(cheque_register(&b, &params(), &alpha_range()).unwrap());
+    let alpha = row(&r, "Alpha Bank");
+    let Cell::Unsupported(u) = &alpha[0] else {
+        panic!("{:?}", alpha[0])
+    };
+    assert!(u.reason.contains("P-2"), "{u:?}");
+    assert!(u.reason.contains("no cheque number"), "{u:?}");
+    // Both are still issued, not cleared: derived 2 unreconciled.
+    assert_eq!(text(&alpha[1]), "2");
+}
+
+#[test]
 fn a_cheque_on_an_optional_voucher_uses_its_leaf_but_is_in_no_column() {
     // pending: the page does not say; the leaf is written on, as `check_leaf` counts it used.
     let cheques = vec![Chq {

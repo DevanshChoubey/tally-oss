@@ -100,8 +100,9 @@ struct Counts {
     out_of_period: u64,
     /// Leaf numbers written on any voucher's cheque on this bank.
     used: BTreeSet<u64>,
-    /// The first cheque number that cannot be read as a leaf, with its voucher.
-    unreadable: Option<(String, String)>,
+    /// Why the leaves used cannot all be known: the first cheque with no number or with a number
+    /// that cannot be read as a leaf.
+    unreadable: Option<String>,
 }
 
 /// Reads a cheque number as a leaf: ASCII digits only, at least one, within `u64`.
@@ -190,17 +191,25 @@ fn count_cheques(
                 continue;
             }
             let c = banks.entry(line.ledger).or_default();
-            if let Some(number) = bank.instrument_number.as_deref() {
-                match leaf(number) {
-                    Some(n) => {
-                        c.used.insert(n);
+            let which = || v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0));
+            match bank.instrument_number.as_deref().map(|n| (n, leaf(n))) {
+                Some((_, Some(n))) => {
+                    c.used.insert(n);
+                }
+                Some((number, None)) => {
+                    if c.unreadable.is_none() {
+                        c.unreadable = Some(format!(
+                            "voucher {} has the cheque number '{number}', which cannot be read as a leaf, so the unused leaves cannot be counted",
+                            which()
+                        ));
                     }
-                    None => {
-                        if c.unreadable.is_none() {
-                            let which =
-                                v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0));
-                            c.unreadable = Some((number.to_owned(), which));
-                        }
+                }
+                None => {
+                    if c.unreadable.is_none() {
+                        c.unreadable = Some(format!(
+                            "voucher {} pays by cheque with no cheque number, so the unused leaves cannot be counted",
+                            which()
+                        ));
                     }
                 }
             }
@@ -236,10 +245,8 @@ fn available(
     if own.is_empty() {
         return Ok(Err(format!("no cheque range is set for {name}")));
     }
-    if let Some((number, which)) = &c.unreadable {
-        return Ok(Err(format!(
-            "voucher {which} has the cheque number '{number}', which cannot be read as a leaf, so the unused leaves cannot be counted"
-        )));
+    if let Some(reason) = &c.unreadable {
+        return Ok(Err(reason.clone()));
     }
     let mut leaves: BTreeSet<u64> = BTreeSet::new();
     let mut count: u64 = 0;

@@ -3,7 +3,8 @@
 //!
 //! The accounting product's Bill-wise Details screen opens on any voucher whose ledger tracks
 //! bills and takes one of four reference types: New Ref, Agst Ref, Advance and On Account
-//! (<https://help.tallysolutions.com/advances-received/>, read 2026-11-25). The mock is
+//! (<https://help.tallysolutions.com/article/Tally.ERP9/sales/sales-of-goods-services-tally.htm>, read 2026-11-29; Advance and Agst Ref also in
+//! <https://help.tallysolutions.com/advances-received/>, read 2026-11-29). The mock is
 //! `design/mock-v2/index.html` state `journal.bill-wise`.
 //!
 //! Provenance: `derived`. A journal that books Vardhaman Logistics' bill VL/902 for 1,840.00

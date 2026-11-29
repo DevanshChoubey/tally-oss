@@ -2,8 +2,9 @@
 //! bills, with its type (New Ref, Agst Ref, Advance or On Account), its name and its part of the
 //! line (the second table of the popup in `design/mock-v2/index.html`, `billPop`, state
 //! `journal.bill-wise`). The four types are the accounting product's own, as its Bill-wise
-//! Details screen lists them (<https://help.tallysolutions.com/advances-received/>, read
-//! 2026-11-25), on every voucher kind whose ledger tracks bills.
+//! Details screen lists them (<https://help.tallysolutions.com/article/Tally.ERP9/sales/sales-of-goods-services-tally.htm>, read 2026-11-29; Advance and Agst Ref also in
+//! <https://help.tallysolutions.com/advances-received/>, read 2026-11-29), on every voucher kind
+//! whose ledger tracks bills.
 //!
 //! Nothing here adds the parts up for display. The screen refuses to accept the details when the
 //! parts do not add up to the line, and the engine checks again when it posts (`ledgerly-model`

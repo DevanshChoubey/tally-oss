@@ -558,7 +558,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   memorandum or reversing journal's) whose ledger tracks bills, after the line's amount (and its
   cost centres). Under the party's open bills a second table takes Other references typed by hand,
   of the four types the Bill-wise Details screen lists (New Ref, Agst Ref, Advance, On Account;
-  help.tallysolutions.com/advances-received/, read 2026-11-25); a type is typed as any start of
+  help.tallysolutions.com/article/Tally.ERP9/sales/sales-of-goods-services-tally.htm, read 2026-11-29; Advance and Agst Ref also in
+  help.tallysolutions.com/advances-received/, read 2026-11-29); a type is typed as any start of
   its name. Mock `journal.bill-wise`. Before s25 a journal line of a bill-wise ledger was refused
   at the pick as not supported.
 - **DELIBERATE** an open bill on the same side as the line (a credit to a supplier whose bill is
@@ -632,7 +633,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 - Built in s25: the Cost Category Summary, a Cost Centre Break-up (a centre's ledgers by ledger group)
   and a Ledger Break-up (a ledger's centres in each category), from the report engine
-  (`ledgerly-reports/src/cost_centres.rs`), as help.tallysolutions.com/cost-centre-or-profit-centre-tally/
+  (`ledgerly-reports/src/cost_centres.rs`), as help.tallysolutions.com/tally-prime/financial-controlling/cost-centre-or-profit-centre-tally/
   and /docs/te9rel65/Reports/MIS_Reports/Cost_Category_Summary.htm (read 2026-11-29) describe. The CLI
   writes each one as CSV or XLSX: `ledgerly export cost-centres FILE --from --to [--centre NAME
   [--category NAME] | --ledger NAME] --out PATH`.

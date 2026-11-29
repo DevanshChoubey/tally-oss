@@ -1,7 +1,7 @@
 //! S25: cost-centre allocations on a voucher line are checked before the voucher is saved.
 //!
 //! Source, read 2026-11-29: `help.tallysolutions.com/allocate-payments-to-cost-centre/` and
-//! `help.tallysolutions.com/cost-centre-allocation-tally/` (on a ledger with cost centres the
+//! `help.tallysolutions.com/tally/cost-centre-allocation-tally/` (on a ledger with cost centres the
 //! amount of the line is allocated, centre by centre, within a cost category; a centre belongs to
 //! one category). Whether part of a line may stay unallocated is not stated there; the XML import
 //! (`ledgerly-tally-bridge`, `CostSumMismatch`) already refuses a category whose allocations do
