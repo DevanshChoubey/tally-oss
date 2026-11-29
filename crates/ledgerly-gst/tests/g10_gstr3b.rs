@@ -307,6 +307,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }

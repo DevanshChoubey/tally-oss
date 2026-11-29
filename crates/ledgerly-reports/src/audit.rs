@@ -68,8 +68,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
-    BankStatementId, BatchId, CostCategoryId, CostCentreId, Date, EventSeq, GodownId, GroupId,
-    LedgerId, Outcome, Period, StockGroupId, StockItemId, UnitId, Unsupported, VoucherId,
+    BankStatementId, BatchId, CostCategoryId, CostCentreId, CurrencyId, Date, EventSeq, GodownId,
+    GroupId, LedgerId, Outcome, Period, StockGroupId, StockItemId, UnitId, Unsupported, VoucherId,
     VoucherTypeId,
 };
 use ledgerly_model::edoc::EDocEvent;
@@ -109,6 +109,7 @@ enum ObjectKey {
     Batch(BatchId),
     CostCategory(CostCategoryId),
     CostCentre(CostCentreId),
+    Currency(CurrencyId),
     Setting(String),
     PeriodLock,
     Statement(BankStatementId),
@@ -395,6 +396,8 @@ fn master_kind(s: &MasterSnapshot) -> &'static str {
         MasterSnapshot::Batch(_) => "batch",
         MasterSnapshot::CostCategory(_) => "cost category",
         MasterSnapshot::CostCentre(_) => "cost centre",
+        MasterSnapshot::Currency(_) => "currency",
+        MasterSnapshot::LedgerCurrency(_) => "ledger currency",
     }
 }
 
@@ -411,6 +414,11 @@ fn master_key(s: &MasterSnapshot) -> (ObjectKey, String) {
         MasterSnapshot::Batch(x) => (ObjectKey::Batch(x.id), x.name.clone()),
         MasterSnapshot::CostCategory(x) => (ObjectKey::CostCategory(x.id), x.name.clone()),
         MasterSnapshot::CostCentre(x) => (ObjectKey::CostCentre(x.id), x.name.clone()),
+        MasterSnapshot::Currency(x) => (ObjectKey::Currency(x.id), x.formal_name.clone()),
+        MasterSnapshot::LedgerCurrency(x) => (
+            ObjectKey::Ledger(x.ledger),
+            format!("ledger id {}", x.ledger.0),
+        ),
     };
     (key, format!("{} '{name}'", master_kind(s)))
 }
@@ -582,6 +590,7 @@ fn row_kind(key: &ObjectKey) -> RowKind {
         | ObjectKey::Batch(_)
         | ObjectKey::CostCategory(_)
         | ObjectKey::CostCentre(_)
+        | ObjectKey::Currency(_)
         | ObjectKey::Setting(_)
         | ObjectKey::PeriodLock
         | ObjectKey::Statement(_)
@@ -603,6 +612,7 @@ fn drill_key(key: &ObjectKey) -> Option<DrillKey> {
         | ObjectKey::Batch(_)
         | ObjectKey::CostCategory(_)
         | ObjectKey::CostCentre(_)
+        | ObjectKey::Currency(_)
         | ObjectKey::Setting(_)
         | ObjectKey::PeriodLock
         | ObjectKey::Statement(_)

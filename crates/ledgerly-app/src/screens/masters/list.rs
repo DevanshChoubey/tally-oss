@@ -319,5 +319,7 @@ pub(crate) fn snapshot_name(s: &MasterSnapshot) -> &str {
         MasterSnapshot::Batch(b) => &b.name,
         MasterSnapshot::CostCategory(c) => &c.name,
         MasterSnapshot::CostCentre(c) => &c.name,
+        MasterSnapshot::Currency(c) => &c.formal_name,
+        MasterSnapshot::LedgerCurrency(_) => "",
     }
 }

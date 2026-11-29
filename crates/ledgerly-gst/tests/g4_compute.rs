@@ -258,6 +258,7 @@ fn base_voucher(mode: VoucherMode, place: Option<u8>) -> Voucher {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }

@@ -5,6 +5,7 @@
 
 mod books;
 mod company;
+mod currency;
 mod error;
 mod group;
 mod inventory;
@@ -26,6 +27,9 @@ pub mod validate;
 pub use books::{Books, Posting, Scenario, StockMove};
 pub use company::{
     Address, Company, EntityKind, Features, Flag, GstRegistration, NegativeStockPolicy,
+};
+pub use currency::{
+    Currency, ForexAmount, ForexTarget, LedgerCurrency, LineForex, RateOfExchange, base_value,
 };
 pub use error::VoucherError;
 pub use group::{Group, Nature, ReservedGroup};

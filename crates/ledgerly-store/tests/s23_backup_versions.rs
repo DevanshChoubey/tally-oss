@@ -111,6 +111,7 @@ fn voucher(id: u64) -> Voucher {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }

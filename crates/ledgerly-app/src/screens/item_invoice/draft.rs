@@ -667,6 +667,7 @@ impl InvoiceDraft {
                 InvoiceKind::Sales => self.price_level.clone(),
                 InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => None,
             },
+            forex: Vec::new(),
             additional_costs: Vec::new(),
         })
     }

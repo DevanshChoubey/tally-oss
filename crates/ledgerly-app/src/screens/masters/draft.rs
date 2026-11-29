@@ -428,6 +428,12 @@ impl MasterDraft {
             }
             MasterSnapshot::VoucherType(_) => MasterDraft::blank(MasterKind::VoucherType),
             MasterSnapshot::Batch(_) => MasterDraft::blank(MasterKind::Batch),
+            MasterSnapshot::Currency(_) | MasterSnapshot::LedgerCurrency(_) => {
+                Outcome::unsupported(
+                    "currency form",
+                    "currencies are altered on the currency screen",
+                )
+            }
         }
     }
 

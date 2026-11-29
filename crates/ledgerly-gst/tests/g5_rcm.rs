@@ -323,6 +323,7 @@ fn purchase(party: LedgerId, place: Option<u8>, lines: Vec<LedgerLine>) -> Vouch
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }

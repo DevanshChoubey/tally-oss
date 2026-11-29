@@ -34,6 +34,8 @@ ids! {
     GodownId,
     /// A batch of a stock item.
     BatchId,
+    /// A currency master (round s26).
+    CurrencyId,
     /// An imported bank statement.
     BankStatementId,
     /// An application user.

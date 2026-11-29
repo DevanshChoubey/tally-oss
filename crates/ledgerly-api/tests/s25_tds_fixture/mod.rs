@@ -295,6 +295,7 @@ pub fn voucher(id: u64, base: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>)
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }

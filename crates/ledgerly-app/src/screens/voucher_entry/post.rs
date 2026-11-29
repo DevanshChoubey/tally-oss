@@ -124,7 +124,8 @@ pub(crate) fn created_ledger(reply: CommandReply) -> Result<LedgerId, String> {
                 | CreatedId::Godown(_)
                 | CreatedId::Batch(_)
                 | CreatedId::CostCategory(_)
-                | CreatedId::CostCentre(_)),
+                | CreatedId::CostCentre(_)
+                | CreatedId::Currency(_)),
             ) => Err(format!(
                 "the engine reported a different master ({other:?})"
             )),

@@ -95,6 +95,7 @@ fn voucher(id: VoucherId, on: time::Date) -> Voucher {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        forex: Vec::new(),
         additional_costs: Vec::new(),
     }
 }

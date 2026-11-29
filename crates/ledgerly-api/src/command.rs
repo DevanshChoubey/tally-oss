@@ -12,7 +12,7 @@ use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Date, GodownId, GroupId, LedgerId, Outcome,
     StockGroupId, StockItemId, UnitId, VoucherId,
 };
-use ledgerly_engine::{EngineError, locks, masters_accounts, masters_stock, vouchers};
+use ledgerly_engine::{EngineError, currency, locks, masters_accounts, masters_stock, vouchers};
 use ledgerly_model::{
     BankMatch, Batch, Books, CostCategory, CostCentre, Godown, Group, Ledger, MasterSnapshot,
     StockGroup, StockItem, Unit, Voucher, VoucherStatus, VoucherType,
@@ -89,6 +89,8 @@ pub enum Command {
     AlterCostCentre(CostCentre),
     /// Delete a cost centre.
     DeleteCostCentre(CostCentreId),
+    /// A currency master, its rates of exchange or the currency a ledger is kept in (round s26).
+    Currency(CurrencyCommand),
     /// Post a new voucher. The number is allocated by the engine when the type numbers vouchers.
     PostVoucher(Voucher),
     /// Alter a voucher type (name, abbreviation, numbering); the seeded types are never created
@@ -108,6 +110,34 @@ pub enum Command {
     ConfirmBankMatch(BankMatch),
 }
 
+/// A change to the currency masters (round s26): a currency, its rates of exchange, or the
+/// currency a ledger is kept in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CurrencyCommand {
+    /// Create a currency; an id of 0 takes the next free id.
+    Create(ledgerly_model::Currency),
+    /// Alter a currency, its rates of exchange included.
+    Alter(ledgerly_model::Currency),
+    /// Delete a currency no voucher or master uses.
+    Delete(ledgerly_core::CurrencyId),
+    /// Save the rates of exchange of several currencies for one date (the Rate of Exchange
+    /// screen of all currencies).
+    SetRates {
+        /// The date the rates apply from.
+        date: Date,
+        /// Each currency's rates for that date.
+        rates: Vec<ledgerly_engine::currency::DatedRates>,
+    },
+    /// Alter a ledger and set the foreign currency it is kept in (`None`: the company's own),
+    /// with its opening balance in that currency, in one change.
+    SetLedgerCurrency {
+        /// The ledger as altered (boxed: a ledger is far larger than the other variants).
+        ledger: Box<Ledger>,
+        /// The currency it is kept in, or `None`.
+        currency: Option<ledgerly_model::LedgerCurrency>,
+    },
+}
+
 /// Runs `cmd` against `books` with the period lock `lock` and returns the events to commit.
 ///
 /// Nothing is written here. Every variant is listed, so a new engine command fails to compile
@@ -125,8 +155,8 @@ pub(crate) fn run(
         Command::AlterGroup(g) => masters_accounts::alter_group(g, books),
         Command::DeleteGroup(id) => masters_accounts::delete_group(id, books),
         Command::CreateLedger(l) => masters_accounts::create_ledger(l, books),
-        Command::AlterLedger(l) => masters_accounts::alter_ledger(l, books),
-        Command::DeleteLedger(id) => masters_accounts::delete_ledger(id, books),
+        Command::AlterLedger(l) => alter_ledger(l, books),
+        Command::DeleteLedger(id) => delete_ledger(id, books),
         Command::CreateUnit(u) => masters_stock::create_unit(u, books),
         Command::AlterUnit(u) => masters_stock::alter_unit(u, books),
         Command::DeleteUnit(id) => masters_stock::delete_unit(id, books),
@@ -177,6 +207,7 @@ pub(crate) fn run(
         Command::CreateCostCentre(c) => masters_stock::create_cost_centre(c, books),
         Command::AlterCostCentre(c) => masters_stock::alter_cost_centre(c, books),
         Command::DeleteCostCentre(id) => masters_stock::delete_cost_centre(id, books),
+        Command::Currency(c) => run_currency(c, books),
         Command::PostVoucher(v) => {
             check_post(&v, books)?;
             vouchers::post_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
@@ -199,6 +230,41 @@ pub(crate) fn run(
         Command::LockPeriod(until) => locks::lock_period(until, books),
         Command::ConfirmBankMatch(matched) => confirm_bank_match(matched, books, lock),
     }
+}
+
+/// Runs a currency command (round s26).
+fn run_currency(cmd: CurrencyCommand, books: &Books) -> Result<Outcome<Vec<Event>>, EngineError> {
+    match cmd {
+        CurrencyCommand::Create(c) => currency::create_currency(c, books),
+        CurrencyCommand::Alter(c) => currency::alter_currency(c, books),
+        CurrencyCommand::Delete(id) => currency::delete_currency(id, books),
+        CurrencyCommand::SetRates { date, rates } => {
+            currency::set_rates_of_exchange(date, &rates, books)
+        }
+        CurrencyCommand::SetLedgerCurrency { ledger, currency } => {
+            currency::set_ledger_currency(*ledger, currency, books)
+        }
+    }
+}
+
+/// Alters a ledger after checking it against the currency it is kept in (round s26).
+fn alter_ledger(l: Ledger, books: &Books) -> Result<Outcome<Vec<Event>>, EngineError> {
+    let entry = books.masters.ledger_currencies.get(&l.id);
+    match currency::check_ledger_currency(&l, entry, books)? {
+        Outcome::Value(()) => masters_accounts::alter_ledger(l, books),
+        Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+    }
+}
+
+/// Deletes a ledger and the record of the currency it is kept in (round s26).
+fn delete_ledger(id: LedgerId, books: &Books) -> Result<Outcome<Vec<Event>>, EngineError> {
+    let mut out = masters_accounts::delete_ledger(id, books)?;
+    if let (Outcome::Value(events), Some(entry)) =
+        (&mut out, books.masters.ledger_currencies.get(&id))
+    {
+        events.push(Event::MasterDeleted(MasterSnapshot::LedgerCurrency(*entry)));
+    }
+    Ok(out)
 }
 
 /// The stock checks before a voucher is posted (round s25).
@@ -591,6 +657,8 @@ pub enum CreatedId {
     CostCategory(CostCategoryId),
     /// A new cost centre.
     CostCentre(CostCentreId),
+    /// A new currency (round s26).
+    Currency(ledgerly_core::CurrencyId),
 }
 
 /// The next free master or voucher id (`None` when none is in use): one more than the largest id in use,
@@ -672,6 +740,14 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
             }
             Command::CreateCostCentre(c)
         }
+        Command::Currency(CurrencyCommand::Create(mut c)) => {
+            if c.id.0 == 0 {
+                c.id = ledgerly_core::CurrencyId(next_id(
+                    m.currencies.keys().next_back().map(|k| k.0),
+                )?);
+            }
+            Command::Currency(CurrencyCommand::Create(c))
+        }
         Command::PostVoucher(mut v) => {
             if v.id.0 == 0 {
                 v.id = VoucherId(next_id(books.vouchers.keys().next_back().map(|k| k.0))?);
@@ -697,6 +773,12 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
         | Command::DeleteCostCategory(_)
         | Command::AlterCostCentre(_)
         | Command::DeleteCostCentre(_)
+        | Command::Currency(
+            CurrencyCommand::Alter(_)
+            | CurrencyCommand::Delete(_)
+            | CurrencyCommand::SetRates { .. }
+            | CurrencyCommand::SetLedgerCurrency { .. },
+        )
         | Command::AlterVoucherType(_)
         | Command::AlterVoucher(_)
         | Command::CancelVoucher(_)
@@ -715,7 +797,7 @@ fn created_id(event: &Event) -> Option<CreatedId> {
     match snapshot {
         MasterSnapshot::Group(g) => Some(CreatedId::Group(g.id)),
         MasterSnapshot::Ledger(l) => Some(CreatedId::Ledger(l.id)),
-        MasterSnapshot::VoucherType(_) => None,
+        MasterSnapshot::VoucherType(_) | MasterSnapshot::LedgerCurrency(_) => None,
         MasterSnapshot::Unit(u) => Some(CreatedId::Unit(u.id)),
         MasterSnapshot::StockGroup(g) => Some(CreatedId::StockGroup(g.id)),
         MasterSnapshot::StockItem(i) => Some(CreatedId::StockItem(i.id)),
@@ -723,6 +805,7 @@ fn created_id(event: &Event) -> Option<CreatedId> {
         MasterSnapshot::Batch(b) => Some(CreatedId::Batch(b.id)),
         MasterSnapshot::CostCategory(c) => Some(CreatedId::CostCategory(c.id)),
         MasterSnapshot::CostCentre(c) => Some(CreatedId::CostCentre(c.id)),
+        MasterSnapshot::Currency(c) => Some(CreatedId::Currency(c.id)),
     }
 }
 

@@ -27,8 +27,9 @@ pub use dates::{FinancialYear, Period, PeriodError};
 pub use gstin::{Gstin, GstinError, gstin_check_character};
 pub use hsn::{Hsn, HsnError};
 pub use ids::{
-    BankStatementId, BatchId, CompanyId, CostCategoryId, CostCentreId, EventSeq, GodownId, GroupId,
-    LedgerId, StockGroupId, StockItemId, UnitId, UserId, VoucherId, VoucherTypeId,
+    BankStatementId, BatchId, CompanyId, CostCategoryId, CostCentreId, CurrencyId, EventSeq,
+    GodownId, GroupId, LedgerId, StockGroupId, StockItemId, UnitId, UserId, VoucherId,
+    VoucherTypeId,
 };
 pub use money::{DrCr, MoneyError, Paise, RoundingRule, SignedAmount, round_rupees_to_paise};
 pub use outcome::{Outcome, Unsupported};

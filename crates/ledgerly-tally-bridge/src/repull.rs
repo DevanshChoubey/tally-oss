@@ -269,6 +269,12 @@ fn put(m: &mut Masters, snapshot: MasterSnapshot) {
         MasterSnapshot::CostCentre(x) => {
             m.cost_centres.insert(x.id, x);
         }
+        MasterSnapshot::Currency(x) => {
+            m.currencies.insert(x.id, x);
+        }
+        MasterSnapshot::LedgerCurrency(x) => {
+            m.ledger_currencies.insert(x.ledger, x);
+        }
     }
 }
 
