@@ -117,12 +117,9 @@ impl ItemInvoiceScreen {
         ui.ctx().request_repaint();
     }
 
-    /// The Tracking No. row under the head, when the party has numbers pending or one is picked.
-    pub(super) fn draw_tracking(&mut self, ui: &mut Ui, masters: &Masters) {
-        if self.draft.mode != InvoiceMode::Item || side_of(self.draft.kind).is_none() {
-            return;
-        }
-        let choices: Vec<(String, String)> = self
+    /// Each of the party's numbers pending with the hint shown beside it once picked.
+    fn tracking_hints(&self, masters: &Masters) -> Vec<(String, String)> {
+        self
             .tracking_choices()
             .into_iter()
             .map(|p| {
@@ -146,7 +143,15 @@ impl ItemInvoiceScreen {
                     ),
                 )
             })
-            .collect();
+            .collect()
+    }
+
+    /// The Tracking No. row under the head, when the party has numbers pending or one is picked.
+    pub(super) fn draw_tracking(&mut self, ui: &mut Ui, masters: &Masters) {
+        if self.draft.mode != InvoiceMode::Item || side_of(self.draft.kind).is_none() {
+            return;
+        }
+        let choices = self.tracking_hints(masters);
         if choices.is_empty() && self.draft.tracking.is_none() {
             return;
         }
