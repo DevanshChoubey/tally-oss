@@ -9,6 +9,12 @@
 //! Provenance: `derived`. Points are 72 per 25.4 mm, rounded to the nearest point: 10 mm is
 //! (10 * 720 + 127) / 254 = 28 points; 25 mm is 71; 150 mm is 425; 203 mm is 575; 92 mm is 261;
 //! 160 mm is 454; 20 mm is 57; 60 mm is 170; 40 mm is 113; 30 mm is 85.
+//!
+//! Seen failing (2026-11-29), each against one mutation of `src/cheque.rs` or `src/pdf.rs`, then
+//! restored: `points` without the `+ 127` rounding fails the first test (25 mm is 70 points, not
+//! 71); `from_toml` without the `x_mm + width_mm` check fails the second (the date at 190 mm is
+//! read); `push_text` with its plain-ASCII guard turned off fails the third (the Devanagari payee
+//! is printed).
 #![allow(
     clippy::unwrap_used,
     clippy::panic,

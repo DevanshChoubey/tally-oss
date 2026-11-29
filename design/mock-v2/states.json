@@ -1834,6 +1834,62 @@
    "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."
   },
   {
+   "id": "cheque-book.default",
+   "kind": "happy",
+   "hash": "screen=cheque-book&state=default",
+   "title": "Cheque books",
+   "description": "Each cheque book set on a bank account with its first and last leaf and the engine's count of leaves; beside it, the cheque layout of each bank account."
+  },
+  {
+   "id": "cheque-book.empty",
+   "kind": "empty",
+   "hash": "screen=cheque-book&state=empty",
+   "title": "Cheque books, none set",
+   "description": "No cheque book is set for any bank account: the screen says how to set one; no layout is set either."
+  },
+  {
+   "id": "cheque-book.range-form",
+   "kind": "happy",
+   "hash": "screen=cheque-book&state=range-form",
+   "title": "Cheque books, new cheque book",
+   "description": "Alt+C opens the form for a new cheque book: the bank account, the first and last leaf number and the name of the book; Ctrl+A saves it as an audited setting change."
+  },
+  {
+   "id": "cheque-book.layout-form",
+   "kind": "happy",
+   "hash": "screen=cheque-book&state=layout-form",
+   "title": "Cheque books, cheque layout",
+   "description": "Ctrl+Enter opens the cheque layout of the bank on the cursor: the cheque's size and where the date, payee and amount print, in millimetres, as stored."
+  },
+  {
+   "id": "cheque-book.print-form",
+   "kind": "happy",
+   "hash": "screen=cheque-book&state=print-form",
+   "title": "Cheque books, print cheque",
+   "description": "Ctrl+P asks for the payment whose cheque to print, by its voucher number."
+  },
+  {
+   "id": "cheque-book.print-refused",
+   "kind": "error",
+   "hash": "screen=cheque-book&state=print-refused",
+   "title": "Cheque books, cheque not printed",
+   "description": "The bank account has no cheque layout, so nothing is printed and the form says why, in the engine's words."
+  },
+  {
+   "id": "cheque-book.printed",
+   "kind": "happy",
+   "hash": "screen=cheque-book&state=printed",
+   "title": "Cheque books, cheque printed",
+   "description": "The cheque of PY/0318 is written as a PDF on the layout of its bank, and the screen says where."
+  },
+  {
+   "id": "cheque-book.removed",
+   "kind": "happy",
+   "hash": "screen=cheque-book&state=removed",
+   "title": "Cheque books, cheque book removed",
+   "description": "Alt+D removed the cheque book on the cursor, as an audited setting change; the screen says which."
+  },
+  {
    "id": "audit.default",
    "kind": "happy",
    "hash": "screen=audit&state=default",

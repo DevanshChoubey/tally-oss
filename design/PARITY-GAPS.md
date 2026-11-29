@@ -619,9 +619,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   nothing has a default: a bank with no layout, or a cheque with no cheque date, is refused with
   the reason. The date prints DD-MM-YYYY. The payee is the favouring name, else the one debit
   ledger's name.
-- **NOT BUILT** in the app, setting a cheque layout or a range and printing a cheque: these are
-  reached from the CLI and the API only. The app shows the Cheque Register (mock state
-  `cheque-register.default`); the mock has no state for the layout or the range forms.
+- Built in s25: the Cheque books screen in the app (palette, "Cheque books";
+  `crates/ledgerly-app/src/screens/cheques.rs`; mock states `cheque-book.*`). It lists each range
+  with the engine's leaf count and each bank account's layout size. Alt+C sets a range, Alt+D
+  removes the one on the cursor, Ctrl+Enter alters the layout of its bank and Ctrl+P prints a
+  payment's cheque, by voucher number, to a PDF where the save dialog says. A range set here makes
+  the register's Available column count.
+- **DELIBERATE** the help page above sets the range and the cheque dimensions on the bank
+  account; we keep them together on one screen, and the payment to print is named by its voucher
+  number. A number that names no voucher, or more than one,
+  is refused. The layout form takes whole millimetres, filled from the stored layout and empty when
+  none is stored; every field empty clears it.
 - **NOT BUILT** the built-in bank formats (no source gives their dimensions), the cheque
   alignment (Horizontal, Vertical-Centre, Vertical-Left, Vertical-Right) and the company name on
   the cheque; printing goes to a PDF only (see "no printing to a device").

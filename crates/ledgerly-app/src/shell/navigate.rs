@@ -300,6 +300,8 @@ pub const GST_KEY: &str = "gst-returns";
 pub const EINVOICE_KEY: &str = "einvoice";
 /// The palette key of the TDS and TCS screen (S25).
 pub const TDS_KEY: &str = "tds";
+/// The palette key of the cheque books screen (S25).
+pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -378,7 +380,7 @@ fn report_icon(key: &str) -> Icon {
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
         TDS_KEY => Icon::File,
-        BANK_RECON_KEY => Icon::Bank,
+        BANK_RECON_KEY | CHEQUES_KEY => Icon::Bank,
         MASTERS_KEY | SECURITY_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
         KEYS_KEY => Icon::Kbd,
@@ -416,6 +418,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(HOME_KEY, "Home"),
         screen(EINVOICE_KEY, "e-Invoice"),
         screen(TDS_KEY, "TDS and TCS"),
+        screen(CHEQUES_KEY, "Cheque books"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST Returns"),
         screen(IMPORT_KEY, "Import from another app"),
@@ -762,6 +765,16 @@ pub fn bank_ledger_count(books: &Books) -> usize {
     bank_ledgers(books).len()
 }
 
+/// The bank ledgers of `books` with their names, in ledger id order (the ones bank
+/// reconciliation offers).
+#[must_use]
+pub fn bank_accounts(books: &Books) -> Vec<(LedgerId, String)> {
+    bank_ledgers(books)
+        .into_iter()
+        .map(|(id, name, _)| (id, name))
+        .collect()
+}
+
 /// The chooser of the company's bank ledgers, with `focus` selected first when it is one.
 ///
 /// # Errors
@@ -824,6 +837,8 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
+        CHEQUES_KEY => company_open(ctx, "Cheque books")
+            .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         IMPORT_KEY => ImportScreen::new(today())
             .map(|s| Box::new(s) as Box<dyn Screen>)
             .map_err(NavError::from),

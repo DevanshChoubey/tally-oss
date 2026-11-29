@@ -9,6 +9,7 @@ pub mod audit;
 pub mod backup;
 pub mod bank;
 pub mod ca;
+pub mod cheques;
 pub mod cmp08;
 pub mod einvoice;
 pub mod entry_print;
