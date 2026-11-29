@@ -100,6 +100,7 @@ fn ledgers() -> Vec<Ledger> {
                     lines: vec!["12 Test Road".to_owned(), "Bengaluru".to_owned()],
                     ..Address::default()
                 },
+                price_level: None,
             }),
             ..plain(BUYER, "Ka Buyer", ReservedGroup::SundryDebtors)
         },
@@ -145,6 +146,7 @@ fn widget() -> StockItem {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
     }
 }
 

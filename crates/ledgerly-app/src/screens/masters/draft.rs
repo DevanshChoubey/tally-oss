@@ -65,6 +65,9 @@ pub struct PartyDraft {
     pub pincode: String,
     /// Country.
     pub country: String,
+    /// The party's default price level, blank for none (round s25; the sales with price list
+    /// page: "The Price Level appears automatically as defined in the party ledger").
+    pub price_level: String,
 }
 
 impl Default for PartyDraft {
@@ -77,6 +80,7 @@ impl Default for PartyDraft {
             address_lines: String::new(),
             pincode: String::new(),
             country: "India".to_owned(),
+            price_level: String::new(),
         }
     }
 }
@@ -670,6 +674,7 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
             address_lines: p.address.lines.join("\n"),
             pincode: p.address.pincode.clone().unwrap_or_default(),
             country: p.address.country.clone(),
+            price_level: p.price_level.clone().unwrap_or_default(),
         }),
         bank: l.bank.as_ref().map(|b| BankDraft {
             account_number: b.account_number.clone(),
@@ -858,6 +863,9 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
             state,
             country,
         },
+        price_level: Some(p.price_level.trim())
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned),
     })
 }
 
@@ -1208,6 +1216,8 @@ fn build_stock_item(
         opening: orig.map_or_default(|o| o.opening.clone()),
         standard_costs: orig.map_or_default(|o| o.standard_costs.clone()),
         tally: orig.and_then(|o| o.tally.clone()),
+        // The price lists are edited on the price list screen (round s25), not on this form.
+        prices: orig.map_or_default(|o| o.prices.clone()),
     }))
 }
 

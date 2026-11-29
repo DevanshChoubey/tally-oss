@@ -110,6 +110,7 @@ fn buyer(id: LedgerId, name: &str, first14: &str, place: u8) -> Ledger {
         pan: None,
         state: Some(state(place)),
         address: Address::default(),
+        price_level: None,
     });
     l
 }
@@ -239,6 +240,7 @@ fn stock_item(id: u64, name: &str, unit: UnitId, rate: i64) -> StockItem {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
     }
 }
 
@@ -1233,6 +1235,7 @@ fn godavari_export_file(dir: &Path) -> Api {
             country: "United States of America".to_owned(),
             ..Address::default()
         },
+        price_level: None,
     });
     let mut export_sales = ledger(
         LedgerId(next + 1),
@@ -1276,6 +1279,7 @@ fn godavari_rcm_file(dir: &Path) -> Api {
         pan: None,
         state: Some(state(27)),
         address: Address::default(),
+        price_level: None,
     });
     let mut freight = ledger(
         LedgerId(next + 1),

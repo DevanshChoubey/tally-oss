@@ -983,6 +983,7 @@ fn stock_item(opening: Vec<OpeningStock>) -> StockItem {
         opening,
         standard_costs: vec![],
         tally: None,
+        prices: Vec::new(),
     }
 }
 

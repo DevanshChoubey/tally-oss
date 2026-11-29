@@ -87,6 +87,7 @@ fn item_with(gst_history: Vec<GstHistory>, hsn: Option<&str>) -> StockItem {
         opening: vec![],
         standard_costs: vec![],
         tally: None,
+        prices: Vec::new(),
     }
 }
 
@@ -111,6 +112,7 @@ fn ledger(
             pan: None,
             state: None,
             address: Address::default(),
+            price_level: None,
         }),
         bank: None,
         tax,

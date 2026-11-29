@@ -54,6 +54,7 @@ fn stock_item(ineligible: Option<bool>) -> StockItem {
         standard_costs: vec![],
         ineligible_itc: ineligible,
         tally: None,
+        prices: Vec::new(),
     }
 }
 

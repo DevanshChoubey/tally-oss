@@ -503,6 +503,7 @@ fn party_ledgers() -> Result<Vec<Ledger>, FixtureError> {
             pan: Some(pan),
             state: Some(state),
             address: address("Fictional Lane", state),
+            price_level: None,
         });
         Ok(l)
     };
@@ -624,6 +625,7 @@ fn stock_item(id: StockItemId, name: &str, gst_percent: Option<i64>) -> StockIte
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
     }
 }
 

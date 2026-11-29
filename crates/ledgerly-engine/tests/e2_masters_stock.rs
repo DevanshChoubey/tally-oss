@@ -117,6 +117,7 @@ fn item(id: u64, name: &str, unit_id: u64) -> StockItem {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
     }
 }
 

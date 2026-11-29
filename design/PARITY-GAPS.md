@@ -1844,6 +1844,36 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - **NOT BUILT** the delivery note page's "Order No(s)" list in the note's head, which picks
   several orders at once: each line picks its own order instead.
 
+### Price levels and price lists (round s25, engine, API and CLI)
+
+- Sources, read 2026-11-29: the price list page (<https://help.tallysolutions.com/price-list/>):
+  price levels are named in F11; a price list is set per stock group and price level from an
+  Applicable From date, each item with rates and discounts by quantity slab with From and Less
+  Than, both blank for any quantity; revised prices go under a later Applicable From date; a
+  party ledger can have a default price level. The sales with price list page
+  (<https://help.tallysolutions.com/sales-with-price-list/>): the invoice's price level comes from
+  the party ledger and can be changed; the rate comes from the list by price level, stock item,
+  voucher date and quantity.
+- A stock item carries its lists (`StockItem.prices`); a party ledger its default level
+  (`PartyDetails.price_level`). `Api::price_for` and `ledgerly stock price --item --level --on
+  --qty` give the rate and discount: the level's list with the latest Applicable From on or
+  before the date, and in it the slab with From <= quantity < Less Than (the pages give no more
+  on the bounds, so the words are taken as written). `Api::price_levels` lists the levels named.
+- Refused when the item is saved: a blank level name, a list with no slab, a level and date given
+  twice, a rate or bound below zero, a From not less than its Less Than, a discount outside 0 to
+  100 per cent, overlapping slabs.
+- **DELIBERATE** a quantity in no slab, a date before the level's first list, or a level with no
+  list for the item gives no listed price, not a guessed rate.
+- **DIFFERENT** lists are stored per stock item, not per stock group. There is no F11 switch and
+  no price level master: a level exists once a list names it.
+- **NOT BUILT** (scope, not source) the standard selling rate as the fallback where no list
+  applies: the price list page gives it, but a stock item holds no standard selling rate here
+  (only standard costs), so where no list applies the line's rate is left to the user.
+- **NOT BUILT** price lists and a party's price level from the XML import or live pull: an
+  import or pull again keeps the ones entered here.
+- The item form and the party ledger form keep an item's lists and a party's level when altered;
+  no screen edits them yet (engine, API and CLI only).
+
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 
 Sources, all read 2026-11-29: the Income-tax Act 1961 as amended

@@ -155,6 +155,7 @@ fn party(
         pan: None,
         state: Some(state(place)),
         address: Address::default(),
+        price_level: None,
     });
     l
 }

@@ -122,8 +122,12 @@ pub(crate) fn run(
         Command::CreateStockGroup(g) => masters_stock::create_stock_group(g, books),
         Command::AlterStockGroup(g) => masters_stock::alter_stock_group(g, books),
         Command::DeleteStockGroup(id) => masters_stock::delete_stock_group(id, books),
-        Command::CreateStockItem(it) => masters_stock::create_stock_item(it, books),
+        Command::CreateStockItem(it) => {
+            check_prices(&it)?;
+            masters_stock::create_stock_item(it, books)
+        }
         Command::AlterStockItem(it) => {
+            check_prices(&it)?;
             check_journals_after_alter(&it, books)?;
             let mut masters = books.masters.clone();
             masters.stock_items.insert(it.id, it.clone());
@@ -259,6 +263,14 @@ fn check_counts_with(
     let mut vouchers = books.vouchers.clone();
     change(&mut vouchers);
     check_counts(&books.masters, &vouchers)
+}
+
+/// The item's price lists (round s25), checked by the stock engine before the item is saved.
+fn check_prices(it: &ledgerly_model::StockItem) -> Result<(), EngineError> {
+    ledgerly_stock::prices::check_item(it).map_err(|e| EngineError::Invalid {
+        field: "prices".to_owned(),
+        reason: e.to_string(),
+    })
 }
 
 /// As [`check_counts_with`] for a set of vouchers and masters as they would be. Only a refusal

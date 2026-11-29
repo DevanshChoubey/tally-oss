@@ -181,6 +181,7 @@ fn a_tax_refusal_on_an_item_invoice_creates_no_batches() {
         ineligible_itc: None,
         reverse_charge: false,
         tally: None,
+        prices: Vec::new(),
     };
     assert!(matches!(
         api.execute(Command::CreateStockItem(item)),

@@ -423,6 +423,7 @@ fn named_item(id: u64, name: &str) -> StockItem {
         opening: vec![],
         standard_costs: vec![],
         tally: None,
+        prices: Vec::new(),
     }
 }
 

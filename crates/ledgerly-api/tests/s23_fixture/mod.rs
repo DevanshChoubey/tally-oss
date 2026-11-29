@@ -107,6 +107,7 @@ pub(crate) fn party(
                 pincode: Some("560001".to_owned()),
                 ..Address::default()
             },
+            price_level: None,
         }),
         ..plain(id, name, kind)
     }
@@ -235,6 +236,7 @@ pub(crate) fn widget() -> StockItem {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
     }
 }
 

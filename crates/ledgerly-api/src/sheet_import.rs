@@ -1237,6 +1237,7 @@ fn plan_stock_items(
                 standard_costs: Vec::new(),
                 ineligible_itc: None,
                 tally: None,
+                prices: Vec::new(),
             })
         })();
         match result {

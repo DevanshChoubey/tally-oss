@@ -536,6 +536,8 @@ fn stock_item_step(
             after.alt_unit = before.alt_unit;
             after.ineligible_itc = before.ineligible_itc;
             after.batches_enabled = before.batches_enabled;
+            // The file carries no price list (round s25), so the ones entered here are kept.
+            after.prices.clone_from(&before.prices);
             // A file that does not say keeps the company's flag (an item set here stays set).
             after.reverse_charge = plan.reverse_charge.unwrap_or(before.reverse_charge);
             if after.tally.is_none() {
@@ -882,8 +884,10 @@ fn existing_ledger_step(
             }
             let (party, mut notes) =
                 stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
-            if party.is_some() {
-                after.party = party;
+            if let Some(mut p) = party {
+                // The file carries no price level (round s25), so the one entered here is kept.
+                p.price_level = existing.party.as_ref().and_then(|e| e.price_level.clone());
+                after.party = Some(p);
             }
             if after == *existing {
                 return ignore("a ledger of this name exists and the file changes nothing in it");

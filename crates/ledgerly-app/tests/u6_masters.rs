@@ -188,6 +188,7 @@ fn fill(books: &mut Books) {
             state: StateCode::new(29).ok(),
             country: "India".to_owned(),
         },
+        price_level: None,
     });
     let mut kaveri = ledger(KAVERI, "Kaveri Packaging", debtors);
     kaveri.bill_wise = Some(BillWiseConfig {
@@ -277,6 +278,7 @@ fn fill_inventory(m: &mut Masters) {
             }],
             standard_costs: Vec::new(),
             tally: None,
+            prices: Vec::new(),
         },
     );
     m.godowns.insert(
@@ -1638,4 +1640,54 @@ fn the_batch_dates_are_kept_only_with_batches() {
         panic!("a stock item");
     };
     assert!(!i.track_mfg_date && !i.use_expiry_dates);
+}
+
+// provenance: derived from the price list page (help.tallysolutions.com/price-list/, read
+// 2026-11-29): an item's price lists are entered on the price list screen, not the item form, so
+// altering the item on its form keeps them. Seen failing before the form kept them (round s25).
+#[test]
+fn altering_an_item_on_its_form_keeps_its_price_lists() {
+    let mut b = books_all_features();
+    let lists = vec![ledgerly_model::PriceList {
+        level: "Wholesale".to_owned(),
+        applicable_from: date!(2026 - 04 - 01),
+        slabs: vec![ledgerly_model::PriceSlab {
+            from: None,
+            less_than: None,
+            rate: ledgerly_core::Rate(ledgerly_core::Decimal::from(100)),
+            discount_percent: None,
+        }],
+    }];
+    let item = b.masters.stock_items.get_mut(&ITEM).unwrap();
+    item.prices.clone_from(&lists);
+    let snapshot = MasterSnapshot::StockItem(item.clone());
+    let draft = MasterDraft::from_existing(&snapshot).value().unwrap();
+    let MasterSnapshot::StockItem(after) = draft.build(&b, Some(ITEM.0)).unwrap() else {
+        panic!("a stock item");
+    };
+    assert_eq!(after.prices, lists);
+}
+
+// provenance: observed in the product's help. Sales with price list
+// (help.tallysolutions.com/sales-with-price-list/, read 2026-11-29): "The Price Level appears
+// automatically as defined in the party ledger", so the party ledger form holds a price level;
+// left blank, the party has none. Seen failing before the form had the field (round s25).
+#[test]
+fn the_party_form_keeps_its_price_level() {
+    let b = books();
+    let mut p = party(RegistrationType::Unregistered, "");
+    p.price_level = " Wholesale ".to_owned();
+    let snapshot = with_party(&b, p.clone()).unwrap();
+    let l = as_ledger(snapshot.clone());
+    assert_eq!(
+        l.party.as_ref().unwrap().price_level.as_deref(),
+        Some("Wholesale")
+    );
+    let MasterDraft::Ledger(again) = MasterDraft::from_existing(&snapshot).value().unwrap() else {
+        panic!("a ledger form");
+    };
+    assert_eq!(again.party.unwrap().price_level, "Wholesale");
+    p.price_level = String::new();
+    let l = as_ledger(with_party(&b, p).unwrap());
+    assert_eq!(l.party.unwrap().price_level, None);
 }

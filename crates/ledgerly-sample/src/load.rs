@@ -338,6 +338,7 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
                     // (`ledgerly_model::country`), so a sample party can be altered and saved.
                     country: "India".to_owned(),
                 },
+                price_level: None,
             })
         }
         (None, None) => None,
@@ -478,6 +479,7 @@ fn masters(seed: &Seed, api: &mut Api) -> Result<Keys, SampleError> {
                 opening: Vec::new(),
                 standard_costs: Vec::new(),
                 tally: None,
+                prices: Vec::new(),
             }),
         )?;
         items.insert(it.key.clone(), (id, unit));

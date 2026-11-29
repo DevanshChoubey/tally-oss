@@ -131,6 +131,7 @@ fn customer() -> Ledger {
         pan: None,
         state: Some(StateCode::new(29).unwrap()),
         address: Address::default(),
+        price_level: None,
     });
     ledger
 }

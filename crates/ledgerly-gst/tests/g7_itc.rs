@@ -112,6 +112,7 @@ fn ledger(
             pan: None,
             state: None,
             address: Address::default(),
+            price_level: None,
         }),
         bank: None,
         tax,
@@ -186,6 +187,7 @@ fn masters_with(base: BaseVoucherKind, item_hsn: Option<&str>) -> Masters {
             standard_costs: vec![],
             ineligible_itc: None,
             tally: None,
+            prices: Vec::new(),
         },
     );
     for (id, reg) in [
@@ -709,6 +711,7 @@ fn plain_item(id: StockItemId, hsn: &str, group: Option<StockGroupId>) -> StockI
         standard_costs: vec![],
         ineligible_itc: None,
         tally: None,
+        prices: Vec::new(),
     }
 }
 

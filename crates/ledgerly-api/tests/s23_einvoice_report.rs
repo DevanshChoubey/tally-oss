@@ -67,6 +67,7 @@ fn each_invoice_is_listed_under_its_section() {
             pan: None,
             state: Some(s23_fixture::state(29)),
             address: Address::default(),
+            price_level: None,
         }),
         ..plain(LedgerId(14), "Walk In", ReservedGroup::SundryDebtors)
     };

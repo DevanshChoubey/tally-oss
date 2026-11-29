@@ -50,6 +50,7 @@ fn item(opening: &[(i64, i64)]) -> StockItem {
             .collect(),
         standard_costs: vec![],
         tally: None,
+        prices: Vec::new(),
     }
 }
 

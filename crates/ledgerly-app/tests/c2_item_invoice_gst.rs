@@ -97,6 +97,7 @@ fn ledgers() -> Vec<Ledger> {
                 pan: None,
                 state: Some(state(29)),
                 address: Address::default(),
+                price_level: None,
             }),
             ..plain(BUYER, "Ka Buyer", ReservedGroup::SundryDebtors)
         },
@@ -142,6 +143,7 @@ fn widget() -> StockItem {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
     }
 }
 

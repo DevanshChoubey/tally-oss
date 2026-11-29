@@ -159,6 +159,7 @@ fn party(id: LedgerId, name: &str, pan: Option<&str>) -> Result<Ledger, SampleEr
         pan,
         state: Some(maharashtra()?),
         address: Address::default(),
+        price_level: None,
     });
     Ok(l)
 }

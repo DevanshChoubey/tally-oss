@@ -204,6 +204,7 @@ fn party_ledger(
             pan: None,
             state: Some(state(code)),
             address: Address::default(),
+            price_level: None,
         }),
         ..plain(id, name, reserved)
     }
@@ -288,6 +289,7 @@ fn widget() -> StockItem {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
     }
 }
 

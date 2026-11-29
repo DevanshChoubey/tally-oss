@@ -114,6 +114,7 @@ fn setup(name: &str, ineligible: Option<bool>, hsn: Option<&str>) -> (Api, Books
             pan: None,
             state: Some(state(27)),
             address: Address::default(),
+            price_level: None,
         }),
         ..ledger("Patil Services", ReservedGroup::SundryCreditors)
     };

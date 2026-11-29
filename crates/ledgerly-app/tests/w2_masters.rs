@@ -84,6 +84,7 @@ fn party(gstin: Option<&str>, state: Option<u8>) -> PartyDetails {
             state: None,
             country: "India".to_owned(),
         },
+        price_level: None,
     }
 }
 
@@ -106,6 +107,7 @@ fn item(id: u64, name: &str, hsn: Option<&str>, history: Vec<GstHistory>) -> Sto
         opening: Vec::<OpeningStock>::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
     }
 }
 

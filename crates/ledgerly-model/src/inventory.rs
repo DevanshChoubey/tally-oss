@@ -106,8 +106,45 @@ pub struct StockItem {
     /// read 2026-11-29). Added in round s23; older events decode with `false`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reverse_charge: bool,
+    /// The item's price lists, one per price level and Applicable From date (round s25; older
+    /// events decode with none). See [`PriceList`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prices: Vec<PriceList>,
     /// Identity in Tally, when imported.
     pub tally: Option<TallyRef>,
+}
+
+/// The item's prices at one price level from one date (round s25).
+///
+/// Sources, read 2026-11-29: the price list page (<https://help.tallysolutions.com/price-list/>):
+/// a price list is set per price level with an Applicable From date; each item has rates and
+/// discounts, by quantity slab with From and Less Than, or with both blank for any quantity ("a
+/// 1% discount for fewer than 10 units and 2% for 10 to 20 units"); prices revised from a later
+/// date are entered under the later Applicable From date. The sales with price list page
+/// (<https://help.tallysolutions.com/sales-with-price-list/>): the invoice's rate comes from the
+/// list of the selected price level by stock item, voucher date and quantity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PriceList {
+    /// The price level's name.
+    pub level: String,
+    /// The first date the list applies.
+    pub applicable_from: Date,
+    /// The quantity slabs.
+    pub slabs: Vec<PriceSlab>,
+}
+
+/// One quantity slab of a price list: it applies to a quantity `q` with `from <= q < less_than`,
+/// a blank bound being no bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PriceSlab {
+    /// From this quantity (inclusive), in the item's unit; `None` is blank.
+    pub from: Option<Qty>,
+    /// Less than this quantity, in the item's unit; `None` is blank.
+    pub less_than: Option<Qty>,
+    /// The rate per unit, in rupees.
+    pub rate: Rate,
+    /// The discount in percent, if any.
+    pub discount_percent: Option<Rate>,
 }
 
 /// Alternate unit of an item: `base_per_alt` base units make one alternate unit.

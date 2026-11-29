@@ -55,6 +55,7 @@ fn masters() -> Masters {
         pan: None,
         state: None,
         address: Address::default(),
+        price_level: None,
     };
     let tax = |kind| TaxDetails {
         kind,

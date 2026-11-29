@@ -36,6 +36,7 @@ fn item(method: ValuationMethod, opening: Vec<OpeningStock>) -> StockItem {
         opening,
         standard_costs: vec![],
         tally: None,
+        prices: Vec::new(),
     }
 }
 

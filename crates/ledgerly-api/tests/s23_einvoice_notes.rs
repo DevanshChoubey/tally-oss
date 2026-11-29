@@ -111,6 +111,7 @@ fn party(id: LedgerId, name: &str, kind: ReservedGroup, gstin: &str, code: u8) -
                 pincode: Some("560001".to_owned()),
                 ..Address::default()
             },
+            price_level: None,
         }),
         ..plain(id, name, kind)
     }
@@ -239,6 +240,7 @@ fn widget() -> StockItem {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
     }
 }
 

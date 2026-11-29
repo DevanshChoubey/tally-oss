@@ -276,3 +276,64 @@ fn stock_orders_lists_the_order_outstanding() {
     );
     drop(dir);
 }
+
+/// `stock price` sources: the price list page (<https://help.tallysolutions.com/price-list/>,
+/// read 2026-11-29): rates and discounts per price level, Applicable From date and quantity
+/// slab. Seen failing before `stock price` existed (unrecognized subcommand).
+#[test]
+fn stock_price_prints_the_listed_rate_and_discount() {
+    let (dir, file) = company();
+    let mut api = ledgerly_api::Api::open(std::path::Path::new(&file)).unwrap();
+    let slab = |from: Option<i64>, less_than: Option<i64>, disc: i64| ledgerly_model::PriceSlab {
+        from: from.map(|n| Qty(Decimal::from(n))),
+        less_than: less_than.map(|n| Qty(Decimal::from(n))),
+        rate: Rate(Decimal::from(100)),
+        discount_percent: Some(Rate(Decimal::from(disc))),
+    };
+    let item = ledgerly_model::StockItem {
+        prices: vec![ledgerly_model::PriceList {
+            level: "Wholesale".to_owned(),
+            applicable_from: date!(2026 - 04 - 01),
+            slabs: vec![slab(None, Some(10), 1), slab(Some(10), Some(20), 2)],
+        }],
+        ..s23_fixture::widget()
+    };
+    ok(api.execute(Command::AlterStockItem(item)));
+    drop(api);
+    let run = |n: &str| {
+        ledgerly(&[
+            "stock",
+            "price",
+            &file,
+            "--item",
+            "Widget",
+            "--level",
+            "Wholesale",
+            "--on",
+            "2026-05-01",
+            "--qty",
+            n,
+        ])
+    };
+    // provenance: derived. The help's example: fewer than 10 units take 1%, 10 to 20 take 2%, at
+    // 100.00 a unit, from 1 April 2026; 12 units on 1 May take 100.00 less 2%.
+    assert_eq!(
+        stdout(&run("12")),
+        "item\tWidget\n\
+         level\tWholesale\n\
+         as on\t2026-05-01\n\
+         quantity\t12\n\
+         rate\t100\n\
+         discount %\t2\n\
+         list from\t2026-04-01\n"
+    );
+    // provenance: derived. 20 units fall in no slab (the last is Less Than 20): no listed price,
+    // said so on standard error with the could-not-run exit code.
+    let none = run("20");
+    assert_eq!(none.status.code(), Some(2), "{none:?}");
+    assert!(
+        String::from_utf8_lossy(&none.stderr).contains("no listed price"),
+        "{none:?}"
+    );
+    drop(dir);
+}

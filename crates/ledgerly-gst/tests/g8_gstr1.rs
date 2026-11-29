@@ -156,6 +156,7 @@ fn party_ledger(
             pan: None,
             state: Some(state(code)),
             address: Address::default(),
+            price_level: None,
         }),
         bank: None,
         tax: None,
@@ -237,6 +238,7 @@ fn masters() -> Masters {
             opening: vec![],
             standard_costs: vec![],
             tally: None,
+            prices: Vec::new(),
         },
     );
     m.ledgers.insert(

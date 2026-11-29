@@ -54,8 +54,8 @@ in Rust with [egui](https://github.com/emilk/egui).
   stock journal (Alt+F7), delivery and receipt notes and rejections (Alt+F8, Alt+F9, Ctrl+F6,
   Ctrl+F5) with invoices against their tracking numbers, the bills pending lists (palette,
   `ledgerly stock pending`), physical stock (Ctrl+F7), sales and purchase orders (Ctrl+F8,
-  Ctrl+F9) with notes and invoices against them, and the order outstandings (palette) arrive
-  after 1.0.0 (see CHANGELOG.md, Unreleased).
+  Ctrl+F9) with notes and invoices against them, the order outstandings (palette), and price
+  levels and price lists (`ledgerly stock price`) arrive after 1.0.0 (see CHANGELOG.md, Unreleased).
 - **Import from Tally.** Read a Tally XML file that you exported, or pull the company from a running
   Tally over its HTTP XML port, with a reconciliation report. Ledgerly does not export Tally XML.
 - **Printing.** Ctrl+P opens a print preview of invoices, notes, other vouchers and the reports, with
