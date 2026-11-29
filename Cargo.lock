@@ -2354,6 +2354,7 @@ dependencies = [
  "ledgerly-store",
  "ledgerly-tally-bridge",
  "ledgerly-tally-xml",
+ "ledgerly-tds",
  "rand_core 0.6.4",
  "rusqlite",
  "rust_xlsxwriter",

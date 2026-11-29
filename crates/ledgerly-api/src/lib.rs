@@ -52,6 +52,7 @@ mod sheet_import;
 mod tally_file_import;
 mod tally_import;
 mod tally_xml_export;
+pub mod tds;
 mod unpaid_bills;
 pub mod update_check;
 mod upgrade;
