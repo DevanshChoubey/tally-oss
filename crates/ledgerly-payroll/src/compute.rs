@@ -491,7 +491,7 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
                 if input.process != Process::Salary {
                     continue;
                 }
-                match statutory::income_tax(input, &lines, worked.earnings)? {
+                match statutory::income_tax(head, input, &lines, worked.earnings)? {
                     Outcome::Value(s) => (s.amount, Some(s.wages), s.working),
                     Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
                 }
@@ -549,12 +549,12 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
     }))
 }
 
-/// Whether a statutory head must be worked for this process: always for the salary (the
-/// employee's deductions and the PF wages employer heads use), and for an employer process
-/// only the heads it includes plus PF Account (whose wages the others use).
+/// Whether a statutory head must be worked for this process: for the salary, the heads that
+/// affect net salary (the employer's heads are left to their own processes); for an employer
+/// process, the heads it includes plus the employee's PF Account (whose wages the others use).
 fn needed(process: Process, head: &PayHead, ty: StatutoryType) -> bool {
     match process {
-        Process::Salary => head.kind.net_effect().is_some() || ty == StatutoryType::PfAccount,
+        Process::Salary => head.kind.net_effect().is_some(),
         Process::PfContribution | Process::EsiContribution | Process::NpsContribution => {
             process.includes(head)
                 || ty == StatutoryType::PfAccount

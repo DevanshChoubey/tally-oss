@@ -28,6 +28,7 @@ use ledgerly_payroll::masters::{
     AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead, PayHeadType,
     StatutoryType,
 };
+use ledgerly_payroll::pf::establishment_total;
 use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate};
 use ledgerly_payroll::{PayInput, PayWorking, Process, compute_pay, salary_details_for};
 use serde::{Deserialize, Serialize};
@@ -408,7 +409,8 @@ impl Api {
     /// employee's pay worked by the engine. Nothing is posted.
     ///
     /// Unsupported: no payroll settings; a ledger or journal voucher type missing; a period
-    /// that is not a calendar month; an employee already processed for the month; any
+    /// that is not a calendar month; a PF contribution for one group, or for a month already
+    /// posted (EDLI and admin are the establishment's); an employee already processed; any
     /// employee's pay the engine cannot work (the reason names the employee); nothing to post.
     ///
     /// # Errors
@@ -451,6 +453,23 @@ impl Api {
             ));
         };
         let posted = posted_payroll(&books)?;
+        if fill.process == Process::PfContribution {
+            if fill.group.is_some() {
+                return Ok(Outcome::unsupported(
+                    what,
+                    "EDLI and admin charges are worked for the whole establishment; process the PF contribution for every employee at once",
+                ));
+            }
+            if posted
+                .iter()
+                .any(|p| p.record.process == Process::PfContribution && p.record.from == fill.from)
+            {
+                return Ok(Outcome::unsupported(
+                    what,
+                    "the PF contribution for this month is already posted; alter or cancel that voucher instead",
+                ));
+            }
+        }
         let worked = match work_employees(self, &m, &posted, fill, config.pf_rate)? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -573,6 +592,33 @@ fn work_employees(
     Ok(Outcome::Value((workings, without)))
 }
 
+/// An employer head's total for the voucher: EDLI and admin charges are the establishment's
+/// totals (rounded, with the admin minimum); the others are the members' shares added up.
+fn employer_total(statutory: Option<StatutoryType>, shares: &[Paise]) -> Result<Paise, ApiError> {
+    match statutory {
+        Some(StatutoryType::EdliContribution) => Ok(establishment_total(shares, false)?),
+        Some(StatutoryType::AdminCharges) => Ok(establishment_total(shares, true)?),
+        Some(
+            StatutoryType::PfAccount
+            | StatutoryType::EpsAccount
+            | StatutoryType::EmployeeStateInsurance
+            | StatutoryType::ProfessionalTax
+            | StatutoryType::NpsTier1
+            | StatutoryType::NpsTier2
+            | StatutoryType::IncomeTax,
+        )
+        | None => {
+            let mut t = Paise::ZERO;
+            for a in shares {
+                t = t
+                    .checked_add(*a)
+                    .map_err(|e| ApiError::from(ledgerly_payroll::PayrollError::from(e)))?;
+            }
+            Ok(t)
+        }
+    }
+}
+
 fn journal_lines(
     m: &PayrollMasters,
     workings: &[PayWorking],
@@ -583,6 +629,7 @@ fn journal_lines(
     let mut dr: BTreeMap<LedgerId, Paise> = BTreeMap::new();
     let mut cr: BTreeMap<LedgerId, Paise> = BTreeMap::new();
     let mut credit_to_ledger = Paise::ZERO;
+    let mut members: BTreeMap<LedgerId, Vec<Paise>> = BTreeMap::new();
     for w in workings {
         for l in w.lines.iter().filter(|l| l.included) {
             let Some(h) = m.pay_heads.get(&l.pay_head) else {
@@ -605,8 +652,8 @@ fn journal_lines(
                     }
                 }
                 Process::PfContribution | Process::EsiContribution | Process::NpsContribution => {
-                    credit_to_ledger = credit_to_ledger.checked_add(l.amount).map_err(overflow)?;
-                    true
+                    members.entry(l.pay_head).or_default().push(l.amount);
+                    continue;
                 }
             };
             let side = if debit { &mut dr } else { &mut cr };
@@ -616,6 +663,13 @@ fn journal_lines(
         if fill.process == Process::Salary {
             credit_to_ledger = credit_to_ledger.checked_add(w.net).map_err(overflow)?;
         }
+    }
+    // An employer's contribution: EDLI and admin charges are the establishment's totals
+    // (rounded, with the admin minimum); the others are the members' shares added up.
+    for (head, shares) in members {
+        let total = employer_total(m.pay_heads.get(&head).and_then(|h| h.statutory), &shares)?;
+        credit_to_ledger = credit_to_ledger.checked_add(total).map_err(overflow)?;
+        dr.insert(head, total);
     }
     let mut lines: Vec<LedgerLine> = dr
         .into_iter()

@@ -121,6 +121,7 @@ pub fn employee(id: u64, name: &str, joined: Date) -> Employee {
         pran: String::new(),
         pt_state: StateCode::new(27).ok(),
         tax_regime: TaxRegime::Section202,
+        resident: true,
         previous_employment: Vec::new(),
         resigned: None,
         leaving_reason: String::new(),

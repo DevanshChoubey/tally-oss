@@ -201,6 +201,9 @@ pub struct Employee {
     pub pt_state: Option<StateCode>,
     /// The tax regime.
     pub tax_regime: TaxRegime,
+    /// Whether the employee is resident in India for the tax year (the s.156 rebate is for
+    /// residents).
+    pub resident: bool,
     /// Earlier employers' salary and tax this year.
     pub previous_employment: Vec<PreviousEmployment>,
     /// Date of resignation or retirement.
