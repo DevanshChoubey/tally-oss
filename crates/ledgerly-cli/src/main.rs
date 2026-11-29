@@ -17,6 +17,7 @@ mod cheques;
 mod cmp08;
 mod cost_centres;
 mod edoc;
+mod stock;
 mod tds;
 
 use std::io::Write;
@@ -134,6 +135,13 @@ enum Cmd {
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
+    /// Stock: the bills pending list of delivery and receipt notes not yet fully billed, and the
+    /// stock held per godown and batch on a date (the book side of a physical count).
+    Stock {
+        /// What to do.
+        #[command(subcommand)]
+        what: stock::StockCmd,
+    },
     /// Serve the MCP server over stdio for an AI client (spec 6.8). Read queries and
     /// `propose_voucher` only; nothing is posted.
     Mcp(McpArgs),
@@ -389,6 +397,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::PrintCheque(args) => {
             let _span = tracing::info_span!("command", name = "print-cheque").entered();
             cheques::run_print(args)
+        }
+        Cmd::Stock { what } => {
+            let _span = tracing::info_span!("command", name = "stock").entered();
+            stock::run(what)
         }
         Cmd::Mcp(args) => {
             let _span = tracing::info_span!("command", name = "mcp").entered();

@@ -42,6 +42,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ledgerly print-cheque` prints a payment's cheque to PDF from it.
 - **Cheque books** (palette, "Cheque books"): set and remove a bank account's cheque ranges, set
   its cheque layout in mm, and print a payment's cheque to PDF, in the app.
+- **Delivery and receipt notes, rejections** (the API and `ledgerly stock pending`). A note moves
+  stock and no account; an invoice line with the note's tracking number moves no stock again.
+  Rejections In and Out return goods against a tracking number. The bills pending list gives, per
+  tracking number, the quantity noted, billed and pending, on the sales or the purchase side. For
+  an average cost item, a purchase against a receipt note at another rate adds the difference to
+  the stock's cost, and a rejection out against it takes its quantity and value off the cost;
+  under the other methods a bill at another rate is refused.
+  In the app: Alt+F8 Delivery Note, Alt+F9 Receipt Note, Ctrl+F6 Rejection In and Ctrl+F5
+  Rejection Out, each line with its Tracking No. (the note's own number; for a rejection, the
+  party's numbers pending), godown, quantity and rate, and the engine's total; Sales and Purchase
+  bills pending (palette); and a Tracking No. box on a sales or purchase invoice for a party with
+  numbers pending, which bills the note. A note line of an item kept in batches is not built.
+- **Physical stock** (the API and `ledgerly stock held`). A physical stock voucher posted through
+  the API sets the count per item, godown and batch: a count below the books takes the shortage
+  out at the item's costing method, and later entries start from the count. A negative count, a
+  count above the books (whose value no page gives), and a change that would put a posted count
+  above the books are refused. `ledgerly stock held --on` prints the quantity held on a date.
+  The screen is not built yet.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

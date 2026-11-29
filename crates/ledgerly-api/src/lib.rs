@@ -51,6 +51,7 @@ mod review;
 mod search;
 pub mod security;
 mod sheet_import;
+mod stock_tracking;
 mod tally_file_import;
 mod tally_import;
 mod tally_xml_export;
@@ -132,6 +133,8 @@ pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use ledgerly_print::cheque::ChequeLayout;
 pub use ledgerly_reports::cheque_register::ChequeRange;
+pub use ledgerly_stock::positions::Position as StockPosition;
+pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
 pub use users::{ADMINISTRATOR, UserAccount};

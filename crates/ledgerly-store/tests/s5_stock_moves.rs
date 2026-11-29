@@ -14,7 +14,7 @@
 //! - Round 3 (documented behaviour, pages read 2026-11-21): a credit note with items is a sales
 //!   return and brings goods in; optional and memorandum vouchers never count as actual stock; a
 //!   physical count equal to the book quantity gives no movement. Cases whose stock effect is not
-//!   documented (debit note with items, stock journal, post-dated, non-zero physical adjustment,
+//!   documented (debit note with items, stock journal, post-dated, a physical excess (round s25: a shortage is an outward),
 //!   physical count sharing a day with another movement) assert the typed
 //!   `StoreError::Unsupported` naming the voucher; they have no expected number to check.
 //! - Errors in the data itself (unknown ids, sums that disagree, unit not convertible) remain
@@ -787,11 +787,15 @@ fn physical_stock_equal_to_the_book_quantity_gives_no_move() {
     assert_eq!(got, vec![1]);
 }
 
-// provenance: derived. Book quantity 5 pcs (receipt on 4 Apr), count 3 pcs on 6 Apr: the adjustment
-// is 3 - 5 = -2 pcs. The physical-stock page does not state the value of an adjustment, so a
-// non-zero adjustment is refused as unsupported rather than valued by a guessed rule.
+// provenance: derived. Book quantity 5 pcs (receipt on 4 Apr), count 3 pcs on 6 Apr: the shortage
+// is 5 - 3 = 2 pcs, an outward. The Physical Stock Register page
+// (https://help.tallysolutions.com/docs/te9rel65/Reports/Display_Inventory_Reports/Physical_Stock_Register.htm,
+// read 2026-11-29): "the difference in stock is automatically added as inwards or outwards as the
+// case may be". An outward carries no value of its own (the costing method values issues), so the
+// move's value is zero. Round s25: this test asserted Unsupported before the source was found; it
+// now asserts the exact move, which is at least as strict.
 #[test]
-fn physical_stock_that_differs_from_the_book_is_unsupported() {
+fn physical_stock_below_the_book_gives_an_outward_of_the_shortage() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = new_store(dir.path());
     let purchase = voucher(
@@ -807,7 +811,82 @@ fn physical_stock_that_differs_from_the_book_is_unsupported() {
         vec![inv_line(PCS, 3, 300, vec![alloc(1, None, 3, 300)])],
     );
     post(&mut store, vec![purchase, count]);
-    assert_unsupported(&stock_moves(&store, None), 2, "adjustment");
+    let moves = stock_moves(&store, None).unwrap();
+    assert_eq!(moves.len(), 2, "{moves:?}");
+    assert_eq!(
+        moves[1],
+        StockMove {
+            voucher: VoucherId(2),
+            date: date(2026, Month::April, 6),
+            item: StockItemId(1),
+            godown: GodownId(1),
+            batch: None,
+            qty_in: qty(0),
+            qty_out: qty(2),
+            value: Paise::ZERO,
+            status: VoucherStatus::Regular,
+        }
+    );
+    assert_eq!(store.load_books(None).unwrap().stock_moves, moves);
+}
+
+// provenance: derived. Book quantity 5 pcs, count 7 pcs on 6 Apr: an excess of 2 pcs, an inward.
+// No page gives the value of an excess (the physical stock, Physical Stock Register and stock items
+// FAQ pages, read 2026-11-29, give quantities only), so it is refused rather than valued.
+#[test]
+fn physical_stock_above_the_book_is_unsupported() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let purchase = voucher(
+        1,
+        PURCHASE,
+        date(2026, Month::April, 4),
+        vec![inv_line(PCS, 5, 500, vec![alloc(1, None, 5, 500)])],
+    );
+    let count = voucher(
+        2,
+        PHYSICAL_STOCK,
+        date(2026, Month::April, 6),
+        vec![inv_line(PCS, 7, 700, vec![alloc(1, None, 7, 700)])],
+    );
+    post(&mut store, vec![purchase, count]);
+    assert_unsupported(&stock_moves(&store, None), 2, "excess");
+}
+
+// provenance: derived. Book 5 pcs; count 3 on 6 Apr (shortage 2); count 3 again on 8 Apr. The
+// Physical Stock Voucher page (te9rel62 PSV.htm, read 2026-11-29): "all transactions subsequent to
+// the physical stock voucher will use the balance as mentioned in that voucher", so the second
+// count's book quantity is 3 and it moves nothing. Without that the second count would see 5 and
+// take 2 more.
+#[test]
+fn a_later_count_starts_from_the_earlier_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let purchase = voucher(
+        1,
+        PURCHASE,
+        date(2026, Month::April, 4),
+        vec![inv_line(PCS, 5, 500, vec![alloc(1, None, 5, 500)])],
+    );
+    let first = voucher(
+        2,
+        PHYSICAL_STOCK,
+        date(2026, Month::April, 6),
+        vec![inv_line(PCS, 3, 300, vec![alloc(1, None, 3, 300)])],
+    );
+    let second = voucher(
+        3,
+        PHYSICAL_STOCK,
+        date(2026, Month::April, 8),
+        vec![inv_line(PCS, 3, 300, vec![alloc(1, None, 3, 300)])],
+    );
+    post(&mut store, vec![purchase, first, second]);
+    let got: Vec<(u64, Decimal)> = stock_moves(&store, None)
+        .unwrap()
+        .iter()
+        .map(|m| (m.voucher.0, m.qty_out.0))
+        .collect();
+    assert_eq!(got, vec![(1, Decimal::ZERO), (2, Decimal::from(2))]);
 }
 
 // provenance: derived. The page does not say whether a count is applied before or after another

@@ -2133,6 +2133,62 @@
    "hash": "screen=stock-journal&state=validation-error",
    "title": "Stock journal, quantities differ",
    "description": "4 drip kits leave and 3 arrive: the engine refuses the entry, since the difference is a stock discrepancy whose value no page gives."
+  },
+  {
+   "id": "stock-note.delivery-note",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=delivery-note",
+   "title": "Delivery note",
+   "description": "Alt+F8: 4 drip kits leave the Store Room for Kisan Seva Kendra under the note's own number; the stock moves and no account changes."
+  },
+  {
+   "id": "stock-note.receipt-note",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=receipt-note",
+   "title": "Receipt note",
+   "description": "Alt+F9: 6 drip kits come into the Store Room from Rupa Polymers under the note's own number; the stock moves and no account changes."
+  },
+  {
+   "id": "stock-note.rejection-in",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=rejection-in",
+   "title": "Rejection in, tracking number list",
+   "description": "Ctrl+F6: goods a customer returns; the Tracking No. list offers the party's delivery notes still pending, with Not Applicable."
+  },
+  {
+   "id": "stock-note.rejection-out",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=rejection-out",
+   "title": "Rejection out",
+   "description": "Ctrl+F5: 2 drip kits go back to Rupa Polymers against RN/0001; stock only, no account."
+  },
+  {
+   "id": "stock-note.validation-error",
+   "kind": "validation-error",
+   "hash": "screen=stock-note&state=validation-error",
+   "title": "Rejection in, another party's number",
+   "description": "A rejection in by Shree Ganesh Traders against DlvN/0001: the engine refuses it, since the number is another party's."
+  },
+  {
+   "id": "bills-pending.sales",
+   "kind": "happy",
+   "hash": "screen=bills-pending&state=sales",
+   "title": "Sales bills pending",
+   "description": "Delivery notes not yet fully billed: per tracking number, party and item, the quantity noted, billed and pending, from the stock engine."
+  },
+  {
+   "id": "bills-pending.purchase",
+   "kind": "happy",
+   "hash": "screen=bills-pending&state=purchase",
+   "title": "Purchase bills pending",
+   "description": "Receipt notes not yet fully billed: RN/0001, 6 drip kits from Rupa Polymers, none billed."
+  },
+  {
+   "id": "sales-invoice.tracking",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=tracking",
+   "title": "Sales invoice, against a delivery note",
+   "description": "A party with a delivery note not yet billed: the invoice takes its Tracking No., and its line moves no stock, since the note moved it."
   }
  ]
 }

@@ -116,7 +116,7 @@ fn batch_rows(
         let vals = if single {
             item_vals.clone()
         } else {
-            split_vals(item, &label, part, flow.has_transfer())
+            split_vals(item, &label, part, flow.has_transfer(), flow.revalued)
         };
         rows.push(ReportRow {
             key: Some(DrillKey::Item(item.id)),
@@ -145,7 +145,7 @@ fn batch_label(books: &Books, batch: Option<BatchId>) -> Result<String, ReportEr
 }
 
 /// The values of one batch of an item held in several batches: only the inwards value is its own.
-fn split_vals(item: &StockItem, batch: &str, part: &Flow, transfer: bool) -> Vals {
+fn split_vals(item: &StockItem, batch: &str, part: &Flow, transfer: bool, revalued: bool) -> Vals {
     let by_item = |which: &str| {
         Val::unsupported(
             format!(
@@ -157,7 +157,7 @@ fn split_vals(item: &StockItem, batch: &str, part: &Flow, transfer: bool) -> Val
     };
     Vals {
         opening: by_item("opening"),
-        inwards: inwards_value(&item.name, part.in_value, transfer),
+        inwards: inwards_value(&item.name, part.in_value, transfer, revalued),
         outwards: by_item("outwards"),
         closing: by_item("closing"),
         rate: Cell::Unsupported(Unsupported {

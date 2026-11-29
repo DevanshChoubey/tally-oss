@@ -1288,6 +1288,10 @@ fn line_moves(
     let way = direction(kind).ok_or(FixtureError::NoStockDirection { voucher })?;
     let factor = unit_factor(item, line.unit).ok_or(FixtureError::Unit { voucher })?;
     let mut out = Vec::new();
+    // An invoice line against a note's tracking number moves no stock: the note moved it.
+    if !line.moves_stock(kind) {
+        return Ok(out);
+    }
     for alloc in &line.godowns {
         let base_qty = Qty(alloc
             .qty

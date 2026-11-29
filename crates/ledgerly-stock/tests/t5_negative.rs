@@ -652,7 +652,10 @@ fn the_negative_episode_names_the_movement_that_went_below_zero_and_the_one_that
 
 fn sided(item: StockItemId, qty: i64, side: ledgerly_model::JournalSide) -> InventoryLine {
     InventoryLine {
-        refs: ledgerly_model::LineRefs { side: Some(side) },
+        refs: ledgerly_model::LineRefs {
+            side: Some(side),
+            tracking: None,
+        },
         ..line(item, qty, UnitId(1))
     }
 }

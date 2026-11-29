@@ -194,6 +194,21 @@ pub struct InventoryLine {
     pub refs: LineRefs,
 }
 
+impl InventoryLine {
+    /// Whether this line moves stock on a voucher of `kind`. A sales or purchase invoice line
+    /// with a tracking number moves none: its goods move with the delivery or receipt note of
+    /// that number, which updates the stock (<https://help.tallysolutions.com/delivery-note/>,
+    /// read 2026-11-29; round s25).
+    #[must_use]
+    pub fn moves_stock(&self, kind: crate::BaseVoucherKind) -> bool {
+        let bill = matches!(
+            kind,
+            crate::BaseVoucherKind::Sales | crate::BaseVoucherKind::Purchase
+        );
+        !(bill && self.refs.tracking.is_some())
+    }
+}
+
 /// References an inventory line carries beyond the item, quantity and amount (round s25).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineRefs {
@@ -201,13 +216,18 @@ pub struct LineRefs {
     /// them must.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<JournalSide>,
+    /// The tracking number linking a delivery or receipt note, a rejection and their invoices
+    /// (<https://help.tallysolutions.com/delivery-note/>, read 2026-11-29). `None` is the
+    /// product's Not Applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracking: Option<String>,
 }
 
 impl LineRefs {
     /// No reference is set.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.side.is_none()
+        self.side.is_none() && self.tracking.is_none()
     }
 }
 

@@ -20,7 +20,7 @@ use ledgerly_reports::trial_balance::trial_balance;
 use ledgerly_reports::{
     AuditReportKind, ColumnSpec, Detail, Report, ReportKind, ReportParams, RowKind,
 };
-use ledgerly_stock::avg::average_cost;
+use ledgerly_stock::avg::{PoolAdjustment, average_cost_adjusted};
 use ledgerly_stock::fifo::fifo;
 use ledgerly_stock::other_methods::{last_purchase_cost, standard_cost};
 use ledgerly_stock::{StockError, StockValuation};
@@ -123,15 +123,37 @@ fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValuation>> {
     // Stock journal transfers are left out and some stock journals leave an item without a
     // value (round s25, ledgerly_stock::journal).
     let journal = ledgerly_stock::journal::valuation_moves(books, as_of);
+    // Receipt note tracking numbers: bill differences and rejections out change an average cost
+    // item's pool (round s25, ledgerly_stock::tracking_value).
+    let tracking = match ledgerly_stock::tracking_value::tracking_valuation(books, as_of) {
+        Ok(t) => t,
+        Err(e) => {
+            return Outcome::unsupported(format!("stock valuation at {as_of}"), e.to_string());
+        }
+    };
+    let moves: Vec<StockMove> = journal
+        .moves
+        .iter()
+        .filter(|m| !tracking.off_moves.contains(&(m.voucher, m.item)))
+        .copied()
+        .collect();
     let mut out = Vec::with_capacity(books.masters.stock_items.len());
     for item in books.masters.stock_items.values() {
-        if let Some(reason) = journal.refused.get(&item.id) {
+        if let Some(reason) = journal
+            .refused
+            .get(&item.id)
+            .or_else(|| tracking.refused.get(&item.id))
+        {
             return Outcome::Unsupported(Unsupported {
                 what: format!("stock item '{}'", item.name),
                 reason: reason.clone(),
             });
         }
-        match value_item(item, &journal.moves, period) {
+        let adjustments = tracking
+            .adjustments
+            .get(&item.id)
+            .map_or(&[][..], Vec::as_slice);
+        match value_item(item, &moves, adjustments, period) {
             Ok(valuation) => out.push(valuation),
             Err(e) => {
                 return Outcome::Unsupported(Unsupported {
@@ -182,10 +204,19 @@ fn valuation_period(books_begin: Date, as_of: Date) -> Result<Period, PeriodErro
 fn value_item(
     item: &StockItem,
     moves: &[StockMove],
+    adjustments: &[PoolAdjustment],
     period: Period,
 ) -> Result<StockValuation, StockError> {
+    if !adjustments.is_empty() && item.valuation != ValuationMethod::AverageCost {
+        // tracking_valuation gives adjustments for average cost items only; any other method
+        // would drop them, so no figure.
+        return Err(StockError::Invalid {
+            field: "adjustments".to_owned(),
+            reason: "pool adjustments are defined for average cost only".to_owned(),
+        });
+    }
     match item.valuation {
-        ValuationMethod::AverageCost => average_cost(item, moves, period),
+        ValuationMethod::AverageCost => average_cost_adjusted(item, moves, adjustments, period),
         ValuationMethod::Fifo => fifo(item, moves, period),
         ValuationMethod::LastPurchaseCost => last_purchase_cost(item, moves, period),
         ValuationMethod::StandardCost => standard_cost(item, moves, period),

@@ -1690,6 +1690,111 @@ Destination (Production) side").
   filled in from the item's valuation rate, and the side of each line on the Day Book's voucher
   view (it lists the lines without their side).
 
+### Delivery and receipt notes, tracking numbers and rejections (round s25, engine, API and CLI)
+
+Sources read 2026-11-29: the delivery note page (<https://help.tallysolutions.com/delivery-note/>),
+the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the purchases FAQ
+(<https://help.tallysolutions.com/purchases-faq/>).
+
+- A delivery note sends stock out and a receipt note brings it in; neither changes an account.
+  A Rejection In brings back goods a customer returned, a Rejection Out sends goods back to a
+  supplier; both change stock only.
+- A line of a note, a rejection or an invoice can carry a tracking number. A sales or purchase
+  invoice line with a tracking number moves no stock: the note moved it. A receipt note with no
+  tracking number is an inventory document only, as the receipt note page says for Not
+  Applicable.
+- The bills pending list (`Api::tracking_pending`, `ledgerly stock pending --side sales|purchase
+  --on DATE`): per tracking number, party and item, the quantity noted (notes less rejections),
+  billed and pending. A bill before the goods shows a negative pending quantity until its note
+  arrives. Rows with nothing pending are left out.
+- Refused at posting, each with the reason: a tracking number on another kind of voucher (a stock
+  journal, say), an empty number, a number of the other side, another party's number, and a line
+  in another unit than its item's.
+- A purchase against a receipt note's tracking number at another rate revalues the stock of an
+  **average cost** item, and a rejection out against the note comes off its inward cost, as the
+  average cost page works them (te9rel60 "Average Cost",
+  <https://help.tallysolutions.com/docs/te9rel60/Reports/Display_Inventory_Reports/costing_method_avg_cost.htm>,
+  read 2026-11-29; its example is a test: 100 at 120.00 noted, bills at 125.00 and 135.00, 15
+  sold, 5 rejected out, closing 80 for 10,404.21). The difference `bill amount - bill quantity x
+  note amount / note quantity` is added to the pool on the bill's date; the rejection's quantity
+  and value leave the pool on its date (`ledgerly_stock::tracking_value`). The stock summary,
+  godown and batch summaries give no inwards or outwards value for such an item in the period: no
+  page says how they show it.
+- Pages read for it, 2026-11-29: the TallyPrime receipt note, delivery note and Purchase Bills
+  Pending pages and the purchases FAQ (no valuation effect given); the average cost page (te9rel60
+  and te9rel66, the same example); the FIFO page
+  (<https://help.tallysolutions.com/article/Tally.ERP9/Reports/Display_Inventory_Reports/costing_method_fifo.htm>:
+  the note's rate, nothing on a later bill); the Rejections In page
+  (<https://help.tallysolutions.com/article/te9rel60/Voucher_Entry/Inventory_Vouchers/Rejections_In_Voucher_Sales_Returns.htm>:
+  goods returned by a customer, no valuation effect).
+- **DELIBERATE** refused, because no page gives a figure: a bill at another rate than its note
+  for an item at FIFO, last purchase cost or standard cost (at posting, and in valuation if the
+  method is changed later); a receipt note after a bill at another rate, or a bill dated before
+  the note it differs from; receipt notes of one number and item at more than one rate; a
+  difference finer than a paisa; any rejection out of an item not at average cost, and a
+  rejection out with no tracking number at average cost (the stock is not valued: the page's
+  rejection is against the note's number).
+- The sales side needs nothing: average cost and FIFO ignore an issue's own value, so a sales
+  invoice at another rate than its delivery note changes no stock value. A Rejection In is valued
+  at its amount, as a credit note's goods are; no page gives its effect on average cost.
+- **NOT BUILT** a debit note against a rejection out's tracking number (the average cost page's
+  11 April entry, which it shows changing nothing): debit notes carry no tracking number here.
+- **DELIBERATE** last purchase cost takes every receipt (a receipt note and a Rejection In
+  included) as a purchase, as before; no page says which receipts set that cost.
+- A note not yet billed moves the closing stock on the profit and loss and the balance sheet and
+  posts no entry: the TallyPrime delivery note, receipt note and Purchase Bills Pending pages give
+  no accounting entry for it (it shows in the bills pending list).
+
+### Delivery and receipt notes in the app (round s25, `stock-note.*`, `bills-pending.*`, `sales-invoice.tracking`)
+
+- Alt+F8 Delivery Note, Alt+F9 Receipt Note, Ctrl+F6 Rejection In, Ctrl+F5 Rejection Out (the
+  shortcut page read 2026-11-23, docs/research/02-ux-keyboard.md section 3.2): the party, then
+  each line's item, Tracking No., godown (with more than one), quantity, rate and amount; the
+  total is the engine's. A note's Tracking No. starts as its own number (the New Number of the
+  pages); a rejection's list is the party's numbers still pending in the engine's bills pending
+  list, with Not Applicable. Refusals (another party's number, say) are the engine's reason.
+- Sales bills pending and Purchase bills pending (palette): the engine's list as on today, per
+  tracking number, party and item, with the quantity noted, billed and pending.
+- A sales or purchase invoice for a party with numbers pending shows a Tracking No. box under the
+  head; the number picked goes on every stock line of the invoice, which then moves no stock.
+- **DIFFERENT** the invoice's Tracking No. is one per invoice, picked from a list box with the
+  mouse, not asked per line with the keyboard as the pages show; a bill of two notes is two
+  invoices here. It keeps the shared invoice screen's key order unchanged.
+- **NOT BUILT** a note or rejection line of an item kept in batches (the screen refuses it with
+  the reason): the batch allocation of the invoice is not on the note screen yet.
+- **NOT BUILT** an invoice line that bills only part of a note's quantity under the number of one
+  line and the rest without: every stock line of the invoice takes the number.
+- **DELIBERATE** an invoice line with no tracking number moves stock as before. An older release's
+  receipt note page (<https://help.tallysolutions.com/docs/te9rel66/Voucher_Entry/Inventory_Vouchers/Receipt_Note_Voucher_GRN.htm>)
+  says a purchase with Tracking No. Not Applicable updates the accounts "without increasing the
+  stock"; that holds under a "use tracking numbers" company feature we do not have, and applied
+  to every invoice it would drop the stock of every purchase. The TallyPrime page does not say it.
+- **NOT BUILT** posting a note from the command line (the CLI lists the pending rows only).
+
+### Physical stock (round s25, engine, API and CLI)
+
+- Sources, read 2026-11-29: the physical stock page (<https://help.tallysolutions.com/physical-stock/>),
+  the Physical Stock Register page
+  (<https://help.tallysolutions.com/docs/te9rel65/Reports/Display_Inventory_Reports/Physical_Stock_Register.htm>):
+  "the difference in stock is automatically added as inwards or outwards as the case may be",
+  the physical stock voucher page
+  (<https://help.tallysolutions.com/docs/te9rel62/Voucher_Entry/Inventory_Vouchers/PSV.htm>): later
+  transactions use the counted balance, and the closing balance mismatch page
+  (<https://help.tallysolutions.com/docs/te9rel64/Creating_Masters/Inventory_Info/rectify_closing_bal_mismatch.htm>):
+  a count cannot be negative.
+- A count below the book quantity (per item, godown and batch, on the count's date) is an outward
+  of the shortage, valued by the item's costing method like any issue; a later count starts from
+  the earlier one. An equal count changes nothing.
+- Refused at posting, naming the count: a negative count, and any change (a backdated sale, a
+  deleted purchase, an item alteration) that would leave a posted count above the book quantity.
+- `Api::stock_positions` and `ledgerly stock held --on`: the quantity held per item, godown and
+  batch on a date, the book side of a count.
+- **NOT BUILT** a count above the book quantity (an excess): it would be an inward, and no page
+  gives the value it comes in at. The engine refuses it with that reason.
+- **NOT BUILT** a count that shares item and godown with another movement on the same date: no
+  page says which is applied first.
+- **NOT BUILT** the Physical Stock voucher screen (Ctrl+F7).
+
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 
 Sources, all read 2026-11-29: the Income-tax Act 1961 as amended

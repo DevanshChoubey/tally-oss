@@ -283,14 +283,19 @@ fn stock_effect(kind: BaseVoucherKind) -> StockEffect {
 }
 
 /// The voucher's issues, per item, in base units. On a stock journal (`by_side`) each line's side
-/// says whether it issues or receives, and the items it touches are all checked.
+/// says whether it issues or receives, and the items it touches are all checked. An invoice line
+/// against a tracking number issues nothing: its goods move with the note (round s25).
 fn voucher_issues(
     v: &Voucher,
     books: &Books,
+    kind: BaseVoucherKind,
     by_side: bool,
 ) -> Result<BTreeMap<StockItemId, Vec<Step>>, StockError> {
     let mut issues: BTreeMap<StockItemId, Vec<Step>> = BTreeMap::new();
     for line in &v.inventory_lines {
+        if !line.moves_stock(kind) {
+            continue;
+        }
         let item = books.masters.stock_items.get(&line.item).ok_or_else(|| {
             invalid(
                 "inventory_lines",
@@ -399,7 +404,7 @@ pub fn check_policy(
         }
     };
     let mut warnings = Vec::new();
-    for (item_id, steps) in voucher_issues(v, books, by_side)? {
+    for (item_id, steps) in voucher_issues(v, books, kind, by_side)? {
         let item = books.masters.stock_items.get(&item_id).ok_or_else(|| {
             invalid(
                 "inventory_lines",
