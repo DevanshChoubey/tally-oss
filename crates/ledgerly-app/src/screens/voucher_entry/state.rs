@@ -115,6 +115,8 @@ pub struct VoucherEntryScreen {
     pub(super) mode_stop: bool,
     /// Ctrl+P: the voucher saved last and its print preview.
     pub(super) entry_print: crate::screens::entry_print::EntryPrint,
+    /// Alt+T: the engine's TDS working for the draft.
+    pub(super) tds_card: super::tds_card::TdsCard,
 }
 
 /// The bill-wise details that are open: the line they belong to and whether the open bills have
@@ -176,6 +178,7 @@ impl VoucherEntryScreen {
             panel: None,
             mode_stop: false,
             entry_print: crate::screens::entry_print::EntryPrint::default(),
+            tds_card: super::tds_card::TdsCard::default(),
         }))
     }
 

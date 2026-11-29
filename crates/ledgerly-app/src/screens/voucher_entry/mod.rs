@@ -43,6 +43,7 @@ mod post;
 mod save;
 mod search;
 mod state;
+mod tds_card;
 
 pub use amount::{AmountError, eval_amount};
 pub(crate) use create::{FormAnswer, check_new_ledger, create_form_ui};
@@ -125,6 +126,9 @@ impl Screen for VoucherEntryScreen {
             ];
         }
         let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
+        if self.tds_card.enabled() {
+            hints.push(KeyHint::new("Alt+T", tr.t("voucher.tds.key")));
+        }
         let bound = [
             (Action::CreateMaster, tr.t("voucher.key.create_ledger")),
             (Action::DeleteLine, tr.t("voucher.key.delete_line")),
@@ -211,8 +215,16 @@ impl VoucherEntryScreen {
         let balance_busy = self.extras.drive_balance(worker, want);
         let open = self.open_bills_request();
         let open_busy = self.extras.drive_open_bills(worker, open);
+        let draft = match self
+            .draft
+            .build_voucher(&books.masters, self.fy, self.books_begin)
+        {
+            Ok(ledgerly_core::Outcome::Value(v)) => Some(v),
+            Ok(ledgerly_core::Outcome::Unsupported(_)) | Err(_) => None,
+        };
+        let tds_busy = self.tds_card.drive(worker, draft);
         self.offer_bills();
-        if number_busy || balance_busy || open_busy {
+        if number_busy || balance_busy || open_busy || tds_busy {
             ui.ctx().request_repaint();
         }
     }

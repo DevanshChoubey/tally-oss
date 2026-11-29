@@ -2477,3 +2477,23 @@ name = "हिन्दी"
 "tds.details.shows" = "{tax} विवरण दिखाता है।"  # unsourced
 "tds.details.need_person" = "ज़िम्मेदार व्यक्ति और उनका पदनाम लिखें।"  # unsourced
 "tds.details.saved" = "विवरण सहेजा गया।"  # unsourced
+
+# S25: वाउचर पर Alt+T, TDS की गणना
+"voucher.tds.key" = "TDS निकालें"  # unsourced
+"voucher.tds.working" = "TDS निकाला जा रहा है…"  # unsourced
+"voucher.tds.none" = "इस वाउचर पर TDS नहीं: कोई पंक्ति भुगतान की प्रकृति वाले लेजर पर नहीं है।"  # unsourced
+"voucher.tds.provision" = "प्रावधान"  # unsourced
+"voucher.tds.nature" = "भुगतान की प्रकृति"  # unsourced
+"voucher.tds.deductee" = "कटौतीग्राही"  # unsourced
+"voucher.tds.pan_given" = "PAN दिया"  # unsourced
+"voucher.tds.no_pan" = "PAN नहीं"  # unsourced
+"voucher.tds.certificate" = "प्रमाणपत्र {number}"  # unsourced
+"voucher.tds.this_bill" = "यह बिल"  # unsourced
+"voucher.tds.year" = "वर्ष में अब तक"  # unsourced
+"voucher.tds.caught_up" = "पिछला बिल: {voucher}"  # unsourced
+"voucher.tds.tax" = "कर"  # unsourced
+"voucher.tds.saving_posts" = "सहेजने पर पोस्ट होगा: {lines}।"  # unsourced
+"voucher.tds.and" = " और "  # unsourced
+"voucher.tds.nothing_posted" = "सहेजने पर पंक्तियाँ जैसी लिखी हैं वैसी पोस्ट होंगी।"  # unsourced
+"voucher.tds.below_threshold" = "सीमा से कम: कोई कटौती नहीं।"  # unsourced
+"voucher.tds.not_required" = "कंपनी को कटौती नहीं करनी: कोई कटौती नहीं।"  # unsourced
