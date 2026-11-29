@@ -6,6 +6,19 @@
 //! (help.tallysolutions.com/tally-prime/india-tds/tds-outstanding-challan/ and /form-26q-tally/,
 //! read 2026-11-29), which also say Form 140 and Form 143 replace Form 26Q and Form 27EQ from tax
 //! year 2026-27.
+//!
+//! Seen failing (round s25, added after the tests were written): each test was checked by
+//! breaking `tds/reports.rs` one way, watching the test fail, and restoring it:
+//! - R1 every section merged into the first in `by_section`:
+//!   `outstandings_show_how_many_days_each_deduction_is_overdue`.
+//! - R2 overdue days no longer floored at 0:
+//!   `outstandings_leave_out_later_deductions_and_count_nothing_before_the_due_date`.
+//! - R3 the challan row's amount not summed from what it covers:
+//!   `the_second_quarter_lists_both_deductions_and_the_august_challan`.
+//! - R4 the caught-up earlier bills left out of a row's amount (`catch_up` taken as empty):
+//!   `a_catch_up_row_carries_the_earlier_bills`.
+//! - R5 the 2025 Act TDS form named Form 26Q instead of Form 140:
+//!   `the_form_follows_the_act_of_the_quarter`.
 
 #![allow(
     clippy::unwrap_used,
