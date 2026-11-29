@@ -83,6 +83,7 @@ pub(crate) fn run(
             ledgerly_reports::cheque_register::cheque_register(books, p, &ranges)?
         }
         ReportKind::Analysis(kind) => crate::analysis::run(books, p, kind)?,
+        ReportKind::Forex(_) => ledgerly_reports::forex::forex_gain_loss(books, p)?,
         ReportKind::Audit(kind) => audit(store, books, kind, p)?,
     };
     Ok(out)

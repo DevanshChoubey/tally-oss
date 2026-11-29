@@ -21,7 +21,7 @@
 
 use std::collections::BTreeSet;
 
-use ledgerly_core::{Decimal, Outcome, Paise};
+use ledgerly_core::{CurrencyId, Date, Decimal, LedgerId, Outcome, Paise};
 use ledgerly_model::{Books, Currency, ForexAmount, ForexTarget, LedgerLine, Voucher, base_value};
 
 use crate::EngineError;
@@ -204,4 +204,90 @@ pub fn check_voucher_forex(v: &Voucher, books: &Books) -> Result<Outcome<()>, En
         check_line_bills(v, i, line)?;
     }
     Ok(Outcome::Value(()))
+}
+
+/// The balance of a ledger kept in a foreign currency as of a date (round s26).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForexLedgerBalance {
+    /// The ledger.
+    pub ledger: LedgerId,
+    /// The currency it is kept in.
+    pub currency: CurrencyId,
+    /// Its balance in that currency, debit positive.
+    pub forex: Decimal,
+    /// Its balance in the company's currency, debit positive.
+    pub base: Paise,
+}
+
+/// The balance of `ledger` in the currency it is kept in, and in the company's currency, as of
+/// `as_of`; `None` for a ledger kept in the company's currency. The opening balance and every
+/// voucher that counts in the books by then (the vouchers bills are projected from) are added
+/// up, each line in the currency by its amount there; an adjustment adds nothing in the currency.
+///
+/// # Errors
+/// - [`EngineError::NotFound`] when the ledger does not exist.
+/// - [`EngineError::Invalid`] when a line on the ledger has no amount in its currency, or one in
+///   another currency, or the opening balance has no amount in its currency.
+/// - [`EngineError::Money`] on overflow.
+pub fn forex_ledger_balance(
+    books: &Books,
+    ledger: LedgerId,
+    as_of: Date,
+) -> Result<Option<ForexLedgerBalance>, EngineError> {
+    let master = books
+        .masters
+        .ledgers
+        .get(&ledger)
+        .ok_or_else(|| EngineError::NotFound {
+            what: format!("ledger {}", ledger.0),
+        })?;
+    let Some(kept) = books.masters.ledger_currencies.get(&ledger) else {
+        return Ok(None);
+    };
+    let mut base = master.opening.to_signed()?;
+    let mut forex = match kept.opening {
+        Some(f) if f.currency == kept.currency => f.signed(master.opening.side),
+        None if base.is_zero() => Decimal::ZERO,
+        Some(_) | None => {
+            return Err(invalid(format!(
+                "the opening balance of '{}' has no amount in the currency it is kept in",
+                master.name
+            )));
+        }
+    };
+    for v in books.vouchers.values() {
+        if !crate::bills::counts_as_of(books, v, as_of)? {
+            continue;
+        }
+        for (i, line) in v.ledger_lines.iter().enumerate() {
+            if line.ledger != ledger {
+                continue;
+            }
+            let f = v
+                .forex_for(ForexTarget::Line(index(i)?))
+                .filter(|f| f.currency == kept.currency)
+                .ok_or_else(|| {
+                    invalid(format!(
+                        "voucher {} has a line on '{}' without its amount in the currency the \
+                         ledger is kept in",
+                        v.id.0, master.name
+                    ))
+                })?;
+            base = base.checked_add(line.amount.to_signed()?)?;
+            forex = forex
+                .checked_add(f.signed(line.amount.side))
+                .ok_or_else(|| {
+                    invalid(format!(
+                        "the balance of '{}' in its currency is too large",
+                        master.name
+                    ))
+                })?;
+        }
+    }
+    Ok(Some(ForexLedgerBalance {
+        ledger,
+        currency: kept.currency,
+        forex,
+        base,
+    }))
 }

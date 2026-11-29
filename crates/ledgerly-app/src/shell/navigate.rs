@@ -151,7 +151,7 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         }
         ReportKind::LedgerVouchers(ledger) => Some(ledger_key(*ledger)),
         ReportKind::DayBook => plain("day-book"),
-        ReportKind::Register(_) => None,
+        ReportKind::Register(_) | ReportKind::Forex(_) => None,
         ReportKind::Outstanding { receivable } => {
             if *receivable {
                 plain("receivables")

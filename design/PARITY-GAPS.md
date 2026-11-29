@@ -667,6 +667,48 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   first category (Primary Cost Category) and has no category list. The item invoice does not open
   cost centres; a line there is saved without them.
 
+### Multiple currencies (round s26, engine, API and CLI)
+
+- Built in s26: currency masters, rates of exchange by date (standard, selling, buying), ledgers
+  kept in a currency with an opening in it, and vouchers carrying a foreign amount and rate per
+  line, bill or item; a bill opened in a currency settles by its foreign amount, and what is left
+  in rupees is the realised gain or loss (help.tallysolutions.com/create-alter-or-delete-currencies/,
+  /set-up-forex-rates/ and /tally-prime/accounting/currency-in-tallyprime-faq/, read 2026-11-30).
+- Built in s26: the Unadjusted Forex Gain/Loss statement (all ledgers, or one), a ledger's vouchers
+  with their foreign amounts and rates, and the receivables or payables in a foreign currency
+  (`ledgerly-reports/src/forex.rs`); the Balance Sheet line "Unadjusted Forex Gain/Loss"
+  (help.tallysolutions.com/account-for-forex-gain-or-loss/, read 2026-11-30); and the adjustment
+  journal that moves the gain or loss to the forex ledger. CLI: `ledgerly export forex FILE
+  --as-of DATE [--ledger NAME [--vouchers [--from DATE]] | --receivables | --payables] --out PATH`
+  and `ledgerly forex-adjust FILE --as-of DATE --forex-ledger NAME`.
+- **DELIBERATE** the Forex Gain/Loss column is the entry the adjustment journal makes on the forex
+  ledger: Dr is a loss, Cr a gain. The FAQ calls its realised purchase paid at a higher rate a
+  loss but its unrealised purchase valued at a higher rate a gain of 500, though both raise what is
+  owed; both are shown Dr here, so the column and the journal never disagree.
+- **DELIBERATE** the Forex Rate follows the FAQ's order (Standard Rate on the date, buying voucher
+  rate, buying specified rate, selling voucher rate, selling specified rate), but neither page says
+  which voucher gives a "voucher rate" or whether an earlier date's rate carries forward. So without
+  that day's Standard Rate the specified rates are used only when no voucher in the currency is
+  dated on or before the day, and otherwise the report is `Unsupported` and asks for the Standard
+  Rate.
+- **DELIBERATE** the Balance Sheet line sits with the differences, on the side its sign puts it;
+  account-for-forex-gain-or-loss says only that the difference "appear[s] as Unadjusted Forex
+  Gain/Loss in the Balance Sheet". A sheet with forex and a scenario other than Actual is
+  `Unsupported`.
+- **DELIBERATE** gain or loss is ledger-wise only; the FAQ says it is not tracked item-wise.
+- **NOT BUILT** a rupee amount typed over amount x rate on a voucher: the FAQ mentions altering the
+  forex amount "manually" in one payment example only, with no rule for which amount wins, and the
+  engine refuses a line whose rupee amount is not amount x rate.
+- **NOT BUILT** reports shown in a foreign currency (Column Details): the FAQ says it can be done
+  but not which rate converts the figures.
+- **NOT BUILT** opening bills of a party in a foreign currency: a ledger's opening balance has no
+  bill-wise break-up in this program for any currency (`BillWiseConfig` holds only the credit
+  days), so there is nothing to carry a foreign amount; a foreign opening is kept on a ledger kept
+  in the currency instead.
+- **NOT BUILT** on-account amounts in the foreign-currency outstandings (which are `Unsupported`):
+  the currency FAQ (read 2026-11-30) says outstanding is not tracked for ledgers kept in a foreign
+  currency and does not cover on-account amounts of a party with foreign bills.
+
 ## Sales invoice and item invoices (`sales-invoice.*`)
 
 - **DELIBERATE** a company without inventory gets an accounting invoice

@@ -119,6 +119,10 @@ pub(super) fn run_report(
 /// made from what the engine returned (see `mock.rs`); `None` for any other report, or when the
 /// engine's detailed report cannot be had. The screen keeps the engine's own report as it is and
 /// draws these lines.
+#[expect(
+    clippy::too_many_lines,
+    reason = "two exhaustive matches over ReportKind, one arm list per kind"
+)]
 pub(super) fn mock_lines(
     api: &Api,
     params: &ReportParams,
@@ -157,6 +161,7 @@ pub(super) fn mock_lines(
                 | ReportKind::CostLedgerBreakup(_)
                 | ReportKind::ChequeRegister
                 | ReportKind::Analysis(_)
+                | ReportKind::Forex(_)
                 | ReportKind::Audit(_) => mock::trial_balance(detailed),
             })
         }
@@ -178,6 +183,7 @@ pub(super) fn mock_lines(
         | ReportKind::CostLedgerBreakup(_)
         | ReportKind::ChequeRegister
         | ReportKind::Analysis(_)
+        | ReportKind::Forex(_)
         | ReportKind::Audit(
             AuditReportKind::IntegrityCertificate
             | AuditReportKind::ObjectHistory

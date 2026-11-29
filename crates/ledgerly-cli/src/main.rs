@@ -18,6 +18,7 @@ mod cheques;
 mod cmp08;
 mod cost_centres;
 mod edoc;
+mod forex;
 mod payroll;
 mod stock;
 mod tds;
@@ -155,6 +156,9 @@ enum Cmd {
     /// Serve the MCP server over stdio for an AI client (spec 6.8). Read queries and
     /// `propose_voucher` only; nothing is posted.
     Mcp(McpArgs),
+    /// Post the journal that moves the forex gain or loss as on `--as-of` to the forex gain/loss
+    /// ledger.
+    ForexAdjust(forex::ForexAdjustArgs),
 }
 
 /// Arguments of `backup`.
@@ -238,6 +242,10 @@ enum ExportCmd {
     /// An analysis report (round s26) for a period, as CSV or XLSX: `ratio-analysis`, the
     /// principal groups and principal ratios.
     Analysis(analysis::AnalysisArgs),
+    /// The Unadjusted Forex Gain/Loss statement as on `--as-of`, or with `--ledger` one ledger's
+    /// (with `--vouchers`, its vouchers with the foreign-currency amounts), or the receivables or
+    /// payables in a foreign currency, as CSV or XLSX.
+    Forex(forex::ForexArgs),
 }
 
 /// Arguments of `export gstr9`.
@@ -382,6 +390,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
                 ExportCmd::CostCentres(args) => cost_centres::run(args),
                 ExportCmd::ChequeRegister(args) => cheques::run_register(args),
                 ExportCmd::Analysis(args) => analysis::run(args),
+                ExportCmd::Forex(args) => forex::run(args),
             }
         }
         Cmd::RebuildCheck { file } => {
@@ -421,6 +430,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
             let _span = tracing::info_span!("command", name = "mcp").entered();
             mcp(args)
         }
+        Cmd::ForexAdjust(args) => forex::run_adjust(args),
     }
 }
 

@@ -111,6 +111,7 @@ fn opens_detailed(kind: &ReportKind) -> bool {
         | ReportKind::CostLedgerBreakup(_)
         | ReportKind::ChequeRegister
         | ReportKind::Analysis(_)
+        | ReportKind::Forex(_)
         | ReportKind::Audit(_) => false,
     }
 }

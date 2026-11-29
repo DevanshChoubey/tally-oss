@@ -9,6 +9,7 @@ pub mod cost_centres;
 pub mod drill;
 pub mod export;
 mod figures;
+pub mod forex;
 pub mod ledger;
 mod model;
 pub mod outstanding;
@@ -22,8 +23,8 @@ pub mod stock_summary;
 pub mod trial_balance;
 
 pub use model::{
-    AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportError,
-    ReportFilter, ReportKind, ReportParams, ReportRow, RowKind,
+    AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, ForexReport, Report,
+    ReportError, ReportFilter, ReportKind, ReportParams, ReportRow, RowKind,
 };
 
 /// "group 7" for a ledger's group, "Primary" for a ledger with none (the root of the group tree).

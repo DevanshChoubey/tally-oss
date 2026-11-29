@@ -213,7 +213,7 @@ pub(crate) fn report_facility(kind: &ReportKind) -> ReportFacility {
         ReportKind::BalanceSheet => ReportFacility::BalanceSheet,
         ReportKind::ProfitAndLoss => ReportFacility::ProfitAndLoss,
         ReportKind::GroupSummary(_) | ReportKind::GroupLedgers(_) => ReportFacility::GroupSummary,
-        ReportKind::LedgerVouchers(_) => ReportFacility::Ledger,
+        ReportKind::LedgerVouchers(_) | ReportKind::Forex(_) => ReportFacility::Ledger,
         ReportKind::DayBook => ReportFacility::DayBook,
         ReportKind::Register(_) | ReportKind::ChequeRegister => ReportFacility::Registers,
         ReportKind::Outstanding { .. } => ReportFacility::Outstandings,

@@ -47,7 +47,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{CurrencyId, Date, Decimal, LedgerId, Paise, SignedAmount, VoucherId};
+use ledgerly_core::{CurrencyId, Date, Decimal, LedgerId, Paise, Rate, SignedAmount, VoucherId};
 use ledgerly_model::{
     BaseVoucherKind, BillAllocation, BillRefKind, Books, ForexAmount, ForexTarget, Voucher,
     VoucherError, VoucherStatus,
@@ -68,6 +68,26 @@ pub struct OpenBill {
     pub due: Option<Date>,
     /// Amount still open, with its side. Never zero.
     pub open: SignedAmount,
+}
+
+/// A bill in a foreign currency as of a date (round s26), open in its currency or settled in
+/// full there with something left in the company's currency (the forex gain or loss).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForexBill {
+    /// The party ledger the bill is on.
+    pub ledger: LedgerId,
+    /// Bill name.
+    pub name: String,
+    /// Bill date: the date of the voucher that opened it.
+    pub date: Date,
+    /// The bill's currency.
+    pub currency: CurrencyId,
+    /// The rate the bill was opened at, when every opening allocation used one rate.
+    pub rate: Option<Rate>,
+    /// Amount open in the bill's currency, debit positive.
+    pub forex_open: Decimal,
+    /// Amount open in the company's currency, debit positive.
+    pub base_open: Paise,
 }
 
 type BillKey = (LedgerId, String);
@@ -91,6 +111,20 @@ struct BillState {
     open: Paise,
     /// For a bill in a foreign currency: the currency and the signed amount open in it.
     forex: Option<(CurrencyId, Decimal)>,
+    /// The rate of the opening allocations in a foreign currency, while they agree.
+    rate: OpeningRate,
+}
+
+/// The rate a bill in a foreign currency was opened at.
+#[derive(Debug, Default, Clone, Copy)]
+enum OpeningRate {
+    /// No opening allocation in a foreign currency yet.
+    #[default]
+    None,
+    /// Every opening allocation used this rate.
+    One(Rate),
+    /// The opening allocations used different rates.
+    Several,
 }
 
 /// Which vouchers a projection includes.
@@ -280,6 +314,13 @@ fn open_bill(
     let fresh = !map.contains_key(&key);
     let st = map.entry(key).or_default();
     st.forex = opening_forex(st, fresh, a, fx)?;
+    if let Some(f) = fx {
+        st.rate = match st.rate {
+            OpeningRate::None => OpeningRate::One(f.rate),
+            OpeningRate::One(r) if r == f.rate => OpeningRate::One(r),
+            OpeningRate::One(_) | OpeningRate::Several => OpeningRate::Several,
+        };
+    }
     if a.kind == BillRefKind::New {
         if st.has_new {
             return Err(EngineError::Duplicate {
@@ -534,35 +575,8 @@ pub fn open_bills(
     ledger: LedgerId,
     as_of: Date,
 ) -> Result<Vec<OpenBill>, EngineError> {
-    let master = books
-        .masters
-        .ledgers
-        .get(&ledger)
-        .ok_or_else(|| EngineError::NotFound {
-            what: format!("ledger {}", ledger.0),
-        })?;
-    if master.bill_wise.is_none() {
-        return Ok(Vec::new());
-    }
-    if !master.opening.amount.is_zero() {
-        return Err(invalid(
-            format!("ledger '{}' opening balance", master.name),
-            "the opening balance has no bill-by-bill breakup, so open bills would omit it; \
-             this is not supported yet",
-        ));
-    }
-    let ledgers = BTreeSet::from([ledger]);
-    let ctx = Ctx {
-        books,
-        exclude: None,
-        ledgers: &ledgers,
-    };
-    let horizon = Horizon {
-        regular_until: Some(as_of),
-        post_dated_until: as_of,
-    };
     let mut out = Vec::new();
-    for ((_, name), st) in project(&ctx, horizon)? {
+    for ((_, name), st) in ledger_bills(books, ledger, as_of)? {
         let forex_open = st.forex.is_some_and(|(_, f)| !f.is_zero());
         if st.open.is_zero() && forex_open {
             return Err(invalid(
@@ -587,6 +601,99 @@ pub fn open_bills(
     }
     out.sort_by(|a, b| (a.date, &a.name).cmp(&(b.date, &b.name)));
     Ok(out)
+}
+
+/// Every bill of a bill-wise `ledger` as of `as_of`; none for a ledger without bill-wise
+/// tracking.
+fn ledger_bills(
+    books: &Books,
+    ledger: LedgerId,
+    as_of: Date,
+) -> Result<BTreeMap<BillKey, BillState>, EngineError> {
+    let master = books
+        .masters
+        .ledgers
+        .get(&ledger)
+        .ok_or_else(|| EngineError::NotFound {
+            what: format!("ledger {}", ledger.0),
+        })?;
+    if master.bill_wise.is_none() {
+        return Ok(BTreeMap::new());
+    }
+    if !master.opening.amount.is_zero() {
+        return Err(invalid(
+            format!("ledger '{}' opening balance", master.name),
+            "the opening balance has no bill-by-bill breakup, so open bills would omit it; \
+             this is not supported yet",
+        ));
+    }
+    let ledgers = BTreeSet::from([ledger]);
+    let ctx = Ctx {
+        books,
+        exclude: None,
+        ledgers: &ledgers,
+    };
+    let horizon = Horizon {
+        regular_until: Some(as_of),
+        post_dated_until: as_of,
+    };
+    project(&ctx, horizon)
+}
+
+/// The bills of `ledger` in a foreign currency as of `as_of` with anything open in either
+/// currency, sorted by `(date, name)` (round s26).
+///
+/// # Errors
+/// As [`open_bills`].
+pub fn forex_bills(
+    books: &Books,
+    ledger: LedgerId,
+    as_of: Date,
+) -> Result<Vec<ForexBill>, EngineError> {
+    let mut out = Vec::new();
+    for ((_, name), st) in ledger_bills(books, ledger, as_of)? {
+        let Some((currency, forex_open)) = st.forex else {
+            continue;
+        };
+        if st.open.is_zero() && forex_open.is_zero() {
+            continue;
+        }
+        let origin = st
+            .origin
+            .ok_or_else(|| invalid(format!("bill '{name}'"), "bill has no opening allocation"))?;
+        let rate = match st.rate {
+            OpeningRate::One(r) => Some(r),
+            OpeningRate::None | OpeningRate::Several => None,
+        };
+        out.push(ForexBill {
+            ledger,
+            name,
+            date: origin.date,
+            currency,
+            rate,
+            forex_open,
+            base_open: st.open,
+        });
+    }
+    out.sort_by(|a, b| (a.date, &a.name).cmp(&(b.date, &b.name)));
+    Ok(out)
+}
+
+/// Whether `v` counts in the books as of `as_of`: the vouchers bills are projected from (see the
+/// module documentation).
+///
+/// # Errors
+/// [`EngineError::Voucher`] for an unknown voucher type; [`EngineError::Invalid`] for bill
+/// allocations on a voucher type that does not post to ledgers.
+pub(crate) fn counts_as_of(books: &Books, v: &Voucher, as_of: Date) -> Result<bool, EngineError> {
+    voucher_counts(
+        books,
+        v,
+        Horizon {
+            regular_until: Some(as_of),
+            post_dated_until: as_of,
+        },
+    )
 }
 
 /// Checks the bill references on `v` against the bills already in `books` (spec section 5,

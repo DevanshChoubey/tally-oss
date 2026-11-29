@@ -253,6 +253,7 @@ fn look_of(kind: &ReportKind) -> Look {
         | ReportKind::CostLedgerBreakup(_)
         | ReportKind::ChequeRegister
         | ReportKind::Analysis(_)
+        | ReportKind::Forex(_)
         | ReportKind::Audit(_) => mock::Mock::of(kind).map_or(Look::Generic, Look::Mock),
     }
 }
@@ -282,6 +283,7 @@ pub fn drill_title(title: &str, kind: &ReportKind) -> String {
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
         | ReportKind::BatchSummary
+        | ReportKind::Forex(_)
         | ReportKind::Audit(_) => return title.to_owned(),
     };
     title.strip_prefix(prefix).unwrap_or(title).to_owned()
@@ -997,6 +999,7 @@ impl ReportViewScreen {
                 | ReportKind::StockSummary
                 | ReportKind::GodownSummary
                 | ReportKind::BatchSummary
+                | ReportKind::Forex(_)
                 | ReportKind::Audit(_) => false,
             })
     }

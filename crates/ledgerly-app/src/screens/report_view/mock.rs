@@ -342,7 +342,8 @@ impl Mock {
             | ReportKind::DayBook
             | ReportKind::Register(_)
             | ReportKind::CostCentreBreakup(_)
-            | ReportKind::CostLedgerBreakup(_) => None,
+            | ReportKind::CostLedgerBreakup(_)
+            | ReportKind::Forex(_) => None,
             ReportKind::Analysis(AnalysisKind::RatioAnalysis) => Some(Mock::Ratios),
         }
     }
