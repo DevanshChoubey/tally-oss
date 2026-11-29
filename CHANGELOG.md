@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ledgerly print-cheque` prints a payment's cheque to PDF from it.
 - **Cheque books** (palette, "Cheque books"): set and remove a bank account's cheque ranges, set
   its cheque layout in mm, and print a payment's cheque to PDF, in the app.
+- **Delivery and receipt notes, rejections** (the API and `ledgerly stock pending`). A note moves
+  stock and no account; an invoice line with the note's tracking number moves no stock again.
+  Rejections In and Out return goods against a tracking number. The bills pending list gives, per
+  tracking number, the quantity noted, billed and pending, on the sales or the purchase side.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

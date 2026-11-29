@@ -11,7 +11,10 @@ use ledgerly_model::{InventoryLine, JournalSide, LineRefs, VoucherError};
 
 fn line(side: Option<JournalSide>, paise: i64) -> InventoryLine {
     InventoryLine {
-        refs: LineRefs { side },
+        refs: LineRefs {
+            side,
+            tracking: None,
+        },
         item: StockItemId(1),
         qty: Qty(Decimal::ONE),
         unit: UnitId(1),

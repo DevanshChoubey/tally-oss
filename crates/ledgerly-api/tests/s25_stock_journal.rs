@@ -67,7 +67,10 @@ fn line(
         amount: Paise::new(rupees * 100),
         ledger,
         godowns,
-        refs: LineRefs { side },
+        refs: LineRefs {
+            side,
+            tracking: None,
+        },
     }
 }
 

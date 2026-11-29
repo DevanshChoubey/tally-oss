@@ -311,7 +311,10 @@ fn row_line(
             .ok_or_else(|| "the company has no godown".to_owned())?
     };
     Ok(InventoryLine {
-        refs: LineRefs { side: Some(side) },
+        refs: LineRefs {
+            side: Some(side),
+            tracking: None,
+        },
         item: item.id,
         qty: Qty(qty),
         unit: item.unit,

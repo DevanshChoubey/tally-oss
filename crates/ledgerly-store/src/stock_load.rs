@@ -278,7 +278,12 @@ fn moves_of(
     direction_of: impl Fn(&InventoryLine) -> Result<Direction, Reject>,
 ) -> Result<Vec<StockMove>, Reject> {
     let mut out = Vec::new();
+    let kind = masters.voucher_types.get(&voucher.type_id).map(|t| t.base);
     for (index, line) in voucher.inventory_lines.iter().enumerate() {
+        // An invoice line against a tracking number: its goods move with the note (round s25).
+        if kind.is_some_and(|k| !line.moves_stock(k)) {
+            continue;
+        }
         let direction = direction_of(line)?;
         for alloc in allocations(masters, line).map_err(|m| line_error(voucher, index, &m))? {
             let (qty_in, qty_out) = match direction {

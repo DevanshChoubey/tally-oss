@@ -142,6 +142,7 @@ pub(crate) fn run(
         Command::DeleteCostCentre(id) => masters_stock::delete_cost_centre(id, books),
         Command::PostVoucher(v) => {
             check_stock_journal(&v, books)?;
+            check_tracking(&v, books)?;
             vouchers::post_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
         }
         Command::AlterVoucherType(vt) => {
@@ -149,6 +150,7 @@ pub(crate) fn run(
         }
         Command::AlterVoucher(v) => {
             check_stock_journal(&v, books)?;
+            check_tracking(&v, books)?;
             vouchers::alter_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
         }
         Command::CancelVoucher(id) => vouchers::cancel_voucher_with_lock(id, books, lock),
@@ -172,6 +174,15 @@ fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     }
     ledgerly_model::validate::validate_voucher(v, &books.masters, &books.company)?;
     ledgerly_stock::journal::check_entry(v, &books.masters).map_err(|e| EngineError::Invalid {
+        field: "inventory_lines".to_owned(),
+        reason: e.to_string(),
+    })
+}
+
+/// Refuses tracking numbers that do not fit the books (round s25,
+/// `ledgerly_stock::tracking::check_voucher`).
+fn check_tracking(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    ledgerly_stock::tracking::check_voucher(v, books).map_err(|e| EngineError::Invalid {
         field: "inventory_lines".to_owned(),
         reason: e.to_string(),
     })

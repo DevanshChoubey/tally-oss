@@ -1690,6 +1690,43 @@ Destination (Production) side").
   filled in from the item's valuation rate, and the side of each line on the Day Book's voucher
   view (it lists the lines without their side).
 
+### Delivery and receipt notes, tracking numbers and rejections (round s25, engine, API and CLI)
+
+Sources read 2026-11-29: the delivery note page (<https://help.tallysolutions.com/delivery-note/>),
+the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the purchases FAQ
+(<https://help.tallysolutions.com/purchases-faq/>).
+
+- A delivery note sends stock out and a receipt note brings it in; neither changes an account.
+  A Rejection In brings back goods a customer returned, a Rejection Out sends goods back to a
+  supplier; both change stock only.
+- A line of a note, a rejection or an invoice can carry a tracking number. A sales or purchase
+  invoice line with a tracking number moves no stock: the note moved it. A receipt note with no
+  tracking number is an inventory document only, as the receipt note page says for Not
+  Applicable.
+- The bills pending list (`Api::tracking_pending`, `ledgerly stock pending --side sales|purchase
+  --on DATE`): per tracking number, party and item, the quantity noted (notes less rejections),
+  billed and pending. A bill before the goods shows a negative pending quantity until its note
+  arrives. Rows with nothing pending are left out.
+- Refused at posting, each with the reason: a tracking number on another kind of voucher (a stock
+  journal, say), an empty number, a number of the other side, another party's number, and a line
+  in another unit than its item's.
+- **DELIBERATE** a purchase or receipt note line at another rate than the other documents of the
+  same tracking number is refused: the stock came in at the note's amount, and no page says
+  whether a bill at another rate changes its value.
+- **DELIBERATE** last purchase cost takes every receipt (a receipt note and a Rejection In
+  included) as a purchase, as before; no page says which receipts set that cost.
+- A note not yet billed moves the closing stock on the profit and loss and the balance sheet and
+  posts no entry: the TallyPrime delivery note, receipt note and Purchase Bills Pending pages give
+  no accounting entry for it (it shows in the bills pending list).
+- **DELIBERATE** an invoice line with no tracking number moves stock as before. An older release's
+  receipt note page (<https://help.tallysolutions.com/docs/te9rel66/Voucher_Entry/Inventory_Vouchers/Receipt_Note_Voucher_GRN.htm>)
+  says a purchase with Tracking No. Not Applicable updates the accounts "without increasing the
+  stock"; that holds under a "use tracking numbers" company feature we do not have, and applied
+  to every invoice it would drop the stock of every purchase. The TallyPrime page does not say it.
+- **NOT BUILT** the delivery note, receipt note and rejection screens, the tracking number on the
+  item invoice and the bills pending screen (the CLI lists the pending rows; no CLI command posts a
+  note).
+
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 
 Sources, all read 2026-11-29: the Income-tax Act 1961 as amended
