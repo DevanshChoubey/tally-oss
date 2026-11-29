@@ -480,6 +480,8 @@ fn masters(seed: &Seed, api: &mut Api) -> Result<Keys, SampleError> {
                 standard_costs: Vec::new(),
                 tally: None,
                 prices: Vec::new(),
+                standard_prices: Vec::new(),
+                boms: Vec::new(),
             }),
         )?;
         items.insert(it.key.clone(), (id, unit));

@@ -1396,8 +1396,8 @@ fn with_stock_the_net_profit_is_not_compared_says_why_and_does_not_count() {
     );
 }
 
-/// Round s25: price lists and a party's price level are not in the pull (PARITY-GAPS), so a pull
-/// again keeps the ones entered here. Seen failing before the merge kept them: the pull again
+/// Round s25: price lists, standard selling prices, bills of materials and a party's price level
+/// are not in the pull (PARITY-GAPS), so a pull again keeps the ones entered here. Seen failing before the merge kept them: the pull again
 /// altered the item and the party back to none.
 #[test]
 fn a_pull_again_keeps_the_price_lists_and_price_level_entered_here() {
@@ -1414,6 +1414,27 @@ fn a_pull_again_keeps_the_price_lists_and_price_level_entered_here() {
             less_than: None,
             rate: Rate(Decimal::from(100)),
             discount_percent: None,
+        }],
+    }];
+    item.standard_prices = vec![ledgerly_model::StandardCost {
+        from: date!(2026 - 04 - 01),
+        rate: Rate(Decimal::from(90)),
+    }];
+    let other = pulled
+        .masters
+        .stock_items
+        .keys()
+        .copied()
+        .find(|id| *id != item.id)
+        .unwrap();
+    item.boms = vec![ledgerly_model::Bom {
+        name: "Standard".to_owned(),
+        unit_of_manufacture: Qty(Decimal::ONE),
+        lines: vec![ledgerly_model::BomLine {
+            item: other,
+            godown: MAIN_LOCATION,
+            qty: Qty(Decimal::from(2)),
+            kind: ledgerly_model::BomLineKind::Component,
         }],
     }];
     let mut party = pulled

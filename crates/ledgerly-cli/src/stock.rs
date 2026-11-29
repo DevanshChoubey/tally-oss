@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use anyhow::anyhow;
 use clap::{Args, Subcommand, ValueEnum};
-use ledgerly_api::TrackingSide;
+use ledgerly_api::{PriceSource, TrackingSide};
 use ledgerly_core::{Decimal, Outcome, Qty};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date};
@@ -23,7 +23,8 @@ pub(crate) enum StockCmd {
     Held(HeldArgs),
     /// Sales or purchase orders not yet fully delivered or billed, as on a date.
     Orders(PendingArgs),
-    /// The rate and discount a price list gives an item at a price level, date and quantity.
+    /// The selling rate and discount of an item on a date for a quantity: from the price list of
+    /// the price level when it covers the line, otherwise the standard selling price.
     Price(PriceArgs),
 }
 
@@ -35,9 +36,9 @@ pub(crate) struct PriceArgs {
     /// The stock item's name.
     #[arg(long)]
     item: String,
-    /// The price level.
+    /// The price level; without it, the standard selling price.
     #[arg(long)]
-    level: String,
+    level: Option<String>,
     /// The date (YYYY-MM-DD).
     #[arg(long)]
     on: String,
@@ -269,7 +270,8 @@ fn price(a: &PriceArgs) -> anyhow::Result<ExitCode> {
         .values()
         .find(|i| i.name.eq_ignore_ascii_case(wanted))
         .ok_or_else(|| anyhow!("no stock item is named '{wanted}'"))?;
-    let listed = match api.price_for(item.id, &a.level, on, Qty(units))? {
+    let level = a.level.as_deref().map(str::trim);
+    let listed = match api.price_for(item.id, level, on, Qty(units))? {
         Outcome::Value(p) => p,
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);
@@ -278,15 +280,16 @@ fn price(a: &PriceArgs) -> anyhow::Result<ExitCode> {
     };
     let Some(p) = listed else {
         eprintln!(
-            "no listed price for {} at level '{}' on {on} for quantity {}",
+            "no listed price for {} at level '{}' on {on} for quantity {}, and no standard \
+             selling price",
             item.name,
-            a.level.trim(),
+            level.unwrap_or(""),
             qty(Qty(units))
         );
         return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
     };
     println!("item\t{}", item.name);
-    println!("level\t{}", a.level.trim());
+    println!("level\t{}", level.unwrap_or(""));
     println!("as on\t{on}");
     println!("quantity\t{}", qty(Qty(units)));
     println!("rate\t{}", p.rate.0.normalize());
@@ -295,6 +298,9 @@ fn price(a: &PriceArgs) -> anyhow::Result<ExitCode> {
         p.discount_percent
             .map_or_else(String::new, |d| d.0.normalize().to_string())
     );
-    println!("list from\t{}", p.applicable_from);
+    match p.source {
+        PriceSource::PriceList => println!("list from\t{}", p.applicable_from),
+        PriceSource::StandardPrice => println!("standard price from\t{}", p.applicable_from),
+    }
     Ok(ExitCode::SUCCESS)
 }

@@ -279,6 +279,8 @@ fn fill_inventory(m: &mut Masters) {
             standard_costs: Vec::new(),
             tally: None,
             prices: Vec::new(),
+            standard_prices: Vec::new(),
+            boms: Vec::new(),
         },
     );
     m.godowns.insert(
@@ -1660,12 +1662,25 @@ fn altering_an_item_on_its_form_keeps_its_price_lists() {
     }];
     let item = b.masters.stock_items.get_mut(&ITEM).unwrap();
     item.prices.clone_from(&lists);
+    // The bills of materials are kept too (round s25): the item form does not edit them.
+    let boms = vec![ledgerly_model::Bom {
+        name: "Standard".to_owned(),
+        unit_of_manufacture: ledgerly_core::Qty(ledgerly_core::Decimal::ONE),
+        lines: vec![ledgerly_model::BomLine {
+            item: StockItemId(2),
+            godown: GodownId(1),
+            qty: ledgerly_core::Qty(ledgerly_core::Decimal::from(2)),
+            kind: ledgerly_model::BomLineKind::Component,
+        }],
+    }];
+    item.boms.clone_from(&boms);
     let snapshot = MasterSnapshot::StockItem(item.clone());
     let draft = MasterDraft::from_existing(&snapshot).value().unwrap();
     let MasterSnapshot::StockItem(after) = draft.build(&b, Some(ITEM.0)).unwrap() else {
         panic!("a stock item");
     };
     assert_eq!(after.prices, lists);
+    assert_eq!(after.boms, boms);
 }
 
 // provenance: observed in the product's help. Sales with price list

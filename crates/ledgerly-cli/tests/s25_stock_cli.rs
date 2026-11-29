@@ -337,3 +337,45 @@ fn stock_price_prints_the_listed_rate_and_discount() {
     );
     drop(dir);
 }
+
+/// `stock price` without a price level gives the standard selling price (the set up standard
+/// selling price page, <https://help.tallysolutions.com/set-up-standard-selling-price/>, read
+/// 2026-11-29: picked up "based on the voucher date"). Written before the code but first run after
+/// it; checked by mutation (printing the standard price as a list's fails it).
+#[test]
+fn stock_price_without_a_level_prints_the_standard_selling_price() {
+    let (dir, file) = company();
+    let mut api = ledgerly_api::Api::open(std::path::Path::new(&file)).unwrap();
+    let item = ledgerly_model::StockItem {
+        standard_prices: vec![ledgerly_model::StandardCost {
+            from: date!(2026 - 04 - 01),
+            rate: Rate(Decimal::from(90)),
+        }],
+        ..s23_fixture::widget()
+    };
+    ok(api.execute(Command::AlterStockItem(item)));
+    drop(api);
+    let out = ledgerly(&[
+        "stock",
+        "price",
+        &file,
+        "--item",
+        "Widget",
+        "--on",
+        "2026-05-01",
+        "--qty",
+        "3",
+    ]);
+    // provenance: derived. The standard selling price from 1 April 2026 is 90.00; no discount.
+    assert_eq!(
+        stdout(&out),
+        "item\tWidget\n\
+         level\t\n\
+         as on\t2026-05-01\n\
+         quantity\t3\n\
+         rate\t90\n\
+         discount %\t\n\
+         standard price from\t2026-04-01\n"
+    );
+    drop(dir);
+}

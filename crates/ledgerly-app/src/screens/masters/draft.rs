@@ -1218,6 +1218,9 @@ fn build_stock_item(
         tally: orig.and_then(|o| o.tally.clone()),
         // The price lists are edited on the price list screen (round s25), not on this form.
         prices: orig.map_or_default(|o| o.prices.clone()),
+        standard_prices: orig.map_or_default(|o| o.standard_prices.clone()),
+        // The bills of materials are edited on their own screen (round s25), not on this form.
+        boms: orig.map_or_default(|o| o.boms.clone()),
     }))
 }
 

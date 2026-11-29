@@ -72,6 +72,8 @@ fn item(id: u64, name: &str, method: ValuationMethod, opening: &[(u64, i64, i64)
         standard_costs: vec![],
         tally: None,
         prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

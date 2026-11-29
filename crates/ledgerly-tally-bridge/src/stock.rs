@@ -591,6 +591,8 @@ pub(crate) fn stock_item(
             ineligible_itc: None,
             tally: f.tally.clone(),
             prices: Vec::new(),
+            standard_prices: Vec::new(),
+            boms: Vec::new(),
         },
         batch_openings,
         dropped,

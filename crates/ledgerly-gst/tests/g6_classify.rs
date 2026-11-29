@@ -88,6 +88,8 @@ fn item_with(gst_history: Vec<GstHistory>, hsn: Option<&str>) -> StockItem {
         standard_costs: vec![],
         tally: None,
         prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

@@ -114,6 +114,8 @@ fn books() -> Books {
         standard_costs: Vec::new(),
         tally: None,
         prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     };
     masters.stock_items.insert(item.id, item);
     let sales = VoucherType {

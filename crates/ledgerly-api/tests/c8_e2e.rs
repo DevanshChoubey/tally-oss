@@ -410,6 +410,8 @@ fn create_stock_masters(api: &mut Api) -> (UnitId, StockItemId, GodownId) {
         standard_costs: Vec::new(),
         tally: None,
         prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     };
     let item = match value(api.execute(Command::CreateStockItem(widget))).created {
         Some(CreatedId::StockItem(id)) => id,

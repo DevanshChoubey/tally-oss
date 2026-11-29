@@ -240,6 +240,8 @@ fn masters(base: BaseVoucherKind) -> Masters {
             standard_costs: vec![],
             tally: None,
             prices: Vec::new(),
+            standard_prices: Vec::new(),
+            boms: Vec::new(),
         },
     );
     let t = Taxability::Taxable;

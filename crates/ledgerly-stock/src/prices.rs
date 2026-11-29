@@ -11,7 +11,10 @@
 //! applies, and in it the slab with `from <= qty < less_than` (a blank bound is no bound). The
 //! pages say no more about the bounds, so the From is taken as inclusive and the Less Than as
 //! exclusive, as the words say. A quantity in no slab, a date before every list of the level, or
-//! a level with no list has no listed price: `None`, never a guessed rate.
+//! a level with no list has no listed price. Where no list covers the line (or no level is
+//! selected), the item's standard selling price applying on the date is the rate (the set up
+//! standard selling price and sales with standard price pages, read 2026-11-29); with neither,
+//! `None`, never a guessed rate.
 
 use std::collections::BTreeSet;
 
@@ -20,15 +23,26 @@ use ledgerly_model::{PriceList, PriceSlab, StockItem};
 
 use crate::StockError;
 
-/// A rate and discount read off a price list.
+/// Where a selling rate came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PriceSource {
+    /// The price list of the selected price level.
+    PriceList,
+    /// The item's standard selling price, where no list covers the line.
+    StandardPrice,
+}
+
+/// A selling rate and discount, from a price list or the standard selling price.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ListedPrice {
     /// The rate per unit, in rupees.
     pub rate: Rate,
-    /// The discount in percent, if the slab has one.
+    /// The discount in percent, if the slab has one (a standard price has none).
     pub discount_percent: Option<Rate>,
-    /// The Applicable From date of the list the price came from.
+    /// The Applicable From date of the list or standard price the rate came from.
     pub applicable_from: Date,
+    /// Where it came from.
+    pub source: PriceSource,
 }
 
 fn invalid(reason: String) -> StockError {
@@ -102,13 +116,29 @@ fn check_list(l: &PriceList) -> Result<(), StockError> {
     Ok(())
 }
 
-/// Check an item's price lists before it is saved.
+/// Check an item's price lists and standard selling prices before it is saved.
 ///
 /// # Errors
 /// [`StockError::Invalid`] for a list with a blank level name or no slab, a level and Applicable
 /// From date given twice, a rate or bound below zero, a slab whose From is not less than its Less
-/// Than, a discount outside 0 to 100 per cent, or overlapping slabs in one list.
+/// Than, a discount outside 0 to 100 per cent, overlapping slabs in one list, or a standard
+/// selling price below zero or given twice for one date.
 pub fn check_item(item: &StockItem) -> Result<(), StockError> {
+    let mut dates = BTreeSet::new();
+    for p in &item.standard_prices {
+        if p.rate.0 < Decimal::ZERO {
+            return Err(invalid(format!(
+                "the standard selling price from {} cannot be below zero",
+                p.from
+            )));
+        }
+        if !dates.insert(p.from) {
+            return Err(invalid(format!(
+                "the standard selling price from {} is given twice; one rate per date",
+                p.from
+            )));
+        }
+    }
     let mut seen = BTreeSet::new();
     for l in &item.prices {
         check_list(l)?;
@@ -127,10 +157,7 @@ fn holds(s: &PriceSlab, qty: Qty) -> bool {
     s.from.is_none_or(|f| qty.0 >= f.0) && s.less_than.is_none_or(|l| qty.0 < l.0)
 }
 
-/// The price of `qty` units of `item` at `level` on `date`, or `None` when no list of the level
-/// applies on the date or no slab of it holds the quantity. Level names compare after trimming.
-#[must_use]
-pub fn price(item: &StockItem, level: &str, date: Date, qty: Qty) -> Option<ListedPrice> {
+fn listed(item: &StockItem, level: &str, date: Date, qty: Qty) -> Option<ListedPrice> {
     let level = level.trim();
     let list = item
         .prices
@@ -142,6 +169,27 @@ pub fn price(item: &StockItem, level: &str, date: Date, qty: Qty) -> Option<List
         rate: slab.rate,
         discount_percent: slab.discount_percent,
         applicable_from: list.applicable_from,
+        source: PriceSource::PriceList,
+    })
+}
+
+/// The selling rate of `qty` units of `item` on `date`: from the list of `level` when one is
+/// selected and covers the line, otherwise the standard selling price applying on the date, or
+/// `None` when neither gives one. Level names compare after trimming.
+#[must_use]
+pub fn price(item: &StockItem, level: Option<&str>, date: Date, qty: Qty) -> Option<ListedPrice> {
+    level.and_then(|l| listed(item, l, date, qty)).or_else(|| {
+        let p = item
+            .standard_prices
+            .iter()
+            .filter(|p| p.from <= date)
+            .max_by_key(|p| p.from)?;
+        Some(ListedPrice {
+            rate: p.rate,
+            discount_percent: None,
+            applicable_from: p.from,
+            source: PriceSource::StandardPrice,
+        })
     })
 }
 

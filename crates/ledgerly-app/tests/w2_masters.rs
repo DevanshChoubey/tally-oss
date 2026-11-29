@@ -108,6 +108,8 @@ fn item(id: u64, name: &str, hsn: Option<&str>, history: Vec<GstHistory>) -> Sto
         standard_costs: Vec::new(),
         tally: None,
         prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

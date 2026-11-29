@@ -239,6 +239,8 @@ fn masters() -> Masters {
             standard_costs: vec![],
             tally: None,
             prices: Vec::new(),
+            standard_prices: Vec::new(),
+            boms: Vec::new(),
         },
     );
     m.ledgers.insert(

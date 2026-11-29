@@ -536,8 +536,11 @@ fn stock_item_step(
             after.alt_unit = before.alt_unit;
             after.ineligible_itc = before.ineligible_itc;
             after.batches_enabled = before.batches_enabled;
-            // The file carries no price list (round s25), so the ones entered here are kept.
+            // The file carries no price list, standard selling price or bill of materials (round
+            // s25), so the ones entered here are kept.
             after.prices.clone_from(&before.prices);
+            after.standard_prices.clone_from(&before.standard_prices);
+            after.boms.clone_from(&before.boms);
             // A file that does not say keeps the company's flag (an item set here stays set).
             after.reverse_charge = plan.reverse_charge.unwrap_or(before.reverse_charge);
             if after.tally.is_none() {

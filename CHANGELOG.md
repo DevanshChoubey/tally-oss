@@ -73,7 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   quantity slab (From, Less Than); a party ledger can hold its default price level. The listed
   rate and discount of a quantity on a date come from the latest list on or before the date; a
   quantity in no slab has no listed price. Overlapping slabs, a level and date given twice, and
-  out-of-range rates or discounts are refused. No screen edits them yet.
+  out-of-range rates or discounts are refused. Where no list covers the line, the item's dated
+  standard selling price of the date is the rate. No screen edits them yet.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

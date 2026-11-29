@@ -18,9 +18,9 @@
 
 mod s23_fixture;
 
-use ledgerly_api::{ApiError, Command, ListedPrice};
+use ledgerly_api::{ApiError, Command, ListedPrice, PriceSource};
 use ledgerly_core::{Decimal, Outcome, Qty, Rate};
-use ledgerly_model::{PriceList, PriceSlab, StockItem};
+use ledgerly_model::{PriceList, PriceSlab, StandardCost, StockItem};
 use s23_fixture::{ITEM, company_file, ok, widget};
 use time::Date;
 use time::macros::date;
@@ -67,7 +67,7 @@ fn priced(prices: Vec<PriceList>) -> StockItem {
 }
 
 fn price(api: &ledgerly_api::Api, level: &str, on: Date, n: i64) -> Option<ListedPrice> {
-    match api.price_for(ITEM, level, on, q(n)).unwrap() {
+    match api.price_for(ITEM, Some(level), on, q(n)).unwrap() {
         Outcome::Value(p) => p,
         Outcome::Unsupported(u) => panic!("unsupported: {u:?}"),
     }
@@ -180,7 +180,7 @@ fn a_price_for_an_unknown_item_is_unsupported() {
     let out = api
         .price_for(
             ledgerly_core::StockItemId(99),
-            "Wholesale",
+            Some("Wholesale"),
             date!(2026 - 05 - 01),
             q(1),
         )
@@ -283,4 +283,111 @@ fn a_new_item_with_a_bad_list_is_refused_too() {
     };
     let text = refusal(api.execute(Command::CreateStockItem(item)));
     assert!(text.contains("twice"), "{text}");
+}
+
+// Standard selling prices (round s25). Sources, read 2026-11-29: the set up standard selling price
+// page (<https://help.tallysolutions.com/set-up-standard-selling-price/>): a Standard Selling
+// Price with an "Applicable From" date and a "Rate per" unit, picked up "based on the voucher
+// date"; the sales with standard price page
+// (<https://help.tallysolutions.com/sales-with-standard-price/>): with a Price Level selected
+// "the rate defined in the corresponding Price List is applied", otherwise the standard selling
+// price for the voucher date; the price list page: standard rates are the fallback where no list
+// covers the line.
+
+fn standard(from: Date, rate: i64) -> StandardCost {
+    StandardCost {
+        from,
+        rate: r(rate),
+    }
+}
+
+fn with_standard(prices: Vec<PriceList>, standard_prices: Vec<StandardCost>) -> StockItem {
+    StockItem {
+        prices,
+        standard_prices,
+        ..widget()
+    }
+}
+
+fn rate_for(api: &ledgerly_api::Api, level: Option<&str>, on: Date, n: i64) -> Option<ListedPrice> {
+    match api.price_for(ITEM, level, on, q(n)).unwrap() {
+        Outcome::Value(p) => p,
+        Outcome::Unsupported(u) => panic!("unsupported: {u:?}"),
+    }
+}
+
+#[test]
+fn with_no_price_level_the_standard_selling_price_of_the_date_applies() {
+    let (_dir, mut api) = company_file();
+    ok(api.execute(Command::AlterStockItem(with_standard(
+        vec![wholesale()],
+        vec![
+            standard(date!(2026 - 04 - 01), 90),
+            standard(date!(2026 - 10 - 01), 95),
+        ],
+    ))));
+    // provenance: derived. No level selected: the standard selling price applying on the date,
+    // 90.00 from 1 April and 95.00 from 1 October; no discount.
+    let may = rate_for(&api, None, date!(2026 - 05 - 01), 5).unwrap();
+    assert_eq!(
+        (
+            may.rate,
+            may.discount_percent,
+            may.source,
+            may.applicable_from
+        ),
+        (
+            r(90),
+            None,
+            PriceSource::StandardPrice,
+            date!(2026 - 04 - 01)
+        )
+    );
+    let october = rate_for(&api, None, date!(2026 - 10 - 01), 5).unwrap();
+    assert_eq!(october.rate, r(95));
+    // provenance: derived. Before the first standard price there is no rate.
+    assert_eq!(rate_for(&api, None, date!(2026 - 03 - 31), 5), None);
+}
+
+#[test]
+fn a_price_list_comes_first_and_the_standard_price_covers_what_it_does_not() {
+    let (_dir, mut api) = company_file();
+    ok(api.execute(Command::AlterStockItem(with_standard(
+        vec![wholesale()],
+        vec![standard(date!(2026 - 04 - 01), 90)],
+    ))));
+    // provenance: derived. Wholesale covers 5 units (100.00 less 1%), so its list applies.
+    let listed = rate_for(&api, Some("Wholesale"), date!(2026 - 05 - 01), 5).unwrap();
+    assert_eq!(
+        (listed.rate, listed.discount_percent, listed.source),
+        (r(100), Some(r(1)), PriceSource::PriceList)
+    );
+    // provenance: derived. 20 units fall in no Wholesale slab, and Retail has no list: neither
+    // list covers the line, so the standard selling price of 90.00 applies.
+    let outside = rate_for(&api, Some("Wholesale"), date!(2026 - 05 - 01), 20).unwrap();
+    assert_eq!(
+        (outside.rate, outside.discount_percent, outside.source),
+        (r(90), None, PriceSource::StandardPrice)
+    );
+    let retail = rate_for(&api, Some("Retail"), date!(2026 - 05 - 01), 5).unwrap();
+    assert_eq!(retail.rate, r(90));
+}
+
+#[test]
+fn a_standard_price_given_twice_for_a_date_or_below_zero_is_refused() {
+    let (_dir, mut api) = company_file();
+    let twice = refusal(api.execute(Command::AlterStockItem(with_standard(
+        Vec::new(),
+        vec![
+            standard(date!(2026 - 04 - 01), 90),
+            standard(date!(2026 - 04 - 01), 95),
+        ],
+    ))));
+    assert!(twice.contains("standard selling price"), "{twice}");
+    let below = refusal(api.execute(Command::AlterStockItem(with_standard(
+        Vec::new(),
+        vec![standard(date!(2026 - 04 - 01), -1)],
+    ))));
+    assert!(below.contains("below zero"), "{below}");
+    assert!(api.books().is_ok());
 }

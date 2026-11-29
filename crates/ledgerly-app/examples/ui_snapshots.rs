@@ -241,6 +241,8 @@ fn stock_item(id: u64, name: &str, unit: UnitId, rate: i64) -> StockItem {
         standard_costs: Vec::new(),
         tally: None,
         prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

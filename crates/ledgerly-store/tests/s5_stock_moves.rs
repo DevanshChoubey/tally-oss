@@ -170,6 +170,8 @@ fn masters_events() -> Vec<Event> {
         standard_costs: Vec::new(),
         tally: None,
         prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     };
     let batch = Batch {
         id: BatchId(1),

@@ -410,8 +410,8 @@ fn cost_centres_that_do_not_total_the_line_are_an_exception() {
     assert!(s.exceptions[0].reason.contains("cost centres"), "{s}");
 }
 
-/// Round s25: the file carries no price list or price level (PARITY-GAPS), so Modify with New
-/// Data keeps the ones entered here. Seen failing before the import kept them.
+/// Round s25: the file carries no price list, standard selling price, bill of materials or price
+/// level (PARITY-GAPS), so Modify with New Data keeps the ones entered here. Seen failing before the import kept them.
 #[test]
 fn modify_with_new_data_keeps_the_price_lists_and_price_level_entered_here() {
     let (dir, mut api) = setup();
@@ -435,6 +435,29 @@ fn modify_with_new_data_keeps_the_price_lists_and_price_level_entered_here() {
         }],
     }];
     sony.prices.clone_from(&lists);
+    let standard = vec![ledgerly_model::StandardCost {
+        from: date!(2016 - 04 - 01),
+        rate: Rate(Decimal::from(510)),
+    }];
+    sony.standard_prices.clone_from(&standard);
+    let dvd = b
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name == "Samsung DVD Player")
+        .unwrap()
+        .id;
+    let boms = vec![ledgerly_model::Bom {
+        name: "Standard".to_owned(),
+        unit_of_manufacture: Qty(Decimal::ONE),
+        lines: vec![ledgerly_model::BomLine {
+            item: dvd,
+            godown: MAIN_LOCATION,
+            qty: Qty(Decimal::from(2)),
+            kind: ledgerly_model::BomLineKind::Component,
+        }],
+    }];
+    sony.boms.clone_from(&boms);
     let mut abc = b
         .masters
         .ledgers
@@ -479,6 +502,8 @@ fn modify_with_new_data_keeps_the_price_lists_and_price_level_entered_here() {
         .find(|i| i.name == "Sony Television 14 inches")
         .unwrap();
     assert_eq!(sony.prices, lists);
+    assert_eq!(sony.standard_prices, standard);
+    assert_eq!(sony.boms, boms);
     let abc = after
         .masters
         .ledgers

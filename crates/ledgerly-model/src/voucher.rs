@@ -230,13 +230,23 @@ pub struct LineRefs {
     /// The Due on date of an order line (the sales order page's Stock Item Allocations).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<Date>,
+    /// The % of Cost Allocation of a co-product, by-product or scrap line of a manufacturing
+    /// journal (a stock journal's Destination line; the manufacturing journal page,
+    /// <https://help.tallysolutions.com/manufacturing-journal/>, read 2026-11-29). The primary
+    /// item's line has none and takes the rest of the cost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_allocation: Option<Rate>,
 }
 
 impl LineRefs {
     /// No reference is set.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.side.is_none() && self.tracking.is_none() && self.order.is_none() && self.due.is_none()
+        self.side.is_none()
+            && self.tracking.is_none()
+            && self.order.is_none()
+            && self.due.is_none()
+            && self.cost_allocation.is_none()
     }
 }
 

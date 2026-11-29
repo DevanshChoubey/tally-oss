@@ -1238,6 +1238,8 @@ fn plan_stock_items(
                 ineligible_itc: None,
                 tally: None,
                 prices: Vec::new(),
+                standard_prices: Vec::new(),
+                boms: Vec::new(),
             })
         })();
         match result {

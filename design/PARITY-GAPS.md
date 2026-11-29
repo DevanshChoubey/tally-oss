@@ -1866,13 +1866,20 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   list for the item gives no listed price, not a guessed rate.
 - **DIFFERENT** lists are stored per stock item, not per stock group. There is no F11 switch and
   no price level master: a level exists once a list names it.
-- **NOT BUILT** (scope, not source) the standard selling rate as the fallback where no list
-  applies: the price list page gives it, but a stock item holds no standard selling rate here
-  (only standard costs), so where no list applies the line's rate is left to the user.
-- **NOT BUILT** price lists and a party's price level from the XML import or live pull: an
-  import or pull again keeps the ones entered here.
-- The item form and the party ledger form keep an item's lists and a party's level when altered;
-  no screen edits them yet (engine, API and CLI only).
+- Standard selling prices (sources, read 2026-11-29: the set up standard selling price page,
+  <https://help.tallysolutions.com/set-up-standard-selling-price/>, a Standard Selling Price with
+  an "Applicable From" date and a "Rate per" unit, picked up "based on the voucher date"; the
+  sales with standard price page, <https://help.tallysolutions.com/sales-with-standard-price/>,
+  with a Price Level selected "the rate defined in the corresponding Price List is applied"). A
+  stock item carries dated standard selling prices per base unit (`StockItem.standard_prices`);
+  where no level is selected, or the level's list does not cover the line (a quantity in no slab,
+  a date before its first list, no list for the item), `price_for` and `ledgerly stock price`
+  (without `--level`) give the standard selling price of the date, with no discount. A price
+  below zero or two for one date is refused.
+- **NOT BUILT** price lists, standard selling prices and a party's price level from the XML
+  import or live pull: an import or pull again keeps the ones entered here.
+- The item form and the party ledger form keep an item's lists and standard prices and a party's
+  level when altered; no screen edits them yet (engine, API and CLI only).
 
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 

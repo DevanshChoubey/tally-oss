@@ -7,17 +7,17 @@ use crate::error::ApiError;
 use crate::facade::Api;
 
 impl Api {
-    /// The rate and discount of `qty` units of `item` at price level `level` on `date`, from the
-    /// item's price lists (what is worked out is in [`ledgerly_stock::prices`]). `None` when no
-    /// list of the level applies on the date or no slab holds the quantity; `Unsupported` for an
-    /// item that does not exist.
+    /// The selling rate and discount of `qty` units of `item` on `date`: from the list of price
+    /// level `level` when one is given and covers the line, otherwise the item's standard selling
+    /// price on the date (what is worked out is in [`ledgerly_stock::prices`]). `None` when
+    /// neither gives a rate; `Unsupported` for an item that does not exist.
     ///
     /// # Errors
     /// [`ApiError::Stale`] after a saved change whose reload failed, or a store error.
     pub fn price_for(
         &self,
         item: StockItemId,
-        level: &str,
+        level: Option<&str>,
         date: Date,
         qty: Qty,
     ) -> Result<Outcome<Option<ListedPrice>>, ApiError> {

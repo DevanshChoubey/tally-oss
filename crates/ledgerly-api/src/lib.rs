@@ -136,7 +136,7 @@ pub use ledgerly_print::cheque::ChequeLayout;
 pub use ledgerly_reports::cheque_register::ChequeRange;
 pub use ledgerly_stock::orders::Outstanding as OrderOutstanding;
 pub use ledgerly_stock::positions::Position as StockPosition;
-pub use ledgerly_stock::prices::ListedPrice;
+pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use password::Password;
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};

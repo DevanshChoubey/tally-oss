@@ -626,6 +626,8 @@ fn stock_item(id: StockItemId, name: &str, gst_percent: Option<i64>) -> StockIte
         standard_costs: Vec::new(),
         tally: None,
         prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

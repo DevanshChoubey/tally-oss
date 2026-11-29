@@ -118,6 +118,8 @@ fn item(id: StockItemId, name: &str, aliases: &[&str], unit: UnitId, batches: bo
         standard_costs: Vec::new(),
         tally: None,
         prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

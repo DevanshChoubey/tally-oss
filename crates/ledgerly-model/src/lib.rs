@@ -30,8 +30,9 @@ pub use company::{
 pub use error::VoucherError;
 pub use group::{Group, Nature, ReservedGroup};
 pub use inventory::{
-    AltUnit, Batch, CostCategory, CostCentre, Godown, GstHistory, OpeningStock, PriceList,
-    PriceSlab, StandardCost, StockGroup, StockItem, Unit, UnitKind, ValuationMethod,
+    AltUnit, Batch, Bom, BomLine, BomLineKind, CostCategory, CostCentre, Godown, GstHistory,
+    OpeningStock, PriceList, PriceSlab, StandardCost, StockGroup, StockItem, Unit, UnitKind,
+    ValuationMethod,
 };
 pub use ledger::{
     BankDetails, BillWiseConfig, GstClassification, Ledger, NatureOfTransaction, PartyDetails,
