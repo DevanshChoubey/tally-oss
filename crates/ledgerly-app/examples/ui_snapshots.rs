@@ -462,6 +462,13 @@ enum Fixture {
     /// `stock-note.validation-error`, `bills-pending.*` and `sales-invoice.tracking`
     /// (index.html `STOCK_NOTE`).
     GodavariNotes,
+    /// [`Fixture::GodavariGodowns`] with two orders of 18 Nov and a note against one (round s25,
+    /// [`godavari_orders_file`]): sales order SO/0001 (Kisan Seva Kendra, 10 sets of the drip kit
+    /// at 7,200.00, due 30 Nov), purchase order PO/0001 (Rupa Polymers, 8 sets at 5,400.00, due
+    /// 28 Nov) and delivery note DlvN/0001 of 21 Nov, 4 sets from the Store Room against SO/0001.
+    /// The mock's `order.validation-error`, `order-outstanding.*`, `stock-note.against-order`
+    /// and `sales-invoice.against-order` (index.html `ORDER_OUT`).
+    GodavariOrders,
     /// The sample company with its API worker held ([`ApiWorker::hold`]): the books are given to
     /// the shell up front, so the title bar and the side rail are as in any shot, and every
     /// figure a screen asks the worker for stays "loading" for the whole shot. This is how
@@ -659,6 +666,7 @@ impl Fixture {
             Fixture::GodavariGodowns => Some(godavari_godowns_file(dir)),
             Fixture::GodavariBatches => Some(godavari_batches_file(dir)),
             Fixture::GodavariNotes => Some(godavari_notes_file(dir)),
+            Fixture::GodavariOrders => Some(godavari_orders_file(dir)),
             Fixture::GodavariAssistant => {
                 Some(with_reader(godavari_assistant_file(dir), false, false))
             }
@@ -775,6 +783,7 @@ impl Fixture {
                     | Fixture::GodavariGodowns
                     | Fixture::GodavariBatches
                     | Fixture::GodavariNotes
+                    | Fixture::GodavariOrders
                     | Fixture::GodavariAssistant
                     | Fixture::GodavariWords
                     | Fixture::GodavariNoModel
@@ -910,6 +919,7 @@ impl Fixture {
             | Fixture::GodavariGodowns
             | Fixture::GodavariBatches
             | Fixture::GodavariNotes
+            | Fixture::GodavariOrders
             | Fixture::GodavariAssistant
             | Fixture::GodavariWords
             | Fixture::GodavariNoModel
@@ -2267,6 +2277,99 @@ fn godavari_notes_file(dir: &Path) -> Api {
             godown_text: store.name.clone(),
             qty_text: qty.to_owned(),
             rate_text: rate.to_owned(),
+            ..NoteRow::default()
+        };
+        let mut v = note.draft.build(&books.masters, fy).unwrap();
+        v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
+        v.number = Some(number.to_owned());
+        run(&mut api, Command::PostVoucher(v));
+    }
+    api
+}
+
+/// [`Fixture::GodavariOrders`]: [`godavari_godowns_file`] with SO/0001 (Kisan Seva Kendra, 18 Nov,
+/// 10 sets of the drip kit at 7,200.00, due 30 Nov), PO/0001 (Rupa Polymers, 18 Nov, 8 sets at
+/// 5,400.00, due 28 Nov) and DlvN/0001 (Kisan Seva Kendra, 21 Nov, 4 sets from the Store Room
+/// against SO/0001, no tracking number), built by the note screen's own draft.
+fn godavari_orders_file(dir: &Path) -> Api {
+    use ledgerly_app::screens::stock_note::{NOT_APPLICABLE, NoteKind, NoteRow, StockNoteScreen};
+    let mut api = godavari_godowns_file(dir);
+    let fy = ledgerly_core::FinancialYear::april(2026).unwrap();
+    for (kind, on, party, number, order, due, qty, rate) in [
+        (
+            NoteKind::SalesOrder,
+            date!(2026 - 11 - 18),
+            "Kisan Seva Kendra",
+            "SO/0001",
+            "SO/0001",
+            "30-11-2026",
+            "10",
+            "7200",
+        ),
+        (
+            NoteKind::PurchaseOrder,
+            date!(2026 - 11 - 18),
+            "Rupa Polymers",
+            "PO/0001",
+            "PO/0001",
+            "28-11-2026",
+            "8",
+            "5400",
+        ),
+        (
+            NoteKind::DeliveryNote,
+            date!(2026 - 11 - 21),
+            "Kisan Seva Kendra",
+            "DlvN/0001",
+            "SO/0001",
+            "",
+            "4",
+            "7200",
+        ),
+    ] {
+        let books = match api.books() {
+            Ok(ledgerly_core::Outcome::Value(b)) => b,
+            other => panic!("no books: {other:?}"),
+        };
+        let mut note = match StockNoteScreen::open(&books, kind, fy, on) {
+            Ok(ledgerly_core::Outcome::Value(s)) => s,
+            other => panic!("no note screen: {other:?}"),
+        };
+        let party = books
+            .masters
+            .ledgers
+            .values()
+            .find(|l| l.name == party)
+            .unwrap();
+        note.draft.party = Some(party.id);
+        note.draft.party_text.clone_from(&party.name);
+        let kit = books
+            .masters
+            .stock_items
+            .values()
+            .find(|i| i.name == "Drip kit, 1 acre")
+            .unwrap();
+        let store = books
+            .masters
+            .godowns
+            .values()
+            .find(|g| g.name == "Store Room")
+            .unwrap();
+        let moves = !kind.is_order();
+        note.draft.rows[0] = NoteRow {
+            item: Some(kit.id),
+            item_text: kit.name.clone(),
+            tracking_text: NOT_APPLICABLE.to_owned(),
+            order_text: order.to_owned(),
+            due_text: due.to_owned(),
+            godown: moves.then_some(store.id),
+            godown_text: if moves {
+                store.name.clone()
+            } else {
+                String::new()
+            },
+            qty_text: qty.to_owned(),
+            rate_text: rate.to_owned(),
         };
         let mut v = note.draft.build(&books.masters, fy).unwrap();
         v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
@@ -2459,6 +2562,22 @@ fn note_line(
     }
     s.press(&[enter])
         .type_text(godown)
+        .press(&[enter])
+        .type_text(qty)
+        .press(&[enter])
+        .type_text(rate)
+        .press(&[enter])
+}
+
+/// One line of a sales or purchase order: the drip kit, Enter on the Order No. (the number the
+/// engine predicts), the Due on date, the quantity and the rate.
+fn order_line(shot: Shot, due: &'static str, qty: &'static str, rate: &'static str) -> Shot {
+    let enter = (Key::Enter, NONE);
+    shot.type_text("Drip kit")
+        .press(&[enter])
+        .wait(20)
+        .press(&[enter])
+        .type_text(due)
         .press(&[enter])
         .type_text(qty)
         .press(&[enter])
@@ -4447,6 +4566,116 @@ fn light_shots() -> Vec<Shot> {
             .click_named("DlvN/0001")
             .expect("Sales invoice", None)
             .on(Fixture::GodavariNotes),
+        // Round s25: the mock's `physical-stock.*`. Ctrl+F7 opens the count from Home with the
+        // keyboard on the first item; the drip kit's book in the Store Room is the engine's.
+        shot("physical-stock.default", &[(Key::F7, Modifiers::COMMAND)])
+            .wait(20)
+            .expect("Physical Stock", None)
+            .on(Fixture::GodavariGodowns),
+        shot("physical-stock.counted", &[(Key::F7, Modifiers::COMMAND)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Store")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("11")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .expect("Physical Stock", None)
+            .on(Fixture::GodavariGodowns),
+        // 13 counted against a book of 12: Ctrl+A posts, and the engine's refusal is shown.
+        shot(
+            "physical-stock.validation-error",
+            &[(Key::F7, Modifiers::COMMAND)],
+        )
+        .type_text("Drip kit")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("Store")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("13")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .press(&[(Key::A, Modifiers::COMMAND)])
+        .wait(30)
+        .expect("Physical Stock", None)
+        .on(Fixture::GodavariGodowns),
+        // Round s25: the mock's `order.*`. Ctrl+F8 and Ctrl+F9 open the orders from Home with the
+        // keyboard on the party; the Order No. starts as the number the engine predicts.
+        order_line(
+            shot("order.sales-order", &[(Key::F8, Modifiers::COMMAND)])
+                .type_text("Kisan")
+                .press(&[(Key::Enter, NONE)]),
+            "30-11-2026",
+            "10",
+            "7200",
+        )
+        .expect("Sales Order", None)
+        .on(Fixture::GodavariGodowns),
+        order_line(
+            shot("order.purchase-order", &[(Key::F9, Modifiers::COMMAND)])
+                .type_text("Rupa")
+                .press(&[(Key::Enter, NONE)]),
+            "28-11-2026",
+            "8",
+            "5400",
+        )
+        .expect("Purchase Order", None)
+        .on(Fixture::GodavariGodowns),
+        // SO/0001 is already posted: the engine refuses a second order of that number.
+        shot("order.validation-error", &[(Key::F8, Modifiers::COMMAND)])
+            .type_text("Kisan")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .press(&[(Key::Backspace, NONE)])
+            .type_text("SO/0001")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("2")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("7200")
+            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(30)
+            .expect("Sales Order", None)
+            .on(Fixture::GodavariOrders),
+        shot("order-outstanding.sales", &[palette])
+            .query("Sales order outstandings")
+            .then(&[(Key::Enter, NONE)])
+            .wait(20)
+            .expect_bar("Sales order outstandings", "Sales order outstandings")
+            .on(Fixture::GodavariOrders),
+        shot("order-outstanding.purchase", &[palette])
+            .query("Purchase order outstandings")
+            .then(&[(Key::Enter, NONE)])
+            .wait(20)
+            .expect_bar("Purchase order outstandings", "Purchase order outstandings")
+            .on(Fixture::GodavariOrders),
+        // A second delivery note to the party: the Order No. list offers SO/0001, 6 still pending.
+        shot("stock-note.against-order", &[(Key::F8, Modifiers::ALT)])
+            .wait(20)
+            .type_text("Kisan")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Delivery Note", None)
+            .on(Fixture::GodavariOrders),
+        // The invoice against SO/0001: the drip kit line (6 from the Store Room, 7,200.00), then
+        // the Order No. box offers the party's order pending and a click picks it.
+        godavari_invoice("sales-invoice.against-order", "Kisan", "23", "")
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Store")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("6")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("7200")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .click_named("Order No.")
+            .click_named("SO/0001")
+            .expect("Sales invoice", None)
+            .on(Fixture::GodavariOrders),
         shot("stock-summary.provisional", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])

@@ -74,6 +74,7 @@ fn line(
         refs: LineRefs {
             side,
             tracking: None,
+            ..LineRefs::default()
         },
     }
 }
@@ -335,4 +336,23 @@ fn the_book_quantities_for_a_count_come_from_the_engine() {
     // provenance: derived. The day before, the count has not happened: still 70.
     let held = ok(api.stock_positions(date!(2026 - 07 - 31)));
     assert_eq!(held[0].qty, Qty(Decimal::from(70)));
+}
+
+#[test]
+fn an_unnumbered_count_s_refusal_names_the_voucher_once() {
+    // A count posted as the app posts it, with no number yet: the refusal names "the physical
+    // stock voucher", not "physical stock the physical stock voucher". Book 70, count 75.
+    let (_dir, mut api) = trading(ValuationMethod::AverageCost);
+    let mut v = count(4, date!(2026 - 08 - 01), 75);
+    v.number = None;
+    v.id = VoucherId(0);
+    let text = refusal(api.execute(Command::PostVoucher(v)));
+    assert!(
+        text.contains("the physical stock voucher: the physical count 75 is an excess"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("physical stock the physical stock"),
+        "{text}"
+    );
 }

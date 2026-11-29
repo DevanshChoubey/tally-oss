@@ -221,13 +221,22 @@ pub struct LineRefs {
     /// product's Not Applicable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tracking: Option<String>,
+    /// The Order No. of a sales or purchase order's line, or of a delivery note, receipt note or
+    /// invoice line made against that order (<https://help.tallysolutions.com/sales-order-tally/>
+    /// and <https://help.tallysolutions.com/delivery-note/>, read 2026-11-29). `None` is the
+    /// product's Not Applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<String>,
+    /// The Due on date of an order line (the sales order page's Stock Item Allocations).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<Date>,
 }
 
 impl LineRefs {
     /// No reference is set.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.side.is_none() && self.tracking.is_none()
+        self.side.is_none() && self.tracking.is_none() && self.order.is_none() && self.due.is_none()
     }
 }
 

@@ -14,6 +14,7 @@ fn line(side: Option<JournalSide>, paise: i64) -> InventoryLine {
         refs: LineRefs {
             side,
             tracking: None,
+            ..LineRefs::default()
         },
         item: StockItemId(1),
         qty: Qty(Decimal::ONE),

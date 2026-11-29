@@ -15,6 +15,7 @@ fn line(paise: i64) -> InventoryLine {
         refs: LineRefs {
             side: None,
             tracking: Some("RN/0001".to_owned()),
+            ..LineRefs::default()
         },
         item: StockItemId(1),
         qty: Qty(Decimal::ONE),

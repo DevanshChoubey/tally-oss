@@ -655,6 +655,7 @@ fn sided(item: StockItemId, qty: i64, side: ledgerly_model::JournalSide) -> Inve
         refs: ledgerly_model::LineRefs {
             side: Some(side),
             tracking: None,
+            ..ledgerly_model::LineRefs::default()
         },
         ..line(item, qty, UnitId(1))
     }

@@ -1,5 +1,5 @@
 //! `ledgerly stock ...`: the bills pending list of delivery and receipt notes, and the stock held
-//! per godown and batch for a physical count (round s25).
+//! per godown and batch for a physical count, and the order outstandings (round s25).
 //!
 //! Every figure comes from the API; this module only formats it. Output is tab-separated text.
 
@@ -20,6 +20,8 @@ pub(crate) enum StockCmd {
     Pending(PendingArgs),
     /// The quantity held per item, godown and batch on a date: the book side of a physical count.
     Held(HeldArgs),
+    /// Sales or purchase orders not yet fully delivered or billed, as on a date.
+    Orders(PendingArgs),
 }
 
 /// Arguments of `stock held`.
@@ -59,6 +61,7 @@ pub(crate) fn run(cmd: &StockCmd) -> anyhow::Result<ExitCode> {
     match cmd {
         StockCmd::Pending(a) => pending(a),
         StockCmd::Held(a) => held(a),
+        StockCmd::Orders(a) => orders(a),
     }
 }
 
@@ -162,6 +165,60 @@ fn held(a: &HeldArgs) -> anyhow::Result<ExitCode> {
     }
     println!("as on\t{on}");
     println!("item\tgodown\tbatch\tbook");
+    for l in &lines {
+        println!("{l}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn orders(a: &PendingArgs) -> anyhow::Result<ExitCode> {
+    let on = parse_date("--on", &a.on)?;
+    let api = open_company(&a.file)?;
+    let (side, label) = match a.side {
+        SideFlag::Sales => (TrackingSide::Sales, "sales"),
+        SideFlag::Purchase => (TrackingSide::Purchase, "purchase"),
+    };
+    let books = match api.books()? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+        }
+    };
+    let rows = match api.order_outstanding(side, on)? {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+        }
+    };
+    let mut lines = Vec::with_capacity(rows.len());
+    for r in &rows {
+        let party = books
+            .masters
+            .ledgers
+            .get(&r.party)
+            .map(|l| l.name.as_str())
+            .ok_or_else(|| anyhow!("ledger id {} is not in the masters", r.party.0))?;
+        let item = books
+            .masters
+            .stock_items
+            .get(&r.item)
+            .map(|i| i.name.as_str())
+            .ok_or_else(|| anyhow!("stock item id {} is not in the masters", r.item.0))?;
+        let due = r.due.map_or_else(String::new, |d| d.to_string());
+        lines.push(format!(
+            "{}\t{party}\t{item}\t{}\t{due}\t{}\t{}\t{}",
+            r.order,
+            r.order_date,
+            qty(r.ordered),
+            qty(r.fulfilled),
+            qty(r.pending)
+        ));
+    }
+    println!("side\t{label}");
+    println!("as on\t{on}");
+    println!("order\tparty\titem\tdate\tdue on\tordered\tdone\tpending");
     for l in &lines {
         println!("{l}");
     }

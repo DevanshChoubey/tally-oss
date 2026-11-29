@@ -77,6 +77,9 @@ pub fn command_route(action: Action) -> CommandRoute {
         | Action::NewReceiptNote
         | Action::NewRejectionIn
         | Action::NewRejectionOut
+        | Action::NewPhysicalStock
+        | Action::NewSalesOrder
+        | Action::NewPurchaseOrder
         | Action::Help => CommandRoute::Screen,
         Action::ChangePeriod
         | Action::SwitchCompany
@@ -185,6 +188,9 @@ fn command_screen(action: Action, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavEr
         Action::NewReceiptNote => stock_note_screen(ctx, NoteKind::ReceiptNote),
         Action::NewRejectionIn => stock_note_screen(ctx, NoteKind::RejectionIn),
         Action::NewRejectionOut => stock_note_screen(ctx, NoteKind::RejectionOut),
+        Action::NewPhysicalStock => physical_stock_screen(ctx),
+        Action::NewSalesOrder => stock_note_screen(ctx, NoteKind::SalesOrder),
+        Action::NewPurchaseOrder => stock_note_screen(ctx, NoteKind::PurchaseOrder),
         Action::Help => {
             navigate::open_target(&PaletteTarget::Report(navigate::KEYS_KEY.to_owned()), ctx)
         }
@@ -282,6 +288,25 @@ fn stock_note_screen(ctx: &AppCtx, kind: NoteKind) -> Result<Box<dyn Screen>, Na
         }),
         Err(e) => Err(NavError::Unsupported {
             what: format!("a new {}", kind.title().to_lowercase()),
+            reason: e.to_string(),
+        }),
+    }
+}
+
+fn physical_stock_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    let books = loaded(ctx)?;
+    match crate::screens::physical_stock::PhysicalStockScreen::open(
+        books,
+        year_of(books),
+        navigate::today(),
+    ) {
+        Ok(Outcome::Value(screen)) => Ok(Box::new(screen)),
+        Ok(Outcome::Unsupported(u)) => Err(NavError::Unsupported {
+            what: u.what,
+            reason: u.reason,
+        }),
+        Err(e) => Err(NavError::Unsupported {
+            what: "a new physical stock voucher".to_owned(),
             reason: e.to_string(),
         }),
     }

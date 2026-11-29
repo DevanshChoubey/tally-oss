@@ -1,0 +1,487 @@
+//! Drawing a count to the mock's `SCREENS['physical-stock']`: the page head, then one sheet with
+//! the date, the lines (item, godown, the engine's book quantity, the quantity counted), and the
+//! foot with the narration and the notice.
+
+use egui::{Id, Key, Modifiers, Rect, Ui};
+use ledgerly_model::Masters;
+
+use super::{Book, CountField, CountNotice, PhysicalStockScreen};
+use crate::ScreenAction;
+use crate::keymap::Action;
+use crate::screens::stock_journal::asks_godown;
+use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look};
+use crate::theme::TEXT_BODY;
+use crate::ui::button::{ButtonKind, button_icon};
+use crate::ui::icon::Icon;
+use crate::ui::note::{NoteKind as Ink, note};
+use crate::ui::page_head::page_head_numbered;
+use crate::ui::{para_text, tokens};
+
+/// The columns of the line table, as the mock's `table.lines`.
+const COLS: [Col; 5] = [
+    Col::text("#", 36.0),
+    Col::rest("Item"),
+    Col::text("Godown", 170.0),
+    // The Book heading is painted over this column with the engine tag ([`paint_book_head`]).
+    Col::num("", 130.0),
+    Col::num("Counted", 130.0),
+];
+
+/// What the empty row at the end says.
+const NEXT_ITEM_HINT: &str = "Next item, or Enter on empty to end the list";
+
+/// What the foot says before anything happens.
+const HINT: &str = "Book is the quantity the stock engine holds on the date. A count below it takes the shortage out at the item's costing method; a count above it is refused, since no page gives the value of an excess.";
+
+/// What the widgets reported this frame, applied after drawing.
+enum Event {
+    Focus(CountField),
+    Typed,
+    Submit(CountField),
+    Pick(usize),
+}
+
+/// The state shared by the fields of one frame.
+struct Cx<'a> {
+    want: Option<CountField>,
+    focus: CountField,
+    events: &'a mut Vec<Event>,
+    anchor: &'a mut Option<Rect>,
+}
+
+/// One text box of the sheet.
+fn field(
+    ui: &mut Ui,
+    cx: &mut Cx<'_>,
+    id: Id,
+    at: CountField,
+    text: &mut String,
+    (name, hint): (&str, &str),
+    numeric: bool,
+) -> egui::Response {
+    let response = sheet::input(
+        ui,
+        text,
+        &InputSpec {
+            id,
+            hint,
+            look: Look::Cell,
+            numeric,
+            invalid: false,
+            bad_ink: false,
+            width: None,
+        },
+    );
+    crate::ui::a11y::name(ui, &response, egui::accesskit::Role::TextInput, name);
+    if cx.want == Some(at) {
+        response.request_focus();
+    }
+    if response.has_focus() {
+        cx.events.push(Event::Focus(at));
+    }
+    if cx.focus == at {
+        *cx.anchor = Some(response.rect);
+    }
+    if response.lost_focus() && ui.ctx().input(|i| i.key_pressed(Key::Enter)) {
+        cx.events.push(Event::Submit(at));
+    }
+    if response.changed() {
+        cx.events.push(Event::Typed);
+    }
+    response
+}
+
+/// A cell of plain text in the quiet ink.
+fn cell_text(ui: &mut Ui, text: &str) {
+    let t = tokens(ui);
+    ui.label(para_text(text, TEXT_BODY, t.text_2));
+}
+
+/// A cell of plain text in the body ink.
+fn cell_figure(ui: &mut Ui, text: &str) {
+    let t = tokens(ui);
+    ui.label(para_text(text, TEXT_BODY, t.text));
+}
+
+impl PhysicalStockScreen {
+    /// Draws the screen and runs its keys. Returns `Pop` when the screen closes.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the screen's one drawing pass and its keys"
+    )]
+    pub(super) fn draw(&mut self, ui: &mut Ui, masters: &Masters) -> ScreenAction {
+        let tr = crate::i18n::current();
+        let base = ui.scope_id().with("physical-stock");
+        let busy = self.posting.is_some();
+        let mut labels = self.picker_labels(masters);
+        let mut action = ScreenAction::Stay;
+        if !busy {
+            action = self.read_keys(ui, masters, labels.len());
+            labels = self.picker_labels(masters);
+        }
+        let title = self.type_name.clone();
+        let number = self.extras.number.clone();
+        let subtitle = crate::Screen::subtitle(self, &tr);
+        let save_key = self.keymap.shortcut_label(Action::Save);
+        let mut events = Vec::new();
+        let mut anchor = None;
+        let mut save_clicked = false;
+        let want = self.focus_pending.then_some(self.focus);
+        let focus = self.focus;
+        if self.confirm_discard {
+            note(ui, Ink::Warn, &tr.t("voucher.confirm_discard"));
+        }
+        ui.add_enabled_ui(!busy && !self.confirm_discard, |ui| {
+            page_head_numbered(ui, &title, number.as_deref(), subtitle.as_deref(), |ui| {
+                save_clicked = ui
+                    .add_enabled_ui(!self.draft.is_blank(), |ui| {
+                        button_icon(
+                            ui,
+                            Some(Icon::Save),
+                            &crate::i18n::lit("Save"),
+                            save_key.as_deref(),
+                            ButtonKind::Primary,
+                        )
+                        .clicked()
+                    })
+                    .inner;
+            });
+            let mut cx = Cx {
+                want,
+                focus,
+                events: &mut events,
+                anchor: &mut anchor,
+            };
+            sheet::sheet(ui, |ui| {
+                self.draw_head(ui, base, &mut cx);
+                self.draw_lines(ui, base, masters, &mut cx);
+                self.draw_foot(ui, base, &mut cx);
+            });
+        });
+        if let Some(anchor) = anchor
+            && !labels.is_empty()
+        {
+            let caption = match self.focus {
+                CountField::Godown(..) => "Godowns",
+                CountField::Date
+                | CountField::Item(..)
+                | CountField::Counted(..)
+                | CountField::Narration => "Stock items",
+            };
+            let (_, clicked) = sheet::type_ahead(
+                ui,
+                base.with("list"),
+                anchor,
+                &tr.lit(caption),
+                &labels,
+                self.pick,
+            );
+            if let Some(j) = clicked {
+                events.push(Event::Pick(j));
+            }
+        }
+        self.focus_pending = false;
+        if save_clicked {
+            self.save(masters);
+        }
+        let before = self.focus;
+        let had_events = !events.is_empty();
+        for event in events {
+            match event {
+                Event::Focus(at) => {
+                    if self.focus != at {
+                        self.focus = at;
+                        self.pick = 0;
+                    }
+                }
+                Event::Typed => self.forget_picks(),
+                Event::Submit(at) => self.submit(masters, at),
+                Event::Pick(j) => {
+                    self.pick = j;
+                    let at = self.focus;
+                    self.submit(masters, at);
+                }
+            }
+        }
+        if had_events || self.focus != before {
+            ui.ctx().request_repaint();
+        }
+        action
+    }
+
+    /// Typing in an item or godown box forgets what was picked there.
+    fn forget_picks(&mut self) {
+        self.pick = 0;
+        match self.focus {
+            CountField::Item(i) => {
+                if let Some(row) = self.draft.rows.get_mut(i) {
+                    row.item = None;
+                }
+            }
+            CountField::Godown(i) => {
+                if let Some(row) = self.draft.rows.get_mut(i) {
+                    row.godown = None;
+                }
+            }
+            CountField::Date | CountField::Counted(..) | CountField::Narration => {}
+        }
+        self.draft.keep_tail();
+    }
+
+    /// The keys the screen reads before its widgets: save, delete line, the list's Up and Down,
+    /// Esc, and Y or N while it asks whether to discard.
+    fn read_keys(&mut self, ui: &Ui, masters: &Masters, list_len: usize) -> ScreenAction {
+        let escape_wanted = self.confirm_discard || !self.draft.is_blank();
+        let (mut save, mut delete, mut up, mut down, mut escape, mut yes, mut no) =
+            (false, false, false, false, false, false, false);
+        ui.ctx().input_mut(|i| {
+            if self.confirm_discard {
+                yes = i.consume_key(Modifiers::NONE, Key::Y);
+                no = i.consume_key(Modifiers::NONE, Key::N);
+            }
+            save = self.keymap.consume_action(i, Action::Save);
+            delete = self.keymap.consume_action(i, Action::DeleteLine);
+            if list_len > 0 {
+                down = i.consume_key(Modifiers::NONE, Key::ArrowDown);
+                up = i.consume_key(Modifiers::NONE, Key::ArrowUp);
+            }
+            if escape_wanted {
+                escape = i.consume_key(Modifiers::NONE, Key::Escape);
+            }
+        });
+        if yes {
+            return ScreenAction::Pop;
+        }
+        if no || (escape && self.confirm_discard) {
+            self.confirm_discard = false;
+            return ScreenAction::Stay;
+        }
+        if escape {
+            self.confirm_discard = true;
+        }
+        if save {
+            self.save(masters);
+        }
+        if delete {
+            self.delete_line();
+        }
+        if down {
+            self.pick = (self.pick + 1).min(list_len.saturating_sub(1));
+        }
+        if up {
+            self.pick = self.pick.saturating_sub(1);
+        }
+        ScreenAction::Stay
+    }
+
+    /// The head: the date.
+    fn draw_head(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>) {
+        sheet::head(ui, |ui, total| {
+            sheet::head_row(ui, |ui| {
+                sheet::fld(
+                    ui,
+                    total,
+                    1,
+                    |ui| sheet::caption(ui, &crate::i18n::lit("Date"), Some("F2")),
+                    |ui| {
+                        let long = super::parse_entry_date(&self.draft.date_text, self.fy)
+                            .ok()
+                            .map(crate::ui::format::date);
+                        match long {
+                            Some(mut text) if cx.focus != CountField::Date => {
+                                field(
+                                    ui,
+                                    cx,
+                                    base.with("date"),
+                                    CountField::Date,
+                                    &mut text,
+                                    ("Date", "dd-mm-yyyy"),
+                                    false,
+                                );
+                            }
+                            Some(_) | None => {
+                                field(
+                                    ui,
+                                    cx,
+                                    base.with("date"),
+                                    CountField::Date,
+                                    &mut self.draft.date_text,
+                                    ("Date", "dd-mm-yyyy"),
+                                    false,
+                                );
+                            }
+                        }
+                    },
+                );
+            });
+        });
+    }
+
+    /// The lines: the item, the godown, the engine's book quantity and the count.
+    #[allow(clippy::too_many_lines, reason = "one cell per column of a count line")]
+    fn draw_lines(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
+        ui.add_space(10.0);
+        let godown_asked = asks_godown(masters);
+        let only_godown = masters
+            .godowns
+            .values()
+            .next()
+            .map_or_else(String::new, |g| g.name.clone());
+        let focused = match cx.focus {
+            CountField::Item(i) | CountField::Godown(i) | CountField::Counted(i) => Some(i),
+            CountField::Date | CountField::Narration => None,
+        };
+        let units: Vec<String> = self
+            .draft
+            .rows
+            .iter()
+            .map(|r| {
+                r.item
+                    .and_then(|id| masters.stock_items.get(&id))
+                    .and_then(|it| masters.units.get(&it.unit))
+                    .map_or_else(String::new, |u| u.symbol.clone())
+            })
+            .collect();
+        let books: Vec<Option<Book>> = (0..self.draft.rows.len())
+            .map(|i| self.book(masters, i))
+            .collect();
+        let count = self.draft.rows.len();
+        let rows = &mut self.draft.rows;
+        let heads = sheet::lines(
+            ui,
+            &COLS,
+            count,
+            |r| focused == Some(r),
+            |ui, r, c| {
+                let Some(row) = rows.get_mut(r) else {
+                    return;
+                };
+                let id = |what: &str| base.with((what, r));
+                let unit = units.get(r).map_or("", String::as_str);
+                match c {
+                    0 => cell_text(ui, &r.saturating_add(1).to_string()),
+                    1 => {
+                        let hint = if row.is_blank() { NEXT_ITEM_HINT } else { "" };
+                        field(
+                            ui,
+                            cx,
+                            id("item"),
+                            CountField::Item(r),
+                            &mut row.item_text,
+                            ("Item", hint),
+                            false,
+                        );
+                    }
+                    2 => {
+                        if godown_asked {
+                            field(
+                                ui,
+                                cx,
+                                id("godown"),
+                                CountField::Godown(r),
+                                &mut row.godown_text,
+                                ("Godown", ""),
+                                false,
+                            );
+                        } else if row.item.is_some() {
+                            cell_text(ui, &only_godown);
+                        }
+                    }
+                    3 => match books.get(r).cloned().flatten() {
+                        Some(Book::Held(qty)) => {
+                            cell_figure(ui, format!("{} {unit}", qty.0.normalize()).trim());
+                        }
+                        Some(Book::Asking) => cell_text(ui, "\u{2026}"),
+                        Some(Book::Missing(reason)) => {
+                            let t = tokens(ui);
+                            let text = crate::i18n::lit("Not computed");
+                            ui.label(para_text(&text, TEXT_BODY, t.text_2))
+                                .on_hover_text(reason);
+                        }
+                        None => {}
+                    },
+                    _ => {
+                        if !unit.is_empty() {
+                            cell_text(ui, unit);
+                        }
+                        field(
+                            ui,
+                            cx,
+                            id("counted"),
+                            CountField::Counted(r),
+                            &mut row.counted_text,
+                            ("Counted", ""),
+                            true,
+                        );
+                    }
+                }
+            },
+        );
+        if let Some(rect) = heads.get(3) {
+            paint_book_head(ui, *rect);
+        }
+        ui.add_space(8.0);
+    }
+
+    /// The foot: the narration and the notice.
+    fn draw_foot(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>) {
+        let notice = self.notice.clone();
+        sheet::foot(ui, |left, _right| {
+            sheet::fld(
+                left,
+                left.available_width(),
+                4,
+                |ui| sheet::caption(ui, &crate::i18n::lit("Narration"), None),
+                |ui| {
+                    field(
+                        ui,
+                        cx,
+                        base.with("narration"),
+                        CountField::Narration,
+                        &mut self.draft.narration,
+                        ("Narration", "Optional"),
+                        false,
+                    );
+                },
+            );
+            match &notice {
+                Some(CountNotice::Error(text)) => {
+                    note(left, Ink::Bad, text);
+                }
+                Some(CountNotice::Info(text)) => {
+                    note(left, Ink::Info, text);
+                }
+                None => sheet::hint(left, &crate::i18n::lit(HINT)),
+            }
+        });
+    }
+}
+
+/// The Book heading, right-aligned with the engine tag after it, as the mock's
+/// `Book ${prov('eng','engine')}`: the quantity in the column is the stock engine's.
+fn paint_book_head(ui: &Ui, rect: Rect) {
+    let t = crate::ui::tokens(ui);
+    let pad_x = 8.0;
+    let tag_font = egui::FontId::proportional(crate::theme::TEXT_META - 2.0);
+    let tag = ui
+        .painter()
+        .layout_no_wrap(crate::i18n::lit("engine"), tag_font, t.ok);
+    let pad = egui::vec2(6.0, 2.0);
+    let size = tag.size() + pad * 2.0;
+    let tag_rect = Rect::from_min_size(
+        egui::pos2(
+            rect.right() - pad_x - size.x,
+            rect.center().y - size.y / 2.0,
+        ),
+        size,
+    );
+    ui.painter().rect_filled(tag_rect, 3.0, t.ok_soft);
+    ui.painter().galley(tag_rect.min + pad, tag, t.ok);
+    ui.painter().text(
+        egui::pos2(tag_rect.left() - 6.0, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        crate::i18n::lit("Book"),
+        crate::ui::bold_font(ui, crate::theme::TEXT_META),
+        t.text_3,
+    );
+}

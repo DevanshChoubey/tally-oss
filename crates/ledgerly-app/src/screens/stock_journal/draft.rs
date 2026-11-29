@@ -315,6 +315,7 @@ fn row_line(
         refs: LineRefs {
             side: Some(side),
             tracking: None,
+            ..LineRefs::default()
         },
         item: item.id,
         qty: Qty(qty),

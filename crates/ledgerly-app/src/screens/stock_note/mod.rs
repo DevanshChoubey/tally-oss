@@ -14,16 +14,24 @@
 //! engine predicts for it, a rejection offers the party's numbers from the engine's bills pending
 //! list, and the engine refuses a number of another side or party, and the screen shows its
 //! reason.
+//!
+//! The screen also enters sales and purchase orders (Ctrl+F8, Ctrl+F9; the sales order page,
+//! <https://help.tallysolutions.com/sales-order-tally/>, read 2026-11-29): a row's Order No.
+//! starts as the number the engine predicts for the order, and its Due on date is typed. A
+//! delivery or receipt note offers, on each row, the party's orders the engine lists as still
+//! pending for the row's item (`Api::order_outstanding`), or Not Applicable; the Order No. column
+//! shows only when the party has such an order. The engine refuses a line against an order of
+//! another party or item, and the screen shows its reason.
 
 mod draft;
 mod draw;
 
-pub use draft::{NOT_APPLICABLE, NoteDraft, NoteError, NoteKind, NoteRow, tracking_of};
+pub use draft::{NOT_APPLICABLE, NoteDraft, NoteError, NoteKind, NoteRow, order_of, tracking_of};
 
 use crate::worker::Poll;
 
 use egui::Ui;
-use ledgerly_api::{TrackingPending as Pending, TrackingSide};
+use ledgerly_api::{OrderOutstanding, TrackingPending as Pending, TrackingSide};
 use ledgerly_core::{Date, FinancialYear, Outcome, VoucherTypeId};
 use ledgerly_model::{Books, Masters};
 
@@ -47,6 +55,10 @@ pub enum NoteField {
     Party,
     /// The item of a row.
     Item(usize),
+    /// The Order No. of a row: an order's own, or the order a note's row is against.
+    Order(usize),
+    /// The Due on date of an order's row.
+    Due(usize),
     /// The tracking number of a row.
     Tracking(usize),
     /// The godown of a row (a company with more than one godown).
@@ -78,6 +90,9 @@ struct Choice {
 /// The pending list asked of the engine, and the date it was asked for.
 type PendingTicket = Ticket<Result<Outcome<Vec<Pending>>, String>>;
 
+/// The order outstandings asked of the engine.
+type OrdersTicket = Ticket<Result<Outcome<Vec<OrderOutstanding>>, String>>;
+
 /// The delivery note, receipt note and rejection entry screen.
 pub struct StockNoteScreen {
     tr: Tr,
@@ -97,6 +112,10 @@ pub struct StockNoteScreen {
     /// The engine's bills pending list of the note's side, as on the date it was asked for.
     pending: Option<(Date, Vec<Pending>)>,
     pending_ticket: Option<(Date, PendingTicket)>,
+    /// The engine's order outstandings of a delivery or receipt note's side, as on the date they
+    /// were asked for.
+    orders: Option<(Date, Vec<OrderOutstanding>)>,
+    orders_ticket: Option<(Date, OrdersTicket)>,
 }
 
 impl std::fmt::Debug for StockNoteScreen {
@@ -176,6 +195,8 @@ impl StockNoteScreen {
             extras: Extras::default(),
             pending: None,
             pending_ticket: None,
+            orders: None,
+            orders_ticket: None,
         }
     }
 
@@ -211,6 +232,42 @@ impl StockNoteScreen {
     /// a worker).
     pub fn set_pending(&mut self, date: Date, rows: Vec<Pending>) {
         self.pending = Some((date, rows));
+    }
+
+    /// Sets the engine's order outstandings as on `date` (as its answer does; for tests without
+    /// a worker).
+    pub fn set_orders(&mut self, date: Date, rows: Vec<OrderOutstanding>) {
+        self.orders = Some((date, rows));
+    }
+
+    /// `true` when the rows show the Order No. column: always on an order; on a delivery or
+    /// receipt note, when the engine lists an order of the note's party still pending.
+    #[must_use]
+    pub fn shows_order(&self) -> bool {
+        if self.draft.kind.is_order() {
+            return true;
+        }
+        if !self.draft.kind.fulfils_orders() {
+            return false;
+        }
+        let Some(party) = self.draft.party else {
+            return false;
+        };
+        self.orders.as_ref().is_some_and(|(_, rows)| {
+            rows.iter().any(|o| {
+                o.party == party && o.pending.0.is_sign_positive() && !o.pending.0.is_zero()
+            })
+        })
+    }
+
+    /// The Order Nos. row `i` of a delivery or receipt note may take, as the list offers them:
+    /// the party's orders still pending for the row's item, then Not Applicable.
+    #[must_use]
+    pub fn order_offer(&self, masters: &Masters, i: usize) -> Vec<String> {
+        self.order_choices(masters, i)
+            .into_iter()
+            .map(|c| c.value)
+            .collect()
     }
 
     /// Puts the keyboard on `field`.
@@ -249,6 +306,7 @@ impl StockNoteScreen {
                 );
                 self.extras.forget_number();
                 self.pending = None;
+                self.orders = None;
                 self.notice = Some(NoteNotice::Info(format!(
                     "Saved. Next {}.",
                     self.draft.kind.title().to_lowercase()
@@ -282,7 +340,11 @@ impl StockNoteScreen {
             NoteField::Item(i) => {
                 if self.pick_item(masters, i) {
                     self.fill_own_number(i);
-                    NoteField::Tracking(i)
+                    if self.shows_order() {
+                        NoteField::Order(i)
+                    } else {
+                        NoteField::Tracking(i)
+                    }
                 } else {
                     let empty = self
                         .draft
@@ -295,6 +357,15 @@ impl StockNoteScreen {
                     NoteField::Narration
                 }
             }
+            NoteField::Order(i) => {
+                if self.draft.kind.is_order() {
+                    NoteField::Due(i)
+                } else {
+                    self.pick_order(masters, i);
+                    NoteField::Tracking(i)
+                }
+            }
+            NoteField::Due(i) => NoteField::Qty(i),
             NoteField::Tracking(i) => {
                 self.pick_tracking(masters, i);
                 if crate::screens::stock_journal::asks_godown(masters) {
@@ -321,7 +392,8 @@ impl StockNoteScreen {
     }
 
     /// A delivery or receipt note's row takes the note's own number, the New Number the engine
-    /// predicts, when nothing is typed in its tracking box.
+    /// predicts, when nothing is typed in its tracking box; an order's row takes it as its Order
+    /// No. when nothing is typed there.
     fn fill_own_number(&mut self, i: usize) {
         if self.draft.kind.is_rejection() {
             return;
@@ -329,11 +401,83 @@ impl StockNoteScreen {
         let Some(number) = self.extras.number.clone() else {
             return;
         };
-        if let Some(row) = self.draft.rows.get_mut(i)
-            && row.tracking_text.trim().is_empty()
-        {
-            row.tracking_text = number;
+        let is_order = self.draft.kind.is_order();
+        if let Some(row) = self.draft.rows.get_mut(i) {
+            let text = if is_order {
+                &mut row.order_text
+            } else {
+                &mut row.tracking_text
+            };
+            if text.trim().is_empty() {
+                *text = number;
+            }
         }
+    }
+
+    /// Puts the highlighted order choice in row `i`'s Order No. box; with no choice the typed
+    /// text stays, an Order No. the engine checks when the note posts.
+    fn pick_order(&mut self, masters: &Masters, i: usize) {
+        let choices = self.order_choices(masters, i);
+        let Some(choice) = choices.get(self.pick).or_else(|| choices.first()) else {
+            return;
+        };
+        let value = choice.value.clone();
+        if let Some(row) = self.draft.rows.get_mut(i) {
+            row.order_text = value;
+        }
+    }
+
+    /// The orders row `i` of a delivery or receipt note may be against, filtered by what is
+    /// typed: the party's Order Nos. the engine lists as pending for the row's item, with the
+    /// quantity pending and the Due on date, then Not Applicable. An order's own row has none.
+    fn order_choices(&self, masters: &Masters, i: usize) -> Vec<Choice> {
+        let Some(row) = self.draft.rows.get(i) else {
+            return Vec::new();
+        };
+        if !self.draft.kind.fulfils_orders() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if let (Some(party), Some((_, rows))) = (self.draft.party, self.orders.as_ref()) {
+            for o in rows.iter().filter(|o| {
+                o.party == party
+                    && row.item.is_none_or(|item| item == o.item)
+                    && o.pending.0.is_sign_positive()
+                    && !o.pending.0.is_zero()
+            }) {
+                if out.iter().any(|c: &Choice| c.value == o.order) {
+                    continue;
+                }
+                let unit = masters
+                    .stock_items
+                    .get(&o.item)
+                    .and_then(|it| masters.units.get(&it.unit))
+                    .map_or("", |u| u.symbol.as_str());
+                let due = o.due.map_or_else(String::new, |d| {
+                    format!(" \u{b7} due {}", crate::ui::format::date(d))
+                });
+                out.push(Choice {
+                    label: format!(
+                        "{} \u{b7} {} {unit} pending{due}",
+                        o.order,
+                        o.pending.0.normalize()
+                    ),
+                    value: o.order.clone(),
+                });
+            }
+        }
+        out.push(Choice {
+            label: NOT_APPLICABLE.to_owned(),
+            value: NOT_APPLICABLE.to_owned(),
+        });
+        let typed = row.order_text.trim().to_lowercase();
+        if typed.is_empty() {
+            return out;
+        }
+        out.into_iter()
+            .filter(|c| c.value.to_lowercase().contains(&typed))
+            .filter(|c| c.value.to_lowercase() != typed)
+            .collect()
     }
 
     /// Picks the highlighted party, or keeps the one already picked. `false` when none is.
@@ -418,6 +562,8 @@ impl StockNoteScreen {
     /// Ctrl+D: removes the row the keyboard is on.
     pub fn delete_line(&mut self) {
         let (NoteField::Item(i)
+        | NoteField::Order(i)
+        | NoteField::Due(i)
         | NoteField::Tracking(i)
         | NoteField::Godown(i)
         | NoteField::Qty(i)
@@ -512,6 +658,11 @@ impl StockNoteScreen {
                 }
                 Some(_) | None => Vec::new(),
             },
+            NoteField::Order(i) => self
+                .order_choices(masters, i)
+                .into_iter()
+                .map(|c| c.label)
+                .collect(),
             NoteField::Tracking(i) => self
                 .tracking_choices(masters, i)
                 .into_iter()
@@ -526,9 +677,11 @@ impl StockNoteScreen {
                 }
                 Some(_) | None => Vec::new(),
             },
-            NoteField::Date | NoteField::Qty(..) | NoteField::Rate(..) | NoteField::Narration => {
-                Vec::new()
-            }
+            NoteField::Date
+            | NoteField::Due(..)
+            | NoteField::Qty(..)
+            | NoteField::Rate(..)
+            | NoteField::Narration => Vec::new(),
         }
     }
 
@@ -588,6 +741,50 @@ impl StockNoteScreen {
         ui.ctx().request_repaint();
     }
 
+    /// Asks the engine for a delivery or receipt note's order outstandings as on the note's date.
+    fn drive_orders(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if let Some((date, mut ticket)) = self.orders_ticket.take() {
+            match ticket.poll() {
+                Poll::Pending | Poll::Taken => {
+                    self.orders_ticket = Some((date, ticket));
+                    ui.ctx().request_repaint();
+                }
+                Poll::Ready(reply) => {
+                    // No list offers no order; the engine still checks an Order No. typed.
+                    let rows = match reply {
+                        Ok(Outcome::Value(rows)) => rows,
+                        Ok(Outcome::Unsupported(_)) | Err(_) => Vec::new(),
+                    };
+                    self.orders = Some((date, rows));
+                    ui.ctx().request_repaint();
+                }
+                Poll::Lost => self.orders = Some((date, Vec::new())),
+            }
+        }
+        if !self.draft.kind.fulfils_orders() || self.orders_ticket.is_some() {
+            return;
+        }
+        let Some(worker) = ctx.api.as_ref() else {
+            return;
+        };
+        let Ok(date) = parse_entry_date(&self.draft.date_text, self.fy) else {
+            return;
+        };
+        if self.orders.as_ref().is_some_and(|(d, _)| *d == date) {
+            return;
+        }
+        let side = if self.draft.kind.is_sales() {
+            TrackingSide::Sales
+        } else {
+            TrackingSide::Purchase
+        };
+        let ticket = worker.run(move |api: &mut ledgerly_api::Api| {
+            api.order_outstanding(side, date).map_err(|e| e.to_string())
+        });
+        self.orders_ticket = Some((date, ticket));
+        ui.ctx().request_repaint();
+    }
+
     /// Sends a save request to the worker, and polls the one out.
     fn drive_post(&mut self, ui: &Ui, ctx: &AppCtx) {
         if let Some(ticket) = self.posting.as_mut() {
@@ -614,6 +811,8 @@ impl StockNoteScreen {
             NoteKind::ReceiptNote => Action::NewReceiptNote,
             NoteKind::RejectionIn => Action::NewRejectionIn,
             NoteKind::RejectionOut => Action::NewRejectionOut,
+            NoteKind::SalesOrder => Action::NewSalesOrder,
+            NoteKind::PurchaseOrder => Action::NewPurchaseOrder,
         }
     }
 }
@@ -635,7 +834,11 @@ impl Screen for StockNoteScreen {
     }
 
     fn subtitle(&self, tr: &Tr) -> Option<String> {
-        let text = tr.lit("goods moved under a tracking number \u{b7} no account changes");
+        let text = if self.draft.kind.is_order() {
+            tr.lit("goods ordered \u{b7} no stock or account changes")
+        } else {
+            tr.lit("goods moved under a tracking number \u{b7} no account changes")
+        };
         Some(match self.keymap.shortcut_label(self.opener()) {
             Some(key) => format!("{key} \u{b7} {text}"),
             None => text,
@@ -661,6 +864,7 @@ impl Screen for StockNoteScreen {
         self.drive_post(ui, ctx);
         self.drive_number(ui, ctx);
         self.drive_pending(ui, ctx);
+        self.drive_orders(ui, ctx);
         let action = if let Some(books) = ctx.books.as_ref() {
             self.draw(ui, &books.masters)
         } else {

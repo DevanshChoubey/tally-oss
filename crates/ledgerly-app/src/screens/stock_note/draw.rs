@@ -1,6 +1,8 @@
 //! Drawing a note to the mock's `SCREENS['stock-note']`: the page head, then one sheet with the
 //! date and the party, the lines (item, tracking number, godown, quantity, rate, amount), the
-//! total, and the foot with the narration and the notice.
+//! total, and the foot with the narration and the notice. An order's lines are drawn to the
+//! mock's `SCREENS['order']` (item, Order No., Due on, quantity, rate, amount), and a note
+//! against an order to `stock-note.against-order` (an Order No. column after the item).
 
 use egui::{Id, Key, Modifiers, Rect, Ui};
 use ledgerly_core::format::format_inr;
@@ -21,26 +23,46 @@ use crate::ui::page_head::page_head_numbered;
 use crate::ui::prov::ProvKind;
 use crate::ui::{para_text, tokens};
 
-/// The columns with the godown (a company with more than one godown).
-const COLS_GODOWN: [Col; 7] = [
-    Col::text("#", 36.0),
-    Col::rest("Item"),
-    Col::text("Tracking No.", 150.0),
-    Col::text("Godown", 140.0),
-    Col::num("Quantity", 110.0),
-    Col::num("Rate", 120.0),
-    Col::num("Amount", 140.0),
-];
+/// What a column of the line table holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cell {
+    Number,
+    Item,
+    Order,
+    Due,
+    Tracking,
+    Godown,
+    Qty,
+    Rate,
+    Amount,
+}
 
-/// The columns without it.
-const COLS: [Col; 6] = [
-    Col::text("#", 36.0),
-    Col::rest("Item"),
-    Col::text("Tracking No.", 150.0),
-    Col::num("Quantity", 110.0),
-    Col::num("Rate", 120.0),
-    Col::num("Amount", 140.0),
-];
+/// The columns of a note of `kind`: an order's item, Order No., Due on, quantity, rate and
+/// amount; a note's item, Order No. (when `order` holds), tracking number, godown (when `godown`
+/// holds), quantity, rate and amount.
+fn columns(kind: NoteKind, order: bool, godown: bool) -> Vec<(Col, Cell)> {
+    let mut cols = vec![
+        (Col::text("#", 36.0), Cell::Number),
+        (Col::rest("Item"), Cell::Item),
+    ];
+    if kind.is_order() {
+        cols.push((Col::text("Order No.", 150.0), Cell::Order));
+        cols.push((Col::text("Due on", 140.0), Cell::Due));
+        cols.push((Col::num("Quantity", 100.0), Cell::Qty));
+    } else {
+        if order {
+            cols.push((Col::text("Order No.", 130.0), Cell::Order));
+        }
+        cols.push((Col::text("Tracking No.", 150.0), Cell::Tracking));
+        if godown {
+            cols.push((Col::text("Godown", 140.0), Cell::Godown));
+        }
+        cols.push((Col::num("Quantity", 110.0), Cell::Qty));
+    }
+    cols.push((Col::num("Rate", 120.0), Cell::Rate));
+    cols.push((Col::num("Amount", 140.0), Cell::Amount));
+    cols
+}
 
 /// What the empty row at the end says.
 const NEXT_ITEM_HINT: &str = "Next item, or Enter on empty to end the list";
@@ -124,6 +146,12 @@ fn kind_hint(kind: NoteKind) -> &'static str {
         NoteKind::RejectionOut => {
             "Goods returned to the supplier, against the tracking number of the receipt note. Stock only, no account."
         }
+        NoteKind::SalesOrder => {
+            "An order moves no stock and no account. It stays open until its goods are delivered or billed against the Order No."
+        }
+        NoteKind::PurchaseOrder => {
+            "An order moves no stock and no account. It stays open until its goods are received or billed against the Order No."
+        }
     }
 }
 
@@ -188,9 +216,11 @@ impl StockNoteScreen {
             let caption = match self.focus {
                 NoteField::Party => "Ledgers",
                 NoteField::Tracking(..) => "Tracking numbers",
+                NoteField::Order(..) => "Order numbers",
                 NoteField::Godown(..) => "Godowns",
                 NoteField::Date
                 | NoteField::Item(..)
+                | NoteField::Due(..)
                 | NoteField::Qty(..)
                 | NoteField::Rate(..)
                 | NoteField::Narration => "Stock items",
@@ -252,6 +282,8 @@ impl StockNoteScreen {
                 }
             }
             NoteField::Date
+            | NoteField::Order(..)
+            | NoteField::Due(..)
             | NoteField::Tracking(..)
             | NoteField::Qty(..)
             | NoteField::Rate(..)
@@ -373,10 +405,13 @@ impl StockNoteScreen {
     )]
     fn draw_lines(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         ui.add_space(10.0);
-        let godown = asks_godown(masters);
-        let cols: &[Col] = if godown { &COLS_GODOWN } else { &COLS };
+        let layout = columns(self.draft.kind, self.shows_order(), asks_godown(masters));
+        let cols: Vec<Col> = layout.iter().map(|(c, _)| *c).collect();
+        let fy = self.fy;
         let focused = match cx.focus {
             NoteField::Item(i)
+            | NoteField::Order(i)
+            | NoteField::Due(i)
             | NoteField::Tracking(i)
             | NoteField::Godown(i)
             | NoteField::Qty(i)
@@ -407,21 +442,76 @@ impl StockNoteScreen {
             })
             .collect();
         let count = self.draft.rows.len();
+        let is_order = self.draft.kind.is_order();
         let rows = &mut self.draft.rows;
+        let focus = cx.focus;
         sheet::lines(
             ui,
-            cols,
+            &cols,
             count,
             |r| focused == Some(r),
             |ui, r, c| {
                 let Some(row) = rows.get_mut(r) else {
                     return;
                 };
-                let col = if godown || c < 3 { c } else { c + 1 };
+                let Some((_, cell)) = layout.get(c) else {
+                    return;
+                };
                 let id = |what: &str| base.with((what, r));
-                match col {
-                    0 => cell_text(ui, &r.saturating_add(1).to_string()),
-                    1 => {
+                match cell {
+                    Cell::Number => cell_text(ui, &r.saturating_add(1).to_string()),
+                    Cell::Order => {
+                        let hint = if row.item.is_some() && !is_order {
+                            "Pick an order"
+                        } else {
+                            ""
+                        };
+                        field(
+                            ui,
+                            cx,
+                            id("order"),
+                            NoteField::Order(r),
+                            &mut row.order_text,
+                            ("Order No.", hint),
+                            false,
+                        );
+                    }
+                    Cell::Due => {
+                        let long = (!row.due_text.trim().is_empty())
+                            .then(|| super::parse_entry_date(&row.due_text, fy).ok())
+                            .flatten()
+                            .map(crate::ui::format::date);
+                        match long {
+                            Some(mut text) if focus != NoteField::Due(r) => {
+                                field(
+                                    ui,
+                                    cx,
+                                    id("due"),
+                                    NoteField::Due(r),
+                                    &mut text,
+                                    ("Due on", ""),
+                                    false,
+                                );
+                            }
+                            Some(_) | None => {
+                                let hint = if focus == NoteField::Due(r) {
+                                    "dd-mm-yyyy"
+                                } else {
+                                    ""
+                                };
+                                field(
+                                    ui,
+                                    cx,
+                                    id("due"),
+                                    NoteField::Due(r),
+                                    &mut row.due_text,
+                                    ("Due on", hint),
+                                    false,
+                                );
+                            }
+                        }
+                    }
+                    Cell::Item => {
                         let hint = if row.is_blank() { NEXT_ITEM_HINT } else { "" };
                         field(
                             ui,
@@ -433,7 +523,7 @@ impl StockNoteScreen {
                             false,
                         );
                     }
-                    2 => {
+                    Cell::Tracking => {
                         let hint = if row.item.is_some() {
                             "Pick a tracking number"
                         } else {
@@ -449,7 +539,7 @@ impl StockNoteScreen {
                             false,
                         );
                     }
-                    3 => {
+                    Cell::Godown => {
                         field(
                             ui,
                             cx,
@@ -460,7 +550,7 @@ impl StockNoteScreen {
                             false,
                         );
                     }
-                    4 => {
+                    Cell::Qty => {
                         if let Some(unit) = units.get(r).filter(|u| !u.is_empty()) {
                             cell_text(ui, unit);
                         }
@@ -474,7 +564,7 @@ impl StockNoteScreen {
                             true,
                         );
                     }
-                    5 => {
+                    Cell::Rate => {
                         field(
                             ui,
                             cx,
@@ -485,7 +575,7 @@ impl StockNoteScreen {
                             true,
                         );
                     }
-                    _ => cell_text(ui, amounts.get(r).map_or("", String::as_str)),
+                    Cell::Amount => cell_text(ui, amounts.get(r).map_or("", String::as_str)),
                 }
             },
         );
@@ -498,7 +588,7 @@ impl StockNoteScreen {
         let kind = self.draft.kind;
         let total = self
             .draft
-            .lines(masters)
+            .lines(masters, self.fy)
             .ok()
             .and_then(|lines| inventory_total(&lines).ok());
         let value = total.map_or_else(

@@ -2534,6 +2534,7 @@ impl ItemInvoiceScreen {
                         }
                         self.draw_head(ui, base, masters, &mut cx);
                         self.draw_tracking(ui, masters);
+                        self.draw_order(ui, masters);
                         self.draw_lines(ui, base, masters, &mut cx);
                         if self.more_open {
                             self.draw_more(ui, base, masters, &mut cx);
@@ -2805,6 +2806,7 @@ impl Screen for ItemInvoiceScreen {
         self.drive_compute(ui, ctx);
         self.drive_extras(ui, ctx);
         self.drive_tracking(ui, ctx);
+        self.drive_order(ui, ctx);
         let action = if let Some(books) = ctx.books.as_ref() {
             self.draw(ui, &books.masters)
         } else {
