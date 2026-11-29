@@ -306,6 +306,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

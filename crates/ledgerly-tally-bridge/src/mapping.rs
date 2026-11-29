@@ -1337,11 +1337,9 @@ impl State {
             ledger_lines,
             inventory_lines: stock.inventory,
             gst: None,
-            tally: Some(TallyRef {
-                guid: guid.to_owned(),
-                alter_id: v.alter_id,
-            }),
+            tally: crate::file_import::tally_ref(Some(guid), v.alter_id),
             extra: voucher_extra(v),
+            price_level: None,
         };
         self.vouchers.insert(id, voucher.clone());
         self.events.push(Event::VoucherPosted(voucher));

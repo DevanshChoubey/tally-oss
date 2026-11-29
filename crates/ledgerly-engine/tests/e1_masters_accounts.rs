@@ -115,6 +115,7 @@ fn voucher(id: u64, status: VoucherStatus, lines: Vec<LedgerLine>) -> Voucher {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

@@ -122,6 +122,7 @@ fn voucher(id: u64, date: Date, status: VoucherStatus, line: LedgerLine) -> Vouc
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

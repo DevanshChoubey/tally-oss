@@ -674,6 +674,8 @@ mod merge {
             reference: base.reference.clone(),
             reference_date: base.reference_date,
             gst: base.gst.clone(),
+            // Not in the pull (round s25): the level saved here is kept.
+            price_level: base.price_level.clone(),
             ..fresh.clone()
         }
     }

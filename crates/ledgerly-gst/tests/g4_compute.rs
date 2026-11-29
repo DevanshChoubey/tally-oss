@@ -257,6 +257,7 @@ fn base_voucher(mode: VoucherMode, place: Option<u8>) -> Voucher {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

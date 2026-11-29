@@ -144,6 +144,7 @@ fn journal(id: u64, on: Date, status: VoucherStatus, lines: Vec<LedgerLine>) -> 
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

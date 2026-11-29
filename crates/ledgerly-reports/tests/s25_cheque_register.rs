@@ -153,6 +153,7 @@ fn voucher(c: &Chq) -> Voucher {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

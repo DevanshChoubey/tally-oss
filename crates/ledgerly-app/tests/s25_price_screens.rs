@@ -308,6 +308,97 @@ fn the_item_form_shows_and_saves_the_standard_selling_prices() {
     assert!(api.execute(Command::AlterStockItem(twice)).is_err());
 }
 
+/// The item form's Standard Cost rows (mock `masters.item-standard-price`; the set up standard
+/// selling price page, read 2026-11-29: the Standard Rates screen of an altered item has a
+/// "Standard Cost" with "Applicable From" and "Rate per" unit beside the Standard Selling Price).
+/// Seen failing: the draft had no `standard_costs` field.
+#[test]
+fn the_item_form_shows_and_saves_the_standard_costs() {
+    use ledgerly_model::ValuationMethod;
+    let (mut api, books) = priced("s25_pr_cost.ledgerly");
+    let nozzle = item(&books, "Brass nozzle set (6 pc)");
+    let mut it = books.masters.stock_items[&nozzle].clone();
+    it.standard_costs = vec![StandardCost {
+        from: date!(2026 - 04 - 01),
+        rate: Rate(dec("410.00")),
+    }];
+    committed(&mut api, Command::AlterStockItem(it));
+    let books = api.books().unwrap().value().unwrap();
+    let mut screen = alter_item(&books, "Brass nozzle set (6 pc)");
+    let Some(MasterDraft::StockItem(d)) = screen.draft_mut() else {
+        panic!("no item form");
+    };
+    // provenance: derived. The cost set above, shown as stored.
+    assert_eq!(d.standard_costs, vec![row("01-04-2026", "410.00")]);
+    // A row typed before an earlier one is saved in date order; the engine wants them in order.
+    d.standard_costs.insert(0, row("01-11-2026", "425.00"));
+    d.standard_costs.push(row("", ""));
+    d.valuation = ValuationMethod::StandardCost;
+    let snapshot = screen
+        .draft()
+        .unwrap()
+        .build(&books, Some(nozzle.0))
+        .unwrap();
+    let ledgerly_model::MasterSnapshot::StockItem(built) = snapshot else {
+        panic!("not an item");
+    };
+    // provenance: derived, from the rows above, in date order; the selling prices are untouched.
+    assert_eq!(
+        built.standard_costs,
+        vec![
+            StandardCost {
+                from: date!(2026 - 04 - 01),
+                rate: Rate(dec("410.00")),
+            },
+            StandardCost {
+                from: date!(2026 - 11 - 01),
+                rate: Rate(dec("425.00")),
+            },
+        ]
+    );
+    assert_eq!(built.standard_prices.len(), 2);
+    assert_eq!(built.valuation, ValuationMethod::StandardCost);
+    committed(&mut api, Command::AlterStockItem(built));
+    let books = api.books().unwrap().value().unwrap();
+    // Half a row is refused, naming the field; two costs for one date are the engine's to refuse.
+    let mut screen = alter_item(&books, "Brass nozzle set (6 pc)");
+    let Some(MasterDraft::StockItem(d)) = screen.draft_mut() else {
+        panic!("no item form");
+    };
+    d.standard_costs.push(row("", "430.00"));
+    assert!(matches!(
+        screen.draft().unwrap().build(&books, Some(nozzle.0)),
+        Err(MasterError::Invalid { ref field, .. }) if field == "Standard Cost"
+    ));
+    let Some(MasterDraft::StockItem(d)) = screen.draft_mut() else {
+        panic!("no item form");
+    };
+    d.standard_costs.pop();
+    d.standard_costs.push(row("01-11-2026", "430.00"));
+    let twice = screen
+        .draft()
+        .unwrap()
+        .build(&books, Some(nozzle.0))
+        .unwrap();
+    let ledgerly_model::MasterSnapshot::StockItem(twice) = twice else {
+        panic!("not an item");
+    };
+    assert!(api.execute(Command::AlterStockItem(twice)).is_err());
+    // Standard cost valuation with every cost row cleared has no rate, so it is refused.
+    let mut screen = alter_item(&books, "Brass nozzle set (6 pc)");
+    let Some(MasterDraft::StockItem(d)) = screen.draft_mut() else {
+        panic!("no item form");
+    };
+    d.standard_costs.clear();
+    assert!(
+        screen
+            .draft()
+            .unwrap()
+            .build(&books, Some(nozzle.0))
+            .is_err()
+    );
+}
+
 /// `priced`, with Kisan Seva Kendra's "Pricing level applicable" set to Dealer.
 fn priced_party(name: &str) -> (Api, Books) {
     let (mut api, books) = priced(name);
@@ -651,10 +742,12 @@ fn clearing_every_slab_removes_the_list_and_keeps_the_others() {
     );
 }
 
-/// Checked by mutation (round s25): carrying on past the refusal (the pump then saved too), and
-/// dropping the names saved before it, each failed the assertion on the notice's ending.
+/// The save is one engine command for the whole list (round s25), so a refusal saves no item.
+/// Replaces the earlier test of a save that stopped at the refusal and kept the items saved
+/// before it (the partial save the coordinator asked to remove). Seen failing against that save:
+/// the nozzle's new list was kept.
 #[test]
-fn a_refusal_stops_the_save_and_says_what_was_saved_before_it() {
+fn a_refusal_saves_no_item_of_the_list() {
     let (api, books) = priced("s25_pl_refused.ledgerly");
     let mut app = ctx(&books, Some(ApiWorker::spawn(api).unwrap()));
     let mut s = price_list(&books, &mut app, "Dealer", "01-11-2026");
@@ -673,25 +766,20 @@ fn a_refusal_stops_the_save_and_says_what_was_saved_before_it() {
     let notice = s.notice_text().unwrap().to_owned();
     assert!(s.notice_is_error());
     // provenance: derived. The slabs below 10 and from 5 both hold 5 to 9, which the engine
-    // refuses; its reason is shown after the item's name.
+    // refuses; its reason is shown, and nothing is saved.
     assert!(
-        notice.starts_with("Not saved: Hand sprayer 16 L: ") && notice.contains("overlap"),
+        notice.starts_with("Not saved: ") && notice.contains("overlap"),
         "{notice}"
     );
-    assert!(
-        notice.ends_with(" Saved before it: Brass nozzle set (6 pc)."),
-        "{notice}"
-    );
+    assert!(!notice.contains("Saved before it"), "{notice}");
     let after = books_now(&app);
-    assert_eq!(after.masters.stock_items[&nozzle].prices.len(), 1);
-    assert_eq!(
-        lists(&after, "Hand sprayer 16 L"),
-        lists(&books, "Hand sprayer 16 L")
-    );
-    assert_eq!(
-        lists(&after, "Monoblock pump 1 HP"),
-        lists(&books, "Monoblock pump 1 HP")
-    );
+    for name in [
+        "Brass nozzle set (6 pc)",
+        "Hand sprayer 16 L",
+        "Monoblock pump 1 HP",
+    ] {
+        assert_eq!(lists(&after, name), lists(&books, name), "{name}");
+    }
 }
 
 /// Checked by mutation (round s25): sending a change although a row could not be read failed the
@@ -793,4 +881,71 @@ fn a_stock_group_lists_its_items_and_those_of_its_sub_groups() {
     let names: Vec<&str> = s.draft().blocks.iter().map(|b| b.name.as_str()).collect();
     // provenance: derived. The sprayer is in the group, the pump in its sub-group.
     assert_eq!(names, vec!["Hand sprayer 16 L", "Monoblock pump 1 HP"]);
+}
+
+/// The Price Level chosen on a sales invoice is saved on the voucher, shown when the saved
+/// voucher is opened, and kept when the voucher is altered (coordinator's round s25 brief: the
+/// product keeps the level on the voucher; the sales with price list page says the level is
+/// chosen on the invoice, defaulting from the party, read 2026-11-29). Seen failing: the built
+/// voucher had no level (`price_level` was None).
+#[test]
+fn the_invoice_s_price_level_is_saved_shown_and_kept() {
+    let (api, books) = priced_party("s25_pr_keep.ledgerly");
+    let mut s = invoice(&books, BaseVoucherKind::Sales);
+    let mut app = ctx(&books, Some(ApiWorker::spawn(api).unwrap()));
+    set_party(&mut s, &books, "Kisan Seva Kendra");
+    set_line(&mut s, &books, 0, "Hand sprayer 16 L", "12", "");
+    s.draft_mut().account = Some(ledger(&books, "Sales"));
+    "Sales".clone_into(&mut s.draft_mut().account_text);
+    run_until(&mut s, &mut app, ItemInvoiceScreen::prices_settled);
+    s.set_price_level(Some("Retail".to_owned()));
+    run_until(&mut s, &mut app, ItemInvoiceScreen::prices_settled);
+    let fy = FinancialYear::april(2026).unwrap();
+    let voucher = s.draft().build_voucher(&books.masters, fy).unwrap();
+    // provenance: derived. The level picked on the invoice (Retail over the party's Dealer).
+    assert_eq!(voucher.price_level.as_deref(), Some("Retail"));
+    let id = on_worker(&app, move |api| {
+        match api.execute(Command::PostVoucher(voucher)).unwrap() {
+            Outcome::Value(c) => c.posted.unwrap().id,
+            Outcome::Unsupported(u) => panic!("{u:?}"),
+        }
+    });
+    let books = books_now(&app);
+    // provenance: derived. The posted voucher keeps the level it was saved with.
+    assert_eq!(books.vouchers[&id].price_level.as_deref(), Some("Retail"));
+    let view = ledgerly_app::screens::report_view::voucher_view(&books, id).unwrap();
+    assert_eq!(view.price_level.as_deref(), Some("Retail"));
+    // An alteration of something else (the narration) keeps the level.
+    let mut altered = books.vouchers[&id].clone();
+    "Altered".clone_into(&mut altered.narration);
+    on_worker(&app, move |api| {
+        match api.execute(Command::AlterVoucher(altered)).unwrap() {
+            Outcome::Value(_) => {}
+            Outcome::Unsupported(u) => panic!("{u:?}"),
+        }
+    });
+    let books = books_now(&app);
+    // provenance: derived. Nothing in the alteration names a level, so it is kept.
+    assert_eq!(books.vouchers[&id].price_level.as_deref(), Some("Retail"));
+    assert_eq!(books.vouchers[&id].narration, "Altered");
+}
+
+/// A purchase invoice has no Price Level, so its voucher saves none. Checked by mutation: with
+/// the level saved for every kind, the assertion failed.
+#[test]
+fn a_purchase_voucher_saves_no_price_level() {
+    let (api, books) = priced_party("s25_pr_nolevel.ledgerly");
+    let mut s = invoice(&books, BaseVoucherKind::Purchase);
+    let mut app = ctx(&books, Some(ApiWorker::spawn(api).unwrap()));
+    set_party(&mut s, &books, "Kisan Seva Kendra");
+    set_line(&mut s, &books, 0, "Hand sprayer 16 L", "12", "1300");
+    s.draft_mut().account = Some(ledger(&books, "Purchases"));
+    "Purchases".clone_into(&mut s.draft_mut().account_text);
+    run_until(&mut s, &mut app, |_| true);
+    // Even a level left in the draft is not saved on a purchase.
+    s.draft_mut().price_level = Some("Dealer".to_owned());
+    let fy = FinancialYear::april(2026).unwrap();
+    let voucher = s.draft().build_voucher(&books.masters, fy).unwrap();
+    // provenance: derived. Price lists are selling rates; a purchase names no level.
+    assert_eq!(voucher.price_level, None);
 }

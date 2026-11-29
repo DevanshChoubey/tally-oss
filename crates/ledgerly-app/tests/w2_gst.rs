@@ -94,6 +94,7 @@ fn voucher(id: VoucherId, on: time::Date) -> Voucher {
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
+        price_level: None,
     }
 }
 

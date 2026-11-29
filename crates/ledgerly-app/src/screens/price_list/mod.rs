@@ -22,7 +22,7 @@ use std::str::FromStr;
 
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, Decimal, FinancialYear, Outcome, Qty, Rate, StockGroupId, StockItemId};
-use ledgerly_model::{Books, Masters, PriceList, PriceSlab, StockItem};
+use ledgerly_model::{Books, Masters, PriceSlab};
 
 use crate::i18n::Tr;
 use crate::screens::price_levels::PriceLevels;
@@ -109,31 +109,6 @@ pub struct PriceChange {
     pub name: String,
     /// The new slabs; empty removes the item's list of this level and date.
     pub slabs: Vec<PriceSlab>,
-}
-
-/// Puts `slabs` as `item`'s list of `level` from `from`, replacing the list of that level and
-/// date it has; empty `slabs` removes that list. Every other list is kept.
-pub fn replace_list(item: &mut StockItem, level: &str, from: Date, slabs: Vec<PriceSlab>) {
-    let at = item
-        .prices
-        .iter()
-        .position(|p| p.level == level && p.applicable_from == from);
-    match (at, slabs.is_empty()) {
-        (Some(i), true) => {
-            item.prices.remove(i);
-        }
-        (Some(i), false) => {
-            if let Some(list) = item.prices.get_mut(i) {
-                list.slabs = slabs;
-            }
-        }
-        (None, true) => {}
-        (None, false) => item.prices.push(PriceList {
-            level: level.to_owned(),
-            applicable_from: from,
-            slabs,
-        }),
-    }
 }
 
 /// The stock groups `group` and every group under it.
@@ -272,62 +247,41 @@ impl PriceListDraft {
     }
 }
 
-/// What the save job answers: the items saved, then the item the engine refused and why.
+/// What the save job answers: the items and slabs of the list and their names, and, when the
+/// engine refused the list, why. A refused list saves no item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SaveReply {
     saved: Vec<(StockItemId, Vec<PriceSlab>)>,
     saved_names: Vec<String>,
-    failed: Option<(String, String)>,
+    failed: Option<String>,
 }
 
-/// Alters each item of `changes` in turn, each taken from the books as they are at that moment so
-/// nothing saved meanwhile is lost; stops at the first the engine refuses.
+/// Saves the whole list as one command, so the engine saves every item or none.
 fn save_job(api: &mut Api, level: &str, from: Date, changes: Vec<PriceChange>) -> SaveReply {
-    let mut reply = SaveReply {
-        saved: Vec::new(),
-        saved_names: Vec::new(),
-        failed: None,
+    let lists: Vec<(StockItemId, Vec<PriceSlab>)> =
+        changes.iter().map(|c| (c.item, c.slabs.clone())).collect();
+    let failed = match api.execute(Command::SetPriceList {
+        level: level.to_owned(),
+        applicable_from: from,
+        lists: lists.clone(),
+    }) {
+        Ok(Outcome::Value(_)) => None,
+        Ok(Outcome::Unsupported(u)) => Some(unsupported_text(&u)),
+        Err(e) => Some(e.to_string()),
     };
-    for change in changes {
-        let outcome = api
-            .books()
-            .map_err(|e| e.to_string())
-            .and_then(|b| match b {
-                Outcome::Value(books) => books
-                    .masters
-                    .stock_items
-                    .get(&change.item)
-                    .cloned()
-                    .ok_or_else(|| "the item no longer exists".to_owned()),
-                Outcome::Unsupported(u) => Err(unsupported_text(&u)),
-            });
-        let mut item = match outcome {
-            Ok(item) => item,
-            Err(reason) => {
-                reply.failed = Some((change.name, reason));
-                break;
-            }
+    if failed.is_some() {
+        return SaveReply {
+            saved: Vec::new(),
+            saved_names: Vec::new(),
+            failed,
         };
-        replace_list(&mut item, level, from, change.slabs.clone());
-        match api.execute(Command::AlterStockItem(item)) {
-            Ok(Outcome::Value(_)) => {
-                reply.saved.push((change.item, change.slabs));
-                reply.saved_names.push(change.name);
-            }
-            Ok(Outcome::Unsupported(u)) => {
-                reply.failed = Some((change.name, unsupported_text(&u)));
-                break;
-            }
-            Err(e) => {
-                reply.failed = Some((change.name, e.to_string()));
-                break;
-            }
-        }
     }
-    if !reply.saved.is_empty() {
-        crate::shell::submit::note_changed();
+    crate::shell::submit::note_changed();
+    SaveReply {
+        saved: lists,
+        saved_names: changes.into_iter().map(|c| c.name).collect(),
+        failed: None,
     }
-    reply
 }
 
 /// The notice under the rows.
@@ -524,16 +478,8 @@ impl PriceListScreen {
         }
         let names = reply.saved_names.join(", ");
         self.notice = Some(match reply.failed {
-            Some((item, reason)) => {
-                let mut text = self.tr.tf(
-                    "price_list.not_saved",
-                    &[("reason", &format!("{item}: {reason}"))],
-                );
-                if !reply.saved_names.is_empty() {
-                    text.push(' ');
-                    text.push_str(&self.tr.tf("price_list.saved_before", &[("items", &names)]));
-                }
-                Notice::Failed(text)
+            Some(reason) => {
+                Notice::Failed(self.tr.tf("price_list.not_saved", &[("reason", &reason)]))
             }
             None => Notice::Saved(self.tr.tf(
                 "price_list.saved",

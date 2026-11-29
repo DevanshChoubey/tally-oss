@@ -201,3 +201,30 @@ pub fn levels<'a>(items: impl IntoIterator<Item = &'a StockItem>) -> Vec<String>
         .collect();
     set.into_iter().map(str::to_owned).collect()
 }
+
+/// Puts `slabs` as `item`'s list of `level` from `from`, replacing the list of that level and
+/// date it has; empty `slabs` removes that list. Every other list is kept. Level names compare
+/// after trimming.
+pub fn replace_list(item: &mut StockItem, level: &str, from: Date, slabs: Vec<PriceSlab>) {
+    let level = level.trim();
+    let at = item
+        .prices
+        .iter()
+        .position(|p| p.level.trim() == level && p.applicable_from == from);
+    match (at, slabs.is_empty()) {
+        (Some(i), true) => {
+            item.prices.remove(i);
+        }
+        (Some(i), false) => {
+            if let Some(list) = item.prices.get_mut(i) {
+                list.slabs = slabs;
+            }
+        }
+        (None, true) => {}
+        (None, false) => item.prices.push(PriceList {
+            level: level.to_owned(),
+            applicable_from: from,
+            slabs,
+        }),
+    }
+}

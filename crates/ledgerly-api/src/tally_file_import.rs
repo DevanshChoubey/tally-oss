@@ -740,6 +740,10 @@ fn voucher_steps(
                 voucher.number.clone_from(&existing.number);
                 voucher.series.clone_from(&existing.series);
             }
+            // The file's Price Level is not read (round s25), so the one saved here is kept.
+            if voucher.price_level.is_none() {
+                voucher.price_level.clone_from(&existing.price_level);
+            }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }
         None => (Staged::PostVoucher(voucher), Applied::Created),

@@ -1888,15 +1888,34 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
     through the product's own menus, which the app does not copy. Its Stock group list adds "All
     items" (ours), and a group takes its sub-groups' items as well. It prefills from each item's
     list of exactly that level and Applicable From date; a list of an earlier date is not copied in.
-    Rates are per the item's base unit; a rate per an alternate unit is **NOT BUILT**.
-  - Saving alters each changed item in turn: a refusal stops the run and names the items saved
-    before it, which stay saved (the engine has no one-step change of many items).
-  - The Standard Selling Price rows are on the stock item form when an item is altered, not when
-    it is created. **NOT BUILT** a standard cost editor (`StockItem.standard_costs` is kept as is).
+    Rates and slab quantities are per the item's base unit. No help page read documents a rate per
+    an alternate unit, so none is built: the set up price list page (read 2026-11-29) has only
+    "From", "Less than", "Rate" and "Disc. %"; the price list page (read 2026-11-29) speaks of a
+    quantity range only; the sales with price list page (read 2026-11-29) names no unit; the
+    set up standard selling price page and the ERP 9 manage buying and selling prices page
+    (<https://help.tallysolutions.com/docs/te9rel66/sales/selling-buying-prices-tally.htm>, read
+    2026-11-29) give standard rates as "Rate per unit" only. An invoice line is always in the
+    item's own unit, so a listed rate never meets a quantity in another unit.
+  - Saving is one engine command for the whole list (`Command::SetPriceList`): every item's list
+    is checked and its events committed in one store transaction, so a refusal of any item (its
+    slabs overlap, it is given twice, it no longer exists) saves no item of the list.
+  - The Standard Cost and Standard Selling Price rows are on the stock item form when an item is
+    altered, not when it is created (the set up standard selling price page, read 2026-11-29:
+    both are in the Standard Rates of an altered item, each an Applicable From date and a "Rate
+    per" unit). Standard Cost rows are saved in date order, as the engine wants them; two for one
+    date or one below zero is refused by the engine. Standard cost valuation needs a Standard
+    Cost row, so a new item cannot take it until it is altered.
   - The sales invoice's Price Level is taken from the party's ledger and can be changed; the
     engine fills the rate and discount of each line whose rate is blank or still the engine's,
-    and a rate typed is kept. **NOT BUILT** keeping the level on the saved voucher: a reopened
-    invoice shows its saved rates, not a level. A purchase invoice has no Price Level.
+    and a rate typed is kept. A purchase invoice has no Price Level.
+  - The level is saved on the voucher (`Voucher.price_level`, absent in records written before
+    it, which keep their bytes and record hashes): the voucher view shows "Price Level: Dealer"
+    above the narration (mock `balance-sheet.voucher-price-level`), and an alteration through
+    the API, a pull again, or an XML import that overwrites the voucher keeps it (neither reads a
+    level from the other program). The sales with price list page (read 2026-11-29) says the
+    level is chosen on the invoice; it does not say whether the printed invoice shows it, so the
+    print does not. The app has no voucher alteration screen yet, and the CLI has no voucher
+    display, so neither shows the level.
 
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 
