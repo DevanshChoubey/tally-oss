@@ -9,7 +9,9 @@
 //!
 //! Seen failing (round s25): the two pending tests failed before the `stock` command existed (exit
 //! 2, unknown subcommand); the held test failed before `stock held` existed (unrecognized
-//! subcommand). `stock held` sources: the physical stock page
+//! subcommand); the orders test failed before `stock orders` existed (unrecognized subcommand).
+//! `stock orders` sources: the sales order page (<https://help.tallysolutions.com/sales-order-tally/>,
+//! read 2026-11-29): an order stays open until its quantity is billed. `stock held` sources: the physical stock page
 //! (<https://help.tallysolutions.com/physical-stock/>, read 2026-11-29): a count is entered per
 //! item, godown and batch.
 
@@ -72,6 +74,7 @@ fn line(qty: i64, rupees: i64, tracking: &str) -> InventoryLine {
         refs: LineRefs {
             side: None,
             tracking: Some(tracking.to_owned()),
+            ..LineRefs::default()
         },
     }
 }
@@ -231,4 +234,45 @@ fn stock_held_lists_the_book_quantity_per_godown_for_a_count() {
          item\tgodown\tbatch\tbook\n\
          Widget\tMain Location\t\t102\n"
     );
+}
+
+#[test]
+fn stock_orders_lists_the_order_outstanding() {
+    let (dir, file) = company();
+    let mut api = ledgerly_api::Api::open(std::path::Path::new(&file)).unwrap();
+    let mut order = note(
+        4,
+        BaseVoucherKind::SalesOrder,
+        date!(2026 - 06 - 03),
+        8,
+        1_200,
+        "-",
+    );
+    order.party = Some(KA_BUYER);
+    order.inventory_lines[0].refs = LineRefs {
+        order: Some("SO/1".to_owned()),
+        due: Some(date!(2026 - 06 - 20)),
+        ..LineRefs::default()
+    };
+    ok(api.execute(Command::PostVoucher(order)));
+    drop(api);
+    let text = stdout(&ledgerly(&[
+        "stock",
+        "orders",
+        &file,
+        "--side",
+        "sales",
+        "--on",
+        "2026-06-30",
+    ]));
+    // provenance: derived. SO/1 to Ka Buyer on 3 June orders 8 Widgets due 20 June; nothing is
+    // delivered or billed against it: 8 pending.
+    assert_eq!(
+        text,
+        "side\tsales\n\
+         as on\t2026-06-30\n\
+         order\tparty\titem\tdate\tdue on\tordered\tdone\tpending\n\
+         SO/1\tKa Buyer\tWidget\t2026-06-03\t2026-06-20\t8\t0\t8\n"
+    );
+    drop(dir);
 }

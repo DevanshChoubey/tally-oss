@@ -136,7 +136,8 @@ enum Cmd {
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
     /// Stock: the bills pending list of delivery and receipt notes not yet fully billed, and the
-    /// stock held per godown and batch on a date (the book side of a physical count).
+    /// stock held per godown and batch on a date (the book side of a physical count), and the
+    /// sales and purchase orders outstanding.
     Stock {
         /// What to do.
         #[command(subcommand)]

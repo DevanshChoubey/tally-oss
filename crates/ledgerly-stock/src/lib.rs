@@ -4,6 +4,7 @@ pub mod avg;
 pub mod fifo;
 pub mod journal;
 pub mod negative;
+pub mod orders;
 pub mod other_methods;
 pub mod positions;
 pub mod tracking;

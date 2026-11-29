@@ -144,53 +144,90 @@ pub(crate) fn run(
         Command::AlterCostCentre(c) => masters_stock::alter_cost_centre(c, books),
         Command::DeleteCostCentre(id) => masters_stock::delete_cost_centre(id, books),
         Command::PostVoucher(v) => {
-            check_stock_journal(&v, books)?;
-            check_tracking(&v, books)?;
-            check_counts_with(books, |vouchers| {
-                let mut new = v.clone();
-                if vouchers.contains_key(&new.id) {
-                    // An id the engine assigns on posting: any free id does for the projection.
-                    let free = vouchers
-                        .keys()
-                        .map(|k| k.0)
-                        .max()
-                        .unwrap_or(0)
-                        .saturating_add(1);
-                    new.id = ledgerly_core::VoucherId(free);
-                }
-                vouchers.insert(new.id, new);
-            })?;
+            check_post(&v, books)?;
             vouchers::post_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
         }
         Command::AlterVoucherType(vt) => {
             ledgerly_engine::masters_voucher_type::alter_voucher_type(vt, books)
         }
         Command::AlterVoucher(v) => {
-            check_stock_journal(&v, books)?;
-            check_tracking(&v, books)?;
-            check_counts_with(books, |vouchers| {
-                vouchers.insert(v.id, v.clone());
-            })?;
+            check_alter(&v, books)?;
             vouchers::alter_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
         }
         Command::CancelVoucher(id) => {
-            // A cancelled voucher keeps no stock lines (load.rs, "amounts removed").
-            check_counts_with(books, |vouchers| {
-                if let Some(v) = vouchers.get_mut(&id) {
-                    v.inventory_lines.clear();
-                }
-            })?;
+            check_cancel(id, books)?;
             vouchers::cancel_voucher_with_lock(id, books, lock)
         }
         Command::DeleteVoucher(id) => {
-            check_counts_with(books, |vouchers| {
-                vouchers.remove(&id);
-            })?;
+            check_delete(id, books)?;
             vouchers::delete_voucher_with_lock(id, books, lock)
         }
         Command::LockPeriod(until) => locks::lock_period(until, books),
         Command::ConfirmBankMatch(matched) => confirm_bank_match(matched, books, lock),
     }
+}
+
+/// The stock checks before a voucher is posted (round s25).
+fn check_post(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    check_stock_journal(v, books)?;
+    check_tracking(v, books)?;
+    check_orders(v, books)?;
+    check_counts_with(books, |vouchers| {
+        let mut new = v.clone();
+        if vouchers.contains_key(&new.id) {
+            // An id the engine assigns on posting: any free id does for the projection.
+            let free = vouchers
+                .keys()
+                .map(|k| k.0)
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1);
+            new.id = ledgerly_core::VoucherId(free);
+        }
+        vouchers.insert(new.id, new);
+    })?;
+    Ok(())
+}
+
+/// The stock checks before a voucher is altered (round s25).
+fn check_alter(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    check_stock_journal(v, books)?;
+    check_tracking(v, books)?;
+    check_orders(v, books)?;
+    check_orders_with(books, |vouchers| {
+        vouchers.insert(v.id, v.clone());
+    })?;
+    check_counts_with(books, |vouchers| {
+        vouchers.insert(v.id, v.clone());
+    })?;
+    Ok(())
+}
+
+/// The stock checks before a voucher is cancelled (round s25).
+fn check_cancel(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), EngineError> {
+    // A cancelled voucher keeps no stock lines (load.rs, "amounts removed").
+    check_orders_with(books, |vouchers| {
+        if let Some(v) = vouchers.get_mut(&id) {
+            v.status = ledgerly_model::VoucherStatus::Cancelled;
+        }
+    })?;
+    check_counts_with(books, |vouchers| {
+        if let Some(v) = vouchers.get_mut(&id) {
+            v.inventory_lines.clear();
+        }
+    })?;
+    Ok(())
+}
+
+/// The stock checks before a voucher is deleted (round s25).
+fn check_delete(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), EngineError> {
+    check_orders_with(books, |vouchers| {
+        vouchers.remove(&id);
+    })?;
+    check_counts_with(books, |vouchers| {
+        vouchers.remove(&id);
+    })?;
+    Ok(())
 }
 
 /// Refuses a stock journal whose stock could not be valued (round s25,
@@ -273,6 +310,37 @@ fn check_counts(
         }
         Ok(_) | Err(_) => Ok(()),
     }
+}
+
+/// Refuses order numbers that do not fit the books (round s25,
+/// `ledgerly_stock::orders::check_voucher`).
+fn check_orders(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    ledgerly_stock::orders::check_voucher(v, books).map_err(|e| EngineError::Invalid {
+        field: "inventory_lines".to_owned(),
+        reason: e.to_string(),
+    })
+}
+
+/// Refuses a change that would leave a note or invoice against an order that no longer has its
+/// number, party or item (an order altered, cancelled or deleted). `change` edits a copy of the
+/// books' vouchers.
+fn check_orders_with(
+    books: &Books,
+    change: impl FnOnce(&mut std::collections::BTreeMap<ledgerly_core::VoucherId, Voucher>),
+) -> Result<(), EngineError> {
+    let referenced = books
+        .vouchers
+        .values()
+        .any(|v| v.inventory_lines.iter().any(|l| l.refs.order.is_some()));
+    if !referenced {
+        return Ok(());
+    }
+    let mut copy = books.clone();
+    change(&mut copy.vouchers);
+    ledgerly_stock::orders::check_books(&copy).map_err(|e| EngineError::Invalid {
+        field: "inventory_lines".to_owned(),
+        reason: e.to_string(),
+    })
 }
 
 /// Refuses tracking numbers that do not fit the books (round s25,

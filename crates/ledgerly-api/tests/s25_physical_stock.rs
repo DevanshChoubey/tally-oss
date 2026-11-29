@@ -74,6 +74,7 @@ fn line(
         refs: LineRefs {
             side,
             tracking: None,
+            ..LineRefs::default()
         },
     }
 }

@@ -89,6 +89,7 @@ fn line(qty: i64, rupees: i64, ledger: Option<LedgerId>, tracking: Option<&str>)
         refs: LineRefs {
             side: None,
             tracking: tracking.map(str::to_owned),
+            ..LineRefs::default()
         },
     }
 }

@@ -1795,6 +1795,31 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   page says which is applied first.
 - **NOT BUILT** the Physical Stock voucher screen (Ctrl+F7).
 
+### Sales and purchase orders (round s25, engine, API and CLI)
+
+- Sources, read 2026-11-29: the sales order page (<https://help.tallysolutions.com/sales-order-tally/>):
+  the party, an Order No. (per voucher, or per stock item), each item with its Due on date,
+  quantity and rate; an order stays partly open until the rest is billed or closed. The delivery
+  note page (<https://help.tallysolutions.com/delivery-note/>): a note against a sales order,
+  selected under Order No(s), with the line's Order No. prefilled or Not Applicable. The Sales
+  Order Outstandings page (<https://help.tallysolutions.com/sales-order-outstandings/>).
+- An order moves no stock and no account. Every order line carries an Order No.; one number is
+  one order voucher's; an order needs a party.
+- A delivery note or sales invoice line may be against a sales order of the same party with that
+  item; a receipt note or purchase invoice line, against a purchase order. Deleting, cancelling
+  or altering an order that a note or invoice is against is refused, naming it.
+- `Api::order_outstanding` and `ledgerly stock orders --side --on`: per Order No., party and
+  item, ordered, done (moved by the notes and invoices against it) and pending, with the Due on
+  date; a fully met line leaves the list.
+- **NOT BUILT** an invoice line with both a tracking number and an Order No.: the note moved the
+  goods, and no page read says whether the order counts them again. Refused.
+- **NOT BUILT** a rejection against an order, and pre-closing an order (Alt+W on the
+  outstandings): no page read says what either does to the pending quantity.
+- **NOT BUILT** the value of a pending order (the outstandings page shows quantity, rate and
+  value by stock group): the rounding of pending quantity at the order rate is not given.
+- **NOT BUILT** the order screens (Ctrl+F8, Ctrl+F9), the Order No. on the note and invoice
+  screens, and the outstandings screen.
+
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 
 Sources, all read 2026-11-29: the Income-tax Act 1961 as amended

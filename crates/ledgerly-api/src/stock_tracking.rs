@@ -60,3 +60,32 @@ impl Api {
         })
     }
 }
+
+impl Api {
+    /// The order outstandings of `side` on `as_of` (round s25): per Order No., party and item,
+    /// the quantity ordered less the quantity moved by the notes and invoices against the order.
+    /// What is worked out, and what is not, is in [`ledgerly_stock::orders`]. `Unsupported` when
+    /// the stored vouchers do not fit.
+    ///
+    /// # Errors
+    /// [`ApiError::Stale`] after a saved change whose reload failed, or a store error.
+    pub fn order_outstanding(
+        &self,
+        side: TrackingSide,
+        as_of: Date,
+    ) -> Result<Outcome<Vec<ledgerly_stock::orders::Outstanding>>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        Ok(
+            match ledgerly_stock::orders::outstanding(books, side, as_of) {
+                Ok(rows) => Outcome::Value(rows),
+                Err(e) => Outcome::Unsupported(Unsupported {
+                    what: "the order outstandings".to_owned(),
+                    reason: e.to_string(),
+                }),
+            },
+        )
+    }
+}

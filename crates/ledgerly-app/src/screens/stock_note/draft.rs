@@ -319,6 +319,7 @@ fn row_line(masters: &Masters, row: &NoteRow) -> Result<InventoryLine, String> {
         refs: LineRefs {
             side: None,
             tracking,
+            ..LineRefs::default()
         },
         item: item.id,
         qty: Qty(qty),
