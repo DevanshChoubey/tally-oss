@@ -85,7 +85,8 @@ use ledgerly_api::{Command, CreatedId};
 
 pub use draft::{
     BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, PartyDraft,
-    StockItemDraft, TaxDraft, TreeDraft, UNASSIGNED_ID, UnitDraft, creation_allowed, parse_rupees,
+    StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UNASSIGNED_ID, UnitDraft,
+    creation_allowed, parse_rupees,
 };
 pub use form_ui::{address_id, line_ids, set_more_details};
 pub use list::{MasterRow, list_rows, snapshot_of};
@@ -488,6 +489,9 @@ pub struct MastersScreen {
     /// A group created from a ledger's Under field is on its way to the engine: when it is
     /// created, its id goes into the ledger form's Under.
     awaiting_group: bool,
+    /// The price levels the price lists name, from the engine (round s25), offered by a party's
+    /// "Pricing level applicable".
+    levels: crate::screens::price_levels::PriceLevels,
 }
 
 impl Default for MastersScreen {
@@ -527,6 +531,7 @@ impl MastersScreen {
             bills_for: None,
             parent: None,
             awaiting_group: false,
+            levels: crate::screens::price_levels::PriceLevels::new(),
         }
     }
 
@@ -1445,6 +1450,7 @@ impl MastersScreen {
     fn draw_form_panel(&mut self, ui: &mut Ui, books: &Books) {
         let gstin_foot = self.tr.t("masters.note.gstin_foot");
         let unit_foot = self.tr.t("masters.note.unit_foot");
+        let price_foot = self.tr.t("masters.note.standard_price_foot");
         let mut clicks = FormClicks::default();
         if let Mode::Form(form) = &mut self.mode {
             let editing = form.editing;
@@ -1459,15 +1465,22 @@ impl MastersScreen {
                 | MasterDraft::Godown(_)
                 | MasterDraft::CostCategory(_)
                 | MasterDraft::CostCentre(_) => None,
-                MasterDraft::StockItem(d) => d.unit.is_none().then_some(unit_foot.as_str()),
+                MasterDraft::StockItem(d) if d.unit.is_none() => Some(unit_foot.as_str()),
+                // The Standard Selling Price rows show when an item is altered.
+                MasterDraft::StockItem(_) => editing.is_some().then_some(price_foot.as_str()),
             };
             // An altered ledger shows its closing balance as the engine gave it (index.html:1805).
             let balance = form_balance(form, &self.balances);
             let balance = balance.as_deref();
             let party_bills = &self.bills;
+            let levels = self.levels.levels();
             let blocked = matches!(&form.draft, MasterDraft::Ledger(d)
                 if d.party.as_ref().is_some_and(|p|
                     matches!(view::check_gstin(&p.gstin), view::GstinCheck::Invalid(_))));
+            let foot = Foot {
+                text: foot,
+                blocked,
+            };
             let draft = &mut form.draft;
             // A form with every section on is taller than the window, so it scrolls and Save
             // stays in reach.
@@ -1486,7 +1499,7 @@ impl MastersScreen {
                                     editing,
                                     foot,
                                     balance,
-                                    blocked,
+                                    levels,
                                 );
                             },
                             |ui| open_bills_card(ui, party_bills),
@@ -1505,7 +1518,7 @@ impl MastersScreen {
                                     editing,
                                     foot,
                                     balance,
-                                    blocked,
+                                    levels,
                                 );
                             },
                         );
@@ -1705,16 +1718,29 @@ struct FormClicks {
     cancel: bool,
 }
 
+/// The foot of the form sheet: its note, and whether Save is held back.
+#[derive(Clone, Copy)]
+struct Foot<'a> {
+    /// The note, when there is one.
+    text: Option<&'a str>,
+    /// Whether the buttons are disabled.
+    blocked: bool,
+}
+
 /// The form sheet: the fields, a rule, then the foot with `foot` (when given) and the buttons.
 fn sheet(
     ui: &mut Ui,
     masters: &Masters,
     draft: &mut MasterDraft,
     editing: Option<u64>,
-    foot: Option<&str>,
+    foot: Foot<'_>,
     balance: Option<&str>,
-    blocked: bool,
+    levels: &[String],
 ) -> FormClicks {
+    let Foot {
+        text: foot,
+        blocked,
+    } = foot;
     let t = tokens(ui);
     let k = crate::ui::kind(ui);
     let mut clicks = FormClicks::default();
@@ -1730,7 +1756,7 @@ fn sheet(
                 .inner_margin(egui::Margin::same(16))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
-                    form_ui::draw_form(ui, masters, draft, editing, balance);
+                    form_ui::draw_form(ui, masters, draft, editing, balance, levels);
                 });
             let rule = ui.available_rect_before_wrap();
             ui.painter().hline(
@@ -2089,6 +2115,9 @@ impl Screen for MastersScreen {
             self.stock.tick(ctx.api.as_ref());
             self.follow_bills(books);
             self.bills.tick(ctx.api.as_ref());
+            if self.levels.tick(books, ctx.api.as_ref()) {
+                ui.ctx().request_repaint();
+            }
             let loading =
                 self.balances.is_loading() || self.stock.is_loading() || self.bills.is_loading();
             if loading && ctx.api.is_some() {
@@ -2218,6 +2247,24 @@ impl MastersScreen {
         self.stock
             .notice()
             .map(|why| crate::i18n::tf("masters.stock_note", &[("why", why)]))
+    }
+
+    /// Whether the engine has given the price levels (round s25).
+    #[must_use]
+    pub fn price_levels_loaded(&self) -> bool {
+        self.levels.is_loaded()
+    }
+
+    /// The price levels, for a test to set as the engine would.
+    pub fn price_levels_mut(&mut self) -> &mut crate::screens::price_levels::PriceLevels {
+        &mut self.levels
+    }
+
+    /// What a party's "Pricing level applicable" offers: the levels the price lists name, then
+    /// Not Applicable (no level).
+    #[must_use]
+    pub fn price_level_offer(&self) -> Vec<String> {
+        form_ui::level_offer(self.levels.levels())
     }
 
     /// The ledger list's balances, as the screen holds them.

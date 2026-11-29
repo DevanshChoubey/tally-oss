@@ -473,6 +473,12 @@ enum Fixture {
     /// The mock's `order.validation-error`, `order-outstanding.*`, `stock-note.against-order`
     /// and `sales-invoice.against-order` (index.html `ORDER_OUT`).
     GodavariOrders,
+    /// The sample company with price lists, standard selling prices and a party on a price level
+    /// (round s25, [`godavari_prices_file`]): the Dealer and Retail lists from 1 Nov 2026 on the
+    /// items of a new stock group "Pumps and sprayers", the nozzle set's standard selling prices
+    /// and Kisan Seva Kendra on Dealer. The mock's `price-list.*`, `masters.party-price-level`,
+    /// `masters.item-standard-price` and `sales-invoice.price-level` (index.html `PRICE_LIST`).
+    GodavariPrices,
     /// The sample company with its API worker held ([`ApiWorker::hold`]): the books are given to
     /// the shell up front, so the title bar and the side rail are as in any shot, and every
     /// figure a screen asks the worker for stays "loading" for the whole shot. This is how
@@ -671,6 +677,7 @@ impl Fixture {
             Fixture::GodavariBatches => Some(godavari_batches_file(dir)),
             Fixture::GodavariNotes => Some(godavari_notes_file(dir)),
             Fixture::GodavariOrders => Some(godavari_orders_file(dir)),
+            Fixture::GodavariPrices => Some(godavari_prices_file(dir)),
             Fixture::GodavariAssistant => {
                 Some(with_reader(godavari_assistant_file(dir), false, false))
             }
@@ -788,6 +795,7 @@ impl Fixture {
                     | Fixture::GodavariBatches
                     | Fixture::GodavariNotes
                     | Fixture::GodavariOrders
+                    | Fixture::GodavariPrices
                     | Fixture::GodavariAssistant
                     | Fixture::GodavariWords
                     | Fixture::GodavariNoModel
@@ -924,6 +932,7 @@ impl Fixture {
             | Fixture::GodavariBatches
             | Fixture::GodavariNotes
             | Fixture::GodavariOrders
+            | Fixture::GodavariPrices
             | Fixture::GodavariAssistant
             | Fixture::GodavariWords
             | Fixture::GodavariNoModel
@@ -2385,6 +2394,103 @@ fn godavari_orders_file(dir: &Path) -> Api {
     api
 }
 
+/// [`Fixture::GodavariPrices`] (round s25): the sample company with a stock group "Pumps and
+/// sprayers" holding the hand sprayer and the pump; the Dealer lists from 1 Nov 2026 (the sprayer
+/// at 1,420.00 below 10 and 1,400.00 less 2% from 10, the pump at 8,700.00), a Retail list for the
+/// sprayer at 1,450.00, the nozzle set's standard selling prices 495.00 from 1 Apr and 505.00 from
+/// 1 Nov, and Kisan Seva Kendra on the Dealer level. The mock's `PL_DEALER`, `price-list.*`,
+/// `masters.party-price-level`, `masters.item-standard-price` and `sales-invoice.price-level`.
+fn godavari_prices_file(dir: &Path) -> Api {
+    use ledgerly_model::{PriceList, PriceSlab, StandardCost};
+    let mut api = godavari_company_file(dir);
+    run(
+        &mut api,
+        Command::CreateStockGroup(ledgerly_model::StockGroup {
+            id: ledgerly_core::StockGroupId(0),
+            name: "Pumps and sprayers".to_owned(),
+            parent: None,
+            ineligible_itc: None,
+            tally: None,
+        }),
+    );
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let group = books
+        .masters
+        .stock_groups
+        .values()
+        .find(|g| g.name == "Pumps and sprayers")
+        .unwrap()
+        .id;
+    let d = |s: &str| s.parse::<Decimal>().unwrap();
+    let slab = |from: Option<&str>, less: Option<&str>, rate: &str, disc: Option<&str>| PriceSlab {
+        from: from.map(|q| Qty(d(q))),
+        less_than: less.map(|q| Qty(d(q))),
+        rate: Rate(d(rate)),
+        discount_percent: disc.map(|r| Rate(d(r))),
+    };
+    let item = |name: &str| {
+        books
+            .masters
+            .stock_items
+            .values()
+            .find(|i| i.name == name)
+            .unwrap()
+            .clone()
+    };
+    let nov = date!(2026 - 11 - 01);
+    let mut sprayer = item("Hand sprayer 16 L");
+    sprayer.group = Some(group);
+    sprayer.prices = vec![
+        PriceList {
+            level: "Dealer".to_owned(),
+            applicable_from: nov,
+            slabs: vec![
+                slab(None, Some("10"), "1420.00", None),
+                slab(Some("10"), None, "1400.00", Some("2")),
+            ],
+        },
+        PriceList {
+            level: "Retail".to_owned(),
+            applicable_from: nov,
+            slabs: vec![slab(None, None, "1450.00", None)],
+        },
+    ];
+    run(&mut api, Command::AlterStockItem(sprayer));
+    let mut pump = item("Monoblock pump 1 HP");
+    pump.group = Some(group);
+    pump.prices = vec![PriceList {
+        level: "Dealer".to_owned(),
+        applicable_from: nov,
+        slabs: vec![slab(None, None, "8700.00", None)],
+    }];
+    run(&mut api, Command::AlterStockItem(pump));
+    let mut nozzle = item("Brass nozzle set (6 pc)");
+    nozzle.standard_prices = vec![
+        StandardCost {
+            from: date!(2026 - 04 - 01),
+            rate: Rate(d("495.00")),
+        },
+        StandardCost {
+            from: nov,
+            rate: Rate(d("505.00")),
+        },
+    ];
+    run(&mut api, Command::AlterStockItem(nozzle));
+    let mut ksk = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Kisan Seva Kendra")
+        .unwrap()
+        .clone();
+    ksk.party.as_mut().unwrap().price_level = Some("Dealer".to_owned());
+    run(&mut api, Command::AlterLedger(ksk));
+    api
+}
+
 /// [`Fixture::GodavariBatches`]: the sample company, the stock item "Drip kit, 1 acre" (set, HSN
 /// 8424, GST 18 per cent) kept in batches with the date of manufacturing, its batches KIT-2610
 /// (mfg 15 Oct 2026) and KIT-2611 (mfg 12 Nov 2026), and PB/0146 of 20 Nov, a copy of PB/0125
@@ -3350,6 +3456,42 @@ fn godavari_bill(
             .type_text(place)
             .press(&[enter])
     }
+}
+
+/// The two lines of the mock's `sales-invoice.price-level` (index.html `INV_SEED`), typed with no
+/// rate: 12 of the hand sprayer and 20 of the nozzle set. After each quantity a wait lets the
+/// engine's rate (and the sprayer's discount) land, then Enter goes through Rate and Disc % (the
+/// discount brings that column out) to the next line.
+fn price_level_invoice(shot: Shot) -> Shot {
+    let enter = (Key::Enter, NONE);
+    let mut shot = shot;
+    for (item, qty) in [("Hand sprayer", "12"), ("Brass nozzle", "20")] {
+        shot = shot
+            .type_text(item)
+            .press(&[enter])
+            .type_text(qty)
+            .press(&[enter])
+            .wait(40)
+            .press(&[enter, enter]);
+    }
+    shot.wait(20)
+}
+
+/// The Price List from the palette, with the stock group Pumps and sprayers picked, `level` typed
+/// and Applicable From typed as 01-11-2026 over the day's date it opens with.
+fn price_list(shot: Shot, level: &'static str) -> Shot {
+    shot.query("Price list")
+        .then(&[(Key::Enter, NONE)])
+        .wait(20)
+        .click_named("Stock group")
+        .click_named("Pumps and sprayers")
+        .click_named("Price Level")
+        .type_text(level)
+        .click_named("Applicable From")
+        .press(&[(Key::End, NONE)])
+        .press(&[(Key::Backspace, NONE); 10])
+        .type_text("01-11-2026")
+        .wait(20)
 }
 
 /// One line typed into the keyboard's current line: item, quantity, rate, and Enter on the rate
@@ -4682,6 +4824,59 @@ fn light_shots() -> Vec<Shot> {
             .click_named("SO/0001")
             .expect("Sales invoice", None)
             .on(Fixture::GodavariOrders),
+        // Round s25, price levels. The party's alter form: Pricing level applicable shows Dealer,
+        // picked from the levels the price lists name.
+        shot("masters.party-price-level", &[(Key::M, NONE)])
+            .on(Fixture::GodavariPrices)
+            .wait(20)
+            .seek("Kisan Seva Kendra")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .wait(20)
+            .expect_in("Masters", "Ledger", "Kisan Seva Kendra"),
+        // The nozzle set's alter form, with its two standard selling prices.
+        shot("masters.item-standard-price", &[(Key::M, NONE)])
+            .on(Fixture::GodavariPrices)
+            .seek_by(Key::ArrowRight, Modifiers::ALT, "Brass nozzle set (6 pc)")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .expect_bar("Masters", "Stock item"),
+        // Kisan Seva Kendra's Dealer level comes from its ledger; the rates are left for the
+        // engine: 12 sprayers at the Dealer list's 1,400.00 less 2% (from 10), 20 nozzle sets at
+        // the standard selling price of 1 Nov. Each wait lets the engine's rate land before Enter
+        // goes on through Rate and Disc % (the discount brings that column out).
+        price_level_invoice(godavari_invoice(
+            "sales-invoice.price-level",
+            "Kisan",
+            "23",
+            "",
+        ))
+        .expect("Sales invoice", None)
+        .on(Fixture::GodavariPrices),
+        // The Dealer list of the stock group Pumps and sprayers from 1 Nov 2026, prefilled.
+        price_list(shot("price-list.default", &[palette]), "Dealer")
+            .click_named("Price Level")
+            .expect_bar("Price List", "Price list")
+            .on(Fixture::GodavariPrices),
+        // A level no list names yet: every item starts with an empty slab, the keyboard on the
+        // sprayer's first.
+        price_list(shot("price-list.new-level", &[palette]), "Wholesale")
+            .click_named("From, Hand sprayer 16 L, row 1")
+            .expect_bar("Price List", "Price list")
+            .on(Fixture::GodavariPrices),
+        // The sprayer's second slab moved to start at 5, inside the first (below 10): Ctrl+A, and
+        // the engine refuses the item.
+        price_list(shot("price-list.validation-error", &[palette]), "Dealer")
+            .click_named("From, Hand sprayer 16 L, row 2")
+            .press(&[
+                (Key::End, NONE),
+                (Key::Backspace, NONE),
+                (Key::Backspace, NONE),
+            ])
+            .type_text("5")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .click_named("Less Than, Hand sprayer 16 L, row 1")
+            .expect_bar("Price List", "Price list")
+            .on(Fixture::GodavariPrices),
         shot("stock-summary.provisional", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])

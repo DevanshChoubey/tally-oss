@@ -1878,8 +1878,25 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   below zero or two for one date is refused.
 - **NOT BUILT** price lists, standard selling prices and a party's price level from the XML
   import or live pull: an import or pull again keeps the ones entered here.
-- The item form and the party ledger form keep an item's lists and standard prices and a party's
-  level when altered; no screen edits them yet (engine, API and CLI only).
+- The screens (app, round s25). Sources as above, and the set up price list page
+  (<https://help.tallysolutions.com/set-up-price-list/>, read 2026-11-29).
+  - The party ledger form's field is labelled "Pricing level applicable", the help page's words
+    (the round's brief said "Price level applicable"). It offers the levels the lists name and
+    Not Applicable; a level is never typed there, since levels match exactly. It shows once a
+    list names a level, or when the party already has one.
+  - The Price List screen is reached from the palette ("Price list") only; the help page reaches it
+    through the product's own menus, which the app does not copy. Its Stock group list adds "All
+    items" (ours), and a group takes its sub-groups' items as well. It prefills from each item's
+    list of exactly that level and Applicable From date; a list of an earlier date is not copied in.
+    Rates are per the item's base unit; a rate per an alternate unit is **NOT BUILT**.
+  - Saving alters each changed item in turn: a refusal stops the run and names the items saved
+    before it, which stay saved (the engine has no one-step change of many items).
+  - The Standard Selling Price rows are on the stock item form when an item is altered, not when
+    it is created. **NOT BUILT** a standard cost editor (`StockItem.standard_costs` is kept as is).
+  - The sales invoice's Price Level is taken from the party's ledger and can be changed; the
+    engine fills the rate and discount of each line whose rate is blank or still the engine's,
+    and a rate typed is kept. **NOT BUILT** keeping the level on the saved voucher: a reopened
+    invoice shows its saved rates, not a level. A purchase invoice has no Price Level.
 
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 

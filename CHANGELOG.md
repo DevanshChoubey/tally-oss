@@ -74,7 +74,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rate and discount of a quantity on a date come from the latest list on or before the date; a
   quantity in no slab has no listed price. Overlapping slabs, a level and date given twice, and
   out-of-range rates or discounts are refused. Where no list covers the line, the item's dated
-  standard selling price of the date is the rate. No screen edits them yet.
+  standard selling price of the date is the rate. In the app: the Price List screen (palette), per
+  stock group (or all items), Price Level and Applicable From, prefilled from each item's list of
+  that level and date, with From, Less Than, Rate and Disc % rows per item; Pricing level
+  applicable on a party ledger, offered from the levels the lists name; the Standard Selling Price
+  rows on an altered stock item; and a Price Level box on a sales invoice, taken from the party's
+  ledger, whose rate and discount the engine fills on each line left untyped (a typed rate is
+  kept).
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

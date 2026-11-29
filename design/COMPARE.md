@@ -1,6 +1,6 @@
 # App against mock
 
-849 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+867 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -22,6 +22,7 @@
 | hc | gst.unpaid-bills-no-filing | 0.4952 |
 | hc | backup.restore | 0.5023 |
 | hc | audit.default | 0.5098 |
+| hc | sales-invoice.price-level | 0.5108 |
 | hc | day-book.month | 0.5164 |
 | dark | profit-and-loss.print-config | 0.5194 |
 | hc | masters.loading | 0.5214 |
@@ -109,6 +110,7 @@
 | hc | hi.masters.ledgers | 0.5929 |
 | dark | backup.restore | 0.5930 |
 | dark | hi.import.file-backed-up | 0.5938 |
+| light | sales-invoice.price-level | 0.5955 |
 | dark | gst.unpaid-bills-no-filing | 0.5964 |
 | hc | keys.standard | 0.5967 |
 | hc | security.level | 0.5967 |
@@ -127,6 +129,7 @@
 | light | hi.import.file-backed-up | 0.6016 |
 | dark | hi.import.file-overwritten | 0.6017 |
 | dark | audit.default | 0.6018 |
+| dark | sales-invoice.price-level | 0.6020 |
 | light | gst.gstr3b | 0.6020 |
 | light | import.file-backed-up | 0.6033 |
 | dark | ai.purchase-bill.needs-review | 0.6034 |
@@ -163,6 +166,7 @@
 | hc | profit-and-loss.print-failed | 0.6139 |
 | light | import.checked | 0.6140 |
 | dark | import.file-missing-choice | 0.6148 |
+| hc | price-list.validation-error | 0.6149 |
 | dark | import.checked-clean | 0.6151 |
 | hc | backup.default | 0.6152 |
 | dark | hi.import.file-error | 0.6157 |
@@ -345,6 +349,7 @@
 | dark | balance-sheet.voucher-irn-refused | 0.6695 |
 | light | home.ai-off | 0.6697 |
 | light | home.default | 0.6697 |
+| hc | price-list.default | 0.6697 |
 | light | gst.recon-explain | 0.6699 |
 | hc | balance-sheet.ledger | 0.6699 |
 | light | balance-sheet.voucher-ewb-extend | 0.6701 |
@@ -395,6 +400,7 @@
 | dark | ai-settings.off | 0.6890 |
 | light | einvoice.default | 0.6894 |
 | dark | ca.export | 0.6898 |
+| light | price-list.validation-error | 0.6899 |
 | dark | profit-and-loss.print-failed | 0.6902 |
 | dark | tds.return | 0.6903 |
 | hc | palette.commands | 0.6912 |
@@ -422,10 +428,12 @@
 | dark | godown-summary.detailed | 0.7003 |
 | dark | balance-sheet.default | 0.7010 |
 | light | stock-journal.production | 0.7010 |
+| dark | price-list.validation-error | 0.7011 |
 | dark | hi.home.default | 0.7015 |
 | light | stock-journal.validation-error | 0.7020 |
 | light | masters.no-match | 0.7026 |
 | hc | gst.cmp08-no-category | 0.7031 |
+| hc | masters.item-standard-price | 0.7033 |
 | dark | einvoice.default | 0.7033 |
 | hc | security.encrypted | 0.7037 |
 | hc | ai.purchase-bill.cloud-send | 0.7039 |
@@ -466,6 +474,7 @@
 | dark | stock-journal.production | 0.7183 |
 | light | palette.search | 0.7189 |
 | light | purchase.reverse-charge-f12-yes | 0.7194 |
+| light | price-list.default | 0.7196 |
 | light | palette.voucher | 0.7198 |
 | light | purchase.reverse-charge | 0.7203 |
 | light | receipt.default | 0.7204 |
@@ -509,6 +518,7 @@
 | hc | masters.overseas-party | 0.7329 |
 | dark | debit-note.validation-error | 0.7330 |
 | dark | palette.search | 0.7332 |
+| dark | price-list.default | 0.7332 |
 | hc | ai.ask.failed | 0.7338 |
 | hc | gst.recon-explain-asking | 0.7339 |
 | light | journal.bill-wise | 0.7346 |
@@ -516,6 +526,7 @@
 | hc | stock-note.against-order | 0.7360 |
 | hc | masters.ledger-detail | 0.7361 |
 | light | gst.recon | 0.7361 |
+| hc | price-list.new-level | 0.7365 |
 | dark | palette.no-results | 0.7370 |
 | hc | contra.validation-error | 0.7373 |
 | light | purchase.reverse-charge-no-date | 0.7379 |
@@ -528,6 +539,7 @@
 | dark | balance-sheet.group | 0.7413 |
 | light | gst.cmp08-no-category | 0.7417 |
 | dark | gst.recon | 0.7422 |
+| light | masters.item-standard-price | 0.7425 |
 | light | security.encrypted | 0.7425 |
 | hc | day-book.default | 0.7425 |
 | hc | tds.payment | 0.7426 |
@@ -539,6 +551,8 @@
 | dark | purchase.reverse-charge-no-date | 0.7463 |
 | dark | palette.commands | 0.7476 |
 | light | security.users | 0.7479 |
+| dark | masters.item-standard-price | 0.7482 |
+| hc | masters.party-price-level | 0.7486 |
 | light | ai.purchase-bill.cloud-reading | 0.7491 |
 | hc | masters.export-sales-ledger | 0.7491 |
 | dark | journal.bill-wise | 0.7492 |
@@ -593,6 +607,7 @@
 | light | ai.purchase-bill.rejected | 0.7696 |
 | light | order.validation-error | 0.7702 |
 | dark | day-book.default | 0.7702 |
+| light | price-list.new-level | 0.7704 |
 | light | cheque-book.layout-form | 0.7705 |
 | hc | stock-summary.loading | 0.7709 |
 | dark | ai.quick-entry.loading | 0.7712 |
@@ -635,8 +650,10 @@
 | light | masters.ledger-detail | 0.7763 |
 | dark | setup.new-tab | 0.7765 |
 | hc | tds.outstandings | 0.7775 |
+| dark | masters.party-price-level | 0.7786 |
 | hc | masters.create-item-batches | 0.7787 |
 | light | ai.ask.failed | 0.7787 |
+| dark | price-list.new-level | 0.7788 |
 | light | masters.rcm-service-ledger | 0.7791 |
 | light | journal.print-preview | 0.7796 |
 | light | cheque-book.removed | 0.7799 |
@@ -657,6 +674,7 @@
 | hc | cheque-book.empty | 0.7881 |
 | hc | bank.empty | 0.7882 |
 | hc | cost-centres.breakup | 0.7883 |
+| light | masters.party-price-level | 0.7896 |
 | dark | ai.ask.idle | 0.7899 |
 | light | tds.outstandings | 0.7900 |
 | light | cost-centres.breakup | 0.7907 |
@@ -1067,6 +1085,18 @@ SSIM 0.5098
 <tr>
 <td><img src="mock-v2/captures/states/hc/audit.default.webp" width="480" alt="mock hc audit.default"></td>
 <td><img src="app-captures/hc/audit.default.webp" width="480" alt="app hc audit.default"></td>
+</tr>
+</table>
+
+## hc / sales-invoice.price-level
+
+SSIM 0.5108
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/sales-invoice.price-level.webp" width="480" alt="mock hc sales-invoice.price-level"></td>
+<td><img src="app-captures/hc/sales-invoice.price-level.webp" width="480" alt="app hc sales-invoice.price-level"></td>
 </tr>
 </table>
 
@@ -2114,6 +2144,18 @@ SSIM 0.5938
 </tr>
 </table>
 
+## light / sales-invoice.price-level
+
+SSIM 0.5955
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/sales-invoice.price-level.webp" width="480" alt="mock light sales-invoice.price-level"></td>
+<td><img src="app-captures/light/sales-invoice.price-level.webp" width="480" alt="app light sales-invoice.price-level"></td>
+</tr>
+</table>
+
 ## dark / gst.unpaid-bills-no-filing
 
 SSIM 0.5964
@@ -2327,6 +2369,18 @@ SSIM 0.6018
 <tr>
 <td><img src="mock-v2/captures/states/dark/audit.default.webp" width="480" alt="mock dark audit.default"></td>
 <td><img src="app-captures/dark/audit.default.webp" width="480" alt="app dark audit.default"></td>
+</tr>
+</table>
+
+## dark / sales-invoice.price-level
+
+SSIM 0.6020
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/sales-invoice.price-level.webp" width="480" alt="mock dark sales-invoice.price-level"></td>
+<td><img src="app-captures/dark/sales-invoice.price-level.webp" width="480" alt="app dark sales-invoice.price-level"></td>
 </tr>
 </table>
 
@@ -2759,6 +2813,18 @@ SSIM 0.6148
 <tr>
 <td><img src="mock-v2/captures/states/dark/import.file-missing-choice.webp" width="480" alt="mock dark import.file-missing-choice"></td>
 <td><img src="app-captures/dark/import.file-missing-choice.webp" width="480" alt="app dark import.file-missing-choice"></td>
+</tr>
+</table>
+
+## hc / price-list.validation-error
+
+SSIM 0.6149
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/price-list.validation-error.webp" width="480" alt="mock hc price-list.validation-error"></td>
+<td><img src="app-captures/hc/price-list.validation-error.webp" width="480" alt="app hc price-list.validation-error"></td>
 </tr>
 </table>
 
@@ -4946,6 +5012,18 @@ SSIM 0.6697
 </tr>
 </table>
 
+## hc / price-list.default
+
+SSIM 0.6697
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/price-list.default.webp" width="480" alt="mock hc price-list.default"></td>
+<td><img src="app-captures/hc/price-list.default.webp" width="480" alt="app hc price-list.default"></td>
+</tr>
+</table>
+
 ## light / gst.recon-explain
 
 SSIM 0.6699
@@ -5546,6 +5624,18 @@ SSIM 0.6898
 </tr>
 </table>
 
+## light / price-list.validation-error
+
+SSIM 0.6899
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/price-list.validation-error.webp" width="480" alt="mock light price-list.validation-error"></td>
+<td><img src="app-captures/light/price-list.validation-error.webp" width="480" alt="app light price-list.validation-error"></td>
+</tr>
+</table>
+
 ## dark / profit-and-loss.print-failed
 
 SSIM 0.6902
@@ -5870,6 +5960,18 @@ SSIM 0.7010
 </tr>
 </table>
 
+## dark / price-list.validation-error
+
+SSIM 0.7011
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/price-list.validation-error.webp" width="480" alt="mock dark price-list.validation-error"></td>
+<td><img src="app-captures/dark/price-list.validation-error.webp" width="480" alt="app dark price-list.validation-error"></td>
+</tr>
+</table>
+
 ## dark / hi.home.default
 
 SSIM 0.7015
@@ -5915,6 +6017,18 @@ SSIM 0.7031
 <tr>
 <td><img src="mock-v2/captures/states/hc/gst.cmp08-no-category.webp" width="480" alt="mock hc gst.cmp08-no-category"></td>
 <td><img src="app-captures/hc/gst.cmp08-no-category.webp" width="480" alt="app hc gst.cmp08-no-category"></td>
+</tr>
+</table>
+
+## hc / masters.item-standard-price
+
+SSIM 0.7033
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.item-standard-price.webp" width="480" alt="mock hc masters.item-standard-price"></td>
+<td><img src="app-captures/hc/masters.item-standard-price.webp" width="480" alt="app hc masters.item-standard-price"></td>
 </tr>
 </table>
 
@@ -6395,6 +6509,18 @@ SSIM 0.7194
 <tr>
 <td><img src="mock-v2/captures/states/light/purchase.reverse-charge-f12-yes.webp" width="480" alt="mock light purchase.reverse-charge-f12-yes"></td>
 <td><img src="app-captures/light/purchase.reverse-charge-f12-yes.webp" width="480" alt="app light purchase.reverse-charge-f12-yes"></td>
+</tr>
+</table>
+
+## light / price-list.default
+
+SSIM 0.7196
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/price-list.default.webp" width="480" alt="mock light price-list.default"></td>
+<td><img src="app-captures/light/price-list.default.webp" width="480" alt="app light price-list.default"></td>
 </tr>
 </table>
 
@@ -6914,6 +7040,18 @@ SSIM 0.7332
 </tr>
 </table>
 
+## dark / price-list.default
+
+SSIM 0.7332
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/price-list.default.webp" width="480" alt="mock dark price-list.default"></td>
+<td><img src="app-captures/dark/price-list.default.webp" width="480" alt="app dark price-list.default"></td>
+</tr>
+</table>
+
 ## hc / ai.ask.failed
 
 SSIM 0.7338
@@ -6995,6 +7133,18 @@ SSIM 0.7361
 <tr>
 <td><img src="mock-v2/captures/states/light/gst.recon.webp" width="480" alt="mock light gst.recon"></td>
 <td><img src="app-captures/light/gst.recon.webp" width="480" alt="app light gst.recon"></td>
+</tr>
+</table>
+
+## hc / price-list.new-level
+
+SSIM 0.7365
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/price-list.new-level.webp" width="480" alt="mock hc price-list.new-level"></td>
+<td><img src="app-captures/hc/price-list.new-level.webp" width="480" alt="app hc price-list.new-level"></td>
 </tr>
 </table>
 
@@ -7142,6 +7292,18 @@ SSIM 0.7422
 </tr>
 </table>
 
+## light / masters.item-standard-price
+
+SSIM 0.7425
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.item-standard-price.webp" width="480" alt="mock light masters.item-standard-price"></td>
+<td><img src="app-captures/light/masters.item-standard-price.webp" width="480" alt="app light masters.item-standard-price"></td>
+</tr>
+</table>
+
 ## light / security.encrypted
 
 SSIM 0.7425
@@ -7271,6 +7433,30 @@ SSIM 0.7479
 <tr>
 <td><img src="mock-v2/captures/states/light/security.users.webp" width="480" alt="mock light security.users"></td>
 <td><img src="app-captures/light/security.users.webp" width="480" alt="app light security.users"></td>
+</tr>
+</table>
+
+## dark / masters.item-standard-price
+
+SSIM 0.7482
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.item-standard-price.webp" width="480" alt="mock dark masters.item-standard-price"></td>
+<td><img src="app-captures/dark/masters.item-standard-price.webp" width="480" alt="app dark masters.item-standard-price"></td>
+</tr>
+</table>
+
+## hc / masters.party-price-level
+
+SSIM 0.7486
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.party-price-level.webp" width="480" alt="mock hc masters.party-price-level"></td>
+<td><img src="app-captures/hc/masters.party-price-level.webp" width="480" alt="app hc masters.party-price-level"></td>
 </tr>
 </table>
 
@@ -7922,6 +8108,18 @@ SSIM 0.7702
 </tr>
 </table>
 
+## light / price-list.new-level
+
+SSIM 0.7704
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/price-list.new-level.webp" width="480" alt="mock light price-list.new-level"></td>
+<td><img src="app-captures/light/price-list.new-level.webp" width="480" alt="app light price-list.new-level"></td>
+</tr>
+</table>
+
 ## light / cheque-book.layout-form
 
 SSIM 0.7705
@@ -8426,6 +8624,18 @@ SSIM 0.7775
 </tr>
 </table>
 
+## dark / masters.party-price-level
+
+SSIM 0.7786
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.party-price-level.webp" width="480" alt="mock dark masters.party-price-level"></td>
+<td><img src="app-captures/dark/masters.party-price-level.webp" width="480" alt="app dark masters.party-price-level"></td>
+</tr>
+</table>
+
 ## hc / masters.create-item-batches
 
 SSIM 0.7787
@@ -8447,6 +8657,18 @@ SSIM 0.7787
 <tr>
 <td><img src="mock-v2/captures/states/light/ai.ask.failed.webp" width="480" alt="mock light ai.ask.failed"></td>
 <td><img src="app-captures/light/ai.ask.failed.webp" width="480" alt="app light ai.ask.failed"></td>
+</tr>
+</table>
+
+## dark / price-list.new-level
+
+SSIM 0.7788
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/price-list.new-level.webp" width="480" alt="mock dark price-list.new-level"></td>
+<td><img src="app-captures/dark/price-list.new-level.webp" width="480" alt="app dark price-list.new-level"></td>
 </tr>
 </table>
 
@@ -8687,6 +8909,18 @@ SSIM 0.7883
 <tr>
 <td><img src="mock-v2/captures/states/hc/cost-centres.breakup.webp" width="480" alt="mock hc cost-centres.breakup"></td>
 <td><img src="app-captures/hc/cost-centres.breakup.webp" width="480" alt="app hc cost-centres.breakup"></td>
+</tr>
+</table>
+
+## light / masters.party-price-level
+
+SSIM 0.7896
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.party-price-level.webp" width="480" alt="mock light masters.party-price-level"></td>
+<td><img src="app-captures/light/masters.party-price-level.webp" width="480" alt="app light masters.party-price-level"></td>
 </tr>
 </table>
 

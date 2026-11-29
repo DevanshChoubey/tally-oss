@@ -33,6 +33,43 @@ pub struct InvoiceRow {
     /// Stock Item Allocations: the godown and batch rows, when the company has more than one
     /// godown or the item is kept in batches (the `allocation` module).
     pub allocations: Vec<AllocRow>,
+    /// What the engine last gave for this line's rate and discount (round s25, the `price`
+    /// module); `None` until it was asked. A rate the user typed is never replaced.
+    pub listed: Option<ListedFill>,
+}
+
+/// What the engine gave for a line ([`ledgerly_api::Api::price_for`]), and the text it put in the
+/// line, so a later change can tell an untouched engine rate from one the user typed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedFill {
+    /// What the engine was asked for.
+    pub key: PriceKey,
+    /// The rate text the engine's answer left in the line (empty when it gave none).
+    pub rate_text: String,
+    /// The discount text the line held after the answer.
+    pub discount_text: String,
+    /// Whether that discount text is the engine's (a slab's Disc %), not the user's.
+    pub discount_listed: bool,
+    /// Where the rate came from and its Applicable From date; `None` when the engine had no
+    /// rate for the line.
+    pub from: Option<(ledgerly_api::PriceSource, Date)>,
+    /// Why the engine could not answer, when it could not.
+    pub refused: Option<String>,
+}
+
+/// What a line's rate is asked by: the item, the quantity in its unit, the price level and the
+/// voucher date (the sales with price list page, <https://help.tallysolutions.com/sales-with-price-list/>,
+/// read 2026-11-29).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriceKey {
+    /// The item.
+    pub item: StockItemId,
+    /// The quantity, in the item's unit.
+    pub qty: Decimal,
+    /// The price level; `None` takes the standard selling price.
+    pub level: Option<String>,
+    /// The voucher date.
+    pub date: Date,
 }
 
 impl InvoiceRow {
@@ -259,6 +296,10 @@ pub struct InvoiceDraft {
     /// The sales or purchase order the invoice bills, with the items the engine lists as pending
     /// on it (round s25, `order`): the stock lines of those items carry its Order No.
     pub order: Option<OrderPick>,
+    /// The Price Level of a sales invoice (round s25, the `price` module): the party's
+    /// "Pricing level applicable" when the party is picked, and changeable; `None` is Not
+    /// Applicable. The voucher does not record it; it only chooses the rates offered.
+    pub price_level: Option<String>,
 }
 
 /// The order an invoice is made against: its Order No. and the items the engine lists as
@@ -303,6 +344,7 @@ impl InvoiceDraft {
             supply_date_text: String::new(),
             tracking: None,
             order: None,
+            price_level: None,
         }
     }
 

@@ -691,7 +691,13 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "order-outstanding.sales", "kind": "happy", "hash": "screen=order-outstanding&state=sales", "title": "Sales order outstandings", "description": "Sales orders not yet fully delivered or billed: per Order No., party and item, the quantity ordered, cleared and pending, from the stock engine."},
 {"id": "order-outstanding.purchase", "kind": "happy", "hash": "screen=order-outstanding&state=purchase", "title": "Purchase order outstandings", "description": "Purchase orders not yet fully received or billed: PO/0001, 8 drip kits from Rupa Polymers, none received."},
 {"id": "stock-note.against-order", "kind": "happy", "hash": "screen=stock-note&state=against-order", "title": "Delivery note, against a sales order", "description": "A party with a sales order pending: the line's Order No. list offers the party's orders with the item still pending, from the engine, with Not Applicable."},
-{"id": "sales-invoice.against-order", "kind": "happy", "hash": "screen=sales-invoice&state=against-order", "title": "Sales invoice, against a sales order", "description": "A party with a sales order pending: the invoice takes its Order No., and the lines of the order's items carry it."}
+{"id": "sales-invoice.against-order", "kind": "happy", "hash": "screen=sales-invoice&state=against-order", "title": "Sales invoice, against a sales order", "description": "A party with a sales order pending: the invoice takes its Order No., and the lines of the order's items carry it."},
+{"id": "masters.party-price-level", "kind": "happy", "hash": "screen=masters&state=party-price-level", "title": "Masters, a party's pricing level", "description": "Kisan Seva Kendra altered: Pricing level applicable offers the price levels the price lists name, or Not Applicable; no level is typed."},
+{"id": "masters.item-standard-price", "kind": "happy", "hash": "screen=masters&state=item-standard-price", "title": "Masters, standard selling prices", "description": "Brass nozzle set (6 pc) altered: its Standard Selling Price rows, each an Applicable From date and a rate per set."},
+{"id": "sales-invoice.price-level", "kind": "happy", "hash": "screen=sales-invoice&state=price-level", "title": "Sales invoice, with a price level", "description": "Kisan Seva Kendra's level Dealer comes from its ledger: the sprayer's rate and discount come from the Dealer price list for 12 nos, the nozzle set's from its standard selling price."},
+{"id": "price-list.default", "kind": "happy", "hash": "screen=price-list&state=default", "title": "Price list", "description": "The Dealer price list of the stock group Pumps and sprayers from 1 Nov 2026, prefilled from the items: per item its quantity slabs with From, Less Than, Rate and Disc %."},
+{"id": "price-list.new-level", "kind": "happy", "hash": "screen=price-list&state=new-level", "title": "Price list, a new price level", "description": "A level name no list has yet, Wholesale: the screen says it is a new level, and every item starts with an empty slab."},
+{"id": "price-list.validation-error", "kind": "validation-error", "hash": "screen=price-list&state=validation-error", "title": "Price list, overlapping slabs", "description": "The sprayer's slabs below 10 and from 5 overlap: the engine refuses the item and nothing is saved."}
 ],
 "transitions": [
  {"id":"screen-push","title":"Screen push","kind":"slide","start":"screen=home&state=default","end":"screen=balance-sheet&state=default","render":"end","targets":[{"selector":"#stage","keyframes":"push-in"}],"duration":"--dur-base","duration_ms":180,"easing":"--ease-out","frames_ms":[0,45,90,135,180]},
@@ -1417,7 +1423,7 @@ function nudgeDialog(inOverlay){
 
 /* ---------- palette ---------- */
 const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank']];
-const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
+const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['Price list','','price-list'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
 function palResults(q,tierOff){
@@ -1635,6 +1641,18 @@ const INV_SEED={
     order page, help.tallysolutions.com/sales-order-tally/, read 2026-11-29: the order stays partly open until the rest is
     billed or closed); the lines of the order's items carry it. Hand check: 6 x 7,200.00 = 43,200.00 before tax. */
  'against-order':{party:'ksk',date:'21-11-2026',lines:[['kit',6,R(7200)]],order:'SO/0001'},
+ /* Round s25, price levels: Kisan Seva Kendra's ledger names the level Dealer, so the invoice starts with it (the sales with price
+    list page, help.tallysolutions.com/sales-with-price-list/, read 2026-11-29: "The Price Level appears automatically as defined in
+    the party ledger"; it can be changed). With the item and quantity in and the rate blank, the engine's Api::price_for gives the
+    rate and discount by level, voucher date and quantity; with no list for the item, the standard selling price of the date (the
+    sales with standard price page, read 2026-11-29). Sample lists (the capture company): Dealer from 1 Nov 2026 for the sprayer,
+    below 10 at 1,420.00 and from 10 at 1,400.00 less 2%; no Dealer list for the nozzle set, whose standard selling prices are
+    495.00 from 1 Apr 2026 and 505.00 from 1 Nov 2026. Hand check: 12 nos of the sprayer are in the slab from 10:
+    12 x 1,400.00 = 16,800.00 less 2% (336.00) = 16,464.00; 20 sets of the nozzle set at 505.00 = 10,100.00; taxable 26,564.00.
+    Indore is in Madhya Pradesh (23): IGST 5% on 16,464.00 = 823.20 and 18% on 10,100.00 = 1,818.00; 29,205.20, round off -0.20,
+    total 29,205.00. */
+ 'price-level':{party:'ksk',date:'21-11-2026',lines:[['spr16',12,R(1400),'',2],['noz6',20,R(505)]],level:'Dealer',disc:true,
+   src:'Rates from the engine: line 1, the Dealer price list from 1 Nov 2026; line 2, the standard selling price from 1 Nov 2026. A rate you type is kept.'},
  /* An export under LUT (IGST Act s.16(1)(a), s.16(3)(a)): the buyer is outside India, so the supply is inter-State
     whatever the place (s.7(5)(a)) and no IGST is charged. The product takes the LUT choice from the sales ledger's
     nature of transaction, the country from the party, and the shipping bill and port with the sale's export details
@@ -1643,7 +1661,7 @@ const INV_SEED={
 /* The overseas buyer of the export state only: kept out of LEDGERS so no list or balance changes. */
 LED.pacific={id:'pacific',name:'Pacific Imports',group:'debtors',ob:0,gstin:'',st:null,overseas:true,city:'San Francisco',street:'200 Market Street',country:'United States of America'};
 let INV=null;
-function invTotals(){const p=LED[INV.party];const r=computeInvoice(INV.lines.map(l=>({item:l.item,qty:l.qty,rate:l.rate})),INV.pos||p.st);
+function invTotals(){const p=LED[INV.party];const r=computeInvoice(INV.lines.map(l=>({item:l.item,qty:l.qty,rate:l.disc&&l.rate?l.rate*(100-l.disc)/100:l.rate})),INV.pos||p.st);
   /* under LUT/bond no IGST is charged (IGST Act s.16(3)(a)): no tax row, the value is the taxable value */
   if(p.overseas)return {...r,inter:true,rows:[],cgst:0,sgst:0,igst:0,gross:r.taxable,total:r.taxable,ro:0};
   return r}
@@ -1716,7 +1734,7 @@ function batchPop(rows){const it=BATCH_KIT;const byName=Object.fromEntries(BATCH
 SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  render(st){
   if(st==='as-voucher')return asVoucherSheet();
-  const s=INV_SEED[st]||INV_SEED.default; INV={party:s.party,pos:null,date:s.date,no:s.no||'SI/0418',lines:s.lines.map(([item,qty,rate,text])=>({item,qty,rate,text:text||''})),st};
+  const s=INV_SEED[st]||INV_SEED.default; INV={party:s.party,pos:null,date:s.date,no:s.no||'SI/0418',lines:s.lines.map(([item,qty,rate,text,disc])=>({item,qty,rate,text:text||'',disc:disc||null})),st,disc:!!s.disc};
   if(INV.lines.length<4&&st!=='validation-error')INV.lines.push({item:null,qty:null,rate:null,text:''});
   const p=LED[INV.party]; const locked=ddiff(INV.date,CO.lock)<=0;
   const gc=p.gstin?gstinCheck(p.gstin):null;
@@ -1732,14 +1750,15 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
     <div class="fld"><label>Sales ledger</label><div class="ro">${esc(s.ledger||'Sales')}</div></div>
     <div class="fld"><label for="v-ref">Buyer's order no.</label><input id="v-ref" class="flow" value="${st==='default'||st==='mode-list'?'SGT/PO/1131':''}"></div>
     <div class="fld"><label>e-Invoice</label><div class="ro" id="v-einv"></div></div>
+    ${s.level?`<div class="fld span2"><label for="v-level">Price Level</label><input id="v-level" class="flow" value="${esc(s.level)}" autocomplete="off"><span class="hint">from ${esc(p.name)}'s ledger · Not Applicable takes the standard selling price</span></div>`:''}
     ${s.order?`<div class="fld span2"><label for="v-order">Order No.</label><input id="v-order" class="flow" value="${esc(s.order)}" autocomplete="off"><span class="hint">Drip kit, 1 acre: 6 set pending on ${esc(s.order)}, due 30 Nov 2026</span></div>`:''}
     ${s.track?`<div class="fld span2"><label for="v-track">Tracking No.</label><input id="v-track" class="flow" value="${esc(s.track)}" autocomplete="off"><span class="hint">4 set delivered on ${esc(s.track)}, not yet billed · the stock moved with the note</span></div>`:''}
     ${s.exp?[['v-sb','Shipping bill no.',s.exp.sb],['v-sbd','Shipping bill date',s.exp.sbd],['v-port','Port code',s.exp.port]].map(([id,l,v])=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" class="flow" value="${esc(v)}" autocomplete="off"></div>`).join(''):''}
    </div>
-   <table class="lines" id="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody></tbody></table>
+   <table class="lines" id="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th>${s.disc?'<th style="width:64px" class="num">Disc %</th><th style="width:108px" class="num">Typed amount</th>':''}<th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody></tbody></table>
    <div class="vfoot"><div class="stack">
      <div class="fld"><label for="v-narr">Narration ${kb('Alt+R')} <span class="meta">recalls the last one for this party</span></label><input id="v-narr" class="flow" value="${st==='default'||st==='save-confirm'||st==='mode-list'?'Against PO SGT/PO/1131':''}"></div>
-     <div id="v-errs"></div><div class="pos" id="v-pos-note"></div>
+     <div id="v-errs"></div><div class="pos" id="v-pos-note"></div>${s.src?`<div class="meta">${esc(s.src)}</div>`:''}
      <div class="meta" id="v-after"></div></div>
     <div><div class="taxbox" id="taxbox"></div><div class="words" id="v-words"></div></div></div>
    ${s.alloc?allocPop(s.alloc):''}
@@ -1775,7 +1794,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   TA.quiet=true;
   if(st==='item-list'){TA.quiet=false;const it=$$('#lines .li-item').find(x=>!x.value);if(it){it.value='p';it.focus();taOpen(it,'item')}}
   else if(st==='validation-error'){const e=$('#lines tr[data-i="1"] .li-qty');e&&e.focus()}
-  else if(st==='saved'||st==='default'||st==='gst-inter-state'||st==='b2c'||st==='export'){const f=$$('#lines .li-item').find(x=>!x.value);(st==='saved'?$('#v-party'):f||$('#v-party')).focus()}
+  else if(st==='saved'||st==='default'||st==='gst-inter-state'||st==='b2c'||st==='export'||st==='price-level'){const f=$$('#lines .li-item').find(x=>!x.value);(st==='saved'?$('#v-party'):f||$('#v-party')).focus()}
   else if(st==='save-confirm'){$('#savebar .btn.ok').focus()}
   else if(st==='godown-allocation'||st==='batch-allocation'){const g=$('#alloc-next');g&&g.focus()}
   TA.quiet=false;
@@ -1799,20 +1818,20 @@ function buildLines(){
    tr.innerHTML=`<td class="n">${i+1}</td><td><input class="flow li-item ${eItem?'invalid':''}" data-ta="item" value="${esc(it?it.name:l.text)}" aria-label="Item, line ${i+1}" autocomplete="off" style="${eItem?'border-color:var(--bad)':''}"></td>
     <td class="li-hsn t2">${it?(it.hsn||'<span style="color:var(--bad)">none</span>'):''}</td>
     <td><input class="flow li-qty num" value="${l.qty??''}" aria-label="Quantity, line ${i+1}" style="${eQty?'border-color:var(--bad)':''}"></td><td class="t2">${it?it.unit:''}</td>
-    <td><input class="flow li-rate num" value="${l.rate?inr(l.rate):''}" aria-label="Rate, line ${i+1}"></td>
+    <td><input class="flow li-rate num" value="${l.rate?inr(l.rate):''}" aria-label="Rate, line ${i+1}"></td>${INV.disc?`<td><input class="flow num" value="${l.disc??''}" aria-label="Disc %, line ${i+1}"></td><td><input class="flow num" value="" aria-label="Typed amount, line ${i+1}"></td>`:''}
     <td class="num t2">${it?it.gst+'%':''}</td><td class="num li-amt"></td>`;tb.appendChild(tr)}); }
 function onPick(inp,kind,o){
   if(kind==='party'){INV.party=o.id;INV.pos=null;$('#v-pos').value=LED[o.id].st+' '+STATES[LED[o.id].st];const g=LED[o.id].gstin;$('#v-gstin').innerHTML=g?`${g} ${gstinCheck(g).ok?badge('Check OK','b-ok','check'):badge('Invalid','b-bad','x')}`:'<span class="t2">Unregistered (B2C)</span>';recalcInv(true)}
   if(kind==='pos'){INV.pos=o.id;recalcInv(true)}
   if(kind==='item'){const tr=inp.closest('tr');const l=INV.lines[+tr.dataset.i];const it=ITEM[o.id];l.item=o.id;l.text='';if(!l.rate)l.rate=it.rate;
-   tr.querySelector('.li-hsn').innerHTML=it.hsn||'<span style="color:var(--bad)">none</span>';tr.children[4].textContent=it.unit;tr.children[6].textContent=it.gst+'%';tr.querySelector('.li-rate').value=inr(l.rate);
+   tr.querySelector('.li-hsn').innerHTML=it.hsn||'<span style="color:var(--bad)">none</span>';tr.children[4].textContent=it.unit;tr.children[INV.disc?8:6].textContent=it.gst+'%';tr.querySelector('.li-rate').value=inr(l.rate);
    if(+tr.dataset.i===INV.lines.length-1){INV.lines.push({item:null,qty:null,rate:null,text:''});const keep=+tr.dataset.i;buildLines();$(`#lines tr[data-i="${keep}"] .li-qty`).focus();recalcInv(true);return}
    recalcInv(true)}
   advance(inp,1)}
 function advance(t,dir){const f=$$('#sheet .flow');const i=f.indexOf(t);const n=f[i+dir];if(n){n.focus();n.select&&n.select()}}
 function recalcInv(flash){
   const res=invTotals();const p=LED[INV.party];const pos=INV.pos||p.st;
-  $$('#lines tbody tr').forEach(tr=>{const l=INV.lines[+tr.dataset.i];const a=l.item&&l.qty>0&&l.rate?l.qty*l.rate:null;tr.querySelector('.li-amt').textContent=a?inr(Math.round(a)):''});
+  $$('#lines tbody tr').forEach(tr=>{const l=INV.lines[+tr.dataset.i];const a=l.item&&l.qty>0&&l.rate?l.qty*l.rate*(l.disc?(100-l.disc)/100:1):null;tr.querySelector('.li-amt').textContent=a?inr(Math.round(a)):''});
   const row=(lab,v,cls,tag)=>`<div class="taxrow ${cls||''}"><span class="lab">${lab}${tag?prov('eng',tag):''}</span><span class="num">${inr(Math.round(v))}</span></div>`;
   let h=row('Taxable value',res.taxable);
   for(const g of res.rows){if(res.inter)h+=row(`IGST ${g.rate}% on ${inr(Math.round(g.taxable))}`,g.igst);else{h+=row(`CGST ${g.rate/2}% on ${inr(Math.round(g.taxable))}`,g.cgst);h+=row(`SGST ${g.rate/2}%`,g.sgst)}}
@@ -2607,7 +2626,7 @@ const NEW_GSTIN=gstinWith('27ZZZZZ0100Z1Z');
 const BAD_GSTIN=NEW_GSTIN.slice(0,14)+(NEW_GSTIN[14]==='7'?'8':'7');
 SCREENS.masters={title:'Masters',default:'ledgers',
  render(st){
-  const tabs=`<div class="tabs"><button aria-selected="${!st.startsWith('items')}" data-go="${hashFor('masters','ledgers')}">Ledgers</button><button aria-selected="${st.startsWith('items')}" data-go="${hashFor('masters','items')}">Stock items</button></div>`;
+  const tabs=`<div class="tabs"><button aria-selected="${!st.startsWith('items')&&st!=='item-standard-price'}" data-go="${hashFor('masters','ledgers')}">Ledgers</button><button aria-selected="${st.startsWith('items')||st==='item-standard-price'}" data-go="${hashFor('masters','items')}">Stock items</button></div>`;
   const head=phead([['Home',hashFor('home')],['Masters']],'Masters','Ledgers and stock items. Type to filter. Alt+C creates anywhere.',`<button class="btn primary" data-go="${hashFor('masters','create-ledger')}">${ic('plus')}Create ledger ${kb('Alt+C')}</button>`)+tabs;
   const b=balances();
   if(st==='empty') return head+`<div class="card"><div class="empty">${ic('users')}<h2>No ledgers yet</h2><p>Create the first ledger with Alt+C.</p><div class="actions" style="justify-content:center;margin-top:12px"><button class="btn primary" data-go="${hashFor('masters','create-ledger')}">${ic('plus')}Create ledger ${kb('Alt+C')}</button></div></div></div>`;
@@ -2657,6 +2676,34 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld"><label>HSN/SAC</label><input value="996791"></div><div class="fld"><label>Taxability</label><input value="Taxable"></div><div class="fld"><label>Rate %</label><input class="num" value="5"></div>
     <div class="fld span2"><label>Nature of transaction</label><input value="Not set"></div><div class="fld span2"><label for="ml-rcm">Applicable for Reverse Charge</label><input id="ml-rcm" value="Yes"></div></div>
     <div class="vfoot"><div class="meta">A purchase through this ledger is marked reverse charge: the supplier charges no tax and you pay it.</div></div></div>`;
+  /* Round s25: a party's default price level. The set up price list page (help.tallysolutions.com/set-up-price-list/, read
+     2026-11-29) names the party ledger's field "Pricing level applicable"; the sales with price list page
+     (help.tallysolutions.com/sales-with-price-list/, read 2026-11-29): "The Price Level appears automatically as defined in the
+     party ledger". The list is the levels the price lists name (Api::price_levels), with Not Applicable; a level is picked, never
+     typed, since levels match exactly and a typo would give no price. It takes the City's place on the detail layout. */
+  if(st==='party-price-level'){const L=LED.ksk;const g=gstinCheck(L.gstin);const bills=openBills().filter(x=>x.led==='ksk');
+   return head+`<div class="grid g-main"><div class="card vsheet"><div class="vhead">
+    <div class="fld span2"><label>Name</label><input value="${esc(L.name)}"></div><div class="fld"><label>Alias</label><input value="${L.alias}"></div><div class="fld"><label>Under</label><input value="Sundry debtors"></div>
+    <div class="fld span2"><label>GSTIN</label><input value="${L.gstin}"><span class="hint">${badge('Check character OK','b-ok','check')} State ${g.state} ${g.stateName}</span></div><div class="fld"><label>State</label><div class="ro">${L.st} ${STATES[L.st]} ${prov('eng','from GSTIN')}</div></div><div class="fld"><label>Credit days</label><input class="num" value="${L.days}"></div>
+    <div class="fld span2" style="position:relative"><label for="ml-level">Pricing level applicable</label><input id="ml-level" value="Dealer" autocomplete="off"><div class="ta open" style="position:absolute;left:0;top:58px;margin:0;min-width:0;width:100%" role="listbox"><div class="opt hi" role="option">Dealer</div><div class="opt" role="option">Retail</div><div class="opt" role="option">Not Applicable</div></div></div><div class="fld"><label>Bill-wise</label><div class="ro">${badge('On','b-ok')}</div></div><div class="fld"><label>Balance</label><div class="ro">${inr(balances().ksk)} Dr</div></div></div></div>
+    <div class="card pad"><h2>Open bills</h2><table class="t"><tbody>${bills.map(x=>`<tr><td>${x.ref}</td><td class="t2">${fmtDate(x.date)}</td><td class="num">${inr(x.open)}</td><td>${x.overdue>0?badge(x.overdue+' days overdue','b-warn'):badge('Not due','b-n')}</td></tr>`).join('')}</tbody></table></div></div>`}
+  /* Round s25: the item's standard selling prices. The set up standard selling price page
+     (help.tallysolutions.com/set-up-standard-selling-price/, read 2026-11-29): a Standard Selling Price with an "Applicable From"
+     date and a "Rate per" unit, picked up "based on the voucher date"; the sales with standard price page
+     (help.tallysolutions.com/sales-with-standard-price/, read 2026-11-29): without a price level the standard selling price of the
+     voucher date is the rate. Rows are per base unit; a blank row ends the list. The engine refuses a rate below zero or two rates
+     for one date. The form has no standard cost rows (the product's other half of Standard Rates). */
+  if(st==='item-standard-price'){const it=ITEM.noz6;
+   return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label>Name</label><input value="${esc(it.name)}"></div><div class="fld"><label>Alias</label><input value=""></div><div class="fld"><label>Under</label><div class="ro">(none)</div></div>
+    <div class="fld"><label>Unit</label><div class="ro">${it.unit}</div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
+    <div class="fld"><label>HSN/SAC</label><input value="${it.hsn}"></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div style="padding:0 16px 14px"><h3 style="margin:0 0 2px">Standard Selling Price</h3><p class="meta" style="margin:0 0 6px">The rate of an invoice with no price level, from the voucher date.</p>
+     <table class="t" style="max-width:420px"><thead><tr><th>Applicable From</th><th class="num">Rate per ${it.unit}</th></tr></thead><tbody>
+      <tr><td><input value="01-04-2026" aria-label="Applicable From"></td><td><input class="num" value="495.00" aria-label="Rate"></td></tr>
+      <tr><td><input value="01-11-2026" aria-label="Applicable From"></td><td><input class="num" value="505.00" aria-label="Rate"></td></tr>
+      <tr><td><input id="ml-sp-next" value="" aria-label="Applicable From"></td><td><input class="num" value="" aria-label="Rate"></td></tr></tbody></table></div>
+    <div class="vfoot"><div class="meta">A blank row is left out. Two rates for one date, or a rate below zero, are refused when saved.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','items')}">Cancel ${kb('Esc')}</button><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
   if(st==='ledger-detail'){const L=LED.sgt;const g=gstinCheck(L.gstin);const bills=openBills().filter(x=>x.led==='sgt');
    return head+`<div class="grid g-main"><div class="card vsheet"><div class="vhead">
     <div class="fld span2"><label>Name</label><input value="${esc(L.name)}"></div><div class="fld"><label>Alias</label><input value="${L.alias}"></div><div class="fld"><label>Under</label><input value="Sundry debtors"></div>
@@ -2678,6 +2725,8 @@ SCREENS.masters={title:'Masters',default:'ledgers',
  },
  mount(st){const f=$('#mf');if(f)f.addEventListener('input',()=>{const q=f.value.toLowerCase();$$('#ml tr[data-row]').forEach(r=>r.style.display=r.dataset.q.includes(q)?'':'none')});
   if(st==='gstin-error'){const g=$('#cl-gstin');g&&g.focus()}
+  if(st==='party-price-level'){const g=$('#ml-level');g&&g.focus()}
+  if(st==='item-standard-price'){const g=$('#ml-sp-next');g&&g.focus()}
   if(st==='export-sales-ledger'||st==='overseas-party'||st==='rcm-service-ledger'){const g=$(st==='overseas-party'?'#ml-country':st==='rcm-service-ledger'?'#ml-rcm':'#ml-nature');g&&g.focus()}},
  key(k,e,st){
   if(k==='Alt+C'){go(hashFor('masters','create-ledger'),'screen-push');return true}
@@ -2688,7 +2737,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(isTyping()&&k==='ArrowDown'){document.activeElement.blur();listMove('#ml',0);return true}
   return listKeys('#ml',k)},
  back(st){return ['ledgers'].includes(st)?hashFor('home'):hashFor('masters','ledgers')},
- keys(st){return ['create-ledger','gstin-error','ledger-detail','export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
+ keys(st){return st==='item-standard-price'?[['','Stock item'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:['create-ledger','gstin-error','ledger-detail','party-price-level','export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
 };
 
 /* ---------- keyboard map ---------- */
@@ -3331,6 +3380,46 @@ SCREENS['order-outstanding'] = {title:'Order outstandings',default:'sales',
  key(k){return listKeys('#oo',k)},
  back(){return hashFor('home')},
  keys(){return [['','Order outstandings'],['J / K','Move'],['Esc','Back']]}
+};
+
+/* price-list (round s25): Price Lists (Stock Group). The set up price list page (help.tallysolutions.com/set-up-price-list/, read
+   2026-11-29): a list is set for a stock group and a Price Level from an Applicable From date; each item of the group has rows of
+   From and Less than (the quantity slab), Rate and Disc. %; revised prices go under a later Applicable From date. The price list
+   page (help.tallysolutions.com/price-list/, read 2026-11-29): From and Less Than both blank mean any quantity. No key is named in
+   the keyboard research (docs/research/02-ux-keyboard.md), so the palette opens it. A level exists once a list names it
+   (Api::price_levels); a name no list has is said to be a new level, since levels match exactly. The screen prefills each item's
+   list for that level and date; saving alters each changed item (Command::AlterStockItem), replacing that one list, and the
+   engine's refusal (ledgerly_stock::prices::check_item) is the notice. Sample lists (the capture company): the stock group
+   Pumps and sprayers holds the sprayer and the pump; Dealer from 1 Nov 2026: the sprayer below 10 at 1,420.00 and from 10 at
+   1,400.00 less 2%, the pump at 8,700.00 for any quantity. Refusal: slabs below 10 and from 5 both hold 5 to 9. */
+const PL_DEALER=[['spr16',[[null,10,R(1420),null],[10,null,R(1400),2]]],['pump1',[[null,null,R(8700),null]]]];
+const PRICE_LIST={default:{level:'Dealer',items:PL_DEALER},
+ 'new-level':{level:'Wholesale',items:[['spr16',[]],['pump1',[]]],fresh:true},
+ 'validation-error':{level:'Dealer',items:[['spr16',[[null,10,R(1420),null],[5,null,R(1400),2]]],['pump1',[[null,null,R(8700),null]]]],bad:true}};
+SCREENS['price-list'] = {title:'Price list',default:'default',
+ render(st){
+  const n=PRICE_LIST[st]||PRICE_LIST.default; const q=v=>v==null?'':String(v); const rt=r=>(r/100).toFixed(2);
+  const cell=(v,l,id)=>`<td><input class="num" ${id?`id="${id}"`:''} value="${v}" aria-label="${l}"></td>`;
+  const blank=(id)=>`<tr>${cell('','From',id)}${cell('','Less Than')}${cell('','Rate')}${cell('','Disc %')}</tr>`;
+  const body=n.items.map(([id,slabs],k)=>{const it=ITEM[id];
+   return `<tr class="grp"><td colspan="4"><b>${esc(it.name)}</b> <span class="meta">rate per ${it.unit}</span></td></tr>`+
+    slabs.map(([f,l,r,d],j)=>`<tr>${cell(q(f),'From')}${cell(q(l),'Less Than',n.bad&&k===0&&j===1?'pl-bad':'')}${cell(rt(r),'Rate')}${cell(q(d),'Disc %')}</tr>`).join('')+blank(n.fresh&&k===0?'pl-first':'')}).join('');
+  return `${phead([['Home',hashFor('home')],['Price List']],'Price List','Price Lists (Stock Group) · rates and discounts by quantity for a price level, from a date',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Stock group</label><div class="ro">Pumps and sprayers</div></div>
+   <div class="fld span2"><label for="pl-level">Price Level</label><input id="pl-level" value="${esc(n.level)}" autocomplete="off"><span class="hint">${n.fresh?`${badge('New level','b-warn')} no list names it yet; levels match exactly, so check the spelling`:'A level the price lists already name · Dealer, Retail'}</span></div>
+   <div class="fld"><label for="pl-from">Applicable From</label><input id="pl-from" value="01-11-2026" autocomplete="off"></div>`)}
+   <table class="lines"><thead><tr><th class="num">From</th><th class="num">Less Than</th><th class="num">Rate</th><th class="num" style="width:110px">Disc %</th></tr></thead><tbody>${body}</tbody></table>
+   <div class="vfoot"><div class="stack">
+    ${n.bad?errNote(['Not saved: Hand sprayer 16 L: prices: price list: Dealer from 2026-11-01: quantity slabs overlap; one quantity would have two rates']):''}
+    <div class="meta">${n.fresh?'Every item starts with an empty slab. ':`Prefilled from each item's ${esc(n.level)} list from 1 Nov 2026. `}Saving replaces that list on each changed item; an item with every slab cleared loses it. From and Less Than blank mean any quantity: a quantity is in a slab from its From up to, not including, its Less Than.</div></div><div></div></div>
+  </div>`;
+ },
+ mount(st){const i=st==='new-level'?$('#pl-first'):st==='validation-error'?$('#pl-bad'):$('#pl-level');i&&i.focus()},
+ key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ cmd(c){if(c==='save')toast('Saved (mock).',true)},
+ back(){return hashFor('home')},
+ keys(){return [['','Price list'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* bank account chooser: shown when a company has more than one bank account (Bank reconciliation key). */
