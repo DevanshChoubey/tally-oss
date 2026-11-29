@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-11-29
+
+A fix release. Install it in place of 1.0.0. The number 1.0.1 is skipped because an early build
+withdrawn on 24 November 2026 used it.
+
+### Fixed
+
+- **A second new voucher could not be saved.** Voucher entry and item invoices hand a new voucher
+  to the engine with no id yet, and nothing gave it one, so the first new voucher was stored as
+  voucher 0 and every later one was refused as a duplicate of it. A new voucher now gets the next
+  free voucher id, the way a new master already did. Vouchers saved by 1.0.0 are unchanged.
+
 ## [1.0.0] - 2026-11-26
 
 The first release of Ledgerly for people to use. Early builds that were published under the
@@ -63,5 +75,6 @@ Install this one. The full list of what is in it, and the known gaps, is in
 - GSTR-3B JSON export. The return's working and its set-off are on screen; no file is written.
 - e-Invoice upload to the portal. Ledgerly writes the JSON; you upload it.
 
-[Unreleased]: https://github.com/DevanshChoubey/tally-oss/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/DevanshChoubey/tally-oss/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/DevanshChoubey/tally-oss/compare/v1.0.0...v1.0.2
 [1.0.0]: https://github.com/DevanshChoubey/tally-oss/releases/tag/v1.0.0

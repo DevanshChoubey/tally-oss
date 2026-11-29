@@ -232,20 +232,20 @@ pub enum CreatedId {
     CostCentre(CostCentreId),
 }
 
-/// The next free id after the largest id in use (`None` when there is none): one more than the largest id in use,
+/// The next free master or voucher id (`None` when none is in use): one more than the largest id in use,
 /// and at least 1, because id 0 means "unassigned".
 fn next_id(largest: Option<u64>) -> Result<u64, EngineError> {
     match largest {
         None => Ok(1),
         Some(last) => last.checked_add(1).ok_or_else(|| EngineError::Invalid {
             field: "id".to_owned(),
-            reason: "the company file has no free master id left".to_owned(),
+            reason: "the company file has no free id left".to_owned(),
         }),
     }
 }
 
-/// Gives a `Create*` command whose id is 0 (unassigned) the next free id of its kind, taken from
-/// `books`. A non-zero id is kept as given (imports and tests name their ids). Other commands pass
+/// Gives a `Create*` command or a `PostVoucher` whose id is 0 (unassigned) the next free id of its
+/// kind, taken from `books`. A non-zero id is kept as given (imports and tests name their ids). Other commands pass
 /// through unchanged.
 ///
 /// # Errors
@@ -311,6 +311,12 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
             }
             Command::CreateCostCentre(c)
         }
+        Command::PostVoucher(mut v) => {
+            if v.id.0 == 0 {
+                v.id = VoucherId(next_id(books.vouchers.keys().next_back().map(|k| k.0))?);
+            }
+            Command::PostVoucher(v)
+        }
         other @ (Command::AlterGroup(_)
         | Command::DeleteGroup(_)
         | Command::AlterLedger(_)
@@ -329,7 +335,6 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
         | Command::DeleteCostCategory(_)
         | Command::AlterCostCentre(_)
         | Command::DeleteCostCentre(_)
-        | Command::PostVoucher(_)
         | Command::AlterVoucherType(_)
         | Command::AlterVoucher(_)
         | Command::CancelVoucher(_)
