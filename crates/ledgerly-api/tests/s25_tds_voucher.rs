@@ -8,6 +8,21 @@
 //! pages (help.tallysolutions.com/tally/record-tds-on-expenses/, /tcs-transactions-tally/, read
 //! 2026-11-29): the duty ledger is credited and the party's credit falls by the tax; on a sale
 //! the buyer is debited with the TCS.
+//!
+//! Seen failing (round s25): these tests were written after the code, so each was checked by
+//! breaking the code one way, watching the test fail, and restoring it:
+//! - M1 `duty_ledger` skips the nature-specific ledger: `a_bill_over_rs_30000_credits_the_contract_duty_ledger`.
+//! - M2 earlier credits replaced by none: `the_year_crossing_rs_100000_catches_up_the_posted_bills`.
+//! - M3 PAN always taken as furnished: `a_party_without_pan_suffers_twenty_percent`.
+//! - M4 existing duty lines not stripped: `applying_twice_gives_the_same_voucher`.
+//! - M5 missing deductor details replaced by defaults: `without_tds_enabled_the_working_is_unsupported`.
+//! - M6 several-natures check off: `two_natures_in_one_voucher_are_unsupported`.
+//! - M7 a working stored on a voucher with no nature: `a_voucher_without_a_nature_of_payment_is_unchanged`.
+//! - M8 TCS base lowered to the goods line: `scrap_sale_collects_one_percent_on_the_amount_payable`.
+//! - M9 TAN check off: `deductor_details_are_stored_and_a_bad_tan_is_refused`.
+//! - M10 duty-kind check off: `a_duty_role_needs_a_tds_type_of_duty`.
+//! - M11 `from_code` skips the last nature: `tds_natures_have_stable_codes` (a first attempt,
+//!   renaming a code, still passed and was replaced).
 
 #![allow(
     clippy::unwrap_used,

@@ -21,7 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the invoice is saved. **Batch summary** (palette, "Batch Summary"): every item kept in batches
   with the closing quantity of each batch; a batch has no value of its own when its item is in
   more than one batch.
-
+- **TDS and TCS** (card s25). Rule packs for the Income-tax Act 1961 and the Act 2025 with the
+  provision cited on each rate; the deduction on a purchase or journal and the collection on a sale
+  worked out by the engine (single and yearly thresholds with catch-up, the no-PAN rate, lower
+  certificates); statutory payment with its challan; TDS/TCS outstandings and the quarter's
+  deductee and challan rows. Commands: `ledgerly tds`. The statement file is not built.
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you
   open the company and one is due, the backups listed newest first, and restore to a new file after

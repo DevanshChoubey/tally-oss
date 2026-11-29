@@ -6,6 +6,9 @@
 //! payment's shape (Dr the duty ledger, Cr the bank, challan BSR code, number and date) follows
 //! help.tallysolutions.com/tally/tds-payment-and-late-fee-for-tds/ and /tds-outstanding-challan/
 //! (read 2026-11-29).
+//!
+//! Seen failing (round s25): four tests failed against stubs first; P1, the `covered.is_empty()`
+//! check off, made `a_period_with_nothing_pending_has_no_payment` fail.
 
 #![allow(
     clippy::unwrap_used,

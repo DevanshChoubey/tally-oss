@@ -5,6 +5,13 @@
 //! firm 2% (35,000.00 -> 700.00), s.194J(1)(a) with no PAN at 20% under s.206AA
 //! (60,000.00 -> 12,000.00), deposit by the 7th of the next month (r.30(2), read 2026-11-29).
 //! A TAN is ten capital letters and digits (r.114A); a BSR code is digits.
+//!
+//! Seen failing (round s25): the first five tests failed before the `tds` command existed (exit
+//! 2, unknown subcommand). The last three were written after the code and checked by breaking it:
+//! - K1 certificates dropped when a deductee is set again: `tcs_roles_and_a_lower_certificate_are_set_and_listed`.
+//! - K2 `--off` clears TDS as well: `off_clears_the_details_of_one_tax_only`.
+//! - K3 TCS status printed wrongly: `the_tcs_working_of_a_scrap_sale_is_printed`.
+//! - K4 manufacturing declaration dropped: `tcs_roles_and_a_lower_certificate_are_set_and_listed`.
 
 #![allow(
     clippy::unwrap_used,
@@ -350,4 +357,141 @@ fn pay_and_challan_then_the_return_shows_the_challan() {
         "5",
     ]);
     assert_eq!(q5.status.code(), Some(2));
+}
+
+#[test]
+fn tcs_roles_and_a_lower_certificate_are_set_and_listed() {
+    let (dir, mut api) = bare_file();
+    for kind in [TaxKind::Tds, TaxKind::Tcs] {
+        assert_eq!(
+            api.set_deductor_details(kind, Some(&deductor())).unwrap(),
+            Outcome::Value(())
+        );
+    }
+    drop(api);
+    let file = path_of(&dir);
+    let set = |ledger: &str, rest: &[&str]| {
+        let mut args = vec!["tds", "ledger", file.as_str(), "--ledger", ledger];
+        args.extend_from_slice(rest);
+        ledgerly(&args)
+    };
+    stdout(&set(
+        "Metal Recyclers",
+        &[
+            "--tax",
+            "tcs",
+            "--role",
+            "buyer",
+            "--deductee-type",
+            "company",
+            "--manufacturing-declaration",
+        ],
+    ));
+    stdout(&set(
+        "Scrap Sales",
+        &["--tax", "tcs", "--role", "goods", "--nature", "scrap"],
+    ));
+    stdout(&set("TCS Payable", &["--tax", "tcs", "--role", "duty"]));
+    // A TDS role is refused for TCS.
+    assert_eq!(
+        set("Scrap Sales", &["--tax", "tcs", "--role", "expense"])
+            .status
+            .code(),
+        Some(2)
+    );
+    let cert = [
+        "--tax",
+        "tds",
+        "--role",
+        "deductee",
+        "--deductee-type",
+        "firm",
+        "--certificate",
+        "LDC123",
+        "--certificate-rate",
+        "0.5",
+        "--certificate-from",
+        "2025-04-01",
+        "--certificate-to",
+        "2026-03-31",
+    ];
+    // A certificate needs the nature of payment it is for.
+    assert_eq!(set("Shah Builders", &cert).status.code(), Some(2));
+    let mut with_nature = cert.to_vec();
+    with_nature.extend_from_slice(&["--nature", "contractor"]);
+    stdout(&set("Shah Builders", &with_nature));
+    // Setting the deductee type again keeps the certificate.
+    stdout(&set(
+        "Shah Builders",
+        &[
+            "--tax",
+            "tds",
+            "--role",
+            "deductee",
+            "--deductee-type",
+            "firm",
+        ],
+    ));
+    let tcs = stdout(&ledgerly(&["tds", "ledgers", &file, "--tax", "tcs"]));
+    assert!(
+        tcs.contains("Metal Recyclers\tbuyer\tcompany\tmanufacturing declaration"),
+        "{tcs}"
+    );
+    assert!(tcs.contains("Scrap Sales\tgoods\tscrap"), "{tcs}");
+    assert!(tcs.contains("TCS Payable\tduty\tany"), "{tcs}");
+    let tds = stdout(&ledgerly(&["tds", "ledgers", &file, "--tax", "tds"]));
+    assert!(
+        tds.contains("Shah Builders\tcertificate\tcontractor\tLDC123\t0.5\t2025-04-01\t2026-03-31"),
+        "{tds}"
+    );
+}
+
+#[test]
+fn off_clears_the_details_of_one_tax_only() {
+    let (dir, api) = tds_file();
+    drop(api);
+    let file = path_of(&dir);
+    stdout(&ledgerly(&[
+        "tds", "deductor", &file, "--tax", "tcs", "--off",
+    ]));
+    let api = Api::open(&dir.path().join("company.ledgerly")).unwrap();
+    assert_eq!(api.deductor_details(TaxKind::Tcs).unwrap(), None);
+    assert!(api.deductor_details(TaxKind::Tds).unwrap().is_some());
+}
+
+#[test]
+fn the_tcs_working_of_a_scrap_sale_is_printed() {
+    // provenance: derived — s.206C(1) table item (vi), scrap, 1% of the amount payable by the
+    // buyer, 1,18,000.00 (sale 1,00,000.00 + IGST 18,000.00) = 1,180.00.
+    let (dir, mut api) = tds_file();
+    let mut v = voucher(
+        1,
+        ledgerly_model::BaseVoucherKind::Sales,
+        date!(2025 - 06 - 01),
+        vec![
+            line(SCRAP_BUYER, ledgerly_core::SignedAmount::dr(rs(118_000))),
+            line(SCRAP_SALES, ledgerly_core::SignedAmount::cr(rs(100_000))),
+            line(IGST, ledgerly_core::SignedAmount::cr(rs(18_000))),
+        ],
+    );
+    v.party = Some(SCRAP_BUYER);
+    let Outcome::Value(v) = api.apply_tcs(v).unwrap() else {
+        panic!("TCS unsupported")
+    };
+    post(&mut api, v);
+    drop(api);
+    let file = path_of(&dir);
+    let text = stdout(&ledgerly(&[
+        "tds",
+        "working",
+        &file,
+        "--tax",
+        "tcs",
+        "--voucher",
+        "1",
+    ]));
+    assert!(text.contains("section\t206C(1)(vi)"), "{text}");
+    assert!(text.contains("base\t118000.00"), "{text}");
+    assert!(text.contains("tax\t1180.00"), "{text}");
+    assert!(text.contains("status\tcollected"), "{text}");
 }

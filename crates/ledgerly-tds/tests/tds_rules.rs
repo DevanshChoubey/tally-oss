@@ -4,6 +4,15 @@
 //! (incometaxindia.gov.in/income-tax-act), the Income-tax Act 2025 as amended by the Finance Act
 //! 2026 (incometaxindia.gov.in/income-tax-act-2025), Income-tax Rules 1962 r.30 and Income-tax
 //! Rules 2026 r.218.
+//!
+//! Seen failing (round s25): 23 tests failed against stubs first; the five refusals below were
+//! checked by breaking the code one way each, watching the test fail, and restoring it:
+//! - C1 catch-up rule-version check off: `catch_up_across_a_rate_change_is_unsupported`.
+//! - C2 certificate used without a PAN: `certificate_without_pan_is_unsupported`.
+//! - C3 shared Sl. 6(iii) threshold check off:
+//!   `professional_and_technical_together_over_the_2025_limit_is_unsupported`.
+//! - C4 regime guard off, versions from 2023-04-01: `dates_before_2024_25_are_unsupported`.
+//! - C5 other forest produce under 1961 from 2024-04-01: `other_forest_produce_before_2025_26_is_unsupported`.
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
 

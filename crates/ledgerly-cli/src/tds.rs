@@ -15,7 +15,6 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
     DeductorDetails, GoodsCertificate, NatureCertificate, TcsLedgerRole, TdsLedgerRole,
 };
-use ledgerly_api::tds::payment::stored_challan;
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate, RateBasis,
@@ -740,15 +739,13 @@ fn pay(a: &PayArgs) -> anyhow::Result<ExitCode> {
     };
     let draft =
         take!(api.stat_payment_draft(a.tax.kind(), from, to, bank, date, VoucherId(next))?);
-    let total = stored_challan(&draft)
-        .and_then(Result::ok)
-        .map(|c| c.covers.iter().map(|d| d.amount.get()).sum::<i64>());
     let result = take!(api.execute(Command::PostVoucher(draft))?);
     let Some(posted) = result.posted else {
         return Err(anyhow!("the payment was not posted"));
     };
-    match total {
-        Some(t) => println!("posted\t{}\t{}", posted.id.0, rupees(Paise::new(t))),
+    // The amount paid is the bank line of the voucher as stored.
+    match posted.ledger_lines.iter().find(|l| l.ledger == bank) {
+        Some(line) => println!("posted\t{}\t{}", posted.id.0, rupees(line.amount.amount)),
         None => println!("posted\t{}", posted.id.0),
     }
     Ok(ExitCode::SUCCESS)
