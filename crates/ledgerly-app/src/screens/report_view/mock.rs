@@ -572,7 +572,8 @@ pub(super) fn godown_summary(
                     ViewKey::Group(_)
                     | ViewKey::Ledger(_)
                     | ViewKey::Voucher(_)
-                    | ViewKey::Bill { .. },
+                    | ViewKey::Bill { .. }
+                    | ViewKey::CostCentre(_),
                 )
                 | None => ViewCell::Empty,
             };
