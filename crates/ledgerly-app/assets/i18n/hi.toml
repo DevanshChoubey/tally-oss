@@ -2497,3 +2497,7 @@ name = "हिन्दी"
 "voucher.tds.nothing_posted" = "सहेजने पर पंक्तियाँ जैसी लिखी हैं वैसी पोस्ट होंगी।"  # unsourced
 "voucher.tds.below_threshold" = "सीमा से कम: कोई कटौती नहीं।"  # unsourced
 "voucher.tds.not_required" = "कंपनी को कटौती नहीं करनी: कोई कटौती नहीं।"  # unsourced
+"s25.lit.stock_journal" = "स्टॉक जर्नल"  # unsourced
+"s25.lit.not_computed" = "गणना नहीं हुई"  # unsourced
+"s25.lit.stock_journal_hint" = "स्टॉक जर्नल केवल स्टॉक बदलता है, कोई खाता नहीं।"  # unsourced
+"s25.lit.stock_journal_sub" = "गोदामों के बीच ले जाया, खपत या उत्पादित स्टॉक · खातों में कोई बदलाव नहीं"  # unsourced

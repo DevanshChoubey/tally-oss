@@ -34,8 +34,9 @@
 //! the voucher type's base kind, as the movement ledger is built) and replace any movements the
 //! books already hold for the same voucher id, so editing a voucher is checked correctly. Only
 //! vouchers that issue stock are checked: a voucher that only receives stock cannot lower an
-//! item's quantity. A stock effect that cannot be decided (stock journal, physical stock, or an
-//! accounting voucher kind that carries inventory lines) is refused with
+//! item's quantity. A stock journal is checked line by line, Source lines issuing and
+//! Destination lines receiving (round s25), so a transfer within an item nets to nothing. A stock effect that cannot be decided (a stock journal line without a side,
+//! physical stock, or an accounting voucher kind that carries inventory lines) is refused with
 //! [`StockError::Invalid`], never guessed. Optional and cancelled vouchers are not in the books
 //! and are not checked; regular and post-dated vouchers are.
 //!
@@ -47,7 +48,8 @@ use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, Decimal, MoneyError, Qty, StockItemId, VoucherId};
 use ledgerly_model::{
-    BaseVoucherKind, Books, NegativeStockPolicy, StockItem, StockMove, Voucher, VoucherStatus,
+    BaseVoucherKind, Books, JournalSide, NegativeStockPolicy, StockItem, StockMove, Voucher,
+    VoucherStatus,
 };
 
 use crate::StockError;
@@ -126,7 +128,31 @@ fn sorted_steps(item: StockItemId, moves: &[StockMove], through: Option<Date>) -
         })
         .collect();
     steps.sort_by_key(|s| (s.date, s.voucher));
-    steps
+    net_by_voucher(steps)
+}
+
+/// Joins the steps of one voucher into one (round s25): a stock journal that sends an item out of
+/// one godown and into another moves it as a whole, so the item is not below zero part-way
+/// through the voucher. `steps` is sorted by `(date, voucher)`. Steps whose sum would overflow stay
+/// apart, and the scan then reports the overflow.
+fn net_by_voucher(steps: Vec<Step>) -> Vec<Step> {
+    let mut out: Vec<Step> = Vec::with_capacity(steps.len());
+    for s in steps {
+        if let Some(last) = out.last_mut()
+            && last.voucher == s.voucher
+            && last.date == s.date
+            && let (Some(qty_in), Some(qty_out)) = (
+                last.qty_in.checked_add(s.qty_in),
+                last.qty_out.checked_add(s.qty_out),
+            )
+        {
+            last.qty_in = qty_in;
+            last.qty_out = qty_out;
+            continue;
+        }
+        out.push(s);
+    }
+    out
 }
 
 /// First date on which the running quantity of `item` is below zero, counting from zero opening
@@ -226,6 +252,8 @@ pub fn negative_episode(
 enum StockEffect {
     Receipt,
     Issue,
+    /// Each line's stock journal side gives its direction (round s25).
+    BySide,
     NoMovement,
     Undecided,
 }
@@ -249,15 +277,17 @@ fn stock_effect(kind: BaseVoucherKind) -> StockEffect {
         | BaseVoucherKind::Receipt
         | BaseVoucherKind::Journal
         | BaseVoucherKind::ReversingJournal
-        | BaseVoucherKind::StockJournal
         | BaseVoucherKind::PhysicalStock => StockEffect::Undecided,
+        BaseVoucherKind::StockJournal => StockEffect::BySide,
     }
 }
 
-/// The voucher's issues, per item, in base units.
+/// The voucher's issues, per item, in base units. On a stock journal (`by_side`) each line's side
+/// says whether it issues or receives, and the items it touches are all checked.
 fn voucher_issues(
     v: &Voucher,
     books: &Books,
+    by_side: bool,
 ) -> Result<BTreeMap<StockItemId, Vec<Step>>, StockError> {
     let mut issues: BTreeMap<StockItemId, Vec<Step>> = BTreeMap::new();
     for line in &v.inventory_lines {
@@ -276,11 +306,24 @@ fn voucher_issues(
         // Compound units (1 box = 12 pcs) convert through the unit chain, as in every other
         // quantity conversion; an unrelated unit or an overflow is an error, never a guess.
         let base = crate::units::to_base_units(Qty(line.qty.0), line.unit, item, &books.masters)?.0;
+        let (qty_in, qty_out) = match (by_side, line.refs.side) {
+            (false, _) | (true, Some(JournalSide::Source)) => (Decimal::ZERO, base),
+            (true, Some(JournalSide::Destination)) => (base, Decimal::ZERO),
+            (true, None) => {
+                return Err(invalid(
+                    "inventory_lines",
+                    format!(
+                        "voucher {:?} has a stock journal line with neither the Source nor the Destination side",
+                        v.id
+                    ),
+                ));
+            }
+        };
         issues.entry(item.id).or_default().push(Step {
             date: v.date,
             voucher: v.id,
-            qty_in: Decimal::ZERO,
-            qty_out: base,
+            qty_in,
+            qty_out,
         });
     }
     Ok(issues)
@@ -302,7 +345,7 @@ fn first_negative_with_voucher(
     let mut steps = sorted_steps(item.id, &others, None);
     steps.extend_from_slice(new_steps);
     steps.sort_by_key(|s| (s.date, s.voucher));
-    scan(opening_qty(item)?, &steps, Some(v.date))
+    scan(opening_qty(item)?, &net_by_voucher(steps), Some(v.date))
 }
 
 /// Applies the company's negative stock policy to a voucher about to be saved.
@@ -341,9 +384,10 @@ pub fn check_policy(
             )
         })?
         .base;
-    match stock_effect(kind) {
+    let by_side = match stock_effect(kind) {
         StockEffect::Receipt | StockEffect::NoMovement => return Ok(Vec::new()),
-        StockEffect::Issue => {}
+        StockEffect::Issue => false,
+        StockEffect::BySide => true,
         StockEffect::Undecided => {
             return Err(invalid(
                 "inventory_lines",
@@ -353,9 +397,9 @@ pub fn check_policy(
                 ),
             ));
         }
-    }
+    };
     let mut warnings = Vec::new();
-    for (item_id, steps) in voucher_issues(v, books)? {
+    for (item_id, steps) in voucher_issues(v, books, by_side)? {
         let item = books.masters.stock_items.get(&item_id).ok_or_else(|| {
             invalid(
                 "inventory_lines",

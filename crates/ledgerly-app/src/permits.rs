@@ -64,6 +64,7 @@ pub fn action_kind(action: Action) -> Option<BaseVoucherKind> {
         Action::NewPurchase => Some(BaseVoucherKind::Purchase),
         Action::NewCreditNote => Some(BaseVoucherKind::CreditNote),
         Action::NewDebitNote => Some(BaseVoucherKind::DebitNote),
+        Action::NewStockJournal => Some(BaseVoucherKind::StockJournal),
         Action::ChangePeriod
         | Action::SwitchCompany
         | Action::CompanyFeatures

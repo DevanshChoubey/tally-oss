@@ -633,6 +633,7 @@ fn inventory_line(
         .ok_or_else(|| value_error(field, "quantity times rate overflows"))?;
     let amount = parse_paise_exact(field, amount)?;
     Ok(InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item,
         qty: Qty(qty),
         unit,

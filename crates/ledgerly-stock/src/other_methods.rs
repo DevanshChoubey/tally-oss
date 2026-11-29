@@ -29,7 +29,8 @@
 //! receipt is the one with the greatest `(date, voucher)`.
 //!
 //! A [`StockMove`] carries no voucher kind, so every receipt counts as a purchase, including a
-//! sales return or a godown-transfer receipt. Opening stock never supplies a rate: an item with
+//! sales return. Stock journal transfers are left out before valuation, and a stock journal that
+//! produces an item valued this way is refused (round s25, [`crate::journal`]). Opening stock never supplies a rate: an item with
 //! stock left but no receipt on or before the date is refused with [`StockError::Invalid`], and a
 //! zero closing quantity is worth nothing without needing a rate.
 //!

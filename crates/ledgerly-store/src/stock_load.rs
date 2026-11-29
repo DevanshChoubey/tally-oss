@@ -15,7 +15,11 @@
 //!
 //! Rules. "Documented" means stated by a TallyPrime help page read on 2026-11-21 (URLs in the
 //! tests and in the round-3 report). Anything a page does not state is refused, not guessed.
-//! - Direction follows the voucher kind. Purchase, receipt note and rejection-in bring goods in;
+//! - Direction follows the voucher kind, except on a stock journal (round s25), where each line's
+//!   side gives it: Source (Consumption) sends goods out of the godown and Destination
+//!   (Production) brings them in (<https://help.tallysolutions.com/stock-journal/>, read
+//!   2026-11-29). Each allocation's amount is the move's value.
+//! - Otherwise direction follows the voucher kind. Purchase, receipt note and rejection-in bring goods in;
 //!   sales, delivery note and rejection-out send them out. A credit note with items is a sales
 //!   return, which increases stock by the returned quantity (sales-return page). Orders never move
 //!   stock.
@@ -31,8 +35,7 @@
 //!   because the page does not say which is applied first. An optional physical-stock voucher gives
 //!   no movement.
 //! - Typed `StoreError::Unsupported` (the voucher is valid input whose effect is not handled): a
-//!   debit note with items; a stock journal (an inventory line records no source or destination
-//!   side); a non-stock kind with items; a post-dated voucher with inventory lines; a cancelled
+//!   debit note with items; a stock journal line with no Source or Destination side; a non-stock kind with items; a post-dated voucher with inventory lines; a cancelled
 //!   voucher with inventory lines; a physical count that differs from the book quantity; a physical
 //!   count that shares a key with another movement on the same date.
 //! - `StoreError::Encoding` (stored data does not fit the model): an unknown item, godown, batch,
@@ -45,7 +48,8 @@ use ledgerly_core::{
     BatchId, Date, Decimal, GodownId, Paise, Period, Qty, StockItemId, UnitId, VoucherId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, InventoryLine, Masters, StockItem, StockMove, UnitKind, Voucher, VoucherStatus,
+    BaseVoucherKind, InventoryLine, JournalSide, Masters, StockItem, StockMove, UnitKind, Voucher,
+    VoucherStatus,
 };
 
 use crate::load::{in_period, load_all};
@@ -119,6 +123,8 @@ enum Direction {
 enum Effect {
     /// Goods move in the given direction.
     Moves(Direction),
+    /// Each line moves goods the way its stock journal side says (round s25).
+    BySide,
     /// The lines are a physical count of the stock (regular vouchers only).
     Physical,
     /// Inventory lines do not move stock (orders).
@@ -144,9 +150,7 @@ fn effect_of(kind: BaseVoucherKind) -> Effect {
         BaseVoucherKind::DebitNote => Effect::Unsupported(
             "a debit note with items: its stock effect (purchase return or price adjustment) is not documented",
         ),
-        BaseVoucherKind::StockJournal => Effect::Unsupported(
-            "a stock journal needs a source and a destination side for each line, and an inventory line records neither",
-        ),
+        BaseVoucherKind::StockJournal => Effect::BySide,
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Receipt
@@ -223,7 +227,19 @@ fn project(masters: &Masters, voucher: &Voucher) -> Result<Plan, Reject> {
         VoucherStatus::Optional => {
             // Carried only when its direction is known; never an error, and never actual stock.
             return match effect {
-                Effect::Moves(direction) => Ok(Plan::Moves(moves_of(masters, voucher, direction)?)),
+                Effect::Moves(direction) => {
+                    Ok(Plan::Moves(moves_of(masters, voucher, |_| Ok(direction))?))
+                }
+                // A line stored without a side (before round s25) has no known direction.
+                Effect::BySide
+                    if voucher
+                        .inventory_lines
+                        .iter()
+                        .any(|l| l.refs.side.is_none()) =>
+                {
+                    Ok(Plan::Nothing)
+                }
+                Effect::BySide => Ok(Plan::Moves(moves_of(masters, voucher, side_direction)?)),
                 Effect::Physical
                 | Effect::NoMovement
                 | Effect::Outside
@@ -233,21 +249,37 @@ fn project(masters: &Masters, voucher: &Voucher) -> Result<Plan, Reject> {
         VoucherStatus::Regular => {}
     }
     match effect {
-        Effect::Moves(direction) => Ok(Plan::Moves(moves_of(masters, voucher, direction)?)),
+        Effect::Moves(direction) => Ok(Plan::Moves(moves_of(masters, voucher, |_| Ok(direction))?)),
+        Effect::BySide => Ok(Plan::Moves(moves_of(masters, voucher, side_direction)?)),
         Effect::Physical => Ok(Plan::Count(count_of(masters, voucher)?)),
         Effect::NoMovement | Effect::Outside => Ok(Plan::Nothing),
         Effect::Unsupported(reason) => Err(Reject::Unsupported(reason.to_owned())),
     }
 }
 
-/// Movements of a voucher whose lines move goods in `direction`, one per allocation.
+/// The direction of a stock journal line: Source lines send goods out of their godown and
+/// Destination lines bring them in (stock journal page). A line without a side cannot be
+/// projected.
+fn side_direction(line: &InventoryLine) -> Result<Direction, Reject> {
+    match line.refs.side {
+        Some(JournalSide::Source) => Ok(Direction::Out),
+        Some(JournalSide::Destination) => Ok(Direction::In),
+        None => Err(Reject::Unsupported(
+            "a stock journal line records neither the Source nor the Destination side".to_owned(),
+        )),
+    }
+}
+
+/// Movements of a voucher whose lines move goods in the direction `direction_of` gives, one per
+/// allocation.
 fn moves_of(
     masters: &Masters,
     voucher: &Voucher,
-    direction: Direction,
+    direction_of: impl Fn(&InventoryLine) -> Result<Direction, Reject>,
 ) -> Result<Vec<StockMove>, Reject> {
     let mut out = Vec::new();
     for (index, line) in voucher.inventory_lines.iter().enumerate() {
+        let direction = direction_of(line)?;
         for alloc in allocations(masters, line).map_err(|m| line_error(voucher, index, &m))? {
             let (qty_in, qty_out) = match direction {
                 Direction::In => (Qty(alloc.qty), Qty::ZERO),

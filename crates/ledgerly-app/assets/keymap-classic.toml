@@ -37,6 +37,9 @@ new-purchase = ["F9"]
 # Alt+F6 Credit Note and Alt+F5 Debit Note: Tally's keyboard shortcut page, read 2026-11-23.
 new-credit-note = ["Alt+F6"]
 new-debit-note = ["Alt+F5"]
+# Alt+F7 Stock Journal: the stock journal page (https://help.tallysolutions.com/stock-journal/),
+# read 2026-11-29.
+new-stock-journal = ["Alt+F7"]
 
 # Context and screens.
 change-period = ["F2"]

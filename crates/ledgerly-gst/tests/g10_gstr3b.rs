@@ -323,6 +323,7 @@ fn line(ledger: LedgerId, paise: i64, credit: bool) -> LedgerLine {
 
 fn inv_line(paise: i64, ledger: LedgerId) -> InventoryLine {
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: ITEM,
         qty: Qty(Decimal::ONE),
         unit: UnitId(1),

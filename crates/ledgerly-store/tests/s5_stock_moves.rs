@@ -234,6 +234,7 @@ fn alloc(godown: u64, batch: Option<u64>, n: i64, paise: i64) -> GodownAllocatio
 
 fn inv_line(unit: u64, n: i64, paise: i64, godowns: Vec<GodownAllocation>) -> InventoryLine {
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: StockItemId(1),
         qty: qty(n),
         unit: UnitId(unit),
@@ -982,4 +983,57 @@ fn load_books_fails_when_a_voucher_cannot_be_projected_instead_of_leaving_its_st
     };
     assert_eq!(voucher, VoucherId(1));
     assert!(reason.contains("stock journal"), "{reason}");
+}
+
+// provenance: derived. Round s25: the stock journal page (https://help.tallysolutions.com/stock-journal/,
+// read 2026-11-29) sends goods out of the godown on the Source (Consumption) side and brings them
+// in on the Destination (Production) side. 4 pcs for 400 paise leave godown 1 and arrive in
+// godown 2: qty_out 4 in godown 1 and qty_in 4 in godown 2, each worth 400.
+#[test]
+fn stock_journal_lines_move_by_their_side() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let mut source = inv_line(PCS, 4, 400, vec![alloc(1, None, 4, 400)]);
+    source.refs.side = Some(ledgerly_model::JournalSide::Source);
+    let mut destination = inv_line(PCS, 4, 400, vec![alloc(2, None, 4, 400)]);
+    destination.refs.side = Some(ledgerly_model::JournalSide::Destination);
+    let on = date(2026, Month::April, 5);
+    post(
+        &mut store,
+        vec![voucher(1, STOCK_JOURNAL, on, vec![source, destination])],
+    );
+    let moved = |godown: u64, qty_in: Qty, qty_out: Qty| StockMove {
+        voucher: VoucherId(1),
+        date: on,
+        item: StockItemId(1),
+        godown: GodownId(godown),
+        batch: None,
+        qty_in,
+        qty_out,
+        value: Paise::new(400),
+        status: VoucherStatus::Regular,
+    };
+    assert_eq!(
+        stock_moves(&store, None).unwrap(),
+        vec![moved(1, Qty::ZERO, qty(4)), moved(2, qty(4), Qty::ZERO)]
+    );
+}
+
+// provenance: derived. Round s25 keeps the optional-voucher rule above ("never an error"): an
+// optional stock journal stored before round s25 has lines with no side, so its direction is not
+// known and it is not carried; the load succeeds with no movement.
+#[test]
+fn an_optional_stock_journal_without_sides_is_not_carried() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let mut journal = voucher(
+        1,
+        STOCK_JOURNAL,
+        date(2026, Month::April, 5),
+        vec![inv_line(PCS, 4, 400, vec![alloc(1, None, 4, 400)])],
+    );
+    journal.status = VoucherStatus::Optional;
+    post(&mut store, vec![journal]);
+    assert_eq!(stock_moves(&store, None).unwrap(), vec![]);
+    assert_eq!(store.load_books(None).unwrap().stock_moves.len(), 0);
 }

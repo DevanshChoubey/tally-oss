@@ -248,6 +248,7 @@ fn base_voucher(mode: VoucherMode, party: LedgerId) -> Voucher {
 
 fn inv_line() -> InventoryLine {
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: ITEM,
         qty: Qty(Decimal::ONE),
         unit: UnitId(1),

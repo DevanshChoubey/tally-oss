@@ -101,5 +101,6 @@ fn item_line(ledger: LedgerId) -> InventoryLine {
         amount: rs(40_000),
         ledger: Some(ledger),
         godowns: Vec::new(),
+        refs: ledgerly_model::LineRefs::default(),
     }
 }

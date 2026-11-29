@@ -1416,6 +1416,7 @@ fn inventory_line(
         next_batch,
     )?;
     Ok(InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: item.id,
         qty: Qty(qty.qty.0),
         unit,

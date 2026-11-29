@@ -2014,6 +2014,34 @@
    "hash": "screen=masters&state=create-item-batches",
    "title": "Masters, new stock item in batches",
    "description": "Track batches on: the form asks whether to track the date of manufacturing and to use expiry dates."
+  },
+  {
+   "id": "stock-journal.default",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=default",
+   "title": "Stock journal",
+   "description": "Alt+F7: a new stock journal with the Source (Consumption) and Destination (Production) sides empty, the cursor on the first Source item."
+  },
+  {
+   "id": "stock-journal.transfer",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=transfer",
+   "title": "Stock journal, transfer between godowns",
+   "description": "4 drip kits leave the Store Room and arrive in Main Location at the same rate: the quantity moves, the item's value stays, and no account changes."
+  },
+  {
+   "id": "stock-journal.production",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=production",
+   "title": "Stock journal, consumption and production",
+   "description": "Laterals and nozzle sets consumed on the Source side make one drip kit on the Destination side at the amount typed."
+  },
+  {
+   "id": "stock-journal.validation-error",
+   "kind": "validation-error",
+   "hash": "screen=stock-journal&state=validation-error",
+   "title": "Stock journal, quantities differ",
+   "description": "4 drip kits leave and 3 arrive: the engine refuses the entry, since the difference is a stock discrepancy whose value no page gives."
   }
  ]
 }

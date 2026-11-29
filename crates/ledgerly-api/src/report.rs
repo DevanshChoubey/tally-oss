@@ -112,9 +112,18 @@ fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValuation>> {
             return Outcome::unsupported(format!("stock valuation at {as_of}"), e.to_string());
         }
     };
+    // Stock journal transfers are left out and some stock journals leave an item without a
+    // value (round s25, ledgerly_stock::journal).
+    let journal = ledgerly_stock::journal::valuation_moves(books, as_of);
     let mut out = Vec::with_capacity(books.masters.stock_items.len());
     for item in books.masters.stock_items.values() {
-        match value_item(item, &books.stock_moves, period) {
+        if let Some(reason) = journal.refused.get(&item.id) {
+            return Outcome::Unsupported(Unsupported {
+                what: format!("stock item '{}'", item.name),
+                reason: reason.clone(),
+            });
+        }
+        match value_item(item, &journal.moves, period) {
             Ok(valuation) => out.push(valuation),
             Err(e) => {
                 return Outcome::Unsupported(Unsupported {

@@ -41,7 +41,8 @@ pub use masters::{MasterSnapshot, Masters};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
 pub use voucher::{
     BankAllocation, BillAllocation, BillRefKind, CostAllocation, GodownAllocation, GstLine,
-    InstrumentKind, InventoryLine, LedgerLine, StoredGst, Voucher, VoucherMode, VoucherStatus,
+    InstrumentKind, InventoryLine, JournalSide, LedgerLine, LineRefs, StoredGst, Voucher,
+    VoucherMode, VoucherStatus,
 };
 pub use voucher_type::{
     BaseVoucherKind, NumberingConfig, NumberingMethod, RestartPeriod, VoucherType,

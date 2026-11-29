@@ -57,6 +57,7 @@ const MOCK_GROUPS: [(&str, &[(Action, &str)]); 4] = [
             (Action::NewReceipt, "Receipt"),
             (Action::NewContra, "Contra"),
             (Action::NewJournal, "Journal"),
+            (Action::NewStockJournal, "Stock journal"),
         ],
     ),
     (

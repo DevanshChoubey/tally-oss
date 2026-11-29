@@ -510,6 +510,7 @@ fn hsn_comes_from_the_stock_items_when_the_ledger_has_none() {
     // with HSN 870321 (motor car, heading 8703) in one case and 482010 (stationery) in the other.
     let r = rules(purchase_date());
     let inv = |ledger| InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: ITEM,
         qty: Qty(Decimal::ONE),
         unit: UnitId(1),
@@ -545,6 +546,7 @@ fn items_in_different_categories_on_one_line_are_unsupported() {
     other.hsn = Some(Hsn::parse("482010").unwrap());
     m.stock_items.insert(second, other);
     let inv = |item| InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item,
         qty: Qty(Decimal::ONE),
         unit: UnitId(1),
@@ -676,6 +678,7 @@ fn stock_group(
 
 fn inv_line(item: StockItemId, ledger: LedgerId) -> InventoryLine {
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item,
         qty: Qty(Decimal::ONE),
         unit: UnitId(1),

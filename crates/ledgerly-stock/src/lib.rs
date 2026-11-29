@@ -2,6 +2,7 @@
 
 pub mod avg;
 pub mod fifo;
+pub mod journal;
 pub mod negative;
 pub mod other_methods;
 pub mod positions;

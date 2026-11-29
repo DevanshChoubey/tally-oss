@@ -731,6 +731,7 @@ fn stock_line(
 ) -> InventoryLine {
     let amount = rupees(quantity * unit_rate);
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item,
         qty: qty(quantity),
         unit,

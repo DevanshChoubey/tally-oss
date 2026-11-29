@@ -748,6 +748,7 @@ fn inventory_line(
         amount,
     )?;
     Ok(InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: item.id,
         qty: Qty(qty),
         unit: item.unit,

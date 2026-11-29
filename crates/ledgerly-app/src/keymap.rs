@@ -68,6 +68,8 @@ pub enum Action {
     NewCreditNote,
     /// Create a debit note.
     NewDebitNote,
+    /// Create a stock journal (round s25).
+    NewStockJournal,
     /// Change the date or the report period.
     ChangePeriod,
     /// Switch or select the company.
@@ -134,6 +136,7 @@ impl Action {
         Action::NewPurchase,
         Action::NewCreditNote,
         Action::NewDebitNote,
+        Action::NewStockJournal,
         Action::ChangePeriod,
         Action::SwitchCompany,
         Action::CompanyFeatures,
@@ -174,6 +177,7 @@ impl Action {
             Action::NewPurchase => "new-purchase",
             Action::NewCreditNote => "new-credit-note",
             Action::NewDebitNote => "new-debit-note",
+            Action::NewStockJournal => "new-stock-journal",
             Action::ChangePeriod => "change-period",
             Action::SwitchCompany => "switch-company",
             Action::CompanyFeatures => "company-features",
@@ -221,6 +225,7 @@ impl Action {
             Action::NewPurchase => "New purchase",
             Action::NewCreditNote => "New credit note",
             Action::NewDebitNote => "New debit note",
+            Action::NewStockJournal => "New stock journal",
             Action::ChangePeriod => "Change date or period",
             Action::SwitchCompany => "Switch company",
             Action::CompanyFeatures => "Company features",

@@ -453,6 +453,7 @@ fn item(
 ) -> InventoryLine {
     let amount = rs(amount_rupees);
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: ids.item,
         qty: Qty(Decimal::new(qty, 0)),
         unit: ids.unit,
