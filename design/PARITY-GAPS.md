@@ -1526,6 +1526,42 @@ create a New Number", so New Number is offered on sales and purchases alike).
   `ReportKind::BatchSummary`), and the inward and outward columns of the batch summary in the
   mock's look (the engine gives them; the screen shows the closing balance, as for godowns).
 
+### Stock journal (round s25, engine and API)
+
+Sources read 2026-11-29: the stock journal (<https://help.tallysolutions.com/stock-journal/>: a
+Source (Consumption) and a Destination (Production) side; a transfer "affects only your
+inventory"), the inventory and manufacturing FAQ
+(<https://help.tallysolutions.com/tally-prime/inventory-in-manufacturing/inventory-and-manufacturing-faq/>: a transfer carries the same
+item, quantity and rate on both sides) and the stock items FAQ
+(<https://help.tallysolutions.com/stock-items-faq/>: stock added "with Quantity and Rate on the
+Destination (Production) side").
+
+- Every line of a stock journal is on the Source or the Destination side, and no other voucher's
+  line carries a side. Source lines send stock out of their godown (and batch), Destination lines
+  bring it in. A stock journal changes no account.
+- A transfer (the same item, quantity and amount on both sides) moves the quantity between
+  godowns or batches and leaves the item's value as it was, under every valuation method. The
+  stock summary leaves the transfer out of the item's inwards and outwards; the godown summary
+  shows the quantity in each godown, and a godown's inwards value is not shown when a transfer
+  went into it.
+- Consumption and production: a Destination line adds the item at its amount, as a purchase does
+  for average cost and FIFO; a Source line takes the item out at its valuation rate.
+- **DELIBERATE** refused at posting, each with the reason: a transfer that loses or gains quantity
+  (the page records the difference as a stock discrepancy, and no page gives its value); a
+  transfer at another amount on each side; production at no value; production of an item valued
+  at last purchase cost (no page says whether production sets that cost). An item a stock journal
+  produced cannot later be changed to last purchase cost; the refusal names the journal. In each
+  case accepting the entry would leave the closing stock with no figure, which blanks the stock
+  summary, the balance sheet and the profit and loss for every item.
+- **DELIBERATE** the negative-stock check is per item: a transfer can leave a godown below zero
+  while the item as a whole stays positive.
+- **NOT BUILT** additional costs of a stock journal ("Track Additional Costs"), the "Allow
+  zero-valued transactions" option, stock discrepancies and transfers at another rate: no page
+  gives how each is valued.
+- **NOT BUILT** a stock journal from a workbook (a sheet row does not say which side a line is
+  on), from a file import (refused with the reason) and in the file export (vouchers with
+  inventory lines are left out with the reason); printing a stock journal.
+
 ## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
 
 Sources, all read 2026-11-29: the Income-tax Act 1961 as amended

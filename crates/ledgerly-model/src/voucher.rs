@@ -188,6 +188,37 @@ pub struct InventoryLine {
     pub ledger: Option<LedgerId>,
     /// Godown and batch allocations; quantities sum to `qty`.
     pub godowns: Vec<GodownAllocation>,
+    /// What the line refers to beyond the item (round s25): the stock journal side. Empty on
+    /// every line stored before round s25, and left out of the stored form while empty.
+    #[serde(default, skip_serializing_if = "LineRefs::is_empty")]
+    pub refs: LineRefs,
+}
+
+/// References an inventory line carries beyond the item, quantity and amount (round s25).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineRefs {
+    /// The side of a stock journal line. Only a stock journal's lines have one, and each of
+    /// them must.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<JournalSide>,
+}
+
+impl LineRefs {
+    /// No reference is set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.side.is_none()
+    }
+}
+
+/// The side of a stock journal line, as the product's stock journal names them
+/// (<https://help.tallysolutions.com/stock-journal/>, read 2026-11-29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum JournalSide {
+    /// Source (Consumption): the goods leave the godown.
+    Source,
+    /// Destination (Production): the goods arrive in the godown.
+    Destination,
 }
 
 /// Godown/batch allocation of an inventory line.

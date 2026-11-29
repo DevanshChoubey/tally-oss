@@ -1267,13 +1267,12 @@ fn inventory_kind(base: BaseVoucherKind, name: &str) -> Result<(), String> {
         | BaseVoucherKind::DeliveryNote
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::RejectionOut => Ok(()),
-        BaseVoucherKind::StockJournal | BaseVoucherKind::PhysicalStock => Err(format!(
-            "'{name}' is a {} voucher, whose source and destination the books cannot record yet",
-            if base == BaseVoucherKind::StockJournal {
-                "Stock Journal"
-            } else {
-                "Physical Stock"
-            }
+        BaseVoucherKind::StockJournal => Err(format!(
+            "'{name}' is a Stock Journal voucher, and a sheet row does not say which line is the \
+             Source side and which the Destination side"
+        )),
+        BaseVoucherKind::PhysicalStock => Err(format!(
+            "'{name}' is a Physical Stock voucher, which the books cannot record yet"
         )),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
@@ -1324,6 +1323,7 @@ fn inventory_line(
     }
     let godown = godown_of(books, &opt_cell(row, cols.godown))?;
     Ok(InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: item.id,
         qty,
         unit: unit.id,

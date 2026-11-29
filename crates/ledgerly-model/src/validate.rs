@@ -10,9 +10,10 @@
 //!
 //! 1. the voucher type exists, and the date is on or after `books_begin` (invariant 6);
 //! 2. every ledger the voucher names exists, and no line amount is negative;
-//! 3. the kinds that address a party (`Sales`, `Purchase`, `CreditNote`, `DebitNote`) have one;
-//! 4. posting lines balance exactly in paise (invariant 1);
-//! 5. on a bill-wise ledger the allocations sum to the line, on any other ledger there are none,
+//! 3. a stock journal's inventory lines each have a side, and no other voucher's do (round s25);
+//! 4. the kinds that address a party (`Sales`, `Purchase`, `CreditNote`, `DebitNote`) have one;
+//! 5. posting lines balance exactly in paise (invariant 1);
+//! 6. on a bill-wise ledger the allocations sum to the line, on any other ledger there are none,
 //!    and an `Against` reference does not name a bill that the same voucher opens on another
 //!    ledger (invariant 2).
 //!
@@ -31,7 +32,7 @@ use crate::voucher_type::BaseVoucherKind;
 /// Checks the invariants that need no store.
 ///
 /// Checks run in a fixed order and the first failure is returned: voucher type, date, lines
-/// present, ledgers and amounts, party, balance, bill allocations. A `Cancelled` voucher keeps its
+/// present, ledgers and amounts, stock journal sides, party, balance, bill allocations. A `Cancelled` voucher keeps its
 /// number but carries no amounts, so it is checked for type and date only and must have no lines.
 ///
 /// # Errors
@@ -60,6 +61,7 @@ pub fn validate_voucher(
         return Err(VoucherError::Empty);
     }
     check_ledgers_and_amounts(v, masters)?;
+    check_sides(v, vtype.base)?;
     check_party(v, vtype.base, masters)?;
     check_balance(v)?;
     check_bills(v, masters)
@@ -94,6 +96,24 @@ fn check_ledgers_and_amounts(v: &Voucher, masters: &Masters) -> Result<(), Vouch
         {
             return Err(VoucherError::UnknownLedger(ledger));
         }
+    }
+    Ok(())
+}
+
+/// A stock journal line is on the Source or the Destination side; a line of any other voucher
+/// has no side (round s25; <https://help.tallysolutions.com/stock-journal/>, read 2026-11-29).
+fn check_sides(v: &Voucher, base: BaseVoucherKind) -> Result<(), VoucherError> {
+    let journal = base == BaseVoucherKind::StockJournal;
+    for (index, line) in v.inventory_lines.iter().enumerate() {
+        let reason = match (journal, line.refs.side) {
+            (true, None) => "a stock journal line goes on the Source or the Destination side",
+            (false, Some(_)) => "only a stock journal line has a Source or Destination side",
+            (true, Some(_)) | (false, None) => continue,
+        };
+        return Err(VoucherError::Invalid {
+            field: format!("inventory line {}", index.saturating_add(1)),
+            reason: reason.to_owned(),
+        });
     }
     Ok(())
 }

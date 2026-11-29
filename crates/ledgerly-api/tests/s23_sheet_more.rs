@@ -285,7 +285,7 @@ fn inventory_vouchers_come_in_line_by_line_and_a_stock_journal_is_an_exception()
     add_items(&mut api, dir.path());
     // Rows 2-3: one Delivery Note of two lines (10 pcs at 12.50 is 125.00; 4 pcs at 3.25 is
     // 13.00). Row 4: a Receipt Note whose Amount column disagrees with 5 x 2.00. Row 5: a Stock
-    // Journal, whose source and destination the books cannot record yet. Row 6: an item the books
+    // Journal, whose sides a sheet row does not carry. Row 6: an item the books
     // do not have.
     let file = write(
         dir.path(),

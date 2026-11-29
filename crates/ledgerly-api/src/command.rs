@@ -123,7 +123,10 @@ pub(crate) fn run(
         Command::AlterStockGroup(g) => masters_stock::alter_stock_group(g, books),
         Command::DeleteStockGroup(id) => masters_stock::delete_stock_group(id, books),
         Command::CreateStockItem(it) => masters_stock::create_stock_item(it, books),
-        Command::AlterStockItem(it) => masters_stock::alter_stock_item(it, books),
+        Command::AlterStockItem(it) => {
+            check_journals_after_alter(&it, books)?;
+            masters_stock::alter_stock_item(it, books)
+        }
         Command::DeleteStockItem(id) => masters_stock::delete_stock_item(id, books),
         Command::CreateGodown(g) => masters_stock::create_godown(g, books),
         Command::AlterGodown(g) => masters_stock::alter_godown(g, books),
@@ -138,12 +141,14 @@ pub(crate) fn run(
         Command::AlterCostCentre(c) => masters_stock::alter_cost_centre(c, books),
         Command::DeleteCostCentre(id) => masters_stock::delete_cost_centre(id, books),
         Command::PostVoucher(v) => {
+            check_stock_journal(&v, books)?;
             vouchers::post_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
         }
         Command::AlterVoucherType(vt) => {
             ledgerly_engine::masters_voucher_type::alter_voucher_type(vt, books)
         }
         Command::AlterVoucher(v) => {
+            check_stock_journal(&v, books)?;
             vouchers::alter_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
         }
         Command::CancelVoucher(id) => vouchers::cancel_voucher_with_lock(id, books, lock),
@@ -151,6 +156,52 @@ pub(crate) fn run(
         Command::LockPeriod(until) => locks::lock_period(until, books),
         Command::ConfirmBankMatch(matched) => confirm_bank_match(matched, books, lock),
     }
+}
+
+/// Refuses a stock journal whose stock could not be valued (round s25,
+/// `ledgerly_stock::journal::check_entry`). Model validation runs first, so a line without a
+/// side is reported as such rather than as a valuation refusal.
+fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    let journal = books
+        .masters
+        .voucher_types
+        .get(&v.type_id)
+        .is_some_and(|t| t.base == ledgerly_model::BaseVoucherKind::StockJournal);
+    if !journal {
+        return Ok(());
+    }
+    ledgerly_model::validate::validate_voucher(v, &books.masters, &books.company)?;
+    ledgerly_stock::journal::check_entry(v, &books.masters).map_err(|e| EngineError::Invalid {
+        field: "inventory_lines".to_owned(),
+        reason: e.to_string(),
+    })
+}
+
+/// Refuses an item alteration that would leave a posted stock journal in a shape the stock
+/// engine cannot value (production of an item valued at last purchase cost), naming the journal.
+fn check_journals_after_alter(it: &StockItem, books: &Books) -> Result<(), EngineError> {
+    let mut masters = books.masters.clone();
+    masters.stock_items.insert(it.id, it.clone());
+    for v in books.vouchers.values() {
+        let journal = masters
+            .voucher_types
+            .get(&v.type_id)
+            .is_some_and(|t| t.base == ledgerly_model::BaseVoucherKind::StockJournal);
+        if !journal || !v.inventory_lines.iter().any(|l| l.item == it.id) {
+            continue;
+        }
+        if let Err(e) = ledgerly_stock::journal::check_entry(v, &masters) {
+            let number = v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0));
+            return Err(EngineError::Invalid {
+                field: "stock item".to_owned(),
+                reason: format!(
+                    "stock journal {number} on {} would no longer hold: {e}",
+                    v.date
+                ),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Checks a confirmed bank match against the books and the period lock, and returns the

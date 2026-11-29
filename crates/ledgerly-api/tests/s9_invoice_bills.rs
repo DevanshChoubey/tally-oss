@@ -302,6 +302,7 @@ fn invoice(
 /// Item invoice lines: `qty` Widgets, `amount` in paise, posted to `ledger`.
 fn items(qty: i64, amount: i64, ledger: LedgerId) -> Vec<InventoryLine> {
     vec![InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: ITEM,
         qty: Qty(Decimal::new(qty, 0)),
         unit: UNIT,
@@ -683,6 +684,7 @@ fn five_percent_item() -> StockItem {
 /// An item line of `item` worth `amount` paise.
 fn item_line(item: StockItemId, amount: i64) -> InventoryLine {
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item,
         ..items(1, amount, SALES).remove(0)
     }

@@ -339,6 +339,7 @@ fn cr(ledger: LedgerId, rupees: i64) -> LedgerLine {
 fn item(qty: i64, rate_rupees: i64, amount_rupees: i64, ledger: LedgerId) -> InventoryLine {
     let amount = rs(amount_rupees);
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: ITEM,
         qty: Qty(Decimal::new(qty, 0)),
         unit: UNIT,

@@ -161,6 +161,7 @@ fn books(moves: Vec<StockMove>) -> Books {
 
 fn line(item: StockItemId, qty: i64, unit: UnitId) -> InventoryLine {
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item,
         qty: Qty(d(qty)),
         unit,
@@ -647,4 +648,92 @@ fn the_negative_episode_names_the_movement_that_went_below_zero_and_the_one_that
         negative_episode(&item, &flat, date!(2026 - 04 - 30)).unwrap(),
         None
     );
+}
+
+fn sided(item: StockItemId, qty: i64, side: ledgerly_model::JournalSide) -> InventoryLine {
+    InventoryLine {
+        refs: ledgerly_model::LineRefs { side: Some(side) },
+        ..line(item, qty, UnitId(1))
+    }
+}
+
+#[test]
+fn a_stock_journal_is_checked_by_its_sides() {
+    // provenance: derived. Round s25: Source lines issue and Destination lines receive (stock
+    // journal page, https://help.tallysolutions.com/stock-journal/, read 2026-11-29). The item
+    // opens at 10. Moving 12 from one godown to another leaves the item at 10 - 12 + 12 = 10, never
+    // below zero as a whole; consuming 12 leaves it at -2.
+    use ledgerly_model::JournalSide::{Destination, Source};
+    let b = books(vec![]);
+    let on = date!(2026 - 04 - 10);
+    let transfer = voucher(
+        10,
+        STOCK_JOURNAL,
+        on,
+        vec![sided(ITEM, 12, Source), sided(ITEM, 12, Destination)],
+        VoucherStatus::Regular,
+    );
+    assert_eq!(
+        check_policy(&transfer, &b, NegativeStockPolicy::Block).unwrap(),
+        vec![]
+    );
+    let consume = voucher(
+        11,
+        STOCK_JOURNAL,
+        on,
+        vec![sided(ITEM, 12, Source)],
+        VoucherStatus::Regular,
+    );
+    assert!(matches!(
+        check_policy(&consume, &b, NegativeStockPolicy::Block).unwrap_err(),
+        StockError::NegativeStockBlocked { item: ITEM, date } if date == on
+    ));
+}
+
+#[test]
+fn the_lines_of_one_voucher_move_an_item_together() {
+    // provenance: derived. Round s25: a stored stock journal sends 12 out of one godown and 12
+    // into another on 10 Apr; from the opening 10 the item never stands below zero as a whole.
+    let on = date!(2026 - 04 - 10);
+    let b = books(vec![mv(5, on, ITEM, 0, 12), mv(5, on, ITEM, 12, 0)]);
+    let item = b.masters.stock_items.get(&ITEM).unwrap();
+    assert_eq!(negative_episode(item, &b.stock_moves, on).unwrap(), None);
+}
+
+#[test]
+fn valuation_leaves_transfers_out_and_refuses_what_it_cannot_value() {
+    // provenance: derived. Round s25 (ledgerly_stock::journal): voucher 5, a stock journal, moves
+    // 4 out and 4 in at the same value (mv gives every move 100 paise): a transfer, left out.
+    // Voucher 6, a stock journal, sends 3 out and 2 in: the quantities differ, so the item is
+    // refused. A move of voucher 7, which the books do not hold, refuses its item too.
+    use ledgerly_stock::journal::valuation_moves;
+    let on = date!(2026 - 04 - 10);
+    let mut b = books(vec![mv(5, on, ITEM, 0, 4), mv(5, on, ITEM, 4, 0)]);
+    let journal = |id: u64| voucher(id, STOCK_JOURNAL, on, vec![], VoucherStatus::Regular);
+    b.vouchers.insert(VoucherId(5), journal(5));
+    let out = valuation_moves(&b, on);
+    assert_eq!(out.moves.len(), 0, "{:?}", out.moves);
+    assert_eq!(out.refused.len(), 0, "{:?}", out.refused);
+    assert!(out.transfers.contains(&(VoucherId(5), ITEM)));
+
+    b.stock_moves = vec![mv(6, on, ITEM, 0, 3), mv(6, on, ITEM, 2, 0)];
+    b.vouchers.insert(VoucherId(6), journal(6));
+    let out = valuation_moves(&b, on);
+    assert_eq!(out.moves.len(), 2);
+    assert!(
+        out.refused
+            .get(&ITEM)
+            .unwrap()
+            .contains("stock discrepancy")
+    );
+    // Valued the day before the journal, the item is not refused.
+    assert!(
+        valuation_moves(&b, date!(2026 - 04 - 09))
+            .refused
+            .is_empty()
+    );
+
+    b.stock_moves = vec![mv(7, on, ITEM, 1, 0)];
+    let out = valuation_moves(&b, on);
+    assert!(out.refused.get(&ITEM).unwrap().contains("voucher 7"));
 }

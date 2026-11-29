@@ -225,6 +225,7 @@ fn books(base: BaseVoucherKind, party: Ledger) -> Books {
 
 fn line(n: i64) -> InventoryLine {
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: StockItemId(1),
         qty: Qty(Decimal::new(n, 0)),
         unit: UnitId(1),

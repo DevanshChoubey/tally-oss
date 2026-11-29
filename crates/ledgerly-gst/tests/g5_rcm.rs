@@ -477,6 +477,7 @@ fn item_invoice_lines_are_matched_by_the_items_hsn() {
     let mut v = purchase(UNREG_KA, Some(KARNATAKA), vec![]);
     v.mode = VoucherMode::ItemInvoice;
     v.inventory_lines = vec![InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: ITEM,
         qty: Qty(Decimal::ONE),
         unit: UnitId(1),
@@ -936,6 +937,7 @@ fn cess_ledger_on_an_item_invoice_is_unsupported() {
     let mut v = purchase(UNREG_KA, Some(KARNATAKA), vec![line(CESS_LEDGER, 100)]);
     v.mode = VoucherMode::ItemInvoice;
     v.inventory_lines = vec![InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: ITEM,
         qty: Qty(Decimal::ONE),
         unit: UnitId(1),

@@ -222,6 +222,7 @@ fn inv_line(
     batch_id: Option<u64>,
 ) -> InventoryLine {
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: StockItemId(item_id),
         qty: qty(1, 0),
         unit: UnitId(unit_id),

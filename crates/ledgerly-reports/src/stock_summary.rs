@@ -29,8 +29,11 @@
 //!   definition of consumption under periodic average cost and annual FIFO (R3 dataset: 1,776.32
 //!   and 1,650.00). Last purchase and standard cost have no verified consumption rule, so it is
 //!   `Unsupported`. The value on an issuing voucher is a selling price and is never used.
-//! * Item-level inwards and outwards include godown transfers (a voucher that receives and
-//!   issues the item); the inwards and outwards values of such an item are `Unsupported`.
+//! * A stock journal transfer (round s25: one item on both sides with equal quantities and
+//!   amounts, `ledgerly_stock::journal`) is in the godown rows' inwards and outwards but not the
+//!   item's: it moves the item between godowns. A godown that received such a transfer has no
+//!   inwards value. Any other voucher that receives and issues the item makes the item's inwards
+//!   and outwards values `Unsupported`.
 //! * A valuation whose quantity differs from the quantity computed here gives an `Unsupported`
 //!   value, not a number.
 //!
@@ -353,7 +356,13 @@ struct ItemFlow {
     /// Some included movement is dated before the period starts.
     moves_before: bool,
     /// Per voucher dated inside the period: whether it receives and whether it issues the item.
+    /// Stock journal transfers are not listed (round s25).
     directions: BTreeMap<VoucherId, (bool, bool)>,
+    /// The stock journal transfers of the item inside the period (round s25): the quantity moved
+    /// and its value, and the godowns that received it.
+    transferred: Decimal,
+    transferred_value: Paise,
+    transfer_godowns: BTreeSet<GodownId>,
 }
 
 impl ItemFlow {
@@ -364,12 +373,28 @@ impl ItemFlow {
             .any(|&(received, issued)| received && issued)
     }
 
+    /// The item's own figures: the godowns added up, less the stock journal transfers, which
+    /// move the item between godowns and so are neither inwards nor outwards of the item.
     fn total(&self) -> Result<Flow, ReportError> {
         let mut sum = Flow::ZERO;
         for flow in self.by_godown.values() {
             sum = sum.plus(flow)?;
         }
-        Ok(sum)
+        let less = |a: Decimal, what: &str| {
+            a.checked_sub(self.transferred)
+                .ok_or_else(|| overflow(what))
+        };
+        Ok(Flow {
+            open: sum.open,
+            inwards: less(sum.inwards, "inward quantity")?,
+            outwards: less(sum.outwards, "outward quantity")?,
+            in_value: sum.in_value.checked_sub(self.transferred_value)?,
+        })
+    }
+
+    /// The godown received stock by a stock journal transfer in the period.
+    fn transfer_into(&self, godown: GodownId) -> bool {
+        self.transfer_godowns.contains(&godown)
     }
 }
 
@@ -431,6 +456,7 @@ fn collect_flows(
     let mut flows: BTreeMap<StockItemId, ItemFlow> = BTreeMap::new();
     add_opening_stock(books, &mut flows)?;
     let to = params.period.to();
+    let transfers = ledgerly_stock::journal::valuation_moves(books, to).transfers;
     for m in &books.stock_moves {
         if m.date > to || !counts(books, m, &params.scenario)? {
             continue;
@@ -446,6 +472,12 @@ fn collect_flows(
         }
         if before {
             item_flow.moves_before = true;
+        } else if transfers.contains(&(m.voucher, m.item)) {
+            if !m.qty_in.0.is_zero() {
+                item_flow.transferred = dec_add(item_flow.transferred, m.qty_in.0, "transfer")?;
+                item_flow.transferred_value = item_flow.transferred_value.checked_add(m.value)?;
+                item_flow.transfer_godowns.insert(m.godown);
+            }
         } else {
             let seen = item_flow
                 .directions
@@ -669,7 +701,11 @@ fn godown_rows(
             };
             Vals {
                 opening: by_item("opening"),
-                inwards: inwards_value(&item.name, part.in_value, flow.has_transfer()),
+                inwards: inwards_value(
+                    &item.name,
+                    part.in_value,
+                    flow.has_transfer() || flow.transfer_into(*id),
+                ),
                 outwards: by_item("outwards"),
                 closing: by_item("closing"),
                 rate: Cell::Unsupported(Unsupported {

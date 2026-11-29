@@ -76,6 +76,7 @@ fn line(
     godowns: Vec<GodownAllocation>,
 ) -> InventoryLine {
     InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
         item: ITEM,
         qty: Qty(Decimal::from(qty)),
         unit: UNIT,
