@@ -531,6 +531,36 @@ impl Api {
             .insert(TCS_WORKING_KEY.to_owned(), json(&working)?);
         Ok(Outcome::Value(voucher))
     }
+
+    /// `voucher` with its TDS and then its TCS applied, as the app does on every save. A voucher
+    /// with no TDS or TCS ledger comes back unchanged.
+    ///
+    /// # Errors
+    /// As [`Api::apply_tds`] and [`Api::apply_tcs`].
+    pub fn apply_tax_at_source(&self, voucher: Voucher) -> Result<Outcome<Voucher>, ApiError> {
+        let tds = self.tds_ledger_roles()?;
+        let tcs = self.tcs_ledger_roles()?;
+        let on_item = voucher
+            .inventory_lines
+            .iter()
+            .filter_map(|l| l.ledger)
+            .any(|l| {
+                matches!(tds.get(&l), Some(TdsLedgerRole::Expense { .. }))
+                    || matches!(tcs.get(&l), Some(TcsLedgerRole::Goods { .. }))
+            });
+        if on_item {
+            return unsupported(
+                "TDS or TCS on an item invoice",
+                "The tax is worked out on ledger lines only; enter the bill as a voucher with \
+                 ledger lines.",
+            );
+        }
+        let voucher = match self.apply_tds(voucher)? {
+            Outcome::Value(v) => v,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        self.apply_tcs(voucher)
+    }
 }
 
 /// The TDS duty ledger for `nature`: one for that nature first, else one for any nature.
