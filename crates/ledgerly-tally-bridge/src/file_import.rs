@@ -1020,6 +1020,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
             tally: tally_ref(v.guid.as_deref(), v.alter_id),
             extra,
             price_level: None,
+            additional_costs: Vec::new(),
         },
         new_batches: stock.new_batches,
         enable_batches: stock.enable_batches,

@@ -912,6 +912,7 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        additional_costs: Vec::new(),
     })
 }
 

@@ -137,6 +137,7 @@ fn two_line(id: u64, on: Date, paise: i64) -> Voucher {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        additional_costs: Vec::new(),
     }
 }
 

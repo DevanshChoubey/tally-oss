@@ -84,6 +84,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ledger, whose rate and discount the engine fills on each line left untyped (a typed rate is
   kept). The level is saved on the voucher, shown when the voucher is opened, and kept by an
   alteration, a pull again or an overwriting import.
+- **Bills of materials and the manufacturing journal** (the API and `ledgerly stock bom`). A stock
+  item carries bills of materials, each a Name of BOM, a Unit of manufacture and lines of
+  components, co-products, by-products and scrap with their godown, quantity and Rate (%); a BOM
+  that cannot make anything is refused when the item is saved, and an item or godown a BOM names
+  cannot be deleted. The BOM fill scales each line to the quantity made. The engine works out a
+  manufacturing journal: the Cost of Components at the rates typed, plus any additional cost (a
+  value, posted to no ledger), is the Effective Cost; each co-product, by-product or scrap line
+  takes its % of Cost Allocation of it and the primary item the rest, at that amount over its
+  quantity. A journal whose amounts do not follow its allocations is refused.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

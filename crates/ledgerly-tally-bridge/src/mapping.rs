@@ -1340,6 +1340,7 @@ impl State {
             tally: crate::file_import::tally_ref(Some(guid), v.alter_id),
             extra: voucher_extra(v),
             price_level: None,
+            additional_costs: Vec::new(),
         };
         self.vouchers.insert(id, voucher.clone());
         self.events.push(Event::VoucherPosted(voucher));

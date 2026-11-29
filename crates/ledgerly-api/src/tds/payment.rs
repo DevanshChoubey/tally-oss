@@ -357,6 +357,7 @@ impl Api {
             tally: None,
             extra,
             price_level: None,
+            additional_costs: Vec::new(),
         }))
     }
 

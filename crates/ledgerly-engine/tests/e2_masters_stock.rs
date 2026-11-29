@@ -216,6 +216,7 @@ fn voucher(inventory: Vec<InventoryLine>, ledger: Vec<LedgerLine>) -> Voucher {
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
+        additional_costs: Vec::new(),
     }
 }
 

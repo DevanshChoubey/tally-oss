@@ -135,17 +135,25 @@ pub(crate) fn run(
         Command::DeleteStockGroup(id) => masters_stock::delete_stock_group(id, books),
         Command::CreateStockItem(it) => {
             check_prices(&it)?;
+            check_boms(&it, books)?;
             masters_stock::create_stock_item(it, books)
         }
         Command::AlterStockItem(it) => {
             check_prices(&it)?;
+            check_boms(&it, books)?;
             check_journals_after_alter(&it, books)?;
             let mut masters = books.masters.clone();
             masters.stock_items.insert(it.id, it.clone());
             check_counts(&masters, &books.vouchers)?;
             masters_stock::alter_stock_item(it, books)
         }
-        Command::DeleteStockItem(id) => masters_stock::delete_stock_item(id, books),
+        Command::DeleteStockItem(id) => {
+            check_not_in_bom(
+                &ledgerly_stock::manufacture::boms_naming_item(&books.masters, id),
+                "stock item",
+            )?;
+            masters_stock::delete_stock_item(id, books)
+        }
         Command::SetPriceList {
             level,
             applicable_from,
@@ -153,7 +161,13 @@ pub(crate) fn run(
         } => set_price_list(&level, applicable_from, lists, books),
         Command::CreateGodown(g) => masters_stock::create_godown(g, books),
         Command::AlterGodown(g) => masters_stock::alter_godown(g, books),
-        Command::DeleteGodown(id) => masters_stock::delete_godown(id, books),
+        Command::DeleteGodown(id) => {
+            check_not_in_bom(
+                &ledgerly_stock::manufacture::boms_naming_godown(&books.masters, id),
+                "godown",
+            )?;
+            masters_stock::delete_godown(id, books)
+        }
         Command::CreateBatch(b) => masters_stock::create_batch(b, books),
         Command::AlterBatch(b) => masters_stock::alter_batch(b, books),
         Command::DeleteBatch(id) => masters_stock::delete_batch(id, books),
@@ -189,6 +203,7 @@ pub(crate) fn run(
 
 /// The stock checks before a voucher is posted (round s25).
 fn check_post(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    check_manufacture(v, books)?;
     check_stock_journal(v, books)?;
     check_tracking(v, books)?;
     check_orders(v, books)?;
@@ -211,6 +226,7 @@ fn check_post(v: &Voucher, books: &Books) -> Result<(), EngineError> {
 
 /// The stock checks before a voucher is altered (round s25).
 fn check_alter(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    check_manufacture(v, books)?;
     check_stock_journal(v, books)?;
     check_tracking(v, books)?;
     check_orders(v, books)?;
@@ -320,6 +336,57 @@ fn set_price_list(
     }
     check_counts(&masters, &books.vouchers)?;
     Ok(Outcome::Value(events))
+}
+
+/// A manufacturing journal's amounts against its % of Cost Allocation (round s25,
+/// `ledgerly_stock::manufacture::check_voucher`). It runs before the stock journal checks so an
+/// allocation on a consumed line is reported as such. Only a stock journal's line made takes an
+/// allocation.
+fn check_manufacture(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    if !ledgerly_stock::manufacture::is_manufacturing(v) {
+        return Ok(());
+    }
+    let journal = books
+        .masters
+        .voucher_types
+        .get(&v.type_id)
+        .is_some_and(|t| t.base == ledgerly_model::BaseVoucherKind::StockJournal);
+    if !journal {
+        return Err(EngineError::Invalid {
+            field: "% of Cost Allocation".to_owned(),
+            reason: "only a stock journal used for manufacturing takes a % of Cost Allocation"
+                .to_owned(),
+        });
+    }
+    ledgerly_stock::manufacture::check_voucher(v, &books.masters).map_err(|e| {
+        EngineError::Invalid {
+            field: "% of Cost Allocation".to_owned(),
+            reason: e.to_string(),
+        }
+    })
+}
+
+/// The item's bills of materials (round s25), checked against the masters before it is saved.
+fn check_boms(it: &ledgerly_model::StockItem, books: &Books) -> Result<(), EngineError> {
+    ledgerly_stock::manufacture::check_boms(it, &books.masters).map_err(|e| EngineError::Invalid {
+        field: "bill of materials".to_owned(),
+        reason: e.to_string(),
+    })
+}
+
+/// Refuses deleting a stock item or godown that a bill of materials names (round s25): the BOM
+/// would name what is gone.
+fn check_not_in_bom(items: &[String], what: &str) -> Result<(), EngineError> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    Err(EngineError::Invalid {
+        field: "bill of materials".to_owned(),
+        reason: format!(
+            "the {what} is named in the bill of materials of {}; remove it there first",
+            items.join(", ")
+        ),
+    })
 }
 
 /// The item's price lists (round s25), checked by the stock engine before the item is saved.

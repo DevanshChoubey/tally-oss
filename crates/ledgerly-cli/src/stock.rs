@@ -1,6 +1,7 @@
 //! `ledgerly stock ...`: the bills pending list of delivery and receipt notes, and the stock held
 //! per godown and batch for a physical count, the order outstandings, and the listed price of an
-//! item at a price level (round s25).
+//! item at a price level, and an item's bill of materials with the manufacturing journal's
+//! amounts (round s25).
 //!
 //! Every figure comes from the API; this module only formats it. Output is tab-separated text.
 
@@ -9,8 +10,8 @@ use std::process::ExitCode;
 
 use anyhow::anyhow;
 use clap::{Args, Subcommand, ValueEnum};
-use ledgerly_api::{PriceSource, TrackingSide};
-use ledgerly_core::{Decimal, Outcome, Qty};
+use ledgerly_api::{AdditionalCost, BomLineKind, PriceSource, TrackingSide};
+use ledgerly_core::{Decimal, Outcome, Paise, Qty, Rate, round_rupees_to_paise};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date};
 
@@ -26,6 +27,34 @@ pub(crate) enum StockCmd {
     /// The selling rate and discount of an item on a date for a quantity: from the price list of
     /// the price level when it covers the line, otherwise the standard selling price.
     Price(PriceArgs),
+    /// An item's bill of materials scaled to a quantity made; with a rate for each component, the
+    /// manufacturing journal's Effective Cost and the amount and rate of each item made.
+    Bom(BomArgs),
+}
+
+/// Arguments of `stock bom`.
+#[derive(Debug, Args)]
+pub(crate) struct BomArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The item made (the Name of Product).
+    #[arg(long)]
+    item: String,
+    /// The Name of BOM.
+    #[arg(long)]
+    bom: String,
+    /// The quantity made, in the item's unit.
+    #[arg(long)]
+    qty: String,
+    /// A component's rate, as `ITEM=RATE`; give one per component to work out the journal.
+    #[arg(long = "rate")]
+    rates: Vec<String>,
+    /// An additional cost, as `LEDGER=AMOUNT` (added to the Effective Cost, posted to no ledger).
+    #[arg(long = "additional")]
+    additional: Vec<String>,
+    /// The godown the product is made into (needed when the company has several).
+    #[arg(long)]
+    godown: Option<String>,
 }
 
 /// Arguments of `stock price`.
@@ -86,6 +115,7 @@ pub(crate) fn run(cmd: &StockCmd) -> anyhow::Result<ExitCode> {
         StockCmd::Held(a) => held(a),
         StockCmd::Orders(a) => orders(a),
         StockCmd::Price(a) => price(a),
+        StockCmd::Bom(a) => bom(a),
     }
 }
 
@@ -301,6 +331,164 @@ fn price(a: &PriceArgs) -> anyhow::Result<ExitCode> {
     match p.source {
         PriceSource::PriceList => println!("list from\t{}", p.applicable_from),
         PriceSource::StandardPrice => println!("standard price from\t{}", p.applicable_from),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `NAME=NUMBER`, split at the last `=`.
+fn pair<'a>(flag: &str, text: &'a str) -> anyhow::Result<(&'a str, Decimal)> {
+    let (name, value) = text
+        .rsplit_once('=')
+        .ok_or_else(|| anyhow!("{flag} {text}: write it as NAME=NUMBER"))?;
+    let number: Decimal = value
+        .trim()
+        .parse()
+        .map_err(|e| anyhow!("{flag} {text}: not a number ({e})"))?;
+    Ok((name.trim(), number))
+}
+
+/// The line type as the BOM names it.
+fn kind_label(kind: BomLineKind) -> (&'static str, String) {
+    match kind {
+        BomLineKind::Component => ("Component", String::new()),
+        BomLineKind::CoProduct { cost_percent } => {
+            ("Co-Product", cost_percent.0.normalize().to_string())
+        }
+        BomLineKind::ByProduct { cost_percent } => {
+            ("By-Product", cost_percent.0.normalize().to_string())
+        }
+        BomLineKind::Scrap { cost_percent } => ("Scrap", cost_percent.0.normalize().to_string()),
+    }
+}
+
+fn unsupported(u: &ledgerly_core::Unsupported) -> ExitCode {
+    eprintln!("unsupported: {}: {}", u.what, u.reason);
+    ExitCode::from(EXIT_COULD_NOT_RUN)
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "reads the flags, prints the fill, then the worked-out journal, in output order"
+)]
+fn bom(a: &BomArgs) -> anyhow::Result<ExitCode> {
+    let units: Decimal = a
+        .qty
+        .parse()
+        .map_err(|e| anyhow!("--qty {}: not a number ({e})", a.qty))?;
+    let api = open_company(&a.file)?;
+    let books = match api.books()? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(unsupported(&u)),
+    };
+    let item_named = |name: &str| {
+        books
+            .masters
+            .stock_items
+            .values()
+            .find(|i| i.name.eq_ignore_ascii_case(name.trim()))
+            .ok_or_else(|| anyhow!("no stock item is named '{}'", name.trim()))
+    };
+    let item = item_named(&a.item)?;
+    let fills = match api.bom_fill(item.id, &a.bom, Qty(units))? {
+        Outcome::Value(f) => f,
+        Outcome::Unsupported(u) => return Ok(unsupported(&u)),
+    };
+    let name_of = |id| {
+        books
+            .masters
+            .stock_items
+            .get(&id)
+            .map_or_else(String::new, |i| i.name.clone())
+    };
+    println!("item\t{}", item.name);
+    println!("bom\t{}", a.bom.trim());
+    println!("quantity\t{}", qty(Qty(units)));
+    println!("line\titem\tgodown\ttype\tquantity\trate %");
+    for (i, f) in fills.iter().enumerate() {
+        let godown = books
+            .masters
+            .godowns
+            .get(&f.godown)
+            .map_or_else(String::new, |g| g.name.clone());
+        let (label, percent) = kind_label(f.kind);
+        println!(
+            "{}\t{}\t{godown}\t{label}\t{}\t{percent}",
+            i.saturating_add(1),
+            name_of(f.item),
+            qty(f.qty)
+        );
+    }
+    if a.rates.is_empty() {
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut rates = std::collections::BTreeMap::new();
+    for r in &a.rates {
+        let (name, rate) = pair("--rate", r)?;
+        rates.insert(item_named(name)?.id, Rate(rate));
+    }
+    let mut additional = Vec::new();
+    for x in &a.additional {
+        let (name, rupees) = pair("--additional", x)?;
+        let ledger = books
+            .masters
+            .ledgers
+            .values()
+            .find(|l| l.name.eq_ignore_ascii_case(name))
+            .ok_or_else(|| anyhow!("no ledger is named '{name}'"))?;
+        if rupees.normalize().scale() > 2 {
+            return Err(anyhow!("--additional {x}: more than two decimal places"));
+        }
+        let amount: Paise =
+            round_rupees_to_paise(rupees, ledgerly_core::RoundingRule::HalfUpToPaise)
+                .map_err(|e| anyhow!("--additional {x}: {e}"))?;
+        additional.push(AdditionalCost {
+            ledger: ledger.id,
+            amount,
+        });
+    }
+    let godown = match &a.godown {
+        None => None,
+        Some(name) => Some(
+            books
+                .masters
+                .godowns
+                .values()
+                .find(|g| g.name.eq_ignore_ascii_case(name.trim()))
+                .ok_or_else(|| anyhow!("no godown is named '{}'", name.trim()))?
+                .id,
+        ),
+    };
+    // The date does not enter the amounts worked out here; nothing is posted.
+    let date = books.company.books_begin;
+    let journal =
+        match api.bom_journal(item.id, &a.bom, Qty(units), godown, rates, additional, date)? {
+            Outcome::Value(v) => v,
+            Outcome::Unsupported(u) => return Ok(unsupported(&u)),
+        };
+    let made = match api.manufacture(&journal)? {
+        Outcome::Value(m) => m,
+        Outcome::Unsupported(u) => return Ok(unsupported(&u)),
+    };
+    println!(
+        "cost of components\t{}",
+        made.cost_of_components.to_rupees()
+    );
+    println!("additional cost\t{}", made.additional_cost.to_rupees());
+    println!("effective cost\t{}", made.effective_cost.to_rupees());
+    println!("made\titem\tquantity\trate\tamount");
+    for l in made
+        .voucher
+        .inventory_lines
+        .iter()
+        .filter(|l| l.refs.side == Some(ledgerly_api::JournalSide::Destination))
+    {
+        println!(
+            "{}\t{}\t{}\t{}",
+            name_of(l.item),
+            qty(l.qty),
+            l.rate.0.normalize(),
+            l.amount.to_rupees()
+        );
     }
     Ok(ExitCode::SUCCESS)
 }

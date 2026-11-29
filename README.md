@@ -57,7 +57,8 @@ in Rust with [egui](https://github.com/emilk/egui).
   Ctrl+F9) with notes and invoices against them, the order outstandings (palette), and price
   levels, price lists and standard rates (the Price List screen from the palette, a party's
   Pricing level applicable, the invoice's Price Level kept on the voucher, an item's Standard Cost
-  and Standard Selling Price, `ledgerly stock price`) arrive after
+  and Standard Selling Price, `ledgerly stock price`), and bills of materials with the
+  manufacturing journal's amounts (`ledgerly stock bom`) arrive after
   1.0.0 (see CHANGELOG.md, Unreleased).
 - **Import from Tally.** Read a Tally XML file that you exported, or pull the company from a running
   Tally over its HTTP XML port, with a reconciliation report. Ledgerly does not export Tally XML.

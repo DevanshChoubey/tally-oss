@@ -56,6 +56,30 @@ pub struct Voucher {
     /// invoice shows it and an alteration keeps it. Absent in records written before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_level: Option<String>,
+    /// The additional costs of a manufacturing journal (round s25). Absent in records written
+    /// before it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_costs: Vec<AdditionalCost>,
+}
+
+/// An additional cost of manufacture (round s25): a value added to the Effective Cost of a
+/// manufacturing journal and so to the cost of the goods made, not posted to the ledger.
+///
+/// Sources, read 2026-11-29: the Tally.ERP 9 release 4.9 manufacturing journal voucher page
+/// (<https://help.tallysolutions.com/docs/te9rel49/03_VOUCHER_ENTRY_IN_TALLY/02_Inventory_Vouchers/Manufacturing_Journal_Voucher.htm>):
+/// the additional cost incurred is entered, and the Effective Cost is the Cost of Components plus
+/// it; the release 6.5 page
+/// (<https://help.tallysolutions.com/docs/te9rel65/Voucher_Entry/Inventory_Vouchers/Manufacturing_Journal_Voucher.htm>):
+/// its value "will be added to the stock item cost" and is not posted to the ledger; the
+/// manufacturing journal page (<https://help.tallysolutions.com/manufacturing-journal/>): the
+/// additional cost ledger is selected. That page's Percentage is not built: it does not say what
+/// the percentage is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdditionalCost {
+    /// The additional cost ledger (named only; nothing is posted to it).
+    pub ledger: LedgerId,
+    /// The value added to the Effective Cost.
+    pub amount: Paise,
 }
 
 /// Status of a voucher.
