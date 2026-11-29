@@ -17,9 +17,15 @@ env:
   CARGO_PROFILE_TEST_DEBUG: 0
   CARGO_INCREMENTAL: 0
 
+# Checks and tests run on GitHub's ARM runners (ubuntu-24.04-arm, windows-11-arm, and macos-latest,
+# which is already ARM). They are free for public repositories and build this workspace faster than
+# the x86 ones. The platforms we ship are still built and started on their own architecture by the
+# cold-start smoke workflow and the release workflow. deny stays on x86 because its action runs in
+# a Docker image.
+
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100
@@ -42,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04-arm, windows-11-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -55,7 +61,7 @@ jobs:
       - run: cargo test --workspace --doc
 
   coverage:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100
@@ -69,7 +75,7 @@ jobs:
 
   headless-check:
     # Rule C1: no headless crate may depend on a UI crate.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100
@@ -84,7 +90,7 @@ jobs:
     # Developer Certificate of Origin: every commit in a pull request must carry a
     # "Signed-off-by: Name <email>" line (git commit -s). See CONTRIBUTING.md.
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
