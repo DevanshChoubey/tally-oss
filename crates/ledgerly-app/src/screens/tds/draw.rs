@@ -1,0 +1,984 @@
+//! Drawing the TDS screen's tabs, as the mock's `tds.*` states lay them out.
+
+#![allow(clippy::float_arithmetic, reason = "layout in points")]
+
+use egui::{Align, Align2, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::payment::PendingDeduction;
+use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
+use ledgerly_api::tds::rules::{DeductorOffice, Regime};
+use ledgerly_core::{Date, DrCr, Outcome, Paise};
+
+use super::fetch::TdsData;
+use super::{Cmd, TdsFeed, TdsScreen, TdsTab};
+use crate::i18n::Tr;
+use crate::screens::home::draw::{split, title};
+use crate::screens::voucher_sheet::{FIELD_HEIGHT, InputSpec, Look, input};
+use crate::screens::wire::unsupported_text;
+use crate::theme::{RADIUS_S, SPACE_3, TEXT_BODY, TEXT_INPUT, TEXT_META, border_width};
+use crate::ui::button::{ButtonKind, button};
+use crate::ui::card::{card, card_flush};
+use crate::ui::keycap::keycap;
+use crate::ui::mock_table::{self, Cell, Width};
+use crate::ui::note::{NoteKind, note, note_with_icon};
+use crate::ui::table::{CELL_PAD_X, T_TOTAL_HEIGHT, paint_engine_tag, paint_total_rules};
+use crate::ui::{bold_font, kind, para, para_text, tokens};
+
+/// What a figure the engine did not work out shows; the reason is listed with it.
+const DASH: &str = "\u{2014}";
+
+/// The outstandings table's columns (mock `tds.outstandings`).
+const OUT_WIDTHS: [Width; 8] = [
+    Width::Fixed(54.0),
+    Width::Fixed(74.0),
+    Width::Rest,
+    Width::Fixed(74.0),
+    Width::Fixed(86.0),
+    Width::Fixed(86.0),
+    Width::Fixed(54.0),
+    Width::Fixed(91.0),
+];
+
+/// A cell of right-aligned text in `color` (`td.num`).
+fn num<'a>(value: String, color: egui::Color32) -> Cell<'a> {
+    Box::new(move |ui| {
+        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            ui.label(para_text(&value, TEXT_BODY, color));
+        });
+    })
+}
+
+/// A cell of right-aligned body text.
+fn num_text<'a>(value: String) -> Cell<'a> {
+    Box::new(move |ui| {
+        let t = tokens(ui);
+        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            ui.label(para_text(&value, TEXT_BODY, t.text));
+        });
+    })
+}
+
+fn amount(p: Paise) -> String {
+    crate::ui::format::amount(p)
+}
+
+fn day(d: Date, tr: &Tr) -> String {
+    crate::ui::format::date_in(d, tr)
+}
+
+/// A bulleted list in secondary ink (the mock's `ul.t2`).
+fn bullets(ui: &mut Ui, lines: &[String]) {
+    let t = tokens(ui);
+    for (i, line) in lines.iter().enumerate() {
+        if i > 0 {
+            ui.add_space(6.0);
+        }
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(6.0);
+            ui.label(RichText::new("\u{2022}").size(TEXT_BODY).color(t.text_2));
+            ui.add_space(8.0);
+            ui.add(
+                egui::Label::new(RichText::new(line.as_str()).size(TEXT_BODY).color(t.text_2))
+                    .wrap(),
+            );
+        });
+    }
+}
+
+/// A caption over a field (`.fld label`).
+fn caption(ui: &mut Ui, text: &str) {
+    let t = tokens(ui);
+    ui.label(para_text(text, TEXT_META, t.text_2));
+}
+
+/// A labelled one-line input.
+fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        caption(ui, label);
+        input(
+            ui,
+            value,
+            &InputSpec {
+                id: egui::Id::unique(("tds-field", id)),
+                hint,
+                look: Look::Boxed,
+                numeric: false,
+                invalid: false,
+                bad_ink: false,
+                width: None,
+            },
+        );
+    });
+}
+
+/// A box drawn like an input whose value is chosen by clicking it.
+fn choice(ui: &mut Ui, label: &str, value: &str) -> bool {
+    let mut clicked = false;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        caption(ui, label);
+        let t = tokens(ui);
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), FIELD_HEIGHT), Sense::click());
+        let painter = ui.painter();
+        painter.rect_filled(rect, RADIUS_S, t.surface);
+        painter.rect_stroke(
+            rect,
+            RADIUS_S,
+            Stroke::new(border_width(kind(ui)), t.border_strong),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            pos2(rect.left() + 10.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            value,
+            egui::FontId::proportional(TEXT_INPUT),
+            t.text,
+        );
+        clicked = response.clicked();
+    });
+    clicked
+}
+
+/// Two fields side by side, as the mock's two-column form rows.
+fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    let gap = 12.0;
+    let half = (width - gap) / 2.0;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        ui.allocate_ui_with_layout(vec2(half, 0.0), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(half);
+            left(ui);
+        });
+        ui.allocate_ui_with_layout(vec2(half, 0.0), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(half);
+            right(ui);
+        });
+    });
+}
+
+/// Paints a total line: `label` and the engine tag on the left, `value` right-aligned ending at
+/// `right` points from the line's left edge, between the total rules.
+fn total_line(ui: &mut Ui, label: &str, value: &str, right: f32) {
+    let t = tokens(ui);
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, T_TOTAL_HEIGHT), Sense::hover());
+    paint_total_rules(ui, rect);
+    let bold = bold_font(ui, TEXT_BODY);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), bold.clone(), t.text);
+    let label_w = galley.size().x;
+    ui.painter().galley(
+        pos2(
+            rect.left() + CELL_PAD_X,
+            rect.center().y - galley.size().y / 2.0,
+        ),
+        galley,
+        t.text,
+    );
+    let tag = Rect::from_min_max(
+        pos2(rect.left() + CELL_PAD_X + label_w + 6.0, rect.top()),
+        rect.max,
+    );
+    paint_engine_tag(ui, tag, "engine", &bold_font(ui, 11.0));
+    ui.painter().text(
+        pos2(rect.left() + right - CELL_PAD_X, rect.center().y),
+        Align2::RIGHT_CENTER,
+        value,
+        bold,
+        t.text,
+    );
+}
+
+impl TdsScreen {
+    /// Draws the screen and returns what was clicked.
+    pub(super) fn draw(&mut self, ui: &mut Ui) -> Vec<Cmd> {
+        let mut clicked = Vec::new();
+        self.draw_head(ui, &mut clicked);
+        if let Some((text, bad)) = &self.notice {
+            let kind_of = if *bad { NoteKind::Bad } else { NoteKind::Ok };
+            note(ui, kind_of, text);
+            ui.add_space(SPACE_3);
+        }
+        // The form's request reads the feed, so it is taken before the feed is lent to the tabs.
+        let request = self.request();
+        let feed = std::mem::replace(&mut self.feed, TdsFeed::Loading);
+        egui::ScrollArea::vertical()
+            .id_salt("tds-body")
+            .auto_shrink([false, false])
+            .show(ui, |ui| match &feed {
+                TdsFeed::Loading => {
+                    card(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        para(ui, &self.tr.t("tds.loading"), TEXT_BODY, tokens(ui).text_2);
+                    });
+                }
+                TdsFeed::Failed(text) => {
+                    note(ui, NoteKind::Bad, text);
+                }
+                TdsFeed::NotEnabled { .. } => self.draw_not_enabled(ui, &mut clicked),
+                TdsFeed::Ready(data) => match self.tab {
+                    TdsTab::Outstandings => self.draw_outstandings(ui, data),
+                    TdsTab::Payment => self.draw_payment(ui, data, request, &mut clicked),
+                    TdsTab::Return => self.draw_return(ui, data),
+                    TdsTab::Details => self.draw_details(ui, data, &mut clicked),
+                },
+            });
+        self.feed = feed;
+        clicked
+    }
+
+    fn draw_head(&self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
+        let tr = &self.tr;
+        let subtitle = self.subtitle_text(tr);
+        crate::ui::page_head::page_head(ui, &tr.t("tds.title"), Some(&subtitle), |ui| {
+            if button(
+                ui,
+                &tr.t("tds.alter"),
+                Some("Ctrl+Enter"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
+                clicked.push(Cmd::Alter);
+            }
+            if button(ui, self.tax.label(), Some("T"), ButtonKind::Secondary).clicked() {
+                clicked.push(Cmd::Toggle);
+            }
+        });
+        let labels = [
+            tr.t("tds.tab.outstandings"),
+            tr.t("tds.tab.payment"),
+            tr.t("tds.tab.return"),
+            tr.t("tds.tab.details"),
+        ];
+        let items: Vec<(&str, &str)> = labels
+            .iter()
+            .map(String::as_str)
+            .zip(["1", "2", "3", "4"])
+            .collect();
+        let r = crate::ui::tabs::tabs_with_keys(ui, &items, self.tab.index());
+        if let Some(tab) = r.clicked.and_then(|i| TdsTab::ALL.get(i)) {
+            clicked.push(Cmd::Tab(*tab));
+        }
+    }
+
+    fn draw_not_enabled(&mut self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
+        let tax = self.tax.label();
+        let warning = self.tr.tf("tds.off.note", &[("tax", tax)]);
+        let records = self.tr.t("tds.off.records");
+        let left = |ui: &mut Ui| {
+            note_with_icon(
+                ui,
+                NoteKind::Warn,
+                crate::ui::icon::Icon::Alert,
+                |ui, ink| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(para_text(&warning, TEXT_BODY, ink));
+                        keycap(ui, "Ctrl+Enter");
+                        ui.label(para_text(&records, TEXT_BODY, ink));
+                    });
+                },
+            );
+        };
+        if self.tab == TdsTab::Details {
+            let mut form_clicks = Vec::new();
+            split(ui, left, |ui| self.details_card(ui, None, &mut form_clicks));
+            clicked.extend(form_clicks);
+            return;
+        }
+        let needs = [
+            self.tr.t("tds.off.need1"),
+            self.tr.t("tds.off.need2"),
+            self.tr.tf("tds.off.need3", &[("tax", tax)]),
+        ];
+        split(ui, left, |ui| {
+            card(ui, |ui| {
+                title(ui, &self.tr.tf("tds.off.title", &[("tax", tax)]));
+                bullets(ui, &needs);
+            });
+        });
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the outstandings table and the by-provision card, as the mock lays them out"
+    )]
+    fn draw_outstandings(&self, ui: &mut Ui, data: &TdsData) {
+        let tr = &self.tr;
+        let o = match &data.outstandings {
+            Outcome::Value(o) => o,
+            Outcome::Unsupported(u) => {
+                note(ui, NoteKind::Bad, &unsupported_text(u));
+                return;
+            }
+        };
+        split(
+            ui,
+            |ui| {
+                card_flush(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                    let head = [
+                        tr.t("tds.col.date"),
+                        tr.t("tds.col.voucher"),
+                        tr.t("tds.col.party"),
+                        tr.t("tds.col.provision"),
+                        tr.t("tds.col.deducted"),
+                        tr.t("tds.col.pending"),
+                        tr.t("tds.col.due"),
+                        tr.t("tds.col.days_late"),
+                    ];
+                    let head: Vec<&str> = head.iter().map(String::as_str).collect();
+                    let rows = o.rows.iter().map(|r| self.outstanding_row(ui, r)).collect();
+                    let selected = if o.rows.is_empty() { None } else { Some(0) };
+                    mock_table::table_rows(ui, &OUT_WIDTHS, Some(&head), rows, selected);
+                    let fixed: f32 = [54.0, 74.0, 74.0, 86.0, 86.0, 54.0, 91.0].iter().sum();
+                    let party = ui.available_width() - fixed;
+                    let right = 54.0 + 74.0 + party + 74.0 + 86.0 + 86.0;
+                    let label = tr.tf("tds.total_pending", &[("date", &day(o.as_of, tr))]);
+                    total_line(ui, &label, &amount(o.total_pending), right);
+                    if o.rows.is_empty() {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::symmetric(16, 10))
+                            .show(ui, |ui| {
+                                para(
+                                    ui,
+                                    &tr.t("tds.nothing_pending"),
+                                    TEXT_META,
+                                    tokens(ui).text_3,
+                                );
+                            });
+                    }
+                    ui.add_space(8.0);
+                });
+            },
+            |ui| {
+                card(ui, |ui| {
+                    title(ui, &tr.t("tds.by_provision"));
+                    let t = tokens(ui);
+                    for (section, pending) in &o.by_section {
+                        ui.horizontal(|ui| {
+                            ui.label(para_text(section, TEXT_BODY, t.text));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.label(para_text(&amount(*pending), TEXT_BODY, t.text));
+                            });
+                        });
+                        ui.add_space(4.0);
+                        ui.separator();
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(tr.t("tds.total"))
+                                .font(bold_font(ui, TEXT_META))
+                                .color(t.text),
+                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(
+                                RichText::new(amount(o.total_pending))
+                                    .font(bold_font(ui, TEXT_BODY))
+                                    .color(t.text),
+                            );
+                        });
+                    });
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        keycap(ui, "2");
+                        ui.label(para_text(&tr.t("tds.pays_hint"), TEXT_META, t.text_2));
+                    });
+                });
+            },
+        );
+    }
+
+    fn outstanding_row<'a>(&self, ui: &Ui, r: &'a OutstandingRow) -> Vec<Cell<'a>> {
+        let tr = &self.tr;
+        let t = tokens(ui);
+        let d = &r.deduction;
+        let due = match &d.due {
+            Outcome::Value(date) => day(*date, tr),
+            Outcome::Unsupported(u) => format!("{DASH} {}", unsupported_text(u)),
+        };
+        let late: Cell<'a> = match r.overdue_days {
+            Some(0) => mock_table::muted_owned(tr.t("tds.not_yet_due")),
+            Some(n) => num(n.to_string(), t.bad),
+            None => mock_table::muted_owned(DASH.to_owned()),
+        };
+        vec![
+            mock_table::text_owned(day(d.date, tr)),
+            mock_table::text_owned(d.number.clone().unwrap_or_else(|| d.voucher.0.to_string())),
+            mock_table::text(&d.party_name),
+            mock_table::text_owned(d.section.clone().unwrap_or_else(|| DASH.to_owned())),
+            num_text(amount(d.deducted)),
+            num_text(amount(d.pending)),
+            mock_table::text_owned(due),
+            late,
+        ]
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the stat payment form drawn in the order of the mock"
+    )]
+    fn draw_payment(
+        &mut self,
+        ui: &mut Ui,
+        data: &TdsData,
+        request: Option<super::PayRequest>,
+        clicked: &mut Vec<Cmd>,
+    ) {
+        let tr = self.tr.clone();
+        let mut next_bank = false;
+        split(
+            ui,
+            |ui| {
+                card(ui, |ui| {
+                    let heading = match request
+                        .and_then(|r| super::month_of(r.from).filter(|m| *m == (r.from, r.to)))
+                    {
+                        Some((from, _)) => tr.tf(
+                            "tds.pay.title_month",
+                            &[(
+                                "month",
+                                &format!(
+                                    "{} {}",
+                                    crate::ui::format::month_name_in(from.month(), &tr),
+                                    from.year()
+                                ),
+                            )],
+                        ),
+                        None => tr.t("tds.pay.title"),
+                    };
+                    title(ui, &heading);
+                    let form = &mut self.form;
+                    pair(
+                        ui,
+                        |ui| {
+                            field(
+                                ui,
+                                &tr.t("tds.pay.from"),
+                                "from",
+                                &mut form.from,
+                                "dd-mm-yyyy",
+                            );
+                        },
+                        |ui| field(ui, &tr.t("tds.pay.to"), "to", &mut form.to, "dd-mm-yyyy"),
+                    );
+                    ui.add_space(8.0);
+                    let bank = data
+                        .banks
+                        .get(form.bank)
+                        .map_or_else(|| tr.t("tds.pay.no_bank"), |(_, n)| n.clone());
+                    pair(
+                        ui,
+                        |ui| next_bank = choice(ui, &tr.t("tds.pay.bank"), &bank),
+                        |ui| {
+                            field(
+                                ui,
+                                &tr.t("tds.pay.date"),
+                                "date",
+                                &mut form.date,
+                                "dd-mm-yyyy",
+                            );
+                        },
+                    );
+                    ui.add_space(12.0);
+                    self.payment_table(ui, data, request);
+                    ui.add_space(14.0);
+                    let t = tokens(ui);
+                    ui.label(
+                        RichText::new(tr.t("tds.challan"))
+                            .font(bold_font(ui, 15.0))
+                            .color(t.text),
+                    );
+                    ui.add_space(8.0);
+                    let form = &mut self.form;
+                    let width = ui.available_width();
+                    let third = (width - 24.0) / 3.0;
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        for (label, id, value, hint) in [
+                            (tr.t("tds.bsr"), "bsr", &mut form.bsr, tr.t("tds.bsr_hint")),
+                            (
+                                tr.t("tds.challan_no"),
+                                "number",
+                                &mut form.number,
+                                String::new(),
+                            ),
+                            (
+                                tr.t("tds.challan_date"),
+                                "challan-date",
+                                &mut form.challan_date,
+                                "dd-mm-yyyy".to_owned(),
+                            ),
+                        ] {
+                            ui.allocate_ui_with_layout(
+                                vec2(third, 0.0),
+                                Layout::top_down(Align::Min),
+                                |ui| {
+                                    ui.set_width(third);
+                                    field(ui, &label, id, value, "");
+                                    if !hint.is_empty() {
+                                        ui.add_space(4.0);
+                                        ui.add(
+                                            egui::Label::new(para_text(&hint, TEXT_META, t.text_3))
+                                                .wrap(),
+                                        );
+                                    }
+                                },
+                            );
+                        }
+                    });
+                    ui.add_space(14.0);
+                    if button(
+                        ui,
+                        &tr.t("tds.pay.post"),
+                        Some("Ctrl+A"),
+                        ButtonKind::Primary,
+                    )
+                    .clicked()
+                    {
+                        clicked.push(Cmd::Save);
+                    }
+                });
+            },
+            |ui| {
+                card(ui, |ui| {
+                    title(
+                        ui,
+                        &tr.tf("tds.pay.help_title", &[("tax", data.tax.label())]),
+                    );
+                    let due = match (data.tax, &data.regime) {
+                        (TaxKind::Tds, Outcome::Value(Regime::Act2025)) => {
+                            tr.t("tds.pay.help_due_2025")
+                        }
+                        (TaxKind::Tds, Outcome::Value(Regime::Act1961)) => {
+                            tr.t("tds.pay.help_due_1961")
+                        }
+                        (TaxKind::Tcs, _) | (TaxKind::Tds, Outcome::Unsupported(_)) => {
+                            tr.t("tds.pay.help_due_other")
+                        }
+                    };
+                    bullets(
+                        ui,
+                        &[
+                            tr.t("tds.pay.help_debits"),
+                            tr.t("tds.pay.help_portal"),
+                            due,
+                        ],
+                    );
+                });
+            },
+        );
+        if next_bank && !data.banks.is_empty() {
+            self.form.bank = (self.form.bank + 1) % data.banks.len();
+        }
+    }
+
+    /// The deductions the payment covers and the engine's draft total.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the deductions paid and the engine's draft total"
+    )]
+    fn payment_table(&self, ui: &mut Ui, data: &TdsData, request: Option<super::PayRequest>) {
+        let tr = &self.tr;
+        let Some(r) = request else {
+            para(ui, &tr.t("tds.pay.bad_form"), TEXT_META, tokens(ui).text_3);
+            return;
+        };
+        let pending: Vec<&PendingDeduction> = match &data.pending {
+            Outcome::Value(p) => p
+                .iter()
+                .filter(|d| d.date >= r.from && d.date <= r.to)
+                .collect(),
+            Outcome::Unsupported(u) => {
+                note(ui, NoteKind::Bad, &unsupported_text(u));
+                return;
+            }
+        };
+        let head = [
+            tr.t("tds.col.date"),
+            tr.t("tds.col.voucher"),
+            tr.t("tds.col.party"),
+            tr.t("tds.col.provision"),
+            tr.t("tds.col.duty_ledger"),
+            tr.t("tds.col.pending"),
+        ];
+        let head: Vec<&str> = head.iter().map(String::as_str).collect();
+        let widths = [
+            Width::Fixed(85.0),
+            Width::Fixed(74.0),
+            Width::Rest,
+            Width::Fixed(100.0),
+            Width::Fixed(94.0),
+            Width::Fixed(87.0),
+        ];
+        let rows = pending
+            .iter()
+            .map(|d| {
+                vec![
+                    mock_table::text_owned(day(d.date, tr)),
+                    mock_table::text_owned(
+                        d.number.clone().unwrap_or_else(|| d.voucher.0.to_string()),
+                    ),
+                    mock_table::text(&d.party_name),
+                    mock_table::text_owned(d.section.clone().unwrap_or_else(|| DASH.to_owned())),
+                    mock_table::text_owned(
+                        data.names.get(&d.duty_ledger).cloned().unwrap_or_default(),
+                    ),
+                    num_text(amount(d.pending)),
+                ]
+            })
+            .collect();
+        let selected = if pending.is_empty() { None } else { Some(0) };
+        mock_table::table_rows(ui, &widths, Some(&head), rows, selected);
+        match &data.draft {
+            Some(Outcome::Value(v)) if data.request == Some(r) => {
+                let debits: Vec<String> = v
+                    .ledger_lines
+                    .iter()
+                    .filter(|l| l.amount.side == DrCr::Dr)
+                    .filter_map(|l| data.names.get(&l.ledger).cloned())
+                    .collect();
+                let bank = v.ledger_lines.iter().find(|l| l.ledger == r.bank);
+                match bank {
+                    Some(line) => {
+                        let label = tr.tf(
+                            "tds.pay.total",
+                            &[
+                                ("debits", &debits.join(", ")),
+                                ("bank", data.names.get(&r.bank).map_or("", String::as_str)),
+                            ],
+                        );
+                        let right = ui.available_width();
+                        total_line(ui, &label, &amount(line.amount.amount), right);
+                    }
+                    None => {
+                        note(ui, NoteKind::Bad, &tr.t("tds.pay.no_bank_line"));
+                    }
+                }
+            }
+            Some(Outcome::Unsupported(u)) if data.request == Some(r) => {
+                ui.add_space(8.0);
+                note(ui, NoteKind::Warn, &unsupported_text(u));
+            }
+            Some(_) | None => {
+                para(ui, &tr.t("tds.loading"), TEXT_META, tokens(ui).text_3);
+            }
+        }
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the challan table, the corrections and the form card, in the mock's order"
+    )]
+    fn draw_return(&self, ui: &mut Ui, data: &TdsData) {
+        let tr = &self.tr;
+        let r = match &data.ret {
+            Outcome::Value(r) => r,
+            Outcome::Unsupported(u) => {
+                note(ui, NoteKind::Bad, &unsupported_text(u));
+                return;
+            }
+        };
+        self.deductee_table(ui, data, r);
+        ui.add_space(SPACE_3);
+        card_flush(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let head = [
+                tr.t("tds.col.payment"),
+                tr.t("tds.col.date"),
+                tr.t("tds.bsr"),
+                tr.t("tds.challan_no"),
+                tr.t("tds.challan_date"),
+                tr.t("tds.col.tax_paid"),
+                tr.t("tds.col.deductions"),
+            ];
+            let head: Vec<&str> = head.iter().map(String::as_str).collect();
+            let widths = [
+                Width::Fixed(132.0),
+                Width::Fixed(163.0),
+                Width::Fixed(139.0),
+                Width::Fixed(152.0),
+                Width::Fixed(163.0),
+                Width::Fixed(122.0),
+                Width::Rest,
+            ];
+            let opt = |s: &Option<String>| s.clone().unwrap_or_else(|| DASH.to_owned());
+            let rows = r
+                .challans
+                .iter()
+                .map(|c| {
+                    vec![
+                        mock_table::text_owned(
+                            data.numbers
+                                .get(&c.payment)
+                                .cloned()
+                                .unwrap_or_else(|| c.payment.0.to_string()),
+                        ),
+                        mock_table::text_owned(day(c.date, tr)),
+                        mock_table::text_owned(opt(&c.bsr_code)),
+                        mock_table::text_owned(opt(&c.challan_number)),
+                        mock_table::text_owned(
+                            c.challan_date
+                                .map_or_else(|| DASH.to_owned(), |d| day(d, tr)),
+                        ),
+                        num_text(amount(c.amount)),
+                        num_text(c.deductions.to_string()),
+                    ]
+                })
+                .collect();
+            mock_table::table_rows(ui, &widths, Some(&head), rows, None);
+        });
+        if !r.uncertain.is_empty() {
+            ui.add_space(SPACE_3);
+            note_with_icon(
+                ui,
+                NoteKind::Warn,
+                crate::ui::icon::Icon::Alert,
+                |ui, ink| {
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(tr.t("tds.ret.correct"))
+                                .font(bold_font(ui, TEXT_BODY))
+                                .color(ink),
+                        );
+                        for line in &r.uncertain {
+                            ui.label(para_text(line, TEXT_BODY, ink));
+                        }
+                    });
+                },
+            );
+        }
+        ui.add_space(SPACE_3);
+        card(ui, |ui| {
+            let quarter = format!(
+                "{} to {} {}",
+                crate::ui::format::month_name_in(r.from.month(), tr),
+                crate::ui::format::month_name_in(r.to.month(), tr),
+                r.to.year()
+            );
+            title(
+                ui,
+                &tr.tf("tds.ret.title", &[("form", r.form), ("quarter", &quarter)]),
+            );
+            let mut lines = Vec::new();
+            match (r.tax, r.regime) {
+                (TaxKind::Tds, Regime::Act2025) => lines.push(tr.t("tds.ret.replaces_26q")),
+                (TaxKind::Tcs, Regime::Act2025) => lines.push(tr.t("tds.ret.replaces_27eq")),
+                (TaxKind::Tds | TaxKind::Tcs, Regime::Act1961) => {}
+            }
+            lines.push(tr.t("tds.ret.data_only"));
+            lines.push(tr.t("tds.ret.pannotavbl"));
+            bullets(ui, &lines);
+        });
+    }
+
+    fn deductee_table(&self, ui: &mut Ui, data: &TdsData, r: &ReturnData) {
+        let tr = &self.tr;
+        card_flush(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let head = [
+                tr.t("tds.col.date"),
+                tr.t("tds.col.voucher"),
+                tr.tf("tds.col.deductee", &[]),
+                tr.t("tds.col.pan"),
+                tr.t("tds.col.provision"),
+                tr.t("tds.col.rate"),
+                tr.t("tds.col.amount_paid"),
+                tr.t("tds.col.tax"),
+                tr.t("tds.col.challan"),
+            ];
+            let head: Vec<&str> = head.iter().map(String::as_str).collect();
+            let widths = [
+                Width::Fixed(107.0),
+                Width::Fixed(77.0),
+                Width::Rest,
+                Width::Fixed(111.0),
+                Width::Fixed(119.0),
+                Width::Fixed(92.0),
+                Width::Fixed(170.0),
+                Width::Fixed(90.0),
+                Width::Fixed(75.0),
+            ];
+            let t = tokens(ui);
+            let rows = r
+                .deductees
+                .iter()
+                .map(|d| {
+                    let basis = match d.rate_basis {
+                        ledgerly_api::tds::rules::RateBasis::Normal => String::new(),
+                        ledgerly_api::tds::rules::RateBasis::NoPan => {
+                            format!(" {}", tr.t("tds.no_pan"))
+                        }
+                        ledgerly_api::tds::rules::RateBasis::LowerCertificate => {
+                            format!(" {}", tr.t("tds.lower_cert"))
+                        }
+                    };
+                    let challan: Cell<'_> = match &d.challan {
+                        Some(c) => {
+                            mock_table::text_owned(c.challan_number.clone().unwrap_or_else(|| {
+                                data.numbers.get(&c.payment).cloned().unwrap_or_default()
+                            }))
+                        }
+                        None => mock_table::muted_owned(tr.t("tds.not_paid")),
+                    };
+                    vec![
+                        mock_table::text_owned(day(d.date, tr)),
+                        mock_table::text_owned(
+                            data.numbers
+                                .get(&d.voucher)
+                                .cloned()
+                                .unwrap_or_else(|| d.voucher.0.to_string()),
+                        ),
+                        mock_table::text(&d.party_name),
+                        mock_table::text(&d.pan),
+                        mock_table::text(&d.section),
+                        num(format!("{}{basis}", d.rate.0.normalize()), t.text),
+                        num_text(amount(d.amount)),
+                        num_text(amount(d.tax)),
+                        challan,
+                    ]
+                })
+                .collect();
+            let selected = if r.deductees.is_empty() {
+                None
+            } else {
+                Some(0)
+            };
+            mock_table::table_rows(ui, &widths, Some(&head), rows, selected);
+        });
+    }
+
+    fn draw_details(&mut self, ui: &mut Ui, data: &TdsData, clicked: &mut Vec<Cmd>) {
+        let tr = self.tr.clone();
+        let mut form_clicks = Vec::new();
+        split(
+            ui,
+            |ui| {
+                card_flush(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                    let head = [
+                        tr.t("tds.col.ledger"),
+                        tr.tf("tds.col.role", &[("tax", data.tax.label())]),
+                        tr.t("tds.col.nature"),
+                    ];
+                    let head: Vec<&str> = head.iter().map(String::as_str).collect();
+                    let widths = [Width::Fixed(207.0), Width::Fixed(161.0), Width::Rest];
+                    let rows = data
+                        .roles
+                        .iter()
+                        .map(|r| {
+                            vec![
+                                mock_table::text(&r.ledger),
+                                mock_table::text_owned(tr.t(r.role)),
+                                mock_table::text(&r.kind),
+                            ]
+                        })
+                        .collect();
+                    let selected = if data.roles.is_empty() { None } else { Some(0) };
+                    mock_table::table_rows(ui, &widths, Some(&head), rows, selected);
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::symmetric(16, 10))
+                        .show(ui, |ui| {
+                            para(
+                                ui,
+                                &tr.tf("tds.roles_hint", &[("tax", data.tax.label())]),
+                                TEXT_META,
+                                tokens(ui).text_2,
+                            );
+                        });
+                });
+            },
+            |ui| self.details_card(ui, Some(data), &mut form_clicks),
+        );
+        clicked.extend(form_clicks);
+    }
+
+    /// The deductor details form; `data` is `None` while the tax is not enabled.
+    fn details_card(&mut self, ui: &mut Ui, data: Option<&TdsData>, clicked: &mut Vec<Cmd>) {
+        let tr = self.tr.clone();
+        let tax = self.tax.label();
+        card(ui, |ui| {
+            title(ui, &tr.tf("tds.details.title", &[("tax", tax)]));
+            let d = &mut self.details;
+            field(ui, &tr.t("tds.details.tan"), "tan", &mut d.tan, "");
+            ui.add_space(4.0);
+            para(
+                ui,
+                &tr.t("tds.details.tan_hint"),
+                TEXT_META,
+                tokens(ui).text_3,
+            );
+            ui.add_space(8.0);
+            if choice(ui, &tr.t("tds.details.status"), d.status.label()) {
+                clicked.push(Cmd::NextStatus);
+            }
+            ui.add_space(8.0);
+            let office = match d.office {
+                DeductorOffice::Government => tr.t("tds.details.government"),
+                DeductorOffice::Other => tr.t("tds.details.other_office"),
+            };
+            if choice(ui, &tr.t("tds.details.office"), &office) {
+                clicked.push(Cmd::NextOffice);
+            }
+            ui.add_space(8.0);
+            field(ui, &tr.t("tds.details.person"), "person", &mut d.name, "");
+            ui.add_space(8.0);
+            field(
+                ui,
+                &tr.t("tds.details.designation"),
+                "designation",
+                &mut d.designation,
+                "",
+            );
+            ui.add_space(12.0);
+            if button(
+                ui,
+                &tr.t("tds.key.save"),
+                Some("Ctrl+A"),
+                ButtonKind::Primary,
+            )
+            .clicked()
+            {
+                clicked.push(Cmd::Save);
+            }
+            if let Some(data) = data {
+                ui.add_space(10.0);
+                let other = match data.tax {
+                    TaxKind::Tds => TaxKind::Tcs,
+                    TaxKind::Tcs => TaxKind::Tds,
+                };
+                let state = if data.other_enabled {
+                    tr.t("tds.details.enabled")
+                } else {
+                    tr.t("tds.details.not_enabled")
+                };
+                let t = tokens(ui);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(para_text(
+                        &format!("{}: {state}", other.label()),
+                        TEXT_META,
+                        t.text_2,
+                    ));
+                    keycap(ui, "T");
+                    ui.label(para_text(
+                        &tr.tf("tds.details.shows", &[("tax", other.label())]),
+                        TEXT_META,
+                        t.text_2,
+                    ));
+                });
+            }
+        });
+    }
+}
