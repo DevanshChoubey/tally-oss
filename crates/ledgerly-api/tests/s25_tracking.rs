@@ -16,6 +16,10 @@
 //!   "affects only the inventory reports". The delivery note page: customer returns are recorded
 //!   with a Rejections In voucher.
 //!
+//! - the average cost page (te9rel60 "Average Cost",
+//!   <https://help.tallysolutions.com/docs/te9rel60/Reports/Display_Inventory_Reports/costing_method_avg_cost.htm>):
+//!   a bill against a receipt note adds its difference from the note to the inward cost; a
+//!   rejection out against the note comes off the inward cost.
 //! - the TallyPrime receipt note, delivery note and Purchase Bills Pending pages
 //!   (<https://help.tallysolutions.com/purchase-bills-pending/>) give no accounting entry for a
 //!   note not yet billed: it shows in the bills pending list.
@@ -27,7 +31,17 @@
 //!   `an_invoice_before_the_goods_moves_its_stock_with_the_note`,
 //!   `a_purchase_against_a_receipt_note_at_another_rate_is_refused`).
 //! - M2 the rate check removed: `a_purchase_against_a_receipt_note_at_another_rate_is_refused`
-//!   failed.
+//!   failed. (That test now uses a FIFO Widget, same assertions: the average cost page documents
+//!   the average cost case, which the `the_average_cost_page_example_*` tests cover.)
+//!
+//! The average cost follow-up (round s25, 4a): the six tests from `page_example` on failed before
+//! `tracking_value` and `average_cost_adjusted` existed (a refusal of the 125.00 bill, or a closing
+//! value given where none is sourced), except
+//! `a_receipt_note_after_a_bill_at_another_rate_is_refused` and
+//! `a_bill_difference_finer_than_a_paisa_is_refused`, which the old rate check already refused;
+//! they were seen failing by mutation (M3 the note-after-bill refusal made `Ok`, M4 the
+//! finer-than-a-paisa refusal made `Ok`). M5 the rejection out kept in the valuation moves failed
+//! three tests (`rejections_return_goods_against_the_notes` among them).
 //!
 //! All data is fictional.
 
@@ -47,8 +61,8 @@ use ledgerly_core::{
     Decimal, GodownId, LedgerId, Outcome, Paise, Period, Qty, Rate, SignedAmount, VoucherId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, GodownAllocation, InventoryLine, LineRefs, Scenario, Voucher, VoucherMode,
-    VoucherStatus,
+    BaseVoucherKind, GodownAllocation, InventoryLine, LineRefs, Scenario, ValuationMethod, Voucher,
+    VoucherMode, VoucherStatus,
 };
 use ledgerly_reports::{Cell, ColumnSpec, Detail, ReportFilter, ReportKind, ReportParams};
 use s23_fixture::{
@@ -161,13 +175,40 @@ fn report(kind: ReportKind) -> ReportParams {
 
 /// The Widget's closing quantity and value on the stock summary.
 fn closing(api: &ledgerly_api::Api) -> (Cell, Cell) {
-    let summary = ok(api.report(&report(ReportKind::StockSummary)));
-    let row = summary
+    closing_on(api, date!(2027 - 03 - 31))
+}
+
+/// The Widget's row cells on the stock summary from 1 April 2026 to `to`.
+fn summary_on(api: &ledgerly_api::Api, to: Date) -> Vec<Cell> {
+    let mut p = report(ReportKind::StockSummary);
+    p.period = Period::new(date!(2026 - 04 - 01), to).unwrap();
+    p.as_of = to;
+    let summary = ok(api.report(&p));
+    summary
         .rows
         .iter()
         .find(|r| r.depth == 0 && r.label == "Widget")
-        .unwrap();
-    (row.cells[6].clone(), row.cells[7].clone())
+        .unwrap()
+        .cells
+        .clone()
+}
+
+/// The Widget's closing quantity and value on the stock summary ending `to`.
+fn closing_on(api: &ledgerly_api::Api, to: Date) -> (Cell, Cell) {
+    let cells = summary_on(api, to);
+    (cells[6].clone(), cells[7].clone())
+}
+
+/// The stock summary is not given: `what` and `reason` of its `Unsupported`.
+fn unvalued(api: &ledgerly_api::Api) -> String {
+    match api.report(&report(ReportKind::StockSummary)) {
+        Ok(Outcome::Unsupported(u)) => format!("{}: {}", u.what, u.reason),
+        other => panic!("expected the stock summary to be unsupported, got {other:?}"),
+    }
+}
+
+fn dr_paise(paise: i64) -> Cell {
+    Cell::Amount(SignedAmount::dr(Paise::new(paise)))
 }
 
 fn qty(n: i64) -> Cell {
@@ -189,6 +230,24 @@ fn refusal(out: Result<Outcome<ledgerly_api::CommandResult>, ApiError>) -> Strin
 /// A company holding 100 Widgets bought on 1 May at 100.00 (10,000.00) in Main Location.
 fn stocked() -> (tempfile::TempDir, ledgerly_api::Api) {
     let (dir, mut api) = company_file();
+    ok(bill(
+        &mut api,
+        1,
+        BaseVoucherKind::Purchase,
+        date!(2026 - 05 - 01),
+        100,
+        10_000,
+        None,
+    ));
+    (dir, api)
+}
+
+/// A company whose Widget is valued at FIFO, holding 100 Widgets bought on 1 May at 100.00.
+fn stocked_fifo() -> (tempfile::TempDir, ledgerly_api::Api) {
+    let (dir, mut api) = company_file();
+    let mut widget = s23_fixture::widget();
+    widget.valuation = ValuationMethod::Fifo;
+    ok(api.execute(Command::AlterStockItem(widget)));
     ok(bill(
         &mut api,
         1,
@@ -316,7 +375,10 @@ fn an_invoice_before_the_goods_moves_its_stock_with_the_note() {
 
 #[test]
 fn a_purchase_against_a_receipt_note_at_another_rate_is_refused() {
-    let (_dir, mut api) = stocked();
+    // Moved to a FIFO item in round s25 (4a follow-up): the average cost page documents the bill
+    // rate difference for average cost (see `the_average_cost_page_example_*`); for FIFO no page
+    // says what it does, so it stays refused. Same assertions as before.
+    let (_dir, mut api) = stocked_fifo();
     ok(api.execute(Command::PostVoucher(note(
         2,
         BaseVoucherKind::ReceiptNote,
@@ -325,8 +387,8 @@ fn a_purchase_against_a_receipt_note_at_another_rate_is_refused() {
         2_000,
         Some("RN/1"),
     ))));
-    // DELIBERATE: the stock came in at 100.00 with the note; no page says whether a bill at
-    // 110.00 revalues it, so the closing stock would have no sourced figure.
+    // DELIBERATE: the stock came in at 100.00 with the note; for FIFO no page says whether a bill
+    // at 110.00 revalues it, so the closing stock would have no sourced figure.
     let reason = refusal(bill(
         &mut api,
         3,
@@ -512,4 +574,241 @@ fn the_pending_list_counts_a_note_in_any_godown() {
         [("RN/2".to_owned(), SUPPLIER, Decimal::from(20))]
     );
     assert_eq!(closing(&api), (qty(120), dr(12_000)));
+}
+
+/// The average cost page's example (te9rel60 "Average Cost", read 2026-11-29), on the Widget at
+/// average cost in a company with no other stock: RN/1 receives 100 at 120.00 on 2 April; a
+/// purchase against RN/1 bills 50 at 125.00 on 4 April; 15 are sold on 5 April; a rejection out
+/// against RN/1 returns 5 at 120.00 on 10 April; a purchase against RN/1 bills 47 at 135.00 on
+/// 24 April.
+fn page_example(api: &mut ledgerly_api::Api) {
+    // The 24 April bill's tax (6,345.00 at 18 per cent) rounds by 0.10: a rounding ledger takes it.
+    let mut round = s23_fixture::plain(
+        LedgerId(40),
+        "Round off",
+        ledgerly_model::ReservedGroup::IndirectExpenses,
+    );
+    round.reserved = Some(ledgerly_model::ReservedLedger::InvoiceRounding);
+    ok(api.execute(Command::CreateLedger(round)));
+    ok(api.execute(Command::PostVoucher(note(
+        2,
+        BaseVoucherKind::ReceiptNote,
+        date!(2026 - 04 - 02),
+        100,
+        12_000,
+        Some("RN/1"),
+    ))));
+    ok(bill(
+        api,
+        3,
+        BaseVoucherKind::Purchase,
+        date!(2026 - 04 - 04),
+        50,
+        6_250,
+        Some("RN/1"),
+    ));
+    ok(bill(
+        api,
+        4,
+        BaseVoucherKind::Sales,
+        date!(2026 - 04 - 05),
+        15,
+        2_250,
+        None,
+    ));
+    ok(api.execute(Command::PostVoucher(note(
+        5,
+        BaseVoucherKind::RejectionOut,
+        date!(2026 - 04 - 10),
+        5,
+        600,
+        Some("RN/1"),
+    ))));
+    ok(bill(
+        api,
+        6,
+        BaseVoucherKind::Purchase,
+        date!(2026 - 04 - 24),
+        47,
+        6_345,
+        Some("RN/1"),
+    ));
+}
+
+#[test]
+fn the_average_cost_page_example_revalues_the_noted_stock_at_the_bill_rate() {
+    let (_dir, mut api) = company_file();
+    page_example(&mut api);
+    // provenance: derived from the average cost page
+    // (<https://help.tallysolutions.com/docs/te9rel60/Reports/Display_Inventory_Reports/costing_method_avg_cost.htm>,
+    // read 2026-11-29): Average Cost = Total Inward Value / Total Inward Qty; "The difference
+    // between the Receipt Note value and Purchase value will be added" to the Inward Cost, and
+    // "the Rejection Out value automatically gets reduced from the Inward Cost". Its debit note
+    // of 11 April (2 at 120.00 against the rejection) is left out: the page gives it no effect
+    // ("[2 x 240] - [2 x 240] = Zero"), and debit notes carry no tracking number here.
+    // 2 Apr: 100 for 12,000.00.
+    assert_eq!(
+        closing_on(&api, date!(2026 - 04 - 02)),
+        (qty(100), dr(12_000))
+    );
+    // 4 Apr: 6,250.00 - 50 x 120.00 = 250.00 added: 100 for 12,250.00 (rate 122.50).
+    assert_eq!(
+        closing_on(&api, date!(2026 - 04 - 04)),
+        (qty(100), dr(12_250))
+    );
+    // 5 Apr: 85 x 12,250.00 / 100 = 10,412.50.
+    assert_eq!(
+        closing_on(&api, date!(2026 - 04 - 05)),
+        (qty(85), dr_paise(1_041_250))
+    );
+    // 10 Apr: the pool is 95 for 12,250.00 - 600.00 = 11,650.00; 80 x 11,650.00 / 95 =
+    // 9,810.526... = 9,810.53 (the page: 80 at 122.63, 9,810.53).
+    assert_eq!(
+        closing_on(&api, date!(2026 - 04 - 10)),
+        (qty(80), dr_paise(981_053))
+    );
+    // 24 Apr: 47 x 135.00 - 47 x 120.00 = 705.00 added: 95 for 12,355.00; 80 x 12,355.00 / 95 =
+    // 10,404.210... = 10,404.21 (the page: 80 at 130.05, 10,404.21). The rate is not rounded
+    // first: 80 x 130.05 would be 10,404.00.
+    assert_eq!(
+        closing_on(&api, date!(2026 - 04 - 24)),
+        (qty(80), dr_paise(1_040_421))
+    );
+    // provenance: derived. RN/1: 100 received less 5 rejected = 95; 50 + 47 = 97 billed; 2 billed
+    // beyond the goods (the page's debit note, not built, would settle them).
+    assert_eq!(
+        pending(&api, TrackingSide::Purchase),
+        [("RN/1".to_owned(), SUPPLIER, Decimal::from(-2))]
+    );
+}
+
+#[test]
+fn the_stock_summary_gives_no_inwards_or_outwards_value_for_a_revalued_item() {
+    let (_dir, mut api) = company_file();
+    page_example(&mut api);
+    let cells = summary_on(&api, date!(2026 - 04 - 30));
+    // provenance: derived. Quantities: 100 in on RN/1; 15 sold and 5 rejected out = 20 out.
+    assert_eq!(cells[2], qty(100));
+    assert_eq!(cells[4], qty(20));
+    // No page says how the stock summary shows the bill differences and the rejection taken off
+    // the inward cost, so the inwards and outwards values are not given.
+    assert!(matches!(cells[3], Cell::Unsupported(_)), "{:?}", cells[3]);
+    assert!(matches!(cells[5], Cell::Unsupported(_)), "{:?}", cells[5]);
+    assert_eq!(cells[7], dr_paise(1_040_421));
+}
+
+#[test]
+fn a_revalued_item_moved_off_average_cost_has_no_closing_value() {
+    let (_dir, mut api) = company_file();
+    page_example(&mut api);
+    let mut widget = s23_fixture::widget();
+    widget.valuation = ValuationMethod::Fifo;
+    let altered = api.execute(Command::AlterStockItem(widget));
+    // Either the change is refused, or the stock is left without a value: the bill differences
+    // and the rejection have no sourced FIFO treatment.
+    if altered.is_ok() {
+        let reason = unvalued(&api);
+        assert!(
+            reason.contains("Widget") && reason.contains("FIFO"),
+            "{reason}"
+        );
+    }
+}
+
+#[test]
+fn a_rejection_out_of_a_fifo_item_has_no_closing_value() {
+    let (_dir, mut api) = stocked_fifo();
+    ok(api.execute(Command::PostVoucher(note(
+        2,
+        BaseVoucherKind::ReceiptNote,
+        date!(2026 - 06 - 01),
+        20,
+        2_400,
+        Some("RN/1"),
+    ))));
+    ok(api.execute(Command::PostVoucher(note(
+        3,
+        BaseVoucherKind::RejectionOut,
+        date!(2026 - 06 - 02),
+        5,
+        600,
+        Some("RN/1"),
+    ))));
+    // No page gives a rejection out's effect under FIFO (the FIFO page has none), so the stock
+    // is not valued.
+    let reason = unvalued(&api);
+    assert!(
+        reason.contains("Widget") && reason.contains("FIFO"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn a_rejection_out_without_a_tracking_number_has_no_closing_value_at_average_cost() {
+    let (_dir, mut api) = stocked();
+    ok(api.execute(Command::PostVoucher(note(
+        2,
+        BaseVoucherKind::RejectionOut,
+        date!(2026 - 06 - 02),
+        5,
+        500,
+        None,
+    ))));
+    // The average cost page takes a rejection out against a receipt note's tracking number off
+    // the inward cost; one with no tracking number has no source, so the stock is not valued.
+    let reason = unvalued(&api);
+    assert!(
+        reason.contains("Widget") && reason.contains("no tracking number"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn a_receipt_note_after_a_bill_at_another_rate_is_refused() {
+    let (_dir, mut api) = stocked();
+    ok(bill(
+        &mut api,
+        2,
+        BaseVoucherKind::Purchase,
+        date!(2026 - 06 - 01),
+        10,
+        1_250,
+        Some("RN/9"),
+    ));
+    // The page's difference is taken from a bill against a note already received; a note after
+    // a bill at another rate has no source.
+    let reason = refusal(api.execute(Command::PostVoucher(note(
+        3,
+        BaseVoucherKind::ReceiptNote,
+        date!(2026 - 06 - 03),
+        10,
+        1_200,
+        Some("RN/9"),
+    ))));
+    assert!(reason.contains("RN/9"), "{reason}");
+}
+
+#[test]
+fn a_bill_difference_finer_than_a_paisa_is_refused() {
+    let (_dir, mut api) = stocked();
+    ok(api.execute(Command::PostVoucher(note(
+        2,
+        BaseVoucherKind::ReceiptNote,
+        date!(2026 - 06 - 01),
+        3,
+        100,
+        Some("RN/1"),
+    ))));
+    // 1 at 50.00 against a note rate of 33.333...: the difference 16.666... is not a paisa
+    // amount, so there is no figure for it.
+    let reason = refusal(bill(
+        &mut api,
+        3,
+        BaseVoucherKind::Purchase,
+        date!(2026 - 06 - 05),
+        1,
+        50,
+        Some("RN/1"),
+    ));
+    assert!(reason.contains("RN/1"), "{reason}");
 }

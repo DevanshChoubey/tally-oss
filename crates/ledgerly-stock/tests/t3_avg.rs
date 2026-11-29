@@ -253,3 +253,50 @@ proptest! {
         prop_assert_eq!(v.status, ValuationStatus::Final);
     }
 }
+
+// Round s25: pool adjustments (receipt note bill differences and rejections out).
+
+fn adj(on: Date, qty_off: i64, paise: i64) -> ledgerly_stock::avg::PoolAdjustment {
+    ledgerly_stock::avg::PoolAdjustment {
+        date: on,
+        qty_off: Qty(d(qty_off)),
+        value: Paise::new(paise),
+    }
+}
+
+#[test]
+fn adjustments_change_the_pool_on_and_after_their_date() {
+    use ledgerly_stock::avg::average_cost_adjusted;
+    let it = item(&[]);
+    let moves = vec![
+        mv(1, date!(2026 - 04 - 02), ITEM, 100, 0, 1_200_000),
+        mv(2, date!(2026 - 04 - 05), ITEM, 0, 15, 225_000),
+    ];
+    let adjustments = [
+        adj(date!(2026 - 04 - 04), 0, 25_000),
+        adj(date!(2026 - 04 - 10), 5, -60_000),
+    ];
+    let to = |on: Date| Period::new(date!(2026 - 04 - 01), on).unwrap();
+    // provenance: derived (the average cost page's example, read 2026-11-29): 85 x 12,250.00 /
+    // 100 = 10,412.50 on 5 April; the 10 April rejection is not yet in the pool.
+    let v = average_cost_adjusted(&it, &moves, &adjustments, to(date!(2026 - 04 - 05))).unwrap();
+    assert_eq!(v.value, Paise::new(1_041_250));
+    // provenance: derived. 95 for 11,650.00; closing 80: 80 x 11,650.00 / 95 = 9,810.53.
+    let v = average_cost_adjusted(&it, &moves, &adjustments, to(date!(2026 - 04 - 30))).unwrap();
+    assert_eq!((v.qty, v.value), (Qty(d(80)), Paise::new(981_053)));
+}
+
+#[test]
+fn a_pool_left_with_value_and_no_quantity_is_refused() {
+    use ledgerly_stock::avg::average_cost_adjusted;
+    let it = item(&[]);
+    let moves = vec![mv(1, date!(2026 - 04 - 02), ITEM, 10, 0, 120_000)];
+    // 10 taken off the pool for 1,100.00: the pool is 0 for 100.00, which has no rate.
+    let adjustments = [adj(date!(2026 - 04 - 03), 10, -110_000)];
+    let out = average_cost_adjusted(&it, &moves, &adjustments, period());
+    assert!(matches!(out, Err(StockError::Invalid { .. })), "{out:?}");
+    // A negative pool value is refused too.
+    let adjustments = [adj(date!(2026 - 04 - 03), 0, -130_000)];
+    let out = average_cost_adjusted(&it, &moves, &adjustments, period());
+    assert!(matches!(out, Err(StockError::Invalid { .. })), "{out:?}");
+}

@@ -1710,9 +1710,35 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - Refused at posting, each with the reason: a tracking number on another kind of voucher (a stock
   journal, say), an empty number, a number of the other side, another party's number, and a line
   in another unit than its item's.
-- **DELIBERATE** a purchase or receipt note line at another rate than the other documents of the
-  same tracking number is refused: the stock came in at the note's amount, and no page says
-  whether a bill at another rate changes its value.
+- A purchase against a receipt note's tracking number at another rate revalues the stock of an
+  **average cost** item, and a rejection out against the note comes off its inward cost, as the
+  average cost page works them (te9rel60 "Average Cost",
+  <https://help.tallysolutions.com/docs/te9rel60/Reports/Display_Inventory_Reports/costing_method_avg_cost.htm>,
+  read 2026-11-29; its example is a test: 100 at 120.00 noted, bills at 125.00 and 135.00, 15
+  sold, 5 rejected out, closing 80 for 10,404.21). The difference `bill amount - bill quantity x
+  note amount / note quantity` is added to the pool on the bill's date; the rejection's quantity
+  and value leave the pool on its date (`ledgerly_stock::tracking_value`). The stock summary,
+  godown and batch summaries give no inwards or outwards value for such an item in the period: no
+  page says how they show it.
+- Pages read for it, 2026-11-29: the TallyPrime receipt note, delivery note and Purchase Bills
+  Pending pages and the purchases FAQ (no valuation effect given); the average cost page (te9rel60
+  and te9rel66, the same example); the FIFO page
+  (<https://help.tallysolutions.com/article/Tally.ERP9/Reports/Display_Inventory_Reports/costing_method_fifo.htm>:
+  the note's rate, nothing on a later bill); the Rejections In page
+  (<https://help.tallysolutions.com/article/te9rel60/Voucher_Entry/Inventory_Vouchers/Rejections_In_Voucher_Sales_Returns.htm>:
+  goods returned by a customer, no valuation effect).
+- **DELIBERATE** refused, because no page gives a figure: a bill at another rate than its note
+  for an item at FIFO, last purchase cost or standard cost (at posting, and in valuation if the
+  method is changed later); a receipt note after a bill at another rate, or a bill dated before
+  the note it differs from; receipt notes of one number and item at more than one rate; a
+  difference finer than a paisa; any rejection out of an item not at average cost, and a
+  rejection out with no tracking number at average cost (the stock is not valued: the page's
+  rejection is against the note's number).
+- The sales side needs nothing: average cost and FIFO ignore an issue's own value, so a sales
+  invoice at another rate than its delivery note changes no stock value. A Rejection In is valued
+  at its amount, as a credit note's goods are; no page gives its effect on average cost.
+- **NOT BUILT** a debit note against a rejection out's tracking number (the average cost page's
+  11 April entry, which it shows changing nothing): debit notes carry no tracking number here.
 - **DELIBERATE** last purchase cost takes every receipt (a receipt note and a Rejection In
   included) as a purchase, as before; no page says which receipts set that cost.
 - A note not yet billed moves the closing stock on the profit and loss and the balance sheet and

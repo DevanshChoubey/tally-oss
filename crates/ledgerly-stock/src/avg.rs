@@ -22,6 +22,17 @@
 //!
 //! A running quantity below zero at any point, with a non-negative closing quantity, yields
 //! [`ValuationStatus::Provisional`] with the first date it went negative.
+//!
+//! # Pool adjustments (round s25)
+//!
+//! [`average_cost_adjusted`] also takes [`PoolAdjustment`]s, from the product's average cost
+//! page (te9rel60 "Average Cost",
+//! <https://help.tallysolutions.com/docs/te9rel60/Reports/Display_Inventory_Reports/costing_method_avg_cost.htm>,
+//! read 2026-11-29): a purchase against a receipt note's tracking number adds "the difference
+//! between the Receipt Note value and Purchase value" to the inward cost, and a rejection out
+//! against it is "reduced from the Inward Cost" (its quantity and value leave the pool). An
+//! adjustment dated inside the period changes the pool; a pool left with no quantity but a
+//! value, or with a negative quantity or value, is refused.
 
 use ledgerly_core::{Date, Decimal, Paise, Period, Qty, Rate, RoundingRule, round_rupees_to_paise};
 use ledgerly_model::{StockItem, StockMove};
@@ -66,7 +77,24 @@ fn checked(v: Option<Decimal>, field: &str) -> Result<Decimal, StockError> {
     v.ok_or_else(|| invalid(field, "decimal overflow"))
 }
 
-fn build_pool(item: &StockItem, moves: &[StockMove], period: Period) -> Result<Pool, StockError> {
+/// A change to an item's average cost pool that is not a movement (module docs): `qty` leaves
+/// the pool and `value` is added to the pool value (negative to reduce it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PoolAdjustment {
+    /// The date of the voucher that makes it.
+    pub date: Date,
+    /// Quantity taken off the pool's inward quantity, in base units (zero for a bill difference).
+    pub qty_off: Qty,
+    /// Added to the pool's inward value.
+    pub value: Paise,
+}
+
+fn build_pool(
+    item: &StockItem,
+    moves: &[StockMove],
+    adjustments: &[PoolAdjustment],
+    period: Period,
+) -> Result<Pool, StockError> {
     let mut open_qty = Decimal::ZERO;
     let mut open_value = Paise::new(0);
     for o in &item.opening {
@@ -88,6 +116,21 @@ fn build_pool(item: &StockItem, moves: &[StockMove], period: Period) -> Result<P
     };
     let mut running = open_qty;
     let mut last: Option<(Date, ledgerly_core::VoucherId)> = None;
+    let mut dated: Vec<&PoolAdjustment> = Vec::with_capacity(adjustments.len());
+    for a in adjustments {
+        if a.date > period.to() {
+            continue;
+        }
+        if a.date < period.from() {
+            return Err(invalid(
+                "adjustments",
+                "an adjustment before the period start needs a carried-in opening, which is not supported",
+            ));
+        }
+        dated.push(a);
+    }
+    dated.sort_by_key(|a| a.date);
+    let mut pending = dated.into_iter().peekable();
     for m in moves.iter().filter(|m| m.item == item.id) {
         if last.is_some_and(|l| l > (m.date, m.voucher)) {
             return Err(invalid(
@@ -105,9 +148,42 @@ fn build_pool(item: &StockItem, moves: &[StockMove], period: Period) -> Result<P
                 "movements before the period start need a carried-in opening, which is not supported",
             ));
         }
+        while let Some(a) = pending.next_if(|a| a.date < m.date) {
+            adjust(&mut pool, &mut running, a)?;
+        }
         apply(&mut pool, &mut running, m)?;
     }
+    for a in pending {
+        adjust(&mut pool, &mut running, a)?;
+    }
+    let pool_qty = pool.pool_qty()?;
+    let pool_value = pool.pool_value()?;
+    if (pool_qty.is_sign_negative() && !pool_qty.is_zero())
+        || pool_value.is_negative()
+        || (pool_qty.is_zero() && !pool_value.is_zero())
+    {
+        return Err(invalid(
+            "adjustments",
+            "the bill differences and rejections leave the average cost pool with a negative quantity or value, or a value with no quantity, which has no rule",
+        ));
+    }
     Ok(pool)
+}
+
+fn adjust(pool: &mut Pool, running: &mut Decimal, a: &PoolAdjustment) -> Result<(), StockError> {
+    if a.qty_off.0.is_sign_negative() && !a.qty_off.0.is_zero() {
+        return Err(invalid(
+            "adjustments",
+            "negative quantity taken off the pool",
+        ));
+    }
+    pool.in_qty = checked(pool.in_qty.checked_sub(a.qty_off.0), "inward quantity")?;
+    pool.in_value = pool.in_value.checked_add(a.value)?;
+    *running = checked(running.checked_sub(a.qty_off.0), "running quantity")?;
+    if running.is_sign_negative() && !running.is_zero() && pool.first_negative.is_none() {
+        pool.first_negative = Some(a.date);
+    }
+    Ok(())
 }
 
 fn apply(pool: &mut Pool, running: &mut Decimal, m: &StockMove) -> Result<(), StockError> {
@@ -147,7 +223,22 @@ pub fn average_cost(
     moves: &[StockMove],
     period: Period,
 ) -> Result<StockValuation, StockError> {
-    let pool = build_pool(item, moves, period)?;
+    average_cost_adjusted(item, moves, &[], period)
+}
+
+/// [`average_cost`] with the item's pool adjustments (module docs). Adjustments of the item
+/// only are passed; their order does not matter.
+///
+/// # Errors
+/// As [`average_cost`], and [`StockError::Invalid`] for an adjustment before the period or one
+/// that leaves the pool with a negative quantity or value, or a value with no quantity.
+pub fn average_cost_adjusted(
+    item: &StockItem,
+    moves: &[StockMove],
+    adjustments: &[PoolAdjustment],
+    period: Period,
+) -> Result<StockValuation, StockError> {
+    let pool = build_pool(item, moves, adjustments, period)?;
     let closing_qty = pool.closing_qty()?;
     if closing_qty.is_sign_negative() && !closing_qty.is_zero() {
         return Err(invalid(
@@ -199,7 +290,7 @@ pub fn average_consumption(
     moves: &[StockMove],
     period: Period,
 ) -> Result<Paise, StockError> {
-    let pool = build_pool(item, moves, period)?;
+    let pool = build_pool(item, moves, &[], period)?;
     let closing = average_cost(item, moves, period)?;
     Ok(pool.pool_value()?.checked_sub(closing.value)?)
 }

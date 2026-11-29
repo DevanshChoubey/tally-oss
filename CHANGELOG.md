@@ -45,7 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Delivery and receipt notes, rejections** (the API and `ledgerly stock pending`). A note moves
   stock and no account; an invoice line with the note's tracking number moves no stock again.
   Rejections In and Out return goods against a tracking number. The bills pending list gives, per
-  tracking number, the quantity noted, billed and pending, on the sales or the purchase side.
+  tracking number, the quantity noted, billed and pending, on the sales or the purchase side. For
+  an average cost item, a purchase against a receipt note at another rate adds the difference to
+  the stock's cost, and a rejection out against it takes its quantity and value off the cost;
+  under the other methods a bill at another rate is refused.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

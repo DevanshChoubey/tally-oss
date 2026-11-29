@@ -363,6 +363,9 @@ struct ItemFlow {
     transferred: Decimal,
     transferred_value: Paise,
     transfer_godowns: BTreeSet<GodownId>,
+    /// Receipt note tracking numbers change the item's inward cost inside the period (round
+    /// s25): a bill at another rate than its note, or a rejection out against one.
+    revalued: bool,
 }
 
 impl ItemFlow {
@@ -457,6 +460,12 @@ fn collect_flows(
     add_opening_stock(books, &mut flows)?;
     let to = params.period.to();
     let transfers = ledgerly_stock::journal::valuation_moves(books, to).transfers;
+    let tracking = ledgerly_stock::tracking_value::tracking_valuation(books, to).map_err(|e| {
+        ReportError::Invalid {
+            field: "stock_moves".to_owned(),
+            reason: e.to_string(),
+        }
+    })?;
     for m in &books.stock_moves {
         if m.date > to || !counts(books, m, &params.scenario)? {
             continue;
@@ -485,6 +494,11 @@ fn collect_flows(
                 .or_insert((false, false));
             seen.0 |= !m.qty_in.0.is_zero();
             seen.1 |= !m.qty_out.0.is_zero();
+        }
+    }
+    for item in books.masters.stock_items.values() {
+        if tracking.adjusts(item.id, params.period.from(), to) {
+            flows.entry(item.id).or_default().revalued = true;
         }
     }
     Ok(flows)
@@ -594,10 +608,17 @@ struct BuiltItem {
     exception: bool,
 }
 
+/// Why an item revalued by receipt note tracking numbers in the period has no inwards or outwards
+/// value (round s25, `ledgerly_stock::tracking_value`).
+const REVALUED: &str = "a purchase against a receipt note at another rate, or a rejection out against one, changes this item's inward cost in the period, and no page says how the stock summary shows it";
+
 /// Inwards value of a row: the voucher values of the receiving movements. A godown transfer in
-/// the period makes it `Unsupported`, since a transfer's receiving value is not a purchase value.
-fn inwards_value(name: &str, in_value: Paise, transfer: bool) -> Val {
-    if transfer {
+/// the period makes it `Unsupported`, since a transfer's receiving value is not a purchase value;
+/// so does a receipt note revaluation (`revalued`).
+fn inwards_value(name: &str, in_value: Paise, transfer: bool, revalued: bool) -> Val {
+    if revalued {
+        Val::unsupported(format!("stock summary: inwards value of {name}"), REVALUED)
+    } else if transfer {
         Val::unsupported(
             format!("stock summary: inwards value of {name}"),
             "a voucher in the period moves this item between godowns, so its receiving value is a transfer value, not a purchase value",
@@ -621,11 +642,18 @@ fn build_item(
     let opening = opening_value(item, flow, sum.open, table)?;
     let closing = closing_value(item, qty_close, table);
     let transfer = flow.has_transfer();
-    let outwards = outwards_value(item, &opening, sum.in_value, &closing, qty_close, transfer)?;
+    let outwards = if flow.revalued {
+        Val::unsupported(
+            format!("stock summary: outwards value of {}", item.name),
+            REVALUED,
+        )
+    } else {
+        outwards_value(item, &opening, sum.in_value, &closing, qty_close, transfer)?
+    };
     let rate = closing_rate(item, &closing, qty_close, table)?;
     let vals = Vals {
         opening,
-        inwards: inwards_value(&item.name, sum.in_value, transfer),
+        inwards: inwards_value(&item.name, sum.in_value, transfer, flow.revalued),
         outwards,
         closing,
         rate,
@@ -705,6 +733,7 @@ fn godown_rows(
                     &item.name,
                     part.in_value,
                     flow.has_transfer() || flow.transfer_into(*id),
+                    flow.revalued,
                 ),
                 outwards: by_item("outwards"),
                 closing: by_item("closing"),

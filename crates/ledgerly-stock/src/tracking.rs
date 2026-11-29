@@ -17,9 +17,12 @@
 //!   One number belongs to one side and one party.
 //! - The notes and rejections move the stock. **An invoice line with a tracking number moves no
 //!   stock** (`InventoryLine::moves_stock`): its goods move with the note.
-//! - **DELIBERATE** on the purchase side, every receipt note and purchase line of one tracking
-//!   number and item is at one rate ([`check_voucher`]): the stock comes in at the note's amount,
-//!   and no page says whether a bill at another rate revalues it.
+//! - On the purchase side a bill against a receipt note may be at another rate only for an
+//!   average cost item, dated on or after the note, with a difference in whole paise: the average
+//!   cost page adds the difference to the inward cost ([`crate::tracking_value`]). **DELIBERATE**
+//!   otherwise every receipt note and purchase line of one tracking number and item is at one
+//!   rate ([`check_voucher`]): no page says what a bill at another rate does under FIFO, last
+//!   purchase cost or standard cost.
 //! - [`pending`] is the bills pending list: per tracking number, party and item, the noted
 //!   quantity (notes less rejections) less the billed quantity. A positive figure is goods not
 //!   yet billed; a negative one is billed goods not yet received or delivered.
@@ -27,9 +30,12 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, Decimal, LedgerId, Qty, StockItemId, VoucherId};
-use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, Masters, Voucher, VoucherStatus};
+use ledgerly_model::{
+    BaseVoucherKind, Books, InventoryLine, Masters, ValuationMethod, Voucher, VoucherStatus,
+};
 
 use crate::StockError;
+use crate::tracking_value::bill_difference;
 
 /// The side a tracking number belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -170,8 +176,9 @@ fn label(v: &Voucher) -> String {
 
 /// Refuses a voucher whose tracking numbers do not fit the books: a tracking number on a kind
 /// that has none, an empty one, one of the other side or of another party, a line in another
-/// unit than its item's, and (DELIBERATE) a receipt note or purchase line of a number and item
-/// at another rate than the lines already recorded. `v` replaces the stored voucher with its id.
+/// unit than its item's, and a receipt note or purchase line of a number and item at another
+/// rate than the lines already recorded, except a bill against an average cost item's note
+/// (`check_rate_difference`). `v` replaces the stored voucher with its id.
 ///
 /// # Errors
 /// [`StockError::Invalid`] with the reason.
@@ -225,18 +232,65 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
                 && other.line.item == line.item
                 && !same_rate(line, other.line)?
             {
-                return Err(invalid(
-                    &field,
-                    format!(
-                        "tracking number {number}: {} on {} has this item at another rate; the stock came in at the receipt note's amount, and no page says whether a bill at another rate changes its value",
-                        label(other.voucher),
-                        other.voucher.date
-                    ),
-                ));
+                check_rate_difference(books, v, line, role, other, number, &field)?;
             }
         }
     }
     Ok(())
+}
+
+/// A receipt note or purchase line of tracking number `number` at another rate than `other`'s
+/// line of the same item. Allowed only as the average cost page's case: an average cost item, a
+/// purchase dated on or after the receipt note, and a difference in whole paise (two bills at
+/// different rates are both measured against the note). Everything else is refused.
+fn check_rate_difference(
+    books: &Books,
+    v: &Voucher,
+    line: &InventoryLine,
+    role: Role,
+    other: &Tracked<'_>,
+    number: &str,
+    field: &str,
+) -> Result<(), StockError> {
+    let average = books
+        .masters
+        .stock_items
+        .get(&line.item)
+        .is_some_and(|i| i.valuation == ValuationMethod::AverageCost);
+    let other_at = format!("{} on {}", label(other.voucher), other.voucher.date);
+    let refuse = |why: &str| {
+        Err(invalid(
+            field,
+            format!("tracking number {number}: {other_at} has this item at another rate; {why}"),
+        ))
+    };
+    if !average {
+        return refuse(
+            "the stock came in at the receipt note's amount, and no page says whether a bill at another rate changes its value when the item is not at average cost",
+        );
+    }
+    match (role, other.role) {
+        // Two bills at different rates each take their own difference; a rejection is valued
+        // at the stock it takes off (`tracking_value`).
+        (Role::Bill, Role::Bill) | (Role::Rejection, _) | (_, Role::Rejection) => Ok(()),
+        (Role::Note, Role::Note) => {
+            refuse("the receipt notes of one tracking number and item must be at one rate")
+        }
+        (Role::Bill, Role::Note) => {
+            if v.date < other.voucher.date {
+                return refuse(
+                    "a bill at another rate dated before the receipt note has no source",
+                );
+            }
+            match bill_difference(line, other.line)? {
+                Some(_) => Ok(()),
+                None => refuse("the difference from the receipt note is finer than a paisa"),
+            }
+        }
+        (Role::Note, Role::Bill) => {
+            refuse("a receipt note after a bill at another rate has no source")
+        }
+    }
 }
 
 fn side_name(side: TrackingSide) -> &'static str {
