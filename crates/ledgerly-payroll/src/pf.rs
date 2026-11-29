@@ -7,6 +7,14 @@
 //!   repeals the EPF Act and keeps its schemes and notifications in force.
 //! * S.O. 5109(E) of 17-09-2026 (Gazette CG-DL-E-17092026-276299): wage ceiling Rs 25,000 a
 //!   month from 17-09-2026, superseding S.O. 2702(E); Rs 15,000 until 16-09-2026.
+//!   The notification takes effect "from the date of publication ... in the Official
+//!   Gazette", and the Gazette issue (No. 4918) is dated Thursday, 17 September 2026.
+//! * EPFO, "Wage Ceiling Circular 28.09.2026"
+//!   (<https://www.epfo.gov.in/notices/wage-ceiling-circular-28-09-2026/>, PDF
+//!   <https://pmvbry-cdn.epfindia.gov.in/wp-content/uploads/2026/09/Wage-Ceiling-Circular-28.09.2026.pdf>):
+//!   circular No. Compliance/Enhancement of wage ceiling/2026/E-1345653. The letter is dated
+//!   25.09.2026, though the listing says 28.09.2026. It circulates S.O. 5109(E) of 17-09-2026
+//!   (Rs 15,000 to Rs 25,000) with the Gazette pages attached.
 //! * EPFO, "FAQs on the revised EPF wage ceiling"
 //!   (<https://pmvbry-cdn.epfindia.gov.in/wp-content/uploads/2026/09/EPFO_Wage_Ceiling_FAQs.pdf>):
 //!   Q13 rates (employee 12%, EPS 8.33%, employer EPF 3.67% = 12% − EPS, EDLI 0.5%, admin
@@ -30,7 +38,8 @@ use crate::error::PayrollError;
 
 /// First wage month Ledgerly works PF for.
 pub const PF_FROM: Date = date!(2026 - 04 - 01);
-/// First day of the Rs 25,000 wage ceiling (S.O. 5109(E)).
+/// First day of the Rs 25,000 wage ceiling: S.O. 5109(E), in force from its publication in
+/// the Gazette on 17-09-2026 (EPFO circular E-1345653, listed as of 28.09.2026).
 pub const NEW_CEILING_FROM: Date = date!(2026 - 09 - 17);
 /// First wage month with a sourced admin charges rate (EPFO FAQ Q7, September 2026).
 pub const ADMIN_FROM: Date = date!(2026 - 09 - 01);

@@ -46,7 +46,7 @@ pub const TAX_YEAR: (Date, Date) = (
     time::macros::date!(2027 - 03 - 31),
 );
 
-/// What [`annual_tax`] and [`monthly_tds`] need.
+/// What [`monthly_tds`] needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TaxInput {
     /// The tax regime.

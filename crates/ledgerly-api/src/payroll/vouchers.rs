@@ -165,7 +165,7 @@ fn employed_between(e: &Employee, from: Date, to: Date) -> bool {
     e.joined <= to && e.resigned.is_none_or(|r| r >= from)
 }
 
-fn tax_year_start(on: Date) -> Option<Date> {
+pub(super) fn tax_year_start(on: Date) -> Option<Date> {
     let year = if u8::from(on.month()) >= 4 {
         on.year()
     } else {

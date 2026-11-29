@@ -1,5 +1,5 @@
-//! `ledgerly payroll ...`: payroll masters, attendance vouchers and payroll vouchers (round
-//! s26).
+//! `ledgerly payroll ...`: payroll masters, attendance vouchers, payroll vouchers and payroll
+//! reports (round s26).
 //!
 //! Every figure comes from the API; this module only reads input and formats output. Masters are
 //! given as JSON files in the shape `ledgerly payroll masters --json` prints, so every field the
@@ -41,6 +41,8 @@ pub(crate) enum PayrollCmd {
     Attendance(AttendanceArgs),
     /// Work a payroll voucher by auto-fill, print it, and post it with `--post`.
     Process(ProcessArgs),
+    /// Print a payroll report as JSON.
+    Report(ReportArgs),
 }
 
 /// What a payroll voucher processes.
@@ -112,7 +114,7 @@ pub(crate) struct ProcessArgs {
     /// The employee group's id (every employee when left out).
     #[arg(long)]
     group: Option<u64>,
-    /// A JSON file of typed values: {"<employee id>": {"<pay head ledger id>": paise}}.
+    /// A JSON file of typed values: `{"<employee id>": {"<pay head ledger id>": paise}}`.
     #[arg(long)]
     values: Option<PathBuf>,
     /// Post the voucher.
@@ -216,6 +218,7 @@ pub(crate) fn run(cmd: &PayrollCmd) -> anyhow::Result<ExitCode> {
         PayrollCmd::Config(a) => config(a),
         PayrollCmd::Attendance(a) => attendance(a),
         PayrollCmd::Process(a) => process(a),
+        PayrollCmd::Report(a) => report(a),
     }
 }
 
@@ -370,7 +373,7 @@ fn ledger_name(books: &Books, id: LedgerId) -> String {
         .map_or_else(|| format!("ledger {}", id.0), |l| l.name.clone())
 }
 
-/// Typed values from a JSON file: {"<employee id>": {"<pay head ledger id>": paise}}.
+/// Typed values from a JSON file: `{"<employee id>": {"<pay head ledger id>": paise}}`.
 fn read_values(
     values: Option<&PathBuf>,
 ) -> anyhow::Result<BTreeMap<EmployeeId, BTreeMap<LedgerId, Paise>>> {
@@ -463,4 +466,129 @@ fn process(a: &ProcessArgs) -> anyhow::Result<ExitCode> {
         println!("posted\t{}", posted.id.0);
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// A payroll report.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum ReportFlag {
+    /// One employee's pay slip, with the year to date (`--employee`).
+    Slip,
+    /// Employees by pay heads.
+    Sheet,
+    /// Employees by attendance and production types.
+    Attendance,
+    /// One pay head by employee (`--pay-head`).
+    Statement,
+    /// The PF monthly statement.
+    Pf,
+    /// The ESI monthly statement.
+    Esi,
+    /// The professional tax statement.
+    Pt,
+    /// Form 24Q (Form 138) data for a quarter of 2026-27 (`--quarter`).
+    Form24q,
+    /// Form 16 (Form 130) data for an employee and 2026-27 (`--employee`).
+    Form16,
+}
+
+/// Arguments of `payroll report`.
+#[derive(Debug, Args)]
+pub(crate) struct ReportArgs {
+    /// The company file.
+    file: PathBuf,
+    /// Which report.
+    #[arg(long, value_enum)]
+    kind: ReportFlag,
+    /// First day of the period (YYYY-MM-DD).
+    #[arg(long)]
+    from: Option<String>,
+    /// Last day of the period (YYYY-MM-DD).
+    #[arg(long)]
+    to: Option<String>,
+    /// The employee's id.
+    #[arg(long)]
+    employee: Option<u64>,
+    /// The employee group's id (every employee when left out).
+    #[arg(long)]
+    group: Option<u64>,
+    /// The pay head, by ledger name.
+    #[arg(long)]
+    pay_head: Option<String>,
+    /// The quarter, 1 to 4.
+    #[arg(long)]
+    quarter: Option<u8>,
+}
+
+fn print_json<T: serde::Serialize>(value: &T) -> anyhow::Result<ExitCode> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value).context("cannot write the report as JSON")?
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn report_period(a: &ReportArgs) -> anyhow::Result<(ledgerly_core::Date, ledgerly_core::Date)> {
+    let from = a.from.as_deref().ok_or_else(|| anyhow!("give --from"))?;
+    let to = a.to.as_deref().ok_or_else(|| anyhow!("give --to"))?;
+    Ok((parse_date("--from", from)?, parse_date("--to", to)?))
+}
+
+fn report_employee(a: &ReportArgs) -> anyhow::Result<EmployeeId> {
+    a.employee
+        .map(EmployeeId)
+        .ok_or_else(|| anyhow!("give --employee"))
+}
+
+fn report(a: &ReportArgs) -> anyhow::Result<ExitCode> {
+    let api = open_company(&a.file)?;
+    let group = a.group.map(EmployeeGroupId);
+    match a.kind {
+        ReportFlag::Slip => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.pay_slip(report_employee(a)?, from, to)?))
+        }
+        ReportFlag::Sheet => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.pay_sheet(from, to, group)?))
+        }
+        ReportFlag::Attendance => {
+            let (from, to) = report_period(a)?;
+            print_json(&api.attendance_sheet(from, to, group)?)
+        }
+        ReportFlag::Statement => {
+            let (from, to) = report_period(a)?;
+            let name = a
+                .pay_head
+                .as_deref()
+                .ok_or_else(|| anyhow!("give --pay-head"))?;
+            let books = take!(api.books().context("cannot read the company file")?);
+            let Some(ledger) = books
+                .masters
+                .ledgers
+                .values()
+                .find(|l| l.name == name)
+                .map(|l| l.id)
+            else {
+                return Err(anyhow!("no ledger is named {name}"));
+            };
+            print_json(&take!(api.payroll_statement(ledger, from, to, group)?))
+        }
+        ReportFlag::Pf => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.pf_statement(from, to, group)?))
+        }
+        ReportFlag::Esi => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.esi_statement(from, to, group)?))
+        }
+        ReportFlag::Pt => {
+            let (from, to) = report_period(a)?;
+            print_json(&take!(api.pt_statement(from, to, group)?))
+        }
+        ReportFlag::Form24q => {
+            let quarter = a.quarter.ok_or_else(|| anyhow!("give --quarter"))?;
+            print_json(&take!(api.form_24q(quarter)?))
+        }
+        ReportFlag::Form16 => print_json(&take!(api.form_16(report_employee(a)?)?)),
+    }
 }

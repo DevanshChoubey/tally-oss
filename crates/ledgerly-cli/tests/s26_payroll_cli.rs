@@ -7,6 +7,8 @@
 //! exit 2 (unknown subcommand) on the status assertion.
 //! The attendance and process test failed on the same assertion (exit 2) with both
 //! subcommands answering exit 2 unrun.
+//! The pay slip report test failed on the status assertion (exit 2, unrecognized subcommand
+//! 'report') before `payroll report` existed.
 
 #![allow(
     clippy::unwrap_used,
@@ -176,4 +178,85 @@ fn attendance_by_auto_fill_then_the_salary_voucher_is_worked_and_posted() {
         "Salary Payable",
     ]);
     assert_eq!(again.status.code(), Some(2));
+}
+
+#[test]
+fn the_pay_slip_report_prints_the_posted_salary() {
+    // provenance: derived — as above: Ravi's November net 42,000 (4,200,000 paise), Basic
+    // 30,000 for the month and the year (no earlier salary).
+    let (dir, mut api) = payroll_file();
+    ok(api
+        .put_employee(&employee(RAVI, "Ravi Patil", FACTORY))
+        .unwrap());
+    ok(api
+        .put_salary_details(&salary(
+            ledgerly_api::payroll::rules::masters::SalaryOwner::Group(FACTORY),
+            time::macros::date!(2026 - 04 - 01),
+            &[(BASIC, Some(30_000)), (HRA, Some(12_000))],
+        ))
+        .unwrap());
+    drop(api);
+    let file = path_of(&dir);
+    let nov = ["--from", "2026-11-01", "--to", "2026-11-30"];
+    stdout(&ledgerly(&[
+        "payroll",
+        "attendance",
+        &file,
+        "--date",
+        "2026-11-30",
+        "--type",
+        "1",
+        "--value",
+        "30",
+    ]));
+    stdout(&ledgerly(
+        &[
+            &[
+                "payroll",
+                "process",
+                &file,
+                "--process",
+                "salary",
+                "--ledger",
+                "Salary Payable",
+                "--post",
+            ][..],
+            &nov[..],
+        ]
+        .concat(),
+    ));
+    let slip = stdout(&ledgerly(
+        &[
+            &[
+                "payroll",
+                "report",
+                &file,
+                "--kind",
+                "slip",
+                "--employee",
+                "1",
+            ][..],
+            &nov[..],
+        ]
+        .concat(),
+    ));
+    let doc: serde_json::Value = serde_json::from_str(&slip).unwrap();
+    assert_eq!(doc["net"], 4_200_000);
+    assert_eq!(doc["lines"][0]["amount"], 3_000_000);
+    assert_eq!(doc["lines"][0]["year_to_date"], 3_000_000);
+    // December has no salary voucher: refused (exit 2).
+    let dec = ledgerly(&[
+        "payroll",
+        "report",
+        &file,
+        "--kind",
+        "slip",
+        "--employee",
+        "1",
+        "--from",
+        "2026-12-01",
+        "--to",
+        "2026-12-31",
+    ]);
+    assert_eq!(dec.status.code(), Some(2));
 }

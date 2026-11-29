@@ -14,7 +14,8 @@
 //! rounded to the paisa, the 25,000 ceiling set to 15,000, the admin minimums removed and the
 //! September 2026 refusal removed; ESI without the rounding up and without its refusals; PT
 //! with February at 200, West Bengal's 110 at 100, Gujarat's nil slab at 10,000 and the part
-//! month refusal removed: ten tests failed on their assertions. The last test failed with the
+//! month refusal removed: ten tests failed on their assertions. The wage ceiling test failed with
+//! the new ceiling starting on 18-09-2026. The last test failed with the
 //! unsourced-state and no-state refusals replaced by nil.
 
 #![allow(
@@ -31,7 +32,7 @@ use common::*;
 use ledgerly_core::{Date, Outcome, Paise, StateCode};
 use ledgerly_payroll::esi::{EsiInput, EsiShares, esi_shares};
 use ledgerly_payroll::masters::Gender;
-use ledgerly_payroll::pf::{PfInput, PfShares, establishment_total, pf_shares};
+use ledgerly_payroll::pf::{PfInput, PfShares, establishment_total, pf_shares, wage_ceiling};
 use ledgerly_payroll::pt::{PtInput, professional_tax};
 use time::macros::date;
 
@@ -112,6 +113,16 @@ fn pf_before_the_new_ceiling_caps_at_15000_and_has_no_admin_rate() {
     assert_eq!(s.eps, rs(1_250));
     assert_eq!(s.employer_epf, rs(550));
     assert_eq!(s.admin, None);
+}
+
+#[test]
+fn the_wage_ceiling_changes_on_the_day_the_gazette_was_published() {
+    // provenance: derived — S.O. 5109(E) raises the ceiling from Rs 15,000 to Rs 25,000 "with
+    // effect from the date of publication of this notification in the Official Gazette"; the
+    // Gazette (Extraordinary No. 4918) is dated 17 September 2026. Circulated by EPFO circular
+    // E-1345653 (Wage Ceiling Circular 28.09.2026), read 2026-11-30.
+    assert_eq!(wage_ceiling(date!(2026 - 09 - 16)), rs(15_000));
+    assert_eq!(wage_ceiling(date!(2026 - 09 - 17)), rs(25_000));
 }
 
 #[test]
