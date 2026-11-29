@@ -64,6 +64,11 @@ pub(crate) fn run(
         ReportKind::StockSummary => {
             stock_summary(books, p, &stock_summary_valuations(books, p.period))?
         }
+        ReportKind::GodownSummary => ledgerly_reports::stock_summary::godown_summary(
+            books,
+            p,
+            &stock_summary_valuations(books, p.period),
+        )?,
         ReportKind::Audit(kind) => audit(store, books, kind, p)?,
     };
     Ok(out)

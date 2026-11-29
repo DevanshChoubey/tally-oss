@@ -54,6 +54,8 @@ pub enum ReportKind {
     },
     /// Stock summary.
     StockSummary,
+    /// Godown summary: the stock summary by godown (round s25).
+    GodownSummary,
     /// An auditor report.
     Audit(AuditReportKind),
 }

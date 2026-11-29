@@ -1930,6 +1930,27 @@
    "hash": "screen=start&state=switch",
    "title": "Switch company (F3)",
    "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."
+  },
+  {
+   "id": "sales-invoice.godown-allocation",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=godown-allocation",
+   "title": "Sales invoice, Stock Item Allocations",
+   "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."
+  },
+  {
+   "id": "godown-summary.default",
+   "kind": "happy",
+   "hash": "screen=godown-summary&state=default",
+   "title": "Godown summary",
+   "description": "Closing stock in each godown from the stock engine: quantity only where the godown's items share a unit, value always; the total is the stock summary's."
+  },
+  {
+   "id": "godown-summary.detailed",
+   "kind": "happy",
+   "hash": "screen=godown-summary&state=detailed",
+   "title": "Godown summary, detailed",
+   "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."
   }
  ]
 }

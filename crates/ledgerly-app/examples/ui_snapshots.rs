@@ -442,6 +442,11 @@ enum Fixture {
     /// Capture-only: the sample's own books are untouched, and its company is made with the
     /// negative-stock policy Allow so the sale can post.
     GodavariShortStock,
+    /// The sample company with a second godown, Store Room, and one purchase into it on 20 Nov
+    /// (round s25): PB/0146, 12 sets of a new item "Drip kit, 1 acre" at 5,400.00, all to the
+    /// Store Room ([`godavari_godowns_file`]). The mock's `sales-invoice.godown-allocation` and
+    /// `godown-summary.*` (index.html `GODOWNS`, `GODOWN_KIT`).
+    GodavariGodowns,
     /// The sample company with its API worker held ([`ApiWorker::hold`]): the books are given to
     /// the shell up front, so the title bar and the side rail are as in any shot, and every
     /// figure a screen asks the worker for stays "loading" for the whole shot. This is how
@@ -620,6 +625,7 @@ impl Fixture {
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
+            Fixture::GodavariGodowns => Some(godavari_godowns_file(dir)),
             Fixture::GodavariAssistant => {
                 Some(with_reader(godavari_assistant_file(dir), false, false))
             }
@@ -687,6 +693,7 @@ impl Fixture {
                     | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariEInvoicing
                     | Fixture::GodavariShortStock
+                    | Fixture::GodavariGodowns
                     | Fixture::GodavariAssistant
                     | Fixture::GodavariWords
                     | Fixture::GodavariNoModel
@@ -814,6 +821,7 @@ impl Fixture {
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore
             | Fixture::GodavariShortStock
+            | Fixture::GodavariGodowns
             | Fixture::GodavariAssistant
             | Fixture::GodavariWords
             | Fixture::GodavariNoModel
@@ -1992,6 +2000,127 @@ fn godavari_short_stock_file(dir: &Path) -> Api {
     run(&mut api, Command::PostVoucher(sale));
     run(&mut api, Command::PostVoucher(purchase));
     api
+}
+
+/// [`Fixture::GodavariGodowns`]: the sample company, the godown Store Room, the stock item "Drip
+/// kit, 1 acre" (set, HSN 8424, GST 18 per cent) and PB/0146 of 20 Nov, a copy of PB/0125 (Rupa)
+/// with one line: 12 sets at 5,400.00 = 64,800.00, all to the Store Room.
+fn godavari_godowns_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let store =
+        ledgerly_core::GodownId(books.masters.godowns.keys().map(|k| k.0).max().unwrap() + 1);
+    run(
+        &mut api,
+        Command::CreateGodown(ledgerly_model::Godown {
+            id: store,
+            name: "Store Room".to_owned(),
+            parent: None,
+            tally: None,
+        }),
+    );
+    let template = books
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name.starts_with("Hand sprayer"))
+        .cloned()
+        .unwrap();
+    let set = books
+        .masters
+        .units
+        .values()
+        .find(|u| u.symbol == "set")
+        .map(|u| u.id)
+        .unwrap();
+    let kit_id = StockItemId(books.masters.stock_items.keys().map(|k| k.0).max().unwrap() + 1);
+    let mut kit = template;
+    kit.id = kit_id;
+    "Drip kit, 1 acre".clone_into(&mut kit.name);
+    kit.aliases = Vec::new();
+    kit.unit = set;
+    kit.gst_history = vec![ledgerly_model::GstHistory {
+        effective_from: date!(2026 - 04 - 01),
+        taxability: Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(18))),
+    }];
+    kit.opening = Vec::new();
+    run(&mut api, Command::CreateStockItem(kit));
+    let mut v = books
+        .vouchers
+        .values()
+        .find(|v| v.number.as_deref() == Some("PB/0125"))
+        .cloned()
+        .unwrap();
+    v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
+    v.number = Some("PB/0146".to_owned());
+    v.reference = Some("RP/5466".to_owned());
+    v.date = date!(2026 - 11 - 20);
+    v.supply_date = None;
+    let party_bills = v
+        .ledger_lines
+        .iter()
+        .find(|l| !l.bills.is_empty())
+        .map(|l| l.bills.clone());
+    v.ledger_lines.clear();
+    v.gst = None;
+    v.inventory_lines.truncate(1);
+    for line in &mut v.inventory_lines {
+        // provenance: derived, 12 x 5,400.00 = 64,800.00.
+        let amount = Paise::new(12 * 5_400 * 100);
+        line.item = kit_id;
+        line.unit = set;
+        line.qty = Qty(Decimal::from(12));
+        line.rate = Rate(Decimal::from(5_400));
+        line.discount_percent = None;
+        line.amount = amount;
+        line.godowns = vec![ledgerly_model::GodownAllocation {
+            godown: store,
+            batch: None,
+            qty: Qty(Decimal::from(12)),
+            amount,
+        }];
+    }
+    match api.invoice_gst(&v) {
+        Ok(ledgerly_core::Outcome::Value(built)) => {
+            v.ledger_lines = built.ledger_lines;
+            v.gst = Some(built.stored);
+            if let (Some(mut bills), Some(first)) = (party_bills, v.ledger_lines.first_mut()) {
+                for b in &mut bills {
+                    "RP/5466".clone_into(&mut b.name);
+                    b.amount = first.amount;
+                }
+                first.bills = bills;
+            }
+        }
+        other => panic!("the engine did not build the invoice: {other:?}"),
+    }
+    run(&mut api, Command::PostVoucher(v));
+    api
+}
+
+/// One line of an item invoice in a company with more than one godown: the item, Enter opens
+/// Stock Item Allocations, `godown` and `qty` in its first row, Enter on the empty second row
+/// ends the list, then the rate and Enter to the next line.
+fn godown_line(
+    shot: Shot,
+    item: &'static str,
+    godown: &'static str,
+    qty: &'static str,
+    rate: &'static str,
+) -> Shot {
+    let enter = (Key::Enter, NONE);
+    shot.type_text(item)
+        .press(&[enter])
+        .type_text(godown)
+        .press(&[enter])
+        .type_text(qty)
+        .press(&[enter, enter])
+        .type_text(rate)
+        .press(&[enter])
 }
 
 /// The clock the sample company is made on and the screens read: 21 Nov 2026, 10:00 IST.
@@ -3605,6 +3734,40 @@ fn light_shots() -> Vec<Shot> {
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Stock summary", "Stock summary"),
+        // Round s25: the mock's `sales-invoice.godown-allocation`. In a company with two godowns
+        // each item opens Stock Item Allocations; the third line has Main Location 30 typed and
+        // the keyboard on the empty second row, the godown list open.
+        godown_line(
+            godown_line(
+                godavari_invoice("sales-invoice.godown-allocation", "Shree Ganesh", "27", ""),
+                "Drip lateral",
+                "Main",
+                "25",
+                "3850",
+            ),
+            "Brass nozzle",
+            "Main",
+            "67",
+            "505",
+        )
+        .type_text("Hand sprayer")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("Main")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("30")
+        .press(&[(Key::Enter, NONE)])
+        .expect("Sales invoice", None)
+        .on(Fixture::GodavariGodowns),
+        shot("godown-summary.default", &[palette])
+            .query("Godown Summary")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Godown summary", "Godown summary")
+            .on(Fixture::GodavariGodowns),
+        shot("godown-summary.detailed", &[palette])
+            .query("Godown Summary")
+            .then(&[(Key::Enter, NONE), (Key::F1, Modifiers::ALT)])
+            .expect_bar("Godown summary", "Godown summary")
+            .on(Fixture::GodavariGodowns),
         shot("stock-summary.provisional", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])

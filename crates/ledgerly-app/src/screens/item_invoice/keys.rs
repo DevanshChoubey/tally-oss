@@ -154,7 +154,9 @@ impl ItemInvoiceScreen {
             KeyCmd::More => self.toggle_more(masters),
             KeyCmd::ReverseCharge => self.toggle_reverse_charge(masters),
             KeyCmd::Escape => {
-                if self.confirm_discard {
+                if self.alloc.is_some() {
+                    self.close_alloc();
+                } else if self.confirm_discard {
                     self.confirm_discard = false;
                 } else if self.mode_list.is_some() {
                     self.mode_list = None;

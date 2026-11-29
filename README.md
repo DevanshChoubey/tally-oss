@@ -48,9 +48,10 @@ in Rust with [egui](https://github.com/emilk/egui).
   e-way bill number recorded from the portals' response files and printed on the invoice
   (`ledgerly edoc`). Ledgerly does not call any GST portal API: you upload the files yourself.
 - **Bank.** Import statements in CSV, XLSX and MT940; match entries and reconcile; record cheques.
-- **Stock.** Stock items, units and godown masters; invoices for items; stock valuation. Item
-  invoices work in a company with one godown; with more than one, the invoice is refused because
-  the screen cannot pick a godown yet.
+- **Stock.** Stock items, units and godown masters; invoices for items; stock valuation. In
+  1.0.0 item invoices work in a company with one godown; with more than one, the invoice is
+  refused. Godown allocation on item lines and the godown summary arrive after 1.0.0 (see
+  CHANGELOG.md, Unreleased).
 - **Import from Tally.** Read a Tally XML file that you exported, or pull the company from a running
   Tally over its HTTP XML port, with a reconciliation report. Ledgerly does not export Tally XML.
 - **Printing.** Ctrl+P opens a print preview of invoices, notes, other vouchers and the reports, with
@@ -236,7 +237,8 @@ Not in 1.0.0:
 - E-way bill JSON, the IRP's answer and the e-Invoice screen (they arrive after 1.0.0; see
   CHANGELOG.md, Unreleased).
 - Cost-centre allocation on vouchers, and a cost-centre report (the masters exist).
-- Item invoices in a company with more than one godown.
+- Item invoices in a company with more than one godown (they arrive after 1.0.0; see
+  CHANGELOG.md, Unreleased).
 - Backup and restore, and the update check (both arrive after 1.0.0; see CHANGELOG.md, Unreleased).
   Even then, scheduled backups run only when the company is opened, or from a system scheduler with
   `ledgerly backup --if-due`.

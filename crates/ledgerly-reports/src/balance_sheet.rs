@@ -257,6 +257,7 @@ fn check_kind(params: &ReportParams) -> Result<(), ReportError> {
         | ReportKind::Register(_)
         | ReportKind::Outstanding { .. }
         | ReportKind::StockSummary
+        | ReportKind::GodownSummary
         | ReportKind::Audit(_) => Err(ReportError::Invalid {
             field: "kind".to_owned(),
             reason: "balance_sheet needs ReportKind::BalanceSheet".to_owned(),

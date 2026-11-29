@@ -644,7 +644,10 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "security.vault-password", "kind": "happy", "hash": "screen=security&state=vault-password", "title": "Change the vault password", "description": "The new vault password, typed twice; the recovery key still opens the file."},
 {"id": "ca.sheet-stock-items", "kind": "happy", "hash": "screen=ca&state=sheet-stock-items", "title": "Import stock items from a workbook", "description": "The Items worksheet of a workbook mapped as stock items, with a unit that does not exist listed as an exception."},
 {"id": "ca.sheet-delete-template", "kind": "happy", "hash": "screen=ca&state=sheet-delete-template", "title": "Delete a mapping template?", "description": "Alt+D on a saved template asks before the mapping is deleted."},
-{"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."}
+{"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
+{"id": "sales-invoice.godown-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=godown-allocation", "title": "Sales invoice, Stock Item Allocations", "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."},
+{"id": "godown-summary.default", "kind": "happy", "hash": "screen=godown-summary&state=default", "title": "Godown summary", "description": "Closing stock in each godown from the stock engine: quantity only where the godown's items share a unit, value always; the total is the stock summary's."},
+{"id": "godown-summary.detailed", "kind": "happy", "hash": "screen=godown-summary&state=detailed", "title": "Godown summary, detailed", "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."}
 ],
 "transitions": [
  {"id":"screen-push","title":"Screen push","kind":"slide","start":"screen=home&state=default","end":"screen=balance-sheet&state=default","render":"end","targets":[{"selector":"#stage","keyframes":"push-in"}],"duration":"--dur-base","duration_ms":180,"easing":"--ease-out","frames_ms":[0,45,90,135,180]},
@@ -1570,6 +1573,10 @@ const INV_SEED={
  'period-locked':{party:'sgt',date:'28-10-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)]]},
  'save-confirm':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)],['spr16',40,R(1450)]]},
  saved:{party:'sgt',date:'21-11-2026',lines:[],no:'SI/0419'},
+ /* Round s25: a company with a second godown, Store Room (GODOWNS below). Enter on the item opens Stock Item Allocations:
+    godown and quantity per row, End of List on an empty godown, and the line's quantity is the sum
+    (help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/ and the godowns FAQ, read 2026-11-29). */
+ 'godown-allocation':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)],['spr16',null,null]],alloc:[['Main Location',30]]},
  /* An export under LUT (IGST Act s.16(1)(a), s.16(3)(a)): the buyer is outside India, so the supply is inter-State
     whatever the place (s.7(5)(a)) and no IGST is charged. The product takes the LUT choice from the sales ledger's
     nature of transaction, the country from the party, and the shipping bill and port with the sale's export details
@@ -1631,6 +1638,14 @@ function asVoucherSheet(){
      <div class="taxrow"><span class="lab">Round off</span><span class="num">${inr(inv.ro)}</span></div>
      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(inv.total)}</span></div></div></div></div></div>`;
 }
+/* Stock Item Allocations (round s25): the rows typed so far, then an empty row with the godown list open. */
+function allocPop(rows){const it=ITEM.spr16;
+  return `<div class="pop" style="right:40px;top:250px;width:480px" role="dialog" aria-label="Stock Item Allocations"><div class="spread"><h3>Stock Item Allocations for ${esc(it.name)}</h3>${kb('Esc')}</div>
+   <p class="meta" style="margin:4px 0 8px">The godowns this line's stock goes to or comes from, with the quantity in each. Their quantities make the line's quantity.</p>
+   <table class="t"><thead><tr><th>Godown</th><th class="num" style="width:140px">Quantity (${it.unit})</th></tr></thead><tbody>
+   ${rows.map(([g,q])=>`<tr><td><input class="flow" style="width:290px" value="${esc(g)}" aria-label="Godown"></td><td><input class="flow num" style="width:130px" value="${q}" aria-label="Quantity"></td></tr>`).join('')}
+   <tr><td><input class="flow" id="alloc-next" style="width:290px" value="" aria-label="Godown"><div class="ta" style="display:block;position:static;margin-top:4px;min-width:0;width:290px"><div class="cap">Godowns · ${GODOWNS.length} of ${GODOWNS.length}</div>${GODOWNS.map((g,i)=>`<div class="opt ${i===0?'hi':''}"><span>${esc(g)}</span></div>`).join('')}</div></td><td style="vertical-align:top"><input class="flow num" style="width:130px" value="" aria-label="Quantity"></td></tr></tbody></table>
+   <p class="meta" style="margin-top:6px;color:var(--text-3)">Enter on an empty godown ends the list (End of List).</p></div>`}
 SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  render(st){
   if(st==='as-voucher')return asVoucherSheet();
@@ -1658,6 +1673,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
      <div id="v-errs"></div><div class="pos" id="v-pos-note"></div>
      <div class="meta" id="v-after"></div></div>
     <div><div class="taxbox" id="taxbox"></div><div class="words" id="v-words"></div></div></div>
+   ${s.alloc?allocPop(s.alloc):''}
    ${st==='save-confirm'?`<div class="note ok" style="margin:0 16px 16px" id="savebar" role="alertdialog">${ic('save')}<span style="flex:1"><b>Save ${INV.no}?</b> The engine re-validates, posts, and writes the audit event in one step.</span><button class="btn ok" data-cmd="save">Yes ${kb('Enter')}</button><button class="btn" data-cmd="nosave">No ${kb('Esc')}</button></div>`:''}
   </div>`;
  },
@@ -1691,6 +1707,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   else if(st==='validation-error'){const e=$('#lines tr[data-i="1"] .li-qty');e&&e.focus()}
   else if(st==='saved'||st==='default'||st==='gst-inter-state'||st==='b2c'||st==='export'){const f=$$('#lines .li-item').find(x=>!x.value);(st==='saved'?$('#v-party'):f||$('#v-party')).focus()}
   else if(st==='save-confirm'){$('#savebar .btn.ok').focus()}
+  else if(st==='godown-allocation'){const g=$('#alloc-next');g&&g.focus()}
   TA.quiet=false;
   if(st==='mode-list')modeList(0);
  },
@@ -3199,6 +3216,35 @@ SCREENS['stock-summary'] = {title:'Stock summary',default:'default',
  key(k){return listKeys('#ss',k)},
  back(){return hashFor('home')},
  keys(){return [['','Stock summary'],['J / K','Move'],['Enter','Stock items'],['Esc','Back']]}
+};
+
+/* godown-summary (round s25): the Godown Summary (help.tallysolutions.com/godown-summary-tally/, read 2026-11-29) lists the
+   godowns with the closing stock in each; Alt+F1 lists the items under each godown. Quantities add only for items that share a
+   unit, so a godown row shows a quantity only then; the value always adds. The company here is the sample with a second godown,
+   Store Room, and one purchase into it on 20 Nov: PB/0146, 12 sets of the drip kit at 5,400.00 = 64,800.00 (GODOWN_KIT). Every
+   other item is held in Main Location only, so its value there is its own (stock is valued per item across godowns; an item in
+   more than one godown has no value of its own in each, and the engine shows none). Hand check: Main Location 14,25,539.00 (the
+   stock summary's total), Store Room 12 x 5,400.00 = 64,800.00, total 14,90,339.00. */
+const GODOWNS=['Main Location','Store Room'];
+const GODOWN_KIT={name:'Drip kit, 1 acre',unit:'set',qty:12,cost:R(5400)};
+SCREENS['godown-summary'] = {title:'Godown summary',default:'default',
+ render(st){
+  const s = stockPosition(false); const det=st==='detailed';
+  const main=ITEMS.reduce((a,i)=>a+Math.max(s.qty[i.id],0)*i.cost,0), store=GODOWN_KIT.qty*GODOWN_KIT.cost;
+  const item=(name,q,unit,cost,id)=>`<tr data-row="${id}"><td style="padding-left:28px">${esc(name)}</td><td class="num">${q}</td><td class="t2">${unit}</td><td class="num">${inr(cost)}</td><td class="num">${inr(q*cost)}</td></tr>`;
+  return `${phead([['Home',hashFor('home')],['Godown summary']],'Godown summary','As at 20 Nov 2026 · closing stock by godown, from the stock engine',
+    `<button class="btn" data-go="${hashFor('godown-summary',det?'default':'detailed')}">${det?'Condensed':'Detailed'} ${kb('Alt+F1')}</button>`)}
+   <div class="card"><table class="t" id="gs"><thead><tr><th>Godown</th><th class="num">Quantity</th><th>Unit</th><th class="num">Rate</th><th class="num">Value</th></tr></thead><tbody>
+    <tr data-row="main" class="sel"><td><b>Main Location</b></td><td class="num"></td><td></td><td></td><td class="num"><b>${inr(main)}</b></td></tr>
+    ${det?ITEMS.map(it=>item(it.name,Math.max(s.qty[it.id],0),it.unit,it.cost,it.id)).join(''):''}
+    <tr data-row="store"><td><b>Store Room</b></td><td class="num"><b>${GODOWN_KIT.qty}</b></td><td></td><td></td><td class="num"><b>${inr(store)}</b></td></tr>
+    ${det?item(GODOWN_KIT.name,GODOWN_KIT.qty,GODOWN_KIT.unit,GODOWN_KIT.cost,'kit'):''}
+    <tr class="total"><td colspan="4">Total ${prov('eng','engine')}</td><td class="num">${inr(main+store)}</td></tr></tbody></table></div>
+   <div class="meta" style="padding:10px 4px">Stock is valued per item across godowns: an item held in more than one godown has no value of its own in each, so those values are not shown.</div>`;
+ },
+ key(k,e,st){if(k==='Alt+F1'){go(hashFor('godown-summary',st==='detailed'?'default':'detailed'));return true}return listKeys('#gs',k)},
+ back(){return hashFor('home')},
+ keys(){return [['','Godown summary'],['J / K','Move'],['Alt+F1','Condensed or detailed'],['Esc','Back']]}
 };
 
 /* audit: the audit trail, read-only, in the shape the engine's reports give (crates/ledgerly-reports/src/audit.rs).

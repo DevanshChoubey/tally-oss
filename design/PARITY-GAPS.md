@@ -1459,3 +1459,35 @@ Open, with the reason:
   e-invoice); the mock's sample has no credit note, so there is no capture of it.
 - **DELIBERATE** the bulk result's rows are numbered as lines of the file, the header being line 1,
   so the first invoice is row 2 (`einvoice.bulk-imported`).
+
+## Inventory depth (`sales-invoice.godown-allocation`, `godown-summary.*`, round s25)
+
+Sources read 2026-11-29: the godowns FAQ
+(<https://help.tallysolutions.com/tally-prime/godowns-locations/godowns-locations-faq-tally/>),
+inventory storage using godowns
+(<https://help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/>) and the
+Godown Summary (<https://help.tallysolutions.com/godown-summary-tally/>).
+
+- Item invoices in a company with more than one godown are no longer refused: Enter on the item
+  (or on the quantity) opens Stock Item Allocations, one godown and quantity per row, End of List
+  on an empty godown; the line's quantity is the sum. With one godown nothing is asked, as the FAQ
+  says (Main Location).
+- **DELIBERATE** the line keeps one rate and one discount, and each allocation's amount is its
+  quantity at that rate. A different rate per godown is entered as a second line of the same item.
+  The model stores one rate per item line; storing per-allocation rates would change every reader
+  of the line's amount.
+- **DELIBERATE** a typed line amount (no rate) is refused when the line is split across godowns:
+  no source says how a typed amount divides, and dividing it by quantity could leave a paisa that
+  belongs to no godown.
+- **DELIBERATE** the godown summary shows the closing balance (quantity, unit, rate, value), as the
+  stock summary does; the engine's report also has the opening, inwards and outwards columns
+  (`ledgerly_reports::stock_summary::godown_summary`).
+- **DELIBERATE** an item held in more than one godown has no value in each godown (`Unsupported`,
+  and so is that godown's value): stock is valued per item across godowns and no source gives the
+  value of an item in one of several godowns. The totals are the item's own values, the same as the
+  stock summary's.
+- **NOT BUILT** a godown row's unit: the engine gives a godown's quantity only when its items share
+  a unit, and the row shows the quantity without the unit's symbol (the mock does the same).
+- **NOT BUILT** sub-godowns in the godown summary (godowns under a parent are listed flat), and the
+  godown summary from the CLI (the CLI has no report command; the API runs it as
+  `ReportKind::GodownSummary`).

@@ -58,6 +58,7 @@
 //! read their keys the same way. When the keymap is merged the one key table in `keys` is the
 //! place to switch over; until then remapping a key in the keymap does not change this screen.
 
+mod allocation;
 mod compute;
 mod create;
 mod draft;
@@ -89,6 +90,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::str::FromStr;
 use thiserror::Error;
 
+pub use self::allocation::{
+    AllocColumn, AllocPanel, AllocRow, GodownHit, asks_godowns, search_godowns,
+};
 pub use self::draft::{BillRow, InvoiceDraft, InvoiceRow, ParticularRow};
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
 pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
@@ -690,6 +694,8 @@ pub struct ItemInvoiceScreen {
     /// The draft's reverse-charge mark as last read with the masters; the Enter order asks the
     /// supply date when it is set.
     marked: bool,
+    /// The open Stock Item Allocations panel, if any (the `allocation` module).
+    alloc: Option<allocation::AllocPanel>,
 }
 
 /// The API's answer on whether the invoice on screen maps to e-invoice JSON (INV-01).
@@ -795,6 +801,7 @@ impl ItemInvoiceScreen {
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             einvoice: EInvoiceState::Unknown,
             zero_rated: None,
+            alloc: None,
             marked: false,
         };
         screen.focus = screen.first_field();

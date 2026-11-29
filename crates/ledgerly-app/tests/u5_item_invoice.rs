@@ -26,8 +26,8 @@ use std::collections::BTreeMap;
 
 use egui::{Event, Key, Modifiers, RawInput};
 use ledgerly_app::screens::item_invoice::{
-    Field, GstBlock, GstBlockLine, GstResult, GstStatus, GstTotal, InvoiceError, InvoiceKind,
-    ItemInvoiceScreen, parse_place, place_label, search_items,
+    AllocColumn, AllocRow, Field, GstBlock, GstBlockLine, GstResult, GstStatus, GstTotal,
+    InvoiceError, InvoiceKind, ItemInvoiceScreen, parse_place, place_label, search_items,
 };
 use ledgerly_app::screens::voucher_entry::{OpenError, format_entry_date};
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
@@ -708,8 +708,11 @@ fn bill_wise_party_godowns_and_batches_are_unsupported_not_guessed() {
             }]
         );
     }
-    // pending: with more than one godown the user must pick one, and the screen has no picker
-    // yet, so it refuses rather than guess.
+    // Changed in round s25 on purpose (stricter than the old blanket Unsupported): with more than
+    // one godown the screen asks for the godowns in Stock Item Allocations
+    // (<https://help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/>,
+    // read 2026-11-29), and a line with no godown chosen is refused on that line, naming the
+    // godown, instead of being guessed into one.
     with_godown.masters.godowns.insert(
         GodownId(2),
         Godown {
@@ -720,11 +723,28 @@ fn bill_wise_party_godowns_and_batches_are_unsupported_not_guessed() {
         },
     );
     let mut s = open(&with_godown, T_SALES);
-    fill(&mut s, &with_godown.masters);
-    assert!(matches!(
-        s.draft().build_voucher(&with_godown.masters, fy()),
-        Err(InvoiceError::Unsupported(_))
-    ));
+    s.set_party_text("sharma");
+    s.submit(&with_godown.masters);
+    s.draft_mut().place_text = "27".to_owned();
+    s.submit(&with_godown.masters);
+    s.set_account_text("sales");
+    s.submit(&with_godown.masters);
+    s.submit(&with_godown.masters);
+    s.set_item_text(0, "widget");
+    s.submit(&with_godown.masters);
+    assert!(
+        s.allocating().is_some(),
+        "Enter on the item opens the allocations"
+    );
+    s.draft_mut().rows[0].qty_text = "100".to_owned();
+    s.draft_mut().rows[0].rate_text = "100".to_owned();
+    match s.draft().build_voucher(&with_godown.masters, fy()) {
+        Err(InvoiceError::Line { line: 1, reason }) => assert!(
+            reason.starts_with("choose a godown"),
+            "unexpected reason: {reason}"
+        ),
+        other => panic!("expected the line to ask for a godown, got {other:?}"),
+    }
     // pending: batch allocation.
     let mut s = open(&b, T_SALES);
     fill(&mut s, m);
@@ -1415,5 +1435,136 @@ fn a_credit_or_debit_note_does_not_keep_an_empty_last_row() {
         s.submit(m);
         assert_eq!(s.focus(), Field::Narration);
         assert_eq!(s.draft().rows.len(), 1, "{kind:?}");
+    }
+}
+
+// ---- godown allocation (round s25) -----------------------------------------------------------
+
+/// The test books with a second godown, "Store Room", next to Main Location.
+fn two_godowns() -> Books {
+    let mut b = books();
+    for (id, name) in [(1, "Main Location"), (2, "Store Room")] {
+        b.masters.godowns.insert(
+            GodownId(id),
+            Godown {
+                id: GodownId(id),
+                name: name.to_owned(),
+                parent: None,
+                tally: None,
+            },
+        );
+    }
+    b
+}
+
+/// Party, place and ledger of the filled sale, then the item: the panel opens on the item.
+fn head_and_item(s: &mut ItemInvoiceScreen, m: &Masters) {
+    s.set_party_text("sharma");
+    s.submit(m);
+    s.draft_mut().place_text = "27".to_owned();
+    s.submit(m);
+    s.set_account_text("sales");
+    s.submit(m);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Item(0));
+    s.set_item_text(0, "widget");
+    s.submit(m);
+}
+
+#[test]
+fn a_line_is_split_across_two_godowns_in_stock_item_allocations() {
+    let b = two_godowns();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and_item(&mut s, m);
+    let panel = s.allocating().expect("the allocations open on the item");
+    assert_eq!(
+        (panel.line, panel.row, panel.column),
+        (0, 0, AllocColumn::Godown)
+    );
+    // Godown "store" picks Store Room; then its quantity.
+    s.draft_mut().rows[0].allocations[0].godown_text = "store".to_owned();
+    s.submit(m);
+    assert_eq!(s.allocating().unwrap().column, AllocColumn::Qty);
+    assert_eq!(s.draft().rows[0].allocations[0].godown, Some(GodownId(2)));
+    s.draft_mut().rows[0].allocations[0].qty_text = "60".to_owned();
+    s.submit(m);
+    assert_eq!(s.allocating().unwrap().row, 1);
+    s.draft_mut().rows[0].allocations[1].godown_text = "main".to_owned();
+    s.submit(m);
+    s.draft_mut().rows[0].allocations[1].qty_text = "40".to_owned();
+    s.submit(m);
+    // Enter on the blank third godown is End of List: the line takes the total and the keyboard
+    // goes on to the rate.
+    s.submit(m);
+    assert!(s.allocating().is_none());
+    assert_eq!(s.focus(), Field::Rate(0));
+    // provenance: derived, 60 + 40 = 100.
+    assert_eq!(s.draft().rows[0].qty_text, "100");
+    s.draft_mut().rows[0].rate_text = "100".to_owned();
+    let voucher = s.draft().build_voucher(m, fy()).unwrap();
+    let line = &voucher.inventory_lines[0];
+    // provenance: derived. 100 x 100.00 = 10,000.00 for the line; Store Room 60 x 100.00 =
+    // 6,000.00 and Main Location 40 x 100.00 = 4,000.00, which add up to the line.
+    assert_eq!(line.amount, rupees(10_000));
+    assert_eq!(
+        line.godowns,
+        vec![
+            GodownAllocation {
+                godown: GodownId(2),
+                batch: None,
+                qty: ledgerly_core::Qty(Decimal::from(60)),
+                amount: rupees(6_000),
+            },
+            GodownAllocation {
+                godown: GodownId(1),
+                batch: None,
+                qty: ledgerly_core::Qty(Decimal::from(40)),
+                amount: rupees(4_000),
+            },
+        ]
+    );
+}
+
+#[test]
+fn allocations_that_do_not_fit_the_line_are_refused() {
+    let b = two_godowns();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and_item(&mut s, m);
+    let row = &mut s.draft_mut().rows[0];
+    row.allocations = vec![
+        AllocRow {
+            godown: Some(GodownId(2)),
+            godown_text: "Store Room".to_owned(),
+            qty_text: "60".to_owned(),
+        },
+        AllocRow {
+            godown: Some(GodownId(1)),
+            godown_text: "Main Location".to_owned(),
+            qty_text: "40".to_owned(),
+        },
+    ];
+    row.qty_text = "90".to_owned();
+    row.rate_text = "100".to_owned();
+    match s.draft().build_voucher(m, fy()) {
+        Err(InvoiceError::Line { line: 1, reason }) => assert_eq!(
+            reason,
+            "the godown quantities add up to 100 but the line quantity is 90"
+        ),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    // A typed line amount is not split across godowns: no source gives the rule.
+    let row = &mut s.draft_mut().rows[0];
+    row.qty_text = "100".to_owned();
+    row.amount_text = "9500".to_owned();
+    match s.draft().build_voucher(m, fy()) {
+        Err(InvoiceError::Line { line: 1, reason }) => {
+            assert!(
+                reason.starts_with("a typed line amount cannot be split"),
+                "{reason}"
+            );
+        }
+        other => panic!("expected a refusal, got {other:?}"),
     }
 }

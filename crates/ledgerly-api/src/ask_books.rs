@@ -104,6 +104,7 @@ fn opens_detailed(kind: &ReportKind) -> bool {
         | ReportKind::Register(_)
         | ReportKind::Outstanding { .. }
         | ReportKind::StockSummary
+        | ReportKind::GodownSummary
         | ReportKind::Audit(_) => false,
     }
 }

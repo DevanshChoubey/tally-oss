@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Godowns on item invoices.** In a company with more than one godown, Enter on an item line of a
+  sales or purchase invoice opens Stock Item Allocations: a godown and a quantity per row, End of
+  List on an empty godown, and the line's quantity is their sum. The line keeps one rate; a typed
+  line amount is not split across godowns. **Godown summary** (palette, "Godown Summary"): closing
+  stock by godown, condensed or detailed (Alt+F1); an item held in more than one godown has no
+  value shown in each, since stock is valued per item.
+
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you
   open the company and one is due, the backups listed newest first, and restore to a new file after

@@ -1,17 +1,17 @@
 //! The invoice as typed: stock rows or particulars, the draft, and the voucher built from it.
 
+use super::allocation::{AllocRow, line_allocations};
 use super::export::{ExportDraft, ZeroRatedParty, zero_rated_party};
 use super::{InvoiceError, InvoiceKind, InvoiceMode, parse_decimal, parse_place};
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, eval_amount, parse_entry_date};
 use ledgerly_api::PartyBill;
 use ledgerly_api::is_gst_tax_ledger;
 use ledgerly_core::{
-    Date, Decimal, DrCr, FinancialYear, GodownId, LedgerId, MoneyError, Paise, Qty, Rate,
-    RoundingRule, SignedAmount, StockItemId, Unsupported, VoucherTypeId, round_rupees_to_paise,
+    Date, Decimal, DrCr, FinancialYear, LedgerId, MoneyError, Paise, Qty, Rate, RoundingRule,
+    SignedAmount, StockItemId, Unsupported, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
-    BillRefKind, GodownAllocation, InventoryLine, LedgerLine, Masters, Voucher, VoucherMode,
-    VoucherStatus,
+    BillRefKind, InventoryLine, LedgerLine, Masters, Voucher, VoucherMode, VoucherStatus,
 };
 use std::collections::BTreeMap;
 
@@ -30,6 +30,9 @@ pub struct InvoiceRow {
     pub discount_text: String,
     /// The line amount typed by the user; empty to use quantity x rate less discount.
     pub amount_text: String,
+    /// Stock Item Allocations: the godown rows, when the company has more than one godown
+    /// (the `allocation` module).
+    pub allocations: Vec<AllocRow>,
 }
 
 impl InvoiceRow {
@@ -40,6 +43,7 @@ impl InvoiceRow {
             && self.rate_text.trim().is_empty()
             && self.discount_text.trim().is_empty()
             && self.amount_text.trim().is_empty()
+            && self.allocations.iter().all(AllocRow::is_blank)
     }
 }
 
@@ -676,13 +680,12 @@ impl InvoiceDraft {
         account: LedgerId,
         lenient: bool,
     ) -> Result<Vec<InventoryLine>, InvoiceError> {
-        let godown = only_godown(masters)?;
         let mut lines = Vec::new();
         for (index, row) in self.rows.iter().enumerate() {
             if row.is_blank() {
                 continue;
             }
-            match inventory_line(masters, row, index.saturating_add(1), account, godown) {
+            match inventory_line(masters, row, index.saturating_add(1), account) {
                 Ok(line) => lines.push(line),
                 Err(InvoiceError::Line { .. } | InvoiceError::NeedsAmount { .. }) if lenient => {}
                 Err(e) => return Err(e),
@@ -701,7 +704,6 @@ fn inventory_line(
     row: &InvoiceRow,
     line: usize,
     account: LedgerId,
-    godown: Option<GodownId>,
 ) -> Result<InventoryLine, InvoiceError> {
     let amount = line_amount(masters, row, line)?;
     let Some(item) = row.item.and_then(|id| masters.stock_items.get(&id)) else {
@@ -724,51 +726,30 @@ fn inventory_line(
     };
     let qty = number("quantity", &row.qty_text)?;
     let rate = number("rate", &row.rate_text)?;
-    let discount_percent = if row.discount_text.trim().is_empty() {
+    let discount = if row.discount_text.trim().is_empty() {
         None
     } else {
-        Some(Rate(number("discount", &row.discount_text)?))
+        Some(number("discount", &row.discount_text)?)
     };
+    let godowns = line_allocations(
+        masters,
+        row,
+        line,
+        qty,
+        rate,
+        discount.unwrap_or(Decimal::ZERO),
+        amount,
+    )?;
     Ok(InventoryLine {
         item: item.id,
         qty: Qty(qty),
         unit: item.unit,
         rate: Rate(rate),
-        discount_percent,
+        discount_percent: discount.map(Rate),
         amount,
         ledger: Some(account),
-        godowns: godown
-            .map(|godown| GodownAllocation {
-                godown,
-                batch: None,
-                qty: Qty(qty),
-                amount,
-            })
-            .into_iter()
-            .collect(),
+        godowns,
     })
-}
-
-/// The godown every line goes to: the company's only godown, or `None` when it has none.
-///
-/// The TallyPrime godowns FAQ
-/// (<https://help.tallysolutions.com/tally-prime/godowns-locations/godowns-locations-faq-tally/>,
-/// accessed 2026-11-21) says that without multiple godowns all stock sits in Main Location, and
-/// voucher entry shows no godown list. Every company file starts with Main Location, so while it
-/// is the only godown the whole line goes there. With more godowns the user must choose, and the
-/// screen has no picker yet, so it refuses. Masters with no godown at all (not a company file,
-/// which always holds Main Location) leave the line unallocated, and the store refuses it on save.
-fn only_godown(masters: &Masters) -> Result<Option<GodownId>, InvoiceError> {
-    let mut ids = masters.godowns.keys();
-    match (ids.next(), ids.next()) {
-        (Some(id), None) => Ok(Some(*id)),
-        (Some(_), Some(_)) => Err(InvoiceError::Unsupported(Unsupported {
-            what: "godown allocation on an item invoice".to_owned(),
-            reason: "this company has more than one godown and the screen cannot pick one yet"
-                .to_owned(),
-        })),
-        (None, _) => Ok(None),
-    }
 }
 
 fn nonblank(text: &str) -> Option<String> {

@@ -42,6 +42,7 @@ fn live_detail(api: &Api, books: &Books, target: &PaletteTarget) -> Option<Strin
             | ReportKind::Register(_)
             | ReportKind::Outstanding { .. }
             | ReportKind::StockSummary
+            | ReportKind::GodownSummary
             | ReportKind::Audit(_) => None,
         },
         PaletteTarget::Master(key) => match report_from_key(key)? {
@@ -65,6 +66,7 @@ fn live_detail(api: &Api, books: &Books, target: &PaletteTarget) -> Option<Strin
             | ReportKind::Register(_)
             | ReportKind::Outstanding { .. }
             | ReportKind::StockSummary
+            | ReportKind::GodownSummary
             | ReportKind::Audit(_) => None,
         },
         PaletteTarget::Command(_)

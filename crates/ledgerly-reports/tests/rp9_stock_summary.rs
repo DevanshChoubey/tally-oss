@@ -27,7 +27,7 @@ use ledgerly_model::{
     StockItem, StockMove, Unit, UnitKind, ValuationMethod, Voucher, VoucherMode, VoucherStatus,
     VoucherType,
 };
-use ledgerly_reports::stock_summary::stock_summary;
+use ledgerly_reports::stock_summary::{godown_summary, stock_summary};
 use ledgerly_reports::{
     Cell, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter, ReportKind,
     ReportParams, ReportRow, RowKind,
@@ -1014,4 +1014,193 @@ fn stock_on_hand_with_no_rate_is_unsupported_and_no_stock_has_no_rate() {
         vec![valuation(1, date!(2026 - 04 - 30), 0, rs(0))],
     );
     assert_eq!(r.rows[0].cells.get(8), Some(&Cell::Empty));
+}
+
+// Round s25: the godown summary. The product's Godown Summary
+// (https://help.tallysolutions.com/godown-summary-tally/, read 2026-11-29) lists the godowns with
+// the stock in each; its detailed view lists the items under a godown and consolidates quantities
+// only for items that share a unit.
+
+fn godown_params(from: Date, to: Date, detail: Detail) -> ReportParams {
+    ReportParams {
+        kind: ReportKind::GodownSummary,
+        detail,
+        ..params(from, to)
+    }
+}
+
+fn run_godowns(b: &Books, p: &ReportParams, vals: Vec<StockValuation>) -> Report {
+    godown_summary(b, p, &Outcome::Value(vals))
+        .unwrap()
+        .value()
+        .unwrap()
+}
+
+#[test]
+fn godown_summary_lists_each_godown_with_the_items_held_there() {
+    // provenance: derived. Widget (average, R3 April, all in Main godown): opening 100 @ 10 =
+    // 1,000.00; 10-Apr purchase 50 = 650.00; 15-Apr sale 120; pool 1,650 / 150 = 11.00, closing
+    // 30 x 11 = 330.00, consumption 1,000 + 650 - 330 = 1,320.00. Gadget (FIFO) opens 10 @ 5 =
+    // 50.00 in Annexe and does not move: closing 50.00. Each item is in one godown, so a godown
+    // row's figures are its one item's; both use the unit nos, so quantities add.
+    let b = books(
+        vec![
+            item(1, "Widget", ValuationMethod::AverageCost, &[(1, 100, 10)]),
+            item(2, "Gadget", ValuationMethod::Fifo, &[(2, 10, 5)]),
+        ],
+        r3_moves(),
+    );
+    let vals = vec![
+        valuation(1, date!(2026 - 04 - 30), 30, rs(330)),
+        valuation(2, date!(2026 - 04 - 30), 10, rs(50)),
+    ];
+    let p = godown_params(
+        date!(2026 - 04 - 01),
+        date!(2026 - 04 - 30),
+        Detail::Detailed,
+    );
+    let r = run_godowns(&b, &p, vals.clone());
+    assert_eq!(r.title, "Godown Summary");
+    let labels: Vec<(&str, u8)> = r.rows.iter().map(|x| (x.label.as_str(), x.depth)).collect();
+    assert_eq!(
+        labels,
+        vec![
+            ("Main godown", 0),
+            ("Widget", 1),
+            ("Annexe", 0),
+            ("Gadget", 1)
+        ]
+    );
+    assert_eq!(
+        row_of(&r, "Main godown").cells,
+        vec![
+            qty(100),
+            amount(rs(1000)),
+            qty(50),
+            amount(rs(650)),
+            qty(120),
+            amount(rs(1320)),
+            qty(30),
+            amount(rs(330)),
+            Cell::Empty,
+        ]
+    );
+    let annexe = row_of(&r, "Annexe");
+    assert_eq!(annexe.cells.first(), Some(&qty(10)));
+    assert_eq!(annexe.cells.get(1), Some(&amount(rs(50))));
+    assert_eq!(annexe.cells.get(6), Some(&qty(10)));
+    assert_eq!(annexe.cells.get(7), Some(&amount(rs(50))));
+    // Totals: opening 1,000 + 50 = 1,050; inwards 650; outwards 1,320; closing 330 + 50 = 380.
+    assert_eq!(r.totals.get(1), Some(&amount(rs(1050))));
+    assert_eq!(r.totals.get(3), Some(&amount(rs(650))));
+    assert_eq!(r.totals.get(5), Some(&amount(rs(1320))));
+    assert_eq!(r.totals.get(7), Some(&amount(rs(380))));
+    // Condensed: the godown rows alone, with the same figures.
+    let pc = godown_params(
+        date!(2026 - 04 - 01),
+        date!(2026 - 04 - 30),
+        Detail::Condensed,
+    );
+    let rc = run_godowns(&b, &pc, vals);
+    let labels: Vec<&str> = rc.rows.iter().map(|x| x.label.as_str()).collect();
+    assert_eq!(labels, vec!["Main godown", "Annexe"]);
+    assert_eq!(rc.rows[0].cells, r.rows[0].cells);
+}
+
+#[test]
+fn godown_summary_never_invents_a_value_for_an_item_split_across_godowns() {
+    // provenance: derived, the data of two_godowns_show_own_quantities_and_no_invented_values:
+    // Main 60 + 20 in = 80; Annexe 40 - 10 out = 30. No source gives the value of an item in one
+    // of several godowns, so each godown's opening, outwards and closing value is Unsupported;
+    // Main's inwards value is the purchase's 260.00. The totals are the item's own (the stock
+    // summary's): opening 1,000.00, inwards 260.00, outwards 105.00, closing 1,155.00.
+    let b = books(
+        vec![item(
+            1,
+            "Widget",
+            ValuationMethod::AverageCost,
+            &[(1, 60, 10), (2, 40, 10)],
+        )],
+        vec![
+            mv(1, date!(2026 - 04 - 15), 1, 1, 20, 0, rs(260)),
+            mv(2, date!(2026 - 04 - 20), 1, 2, 0, 10, rs(150)),
+        ],
+    );
+    let p = godown_params(
+        date!(2026 - 04 - 01),
+        date!(2026 - 04 - 30),
+        Detail::Detailed,
+    );
+    let r = run_godowns(
+        &b,
+        &p,
+        vec![valuation(1, date!(2026 - 04 - 30), 110, rs(1155))],
+    );
+    let main = row_of(&r, "Main godown");
+    assert_eq!(main.depth, 0);
+    assert_eq!(main.cells.first(), Some(&qty(60)));
+    assert_eq!(main.cells.get(3), Some(&amount(rs(260))));
+    assert_eq!(main.cells.get(6), Some(&qty(80)));
+    let annexe = row_of(&r, "Annexe");
+    assert_eq!(annexe.cells.get(4), Some(&qty(10)));
+    assert_eq!(annexe.cells.get(6), Some(&qty(30)));
+    for row in [main, annexe] {
+        assert!(is_unsupported(&row.cells[1]));
+        assert!(is_unsupported(&row.cells[5]));
+        assert!(is_unsupported(&row.cells[7]));
+    }
+    assert_eq!(
+        r.totals,
+        vec![
+            Cell::Empty,
+            amount(rs(1000)),
+            Cell::Empty,
+            amount(rs(260)),
+            Cell::Empty,
+            amount(rs(105)),
+            Cell::Empty,
+            amount(rs(1155)),
+            Cell::Empty,
+        ]
+    );
+}
+
+#[test]
+fn godown_summary_leaves_quantities_empty_when_units_differ_and_refuses_other_kinds() {
+    // provenance: derived from the product's rule (godown-summary-tally, read 2026-11-29) that
+    // quantities consolidate only for items that share a unit. Widget is in nos, Gadget in kg,
+    // both in Main godown.
+    let mut gadget = item(2, "Gadget", ValuationMethod::Fifo, &[(1, 10, 5)]);
+    gadget.unit = UnitId(2);
+    let mut b = books(
+        vec![
+            item(1, "Widget", ValuationMethod::AverageCost, &[(1, 100, 10)]),
+            gadget,
+        ],
+        vec![],
+    );
+    name_the_vouchers(&mut b);
+    let p = godown_params(
+        date!(2026 - 04 - 01),
+        date!(2026 - 04 - 30),
+        Detail::Condensed,
+    );
+    let r = run_godowns(
+        &b,
+        &p,
+        vec![
+            valuation(1, date!(2026 - 04 - 30), 100, rs(1000)),
+            valuation(2, date!(2026 - 04 - 30), 10, rs(50)),
+        ],
+    );
+    assert_eq!(r.rows.len(), 1);
+    assert_eq!(r.rows[0].cells.first(), Some(&Cell::Empty));
+    assert_eq!(r.rows[0].cells.get(6), Some(&Cell::Empty));
+    // Values still add: 1,000.00 + 50.00 = 1,050.00.
+    assert_eq!(r.rows[0].cells.get(7), Some(&amount(rs(1050))));
+    let wrong = params(date!(2026 - 04 - 01), date!(2026 - 04 - 30));
+    assert!(matches!(
+        godown_summary(&b, &wrong, &Outcome::Value(vec![])),
+        Err(ReportError::Invalid { .. })
+    ));
 }

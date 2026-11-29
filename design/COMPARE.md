@@ -1,6 +1,6 @@
 # App against mock
 
-708 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+717 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -34,6 +34,7 @@
 | hc | ai.ai-settings.local-downloading | 0.5306 |
 | hc | ai.ai-settings.local-ready | 0.5311 |
 | hc | home.nudge-open | 0.5335 |
+| hc | sales-invoice.godown-allocation | 0.5363 |
 | hc | gst.unpaid-bills | 0.5386 |
 | hc | import.checked-clean | 0.5417 |
 | hc | import.checked | 0.5437 |
@@ -170,6 +171,7 @@
 | hc | masters.no-match | 0.6187 |
 | light | hi.import.file-error | 0.6187 |
 | light | home.nudge-open | 0.6192 |
+| dark | sales-invoice.godown-allocation | 0.6194 |
 | light | sales-invoice.einvoice-not-ready | 0.6194 |
 | light | import.checked-clean | 0.6199 |
 | dark | sales-invoice.save-confirm | 0.6205 |
@@ -177,6 +179,7 @@
 | hc | ca.sheet-stock-items | 0.6206 |
 | light | day-book.month | 0.6207 |
 | dark | ai.ai-settings.local-downloading | 0.6211 |
+| light | sales-invoice.godown-allocation | 0.6212 |
 | light | sales-invoice.period-locked | 0.6213 |
 | light | gst.unpaid-bills | 0.6215 |
 | hc | profit-and-loss.print-saved | 0.6218 |
@@ -194,6 +197,7 @@
 | light | hi.import.file-imported | 0.6278 |
 | light | profit-and-loss.detailed | 0.6280 |
 | dark | hi.bank.default | 0.6283 |
+| hc | godown-summary.detailed | 0.6288 |
 | hc | bank.brs | 0.6291 |
 | light | bank.default | 0.6294 |
 | light | bank.offline-ai | 0.6294 |
@@ -359,6 +363,7 @@
 | light | profit-and-loss.print-failed | 0.6809 |
 | hc | purchase.reverse-charge-no-date | 0.6810 |
 | dark | gst.gstr1 | 0.6812 |
+| light | godown-summary.detailed | 0.6821 |
 | dark | journal.print-preview | 0.6828 |
 | light | balance-sheet.voucher | 0.6836 |
 | light | ca.export | 0.6842 |
@@ -391,6 +396,7 @@
 | light | purchase.validation-error | 0.6996 |
 | dark | balance-sheet.voucher | 0.6998 |
 | dark | sales-invoice.saved | 0.7001 |
+| dark | godown-summary.detailed | 0.7003 |
 | dark | balance-sheet.default | 0.7010 |
 | dark | hi.home.default | 0.7015 |
 | light | masters.no-match | 0.7026 |
@@ -554,6 +560,7 @@
 | light | ai.ask.failed | 0.7787 |
 | light | masters.rcm-service-ledger | 0.7791 |
 | light | journal.print-preview | 0.7796 |
+| hc | godown-summary.default | 0.7815 |
 | hc | security.recovery-key | 0.7815 |
 | light | journal.default | 0.7820 |
 | dark | ai.ask.failed | 0.7821 |
@@ -613,7 +620,9 @@
 | hc | gst.recon-error | 0.8218 |
 | light | audit.integrity | 0.8221 |
 | light | security.user-alter | 0.8224 |
+| light | godown-summary.default | 0.8234 |
 | light | stock-summary.loading | 0.8241 |
+| dark | godown-summary.default | 0.8244 |
 | hc | gst.gstr3b-unsupported | 0.8246 |
 | light | outstanding.loading | 0.8251 |
 | hc | security.change-password | 0.8254 |
@@ -1070,6 +1079,18 @@ SSIM 0.5335
 <tr>
 <td><img src="mock-v2/captures/states/hc/home.nudge-open.webp" width="480" alt="mock hc home.nudge-open"></td>
 <td><img src="app-captures/hc/home.nudge-open.webp" width="480" alt="app hc home.nudge-open"></td>
+</tr>
+</table>
+
+## hc / sales-invoice.godown-allocation
+
+SSIM 0.5363
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/sales-invoice.godown-allocation.webp" width="480" alt="mock hc sales-invoice.godown-allocation"></td>
+<td><img src="app-captures/hc/sales-invoice.godown-allocation.webp" width="480" alt="app hc sales-invoice.godown-allocation"></td>
 </tr>
 </table>
 
@@ -2705,6 +2726,18 @@ SSIM 0.6192
 </tr>
 </table>
 
+## dark / sales-invoice.godown-allocation
+
+SSIM 0.6194
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/sales-invoice.godown-allocation.webp" width="480" alt="mock dark sales-invoice.godown-allocation"></td>
+<td><img src="app-captures/dark/sales-invoice.godown-allocation.webp" width="480" alt="app dark sales-invoice.godown-allocation"></td>
+</tr>
+</table>
+
 ## light / sales-invoice.einvoice-not-ready
 
 SSIM 0.6194
@@ -2786,6 +2819,18 @@ SSIM 0.6211
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.ai-settings.local-downloading.webp" width="480" alt="mock dark ai.ai-settings.local-downloading"></td>
 <td><img src="app-captures/dark/ai.ai-settings.local-downloading.webp" width="480" alt="app dark ai.ai-settings.local-downloading"></td>
+</tr>
+</table>
+
+## light / sales-invoice.godown-allocation
+
+SSIM 0.6212
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/sales-invoice.godown-allocation.webp" width="480" alt="mock light sales-invoice.godown-allocation"></td>
+<td><img src="app-captures/light/sales-invoice.godown-allocation.webp" width="480" alt="app light sales-invoice.godown-allocation"></td>
 </tr>
 </table>
 
@@ -2990,6 +3035,18 @@ SSIM 0.6283
 <tr>
 <td><img src="mock-v2/captures/states/dark/hi.bank.default.webp" width="480" alt="mock dark hi.bank.default"></td>
 <td><img src="app-captures/dark/hi.bank.default.webp" width="480" alt="app dark hi.bank.default"></td>
+</tr>
+</table>
+
+## hc / godown-summary.detailed
+
+SSIM 0.6288
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/godown-summary.detailed.webp" width="480" alt="mock hc godown-summary.detailed"></td>
+<td><img src="app-captures/hc/godown-summary.detailed.webp" width="480" alt="app hc godown-summary.detailed"></td>
 </tr>
 </table>
 
@@ -4973,6 +5030,18 @@ SSIM 0.6812
 </tr>
 </table>
 
+## light / godown-summary.detailed
+
+SSIM 0.6821
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/godown-summary.detailed.webp" width="480" alt="mock light godown-summary.detailed"></td>
+<td><img src="app-captures/light/godown-summary.detailed.webp" width="480" alt="app light godown-summary.detailed"></td>
+</tr>
+</table>
+
 ## dark / journal.print-preview
 
 SSIM 0.6828
@@ -5354,6 +5423,18 @@ SSIM 0.7001
 <tr>
 <td><img src="mock-v2/captures/states/dark/sales-invoice.saved.webp" width="480" alt="mock dark sales-invoice.saved"></td>
 <td><img src="app-captures/dark/sales-invoice.saved.webp" width="480" alt="app dark sales-invoice.saved"></td>
+</tr>
+</table>
+
+## dark / godown-summary.detailed
+
+SSIM 0.7003
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/godown-summary.detailed.webp" width="480" alt="mock dark godown-summary.detailed"></td>
+<td><img src="app-captures/dark/godown-summary.detailed.webp" width="480" alt="app dark godown-summary.detailed"></td>
 </tr>
 </table>
 
@@ -7313,6 +7394,18 @@ SSIM 0.7796
 </tr>
 </table>
 
+## hc / godown-summary.default
+
+SSIM 0.7815
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/godown-summary.default.webp" width="480" alt="mock hc godown-summary.default"></td>
+<td><img src="app-captures/hc/godown-summary.default.webp" width="480" alt="app hc godown-summary.default"></td>
+</tr>
+</table>
+
 ## hc / security.recovery-key
 
 SSIM 0.7815
@@ -8021,6 +8114,18 @@ SSIM 0.8224
 </tr>
 </table>
 
+## light / godown-summary.default
+
+SSIM 0.8234
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/godown-summary.default.webp" width="480" alt="mock light godown-summary.default"></td>
+<td><img src="app-captures/light/godown-summary.default.webp" width="480" alt="app light godown-summary.default"></td>
+</tr>
+</table>
+
 ## light / stock-summary.loading
 
 SSIM 0.8241
@@ -8030,6 +8135,18 @@ SSIM 0.8241
 <tr>
 <td><img src="mock-v2/captures/states/light/stock-summary.loading.webp" width="480" alt="mock light stock-summary.loading"></td>
 <td><img src="app-captures/light/stock-summary.loading.webp" width="480" alt="app light stock-summary.loading"></td>
+</tr>
+</table>
+
+## dark / godown-summary.default
+
+SSIM 0.8244
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/godown-summary.default.webp" width="480" alt="mock dark godown-summary.default"></td>
+<td><img src="app-captures/dark/godown-summary.default.webp" width="480" alt="app dark godown-summary.default"></td>
 </tr>
 </table>
 

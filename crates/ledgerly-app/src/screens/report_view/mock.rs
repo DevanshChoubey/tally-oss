@@ -21,6 +21,14 @@ pub(super) const VALUE_HEADING: &str = "Value Dr";
 /// Heading of the stock cost column (the engine's closing rate), named like [`VALUE_HEADING`].
 pub(super) const COST_HEADING: &str = "Cost Dr";
 
+/// Heading of the godown summary's first figure column, the closing quantity; a table whose
+/// first column has this heading lists godowns ([`super::generic::label_heading`]).
+pub(super) const GODOWN_QTY: &str = "Quantity";
+
+/// Heading of the godown summary's rate column (the engine's closing rate), named like
+/// [`VALUE_HEADING`].
+pub(super) const RATE_HEADING: &str = "Rate Dr";
+
 /// Heading of the open amount of a bill, naming the side a bill normally sits on.
 pub(super) fn open_heading(receivable: bool) -> &'static str {
     if receivable { "Open Dr" } else { "Open Cr" }
@@ -285,6 +293,8 @@ pub(super) enum Mock {
     },
     /// `stock-summary.*`.
     Stock,
+    /// `godown-summary.*` (round s25).
+    Godowns,
     /// `profit-and-loss.*`.
     ProfitLoss,
     /// `audit.*`.
@@ -300,6 +310,7 @@ impl Mock {
                 receivable: *receivable,
             }),
             ReportKind::StockSummary => Some(Mock::Stock),
+            ReportKind::GodownSummary => Some(Mock::Godowns),
             ReportKind::ProfitAndLoss => Some(Mock::ProfitLoss),
             ReportKind::Audit(AuditReportKind::EditLog) => Some(Mock::Audit(AuditTab::EditLog)),
             ReportKind::Audit(AuditReportKind::IntegrityCertificate) => {
@@ -329,6 +340,7 @@ impl Mock {
             Mock::Outstanding { receivable: true } => "Bills receivable",
             Mock::Outstanding { receivable: false } => "Bills payable",
             Mock::Stock => "Stock summary",
+            Mock::Godowns => "Godown summary",
             Mock::ProfitLoss => "Profit and loss",
             Mock::Audit(_) => "Audit",
         }
@@ -339,7 +351,9 @@ impl Mock {
         match self {
             Mock::Outstanding { receivable: true } => "Receivables",
             Mock::Outstanding { receivable: false } => "Payables",
-            Mock::Trial | Mock::Stock | Mock::ProfitLoss | Mock::Audit(_) => self.page_title(),
+            Mock::Trial | Mock::Stock | Mock::Godowns | Mock::ProfitLoss | Mock::Audit(_) => {
+                self.page_title()
+            }
         }
     }
 
@@ -347,7 +361,9 @@ impl Mock {
     pub(super) fn key_bar_name(self) -> &'static str {
         match self {
             Mock::Outstanding { .. } => "Outstanding bills",
-            Mock::Trial | Mock::Stock | Mock::ProfitLoss | Mock::Audit(_) => self.page_title(),
+            Mock::Trial | Mock::Stock | Mock::Godowns | Mock::ProfitLoss | Mock::Audit(_) => {
+                self.page_title()
+            }
         }
     }
 
@@ -359,6 +375,7 @@ impl Mock {
             Mock::Trial => tf("report.sub.trial", &[("date", &day(as_of))]),
             Mock::Outstanding { .. } => tf("report.sub.outstanding", &[("date", &day(as_of))]),
             Mock::Stock => tf("report.sub.stock", &[("date", &day(as_of))]),
+            Mock::Godowns => tf("report.sub.godowns", &[("date", &day(as_of))]),
             Mock::ProfitLoss => {
                 let from = period.from();
                 let to = period.to();
@@ -404,6 +421,11 @@ impl Mock {
                 vec![("J / K", "Move"), ("Enter", "Open ledger"), ("Esc", "Back")]
             }
             Mock::Stock => vec![("J / K", "Move"), ("Enter", "Stock items"), ("Esc", "Back")],
+            Mock::Godowns => vec![
+                ("J / K", "Move"),
+                ("Alt+F1", "Condensed or detailed"),
+                ("Esc", "Back"),
+            ],
             Mock::ProfitLoss => vec![
                 ("Alt+F1", "Groups or ledgers"),
                 ("Ctrl+P", "Print preview"),
@@ -478,6 +500,61 @@ pub(super) fn stock_summary(
     };
     ViewReport {
         columns: ["HSN", "Quantity", "Unit", COST_HEADING, VALUE_HEADING]
+            .map(str::to_owned)
+            .to_vec(),
+        rows,
+        totals,
+        ..report
+    }
+}
+
+/// The godown summary as the mock draws it (`godown-summary.*`): godown or item, closing
+/// quantity, unit, rate and value, all the engine's. A godown row has no unit: its quantity is the
+/// engine's sum, given only when its items share a unit. A report without the engine's columns is
+/// returned as it came.
+pub(super) fn godown_summary(
+    report: ViewReport,
+    facts: &dyn Fn(StockItemId) -> Option<ItemFacts>,
+) -> ViewReport {
+    let at = |name: &str| report.columns.iter().position(|c| c == name);
+    let (Some(qty), Some(value), Some(rate)) = (
+        at("Closing quantity"),
+        at("Closing value"),
+        at("Closing rate"),
+    ) else {
+        return report;
+    };
+    let rows = report
+        .rows
+        .iter()
+        .map(|row| {
+            let cell = |i: usize| row.cells.get(i).cloned().unwrap_or(ViewCell::Empty);
+            let unit = match &row.key {
+                Some(ViewKey::Item(id)) => {
+                    facts(*id).map_or(ViewCell::Empty, |f| ViewCell::Text(f.unit))
+                }
+                Some(
+                    ViewKey::Group(_)
+                    | ViewKey::Ledger(_)
+                    | ViewKey::Voucher(_)
+                    | ViewKey::Bill { .. },
+                )
+                | None => ViewCell::Empty,
+            };
+            ViewRow {
+                cells: vec![cell(qty), unit, cell(rate), cell(value)],
+                ..row.clone()
+            }
+        })
+        .collect();
+    let totals = if report.totals.is_empty() {
+        Vec::new()
+    } else {
+        let t = |i: usize| report.totals.get(i).cloned().unwrap_or(ViewCell::Empty);
+        vec![ViewCell::Empty, ViewCell::Empty, ViewCell::Empty, t(value)]
+    };
+    ViewReport {
+        columns: [GODOWN_QTY, "Unit", RATE_HEADING, VALUE_HEADING]
             .map(str::to_owned)
             .to_vec(),
         rows,
@@ -617,7 +694,7 @@ pub(super) fn provisional_banner(
                 capital(&reasons.join("; "))
             ),
         )),
-        Mock::Stock => {
+        Mock::Stock | Mock::Godowns => {
             let tail = match (items, reasons) {
                 ([item], [reason]) => reason.strip_prefix(item.as_str()),
                 _ => None,

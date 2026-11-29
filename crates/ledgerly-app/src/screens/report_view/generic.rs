@@ -55,6 +55,12 @@ pub fn label_heading(report: &ViewReport) -> &'static str {
         "Customer"
     } else if columns.iter().any(|c| c == "Open Cr") {
         "Supplier"
+    } else if columns
+        .first()
+        .is_some_and(|c| c == super::mock::GODOWN_QTY)
+    {
+        // `godown-summary.default`: Godown, Quantity, Unit, Rate, Value.
+        "Godown"
     } else if columns.iter().any(|c| c == super::mock::VALUE_HEADING) {
         // `stock-summary.default`: Item, HSN, Quantity, Unit, Value.
         "Item"
@@ -234,6 +240,7 @@ fn column_heading<'a>(report: &ViewReport, name: &'a str) -> &'a str {
             "Open Dr" | "Open Cr" => "Open",
             "Value Dr" => "Value",
             "Cost Dr" => "Cost",
+            "Rate Dr" => "Rate",
             other => other,
         }
     }
@@ -279,7 +286,7 @@ pub fn repeats_label(report: &ViewReport, i: usize) -> bool {
 #[must_use]
 pub fn column_cell_text(heading: &str, cell: &ViewCell) -> String {
     match heading {
-        "Debit" | "Open Dr" | "Value Dr" | "Cost Dr" => amount_on_side(cell, DrCr::Dr),
+        "Debit" | "Open Dr" | "Value Dr" | "Cost Dr" | "Rate Dr" => amount_on_side(cell, DrCr::Dr),
         "Credit" | "Open Cr" => amount_on_side(cell, DrCr::Cr),
         _ => cell_text(cell),
     }
@@ -891,7 +898,8 @@ fn paint_total(ui: &Ui, rect: Rect, cols: &Columns, headings: &[String], totals:
         t.text,
         CellPlace::Left(table::CELL_PAD_X),
     );
-    if stock {
+    // index.html `godown-summary`: "Total" with the engine's tag.
+    if stock || headings.iter().any(|h| h == "Rate Dr") {
         table::paint_engine_tag(ui, cols.label(rect), &label, &font);
     }
     let marks = LineMarks {

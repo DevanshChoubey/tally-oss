@@ -225,6 +225,12 @@ impl ItemInvoiceScreen {
     /// Enter: checks the field that has the keyboard and moves on.
     pub fn submit(&mut self, masters: &Masters) {
         self.notice = None;
+        if self.alloc.is_some() {
+            if let Step::Goto(field) = self.submit_alloc(masters) {
+                self.move_to(field);
+            }
+            return;
+        }
         self.marked = self.draft.is_reverse_charge(masters);
         let step = match self.focus {
             Field::Date => self.submit_date(),
@@ -234,6 +240,9 @@ impl ItemInvoiceScreen {
             Field::Account => self.submit_account(masters),
             Field::Place => self.submit_place(),
             Field::Item(i) => self.submit_item(masters, i),
+            Field::Qty(i) if super::allocation::asks_godowns(masters) => {
+                self.open_allocation(masters, i)
+            }
             Field::Qty(i) | Field::Rate(i) | Field::Discount(i) | Field::Amount(i) => {
                 self.submit_cell(i)
             }
@@ -414,7 +423,7 @@ impl ItemInvoiceScreen {
             return Step::Stay;
         };
         if row.item.is_some() {
-            return Step::Next;
+            return self.open_allocation(masters, i);
         }
         if row.is_blank() && !self.list_open {
             if i == 0 {
@@ -443,7 +452,7 @@ impl ItemInvoiceScreen {
             row.item = Some(hit.id);
             row.item_text = hit.name;
         }
-        Step::Next
+        self.open_allocation(masters, i)
     }
 
     fn submit_cell(&mut self, i: usize) -> Step {
