@@ -733,20 +733,8 @@ fn tax_box(ui: &mut Ui, block: &GstBlock, kind: InvoiceKind) {
     );
     // A purchase marked reverse charge: the tax the company owes, from the engine, in a box of
     // its own (index.html, purchase.reverse-charge).
-    if let Some(owed) = &block.reverse_charge {
-        let totals = &owed.totals;
-        let mut rows = vec![(tr.t("invoice.rc_pay"), String::new())];
-        rows.extend(
-            [
-                ("CGST", totals.cgst),
-                ("SGST", totals.sgst),
-                ("UTGST", totals.utgst),
-                ("IGST", totals.igst),
-            ]
-            .into_iter()
-            .filter(|(_, amount)| !amount.is_zero())
-            .map(|(head, amount)| (head.to_owned(), format::amount(amount))),
-        );
+    let rows = reverse_charge_rows(block, tr);
+    if !rows.is_empty() {
         ui.add_space(8.0);
         sheet::taxbox_titled(ui, &rows);
     }
@@ -771,6 +759,32 @@ fn tax_box(ui: &mut Ui, block: &GstBlock, kind: InvoiceKind) {
         InvoiceKind::Sales => sheet::words(ui, &amount_in_words(block.invoice_total)),
         InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {}
     }
+}
+
+/// The rows of the "You pay under reverse charge" box of a purchase the engine priced under reverse
+/// charge, as (label, amount): the title row with no amount, then each tax head the engine
+/// returned that is not nothing, CGST, SGST, UTGST, IGST in that order (index.html,
+/// purchase.reverse-charge). Empty when the engine gave no reverse-charge tax. Nothing is added
+/// here.
+#[must_use]
+pub fn reverse_charge_rows(block: &GstBlock, tr: &Tr) -> Vec<(String, String)> {
+    let Some(owed) = &block.reverse_charge else {
+        return Vec::new();
+    };
+    let totals = &owed.totals;
+    let mut rows = vec![(tr.t("invoice.rc_pay"), String::new())];
+    rows.extend(
+        [
+            ("CGST", totals.cgst),
+            ("SGST", totals.sgst),
+            ("UTGST", totals.utgst),
+            ("IGST", totals.igst),
+        ]
+        .into_iter()
+        .filter(|(_, amount)| !amount.is_zero())
+        .map(|(head, amount)| (head.to_owned(), format::amount(amount))),
+    );
+    rows
 }
 
 /// The label of the total row: "Note total" on a note (index.html:2038), else "Invoice total".
@@ -1202,14 +1216,7 @@ impl ItemInvoiceScreen {
         // it, or F12 set it for this purchase; the supply date is asked when it is marked.
         let marked = self.draft.is_reverse_charge(masters);
         self.marked = marked;
-        let rc_text = match (purchase, self.draft.reverse_charge) {
-            (false, _) => None,
-            (true, Some(_)) => Some(rc_readout(marked, None)),
-            (true, None) => self
-                .draft
-                .reverse_charge_source(masters)
-                .map(|source| rc_readout(true, Some(&source))),
-        };
+        let rc_text = self.reverse_charge_readout(masters);
         let supply_shown = parse_entry_date(&self.draft.supply_date_text, fy)
             .ok()
             .filter(|_| cx.focus != Field::SupplyDate)
@@ -2635,6 +2642,26 @@ impl ItemInvoiceScreen {
             .iter()
             .find(|(n, _)| *n == name)
             .map(|(_, r)| *r)
+    }
+
+    /// The "Applicable for Reverse Charge" readout of a purchase's head, as (answer, where from):
+    /// ("Yes", "· from GTA freight") when a line's ledger or item marks it, ("Yes" or "No",
+    /// "· set for this purchase") once F12 set it. `None` when the field is not shown: not a
+    /// purchase, or nothing marks it and F12 was not pressed.
+    #[must_use]
+    pub fn reverse_charge_readout(&self, masters: &Masters) -> Option<(String, String)> {
+        let purchase = match self.draft.kind {
+            InvoiceKind::Purchase => true,
+            InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => false,
+        };
+        match (purchase, self.draft.reverse_charge) {
+            (false, _) => None,
+            (true, Some(_)) => Some(rc_readout(self.draft.is_reverse_charge(masters), None)),
+            (true, None) => self
+                .draft
+                .reverse_charge_source(masters)
+                .map(|source| rc_readout(true, Some(&source))),
+        }
     }
 
     /// The line table's headings and where each was drawn in the last frame, left to right.

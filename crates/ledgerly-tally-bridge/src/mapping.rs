@@ -268,6 +268,9 @@ pub struct Mapped {
     pub events: Vec<Event>,
     /// Everything that was not imported, in the order it was met.
     pub warnings: Vec<MapWarning>,
+    /// The stock items whose GST details do not say whether "Applicable for Reverse Charge" is
+    /// set: a pull again keeps the company's flag on them (see [`crate::repull`]).
+    pub reverse_charge_unsaid: BTreeSet<StockItemId>,
 }
 
 /// Maps staged Tally masters and vouchers to events, in dependency order.
@@ -295,6 +298,7 @@ pub fn map_with_warnings(
     Ok(Mapped {
         events: state.events,
         warnings: state.warnings,
+        reverse_charge_unsaid: state.reverse_charge_unsaid,
     })
 }
 
@@ -317,6 +321,7 @@ pub fn map_onto(
     Ok(Mapped {
         events: state.events,
         warnings: state.warnings,
+        reverse_charge_unsaid: state.reverse_charge_unsaid,
     })
 }
 
@@ -481,6 +486,8 @@ struct State {
     next_cost_centre: Counter,
     next_stock_item: Counter,
     next_batch: Counter,
+    /// Items whose export does not say "Applicable for Reverse Charge" ([`Mapped`]).
+    reverse_charge_unsaid: BTreeSet<StockItemId>,
 }
 
 impl State {
@@ -526,6 +533,7 @@ impl State {
                 ..Masters::default()
             },
             vouchers: BTreeMap::new(),
+            reverse_charge_unsaid: BTreeSet::new(),
         })
     }
 
@@ -784,6 +792,7 @@ impl State {
             });
         }
         check_opening_is_zero(&object, &rec.extra)?;
+        stock::refuse_ledger_reverse_charge(&object, &rec.extra)?;
         let bill_wise = element_flag(&object, &rec.extra, "ISBILLWISEON")?
             .unwrap_or(false)
             .then_some(BillWiseConfig {
@@ -1140,6 +1149,15 @@ impl State {
         let f = fields(rec, "stock item");
         let named = stock::vouchers_name_a_batch(vouchers, &rec.name);
         let plan = stock::stock_item(&f, &self.masters, named)?;
+        // An item the company holds keeps its own flag when the export does not say (a pull
+        // again); a new one must say it.
+        if !self
+            .reuse
+            .by_guid
+            .contains_key(&(Kind::StockItem, rec.tally_ref.guid.clone()))
+        {
+            plan.check_new(&f.object())?;
+        }
         if stock::item_named(&self.masters, &rec.name).is_some() {
             return Err(MapError::DuplicateName {
                 kind: "stock item",
@@ -1156,6 +1174,9 @@ impl State {
             "stock items",
         )?);
         self.warn_all(&f.object(), plan.dropped.clone());
+        if plan.reverse_charge.is_none() {
+            self.reverse_charge_unsaid.insert(item.id);
+        }
         self.masters.stock_items.insert(item.id, item.clone());
         self.events
             .push(Event::MasterCreated(MasterSnapshot::StockItem(

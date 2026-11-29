@@ -1589,6 +1589,27 @@
    "description": "The same purchase with the supply date left empty: the engine refuses the reverse-charge tax and says why."
   },
   {
+   "id": "purchase.reverse-charge-item",
+   "kind": "validation-error",
+   "hash": "screen=purchase&state=reverse-charge-item",
+   "title": "Purchase of an item set for reverse charge",
+   "description": "An item invoice of HDPE pipe set Applicable for Reverse Charge: the item marks the purchase and the supply date is asked on a head row of its own; the rule pack has no class of goods under reverse charge, so the engine refuses the tax and says why."
+  },
+  {
+   "id": "purchase.reverse-charge-f12-yes",
+   "kind": "happy",
+   "hash": "screen=purchase&state=reverse-charge-f12-yes",
+   "title": "Purchase, reverse charge set with F12",
+   "description": "A transporter's bill through a freight ledger not set for reverse charge: F12 marks this purchase (Yes, set for this purchase) and the engine shows the CGST and SGST you owe."
+  },
+  {
+   "id": "purchase.reverse-charge-f12-no",
+   "kind": "validation-error",
+   "hash": "screen=purchase&state=reverse-charge-f12-no",
+   "title": "Purchase, reverse charge cleared with F12",
+   "description": "The GTA freight bill with the mark cleared by F12 (No, set for this purchase): no supply date is asked, and the engine refuses the tax of an untaxed bill from an unregistered supplier that may be under reverse charge."
+  },
+  {
    "id": "credit-note.default",
    "kind": "happy",
    "hash": "screen=credit-note&state=default",

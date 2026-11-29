@@ -2347,6 +2347,7 @@ name = "हिन्दी"
 "lit.applicable_for_reverse_charge" = "Applicable for Reverse Charge"  # unsourced: the product label kept
 "lit.supply_date" = "आपूर्ति की तारीख"  # unsourced
 "lit.reverse_charge" = "रिवर्स चार्ज"  # unsourced
+"lit.reverse_charge_on_a_purchase" = "खरीद पर रिवर्स चार्ज"  # s24
 "invoice.rc_pay" = "रिवर्स चार्ज के तहत आप चुकाते हैं"  # unsourced
 "invoice.rc_from" = "· {source} से"  # unsourced
 "invoice.rc_set_here" = "· इस खरीद के लिए तय"  # unsourced

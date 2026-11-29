@@ -1067,6 +1067,7 @@ window.HI={
 "replace screen": "स्क्रीन बदलें",
 "Report query": "रिपोर्ट क्वेरी",
 "Reverse charge": "रिवर्स चार्ज",
+"Reverse charge on a purchase": "खरीद पर रिवर्स चार्ज",
 "rule": "नियम",
 "Sales to SEZ – LUT/Bond": "Sales to SEZ – LUT/Bond",
 "Sales to SEZ – Taxable": "Sales to SEZ – Taxable",
