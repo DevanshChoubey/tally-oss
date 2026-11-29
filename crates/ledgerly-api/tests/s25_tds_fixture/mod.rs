@@ -1,6 +1,10 @@
 //! A fictional company with TDS and TCS masters, shared by the s25 TDS tests.
 
-#![allow(dead_code, unreachable_pub, reason = "each test file uses part of the fixture")]
+#![allow(
+    dead_code,
+    unreachable_pub,
+    reason = "each test file uses part of the fixture"
+)]
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
