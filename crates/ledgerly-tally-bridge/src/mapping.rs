@@ -1149,6 +1149,15 @@ impl State {
         let f = fields(rec, "stock item");
         let named = stock::vouchers_name_a_batch(vouchers, &rec.name);
         let plan = stock::stock_item(&f, &self.masters, named)?;
+        // An item the company holds keeps its own flag when the export does not say (a pull
+        // again); a new one must say it.
+        if !self
+            .reuse
+            .by_guid
+            .contains_key(&(Kind::StockItem, rec.tally_ref.guid.clone()))
+        {
+            plan.check_new(&f.object())?;
+        }
         if stock::item_named(&self.masters, &rec.name).is_some() {
             return Err(MapError::DuplicateName {
                 kind: "stock item",

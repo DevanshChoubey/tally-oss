@@ -207,7 +207,7 @@ fn a_file_item_whose_dated_gst_details_disagree_on_reverse_charge_is_refused() {
 }
 
 #[test]
-fn a_file_item_whose_gst_details_leave_the_flag_out_is_imported_as_no_with_a_note() {
+fn a_new_file_item_with_a_rate_whose_gst_details_leave_the_flag_out_is_refused() {
     let (dir, mut api) = setup();
     let body = [
         UNIT.to_owned(),
@@ -220,18 +220,50 @@ fn a_file_item_whose_gst_details_leave_the_flag_out_is_imported_as_no_with_a_not
         MasterBehaviour::IgnoreDuplicates,
         &body,
     );
+    // derived: neither the schema page nor the product's help says what a missing
+    // IsReverseChargeApplicable means, so No would be a guess, and the item's 5% rate would then
+    // price a purchase of it as forward charge. The item is an exception; the unit goes in.
+    assert_eq!((s.created, s.errors), (1, 1), "{s}");
+    assert_eq!(s.exceptions[0].object, "stock item 'Cement'");
+    assert!(
+        s.exceptions[0]
+            .reason
+            .contains("Applicable for Reverse Charge"),
+        "{s}"
+    );
+    assert!(
+        !books(&api)
+            .masters
+            .stock_items
+            .values()
+            .any(|i| i.name == "Cement")
+    );
+}
+
+#[test]
+fn a_new_file_item_with_no_rate_here_and_no_flag_is_created_with_a_note() {
+    let (dir, mut api) = setup();
+    // GST details taken from the stock group: no taxability of their own, so no rate is
+    // imported and no purchase of the item can be priced until it is set on the item form.
+    let details = "<GSTDETAILS.LIST><APPLICABLEFROM>20260401</APPLICABLEFROM></GSTDETAILS.LIST>";
+    let body = [UNIT.to_owned(), file_item("Sand", details)].concat();
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &body,
+    );
     assert_eq!((s.created, s.errors), (2, 0), "{s}");
-    // derived: the file does not say, so the item is created with the product's default No and
-    // a note names the flag for the user to check.
-    assert!(!item(&books(&api), "Cement").reverse_charge);
-    let note = s
-        .warnings
-        .iter()
-        .find(|w| {
-            w.object == "stock item 'Cement'" && w.note.contains("Applicable for Reverse Charge")
-        })
-        .unwrap_or_else(|| panic!("no note on the flag: {s}"));
-    assert!(note.note.contains("No"), "{note:?}");
+    let sand = item(&books(&api), "Sand");
+    // derived: no rate, so the flag prices nothing yet; a note names it for the user to set.
+    assert_eq!(sand.gst_history.len(), 0);
+    assert!(
+        s.warnings
+            .iter()
+            .any(|w| w.object == "stock item 'Sand'"
+                && w.note.contains("Applicable for Reverse Charge")),
+        "{s}"
+    );
 }
 
 #[test]
@@ -239,7 +271,7 @@ fn modify_with_new_data_keeps_the_flag_set_here_when_the_file_leaves_it_out() {
     let (dir, mut api) = setup();
     let first = [
         UNIT.to_owned(),
-        file_item("Cement", &gst_details("20260401", "")),
+        file_item("Cement", &gst_details("20260401", NO)),
     ]
     .concat();
     import_file(
@@ -422,16 +454,8 @@ fn the_live_pull_reads_the_items_reverse_charge_flag() {
 #[test]
 fn a_pull_again_keeps_the_flag_set_here_when_the_export_leaves_it_out() {
     let (_dir, mut api) = live_setup();
-    let export = fake(live_item("Cement", "si-cem", &gst_details("20260401", "")));
-    let first = committed(api.import_tally_with(&export, "Test Traders", &CancelToken::new()));
-    // derived: the export does not say, so the pull warns about the flag by name.
-    assert!(
-        first
-            .warnings
-            .iter()
-            .any(|w| w.contains("Cement") && w.contains("Applicable for Reverse Charge")),
-        "{first:?}"
-    );
+    let first = fake(live_item("Cement", "si-cem", &gst_details("20260401", NO)));
+    committed(api.import_tally_with(&first, "Test Traders", &CancelToken::new()));
     let mut cement = item(&books(&api), "Cement");
     cement.reverse_charge = true;
     match api.execute(Command::AlterStockItem(cement)).unwrap() {
@@ -439,12 +463,35 @@ fn a_pull_again_keeps_the_flag_set_here_when_the_export_leaves_it_out() {
         Outcome::Unsupported(u) => panic!("{u:?}"),
     }
     let before = books(&api);
-    let again = committed(api.repull_tally_with(&export, "Test Traders", &CancelToken::new()));
-    // derived: the export is the same and does not carry the flag, so nothing changes: the
-    // company's Yes stays, as its other fields the export does not carry do.
+    let silent = fake(live_item("Cement", "si-cem", &gst_details("20260401", "")));
+    let again = committed(api.repull_tally_with(&silent, "Test Traders", &CancelToken::new()));
+    // derived: the export no longer says, so the company's Yes stays, as its other fields the
+    // export does not carry do; nothing else changed, so nothing is committed.
     assert_eq!(again.events, 0, "{again:?}");
     assert_eq!(books(&api), before);
-    assert!(item(&books(&api), "Cement").reverse_charge);
+    // derived: the pull warns about the flag by name.
+    assert!(
+        again
+            .warnings
+            .iter()
+            .any(|w| w.contains("Cement") && w.contains("Applicable for Reverse Charge")),
+        "{again:?}"
+    );
+}
+
+#[test]
+fn the_live_pull_refuses_a_new_item_with_a_rate_whose_export_leaves_the_flag_out() {
+    let (_dir, mut api) = live_setup();
+    let export = fake(live_item("Cement", "si-cem", &gst_details("20260401", "")));
+    match api.import_tally_with(&export, "Test Traders", &CancelToken::new()) {
+        // derived: No would be a guess that prices the 5% item as forward charge.
+        Ok(Outcome::Unsupported(u)) => {
+            let text = format!("{} {}", u.what, u.reason);
+            assert!(text.contains("Cement"), "{u:?}");
+            assert!(text.contains("Applicable for Reverse Charge"), "{u:?}");
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
 }
 
 #[test]

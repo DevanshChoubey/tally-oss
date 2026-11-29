@@ -432,9 +432,33 @@ pub(crate) struct ItemPlan {
     /// "Applicable for Reverse Charge" as the export says it; `None` when it does not say, so a
     /// master already in the company keeps its own value (`item.reverse_charge` is then No).
     pub(crate) reverse_charge: Option<bool>,
+    /// Whether the item comes with a GST rate of its own, so a purchase of it can be priced.
+    pub(crate) priced: bool,
 }
 
 impl ItemPlan {
+    /// Refuses a new item that comes with a rate but whose export does not say "Applicable for
+    /// Reverse Charge": neither the schema page nor the help says what a missing flag means, so
+    /// No would be a guess that prices a purchase of the item as forward charge. An item with no
+    /// rate here prices nothing, so it is created (with No) and the note asks for both.
+    ///
+    /// # Errors
+    /// [`MapError::Unsupported`] for such an item.
+    pub(crate) fn check_new(&self, object: &str) -> Result<(), MapError> {
+        if self.reverse_charge.is_none() && self.priced {
+            return Err(unsupported(
+                format!(
+                    "{object}: its GST details give a rate but do not say whether \"Applicable \
+                     for Reverse Charge\" is set"
+                ),
+                "a missing flag is not taken as No, which would tax a purchase of the item as \
+                 forward charge; create the item here and set the flag with its rate, or export \
+                 it with its GST details in full",
+            ));
+        }
+        Ok(())
+    }
+
     /// The batch masters the openings need, numbered from `first`.
     pub(crate) fn batches(&self, item: StockItemId, first: u64) -> Result<Vec<Batch>, MapError> {
         let mut out: Vec<Batch> = Vec::new();
@@ -539,11 +563,11 @@ pub(crate) fn stock_item(
     };
     let aliases = item_aliases(f);
     let reverse_charge = reverse_charge_said(&object, f.extra)?;
+    let priced = !gst_history.is_empty();
     if reverse_charge.is_none() && children(f.extra, "GSTDETAILS.LIST").next().is_some() {
         dropped.push(
-            "the GST details do not say whether \"Applicable for Reverse Charge\" is set: a new \
-             item is created with No, an item already here keeps its own; check it before a \
-             purchase of it"
+            "the GST details do not say whether \"Applicable for Reverse Charge\" is set: an \
+             item already here keeps its own; set it on the item with its GST rate"
                 .to_owned(),
         );
     }
@@ -568,6 +592,7 @@ pub(crate) fn stock_item(
         batch_openings,
         dropped,
         reverse_charge,
+        priced,
     })
 }
 

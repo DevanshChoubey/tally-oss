@@ -159,6 +159,7 @@ impl StockItemPlan {
             batch_openings: self.batch_openings.clone(),
             dropped: Vec::new(),
             reverse_charge: Some(self.item.reverse_charge),
+            priced: !self.item.gst_history.is_empty(),
         };
         let object = format!("stock item '{}'", created.name);
         let batches = plan
@@ -505,6 +506,7 @@ fn stock_item_step(
             | MasterBehaviour::ModifyWithNewData,
         ) => {
             let plan = build().map_err(|e| from_map(object, &e))?;
+            plan.check_new(object).map_err(|e| from_map(object, &e))?;
             Ok(MasterPlan {
                 step: MasterStep::CreateStockItem(StockItemPlan {
                     item: plan.item,

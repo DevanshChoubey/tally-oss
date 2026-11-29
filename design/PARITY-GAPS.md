@@ -201,8 +201,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   "Schema Changes in GST Details", help.tallysolutions.com/what-are-the-changes-in-xml-tags/, read
   2026-11-29; written `ISREVERSECHARGEAPPLICABLE` inside `GSTDETAILS.LIST`, a spelling derived from
   the storage name, pending an observed export). Dated GST details that disagree on it refuse the
-  item. GST details that leave it out create a new item with No and a note naming the flag; Modify
-  with New Data and a pull again keep the company's own value then.
+  item. Neither page says what a missing flag means, so it is never taken as No: a new item with a
+  rate whose GST details leave it out is refused (an exception in the file import, the whole live
+  pull); one with no rate here (details from its stock group) is created with a note naming the
+  flag, and prices nothing until its rate and flag are set; an item the company already holds
+  keeps its own flag under Modify with New Data and a pull again.
 - **NOT BUILT** a ledger's GST details from the XML import or live pull (the ledger comes in
   without them): a ledger whose GST details say "Applicable for Reverse Charge" Yes is refused (an
   exception in the file import, the whole pull in the live pull), so its mark is never lost. Stock
