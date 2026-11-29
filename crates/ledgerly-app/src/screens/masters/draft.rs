@@ -115,6 +115,8 @@ pub struct GstDraft {
     /// The nature of transaction of a sales ledger for exports and SEZ supplies; `None` when not
     /// set.
     pub nature: Option<NatureOfTransaction>,
+    /// "Applicable for Reverse Charge": a purchase through the ledger is marked reverse charge.
+    pub reverse_charge: bool,
 }
 
 /// A ledger form.
@@ -226,6 +228,8 @@ pub struct StockItemDraft {
     pub hsn: String,
     /// Batch tracking.
     pub batches: bool,
+    /// "Applicable for Reverse Charge": a purchase of the item is marked reverse charge.
+    pub reverse_charge: bool,
 }
 
 impl Default for StockItemDraft {
@@ -238,6 +242,7 @@ impl Default for StockItemDraft {
             valuation: ValuationMethod::AverageCost,
             hsn: String::new(),
             batches: false,
+            reverse_charge: false,
         }
     }
 }
@@ -364,6 +369,7 @@ impl MasterDraft {
                     valuation: i.valuation,
                     hsn: i.hsn.as_ref().map_or_default(|h| h.as_str().to_owned()),
                     batches: i.batches_enabled,
+                    reverse_charge: i.reverse_charge,
                 }))
             }
             MasterSnapshot::Godown(g) => Outcome::Value(MasterDraft::Godown(TreeDraft {
@@ -668,6 +674,7 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
             taxability: g.taxability,
             rate_percent: g.rate_percent.map_or_default(|r| r.0.to_string()),
             nature: g.nature,
+            reverse_charge: g.reverse_charge,
         }),
     }
 }
@@ -909,6 +916,7 @@ fn build_gst(g: &GstDraft) -> Result<GstClassification, MasterError> {
         taxability: g.taxability,
         rate_percent,
         nature: g.nature,
+        reverse_charge: g.reverse_charge,
     })
 }
 
@@ -1182,6 +1190,7 @@ fn build_stock_item(
         gst_history: orig.map_or_default(|o| o.gst_history.clone()),
         valuation: d.valuation,
         batches_enabled: d.batches,
+        reverse_charge: d.reverse_charge,
         opening: orig.map_or_default(|o| o.opening.clone()),
         standard_costs: orig.map_or_default(|o| o.standard_costs.clone()),
         tally: orig.and_then(|o| o.tally.clone()),

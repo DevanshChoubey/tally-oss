@@ -143,6 +143,7 @@ fn eighteen_percent() -> GstClassification {
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::new(18, 0))),
         nature: None,
+        reverse_charge: false,
     }
 }
 

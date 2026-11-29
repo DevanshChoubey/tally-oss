@@ -106,6 +106,7 @@ fn books() -> Books {
         gst_history: Vec::new(),
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
@@ -229,6 +230,7 @@ fn block_for_10000() -> GstBlock {
             round_off: Paise::ZERO,
         },
         eligible_itc: None,
+        reverse_charge: None,
     }
 }
 

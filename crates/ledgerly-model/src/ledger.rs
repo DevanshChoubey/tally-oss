@@ -152,6 +152,12 @@ pub struct GstClassification {
     /// set. Added in round s23; older events decode with `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nature: Option<NatureOfTransaction>,
+    /// "Applicable for Reverse Charge" set in the ledger's GST details: a purchase through it is
+    /// marked reverse charge unless the purchase sets otherwise
+    /// (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>, read 2026-11-29). Added in
+    /// round s23; older events decode with `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reverse_charge: bool,
 }
 
 /// The nature of transaction set on a sales ledger for exports and supplies to an SEZ: it carries

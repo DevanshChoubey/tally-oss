@@ -115,6 +115,7 @@ fn books() -> Books {
         gst_history: Vec::new(),
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,

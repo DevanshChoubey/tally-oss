@@ -514,6 +514,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"masters.ledgers","kind":"happy","hash":"screen=masters&state=ledgers","title":"Masters, ledgers","description":"Ledgers by group with engine balances; filter as you type."},
  {"id":"masters.export-sales-ledger","kind":"happy","hash":"screen=masters&state=export-sales-ledger","title":"Masters, export sales ledger","description":"A sales ledger's GST classification with its nature of transaction, Exports – LUT/Bond: a sale through it is zero-rated under LUT."},
  {"id":"masters.overseas-party","kind":"happy","hash":"screen=masters&state=overseas-party","title":"Masters, buyer outside India","description":"A party ledger registered as Overseas: no GSTIN, the address, and the country picked from the e-invoice system's country list, whose code the export e-invoice sends."},
+ {"id":"masters.rcm-service-ledger","kind":"happy","hash":"screen=masters&state=rcm-service-ledger","title":"Masters, service under reverse charge","description":"A purchase ledger for goods transport by road (SAC 996791, 5%) marked Applicable for Reverse Charge: a purchase through it is marked reverse charge."},
  {"id":"masters.ledger-detail","kind":"happy","hash":"screen=masters&state=ledger-detail","title":"Masters, party detail","description":"Party ledger: GSTIN with check, state, credit days, open bills."},
  {"id":"masters.items","kind":"happy","hash":"screen=masters&state=items","title":"Masters, stock items","description":"Items with HSN, GST rate, stock and value from the stock engine."},
  {"id":"masters.create-ledger","kind":"happy","hash":"screen=masters&state=create-ledger","title":"Masters, create ledger","description":"Create a party ledger; GSTIN fills the state and checks the check character."},
@@ -543,7 +544,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"backup.updates-failed","kind":"validation-error","hash":"screen=backup&state=updates-failed","title":"Updates, could not check","description":"A refused or rate-limited request (403), a 404 or no network reads Could not check, with the reason."},
  {"id":"setup.done","kind":"happy","hash":"screen=setup&state=done","title":"Setup, done","description":"Company created; the first three things to do, each with its key."},
  {"id":"ai-settings.off","kind":"offline-ai","hash":"screen=ai-settings&state=off","title":"AI and privacy, off","description":"Off is selected; On this computer and Cloud are disabled, tagged Not in this release. Every AI entry point is hidden; rule checks and engine matching still work."},
-{"id":"masters.create-item","kind":"happy","hash":"screen=masters&state=create-item","title":"Masters, new stock item","description":"The stock item form: name, alias, under, unit, valuation, HSN/SAC and batches; Save needs a unit."},
+{"id":"masters.create-item","kind":"happy","hash":"screen=masters&state=create-item","title":"Masters, new stock item","description":"The stock item form: name, alias, under, unit, valuation, HSN/SAC, batches and Applicable for Reverse Charge; Save needs a unit."},
 {"id":"home.new-tab","kind":"happy","hash":"screen=home&state=default&tabs=2","title":"Home, new tab with a company open","description":"Ctrl+T with a company open opens Home in a second tab; the tab strip shows both, New tab and Close tab."},
 {"id":"profit-and-loss.print-error","kind":"error","hash":"screen=profit-and-loss&state=print-error","title":"Profit and loss, not printed","description":"The PDF could not be made from the engine answer; the reason is said in words, the report stays on screen and nothing is written."},
 {"id":"profit-and-loss.print-config","kind":"happy","hash":"screen=profit-and-loss&state=print-config","title":"Profit and loss, print settings","description":"The print preview with the settings changed: A5 paper, 2 copies, Pages to print and First page number set; the page and the facts beside it follow."},
@@ -593,6 +594,8 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id":"setup.rail","kind":"happy","hash":"screen=setup&state=welcome&rail=1","title":"Cold start, sidebar collapsed to the rail","description":"Ctrl+\\ folds the sidebar to its 60 px rail: icons only, labels hidden."},
  {"id": "purchase.default", "kind": "happy", "hash": "screen=purchase&state=default", "title": "Purchase, typed by hand", "description": "F9 purchase with no bill photo: supplier bill, item lines and IGST computed by the engine (Nilgiri in Karnataka, place of supply Maharashtra, so IGST)."},
  {"id": "purchase.validation-error", "kind": "validation-error", "hash": "screen=purchase&state=validation-error", "title": "Purchase, validation errors", "description": "A missing quantity and an unknown item block saving; each error names its line and the fix."},
+ {"id": "purchase.reverse-charge", "kind": "happy", "hash": "screen=purchase&state=reverse-charge", "title": "Purchase under reverse charge", "description": "A transporter's bill through the reverse-charge freight ledger: the purchase is marked, the supplier charges no tax, and the engine shows the CGST and SGST you owe from the supply date."},
+ {"id": "purchase.reverse-charge-no-date", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-no-date", "title": "Purchase under reverse charge, no supply date", "description": "The same purchase with the supply date left empty: the engine refuses the reverse-charge tax and says why."},
  {"id": "credit-note.default", "kind": "happy", "hash": "screen=credit-note&state=default", "title": "Credit note against SI/0412", "description": "Sales return of 10 sets of brass nozzles to Shree Ganesh Traders: CGST and SGST reversed, reference to the invoice kept."},
  {"id": "credit-note.validation-error", "kind": "validation-error", "hash": "screen=credit-note&state=validation-error", "title": "Credit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."},
  {"id": "debit-note.default", "kind": "happy", "hash": "screen=debit-note&state=default", "title": "Debit note against RP/5398", "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."},
@@ -2418,7 +2421,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld span2"><label>Name</label><input value="" placeholder="name of the item"></div><div class="fld"><label>Alias</label><input value=""></div>
     <div class="fld"><label>Under</label><div class="ro">(none)</div></div>
     <div class="fld"><label>Unit</label><div class="ro"><span class="t2">(choose)</span></div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
-    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
     <div class="vfoot"><div class="meta">A unit is needed before the item can be saved.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','items')}">Cancel ${kb('Esc')}</button><button class="btn primary">Save ${kb('Ctrl+A')}</button></div></div></div>`;
   if(st==='items-empty') return head+`<div class="card"><div class="empty">${ic('users')}<h2>No stock items yet</h2><p>Create the first stock item with Alt+C.</p><div class="actions" style="justify-content:center;margin-top:12px"><button class="btn primary" data-go="${hashFor('masters','create-item')}">${ic('plus')}Create stock item ${kb('Alt+C')}</button></div></div></div>`;
   if(st==='ledgers'){return head+`<div class="qe" style="margin-bottom:12px">${ic('search')}<input id="mf" placeholder="Filter ledgers: name, group, GSTIN or alias" aria-label="Filter ledgers"></div><div class="card"><table class="t" id="ml"><thead><tr><th>Ledger</th><th>Group</th><th>GSTIN</th><th class="num">Balance ${prov('eng','engine')}</th></tr></thead><tbody>
@@ -2441,6 +2444,15 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld"><label>Registration</label><input value="Overseas"></div><div class="fld"><label>GSTIN</label><input value=""></div><div class="fld"><label>State</label><input value="From the GSTIN"></div><div class="fld"><label for="ml-country">Country</label><input id="ml-country" value="${esc(L.country)}"></div>
     <div class="fld span2"><label>Address</label><input value="${esc(L.street)}"></div><div class="fld span2"><label>City</label><input value="${esc(L.city)}"></div></div>
     <div class="vfoot"><div class="meta">The country is picked from the list of the e-invoice system's country codes; the export e-invoice sends its code.</div></div></div>`}
+  /* A service bought under reverse charge (help.tallysolutions.com/gst-reverse-charge-mechanism/, read 2026-11-29): the
+     ledger's GST details carry "Applicable for Reverse Charge", and a purchase through it is marked. GTA by road is SAC 996791
+     at 5%, notified under 13/2017-CT(R) sl.1 (the bundled RCM pack). */
+  if(st==='rcm-service-ledger')return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label>Name</label><input value="GTA freight"></div><div class="fld"><label>Under</label><input value="Purchase Accounts"></div><div class="fld"><label>Balance</label><div class="ro">${inr(0)}</div></div>
+    <div class="fld span2"><label>GST classification</label><div class="ro">${badge('On','b-ok')}</div></div>
+    <div class="fld"><label>HSN/SAC</label><input value="996791"></div><div class="fld"><label>Taxability</label><input value="Taxable"></div><div class="fld"><label>Rate %</label><input class="num" value="5"></div>
+    <div class="fld span2"><label>Nature of transaction</label><input value="Not set"></div><div class="fld span2"><label for="ml-rcm">Applicable for Reverse Charge</label><input id="ml-rcm" value="Yes"></div></div>
+    <div class="vfoot"><div class="meta">A purchase through this ledger is marked reverse charge: the supplier charges no tax and you pay it.</div></div></div>`;
   if(st==='ledger-detail'){const L=LED.sgt;const g=gstinCheck(L.gstin);const bills=openBills().filter(x=>x.led==='sgt');
    return head+`<div class="grid g-main"><div class="card vsheet"><div class="vhead">
     <div class="fld span2"><label>Name</label><input value="${esc(L.name)}"></div><div class="fld"><label>Alias</label><input value="${L.alias}"></div><div class="fld"><label>Under</label><input value="Sundry debtors"></div>
@@ -2462,7 +2474,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
  },
  mount(st){const f=$('#mf');if(f)f.addEventListener('input',()=>{const q=f.value.toLowerCase();$$('#ml tr[data-row]').forEach(r=>r.style.display=r.dataset.q.includes(q)?'':'none')});
   if(st==='gstin-error'){const g=$('#cl-gstin');g&&g.focus()}
-  if(st==='export-sales-ledger'||st==='overseas-party'){const g=$(st==='overseas-party'?'#ml-country':'#ml-nature');g&&g.focus()}},
+  if(st==='export-sales-ledger'||st==='overseas-party'||st==='rcm-service-ledger'){const g=$(st==='overseas-party'?'#ml-country':st==='rcm-service-ledger'?'#ml-rcm':'#ml-nature');g&&g.focus()}},
  key(k,e,st){
   if(k==='Alt+C'){go(hashFor('masters','create-ledger'),'screen-push');return true}
   if(st==='suggested-ledger'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('masters','ledgers'));toast('Ledger "Printing and stationery" created under Indirect expenses.',true)});return true}if(k==='Alt+D'){go(hashFor('bank','default'));toast('No ledger created.',true);return true}}
@@ -2472,7 +2484,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(isTyping()&&k==='ArrowDown'){document.activeElement.blur();listMove('#ml',0);return true}
   return listKeys('#ml',k)},
  back(st){return ['ledgers'].includes(st)?hashFor('home'):hashFor('masters','ledgers')},
- keys(st){return ['create-ledger','gstin-error','ledger-detail','export-sales-ledger','overseas-party'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
+ keys(st){return ['create-ledger','gstin-error','ledger-detail','export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
 };
 
 /* ---------- keyboard map ---------- */
@@ -2681,9 +2693,41 @@ const errNote = (lines) => `<div class="note bad" role="alert" style="margin:0 1
    Eligible input credit: the Purchases ledger is marked eligible (CGST Act s.16(1); the accounting product marks a purchase ineligible with
    "Is ineligible for input credit?", help.tallysolutions.com/docs/te9rel66/Tax_India/gst/gst_accounting_for_ineligible_itc.htm, read 2026-11-26),
    so all of the IGST, 7,801.20, is eligible. It is the credit before the s.16(2) conditions (the bill in 2B, receipt, payment) are met. */
+/* A purchase under reverse charge (help.tallysolutions.com/gst-reverse-charge-mechanism/, read 2026-11-29): the ledger's
+   "Applicable for Reverse Charge" marks the purchase, F12 sets it for this purchase alone, and the supplier charges no tax, so the
+   invoice total is the taxable value. Hand check: GTA freight 10,000.00 from Deccan Roadways (unregistered, Maharashtra 27),
+   place of supply 27, SAC 996791 at 5% (13/2017-CT(R) sl.1): CGST 2.5% = 250.00 and SGST 2.5% = 250.00, owed by Godavari.
+   The supply date is asked only on a marked purchase: under reverse charge the time of supply follows s.12(3)/13(3) (receipt,
+   payment or the 31st/61st day after the invoice), which the voucher date does not give; empty, the engine refuses. */
+function rcmPurchase(dated){
+  const taxable=R(10000), cg=R(250), sg=R(250);
+  const nc='—';
+  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; tax is recomputed by the GST engine on every keystroke',
+    `<button class="btn primary" data-cmd="save" ${dated?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
+    <div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0457</div></div>
+    <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld"><label>Applicable for Reverse Charge ${kb('F12')}</label><div class="ro">Yes <span class="t2">· from GTA freight</span></div></div>
+    <div class="fld"><label for="p-supply">Supply date</label><input id="p-supply" value="${dated?'21 Nov 2026':''}" ${dated?'':'class="invalid"'}></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
+    <tr><td class="n">1</td><td>GTA freight</td><td class="num">10000</td><td class="num">${dated?'5%':''}</td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Freight on the Nilgiri consignment, Pune to Ahmednagar"></div>
+     <div class="meta">Each line is checked when you leave it. Save waits until every line is complete.</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${dated?inr(taxable):nc}</span></div>
+     <div class="taxrow"><span class="lab">Round off</span><span class="num">${dated?inr(0):nc}</span></div>
+     <div class="taxrow tot"><span class="lab">Invoice total ${dated?prov('eng','engine'):''}</span><span class="num">${dated?inr(taxable):nc}</span></div></div>
+     ${dated?`<div class="taxbox" style="margin-top:8px"><div class="taxrow"><span class="lab"><b>You pay under reverse charge</b></span><span class="num"></span></div>
+     <div class="taxrow"><span class="lab">CGST</span><span class="num">${inr(cg)}</span></div><div class="taxrow"><span class="lab">SGST</span><span class="num">${inr(sg)}</span></div></div>
+     <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>Not computed: credit under reverse charge follows the payment of the tax, which a draft cannot know</b></div>`
+     :`<div class="note warn" role="alert" style="margin-top:8px">Not supported yet: time of supply under reverse charge (set the supply date: under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date)</div>`}</div></div>
+  </div>`;
+}
 const PURCH_LINES = [['hdpe32',10,R(2050)],['bv50',100,R(228.4)]];
 SCREENS.purchase = {title:'Purchase',default:'default',
  render(st){
+  if(st.startsWith('reverse-charge'))return rcmPurchase(st==='reverse-charge');
   const bad = st==='validation-error';
   const lines = bad ? [['hdpe32',null,R(2050)],[null,50,R(228.4),'Brass elbow 25 mm']] : PURCH_LINES;
   const inv = computeInvoice(lines.filter(l=>l[0]).map(([item,qty,rate])=>({item,qty,rate})), LED.nilgiri.st);
@@ -2711,11 +2755,11 @@ SCREENS.purchase = {title:'Purchase',default:'default',
      <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>${bad?'Not computed':inr(inv.igst)}</b></div></div></div>
   </div>`;
  },
- mount(st){const i=$('.lines tbody tr.active input, .lines tbody tr input');i&&i.focus()},
+ mount(st){if(st.startsWith('reverse-charge')){const d=$('#p-supply');d&&d.focus();return}const i=$('.lines tbody tr.active input, .lines tbody tr input');i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Purchase PB/0145 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){return [['','Purchase'],['Enter','Next field'],['Alt+C','Create master'],...(AI_IN_RELEASE?[['Ctrl+Alt+O','Read a bill']]:[]),['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){return [['','Purchase'],['Enter','Next field'],['Alt+C','Create master'],['F12','Reverse charge'],...(AI_IN_RELEASE?[['Ctrl+Alt+O','Read a bill']]:[]),['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* credit note against SI/0412 (Shree Ganesh Traders, Maharashtra) and debit note against Rupa Polymers' bill RP/5398 (the sample's

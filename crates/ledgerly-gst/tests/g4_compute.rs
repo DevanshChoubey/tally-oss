@@ -115,6 +115,7 @@ fn item_with(gst_history: Vec<GstHistory>) -> StockItem {
         gst_history,
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        reverse_charge: false,
         opening: vec![],
         standard_costs: vec![],
         tally: None,
@@ -191,6 +192,7 @@ fn masters(base: BaseVoucherKind, gst_history: Vec<GstHistory>) -> Masters {
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::new(5, 0))),
         nature: None,
+        reverse_charge: false,
     };
     m.ledgers.insert(
         SALES_LEDGER,

@@ -30,6 +30,7 @@ fn item(method: ValuationMethod, opening: Vec<OpeningStock>) -> StockItem {
         gst_history: vec![],
         valuation: method,
         batches_enabled: false,
+        reverse_charge: false,
         opening,
         standard_costs: vec![],
         tally: None,

@@ -165,6 +165,7 @@ fn class(hsn: Option<&str>, taxability: Taxability, percent: Option<i64>) -> Gst
         taxability,
         rate_percent: percent.map(|p| Rate(Decimal::new(p, 0))),
         nature: None,
+        reverse_charge: false,
     }
 }
 
@@ -246,6 +247,7 @@ fn masters() -> Masters {
             }],
             valuation: ValuationMethod::AverageCost,
             batches_enabled: false,
+            reverse_charge: false,
             opening: vec![],
             standard_costs: vec![],
             tally: None,

@@ -163,6 +163,7 @@ fn masters_events() -> Vec<Event> {
         gst_history: Vec::new(),
         valuation: ValuationMethod::AverageCost,
         batches_enabled: true,
+        reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,

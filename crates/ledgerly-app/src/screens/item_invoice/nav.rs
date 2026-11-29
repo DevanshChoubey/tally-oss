@@ -93,8 +93,23 @@ impl ItemInvoiceScreen {
                 }
             }
         }
+        // The supply date is asked only on a purchase marked reverse charge (`marked`), after the
+        // lines: the mark comes from the lines' ledgers or items.
+        if self.marked {
+            order.push(Field::SupplyDate);
+        }
         order.push(Field::Narration);
         order
+    }
+
+    /// Where Enter on a blank last line goes: the supply date on a purchase marked reverse
+    /// charge, else the narration.
+    fn after_lines(&self) -> Field {
+        if self.marked {
+            Field::SupplyDate
+        } else {
+            Field::Narration
+        }
     }
 
     /// The field the keyboard starts on: the first step of the Enter order, the party on a sale.
@@ -127,6 +142,7 @@ impl ItemInvoiceScreen {
             | Field::Account
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -166,6 +182,7 @@ impl ItemInvoiceScreen {
             | Field::Account
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -208,9 +225,11 @@ impl ItemInvoiceScreen {
     /// Enter: checks the field that has the keyboard and moves on.
     pub fn submit(&mut self, masters: &Masters) {
         self.notice = None;
+        self.marked = self.draft.is_reverse_charge(masters);
         let step = match self.focus {
             Field::Date => self.submit_date(),
             Field::ReferenceDate => self.submit_reference_date(),
+            Field::SupplyDate => self.submit_supply_date(),
             Field::Party => self.submit_party(masters),
             Field::Account => self.submit_account(masters),
             Field::Place => self.submit_place(),
@@ -229,10 +248,25 @@ impl ItemInvoiceScreen {
                 Step::Stay
             }
         };
+        self.marked = self.draft.is_reverse_charge(masters);
         match step {
             Step::Next => self.advance(),
             Step::Goto(field) => self.move_to(field),
             Step::Stay => {}
+        }
+    }
+
+    /// Enter on the supply date: empty goes on (the engine then refuses the purchase with its own
+    /// reason); typed text must be a date, written out in full.
+    fn submit_supply_date(&mut self) -> Step {
+        match self.draft.supply_date(self.fy) {
+            Ok(date) => {
+                if let Some(date) = date {
+                    self.draft.supply_date_text = format_entry_date(date);
+                }
+                Step::Next
+            }
+            Err(e) => self.refuse(e.to_string()),
         }
     }
 
@@ -252,6 +286,7 @@ impl ItemInvoiceScreen {
             | Field::Place
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -396,7 +431,7 @@ impl ItemInvoiceScreen {
                     }
                 }
             }
-            return Step::Goto(Field::Narration);
+            return Step::Goto(self.after_lines());
         }
         let hit = search_items(masters, &row.item_text)
             .into_iter()
@@ -431,6 +466,7 @@ impl ItemInvoiceScreen {
             | Field::Account
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::Item(_)
             | Field::Discount(_)
             | Field::Amount(_)
@@ -501,7 +537,7 @@ impl ItemInvoiceScreen {
             if i.saturating_add(1) == self.draft.particulars.len() {
                 self.draft.particulars.pop();
             }
-            return Step::Goto(Field::Narration);
+            return Step::Goto(self.after_lines());
         }
         let query = row.ledger_text.clone();
         match self.picked_ledger(masters, &query) {

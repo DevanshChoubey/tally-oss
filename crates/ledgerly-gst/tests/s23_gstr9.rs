@@ -219,6 +219,7 @@ fn masters() -> Masters {
             }],
             valuation: ValuationMethod::AverageCost,
             batches_enabled: false,
+            reverse_charge: false,
             opening: vec![],
             standard_costs: vec![],
             tally: None,
@@ -233,6 +234,7 @@ fn masters() -> Masters {
                 taxability: Taxability::Taxable,
                 rate_percent: Some(rate(5)),
                 nature: None,
+                reverse_charge: false,
             }),
             party: None,
             ..party_ledger(SALES_LEDGER, RegistrationType::Regular, None, KARNATAKA)

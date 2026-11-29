@@ -874,6 +874,7 @@ fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool) {
             taxability: Taxability::Taxable,
             rate_percent: String::new(),
             nature: None,
+            reverse_charge: false,
         },
     );
     ui.end_row();
@@ -1029,6 +1030,12 @@ fn draw_gst(ui: &mut Ui, g: &mut GstDraft) {
         &mut g.nature,
         &named(&TRANSACTION_NATURES, transaction_nature_label),
     );
+    switch_row(
+        ui,
+        1,
+        &crate::i18n::lit("Applicable for Reverse Charge"),
+        &mut g.reverse_charge,
+    );
     ui.end_row();
 }
 
@@ -1137,5 +1144,11 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft) {
         1,
         &crate::i18n::t("masters.field.track_batches"),
         &mut d.batches,
+    );
+    switch_row(
+        ui,
+        1,
+        &crate::i18n::lit("Applicable for Reverse Charge"),
+        &mut d.reverse_charge,
     );
 }

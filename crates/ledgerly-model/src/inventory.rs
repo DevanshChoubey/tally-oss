@@ -88,6 +88,11 @@ pub struct StockItem {
     /// chain decides next (see `ledgerly_gst::itc`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ineligible_itc: Option<bool>,
+    /// "Applicable for Reverse Charge" set on this item: a purchase of it is marked reverse charge
+    /// unless the purchase sets otherwise (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>,
+    /// read 2026-11-29). Added in round s23; older events decode with `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reverse_charge: bool,
     /// Identity in Tally, when imported.
     pub tally: Option<TallyRef>,
 }

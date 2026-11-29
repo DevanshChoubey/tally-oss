@@ -49,6 +49,7 @@ use ledgerly_engine::EngineError;
 use ledgerly_gst::GstError;
 use ledgerly_gst::compute::{GstBreakup, LineTax, compute_voucher_tax};
 use ledgerly_gst::pack::{RulePack, load_pack};
+use ledgerly_gst::rcm::RcmPayable;
 use ledgerly_model::{
     BaseVoucherKind, BillAllocation, BillRefKind, Books, GstLine, LedgerLine, NumberingMethod,
     ReservedLedger, StoredGst, TaxLedgerKind, Voucher, VoucherMode,
@@ -76,6 +77,9 @@ pub struct InvoiceGst {
     pub rate_rows: Vec<RateRow>,
     /// The input credit of a purchase draft; `None` for any other kind of voucher (never zero).
     pub eligible_itc: Option<Outcome<EligibleItc>>,
+    /// The tax the company owes on a purchase marked reverse charge, which the supplier does not
+    /// charge and the purchase does not post; `None` on any other voucher.
+    pub reverse_charge: Option<RcmPayable>,
 }
 
 /// The input tax credit of a purchase draft, by the rule GSTR-3B 4(A) uses. It cannot know the
@@ -190,6 +194,9 @@ impl Api {
                     "only an item invoice without ledger lines, or an accounting invoice with only its particulars, gets its lines from the tax engine",
                 ));
             }
+        }
+        if v.reverse_charge {
+            return reverse_charge_invoice(books, v, bills);
         }
         let breakup = match compute_for(books, v, &pack)? {
             Outcome::Value(b) => b,
@@ -680,6 +687,103 @@ fn format_rupees(p: Paise) -> String {
     ledgerly_core::format::format_inr(p)
 }
 
+/// The lines and block of a purchase marked reverse charge
+/// (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>, read 2026-11-29): the supplier
+/// charges no tax, so the invoice is the taxable value (rounded to the rupee as every invoice is)
+/// with no tax lines, and the tax the company owes is [`InvoiceGst::reverse_charge`], from
+/// [`ledgerly_gst::rcm::reverse_charge_for_company`] at the voucher's supply date. Anything that
+/// module cannot decide (no supply date, a mark the rule pack disagrees with, a sale) is its
+/// `Unsupported`.
+fn reverse_charge_invoice(
+    books: &Books,
+    v: &Voucher,
+    bills: &[PartyBill],
+) -> Result<Outcome<InvoiceGst>, ApiError> {
+    use ledgerly_gst::rcm::{RcmLiability, reverse_charge_for_company};
+    let pack = crate::gst::bundled_pack()?;
+    // Without a supply date the module refuses before it reads the rules; the voucher date only
+    // selects a rule set for that refusal.
+    let tos = v.supply_date.unwrap_or(v.date);
+    let rules = match pack.for_time_of_supply(tos) {
+        Outcome::Value(rules) => rules,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let payable = match reverse_charge_for_company(v, &books.masters, &rules, &books.company)? {
+        Outcome::Value(RcmLiability::Payable(p)) => p,
+        Outcome::Value(RcmLiability::NotApplicable(reason)) => {
+            return Ok(Outcome::unsupported(
+                "a purchase marked reverse charge",
+                format!(
+                    "the rule pack says reverse charge does not apply ({reason:?}); clear the mark or check the supplier and the HSN/SAC"
+                ),
+            ));
+        }
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let mut lines = Vec::with_capacity(payable.lines.len());
+    for l in &payable.lines {
+        lines.push(LineTax {
+            source: l.source,
+            taxability: ledgerly_model::Taxability::Taxable,
+            taxable: l.taxable,
+            rate_percent: l.rate_percent,
+            cgst: Decimal::ZERO,
+            sgst: Decimal::ZERO,
+            utgst: Decimal::ZERO,
+            igst: Decimal::ZERO,
+            cess: Decimal::ZERO,
+        });
+    }
+    let total = payable.taxable_total;
+    let rounded = ledgerly_core::round_rupees_to_paise(
+        total.to_rupees(),
+        ledgerly_core::RoundingRule::HalfUpToRupee,
+    )
+    .map_err(GstError::from)?;
+    let breakup = GstBreakup {
+        pack_version: payable.pack_version.clone(),
+        heads: payable.heads,
+        lines,
+        taxable_total: total,
+        totals: ledgerly_gst::compute::TaxTotals {
+            cgst: Paise::ZERO,
+            sgst: Paise::ZERO,
+            utgst: Paise::ZERO,
+            igst: Paise::ZERO,
+            cess: Paise::ZERO,
+        },
+        total_before_round_off: total,
+        round_off: rounded.checked_sub(total).map_err(GstError::from)?,
+        policy: ledgerly_gst::compute::RoundingPolicy::HeadTotalsToPaiseInvoiceToRupee,
+    };
+    // An item invoice takes its accounts from the stock lines: every line must be one the module
+    // taxed, or the party line would leave some out.
+    if v.mode == VoucherMode::ItemInvoice {
+        let mut sum = Paise::ZERO;
+        for l in &v.inventory_lines {
+            sum = sum.checked_add(l.amount).map_err(GstError::from)?;
+        }
+        if sum != total {
+            return Ok(Outcome::unsupported(
+                "a purchase marked reverse charge",
+                format!(
+                    "the lines total Rs {} but the taxable value under reverse charge is Rs {}; an exempt or non-GST line on a reverse-charge purchase is not handled",
+                    sum.to_rupees(),
+                    total.to_rupees()
+                ),
+            ));
+        }
+    }
+    let invoice = match build_invoice(books, v, breakup, bills, &all_tax_ledgers(books))? {
+        Outcome::Value(i) => i,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    Ok(Outcome::Value(InvoiceGst {
+        reverse_charge: Some(payable),
+        ..invoice
+    }))
+}
+
 /// Builds the lines and block of an item invoice from the engine's tax.
 #[expect(
     clippy::too_many_lines,
@@ -801,6 +905,7 @@ pub(crate) fn build_invoice(
         stored,
         rate_rows,
         eligible_itc,
+        reverse_charge: None,
     }))
 }
 

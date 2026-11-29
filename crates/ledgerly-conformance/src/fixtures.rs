@@ -435,6 +435,7 @@ fn plain_ledgers() -> Vec<Ledger> {
         taxability: Taxability::Taxable,
         rate_percent: None,
         nature: None,
+        reverse_charge: false,
     };
     let mut cash = ledger(LEDGER_CASH, "Cash", G_CASH);
     cash.reserved = Some(ReservedLedger::Cash);
@@ -617,6 +618,7 @@ fn stock_item(id: StockItemId, name: &str, gst_percent: Option<i64>) -> StockIte
             .collect(),
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,

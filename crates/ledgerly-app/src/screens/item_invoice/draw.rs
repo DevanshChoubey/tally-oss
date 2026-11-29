@@ -269,6 +269,7 @@ fn row_of(field: Field) -> Option<usize> {
         | Field::Account
         | Field::Reference
         | Field::ReferenceDate
+        | Field::SupplyDate
         | Field::Ledger(_)
         | Field::LedgerAmount(_)
         | Field::BillKind(_)
@@ -644,6 +645,76 @@ fn einvoice_cell(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>, state:
     }
 }
 
+/// The "Applicable for Reverse Charge" readout: Yes or No, then where it comes from (the first
+/// marked ledger or item of the lines), or that F12 set it for this purchase.
+fn rc_readout(marked: bool, source: Option<&str>) -> (String, String) {
+    let tr = &crate::i18n::current();
+    let answer = tr.t(if marked { "invoice.yes" } else { "invoice.no" });
+    let after = match source {
+        Some(source) => tr.tf("invoice.rc_from", &[("source", source)]),
+        None => tr.t("invoice.rc_set_here"),
+    };
+    (answer, after)
+}
+
+/// The reverse-charge fields of a purchase's head: the readout (F12 changes it) and, when
+/// `supply` is given (the purchase is marked), the supply date box, flagged while empty.
+fn rc_fields(
+    ui: &mut Ui,
+    total: f32,
+    cx: &mut Cx<'_>,
+    base: Id,
+    text: &(String, String),
+    supply: Option<&mut String>,
+    supply_shown: Option<String>,
+) -> Vec<(&'static str, Rect)> {
+    let mut out = Vec::new();
+    let shown = sheet::fld(
+        ui,
+        total,
+        1,
+        |ui| {
+            sheet::caption(
+                ui,
+                &crate::i18n::lit("Applicable for Reverse Charge"),
+                Some("F12"),
+            );
+        },
+        |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                cell_text(ui, &text.0, true);
+                cell_text(ui, &text.1, false);
+            });
+        },
+    );
+    out.push(("Applicable for Reverse Charge", shown.response.rect));
+    if let Some(supply) = supply {
+        let empty = supply.trim().is_empty();
+        let shown = sheet::fld(
+            ui,
+            total,
+            1,
+            |ui| sheet::caption(ui, &crate::i18n::lit("Supply date"), None),
+            |ui| {
+                let s = FieldSpec {
+                    id: base.with("supply-date"),
+                    field: Field::SupplyDate,
+                    name: "Supply date",
+                    hint: "dd-mm-yyyy",
+                };
+                let style = Style {
+                    invalid: empty,
+                    ..BOXED
+                };
+                text_field_shown(ui, cx, &s, supply, style, supply_shown);
+            },
+        );
+        out.push(("Supply date", shown.response.rect));
+    }
+    out
+}
+
 /// The tax box for an answer the engine computed: its rows, then the invoice total with its
 /// engine tag, and the total in words.
 fn tax_box(ui: &mut Ui, block: &GstBlock, kind: InvoiceKind) {
@@ -660,6 +731,25 @@ fn tax_box(ui: &mut Ui, block: &GstBlock, kind: InvoiceKind) {
             bad: false,
         }),
     );
+    // A purchase marked reverse charge: the tax the company owes, from the engine, in a box of
+    // its own (index.html, purchase.reverse-charge).
+    if let Some(owed) = &block.reverse_charge {
+        let totals = &owed.totals;
+        let mut rows = vec![(tr.t("invoice.rc_pay"), String::new())];
+        rows.extend(
+            [
+                ("CGST", totals.cgst),
+                ("SGST", totals.sgst),
+                ("UTGST", totals.utgst),
+                ("IGST", totals.igst),
+            ]
+            .into_iter()
+            .filter(|(_, amount)| !amount.is_zero())
+            .map(|(head, amount)| (head.to_owned(), format::amount(amount))),
+        );
+        ui.add_space(8.0);
+        sheet::taxbox_titled(ui, &rows);
+    }
     // The purchase's box has the eligible input credit under it (index.html, purchase `.meta`).
     if let Some((label, value)) = super::itc_line_text(block) {
         let t = tokens(ui);
@@ -702,6 +792,7 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         | Field::Place
         | Field::Reference
         | Field::ReferenceDate
+        | Field::SupplyDate
         | Field::Qty(_)
         | Field::Rate(_)
         | Field::Discount(_)
@@ -1107,6 +1198,22 @@ impl ItemInvoiceScreen {
             .ok()
             .filter(|_| cx.focus != Field::Place)
             .map(place_label);
+        // "Applicable for Reverse Charge" on a purchase: shown when the lines' ledgers or items mark
+        // it, or F12 set it for this purchase; the supply date is asked when it is marked.
+        let marked = self.draft.is_reverse_charge(masters);
+        self.marked = marked;
+        let rc_text = match (purchase, self.draft.reverse_charge) {
+            (false, _) => None,
+            (true, Some(_)) => Some(rc_readout(marked, None)),
+            (true, None) => self
+                .draft
+                .reverse_charge_source(masters)
+                .map(|source| rc_readout(true, Some(&source))),
+        };
+        let supply_shown = parse_entry_date(&self.draft.supply_date_text, fy)
+            .ok()
+            .filter(|_| cx.focus != Field::SupplyDate)
+            .map(crate::ui::format::date);
         let style_of = |plain: bool| if plain { CELL } else { BOXED };
         let account_plain = cx.focus != Field::Account && self.draft.account.is_some();
         let reference_plain =
@@ -1233,7 +1340,7 @@ impl ItemInvoiceScreen {
                             },
                         );
                         note_field(label, shown.response.rect);
-                    } else {
+                    } else if rc_text.is_none() {
                         ui.allocate_space(egui::vec2(sheet::span_width(total, 1), 0.0));
                     }
                     let shown = sheet::fld(
@@ -1274,6 +1381,21 @@ impl ItemInvoiceScreen {
                         },
                     );
                     note_field("Date", shown.response.rect);
+                    if mode != InvoiceMode::Item
+                        && let Some(text) = &rc_text
+                    {
+                        for (name, rect) in rc_fields(
+                            ui,
+                            total,
+                            cx,
+                            base,
+                            text,
+                            marked.then_some(&mut self.draft.supply_date_text),
+                            supply_shown.clone(),
+                        ) {
+                            note_field(name, rect);
+                        }
+                    }
                 } else {
                     let label = kind.reference_label();
                     let shown = sheet::fld(
@@ -1331,6 +1453,23 @@ impl ItemInvoiceScreen {
                     }
                 }
             });
+            if mode == InvoiceMode::Item
+                && let Some(text) = &rc_text
+            {
+                sheet::head_row(ui, |ui| {
+                    for (name, rect) in rc_fields(
+                        ui,
+                        total,
+                        cx,
+                        base,
+                        text,
+                        marked.then_some(&mut self.draft.supply_date_text),
+                        supply_shown.clone(),
+                    ) {
+                        note_field(name, rect);
+                    }
+                });
+            }
             if required {
                 sheet::head_row(ui, |ui| {
                     let shown = sheet::fld(
@@ -1595,6 +1734,7 @@ impl ItemInvoiceScreen {
             | Field::Account
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -1699,6 +1839,7 @@ impl ItemInvoiceScreen {
             | Field::Account
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -2603,6 +2744,7 @@ impl Screen for ItemInvoiceScreen {
                 let mut hints = vec![
                     KeyHint::new("Enter", tr.lit("Next field")),
                     KeyHint::new("Alt+C", tr.lit("Create master")),
+                    KeyHint::new("F12", tr.lit("Reverse charge")),
                 ];
                 if crate::release::ai_enabled() {
                     hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));

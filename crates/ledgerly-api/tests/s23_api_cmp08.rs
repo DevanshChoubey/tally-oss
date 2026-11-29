@@ -166,6 +166,7 @@ fn company_file(composition: bool) -> (tempfile::TempDir, Api) {
         taxability: Taxability::Taxable,
         rate_percent: Some(Rate(Decimal::from(18))),
         nature: None,
+        reverse_charge: false,
     });
     for l in [customer, sales] {
         assert!(matches!(

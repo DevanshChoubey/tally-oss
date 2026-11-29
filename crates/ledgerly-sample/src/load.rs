@@ -339,6 +339,7 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
             },
             rate_percent: Some(Rate(parse_decimal(&field, &g.rate)?)),
             nature: None,
+            reverse_charge: false,
         }),
         None => None,
     };
@@ -457,6 +458,7 @@ fn masters(seed: &Seed, api: &mut Api) -> Result<Keys, SampleError> {
                 }],
                 valuation: ValuationMethod::AverageCost,
                 batches_enabled: false,
+                reverse_charge: false,
                 opening: Vec::new(),
                 standard_costs: Vec::new(),
                 tally: None,

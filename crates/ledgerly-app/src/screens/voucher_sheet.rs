@@ -550,6 +550,34 @@ pub fn taxbox(ui: &mut Ui, rows: &[(String, String)], total: Option<&Total<'_>>)
         });
 }
 
+/// A tax box whose first row is a title in bold (its amount empty), then `rows` as (label,
+/// amount): the box of the tax owed under reverse charge.
+pub fn taxbox_titled(ui: &mut Ui, rows: &[(String, String)]) {
+    let t = tokens(ui);
+    let bw = border_width(kind(ui));
+    Frame::new()
+        .stroke(Stroke::new(bw, t.border))
+        .corner_radius(RADIUS_S)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let width = ui.available_width();
+            ui.set_width(width);
+            let mut rows = rows.iter();
+            if let Some((title, _)) = rows.next() {
+                let font = bold_font(ui, TEXT_BODY);
+                Frame::new()
+                    .inner_margin(Margin::symmetric(12, 6))
+                    .show(ui, |ui| {
+                        ui.set_width(width - 24.0);
+                        ui.label(RichText::new(title).font(font).color(t.text));
+                    });
+            }
+            for (label, value) in rows {
+                tax_row(ui, label, value);
+            }
+        });
+}
+
 /// The total in words under the tax box (`.words`).
 pub fn words(ui: &mut Ui, text: &str) {
     let t = tokens(ui);

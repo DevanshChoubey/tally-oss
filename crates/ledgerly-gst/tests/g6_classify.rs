@@ -81,6 +81,7 @@ fn item_with(gst_history: Vec<GstHistory>, hsn: Option<&str>) -> StockItem {
         gst_history,
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        reverse_charge: false,
         opening: vec![],
         standard_costs: vec![],
         tally: None,
@@ -123,6 +124,7 @@ fn class(taxability: Taxability, percent: Option<i64>, hsn: Option<&str>) -> Gst
         taxability,
         rate_percent: percent.map(|p| Rate(Decimal::new(p, 0))),
         nature: None,
+        reverse_charge: false,
     }
 }
 

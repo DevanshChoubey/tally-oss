@@ -235,6 +235,7 @@ fn widget() -> StockItem {
         }],
         valuation: ValuationMethod::AverageCost,
         batches_enabled: false,
+        reverse_charge: false,
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
@@ -351,6 +352,7 @@ fn services(api: &mut Api) {
             taxability: Taxability::Taxable,
             rate_percent: Some(Rate(Decimal::from(18))),
             nature: None,
+            reverse_charge: false,
         }),
         ..plain(SERVICES, "Service Charges", ReservedGroup::SalesAccounts)
     })));

@@ -209,6 +209,7 @@ fn alt_c_on_an_item_field_opens_nothing() {
             | Field::Number
             | Field::Reference
             | Field::ReferenceDate
+            | Field::SupplyDate
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)

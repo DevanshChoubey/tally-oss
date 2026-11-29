@@ -625,6 +625,7 @@ mod merge {
             },
             ineligible_itc: base.ineligible_itc,
             batches_enabled: base.batches_enabled || fresh.batches_enabled,
+            reverse_charge: false,
             ..fresh.clone()
         }
     }

@@ -166,6 +166,7 @@ fn classified(mut l: Ledger, hsn: &str, percent: i64) -> Ledger {
         taxability: Taxability::Taxable,
         rate_percent: Some(rate(percent)),
         nature: None,
+        reverse_charge: false,
     });
     l
 }

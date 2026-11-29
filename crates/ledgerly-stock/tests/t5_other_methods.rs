@@ -40,6 +40,7 @@ fn item(method: ValuationMethod, opening: &[(i64, i64)], stds: &[(Date, i64)]) -
         gst_history: vec![],
         valuation: method,
         batches_enabled: false,
+        reverse_charge: false,
         opening: opening
             .iter()
             .map(|&(q, r)| OpeningStock {

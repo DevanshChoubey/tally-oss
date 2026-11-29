@@ -242,6 +242,13 @@ pub struct InvoiceDraft {
     pub bills: Vec<BillRow>,
     /// The zero-rated choice and export details (a sale to a party outside India or to an SEZ).
     pub export: ExportDraft,
+    /// "Applicable for Reverse Charge" set for this purchase alone with F12; `None` follows the
+    /// ledgers and items of the lines (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>,
+    /// read 2026-11-29).
+    pub reverse_charge: Option<bool>,
+    /// The date of supply as typed, asked only on a purchase marked reverse charge: the time of
+    /// supply then follows CGST Act s.12(3)/13(3), not the voucher date.
+    pub supply_date_text: String,
 }
 
 impl InvoiceDraft {
@@ -272,6 +279,8 @@ impl InvoiceDraft {
             narration: String::new(),
             bills: Vec::new(),
             export: ExportDraft::default(),
+            reverse_charge: None,
+            supply_date_text: String::new(),
         }
     }
 
@@ -341,6 +350,62 @@ impl InvoiceDraft {
             });
         }
         Ok(out)
+    }
+
+    /// `true` when a line's ledger (accounting invoice, as voucher) or stock item (item invoice)
+    /// is marked "Applicable for Reverse Charge". Only a purchase is ever marked.
+    #[must_use]
+    pub fn masters_reverse_charge(&self, masters: &Masters) -> bool {
+        self.reverse_charge_source(masters).is_some()
+    }
+
+    /// The name of the first line's ledger or stock item marked "Applicable for Reverse Charge";
+    /// `None` when there is none or the invoice is not a purchase.
+    #[must_use]
+    pub fn reverse_charge_source(&self, masters: &Masters) -> Option<String> {
+        match self.kind {
+            InvoiceKind::Purchase => {}
+            InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => return None,
+        }
+        match self.mode {
+            InvoiceMode::Item => self
+                .rows
+                .iter()
+                .filter_map(|r| r.item.and_then(|id| masters.stock_items.get(&id)))
+                .find(|i| i.reverse_charge)
+                .map(|i| i.name.clone()),
+            InvoiceMode::Accounting | InvoiceMode::AsVoucher => self
+                .particulars
+                .iter()
+                .filter_map(|r| r.ledger.and_then(|id| masters.ledgers.get(&id)))
+                .find(|l| l.gst.as_ref().is_some_and(|g| g.reverse_charge))
+                .map(|l| l.name.clone()),
+        }
+    }
+
+    /// `true` when this purchase is marked reverse charge: the F12 choice when one is made, else
+    /// the lines' ledgers or items. A sale or a note is never marked.
+    #[must_use]
+    pub fn is_reverse_charge(&self, masters: &Masters) -> bool {
+        match self.kind {
+            InvoiceKind::Purchase => self
+                .reverse_charge
+                .unwrap_or_else(|| self.masters_reverse_charge(masters)),
+            InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => false,
+        }
+    }
+
+    /// The typed supply date: `None` when nothing is typed.
+    ///
+    /// # Errors
+    /// [`InvoiceError::SupplyDate`] when the text is not a date.
+    pub fn supply_date(&self, fy: FinancialYear) -> Result<Option<Date>, InvoiceError> {
+        if self.supply_date_text.trim().is_empty() {
+            return Ok(None);
+        }
+        parse_entry_date(&self.supply_date_text, fy)
+            .map(Some)
+            .map_err(|e| InvoiceError::SupplyDate(e.to_string()))
     }
 
     /// The typed reference date: `None` when nothing is typed.
@@ -494,19 +559,27 @@ impl InvoiceDraft {
                 Vec::new(),
             ),
         };
+        // The supply date is the engine's to check: an empty one goes through, and the engine
+        // refuses the purchase with its own reason.
+        let reverse_charge = self.is_reverse_charge(masters);
+        let supply_date = if reverse_charge {
+            self.supply_date(fy)?
+        } else {
+            None
+        };
         Ok(Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: nonblank(&self.number_text),
             series: None,
             date,
-            supply_date: None,
+            supply_date,
             payment_date: None,
             status: VoucherStatus::Regular,
             mode,
             party: Some(party),
             place_of_supply: place,
-            reverse_charge: false,
+            reverse_charge,
             reference: nonblank(&self.reference_text),
             reference_date,
             narration: self.narration.trim().to_owned(),

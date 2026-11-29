@@ -57,6 +57,7 @@ fn item(id: u64, name: &str, method: ValuationMethod, opening: &[(u64, i64, i64)
         gst_history: vec![],
         valuation: method,
         batches_enabled: false,
+        reverse_charge: false,
         opening: opening
             .iter()
             .map(|&(godown, qty, rate)| OpeningStock {
