@@ -96,6 +96,7 @@ fn party(id: LedgerId, name: &str, group: ReservedGroup, pan: Option<&str>) -> L
         pan: pan.map(|p| Pan::parse(p).unwrap()),
         state: Some(state()),
         address: Address::default(),
+        price_level: None,
     });
     l
 }

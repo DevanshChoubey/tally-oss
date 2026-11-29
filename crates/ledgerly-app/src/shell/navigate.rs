@@ -342,6 +342,9 @@ pub const PURCHASE_PENDING_KEY: &str = "purchase-bills-pending";
 pub const SALES_ORDERS_KEY: &str = "sales-order-outstandings";
 /// The palette key of the purchase order outstandings (round s25).
 pub const PURCHASE_ORDERS_KEY: &str = "purchase-order-outstandings";
+/// The palette key of the Price List screen (round s25). The keyboard research names no key for
+/// it, so it is reached from the palette.
+pub const PRICE_LIST_KEY: &str = "price-list";
 
 /// The icon a palette row for `target` shows. Screens take the icon the mock's `PAL_SCREENS`
 /// gives them (`design/mock-v2/index.html:1109`); the kinds take the icons of `palResults`
@@ -431,6 +434,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
         screen(PURCHASE_ORDERS_KEY, "Purchase order outstandings"),
+        screen(PRICE_LIST_KEY, "Price list"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST Returns"),
         screen(IMPORT_KEY, "Import from another app"),
@@ -831,22 +835,10 @@ pub fn bank_entry_screen(books: &Books) -> Result<Box<dyn Screen>, NavError> {
     }
 }
 
-/// The screen a non-report key names, or `None` when `key` is not one of them.
-pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>, NavError>> {
-    let built: Result<Box<dyn Screen>, NavError> = match key {
-        HOME_KEY => company_open(ctx, "Home")
-            .map(|()| Box::new(super::gateway::GatewayScreen::new()) as Box<dyn Screen>),
-        // A composition company files CMP-08, not GSTR-1 and GSTR-3B (CGST Act s.10).
-        GST_KEY => {
-            books_of(ctx).and_then(|b| match crate::screens::cmp08::cmp08_screen(b, today())? {
-                Some(cmp08) => Ok(Box::new(cmp08) as Box<dyn Screen>),
-                None => Ok(Box::new(gst_screen(b)?) as Box<dyn Screen>),
-            })
-        }
-        EINVOICE_KEY => books_of(ctx).and_then(|b| {
-            let period = gst_return_period(b, today())?;
-            Ok(Box::new(crate::screens::einvoice::EInvoiceScreen::new(period)) as Box<dyn Screen>)
-        }),
+/// The stock screens the palette opens (round s25): the bills pending, the order outstandings and
+/// the Price List.
+fn stock_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    match key {
         SALES_PENDING_KEY => company_open(ctx, "Sales bills pending").map(|()| {
             Box::new(crate::screens::bills_pending::BillsPendingScreen::new(
                 ledgerly_api::TrackingSide::Sales,
@@ -875,6 +867,34 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
                 ),
             ) as Box<dyn Screen>
         }),
+        PRICE_LIST_KEY => company_open(ctx, "Price list").map(|()| {
+            Box::new(crate::screens::price_list::PriceListScreen::new(today())) as Box<dyn Screen>
+        }),
+        other => Err(NavError::Unsupported {
+            what: other.to_owned(),
+            reason: "it is not a stock screen".to_owned(),
+        }),
+    }
+}
+
+/// The screen a non-report key names, or `None` when `key` is not one of them.
+pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>, NavError>> {
+    let built: Result<Box<dyn Screen>, NavError> = match key {
+        HOME_KEY => company_open(ctx, "Home")
+            .map(|()| Box::new(super::gateway::GatewayScreen::new()) as Box<dyn Screen>),
+        // A composition company files CMP-08, not GSTR-1 and GSTR-3B (CGST Act s.10).
+        GST_KEY => {
+            books_of(ctx).and_then(|b| match crate::screens::cmp08::cmp08_screen(b, today())? {
+                Some(cmp08) => Ok(Box::new(cmp08) as Box<dyn Screen>),
+                None => Ok(Box::new(gst_screen(b)?) as Box<dyn Screen>),
+            })
+        }
+        EINVOICE_KEY => books_of(ctx).and_then(|b| {
+            let period = gst_return_period(b, today())?;
+            Ok(Box::new(crate::screens::einvoice::EInvoiceScreen::new(period)) as Box<dyn Screen>)
+        }),
+        SALES_PENDING_KEY | PURCHASE_PENDING_KEY | SALES_ORDERS_KEY | PURCHASE_ORDERS_KEY
+        | PRICE_LIST_KEY => stock_screen(key, ctx),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
         CHEQUES_KEY => company_open(ctx, "Cheque books")

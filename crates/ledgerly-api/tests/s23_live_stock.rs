@@ -1395,3 +1395,68 @@ fn with_stock_the_net_profit_is_not_compared_says_why_and_does_not_count() {
         ledgerly_tally_bridge::reconcile::LineStatus::Match
     );
 }
+
+/// Round s25: price lists, standard selling prices, bills of materials and a party's price level
+/// are not in the pull (PARITY-GAPS), so a pull again keeps the ones entered here. Seen failing before the merge kept them: the pull again
+/// altered the item and the party back to none.
+#[test]
+fn a_pull_again_keeps_the_price_lists_and_price_level_entered_here() {
+    let (_dir, mut api) = setup();
+    let first = fake(both());
+    committed(api.import_tally_with(&first, "Test Traders", &CancelToken::new()));
+    let pulled = books(&api);
+    let mut item = pulled.masters.stock_items.values().next().unwrap().clone();
+    item.prices = vec![ledgerly_model::PriceList {
+        level: "Wholesale".to_owned(),
+        applicable_from: date!(2026 - 04 - 01),
+        slabs: vec![ledgerly_model::PriceSlab {
+            from: None,
+            less_than: None,
+            rate: Rate(Decimal::from(100)),
+            discount_percent: None,
+        }],
+    }];
+    item.standard_prices = vec![ledgerly_model::StandardCost {
+        from: date!(2026 - 04 - 01),
+        rate: Rate(Decimal::from(90)),
+    }];
+    let other = pulled
+        .masters
+        .stock_items
+        .keys()
+        .copied()
+        .find(|id| *id != item.id)
+        .unwrap();
+    item.boms = vec![ledgerly_model::Bom {
+        name: "Standard".to_owned(),
+        unit_of_manufacture: Qty(Decimal::ONE),
+        lines: vec![ledgerly_model::BomLine {
+            item: other,
+            godown: MAIN_LOCATION,
+            qty: Qty(Decimal::from(2)),
+            kind: ledgerly_model::BomLineKind::Component,
+        }],
+    }];
+    let mut party = pulled
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.party.is_some())
+        .unwrap()
+        .clone();
+    party.party.as_mut().unwrap().price_level = Some("Wholesale".to_owned());
+    match api.execute(Command::AlterStockItem(item)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    match api.execute(Command::AlterLedger(party)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let before = books(&api);
+    let again = pulled_again(&mut api, &first);
+    // derived: the export is the one pulled, and it holds no price list or price level, so
+    // nothing changes.
+    assert_eq!(again.events, 0, "{again:?}");
+    assert_eq!(books(&api), before);
+}

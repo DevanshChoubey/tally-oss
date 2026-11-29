@@ -107,6 +107,9 @@ fn item(id: StockItemId, name: &str, opening: Option<(i64, Decimal)>) -> StockIt
             .collect(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

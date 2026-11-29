@@ -18,7 +18,7 @@ use ledgerly_model::{
 
 use super::draft::{
     BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, PartyDraft,
-    StockItemDraft, TaxDraft, TreeDraft, UnitDraft,
+    StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UnitDraft,
 };
 use super::view::{GstinCheck, check_gstin, gstin_hint};
 use crate::theme::{TEXT_INPUT, TEXT_META};
@@ -391,6 +391,56 @@ fn choose_one<T: Copy + PartialEq>(
     });
 }
 
+/// What a party's "Pricing level applicable" offers: the engine's `levels` (the names the price
+/// lists hold, sorted), then Not Applicable, which is no level.
+pub(crate) fn level_offer(levels: &[String]) -> Vec<String> {
+    let mut offer = levels.to_vec();
+    offer.push(crate::i18n::t("masters.field.level_none"));
+    offer
+}
+
+/// Whether the party form shows "Pricing level applicable": once a price list names a level, or
+/// when the party already has one. A company with no price lists has nothing to offer, and its
+/// form stays as before.
+fn shows_level(p: &PartyDraft, levels: &[String]) -> bool {
+    !levels.is_empty() || !p.price_level.trim().is_empty()
+}
+
+/// The party's "Pricing level applicable" (round s25; the set up price list page,
+/// <https://help.tallysolutions.com/set-up-price-list/>, read 2026-11-29), picked from the
+/// engine's `levels` or Not Applicable (an empty `level`). It takes no typed text: levels match
+/// exactly, so a misspelt one would silently give no price. A level no list names any more (from
+/// older data) stays shown until another is picked.
+fn level_row(ui: &mut Ui, span: u8, level: &mut String, levels: &[String]) {
+    let label = crate::i18n::t("masters.field.price_level");
+    let none = crate::i18n::t("masters.field.level_none");
+    let shown = if level.trim().is_empty() {
+        none.clone()
+    } else {
+        level.clone()
+    };
+    fld(ui, span, &label, |ui| {
+        let combo = egui::ComboBox::from_id_salt("p-level")
+            .selected_text(shown)
+            .width(ui.available_width())
+            .height(FIELD_HEIGHT * 8.0)
+            .show_ui(ui, |ui| {
+                for name in levels {
+                    if ui.selectable_label(level == name, name.as_str()).clicked() {
+                        name.clone_into(level);
+                    }
+                }
+                if ui
+                    .selectable_label(level.trim().is_empty(), none.as_str())
+                    .clicked()
+                {
+                    level.clear();
+                }
+            });
+        crate::ui::a11y::name(ui, &combo.response, egui::accesskit::Role::ComboBox, &label);
+    });
+}
+
 /// The party's Country, picked from the e-invoice system's Country Codes master by name
 /// (`ledgerly_model::country`), the names in alphabetical order. A country the list does not hold
 /// (from older data) stays shown until another is picked; saving it is refused.
@@ -449,6 +499,7 @@ pub(crate) fn draw_form(
     draft: &mut MasterDraft,
     editing: Option<u64>,
     balance: Option<&str>,
+    levels: &[String],
 ) {
     enter_moves_focus(ui);
     let width = ui.available_width();
@@ -458,7 +509,7 @@ pub(crate) fn draw_form(
         |ui| {
             ui.set_width(width);
             ui.spacing_mut().item_spacing = vec2(GAP_X, GAP_Y);
-            draw_fields(ui, masters, draft, editing, balance);
+            draw_fields(ui, masters, draft, editing, balance, levels);
         },
     );
 }
@@ -470,10 +521,11 @@ fn draw_fields(
     draft: &mut MasterDraft,
     editing: Option<u64>,
     balance: Option<&str>,
+    levels: &[String],
 ) {
     match draft {
         MasterDraft::Group(d) => draw_group(ui, masters, d, editing),
-        MasterDraft::Ledger(d) => draw_ledger(ui, masters, d, balance),
+        MasterDraft::Ledger(d) => draw_ledger(ui, masters, d, balance, levels),
         MasterDraft::Unit(d) => draw_unit(ui, d),
         MasterDraft::StockGroup(d) => {
             text_row(
@@ -507,7 +559,7 @@ fn draw_fields(
             &mut d.name,
         ),
         MasterDraft::CostCentre(d) => draw_cost_centre(ui, masters, d, editing),
-        MasterDraft::StockItem(d) => draw_stock_item(ui, masters, d),
+        MasterDraft::StockItem(d) => draw_stock_item(ui, masters, d, editing.is_some()),
     }
 }
 
@@ -646,6 +698,7 @@ fn more_in_use(d: &LedgerDraft, altering: bool) -> bool {
         !p.pan.trim().is_empty()
             || !p.pincode.trim().is_empty()
             || p.registration != RegistrationType::Regular
+            || (!altering && !p.price_level.trim().is_empty())
     });
     (!altering && !d.aliases.trim().is_empty())
         || !d.opening.trim().is_empty()
@@ -664,7 +717,13 @@ fn more_in_use(d: &LedgerDraft, altering: bool) -> bool {
     clippy::too_many_lines,
     reason = "one drawing pass of the screen, a line for each part of it"
 )]
-fn draw_ledger(ui: &mut Ui, masters: &Masters, d: &mut LedgerDraft, balance: Option<&str>) {
+fn draw_ledger(
+    ui: &mut Ui,
+    masters: &Masters,
+    d: &mut LedgerDraft,
+    balance: Option<&str>,
+    levels: &[String],
+) {
     let altering = balance.is_some();
     // Only the predefined Profit & Loss A/c is altered with no group: it sits under Primary.
     let ledger_none_label = if altering && d.group.is_none() {
@@ -733,8 +792,13 @@ fn draw_ledger(ui: &mut Ui, masters: &Masters, d: &mut LedgerDraft, balance: Opt
     }
     ui.end_row();
     if altering {
-        // Spacer: Bill-wise and Balance sit under the name's two columns, as the mock's City does.
-        fld(ui, 2, "", |_| {});
+        // A party's "Pricing level applicable" takes the two columns under the name (mock
+        // `masters.party-price-level`); otherwise a spacer keeps Bill-wise and Balance under them,
+        // as the mock's City does.
+        match d.party.as_mut() {
+            Some(p) if shows_level(p, levels) => level_row(ui, 2, &mut p.price_level, levels),
+            Some(_) | None => fld(ui, 2, "", |_| {}),
+        }
         switch_row(
             ui,
             1,
@@ -780,7 +844,7 @@ fn draw_ledger(ui: &mut Ui, masters: &Masters, d: &mut LedgerDraft, balance: Opt
     });
     ui.end_row();
     if open {
-        draw_ledger_more(ui, d, altering);
+        draw_ledger_more(ui, d, altering, levels);
     }
 }
 
@@ -790,7 +854,7 @@ fn draw_ledger(ui: &mut Ui, masters: &Masters, d: &mut LedgerDraft, balance: Opt
     clippy::too_many_lines,
     reason = "one drawing pass of the screen, a line for each part of it"
 )]
-fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool) {
+fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool, levels: &[String]) {
     if !altering {
         text_row(
             ui,
@@ -879,7 +943,7 @@ fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool) {
     );
     ui.end_row();
     if let Some(p) = d.party.as_mut() {
-        draw_party_rest(ui, p);
+        draw_party_rest(ui, p, (!altering).then_some(levels));
     }
     if let Some(b) = d.bank.as_mut() {
         draw_bank(ui, b);
@@ -936,7 +1000,10 @@ fn draw_party_head(ui: &mut Ui, p: &mut PartyDraft) {
 }
 
 /// The party fields the mock does not show, on lines of their own.
-fn draw_party_rest(ui: &mut Ui, p: &mut PartyDraft) {
+///
+/// `levels` is given on a new ledger, whose "Pricing level applicable" sits next to the address
+/// (an altered party shows it on the form's third line).
+fn draw_party_rest(ui: &mut Ui, p: &mut PartyDraft, levels: Option<&[String]>) {
     choose_one(
         ui,
         1,
@@ -961,6 +1028,11 @@ fn draw_party_rest(ui: &mut Ui, p: &mut PartyDraft) {
         &crate::i18n::t("masters.field.address"),
         &mut p.address_lines,
     );
+    if let Some(levels) = levels
+        && shows_level(p, levels)
+    {
+        level_row(ui, 2, &mut p.price_level, levels);
+    }
     ui.end_row();
 }
 
@@ -1084,7 +1156,11 @@ fn draw_unit(ui: &mut Ui, d: &mut UnitDraft) {
     text_row(ui, 1, &crate::i18n::t("masters.field.uqc"), &mut d.uqc);
 }
 
-fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft) {
+/// The stock item form's fields.
+///
+/// `altering` adds the Standard Selling Price rows (a new item is saved first, then given its
+/// rates; mock `masters.item-standard-price`).
+fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft, altering: bool) {
     text_row(
         ui,
         2,
@@ -1146,18 +1222,7 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft) {
         &mut d.batches,
     );
     if d.batches {
-        switch_row(
-            ui,
-            1,
-            &crate::i18n::lit("Track date of manufacturing"),
-            &mut d.mfg_date,
-        );
-        switch_row(
-            ui,
-            1,
-            &crate::i18n::lit("Use expiry dates"),
-            &mut d.expiry_dates,
-        );
+        draw_batch_switches(ui, d);
     }
     switch_row(
         ui,
@@ -1165,4 +1230,88 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft) {
         &crate::i18n::lit("Applicable for Reverse Charge"),
         &mut d.reverse_charge,
     );
+    ui.end_row();
+    if altering {
+        let unit = d
+            .unit
+            .and_then(|u| masters.units.get(&u))
+            .map_or_default(|u| u.symbol.clone());
+        draw_standard_prices(ui, &unit, &mut d.standard_prices);
+    }
+}
+
+/// What an item kept in batches asks: whether to track the date of manufacturing and to use
+/// expiry dates.
+fn draw_batch_switches(ui: &mut Ui, d: &mut StockItemDraft) {
+    switch_row(
+        ui,
+        1,
+        &crate::i18n::lit("Track date of manufacturing"),
+        &mut d.mfg_date,
+    );
+    switch_row(
+        ui,
+        1,
+        &crate::i18n::lit("Use expiry dates"),
+        &mut d.expiry_dates,
+    );
+}
+
+/// The Standard Selling Price rows (mock `masters.item-standard-price`; the set up standard
+/// selling price page, <https://help.tallysolutions.com/set-up-standard-selling-price/>, read
+/// 2026-11-29): Applicable From and the rate per `unit`, then one blank row; typing in the blank
+/// row adds it to the draft. The rates are kept as typed; the engine checks them when saved.
+fn draw_standard_prices(ui: &mut Ui, unit: &str, rows: &mut Vec<StandardPriceRow>) {
+    let title = crate::i18n::t("masters.field.standard_price");
+    let from_label = crate::i18n::t("masters.field.applicable_from");
+    let rate_label = crate::i18n::tf("masters.field.rate_per", &[("unit", unit)]);
+    fld(ui, COLUMNS, "", |ui| {
+        let t = tokens(ui);
+        ui.label(
+            RichText::new(&title)
+                .size(TEXT_INPUT)
+                .strong()
+                .color(t.text),
+        );
+        ui.label(
+            RichText::new(crate::i18n::t("masters.note.standard_price"))
+                .size(TEXT_META)
+                .color(t.text_3),
+        );
+        let width = span_width(ui, 1);
+        let mut spare = StandardPriceRow::default();
+        egui::Grid::new("i-std-prices")
+            .num_columns(2)
+            .min_col_width(width)
+            .spacing(vec2(GAP_X, 6.0))
+            .show(ui, |ui| {
+                ui.label(RichText::new(&from_label).size(TEXT_META).color(t.text_2));
+                ui.label(RichText::new(&rate_label).size(TEXT_META).color(t.text_2));
+                ui.end_row();
+                for row in rows.iter_mut().chain(std::iter::once(&mut spare)) {
+                    one_line(
+                        ui,
+                        &from_label,
+                        egui::TextEdit::singleline(&mut row.from)
+                            .font(FontId::proportional(TEXT_INPUT))
+                            .min_size(vec2(0.0, FIELD_HEIGHT))
+                            .desired_width(width),
+                    );
+                    one_line(
+                        ui,
+                        &rate_label,
+                        egui::TextEdit::singleline(&mut row.rate)
+                            .font(FontId::proportional(TEXT_INPUT))
+                            .align(Align2::RIGHT_CENTER)
+                            .min_size(vec2(0.0, FIELD_HEIGHT))
+                            .desired_width(width),
+                    );
+                    ui.end_row();
+                }
+            });
+        if spare != StandardPriceRow::default() {
+            rows.push(spare);
+        }
+    });
+    ui.end_row();
 }

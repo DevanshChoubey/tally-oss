@@ -2259,6 +2259,48 @@
    "hash": "screen=sales-invoice&state=against-order",
    "title": "Sales invoice, against a sales order",
    "description": "A party with a sales order pending: the invoice takes its Order No., and the lines of the order's items carry it."
+  },
+  {
+   "id": "masters.party-price-level",
+   "kind": "happy",
+   "hash": "screen=masters&state=party-price-level",
+   "title": "Masters, a party's pricing level",
+   "description": "Kisan Seva Kendra altered: Pricing level applicable offers the price levels the price lists name, or Not Applicable; no level is typed."
+  },
+  {
+   "id": "masters.item-standard-price",
+   "kind": "happy",
+   "hash": "screen=masters&state=item-standard-price",
+   "title": "Masters, standard selling prices",
+   "description": "Brass nozzle set (6 pc) altered: its Standard Selling Price rows, each an Applicable From date and a rate per set."
+  },
+  {
+   "id": "sales-invoice.price-level",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=price-level",
+   "title": "Sales invoice, with a price level",
+   "description": "Kisan Seva Kendra's level Dealer comes from its ledger: the sprayer's rate and discount come from the Dealer price list for 12 nos, the nozzle set's from its standard selling price."
+  },
+  {
+   "id": "price-list.default",
+   "kind": "happy",
+   "hash": "screen=price-list&state=default",
+   "title": "Price list",
+   "description": "The Dealer price list of the stock group Pumps and sprayers from 1 Nov 2026, prefilled from the items: per item its quantity slabs with From, Less Than, Rate and Disc %."
+  },
+  {
+   "id": "price-list.new-level",
+   "kind": "happy",
+   "hash": "screen=price-list&state=new-level",
+   "title": "Price list, a new price level",
+   "description": "A level name no list has yet, Wholesale: the screen says it is a new level, and every item starts with an empty slab."
+  },
+  {
+   "id": "price-list.validation-error",
+   "kind": "validation-error",
+   "hash": "screen=price-list&state=validation-error",
+   "title": "Price list, overlapping slabs",
+   "description": "The sprayer's slabs below 10 and from 5 overlap: the engine refuses the item and nothing is saved."
   }
  ]
 }

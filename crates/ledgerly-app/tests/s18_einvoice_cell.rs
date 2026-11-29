@@ -100,6 +100,7 @@ fn ledgers(pin: bool) -> Vec<Ledger> {
                     pincode: pin.then(|| "560001".to_owned()),
                     ..Address::default()
                 },
+                price_level: None,
             }),
             ..plain(BUYER, "Ka Buyer", ReservedGroup::SundryDebtors)
         },
@@ -145,6 +146,9 @@ fn widget() -> StockItem {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

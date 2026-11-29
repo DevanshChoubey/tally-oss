@@ -70,6 +70,7 @@ mod keys;
 mod nav;
 mod order;
 mod picker;
+mod price;
 mod tracking;
 
 use self::picker::ledger_hits;
@@ -97,7 +98,9 @@ pub use self::allocation::{
     AllocColumn, AllocPanel, AllocRow, BatchHit, GodownHit, alloc_columns, asks_allocations,
     asks_godowns, planned_batches, search_batches, search_godowns,
 };
-pub use self::draft::{BillRow, InvoiceDraft, InvoiceRow, OrderPick, ParticularRow};
+pub use self::draft::{
+    BillRow, InvoiceDraft, InvoiceRow, ListedFill, OrderPick, ParticularRow, PriceKey,
+};
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
 pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
 pub use self::picker::{ItemHit, search_items};
@@ -706,6 +709,9 @@ pub struct ItemInvoiceScreen {
     tracking: tracking::TrackingState,
     /// The engine's order outstandings, for the Order No. (the `order` module).
     order: order::OrderState,
+    /// The price levels and the rate asked of the engine, for a sales invoice (the `price`
+    /// module).
+    prices: price::PriceState,
 }
 
 /// The API's answer on whether the invoice on screen maps to e-invoice JSON (INV-01).
@@ -815,6 +821,7 @@ impl ItemInvoiceScreen {
             alloc: None,
             tracking: tracking::TrackingState::default(),
             order: order::OrderState::default(),
+            prices: price::PriceState::default(),
             marked: false,
         };
         screen.focus = screen.first_field();

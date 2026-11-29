@@ -165,6 +165,7 @@ fn masters() -> Masters {
             pan: None,
             state: Some(state(KARNATAKA)),
             address: Address::default(),
+            price_level: None,
         });
         m.ledgers.insert(id, l);
     }

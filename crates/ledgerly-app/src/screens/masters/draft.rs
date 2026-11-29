@@ -9,15 +9,15 @@
 use std::str::FromStr;
 
 use ledgerly_core::{
-    CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, GroupId, Gstin, Hsn, Outcome, Paise,
-    Pan, Rate, RoundingRule, SignedAmount, StateCode, StockGroupId, StockItemId, UnitId,
-    round_rupees_to_paise,
+    CostCategoryId, CostCentreId, Decimal, DrCr, FinancialYear, GodownId, GroupId, Gstin, Hsn,
+    Outcome, Paise, Pan, Rate, RoundingRule, SignedAmount, StateCode, StockGroupId, StockItemId,
+    UnitId, round_rupees_to_paise,
 };
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, CostCategory, CostCentre, Features, Godown, Group,
     GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction, PartyDetails,
-    RegistrationType, ReservedLedger, StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability,
-    Unit, UnitKind, ValuationMethod,
+    RegistrationType, ReservedLedger, StandardCost, StockGroup, StockItem, TaxDetails,
+    TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
 };
 
 use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
@@ -65,6 +65,9 @@ pub struct PartyDraft {
     pub pincode: String,
     /// Country.
     pub country: String,
+    /// The party's default price level, blank for none (round s25; the sales with price list
+    /// page: "The Price Level appears automatically as defined in the party ledger").
+    pub price_level: String,
 }
 
 impl Default for PartyDraft {
@@ -77,6 +80,7 @@ impl Default for PartyDraft {
             address_lines: String::new(),
             pincode: String::new(),
             country: "India".to_owned(),
+            price_level: String::new(),
         }
     }
 }
@@ -238,6 +242,19 @@ pub struct StockItemDraft {
     pub expiry_dates: bool,
     /// "Applicable for Reverse Charge": a purchase of the item is marked reverse charge.
     pub reverse_charge: bool,
+    /// The Standard Selling Price rows (round s25), in the order shown.
+    pub standard_prices: Vec<StandardPriceRow>,
+}
+
+/// One Standard Selling Price row as typed: "Applicable From" and "Rate per" the item's unit (the
+/// set up standard selling price page, <https://help.tallysolutions.com/set-up-standard-selling-price/>,
+/// read 2026-11-29). A row with both blank is left out when saved.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StandardPriceRow {
+    /// Applicable From, as typed (day-month or day-month-year).
+    pub from: String,
+    /// Rate per the item's base unit, as typed.
+    pub rate: String,
 }
 
 impl Default for StockItemDraft {
@@ -253,6 +270,7 @@ impl Default for StockItemDraft {
             mfg_date: false,
             expiry_dates: false,
             reverse_charge: false,
+            standard_prices: Vec::new(),
         }
     }
 }
@@ -382,6 +400,15 @@ impl MasterDraft {
                     mfg_date: i.track_mfg_date,
                     expiry_dates: i.use_expiry_dates,
                     reverse_charge: i.reverse_charge,
+                    // Shown exactly as stored, so an unchanged row saves the same rate.
+                    standard_prices: i
+                        .standard_prices
+                        .iter()
+                        .map(|p| StandardPriceRow {
+                            from: crate::screens::voucher_entry::format_entry_date(p.from),
+                            rate: p.rate.0.to_string(),
+                        })
+                        .collect(),
                 }))
             }
             MasterSnapshot::Godown(g) => Outcome::Value(MasterDraft::Godown(TreeDraft {
@@ -670,6 +697,7 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
             address_lines: p.address.lines.join("\n"),
             pincode: p.address.pincode.clone().unwrap_or_default(),
             country: p.address.country.clone(),
+            price_level: p.price_level.clone().unwrap_or_default(),
         }),
         bank: l.bank.as_ref().map(|b| BankDraft {
             account_number: b.account_number.clone(),
@@ -858,6 +886,9 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
             state,
             country,
         },
+        price_level: Some(p.price_level.trim())
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned),
     })
 }
 
@@ -1208,7 +1239,57 @@ fn build_stock_item(
         opening: orig.map_or_default(|o| o.opening.clone()),
         standard_costs: orig.map_or_default(|o| o.standard_costs.clone()),
         tally: orig.and_then(|o| o.tally.clone()),
+        // The price lists are edited on the price list screen (round s25), not on this form.
+        prices: orig.map_or_default(|o| o.prices.clone()),
+        standard_prices: parse_standard_prices(&d.standard_prices, books)?,
+        // The bills of materials are edited on their own screen (round s25), not on this form.
+        boms: orig.map_or_default(|o| o.boms.clone()),
     }))
+}
+
+/// The Standard Selling Price rows as the master holds them, in the order typed. A row with both
+/// cells blank is left out; half a row, a date that cannot be read or a rate that is not a number
+/// is refused here. Two rates for one date and a rate below zero are the engine's to refuse
+/// (`ledgerly_stock::prices::check_item`), so the form does not decide them.
+fn parse_standard_prices(
+    rows: &[StandardPriceRow],
+    books: &Books,
+) -> Result<Vec<StandardCost>, MasterError> {
+    const FIELD: &str = "Standard Selling Price";
+    let fy = FinancialYear::containing(books.company.fy_start)
+        .map_err(|e| invalid(FIELD, e.to_string()))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (from, rate) = (row.from.trim(), row.rate.trim());
+        if from.is_empty() && rate.is_empty() {
+            continue;
+        }
+        if from.is_empty() {
+            return Err(invalid(
+                FIELD,
+                format!("the rate {rate} has no Applicable From date"),
+            ));
+        }
+        if rate.is_empty() {
+            return Err(invalid(FIELD, format!("the row from {from} has no rate")));
+        }
+        let date = crate::screens::voucher_entry::parse_entry_date(from, fy)
+            .map_err(|e| invalid(FIELD, e.to_string()))?;
+        let plain = rate
+            .strip_prefix('-')
+            .unwrap_or(rate)
+            .bytes()
+            .all(|b| b.is_ascii_digit() || b == b'.');
+        let value = Decimal::from_str(rate)
+            .ok()
+            .filter(|_| plain)
+            .ok_or_else(|| invalid(FIELD, format!("'{rate}' is not a rate")))?;
+        out.push(StandardCost {
+            from: date,
+            rate: Rate(value),
+        });
+    }
+    Ok(out)
 }
 
 /// Rules that depend on what the item already has: a unit change, batches and standard cost.

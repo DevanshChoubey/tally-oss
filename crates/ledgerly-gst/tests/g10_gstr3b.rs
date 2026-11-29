@@ -150,6 +150,7 @@ fn ledger(
             pan: None,
             state: st.map(state),
             address: Address::default(),
+            price_level: None,
         }),
         bank: None,
         tax: None,
@@ -253,6 +254,9 @@ fn masters() -> Masters {
             opening: vec![],
             standard_costs: vec![],
             tally: None,
+            prices: Vec::new(),
+            standard_prices: Vec::new(),
+            boms: Vec::new(),
         },
     );
     let parties = [

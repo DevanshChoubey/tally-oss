@@ -583,7 +583,15 @@ mod merge {
                 (Some(kept), Some(_)) => Some(*kept),
                 (None | Some(_), other) => *other,
             },
-            party: fresh.party.clone().or_else(|| base.party.clone()),
+            // The pull carries no price level (round s25), so the one entered here is kept.
+            party: match (&fresh.party, &base.party) {
+                (Some(f), Some(b)) => Some(ledgerly_model::PartyDetails {
+                    price_level: b.price_level.clone(),
+                    ..f.clone()
+                }),
+                (Some(f), None) => Some(f.clone()),
+                (None, kept) => kept.clone(),
+            },
             bank: base.bank.clone(),
             tax: base.tax,
             gst: base.gst.clone(),
@@ -636,6 +644,11 @@ mod merge {
                 fresh.standard_costs.clone()
             },
             ineligible_itc: base.ineligible_itc,
+            // The pull carries no price list, standard selling price or bill of materials (round
+            // s25), so the ones entered here are kept.
+            prices: base.prices.clone(),
+            standard_prices: base.standard_prices.clone(),
+            boms: base.boms.clone(),
             batches_enabled: base.batches_enabled || fresh.batches_enabled,
             track_mfg_date: false,
             use_expiry_dates: false,

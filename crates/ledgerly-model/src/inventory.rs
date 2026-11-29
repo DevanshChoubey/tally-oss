@@ -106,8 +106,108 @@ pub struct StockItem {
     /// read 2026-11-29). Added in round s23; older events decode with `false`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reverse_charge: bool,
+    /// The item's price lists, one per price level and Applicable From date (round s25; older
+    /// events decode with none). See [`PriceList`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prices: Vec<PriceList>,
+    /// Dated standard selling prices per base unit (round s25; older events decode with none):
+    /// the selling rate where no price list covers the line. The set up standard selling price
+    /// page (<https://help.tallysolutions.com/set-up-standard-selling-price/>, read 2026-11-29):
+    /// a Standard Selling Price with an "Applicable From" date and a "Rate per" unit; the rate
+    /// applying on the voucher date is picked up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub standard_prices: Vec<StandardCost>,
+    /// The item's bills of materials (round s25; older events decode with none). See [`Bom`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boms: Vec<Bom>,
     /// Identity in Tally, when imported.
     pub tally: Option<TallyRef>,
+}
+
+/// The item's prices at one price level from one date (round s25).
+///
+/// Sources, read 2026-11-29: the price list page (<https://help.tallysolutions.com/price-list/>):
+/// a price list is set per price level with an Applicable From date; each item has rates and
+/// discounts, by quantity slab with From and Less Than, or with both blank for any quantity ("a
+/// 1% discount for fewer than 10 units and 2% for 10 to 20 units"); prices revised from a later
+/// date are entered under the later Applicable From date. The sales with price list page
+/// (<https://help.tallysolutions.com/sales-with-price-list/>): the invoice's rate comes from the
+/// list of the selected price level by stock item, voucher date and quantity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PriceList {
+    /// The price level's name.
+    pub level: String,
+    /// The first date the list applies.
+    pub applicable_from: Date,
+    /// The quantity slabs.
+    pub slabs: Vec<PriceSlab>,
+}
+
+/// One quantity slab of a price list: it applies to a quantity `q` with `from <= q < less_than`,
+/// a blank bound being no bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PriceSlab {
+    /// From this quantity (inclusive), in the item's unit; `None` is blank.
+    pub from: Option<Qty>,
+    /// Less than this quantity, in the item's unit; `None` is blank.
+    pub less_than: Option<Qty>,
+    /// The rate per unit, in rupees.
+    pub rate: Rate,
+    /// The discount in percent, if any.
+    pub discount_percent: Option<Rate>,
+}
+
+/// A bill of materials of a stock item (round s25): what makes its unit of manufacture.
+///
+/// Source, read 2026-11-29: the manage inventory in manufacturing page
+/// (<https://help.tallysolutions.com/manage-inventory-in-manufacturing-tally/>): an item can have
+/// several bills of materials, each with a Name of BOM and a Unit of manufacture ("1 wooden chair"); each line
+/// an item, a godown and the quantity "required to create the unit of manufacture", with an
+/// optional type (Co-Product, By-Product, Scrap) whose Rate (%) is "the percentage of the cost of
+/// production".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bom {
+    /// The Name of BOM, unique within the item.
+    pub name: String,
+    /// The quantity the lines make, in the item's base unit.
+    pub unit_of_manufacture: Qty,
+    /// The lines.
+    pub lines: Vec<BomLine>,
+}
+
+/// One line of a bill of materials.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BomLine {
+    /// The item consumed or made.
+    pub item: StockItemId,
+    /// The godown it is consumed from or made into.
+    pub godown: GodownId,
+    /// The quantity for the unit of manufacture, in the line item's base unit.
+    pub qty: Qty,
+    /// What the line is.
+    pub kind: BomLineKind,
+}
+
+/// The type of a bill of materials line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BomLineKind {
+    /// A component, consumed.
+    Component,
+    /// A co-product, made with the given percentage of the cost of production.
+    CoProduct {
+        /// The Rate (%) of the cost.
+        cost_percent: Rate,
+    },
+    /// A by-product, made with the given percentage of the cost of production.
+    ByProduct {
+        /// The Rate (%) of the cost.
+        cost_percent: Rate,
+    },
+    /// Scrap, made with the given percentage of the cost of production.
+    Scrap {
+        /// The Rate (%) of the cost.
+        cost_percent: Rate,
+    },
 }
 
 /// Alternate unit of an item: `base_per_alt` base units make one alternate unit.

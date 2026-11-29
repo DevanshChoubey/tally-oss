@@ -1,5 +1,6 @@
 //! `ledgerly stock ...`: the bills pending list of delivery and receipt notes, and the stock held
-//! per godown and batch for a physical count, and the order outstandings (round s25).
+//! per godown and batch for a physical count, the order outstandings, and the listed price of an
+//! item at a price level (round s25).
 //!
 //! Every figure comes from the API; this module only formats it. Output is tab-separated text.
 
@@ -8,8 +9,8 @@ use std::process::ExitCode;
 
 use anyhow::anyhow;
 use clap::{Args, Subcommand, ValueEnum};
-use ledgerly_api::TrackingSide;
-use ledgerly_core::{Outcome, Qty};
+use ledgerly_api::{PriceSource, TrackingSide};
+use ledgerly_core::{Decimal, Outcome, Qty};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date};
 
@@ -22,6 +23,28 @@ pub(crate) enum StockCmd {
     Held(HeldArgs),
     /// Sales or purchase orders not yet fully delivered or billed, as on a date.
     Orders(PendingArgs),
+    /// The selling rate and discount of an item on a date for a quantity: from the price list of
+    /// the price level when it covers the line, otherwise the standard selling price.
+    Price(PriceArgs),
+}
+
+/// Arguments of `stock price`.
+#[derive(Debug, Args)]
+pub(crate) struct PriceArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The stock item's name.
+    #[arg(long)]
+    item: String,
+    /// The price level; without it, the standard selling price.
+    #[arg(long)]
+    level: Option<String>,
+    /// The date (YYYY-MM-DD).
+    #[arg(long)]
+    on: String,
+    /// The quantity, in the item's unit.
+    #[arg(long)]
+    qty: String,
 }
 
 /// Arguments of `stock held`.
@@ -62,6 +85,7 @@ pub(crate) fn run(cmd: &StockCmd) -> anyhow::Result<ExitCode> {
         StockCmd::Pending(a) => pending(a),
         StockCmd::Held(a) => held(a),
         StockCmd::Orders(a) => orders(a),
+        StockCmd::Price(a) => price(a),
     }
 }
 
@@ -221,6 +245,62 @@ fn orders(a: &PendingArgs) -> anyhow::Result<ExitCode> {
     println!("order\tparty\titem\tdate\tdue on\tordered\tdone\tpending");
     for l in &lines {
         println!("{l}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn price(a: &PriceArgs) -> anyhow::Result<ExitCode> {
+    let on = parse_date("--on", &a.on)?;
+    let units: Decimal = a
+        .qty
+        .parse()
+        .map_err(|e| anyhow!("--qty {}: not a number ({e})", a.qty))?;
+    let api = open_company(&a.file)?;
+    let books = match api.books()? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+        }
+    };
+    let wanted = a.item.trim();
+    let item = books
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name.eq_ignore_ascii_case(wanted))
+        .ok_or_else(|| anyhow!("no stock item is named '{wanted}'"))?;
+    let level = a.level.as_deref().map(str::trim);
+    let listed = match api.price_for(item.id, level, on, Qty(units))? {
+        Outcome::Value(p) => p,
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+        }
+    };
+    let Some(p) = listed else {
+        eprintln!(
+            "no listed price for {} at level '{}' on {on} for quantity {}, and no standard \
+             selling price",
+            item.name,
+            level.unwrap_or(""),
+            qty(Qty(units))
+        );
+        return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+    };
+    println!("item\t{}", item.name);
+    println!("level\t{}", level.unwrap_or(""));
+    println!("as on\t{on}");
+    println!("quantity\t{}", qty(Qty(units)));
+    println!("rate\t{}", p.rate.0.normalize());
+    println!(
+        "discount %\t{}",
+        p.discount_percent
+            .map_or_else(String::new, |d| d.0.normalize().to_string())
+    );
+    match p.source {
+        PriceSource::PriceList => println!("list from\t{}", p.applicable_from),
+        PriceSource::StandardPrice => println!("standard price from\t{}", p.applicable_from),
     }
     Ok(ExitCode::SUCCESS)
 }

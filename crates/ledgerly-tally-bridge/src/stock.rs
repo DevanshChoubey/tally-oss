@@ -590,6 +590,9 @@ pub(crate) fn stock_item(
             standard_costs: Vec::new(),
             ineligible_itc: None,
             tally: f.tally.clone(),
+            prices: Vec::new(),
+            standard_prices: Vec::new(),
+            boms: Vec::new(),
         },
         batch_openings,
         dropped,
@@ -993,6 +996,7 @@ pub(crate) fn party_details(
                 state,
                 country: extra_text(extra, "COUNTRYNAME").map_or_else(String::new, clean),
             },
+            price_level: None,
         }),
         dropped,
     ))

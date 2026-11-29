@@ -75,6 +75,12 @@ pub struct PartyDetails {
     pub state: Option<StateCode>,
     /// Address.
     pub address: Address,
+    /// The price level of a party, which a sales or purchase invoice to it takes by default
+    /// (<https://help.tallysolutions.com/sales-with-price-list/>, read 2026-11-29: "The Price Level
+    /// appears automatically as defined in the party ledger"). Added in round s25; older events
+    /// decode with `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_level: Option<String>,
 }
 
 /// GST registration type of a party.

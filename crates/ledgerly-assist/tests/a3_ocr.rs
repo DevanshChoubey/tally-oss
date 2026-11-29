@@ -128,6 +128,7 @@ fn party(gstin: Option<&str>) -> PartyDetails {
         pan: None,
         state: None,
         address: Address::default(),
+        price_level: None,
     }
 }
 

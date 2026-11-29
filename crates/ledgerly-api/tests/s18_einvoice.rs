@@ -110,6 +110,7 @@ fn party(id: LedgerId, name: &str, kind: ReservedGroup, gstin: &str, code: u8) -
                 pincode: Some("560001".to_owned()),
                 ..Address::default()
             },
+            price_level: None,
         }),
         ..plain(id, name, kind)
     }
@@ -238,6 +239,9 @@ fn widget() -> StockItem {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 
@@ -405,6 +409,7 @@ fn a_draft_is_checked_with_a_stand_in_number_and_an_unregistered_buyer_says_b2c(
         pan: None,
         state: Some(state(29)),
         address: Address::default(),
+        price_level: None,
     });
     ok(api.execute(Command::CreateLedger(cash)));
     let Ok(Outcome::Unsupported(u)) =

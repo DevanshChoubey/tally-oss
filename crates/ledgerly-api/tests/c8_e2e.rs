@@ -261,6 +261,7 @@ fn party_ledger(
             pan: None,
             state: Some(state(code)),
             address: Address::default(),
+            price_level: None,
         }),
         ..plain(name, reserved)
     }
@@ -408,6 +409,9 @@ fn create_stock_masters(api: &mut Api) -> (UnitId, StockItemId, GodownId) {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     };
     let item = match value(api.execute(Command::CreateStockItem(widget))).created {
         Some(CreatedId::StockItem(id)) => id,

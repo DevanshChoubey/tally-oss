@@ -184,6 +184,7 @@ fn api(name: &str, provider: &Provider) -> Api {
         pan: None,
         state: Some(StateCode::new(29).unwrap()),
         address: Address::default(),
+        price_level: None,
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api.attach_key_vault(Box::new(MemoryVault::with_key(

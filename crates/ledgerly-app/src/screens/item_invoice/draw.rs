@@ -2127,6 +2127,10 @@ impl ItemInvoiceScreen {
                 }
                 Some(Notice::Info(_)) | None => {}
             }
+            // Where each rate the engine gave came from (round s25, the `price` module).
+            if let Some(text) = self.rate_source_text(masters) {
+                sheet::hint(left, &text);
+            }
             if !accounting {
                 for line in lines.iter().filter(|line| !line.focused) {
                     if let Some(problem) = &line.problem {
@@ -2535,6 +2539,7 @@ impl ItemInvoiceScreen {
                         self.draw_head(ui, base, masters, &mut cx);
                         self.draw_tracking(ui, masters);
                         self.draw_order(ui, masters);
+                        self.draw_price_level(ui, masters);
                         self.draw_lines(ui, base, masters, &mut cx);
                         if self.more_open {
                             self.draw_more(ui, base, masters, &mut cx);
@@ -2807,6 +2812,7 @@ impl Screen for ItemInvoiceScreen {
         self.drive_extras(ui, ctx);
         self.drive_tracking(ui, ctx);
         self.drive_order(ui, ctx);
+        self.drive_prices(ui, ctx);
         let action = if let Some(books) = ctx.books.as_ref() {
             self.draw(ui, &books.masters)
         } else {

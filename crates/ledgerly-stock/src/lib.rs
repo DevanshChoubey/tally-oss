@@ -7,6 +7,7 @@ pub mod negative;
 pub mod orders;
 pub mod other_methods;
 pub mod positions;
+pub mod prices;
 pub mod tracking;
 pub mod tracking_value;
 pub mod units;

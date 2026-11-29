@@ -78,6 +78,7 @@ fn books() -> Books {
         pan: None,
         state: None,
         address: Address::default(),
+        price_level: None,
     });
     for l in [
         sharma,
@@ -115,6 +116,9 @@ fn books() -> Books {
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     };
     masters.stock_items.insert(item.id, item);
     let sales = VoucherType {

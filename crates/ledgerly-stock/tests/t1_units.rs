@@ -88,6 +88,9 @@ fn item(alt: Option<AltUnit>) -> StockItem {
         opening: vec![],
         standard_costs: vec![],
         tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

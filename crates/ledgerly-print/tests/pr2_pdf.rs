@@ -141,6 +141,7 @@ fn party_ledger(registration: RegistrationType, gstin: Option<&str>, name: &str)
                 state: Some(StateCode::new(7).unwrap()),
                 country: String::new(),
             },
+            price_level: None,
         }),
         bank: None,
         tax: None,
@@ -178,6 +179,9 @@ fn item(hsn: &str) -> StockItem {
         opening: vec![],
         standard_costs: vec![],
         tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

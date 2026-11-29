@@ -117,6 +117,9 @@ fn item(id: StockItemId, name: &str, aliases: &[&str], unit: UnitId, batches: bo
         opening: Vec::new(),
         standard_costs: Vec::new(),
         tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 
@@ -155,6 +158,7 @@ fn add_ledgers(masters: &mut Masters) {
         pan: None,
         state: None,
         address: Address::default(),
+        price_level: None,
     });
     let mut kaveri = ledger(KAVERI, "Kaveri Packaging");
     kaveri.bill_wise = Some(BillWiseConfig {

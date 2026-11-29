@@ -60,6 +60,9 @@ fn item(method: ValuationMethod, opening: &[(i64, i64)], stds: &[(Date, i64)]) -
             })
             .collect(),
         tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
     }
 }
 

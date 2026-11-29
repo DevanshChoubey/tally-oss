@@ -159,6 +159,7 @@ fn company_file(composition: bool) -> (tempfile::TempDir, Api) {
         pan: None,
         state: Some(state()),
         address: Address::default(),
+        price_level: None,
     });
     let mut sales = ledger(SALES, "Sales", ReservedGroup::SalesAccounts);
     sales.gst = Some(GstClassification {
