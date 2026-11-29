@@ -1,0 +1,622 @@
+//! Effective-dated TDS and TCS rule versions, each citing its source.
+//!
+//! Sources, all read 2026-11-29:
+//! * Income-tax Act 1961, as amended, at <https://incometaxindia.gov.in/income-tax-act>:
+//!   ss.194C, 194H, 194J, 206AA, 206C and 206CC, with the footnotes giving each amendment's
+//!   start date (Finance (No. 2) Act 2024, Act 15 of 2024; Finance Act 2025, Act 7 of 2025).
+//! * Income-tax Act 2025, as amended by the Finance Act 2026 (Act No. 4 of 2026), at
+//!   <https://incometaxindia.gov.in/income-tax-act-2025>: s.393(1) Table, s.394(1) Table,
+//!   s.397(2)(b) and s.402.
+
+use ledgerly_core::{Date, Decimal, Outcome, Paise, Rate};
+use serde::Serialize;
+use time::macros::date;
+
+use crate::nature::{DeducteeType, TcsNature, TdsNature};
+use crate::regime::{Regime, regime_for};
+
+/// One version of the TDS rule for a nature of payment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TdsRule {
+    /// The nature it applies to.
+    pub nature: TdsNature,
+    /// The Act.
+    pub regime: Regime,
+    /// The provision, as the return and the user know it (for example `194C`).
+    pub section: &'static str,
+    /// Where the figures come from.
+    pub citation: &'static str,
+    /// First day this version applies.
+    pub from: Date,
+    /// Last day this version applies (`None`: still in force).
+    pub to: Option<Date>,
+    /// Rate when the deductee is an individual or HUF.
+    pub rate_individual_huf: Rate,
+    /// Rate for every other deductee.
+    pub rate_other: Rate,
+    /// No deduction on one sum that does not exceed this (`None`: no single-sum limit).
+    pub single_limit: Option<Paise>,
+    /// No deduction while the year's sums do not exceed this (`None`: no threshold).
+    pub aggregate_limit: Option<Paise>,
+    /// The least rate when the deductee has not furnished a PAN (1961 s.206AA(1)(iii); 2025
+    /// s.397(2)(b)(i)(C)).
+    pub no_pan_rate: Rate,
+    /// Another nature whose sums the law may count with this one's for the threshold. When the
+    /// two together cross it but neither alone does, the deduction is unsupported.
+    pub shares_threshold_with: Option<TdsNature>,
+}
+
+impl TdsRule {
+    /// The rate for a deductee with a PAN.
+    pub fn rate_for(&self, deductee: DeducteeType) -> Rate {
+        match deductee {
+            DeducteeType::IndividualHuf => self.rate_individual_huf,
+            DeducteeType::Company | DeducteeType::Firm | DeducteeType::Other => self.rate_other,
+        }
+    }
+
+    /// Whether this version applies on `date`.
+    pub fn applies_on(&self, date: Date) -> bool {
+        date >= self.from && self.to.is_none_or(|to| date <= to)
+    }
+}
+
+/// One version of the TCS rule for a nature of goods.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TcsRule {
+    /// The nature it applies to.
+    pub nature: TcsNature,
+    /// The Act.
+    pub regime: Regime,
+    /// The provision (for example `206C(1)(vi)`).
+    pub section: &'static str,
+    /// Where the figures come from.
+    pub citation: &'static str,
+    /// First day this version applies.
+    pub from: Date,
+    /// Last day this version applies (`None`: still in force).
+    pub to: Option<Date>,
+    /// The rate.
+    pub rate: Rate,
+}
+
+impl TcsRule {
+    /// Whether this version applies on `date`.
+    pub fn applies_on(&self, date: Date) -> bool {
+        date >= self.from && self.to.is_none_or(|to| date <= to)
+    }
+}
+
+fn pct(units: i64, scale: u32) -> Rate {
+    Rate(Decimal::new(units, scale))
+}
+
+fn rupees(r: i64) -> Paise {
+    Paise::new(r * 100)
+}
+
+const LAST_1961: Date = date!(2026 - 03 - 31);
+const FY24_START: Date = date!(2024 - 04 - 01);
+const FY25_START: Date = date!(2025 - 04 - 01);
+
+const C194C: &str = "Income-tax Act 1961 s.194C(1): 1% individual/HUF, 2% others; s.194C(5) and \
+     its proviso: no deduction on a sum not above Rs 30,000 unless the year's sums exceed \
+     Rs 1,00,000; s.206AA(1)(iii): 20% without PAN (incometaxindia.gov.in/income-tax-act, read \
+     2026-11-29).";
+const C194H_5: &str = "Income-tax Act 1961 s.194H: 5% (\"five\" until Act 15 of 2024 substituted \
+     \"two\" from 1-10-2024); proviso: no deduction while the year's sums do not exceed \
+     Rs 15,000 (\"fifteen\" until Act 7 of 2025 from 1-4-2025); s.206AA: 20% without PAN \
+     (incometaxindia.gov.in/income-tax-act, read 2026-11-29).";
+const C194H_2_15: &str = "Income-tax Act 1961 s.194H: 2% (substituted for 5% by Act 15 of 2024 \
+     w.e.f. 1-10-2024); proviso: Rs 15,000 a year (\"fifteen\" until Act 7 of 2025 from \
+     1-4-2025); s.206AA: 20% without PAN (incometaxindia.gov.in/income-tax-act, read \
+     2026-11-29).";
+const C194H_2_20: &str = "Income-tax Act 1961 s.194H: 2%; proviso: Rs 20,000 a year \
+     (substituted for Rs 15,000 by Act 7 of 2025 w.e.f. 1-4-2025); s.206AA: 20% without PAN \
+     (incometaxindia.gov.in/income-tax-act, read 2026-11-29).";
+const C194J_30: &str = "Income-tax Act 1961 s.194J(1): 2% fees for technical services, 10% \
+     others; proviso (B): Rs 30,000 a year for each clause (\"thirty\" until Act 7 of 2025 from \
+     1-4-2025); s.206AA: 20% without PAN (incometaxindia.gov.in/income-tax-act, read \
+     2026-11-29).";
+const C194J_50: &str = "Income-tax Act 1961 s.194J(1): 2% fees for technical services, 10% \
+     others; proviso (B): Rs 50,000 a year for each clause (substituted for Rs 30,000 by Act 7 \
+     of 2025 w.e.f. 1-4-2025); s.206AA: 20% without PAN (incometaxindia.gov.in/income-tax-act, \
+     read 2026-11-29).";
+const C194J_BA: &str = "Income-tax Act 1961 s.194J(1)(ba): 10% on remuneration, fees or \
+     commission to a director, other than salary; the proviso's limit does not apply to it; \
+     s.206AA: 20% without PAN (incometaxindia.gov.in/income-tax-act, read 2026-11-29).";
+const C393_6I: &str = "Income-tax Act 2025 s.393(1) Table Sl. 6(i): 1% individual/HUF, 2% \
+     others; Rs 30,000 for one sum, Rs 1,00,000 for the year's sums; s.397(2)(b)(i): 20% \
+     without PAN (incometaxindia.gov.in/income-tax-act-2025, as amended by Finance Act 2026, \
+     read 2026-11-29).";
+const C393_1II: &str = "Income-tax Act 2025 s.393(1) Table Sl. 1(ii): 2% on commission or \
+     brokerage; Rs 20,000; s.397(2)(b)(i): 20% without PAN \
+     (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-29).";
+const C393_6III: &str = "Income-tax Act 2025 s.393(1) Table Sl. 6(iii): 2% fees for technical \
+     services, 10% others; Rs 50,000 for items (a), (b), (d) and (e); s.397(2)(b)(i): 20% \
+     without PAN (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-29).";
+const C393_6III_C: &str = "Income-tax Act 2025 s.393(1) Table Sl. 6(iii)(c): 10% on \
+     remuneration, fees or commission to a director; threshold Nil; s.397(2)(b)(i): 20% \
+     without PAN (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-29).";
+
+/// Every TDS rule version Ledgerly has, oldest first within each nature.
+#[allow(clippy::too_many_lines, reason = "a table of rule versions")]
+pub fn tds_rules() -> Vec<TdsRule> {
+    use Regime::{Act1961, Act2025};
+    use TdsNature::{
+        Commission, Contractor, DirectorRemuneration, ProfessionalFees, TechnicalFees,
+    };
+    let twenty = pct(20, 0);
+    let rule = |nature,
+                regime,
+                section,
+                citation,
+                from,
+                to,
+                ind: Rate,
+                other: Rate,
+                single,
+                aggregate,
+                shares| TdsRule {
+        nature,
+        regime,
+        section,
+        citation,
+        from,
+        to,
+        rate_individual_huf: ind,
+        rate_other: other,
+        single_limit: single,
+        aggregate_limit: aggregate,
+        no_pan_rate: twenty,
+        shares_threshold_with: shares,
+    };
+
+    let r2025 = crate::regime::ACT_2025_START;
+    vec![
+        rule(
+            Contractor,
+            Act1961,
+            "194C",
+            C194C,
+            FY24_START,
+            Some(LAST_1961),
+            pct(1, 0),
+            pct(2, 0),
+            Some(rupees(30_000)),
+            Some(rupees(100_000)),
+            None,
+        ),
+        rule(
+            Contractor,
+            Act2025,
+            "393(1) Sl. 6(i)",
+            C393_6I,
+            r2025,
+            None,
+            pct(1, 0),
+            pct(2, 0),
+            Some(rupees(30_000)),
+            Some(rupees(100_000)),
+            None,
+        ),
+        rule(
+            Commission,
+            Act1961,
+            "194H",
+            C194H_5,
+            FY24_START,
+            Some(date!(2024 - 09 - 30)),
+            pct(5, 0),
+            pct(5, 0),
+            None,
+            Some(rupees(15_000)),
+            None,
+        ),
+        rule(
+            Commission,
+            Act1961,
+            "194H",
+            C194H_2_15,
+            date!(2024 - 10 - 01),
+            Some(date!(2025 - 03 - 31)),
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(15_000)),
+            None,
+        ),
+        rule(
+            Commission,
+            Act1961,
+            "194H",
+            C194H_2_20,
+            FY25_START,
+            Some(LAST_1961),
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(20_000)),
+            None,
+        ),
+        rule(
+            Commission,
+            Act2025,
+            "393(1) Sl. 1(ii)",
+            C393_1II,
+            r2025,
+            None,
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(20_000)),
+            None,
+        ),
+        rule(
+            ProfessionalFees,
+            Act1961,
+            "194J(1)(a)",
+            C194J_30,
+            FY24_START,
+            Some(date!(2025 - 03 - 31)),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(30_000)),
+            None,
+        ),
+        rule(
+            ProfessionalFees,
+            Act1961,
+            "194J(1)(a)",
+            C194J_50,
+            FY25_START,
+            Some(LAST_1961),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(50_000)),
+            None,
+        ),
+        rule(
+            ProfessionalFees,
+            Act2025,
+            "393(1) Sl. 6(iii)",
+            C393_6III,
+            r2025,
+            None,
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(50_000)),
+            Some(TechnicalFees),
+        ),
+        rule(
+            TechnicalFees,
+            Act1961,
+            "194J(1)(b)",
+            C194J_30,
+            FY24_START,
+            Some(date!(2025 - 03 - 31)),
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(30_000)),
+            None,
+        ),
+        rule(
+            TechnicalFees,
+            Act1961,
+            "194J(1)(b)",
+            C194J_50,
+            FY25_START,
+            Some(LAST_1961),
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(50_000)),
+            None,
+        ),
+        rule(
+            TechnicalFees,
+            Act2025,
+            "393(1) Sl. 6(iii)",
+            C393_6III,
+            r2025,
+            None,
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(50_000)),
+            Some(ProfessionalFees),
+        ),
+        rule(
+            DirectorRemuneration,
+            Act1961,
+            "194J(1)(ba)",
+            C194J_BA,
+            FY24_START,
+            Some(LAST_1961),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            None,
+            None,
+        ),
+        rule(
+            DirectorRemuneration,
+            Act2025,
+            "393(1) Sl. 6(iii)(c)",
+            C393_6III_C,
+            r2025,
+            None,
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            None,
+            None,
+        ),
+    ]
+}
+
+/// The TDS rule version for `nature` on `date`.
+pub fn tds_rule(nature: TdsNature, date: Date) -> Outcome<TdsRule> {
+    regime_for(date).and_then(|_| {
+        match tds_rules()
+            .into_iter()
+            .find(|r| r.nature == nature && r.applies_on(date))
+        {
+            Some(rule) => Outcome::Value(rule),
+            None => Outcome::unsupported(
+                format!("TDS on {} on {date}", nature.label()),
+                "Ledgerly has no rule version for this nature on this date.",
+            ),
+        }
+    })
+}
+
+const C206C_1: &str = "Income-tax Act 1961 s.206C(1) Table: (i) liquor 1%, (ii) tendu leaves \
+     5%, (iii) timber or other forest produce under a forest lease and (iv) timber by other mode \
+     2% (\"two and one-half\" until Act 7 of 2025 from 1-4-2025; \"or any other forest \
+     produce\" inserted in (iii) from 1-4-2025), (vi) scrap 1%, (vii) coal, lignite or iron \
+     ore 1%; s.206CC: without PAN the higher of twice the rate or 5%, not above 20% \
+     (incometaxindia.gov.in/income-tax-act, read 2026-11-29).";
+const C206C_1C: &str = "Income-tax Act 1961 s.206C(1C) Table: parking lot, toll plaza, mining \
+     and quarrying 2% each; s.206CC: without PAN the higher of twice the rate or 5%, not above \
+     20% (incometaxindia.gov.in/income-tax-act, read 2026-11-29).";
+const C394: &str = "Income-tax Act 2025 s.394(1) Table as amended by the Finance Act 2026 \
+     (Act No. 4 of 2026) w.e.f. 1-4-2026: Sl. 1 liquor, 2 tendu leaves, 3 timber or forest \
+     produce, 4 scrap, 5 coal, lignite or iron ore, 9 parking lot, toll plaza, mine or quarry, \
+     2% each; s.397(2)(b)(ii): without PAN the higher of twice the rate or 5%, not above 20% \
+     (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-29).";
+
+/// Every TCS rule version Ledgerly has.
+#[allow(clippy::too_many_lines, reason = "a table of rule versions")]
+pub fn tcs_rules() -> Vec<TcsRule> {
+    use Regime::{Act1961, Act2025};
+    use TcsNature::{
+        Liquor, Minerals, MiningQuarrying, OtherForestProduceLease, ParkingLot, Scrap, TenduLeaves,
+        TimberForestLease, TimberOther, TollPlaza,
+    };
+    let r2025 = crate::regime::ACT_2025_START;
+    let rule = |nature, regime, section, citation, from, to, rate| TcsRule {
+        nature,
+        regime,
+        section,
+        citation,
+        from,
+        to,
+        rate,
+    };
+    let till_fy25 = Some(date!(2025 - 03 - 31));
+    vec![
+        rule(
+            Liquor,
+            Act1961,
+            "206C(1)(i)",
+            C206C_1,
+            FY24_START,
+            Some(LAST_1961),
+            pct(1, 0),
+        ),
+        rule(
+            Liquor,
+            Act2025,
+            "394(1) Sl. 1",
+            C394,
+            r2025,
+            None,
+            pct(2, 0),
+        ),
+        rule(
+            TenduLeaves,
+            Act1961,
+            "206C(1)(ii)",
+            C206C_1,
+            FY24_START,
+            Some(LAST_1961),
+            pct(5, 0),
+        ),
+        rule(
+            TenduLeaves,
+            Act2025,
+            "394(1) Sl. 2",
+            C394,
+            r2025,
+            None,
+            pct(2, 0),
+        ),
+        rule(
+            TimberForestLease,
+            Act1961,
+            "206C(1)(iii)",
+            C206C_1,
+            FY24_START,
+            till_fy25,
+            pct(25, 1),
+        ),
+        rule(
+            TimberForestLease,
+            Act1961,
+            "206C(1)(iii)",
+            C206C_1,
+            FY25_START,
+            Some(LAST_1961),
+            pct(2, 0),
+        ),
+        rule(
+            TimberForestLease,
+            Act2025,
+            "394(1) Sl. 3",
+            C394,
+            r2025,
+            None,
+            pct(2, 0),
+        ),
+        rule(
+            TimberOther,
+            Act1961,
+            "206C(1)(iv)",
+            C206C_1,
+            FY24_START,
+            till_fy25,
+            pct(25, 1),
+        ),
+        rule(
+            TimberOther,
+            Act1961,
+            "206C(1)(iv)",
+            C206C_1,
+            FY25_START,
+            Some(LAST_1961),
+            pct(2, 0),
+        ),
+        rule(
+            TimberOther,
+            Act2025,
+            "394(1) Sl. 3",
+            C394,
+            r2025,
+            None,
+            pct(2, 0),
+        ),
+        rule(
+            OtherForestProduceLease,
+            Act1961,
+            "206C(1)(iii)",
+            C206C_1,
+            FY25_START,
+            Some(LAST_1961),
+            pct(2, 0),
+        ),
+        rule(
+            OtherForestProduceLease,
+            Act2025,
+            "394(1) Sl. 3",
+            C394,
+            r2025,
+            None,
+            pct(2, 0),
+        ),
+        rule(
+            Scrap,
+            Act1961,
+            "206C(1)(vi)",
+            C206C_1,
+            FY24_START,
+            Some(LAST_1961),
+            pct(1, 0),
+        ),
+        rule(Scrap, Act2025, "394(1) Sl. 4", C394, r2025, None, pct(2, 0)),
+        rule(
+            Minerals,
+            Act1961,
+            "206C(1)(vii)",
+            C206C_1,
+            FY24_START,
+            Some(LAST_1961),
+            pct(1, 0),
+        ),
+        rule(
+            Minerals,
+            Act2025,
+            "394(1) Sl. 5",
+            C394,
+            r2025,
+            None,
+            pct(2, 0),
+        ),
+        rule(
+            ParkingLot,
+            Act1961,
+            "206C(1C)",
+            C206C_1C,
+            FY24_START,
+            Some(LAST_1961),
+            pct(2, 0),
+        ),
+        rule(
+            ParkingLot,
+            Act2025,
+            "394(1) Sl. 9",
+            C394,
+            r2025,
+            None,
+            pct(2, 0),
+        ),
+        rule(
+            TollPlaza,
+            Act1961,
+            "206C(1C)",
+            C206C_1C,
+            FY24_START,
+            Some(LAST_1961),
+            pct(2, 0),
+        ),
+        rule(
+            TollPlaza,
+            Act2025,
+            "394(1) Sl. 9",
+            C394,
+            r2025,
+            None,
+            pct(2, 0),
+        ),
+        rule(
+            MiningQuarrying,
+            Act1961,
+            "206C(1C)",
+            C206C_1C,
+            FY24_START,
+            Some(LAST_1961),
+            pct(2, 0),
+        ),
+        rule(
+            MiningQuarrying,
+            Act2025,
+            "394(1) Sl. 9",
+            C394,
+            r2025,
+            None,
+            pct(2, 0),
+        ),
+    ]
+}
+
+/// The TCS rule version for `nature` on `date`.
+pub fn tcs_rule(nature: TcsNature, date: Date) -> Outcome<TcsRule> {
+    regime_for(date).and_then(|_| {
+        match tcs_rules()
+            .into_iter()
+            .find(|r| r.nature == nature && r.applies_on(date))
+        {
+            Some(rule) => Outcome::Value(rule),
+            None => Outcome::unsupported(
+                format!("TCS on {} on {date}", nature.label()),
+                "Ledgerly has no rule version for this nature on this date (other forest \
+                 produce before 1 April 2025 fell under the omitted s.206C(1)(v), whose text \
+                 was not sourced).",
+            ),
+        }
+    })
+}

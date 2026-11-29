@@ -2354,6 +2354,7 @@ dependencies = [
  "ledgerly-store",
  "ledgerly-tally-bridge",
  "ledgerly-tally-xml",
+ "ledgerly-tds",
  "rand_core 0.6.4",
  "rusqlite",
  "rust_xlsxwriter",
@@ -2691,6 +2692,17 @@ dependencies = [
  "proptest",
  "quick-xml 0.42.0",
  "rust_decimal",
+ "thiserror 2.0.21",
+ "time",
+]
+
+[[package]]
+name = "ledgerly-tds"
+version = "1.0.0"
+dependencies = [
+ "ledgerly-core",
+ "rust_decimal",
+ "serde",
  "thiserror 2.0.21",
  "time",
 ]

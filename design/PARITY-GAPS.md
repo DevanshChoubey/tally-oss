@@ -1525,3 +1525,49 @@ create a New Number", so New Number is offered on sales and purchases alike).
 - **NOT BUILT** the batch summary from the CLI (the CLI has no report command; the API runs it as
   `ReportKind::BatchSummary`), and the inward and outward columns of the batch summary in the
   mock's look (the engine gives them; the screen shows the closing balance, as for godowns).
+
+## TDS and TCS (`tds.*`, `ledgerly tds`, card s25)
+
+Sources, all read 2026-11-29: the Income-tax Act 1961 as amended
+(incometaxindia.gov.in/income-tax-act: s.194C, 194H, 194J, 206AA, 206C, 206CC, 288B), the
+Income-tax Act 2025 as amended by the Finance Act 2026 (incometaxindia.gov.in/income-tax-act-2025:
+s.393, 394, 397, 402), the Income-tax Rules 1962 r.30 and Rules 2026 r.218 (deposit dates), and the
+accounting product's TDS pages (help.tallysolutions.com/tally-prime/india-tds/, the TDS
+outstandings and Form 26Q pages), which say Form 140 and Form 143 replace Form 26Q and 27EQ from
+tax year 2026-27. The rule packs (`crates/ledgerly-tds/src/pack.rs`) cite the provision on every
+rate.
+
+- **NOT BUILT** natures of payment other than contractor (194C / 393(1) Sl. 6(i)), commission
+  (194H / Sl. 1(ii)), professional and technical fees and director's remuneration (194J /
+  Sl. 6(iii)): rent (194-I / Sl. 2(ii)) needs the period of the rent; interest under the 2025 Act
+  needs "rates in force"; purchase of goods (194Q / Sl. 8(ii)) and non-residents (195, Form 27Q)
+  are not modelled.
+- **NOT BUILT** TDS on an advance or at payment (the party debited), and TCS at receipt
+  (206C(1F)/(1H)): only the deduction at credit on a purchase or journal and the collection at
+  debit on a sale are worked out. Several natures in one voucher, and TDS on an item invoice, are
+  refused (`Unsupported`), not split.
+- **NOT BUILT** the amount limit of a lower-deduction certificate (its rate and dates are used).
+- **NOT BUILT** the deposit due date of TCS collected under the 1961 Act (r.37CA was not sourced)
+  and of a Government office (same day or by book entry): both are shown as not worked out.
+- **NOT BUILT** the statement file for the validation utility (FVU): the Protean file layout is
+  published only as spreadsheet downloads, which were not fetched. The quarter's deductee and
+  challan rows are shown on screen and printed by `ledgerly tds return`, with the section as the
+  provision text, not the statement's section code. Form 16A is not built.
+- **DELIBERATE** tax is rounded half up to the paisa on each bill; no rounding to ten rupees
+  (s.288B speaks of the amount payable, not each deduction).
+- **DELIBERATE** a TAN is checked for its shape only (ten capital letters and digits); a BSR code
+  and a challan number for digits only, not their length.
+- **DELIBERATE** the deductor details and the ledger roles are stored as company settings, so the
+  XML export does not carry them.
+- **DELIBERATE** the deductee types are the statutory classes the rates depend on (individual or
+  HUF, company, firm, other); the product's full list was not sourced.
+- **DELIBERATE** under the 2025 Act, professional and technical fees share one Rs 50,000 threshold
+  in Sl. 6(iii); when the year's bills of both natures together cross it and it is not clear
+  which bill is taxed, the working is refused (`Unsupported`), not guessed.
+- **NOT BUILT** in the app, a ledger's TDS or TCS role is set with `ledgerly tds ledger` only: the
+  "Company and ledgers" tab lists the roles but does not alter them. The challan of a payment
+  posted without one is filled later with `ledgerly tds challan` only.
+- **NOT BUILT** in the app, the TCS working card on a sale (the journal's Alt+T card shows TDS
+  only). A sale's TCS is still worked out and posted when it is saved.
+- **DELIBERATE** the app's stat payment chooses the bank, and the details tab the deductor type
+  and office, by clicking a box that steps through the choices; there is no list.

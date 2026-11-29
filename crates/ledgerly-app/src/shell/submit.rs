@@ -104,16 +104,30 @@ pub fn send(worker: &ApiWorker, cmd: Command) -> Ticket<CommandReply> {
     })
 }
 
-/// Queues `cmds` on the worker, to run one after another, and returns the ticket for the answer
-/// to the last one. Never blocks. The run stops at the first command that is not booked, and that
-/// command's answer is the ticket's; the commands before it stay saved (each is its own change).
+/// Queues a new voucher on the worker: its TDS and TCS are worked out by the engine
+/// ([`ledgerly_api::Api::apply_tax_at_source`]), then `before` runs one command after another, then
+/// the voucher is posted. When the engine cannot work out the tax nothing is run and the reply
+/// says why; the tax is worked out first so that a refusal leaves nothing written. The run stops at
+/// the first command that is not booked, and that command's answer is the ticket's; the commands
+/// before it stay saved (each is its own change). Never blocks.
 ///
-/// An item invoice uses it to create the new batches its lines name, then post the voucher.
+/// An item invoice passes the new batches its lines name as `before`.
 #[must_use]
-pub fn send_all(worker: &ApiWorker, cmds: Vec<Command>) -> Ticket<CommandReply> {
+pub fn send_voucher(
+    worker: &ApiWorker,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+) -> Ticket<CommandReply> {
     worker.run(move |api| {
+        let voucher = match api.apply_tax_at_source(voucher) {
+            Ok(Outcome::Value(v)) => v,
+            Ok(Outcome::Unsupported(unsupported)) => {
+                return CommandReply::Unsupported(unsupported);
+            }
+            Err(e) => return CommandReply::Failed(e.to_string()),
+        };
         let mut last = CommandReply::Failed("nothing to send".to_owned());
-        for cmd in cmds {
+        for cmd in before.into_iter().chain([Command::PostVoucher(voucher)]) {
             last = match api.execute(cmd) {
                 Ok(Outcome::Value(result)) => {
                     if result.receipt.is_some() {

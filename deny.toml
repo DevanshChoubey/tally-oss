@@ -38,6 +38,7 @@ exceptions = [
   { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-stock" },
   { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-store" },
   { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-tally-bridge" },
+  { allow = ["AGPL-3.0-or-later"], crate = "ledgerly-tds" },
 ]
 
 [bans]

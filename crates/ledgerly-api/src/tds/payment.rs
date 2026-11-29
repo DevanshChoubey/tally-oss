@@ -1,0 +1,428 @@
+//! The statutory payment of deducted or collected tax, with its challan.
+//!
+//! The product records the deposit as a payment voucher of "Type of Transaction" Stat Payment,
+//! with the tax type and the period, and fills the challan details (BSR code, challan number and
+//! date) on it (help.tallysolutions.com/tally/tds-payment-and-late-fee-for-tds/ and
+//! /tds-outstanding-challan/, read 2026-11-29). Ledgerly builds the payment from the tax pending
+//! on the duty ledgers for the period: one debit per duty ledger and one credit to the bank. The
+//! deductions it covers are stored with the challan under [`CHALLAN_KEY`], so a deduction is
+//! paid exactly when a payment covers it.
+
+use std::collections::BTreeMap;
+
+use ledgerly_core::{Date, DrCr, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
+use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherMode, VoucherStatus};
+use ledgerly_tds::deposit_due_date;
+use serde::{Deserialize, Serialize};
+
+use super::TaxKind;
+use super::masters::{TcsLedgerRole, TdsLedgerRole};
+use super::voucher::{counts, stored_tcs_working, stored_tds_working};
+use crate::command::Command;
+use crate::error::ApiError;
+use crate::facade::Api;
+
+/// `Voucher::extra` key of a statutory payment's challan (JSON of [`Challan`]).
+pub const CHALLAN_KEY: &str = "tds.challan";
+
+/// A deduction (or collection) a payment covers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoveredDeduction {
+    /// The voucher that deducted the tax.
+    pub voucher: VoucherId,
+    /// The duty ledger credited.
+    pub duty_ledger: LedgerId,
+    /// The tax paid.
+    pub amount: Paise,
+}
+
+/// The challan of a statutory payment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Challan {
+    /// TDS or TCS.
+    pub tax: TaxKind,
+    /// First day of the period paid for.
+    pub period_from: Date,
+    /// Last day of the period paid for.
+    pub period_to: Date,
+    /// The bank branch's BSR code, once known.
+    pub bsr_code: Option<String>,
+    /// The challan serial number, once known.
+    pub challan_number: Option<String>,
+    /// The challan (tender) date, once known.
+    pub challan_date: Option<Date>,
+    /// The deductions this payment covers.
+    pub covers: Vec<CoveredDeduction>,
+}
+
+impl Challan {
+    /// Whether the BSR code, number and date are all filled.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.bsr_code.is_some() && self.challan_number.is_some() && self.challan_date.is_some()
+    }
+}
+
+/// Tax deducted (or collected) and not yet covered by a statutory payment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PendingDeduction {
+    /// The voucher that deducted it.
+    pub voucher: VoucherId,
+    /// The voucher's number, if any.
+    pub number: Option<String>,
+    /// The voucher date (the date of deduction).
+    pub date: Date,
+    /// The deductee or buyer.
+    pub party: Option<LedgerId>,
+    /// The deductee's or buyer's name.
+    pub party_name: String,
+    /// The duty ledger credited.
+    pub duty_ledger: LedgerId,
+    /// The provision, from the stored working (`None` for a TDS line entered by hand).
+    pub section: Option<String>,
+    /// Tax deducted on the voucher.
+    pub deducted: Paise,
+    /// Tax still to be paid.
+    pub pending: Paise,
+    /// The deposit due date.
+    pub due: Outcome<Date>,
+}
+
+/// Reads a payment's challan; `Err` holds the text that could not be read.
+pub fn stored_challan(voucher: &Voucher) -> Option<Result<Challan, String>> {
+    voucher
+        .extra
+        .get(CHALLAN_KEY)
+        .map(|s| serde_json::from_str(s).map_err(|_| s.clone()))
+}
+
+/// Why a BSR code or challan number is refused: they are digits only.
+#[must_use]
+pub fn challan_field_problem(text: &str) -> Option<&'static str> {
+    if text.is_empty() {
+        Some("enter it, or leave it for later")
+    } else if !text.chars().all(|c| c.is_ascii_digit()) {
+        Some("use digits only")
+    } else {
+        None
+    }
+}
+
+/// Roles reduced to what payments need: which ledgers are duty ledgers and parties.
+pub(crate) struct DutyMap {
+    pub(crate) duty: Vec<LedgerId>,
+    pub(crate) party: Vec<LedgerId>,
+}
+
+pub(crate) fn duty_map(api: &Api, tax: TaxKind) -> Result<DutyMap, ApiError> {
+    let mut duty = Vec::new();
+    let mut party = Vec::new();
+    match tax {
+        TaxKind::Tds => {
+            for (id, role) in api.tds_ledger_roles()? {
+                match role {
+                    TdsLedgerRole::Duty { .. } => duty.push(id),
+                    TdsLedgerRole::Deductee { .. } => party.push(id),
+                    TdsLedgerRole::Expense { .. } => {}
+                }
+            }
+        }
+        TaxKind::Tcs => {
+            for (id, role) in api.tcs_ledger_roles()? {
+                match role {
+                    TcsLedgerRole::Duty { .. } => duty.push(id),
+                    TcsLedgerRole::Buyer { .. } => party.push(id),
+                    TcsLedgerRole::Goods { .. } => {}
+                }
+            }
+        }
+    }
+    Ok(DutyMap { duty, party })
+}
+
+/// Every deduction with what is still pending on it, in date order.
+pub(crate) fn deductions(
+    books: &Books,
+    map: &DutyMap,
+    tax: TaxKind,
+    office: ledgerly_tds::DeductorOffice,
+) -> Result<Vec<PendingDeduction>, ApiError> {
+    let mut paid: BTreeMap<(VoucherId, LedgerId), Paise> = BTreeMap::new();
+    for v in books.vouchers.values().filter(|v| counts(v)) {
+        if let Some(Ok(c)) = stored_challan(v)
+            && c.tax == tax
+        {
+            for cov in c.covers {
+                let e = paid
+                    .entry((cov.voucher, cov.duty_ledger))
+                    .or_insert(Paise::ZERO);
+                *e = e
+                    .checked_add(cov.amount)
+                    .map_err(ledgerly_tds::TdsError::from)?;
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut vouchers: Vec<&Voucher> = books
+        .vouchers
+        .values()
+        .filter(|v| counts(v) && stored_challan(v).is_none())
+        .collect();
+    vouchers.sort_by_key(|v| (v.date, v.id));
+    for v in vouchers {
+        let party = v
+            .ledger_lines
+            .iter()
+            .find(|l| map.party.contains(&l.ledger))
+            .map(|l| l.ledger);
+        let section = match tax {
+            TaxKind::Tds => stored_tds_working(v)
+                .and_then(Result::ok)
+                .map(|w| w.section),
+            TaxKind::Tcs => stored_tcs_working(v)
+                .and_then(Result::ok)
+                .map(|w| w.section),
+        };
+        for line in &v.ledger_lines {
+            if !map.duty.contains(&line.ledger) || line.amount.side != DrCr::Cr {
+                continue;
+            }
+            let done = paid
+                .get(&(v.id, line.ledger))
+                .copied()
+                .unwrap_or(Paise::ZERO);
+            let pending = line
+                .amount
+                .amount
+                .checked_sub(done)
+                .map_err(ledgerly_tds::TdsError::from)?;
+            out.push(PendingDeduction {
+                voucher: v.id,
+                number: v.number.clone(),
+                date: v.date,
+                party,
+                party_name: party
+                    .and_then(|p| books.masters.ledgers.get(&p))
+                    .map_or_else(String::new, |l| l.name.clone()),
+                duty_ledger: line.ledger,
+                section: section.clone(),
+                deducted: line.amount.amount,
+                pending,
+                due: deposit_due_date(v.date, matches!(tax, TaxKind::Tcs), office)?,
+            });
+        }
+    }
+    Ok(out)
+}
+
+impl Api {
+    /// Every deduction (or collection) with tax still to be paid, in date order.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`], [`ApiError::BadSetting`] or [`ApiError::Tds`].
+    pub fn pending_deductions(
+        &self,
+        tax: TaxKind,
+    ) -> Result<Outcome<Vec<PendingDeduction>>, ApiError> {
+        let Some(details) = self.deductor_details(tax)? else {
+            return Ok(Outcome::unsupported(
+                format!("{} not enabled", tax.label()),
+                "Enable it for the company with its TAN first.",
+            ));
+        };
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let map = duty_map(self, tax)?;
+        Ok(Outcome::Value(
+            deductions(&books, &map, tax, details.office)?
+                .into_iter()
+                .filter(|d| !d.pending.is_zero())
+                .collect(),
+        ))
+    }
+
+    /// A statutory payment voucher for the tax pending on deductions dated `from` to `to`: a
+    /// debit to each duty ledger and a credit to `bank`, dated `date`, with the challan stored.
+    /// Nothing is posted; post it with [`Command::PostVoucher`].
+    ///
+    /// # Errors
+    /// As [`Api::pending_deductions`].
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the stat payment built in the order of the screen"
+    )]
+    pub fn stat_payment_draft(
+        &self,
+        tax: TaxKind,
+        from: Date,
+        to: Date,
+        bank: LedgerId,
+        date: Date,
+        id: VoucherId,
+    ) -> Result<Outcome<Voucher>, ApiError> {
+        let pending = match self.pending_deductions(tax)? {
+            Outcome::Value(p) => p,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if !books.masters.ledgers.contains_key(&bank) {
+            return Ok(Outcome::unsupported(
+                "Stat payment",
+                format!("there is no ledger with id {}", bank.0),
+            ));
+        }
+        let covered: Vec<&PendingDeduction> = pending
+            .iter()
+            .filter(|p| p.date >= from && p.date <= to)
+            .collect();
+        if covered.is_empty() {
+            return Ok(Outcome::unsupported(
+                "Stat payment",
+                format!(
+                    "no {} is pending for deductions from {from} to {to}",
+                    tax.label()
+                ),
+            ));
+        }
+        let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
+        let mut total = Paise::ZERO;
+        for p in &covered {
+            let e = by_ledger.entry(p.duty_ledger).or_insert(Paise::ZERO);
+            *e = e
+                .checked_add(p.pending)
+                .map_err(ledgerly_tds::TdsError::from)?;
+            total = total
+                .checked_add(p.pending)
+                .map_err(ledgerly_tds::TdsError::from)?;
+        }
+        let mut lines: Vec<LedgerLine> = by_ledger
+            .into_iter()
+            .map(|(ledger, amount)| plain_line(ledger, SignedAmount::dr(amount)))
+            .collect();
+        lines.push(plain_line(bank, SignedAmount::cr(total)));
+        let challan = Challan {
+            tax,
+            period_from: from,
+            period_to: to,
+            bsr_code: None,
+            challan_number: None,
+            challan_date: None,
+            covers: covered
+                .iter()
+                .map(|p| CoveredDeduction {
+                    voucher: p.voucher,
+                    duty_ledger: p.duty_ledger,
+                    amount: p.pending,
+                })
+                .collect(),
+        };
+        let Some(type_id) = books
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == BaseVoucherKind::Payment)
+            .map(|t| t.id)
+        else {
+            return Ok(Outcome::unsupported(
+                "Stat payment",
+                "the company has no payment voucher type",
+            ));
+        };
+        let mut extra = BTreeMap::new();
+        extra.insert(CHALLAN_KEY.to_owned(), challan_json(&challan)?);
+        Ok(Outcome::Value(Voucher {
+            id,
+            type_id,
+            number: None,
+            series: None,
+            date,
+            supply_date: None,
+            payment_date: None,
+            status: VoucherStatus::Regular,
+            mode: VoucherMode::AsVoucher,
+            party: None,
+            place_of_supply: None,
+            reverse_charge: false,
+            reference: None,
+            reference_date: None,
+            narration: format!("{} paid for {from} to {to}", tax.label()),
+            ledger_lines: lines,
+            inventory_lines: Vec::new(),
+            gst: None,
+            tally: None,
+            extra,
+        }))
+    }
+
+    /// Fills the challan details of a posted statutory payment and saves the voucher.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] or [`ApiError::Engine`] when the change cannot be saved.
+    pub fn set_challan(
+        &mut self,
+        payment: VoucherId,
+        bsr_code: &str,
+        challan_number: &str,
+        challan_date: Date,
+    ) -> Result<Outcome<()>, ApiError> {
+        for (what, text) in [("BSR code", bsr_code), ("Challan No.", challan_number)] {
+            if let Some(problem) = challan_field_problem(text) {
+                return Ok(Outcome::unsupported(what, problem));
+            }
+        }
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let Some(mut v) = books.vouchers.get(&payment).cloned() else {
+            return Ok(Outcome::unsupported(
+                "Challan",
+                format!("there is no voucher with id {}", payment.0),
+            ));
+        };
+        let mut challan = match stored_challan(&v) {
+            Some(Ok(c)) => c,
+            Some(Err(text)) => {
+                return Err(ApiError::BadSetting {
+                    key: CHALLAN_KEY.to_owned(),
+                    value: text,
+                });
+            }
+            None => {
+                return Ok(Outcome::unsupported(
+                    "Challan",
+                    "this voucher is not a statutory payment",
+                ));
+            }
+        };
+        challan.bsr_code = Some(bsr_code.to_owned());
+        challan.challan_number = Some(challan_number.to_owned());
+        challan.challan_date = Some(challan_date);
+        v.extra
+            .insert(CHALLAN_KEY.to_owned(), challan_json(&challan)?);
+        Ok(self.execute(Command::AlterVoucher(v))?.map(|_| ()))
+    }
+}
+
+fn plain_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
+    LedgerLine {
+        ledger,
+        amount,
+        bills: Vec::new(),
+        cost: Vec::new(),
+        bank: None,
+        ineligible_itc: None,
+    }
+}
+
+fn challan_json(c: &Challan) -> Result<String, ApiError> {
+    serde_json::to_string(c).map_err(|e| ApiError::BadSetting {
+        key: CHALLAN_KEY.to_owned(),
+        value: e.to_string(),
+    })
+}

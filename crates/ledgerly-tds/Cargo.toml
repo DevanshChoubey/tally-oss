@@ -1,0 +1,19 @@
+[package]
+name = "ledgerly-tds"
+description = "TDS and TCS: effective-dated rule packs for the Income-tax Act 1961 and 2025, the deduction and collection on a voucher, and deposit due dates."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "AGPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[dependencies]
+ledgerly-core.workspace = true
+rust_decimal.workspace = true
+time.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

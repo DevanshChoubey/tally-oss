@@ -1,0 +1,854 @@
+//! `ledgerly tds ...`: TDS and TCS masters, the working stored on a voucher, statutory payments
+//! with their challans, outstandings and the quarterly return data (round s25).
+//!
+//! Every figure comes from the API; this module only formats it. Output is tab-separated text
+//! with amounts in rupees. The return data is not a statement file: the file the e-filing
+//! utility validates is not built.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::str::FromStr;
+
+use anyhow::{Context, anyhow};
+use clap::{Args, Subcommand, ValueEnum};
+use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::masters::{
+    DeductorDetails, GoodsCertificate, NatureCertificate, TcsLedgerRole, TdsLedgerRole,
+};
+use ledgerly_api::tds::reports::{Outstandings, ReturnData};
+use ledgerly_api::tds::rules::{
+    DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate, RateBasis,
+    TcsNature, TcsStatus, TdsNature,
+};
+use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_working};
+use ledgerly_api::{Api, Books, Command};
+use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise, Rate, VoucherId};
+
+use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
+
+/// The `tds` subcommands.
+#[derive(Debug, Subcommand)]
+pub(crate) enum TdsCmd {
+    /// Show the company's deductor (TDS) or collector (TCS) details, or set them with the flags.
+    Deductor(DeductorArgs),
+    /// Set or clear the TDS or TCS role of one ledger.
+    Ledger(LedgerArgs),
+    /// List the ledgers with a TDS or TCS role.
+    Ledgers(TaxArgs),
+    /// Print the TDS or TCS working stored on a posted voucher.
+    Working(WorkingArgs),
+    /// Post the statutory payment of what is pending for deductions in a period.
+    Pay(PayArgs),
+    /// Fill the challan details of a posted statutory payment.
+    Challan(ChallanArgs),
+    /// Tax deducted or collected and not yet paid, as on a date.
+    Outstandings(OutstandingsArgs),
+    /// The deductee and challan rows of one quarter's statement (data only, not the file).
+    Return(ReturnArgs),
+}
+
+/// TDS or TCS.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum TaxFlag {
+    /// Tax deducted at source.
+    Tds,
+    /// Tax collected at source.
+    Tcs,
+}
+
+impl TaxFlag {
+    fn kind(self) -> TaxKind {
+        match self {
+            TaxFlag::Tds => TaxKind::Tds,
+            TaxFlag::Tcs => TaxKind::Tcs,
+        }
+    }
+}
+
+/// The deductor's office.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum OfficeFlag {
+    /// An office of the Government.
+    Government,
+    /// Anyone else.
+    Other,
+}
+
+/// A ledger's role.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum RoleFlag {
+    /// A party tax is deducted from (TDS).
+    Deductee,
+    /// An expense ledger with a nature of payment (TDS).
+    Expense,
+    /// A buyer tax is collected from (TCS).
+    Buyer,
+    /// A sales ledger of goods tax is collected on (TCS).
+    Goods,
+    /// A duty ledger the tax is credited to.
+    Duty,
+    /// No role: clear it.
+    None,
+}
+
+/// Arguments naming the company file and the tax.
+#[derive(Debug, Args)]
+pub(crate) struct TaxArgs {
+    /// The company file.
+    file: PathBuf,
+    /// TDS or TCS.
+    #[arg(long, value_enum)]
+    tax: TaxFlag,
+}
+
+/// Arguments of `tds deductor`.
+#[derive(Debug, Args)]
+pub(crate) struct DeductorArgs {
+    /// The company file.
+    file: PathBuf,
+    /// TDS or TCS.
+    #[arg(long, value_enum)]
+    tax: TaxFlag,
+    /// Tax deduction and collection account number.
+    #[arg(long)]
+    tan: Option<String>,
+    /// Deductor status: `not_individual_huf`, `individual_huf_above_limit` or
+    /// `individual_huf_within_limit`.
+    #[arg(long)]
+    status: Option<String>,
+    /// Government office or other.
+    #[arg(long, value_enum)]
+    office: Option<OfficeFlag>,
+    /// Name of the person responsible.
+    #[arg(long)]
+    name: Option<String>,
+    /// Designation of the person responsible.
+    #[arg(long)]
+    designation: Option<String>,
+    /// Turn the tax off for the company (clears the details).
+    #[arg(long)]
+    off: bool,
+}
+
+/// Arguments of `tds ledger`.
+#[derive(Debug, Args)]
+pub(crate) struct LedgerArgs {
+    /// The company file.
+    file: PathBuf,
+    /// TDS or TCS.
+    #[arg(long, value_enum)]
+    tax: TaxFlag,
+    /// The ledger's name.
+    #[arg(long)]
+    ledger: String,
+    /// The role.
+    #[arg(long, value_enum)]
+    role: RoleFlag,
+    /// Deductee or buyer type: `individual_huf`, `company`, `firm` or `other`.
+    #[arg(long)]
+    deductee_type: Option<String>,
+    /// Nature of payment (TDS) or of goods (TCS), by code (for example `contractor`, `scrap`).
+    #[arg(long)]
+    nature: Option<String>,
+    /// The buyer gave a declaration that the goods are for manufacturing (TCS).
+    #[arg(long)]
+    manufacturing_declaration: bool,
+    /// Lower-deduction certificate number, for the nature given with `--nature`.
+    #[arg(long)]
+    certificate: Option<String>,
+    /// The certificate's rate in per cent.
+    #[arg(long)]
+    certificate_rate: Option<String>,
+    /// First day the certificate is valid (YYYY-MM-DD).
+    #[arg(long)]
+    certificate_from: Option<String>,
+    /// Last day the certificate is valid (YYYY-MM-DD).
+    #[arg(long)]
+    certificate_to: Option<String>,
+}
+
+/// Arguments of `tds working`.
+#[derive(Debug, Args)]
+pub(crate) struct WorkingArgs {
+    /// The company file.
+    file: PathBuf,
+    /// TDS or TCS.
+    #[arg(long, value_enum)]
+    tax: TaxFlag,
+    /// The voucher's id.
+    #[arg(long)]
+    voucher: u64,
+}
+
+/// Arguments of `tds pay`.
+#[derive(Debug, Args)]
+pub(crate) struct PayArgs {
+    /// The company file.
+    file: PathBuf,
+    /// TDS or TCS.
+    #[arg(long, value_enum)]
+    tax: TaxFlag,
+    /// First day of the deductions paid (YYYY-MM-DD).
+    #[arg(long)]
+    from: String,
+    /// Last day of the deductions paid (YYYY-MM-DD).
+    #[arg(long)]
+    to: String,
+    /// The bank or cash ledger paid from, by name.
+    #[arg(long)]
+    bank: String,
+    /// The payment date (YYYY-MM-DD).
+    #[arg(long)]
+    date: String,
+}
+
+/// Arguments of `tds challan`.
+#[derive(Debug, Args)]
+pub(crate) struct ChallanArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The payment voucher's id.
+    #[arg(long)]
+    payment: u64,
+    /// BSR code of the bank branch.
+    #[arg(long)]
+    bsr: String,
+    /// Challan serial number.
+    #[arg(long)]
+    challan: String,
+    /// Challan date (YYYY-MM-DD).
+    #[arg(long)]
+    challan_date: String,
+}
+
+/// Arguments of `tds outstandings`.
+#[derive(Debug, Args)]
+pub(crate) struct OutstandingsArgs {
+    /// The company file.
+    file: PathBuf,
+    /// TDS or TCS.
+    #[arg(long, value_enum)]
+    tax: TaxFlag,
+    /// The report date (YYYY-MM-DD).
+    #[arg(long)]
+    on: String,
+}
+
+/// Arguments of `tds return`.
+#[derive(Debug, Args)]
+pub(crate) struct ReturnArgs {
+    /// The company file.
+    file: PathBuf,
+    /// TDS or TCS.
+    #[arg(long, value_enum)]
+    tax: TaxFlag,
+    /// The financial year, by the year it starts in (2025 for 2025-26).
+    #[arg(long)]
+    year: i32,
+    /// The quarter, 1 to 4 (1 is April to June).
+    #[arg(long)]
+    quarter: u8,
+}
+
+/// Prints an unsupported outcome and returns exit code 2, or passes the value on.
+fn value<T>(out: Outcome<T>) -> Result<T, ExitCode> {
+    match out {
+        Outcome::Value(v) => Ok(v),
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            Err(ExitCode::from(EXIT_COULD_NOT_RUN))
+        }
+    }
+}
+
+/// Prints a refusal of the command line's own and returns exit code 2.
+fn refuse(what: &str, reason: &str) -> ExitCode {
+    eprintln!("unsupported: {what}: {reason}");
+    ExitCode::from(EXIT_COULD_NOT_RUN)
+}
+
+macro_rules! take {
+    ($e:expr) => {
+        match value($e) {
+            Ok(v) => v,
+            Err(code) => return Ok(code),
+        }
+    };
+}
+
+/// Runs one `tds` subcommand.
+pub(crate) fn run(cmd: &TdsCmd) -> anyhow::Result<ExitCode> {
+    match cmd {
+        TdsCmd::Deductor(a) => deductor(a),
+        TdsCmd::Ledger(a) => ledger(a),
+        TdsCmd::Ledgers(a) => ledgers(a),
+        TdsCmd::Working(a) => working(a),
+        TdsCmd::Pay(a) => pay(a),
+        TdsCmd::Challan(a) => challan(a),
+        TdsCmd::Outstandings(a) => outstandings(a),
+        TdsCmd::Return(a) => quarterly_return(a),
+    }
+}
+
+/// Rupees with two decimals.
+fn rupees(p: Paise) -> String {
+    format!("{:.2}", p.to_rupees())
+}
+
+/// A rate in per cent, without trailing zeros.
+fn percent(r: Rate) -> String {
+    r.0.normalize().to_string()
+}
+
+fn basis(b: RateBasis) -> &'static str {
+    match b {
+        RateBasis::Normal => "normal",
+        RateBasis::NoPan => "no PAN",
+        RateBasis::LowerCertificate => "lower certificate",
+    }
+}
+
+fn office_code(o: DeductorOffice) -> &'static str {
+    match o {
+        DeductorOffice::Government => "government",
+        DeductorOffice::Other => "other",
+    }
+}
+
+fn books(api: &Api) -> anyhow::Result<Outcome<Books>> {
+    api.books().context("cannot read the company file")
+}
+
+fn ledger_named(books: &Books, name: &str) -> Option<LedgerId> {
+    books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == name)
+        .map(|l| l.id)
+}
+
+fn ledger_name(books: &Books, id: LedgerId) -> String {
+    books
+        .masters
+        .ledgers
+        .get(&id)
+        .map_or_else(|| format!("ledger {}", id.0), |l| l.name.clone())
+}
+
+fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
+    let kind = a.tax.kind();
+    let any_flag = a.tan.is_some()
+        || a.status.is_some()
+        || a.office.is_some()
+        || a.name.is_some()
+        || a.designation.is_some();
+    if !any_flag && !a.off {
+        let api = open_company(&a.file)?;
+        match api.deductor_details(kind)? {
+            None => println!("{} is not enabled for this company", kind.label()),
+            Some(d) => {
+                println!("tax\t{}", kind.label());
+                println!("TAN\t{}", d.tan);
+                println!("status\t{}", d.status.code());
+                println!("office\t{}", office_code(d.office));
+                println!("responsible person\t{}", d.responsible_name);
+                println!("designation\t{}", d.responsible_designation);
+            }
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut api = open_company_for_changes(&a.file)?;
+    if a.off {
+        take!(api.set_deductor_details(kind, None)?);
+        println!("{} turned off", kind.label());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let (Some(tan), Some(status), Some(office), Some(name)) =
+        (&a.tan, &a.status, a.office, &a.name)
+    else {
+        return Ok(refuse(
+            "Deductor details",
+            "give --tan, --status, --office and --name together",
+        ));
+    };
+    let Some(status) = DeductorStatus::from_code(status) else {
+        return Ok(refuse("Deductor status", "not a known status code"));
+    };
+    let details = DeductorDetails {
+        tan: tan.clone(),
+        status,
+        office: match office {
+            OfficeFlag::Government => DeductorOffice::Government,
+            OfficeFlag::Other => DeductorOffice::Other,
+        },
+        responsible_name: name.clone(),
+        responsible_designation: a.designation.clone().unwrap_or_default(),
+    };
+    take!(api.set_deductor_details(kind, Some(&details))?);
+    println!("{} details saved", kind.label());
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The certificate given on the command line, if any.
+fn certificate(a: &LedgerArgs) -> anyhow::Result<Option<LowerCertificate>> {
+    let Some(number) = &a.certificate else {
+        return Ok(None);
+    };
+    let (Some(rate), Some(from), Some(to)) =
+        (&a.certificate_rate, &a.certificate_from, &a.certificate_to)
+    else {
+        return Err(anyhow!(
+            "--certificate needs --certificate-rate, --certificate-from and --certificate-to"
+        ));
+    };
+    let rate = Decimal::from_str(rate)
+        .map_err(|e| anyhow!("--certificate-rate must be a number ({e})"))?;
+    Ok(Some(LowerCertificate {
+        number: number.clone(),
+        rate: Rate(rate),
+        from: parse_date("--certificate-from", from)?,
+        to: parse_date("--certificate-to", to)?,
+    }))
+}
+
+/// The deductee or buyer type given with `--deductee-type`.
+fn deductee_type(a: &LedgerArgs) -> Result<DeducteeType, ExitCode> {
+    a.deductee_type
+        .as_deref()
+        .and_then(DeducteeType::from_code)
+        .ok_or_else(|| {
+            refuse(
+                "Deductee type",
+                "give --deductee-type individual_huf, company, firm or other",
+            )
+        })
+}
+
+fn tds_role(
+    a: &LedgerArgs,
+    current: Option<&TdsLedgerRole>,
+) -> anyhow::Result<Result<Option<TdsLedgerRole>, ExitCode>> {
+    let nature = match a.nature.as_deref().map(TdsNature::from_code) {
+        Some(None) => return Ok(Err(refuse("Nature of payment", "not a known code"))),
+        Some(Some(n)) => Some(n),
+        None => None,
+    };
+    let cert = certificate(a)?;
+    Ok(match a.role {
+        RoleFlag::None => Ok(None),
+        RoleFlag::Deductee => match deductee_type(a) {
+            Err(code) => Err(code),
+            Ok(deductee) => {
+                let mut certificates = match current {
+                    Some(TdsLedgerRole::Deductee { certificates, .. }) => certificates.clone(),
+                    Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
+                        Vec::new()
+                    }
+                };
+                match (cert, nature) {
+                    (Some(certificate), Some(nature)) => {
+                        certificates.retain(|c| c.nature != nature);
+                        certificates.push(NatureCertificate {
+                            nature,
+                            certificate,
+                        });
+                    }
+                    (Some(_), None) => {
+                        return Ok(Err(refuse(
+                            "Lower deduction certificate",
+                            "give the nature of payment it is for with --nature",
+                        )));
+                    }
+                    (None, _) => {}
+                }
+                Ok(Some(TdsLedgerRole::Deductee {
+                    deductee,
+                    certificates,
+                }))
+            }
+        },
+        RoleFlag::Expense => match nature {
+            Some(nature) => Ok(Some(TdsLedgerRole::Expense { nature })),
+            None => Err(refuse(
+                "Nature of payment",
+                "give --nature for an expense ledger",
+            )),
+        },
+        RoleFlag::Duty => Ok(Some(TdsLedgerRole::Duty { nature })),
+        RoleFlag::Buyer | RoleFlag::Goods => Err(refuse(
+            "TDS ledger role",
+            "buyer and goods are TCS roles; use deductee, expense, duty or none",
+        )),
+    })
+}
+
+fn tcs_role(
+    a: &LedgerArgs,
+    current: Option<&TcsLedgerRole>,
+) -> anyhow::Result<Result<Option<TcsLedgerRole>, ExitCode>> {
+    let nature = match a.nature.as_deref().map(TcsNature::from_code) {
+        Some(None) => return Ok(Err(refuse("Nature of goods", "not a known code"))),
+        Some(Some(n)) => Some(n),
+        None => None,
+    };
+    let cert = certificate(a)?;
+    Ok(match a.role {
+        RoleFlag::None => Ok(None),
+        RoleFlag::Buyer => match deductee_type(a) {
+            Err(code) => Err(code),
+            Ok(buyer) => {
+                let mut certificates = match current {
+                    Some(TcsLedgerRole::Buyer { certificates, .. }) => certificates.clone(),
+                    Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
+                        Vec::new()
+                    }
+                };
+                match (cert, nature) {
+                    (Some(certificate), Some(nature)) => {
+                        certificates.retain(|c| c.nature != nature);
+                        certificates.push(GoodsCertificate {
+                            nature,
+                            certificate,
+                        });
+                    }
+                    (Some(_), None) => {
+                        return Ok(Err(refuse(
+                            "Lower collection certificate",
+                            "give the nature of goods it is for with --nature",
+                        )));
+                    }
+                    (None, _) => {}
+                }
+                Ok(Some(TcsLedgerRole::Buyer {
+                    buyer,
+                    manufacturing_declaration: a.manufacturing_declaration,
+                    certificates,
+                }))
+            }
+        },
+        RoleFlag::Goods => match nature {
+            Some(nature) => Ok(Some(TcsLedgerRole::Goods { nature })),
+            None => Err(refuse(
+                "Nature of goods",
+                "give --nature for a goods ledger",
+            )),
+        },
+        RoleFlag::Duty => Ok(Some(TcsLedgerRole::Duty { nature })),
+        RoleFlag::Deductee | RoleFlag::Expense => Err(refuse(
+            "TCS ledger role",
+            "deductee and expense are TDS roles; use buyer, goods, duty or none",
+        )),
+    })
+}
+
+fn ledger(a: &LedgerArgs) -> anyhow::Result<ExitCode> {
+    let mut api = open_company_for_changes(&a.file)?;
+    let books = take!(books(&api)?);
+    let Some(id) = ledger_named(&books, &a.ledger) else {
+        return Ok(refuse(
+            "Ledger",
+            &format!("no ledger is named {}", a.ledger),
+        ));
+    };
+    match a.tax {
+        TaxFlag::Tds => {
+            let roles = api.tds_ledger_roles()?;
+            let role = match tds_role(a, roles.get(&id))? {
+                Ok(r) => r,
+                Err(code) => return Ok(code),
+            };
+            take!(api.set_tds_ledger_role(id, role.as_ref())?);
+        }
+        TaxFlag::Tcs => {
+            let roles = api.tcs_ledger_roles()?;
+            let role = match tcs_role(a, roles.get(&id))? {
+                Ok(r) => r,
+                Err(code) => return Ok(code),
+            };
+            take!(api.set_tcs_ledger_role(id, role.as_ref())?);
+        }
+    }
+    println!("{} role of {} saved", a.tax.kind().label(), a.ledger);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
+    let api = open_company(&a.file)?;
+    let books = take!(books(&api)?);
+    let opt = |code: Option<&'static str>| code.unwrap_or("any");
+    match a.tax {
+        TaxFlag::Tds => {
+            for (id, role) in api.tds_ledger_roles()? {
+                let name = ledger_name(&books, id);
+                match role {
+                    TdsLedgerRole::Deductee {
+                        deductee,
+                        certificates,
+                    } => {
+                        println!("{name}\tdeductee\t{}", deductee.code());
+                        for c in certificates {
+                            println!(
+                                "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",
+                                c.nature.code(),
+                                c.certificate.number,
+                                percent(c.certificate.rate),
+                                c.certificate.from,
+                                c.certificate.to
+                            );
+                        }
+                    }
+                    TdsLedgerRole::Expense { nature } => {
+                        println!("{name}\texpense\t{}", nature.code());
+                    }
+                    TdsLedgerRole::Duty { nature } => {
+                        println!("{name}\tduty\t{}", opt(nature.map(TdsNature::code)));
+                    }
+                }
+            }
+        }
+        TaxFlag::Tcs => {
+            for (id, role) in api.tcs_ledger_roles()? {
+                let name = ledger_name(&books, id);
+                match role {
+                    TcsLedgerRole::Buyer {
+                        buyer,
+                        manufacturing_declaration,
+                        certificates,
+                    } => {
+                        let decl = if manufacturing_declaration {
+                            "manufacturing declaration"
+                        } else {
+                            "-"
+                        };
+                        println!("{name}\tbuyer\t{}\t{decl}", buyer.code());
+                        for c in certificates {
+                            println!(
+                                "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",
+                                c.nature.code(),
+                                c.certificate.number,
+                                percent(c.certificate.rate),
+                                c.certificate.from,
+                                c.certificate.to
+                            );
+                        }
+                    }
+                    TcsLedgerRole::Goods { nature } => {
+                        println!("{name}\tgoods\t{}", nature.code());
+                    }
+                    TcsLedgerRole::Duty { nature } => {
+                        println!("{name}\tduty\t{}", opt(nature.map(TcsNature::code)));
+                    }
+                }
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
+    let api = open_company(&a.file)?;
+    let books = take!(books(&api)?);
+    let Some(v) = books.vouchers.get(&VoucherId(a.voucher)) else {
+        return Ok(refuse(
+            "Voucher",
+            &format!("there is no voucher {}", a.voucher),
+        ));
+    };
+    match a.tax {
+        TaxFlag::Tds => match stored_tds_working(v) {
+            None => println!("no TDS working is stored on voucher {}", a.voucher),
+            Some(Err(text)) => return Ok(refuse("TDS working", &text)),
+            Some(Ok(w)) => {
+                println!("act\t{}", w.regime.label());
+                println!("nature\t{}", w.nature.code());
+                println!("section\t{}", w.section);
+                println!("citation\t{}", w.citation);
+                println!("deductee\t{}", w.deductee.code());
+                println!("rate\t{}", percent(w.rate));
+                println!("rate basis\t{}", basis(w.rate_basis));
+                println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
+                println!("base\t{}", rupees(w.base));
+                println!("year total\t{}", rupees(w.year_total));
+                println!("tax on bill\t{}", rupees(w.tax_on_bill));
+                for c in &w.catch_up {
+                    println!(
+                        "catch-up\t{}\t{}\t{}\t{}",
+                        c.id,
+                        c.date,
+                        rupees(c.amount),
+                        rupees(c.tax)
+                    );
+                }
+                println!("tax\t{}", rupees(w.total_tax));
+                let status = match w.status {
+                    DeductionStatus::Deducted => "deducted",
+                    DeductionStatus::BelowThreshold => "below threshold",
+                    DeductionStatus::NotRequired => "not required",
+                };
+                println!("status\t{status}");
+            }
+        },
+        TaxFlag::Tcs => match stored_tcs_working(v) {
+            None => println!("no TCS working is stored on voucher {}", a.voucher),
+            Some(Err(text)) => return Ok(refuse("TCS working", &text)),
+            Some(Ok(w)) => {
+                println!("act\t{}", w.regime.label());
+                println!("nature\t{}", w.nature.code());
+                println!("section\t{}", w.section);
+                println!("citation\t{}", w.citation);
+                println!("buyer\t{}", w.buyer.code());
+                println!("rate\t{}", percent(w.rate));
+                println!("rate basis\t{}", basis(w.rate_basis));
+                println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
+                println!("base\t{}", rupees(w.base));
+                println!("tax\t{}", rupees(w.tax));
+                let status = match w.status {
+                    TcsStatus::Collected => "collected",
+                    TcsStatus::ManufacturingDeclaration => "manufacturing declaration",
+                };
+                println!("status\t{status}");
+            }
+        },
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn pay(a: &PayArgs) -> anyhow::Result<ExitCode> {
+    let from = parse_date("--from", &a.from)?;
+    let to = parse_date("--to", &a.to)?;
+    let date = parse_date("--date", &a.date)?;
+    let mut api = open_company_for_changes(&a.file)?;
+    let books = take!(books(&api)?);
+    let Some(bank) = ledger_named(&books, &a.bank) else {
+        return Ok(refuse("Bank", &format!("no ledger is named {}", a.bank)));
+    };
+    // Voucher ids are not assigned by the engine: the next one after the largest in use.
+    let Some(next) = books
+        .vouchers
+        .keys()
+        .map(|id| id.0)
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+    else {
+        return Ok(refuse(
+            "Stat payment",
+            "the company file has no free voucher id left",
+        ));
+    };
+    let draft =
+        take!(api.stat_payment_draft(a.tax.kind(), from, to, bank, date, VoucherId(next))?);
+    let result = take!(api.execute(Command::PostVoucher(draft))?);
+    let Some(posted) = result.posted else {
+        return Err(anyhow!("the payment was not posted"));
+    };
+    // The amount paid is the bank line of the voucher as stored.
+    match posted.ledger_lines.iter().find(|l| l.ledger == bank) {
+        Some(line) => println!("posted\t{}\t{}", posted.id.0, rupees(line.amount.amount)),
+        None => println!("posted\t{}", posted.id.0),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn challan(a: &ChallanArgs) -> anyhow::Result<ExitCode> {
+    let date = parse_date("--challan-date", &a.challan_date)?;
+    let mut api = open_company_for_changes(&a.file)?;
+    take!(api.set_challan(VoucherId(a.payment), &a.bsr, &a.challan, date)?);
+    println!("challan details saved on voucher {}", a.payment);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn print_outstandings(o: &Outstandings) {
+    println!("tax\t{}", o.tax.label());
+    println!("as on\t{}", o.as_of);
+    println!("date\tvoucher\tparty\tsection\tdeducted\tpending\tdue\tdays overdue");
+    for r in &o.rows {
+        let d = &r.deduction;
+        let due = match &d.due {
+            Outcome::Value(date) => date.to_string(),
+            Outcome::Unsupported(u) => format!("unsupported: {}", u.reason),
+        };
+        let days = r
+            .overdue_days
+            .map_or_else(|| "-".to_owned(), |n| n.to_string());
+        println!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{due}\t{days}",
+            d.date,
+            d.voucher.0,
+            d.party_name,
+            d.section.as_deref().unwrap_or("-"),
+            rupees(d.deducted),
+            rupees(d.pending),
+        );
+    }
+    for (section, amount) in &o.by_section {
+        println!("section\t{section}\t{}", rupees(*amount));
+    }
+    println!("total\t{}", rupees(o.total_pending));
+}
+
+fn outstandings(a: &OutstandingsArgs) -> anyhow::Result<ExitCode> {
+    let on = parse_date("--on", &a.on)?;
+    let api = open_company(&a.file)?;
+    let o = take!(api.tds_outstandings(a.tax.kind(), on)?);
+    print_outstandings(&o);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn opt_text(t: Option<&str>) -> &str {
+    t.unwrap_or("-")
+}
+
+fn opt_date(d: Option<Date>) -> String {
+    d.map_or_else(|| "-".to_owned(), |d| d.to_string())
+}
+
+fn print_return(r: &ReturnData) {
+    println!("form\t{}", r.form);
+    println!("act\t{}", r.regime.label());
+    println!("quarter\t{}\t{}", r.from, r.to);
+    println!("note\tdata only: the statement file for the validation utility is not built");
+    for d in &r.deductees {
+        let challan = d
+            .challan
+            .as_ref()
+            .and_then(|c| c.challan_number.as_deref())
+            .unwrap_or("-");
+        println!(
+            "deductee\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{challan}",
+            d.date,
+            d.voucher.0,
+            d.party_name,
+            d.pan,
+            d.section,
+            percent(d.rate),
+            basis(d.rate_basis),
+            opt_text(d.certificate.as_deref()),
+            rupees(d.amount),
+            rupees(d.tax),
+        );
+    }
+    for c in &r.challans {
+        println!(
+            "challan\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            c.payment.0,
+            c.date,
+            opt_text(c.bsr_code.as_deref()),
+            opt_text(c.challan_number.as_deref()),
+            opt_date(c.challan_date),
+            rupees(c.amount),
+            c.deductions
+        );
+    }
+    for u in &r.uncertain {
+        println!("uncertain\t{u}");
+    }
+}
+
+fn quarterly_return(a: &ReturnArgs) -> anyhow::Result<ExitCode> {
+    let api = open_company(&a.file)?;
+    let r = take!(api.quarterly_return(a.tax.kind(), a.year, a.quarter)?);
+    print_return(&r);
+    Ok(ExitCode::SUCCESS)
+}

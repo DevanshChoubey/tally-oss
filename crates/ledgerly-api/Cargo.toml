@@ -23,6 +23,7 @@ ledgerly-tally-bridge.workspace = true
 ledgerly-tally-xml.workspace = true
 ledgerly-assist.workspace = true
 ledgerly-print.workspace = true
+ledgerly-tds.workspace = true
 time.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

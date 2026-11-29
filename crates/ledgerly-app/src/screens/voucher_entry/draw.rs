@@ -589,6 +589,8 @@ impl VoucherEntryScreen {
                     );
                 },
             );
+            // Alt+T: the TDS working sits under the narration (mock `journal.tds`).
+            self.tds_card.draw(left, &self.tr);
             // index.html `SCREENS.contra`: an error note sits above the entry aid, the other
             // notes below it.
             let error = matches!(self.notice, Some(Notice::Error(_)));

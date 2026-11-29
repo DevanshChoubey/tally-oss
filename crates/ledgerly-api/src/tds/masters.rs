@@ -1,0 +1,340 @@
+//! The company's deductor/collector details and each ledger's TDS/TCS role.
+//!
+//! Modelled on the product's TDS and TCS master pages (help.tallysolutions.com
+//! /tally-prime/india-tds/tds-masters-tally/ and /tally/create-tcs-masters/, read 2026-11-29):
+//! company "Tax deduction and collection Account Number (TAN)", "Deductor Type" / "Collector
+//! Type" and the person responsible; party ledgers "Is TDS Deductable" with a "Deductee Type"
+//! and zero/lower deduction certificates; expense ledgers "Is TDS Applicable" with a "Nature of
+//! Payment"; duty ledgers with "Type of duty/tax" TDS; and the TCS equivalents ("Buyer/Lessee
+//! Type", "Nature of Goods").
+
+use std::collections::BTreeMap;
+
+use ledgerly_core::{LedgerId, Outcome};
+use ledgerly_model::TaxLedgerKind;
+use ledgerly_store::Event;
+use ledgerly_tds::{
+    DeducteeType, DeductorOffice, DeductorStatus, LowerCertificate, TcsNature, TdsNature,
+};
+use serde::{Deserialize, Serialize};
+
+use super::TaxKind;
+use crate::error::ApiError;
+use crate::events::read_all;
+use crate::facade::Api;
+
+/// Setting key of the company's TDS deductor details.
+pub const TDS_DEDUCTOR_KEY: &str = "tds.deductor";
+/// Setting key of the company's TCS collector details.
+pub const TCS_COLLECTOR_KEY: &str = "tcs.collector";
+/// Prefix of a ledger's TDS role setting (`tds.ledger.<ledger id>`).
+pub const TDS_LEDGER_PREFIX: &str = "tds.ledger.";
+/// Prefix of a ledger's TCS role setting (`tcs.ledger.<ledger id>`).
+pub const TCS_LEDGER_PREFIX: &str = "tcs.ledger.";
+
+/// The company as a deductor (TDS) or collector (TCS).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeductorDetails {
+    /// Tax deduction and collection account number.
+    pub tan: String,
+    /// The company's standing for the duty to deduct.
+    pub status: DeductorStatus,
+    /// Government office or other, for the deposit rule.
+    pub office: DeductorOffice,
+    /// Name of the person responsible for deducting or collecting.
+    pub responsible_name: String,
+    /// That person's designation.
+    pub responsible_designation: String,
+}
+
+/// A lower-deduction certificate for one nature of payment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NatureCertificate {
+    /// The nature it is for.
+    pub nature: TdsNature,
+    /// The certificate.
+    pub certificate: LowerCertificate,
+}
+
+/// A lower-collection certificate for one nature of goods.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoodsCertificate {
+    /// The nature it is for.
+    pub nature: TcsNature,
+    /// The certificate.
+    pub certificate: LowerCertificate,
+}
+
+/// What a ledger is for TDS.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "role", rename_all = "snake_case")]
+pub enum TdsLedgerRole {
+    /// A party TDS is deducted from ("Is TDS Deductable").
+    Deductee {
+        /// The deductee kind.
+        deductee: DeducteeType,
+        /// Lower-deduction certificates.
+        certificates: Vec<NatureCertificate>,
+    },
+    /// An expense ledger TDS applies to ("Is TDS Applicable").
+    Expense {
+        /// Its nature of payment.
+        nature: TdsNature,
+    },
+    /// A TDS duty ledger; `None` takes any nature.
+    Duty {
+        /// The nature it is for.
+        nature: Option<TdsNature>,
+    },
+}
+
+/// What a ledger is for TCS.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "role", rename_all = "snake_case")]
+pub enum TcsLedgerRole {
+    /// A buyer or lessee TCS is collected from.
+    Buyer {
+        /// The buyer kind.
+        buyer: DeducteeType,
+        /// The buyer declared the goods are for manufacturing, processing or producing articles.
+        manufacturing_declaration: bool,
+        /// Lower-collection certificates.
+        certificates: Vec<GoodsCertificate>,
+    },
+    /// A sales or income ledger TCS applies to ("Is TCS Applicable").
+    Goods {
+        /// Its nature of goods.
+        nature: TcsNature,
+    },
+    /// A TCS duty ledger; `None` takes any nature.
+    Duty {
+        /// The nature it is for.
+        nature: Option<TcsNature>,
+    },
+}
+
+/// Why a TAN is refused, or `None` when it has the shape of one: ten letters and digits.
+#[must_use]
+pub fn tan_problem(tan: &str) -> Option<&'static str> {
+    if tan.len() != 10 {
+        return Some("a TAN has ten characters");
+    }
+    if !tan
+        .chars()
+        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+    {
+        return Some("a TAN has only capital letters and digits");
+    }
+    None
+}
+
+fn deductor_key(kind: TaxKind) -> &'static str {
+    match kind {
+        TaxKind::Tds => TDS_DEDUCTOR_KEY,
+        TaxKind::Tcs => TCS_COLLECTOR_KEY,
+    }
+}
+
+fn parse<T: for<'de> Deserialize<'de>>(key: &str, value: &str) -> Result<T, ApiError> {
+    serde_json::from_str(value).map_err(|_| ApiError::BadSetting {
+        key: key.to_owned(),
+        value: value.to_owned(),
+    })
+}
+
+fn to_json<T: Serialize>(key: &str, value: &T) -> Result<String, ApiError> {
+    serde_json::to_string(value).map_err(|e| ApiError::BadSetting {
+        key: key.to_owned(),
+        value: e.to_string(),
+    })
+}
+
+impl Api {
+    /// The company's TDS deductor (`TaxKind::Tds`) or TCS collector details; `None` while the
+    /// tax is not enabled.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] when the stored
+    /// details cannot be read.
+    pub fn deductor_details(&self, kind: TaxKind) -> Result<Option<DeductorDetails>, ApiError> {
+        let key = deductor_key(kind);
+        match self.setting(key)? {
+            None => Ok(None),
+            Some(v) if v.is_empty() => Ok(None),
+            Some(v) => parse(key, &v).map(Some),
+        }
+    }
+
+    /// Enables the tax with `details`, or (with `None`) disables it. A TAN that is not ten
+    /// capital letters and digits, or an empty person responsible, is refused.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the change cannot be committed.
+    pub fn set_deductor_details(
+        &mut self,
+        kind: TaxKind,
+        details: Option<&DeductorDetails>,
+    ) -> Result<Outcome<()>, ApiError> {
+        let key = deductor_key(kind);
+        let value = match details {
+            None => String::new(),
+            Some(d) => {
+                if let Some(problem) = tan_problem(&d.tan) {
+                    return Ok(Outcome::unsupported("TAN", problem));
+                }
+                if d.responsible_name.trim().is_empty() {
+                    return Ok(Outcome::unsupported(
+                        "Person responsible",
+                        "enter the name of the person responsible for deducting or collecting",
+                    ));
+                }
+                to_json(key, d)?
+            }
+        };
+        self.change_setting(key, &value)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// Every ledger's TDS role.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] for a role this
+    /// build cannot read.
+    pub fn tds_ledger_roles(&self) -> Result<BTreeMap<LedgerId, TdsLedgerRole>, ApiError> {
+        self.roles(TDS_LEDGER_PREFIX)
+    }
+
+    /// Every ledger's TCS role.
+    ///
+    /// # Errors
+    /// As [`Api::tds_ledger_roles`].
+    pub fn tcs_ledger_roles(&self) -> Result<BTreeMap<LedgerId, TcsLedgerRole>, ApiError> {
+        self.roles(TCS_LEDGER_PREFIX)
+    }
+
+    fn roles<T: for<'de> Deserialize<'de>>(
+        &self,
+        prefix: &str,
+    ) -> Result<BTreeMap<LedgerId, T>, ApiError> {
+        let mut latest: BTreeMap<u64, (String, String)> = BTreeMap::new();
+        for record in read_all(self.store())? {
+            match record.event {
+                Event::SettingChanged { key, after, .. } => {
+                    if let Some(id) = key.strip_prefix(prefix).and_then(|s| s.parse::<u64>().ok()) {
+                        latest.insert(id, (key, after));
+                    }
+                }
+                Event::MasterCreated(_)
+                | Event::MasterAltered { .. }
+                | Event::MasterDeleted(_)
+                | Event::VoucherPosted(_)
+                | Event::VoucherAltered { .. }
+                | Event::VoucherCancelled { .. }
+                | Event::VoucherDeleted { .. }
+                | Event::PeriodLocked { .. }
+                | Event::StatementImported(_)
+                | Event::MatchConfirmed(_)
+                | Event::AiProposalRecorded(_)
+                | Event::BankStatementStored { .. }
+                | Event::Gstr2bImported { .. }
+                | Event::ImsActionRecorded { .. }
+                | Event::Gstr3bFiled { .. }
+                | Event::AiActivityRecorded(_)
+                | Event::EDocRecorded(_) => {}
+            }
+        }
+        let mut out = BTreeMap::new();
+        for (id, (key, value)) in latest {
+            if !value.is_empty() {
+                out.insert(LedgerId(id), parse(&key, &value)?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Sets (or with `None` clears) a ledger's TDS role. A duty role needs the ledger's type of
+    /// duty to be TDS.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the change cannot be committed; [`ApiError::Stale`] when the
+    /// books are not loaded.
+    pub fn set_tds_ledger_role(
+        &mut self,
+        ledger: LedgerId,
+        role: Option<&TdsLedgerRole>,
+    ) -> Result<Outcome<()>, ApiError> {
+        let duty = matches!(role, Some(TdsLedgerRole::Duty { .. }));
+        self.set_role(
+            TDS_LEDGER_PREFIX,
+            ledger,
+            role,
+            duty.then_some(TaxLedgerKind::Tds),
+        )
+    }
+
+    /// Sets (or with `None` clears) a ledger's TCS role. A duty role needs the ledger's type of
+    /// duty to be TCS.
+    ///
+    /// # Errors
+    /// As [`Api::set_tds_ledger_role`].
+    pub fn set_tcs_ledger_role(
+        &mut self,
+        ledger: LedgerId,
+        role: Option<&TcsLedgerRole>,
+    ) -> Result<Outcome<()>, ApiError> {
+        let duty = matches!(role, Some(TcsLedgerRole::Duty { .. }));
+        self.set_role(
+            TCS_LEDGER_PREFIX,
+            ledger,
+            role,
+            duty.then_some(TaxLedgerKind::Tcs),
+        )
+    }
+
+    fn set_role<T: Serialize>(
+        &mut self,
+        prefix: &str,
+        ledger: LedgerId,
+        role: Option<&T>,
+        duty_kind: Option<TaxLedgerKind>,
+    ) -> Result<Outcome<()>, ApiError> {
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let Some(found) = books.masters.ledgers.get(&ledger) else {
+            return Ok(Outcome::unsupported(
+                "TDS/TCS ledger details",
+                format!("there is no ledger with id {}", ledger.0),
+            ));
+        };
+        if let Some(kind) = duty_kind
+            && found.tax.as_ref().map(|t| t.kind) != Some(kind)
+        {
+            return Ok(Outcome::unsupported(
+                "Duty ledger",
+                format!(
+                    "set the type of duty/tax of {} to {} first",
+                    found.name,
+                    match kind {
+                        TaxLedgerKind::Tcs => "TCS",
+                        TaxLedgerKind::Tds
+                        | TaxLedgerKind::Cgst
+                        | TaxLedgerKind::Sgst
+                        | TaxLedgerKind::Utgst
+                        | TaxLedgerKind::Igst
+                        | TaxLedgerKind::Cess
+                        | TaxLedgerKind::Other => "TDS",
+                    }
+                ),
+            ));
+        }
+        let key = format!("{prefix}{}", ledger.0);
+        let value = match role {
+            None => String::new(),
+            Some(r) => to_json(&key, r)?,
+        };
+        self.change_setting(&key, &value)?;
+        Ok(Outcome::Value(()))
+    }
+}

@@ -114,6 +114,9 @@ pub enum ApiError {
         /// The stored value.
         value: String,
     },
+    /// A TDS or TCS input that can never be right, or arithmetic overflow in the working.
+    #[error(transparent)]
+    Tds(#[from] ledgerly_tds::TdsError),
     /// The 2B file is for another GSTIN than the company's. Nothing was imported.
     #[error("this 2B file is for GSTIN {file}, not {company}")]
     Gstr2bWrongGstin {

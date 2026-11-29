@@ -284,6 +284,8 @@ pub const HOME_KEY: &str = "home";
 pub const GST_KEY: &str = "gst-returns";
 /// The palette key of the e-Invoice report screen (S23).
 pub const EINVOICE_KEY: &str = "einvoice";
+/// The palette key of the TDS and TCS screen (S25).
+pub const TDS_KEY: &str = "tds";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -361,6 +363,7 @@ fn report_icon(key: &str) -> Icon {
         HOME_KEY => Icon::Home,
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
+        TDS_KEY => Icon::File,
         BANK_RECON_KEY => Icon::Bank,
         MASTERS_KEY | SECURITY_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
@@ -398,6 +401,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
     let mut entries = vec![
         screen(HOME_KEY, "Home"),
         screen(EINVOICE_KEY, "e-Invoice"),
+        screen(TDS_KEY, "TDS and TCS"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST Returns"),
         screen(IMPORT_KEY, "Import from another app"),
@@ -804,6 +808,8 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             let period = gst_return_period(b, today())?;
             Ok(Box::new(crate::screens::einvoice::EInvoiceScreen::new(period)) as Box<dyn Screen>)
         }),
+        TDS_KEY => company_open(ctx, "TDS and TCS")
+            .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
         IMPORT_KEY => ImportScreen::new(today())
             .map(|s| Box::new(s) as Box<dyn Screen>)
             .map_err(NavError::from),

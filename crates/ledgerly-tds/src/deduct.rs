@@ -1,0 +1,323 @@
+//! TDS on one voucher: the threshold test, the rate, and the tax.
+//!
+//! The law taxes "the entire amount" once the threshold is crossed (2025 Act s.393(1)(a); the
+//! provisos to 1961 ss.194C(5), 194H and 194J(1)). So when a bill takes the year's sums past the
+//! threshold, tax is deducted on this bill and on the year's earlier bills on which nothing was
+//! deducted; those earlier bills appear as their own catch-up lines.
+
+use ledgerly_core::{
+    Date, FinancialYear, Outcome, Paise, Rate, RoundingRule, money_ops::percent_of,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::error::TdsError;
+use crate::nature::{DeducteeType, DeductorStatus, TdsNature};
+use crate::pack::tds_rule;
+use crate::regime::Regime;
+
+/// A certificate for deduction at a lower rate or none (1961 s.197; 2025 s.395).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LowerCertificate {
+    /// The certificate number.
+    pub number: String,
+    /// The rate the certificate allows (zero for no deduction).
+    pub rate: Rate,
+    /// First day it is valid.
+    pub from: Date,
+    /// Last day it is valid.
+    pub to: Date,
+}
+
+impl LowerCertificate {
+    /// Whether the certificate covers `date`.
+    pub fn covers(&self, date: Date) -> bool {
+        date >= self.from && date <= self.to
+    }
+}
+
+/// An earlier sum credited or paid to the same deductee in the same year.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EarlierCredit {
+    /// The voucher it came from.
+    pub id: String,
+    /// Its date.
+    pub date: Date,
+    /// Its nature of payment.
+    pub nature: TdsNature,
+    /// The sum (the base TDS is worked on).
+    pub amount: Paise,
+    /// Whether tax was deducted on it.
+    pub tds_deducted: bool,
+}
+
+/// What [`deduct_tds`] needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TdsInput {
+    /// The voucher date.
+    pub date: Date,
+    /// The nature of payment.
+    pub nature: TdsNature,
+    /// The company's standing as a deductor.
+    pub deductor: DeductorStatus,
+    /// The deductee kind.
+    pub deductee: DeducteeType,
+    /// Whether the deductee has furnished a valid PAN.
+    pub pan_furnished: bool,
+    /// A lower-deduction certificate for this deductee and nature, if any.
+    pub certificate: Option<LowerCertificate>,
+    /// The sum on this voucher (the nature-of-payment ledger amounts, before GST).
+    pub amount: Paise,
+    /// Earlier sums to the same deductee; those outside this voucher's year are ignored.
+    pub earlier: Vec<EarlierCredit>,
+}
+
+/// Where the rate came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RateBasis {
+    /// The rate in the provision.
+    Normal,
+    /// The higher rate for a deductee without a PAN.
+    NoPan,
+    /// A lower-deduction certificate.
+    LowerCertificate,
+}
+
+/// Whether tax is deducted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeductionStatus {
+    /// Tax is deducted.
+    Deducted,
+    /// The sums have not crossed the threshold yet.
+    BelowThreshold,
+    /// The company is an individual or HUF within the turnover limit and need not deduct.
+    NotRequired,
+}
+
+/// Tax deducted now on an earlier bill that the threshold has caught up with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatchUp {
+    /// The earlier voucher.
+    pub id: String,
+    /// Its date.
+    pub date: Date,
+    /// Its sum.
+    pub amount: Paise,
+    /// Tax on it.
+    pub tax: Paise,
+}
+
+/// The engine's working for one voucher; stored with the voucher.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TdsWorking {
+    /// The Act.
+    pub regime: Regime,
+    /// The nature of payment.
+    pub nature: TdsNature,
+    /// The provision.
+    pub section: String,
+    /// Where the figures come from.
+    pub citation: String,
+    /// The deductee kind.
+    pub deductee: DeducteeType,
+    /// The rate applied.
+    pub rate: Rate,
+    /// Where the rate came from.
+    pub rate_basis: RateBasis,
+    /// The certificate number, when one was used.
+    pub certificate: Option<String>,
+    /// The sum on this voucher.
+    pub base: Paise,
+    /// The year's sums to this deductee for the threshold, this voucher included.
+    pub year_total: Paise,
+    /// Tax on this voucher's sum.
+    pub tax_on_bill: Paise,
+    /// Tax on earlier bills caught up by the threshold.
+    pub catch_up: Vec<CatchUp>,
+    /// Tax on this bill plus the catch-up.
+    pub total_tax: Paise,
+    /// Whether tax is deducted.
+    pub status: DeductionStatus,
+}
+
+/// Works out the TDS on one voucher.
+///
+/// The rate is the certificate's when a lower-deduction certificate covers the date, else the
+/// provision's, else (no PAN) the higher of the provision's and the no-PAN rate. Tax on each line
+/// rounds half up to the paisa.
+///
+/// # Errors
+///
+/// [`TdsError::Invalid`] for a negative sum; [`TdsError::Money`] on overflow.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one statutory test read top to bottom"
+)]
+pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
+    if input.amount.is_negative() {
+        return Err(invalid("amount", "a sum for TDS cannot be negative"));
+    }
+    if input.earlier.iter().any(|e| e.amount.is_negative()) {
+        return Err(invalid(
+            "earlier",
+            "an earlier sum for TDS cannot be negative",
+        ));
+    }
+    let rule = match tds_rule(input.nature, input.date) {
+        Outcome::Value(rule) => rule,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let certificate = input.certificate.as_ref().filter(|c| c.covers(input.date));
+    let (rate, rate_basis) = match (certificate, input.pan_furnished) {
+        (Some(c), true) => (c.rate, RateBasis::LowerCertificate),
+        (Some(_), false) => {
+            return Ok(Outcome::unsupported(
+                "Lower-deduction certificate without a PAN",
+                "A certificate is issued against a PAN; enter the deductee's PAN or remove the \
+                 certificate.",
+            ));
+        }
+        (None, true) => (rule.rate_for(input.deductee), RateBasis::Normal),
+        (None, false) => (
+            rule.rate_for(input.deductee).max(rule.no_pan_rate),
+            RateBasis::NoPan,
+        ),
+    };
+
+    let year = FinancialYear::containing(input.date)?.period()?;
+    let mut same_year: Vec<&EarlierCredit> = input
+        .earlier
+        .iter()
+        .filter(|e| year.contains(e.date) && e.date <= input.date)
+        .collect();
+    same_year.sort_by_key(|e| e.date);
+    let own: Vec<&EarlierCredit> = same_year
+        .iter()
+        .copied()
+        .filter(|e| e.nature == input.nature)
+        .collect();
+    let year_total = own
+        .iter()
+        .try_fold(input.amount, |acc, e| acc.checked_add(e.amount))?;
+
+    let working = |status, tax_on_bill, catch_up: Vec<CatchUp>| -> Result<TdsWorking, TdsError> {
+        let total_tax = catch_up
+            .iter()
+            .try_fold(tax_on_bill, |acc: Paise, c| acc.checked_add(c.tax))?;
+        Ok(TdsWorking {
+            regime: rule.regime,
+            nature: input.nature,
+            section: rule.section.to_owned(),
+            citation: rule.citation.to_owned(),
+            deductee: input.deductee,
+            rate,
+            rate_basis,
+            certificate: match rate_basis {
+                RateBasis::LowerCertificate => certificate.map(|c| c.number.clone()),
+                RateBasis::Normal | RateBasis::NoPan => None,
+            },
+            base: input.amount,
+            year_total,
+            tax_on_bill,
+            catch_up,
+            total_tax,
+            status,
+        })
+    };
+
+    if !input.deductor.must_deduct() {
+        return Ok(Outcome::Value(working(
+            DeductionStatus::NotRequired,
+            Paise::ZERO,
+            Vec::new(),
+        )?));
+    }
+
+    let single_crossed = rule.single_limit.is_some_and(|s| input.amount > s);
+    let aggregate_crossed = rule.aggregate_limit.is_some_and(|g| year_total > g);
+    let no_threshold = rule.single_limit.is_none() && rule.aggregate_limit.is_none();
+
+    if let (Some(other), Some(limit)) = (rule.shares_threshold_with, rule.aggregate_limit) {
+        let others: Vec<&EarlierCredit> = same_year
+            .iter()
+            .copied()
+            .filter(|e| e.nature == other)
+            .collect();
+        let combined = others
+            .iter()
+            .try_fold(year_total, |acc, e| acc.checked_add(e.amount))?;
+        let other_untaxed = others.iter().any(|e| !e.tds_deducted);
+        if combined > limit && (!aggregate_crossed || other_untaxed) {
+            return Ok(Outcome::unsupported(
+                format!("{} threshold shared with {}", rule.section, other.label()),
+                format!(
+                    "The year's {} and {} together exceed the threshold, and the Act's table \
+                     gives the items one threshold; whether they are added is not settled by \
+                     its text. Work this deduction out by hand.",
+                    input.nature.label(),
+                    other.label()
+                ),
+            ));
+        }
+    }
+
+    if !(no_threshold || single_crossed || aggregate_crossed) {
+        return Ok(Outcome::Value(working(
+            DeductionStatus::BelowThreshold,
+            Paise::ZERO,
+            Vec::new(),
+        )?));
+    }
+
+    let tax_on_bill = percent_of(input.amount, rate, RoundingRule::HalfUpToPaise)?;
+    let mut catch_up = Vec::new();
+    if aggregate_crossed {
+        for e in own.iter().filter(|e| !e.tds_deducted) {
+            let same_version = match tds_rule(input.nature, e.date) {
+                Outcome::Value(r) => r.from == rule.from,
+                Outcome::Unsupported(_) => false,
+            };
+            if !same_version {
+                return Ok(Outcome::unsupported(
+                    format!("Catch-up on {} across a rule change", e.id),
+                    format!(
+                        "The earlier bill of {} falls under a different version of {} than this \
+                         one; work its deduction out by hand.",
+                        e.date, rule.section
+                    ),
+                ));
+            }
+            if let (RateBasis::LowerCertificate, Some(c)) = (rate_basis, certificate)
+                && !c.covers(e.date)
+            {
+                return Ok(Outcome::unsupported(
+                    format!("Catch-up on {} outside the certificate", e.id),
+                    format!(
+                        "The certificate {} does not cover the earlier bill of {}; work its \
+                         deduction out by hand.",
+                        c.number, e.date
+                    ),
+                ));
+            }
+            catch_up.push(CatchUp {
+                id: e.id.clone(),
+                date: e.date,
+                amount: e.amount,
+                tax: percent_of(e.amount, rate, RoundingRule::HalfUpToPaise)?,
+            });
+        }
+    }
+    Ok(Outcome::Value(working(
+        DeductionStatus::Deducted,
+        tax_on_bill,
+        catch_up,
+    )?))
+}
+
+fn invalid(field: &str, reason: &str) -> TdsError {
+    TdsError::Invalid {
+        field: field.to_owned(),
+        reason: reason.to_owned(),
+    }
+}

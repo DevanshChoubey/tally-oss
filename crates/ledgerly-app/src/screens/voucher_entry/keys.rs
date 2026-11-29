@@ -26,6 +26,7 @@ pub(super) enum KeyCmd {
     Escape,
     DiscardYes,
     DiscardNo,
+    TdsWorking,
 }
 
 pub(super) fn read_keys(
@@ -55,6 +56,10 @@ pub(super) fn read_keys(
         }
         if keymap.consume_action(i, Action::CreateMaster) {
             out.push(KeyCmd::CreateMaster);
+        }
+        // Alt+T: the TDS working (mock `journal.tds`); not in the keymap's actions.
+        if i.consume_key(Modifiers::ALT, Key::T) {
+            out.push(KeyCmd::TdsWorking);
         }
         if picker_open && i.consume_key(Modifiers::NONE, Key::ArrowDown) {
             out.push(KeyCmd::PickDown);
@@ -92,6 +97,7 @@ impl VoucherEntryScreen {
                 self.answer_discard(false);
             }
             KeyCmd::Escape => return self.handle_escape(),
+            KeyCmd::TdsWorking => self.tds_card.toggle(),
         }
         ScreenAction::Stay
     }

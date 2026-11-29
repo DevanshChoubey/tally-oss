@@ -1,0 +1,32 @@
+//! TDS and TCS for Ledgerly.
+//!
+//! * [`regime`]: which Income-tax Act governs a date (the 1961 Act until 31 March 2026, the
+//!   Income-tax Act 2025 from 1 April 2026).
+//! * [`nature`]: the natures of payment (TDS) and natures of goods (TCS) Ledgerly supports, and
+//!   the deductee and deductor kinds the rules turn on.
+//! * [`pack`]: effective-dated rule versions with the section, rates, thresholds and the no-PAN
+//!   rate, each citing its source.
+//! * [`deduct`] and [`collect`]: the deduction (TDS) and collection (TCS) on one voucher.
+//! * [`due`]: the date the deducted or collected tax is due for deposit.
+//!
+//! Every function answers with a value, [`Outcome::Unsupported`](ledgerly_core::Outcome) or a
+//! typed [`TdsError`]; nothing here guesses a figure.
+
+pub mod collect;
+pub mod deduct;
+pub mod due;
+mod error;
+pub mod nature;
+pub mod pack;
+pub mod regime;
+
+pub use collect::{TcsInput, TcsStatus, TcsWorking, collect_tcs};
+pub use deduct::{
+    CatchUp, DeductionStatus, EarlierCredit, LowerCertificate, RateBasis, TdsInput, TdsWorking,
+    deduct_tds,
+};
+pub use due::{DeductorOffice, deposit_due_date};
+pub use error::TdsError;
+pub use nature::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
+pub use pack::{TcsRule, TdsRule, tcs_rule, tcs_rules, tds_rule, tds_rules};
+pub use regime::{ACT_2025_START, Regime, SUPPORTED_FROM, regime_for};
