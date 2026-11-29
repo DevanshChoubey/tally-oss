@@ -30,6 +30,13 @@ pub fn drill_down(report: &Report, row: usize) -> Option<ReportParams> {
             exceptions_only: false,
             ..base.clone()
         }),
+        DrillKey::CostCentre(centre) => Some(ReportParams {
+            kind: ReportKind::CostCentreBreakup(*centre),
+            detail: Detail::Detailed,
+            columns: ColumnSpec::Single,
+            exceptions_only: false,
+            ..base.clone()
+        }),
         DrillKey::Voucher(_) | DrillKey::Item(_) | DrillKey::Bill { .. } => None,
     }
 }

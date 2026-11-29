@@ -106,6 +106,9 @@ fn opens_detailed(kind: &ReportKind) -> bool {
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
         | ReportKind::BatchSummary
+        | ReportKind::CostCategorySummary
+        | ReportKind::CostCentreBreakup(_)
+        | ReportKind::CostLedgerBreakup(_)
         | ReportKind::Audit(_) => false,
     }
 }

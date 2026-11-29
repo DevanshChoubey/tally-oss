@@ -3,6 +3,7 @@
 
 pub mod audit;
 pub mod balance_sheet;
+pub mod cost_centres;
 pub mod drill;
 pub mod export;
 pub mod ledger;

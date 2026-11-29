@@ -247,6 +247,9 @@ fn look_of(kind: &ReportKind) -> Look {
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
         | ReportKind::BatchSummary
+        | ReportKind::CostCategorySummary
+        | ReportKind::CostCentreBreakup(_)
+        | ReportKind::CostLedgerBreakup(_)
         | ReportKind::Audit(_) => mock::Mock::of(kind).map_or(Look::Generic, Look::Mock),
     }
 }
@@ -260,6 +263,10 @@ pub fn drill_title(title: &str, kind: &ReportKind) -> String {
         ReportKind::GroupSummary(_) => "Group Summary: ",
         ReportKind::GroupLedgers(_) => "Group Ledgers: ",
         ReportKind::LedgerVouchers(_) => "Ledger Vouchers: ",
+        ReportKind::CostCentreBreakup(_) => "Cost Centre Break-up: ",
+        ReportKind::CostCategorySummary | ReportKind::CostLedgerBreakup(_) => {
+            return title.to_owned();
+        }
         ReportKind::BalanceSheet
         | ReportKind::DayBook
         | ReportKind::TrialBalance
@@ -969,8 +976,11 @@ impl ReportViewScreen {
             .is_some_and(|run| match run.engine.kind {
                 ReportKind::GroupSummary(_)
                 | ReportKind::GroupLedgers(_)
-                | ReportKind::LedgerVouchers(_) => true,
-                ReportKind::BalanceSheet
+                | ReportKind::LedgerVouchers(_)
+                | ReportKind::CostCentreBreakup(_) => true,
+                ReportKind::CostCategorySummary
+                | ReportKind::CostLedgerBreakup(_)
+                | ReportKind::BalanceSheet
                 | ReportKind::DayBook
                 | ReportKind::TrialBalance
                 | ReportKind::ProfitAndLoss

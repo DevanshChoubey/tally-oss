@@ -14,6 +14,7 @@
 )]
 
 mod cmp08;
+mod cost_centres;
 mod edoc;
 mod tds;
 
@@ -192,6 +193,9 @@ enum ExportCmd {
     /// The GSTR-9 working of one financial year (tables 4, 5 and 17), as tab-separated text:
     /// row, column, amount in rupees. Not a filing format. Worked out only after the year ends.
     Gstr9(Gstr9Args),
+    /// The Cost Category Summary for a period, or with `--centre` one cost centre's break-up,
+    /// or with `--ledger` one ledger's break-up by cost centre, as CSV or XLSX.
+    CostCentres(cost_centres::CostCentresArgs),
 }
 
 /// Arguments of `export gstr9`.
@@ -333,6 +337,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
                 ExportCmd::Cmp08(args) => export_cmp08(args),
                 ExportCmd::TallyXml(args) => export_tally_xml(args),
                 ExportCmd::Gstr9(args) => export_gstr9(args),
+                ExportCmd::CostCentres(args) => cost_centres::run(args),
             }
         }
         Cmd::RebuildCheck { file } => {

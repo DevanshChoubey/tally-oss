@@ -332,7 +332,10 @@ impl Mock {
             | ReportKind::GroupLedgers(_)
             | ReportKind::LedgerVouchers(_)
             | ReportKind::DayBook
-            | ReportKind::Register(_) => None,
+            | ReportKind::Register(_)
+            | ReportKind::CostCategorySummary
+            | ReportKind::CostCentreBreakup(_)
+            | ReportKind::CostLedgerBreakup(_) => None,
         }
     }
 
@@ -485,6 +488,7 @@ pub(super) fn stock_summary(
                     ViewKey::Group(_)
                     | ViewKey::Ledger(_)
                     | ViewKey::Voucher(_)
+                    | ViewKey::CostCentre(_)
                     | ViewKey::Bill { .. },
                 )
                 | None => None,

@@ -161,6 +161,9 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::StockSummary => plain("stock-summary"),
         ReportKind::GodownSummary => plain("godown-summary"),
         ReportKind::BatchSummary => plain("batch-summary"),
+        ReportKind::CostCategorySummary => plain("cost-category-summary"),
+        ReportKind::CostCentreBreakup(centre) => Some(format!("cost-centre:{}", centre.0)),
+        ReportKind::CostLedgerBreakup(ledger) => Some(format!("cost-ledger:{}", ledger.0)),
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
@@ -185,10 +188,17 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "stock-summary" => Some(ReportKind::StockSummary),
         "godown-summary" => Some(ReportKind::GodownSummary),
         "batch-summary" => Some(ReportKind::BatchSummary),
+        "cost-category-summary" => Some(ReportKind::CostCategorySummary),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
             if let Some(id) = parse_id(other, "group:") {
                 Some(ReportKind::GroupLedgers(GroupId(id)))
+            } else if let Some(id) = parse_id(other, "cost-centre:") {
+                Some(ReportKind::CostCentreBreakup(ledgerly_core::CostCentreId(
+                    id,
+                )))
+            } else if let Some(id) = parse_id(other, "cost-ledger:") {
+                Some(ReportKind::CostLedgerBreakup(LedgerId(id)))
             } else {
                 parse_id(other, "ledger:").map(|id| ReportKind::LedgerVouchers(LedgerId(id)))
             }

@@ -15,12 +15,17 @@
 //! 5. posting lines balance exactly in paise (invariant 1);
 //! 6. on a bill-wise ledger the allocations sum to the line, on any other ledger there are none,
 //!    and an `Against` reference does not name a bill that the same voucher opens on another
-//!    ledger (invariant 2).
+//!    ledger (invariant 2);
+//! 6. cost-centre allocations name a centre of the category they are in, are not negative, and
+//!    in each category add up to the line (round s25; the XML import's rule, `CostSumMismatch`).
 //!
 //! What needs the store and belongs to the engine: an `Against` reference naming a bill of an
 //! earlier voucher, that bill being open, and over-settlement.
 
-use ledgerly_core::{Paise, SignedAmount};
+use std::collections::BTreeMap;
+
+use ledgerly_core::format::format_inr;
+use ledgerly_core::{CostCategoryId, Paise, SignedAmount};
 
 use crate::company::Company;
 use crate::error::VoucherError;
@@ -64,7 +69,8 @@ pub fn validate_voucher(
     check_sides(v, vtype.base)?;
     check_party(v, vtype.base, masters)?;
     check_balance(v)?;
-    check_bills(v, masters)
+    check_bills(v, masters)?;
+    check_cost(v, masters)
 }
 
 fn check_cancelled(v: &Voucher) -> Result<(), VoucherError> {
@@ -331,6 +337,62 @@ fn check_against_ledgers(v: &Voucher) -> Result<(), VoucherError> {
                     bill: bill.name.clone(),
                     ledger: line.ledger,
                 });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The cost-centre allocations of each line: every centre exists and belongs to the category the
+/// allocation names, no amount is negative, and within each category the allocations add up to
+/// the line exactly.
+fn check_cost(v: &Voucher, masters: &Masters) -> Result<(), VoucherError> {
+    for (index, line) in v.ledger_lines.iter().enumerate() {
+        if line.cost.is_empty() {
+            continue;
+        }
+        let refuse = |reason: String| VoucherError::Invalid {
+            field: format!("line {} cost centres", index.saturating_add(1)),
+            reason,
+        };
+        let mut totals: BTreeMap<CostCategoryId, Paise> = BTreeMap::new();
+        for a in &line.cost {
+            let category = masters
+                .cost_categories
+                .get(&a.category)
+                .ok_or_else(|| refuse(format!("no cost category has id {}", a.category.0)))?;
+            let centre = masters
+                .cost_centres
+                .get(&a.centre)
+                .ok_or_else(|| refuse(format!("no cost centre has id {}", a.centre.0)))?;
+            if centre.category != a.category {
+                return Err(refuse(format!(
+                    "cost centre '{}' is not in the cost category '{}'; allocate it in its own \
+                     category",
+                    centre.name, category.name
+                )));
+            }
+            if a.amount.is_negative() {
+                return Err(refuse(format!(
+                    "the allocation to '{}' is negative",
+                    centre.name
+                )));
+            }
+            let total = totals.entry(a.category).or_insert(Paise::ZERO);
+            *total = total.checked_add(a.amount)?;
+        }
+        for (id, allocated) in totals {
+            if allocated != line.amount.amount {
+                let name = masters
+                    .cost_categories
+                    .get(&id)
+                    .map_or_else(String::new, |c| c.name.clone());
+                return Err(refuse(format!(
+                    "the allocations in '{name}' total {}, the line is {}; allocate the whole \
+                     amount",
+                    format_inr(allocated),
+                    format_inr(line.amount.amount)
+                )));
             }
         }
     }

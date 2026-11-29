@@ -552,6 +552,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** a debit note goes back to the supplier, as a purchase return is a Debit Note against
   the supplier in the accounting product; a note is titled "Credit Note" or "Debit Note".
 
+### Cost centres (round s25)
+
+- Built in s25: the Cost Category Summary, a Cost Centre Break-up (a centre's ledgers by ledger group)
+  and a Ledger Break-up (a ledger's centres in each category), from the report engine
+  (`ledgerly-reports/src/cost_centres.rs`), as help.tallysolutions.com/cost-centre-or-profit-centre-tally/
+  and /docs/te9rel65/Reports/MIS_Reports/Cost_Category_Summary.htm (read 2026-11-29) describe. The CLI
+  writes each one as CSV or XLSX: `ledgerly export cost-centres FILE --from --to [--centre NAME
+  [--category NAME] | --ledger NAME] --out PATH`.
+- **DELIBERATE** a voucher line's cost allocations must add up to the line in each cost category they
+  use, or the voucher is refused (`validate_voucher`). The help pages read (allocate-payments-to-cost-centre,
+  cost-centre-allocation-tally, read 2026-11-29) do not say whether part of a line may stay unallocated;
+  the XML import already refuses such a line (`CostSumMismatch`), and a part left out would make a
+  centre's break-up disagree with the ledger without saying so. The reports refuse a category whose
+  allocations exceed the line.
+- **NOT BUILT** cost centre classes (F12 "Select Cost Centre/Class", splitting a line by percentages):
+  the help pages give no rounding rule for a percentage split that is not a whole paisa, so a split
+  could not be shown without guessing one. Missing source: the product's rounding of class splits.
+- **NOT BUILT** the reports' Monthly and Comparative columns, filters and other scenarios than Actual:
+  each is Unsupported with its reason.
+
 ## Sales invoice and item invoices (`sales-invoice.*`)
 
 - **DELIBERATE** a company without inventory gets an accounting invoice

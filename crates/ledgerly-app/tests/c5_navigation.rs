@@ -617,7 +617,11 @@ fn a_voucher_row_of_a_ledger_report_drills_to_the_voucher() {
         .filter_map(|(i, row)| match &row.key {
             Some(ViewKey::Voucher(id)) => Some((i, *id)),
             Some(
-                ViewKey::Group(_) | ViewKey::Ledger(_) | ViewKey::Item(_) | ViewKey::Bill { .. },
+                ViewKey::Group(_)
+                | ViewKey::Ledger(_)
+                | ViewKey::Item(_)
+                | ViewKey::CostCentre(_)
+                | ViewKey::Bill { .. },
             )
             | None => None,
         })

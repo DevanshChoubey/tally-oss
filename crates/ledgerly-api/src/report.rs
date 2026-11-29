@@ -10,6 +10,7 @@ use ledgerly_core::{Date, Outcome, Period, PeriodError, Unsupported};
 use ledgerly_model::{Books, StockItem, StockMove, ValuationMethod};
 use ledgerly_reports::audit::{audit_report, integrity_certificate};
 use ledgerly_reports::balance_sheet::balance_sheet;
+use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup, ledger_breakup};
 use ledgerly_reports::ledger::{group_ledgers, group_summary, ledger_vouchers};
 use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::profit_loss::profit_loss;
@@ -74,6 +75,9 @@ pub(crate) fn run(
             p,
             &stock_summary_valuations(books, p.period),
         )?,
+        ReportKind::CostCategorySummary => cost_category_summary(books, p)?,
+        ReportKind::CostCentreBreakup(centre) => cost_centre_breakup(books, p, *centre)?,
+        ReportKind::CostLedgerBreakup(ledger) => ledger_breakup(books, p, *ledger)?,
         ReportKind::Audit(kind) => audit(store, books, kind, p)?,
     };
     Ok(out)
