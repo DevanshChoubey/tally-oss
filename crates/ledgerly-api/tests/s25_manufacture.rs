@@ -614,3 +614,22 @@ fn an_additional_cost_needs_a_manufacturing_journal_a_ledger_and_an_amount() {
     let text = refusal(api.execute(Command::PostVoucher(with_wages(transfer, 50))));
     assert!(text.contains("additional cost"), "{text}");
 }
+
+/// Seen failing (round s25): the earlier exactness check took 1,800.00 / 7 as exact, since the
+/// 28-digit quotient multiplied back to 1,800.00, and worked out a rate. Checked by mutation too:
+/// the message without the item's name failed it.
+#[test]
+fn a_rate_that_is_not_exact_names_the_item_and_is_not_worked_out() {
+    let (_dir, api) = factory();
+    let mut v = five_gadgets(100);
+    v.inventory_lines[0] = mline(GADGET, JournalSide::Destination, 7, 0, None);
+    // provenance: derived. 2,000.00 less the Offcut's 200.00 leaves 1,800.00 for 7 Gadgets, and
+    // 1,800.00 / 7 is not an exact rate; no page says how a rate rounds.
+    let Outcome::Unsupported(u) = api.manufacture(&v).unwrap() else {
+        panic!("not worked out");
+    };
+    assert_eq!(
+        u.reason,
+        "Gadget: 1800.00 over 7 is not an exact rate; no page says how the rate rounds"
+    );
+}

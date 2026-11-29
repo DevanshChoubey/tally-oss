@@ -93,6 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value, posted to no ledger), is the Effective Cost; each co-product, by-product or scrap line
   takes its % of Cost Allocation of it and the primary item the rest, at that amount over its
   quantity. A journal whose amounts do not follow its allocations is refused.
+  An amount that does not divide into an exact rate over its quantity (1,800.00 over 7) is not
+  worked out, and the notice names the item; no page says how such a rate rounds.
 
 - **Backups and updates** (Settings). Back up now (Alt+B), a backup folder, a scheduled backup
   (Off, Daily, Weekly or Monthly) that keeps 1 to 366 versions (7 by default) and is taken when you

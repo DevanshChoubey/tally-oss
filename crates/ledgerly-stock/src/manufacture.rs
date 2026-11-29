@@ -341,10 +341,41 @@ fn exact_paise(rupees: Decimal) -> Option<Paise> {
 }
 
 /// `amount / qty` when multiplying it back gives `amount` exactly.
+///
+/// The check is on whole numbers, since a decimal division rounds at 28 digits and the rounded
+/// quotient can multiply back to the amount (1,800.00 / 7): with the quantity as `m / 10^s`, the
+/// rate is `paise x 10^s / (100 x m)`, which ends only when that fraction, reduced, has no prime
+/// factor but 2 and 5 below the line.
 fn exact_rate(amount: Paise, qty: Qty) -> Option<Rate> {
+    let q = qty.0.normalize();
+    let m = q.mantissa();
+    if m <= 0 {
+        return None;
+    }
+    let num = i128::from(amount.get()).checked_mul(10_i128.checked_pow(q.scale())?)?;
+    let den = m.checked_mul(100)?;
+    let mut rest = den.checked_div(gcd(num.unsigned_abs(), den.unsigned_abs()).try_into().ok()?)?;
+    for p in [2, 5] {
+        while rest % p == 0 {
+            rest /= p;
+        }
+    }
+    if rest != 1 {
+        return None;
+    }
     let rupees = amount.to_rupees();
-    let rate = rupees.checked_div(qty.0)?.normalize();
-    (rate.checked_mul(qty.0)? == rupees).then_some(Rate(rate))
+    let rate = rupees.checked_div(q)?.normalize();
+    (rate.checked_mul(q)? == rupees).then_some(Rate(rate))
+}
+
+/// The greatest common divisor of `a` and `b`.
+fn gcd(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
 }
 
 /// The line's single godown allocation with `amount`, or `None` when it has several (no page says
@@ -355,6 +386,26 @@ fn one_godown(line: &InventoryLine, amount: Paise) -> Option<Vec<GodownAllocatio
         [g] => Some(vec![GodownAllocation { amount, ..*g }]),
         [_, _, ..] => None,
     }
+}
+
+/// The rate and godown allocation of a line made at `amount`, or why they are not worked out.
+fn made_at(
+    line: &InventoryLine,
+    amount: Paise,
+    masters: &Masters,
+) -> Result<(Rate, Vec<GodownAllocation>), String> {
+    let name = item_name(masters, line.item);
+    let rate = exact_rate(amount, line.qty).ok_or_else(|| {
+        format!(
+            "{name}: {} over {} is not an exact rate; no page says how the rate rounds",
+            amount.to_rupees(),
+            line.qty.0.normalize()
+        )
+    })?;
+    let godowns = one_godown(line, amount).ok_or_else(|| {
+        format!("{name} is made into several godowns; no page says how its amount splits")
+    })?;
+    Ok((rate, godowns))
 }
 
 /// What the lines of a manufacturing journal are, checked for shape.
@@ -561,12 +612,9 @@ pub fn manufacture(v: &Voucher, masters: &Masters) -> Result<Outcome<Manufacture
                 ),
             ));
         };
-        let (Some(rate), Some(godowns)) = (exact_rate(amount, line.qty), one_godown(line, amount))
-        else {
-            return Ok(unsupported(
-                WHAT,
-                "a line made has a rate that is not exact or is made in several godowns".to_owned(),
-            ));
+        let (rate, godowns) = match made_at(line, amount, masters) {
+            Ok(made) => made,
+            Err(reason) => return Ok(unsupported(WHAT, reason)),
         };
         line.amount = amount;
         line.rate = rate;
@@ -582,15 +630,9 @@ pub fn manufacture(v: &Voucher, masters: &Masters) -> Result<Outcome<Manufacture
             "nothing of the cost is left for the primary item".to_owned(),
         ));
     }
-    let (Some(rate), Some(godowns)) = (exact_rate(rest, line.qty), one_godown(line, rest)) else {
-        return Ok(unsupported(
-            WHAT,
-            format!(
-                "the primary item's rate {} / {} is not exact, or it is made in several godowns",
-                rest.to_rupees(),
-                line.qty.0
-            ),
-        ));
+    let (rate, godowns) = match made_at(line, rest, masters) {
+        Ok(made) => made,
+        Err(reason) => return Ok(unsupported(WHAT, reason)),
     };
     line.amount = rest;
     line.rate = rate;

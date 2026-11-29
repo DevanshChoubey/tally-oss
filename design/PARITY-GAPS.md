@@ -1955,6 +1955,22 @@ and the inventory and manufacturing FAQ (<https://help.tallysolutions.com/invent
   worked out (`Unsupported`); this will refuse ordinary entries whose allocation does not divide
   evenly by the quantity. A line made into several godowns, or a line in a unit other than its
   item's, is not worked out either.
+  Pages checked for a documented rounding, read 2026-11-29, none of which gives one for a voucher
+  line's rate or a manufacturing allocation: the units of measurement page
+  (<https://help.tallysolutions.com/units-of-measurement/>: up to four decimal places for a unit,
+  "TallyPrime automatically rounds the value" beyond that, without saying how or of which figure);
+  the release 6.1 quantity rounding page
+  (<https://help.tallysolutions.com/docs/te9rel61/Creating_Masters/Inventory_Info/quantity_decimals_automatically_rounding_off.htm>:
+  quantity only); the TDL data types page
+  (<https://help.tallysolutions.com/data-types-operators-and-expressions-in-tdl/>: a price's
+  decimals follow the currency master, a quantity's the unit master; no relation of rate to
+  amount); the stock valuation FAQ (<https://help.tallysolutions.com/tally-prime/inventory/stock-valuation-faq/>:
+  an average cost rate taken to five decimals, written "Round off/ Truncates", rounded in one step
+  of its example and truncated in the next); the manage stock item page (<https://help.tallysolutions.com/tally-prime/inventory/manage-stock-item-tally/>: on
+  an opening balance, a changed value refreshes the rate, with no rounding given, as a search
+  summary reported it); and the
+  manufacturing journal pages above. None says that a line's amount is kept and its rate only
+  shown rounded, so no rate is rounded here.
 - A pull again or an XML import takes the voucher's lines from the other program, which carry no
   % of Cost Allocation or additional cost, so the voucher becomes a plain stock journal with the
   amounts the file gives.
