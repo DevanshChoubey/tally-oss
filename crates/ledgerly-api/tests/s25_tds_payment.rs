@@ -170,9 +170,11 @@ fn a_period_with_nothing_pending_has_no_payment() {
 }
 
 #[test]
-fn tcs_collected_under_the_1961_act_has_no_due_date_yet() {
-    // provenance: derived — r.37CA (1962 Rules) was not sourced, so the due date is unsupported
-    // rather than guessed; the 1,180.00 collected is still pending.
+fn tcs_collected_under_the_1961_act_is_due_a_week_after_the_month() {
+    // provenance: derived — Income-tax Rules 1962 r.37CA(2) (incometaxindia.gov.in/income-tax-rules,
+    // read 2026-11-30): paid "within one week from the last day of the month in which the
+    // collection is made", so tax collected on 1 Jun 2025 is due 7 Jul 2025; the 1,180.00
+    // collected is still pending.
     let (_dir, mut api) = tds_file();
     let mut v = voucher(
         1,
@@ -193,5 +195,5 @@ fn tcs_collected_under_the_1961_act_has_no_due_date_yet() {
     let p = pending(&api, TaxKind::Tcs);
     assert_eq!(p.len(), 1);
     assert_eq!(p[0].pending, rs(1_180));
-    assert!(p[0].due.is_unsupported());
+    assert_eq!(p[0].due, Outcome::Value(date!(2025 - 07 - 07)));
 }

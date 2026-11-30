@@ -5,7 +5,9 @@
 //!   seven days from the end of the month of deduction.
 //! * TDS and TCS under the 2025 Act: Income-tax Rules 2026 r.218(2)
 //!   (incometaxindia.gov.in/income-tax-rule-2026, read 2026-11-29): the same pattern.
-//! * TCS under the 1961 Act: r.37CA was not read, so the due date is unsupported.
+//! * TCS under the 1961 Act: Income-tax Rules 1962 r.37CA(2) (incometaxindia.gov.in/income-tax-rules,
+//!   read 2026-11-30): "within one week from the last day of the month in which the collection
+//!   is made", with no March exception.
 //! * Government offices (r.30(1) / r.218(1)) are not supported.
 
 use ledgerly_core::{Date, Month, Outcome};
@@ -48,16 +50,11 @@ pub fn deposit_due_date(
         Outcome::Value(r) => r,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    match (regime, tcs) {
-        (Regime::Act1961, true) => {
-            return Ok(Outcome::unsupported(
-                "TCS deposit due date under the 1961 Act",
-                "Income-tax Rules 1962 r.37CA was not sourced; check the due date by hand.",
-            ));
-        }
-        (Regime::Act1961, false) | (Regime::Act2025, _) => {}
-    }
-    let due = if date.month() == Month::March {
+    let march_to_april_30 = match (regime, tcs) {
+        (Regime::Act1961, true) => false,
+        (Regime::Act1961, false) | (Regime::Act2025, _) => true,
+    };
+    let due = if march_to_april_30 && date.month() == Month::March {
         Date::from_calendar_date(date.year(), Month::April, 30)
     } else {
         let next = date.month().next();

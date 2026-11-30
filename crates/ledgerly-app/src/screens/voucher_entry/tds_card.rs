@@ -1,10 +1,12 @@
-//! Alt+T: the engine's TDS working for the voucher being typed (mock `journal.tds`). The card
-//! shows what [`ledgerly_api::Api::tds_working`] answers for the draft and the lines saving will
-//! post, from [`ledgerly_api::Api::apply_tax_at_source`]; every figure is the engine's.
+//! Alt+T: the engine's TDS or TCS working for the voucher being typed (mock `journal.tds`, and
+//! `sales-invoice.tcs` on the invoice screen). The card shows what
+//! [`ledgerly_api::Api::tds_working`] answers for the draft, or, when no line has a nature of
+//! payment, what [`ledgerly_api::Api::tcs_working`] answers, and the lines saving will post, from
+//! [`ledgerly_api::Api::apply_tax_at_source`]; every figure is the engine's.
 
 use egui::Ui;
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::rules::{DeductionStatus, RateBasis, TdsWorking};
+use ledgerly_api::tds::rules::{DeductionStatus, RateBasis, TcsStatus, TcsWorking, TdsWorking};
 use ledgerly_core::{DrCr, Outcome, SignedAmount};
 use ledgerly_model::Voucher;
 
@@ -17,37 +19,58 @@ use crate::worker::ApiWorker;
 
 /// A line saving adds or changes: the ledger's name and its amount.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Posted {
+pub(crate) struct Posted {
     name: String,
     amount: SignedAmount,
 }
 
+/// The engine's working: tax deducted on a payment, or collected on a sale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Working {
+    /// TDS.
+    Tds(Box<TdsWorking>),
+    /// TCS.
+    Tcs(Box<TcsWorking>),
+}
+
 /// The engine's answer for one draft.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Answer {
+pub(crate) enum Answer {
     /// The working and the lines saving posts.
-    Working(Box<TdsWorking>, Vec<Posted>),
-    /// No line is on a nature-of-payment ledger.
+    Working(Working, Vec<Posted>),
+    /// No line is on a nature-of-payment or nature-of-goods ledger.
     NoTds,
     /// The engine cannot work it out; the words say why.
     Refused(String),
 }
 
+/// Which of TDS and TCS the company has details for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Enabled {
+    tds: bool,
+    tcs: bool,
+}
+
 /// The card's state: whether Alt+T opened it, what it was last asked for and the answer.
 #[derive(Default)]
-pub(super) struct TdsCard {
+pub(crate) struct TdsCard {
     open: bool,
     asked: Option<Voucher>,
     call: Latest<Answer>,
     answer: Option<Answer>,
-    enabled: Option<bool>,
-    enabled_call: Latest<bool>,
+    enabled: Option<Enabled>,
+    enabled_call: Latest<Enabled>,
 }
 
 fn working(api: &mut ledgerly_api::Api, voucher: &Voucher) -> Answer {
     let w = match api.tds_working(voucher) {
-        Ok(Outcome::Value(Some(w))) => w,
-        Ok(Outcome::Value(None)) => return Answer::NoTds,
+        Ok(Outcome::Value(Some(w))) => Working::Tds(Box::new(w)),
+        Ok(Outcome::Value(None)) => match api.tcs_working(voucher) {
+            Ok(Outcome::Value(Some(w))) => Working::Tcs(Box::new(w)),
+            Ok(Outcome::Value(None)) => return Answer::NoTds,
+            Ok(Outcome::Unsupported(u)) => return Answer::Refused(unsupported_text(&u)),
+            Err(e) => return Answer::Refused(e.to_string()),
+        },
         Ok(Outcome::Unsupported(u)) => return Answer::Refused(unsupported_text(&u)),
         Err(e) => return Answer::Refused(e.to_string()),
     };
@@ -83,32 +106,66 @@ fn working(api: &mut ledgerly_api::Api, voucher: &Voucher) -> Answer {
             amount: l.amount,
         })
         .collect();
-    Answer::Working(Box::new(w), posted)
+    Answer::Working(w, posted)
 }
 
 impl TdsCard {
     /// Alt+T: opens the card, or closes it.
-    pub(super) fn toggle(&mut self) {
+    pub(crate) fn toggle(&mut self) {
         self.open = !self.open;
     }
 
-    /// Whether the company has TDS details, once the engine has said.
-    pub(super) fn enabled(&self) -> bool {
-        self.enabled == Some(true)
+    /// Whether the company has TDS or TCS details, once the engine has said.
+    pub(crate) fn enabled(&self) -> bool {
+        self.enabled.is_some_and(|e| e.tds || e.tcs)
     }
 
-    /// Asks the engine whether TDS is enabled (once) and, while the card is open, for the working
-    /// of `draft` whenever it differs from what was asked last. `true` while a call is out.
-    pub(super) fn drive(&mut self, worker: &ApiWorker, draft: Option<Voucher>) -> bool {
+    /// The i18n key for the words that name what the company has: TDS, TCS or both. `tds` is
+    /// the key under `voucher.tds`, used with TDS alone; with TCS alone it is under
+    /// `voucher.tcs`, and with both under `voucher.tax`.
+    fn key_for(&self, tail: &str) -> String {
+        match self.enabled {
+            Some(Enabled {
+                tds: false,
+                tcs: true,
+            }) => format!("voucher.tcs.{tail}"),
+            Some(Enabled {
+                tds: true,
+                tcs: true,
+            }) => format!("voucher.tax.{tail}"),
+            Some(Enabled { tds: _, tcs: false }) | None => {
+                format!("voucher.tds.{tail}")
+            }
+        }
+    }
+
+    /// The Alt+T key's label.
+    pub(crate) fn key_label(&self, tr: &Tr) -> String {
+        tr.t(&self.key_for("key"))
+    }
+
+    /// Asks the engine whether TDS and TCS are enabled (once) and, while the card is open, for
+    /// the working of `draft` whenever it differs from what was asked last. `true` while a call
+    /// is out.
+    pub(crate) fn drive(&mut self, worker: &ApiWorker, draft: Option<Voucher>) -> bool {
         if self.enabled.is_none() && !self.enabled_call.is_pending() {
-            self.enabled_call.start(worker, |api| {
-                api.deductor_details(TaxKind::Tds)
-                    .is_ok_and(|d| d.is_some())
+            self.enabled_call.start(worker, |api| Enabled {
+                tds: api
+                    .deductor_details(TaxKind::Tds)
+                    .is_ok_and(|d| d.is_some()),
+                tcs: api
+                    .deductor_details(TaxKind::Tcs)
+                    .is_ok_and(|d| d.is_some()),
             });
         }
         match self.enabled_call.poll() {
             Some(Done::Ready(on)) => self.enabled = Some(on),
-            Some(Done::Lost) => self.enabled = Some(false),
+            Some(Done::Lost) => {
+                self.enabled = Some(Enabled {
+                    tds: false,
+                    tcs: false,
+                });
+            }
             None => {}
         }
         if let Some(done) = self.call.poll() {
@@ -127,16 +184,21 @@ impl TdsCard {
     }
 
     /// Draws the card under the narration, while it is open.
-    pub(super) fn draw(&self, ui: &mut Ui, tr: &Tr) {
+    pub(crate) fn draw(&self, ui: &mut Ui, tr: &Tr) {
         if !self.open {
             return;
         }
+        let title = match &self.answer {
+            Some(Answer::Working(Working::Tds(_), _)) => tr.t("voucher.tds.title"),
+            Some(Answer::Working(Working::Tcs(_), _)) => tr.t("voucher.tcs.title"),
+            Some(Answer::NoTds | Answer::Refused(_)) | None => tr.t(&self.key_for("title")),
+        };
         crate::ui::card::card(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
                 let t = tokens(ui);
                 ui.label(
-                    egui::RichText::new("TDS")
+                    egui::RichText::new(title)
                         .font(bold_font(ui, 15.0))
                         .color(t.text),
                 );
@@ -153,26 +215,108 @@ impl TdsCard {
                     );
                 }
                 Some(Answer::NoTds) => {
-                    let _none = para(ui, &tr.t("voucher.tds.none"), TEXT_BODY, tokens(ui).text_2);
+                    let _none = para(
+                        ui,
+                        &tr.t(&self.key_for("none")),
+                        TEXT_BODY,
+                        tokens(ui).text_2,
+                    );
                 }
                 Some(Answer::Refused(why)) => {
                     crate::ui::note::note(ui, crate::ui::note::NoteKind::Warn, why);
                 }
-                Some(Answer::Working(w, posted)) => draw_working(ui, tr, w, posted),
+                Some(Answer::Working(Working::Tds(w), posted)) => draw_working(ui, tr, w, posted),
+                Some(Answer::Working(Working::Tcs(w), posted)) => draw_tcs(ui, tr, w, posted),
             }
         });
     }
 }
 
-fn basis(tr: &Tr, w: &TdsWorking) -> String {
-    match w.rate_basis {
+fn basis(tr: &Tr, rate_basis: RateBasis, certificate: Option<&str>) -> String {
+    match rate_basis {
         RateBasis::Normal => tr.t("voucher.tds.pan_given"),
         RateBasis::NoPan => tr.t("voucher.tds.no_pan"),
         RateBasis::LowerCertificate => tr.tf(
             "voucher.tds.certificate",
-            &[("number", w.certificate.as_deref().unwrap_or_default())],
+            &[("number", certificate.unwrap_or_default())],
         ),
     }
+}
+
+/// "Saving posts ..." with the lines saving adds or changes.
+fn saving_posts(tr: &Tr, posted: &[Posted]) -> String {
+    let lines: Vec<String> = posted
+        .iter()
+        .map(|p| {
+            let side = match p.amount.side {
+                DrCr::Dr => "Dr",
+                DrCr::Cr => "Cr",
+            };
+            format!("{} {side} {}", p.name, amount(p.amount.amount))
+        })
+        .collect();
+    tr.tf(
+        "voucher.tds.saving_posts",
+        &[("lines", &lines.join(&tr.t("voucher.tds.and")))],
+    )
+}
+
+/// The label and value rows, then the bold tax row.
+fn grid(ui: &mut Ui, id: &str, rows: &[(String, String)], tax_label: &str, tax: String) {
+    let t = tokens(ui);
+    egui::Grid::new(id)
+        .num_columns(2)
+        .spacing([16.0, 6.0])
+        .show(ui, |ui| {
+            for (label, value) in rows {
+                ui.label(para_text(label, TEXT_BODY, t.text_2));
+                ui.label(para_text(value, TEXT_BODY, t.text));
+                ui.end_row();
+            }
+            ui.label(
+                egui::RichText::new(tax_label)
+                    .font(bold_font(ui, TEXT_BODY))
+                    .color(t.text),
+            );
+            ui.label(
+                egui::RichText::new(tax)
+                    .font(bold_font(ui, TEXT_BODY))
+                    .color(t.text),
+            );
+            ui.end_row();
+        });
+}
+
+fn draw_tcs(ui: &mut Ui, tr: &Tr, w: &TcsWorking, posted: &[Posted]) {
+    let t = tokens(ui);
+    let rows: Vec<(String, String)> = vec![
+        (tr.t("voucher.tds.provision"), w.section.clone()),
+        (tr.t("voucher.tcs.nature"), w.nature.label().to_owned()),
+        (
+            tr.t("voucher.tcs.buyer"),
+            format!(
+                "{}, {}: {}%",
+                w.buyer.label(),
+                basis(tr, w.rate_basis, w.certificate.as_deref()),
+                w.rate.0.normalize()
+            ),
+        ),
+        (tr.t("voucher.tcs.this_sale"), amount(w.base)),
+    ];
+    grid(
+        ui,
+        "voucher-tcs-working",
+        &rows,
+        &tr.t("voucher.tds.tax"),
+        amount(w.tax),
+    );
+    ui.add_space(8.0);
+    let said = match w.status {
+        TcsStatus::Collected if posted.is_empty() => tr.t("voucher.tds.nothing_posted"),
+        TcsStatus::Collected => saving_posts(tr, posted),
+        TcsStatus::ManufacturingDeclaration => tr.t("voucher.tcs.declaration"),
+    };
+    let _said = para(ui, &said, TEXT_META, t.text_2);
 }
 
 fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
@@ -185,7 +329,7 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
             format!(
                 "{}, {}: {}%",
                 w.deductee.label(),
-                basis(tr, w),
+                basis(tr, w.rate_basis, w.certificate.as_deref()),
                 w.rate.0.normalize()
             ),
         ),
@@ -198,46 +342,17 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
             amount(c.tax),
         ));
     }
-    egui::Grid::new("voucher-tds-working")
-        .num_columns(2)
-        .spacing([16.0, 6.0])
-        .show(ui, |ui| {
-            for (label, value) in &rows {
-                ui.label(para_text(label, TEXT_BODY, t.text_2));
-                ui.label(para_text(value, TEXT_BODY, t.text));
-                ui.end_row();
-            }
-            ui.label(
-                egui::RichText::new(tr.t("voucher.tds.tax"))
-                    .font(bold_font(ui, TEXT_BODY))
-                    .color(t.text),
-            );
-            ui.label(
-                egui::RichText::new(amount(w.total_tax))
-                    .font(bold_font(ui, TEXT_BODY))
-                    .color(t.text),
-            );
-            ui.end_row();
-        });
+    grid(
+        ui,
+        "voucher-tds-working",
+        &rows,
+        &tr.t("voucher.tds.tax"),
+        amount(w.total_tax),
+    );
     ui.add_space(8.0);
     let said = match w.status {
         DeductionStatus::Deducted if posted.is_empty() => tr.t("voucher.tds.nothing_posted"),
-        DeductionStatus::Deducted => {
-            let lines: Vec<String> = posted
-                .iter()
-                .map(|p| {
-                    let side = match p.amount.side {
-                        DrCr::Dr => "Dr",
-                        DrCr::Cr => "Cr",
-                    };
-                    format!("{} {side} {}", p.name, amount(p.amount.amount))
-                })
-                .collect();
-            tr.tf(
-                "voucher.tds.saving_posts",
-                &[("lines", &lines.join(&tr.t("voucher.tds.and")))],
-            )
-        }
+        DeductionStatus::Deducted => saving_posts(tr, posted),
         DeductionStatus::BelowThreshold => tr.t("voucher.tds.below_threshold"),
         DeductionStatus::NotRequired => tr.t("voucher.tds.not_required"),
     };

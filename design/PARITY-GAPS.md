@@ -2390,25 +2390,41 @@ rate.
 - **NOT BUILT** TDS on an advance or at payment (the party debited), and TCS at receipt
   (206C(1F)/(1H)): only the deduction at credit on a purchase or journal and the collection at
   debit on a sale are worked out. Several natures in one voucher, and TDS on an item invoice, are
-  refused (`Unsupported`), not split.
+  refused (`Unsupported`), not split. The product's help shows the advance payment itself
+  (help.tallysolutions.com/docs/te9rel65/Tax_India/tds/tds-on-advance-payment.htm and
+  /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
+  against that advance is treated; deducting on the advance without that rule would deduct twice
+  when the bill is entered.
 - **NOT BUILT** the amount limit of a lower-deduction certificate (its rate and dates are used).
   The product's help does not say how a limit is entered or applied; checked 2026-11-30:
   help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, /create-tds-masters/,
   /tally-prime/india-tds/tds-masters-tally/ and /docs/te9rel66/Tax_India/tds/tds-at-lower-rate.htm.
-- **NOT BUILT** the deposit due date of TCS collected under the 1961 Act (r.37CA was not sourced)
-  and of a Government office (same day or by book entry): both are shown as not worked out.
+- TCS collected under the 1961 Act is due within one week from the last day of the month, March
+  included (Income-tax Rules 1962 r.37CA(2), incometaxindia.gov.in/income-tax-rules, read
+  2026-11-30).
+- **NOT BUILT** the deposit due date of a Government office (r.30(1), r.37CA(1), r.218(1): the
+  same day without a challan, or by book entry): the books do not record which way the office
+  pays, so it is shown as not worked out.
 - **NOT BUILT** the statement file for the validation utility (FVU): the Protean file layout is
   published only as spreadsheet downloads, which were not fetched. The quarter's deductee and
   challan rows are shown on screen and printed by `ledgerly tds return`, with the section as the
   provision text, not the statement's section code. Form 16A is not built.
 - **DELIBERATE** tax is rounded half up to the paisa on each bill; no rounding to ten rupees
   (s.288B speaks of the amount payable, not each deduction).
-- **DELIBERATE** a TAN is checked for its shape only (ten capital letters and digits); a BSR code
-  and a challan number for digits only, not their length.
+- **NOT BUILT** a TAN's letter and digit pattern, and the length of a BSR code and a challan
+  number: a TAN is checked for ten capital letters and digits, a BSR code and a challan number
+  for digits only. No source for the patterns was read: incometaxindia.gov.in refused the tools
+  (403, 2026-11-30), and the challan help
+  (help.tallysolutions.com/tds-outstanding-challan/, read 2026-11-30) names the fields without
+  their lengths.
 - **DELIBERATE** the deductor details and the ledger roles are stored as company settings, so the
-  XML export does not carry them.
+  XML export does not carry them. Risk if built without a source for the importing program's TDS
+  tags: a company read back could deduct on a ledger under a wrong nature or deductee type, at a
+  wrong rate.
 - **DELIBERATE** the deductee types are the statutory classes the rates depend on (individual or
-  HUF, company, firm, other); the product's full list was not sourced.
+  HUF, company, firm, other); the product's full list was not sourced. Risk if built: a finer type
+  (a co-operative society, a local authority, a non-resident) mapped to one of these classes by
+  guess would take that class's rate, and the deduction would be wrong.
 - **DELIBERATE** under the 2025 Act, professional and technical fees share one Rs 50,000 threshold
   in Sl. 6(iii); when the year's bills of both natures together cross it and it is not clear
   which bill is taxed, the working is refused (`Unsupported`), not guessed.
@@ -2423,10 +2439,15 @@ rate.
   demand draft number and date) and Alt+R saves it (mock `tds.challans`,
   `tds.challan-reconcile`). `ledgerly tds challans` lists them and `ledgerly tds challan` takes
   `--cheque` and `--cheque-date`.
-- **NOT BUILT** in the app, the TCS working card on a sale (the journal's Alt+T card shows TDS
-  only). A sale's TCS is still worked out and posted when it is saved.
-- **DELIBERATE** the app's stat payment chooses the bank by clicking a box that steps through the
-  banks; there is no list. The details tab's deductor type and office are lists (S27).
+- The TCS working card on a sale (S27): Alt+T on the sales invoice (accounting invoice or as
+  voucher) shows the engine's TCS working of the invoice as the GST engine made it, party line
+  included: provision, nature of goods, buyer and rate, the sale (GST included, the amount
+  payable) and the tax, and the lines saving posts (mock `sales-invoice.tcs`). On an item
+  invoice the engine refuses TDS or TCS (worked out on ledger lines only) and the card shows that
+  refusal. The card needs a company with GST: a sale in a company without GST is refused by the
+  invoice screen (a separate invoice gap, not a TDS one).
+- The app's stat payment lists every bank to pay from ("Paid from"), and a click chooses one; the
+  details tab's deductor type and office are lists too (S27).
 
 ## Payroll (`payroll.*`, `ledgerly payroll`, card s26)
 

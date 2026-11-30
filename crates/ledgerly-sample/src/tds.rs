@@ -10,19 +10,21 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::{DeductorDetails, TdsLedgerRole};
-use ledgerly_api::tds::rules::{DeducteeType, DeductorOffice, DeductorStatus, TdsNature};
+use ledgerly_api::tds::masters::{DeductorDetails, TcsLedgerRole, TdsLedgerRole};
+use ledgerly_api::tds::rules::{
+    DeducteeType, DeductorOffice, DeductorStatus, TcsNature, TdsNature,
+};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{
-    Clock, CompanyId, Date, GroupId, LedgerId, Outcome, Paise, Pan, SignedAmount, StateCode,
-    VoucherId,
+    Clock, CompanyId, Date, Decimal, GroupId, Gstin, LedgerId, Outcome, Paise, Pan, Rate,
+    SignedAmount, StateCode, VoucherId, gstin_check_character,
 };
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
-    Address, BaseVoucherKind, Company, EntityKind, Features, Ledger, LedgerLine,
-    NegativeStockPolicy, PartyDetails, RegistrationType, ReservedGroup, TaxDetails, TaxLedgerKind,
-    Voucher, VoucherMode, VoucherStatus, VoucherType,
+    Address, BaseVoucherKind, Company, EntityKind, Features, GstClassification, GstRegistration,
+    Ledger, LedgerLine, NegativeStockPolicy, PartyDetails, RegistrationType, ReservedGroup,
+    TaxDetails, TaxLedgerKind, Taxability, Voucher, VoucherMode, VoucherStatus, VoucherType,
 };
 use time::{Month, macros::date};
 
@@ -48,6 +50,19 @@ pub const TDS_ON_CONTRACTS: LedgerId = LedgerId(30);
 pub const TDS_PAYABLE: LedgerId = LedgerId(31);
 /// The bank.
 pub const BANK: LedgerId = LedgerId(40);
+
+/// The scrap buyer of the TCS variant, a company with a PAN.
+pub const SCRAP_BUYER: LedgerId = LedgerId(50);
+/// The sales ledger for scrap in the TCS variant.
+pub const SCRAP_SALES: LedgerId = LedgerId(60);
+/// A sales ledger with no nature of goods, in the TCS variant.
+pub const SALES: LedgerId = LedgerId(61);
+/// The TCS duty ledger of the TCS variant, for any nature.
+pub const TCS_PAYABLE: LedgerId = LedgerId(70);
+/// Output CGST of the TCS variant.
+pub const OUTPUT_CGST: LedgerId = LedgerId(71);
+/// Output SGST of the TCS variant.
+pub const OUTPUT_SGST: LedgerId = LedgerId(72);
 
 /// The journal vouchers: day, month, expense ledger, party, rupees and narration.
 const JOURNALS: [(u8, Month, LedgerId, LedgerId, i64, &str); 4] = [
@@ -165,9 +180,13 @@ fn party(id: LedgerId, name: &str, pan: Option<&str>) -> Result<Ledger, SampleEr
 }
 
 fn duty(id: LedgerId, name: &str) -> Result<Ledger, SampleError> {
+    duty_of(id, name, TaxLedgerKind::Tds)
+}
+
+fn duty_of(id: LedgerId, name: &str, kind: TaxLedgerKind) -> Result<Ledger, SampleError> {
     let mut l = ledger(id, name, ReservedGroup::DutiesAndTaxes)?;
     l.tax = Some(TaxDetails {
-        kind: TaxLedgerKind::Tds,
+        kind,
         rate_percent: None,
     });
     Ok(l)
@@ -389,9 +408,13 @@ fn pay_august(api: &mut Api, id: u64) -> Result<(), SampleError> {
 /// # Errors
 /// [`SampleError`] when the API or the engine refuses a step.
 pub fn create_tds(path: &Path, clock: Clock) -> Result<Api, SampleError> {
+    create_tds_as(path, clock, &company()?)
+}
+
+fn create_tds_as(path: &Path, clock: Clock, company: &Company) -> Result<Api, SampleError> {
     let mut api = accept(
         "company",
-        Api::create_company(path, &company()?, clock).map_err(api_step("company"))?,
+        Api::create_company(path, company, clock).map_err(api_step("company"))?,
     )?;
     masters(&mut api)?;
     accept(
@@ -420,5 +443,87 @@ pub fn create_tds_not_enabled(path: &Path, clock: Clock) -> Result<Api, SampleEr
         Api::create_company(path, &company()?, clock).map_err(api_step("company"))?,
     )?;
     masters(&mut api)?;
+    Ok(api)
+}
+
+/// A sales ledger taxable at GST 18%.
+fn sales_ledger(id: LedgerId, name: &str) -> Result<Ledger, SampleError> {
+    let mut l = ledger(id, name, ReservedGroup::SalesAccounts)?;
+    l.gst = Some(GstClassification {
+        hsn: None,
+        taxability: Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(18))),
+        nature: None,
+        reverse_charge: false,
+    });
+    Ok(l)
+}
+
+/// The TDS sample with TCS enabled as well, on the same company registered for GST in
+/// Maharashtra (a sale is entered as a GST invoice): a scrap buyer (a company with a PAN), a
+/// Scrap sales ledger, a Sales ledger with no nature of goods (both GST 18%), Output CGST and
+/// SGST, and a TCS duty ledger, with their TCS roles. No sale is posted; the mock's
+/// `sales-invoice.tcs` types one.
+///
+/// # Errors
+/// As [`create_tds`].
+pub fn create_tds_with_tcs(path: &Path, clock: Clock) -> Result<Api, SampleError> {
+    let mut company = company()?;
+    let first14 = "27AAACI4521K1Z";
+    let check = gstin_check_character(first14).ok_or_else(|| value("gstin", first14))?;
+    company.registrations = vec![GstRegistration {
+        gstin: Gstin::parse(&format!("{first14}{check}"))
+            .map_err(|e| value("gstin", &e.to_string()))?,
+        state: company.state,
+        effective_from: date!(2026 - 04 - 01),
+        composition: false,
+    }];
+    company.features.gst = true;
+    let mut api = create_tds_as(path, clock, &company)?;
+    let mut buyer = party(SCRAP_BUYER, "Mula Scrap Traders", Some("ZZZZZ0021Z"))?;
+    buyer.group = Some(group_id(ReservedGroup::SundryDebtors)?);
+    for l in [
+        buyer,
+        sales_ledger(SCRAP_SALES, "Scrap sales")?,
+        sales_ledger(SALES, "Sales")?,
+        duty_of(OUTPUT_CGST, "Output CGST", TaxLedgerKind::Cgst)?,
+        duty_of(OUTPUT_SGST, "Output SGST", TaxLedgerKind::Sgst)?,
+        duty_of(TCS_PAYABLE, "TCS payable", TaxLedgerKind::Tcs)?,
+    ] {
+        let what = format!("ledger {}", l.name);
+        accept(
+            &what,
+            api.execute(Command::CreateLedger(l))
+                .map_err(api_step(&what))?,
+        )?;
+    }
+    accept(
+        "collector details",
+        api.set_deductor_details(TaxKind::Tcs, Some(&deductor()))
+            .map_err(api_step("collector details"))?,
+    )?;
+    for (id, role) in [
+        (
+            SCRAP_BUYER,
+            TcsLedgerRole::Buyer {
+                buyer: DeducteeType::Company,
+                manufacturing_declaration: false,
+                certificates: Vec::new(),
+            },
+        ),
+        (
+            SCRAP_SALES,
+            TcsLedgerRole::Goods {
+                nature: TcsNature::Scrap,
+            },
+        ),
+        (TCS_PAYABLE, TcsLedgerRole::Duty { nature: None }),
+    ] {
+        accept(
+            "TCS role",
+            api.set_tcs_ledger_role(id, Some(&role))
+                .map_err(api_step("TCS role"))?,
+        )?;
+    }
     Ok(api)
 }

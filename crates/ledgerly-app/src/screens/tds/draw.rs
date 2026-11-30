@@ -2,7 +2,7 @@
 
 #![allow(clippy::float_arithmetic, reason = "layout in points")]
 
-use egui::{Align, Align2, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align, Align2, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::payment::PendingDeduction;
 use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
@@ -13,9 +13,9 @@ use super::fetch::{RoleKind, TdsData};
 use super::{Cmd, Listed, TdsFeed, TdsScreen, TdsTab, natures};
 use crate::i18n::Tr;
 use crate::screens::home::draw::{split, title};
-use crate::screens::voucher_sheet::{FIELD_HEIGHT, InputSpec, Look, input};
+use crate::screens::voucher_sheet::{InputSpec, Look, input};
 use crate::screens::wire::unsupported_text;
-use crate::theme::{RADIUS_S, RADIUS_XS, SPACE_3, TEXT_BODY, TEXT_INPUT, TEXT_META, border_width};
+use crate::theme::{RADIUS_S, RADIUS_XS, SPACE_3, TEXT_BODY, TEXT_META, border_width};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::{card, card_flush};
 use crate::ui::keycap::keycap;
@@ -111,35 +111,6 @@ fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
             },
         );
     });
-}
-
-/// A box drawn like an input whose value is chosen by clicking it.
-fn choice(ui: &mut Ui, label: &str, value: &str) -> bool {
-    let mut clicked = false;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
-        caption(ui, label);
-        let t = tokens(ui);
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), FIELD_HEIGHT), Sense::click());
-        let painter = ui.painter();
-        painter.rect_filled(rect, RADIUS_S, t.surface);
-        painter.rect_stroke(
-            rect,
-            RADIUS_S,
-            Stroke::new(border_width(kind(ui)), t.border_strong),
-            StrokeKind::Inside,
-        );
-        painter.text(
-            pos2(rect.left() + 10.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            value,
-            egui::FontId::proportional(TEXT_INPUT),
-            t.text,
-        );
-        clicked = response.clicked();
-    });
-    clicked
 }
 
 /// A caption over a bordered list of choices with the chosen one marked (the mock's `.plist`).
@@ -480,7 +451,7 @@ impl TdsScreen {
         clicked: &mut Vec<Cmd>,
     ) {
         let tr = self.tr.clone();
-        let mut next_bank = false;
+        let mut picked_bank = None;
         split(
             ui,
             |ui| {
@@ -517,13 +488,16 @@ impl TdsScreen {
                         |ui| field(ui, &tr.t("tds.pay.to"), "to", &mut form.to, "dd-mm-yyyy"),
                     );
                     ui.add_space(8.0);
-                    let bank = data
-                        .banks
-                        .get(form.bank)
-                        .map_or_else(|| tr.t("tds.pay.no_bank"), |(_, n)| n.clone());
+                    let no_bank = tr.t("tds.pay.no_bank");
+                    let banks: Vec<&str> = if data.banks.is_empty() {
+                        vec![no_bank.as_str()]
+                    } else {
+                        data.banks.iter().map(|(_, n)| n.as_str()).collect()
+                    };
+                    let at = form.bank;
                     pair(
                         ui,
-                        |ui| next_bank = choice(ui, &tr.t("tds.pay.bank"), &bank),
+                        |ui| picked_bank = plist(ui, &tr.t("tds.pay.bank"), &banks, at),
                         |ui| {
                             field(
                                 ui,
@@ -622,8 +596,10 @@ impl TdsScreen {
                 });
             },
         );
-        if next_bank && !data.banks.is_empty() {
-            self.form.bank = (self.form.bank + 1) % data.banks.len();
+        if let Some(i) = picked_bank
+            && i < data.banks.len()
+        {
+            self.form.bank = i;
         }
     }
 

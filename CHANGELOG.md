@@ -91,6 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A Challans tab (5) reconciles the challan of a stat payment posted without one: the pending
   payments (F8 shows all), Enter opens the challan form with the cheque or demand draft, Alt+R
   saves it. Commands: `ledgerly tds challans`, and `ledgerly tds challan --cheque --cheque-date`.
+  Alt+T on a sales invoice shows the engine's TCS working of the sale before it is saved.
+  TCS collected under the 1961 Act is due within a week after the month (r.37CA), March included.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.
