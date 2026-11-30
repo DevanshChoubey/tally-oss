@@ -14,6 +14,7 @@
 )]
 
 mod analysis;
+mod budgets;
 mod cheques;
 mod cmp08;
 mod cost_centres;
@@ -142,6 +143,13 @@ enum Cmd {
         #[command(subcommand)]
         what: cheques::ChequeLayoutCmd,
     },
+    /// The company's budgets (round s26): Name, Under and Period of Budget, and the budgets of
+    /// groups, ledgers and cost centres, read by `export budget-variance`.
+    Budget {
+        /// What to do.
+        #[command(subcommand)]
+        what: budgets::BudgetCmd,
+    },
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
@@ -246,6 +254,10 @@ enum ExportCmd {
     /// (with `--vouchers`, its vouchers with the foreign-currency amounts), or the receivables or
     /// payables in a foreign currency, as CSV or XLSX.
     Forex(forex::ForexArgs),
+    /// The Budget Variance of one budget for a period (budget, actuals and variance of each
+    /// group, ledger and cost centre budgeted), or with `--trial-balance` or `--group` the Trial
+    /// Balance or a Group Summary with the budget's columns, as CSV or XLSX.
+    BudgetVariance(budgets::VarianceArgs),
 }
 
 /// Arguments of `export gstr9`.
@@ -395,6 +407,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
                 ExportCmd::ChequeRegister(args) => cheques::run_register(args),
                 ExportCmd::Analysis(args) => analysis::run(args),
                 ExportCmd::Forex(args) => forex::run(args),
+                ExportCmd::BudgetVariance(args) => budgets::run_variance(args),
             }
         }
         Cmd::RebuildCheck { file } => {
@@ -435,6 +448,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
             mcp(args)
         }
         Cmd::ForexAdjust(args) => forex::run_adjust(args),
+        Cmd::Budget { what } => {
+            let _span = tracing::info_span!("command", name = "budget").entered();
+            budgets::run(what)
+        }
     }
 }
 

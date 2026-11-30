@@ -346,7 +346,7 @@ impl Mock {
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_)
             | ReportKind::Forex(_) => None,
-            ReportKind::Analysis(kind) => Some(super::flow_look::mock_of(kind)),
+            ReportKind::Analysis(kind) => super::flow_look::mock_of(kind),
         }
     }
 

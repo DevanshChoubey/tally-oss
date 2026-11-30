@@ -57,7 +57,21 @@ pub(super) fn drill_params(base: &ReportParams, key: &ViewKey) -> Result<ReportP
         ViewKey::Analysis(drill) => {
             return Ok(ledgerly_api::analysis_drill_params(*drill, base));
         }
-        ViewKey::Group(group) => ReportKind::GroupLedgers(*group),
+        // From a report with a budget's columns, a group opens its summary with the same columns.
+        ViewKey::Group(group) => {
+            if let ReportKind::Analysis(
+                ledgerly_api::AnalysisKind::TrialBalanceBudget(name)
+                | ledgerly_api::AnalysisKind::GroupSummaryBudget(_, name),
+            ) = &base.kind
+            {
+                ReportKind::Analysis(ledgerly_api::AnalysisKind::GroupSummaryBudget(
+                    *group,
+                    name.clone(),
+                ))
+            } else {
+                ReportKind::GroupLedgers(*group)
+            }
+        }
         ViewKey::Ledger(ledger) => ReportKind::LedgerVouchers(*ledger),
         ViewKey::CostCentre(centre) => ReportKind::CostCentreBreakup(*centre),
         ViewKey::Voucher(_) => {

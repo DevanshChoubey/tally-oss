@@ -160,7 +160,11 @@ const CASH: [ReservedGroup; 3] = [
 ];
 
 /// Whether a posting counts, as in the trial balance (see the module notes).
-fn counted(books: &Books, p: &Posting, as_of: ledgerly_core::Date) -> Result<bool, ReportError> {
+pub(crate) fn counted(
+    books: &Books,
+    p: &Posting,
+    as_of: ledgerly_core::Date,
+) -> Result<bool, ReportError> {
     let vt = books
         .masters
         .voucher_types

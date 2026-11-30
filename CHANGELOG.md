@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Budgets and the Budget Variance** (round s26). Budgets have a Name, Under and Period of
+  Budget, with lines on groups and ledgers (On Closing Balance or On Nett Transactions) and on
+  cost centres (Expenses, Income or Closing Balance). They are kept in the company file as
+  audited setting changes. The Budget Variance shows each line's budget, its actuals from the
+  books, and the variance (budget less actuals, on the budget's side). A Nett Transactions line
+  outside its own period shows as not supported, and so does a cost centre's actuals. There is a
+  Budgets screen in the palette (Enter opens the variance), with Hindi strings. Commands:
+  `ledgerly budget list | add | set | remove` and `ledgerly export budget-variance`.
+- **Budget columns in the Trial Balance and Group Summary** (round s26). T on a budget opens
+  the Trial Balance with that budget's Budget, Actuals and Budget Variance columns, and Enter on a
+  group opens its Group Summary with the same columns. Some budget cells show as not shown, and a
+  note says why: a group whose budgets are only under it, and the Profit & Loss A/c and the
+  opening difference. Command: `ledgerly export budget-variance --trial-balance | --group NAME`.
 - **Cash Flow and Funds Flow** (round s26). Cash Flow: the inflow, outflow and nett flow of cash
   and bank for each month, and a month's Cash Flow Summary by group. Funds Flow: the working
   capital before and after each month and its movement, and a month's Funds Flow Summary of

@@ -171,6 +171,13 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Analysis(AnalysisKind::CashFlowSummary) => plain("cash-flow-summary"),
         ReportKind::Analysis(AnalysisKind::FundsFlow) => plain("funds-flow"),
         ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
+        ReportKind::Analysis(AnalysisKind::BudgetVariance(name)) => Some(format!("budget:{name}")),
+        ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(name)) => {
+            Some(format!("budget-tb:{name}"))
+        }
+        ReportKind::Analysis(AnalysisKind::GroupSummaryBudget(group, name)) => {
+            Some(format!("budget-group:{}:{name}", group.0))
+        }
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
@@ -204,7 +211,26 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
-            if let Some(id) = parse_id(other, "group:") {
+            if let Some(name) = other.strip_prefix("budget-tb:").filter(|n| !n.is_empty()) {
+                Some(ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(
+                    name.to_owned(),
+                )))
+            } else if let Some((id, name)) = other
+                .strip_prefix("budget-group:")
+                .and_then(|rest| rest.split_once(':'))
+                .filter(|(_, name)| !name.is_empty())
+            {
+                id.parse().ok().map(|id| {
+                    ReportKind::Analysis(AnalysisKind::GroupSummaryBudget(
+                        GroupId(id),
+                        name.to_owned(),
+                    ))
+                })
+            } else if let Some(name) = other.strip_prefix("budget:").filter(|n| !n.is_empty()) {
+                Some(ReportKind::Analysis(AnalysisKind::BudgetVariance(
+                    name.to_owned(),
+                )))
+            } else if let Some(id) = parse_id(other, "group:") {
                 Some(ReportKind::GroupLedgers(GroupId(id)))
             } else if let Some(id) = parse_id(other, "cost-centre:") {
                 Some(ReportKind::CostCentreBreakup(ledgerly_core::CostCentreId(
@@ -366,6 +392,8 @@ pub const PURCHASE_ORDERS_KEY: &str = "purchase-order-outstandings";
 pub const PRICE_LIST_KEY: &str = "price-list";
 /// The palette key of the Bill of materials screen (round s25), reached from the palette.
 pub const BOM_KEY: &str = "bom";
+/// The palette key of the Budgets screen (round s26), reached from the palette.
+pub const BUDGETS_KEY: &str = "budgets";
 
 /// The icon a palette row for `target` shows. Screens take the icon the mock's `PAL_SCREENS`
 /// gives them (`design/mock-v2/index.html:1109`); the kinds take the icons of `palResults`
@@ -458,6 +486,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PURCHASE_ORDERS_KEY, "Purchase order outstandings"),
         screen(PRICE_LIST_KEY, "Price list"),
         screen(BOM_KEY, "Bill of materials"),
+        screen(BUDGETS_KEY, "Budgets"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST Returns"),
         screen(IMPORT_KEY, "Import from another app"),
@@ -927,6 +956,8 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }),
         CHEQUES_KEY => company_open(ctx, "Cheque books")
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
+        BUDGETS_KEY => company_open(ctx, "Budgets")
+            .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
         IMPORT_KEY => ImportScreen::new(today())
             .map(|s| Box::new(s) as Box<dyn Screen>)
             .map_err(NavError::from),

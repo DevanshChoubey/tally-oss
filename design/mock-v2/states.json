@@ -1981,6 +1981,62 @@
    "description": "Alt+D removed the cheque book on the cursor, as an audited setting change; the screen says which."
   },
   {
+   "id": "budgets.default",
+   "kind": "happy",
+   "hash": "screen=budgets&state=default",
+   "title": "Budgets",
+   "description": "Each budget with the budget it is under, its Period of Budget and its count of lines; beside it, the lines of the budget on the cursor: the group, ledger or cost centre, its Type of Budget and the amount."
+  },
+  {
+   "id": "budgets.empty",
+   "kind": "empty",
+   "hash": "screen=budgets&state=empty",
+   "title": "Budgets, none set",
+   "description": "No budget is set: the screen says how to create one and how to set its lines."
+  },
+  {
+   "id": "budgets.budget-form",
+   "kind": "happy",
+   "hash": "screen=budgets&state=budget-form",
+   "title": "Budgets, new budget",
+   "description": "Alt+C opens the form for a new budget: its name, the budget it is under (empty for Primary) and its Period of Budget; Ctrl+A saves it as an audited setting change."
+  },
+  {
+   "id": "budgets.line-form",
+   "kind": "happy",
+   "hash": "screen=budgets&state=line-form",
+   "title": "Budgets, budget line",
+   "description": "Alt+L opens the form for a line of the budget on the cursor: the group, ledger or cost centre by name, its Type of Budget, the amount and Dr or Cr."
+  },
+  {
+   "id": "budgets.removed",
+   "kind": "happy",
+   "hash": "screen=budgets&state=removed",
+   "title": "Budgets, budget removed",
+   "description": "Alt+D removed the budget on the cursor, as an audited setting change; the screen says which."
+  },
+  {
+   "id": "budget-variance.default",
+   "kind": "happy",
+   "hash": "screen=budget-variance&state=default",
+   "title": "Budget variance",
+   "description": "Enter on a budget: each line's Type of Budget, the budget, the actuals from the books and the variance, budget less actuals on the budget's side, for the Period of Budget."
+  },
+  {
+   "id": "budget-columns.trial-balance",
+   "kind": "happy",
+   "hash": "screen=budget-columns&state=trial-balance",
+   "title": "Trial balance with budget columns",
+   "description": "T on a budget: the Trial Balance for the Period of Budget with the budget's Budget, Actuals and Budget Variance columns. Actuals is each row's closing balance; Indirect Expenses has its budgets only on ledgers under it, so its Budget and Variance are not shown and a note says why."
+  },
+  {
+   "id": "budget-columns.group",
+   "kind": "happy",
+   "hash": "screen=budget-columns&state=group",
+   "title": "Group summary with budget columns",
+   "description": "Enter on Indirect Expenses: its Group Summary with the same budget's columns. Rent and Salaries carry their budget, the nett transactions of the year and the variance; the other ledgers their closing balance."
+  },
+  {
    "id": "audit.default",
    "kind": "happy",
    "hash": "screen=audit&state=default",

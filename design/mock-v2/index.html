@@ -652,6 +652,14 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "cheque-book.print-refused", "kind": "error", "hash": "screen=cheque-book&state=print-refused", "title": "Cheque books, cheque not printed", "description": "The bank account has no cheque layout, so nothing is printed and the form says why, in the engine's words."},
  {"id": "cheque-book.printed", "kind": "happy", "hash": "screen=cheque-book&state=printed", "title": "Cheque books, cheque printed", "description": "The cheque of PY/0318 is written as a PDF on the layout of its bank, and the screen says where."},
  {"id": "cheque-book.removed", "kind": "happy", "hash": "screen=cheque-book&state=removed", "title": "Cheque books, cheque book removed", "description": "Alt+D removed the cheque book on the cursor, as an audited setting change; the screen says which."},
+ {"id": "budgets.default", "kind": "happy", "hash": "screen=budgets&state=default", "title": "Budgets", "description": "Each budget with the budget it is under, its Period of Budget and its count of lines; beside it, the lines of the budget on the cursor: the group, ledger or cost centre, its Type of Budget and the amount."},
+ {"id": "budgets.empty", "kind": "empty", "hash": "screen=budgets&state=empty", "title": "Budgets, none set", "description": "No budget is set: the screen says how to create one and how to set its lines."},
+ {"id": "budgets.budget-form", "kind": "happy", "hash": "screen=budgets&state=budget-form", "title": "Budgets, new budget", "description": "Alt+C opens the form for a new budget: its name, the budget it is under (empty for Primary) and its Period of Budget; Ctrl+A saves it as an audited setting change."},
+ {"id": "budgets.line-form", "kind": "happy", "hash": "screen=budgets&state=line-form", "title": "Budgets, budget line", "description": "Alt+L opens the form for a line of the budget on the cursor: the group, ledger or cost centre by name, its Type of Budget, the amount and Dr or Cr."},
+ {"id": "budgets.removed", "kind": "happy", "hash": "screen=budgets&state=removed", "title": "Budgets, budget removed", "description": "Alt+D removed the budget on the cursor, as an audited setting change; the screen says which."},
+ {"id": "budget-variance.default", "kind": "happy", "hash": "screen=budget-variance&state=default", "title": "Budget variance", "description": "Enter on a budget: each line's Type of Budget, the budget, the actuals from the books and the variance, budget less actuals on the budget's side, for the Period of Budget."},
+ {"id": "budget-columns.trial-balance", "kind": "happy", "hash": "screen=budget-columns&state=trial-balance", "title": "Trial balance with budget columns", "description": "T on a budget: the Trial Balance for the Period of Budget with the budget's Budget, Actuals and Budget Variance columns. Actuals is each row's closing balance; Indirect Expenses has its budgets only on ledgers under it, so its Budget and Variance are not shown and a note says why."},
+ {"id": "budget-columns.group", "kind": "happy", "hash": "screen=budget-columns&state=group", "title": "Group summary with budget columns", "description": "Enter on Indirect Expenses: its Group Summary with the same budget's columns. Rent and Salaries carry their budget, the nett transactions of the year and the variance; the other ledgers their closing balance."},
  {"id": "audit.default", "kind": "happy", "hash": "screen=audit&state=default", "title": "Audit, edit log", "description": "The engine's edit log for 1 to 20 Nov: one line per posted voucher with Seq, Date, Time, User, Action, Object, Reason, Field, Before, After; read-only."},
  {"id": "audit.integrity", "kind": "happy", "hash": "screen=audit&state=integrity", "title": "Audit, integrity certificate", "description": "Vouchers checked against the log and the count of broken hash links."},
  {"id": "audit.unsupported", "kind": "empty", "hash": "screen=audit&state=unsupported", "title": "Audit, edits after lock", "description": "The engine's edits-after-lock table, empty: every voucher was posted before the books were locked, so none is listed."},
@@ -4159,6 +4167,129 @@ SCREENS['funds-flow']={title:'Funds flow',default:'default',
  back(st){return st==='summary'?hashFor('funds-flow'):hashFor('home')},
  keys(st){return st==='summary'?[['','Funds flow summary'],['J / K','Move'],['Enter','Open'],['Esc','Back'],['Ctrl+E','Export'],['F2','Period']]
   :[['','Funds flow'],['J / K','Move'],['Enter','Open'],['Esc','Back'],['Ctrl+E','Export'],['F2','Period']]}
+};
+
+/* budgets (s26): the company's budgets and their lines (crates/ledgerly-app/src/screens/budgets/). A budget is a
+   Name, Under and a Period of Budget, with budgets for groups and ledgers On Nett Transactions or On Closing Balance
+   (help.tallysolutions.com/tally-prime/financial-controlling/budgets-tally/, read 2026-11-30) and for cost centres
+   (help.tallysolutions.com/article/te9rel61/Advanced_Features/Advanced_Accounting_Features/Creating_Budgets_for_Cost_Centres.htm).
+   The words, layout and keys are ours. The capture sets on the sample (Fixture::GodavariBudget) the budget
+   "Plan 2026-27", 1 Apr 2026 to 31 Mar 2027, with Rent and Salaries On Nett Transactions, Dr 3,00,000 and Dr 24,00,000.
+   Derived from the seed (crates/ledgerly-sample/assets/godavari.toml): Rent is debited 1,75,000 by PY/0305 and
+   25,000 by PY/0315, so its nett transactions for the year are Dr 2,00,000 and the variance 3,00,000 - 2,00,000 =
+   1,00,000; Salaries is debited 14,10,000 by PY/0305 only, so the variance is 24,00,000 - 14,10,000 = 9,90,000. */
+const BUD_PLAN={name:'Plan 2026-27',under:'Primary',from:'1 Apr 2026',to:'31 Mar 2027',
+ lines:[['Rent','On Nett Transactions',30000000],['Salaries','On Nett Transactions',240000000]]};
+SCREENS['budgets']={title:'Budgets',default:'default',
+ render(st){
+  const form=['budget-form','line-form'].includes(st);
+  const budgets=['empty','removed'].includes(st)?[]:[BUD_PLAN];
+  const head=phead([['Home',hashFor('home')],['Budgets']],'Budgets','Budgets on groups, ledgers and cost centres; Enter opens a budget\'s variance',
+   `<button class="btn" data-go="${hashFor('budgets','budget-form')}">New budget ${kb('Alt+C')}</button><button class="btn" data-go="${hashFor('budgets','line-form')}">Set line ${kb('Alt+L')}</button>`);
+  const fld=(label,value,hint)=>`<div class="fld"><label>${label}</label><input aria-label="${esc(label)}" value="${esc(value)}"><span class="hint">${hint}</span></div>`;
+  const actions=`<div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('budgets')}">Close ${kb('Esc')}</button></div>`;
+  let right;
+  if(st==='budget-form')right=`<div class="card pad"><h2>New budget</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Name','','Unique among the company\'s budgets')}${fld('Under','','Another budget, by name; empty for Primary')}
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${fld('Period from','','DD-MM-YYYY')}${fld('Period to','','DD-MM-YYYY')}</div></div>${actions}</div>`;
+  else if(st==='line-form')right=`<div class="card pad"><h2>Budget line</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Budget',BUD_PLAN.name,'The budget, by name')}${fld('Group, ledger or cost centre','','By name; a line set before on the same one is replaced')}
+     ${fld('Type of budget','','Closing balance or Nett transactions; for a cost centre Expenses, Income or Closing balance')}
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${fld('Amount','','In rupees, at most two places')}${fld('Dr or Cr','','Dr or Cr')}</div></div>${actions}</div>`;
+  else{
+   const b=budgets[0];
+   const lines=b?`<table class="t"><thead><tr><th>Name</th><th>Type of budget</th><th>Amount</th></tr></thead><tbody>
+     ${b.lines.map(([m,how,p])=>`<tr><td>${esc(m)}</td><td class="t2">${how}</td><td>${inr(p)} Dr</td></tr>`).join('')}</tbody></table>`:'';
+   right=`<div class="card pad"><h2>${b?`Lines of ${esc(b.name)}`:'Budget lines'}</h2>${lines}
+     <table class="t" style="margin-top:8px"><tbody>${[['Enter','Open the budget\'s variance for its period'],['T','Open the Trial Balance with the budget\'s columns for its period'],['Alt+C','Create a budget'],['Alt+L','Set a line of the budget on the cursor'],['Alt+D','Remove the budget on the cursor']]
+      .map(([k,w])=>`<tr><td style="width:1%;white-space:nowrap">${kb(k)}</td><td class="t2">${w}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  const note=st==='removed'?`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span>Removed the budget Plan 2026-27.</span></div>`:'';
+  const left=budgets.length?`<div class="card" id="report-body"><table class="t" id="bud"><thead><tr><th>Budget</th><th>Under</th><th>From</th><th>To</th><th>Lines</th></tr></thead><tbody>
+    ${budgets.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}" data-go="${hashFor('budget-variance')}"><td>${esc(r.name)}</td><td>${r.under}</td><td>${r.from}</td><td>${r.to}</td><td>${r.lines.length}</td></tr>`).join('')}</tbody></table></div>`
+   :`<div><div class="note warn" role="status">${ic('alert')}<span>No budget is set. Alt+C creates one: its name, the budget it is under and its period; Alt+L then sets the budget of a group, ledger or cost centre.</span></div></div>`;
+  return head+note+`<div class="grid g-main" style="align-items:start">${left}${right}</div>`;
+ },
+ key(k,e,st){
+  const form=['budget-form','line-form'].includes(st);
+  if(form&&k==='Escape'){go(hashFor('budgets'));return true}
+  if(form&&k==='Ctrl+A'){toast('Saves through the engine, as an audited setting change (mock).');return true}
+  if(form)return false;
+  if(k==='t'||k==='T'){if(!['empty','removed'].includes(st))go(hashFor('budget-columns'));return true}
+  if(k==='Alt+C'){go(hashFor('budgets','budget-form'));return true}
+  if(k==='Alt+L'){go(hashFor('budgets','line-form'));return true}
+  if(k==='Alt+D'&&!['empty','removed'].includes(st)){go(hashFor('budgets','removed'));return true}
+  return listKeys('#bud',k)},
+ back(st){return ['budget-form','line-form'].includes(st)?hashFor('budgets'):hashFor('home')},
+ keys(st){
+  if(st==='budget-form')return [['','New budget'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
+  if(st==='line-form')return [['','Budget line'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
+  return [['','Budgets'],['J / K','Move'],['Enter','Variance'],['T','Trial Balance'],['Alt+C','New budget'],['Alt+L','Set line'],['Alt+D','Remove'],['Esc','Back']]}
+};
+
+/* budget variance (s26): Enter on a budget opens the engine's Budget Variance (ledgerly-reports/src/budgets.rs)
+   for its Period of Budget, drawn as the generic report table. Budget Variance = Budget - Actuals on the budget's side;
+   the figures are derived in the budgets comment above. The lines mix types, so the Total row is left empty. */
+SCREENS['budget-variance']={title:'Budget variance',default:'default',
+ render(){
+  const rows=[['Rent','On Nett Transactions',30000000,20000000],['Salaries','On Nett Transactions',240000000,141000000]];
+  return `${phead([['Home',hashFor('home')],['Budgets',hashFor('budgets')],['Budget Variance']],'Budget Variance','01-Apr-2026 to 31-Mar-2027 &nbsp;|&nbsp; Condensed',
+    `<button class="btn">${ic('upload')}Export ${kb('Ctrl+E')}</button>`)}
+   <div class="card" id="report-body"><table class="t" id="bv"><thead><tr><th>Particulars</th><th>Type of Budget</th><th class="num">Budget</th><th class="num">Actuals</th><th class="num">Budget Variance</th></tr></thead><tbody>
+    ${rows.map(([l,how,b,a],i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(l)}</td><td>${how}</td><td class="num">${inr(b)} Dr</td><td class="num">${inr(a)} Dr</td><td class="num">${inr(b-a)}</td></tr>`).join('')}
+    <tr class="total"><td>Total</td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+   <p class="meta">Plan 2026-27: 2026-04-01 to 2027-03-31. Budget Variance = Budget - Actuals, on the budget's side; a negative variance means the budget is exceeded.</p>`;
+ },
+ key(k){return listKeys('#bv',k)},
+ back(){return hashFor('budgets')},
+ keys(){return [['','Budget Variance'],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period']]}
+};
+
+/* budget columns (s26): T on a budget opens the Trial Balance with the budget's columns
+   (ledgerly-reports/src/budget_columns.rs; help.tallysolutions.com/budgets/, F10 in the Trial Balance, read 2026-11-30),
+   for the Period of Budget, drawn as the generic report table; Enter on a group opens its Group Summary with the same
+   columns. Actuals is a row's closing balance, from balances() summed over the ledgers under each primary group; on a
+   budgeted row it is the figure the line's Type of Budget measures (Rent and Salaries: the nett transactions of the
+   year, derived in the budgets comment above). A group whose budgets are only on ledgers under it shows neither Budget
+   nor Variance, and the note says why. The columns are not totalled. */
+const BC_PRIMARY={capital:'Capital Account',loans:'Loans (Liability)',curliab:'Current Liabilities',fixed:'Fixed Assets',curassets:'Current Assets',
+  salesacc:'Sales Accounts',purchacc:'Purchase Accounts',direxp:'Direct Expenses',indexp:'Indirect Expenses',indinc:'Indirect Incomes',openstock:'Stock-in-Hand'};
+const BC_NOTE='Budget and Budget Variance are not shown on a group whose budgets are only on the groups and ledgers under it, because no page says they are added up, nor on the Profit & Loss A/c and the difference in opening balances, because no page explains the product\'s figures there.';
+/* The opening stock ledger sits under Stock-in-Hand, a sub-group of Current Assets in the engine's chart (TB_GROUP, TB_ORDER). */
+function bcPrimary(g){if(g==='openstock')return 'curassets';let x=GROUPS.find(r=>r.id===g);while(x&&x.parent)x=GROUPS.find(r=>r.id===x.parent);return x?x.id:g}
+SCREENS['budget-columns']={title:'Budget columns',default:'trial-balance',
+ render(st){
+  const b=balances(); const side=v=>v===0?'':`${inr(Math.abs(v))} ${v>0?'Dr':'Cr'}`;
+  const unshown='<span class="t2">Not shown; see the note</span>';
+  let rows,title,crumbs;
+  if(st==='group'){
+   const budgeted={rent:[30000000,20000000],salaries:[240000000,141000000]};
+   const led=LEDGERS.filter(l=>l.group==='indexp'&&b[l.id]!==0);
+   rows=led.map(l=>budgeted[l.id]?[l.name,`${inr(budgeted[l.id][0])} Dr`,`${inr(budgeted[l.id][1])} Dr`,inr(budgeted[l.id][0]-budgeted[l.id][1])]:[l.name,'',side(b[l.id]),'']);
+   const net=led.reduce((t,l)=>t+b[l.id],0);
+   rows.push(['Net balance of Indirect Expenses',unshown,side(net),unshown]);
+   title='Group Summary: Indirect Expenses: Plan 2026-27';
+   crumbs=[['Home',hashFor('home')],['Budgets',hashFor('budgets')],['Trial Balance (Plan 2026-27)',hashFor('budget-columns')],[title]];
+  }else{
+   const sum={};for(const l of LEDGERS){const p=bcPrimary(l.group);sum[p]=(sum[p]||0)+b[l.id]}
+   rows=Object.keys(sum).filter(p=>sum[p]!==0).map(p=>[BC_PRIMARY[p],p==='indexp'?unshown:'',side(sum[p]),p==='indexp'?unshown:''])
+    .sort((x,y)=>x[0].localeCompare(y[0]));
+   title='Trial Balance (Plan 2026-27)';
+   crumbs=[['Home',hashFor('home')],['Budgets',hashFor('budgets')],[title]];
+  }
+  return `${phead(crumbs,title,'01-Apr-2026 to 31-Mar-2027 &nbsp;|&nbsp; Condensed',`<button class="btn">${ic('upload')}Export ${kb('Ctrl+E')}</button>`)}
+   <div class="card" id="report-body"><table class="t" id="bc"><thead><tr><th>Particulars</th><th class="num">Budget</th><th class="num">Actuals</th><th class="num">Budget Variance</th></tr></thead><tbody>
+    ${rows.map(([l,bu,a,v],i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"${st!=='group'&&l==='Indirect Expenses'?` data-go="${hashFor('budget-columns','group')}"`:''}><td>${esc(l)}</td><td class="num">${bu}</td><td class="num">${a}</td><td class="num">${v}</td></tr>`).join('')}
+    <tr class="total"><td>Total</td><td></td><td></td><td></td></tr></tbody></table></div>
+   <p class="meta">${st==='group'?'Scenario: Actual. Closing balances as of 2027-03-31.':'Scenario: Actual. Balances as of 2027-03-31.'}</p>
+   <p class="meta">${BC_NOTE}</p>
+   <p class="meta">Plan 2026-27: 2026-04-01 to 2027-03-31. Budget Variance = Budget - Actuals, on the budget's side; a negative variance means the budget is exceeded.</p>`;
+ },
+ key(k,e,st){return listKeys('#bc',k)},
+ back(st){return st==='group'?hashFor('budget-columns'):hashFor('budgets')},
+ keys(st){const t=st==='group'?'Group Summary: Indirect Expenses: Plan 2026-27':'Trial Balance (Plan 2026-27)';
+  const k=[['',t],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export']];
+  return st==='group'?k:[...k,['F2','Period']]}
 };
 
 /* cheque books (s25): the cheque ranges and the cheque layouts of the bank accounts, and cheque printing

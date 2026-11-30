@@ -10,6 +10,7 @@ pub mod backup;
 pub mod bank;
 pub mod bills_pending;
 pub mod bom;
+pub mod budgets;
 pub mod ca;
 pub mod cheques;
 pub mod cmp08;

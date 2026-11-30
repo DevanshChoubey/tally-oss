@@ -1,6 +1,8 @@
 //! The analysis reports of round s26, behind one [`crate::ReportKind::Analysis`] variant so that the
 //! shared `ReportKind` grows by one arm: ratio analysis ([`crate::ratios`]), cash flow
-//! ([`crate::cash_flow`]) and funds flow ([`crate::funds_flow`]).
+//! ([`crate::cash_flow`]), funds flow ([`crate::funds_flow`]), budget variance
+//! ([`crate::budgets`]) and the budget columns of the Trial Balance and Group Summary
+//! ([`crate::budget_columns`]).
 //!
 //! A row of an analysis report that is explained by another whole report (the Current Ratio by
 //! the Balance Sheet, the Gross Profit % by the Profit & Loss A/c) carries
@@ -28,6 +30,14 @@ pub enum AnalysisKind {
     FundsFlow,
     /// Funds Flow Summary: one period's sources and applications of funds ([`crate::funds_flow`]).
     FundsFlowSummary,
+    /// Budget Variance: the lines of the named budget against the books ([`crate::budgets`]).
+    BudgetVariance(String),
+    /// The Trial Balance with the Budget, Actuals and Budget Variance columns of the named budget
+    /// ([`crate::budget_columns`]).
+    TrialBalanceBudget(String),
+    /// The Group Summary of a group with the Budget, Actuals and Budget Variance columns of the
+    /// named budget ([`crate::budget_columns`]).
+    GroupSummaryBudget(ledgerly_core::GroupId, String),
 }
 
 impl AnalysisKind {
@@ -40,6 +50,9 @@ impl AnalysisKind {
             AnalysisKind::CashFlowSummary => crate::cash_flow::SUMMARY_TITLE,
             AnalysisKind::FundsFlow => crate::funds_flow::TITLE,
             AnalysisKind::FundsFlowSummary => crate::funds_flow::SUMMARY_TITLE,
+            AnalysisKind::BudgetVariance(_) => crate::budgets::TITLE,
+            AnalysisKind::TrialBalanceBudget(_) => crate::budget_columns::TRIAL_BALANCE_TITLE,
+            AnalysisKind::GroupSummaryBudget(..) => crate::budget_columns::GROUP_SUMMARY_TITLE,
         }
     }
 }

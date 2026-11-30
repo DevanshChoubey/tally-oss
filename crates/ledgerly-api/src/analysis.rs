@@ -12,13 +12,17 @@ use ledgerly_core::{Date, Outcome};
 use ledgerly_model::Books;
 use ledgerly_reports::analysis::AnalysisKind;
 use ledgerly_reports::balance_sheet::balance_sheet;
+use ledgerly_reports::budget_columns::{base_params, budget_columns, budget_of};
+use ledgerly_reports::budgets::budget_variance;
 use ledgerly_reports::cash_flow::{cash_flow, cash_flow_summary};
 use ledgerly_reports::funds_flow::{self, funds_flow, funds_flow_summary, sheet_dates};
 use ledgerly_reports::profit_loss::profit_loss;
 use ledgerly_reports::ratios::{ratio_analysis, refused};
 use ledgerly_reports::{ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
+use ledgerly_store::SqliteStore;
 
 use crate::ApiError;
+use crate::events::read_all;
 use crate::report::{opening_valuations, valuations_at};
 
 /// Runs the analysis report `kind` with `p`.
@@ -26,6 +30,7 @@ use crate::report::{opening_valuations, valuations_at};
 /// # Errors
 /// [`ApiError::Report`] when an engine rejects the parameters or a sum overflows.
 pub(crate) fn run(
+    store: &SqliteStore,
     books: &Books,
     p: &ReportParams,
     kind: &AnalysisKind,
@@ -36,7 +41,74 @@ pub(crate) fn run(
         AnalysisKind::CashFlowSummary => Ok(cash_flow_summary(books, p)?),
         AnalysisKind::FundsFlow => funds(books, p, false),
         AnalysisKind::FundsFlowSummary => funds(books, p, true),
+        AnalysisKind::BudgetVariance(name) => variance(store, books, p, name),
+        AnalysisKind::TrialBalanceBudget(name) | AnalysisKind::GroupSummaryBudget(_, name) => {
+            with_budget_columns(store, books, p, name)
+        }
     }
+}
+
+/// The Trial Balance or a Group Summary with the columns of the stored budget `name` (case does
+/// not matter); `Unsupported` when no budget has that name, or the base report is unsupported.
+fn with_budget_columns(
+    store: &SqliteStore,
+    books: &Books,
+    p: &ReportParams,
+    name: &str,
+) -> Result<Outcome<Report>, ApiError> {
+    let budgets = crate::budgets::budgets_in(&read_all(store)?)?;
+    let Some(budget) = budgets.iter().find(|b| b.name.eq_ignore_ascii_case(name)) else {
+        return Ok(Outcome::unsupported(
+            "budget columns",
+            format!("there is no budget named {name}"),
+        ));
+    };
+    // Refused before the base report runs, so that the refusal names the budget columns.
+    if let Some(refused) = ledgerly_reports::budgets::refused(p) {
+        return Ok(refused);
+    }
+    // The engine checks the report names its budget; the stored name may differ in case.
+    let kind = match budget_of(&p.kind) {
+        Some((Some(group), _)) => AnalysisKind::GroupSummaryBudget(group, budget.name.clone()),
+        Some((None, _)) | None => AnalysisKind::TrialBalanceBudget(budget.name.clone()),
+    };
+    let params = ReportParams {
+        kind: ReportKind::Analysis(kind),
+        ..p.clone()
+    };
+    let Some(base_p) = base_params(&params) else {
+        return Ok(Outcome::unsupported(
+            "budget columns",
+            "the report has no budget columns",
+        ));
+    };
+    match crate::report::run(store, books, &base_p)? {
+        Outcome::Value(base) => Ok(budget_columns(books, &params, budget, &base)?),
+        Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+    }
+}
+
+/// The Budget Variance of the stored budget `name` (case does not matter); `Unsupported` when
+/// no budget has that name.
+fn variance(
+    store: &SqliteStore,
+    books: &Books,
+    p: &ReportParams,
+    name: &str,
+) -> Result<Outcome<Report>, ApiError> {
+    let budgets = crate::budgets::budgets_in(&read_all(store)?)?;
+    let Some(budget) = budgets.iter().find(|b| b.name.eq_ignore_ascii_case(name)) else {
+        return Ok(Outcome::unsupported(
+            "budget variance",
+            format!("there is no budget named {name}"),
+        ));
+    };
+    // The engine checks the report names its budget; the stored name may differ in case.
+    let params = ReportParams {
+        kind: ReportKind::Analysis(AnalysisKind::BudgetVariance(budget.name.clone())),
+        ..p.clone()
+    };
+    Ok(budget_variance(books, &params, budget)?)
 }
 
 /// The parameters of a statement an analysis report reads: the same period, date and scenario,
