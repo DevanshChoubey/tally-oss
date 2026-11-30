@@ -35,7 +35,7 @@ use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate};
 use ledgerly_payroll::{PayInput, PayWorking, Process, compute_pay, salary_details_for};
 use serde::{Deserialize, Serialize};
 
-use super::masters::{PayrollMasters, parse, refuse, to_json};
+use super::masters::{Needs, PayrollMasters, STATUTORY_OFF, parse, refuse, to_json};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -296,6 +296,9 @@ impl Api {
     /// [`ApiError::Store`] or [`ApiError::BadSetting`]; as [`Api::books`].
     pub fn delete_attendance_voucher(&mut self, number: u64) -> Result<Outcome<()>, ApiError> {
         let what = "Attendance voucher";
+        if let Outcome::Unsupported(u) = self.payroll_gate(what, Needs::Payroll)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let Some(old) = self
             .attendance_vouchers()?
             .into_iter()
@@ -378,6 +381,9 @@ impl Api {
         v: &AttendanceVoucher,
     ) -> Result<Outcome<()>, ApiError> {
         let what = "Attendance voucher";
+        if let Outcome::Unsupported(u) = self.payroll_gate(what, Needs::Payroll)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let m = self.payroll_masters()?;
         if v.entries.is_empty() {
             return refuse(what, "enter at least one employee");
@@ -445,6 +451,9 @@ impl Api {
         fill: &AttendanceFill,
     ) -> Result<Outcome<Vec<AttendanceEntry>>, ApiError> {
         let what = "Attendance auto-fill";
+        if let Outcome::Unsupported(u) = self.payroll_gate(what, Needs::Payroll)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let m = self.payroll_masters()?;
         if !m.attendance_types.contains_key(&fill.attendance_type) {
             return Ok(Outcome::unsupported(
@@ -543,16 +552,18 @@ impl Api {
     /// As [`Api::books`] and [`Api::payroll_masters`].
     pub fn payroll_draft(&self, fill: &PayrollFill) -> Result<Outcome<PayrollDraft>, ApiError> {
         let what = "Payroll voucher";
+        let statutory_on = match self.draft_features(what, fill.process)? {
+            Outcome::Value(on) => on,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         let books = match self.books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let m = self.payroll_masters()?;
-        let Some(config) = m.config.clone() else {
-            return Ok(Outcome::unsupported(
-                what,
-                "set the company's payroll settings (PF rate) first",
-            ));
+        let pf_rate = match draft_pf_rate(&m, statutory_on) {
+            Outcome::Value(r) => r,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         if !books.masters.ledgers.contains_key(&fill.ledger) {
             return Ok(Outcome::unsupported(
@@ -596,7 +607,7 @@ impl Api {
                 ));
             }
         }
-        let worked = match work_employees(self, &m, &posted, fill, config.pf_rate)? {
+        let worked = match work_employees(self, &m, &posted, fill, pf_rate)? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -620,6 +631,37 @@ impl Api {
             record,
             without_salary_details: without,
         }))
+    }
+    /// The company features a payroll draft of `process` needs: `Value(statutory on)`, or the
+    /// refusal of `what`.
+    fn draft_features(&self, what: &str, process: Process) -> Result<Outcome<bool>, ApiError> {
+        let needs = match process {
+            Process::Salary => Needs::Payroll,
+            Process::PfContribution | Process::EsiContribution | Process::NpsContribution => {
+                Needs::Statutory
+            }
+        };
+        if let Outcome::Unsupported(u) = self.payroll_gate(what, needs)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        Ok(Outcome::Value(self.payroll_features()?.statutory_on()))
+    }
+}
+
+/// The PF rate a payroll draft works with. With statutory off no pay head may have a statutory
+/// type (`set_payroll_features` and `put_pay_head` refuse it), so nothing reads the rate and
+/// none is needed; with it on, the company's payroll settings must hold it.
+fn draft_pf_rate(m: &PayrollMasters, statutory_on: bool) -> Outcome<Option<ledgerly_core::Rate>> {
+    let what = "Payroll voucher";
+    if !statutory_on && m.pay_heads.values().any(|h| h.statutory.is_some()) {
+        return Outcome::unsupported(what, STATUTORY_OFF);
+    }
+    match (&m.config, statutory_on) {
+        (Some(config), _) => Outcome::Value(Some(config.pf_rate)),
+        (None, false) => Outcome::Value(None),
+        (None, true) => {
+            Outcome::unsupported(what, "set the company's payroll settings (PF rate) first")
+        }
     }
 }
 
@@ -649,7 +691,7 @@ fn work_employees(
     m: &PayrollMasters,
     posted: &[PostedPayroll],
     fill: &PayrollFill,
-    pf_rate: ledgerly_core::Rate,
+    pf_rate: Option<ledgerly_core::Rate>,
 ) -> Result<Outcome<Worked>, ApiError> {
     let attendance = api.attendance_between(fill.from, fill.to)?;
     let mut employees: Vec<&Employee> = m

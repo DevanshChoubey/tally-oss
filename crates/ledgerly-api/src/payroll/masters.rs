@@ -25,6 +25,24 @@ use crate::facade::Api;
 
 /// Setting key of the company's payroll settings.
 pub const CONFIG_KEY: &str = "payroll.config";
+/// Setting key of the company features "Maintain Payroll" and "Enable Payroll Statutory".
+pub const FEATURES_KEY: &str = "payroll.features";
+/// Why a payroll call is refused while "Maintain Payroll" is off.
+pub const NOT_MAINTAINED: &str =
+    "payroll is not maintained for this company; F11 turns on Maintain Payroll";
+/// Why a statutory call is refused while "Enable Payroll Statutory" is off.
+pub const STATUTORY_OFF: &str =
+    "payroll statutory is not enabled for this company; F11 turns on Enable Payroll Statutory";
+
+/// The company feature a payroll call needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Needs {
+    /// "Maintain Payroll".
+    Payroll,
+    /// "Maintain Payroll" and "Enable Payroll Statutory".
+    Statutory,
+}
+
 /// Prefix of an employee group (`payroll.group.<id>`).
 pub const GROUP_PREFIX: &str = "payroll.group.";
 /// Prefix of an employee (`payroll.employee.<id>`).
@@ -77,6 +95,25 @@ pub struct PayrollRegistrations {
     /// National Pension Scheme: "Corporate branch office number".
     #[serde(default)]
     pub nps_branch_office: String,
+}
+
+/// The company features (F11) that turn payroll on: "Maintain Payroll" and "Enable Payroll
+/// Statutory" (<https://help.tallysolutions.com/enabling-payroll-in-tallyprime-tally/>, read
+/// 2026-11-30). A company file stored before the switches existed reads with both on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PayrollFeatures {
+    /// "Maintain Payroll": payroll masters, vouchers and reports.
+    pub maintain: bool,
+    /// "Enable Payroll Statutory": the PF, ESI, NPS, professional tax and income tax features.
+    pub statutory: bool,
+}
+
+impl PayrollFeatures {
+    /// Whether the statutory features are in use: payroll maintained and statutory enabled.
+    #[must_use]
+    pub fn statutory_on(self) -> bool {
+        self.maintain && self.statutory
+    }
 }
 
 impl PayrollConfig {
@@ -199,6 +236,87 @@ impl Api {
             }
         }
         Ok(m)
+    }
+
+    /// The company features "Maintain Payroll" and "Enable Payroll Statutory"; both on when the
+    /// company has never stored them.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_masters`].
+    pub fn payroll_features(&self) -> Result<PayrollFeatures, ApiError> {
+        match self.setting(FEATURES_KEY)? {
+            Some(value) if !value.is_empty() => parse(FEATURES_KEY, &value),
+            Some(_) | None => Ok(PayrollFeatures {
+                maintain: true,
+                statutory: true,
+            }),
+        }
+    }
+
+    /// Stores the company features "Maintain Payroll" and "Enable Payroll Statutory". Turning
+    /// either off keeps every master and voucher. Refused: payroll maintained with statutory off
+    /// while a pay head has a statutory pay type (the refusal names them), since that head would
+    /// be worked with the statutory features off.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] or [`ApiError::BadSetting`]; as [`Api::books`].
+    pub fn set_payroll_features(
+        &mut self,
+        features: &PayrollFeatures,
+    ) -> Result<Outcome<()>, ApiError> {
+        if features.maintain && !features.statutory {
+            let m = self.payroll_masters()?;
+            let books = match self.books()? {
+                Outcome::Value(b) => b,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            };
+            let mut names: Vec<String> = m
+                .pay_heads
+                .values()
+                .filter(|h| h.statutory.is_some())
+                .map(|h| {
+                    books
+                        .masters
+                        .ledgers
+                        .get(&h.ledger)
+                        .map_or_else(|| format!("ledger {}", h.ledger.0), |l| l.name.clone())
+                })
+                .collect();
+            if !names.is_empty() {
+                names.sort();
+                return refuse(
+                    "Enable Payroll Statutory",
+                    format!(
+                        "these pay heads have a statutory pay type: {}; alter or delete them first",
+                        names.join(", ")
+                    ),
+                );
+            }
+        }
+        let value = to_json(FEATURES_KEY, features)?;
+        self.change_setting(FEATURES_KEY, &value)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// `Value(())` when the company feature `needs` is on; otherwise the refusal of `what`.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_features`].
+    pub(crate) fn payroll_gate(&self, what: &str, needs: Needs) -> Result<Outcome<()>, ApiError> {
+        let f = self.payroll_features()?;
+        if !f.maintain {
+            return refuse(what, NOT_MAINTAINED);
+        }
+        match needs {
+            Needs::Payroll => Ok(Outcome::Value(())),
+            Needs::Statutory => {
+                if f.statutory {
+                    Ok(Outcome::Value(()))
+                } else {
+                    refuse(what, STATUTORY_OFF)
+                }
+            }
+        }
     }
 
     /// Sets the company's payroll settings. The PF rate must be 10% or 12% (Code on Social
@@ -437,6 +555,11 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] or [`ApiError::BadSetting`].
     pub fn put_pay_head(&mut self, head: &PayHead) -> Result<Outcome<()>, ApiError> {
+        if head.statutory.is_some()
+            && let Outcome::Unsupported(u) = self.payroll_gate("Pay head", Needs::Statutory)?
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
         if let Outcome::Unsupported(u) = check_pay_head(head) {
             return Ok(Outcome::Unsupported(u));
         }

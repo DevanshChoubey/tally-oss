@@ -17,7 +17,7 @@ use ledgerly_payroll::check_pay_head;
 use ledgerly_payroll::masters::PayHead;
 use ledgerly_store::Event;
 
-use super::masters::{PAY_HEAD_PREFIX, refuse, to_json};
+use super::masters::{Needs, PAY_HEAD_PREFIX, refuse, to_json};
 use crate::command::{self, Command};
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -151,6 +151,11 @@ impl Api {
     /// The books, once the pay head passes the checks of [`Api::put_pay_head`] that do not need
     /// its ledger.
     fn checked_books(&self, head: &PayHead) -> Result<Outcome<Books>, ApiError> {
+        if head.statutory.is_some()
+            && let Outcome::Unsupported(u) = self.payroll_gate("Pay head", Needs::Statutory)?
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
         if let Outcome::Unsupported(u) = check_pay_head(head) {
             return Ok(Outcome::Unsupported(u));
         }

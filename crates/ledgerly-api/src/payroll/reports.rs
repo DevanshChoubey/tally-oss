@@ -25,7 +25,7 @@ use ledgerly_payroll::masters::{
 use ledgerly_payroll::{PayrollError, Process};
 use serde::Serialize;
 
-use super::masters::PayrollMasters;
+use super::masters::{Needs, PayrollMasters};
 use super::vouchers::{PostedPayroll, in_group, tax_year_start};
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -781,6 +781,9 @@ impl Api {
         to: Date,
         group: Option<EmployeeGroupId>,
     ) -> Result<Outcome<Vec<PfRow>>, ApiError> {
+        if let Outcome::Unsupported(u) = self.payroll_gate("PF statement", Needs::Statutory)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let (m, posted) = match self.payroll_report_data()? {
             Outcome::Value(v) => v,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -828,6 +831,9 @@ impl Api {
         to: Date,
         group: Option<EmployeeGroupId>,
     ) -> Result<Outcome<Vec<EsiRow>>, ApiError> {
+        if let Outcome::Unsupported(u) = self.payroll_gate("ESI statement", Needs::Statutory)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let (m, posted) = match self.payroll_report_data()? {
             Outcome::Value(v) => v,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -871,6 +877,11 @@ impl Api {
         to: Date,
         group: Option<EmployeeGroupId>,
     ) -> Result<Outcome<Vec<PtRow>>, ApiError> {
+        if let Outcome::Unsupported(u) =
+            self.payroll_gate("Professional tax statement", Needs::Statutory)?
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
         let (m, posted) = match self.payroll_report_data()? {
             Outcome::Value(v) => v,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -904,6 +915,9 @@ impl Api {
     /// # Errors
     /// As [`Api::pay_slip`].
     pub fn form_24q(&self, quarter: u8) -> Result<Outcome<Vec<TdsRow>>, ApiError> {
+        if let Outcome::Unsupported(u) = self.payroll_gate("Form 24Q", Needs::Statutory)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         if !(1..=4).contains(&quarter) {
             return Ok(Outcome::unsupported("Form 24Q", "a quarter is 1 to 4"));
         }
@@ -945,6 +959,9 @@ impl Api {
     /// # Errors
     /// As [`Api::pay_slip`].
     pub fn form_16(&self, employee: EmployeeId) -> Result<Outcome<Form16>, ApiError> {
+        if let Outcome::Unsupported(u) = self.payroll_gate("Form 16", Needs::Statutory)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let what = "Form 16";
         let (m, posted) = match self.payroll_report_data()? {
             Outcome::Value(v) => v,

@@ -106,3 +106,45 @@ fn the_not_set_company_has_no_payroll_settings() {
     assert_eq!(sheet.rows, Vec::new());
     assert_eq!(sheet.net, Paise::ZERO);
 }
+
+/// Round s26 cp8: the sample was built before the F11 switches existed, so it stores neither.
+///
+/// provenance: derived, the round's rule that a company already keeping payroll reads with
+/// "Maintain Payroll" and "Enable Payroll Statutory" on (the help,
+/// <https://help.tallysolutions.com/enabling-payroll-in-tallyprime-tally/>, read 2026-11-30,
+/// states no default).
+///
+/// Seen failing (round s26 cp8): with a company that stores no switches read as both off, the
+/// sample was not even built: its first statutory pay head was refused, "payroll is not
+/// maintained for this company" (`$TMPDIR/cp8-fail-6.log`).
+#[test]
+fn the_sample_reads_payroll_on_and_the_switches_survive_reopening() {
+    use ledgerly_api::payroll::masters::PayrollFeatures;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("krishna.ledgerly");
+    let on = PayrollFeatures {
+        maintain: true,
+        statutory: true,
+    };
+    let masters = {
+        let api = create_payroll(&path, clock()).unwrap();
+        assert_eq!(api.payroll_features().unwrap(), on);
+        api.payroll_masters().unwrap()
+    };
+    let mut api = Api::open(&path).unwrap();
+    assert_eq!(api.payroll_features().unwrap(), on);
+    let off = PayrollFeatures {
+        maintain: false,
+        statutory: true,
+    };
+    assert_eq!(api.set_payroll_features(&off).unwrap(), Outcome::Value(()));
+    drop(api);
+    let mut api = Api::open(&path).unwrap();
+    assert_eq!(api.payroll_features().unwrap(), off);
+    assert_eq!(api.payroll_masters().unwrap(), masters);
+    assert_eq!(api.set_payroll_features(&on).unwrap(), Outcome::Value(()));
+    drop(api);
+    let api = Api::open(&path).unwrap();
+    assert_eq!(api.payroll_features().unwrap(), on);
+    assert_eq!(api.payroll_masters().unwrap(), masters);
+}

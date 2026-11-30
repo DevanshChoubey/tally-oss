@@ -276,6 +276,13 @@ impl Api {
         cmd: Command,
         extra: impl FnOnce(&[Event]) -> Vec<Event>,
     ) -> Result<Outcome<CommandResult>, ApiError> {
+        if let Command::PostVoucher(v) | Command::AlterVoucher(v) = &cmd
+            && v.extra.contains_key(crate::payroll::vouchers::PAYROLL_KEY)
+            && let Outcome::Unsupported(u) =
+                self.payroll_gate("Payroll voucher", crate::payroll::masters::Needs::Payroll)?
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
         if matches!(self.cache, Cache::Stale) {
             self.reload()?;
         }
