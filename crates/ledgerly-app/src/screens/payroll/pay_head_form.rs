@@ -45,6 +45,9 @@ pub struct PayHeadBooks {
     pub ledger_groups: BTreeMap<LedgerId, GroupId>,
     /// The account groups, by name.
     pub groups: Vec<(GroupId, String)>,
+    /// Payroll statutory is off (F11): no statutory pay type is offered, and the payroll
+    /// settings are not.
+    pub statutory_off: bool,
 }
 
 /// "Calculation type".
@@ -739,7 +742,12 @@ pub(super) fn options(
             .map(|k| (kind_label(k, tr), HeadValue::Kind(Some(k))))
             .collect(),
         HeadPick::Statutory => std::iter::once(None)
-            .chain(STATUTORY.into_iter().map(Some))
+            .chain(
+                STATUTORY
+                    .into_iter()
+                    .filter(|_| !books.statutory_off)
+                    .map(Some),
+            )
             .map(|s| (statutory_label(s, tr), HeadValue::Statutory(s)))
             .collect(),
         HeadPick::Income => income_options(tr),

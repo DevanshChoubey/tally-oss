@@ -159,7 +159,10 @@ fn assert_all(painted: &[String], wanted: &[&str]) {
 fn masters(s: &PayrollScreen) -> PayrollMasters {
     match s.feed() {
         PayrollFeed::Ready(d) => d.masters.clone(),
-        other @ (PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_)) => {
+        other @ (PayrollFeed::Loading
+        | PayrollFeed::NotSet { .. }
+        | PayrollFeed::NotMaintained { .. }
+        | PayrollFeed::Failed(_)) => {
             panic!("{other:?}")
         }
     }

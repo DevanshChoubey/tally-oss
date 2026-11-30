@@ -518,6 +518,10 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payroll.statutory","kind":"happy","hash":"screen=payroll&state=statutory","title":"Payroll, PF, ESI and professional tax","description":"November 2026's PF statement (employee 12%, EPS and EPF), ESI statement (employee and employer) and the Maharashtra professional tax statement for the Factory."},
  {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted."},
  {"id":"payroll.not-set","kind":"empty","hash":"screen=payroll&state=not-set","title":"Payroll not set","description":"No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs, and Ctrl+Enter records the settings."},
+ {"id":"payroll.not-maintained","kind":"empty","hash":"screen=payroll&state=not-maintained","title":"Payroll not maintained","description":"Maintain Payroll is No in the company features, so nothing is worked out and the screen says so; every payroll master and voucher is kept, and F11 opens the features to turn payroll on."},
+ {"id":"payroll.features","kind":"happy","hash":"screen=payroll&state=features","title":"Payroll, company features","description":"F11 on the payroll screen: the company features of payroll, Maintain Payroll and Enable Payroll Statutory, both Yes. Up and Down choose the field, Space sets it Yes or No; Ctrl+A saves; turning a feature off keeps every master and voucher."},
+ {"id":"payroll.features-refused","kind":"validation-error","hash":"screen=payroll&state=features-refused","title":"Payroll, statutory not turned off","description":"Enable Payroll Statutory set to No and saved: the engine refuses, since nine pay heads have a statutory pay type, and names them."},
+ {"id":"payroll.statutory-off","kind":"empty","hash":"screen=payroll&state=statutory-off","title":"Payroll, statutory off","description":"Enable Payroll Statutory is No on a company with no statutory pay heads: the Masters tab's payroll settings say the PF, ESI, NPS, professional tax and income tax settings are not offered, and any recorded are kept."},
  {"id":"payroll.masters","kind":"happy","hash":"screen=payroll&state=masters","title":"Payroll, masters","description":"The Masters tab on the employee groups: Factory and Office, both under Primary, with the keys that create, alter and delete them."},
  {"id":"payroll.unit-create","kind":"happy","hash":"screen=payroll&state=unit-create","title":"Payroll, unit (work) creation","description":"A simple unit of work: type Simple, symbol min, formal name Minutes, no decimal places."},
  {"id":"payroll.group-create","kind":"happy","hash":"screen=payroll&state=group-create","title":"Payroll, employee group creation","description":"A new employee group, Assembly, with its Under picked from the list of Primary and the recorded groups."},
@@ -2581,7 +2585,7 @@ const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/
    end)". The engine processes one calendar month at a time and refuses any other period with its reason
    (Api::payroll_draft); a blank From or To is not built (PARITY-GAPS). */
 const PAY_PROCESS_REFUSED=`<div class="note warn" role="status">${ic('alert')}<span>Not shown: Payroll voucher: Ledgerly processes payroll one calendar month at a time</span></div>`;
-function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'employee-under-create':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7,'attendance-list':3,'attendance-voucher':3,'attendance-autofill':3,'attendance-refused':3,'process-dates':4,'pick-employee':2,'pick-month':3,'group-multi-create':7,'employee-multi-create':7,'multi-create-refused':7}[st]||1;
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'employee-under-create':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7,'attendance-list':3,'attendance-voucher':3,'attendance-autofill':3,'attendance-refused':3,'process-dates':4,'pick-employee':2,'pick-month':3,'group-multi-create':7,'employee-multi-create':7,'multi-create-refused':7,'statutory-off':7}[st]||1;
   return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','settings-view']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 /* The F4 and Alt+F2 lists (round s26, cp7): a type-ahead under the tabs. F4 lists the employee groups and All
    employees (the employees on the pay slip and Form 16), Alt+F2 the months with a posted salary or an attendance
@@ -2616,6 +2620,9 @@ function paySettings(v){return payH('Provident Fund')+payIn('PF rate (%)',v.rate
   +payH('Professional tax')+payIn('Registration number',v.pt,1)
   +payH('Income tax')+`<p class="meta" style="grid-column:1/-1;margin:0">${PAY_TDS_NONE}</p>`}
 const PAY_SET_FOOT='Saving the settings posts nothing. Esc goes back.';
+const PAY_FEAT_FOOT='Turning a feature off keeps every master and voucher. Esc goes back.';
+const PAY_STAT_HEADS='EDLI Contribution, Employee ESI @ 0.75%, Employee PF @ 12%, Employer EPF, Employer EPS @ 8.33%, Employer ESI @ 3.25%, PF Admin Charges, Professional Tax, TDS on Salary';
+function payFeatures(stat){return payPick('Maintain Payroll','Yes')+payPick('Enable Payroll Statutory',stat)}
 /* Employees (round s26, cp3), from help.tallysolutions.com/payroll-create-employees-tally/ and
    /create-employees-with-statutory/ (read 2026-11-30): Name, Under, Date of joining; General information; "Provide
    bank details" (A/c No., IFS Code, Bank Name, Branch, Transaction Type); statutory details (PAN, Aadhaar, UAN, PF
@@ -2721,9 +2728,14 @@ function payAttFill(v){return payPick('Type of transaction','Attendance Autofill
   +payIn('Default value to fill',v.value)+payPick('Sort by',v.order)}
 SCREENS.payroll={title:'Payroll',default:'pay-sheet',
  render(st){
-  const off=st==='not-set'||st==='settings-new';
-  const head=phead([['Home',hashFor('home')],['Payroll']],'Payroll',off?`${PAYCO.name} · payroll not set`:`${PAYCO.name} · PF ${PAYCO.pf} · ESI ${PAYCO.esi}`,
+  const off=st==='not-set'||st==='settings-new'||st==='not-maintained';
+  const head=phead([['Home',hashFor('home')],['Payroll']],'Payroll',st==='not-maintained'?`${PAYCO.name} · payroll not maintained`:st==='statutory-off'?`${PAYCO.name} · payroll statutory off`:off?`${PAYCO.name} · payroll not set`:`${PAYCO.name} · PF ${PAYCO.pf} · ESI ${PAYCO.esi}`,
    `<button class="btn" data-go="${hashFor('payroll','process')}">Process ${kb('Ctrl+F4')}</button>`)+(off?'':payTabs(st));
+  if(st==='not-maintained')return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: payroll is not maintained for the company (F11: Maintain Payroll is No). Every payroll master and voucher is kept.</span></div></div>
+   <div class="card pad"><h2>Turning payroll on</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>F11 opens the company features of payroll.</li><li>Set Maintain Payroll to Yes and save with Ctrl+A.</li><li>Enable Payroll Statutory turns on PF, ESI, NPS, professional tax and income tax.</li></ul></div></div>`;
+  if(st==='features')return head+paySheet('Company features: payroll',payFeatures('Yes'),PAY_FEAT_FOOT);
+  if(st==='features-refused')return head+`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Enable Payroll Statutory: these pay heads have a statutory pay type: ${esc(PAY_STAT_HEADS)}; alter or delete them first</span></div>`+paySheet('Company features: payroll',payFeatures('No'),PAY_FEAT_FOOT);
+  if(st==='statutory-off')return head+payKinds(0)+`<div class="note warn" role="alert">${ic('alert')}<span>Not offered: payroll statutory is off for the company (F11: Enable Payroll Statutory is No), so the PF, ESI, NPS, professional tax and income tax settings are not offered. Any recorded before are kept.</span></div>`;
   if(st==='settings-new')return head+paySheet('Payroll settings',paySettings({rate:'',pf:'',esi:'',pt:''}),PAY_SET_FOOT);
   if(off)return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: no payroll settings are recorded for the company. Record the PF rate and the PF, ESI and professional tax registrations first (Ctrl+Enter), then the masters: employee groups, attendance types, pay heads, employees and salary details.</span></div></div>
    <div class="card pad"><h2>What payroll needs</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payroll settings: Ctrl+Enter records them.</li><li>The masters, on the Masters tab once the settings are recorded.</li><li>Attendance for the month, then the salary processed from it.</li></ul></div></div>`;
@@ -2875,10 +2887,16 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='attendance-autofill'&&k==='Escape'){go(hashFor('payroll','attendance-voucher'));return true}
   if(st==='salary-copy'&&k==='Ctrl+A'){toast('Saves the salary details through the engine (mock).',true);return true}
   if(['unit-create','group-create','type-create'].includes(st)&&k==='Escape'){go(hashFor('payroll','masters'));return true}
+  if(['not-maintained','statutory-off','pay-sheet'].includes(st)&&k==='F11'){go(hashFor('payroll','features'));return true}
+  if(st==='features'&&k==='Ctrl+A'){toast('Saves the company features through the engine (mock).',true);return true}
+  if((st==='features'||st==='features-refused')&&k==='Escape'){go(hashFor('payroll','pay-sheet'));return true}
   return false},
  cmd(c){},
  back(){return hashFor('home')},
  keys(st){if(st==='not-set')return [['','Payroll'],['Ctrl+Enter','Payroll settings'],['Esc','Back']];
+  if(st==='not-maintained')return [['','Payroll'],['F11','Features'],['Esc','Back']];
+  if(st==='features'||st==='features-refused')return [['','Company features'],['Up/Down','Field'],['Space','Yes/No'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='statutory-off')return [['','Payroll'],['Alt+Left/Right','Kind'],['F11','Features'],['1-7','Tabs'],['Esc','Back']];
   if(st==='settings'||st==='settings-new')return [['',st==='settings'?'Payroll settings alteration':'Payroll settings'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(st==='employee-create')return [['','Employee creation'],['Up/Down','Move'],['Enter','Choose'],['Alt+C','Create'],['Esc','Close']];
   if(st==='employee-under-create')return [['','Employee group creation'],['Ctrl+A','Save'],['Esc','Cancel']];

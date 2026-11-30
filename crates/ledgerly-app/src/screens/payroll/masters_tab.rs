@@ -1137,6 +1137,12 @@ impl MastersTab {
     }
 
     /// The ledgers and groups the pay heads are named by.
+    /// Whether payroll statutory is off (F11), so the payroll settings are not offered.
+    #[must_use]
+    pub fn statutory_off(&self) -> bool {
+        self.books.statutory_off
+    }
+
     pub(super) fn books(&self) -> &PayHeadBooks {
         &self.books
     }
@@ -1308,7 +1314,9 @@ impl MastersTab {
             MCmd::Kind(k) => self.kind = KindSlot(k),
             MCmd::Create => self.create(kind),
             MCmd::Alter if kind == PayMasterKind::Settings => {
-                if let Some(c) = &m.config {
+                if !self.books.statutory_off
+                    && let Some(c) = &m.config
+                {
                     self.open_settings(Some(c));
                 }
             }

@@ -1022,6 +1022,34 @@
    "description": "No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs, and Ctrl+Enter records the settings."
   },
   {
+   "id": "payroll.not-maintained",
+   "kind": "empty",
+   "hash": "screen=payroll&state=not-maintained",
+   "title": "Payroll not maintained",
+   "description": "Maintain Payroll is No in the company features, so nothing is worked out and the screen says so; every payroll master and voucher is kept, and F11 opens the features to turn payroll on."
+  },
+  {
+   "id": "payroll.features",
+   "kind": "happy",
+   "hash": "screen=payroll&state=features",
+   "title": "Payroll, company features",
+   "description": "F11 on the payroll screen: the company features of payroll, Maintain Payroll and Enable Payroll Statutory, both Yes. Up and Down choose the field, Space sets it Yes or No; Ctrl+A saves; turning a feature off keeps every master and voucher."
+  },
+  {
+   "id": "payroll.features-refused",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=features-refused",
+   "title": "Payroll, statutory not turned off",
+   "description": "Enable Payroll Statutory set to No and saved: the engine refuses, since nine pay heads have a statutory pay type, and names them."
+  },
+  {
+   "id": "payroll.statutory-off",
+   "kind": "empty",
+   "hash": "screen=payroll&state=statutory-off",
+   "title": "Payroll, statutory off",
+   "description": "Enable Payroll Statutory is No on a company with no statutory pay heads: the Masters tab's payroll settings say the PF, ESI, NPS, professional tax and income tax settings are not offered, and any recorded are kept."
+  },
+  {
    "id": "payroll.masters",
    "kind": "happy",
    "hash": "screen=payroll&state=masters",

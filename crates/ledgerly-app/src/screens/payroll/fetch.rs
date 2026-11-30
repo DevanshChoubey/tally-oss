@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters};
+use ledgerly_api::payroll::masters::{PayrollConfig, PayrollFeatures, PayrollMasters};
 use ledgerly_api::payroll::reports::{
     AttendanceSheet, EsiRow, EsiTotals, Form16, PaySheet, PaySlip, PfRow, PfTotals, PtRow,
     PtTotals, TdsRow, TdsTotals, esi_totals, pf_totals, pt_totals, tds_totals,
@@ -52,8 +52,10 @@ pub struct Selection {
 pub struct PayrollData {
     /// The company's name.
     pub company: String,
-    /// The payroll settings.
-    pub config: PayrollConfig,
+    /// The payroll settings; `None` while payroll statutory is off and none are recorded.
+    pub config: Option<PayrollConfig>,
+    /// The company features of payroll (F11).
+    pub features: PayrollFeatures,
     /// What the reports below were asked for.
     pub selection: Selection,
     /// The employee groups, in id order.
@@ -119,7 +121,14 @@ pub struct PayrollData {
 pub enum PayrollFeed {
     /// The first answer has not come.
     Loading,
-    /// The company has no payroll settings.
+    /// "Maintain Payroll" is off (F11): nothing is worked out; every master is kept.
+    NotMaintained {
+        /// The company's name.
+        company: String,
+        /// The company features, for the F11 form.
+        features: PayrollFeatures,
+    },
+    /// The company has no payroll settings while payroll statutory is on.
     NotSet {
         /// The company's name.
         company: String,
@@ -320,13 +329,18 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
     };
     let company = books.company.name.clone();
+    let features = api.payroll_features().map_err(|e| e.to_string())?;
+    if !features.maintain {
+        return Ok(PayrollFeed::NotMaintained { company, features });
+    }
     let m = api.payroll_masters().map_err(|e| e.to_string())?;
     let deductor = api
         .deductor_details(TaxKind::Tds)
         .map_err(|e| e.to_string())?;
-    let Some(config) = m.config.clone() else {
+    let config = m.config.clone();
+    if config.is_none() && features.statutory_on() {
         return Ok(PayrollFeed::NotSet { company, deductor });
-    };
+    }
     let posted = match api.payroll_vouchers().map_err(|e| e.to_string())? {
         Outcome::Value(p) => p,
         Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
@@ -357,6 +371,7 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
             .filter_map(|l| l.group.map(|g| (l.id, g)))
             .collect(),
         groups,
+        statutory_off: !features.statutory_on(),
     };
     let mut salary_months: Vec<Date> = posted
         .iter()
@@ -417,6 +432,7 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
     Ok(PayrollFeed::Ready(Box::new(PayrollData {
         company,
         config,
+        features,
         groups: m.groups.values().map(|g| (g.id, g.name.clone())).collect(),
         employees: m.employees.clone(),
         attendance_types: m

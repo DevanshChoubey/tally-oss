@@ -87,6 +87,13 @@ pub(super) fn draw(
         return clicked;
     }
     draw_kinds(ui, tab.kind(), tr, &mut clicked);
+    if tab.kind() == PayMasterKind::Settings && tab.statutory_off() {
+        crate::ui::note::note_with_icon(ui, NoteKind::Warn, Icon::Alert, |ui, ink| {
+            let words = tr.t("payroll.settings.statutory_off");
+            ui.add(egui::Label::new(para_text(&words, TEXT_BODY, ink)).wrap());
+        });
+        return clicked;
+    }
     draw_keys(ui, tab.kind(), tr);
     if let Some(name) = tab.asking() {
         draw_question(ui, name, tr, &mut clicked);

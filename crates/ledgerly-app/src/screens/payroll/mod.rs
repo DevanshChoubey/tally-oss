@@ -20,6 +20,7 @@ mod attendance_tab;
 mod draw;
 mod employee_draw;
 mod employee_form;
+mod features;
 mod fetch;
 mod masters_draw;
 mod masters_tab;
@@ -35,7 +36,7 @@ mod settings_draw;
 mod settings_form;
 
 use egui::Ui;
-use ledgerly_api::payroll::masters::PayrollMasters;
+use ledgerly_api::payroll::masters::{PayrollFeatures, PayrollMasters};
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{EmployeeGroupId, EmployeeId};
 use ledgerly_core::{Date, Outcome};
@@ -47,6 +48,7 @@ pub use attendance_tab::AttendanceTab;
 pub use employee_form::{
     BankDraft, EmpPick, EmployeeDraft, EmployeeForm, GeneralDraft, SeparationDraft, StatutoryDraft,
 };
+pub use features::{FeatureField, FeaturesForm};
 pub use fetch::{PayrollData, PayrollFeed, Selection, quarter_dates};
 pub use masters_tab::{
     GroupDraft, MasterForm, MastersTab, PayMasterDraft, PayMasterKind, PickField, SettingsForm,
@@ -144,6 +146,10 @@ enum Cmd {
     Attend(attendance_tab::ACmd),
     /// A key or click of the open Multi Create.
     Multi(multi_create::MuCmd),
+    /// F11: the company features of payroll.
+    Features,
+    /// A key or click of the open F11 form.
+    Feature(features::FCmd),
 }
 
 /// What a post came back with.
@@ -183,6 +189,10 @@ pub struct PayrollScreen {
     pick: Option<ScreenPick>,
     /// The open Multi Create (Alt+H on the employee groups or employees).
     multi: Option<MultiCreate>,
+    /// The open F11 form.
+    features: Option<FeaturesForm>,
+    /// The F11 save in flight.
+    features_call: Latest<ActionReply>,
     /// The strings of the current language.
     tr: Tr,
 }
@@ -208,6 +218,8 @@ impl PayrollScreen {
             dates: ProcessDates::default(),
             pick: None,
             multi: None,
+            features: None,
+            features_call: Latest::default(),
             tr: crate::i18n::current(),
         }
     }
@@ -248,7 +260,10 @@ impl PayrollScreen {
         let none = PayrollMasters::default();
         let m = match &self.feed {
             PayrollFeed::Ready(d) => &d.masters,
-            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+            PayrollFeed::Loading
+            | PayrollFeed::NotSet { .. }
+            | PayrollFeed::NotMaintained { .. }
+            | PayrollFeed::Failed(_) => &none,
         };
         self.attendance.open_pick(m, field, &self.tr);
     }
@@ -269,6 +284,121 @@ impl PayrollScreen {
                 }
             }
             Err(text) => self.notice = Some((text, true)),
+        }
+    }
+
+    /// The open F11 form.
+    #[must_use]
+    pub fn features_form(&self) -> Option<&FeaturesForm> {
+        self.features.as_ref()
+    }
+
+    /// The open F11 form, to change (a test sets a switch as Space would).
+    pub fn features_form_mut(&mut self) -> Option<&mut FeaturesForm> {
+        self.features.as_mut()
+    }
+
+    /// The company features the engine gave last; `None` before the first answer.
+    fn current_features(&self) -> Option<PayrollFeatures> {
+        match &self.feed {
+            PayrollFeed::Ready(d) => Some(d.features),
+            PayrollFeed::NotMaintained { features, .. } => Some(*features),
+            // Not set is answered only while payroll and its statutory features are on.
+            PayrollFeed::NotSet { .. } => Some(PayrollFeatures {
+                maintain: true,
+                statutory: true,
+            }),
+            PayrollFeed::Loading | PayrollFeed::Failed(_) => None,
+        }
+    }
+
+    /// Acts on F11, a key of its form, or any key while payroll is not maintained (only Esc
+    /// and F11 act then); `None` for a key the rest of the screen acts on.
+    fn apply_features(
+        &mut self,
+        cmd: Cmd,
+        worker: Option<&crate::worker::ApiWorker>,
+    ) -> Option<ScreenAction> {
+        if let Cmd::Feature(c) = cmd {
+            self.feature(c, worker);
+            return Some(ScreenAction::Stay);
+        }
+        if cmd == Cmd::Features {
+            if self.features.is_none()
+                && !self.masters.modal()
+                && !self.attendance.modal()
+                && let Some(f) = self.current_features()
+            {
+                self.notice = None;
+                self.features = Some(FeaturesForm::new(f));
+            }
+            return Some(ScreenAction::Stay);
+        }
+        if matches!(self.feed, PayrollFeed::NotMaintained { .. }) {
+            return Some(if cmd == Cmd::Back {
+                ScreenAction::Pop
+            } else {
+                ScreenAction::Stay
+            });
+        }
+        None
+    }
+
+    /// The key hints of the F11 form, or of a company that does not maintain payroll.
+    fn features_keys(&self, tr: &Tr) -> Option<Vec<crate::screen::KeyHint>> {
+        use crate::screen::KeyHint;
+        if self.features.is_some() {
+            return Some(vec![
+                KeyHint::new("Up/Down", tr.t("payroll.features.key.field")),
+                KeyHint::new("Space", tr.t("payroll.features.key.yes_no")),
+                KeyHint::new("Ctrl+A", tr.t("payroll.masters.key.save")),
+                KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")),
+            ]);
+        }
+        if matches!(self.feed, PayrollFeed::NotMaintained { .. }) {
+            return Some(vec![
+                KeyHint::new("F11", tr.t("payroll.features.key.open")),
+                KeyHint::new("Esc", tr.t("chrome.back")),
+            ]);
+        }
+        None
+    }
+
+    /// Acts on a key or click of the F11 form; Ctrl+A saves it through the engine.
+    fn feature(&mut self, cmd: features::FCmd, worker: Option<&crate::worker::ApiWorker>) {
+        let Some(form) = self.features.as_mut() else {
+            return;
+        };
+        match cmd {
+            features::FCmd::Step => form.step(),
+            features::FCmd::Toggle => form.toggle(),
+            features::FCmd::Click(field) => {
+                form.field = field;
+                form.toggle();
+            }
+            features::FCmd::Cancel => self.features = None,
+            features::FCmd::Save => {
+                let Some(worker) = worker else {
+                    return;
+                };
+                if self.features_call.is_pending() {
+                    return;
+                }
+                let draft = form.draft;
+                let tr = self.tr.clone();
+                self.features_call.start(worker, move |api| {
+                    match api.set_payroll_features(&draft) {
+                        Ok(Outcome::Value(())) => Ok(tr.t("payroll.features.saved")),
+                        Ok(Outcome::Unsupported(u)) => Err(tr.tf(
+                            "payroll.masters.not_saved",
+                            &[("what", &u.what), ("reason", &u.reason)],
+                        )),
+                        Err(e) => {
+                            Err(tr.tf("payroll.masters.failed", &[("error", &e.to_string())]))
+                        }
+                    }
+                });
+            }
         }
     }
 
@@ -300,7 +430,10 @@ impl PayrollScreen {
         let none = PayrollMasters::default();
         let m = match &self.feed {
             PayrollFeed::Ready(d) => &d.masters,
-            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+            PayrollFeed::Loading
+            | PayrollFeed::NotSet { .. }
+            | PayrollFeed::NotMaintained { .. }
+            | PayrollFeed::Failed(_) => &none,
         };
         self.masters.open_pick(m, field, &self.tr);
     }
@@ -310,7 +443,10 @@ impl PayrollScreen {
         let none = PayrollMasters::default();
         let m = match &self.feed {
             PayrollFeed::Ready(d) => &d.masters,
-            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+            PayrollFeed::Loading
+            | PayrollFeed::NotSet { .. }
+            | PayrollFeed::NotMaintained { .. }
+            | PayrollFeed::Failed(_) => &none,
         };
         self.masters.open_employee_pick(m, field, &self.tr);
     }
@@ -320,7 +456,10 @@ impl PayrollScreen {
         let none = PayrollMasters::default();
         let m = match &self.feed {
             PayrollFeed::Ready(d) => &d.masters,
-            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+            PayrollFeed::Loading
+            | PayrollFeed::NotSet { .. }
+            | PayrollFeed::NotMaintained { .. }
+            | PayrollFeed::Failed(_) => &none,
         };
         self.masters.open_head_pick(m, field, &self.tr);
     }
@@ -331,7 +470,10 @@ impl PayrollScreen {
         let none = PayrollMasters::default();
         let m = match &self.feed {
             PayrollFeed::Ready(d) => &d.masters,
-            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+            PayrollFeed::Loading
+            | PayrollFeed::NotSet { .. }
+            | PayrollFeed::NotMaintained { .. }
+            | PayrollFeed::Failed(_) => &none,
         };
         self.masters.open_salary_pick(m, field, &self.tr);
     }
@@ -369,13 +511,17 @@ impl PayrollScreen {
             || self.masters.busy()
             || self.attendance.busy()
             || self.multi.as_ref().is_some_and(MultiCreate::busy)
+            || self.features_call.is_pending()
             || matches!(self.feed, PayrollFeed::Loading)
     }
 
     fn data(&self) -> Option<&PayrollData> {
         match &self.feed {
             PayrollFeed::Ready(d) => Some(d),
-            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => None,
+            PayrollFeed::Loading
+            | PayrollFeed::NotSet { .. }
+            | PayrollFeed::NotMaintained { .. }
+            | PayrollFeed::Failed(_) => None,
         }
     }
 
@@ -397,6 +543,12 @@ impl PayrollScreen {
 
     /// The keys of the Masters tab, the attendance tab and the screen, in that order.
     fn read_all_keys(&self, ui: &Ui) -> Vec<Cmd> {
+        if self.features.is_some() {
+            return features::read_keys(ui)
+                .into_iter()
+                .map(Cmd::Feature)
+                .collect();
+        }
         let on_masters =
             self.tab == PayrollTab::Masters && matches!(self.feed, PayrollFeed::Ready(_));
         let mut keys: Vec<Cmd> = masters_tab::read_keys(ui, &self.masters, on_masters)
@@ -469,6 +621,16 @@ impl PayrollScreen {
             Some(Done::Lost) => self.notice = Some((self.tr.t("payroll.lost"), true)),
             None => {}
         }
+        match self.features_call.poll() {
+            Some(Done::Ready(Ok(text))) => {
+                self.features = None;
+                self.notice = Some((text, false));
+                self.wanted = true;
+            }
+            Some(Done::Ready(Err(text))) => self.notice = Some((text, true)),
+            Some(Done::Lost) => self.notice = Some((self.tr.t("payroll.lost"), true)),
+            None => {}
+        }
         self.poll_multi();
         if let Some((text, bad)) = self.masters.poll(&self.tr) {
             self.wanted |= !bad;
@@ -514,18 +676,24 @@ impl PayrollScreen {
             | Cmd::NextProcess
             | Cmd::ProcessDates
             | Cmd::Multi(_)
+            | Cmd::Features
+            | Cmd::Feature(_)
             | Cmd::Post => ScreenAction::Stay,
         }
     }
 
     fn apply(&mut self, cmd: Cmd, worker: Option<&crate::worker::ApiWorker>) -> ScreenAction {
+        if let Some(action) = self.apply_features(cmd, worker) {
+            return action;
+        }
         if matches!(self.feed, PayrollFeed::NotSet { .. }) {
             return self.apply_not_set(cmd, worker);
         }
         match cmd {
             Cmd::Back => return ScreenAction::Pop,
-            // The Masters tab reads its own Ctrl+Enter; elsewhere it does nothing.
-            Cmd::Settings => {}
+            // The Masters tab reads its own Ctrl+Enter; elsewhere it does nothing. F11 and its
+            // form are handled before the match.
+            Cmd::Settings | Cmd::Features | Cmd::Feature(_) => {}
             Cmd::Tab(tab) => self.tab = tab,
             Cmd::Process => self.tab = PayrollTab::Process,
             Cmd::Open => {
@@ -595,7 +763,10 @@ impl PayrollScreen {
         let none = PayrollMasters::default();
         let m = match &self.feed {
             PayrollFeed::Ready(d) => &d.masters,
-            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+            PayrollFeed::Loading
+            | PayrollFeed::NotSet { .. }
+            | PayrollFeed::NotMaintained { .. }
+            | PayrollFeed::Failed(_) => &none,
         };
         if let Some(notice) = self.masters.apply(cmd, m, worker, &self.tr) {
             self.notice = Some(notice);
@@ -657,14 +828,23 @@ impl PayrollScreen {
 
     fn subtitle_text(&self, tr: &Tr) -> String {
         match &self.feed {
-            PayrollFeed::Ready(data) => tr.tf(
-                "payroll.subtitle",
-                &[
-                    ("company", &data.company),
-                    ("pf", &data.config.pf_establishment),
-                    ("esi", &data.config.esi_employer_code),
-                ],
-            ),
+            PayrollFeed::NotMaintained { company, .. } => {
+                tr.tf("payroll.subtitle_not_maintained", &[("company", company)])
+            }
+            PayrollFeed::Ready(data) => match &data.config {
+                Some(config) if data.features.statutory_on() => tr.tf(
+                    "payroll.subtitle",
+                    &[
+                        ("company", &data.company),
+                        ("pf", &config.pf_establishment),
+                        ("esi", &config.esi_employer_code),
+                    ],
+                ),
+                Some(_) | None => tr.tf(
+                    "payroll.subtitle_statutory_off",
+                    &[("company", &data.company)],
+                ),
+            },
             PayrollFeed::NotSet { company, .. } => {
                 tr.tf("payroll.subtitle_off", &[("company", company)])
             }
@@ -744,6 +924,9 @@ fn read_keys(ui: &Ui) -> Vec<Cmd> {
         if i.consume_key(Modifiers::COMMAND, Key::A) {
             out.push(Cmd::Post);
         }
+        if i.consume_key(Modifiers::NONE, Key::F11) {
+            out.push(Cmd::Features);
+        }
         if !typing {
             for (tab, key) in PayrollTab::ALL.into_iter().zip([
                 Key::Num1,
@@ -820,6 +1003,14 @@ fn masters_keys(tab: &MastersTab, tr: &Tr) -> Vec<crate::screen::KeyHint> {
             KeyHint::new("N", tr.t("payroll.masters.key.keep")),
         ];
     }
+    if tab.kind() == PayMasterKind::Settings && tab.statutory_off() {
+        return vec![
+            KeyHint::new("Alt+Left/Right", tr.t("payroll.masters.key.kind")),
+            KeyHint::new("F11", tr.t("payroll.features.key.open")),
+            KeyHint::new("1-7", tr.t("payroll.key.tabs")),
+            KeyHint::new("Esc", tr.t("chrome.back")),
+        ];
+    }
     if tab.kind() == PayMasterKind::Settings {
         return vec![
             KeyHint::new("Alt+Left/Right", tr.t("payroll.masters.key.kind")),
@@ -848,6 +1039,9 @@ impl Screen for PayrollScreen {
     }
 
     fn key_bar_name(&self, tr: &Tr) -> String {
+        if self.features.is_some() {
+            return tr.t("payroll.features.key_name");
+        }
         if let Some(pick) = &self.pick {
             return tr.t(screen_pick::caption_key(pick.kind));
         }
@@ -884,6 +1078,9 @@ impl Screen for PayrollScreen {
 
     fn keys(&self, tr: &Tr) -> Vec<crate::screen::KeyHint> {
         use crate::screen::KeyHint;
+        if let Some(keys) = self.features_keys(tr) {
+            return keys;
+        }
         if matches!(self.feed, PayrollFeed::NotSet { .. }) {
             if self.masters.modal() {
                 return masters_keys(&self.masters, tr);

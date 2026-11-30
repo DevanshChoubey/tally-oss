@@ -141,7 +141,10 @@ fn has(painted: &[String], text: &str) -> bool {
 fn vouchers(s: &PayrollScreen) -> Vec<AttendanceVoucher> {
     match s.feed() {
         PayrollFeed::Ready(d) => d.attendance_vouchers.clone(),
-        other @ (PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_)) => {
+        other @ (PayrollFeed::Loading
+        | PayrollFeed::NotSet { .. }
+        | PayrollFeed::NotMaintained { .. }
+        | PayrollFeed::Failed(_)) => {
             panic!("{other:?}")
         }
     }
