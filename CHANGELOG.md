@@ -54,8 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - income tax on salary under the Income-tax Act 2025, spread over the months left.
   - Reports from the posted payroll vouchers: pay slip, pay sheet, attendance sheet, payroll statement, the PF, ESI and professional tax statements, Form 24Q rows and Form 16 data (for a completed year).
   - Commands: `ledgerly payroll`.
-  - **Payroll** screen (palette) with six tabs: pay sheet, pay slip, attendance, process (Ctrl+A posts the engine's draft), PF, ESI and PT, and income tax.
-  - Masters and attendance are entered from the command line. The Form 24Q statement file is not built.
+  - **Payroll** screen (palette) with six tabs: pay sheet, pay slip, attendance, process (Ctrl+A posts the engine's draft of salary or of the PF, ESI or NPS contribution for the month after the last posted salary, or for a group not yet paid in the open month), PF, ESI and PT, and income tax.
+  - Masters and attendance are entered from the command line only; the app has no entry screens for them yet. The Form 24Q statement file is not built.
 - **Stock journal** (Alt+F7, and the API). A stock journal voucher's lines are on the Source or the Destination
   side: a transfer moves stock between godowns or batches and keeps the item's value; consumption
   and production add the produced item at its amount. Entries the stock engine cannot value (a

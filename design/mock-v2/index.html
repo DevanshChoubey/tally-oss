@@ -2360,7 +2360,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
      ${rows.map(([d],i)=>`<tr class="${i===0?'sel':''}"><td>Meera Shah</td><td>ZZZZZ0103Z</td><td>${fmtDate(d)}</td><td class="num">${inr(R(156250))}</td><td class="num">${inr(R(13867))}</td></tr>`).join('')}
      <tr class="total"><td colspan="3">Total ${prov('eng','engine')}</td><td class="num">${inr(R(468750))}</td><td class="num">${inr(R(41601))}</td></tr></tbody></table>
      <p class="meta" style="padding:10px 16px">The rows are the data of the statement. Ledgerly does not write the statement file or the challan rows.</p></div>
-    <div class="card pad"><h2>Form 16</h2><div class="note warn" role="status">${ic('alert')}<span>Not shown: Form 16 needs the whole tax year. Meera Shah's salary is posted to October 2026; Part B is worked once March 2027 is posted.</span></div>
+    <div class="card pad"><h2>Form 16</h2><div class="note warn" role="status">${ic('alert')}<span>Not shown: Form 16: the tax year is not complete for this employee: post the salary up to March 2027, or up to the month the employee left</span></div>
      <p class="meta" style="margin-top:10px">${kb('Q')} next quarter ${kb('F4')} another employee</p></div></div>`}
   const cols=['Basic Pay','House Rent Allowance','Employee PF @ 12%','Employee ESI @ 0.75%','Professional Tax'];
   return head+payPeriod('Factory')+`<div class="card"><table class="t"><thead><tr><th>Employee</th>${cols.map(c=>`<th class="num">${c}</th>`).join('')}<th class="num">Net salary</th></tr></thead><tbody>
