@@ -19,7 +19,7 @@ use ledgerly_api::payroll::rules::masters::{
     AttendanceType, AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId,
     PayHead, PayrollUnit, SalaryDetails, SalaryOwner,
 };
-use ledgerly_api::payroll::vouchers::{AttendanceFill, AttendanceVoucher, PayrollFill};
+use ledgerly_api::payroll::vouchers::{AttendanceFill, AttendanceVoucher, FillOrder, PayrollFill};
 use ledgerly_api::{Books, Command};
 use ledgerly_core::{Decimal, Outcome, Rate};
 use ledgerly_core::{DrCr, LedgerId, Paise, VoucherId};
@@ -376,6 +376,7 @@ fn attendance(a: &AttendanceArgs) -> anyhow::Result<ExitCode> {
             group: a.group.map(EmployeeGroupId),
             attendance_type: AttendanceTypeId(ty),
             value,
+            order: FillOrder::EmployeeName,
         })?);
         AttendanceVoucher {
             number: api.next_attendance_number()?,

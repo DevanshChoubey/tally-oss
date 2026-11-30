@@ -388,6 +388,8 @@ pub const PAYROLL_GROUP_KEY: &str = "payroll-create-group";
 pub const PAYROLL_TYPE_KEY: &str = "payroll-create-type";
 /// The palette key that opens the payroll screen's unit (work) creation form.
 pub const PAYROLL_UNIT_KEY: &str = "payroll-create-unit";
+/// The palette key that opens a new attendance voucher on the payroll screen's attendance tab.
+pub const PAYROLL_ATTENDANCE_KEY: &str = "payroll-create-attendance";
 /// The palette key of the cheque books screen (S25).
 pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the currencies screen (S26).
@@ -486,8 +488,13 @@ fn report_icon(key: &str) -> Icon {
         GST_KEY | EINVOICE_KEY => Icon::Gst,
         TDS_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
-        MASTERS_KEY | SECURITY_KEY | PAYROLL_KEY | PAYROLL_GROUP_KEY | PAYROLL_TYPE_KEY
-        | PAYROLL_UNIT_KEY => Icon::Users,
+        MASTERS_KEY
+        | SECURITY_KEY
+        | PAYROLL_KEY
+        | PAYROLL_GROUP_KEY
+        | PAYROLL_TYPE_KEY
+        | PAYROLL_UNIT_KEY
+        | PAYROLL_ATTENDANCE_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
         KEYS_KEY => Icon::Kbd,
         AI_SETTINGS_KEY => Icon::Shield,
@@ -528,6 +535,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PAYROLL_GROUP_KEY, "Create employee group"),
         screen(PAYROLL_TYPE_KEY, "Create attendance/production type"),
         screen(PAYROLL_UNIT_KEY, "Create unit (work)"),
+        screen(PAYROLL_ATTENDANCE_KEY, "Create attendance voucher"),
         screen(CHEQUES_KEY, "Cheque books"),
         screen(CURRENCIES_KEY, "Currencies"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
@@ -1007,6 +1015,11 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         PAYROLL_GROUP_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Groups),
         PAYROLL_TYPE_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Types),
         PAYROLL_UNIT_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Units),
+        PAYROLL_ATTENDANCE_KEY => company_open(ctx, "Payroll").map(|()| {
+            Box::new(crate::screens::payroll::PayrollScreen::creating_attendance(
+                today(),
+            )) as Box<dyn Screen>
+        }),
         CHEQUES_KEY => company_open(ctx, "Cheque books")
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")

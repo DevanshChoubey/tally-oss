@@ -283,7 +283,7 @@ impl PayrollScreen {
                 PayrollFeed::Ready(data) => match self.tab {
                     PayrollTab::PaySheet => self.draw_sheet(ui, data),
                     PayrollTab::PaySlip => self.draw_slip(ui, data),
-                    PayrollTab::Attendance => self.draw_attendance(ui, data),
+                    PayrollTab::Attendance => self.draw_attendance(ui, data, &mut clicked),
                     PayrollTab::Process => self.draw_process(ui, data, &mut clicked),
                     PayrollTab::Statutory => self.draw_statutory(ui, data),
                     PayrollTab::IncomeTax => self.draw_income_tax(ui, data),
@@ -655,9 +655,26 @@ impl PayrollScreen {
         );
     }
 
-    fn draw_attendance(&self, ui: &mut Ui, data: &PayrollData) {
+    fn draw_attendance(&mut self, ui: &mut Ui, data: &PayrollData, clicked: &mut Vec<Cmd>) {
+        let mut acts = Vec::new();
+        if let Some(heading) = self.attendance.form_title(&self.tr) {
+            let tr = self.tr.clone();
+            if let Some(form) = self.attendance.form_mut() {
+                super::attendance_draw::form(ui, &heading, form, &data.masters, &tr, &mut acts);
+            }
+            clicked.extend(acts.into_iter().map(Cmd::Attend));
+            return;
+        }
         let tr = &self.tr;
         self.period_line(ui, data);
+        if let Some(number) = self.attendance.asking() {
+            let name = super::attendance_tab::voucher_name(number, tr);
+            super::attendance_draw::question(ui, &name, tr, &mut acts);
+            ui.add_space(SPACE_3);
+        }
+        let listed =
+            super::attendance_tab::in_period(&data.attendance_vouchers, data.selection.period);
+        let row = self.attendance.row();
         let sheet = &data.attendance;
         split(
             ui,
@@ -698,18 +715,9 @@ impl PayrollScreen {
                     total_table(ui, &widths, &head, rows, total, Some(0), None);
                 });
             },
-            |ui| {
-                card(ui, |ui| {
-                    title(ui, &tr.t("payroll.attendance.title"));
-                    para(
-                        ui,
-                        &tr.t("payroll.attendance.help"),
-                        TEXT_BODY,
-                        tokens(ui).text_2,
-                    );
-                });
-            },
+            |ui| super::attendance_draw::list_card(ui, &listed, row, tr),
         );
+        clicked.extend(acts.into_iter().map(Cmd::Attend));
     }
 
     #[allow(
