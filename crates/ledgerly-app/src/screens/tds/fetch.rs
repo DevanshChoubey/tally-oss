@@ -239,6 +239,7 @@ fn tds_role(role: &TdsLedgerRole) -> (&'static str, String, RolePick) {
             deductee,
             certificates,
             age,
+            non_filer_years: _,
         } => {
             pick.kind = RoleKind::Party;
             pick.age = *age;

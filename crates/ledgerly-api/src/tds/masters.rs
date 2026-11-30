@@ -131,6 +131,11 @@ pub enum TdsLedgerRole {
         /// paid by a bank. Absent in roles saved before it was asked: not recorded.
         #[serde(default)]
         age: PayeeAge,
+        /// Per financial year (by its starting year), whether the deductee is a specified person
+        /// under 1961 s.206AB(3), so it is deducted at the s.206AB rate (to 31-3-2025). Absent in
+        /// roles saved before it was asked: no year answered. Stored as `[year, answer]` pairs.
+        #[serde(default, with = "year_pairs")]
+        non_filer_years: BTreeMap<i32, bool>,
     },
     /// An expense ledger TDS applies to ("Is TDS Applicable").
     Expense {
@@ -457,12 +462,15 @@ impl Api {
         ledger: LedgerId,
         choice: TdsRoleChoice,
     ) -> Result<Outcome<()>, ApiError> {
-        let (kept, age) = match self.tds_ledger_roles()?.remove(&ledger) {
+        let (kept, age, non_filer_years) = match self.tds_ledger_roles()?.remove(&ledger) {
             Some(TdsLedgerRole::Deductee {
-                certificates, age, ..
-            }) => (certificates, age),
+                certificates,
+                age,
+                non_filer_years,
+                ..
+            }) => (certificates, age, non_filer_years),
             Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
-                (Vec::new(), PayeeAge::NotRecorded)
+                (Vec::new(), PayeeAge::NotRecorded, BTreeMap::new())
             }
         };
         let role = match choice {
@@ -471,6 +479,7 @@ impl Api {
                 deductee,
                 certificates: kept,
                 age,
+                non_filer_years,
             }),
             TdsRoleChoice::Expense(nature) => Some(TdsLedgerRole::Expense { nature }),
             TdsRoleChoice::Duty(nature) => Some(TdsLedgerRole::Duty { nature }),
@@ -492,6 +501,7 @@ impl Api {
             Some(TdsLedgerRole::Deductee {
                 deductee,
                 certificates,
+                non_filer_years,
                 ..
             }) => self.set_tds_ledger_role(
                 ledger,
@@ -499,11 +509,54 @@ impl Api {
                     deductee,
                     certificates,
                     age,
+                    non_filer_years,
                 }),
             ),
             Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
                 Ok(Outcome::unsupported(
                     "Age of a deductee",
+                    "The ledger is not a TDS deductee; make it one first.",
+                ))
+            }
+        }
+    }
+
+    /// Records, for the financial year starting in `year`, whether a deductee is a specified
+    /// person under 1961 s.206AB(3) (`None` clears the answer), keeping the rest of its role; a
+    /// ledger that is not a deductee is refused.
+    ///
+    /// # Errors
+    /// As [`Api::set_tds_ledger_role`].
+    pub fn set_tds_non_filer(
+        &mut self,
+        ledger: LedgerId,
+        year: i32,
+        answer: Option<bool>,
+    ) -> Result<Outcome<()>, ApiError> {
+        match self.tds_ledger_roles()?.remove(&ledger) {
+            Some(TdsLedgerRole::Deductee {
+                deductee,
+                certificates,
+                age,
+                mut non_filer_years,
+            }) => {
+                match answer {
+                    Some(a) => non_filer_years.insert(year, a),
+                    None => non_filer_years.remove(&year),
+                };
+                self.set_tds_ledger_role(
+                    ledger,
+                    Some(&TdsLedgerRole::Deductee {
+                        deductee,
+                        certificates,
+                        age,
+                        non_filer_years,
+                    }),
+                )
+            }
+            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
+                Ok(Outcome::unsupported(
+                    "Specified person (s.206AB)",
                     "The ledger is not a TDS deductee; make it one first.",
                 ))
             }

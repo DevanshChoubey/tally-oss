@@ -232,11 +232,18 @@ impl TdsCard {
     }
 }
 
-fn basis(tr: &Tr, rate_basis: RateBasis, certificate: Option<&str>) -> String {
+/// How the rate was chosen; `non_filer` is the key naming the higher-rate section of the card's
+/// tax (s.206AB for TDS, s.206CCA for TCS).
+fn basis(
+    tr: &Tr,
+    rate_basis: RateBasis,
+    certificate: Option<&str>,
+    non_filer: &'static str,
+) -> String {
     match rate_basis {
         RateBasis::Normal => tr.t("voucher.tds.pan_given"),
         RateBasis::NoPan => tr.t("voucher.tds.no_pan"),
-        RateBasis::NonFiler => tr.t("voucher.tcs.non_filer"),
+        RateBasis::NonFiler => tr.t(non_filer),
         RateBasis::LowerCertificate => tr.tf(
             "voucher.tds.certificate",
             &[("number", certificate.unwrap_or_default())],
@@ -298,7 +305,12 @@ fn draw_tcs(ui: &mut Ui, tr: &Tr, w: &TcsWorking, posted: &[Posted]) {
             format!(
                 "{}, {}: {}%",
                 w.buyer.label(),
-                basis(tr, w.rate_basis, w.certificate.as_deref()),
+                basis(
+                    tr,
+                    w.rate_basis,
+                    w.certificate.as_deref(),
+                    "voucher.tcs.non_filer"
+                ),
                 w.rate.0.normalize()
             ),
         ),
@@ -339,7 +351,12 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
             format!(
                 "{}, {}: {}%",
                 w.deductee.label(),
-                basis(tr, w.rate_basis, w.certificate.as_deref()),
+                basis(
+                    tr,
+                    w.rate_basis,
+                    w.certificate.as_deref(),
+                    "voucher.tds.non_filer"
+                ),
                 w.rate.0.normalize()
             ),
         ),

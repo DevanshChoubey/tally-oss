@@ -2543,12 +2543,26 @@ rate.
   (the sub-section excludes them and a receipt cannot tell what it pays for). Receipts with no
   TCS (within the limit, or the buyer deducted TDS) write no statement row: the remark G row
   needs the buyer's TDS challan, which Ledgerly does not record.
-- **OPEN, wrong-number risk** s.206CCA (TCS) before 1-4-2025 on everything but 206C(1H), and
-  s.206AB (TDS): a TCS working dated in 2024-25 for a buyer that is a specified person takes the
-  normal or no-PAN rate, where s.206CCA required the higher of twice the rate or 5% (read
-  2026-12-01; omitted by the Finance Act 2025 w.e.f. 1-4-2025). TDS has the like risk under
-  s.206AB, whose text was not read. Building it means the same per-year party answer on every
-  2024-25 working; left for the coordinator to scope.
+- Specified persons before 1-4-2025, TDS under s.206AB and TCS on sales under s.206CCA
+  (incometaxindia.gov.in/income-tax-act as amended by the Finance Act 2024 (No. 2), read
+  2026-12-01 in the built-in browser; both omitted by the Finance Act 2025 w.e.f. 1-4-2025). A
+  deductee or buyer records, per financial year, whether it is a specified person (the preceding
+  year's return not filed within the time, with TDS and TCS of Rs 50,000 or more); a working
+  dated before 1-4-2025 is refused while that year is unanswered, never taken as "no". TDS is at
+  the higher of twice the provision's rate or 5%, with no cap, and with no PAN the higher of that
+  and the s.206AA rate (sub-section (2)); every TDS nature in the pack is one s.206AB covers (its
+  exclusions are ss.192, 192A, 194B, 194BA, 194BB, 194-IA, 194-IB, 194LBC, 194M and 194N). TCS,
+  on a sale (206C(1)) or a receipt (206C(1H)), is at the higher of twice the rate or 5%, at most
+  20%, and with no PAN the higher of that and the s.206CC rate. A lower-deduction or collection
+  certificate for a specified person is refused (both sections apply notwithstanding the other
+  provisions; which governs is not worked out). The 26Q row takes remark U (v7.8 Annexure, not
+  for statements from FY 2025-26 Q1) and the 27EQ row remark I (v6.9 Annexure 6, to FY
+  2024-25); such a row on Form 140 or 143 is refused. The answer is given with `tds ledger
+  --non-filer-year 2024 --non-filer yes|no` on a deductee or a buyer and listed by `tds
+  ledgers`; the app's role forms do not ask it (an app user meets the refusal), the voucher card
+  names s.206AB or s.206CCA beside the rate, and the return's deductee table marks the row
+  "Non-filer (s.206AB)" or "(s.206CCA)" (that table label has no test, like its "No PAN" and
+  "Lower certificate" labels).
 - **DELIBERATE** 206C(1F) (motor vehicle, or notified goods, of a value above Rs 10 lakh, 1% at
   receipt; substituted w.e.f. 1-1-2025 by Act 15 of 2024) is not built: the Rs 10 lakh is the
   value of one vehicle, which neither a receipt nor a sale's ledger line records (a line can hold

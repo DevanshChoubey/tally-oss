@@ -35,6 +35,9 @@ pub struct TcsInput {
     pub certificate: Option<LowerCertificate>,
     /// The amount payable by the buyer, before TCS.
     pub amount: Paise,
+    /// Whether the buyer is a specified person this financial year (1961 s.206CCA(3)). Needed
+    /// before 1-4-2025; `None`: not answered.
+    pub non_filer: Option<bool>,
 }
 
 /// Whether tax is collected.
@@ -122,6 +125,17 @@ pub fn collect_tcs(input: &TcsInput) -> Result<Outcome<TcsWorking>, TdsError> {
             let rate = twice.max(Decimal::from(5)).min(Decimal::from(20));
             (Rate(rate), RateBasis::NoPan)
         }
+    };
+    let (rate, rate_basis) = match crate::deduct::non_filer_rate(
+        input.date,
+        input.non_filer,
+        certificate.is_some(),
+        rule.rate,
+        (rate, rate_basis),
+        Some(Decimal::from(20)),
+    ) {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
     let declared =
         input.manufacturing_declaration && input.nature.manufacturing_declaration_applies();

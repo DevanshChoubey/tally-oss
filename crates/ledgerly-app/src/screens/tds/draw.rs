@@ -873,9 +873,10 @@ impl TdsScreen {
                         ledgerly_api::tds::rules::RateBasis::LowerCertificate => {
                             format!(" {}", tr.t("tds.lower_cert"))
                         }
-                        ledgerly_api::tds::rules::RateBasis::NonFiler => {
-                            format!(" {}", tr.t("tds.non_filer"))
-                        }
+                        ledgerly_api::tds::rules::RateBasis::NonFiler => match r.tax {
+                            TaxKind::Tds => format!(" {}", tr.t("tds.non_filer_tds")),
+                            TaxKind::Tcs => format!(" {}", tr.t("tds.non_filer")),
+                        },
                     };
                     let challan: Cell<'_> = match &d.challan {
                         Some(c) => {
