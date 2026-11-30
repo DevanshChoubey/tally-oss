@@ -311,6 +311,11 @@ pub(super) enum Mock {
     Flow(super::flow_look::FlowLook),
     /// `forex.default` (round s26): the Unadjusted Forex Gain/Loss statement.
     Forex,
+    /// `forex.receivables` (round s26): the receivables (or payables) in a foreign currency.
+    ForexOutstanding {
+        /// Receivables, else payables.
+        receivable: bool,
+    },
 }
 
 impl Mock {
@@ -327,6 +332,11 @@ impl Mock {
             ReportKind::CostCategorySummary => Some(Mock::CostSummary),
             ReportKind::ChequeRegister => Some(Mock::Cheques),
             ReportKind::Forex(ForexReport::Unadjusted) => Some(Mock::Forex),
+            ReportKind::Forex(ForexReport::Outstanding { receivable }) => {
+                Some(Mock::ForexOutstanding {
+                    receivable: *receivable,
+                })
+            }
             ReportKind::ProfitAndLoss => Some(Mock::ProfitLoss),
             ReportKind::Audit(AuditReportKind::EditLog) => Some(Mock::Audit(AuditTab::EditLog)),
             ReportKind::Audit(AuditReportKind::IntegrityCertificate) => {
@@ -348,11 +358,7 @@ impl Mock {
             | ReportKind::Register(_)
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_)
-            | ReportKind::Forex(
-                ForexReport::Ledger(_)
-                | ForexReport::LedgerVouchers(_)
-                | ForexReport::Outstanding { .. },
-            ) => None,
+            | ReportKind::Forex(ForexReport::Ledger(_) | ForexReport::LedgerVouchers(_)) => None,
             ReportKind::Analysis(kind) => super::flow_look::mock_of(kind),
         }
     }
@@ -371,6 +377,8 @@ impl Mock {
             Mock::CostSummary => "Cost category summary",
             Mock::Cheques => "Cheque register",
             Mock::Forex => "Unadjusted forex gain/loss",
+            Mock::ForexOutstanding { receivable: true } => "Receivables in a foreign currency",
+            Mock::ForexOutstanding { receivable: false } => "Payables in a foreign currency",
             Mock::Ratios => "Ratio Analysis",
             Mock::Flow(f) => f.page_title(),
         }
@@ -391,7 +399,8 @@ impl Mock {
             | Mock::Audit(_)
             | Mock::CostSummary
             | Mock::Cheques
-            | Mock::Forex => self.page_title(),
+            | Mock::Forex
+            | Mock::ForexOutstanding { .. } => self.page_title(),
         }
     }
 
@@ -409,7 +418,8 @@ impl Mock {
             | Mock::Batches
             | Mock::ProfitLoss
             | Mock::Audit(_)
-            | Mock::Cheques => self.page_title(),
+            | Mock::Cheques
+            | Mock::ForexOutstanding { .. } => self.page_title(),
         }
     }
 
@@ -467,6 +477,9 @@ impl Mock {
                 )
             }
             Mock::Forex => tf("report.sub.forex", &[("date", &day(as_of))]),
+            Mock::ForexOutstanding { .. } => {
+                tf("report.sub.forex_outstanding", &[("date", &day(as_of))])
+            }
             Mock::Cheques => {
                 // index.html `cheque-register.default`: "1 Apr to 20 Nov 2026 · ...".
                 let from = period.from();
@@ -516,7 +529,9 @@ impl Mock {
                 vec![("J / K", "Move"), ("Enter", "Open ledger"), ("Esc", "Back")]
             }
             Mock::Stock => vec![("J / K", "Move"), ("Enter", "Stock items"), ("Esc", "Back")],
-            Mock::Batches | Mock::Cheques | Mock::Forex => vec![("J / K", "Move"), ("Esc", "Back")],
+            Mock::Batches | Mock::Cheques | Mock::Forex | Mock::ForexOutstanding { .. } => {
+                vec![("J / K", "Move"), ("Esc", "Back")]
+            }
             Mock::Godowns => vec![
                 ("J / K", "Move"),
                 ("Alt+F1", "Condensed or detailed"),
@@ -875,6 +890,7 @@ pub(super) fn provisional_banner(
         | Mock::CostSummary
         | Mock::Cheques
         | Mock::Forex
+        | Mock::ForexOutstanding { .. }
         | Mock::Ratios
         | Mock::Flow(_) => None,
     }
@@ -1567,12 +1583,43 @@ mod tests {
             "As at 20 Nov 2026 \u{b7} bills and ledgers in a foreign currency, valued at the Forex Rate"
         );
         assert_eq!(forex.keys(), vec![("J / K", "Move"), ("Esc", "Back")]);
+    }
+
+    #[test]
+    fn the_receivables_in_a_foreign_currency_are_worded_as_the_mock_words_them() {
+        // provenance: derived from design/mock-v2/index.html `forex.receivables` (s26): title,
+        // crumb and key bar name "Receivables in a foreign currency", subtitle "As at 20 Nov 2026
+        // · the parties with a bill in a foreign currency, with every bill pending", keys J / K
+        // Move, Esc Back. Payables are named the same way. This replaces the earlier assertion
+        // that these reports kept the generic look, whose English period line and "Report"
+        // placeholder failed `every_screen_speaks_hindi` (seen failing 2026-11-30, and this test
+        // seen failing on that assertion before the look was added).
+        let as_of = date!(2026 - 11 - 20);
+        let period = ledgerly_core::Period::new(date!(2026 - 04 - 01), as_of).unwrap();
+        let receivables = Mock::of(&ReportKind::Forex(ForexReport::Outstanding {
+            receivable: true,
+        }))
+        .unwrap();
         assert_eq!(
-            Mock::of(&ReportKind::Forex(ForexReport::Outstanding {
-                receivable: true
-            })),
-            None
+            receivables.page_title(),
+            "Receivables in a foreign currency"
         );
+        assert_eq!(receivables.crumb(), "Receivables in a foreign currency");
+        assert_eq!(
+            receivables.key_bar_name(),
+            "Receivables in a foreign currency"
+        );
+        assert_eq!(
+            receivables.subtitle(as_of, period, ViewDetail::Condensed),
+            "As at 20 Nov 2026 \u{b7} the parties with a bill in a foreign currency, with every \
+             bill pending"
+        );
+        assert_eq!(receivables.keys(), vec![("J / K", "Move"), ("Esc", "Back")]);
+        let payables = Mock::of(&ReportKind::Forex(ForexReport::Outstanding {
+            receivable: false,
+        }))
+        .unwrap();
+        assert_eq!(payables.page_title(), "Payables in a foreign currency");
     }
 
     fn cr(n: i64) -> ViewCell {

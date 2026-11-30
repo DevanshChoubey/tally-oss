@@ -1135,6 +1135,7 @@ impl ReportViewScreen {
             | mock::Mock::CostSummary
             | mock::Mock::Cheques
             | mock::Mock::Forex
+            | mock::Mock::ForexOutstanding { .. }
             | mock::Mock::Ratios
             | mock::Mock::Flow(_) => Vec::new(),
         };
@@ -1224,6 +1225,7 @@ impl ReportViewScreen {
                     | mock::Mock::CostSummary
                     | mock::Mock::Cheques
                     | mock::Mock::Forex
+                    | mock::Mock::ForexOutstanding { .. }
                     | mock::Mock::Ratios
                     | mock::Mock::Flow(_) => {}
                 }
@@ -1263,6 +1265,7 @@ impl ReportViewScreen {
                 | mock::Mock::CostSummary
                 | mock::Mock::Cheques
                 | mock::Mock::Forex
+                | mock::Mock::ForexOutstanding { .. }
                 | mock::Mock::Ratios
                 | mock::Mock::Flow(_) => None,
             };
@@ -1422,6 +1425,7 @@ impl ReportViewScreen {
                 | mock::Mock::CostSummary
                 | mock::Mock::Cheques
                 | mock::Mock::Forex
+                | mock::Mock::ForexOutstanding { .. }
                 | mock::Mock::Ratios
                 | mock::Mock::Flow(_),
             )
