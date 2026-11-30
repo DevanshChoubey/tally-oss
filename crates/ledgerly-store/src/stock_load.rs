@@ -364,8 +364,9 @@ fn opening_book(masters: &Masters) -> Result<BTreeMap<BookKey, Decimal>, StoreEr
 ///
 /// The book quantity is opening stock plus the regular movements dated before the count, per item,
 /// godown and batch, with each earlier count's quantity in place of the book's. Each movement and
-/// each count line is counted per (date, item, godown); a count whose key is counted more than
-/// once that day is refused. A count below the book quantity gives an outward of the difference
+/// each count line is counted per (date, item, godown, batch); a count whose key is counted more
+/// than once that day is refused. Two batches of one item are two keys (round s27): the book of
+/// one batch does not depend on the order of the other batch's movements that day. A count below the book quantity gives an outward of the difference
 /// with no value of its own (the costing method values issues); a count above it, an inward whose
 /// value no page gives, is refused, and so is a negative count.
 fn apply_counts(
@@ -374,13 +375,16 @@ fn apply_counts(
     mut counts: Vec<PhysicalCount>,
 ) -> Result<Vec<StockMove>, StoreError> {
     counts.sort_by_key(|c| (c.date, c.voucher));
-    let mut per_day: BTreeMap<(Date, StockItemId, GodownId), usize> = BTreeMap::new();
+    let mut per_day: BTreeMap<(Date, BookKey), usize> = BTreeMap::new();
     for m in carried {
-        bump(&mut per_day, (m.date, m.item, m.godown));
+        bump(&mut per_day, (m.date, (m.item, m.godown, m.batch)));
     }
     for count in &counts {
         for line in &count.lines {
-            bump(&mut per_day, (count.date, line.item, line.godown));
+            bump(
+                &mut per_day,
+                (count.date, (line.item, line.godown, line.batch)),
+            );
         }
     }
 
@@ -404,7 +408,7 @@ fn apply_counts(
         }
         for line in &count.lines {
             let shared = per_day
-                .get(&(count.date, line.item, line.godown))
+                .get(&(count.date, (line.item, line.godown, line.batch)))
                 .copied()
                 .unwrap_or(0);
             if shared > 1 {
