@@ -51,6 +51,12 @@ pub struct Challan {
     pub challan_number: Option<String>,
     /// The challan (tender) date, once known.
     pub challan_date: Option<Date>,
+    /// The cheque or demand draft number, when the tax was paid by one.
+    #[serde(default)]
+    pub cheque_number: Option<String>,
+    /// The cheque or demand draft date.
+    #[serde(default)]
+    pub cheque_date: Option<Date>,
     /// The deductions this payment covers.
     pub covers: Vec<CoveredDeduction>,
 }
@@ -61,6 +67,43 @@ impl Challan {
     pub fn is_complete(&self) -> bool {
         self.bsr_code.is_some() && self.challan_number.is_some() && self.challan_date.is_some()
     }
+}
+
+/// A cheque or demand draft the tax was paid by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChequeDetails {
+    /// Its number, in full (leading zeros kept).
+    pub number: String,
+    /// Its date.
+    pub date: Date,
+}
+
+/// What challan reconciliation enters on a stat payment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChallanDetails {
+    /// The bank branch's BSR code.
+    pub bsr_code: String,
+    /// The challan serial number.
+    pub challan_number: String,
+    /// The challan (tender) date.
+    pub challan_date: Date,
+    /// The cheque or demand draft, when the tax was paid by one.
+    pub cheque: Option<ChequeDetails>,
+}
+
+/// A posted stat payment, as challan reconciliation lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StatPayment {
+    /// The payment voucher.
+    pub payment: VoucherId,
+    /// Its number, if any.
+    pub number: Option<String>,
+    /// The payment date.
+    pub date: Date,
+    /// The tax it pays: the sum of the deductions it covers.
+    pub amount: Paise,
+    /// Its challan.
+    pub challan: Challan,
 }
 
 /// Tax deducted (or collected) and not yet covered by a statutory payment.
@@ -312,6 +355,8 @@ impl Api {
             bsr_code: None,
             challan_number: None,
             challan_date: None,
+            cheque_number: None,
+            cheque_date: None,
             covers: covered
                 .iter()
                 .map(|p| CoveredDeduction {
@@ -406,6 +451,110 @@ impl Api {
         challan.bsr_code = Some(bsr_code.to_owned());
         challan.challan_number = Some(challan_number.to_owned());
         challan.challan_date = Some(challan_date);
+        v.extra
+            .insert(CHALLAN_KEY.to_owned(), challan_json(&challan)?);
+        Ok(self.execute(Command::AlterVoucher(v))?.map(|_| ()))
+    }
+}
+
+impl Api {
+    /// Every posted stat payment of `tax`, in date order, with its challan.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] for a challan
+    /// this build cannot read; [`ApiError::Tds`] on overflow.
+    pub fn stat_payments(&self, tax: TaxKind) -> Result<Outcome<Vec<StatPayment>>, ApiError> {
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let mut out = Vec::new();
+        for v in books.vouchers.values() {
+            if v.status != VoucherStatus::Regular {
+                continue;
+            }
+            let challan = match stored_challan(v) {
+                None => continue,
+                Some(Ok(c)) => c,
+                Some(Err(text)) => {
+                    return Err(ApiError::BadSetting {
+                        key: CHALLAN_KEY.to_owned(),
+                        value: text,
+                    });
+                }
+            };
+            if challan.tax != tax {
+                continue;
+            }
+            let amount = challan
+                .covers
+                .iter()
+                .try_fold(Paise::ZERO, |acc, c| acc.checked_add(c.amount))
+                .map_err(ledgerly_tds::TdsError::from)?;
+            out.push(StatPayment {
+                payment: v.id,
+                number: v.number.clone(),
+                date: v.date,
+                amount,
+                challan,
+            });
+        }
+        out.sort_by_key(|p| (p.date, p.payment));
+        Ok(Outcome::Value(out))
+    }
+
+    /// Challan reconciliation: enters the BSR code, challan number and date, and the cheque or
+    /// demand draft, on a posted stat payment.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] or [`ApiError::Engine`] when the change cannot be saved.
+    pub fn reconcile_challan(
+        &mut self,
+        payment: VoucherId,
+        details: &ChallanDetails,
+    ) -> Result<Outcome<()>, ApiError> {
+        let mut fields = vec![
+            ("BSR code", details.bsr_code.as_str()),
+            ("Challan No.", details.challan_number.as_str()),
+        ];
+        if let Some(c) = &details.cheque {
+            fields.push(("Cheque/DD No.", c.number.as_str()));
+        }
+        for (what, text) in fields {
+            if let Some(problem) = challan_field_problem(text) {
+                return Ok(Outcome::unsupported(what, problem));
+            }
+        }
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let Some(mut v) = books.vouchers.get(&payment).cloned() else {
+            return Ok(Outcome::unsupported(
+                "Challan",
+                format!("there is no voucher with id {}", payment.0),
+            ));
+        };
+        let mut challan = match stored_challan(&v) {
+            Some(Ok(c)) => c,
+            Some(Err(text)) => {
+                return Err(ApiError::BadSetting {
+                    key: CHALLAN_KEY.to_owned(),
+                    value: text,
+                });
+            }
+            None => {
+                return Ok(Outcome::unsupported(
+                    "Challan",
+                    "this voucher is not a statutory payment",
+                ));
+            }
+        };
+        challan.bsr_code = Some(details.bsr_code.clone());
+        challan.challan_number = Some(details.challan_number.clone());
+        challan.challan_date = Some(details.challan_date);
+        challan.cheque_number = details.cheque.as_ref().map(|c| c.number.clone());
+        challan.cheque_date = details.cheque.as_ref().map(|c| c.date);
         v.extra
             .insert(CHALLAN_KEY.to_owned(), challan_json(&challan)?);
         Ok(self.execute(Command::AlterVoucher(v))?.map(|_| ()))

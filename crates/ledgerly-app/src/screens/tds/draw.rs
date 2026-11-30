@@ -6,16 +6,16 @@ use egui::{Align, Align2, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::payment::PendingDeduction;
 use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
-use ledgerly_api::tds::rules::{DeductorOffice, Regime};
+use ledgerly_api::tds::rules::{DeducteeType, DeductorOffice, DeductorStatus, Regime};
 use ledgerly_core::{Date, DrCr, Outcome, Paise};
 
-use super::fetch::TdsData;
-use super::{Cmd, TdsFeed, TdsScreen, TdsTab};
+use super::fetch::{RoleKind, TdsData};
+use super::{Cmd, Listed, TdsFeed, TdsScreen, TdsTab, natures};
 use crate::i18n::Tr;
 use crate::screens::home::draw::{split, title};
 use crate::screens::voucher_sheet::{FIELD_HEIGHT, InputSpec, Look, input};
 use crate::screens::wire::unsupported_text;
-use crate::theme::{RADIUS_S, SPACE_3, TEXT_BODY, TEXT_INPUT, TEXT_META, border_width};
+use crate::theme::{RADIUS_S, RADIUS_XS, SPACE_3, TEXT_BODY, TEXT_INPUT, TEXT_META, border_width};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::{card, card_flush};
 use crate::ui::keycap::keycap;
@@ -142,6 +142,50 @@ fn choice(ui: &mut Ui, label: &str, value: &str) -> bool {
     clicked
 }
 
+/// A caption over a bordered list of choices with the chosen one marked (the mock's `.plist`).
+/// Returns the place of a clicked choice.
+fn plist(ui: &mut Ui, label: &str, options: &[&str], chosen: usize) -> Option<usize> {
+    let mut clicked = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        caption(ui, label);
+        let t = tokens(ui);
+        egui::Frame::new()
+            .fill(t.surface)
+            .stroke(Stroke::new(border_width(kind(ui)), t.border_strong))
+            .corner_radius(RADIUS_S)
+            .inner_margin(egui::Margin::same(4))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 2.0;
+                for (i, option) in options.iter().enumerate() {
+                    let (rect, response) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+                    let on = i == chosen;
+                    if on {
+                        ui.painter().rect_filled(rect, RADIUS_XS, t.accent_soft);
+                    }
+                    let (font, ink) = if on {
+                        (bold_font(ui, TEXT_BODY), t.accent_ink)
+                    } else {
+                        (egui::FontId::proportional(TEXT_BODY), t.text)
+                    };
+                    ui.painter().text(
+                        pos2(rect.left() + 8.0, rect.center().y),
+                        Align2::LEFT_CENTER,
+                        *option,
+                        font,
+                        ink,
+                    );
+                    if response.clicked() {
+                        clicked = Some(i);
+                    }
+                }
+            });
+    });
+    clicked
+}
+
 /// Two fields side by side, as the mock's two-column form rows.
 fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
     let width = ui.available_width();
@@ -226,6 +270,7 @@ impl TdsScreen {
                     TdsTab::Payment => self.draw_payment(ui, data, request, &mut clicked),
                     TdsTab::Return => self.draw_return(ui, data),
                     TdsTab::Details => self.draw_details(ui, data, &mut clicked),
+                    TdsTab::Challans => self.draw_challans(ui, data, &mut clicked),
                 },
             });
         self.feed = feed;
@@ -255,11 +300,12 @@ impl TdsScreen {
             tr.t("tds.tab.payment"),
             tr.t("tds.tab.return"),
             tr.t("tds.tab.details"),
+            tr.t("tds.tab.challans"),
         ];
         let items: Vec<(&str, &str)> = labels
             .iter()
             .map(String::as_str)
-            .zip(["1", "2", "3", "4"])
+            .zip(["1", "2", "3", "4", "5"])
             .collect();
         let r = crate::ui::tabs::tabs_with_keys(ui, &items, self.tab.index());
         if let Some(tab) = r.clicked.and_then(|i| TdsTab::ALL.get(i)) {
@@ -861,6 +907,7 @@ impl TdsScreen {
     fn draw_details(&mut self, ui: &mut Ui, data: &TdsData, clicked: &mut Vec<Cmd>) {
         let tr = self.tr.clone();
         let mut form_clicks = Vec::new();
+        let role_row = self.role_row;
         split(
             ui,
             |ui| {
@@ -880,31 +927,162 @@ impl TdsScreen {
                         .map(|r| {
                             vec![
                                 mock_table::text(&r.ledger),
-                                mock_table::text_owned(tr.t(r.role)),
+                                mock_table::text_owned(
+                                    r.role.map_or_else(|| DASH.to_owned(), |k| tr.t(k)),
+                                ),
                                 mock_table::text(&r.kind),
                             ]
                         })
                         .collect();
-                    let selected = if data.roles.is_empty() { None } else { Some(0) };
+                    let last = data.roles.len().checked_sub(1);
+                    let selected = last.map(|l| role_row.min(l));
                     mock_table::table_rows(ui, &widths, Some(&head), rows, selected);
                     egui::Frame::new()
                         .inner_margin(egui::Margin::symmetric(16, 10))
                         .show(ui, |ui| {
-                            para(
-                                ui,
-                                &tr.tf("tds.roles_hint", &[("tax", data.tax.label())]),
-                                TEXT_META,
-                                tokens(ui).text_2,
-                            );
+                            let t = tokens(ui);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                keycap(ui, "\u{2191}");
+                                keycap(ui, "\u{2193}");
+                                ui.label(para_text(&tr.t("tds.roles_choose"), TEXT_META, t.text_2));
+                                keycap(ui, "Enter");
+                                ui.label(para_text(
+                                    &tr.tf("tds.roles_alter", &[("tax", data.tax.label())]),
+                                    TEXT_META,
+                                    t.text_2,
+                                ));
+                            });
                         });
                 });
             },
-            |ui| self.details_card(ui, Some(data), &mut form_clicks),
+            |ui| {
+                if self.role_form.is_some() {
+                    self.role_card(ui, &mut form_clicks);
+                } else {
+                    self.details_card(ui, Some(data), &mut form_clicks);
+                }
+            },
         );
         clicked.extend(form_clicks);
     }
 
+    /// The role form of a ledger (mock `tds.role`): the role and its type or nature, as lists.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the role card: its two lists, the kept note and the buttons, in the mock's order"
+    )]
+    fn role_card(&self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
+        let Some(f) = &self.role_form else {
+            return;
+        };
+        let tr = &self.tr;
+        let tax = self.tax.label();
+        let (party, kind_name, nature_list, kept) = match self.tax {
+            TaxKind::Tds => (
+                "tds.role.deductee",
+                "tds.role.deductee_type",
+                "tds.role.expense",
+                if f.pick.certificates == 0 {
+                    tr.t("tds.role.kept_none")
+                } else {
+                    tr.tf(
+                        "tds.role.kept_some",
+                        &[("count", &f.pick.certificates.to_string())],
+                    )
+                },
+            ),
+            TaxKind::Tcs => (
+                "tds.role.buyer",
+                "tds.role.buyer_type",
+                "tds.role.goods",
+                tr.t("tds.role.kept_tcs"),
+            ),
+        };
+        let duty = match self.tax {
+            TaxKind::Tds => "tds.role.duty",
+            TaxKind::Tcs => "tds.role.tcs_duty",
+        };
+        card(ui, |ui| {
+            title(
+                ui,
+                &tr.tf("tds.role.title", &[("tax", tax), ("ledger", &f.name)]),
+            );
+            ui.add_space(8.0);
+            let kinds = [
+                tr.t("tds.role.none"),
+                tr.t(party),
+                tr.t(nature_list),
+                tr.t(duty),
+            ];
+            let kinds: Vec<&str> = kinds.iter().map(String::as_str).collect();
+            let at = RoleKind::ALL
+                .iter()
+                .position(|k| *k == f.pick.kind)
+                .unwrap_or(0);
+            if let Some(i) = plist(ui, &tr.tf("tds.col.role", &[("tax", tax)]), &kinds, at) {
+                clicked.push(Cmd::Pick(0, i));
+            }
+            let any = tr.t("tds.any_nature");
+            let all_natures = natures(self.tax);
+            let second: Option<(String, Vec<&str>, usize)> = match f.pick.kind {
+                RoleKind::None => None,
+                RoleKind::Party => Some((
+                    tr.t(kind_name),
+                    DeducteeType::ALL.iter().map(|t| t.label()).collect(),
+                    DeducteeType::ALL
+                        .iter()
+                        .position(|t| *t == f.pick.party)
+                        .unwrap_or(0),
+                )),
+                RoleKind::Nature => Some((tr.t(nature_list), all_natures, f.pick.nature)),
+                RoleKind::Duty => Some((
+                    tr.t("tds.role.duty_nature"),
+                    std::iter::once(any.as_str()).chain(all_natures).collect(),
+                    f.pick.duty,
+                )),
+            };
+            if let Some((label, options, at)) = second {
+                ui.add_space(10.0);
+                if let Some(i) = plist(ui, &label, &options, at) {
+                    clicked.push(Cmd::Pick(1, i));
+                }
+            }
+            if f.pick.kind == RoleKind::Party {
+                ui.add_space(8.0);
+                para(ui, &kept, TEXT_META, tokens(ui).text_2);
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if button(
+                    ui,
+                    &tr.t("tds.key.save"),
+                    Some("Ctrl+A"),
+                    ButtonKind::Primary,
+                )
+                .clicked()
+                {
+                    clicked.push(Cmd::Save);
+                }
+                if button(
+                    ui,
+                    &tr.t("tds.key.cancel"),
+                    Some("Esc"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+                {
+                    clicked.push(Cmd::Back);
+                }
+            });
+        });
+    }
+
     /// The deductor details form; `data` is `None` while the tax is not enabled.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the deductor details form, with its two lists, in the mock's order"
+    )]
     fn details_card(&mut self, ui: &mut Ui, data: Option<&TdsData>, clicked: &mut Vec<Cmd>) {
         let tr = self.tr.clone();
         let tax = self.tax.label();
@@ -920,16 +1098,28 @@ impl TdsScreen {
                 tokens(ui).text_3,
             );
             ui.add_space(8.0);
-            if choice(ui, &tr.t("tds.details.status"), d.status.label()) {
-                clicked.push(Cmd::NextStatus);
+            let statuses: Vec<&str> = DeductorStatus::ALL.iter().map(|s| s.label()).collect();
+            let at = DeductorStatus::ALL
+                .iter()
+                .position(|s| *s == d.status)
+                .unwrap_or(0);
+            if let Some(i) = plist(ui, &tr.t("tds.details.status"), &statuses, at)
+                && let Some(status) = DeductorStatus::ALL.get(i)
+            {
+                clicked.push(Cmd::SetStatus(*status));
             }
             ui.add_space(8.0);
-            let office = match d.office {
-                DeductorOffice::Government => tr.t("tds.details.government"),
-                DeductorOffice::Other => tr.t("tds.details.other_office"),
-            };
-            if choice(ui, &tr.t("tds.details.office"), &office) {
-                clicked.push(Cmd::NextOffice);
+            let offices = [DeductorOffice::Other, DeductorOffice::Government];
+            let names = [
+                tr.t("tds.details.other_office"),
+                tr.t("tds.details.government"),
+            ];
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let at = offices.iter().position(|o| *o == d.office).unwrap_or(0);
+            if let Some(i) = plist(ui, &tr.t("tds.details.office"), &names, at)
+                && let Some(office) = offices.get(i)
+            {
+                clicked.push(Cmd::SetOffice(*office));
             }
             ui.add_space(8.0);
             field(ui, &tr.t("tds.details.person"), "person", &mut d.name, "");
@@ -979,6 +1169,208 @@ impl TdsScreen {
                     ));
                 });
             }
+        });
+    }
+
+    /// The Challans tab (mock `tds.challans`, `tds.challan-reconcile`): the stat payments with
+    /// their challans, pending ones only until F8, and the challan form of one.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the payments table and the side card, as the mock lays them out"
+    )]
+    fn draw_challans(&mut self, ui: &mut Ui, data: &TdsData, out: &mut Vec<Cmd>) {
+        let tr = self.tr.clone();
+        if let Outcome::Unsupported(u) = &data.payments {
+            note(ui, NoteKind::Bad, &unsupported_text(u));
+            return;
+        }
+        let listed = self.listed_payments(data);
+        let last = listed.len().checked_sub(1);
+        if let Some(l) = last {
+            self.challan_row = self.challan_row.min(l);
+        }
+        let selected = last.map(|_| self.challan_row);
+        let show_all = self.listed == Listed::All;
+        let mut clicked = Vec::new();
+        split(
+            ui,
+            |ui| {
+                card_flush(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                    let head = [
+                        tr.t("tds.col.payment"),
+                        tr.t("tds.col.date"),
+                        tr.t("tds.col.deductions_of"),
+                        tr.t("tds.col.tax_paid"),
+                        tr.t("tds.bsr"),
+                        tr.t("tds.challan_no"),
+                        tr.t("tds.challan_date"),
+                    ];
+                    let head: Vec<&str> = head.iter().map(String::as_str).collect();
+                    let widths = [
+                        Width::Fixed(80.0),
+                        Width::Fixed(64.0),
+                        Width::Rest,
+                        Width::Fixed(86.0),
+                        Width::Fixed(72.0),
+                        Width::Fixed(84.0),
+                        Width::Fixed(86.0),
+                    ];
+                    let or_dash = |v: Option<String>| v.unwrap_or_else(|| DASH.to_owned());
+                    let rows = listed
+                        .iter()
+                        .map(|p| {
+                            let c = &p.challan;
+                            vec![
+                                mock_table::text_owned(
+                                    p.number.clone().unwrap_or_else(|| p.payment.0.to_string()),
+                                ),
+                                mock_table::text_owned(day(p.date, &tr)),
+                                mock_table::text_owned(tr.tf(
+                                    "tds.chl.period",
+                                    &[
+                                        ("from", &day(c.period_from, &tr)),
+                                        ("to", &day(c.period_to, &tr)),
+                                    ],
+                                )),
+                                num_text(amount(p.amount)),
+                                mock_table::text_owned(or_dash(c.bsr_code.clone())),
+                                mock_table::text_owned(or_dash(c.challan_number.clone())),
+                                mock_table::text_owned(or_dash(
+                                    c.challan_date.map(|d| day(d, &tr)),
+                                )),
+                            ]
+                        })
+                        .collect();
+                    mock_table::table_rows(ui, &widths, Some(&head), rows, selected);
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::symmetric(16, 10))
+                        .show(ui, |ui| {
+                            let t = tokens(ui);
+                            if listed.is_empty() {
+                                let empty = if show_all {
+                                    tr.t("tds.chl.none_all")
+                                } else {
+                                    tr.t("tds.chl.none_pending")
+                                };
+                                ui.label(para_text(&empty, TEXT_META, t.text_2));
+                            }
+                            let (now, then) = if show_all {
+                                (tr.t("tds.chl.all"), tr.t("tds.chl.shows_pending"))
+                            } else {
+                                (tr.t("tds.chl.pending"), tr.t("tds.chl.shows_all"))
+                            };
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                ui.label(para_text(&now, TEXT_META, t.text_2));
+                                keycap(ui, "F8");
+                                ui.label(para_text(&then, TEXT_META, t.text_2));
+                            });
+                        });
+                });
+            },
+            |ui| {
+                if self.challan_form.is_some() {
+                    self.challan_card(ui, &mut clicked);
+                } else {
+                    card(ui, |ui| {
+                        title(ui, &tr.t("tds.chl.title"));
+                        bullets(
+                            ui,
+                            &[
+                                tr.t("tds.chl.help1"),
+                                tr.t("tds.chl.help2"),
+                                tr.t("tds.chl.help3"),
+                            ],
+                        );
+                    });
+                }
+            },
+        );
+        out.extend(clicked);
+    }
+
+    /// The challan form of a payment (mock `tds.challan-reconcile`).
+    fn challan_card(&mut self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
+        let tr = self.tr.clone();
+        let Some(f) = &mut self.challan_form else {
+            return;
+        };
+        if f.focus {
+            // The form opens with the keyboard in the BSR code, as Enter on a payment is followed
+            // by typing its challan.
+            ui.memory_mut(|m| m.request_focus(egui::Id::unique(("tds-field", "chl-bsr"))));
+            f.focus = false;
+        }
+        card(ui, |ui| {
+            title(ui, &tr.tf("tds.chl.form_title", &[("payment", &f.label)]));
+            ui.add_space(8.0);
+            pair(
+                ui,
+                |ui| {
+                    field(ui, &tr.t("tds.bsr"), "chl-bsr", &mut f.bsr, "");
+                    ui.add_space(4.0);
+                    para(ui, &tr.t("tds.chl.bsr_hint"), TEXT_META, tokens(ui).text_3);
+                },
+                |ui| field(ui, &tr.t("tds.challan_no"), "chl-no", &mut f.number, ""),
+            );
+            ui.add_space(8.0);
+            pair(
+                ui,
+                |ui| {
+                    field(ui, &tr.t("tds.challan_date"), "chl-date", &mut f.date, "");
+                    ui.add_space(4.0);
+                    para(ui, &tr.t("tds.chl.date_hint"), TEXT_META, tokens(ui).text_3);
+                },
+                |_| {},
+            );
+            ui.add_space(8.0);
+            pair(
+                ui,
+                |ui| {
+                    field(ui, &tr.t("tds.chl.cheque"), "chl-cheque", &mut f.cheque, "");
+                    ui.add_space(4.0);
+                    para(
+                        ui,
+                        &tr.t("tds.chl.cheque_hint"),
+                        TEXT_META,
+                        tokens(ui).text_3,
+                    );
+                },
+                |ui| {
+                    field(
+                        ui,
+                        &tr.t("tds.chl.cheque_date"),
+                        "chl-cheque-date",
+                        &mut f.cheque_date,
+                        "",
+                    );
+                },
+            );
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                if button(
+                    ui,
+                    &tr.t("tds.chl.reconcile"),
+                    Some("Alt+R"),
+                    ButtonKind::Primary,
+                )
+                .clicked()
+                {
+                    clicked.push(Cmd::Reconcile);
+                }
+                if button(
+                    ui,
+                    &tr.t("tds.key.cancel"),
+                    Some("Esc"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+                {
+                    clicked.push(Cmd::Back);
+                }
+            });
         });
     }
 }

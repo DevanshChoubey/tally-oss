@@ -847,6 +847,27 @@
    "description": "No TDS details are recorded for the company, so nothing is worked out; Ctrl+Enter records them."
   },
   {
+   "id": "tds.role",
+   "kind": "happy",
+   "hash": "screen=tds&state=role",
+   "title": "TDS role of a ledger",
+   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists; Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
+  },
+  {
+   "id": "tds.challans",
+   "kind": "happy",
+   "hash": "screen=tds&state=challans",
+   "title": "TDS challan reconciliation",
+   "description": "The stat payments whose challan is not filled: September's deduction paid on 21 Nov 2026 with no challan; F8 shows every payment."
+  },
+  {
+   "id": "tds.challan-reconcile",
+   "kind": "happy",
+   "hash": "screen=tds&state=challan-reconcile",
+   "title": "TDS challan details of a payment",
+   "description": "Enter on a pending payment: its BSR code, challan number and date, and the cheque or demand draft when paid by one; Alt+R reconciles."
+  },
+  {
    "id": "payroll.pay-sheet",
    "kind": "happy",
    "hash": "screen=payroll&state=pay-sheet",

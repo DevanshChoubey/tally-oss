@@ -2392,6 +2392,9 @@ rate.
   debit on a sale are worked out. Several natures in one voucher, and TDS on an item invoice, are
   refused (`Unsupported`), not split.
 - **NOT BUILT** the amount limit of a lower-deduction certificate (its rate and dates are used).
+  The product's help does not say how a limit is entered or applied; checked 2026-11-30:
+  help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, /create-tds-masters/,
+  /tally-prime/india-tds/tds-masters-tally/ and /docs/te9rel66/Tax_India/tds/tds-at-lower-rate.htm.
 - **NOT BUILT** the deposit due date of TCS collected under the 1961 Act (r.37CA was not sourced)
   and of a Government office (same day or by book entry): both are shown as not worked out.
 - **NOT BUILT** the statement file for the validation utility (FVU): the Protean file layout is
@@ -2409,13 +2412,21 @@ rate.
 - **DELIBERATE** under the 2025 Act, professional and technical fees share one Rs 50,000 threshold
   in Sl. 6(iii); when the year's bills of both natures together cross it and it is not clear
   which bill is taxed, the working is refused (`Unsupported`), not guessed.
-- **NOT BUILT** in the app, a ledger's TDS or TCS role is set with `ledgerly tds ledger` only: the
-  "Company and ledgers" tab lists the roles but does not alter them. The challan of a payment
-  posted without one is filled later with `ledgerly tds challan` only.
+- A ledger's TDS or TCS role is altered in the app (S27): the "Company and ledgers" tab lists
+  every ledger by name with its role, and Enter opens its role form (mock `tds.role`), where the
+  role and the deductee type or nature are chosen from lists and Ctrl+A saves it. The deductee's
+  lower-deduction certificates and a buyer's declaration are kept (`Api::alter_tds_ledger_role`).
+  The certificates themselves are still recorded with `ledgerly tds ledger` only.
+- Challan reconciliation (S27; help.tallysolutions.com/tds-outstanding-challan/, read 2026-11-30):
+  the Challans tab (5) lists the stat payments whose challan is not filled, F8 shows every
+  payment, Enter opens the challan form of one (BSR code, challan number and date, cheque or
+  demand draft number and date) and Alt+R saves it (mock `tds.challans`,
+  `tds.challan-reconcile`). `ledgerly tds challans` lists them and `ledgerly tds challan` takes
+  `--cheque` and `--cheque-date`.
 - **NOT BUILT** in the app, the TCS working card on a sale (the journal's Alt+T card shows TDS
   only). A sale's TCS is still worked out and posted when it is saved.
-- **DELIBERATE** the app's stat payment chooses the bank, and the details tab the deductor type
-  and office, by clicking a box that steps through the choices; there is no list.
+- **DELIBERATE** the app's stat payment chooses the bank by clicking a box that steps through the
+  banks; there is no list. The details tab's deductor type and office are lists (S27).
 
 ## Payroll (`payroll.*`, `ledgerly payroll`, card s26)
 

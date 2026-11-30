@@ -86,6 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **TDS and TCS** screen (palette): outstandings, stat payment with the challan, the quarterly
   return data, and the company's details and ledger roles. A journal, payment or purchase saved
   from the app gets its TDS, and a sale its TCS. Alt+T on a journal shows the engine's TDS working.
+  Round s27: the "Company and ledgers" tab lists every ledger and Enter alters its TDS or TCS role
+  from lists (keeping its lower-deduction certificates); the deductor type and office are lists.
+  A Challans tab (5) reconciles the challan of a stat payment posted without one: the pending
+  payments (F8 shows all), Enter opens the challan form with the cheque or demand draft, Alt+R
+  saves it. Commands: `ledgerly tds challans`, and `ledgerly tds challan --cheque --cheque-date`.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.
