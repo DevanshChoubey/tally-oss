@@ -21,14 +21,16 @@ pub(super) enum FlowLook {
     FundsSummary,
 }
 
-/// The mock look of an analysis report.
-pub(super) fn mock_of(kind: &AnalysisKind) -> Mock {
+/// The mock look of an analysis report; `None` for the Budget Variance, which the mock draws as
+/// the generic report table (`budget-variance.default`).
+pub(super) fn mock_of(kind: &AnalysisKind) -> Option<Mock> {
     match kind {
-        AnalysisKind::RatioAnalysis => Mock::Ratios,
-        AnalysisKind::CashFlow => Mock::Flow(FlowLook::Cash),
-        AnalysisKind::CashFlowSummary => Mock::Flow(FlowLook::CashSummary),
-        AnalysisKind::FundsFlow => Mock::Flow(FlowLook::Funds),
-        AnalysisKind::FundsFlowSummary => Mock::Flow(FlowLook::FundsSummary),
+        AnalysisKind::RatioAnalysis => Some(Mock::Ratios),
+        AnalysisKind::CashFlow => Some(Mock::Flow(FlowLook::Cash)),
+        AnalysisKind::CashFlowSummary => Some(Mock::Flow(FlowLook::CashSummary)),
+        AnalysisKind::FundsFlow => Some(Mock::Flow(FlowLook::Funds)),
+        AnalysisKind::FundsFlowSummary => Some(Mock::Flow(FlowLook::FundsSummary)),
+        AnalysisKind::BudgetVariance(_) => None,
     }
 }
 

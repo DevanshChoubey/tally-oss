@@ -601,6 +601,10 @@ enum Fixture {
     /// [`Fixture::GodavariCheques`] with the cheque layout of the CLI test (203 x 92 mm, an example,
     /// not a bank's format) stored for Saptagiri Commercial Bank A/c: the mock's `cheque-book.*`.
     GodavariChequeBook,
+    /// The sample company with one budget, "Plan 2026-27" for 1 Apr 2026 to 31 Mar 2027: Rent and
+    /// Salaries On Nett Transactions, Dr 3,00,000 and Dr 24,00,000. The mock's `budgets.*` and
+    /// `budget-variance.default`.
+    GodavariBudget,
     /// No company at all: the shell exactly as the app's `main` builds it
     /// (`Shell::cold_start`), with nothing opened. This is what a user sees on first launch.
     Cold,
@@ -779,6 +783,7 @@ impl Fixture {
                 assert!(matches!(set, ledgerly_core::Outcome::Value(())));
                 Some(api)
             }
+            Fixture::GodavariBudget => Some(godavari_budget(dir)),
             Fixture::GodavariMonthly => {
                 let mut api = godavari_company_file(dir);
                 let recorded = api
@@ -852,6 +857,7 @@ impl Fixture {
                     | Fixture::GodavariCost
                     | Fixture::GodavariCheques
                     | Fixture::GodavariChequeBook
+                    | Fixture::GodavariBudget
                     | Fixture::Cold
                     | Fixture::ColdRecent
                     | Fixture::ColdLocked => None,
@@ -987,6 +993,7 @@ impl Fixture {
             | Fixture::GodavariCost
             | Fixture::GodavariCheques
             | Fixture::GodavariChequeBook
+            | Fixture::GodavariBudget
             | Fixture::Cold
             | Fixture::ColdRecent
             | Fixture::ColdLocked => {}
@@ -1241,6 +1248,42 @@ fn capture_today() -> ledgerly_core::Date {
 
 /// The sample company, posted from its seed through the API in `dir`. Its clock is the sample's
 /// own "today" (21 Nov 2026, noon IST), so audit stamps and dates agree with the mock.
+/// The company of [`Fixture::GodavariBudget`].
+fn godavari_budget(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+        panic!("the sample's books are not readable");
+    };
+    let ledger = |name: &str| {
+        books
+            .masters
+            .ledgers
+            .values()
+            .find(|l| l.name == name)
+            .map(|l| l.id)
+            .unwrap()
+    };
+    let year = ledgerly_core::Period::new(
+        time::macros::date!(2026 - 04 - 01),
+        time::macros::date!(2027 - 03 - 31),
+    )
+    .unwrap();
+    let added = api.add_budget("Plan 2026-27", None, year).unwrap();
+    assert!(matches!(added, ledgerly_core::Outcome::Value(())));
+    for (name, rupees) in [("Rent", 300_000), ("Salaries", 2_400_000)] {
+        let line = ledgerly_api::BudgetLine {
+            target: ledgerly_api::BudgetTarget::Ledger {
+                ledger: ledger(name),
+                basis: ledgerly_api::BudgetBasis::NettTransactions,
+            },
+            amount: ledgerly_core::SignedAmount::dr(ledgerly_core::Paise::new(rupees * 100)),
+        };
+        let set = api.set_budget_line("Plan 2026-27", line).unwrap();
+        assert!(matches!(set, ledgerly_core::Outcome::Value(())));
+    }
+    api
+}
+
 /// The cheque layout of [`Fixture::GodavariChequeBook`]: the CLI test's (`s25_cli_cheques.rs`).
 const CHEQUE_LAYOUT: &str = "width_mm = 203\nheight_mm = 92\ndate = { x_mm = 160, y_mm = 10, width_mm = 40 }\npayee = { x_mm = 20, y_mm = 25, width_mm = 150 }\namount_words = { x_mm = 20, y_mm = 40, width_mm = 120 }\namount_figures = { x_mm = 160, y_mm = 40, width_mm = 40 }\n";
 
@@ -4928,6 +4971,48 @@ fn light_shots() -> Vec<Shot> {
             .wait(60)
             .expect_bar("Cheque books", "Cheque books")
             .on(Fixture::GodavariChequeBook),
+        // The budgets screen (s26): the mock's `budgets.*` and `budget-variance.default`.
+        shot("budgets.default", &[palette])
+            .query("Budgets")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect_bar("Budgets", "Budgets")
+            .on(Fixture::GodavariBudget),
+        shot("budgets.empty", &[palette])
+            .query("Budgets")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect_bar("Budgets", "Budgets"),
+        shot("budgets.budget-form", &[palette])
+            .query("Budgets")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .expect_bar("Budgets", "New budget")
+            .on(Fixture::GodavariBudget),
+        shot("budgets.line-form", &[palette])
+            .query("Budgets")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::L, Modifiers::ALT)])
+            .expect_bar("Budgets", "Budget line")
+            .on(Fixture::GodavariBudget),
+        shot("budgets.removed", &[palette])
+            .query("Budgets")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::D, Modifiers::ALT)])
+            .wait(60)
+            .expect_bar("Budgets", "Budgets")
+            .on(Fixture::GodavariBudget),
+        shot("budget-variance.default", &[palette])
+            .query("Budgets")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_bar("Budget Variance", "Budget Variance")
+            .on(Fixture::GodavariBudget),
         // Round s25: the mock's `stock-note.*`. Alt+F8, Alt+F9, Ctrl+F6 and Ctrl+F5 open the four
         // notes from Home with the keyboard on the party.
         note_line(

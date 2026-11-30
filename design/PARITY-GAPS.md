@@ -1524,6 +1524,27 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   - egazette.gov.in (TLS certificate could not be verified).
 - Secondary copies (TaxGuru, advocatekhoj, firm PDFs) are not primary sources for statutory line
   items, so the heads are not built from them.
+- Rechecked in s26 (2026-11-30, second pass). The mapping master needs no default mapping: every
+  group starts Unmapped, as the help says. So the only missing piece is the heads and the format
+  text. Primary and government pages tried that day, none readable:
+  - www.indiacode.nic.in/ (403);
+  - www.indiacode.nic.in/handle/123456789/2114?view_type=browse (403);
+  - www.indiacode.nic.in/bitstream/123456789/2114/5/A2013-18.pdf (403);
+  - upload.indiacode.nic.in/schedulefile?aid=AC_CEN_22_29_00008_201318_1517807327856&rid=10, India
+    Code's Schedule III file (connection refused);
+  - www.mca.gov.in/Ministry/pdf/CompaniesAct2013.pdf (403);
+  - www.mca.gov.in/content/dam/mca/pdf/CompaniesAct2013.pdf (403);
+  - www.mca.gov.in/Ministry/pdf/ScheduleIIIAmendmentNotification_24032021.pdf (403);
+  - www.mca.gov.in/content/mca/global/en/acts-rules/ebooks/acts.html (403);
+  - legislative.gov.in/sites/default/files/A2013-18.pdf (403);
+  - egazette.gov.in/ (TLS certificate could not be verified);
+  - wm.incometaxindia.gov.in/w/schedule-iii (403), and the Income Tax Department's consolidated
+    Schedule III PDF on wmstatic-prd.incometaxindia.gov.in (403);
+  - www.pib.gov.in/PressReleaseIframePage.aspx?PRID=1744542 (403);
+  - rsdebate.nic.in/bitstream/123456789/718027/1/PD_254_10082021_p3_p4_120.pdf, the Rajya Sabha
+    list of notifications (redirected away from the document).
+
+  The entry stays **NOT BUILT** until one of these hosts can be read.
 
 ### Cash Flow (`cash-flow.*`, `ledgerly export analysis cash-flow | cash-flow-summary`)
 
@@ -1563,6 +1584,51 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   on the books' first day only, so a month after the first has no opening stock).
 - **NOT BUILT** the Nett Profit drill to the transactions the page mentions: Enter on the Nett
   Profit opens the Profit & Loss A/c of the month instead.
+
+### Budgets and the Budget Variance (`budgets.*`, `budget-variance.default`, `ledgerly budget`, `ledgerly export budget-variance`)
+
+Sources, read 2026-11-30:
+- help.tallysolutions.com/tally-prime/financial-controlling/budgets-tally/ (a budget is a Name,
+  Under and a Period of Budget; groups and ledgers are budgeted On Closing Balance or On Nett
+  Transactions);
+- help.tallysolutions.com/article/te9rel61/Advanced_Features/Advanced_Accounting_Features/Creating_Budgets_for_Cost_Centres.htm
+  (a cost centre's budget is on Expenses, Income or Closing Balance);
+- help.tallysolutions.com/article/te9rel62/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm
+  (the variance is shown from the Trial Balance, the Group Summary and the Monthly Summary).
+
+What is built and where:
+- Built in s26: budget masters kept in the company file as audited setting changes under
+  `budget.masters`. The API is `Api::add_budget`, `set_budget_line` and `remove_budget`. It
+  refuses:
+  - an empty or duplicate name;
+  - an Under that names no budget;
+  - a master that does not exist;
+  - a negative amount;
+  - removing a budget that another budget is under.
+- The Budget Variance (`ledgerly-reports/src/budgets.rs`) shows each line's Type of Budget,
+  Budget, Actuals and Budget Variance. The variance is Budget - Actuals on the budget's side, so a
+  negative variance means the budget is exceeded. A group's actual is the sum of its ledgers and
+  sub-groups.
+- It is reached from the Budgets screen (palette, "Budgets"; Enter on a budget) and from
+  `ledgerly export budget-variance`.
+
+**DELIBERATE** choices:
+- The variance is its own report, opened per budget, not extra columns in the Trial Balance and
+  Group Summary. The figures are the ones the help names, but the layout is ours.
+- A line set again on the same group or ledger replaces the earlier one, which follows the help's
+  one budget per master per budget. On a cost centre it replaces the earlier one only for the
+  same figure.
+
+**NOT BUILT**, each because no page gives the rule:
+- **Spreading a budget over another period.** A Nett Transactions line is computed only for its
+  own Period of Budget. Over any other period, and over monthly or comparative columns, it is
+  `Unsupported`, because no page says how a budget is spread across part of its period. A Closing
+  Balance line is computed for any date inside its period.
+- **Cost-centre actuals.** These are `Unsupported`. The cost-centre page names the figures but
+  not how Expenses and Income are taken from the allocations (te9rel61, above).
+- **Budget columns in the Balance Sheet and Profit & Loss A/c.** The variance pages above name
+  only the Trial Balance, Group Summary and Monthly Summary.
+- **Filters and a named scenario on the variance.** These are refused with the reason.
 
 ## Captures with no real cause
 

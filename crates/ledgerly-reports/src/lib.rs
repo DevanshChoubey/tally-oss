@@ -4,6 +4,7 @@
 pub mod analysis;
 pub mod audit;
 pub mod balance_sheet;
+pub mod budgets;
 pub mod cash_flow;
 pub mod cheque_register;
 pub mod cost_centres;

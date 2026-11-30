@@ -1,6 +1,7 @@
 //! The analysis reports of round s26, behind one [`crate::ReportKind::Analysis`] variant so that the
 //! shared `ReportKind` grows by one arm: ratio analysis ([`crate::ratios`]), cash flow
-//! ([`crate::cash_flow`]) and funds flow ([`crate::funds_flow`]).
+//! ([`crate::cash_flow`]), funds flow ([`crate::funds_flow`]) and budget variance
+//! ([`crate::budgets`]).
 //!
 //! A row of an analysis report that is explained by another whole report (the Current Ratio by
 //! the Balance Sheet, the Gross Profit % by the Profit & Loss A/c) carries
@@ -28,6 +29,8 @@ pub enum AnalysisKind {
     FundsFlow,
     /// Funds Flow Summary: one period's sources and applications of funds ([`crate::funds_flow`]).
     FundsFlowSummary,
+    /// Budget Variance: the lines of the named budget against the books ([`crate::budgets`]).
+    BudgetVariance(String),
 }
 
 impl AnalysisKind {
@@ -40,6 +43,7 @@ impl AnalysisKind {
             AnalysisKind::CashFlowSummary => crate::cash_flow::SUMMARY_TITLE,
             AnalysisKind::FundsFlow => crate::funds_flow::TITLE,
             AnalysisKind::FundsFlowSummary => crate::funds_flow::SUMMARY_TITLE,
+            AnalysisKind::BudgetVariance(_) => crate::budgets::TITLE,
         }
     }
 }

@@ -1,0 +1,469 @@
+//! Budgets and their variance (round s26): a budget's lines on groups, ledgers and cost centres,
+//! and the Budget Variance report that sets each line against the books.
+//!
+//! Sources, read 2026-11-30:
+//! - `help.tallysolutions.com/tally-prime/financial-controlling/budgets-tally/`: a budget has a
+//!   Name, Under, a Period of Budget (From, To) and budgets for groups, ledgers and cost centres;
+//!   the Type of Budget of a group or ledger is On Nett Transactions or On Closing Balance; the
+//!   variance shows Budget, Actuals and Budget Variance.
+//! - `help.tallysolutions.com/article/te9rel62/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm`:
+//!   "Corporate Budget - Actuals = Corporate Budget Variance"; a negative variance means the
+//!   actual has exceeded the budget.
+//! - `help.tallysolutions.com/article/te9rel53/Advanced_Features/Advanced_Accounting_Features/Budget_for_Ledger_Account.htm`:
+//!   On Nett Transactions is the "debit amount for the specified period after reducing the
+//!   credits", opening and closing balances excluded; On Closing Balance "the actual Opening
+//!   Balance is also taken into account" and "each month has the same budget value".
+//! - `help.tallysolutions.com/article/te9rel61/Advanced_Features/Advanced_Accounting_Features/Creating_Budgets_for_Cost_Centres.htm`:
+//!   a cost centre's budget is entered as Expenses, Income and Closing Balance.
+//!
+//! Rules that are ours, each because no page states one:
+//! - The pages say a Nett Transactions budget "automatically gets apportioned over the period"
+//!   but not how, so the line is computed only when the report period is the budget's period;
+//!   otherwise its Actuals and Variance are `Unsupported`.
+//! - A Closing Balance line is computed for a report date inside the budget period, the same
+//!   budget for every month; outside it the line is `Unsupported`.
+//! - Budget and actual are compared on the budget's own side: a Cr budget is set against the
+//!   credit balance, so that a negative variance means exceeded for income as for expenses.
+//! - No page says which figure of the books a cost centre's budget is compared with, so its
+//!   Actuals and Variance are `Unsupported`.
+//!
+//! Postings count as in the trial balance. A named scenario, a filter, exceptions only and
+//! comparative or monthly columns are `Unsupported`.
+
+use std::collections::BTreeMap;
+
+use ledgerly_core::{
+    CostCentreId, Date, DrCr, GroupId, LedgerId, Outcome, Paise, Period, SignedAmount, Unsupported,
+};
+use ledgerly_model::Books;
+use serde::{Deserialize, Serialize};
+
+use crate::analysis::AnalysisKind;
+use crate::{
+    Cell, ColumnHeader, ColumnSpec, DrillKey, Report, ReportError, ReportFilter, ReportKind,
+    ReportParams, ReportRow, RowKind,
+};
+
+/// The report's title.
+pub const TITLE: &str = "Budget Variance";
+
+/// A budget: its name, the budget it is under, its period and its lines.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Budget {
+    /// The budget's name, unique among the company's budgets.
+    pub name: String,
+    /// The name of the budget this one is under; `None` for Primary.
+    pub under: Option<String>,
+    /// The Period of Budget.
+    pub period: Period,
+    /// The budgeted groups, ledgers and cost centres, in the order they were set.
+    pub lines: Vec<BudgetLine>,
+}
+
+/// One budgeted group, ledger or cost centre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BudgetLine {
+    /// What is budgeted, and how.
+    pub target: BudgetTarget,
+    /// The budgeted amount and its side.
+    pub amount: SignedAmount,
+}
+
+/// What a budget line is set on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BudgetTarget {
+    /// A group, with its Type of Budget.
+    Group {
+        /// The group.
+        group: GroupId,
+        /// The Type of Budget.
+        basis: BudgetBasis,
+    },
+    /// A ledger, with its Type of Budget.
+    Ledger {
+        /// The ledger.
+        ledger: LedgerId,
+        /// The Type of Budget.
+        basis: BudgetBasis,
+    },
+    /// A cost centre, with the figure budgeted.
+    CostCentre {
+        /// The cost centre.
+        centre: CostCentreId,
+        /// Expenses, Income or Closing Balance.
+        figure: CentreFigure,
+    },
+}
+
+/// The Type of Budget of a group or ledger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BudgetBasis {
+    /// On Closing Balance: the balance on the report date, the opening included.
+    ClosingBalance,
+    /// On Nett Transactions: the period's debits less its credits, the opening excluded.
+    NettTransactions,
+}
+
+impl BudgetBasis {
+    /// The label the budget master gives the type.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            BudgetBasis::ClosingBalance => "On Closing Balance",
+            BudgetBasis::NettTransactions => "On Nett Transactions",
+        }
+    }
+}
+
+/// The figure a cost centre's budget is set on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CentreFigure {
+    /// Expenses.
+    Expenses,
+    /// Income.
+    Income,
+    /// Closing Balance.
+    ClosingBalance,
+}
+
+impl CentreFigure {
+    /// The label the cost centre budget screen gives the figure.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            CentreFigure::Expenses => "Expenses",
+            CentreFigure::Income => "Income",
+            CentreFigure::ClosingBalance => "Closing Balance",
+        }
+    }
+}
+
+/// The Budget Variance of `budget` for `params`.
+///
+/// # Errors
+/// [`ReportError::Invalid`] when `params.kind` is not the variance of `budget`, or a stored amount
+/// is negative; [`ReportError::NotFound`] when a line or posting names a group, ledger, cost
+/// centre or voucher type that does not exist; [`ReportError::Money`] on overflow.
+pub fn budget_variance(
+    books: &Books,
+    params: &ReportParams,
+    budget: &Budget,
+) -> Result<Outcome<Report>, ReportError> {
+    let wanted = ReportKind::Analysis(AnalysisKind::BudgetVariance(budget.name.clone()));
+    if params.kind != wanted {
+        return Err(ReportError::Invalid {
+            field: "kind".to_owned(),
+            reason: format!(
+                "the budget variance engine was given the budget {}",
+                budget.name
+            ),
+        });
+    }
+    if let Some(refused) = refused(params) {
+        return Ok(refused);
+    }
+    let closing = balances(books, None, params.as_of)?;
+    let nett = balances(books, Some(params.period.from()), params.period.to())?;
+    let mut rows = Vec::with_capacity(budget.lines.len());
+    for line in &budget.lines {
+        rows.push(row(books, params, budget, line, &closing, &nett)?);
+    }
+    Ok(Outcome::Value(Report {
+        title: TITLE.to_owned(),
+        params: params.clone(),
+        columns: ["Type of Budget", "Budget", "Actuals", "Budget Variance"]
+            .into_iter()
+            .map(|label| ColumnHeader {
+                label: label.to_owned(),
+                period: None,
+            })
+            .collect(),
+        rows,
+        // The lines sit on both sides and mix types, so they are not added up.
+        totals: vec![Cell::Empty, Cell::Empty, Cell::Empty, Cell::Empty],
+        notes: vec![format!(
+            "{}: {} to {}. Budget Variance = Budget - Actuals, on the budget's side; a negative \
+             variance means the budget is exceeded.",
+            budget.name,
+            budget.period.from(),
+            budget.period.to()
+        )],
+    }))
+}
+
+/// The reason the variance cannot be drawn for `params`, if any.
+fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
+    match &params.columns {
+        ColumnSpec::Single => {}
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+            return Some(Outcome::unsupported(
+                "budget variance: comparative or monthly columns",
+                "no page says how a budget is spread over columns; run one report per period",
+            ));
+        }
+    }
+    match &params.scenario {
+        ledgerly_model::Scenario::Actual => {}
+        ledgerly_model::Scenario::Including(_) => {
+            return Some(Outcome::unsupported(
+                "budget variance under a named scenario",
+                "the actuals are computed from the actual books",
+            ));
+        }
+    }
+    if params.filter != ReportFilter::default() || params.exceptions_only {
+        return Some(Outcome::unsupported(
+            "budget variance: filters or exceptions",
+            "a budget's lines are its own selection; clear the filter",
+        ));
+    }
+    None
+}
+
+/// Debit-positive balance of every ledger: the opening plus the counted postings dated up to `to`
+/// when `from` is `None`, or the counted postings dated from `from` to `to` alone.
+fn balances(
+    books: &Books,
+    from: Option<Date>,
+    to: Date,
+) -> Result<BTreeMap<LedgerId, Paise>, ReportError> {
+    let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
+    if from.is_none() {
+        for (id, ledger) in &books.masters.ledgers {
+            by_ledger.insert(*id, signed(ledger.opening)?);
+        }
+    }
+    for p in &books.postings {
+        if p.date > to || from.is_some_and(|f| p.date < f) {
+            continue;
+        }
+        if !crate::cash_flow::counted(books, p, to)? {
+            continue;
+        }
+        let entry = by_ledger.entry(p.ledger).or_insert(Paise::ZERO);
+        *entry = entry.checked_add(signed(p.amount)?)?;
+    }
+    Ok(by_ledger)
+}
+
+/// Debit-positive value of a stored amount, rejecting a negative one.
+fn signed(amount: SignedAmount) -> Result<Paise, ReportError> {
+    if amount.amount.is_negative() {
+        return Err(ReportError::Invalid {
+            field: "amount".to_owned(),
+            reason: "a stored amount is negative".to_owned(),
+        });
+    }
+    Ok(amount.to_signed()?)
+}
+
+/// The variance row of one line.
+fn row(
+    books: &Books,
+    params: &ReportParams,
+    budget: &Budget,
+    line: &BudgetLine,
+    closing: &BTreeMap<LedgerId, Paise>,
+    nett: &BTreeMap<LedgerId, Paise>,
+) -> Result<ReportRow, ReportError> {
+    let (key, label, kind, type_label, actual) = match line.target {
+        BudgetTarget::Group { group, basis } => {
+            let name = group_name(books, group)?;
+            let actual = basis_actual(params, budget, basis, closing, nett, |b| {
+                group_sum(books, group, b)
+            })?;
+            (
+                DrillKey::Group(group),
+                name,
+                RowKind::Group,
+                basis.label(),
+                actual,
+            )
+        }
+        BudgetTarget::Ledger { ledger, basis } => {
+            let name = books
+                .masters
+                .ledgers
+                .get(&ledger)
+                .map(|l| l.name.clone())
+                .ok_or_else(|| ReportError::NotFound {
+                    what: format!("ledger {} of budget {}", ledger.0, budget.name),
+                })?;
+            let actual = basis_actual(params, budget, basis, closing, nett, |b| {
+                Ok(b.get(&ledger).copied().unwrap_or(Paise::ZERO))
+            })?;
+            (
+                DrillKey::Ledger(ledger),
+                name,
+                RowKind::Ledger,
+                basis.label(),
+                actual,
+            )
+        }
+        BudgetTarget::CostCentre { centre, figure } => {
+            let name = books
+                .masters
+                .cost_centres
+                .get(&centre)
+                .map(|c| c.name.clone())
+                .ok_or_else(|| ReportError::NotFound {
+                    what: format!("cost centre {} of budget {}", centre.0, budget.name),
+                })?;
+            let actual = Actual::Unsupported(Unsupported {
+                what: "budget variance: a cost centre's actuals".to_owned(),
+                reason: "no page says which figure of the books a cost centre's budget is \
+                         compared with"
+                    .to_owned(),
+            });
+            (
+                DrillKey::CostCentre(centre),
+                name,
+                RowKind::Ledger,
+                figure.label(),
+                actual,
+            )
+        }
+    };
+    Ok(ReportRow {
+        key: Some(key),
+        label,
+        depth: 0,
+        kind,
+        cells: cells(type_label, line.amount, actual)?,
+    })
+}
+
+/// A line's actual figure, or why it cannot be had.
+enum Actual {
+    /// The debit-positive actual.
+    Value(Paise),
+    /// Not computed.
+    Unsupported(Unsupported),
+}
+
+/// The actual of a group or ledger line, read from the balances its basis needs; `Unsupported`
+/// when the report's period or date is one the basis gives no figure for.
+fn basis_actual(
+    params: &ReportParams,
+    budget: &Budget,
+    basis: BudgetBasis,
+    closing: &BTreeMap<LedgerId, Paise>,
+    nett: &BTreeMap<LedgerId, Paise>,
+    read: impl Fn(&BTreeMap<LedgerId, Paise>) -> Result<Paise, ReportError>,
+) -> Result<Actual, ReportError> {
+    match basis {
+        BudgetBasis::NettTransactions => {
+            if params.period == budget.period {
+                Ok(Actual::Value(read(nett)?))
+            } else {
+                Ok(Actual::Unsupported(Unsupported {
+                    what: "budget variance: a Nett Transactions budget over another period"
+                        .to_owned(),
+                    reason: format!(
+                        "no page says how a budget is apportioned over part of its period; run \
+                         the variance for {} to {}",
+                        budget.period.from(),
+                        budget.period.to()
+                    ),
+                }))
+            }
+        }
+        BudgetBasis::ClosingBalance => {
+            if budget.period.contains(params.as_of) {
+                Ok(Actual::Value(read(closing)?))
+            } else {
+                Ok(Actual::Unsupported(Unsupported {
+                    what: "budget variance: a Closing Balance budget outside its period".to_owned(),
+                    reason: format!(
+                        "the budget's period, {} to {}, does not cover {}",
+                        budget.period.from(),
+                        budget.period.to(),
+                        params.as_of
+                    ),
+                }))
+            }
+        }
+    }
+}
+
+/// The name of `group`.
+fn group_name(books: &Books, group: GroupId) -> Result<String, ReportError> {
+    books
+        .masters
+        .groups
+        .get(&group)
+        .map(|g| g.name.clone())
+        .ok_or_else(|| ReportError::NotFound {
+            what: format!("group {}", group.0),
+        })
+}
+
+/// The sum of the balances of every ledger under `group`, at any depth.
+fn group_sum(
+    books: &Books,
+    group: GroupId,
+    balances: &BTreeMap<LedgerId, Paise>,
+) -> Result<Paise, ReportError> {
+    let mut sum = Paise::ZERO;
+    for (id, ledger) in &books.masters.ledgers {
+        if under_group(books, ledger.group, group)? {
+            sum = sum.checked_add(balances.get(id).copied().unwrap_or(Paise::ZERO))?;
+        }
+    }
+    Ok(sum)
+}
+
+/// Whether `start` is `group` or sits under it.
+fn under_group(books: &Books, start: Option<GroupId>, group: GroupId) -> Result<bool, ReportError> {
+    let mut next = start;
+    // The hop bound stops a cyclic chart.
+    for _ in 0..=books.masters.groups.len() {
+        let Some(id) = next else {
+            return Ok(false);
+        };
+        if id == group {
+            return Ok(true);
+        }
+        next = books
+            .masters
+            .groups
+            .get(&id)
+            .ok_or_else(|| ReportError::NotFound {
+                what: format!("group {}", id.0),
+            })?
+            .parent;
+    }
+    Err(ReportError::Invalid {
+        field: "groups".to_owned(),
+        reason: format!("group {} does not reach Primary", group.0),
+    })
+}
+
+/// Type, Budget, Actuals and Budget Variance.
+fn cells(type_label: &str, budget: SignedAmount, actual: Actual) -> Result<Vec<Cell>, ReportError> {
+    let (actual_cell, variance_cell) = match actual {
+        Actual::Value(debit_positive) => {
+            let variance = on_side(signed(budget)?, budget.side)?
+                .checked_sub(on_side(debit_positive, budget.side)?)?;
+            (
+                Cell::Amount(SignedAmount::from_signed(debit_positive)?),
+                Cell::Signed(variance),
+            )
+        }
+        Actual::Unsupported(u) => (Cell::Unsupported(u.clone()), Cell::Unsupported(u)),
+    };
+    Ok(vec![
+        Cell::Text(type_label.to_owned()),
+        Cell::Amount(budget),
+        actual_cell,
+        variance_cell,
+    ])
+}
+
+/// `amount` (debit positive) as measured on `side`: itself for Dr, negated for Cr.
+fn on_side(amount: Paise, side: DrCr) -> Result<Paise, ReportError> {
+    match side {
+        DrCr::Dr => Ok(amount),
+        DrCr::Cr => Ok(amount.checked_neg()?),
+    }
+}

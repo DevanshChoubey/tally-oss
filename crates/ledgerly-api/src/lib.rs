@@ -18,6 +18,7 @@ mod balance;
 mod bank;
 mod bank_ai;
 mod brs_statement;
+mod budgets;
 mod certificate;
 mod cheque_print;
 mod cheque_ranges;
@@ -138,6 +139,7 @@ pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, Vehicl
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use ledgerly_print::cheque::ChequeLayout;
+pub use ledgerly_reports::budgets::{Budget, BudgetBasis, BudgetLine, BudgetTarget, CentreFigure};
 pub use ledgerly_reports::cheque_register::ChequeRange;
 pub use ledgerly_stock::manufacture::{BomFill, Manufactured};
 pub use ledgerly_stock::orders::Outstanding as OrderOutstanding;

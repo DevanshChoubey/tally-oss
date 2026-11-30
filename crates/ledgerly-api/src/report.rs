@@ -82,7 +82,7 @@ pub(crate) fn run(
             let ranges = crate::cheque_ranges::ranges_in(&read_all(store)?)?;
             ledgerly_reports::cheque_register::cheque_register(books, p, &ranges)?
         }
-        ReportKind::Analysis(kind) => crate::analysis::run(books, p, kind)?,
+        ReportKind::Analysis(kind) => crate::analysis::run(store, books, p, kind)?,
         ReportKind::Forex(_) => ledgerly_reports::forex::forex_gain_loss(books, p)?,
         ReportKind::Audit(kind) => audit(store, books, kind, p)?,
     };
