@@ -147,14 +147,19 @@ fn accounts(
             item_accounts(v)?,
             v.inventory_lines.iter().map(|l| l.amount).collect(),
         ),
-        VoucherMode::AccountingInvoice if v.inventory_lines.is_empty() => (
-            particulars(books, v, party, side),
-            v.ledger_lines.iter().map(|l| l.amount.amount).collect(),
-        ),
+        // As voucher (round s27): the party typed with the ledgers under Cr on a sale (Dr on a
+        // purchase). With no GST there is no tax ledger to fill, so it has the lines of an
+        // accounting invoice.
+        VoucherMode::AccountingInvoice | VoucherMode::AsVoucher if v.inventory_lines.is_empty() => {
+            (
+                particulars(books, v, party, side),
+                v.ledger_lines.iter().map(|l| l.amount.amount).collect(),
+            )
+        }
         VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => {
             return Ok(Outcome::unsupported(
                 "accounting lines for this voucher",
-                "only an item invoice without ledger lines, or an accounting invoice with only its particulars, gets its lines here; a voucher entered as Dr/Cr lines is posted as typed",
+                "an item invoice takes stock items only, and an accounting invoice or an as-voucher entry ledgers only",
             ));
         }
     };
@@ -185,7 +190,7 @@ fn forex(
 }
 
 /// The particulars of an accounting invoice, as typed, in order: each on a ledger that exists,
-/// not the party, and on the invoice's side (credit on a sale, debit on a purchase).
+/// not the party, with an amount, and on the invoice's side (credit on a sale, debit on a purchase).
 fn particulars(
     books: &Books,
     v: &Voucher,
@@ -208,6 +213,9 @@ fn particulars(
                 "'{}' is the party; it is not a particular",
                 ledger.name
             ));
+        }
+        if l.amount.amount.is_zero() || l.amount.amount.is_negative() {
+            return refuse(format!("'{}' has no amount; type one", ledger.name));
         }
         if l.amount.side != side {
             return refuse(format!(

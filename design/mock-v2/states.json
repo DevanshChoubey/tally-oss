@@ -455,6 +455,13 @@
    "description": "Round s27: Sahyadri Hardware Stores has GST off. The invoice asks the party, the sales ledger and the lines: no place of supply, no party GSTIN, no e-invoice, no HSN or GST column, and the total is the sum of the lines with no tax."
   },
   {
+   "id": "sales-invoice.no-gst-as-voucher",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=no-gst-as-voucher",
+   "title": "Sales as voucher, company without GST",
+   "description": "Round s27: Sahyadri Hardware Stores has GST off. As voucher: the party on line 1 (Dr) and the sales ledger under Cr with its amount; no place of supply, no party GSTIN and no tax ledgers. The engine fills the party for the sum of the lines."
+  },
+  {
    "id": "sales-invoice.b2c",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=b2c",

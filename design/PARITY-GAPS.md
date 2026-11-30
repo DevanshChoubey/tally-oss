@@ -834,9 +834,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   box, and no GSTIN next to the party. The lines have no HSN or GST column, the particulars no GST
   rate, and the tax box shows only the engine's invoice total (`Api::plain_invoice`, with each line's
   value). No e-invoice check is asked.
-- Gap (s27): As voucher on a company without GST is refused with "Not supported yet" (the API takes
-  item and accounting invoices only; an as-voucher entry is posted as typed through the voucher
-  path). Nothing is posted, so no figure can be wrong.
+- Built in s27: As voucher on a company without GST (`sales-invoice.no-gst-as-voucher`). The party
+  goes on line 1 (Dr on a sale, Cr on a purchase) and the ledgers with their amounts follow, as the
+  sales page says. With no GST there is no tax ledger to fill, so `Api::plain_invoice` gives the
+  party the sum of the typed lines, and each ledger keeps its own amount. The entry is stored as an
+  accounting invoice, as the GST path stores it. The subtitle drops its GST clause.
 - **DELIBERATE** Ctrl+H opens a list of the modes and a pick changes the mode, as the sales and
   purchase pages say ("Press Ctrl+H (Change Mode) > select" a mode; Item Invoice, Accounting Invoice,
   As Voucher in that order; help.tallysolutions.com/sales-of-goods-services/ and

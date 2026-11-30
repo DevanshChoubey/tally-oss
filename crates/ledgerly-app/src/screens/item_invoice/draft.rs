@@ -754,8 +754,9 @@ impl InvoiceDraft {
             return Some("choose a ledger".to_owned());
         };
         // As voucher: a GST ledger needs no amount, the engine fills it (a typed one is
-        // replaced).
+        // replaced). A company without GST has no engine to fill it (round s27).
         if self.mode == InvoiceMode::AsVoucher
+            && self.gst_enabled
             && row.amount_text.trim().is_empty()
             && is_gst_tax_ledger(masters, ledger)
         {
@@ -793,6 +794,7 @@ impl InvoiceDraft {
                 });
             }
             let engine_fills = self.mode == InvoiceMode::AsVoucher
+                && self.gst_enabled
                 && row.amount_text.trim().is_empty()
                 && row.ledger.is_some_and(|l| is_gst_tax_ledger(masters, l));
             let amount = if engine_fills {

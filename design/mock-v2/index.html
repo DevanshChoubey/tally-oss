@@ -437,6 +437,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"sales-invoice.default","kind":"happy","hash":"screen=sales-invoice&state=default","title":"Sales invoice, intra-state","description":"F8 item invoice to a Maharashtra party: CGST + SGST recomputed live on every keystroke."},
  {"id":"sales-invoice.gst-inter-state","kind":"happy","hash":"screen=sales-invoice&state=gst-inter-state","title":"Sales invoice, inter-state","description":"Party in Gujarat: place of supply differs, so the engine applies IGST."},
  {"id":"sales-invoice.no-gst","kind":"happy","hash":"screen=sales-invoice&state=no-gst","title":"Sales invoice, company without GST","description":"Round s27: Sahyadri Hardware Stores has GST off. The invoice asks the party, the sales ledger and the lines: no place of supply, no party GSTIN, no e-invoice, no HSN or GST column, and the total is the sum of the lines with no tax."},
+ {"id":"sales-invoice.no-gst-as-voucher","kind":"happy","hash":"screen=sales-invoice&state=no-gst-as-voucher","title":"Sales as voucher, company without GST","description":"Round s27: Sahyadri Hardware Stores has GST off. As voucher: the party on line 1 (Dr) and the sales ledger under Cr with its amount; no place of supply, no party GSTIN and no tax ledgers. The engine fills the party for the sum of the lines."},
  {"id":"sales-invoice.b2c","kind":"happy","hash":"screen=sales-invoice&state=b2c","title":"Sales invoice, unregistered buyer","description":"Cash sale to an unregistered buyer: B2C, no GSTIN, e-invoice not applicable."},
  {"id":"sales-invoice.einvoice-not-ready","kind":"happy","hash":"screen=sales-invoice&state=einvoice-not-ready","title":"Sales invoice, e-invoice not ready","description":"A registered buyer whose address has no PIN code: the e-Invoice cell says what the JSON still needs, in the schema's words; nothing is guessed."},
  {"id":"sales-invoice.as-voucher","kind":"happy","hash":"screen=sales-invoice&state=as-voucher","title":"Sales invoice, as voucher","description":"Ctrl+H, As voucher: ledger lines with the CGST and SGST ledgers chosen; the engine fills the party and tax amounts."},
@@ -1264,9 +1265,9 @@ function renderShell(p,def,state){
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
-   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:(p.screen==='sales-invoice'||p.screen==='purchase')&&state==='no-gst'?PLAINCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
+   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:(p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst')?PLAINCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
    <button class="chip" data-cmd="date" title="Change date or period (F2)">${ic('cal')}<b>Sat, 21 Nov 2026</b> ${kb('F2')}</button>
-   ${noCompany||p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')||((p.screen==='sales-invoice'||p.screen==='purchase')&&state==='no-gst')?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${fmtDate(CO.lock)}</span>`}`}
+   ${noCompany||p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')||((p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst'))?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${fmtDate(CO.lock)}</span>`}`}
    <button class="chip search" data-cmd="palette" aria-label="Open command palette"><span>${ic('search')}Search, jump or type an entry</span><span>${kb('Ctrl+K')}</span></button>
    <button class="chip aichip" data-tier="${tier}" data-go="${hashFor('ai-settings',tier==='off'?'off':tier)}" title="${esc(t.tip)}">${ic(t.icon)}${esc(t.label)}</button>
    <button class="iconbtn" data-cmd="theme" title="Theme: light, dark, high contrast (Ctrl+Shift+L)" aria-label="Switch theme">${ic(document.documentElement.dataset.theme==='light'?'sun':'contrast')}</button>
@@ -1853,6 +1854,25 @@ function tcsSale(){
    postings has no trial balance row, so the app says the balance is not shown rather than draw a zero. */
 const PLAINCO={name:'Sahyadri Hardware Stores',short:'Sahyadri Hardware Stores'};
 const PLAIN_ITEMS={hammer:{name:'Claw hammer',unit:'nos'},lock:{name:'Steel padlock 50 mm',unit:'nos'}};
+/* sales-invoice.no-gst-as-voucher (round s27): As voucher in the company without GST. The sales page: "In the Dr field, select
+   the party ledger", then the sales ledger and its amount under Cr (help.tallysolutions.com/tally-prime/sales-process/
+   sales-of-goods-services/, read 2026-11-30). With no GST there is no tax ledger to fill: the engine fills the party for the sum of
+   the typed lines. Hand check: Sales 1,500.00, so Asha Stores Dr 1,500.00. */
+function plainAsVoucherSheet(){
+  const total=R(1500);
+  const rows=[['Asha Stores','Dr',total,true],['Sales','Cr',total,false]];
+  const body=rows.map(([l,side,amt,eng],i)=>`<tr><td class="n">${i+1}</td><td>${esc(l)}</td><td class="t2">${side}</td><td class="num">${inr(amt)} ${eng?prov('eng',''):''}</td></tr>`).join('');
+  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">1</span>`,'As voucher mode · ledger lines',
+    `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">As voucher ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  <div class="card vsheet" id="sheet"><div class="vhead">
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"></div><div class="fld"></div>
+    <div class="fld"><label>Buyer's order no.</label><input value=""></div></div>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>${body}
+    <tr class="active"><td class="n">${rows.length+1}</td><td><input id="plain-next" placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
+     <div class="meta">Asha Stores: balance not shown (the trial balance has no row for ledger 4, so no balance is shown).</div></div>
+    <div><div class="taxbox"><div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(total)}</span></div></div><div class="words">${words(total)}</div></div></div></div>`;
+}
 function plainInvoiceSheet(kind){
   const sale=kind==='sales';
   const lines=sale?[['hammer',4,R(250)],['lock',6,R(180)]]:[['hammer',20,R(190)]];
@@ -1885,6 +1905,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='as-voucher')return asVoucherSheet();
   if(st==='tcs')return tcsSale();
   if(st==='no-gst')return plainInvoiceSheet('sales');
+  if(st==='no-gst-as-voucher')return plainAsVoucherSheet();
   const s=INV_SEED[st]||INV_SEED.default; INV={party:s.party,pos:null,date:s.date,no:s.no||'SI/0418',lines:s.lines.map(([item,qty,rate,text,disc])=>({item,qty,rate,text:text||'',disc:disc||null})),st,disc:!!s.disc};
   if(INV.lines.length<4&&st!=='validation-error')INV.lines.push({item:null,qty:null,rate:null,text:''});
   const p=LED[INV.party]; const locked=ddiff(INV.date,CO.lock)<=0;
@@ -1920,7 +1941,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  mount(st){
   if(st==='as-voucher'){const i=$('.lines tbody tr:last-child input');i&&i.focus();return}
   if(st==='tcs'){const i=$('#v-narr');i&&i.focus();return}
-  if(st==='no-gst'){const i=$('#plain-next');i&&i.focus();return}
+  if(st==='no-gst'||st==='no-gst-as-voucher'){const i=$('#plain-next');i&&i.focus();return}
   buildLines(); recalcInv(false);
   if(st==='saved'&&parseHash().toast!=='none'){const last=window.__lastInv||{party:'Shree Ganesh Traders',total:computeInvoice([{item:'lat16',qty:25,rate:R(3850)},{item:'noz6',qty:67,rate:R(505)},{item:'spr16',qty:40,rate:R(1450)}],'27').total};window.__lastInv=null;toast(`Saved SI/0418 · ${esc(last.party)} · ₹${inr(last.total)}`,true,FREEZE!=null)}
   const sheet=$('#sheet');
