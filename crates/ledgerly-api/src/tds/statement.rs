@@ -15,7 +15,7 @@ use ledgerly_tds::statement::{
     StatementRow, deductor_category, party_code, statement_state_code, tcs_collection_code,
     tds_section_code, write_statement,
 };
-use ledgerly_tds::{DeductorOffice, RateBasis, Regime};
+use ledgerly_tds::{DeductorOffice, DeductorStatus, RateBasis, Regime};
 
 use super::TaxKind;
 use super::reports::{DeducteeRow, RowNature};
@@ -273,7 +273,7 @@ impl Api {
                     r.tax.to_rupees()
                 )));
             }
-            let row = match statement_row(form, r, options) {
+            let row = match statement_row(form, r, options, details.status) {
                 Outcome::Value(row) => row,
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             };
@@ -323,6 +323,7 @@ fn statement_row(
     form: StatementForm,
     r: &DeducteeRow,
     options: &StatementOptions,
+    deductor: DeductorStatus,
 ) -> Outcome<StatementRow> {
     let pan = (r.pan != "PANNOTAVBL").then_some(r.pan.as_str());
     let party_code = match party_code(form, r.party_type, pan) {
@@ -332,7 +333,7 @@ fn statement_row(
         }
     };
     let section = match r.nature {
-        RowNature::Tds(n) => tds_section_code(form, n, r.party_type),
+        RowNature::Tds(n) => tds_section_code(form, n, r.party_type, deductor),
         RowNature::Tcs(n) => tcs_collection_code(form, n, r.date),
     };
     let section_code = match section {

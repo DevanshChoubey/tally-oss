@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::TdsError;
 use crate::nature::{DeducteeType, DeductorStatus, TdsNature};
-use crate::pack::tds_rule;
+use crate::pack::{PayerRule, WithinLimit, tds_rule};
 use crate::regime::Regime;
 
 /// A certificate for deduction at a lower rate or none (1961 s.197; 2025 s.395).
@@ -226,19 +226,31 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
         })
     };
 
-    if !input.deductor.must_deduct() {
-        return Ok(Outcome::Value(working(
-            DeductionStatus::NotRequired,
-            Paise::ZERO,
-            Vec::new(),
-        )?));
-    }
+    let aggregate_limit = match (rule.payer, input.deductor.must_deduct()) {
+        (PayerRule::SpecifiedPerson | PayerRule::AnyPerson { .. }, true) => rule.aggregate_limit,
+        (PayerRule::SpecifiedPerson, false) => {
+            return Ok(Outcome::Value(working(
+                DeductionStatus::NotRequired,
+                Paise::ZERO,
+                Vec::new(),
+            )?));
+        }
+        (PayerRule::AnyPerson { within_limit }, false) => match within_limit {
+            WithinLimit::Aggregate(limit) => Some(limit),
+            WithinLimit::Unsettled(reason) => {
+                return Ok(Outcome::unsupported(
+                    format!("{} paid by an individual or HUF", rule.section),
+                    reason,
+                ));
+            }
+        },
+    };
 
     let single_crossed = rule.single_limit.is_some_and(|s| input.amount > s);
-    let aggregate_crossed = rule.aggregate_limit.is_some_and(|g| year_total > g);
-    let no_threshold = rule.single_limit.is_none() && rule.aggregate_limit.is_none();
+    let aggregate_crossed = aggregate_limit.is_some_and(|g| year_total > g);
+    let no_threshold = rule.single_limit.is_none() && aggregate_limit.is_none();
 
-    if let (Some(other), Some(limit)) = (rule.shares_threshold_with, rule.aggregate_limit) {
+    if let (Some(other), Some(limit)) = (rule.shares_threshold_with, aggregate_limit) {
         let others: Vec<&EarlierCredit> = same_year
             .iter()
             .copied()

@@ -44,6 +44,32 @@ pub struct TdsRule {
     /// Another nature whose sums the law may count with this one's for the threshold. When the
     /// two together cross it but neither alone does, the deduction is unsupported.
     pub shares_threshold_with: Option<TdsNature>,
+    /// Which payers deduct.
+    pub payer: PayerRule,
+}
+
+/// Which payers deduct under a rule version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum PayerRule {
+    /// Every payer other than an individual or HUF within the turnover limit, which does not
+    /// deduct.
+    SpecifiedPerson,
+    /// Every payer; an individual or HUF within the turnover limit deducts too, under its own
+    /// limit.
+    AnyPerson {
+        /// The year's limit for an individual or HUF within the turnover limit.
+        within_limit: WithinLimit,
+    },
+}
+
+/// The year's limit for an individual or HUF within the turnover limit, under
+/// [`PayerRule::AnyPerson`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum WithinLimit {
+    /// No deduction while the year's sums do not exceed this.
+    Aggregate(Paise),
+    /// The Act's text does not settle the limit; the working is refused with this reason.
+    Unsettled(&'static str),
 }
 
 impl TdsRule {
@@ -148,12 +174,26 @@ const C393_8IV: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(iv): specified 
      s.397(2)(b)(i): 20% without PAN (incometaxindia.gov.in/income-tax-act-2025, read \
      2026-11-30).";
 
+const C194S: &str = "Income-tax Act 1961 s.194S(1): one per cent of the sum; (3): none where \
+     the year's consideration does not exceed Rs 50,000 when payable by a specified person (an \
+     individual or HUF within the turnover limit) or Rs 10,000 when payable by any other \
+     person; s.206AA: 20% without PAN (incometaxindia.gov.in/income-tax-act, read 2026-11-30).";
+const C393_8VI: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(vi): any person; 1%; s.393(4) \
+     Table Sl. 12(b): none where the year's value does not exceed Rs 10,000 for a payer other \
+     than in (a); s.397(2)(b)(i): 20% without PAN (incometaxindia.gov.in/income-tax-act-2025, \
+     read 2026-11-30).";
+const VDA_2025_WITHIN_LIMIT: &str = "Section 393(4) Table Sl. 12(a) gives Rs 50,000 for an \
+     individual or HUF within the turnover limit and with no business income, listing the two \
+     without saying whether both are needed; a business within the limit may be under Rs 50,000 \
+     or Rs 10,000, so work this deduction out by hand.";
+
 /// Every TDS rule version Ledgerly has, oldest first within each nature.
 #[allow(clippy::too_many_lines, reason = "a table of rule versions")]
 pub fn tds_rules() -> Vec<TdsRule> {
     use Regime::{Act1961, Act2025};
     use TdsNature::{
         Commission, Contractor, DirectorRemuneration, Perquisite, ProfessionalFees, TechnicalFees,
+        VirtualDigitalAsset,
     };
     let twenty = pct(20, 0);
     let rule = |nature,
@@ -179,6 +219,7 @@ pub fn tds_rules() -> Vec<TdsRule> {
         aggregate_limit: aggregate,
         no_pan_rate: twenty,
         shares_threshold_with: shares,
+        payer: PayerRule::SpecifiedPerson,
     };
 
     let r2025 = crate::regime::ACT_2025_START;
@@ -391,6 +432,42 @@ pub fn tds_rules() -> Vec<TdsRule> {
             Some(rupees(20_000)),
             None,
         ),
+        TdsRule {
+            payer: PayerRule::AnyPerson {
+                within_limit: WithinLimit::Aggregate(rupees(50_000)),
+            },
+            ..rule(
+                VirtualDigitalAsset,
+                Act1961,
+                "194S",
+                C194S,
+                FY24_START,
+                Some(LAST_1961),
+                pct(1, 0),
+                pct(1, 0),
+                None,
+                Some(rupees(10_000)),
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::AnyPerson {
+                within_limit: WithinLimit::Unsettled(VDA_2025_WITHIN_LIMIT),
+            },
+            ..rule(
+                VirtualDigitalAsset,
+                Act2025,
+                "393(1) Sl. 8(vi)",
+                C393_8VI,
+                r2025,
+                None,
+                pct(1, 0),
+                pct(1, 0),
+                None,
+                Some(rupees(10_000)),
+                None,
+            )
+        },
     ]
 }
 
