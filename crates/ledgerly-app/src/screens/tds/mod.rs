@@ -4,8 +4,10 @@
 //!
 //! Every figure is the engine's ([`ledgerly_api::Api::tds_outstandings`],
 //! [`ledgerly_api::Api::stat_payment_draft`], [`ledgerly_api::Api::quarterly_return`]). The screen
-//! only lists them. A company with no deductor details for the tax sees why, and no figure. The
-//! statement file for the validation utility is not written (see `design/PARITY-GAPS.md`).
+//! only lists them. A company with no deductor details for the tax sees why, and no figure.
+//! Ctrl+E on the quarterly return asks the questions the books do not answer, and the engine
+//! writes the statement file for the validation utility ([`ledgerly_api::Api::statement_file`]);
+//! the screen only saves its text where the user chooses.
 
 mod draw;
 mod fetch;
@@ -16,8 +18,9 @@ use ledgerly_api::tds::masters::DeductorDetails;
 use ledgerly_api::tds::payment::challan_field_problem;
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, StatPayment};
 use ledgerly_api::tds::rules::{DeducteeType, TcsNature, TdsNature};
-use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus};
-use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome};
+use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus, Regime};
+use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
+use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, StateCode};
 
 pub use fetch::{
     PayRequest, RoleKind, RolePick, RoleRow, TdsData, TdsFeed, last_quarter, month_of,
@@ -138,6 +141,28 @@ pub struct DetailsForm {
     pub name: String,
     /// That person's designation.
     pub designation: String,
+    /// Branch or division, for the statement file.
+    pub branch: String,
+    /// The deductor's e-mail.
+    pub email: String,
+    /// The deductor's country calling code.
+    pub phone_country: String,
+    /// The deductor's telephone number.
+    pub phone: String,
+    /// The responsible person's PAN.
+    pub responsible_pan: String,
+    /// The responsible person's address, one line per address line.
+    pub responsible_address: String,
+    /// The responsible person's state, as its two-digit GST state code.
+    pub responsible_state: String,
+    /// The responsible person's PIN code.
+    pub responsible_pin: String,
+    /// The responsible person's e-mail.
+    pub responsible_email: String,
+    /// The responsible person's country calling code.
+    pub responsible_phone_country: String,
+    /// The responsible person's mobile number.
+    pub responsible_mobile: String,
 }
 
 impl Default for DetailsForm {
@@ -148,7 +173,167 @@ impl Default for DetailsForm {
             office: DeductorOffice::Other,
             name: String::new(),
             designation: String::new(),
+            branch: String::new(),
+            email: String::new(),
+            phone_country: String::new(),
+            phone: String::new(),
+            responsible_pan: String::new(),
+            responsible_address: String::new(),
+            responsible_state: String::new(),
+            responsible_pin: String::new(),
+            responsible_email: String::new(),
+            responsible_phone_country: String::new(),
+            responsible_mobile: String::new(),
         }
+    }
+}
+
+impl DetailsForm {
+    /// The form filled from stored details.
+    fn from_details(d: &DeductorDetails) -> Self {
+        let c = &d.statement;
+        Self {
+            tan: d.tan.clone(),
+            status: d.status,
+            office: d.office,
+            name: d.responsible_name.clone(),
+            designation: d.responsible_designation.clone(),
+            branch: c.branch.clone(),
+            email: c.email.clone(),
+            phone_country: c.phone_country.clone(),
+            phone: c.phone.clone(),
+            responsible_pan: c.responsible_pan.clone(),
+            responsible_address: c.responsible_address.join("\n"),
+            responsible_state: c
+                .responsible_state
+                .map_or_else(String::new, |s| format!("{:02}", s.get())),
+            responsible_pin: c.responsible_pin.clone(),
+            responsible_email: c.responsible_email.clone(),
+            responsible_phone_country: c.responsible_phone_country.clone(),
+            responsible_mobile: c.responsible_mobile.clone(),
+        }
+    }
+}
+
+/// The state a typed two-digit GST state code names: `Ok(None)` when empty, `Err(())` when it
+/// is not a state code.
+fn typed_state(text: &str) -> Result<Option<StateCode>, ()> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let code: u8 = text.parse().map_err(|_| ())?;
+    StateCode::new(code).map(Some).map_err(|_| ())
+}
+
+/// One question of the statement form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Question {
+    /// A regular statement was filed for an earlier quarter.
+    Earlier,
+    /// The deductor's address changed since the last return (Forms 26Q and 27EQ).
+    Address,
+    /// The responsible person's address changed (Forms 26Q and 27EQ).
+    ResponsibleAddress,
+    /// TCS: every collectee is resident, the opted-out ones marked.
+    Confirm,
+    /// TCS: the collectee at this place of [`StatementQuestions::opted_out`] opted out of the
+    /// new tax regime.
+    OptedOut(usize),
+}
+
+/// The answers to the questions the statement file asks that the books do not answer, as
+/// typed and chosen. A yes or no is `None` until answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatementQuestions {
+    /// File sequence number, as typed.
+    pub sequence: String,
+    /// A regular statement was filed for an earlier quarter.
+    pub earlier_regular: Option<bool>,
+    /// Its token number, as typed.
+    pub previous_token: String,
+    /// The deductor's address changed (asked for Forms 26Q and 27EQ only).
+    pub address_changed: Option<bool>,
+    /// The responsible person's address changed (asked for Forms 26Q and 27EQ only).
+    pub responsible_address_changed: Option<bool>,
+    /// TCS: every collectee is resident in India.
+    pub collectees_confirmed: Option<bool>,
+    /// TCS: each collectee of the quarter, by name, and whether it opted out of the new tax
+    /// regime.
+    pub opted_out: Vec<(LedgerId, String, Option<bool>)>,
+    /// The form asks the address questions (the 1961 Act's forms).
+    ask_addresses: bool,
+    /// The form is for TCS.
+    tcs: bool,
+    /// The question the arrow keys answer, by its place in [`StatementQuestions::questions`].
+    at: usize,
+}
+
+impl StatementQuestions {
+    /// The questions in the order the form shows them.
+    fn questions(&self) -> Vec<Question> {
+        let mut out = vec![Question::Earlier];
+        if self.ask_addresses {
+            out.extend([Question::Address, Question::ResponsibleAddress]);
+        }
+        if self.tcs {
+            out.push(Question::Confirm);
+            out.extend((0..self.opted_out.len()).map(Question::OptedOut));
+        }
+        out
+    }
+
+    /// The answer to `q`.
+    fn answer(&self, q: Question) -> Option<bool> {
+        match q {
+            Question::Earlier => self.earlier_regular,
+            Question::Address => self.address_changed,
+            Question::ResponsibleAddress => self.responsible_address_changed,
+            Question::Confirm => self.collectees_confirmed,
+            Question::OptedOut(i) => self.opted_out.get(i).and_then(|c| c.2),
+        }
+    }
+
+    /// Answers `q`.
+    fn set(&mut self, q: Question, yes: bool) {
+        match q {
+            Question::Earlier => self.earlier_regular = Some(yes),
+            Question::Address => self.address_changed = Some(yes),
+            Question::ResponsibleAddress => self.responsible_address_changed = Some(yes),
+            Question::Confirm => self.collectees_confirmed = Some(yes),
+            Question::OptedOut(i) => {
+                if let Some(c) = self.opted_out.get_mut(i) {
+                    c.2 = Some(yes);
+                }
+            }
+        }
+    }
+
+    /// The engine's options, when every question is answered and the sequence is a number.
+    fn options(&self) -> Result<StatementOptions, &'static str> {
+        let qs = self.questions();
+        if qs.iter().any(|q| self.answer(*q).is_none()) {
+            return Err("tds.stmt.answer");
+        }
+        let sequence: u32 = match self.sequence.trim().parse() {
+            Ok(n) if n >= 1 => n,
+            Ok(_) | Err(_) => return Err("tds.stmt.bad_sequence"),
+        };
+        let token = self.previous_token.trim();
+        Ok(StatementOptions {
+            sequence,
+            earlier_regular: self.earlier_regular == Some(true),
+            previous_token: (!token.is_empty()).then(|| token.to_owned()),
+            address_changed: self.address_changed == Some(true),
+            responsible_address_changed: self.responsible_address_changed == Some(true),
+            collectees_confirmed: self.collectees_confirmed == Some(true),
+            opted_out: self
+                .opted_out
+                .iter()
+                .filter(|c| c.2 == Some(true))
+                .map(|c| c.0)
+                .collect(),
+        })
     }
 }
 
@@ -181,6 +366,10 @@ enum Cmd {
     ShowAll,
     /// Alt+R: enter the challan details.
     Reconcile,
+    /// Ctrl+E on the quarterly return: the statement form.
+    Statement,
+    /// A choice of the statement form was clicked: the question's place and yes or no.
+    Answer(usize, bool),
     /// Esc: close the open form, or back.
     Back,
 }
@@ -224,6 +413,10 @@ pub struct TdsScreen {
     listed: Listed,
     /// What the last action said, and whether it went wrong.
     notice: Option<(String, bool)>,
+    /// The statement form open on the quarterly return.
+    statement_form: Option<StatementQuestions>,
+    /// The statement file in the making: the file, or why it was refused.
+    statement: Latest<Result<StatementFile, String>>,
     /// The strings of the current language.
     tr: Tr,
 }
@@ -250,6 +443,8 @@ impl TdsScreen {
             challan_row: 0,
             listed: Listed::Pending,
             notice: None,
+            statement_form: None,
+            statement: Latest::default(),
             tr: crate::i18n::current(),
         }
     }
@@ -275,6 +470,17 @@ impl TdsScreen {
     /// The stat payment fields, to type into.
     pub fn form_mut(&mut self) -> &mut PaymentForm {
         &mut self.form
+    }
+
+    /// The deductor details fields.
+    #[must_use]
+    pub fn details(&self) -> &DetailsForm {
+        &self.details
+    }
+
+    /// The open statement form, to answer.
+    pub fn statement_form_mut(&mut self) -> Option<&mut StatementQuestions> {
+        self.statement_form.as_mut()
     }
 
     /// The deductor details fields, to type into.
@@ -305,6 +511,7 @@ impl TdsScreen {
         self.wanted
             || self.call.is_pending()
             || self.action.is_pending()
+            || self.statement.is_pending()
             || matches!(self.feed, TdsFeed::Loading)
     }
 
@@ -352,14 +559,7 @@ impl TdsScreen {
                     self.form_seeded = true;
                 }
                 if !self.details_seeded {
-                    let d = &data.details;
-                    self.details = DetailsForm {
-                        tan: d.tan.clone(),
-                        status: d.status,
-                        office: d.office,
-                        name: d.responsible_name.clone(),
-                        designation: d.responsible_designation.clone(),
-                    };
+                    self.details = DetailsForm::from_details(&data.details);
                     self.details_seeded = true;
                 }
             }
@@ -408,12 +608,105 @@ impl TdsScreen {
             Some(Done::Lost) => self.notice = Some((self.tr.t("tds.lost"), true)),
             None => {}
         }
+        match self.statement.poll() {
+            Some(Done::Ready(Ok(file))) => self.save_statement(&file),
+            Some(Done::Ready(Err(text))) => self.notice = Some((text, true)),
+            Some(Done::Lost) => self.notice = Some((self.tr.t("tds.lost"), true)),
+            None => {}
+        }
+    }
+
+    /// Asks where to save the engine's statement file and writes it there. Nothing is filed.
+    fn save_statement(&mut self, file: &StatementFile) {
+        let Some(path) = crate::ui::dialogs::save_file(
+            &self.tr.t("tds.stmt.dialog"),
+            Some(&file.file_name),
+            &[("Text", &["txt"])],
+        ) else {
+            self.notice = Some((self.tr.t("tds.stmt.cancelled"), true));
+            return;
+        };
+        let shown = crate::ui::shown_path::shown_path(&path);
+        self.notice = Some(match std::fs::write(&path, &file.text) {
+            Ok(()) => {
+                self.statement_form = None;
+                (self.tr.tf("tds.stmt.written", &[("path", &shown)]), false)
+            }
+            Err(e) => (
+                self.tr.tf(
+                    "tds.stmt.failed",
+                    &[("path", &shown), ("error", &e.to_string())],
+                ),
+                true,
+            ),
+        });
+    }
+
+    /// Ctrl+E: the statement form for the quarter the return tab shows.
+    fn open_statement(&mut self) {
+        let TdsFeed::Ready(data) = &self.feed else {
+            return;
+        };
+        let Outcome::Value(r) = &data.ret else {
+            return;
+        };
+        let mut opted_out: Vec<(LedgerId, String, Option<bool>)> = Vec::new();
+        if r.tax == TaxKind::Tcs {
+            for row in &r.deductees {
+                if let Some(id) = row.party
+                    && !opted_out.iter().any(|c| c.0 == id)
+                {
+                    opted_out.push((id, row.party_name.clone(), None));
+                }
+            }
+        }
+        self.statement_form = Some(StatementQuestions {
+            sequence: "1".to_owned(),
+            earlier_regular: None,
+            previous_token: String::new(),
+            address_changed: None,
+            responsible_address_changed: None,
+            collectees_confirmed: None,
+            opted_out,
+            ask_addresses: r.regime == Regime::Act1961,
+            tcs: r.tax == TaxKind::Tcs,
+            at: 0,
+        });
+        self.notice = None;
+    }
+
+    /// Ctrl+A on the statement form: the engine writes the file, or says why not.
+    fn write_statement(&mut self, worker: Option<&crate::worker::ApiWorker>) {
+        let Some(worker) = worker else {
+            return;
+        };
+        let Some(f) = &self.statement_form else {
+            return;
+        };
+        if self.statement.is_pending() {
+            return;
+        }
+        let options = match f.options() {
+            Ok(o) => o,
+            Err(key) => {
+                self.refuse(self.tr.t(key));
+                return;
+            }
+        };
+        let (tax, (year, quarter), tr) = (self.tax, last_quarter(self.today), self.tr.clone());
+        self.statement.start(worker, move |api| {
+            fetch::statement(api, tax, year, quarter, &options)
+                .map_err(|reason| tr.tf("tds.stmt.refused", &[("reason", &reason)]))
+        });
     }
 
     fn apply(&mut self, cmd: Cmd, worker: Option<&crate::worker::ApiWorker>) -> ScreenAction {
         match cmd {
             Cmd::Back => {
-                if self.role_form.take().is_none() && self.challan_form.take().is_none() {
+                if self.role_form.take().is_none()
+                    && self.challan_form.take().is_none()
+                    && self.statement_form.take().is_none()
+                {
                     return ScreenAction::Pop;
                 }
             }
@@ -421,11 +714,29 @@ impl TdsScreen {
                 self.tab = tab;
                 self.role_form = None;
                 self.challan_form = None;
+                self.statement_form = None;
+            }
+            Cmd::Statement => {
+                if self.tab == TdsTab::Return && self.statement_form.is_none() {
+                    self.open_statement();
+                }
+            }
+            Cmd::Answer(place, yes) => {
+                if let Some(f) = &mut self.statement_form
+                    && let Some(q) = f.questions().get(place).copied()
+                {
+                    f.at = place;
+                    f.set(q, yes);
+                }
             }
             Cmd::Up(n) => self.step(n, false),
             Cmd::Down(n) => self.step(n, true),
             Cmd::Open => self.open(),
             Cmd::NextList => {
+                if let Some(f) = &mut self.statement_form {
+                    let len = f.questions().len().max(1);
+                    f.at = f.at.saturating_add(1) % len;
+                }
                 if let Some(f) = &mut self.role_form {
                     f.list = usize::from(f.list == 0 && f.pick.kind != RoleKind::None);
                 }
@@ -462,6 +773,7 @@ impl TdsScreen {
                 self.details_seeded = false;
                 self.role_form = None;
                 self.challan_form = None;
+                self.statement_form = None;
                 self.role_row = 0;
                 self.challan_row = 0;
                 self.notice = None;
@@ -473,7 +785,8 @@ impl TdsScreen {
                 TdsTab::Payment => self.post(worker),
                 TdsTab::Details if self.role_form.is_some() => self.save_role(worker),
                 TdsTab::Details => self.save_details(worker),
-                TdsTab::Outstandings | TdsTab::Return | TdsTab::Challans => {}
+                TdsTab::Return => self.write_statement(worker),
+                TdsTab::Outstandings | TdsTab::Challans => {}
             },
         }
         ScreenAction::Stay
@@ -500,6 +813,13 @@ impl TdsScreen {
                 at.saturating_sub(n).min(last)
             }
         };
+        if let Some(f) = &mut self.statement_form {
+            // The choices are No then Yes: down is Yes, up is No.
+            if let Some(q) = f.questions().get(f.at).copied() {
+                f.set(q, down);
+            }
+            return;
+        }
         let tax = self.tax;
         if let Some(f) = &mut self.role_form {
             let len = list_len(tax, f.pick.kind, f.list);
@@ -720,13 +1040,42 @@ impl TdsScreen {
             self.refuse(self.tr.t("tds.details.need_person"));
             return;
         }
+        let Ok(responsible_state) = typed_state(&d.responsible_state) else {
+            self.refuse(self.tr.t("tds.details.bad_state"));
+            return;
+        };
+        // What the form does not show (the countries) is kept as stored.
+        let mut contact = match &self.feed {
+            TdsFeed::Ready(data) => (*data.details.statement).clone(),
+            TdsFeed::NotEnabled { .. } | TdsFeed::Loading | TdsFeed::Failed(_) => {
+                ledgerly_api::tds::masters::StatementContact::default()
+            }
+        };
+        let trim = |s: &str| s.trim().to_owned();
+        contact.branch = trim(&d.branch);
+        contact.email = trim(&d.email);
+        contact.phone_country = trim(&d.phone_country);
+        contact.phone = trim(&d.phone);
+        contact.responsible_pan = trim(&d.responsible_pan);
+        contact.responsible_address = d
+            .responsible_address
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect();
+        contact.responsible_state = responsible_state;
+        contact.responsible_pin = trim(&d.responsible_pin);
+        contact.responsible_email = trim(&d.responsible_email);
+        contact.responsible_phone_country = trim(&d.responsible_phone_country);
+        contact.responsible_mobile = trim(&d.responsible_mobile);
         let details = DeductorDetails {
             tan: d.tan.trim().to_owned(),
             status: d.status,
             office: d.office,
             responsible_name: d.name.trim().to_owned(),
             responsible_designation: d.designation.trim().to_owned(),
-            statement: Box::default(),
+            statement: Box::new(contact),
         };
         let (tax, saved) = (self.tax, self.tr.t("tds.details.saved"));
         self.action.start(worker, move |api| {
@@ -825,7 +1174,7 @@ fn set_place(tax: TaxKind, pick: &mut RolePick, list: usize, place: usize) {
 
 /// Reads the screen's keys. The number keys and T are not read while a text field has the
 /// keyboard; Ctrl+A, Ctrl+Enter and Esc are.
-fn read_keys(ui: &Ui, tab: TdsTab, role_open: bool) -> Vec<Cmd> {
+fn read_keys(ui: &Ui, tab: TdsTab, list_open: bool) -> Vec<Cmd> {
     use egui::{Key, Modifiers};
     let ctx = ui.ctx();
     let typing = ctx.egui_wants_keyboard_input();
@@ -847,7 +1196,7 @@ fn read_keys(ui: &Ui, tab: TdsTab, role_open: bool) -> Vec<Cmd> {
             let up = i.count_and_consume_key(Modifiers::NONE, Key::ArrowUp);
             let down = i.count_and_consume_key(Modifiers::NONE, Key::ArrowDown);
             // Tab first, so Tab then an arrow in one frame moves in the second list.
-            if role_open && i.consume_key(Modifiers::NONE, Key::Tab) {
+            if list_open && i.consume_key(Modifiers::NONE, Key::Tab) {
                 out.push(Cmd::NextList);
             }
             if up > 0 {
@@ -867,6 +1216,9 @@ fn read_keys(ui: &Ui, tab: TdsTab, role_open: bool) -> Vec<Cmd> {
             if i.consume_key(Modifiers::ALT, Key::R) {
                 out.push(Cmd::Reconcile);
             }
+        }
+        if tab == TdsTab::Return && i.consume_key(Modifiers::COMMAND, Key::E) {
+            out.push(Cmd::Statement);
         }
         if i.consume_key(Modifiers::COMMAND, Key::Enter) {
             out.push(Cmd::Alter);
@@ -898,6 +1250,7 @@ impl Screen for TdsScreen {
             TdsTab::Details => tr.tf("tds.key.details_name", &[("tax", tax)]),
             TdsTab::Challans if self.challan_form.is_some() => tr.t("tds.challan"),
             TdsTab::Challans => tr.t("tds.tab.challans"),
+            TdsTab::Return if self.statement_form.is_some() => tr.t("tds.key.statement"),
             TdsTab::Outstandings | TdsTab::Return => tr.t("tds.title"),
         }
     }
@@ -941,7 +1294,18 @@ impl Screen for TdsScreen {
                 KeyHint::new(TABS, tr.t("tds.key.tabs")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ],
-            TdsTab::Outstandings | TdsTab::Return => vec![
+            TdsTab::Return if self.statement_form.is_some() => vec![
+                KeyHint::new("Tab", tr.t("tds.key.next_field")),
+                KeyHint::new("Ctrl+A", tr.t("tds.key.write")),
+                KeyHint::new("Esc", tr.t("tds.key.cancel")),
+            ],
+            TdsTab::Return => vec![
+                KeyHint::new(TABS, tr.t("tds.key.tabs")),
+                KeyHint::new("Ctrl+E", tr.t("tds.key.statement")),
+                KeyHint::new("T", tr.t("tds.key.toggle")),
+                KeyHint::new("Esc", tr.t("chrome.back")),
+            ],
+            TdsTab::Outstandings => vec![
                 KeyHint::new(TABS, tr.t("tds.key.tabs")),
                 KeyHint::new("T", tr.t("tds.key.toggle")),
                 KeyHint::new("Ctrl+Enter", tr.t("tds.alter")),
@@ -958,7 +1322,8 @@ impl Screen for TdsScreen {
         self.tr = ctx.tr.clone();
         let worker = ctx.api.as_ref();
         let mut action = ScreenAction::Stay;
-        for cmd in read_keys(ui, self.tab, self.role_form.is_some()) {
+        let list_open = self.role_form.is_some() || self.statement_form.is_some();
+        for cmd in read_keys(ui, self.tab, list_open) {
             if matches!(self.apply(cmd, worker), ScreenAction::Pop) {
                 action = ScreenAction::Pop;
             }

@@ -3392,6 +3392,9 @@ enum SaveTarget {
     /// A new `.pdf` file in a folder that exists, named as the cheque books screen suggests for
     /// PY/0318 (the mock's `cheque-book.printed`).
     ChequePdf,
+    /// A new `.txt` file in a folder that exists, named as the TDS screen suggests for the TDS
+    /// sample's Form 140 of July to September 2026 (the mock's `tds.statement-written`).
+    TdsStatement,
 }
 
 impl SaveTarget {
@@ -3413,6 +3416,11 @@ impl SaveTarget {
             }
             SaveTarget::ChequePdf => {
                 let path = dir.join("cheque-PY-0318.pdf");
+                let _removed = std::fs::remove_file(&path);
+                path
+            }
+            SaveTarget::TdsStatement => {
+                let path = dir.join("PNEI04521K_140_Q2_2026-27.txt");
                 let _removed = std::fs::remove_file(&path);
                 path
             }
@@ -4448,6 +4456,64 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::Num3, NONE)])
             .wait(10)
+            .expect("TDS and TCS", None),
+        // S27: Ctrl+E on the return asks the statement file's questions, none chosen; up answers
+        // No, and Ctrl+A is refused while September's deduction is unpaid.
+        shot("tds.statement", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(10)
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .wait(10)
+            .expect("TDS and TCS", None),
+        shot("tds.statement-refused", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(10)
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .wait(10)
+            .press(&[(Key::ArrowUp, NONE)])
+            .wait(10)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .expect("TDS and TCS", None),
+        // September's deduction paid, its challan reconciled, then the file written.
+        shot("tds.statement-written", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num2, NONE)])
+            .wait(30)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .press(&[(Key::Num5, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .type_text("0510308")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("00061")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("21-11-2026")
+            .wait(10)
+            .press(&[(Key::R, Modifiers::ALT)])
+            .wait(60)
+            .press(&[(Key::Num3, NONE)])
+            .wait(30)
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .wait(10)
+            .press(&[(Key::ArrowUp, NONE)])
+            .wait(10)
+            .script_save(SaveTarget::TdsStatement)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
             .expect("TDS and TCS", None),
         shot("tds.details", &[palette])
             .on(Fixture::Tds)
