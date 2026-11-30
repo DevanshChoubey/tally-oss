@@ -14,7 +14,7 @@ use ledgerly_core::{LedgerId, Outcome, StateCode};
 use ledgerly_model::TaxLedgerKind;
 use ledgerly_store::Event;
 use ledgerly_tds::{
-    DeducteeType, DeductorOffice, DeductorStatus, LowerCertificate, TcsNature, TdsNature,
+    DeducteeType, DeductorOffice, DeductorStatus, LowerCertificate, PayeeAge, TcsNature, TdsNature,
 };
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +55,11 @@ pub struct DeductorDetails {
     /// Explanation; 2025 s.402(6)). A year not listed is not answered.
     #[serde(default)]
     pub buyer_years: BTreeMap<i32, bool>,
+    /// The company is a banking company, a co-operative society engaged in banking or a post
+    /// office, which has its own limits for TDS on interest (1961 s.194A(3)(i)(a); 2025
+    /// s.393(1) Table Sl. 5(ii)). Absent in details saved before it was asked: not a bank.
+    #[serde(default)]
+    pub bank: bool,
 }
 
 /// The deductor's and the responsible person's contact details the statement file asks for
@@ -117,6 +122,10 @@ pub enum TdsLedgerRole {
         deductee: DeducteeType,
         /// Lower-deduction certificates.
         certificates: Vec<NatureCertificate>,
+        /// What the books record of the party's age, for the senior-citizen limit on interest
+        /// paid by a bank. Absent in roles saved before it was asked: not recorded.
+        #[serde(default)]
+        age: PayeeAge,
     },
     /// An expense ledger TDS applies to ("Is TDS Applicable").
     Expense {
@@ -418,15 +427,20 @@ impl Api {
         ledger: LedgerId,
         choice: TdsRoleChoice,
     ) -> Result<Outcome<()>, ApiError> {
-        let kept = match self.tds_ledger_roles()?.remove(&ledger) {
-            Some(TdsLedgerRole::Deductee { certificates, .. }) => certificates,
-            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => Vec::new(),
+        let (kept, age) = match self.tds_ledger_roles()?.remove(&ledger) {
+            Some(TdsLedgerRole::Deductee {
+                certificates, age, ..
+            }) => (certificates, age),
+            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
+                (Vec::new(), PayeeAge::NotRecorded)
+            }
         };
         let role = match choice {
             TdsRoleChoice::NotApplicable => None,
             TdsRoleChoice::Deductee(deductee) => Some(TdsLedgerRole::Deductee {
                 deductee,
                 certificates: kept,
+                age,
             }),
             TdsRoleChoice::Expense(nature) => Some(TdsLedgerRole::Expense { nature }),
             TdsRoleChoice::Duty(nature) => Some(TdsLedgerRole::Duty { nature }),

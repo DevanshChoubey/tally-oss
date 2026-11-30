@@ -275,6 +275,7 @@ fn tcs_on_sales(api: &mut ledgerly_api::Api, books: &ledgerly_model::Books) {
         responsible_name: "Meera Patwardhan".to_owned(),
         responsible_designation: "Director".to_owned(),
         buyer_years: std::collections::BTreeMap::new(),
+        bank: false,
         statement: Box::default(),
     };
     assert_eq!(

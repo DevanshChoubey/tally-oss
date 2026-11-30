@@ -699,3 +699,42 @@ fn interest_rows_take_94a_and_1020_1021_or_1022_by_provision() {
         );
     }
 }
+
+#[test]
+fn a_payee_sixty_by_the_last_day_of_the_year_is_a_senior_citizen() {
+    // provenance: derived — 1961 s.194A(3) Explanation: "of the age of sixty years or more at
+    // any time during the relevant previous year". For 2025-26 (1-4-2025 to 31-3-2026), one
+    // born 31-3-1966 is sixty on 31-3-2026; one born 2-4-1966 is sixty on 2-4-2026, after the
+    // year.
+    use ledgerly_tds::PayeeAge;
+    let on = date!(2025 - 10 - 01);
+    let senior = |born| match PayeeAge::BornOn(born).senior_citizen(on) {
+        Ok(Outcome::Value(v)) => v,
+        other => panic!("{born}: {other:?}"),
+    };
+    assert_eq!(senior(date!(1966 - 03 - 31)), Some(true));
+    assert_eq!(senior(date!(1950 - 07 - 15)), Some(true));
+    assert_eq!(senior(date!(1966 - 04 - 02)), Some(false));
+    assert_eq!(senior(date!(1990 - 01 - 01)), Some(false));
+    assert!(matches!(
+        PayeeAge::NotAnIndividual.senior_citizen(on),
+        Ok(Outcome::Value(Some(false)))
+    ));
+    assert!(matches!(
+        PayeeAge::NotRecorded.senior_citizen(on),
+        Ok(Outcome::Value(None))
+    ));
+}
+
+#[test]
+fn a_payee_born_on_1_april_sixty_years_before_the_year_ends_is_unsupported() {
+    // provenance: derived — born 1-4-1966, the sixtieth anniversary is 1-4-2026, the day after
+    // 2025-26 ends. Whether a person attains an age on the day before the anniversary was not
+    // read in a source, so the books cannot say whether this payee is a senior citizen in
+    // 2025-26.
+    use ledgerly_tds::PayeeAge;
+    assert!(matches!(
+        PayeeAge::BornOn(date!(1966 - 04 - 01)).senior_citizen(date!(2025 - 10 - 01)),
+        Ok(Outcome::Unsupported(_))
+    ));
+}

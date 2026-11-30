@@ -19,7 +19,7 @@ mod s25_tds_fixture;
 use ledgerly_api::tds::masters::{
     GoodsCertificate, NatureCertificate, TcsLedgerRole, TcsRoleChoice, TdsLedgerRole, TdsRoleChoice,
 };
-use ledgerly_api::tds::rules::{DeducteeType, LowerCertificate, TcsNature, TdsNature};
+use ledgerly_api::tds::rules::{DeducteeType, LowerCertificate, PayeeAge, TcsNature, TdsNature};
 use ledgerly_core::{Decimal, Outcome, Rate};
 use s25_tds_fixture::*;
 use time::macros::date;
@@ -42,6 +42,7 @@ fn a_new_deductee_type_keeps_the_certificates() {
             nature: TdsNature::Contractor,
             certificate: certificate(),
         }],
+        age: PayeeAge::NotRecorded,
     };
     api.set_tds_ledger_role(BUILDER, Some(&with_cert)).unwrap();
     assert_eq!(
@@ -57,6 +58,7 @@ fn a_new_deductee_type_keeps_the_certificates() {
                 nature: TdsNature::Contractor,
                 certificate: certificate(),
             }],
+            age: PayeeAge::NotRecorded,
         })
     );
 }
@@ -105,6 +107,7 @@ fn a_new_deductee_starts_with_no_certificates_and_not_applicable_clears() {
         Some(&TdsLedgerRole::Deductee {
             deductee: DeducteeType::IndividualHuf,
             certificates: Vec::new(),
+            age: PayeeAge::NotRecorded,
         })
     );
     assert_eq!(

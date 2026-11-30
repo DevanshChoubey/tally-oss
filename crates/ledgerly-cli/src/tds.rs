@@ -20,8 +20,8 @@ use ledgerly_api::tds::masters::{
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
 use ledgerly_api::tds::rules::{
-    DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate, RateBasis,
-    TcsNature, TcsStatus, TdsNature,
+    DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate, PayeeAge,
+    RateBasis, TcsNature, TcsStatus, TdsNature,
 };
 use ledgerly_api::tds::statement::StatementOptions;
 use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_working};
@@ -164,6 +164,10 @@ pub(crate) struct DeductorArgs {
     /// the year before (s.194Q purchase of goods).
     #[arg(long, value_enum, requires = "buyer_year")]
     buyer: Option<YesNo>,
+    /// Whether the company is a banking company, co-operative bank or post office, which has
+    /// its own limits for TDS on interest (TDS only).
+    #[arg(long, value_enum)]
+    bank: Option<YesNo>,
     #[command(flatten)]
     contact: ContactArgs,
 }
@@ -337,6 +341,10 @@ pub(crate) struct LedgerArgs {
     /// Last day the certificate is valid (YYYY-MM-DD).
     #[arg(long)]
     certificate_to: Option<String>,
+    /// A deductee's age, for the senior-citizen limit on interest paid by a bank: a date of
+    /// birth (YYYY-MM-DD), `not_individual` or `not_recorded`. Kept as stored when not given.
+    #[arg(long)]
+    age: Option<String>,
 }
 
 /// Arguments of `tds working`.
@@ -536,6 +544,13 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         || a.office.is_some()
         || a.name.is_some()
         || a.designation.is_some();
+    if a.bank.is_some() && kind == TaxKind::Tcs {
+        return Ok(refuse(
+            "Bank",
+            "the bank answer is for TDS (interest); give --tax tds",
+        ));
+    }
+    let bank = a.bank.map(YesNo::yes);
     if a.buyer_year.is_some() && kind == TaxKind::Tcs {
         return Ok(refuse(
             "Buyer year",
@@ -548,7 +563,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     {
         return Ok(refuse("Buyer year", "not a year the calendar can hold"));
     }
-    if !any_flag && !a.off && !a.contact.any() && buyer.is_none() {
+    if !any_flag && !a.off && !a.contact.any() && buyer.is_none() && bank.is_none() {
         show_deductor(&open_company(&a.file)?, kind)?;
         return Ok(ExitCode::SUCCESS);
     }
@@ -572,6 +587,9 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         if let Some((year, answer)) = buyer {
             details.buyer_years.insert(year, answer);
         }
+        if let Some(bank) = bank {
+            details.bank = bank;
+        }
         take!(api.set_deductor_details(kind, Some(&details))?);
         println!("{} details saved", kind.label());
         return Ok(ExitCode::SUCCESS);
@@ -587,8 +605,8 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let Some(status) = DeductorStatus::from_code(status) else {
         return Ok(refuse("Deductor status", "not a known status code"));
     };
-    let (mut contact, mut buyer_years) =
-        stored.map_or_else(Default::default, |d| (d.statement, d.buyer_years));
+    let (mut contact, mut buyer_years, stored_bank) =
+        stored.map_or_else(Default::default, |d| (d.statement, d.buyer_years, d.bank));
     if let Some((year, answer)) = buyer {
         buyer_years.insert(year, answer);
     }
@@ -606,6 +624,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         responsible_designation: a.designation.clone().unwrap_or_default(),
         buyer_years,
         statement: contact,
+        bank: bank.unwrap_or(stored_bank),
     };
     take!(api.set_deductor_details(kind, Some(&details))?);
     println!("{} details saved", kind.label());
@@ -628,6 +647,9 @@ fn show_deductor(api: &Api, kind: TaxKind) -> anyhow::Result<()> {
                 let label = FinancialYear::april(*year)
                     .map_or_else(|_| year.to_string(), FinancialYear::label);
                 println!("buyer {label}\t{}", if *answer { "yes" } else { "no" });
+            }
+            if kind == TaxKind::Tds {
+                println!("bank\t{}", if d.bank { "yes" } else { "no" });
             }
         }
     }
@@ -656,6 +678,22 @@ fn certificate(a: &LedgerArgs) -> anyhow::Result<Option<LowerCertificate>> {
     }))
 }
 
+/// The deductee's age given with `--age`.
+fn payee_age(text: &str) -> Result<PayeeAge, ExitCode> {
+    match text {
+        "not_recorded" => Ok(PayeeAge::NotRecorded),
+        "not_individual" => Ok(PayeeAge::NotAnIndividual),
+        date => parse_date("--age", date)
+            .map(PayeeAge::BornOn)
+            .map_err(|_| {
+                refuse(
+                    "Age",
+                    "give --age as a date of birth (YYYY-MM-DD), not_individual or not_recorded",
+                )
+            }),
+    }
+}
+
 /// The deductee or buyer type given with `--deductee-type`.
 fn deductee_type(a: &LedgerArgs) -> Result<DeducteeType, ExitCode> {
     a.deductee_type
@@ -679,16 +717,29 @@ fn tds_role(
         None => None,
     };
     let cert = certificate(a)?;
+    if a.age.is_some() && !matches!(a.role, RoleFlag::Deductee) {
+        return Ok(Err(refuse(
+            "Age",
+            "--age is for a deductee (--role deductee)",
+        )));
+    }
     Ok(match a.role {
         RoleFlag::None => Ok(None),
         RoleFlag::Deductee => match deductee_type(a) {
             Err(code) => Err(code),
             Ok(deductee) => {
-                let mut certificates = match current {
-                    Some(TdsLedgerRole::Deductee { certificates, .. }) => certificates.clone(),
+                let (mut certificates, stored_age) = match current {
+                    Some(TdsLedgerRole::Deductee {
+                        certificates, age, ..
+                    }) => (certificates.clone(), *age),
                     Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
-                        Vec::new()
+                        (Vec::new(), PayeeAge::NotRecorded)
                     }
+                };
+                let age = match a.age.as_deref().map(payee_age) {
+                    None => stored_age,
+                    Some(Ok(age)) => age,
+                    Some(Err(code)) => return Ok(Err(code)),
                 };
                 match (cert, nature) {
                     (Some(certificate), Some(nature)) => {
@@ -709,6 +760,7 @@ fn tds_role(
                 Ok(Some(TdsLedgerRole::Deductee {
                     deductee,
                     certificates,
+                    age,
                 }))
             }
         },
@@ -829,8 +881,14 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
                     TdsLedgerRole::Deductee {
                         deductee,
                         certificates,
+                        age,
                     } => {
                         println!("{name}\tdeductee\t{}", deductee.code());
+                        match age {
+                            PayeeAge::NotRecorded => {}
+                            PayeeAge::NotAnIndividual => println!("{name}\tage\tnot_individual"),
+                            PayeeAge::BornOn(born) => println!("{name}\tborn\t{born}"),
+                        }
                         for c in certificates {
                             println!(
                                 "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",

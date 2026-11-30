@@ -29,7 +29,7 @@ pub use deduct::{
 };
 pub use due::{DeductorOffice, deposit_due_date};
 pub use error::TdsError;
-pub use nature::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
+pub use nature::{DeducteeType, DeductorStatus, PayeeAge, TcsNature, TdsNature};
 pub use pack::{
     BankInterest, PayerRule, TaxBase, TcsRule, TdsRule, WithinLimit, tcs_rule, tcs_rules, tds_rule,
     tds_rules,

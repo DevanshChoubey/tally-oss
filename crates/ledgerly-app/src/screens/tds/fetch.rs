@@ -202,6 +202,7 @@ fn tds_role(role: &TdsLedgerRole) -> (&'static str, String, RolePick) {
         TdsLedgerRole::Deductee {
             deductee,
             certificates,
+            age: _,
         } => {
             pick.kind = RoleKind::Party;
             pick.party = *deductee;

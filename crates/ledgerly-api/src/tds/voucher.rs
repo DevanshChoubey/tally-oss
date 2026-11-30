@@ -309,6 +309,7 @@ impl Api {
         let Some(TdsLedgerRole::Deductee {
             deductee,
             certificates,
+            age,
         }) = roles.get(&shape.party)
         else {
             return unsupported("TDS without one deductee", "The party is not a deductee.");
@@ -323,6 +324,17 @@ impl Api {
             .iter()
             .find(|c| c.nature == shape.nature && c.certificate.covers(voucher.date))
             .map(|c| c.certificate.clone());
+        // The age matters only for interest paid by a bank; elsewhere an unsettled age is not
+        // asked.
+        let senior_citizen = match age.senior_citizen(voucher.date)? {
+            Outcome::Value(senior) => senior,
+            Outcome::Unsupported(u) => {
+                if deductor.bank && shape.nature == TdsNature::Interest {
+                    return Ok(Outcome::Unsupported(u));
+                }
+                None
+            }
+        };
         // The buyer answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
         let input = TdsInput {
@@ -335,8 +347,8 @@ impl Api {
             amount: shape.base,
             earlier: earlier_credits(&books, &roles, voucher, shape.party)?,
             buyer: deductor.buyer_years.get(&year.start.year()).copied(),
-            bank_payer: false,
-            senior_citizen: None,
+            bank_payer: deductor.bank,
+            senior_citizen,
         };
         Ok(deduct_tds(&input)?.map(Some))
     }
