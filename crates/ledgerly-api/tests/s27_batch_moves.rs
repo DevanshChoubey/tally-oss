@@ -164,14 +164,14 @@ fn closing_by_batch(api: &ledgerly_api::Api) -> Vec<(String, Option<Cell>)> {
         .collect()
 }
 
-fn qty(n: i64) -> Option<Cell> {
-    Some(Cell::Qty(Qty(Decimal::from(n))))
+fn qty(n: i64) -> Cell {
+    Cell::Qty(Qty(Decimal::from(n)))
 }
 
 fn rows(expected: &[(&str, i64)]) -> Vec<(String, Option<Cell>)> {
     expected
         .iter()
-        .map(|(l, n)| ((*l).to_owned(), qty(*n)))
+        .map(|(l, n)| ((*l).to_owned(), Some(qty(*n))))
         .collect()
 }
 

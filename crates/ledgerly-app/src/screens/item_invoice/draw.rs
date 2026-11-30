@@ -294,6 +294,10 @@ pub fn tax_rows(block: &GstBlock, tr: &Tr) -> Vec<(String, String)> {
 /// (index.html:2037 has no such row), and a round-off that is not nothing is always shown.
 #[must_use]
 pub(super) fn tax_rows_for(block: &GstBlock, kind: InvoiceKind, tr: &Tr) -> Vec<(String, String)> {
+    // The invoice of a company without GST has no taxable value, tax or round-off: only its total.
+    if block.stored.is_none() {
+        return Vec::new();
+    }
     let plain_heads = match kind {
         InvoiceKind::Sales => false,
         InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => true,
@@ -1960,7 +1964,7 @@ impl ItemInvoiceScreen {
         masters: &Masters,
         block: &GstBlock,
     ) -> Option<(String, &'static str, String)> {
-        if self.zero_rated == Some(ZeroRatedParty::Overseas) {
+        if self.zero_rated == Some(ZeroRatedParty::Overseas) || block.stored.is_none() {
             return None;
         }
         let place = super::parse_place(&self.draft.place_text).ok()?;
@@ -2911,7 +2915,12 @@ impl ItemInvoiceScreen {
             && let Some(voucher) = self.take_compute_request(&books.masters)
         {
             self.einvoice = EInvoiceState::Unknown;
-            let ticket = compute::send(worker, voucher.clone(), self.requested_bills().to_vec());
+            let ticket = compute::send(
+                worker,
+                voucher.clone(),
+                self.requested_bills().to_vec(),
+                self.draft.gst_enabled,
+            );
             self.computing = Some((voucher, ticket));
         }
         if self.computing.is_some() {

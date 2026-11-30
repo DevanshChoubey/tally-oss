@@ -9,7 +9,7 @@ use ledgerly_api::PartyBill;
 use ledgerly_api::is_gst_tax_ledger;
 use ledgerly_core::{
     Date, Decimal, DrCr, FinancialYear, LedgerId, MoneyError, Paise, Qty, Rate, RoundingRule,
-    SignedAmount, StockItemId, VoucherTypeId, round_rupees_to_paise,
+    SignedAmount, StateCode, StockItemId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
     Batch, BillRefKind, ForexAmount, ForexTarget, InventoryLine, LedgerLine, LineForex, Masters,
@@ -341,6 +341,12 @@ pub struct InvoiceDraft {
     /// "Pricing level applicable" when the party is picked, and changeable; `None` is Not
     /// Applicable. The voucher does not record it; it only chooses the rates offered.
     pub price_level: Option<String>,
+    /// Whether the company has GST enabled (round s27). A company without GST enters its
+    /// invoices with no tax: no place of supply is asked or read, and the accounting lines are
+    /// the party and the sales or purchase ledgers alone
+    /// (<https://help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/>,
+    /// read 2026-11-30). `true` for a new draft; the screen sets it from the company.
+    pub gst_enabled: bool,
 }
 
 /// The order an invoice is made against: its Order No. and the items the engine lists as
@@ -386,6 +392,7 @@ impl InvoiceDraft {
             tracking: None,
             order: None,
             price_level: None,
+            gst_enabled: true,
         }
     }
 
@@ -626,6 +633,18 @@ impl InvoiceDraft {
         }
     }
 
+    /// The place of supply as typed: none for an export, whose place is outside India and not
+    /// read (IGST Act s.7(5)), and none for a company without GST, which is not asked one.
+    fn place(&self, zero_rated: Option<ZeroRatedParty>) -> Result<Option<StateCode>, InvoiceError> {
+        if !self.gst_enabled {
+            return Ok(None);
+        }
+        match zero_rated {
+            Some(ZeroRatedParty::Overseas) => Ok(None),
+            Some(ZeroRatedParty::Sez) | None => Ok(Some(parse_place(&self.place_text)?)),
+        }
+    }
+
     fn build(
         &self,
         masters: &Masters,
@@ -649,10 +668,7 @@ impl InvoiceDraft {
         let zero_rated = zero_rated_party(masters, Some(party));
         // An export's place of supply is outside India: it is not asked, and the engine does not
         // read one (IGST Act s.7(5)).
-        let place = match zero_rated {
-            Some(ZeroRatedParty::Overseas) => None,
-            Some(ZeroRatedParty::Sez) | None => Some(parse_place(&self.place_text)?),
-        };
+        let place = self.place(zero_rated)?;
         let extra = match self.kind {
             InvoiceKind::Sales => self.export.extra(zero_rated, fy)?,
             InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {

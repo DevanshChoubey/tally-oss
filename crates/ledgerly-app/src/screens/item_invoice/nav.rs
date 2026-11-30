@@ -75,6 +75,10 @@ impl ItemInvoiceScreen {
                 head.push(Field::Place);
             }
         }
+        // A company without GST is not asked a place of supply (round s27).
+        if !self.draft.gst_enabled {
+            head.retain(|f| *f != Field::Place);
+        }
         let mut order = head;
         order.extend(self.bill_fields());
         match self.draft.mode {

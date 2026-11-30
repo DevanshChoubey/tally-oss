@@ -564,7 +564,7 @@ fn agrees_with_totals(lines: &[GstLine], breakup: &GstBreakup) -> Result<bool, M
     Ok(true)
 }
 
-fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
+pub(crate) fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
         ledger,
         amount,
@@ -595,7 +595,7 @@ fn rounding_ledger(books: &Books) -> Option<LedgerId> {
     clippy::too_many_lines,
     reason = "one pass over the typed references, with a refusal per rule; splitting it would scatter one rule"
 )]
-fn party_bills(
+pub(crate) fn party_bills(
     books: &Books,
     party: LedgerId,
     total: Paise,
@@ -1007,7 +1007,7 @@ fn rate_rows(breakup: &GstBreakup) -> Result<Vec<RateRow>, GstError> {
 }
 
 /// The sales or purchase ledgers of an item invoice, with the sum of its inventory lines on each.
-fn item_accounts(v: &Voucher) -> Result<Outcome<Vec<(LedgerId, Paise)>>, GstError> {
+pub(crate) fn item_accounts(v: &Voucher) -> Result<Outcome<Vec<(LedgerId, Paise)>>, GstError> {
     let mut accounts: BTreeMap<LedgerId, Paise> = BTreeMap::new();
     for inventory in &v.inventory_lines {
         let Some(ledger) = inventory.ledger else {

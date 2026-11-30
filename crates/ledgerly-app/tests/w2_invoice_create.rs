@@ -47,8 +47,11 @@ fn company() -> Company {
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
         entity_kind: EntityKind::Company,
+        // A GST company: its invoices ask the place of supply (round s27: a company without
+        // GST is not asked one).
         features: Features {
             inventory: true,
+            gst: true,
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Block,

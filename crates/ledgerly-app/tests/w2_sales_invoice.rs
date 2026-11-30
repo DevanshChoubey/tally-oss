@@ -149,7 +149,12 @@ fn books() -> Books {
             fy_start: date!(2026 - 04 - 01),
             books_begin: date!(2026 - 04 - 01),
             entity_kind: EntityKind::Company,
-            features: Features::default(),
+            // A GST company: its invoices ask the place of supply (round s27: a company without
+            // GST is not asked one).
+            features: Features {
+                gst: true,
+                ..Features::default()
+            },
             negative_stock: NegativeStockPolicy::Block,
         },
         masters,
@@ -230,11 +235,11 @@ fn block_for_10000() -> GstBlock {
             ledger_line(CGST, SignedAmount::cr(rupees(900))),
             ledger_line(SGST, SignedAmount::cr(rupees(900))),
         ],
-        stored: StoredGst {
+        stored: Some(StoredGst {
             pack_version: "test-pack".to_owned(),
             lines: Vec::new(),
             round_off: Paise::ZERO,
-        },
+        }),
         eligible_itc: None,
         reverse_charge: None,
         forex: Vec::new(),

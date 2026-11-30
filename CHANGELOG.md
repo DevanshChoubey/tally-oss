@@ -220,6 +220,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The 1.0.0 notes named backups, cost centres and godowns, and the README named e-way bill JSON,
   ahead of the code. They now say what works and what does not.
+- A company without GST could not save a sale or purchase invoice: the invoice screen asked a
+  place of supply and then the GST engine, which refused. Such a company now enters item and
+  accounting invoices with no place of supply and no tax lines: the party against the sales or
+  purchase ledgers (or the particulars), for the value of the lines.
 
 ## [1.0.0] - 2026-11-26
 
