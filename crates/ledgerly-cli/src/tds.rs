@@ -420,12 +420,13 @@ pub(crate) struct LedgerArgs {
     #[arg(long, value_enum)]
     sale_of_goods: Option<SaleOfGoodsFlag>,
     /// The financial year, by its first calendar year (2024 for 2024-25), that `--non-filer`
-    /// answers for (a TCS buyer).
+    /// answers for (a TCS buyer or a TDS deductee).
     #[arg(long, requires = "non_filer")]
     non_filer_year: Option<i32>,
-    /// Whether the buyer is a specified person that year: it has not filed the preceding year's
-    /// return within the time and its TDS and TCS were Rs 50,000 or more (s.206CCA(3), until
-    /// 31 March 2025). Its receipts then collect at the s.206CCA rate.
+    /// Whether the party is a specified person that year: it has not filed the preceding year's
+    /// return within the time and its TDS and TCS were Rs 50,000 or more (s.206AB(3) for a
+    /// deductee, s.206CCA(3) for a buyer, until 31 March 2025). Its tax is then at the s.206AB
+    /// or s.206CCA rate.
     #[arg(long, value_enum, requires = "non_filer_year")]
     non_filer: Option<YesNo>,
 }
@@ -614,11 +615,15 @@ fn percent(r: Rate) -> String {
     r.0.normalize().to_string()
 }
 
-fn basis(b: RateBasis) -> &'static str {
+/// How the rate was chosen; a non-filer's section is s.206AB for TDS and s.206CCA for TCS.
+fn basis(b: RateBasis, tax: TaxKind) -> &'static str {
     match b {
         RateBasis::Normal => "normal",
         RateBasis::NoPan => "no PAN",
-        RateBasis::NonFiler => "s.206CCA non-filer",
+        RateBasis::NonFiler => match tax {
+            TaxKind::Tds => "s.206AB non-filer",
+            TaxKind::Tcs => "s.206CCA non-filer",
+        },
         RateBasis::LowerCertificate => "lower certificate",
     }
 }
@@ -822,12 +827,14 @@ fn tds_role(
             "--sale-of-goods is for a TCS buyer (--tax tcs --role buyer)",
         )));
     }
-    if a.non_filer_year.is_some() {
-        return Ok(Err(refuse(
-            "Specified person",
-            "--non-filer is for a TCS buyer (--tax tcs --role buyer)",
-        )));
-    }
+    let non_filer = match non_filer_answer(
+        a,
+        matches!(a.role, RoleFlag::Deductee),
+        "a deductee (--role deductee) or a TCS buyer",
+    ) {
+        Ok(n) => n,
+        Err(code) => return Ok(Err(code)),
+    };
     if a.age.is_some() && !matches!(a.role, RoleFlag::Deductee) {
         return Ok(Err(refuse(
             "Age",
@@ -838,42 +845,7 @@ fn tds_role(
         RoleFlag::None => Ok(None),
         RoleFlag::Deductee => match deductee_type(a) {
             Err(code) => Err(code),
-            Ok(deductee) => {
-                let (mut certificates, stored_age) = match current {
-                    Some(TdsLedgerRole::Deductee {
-                        certificates, age, ..
-                    }) => (certificates.clone(), *age),
-                    Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
-                        (Vec::new(), PayeeAge::NotRecorded)
-                    }
-                };
-                let age = match a.age.as_deref().map(payee_age) {
-                    None => stored_age,
-                    Some(Ok(age)) => age,
-                    Some(Err(code)) => return Ok(Err(code)),
-                };
-                match (cert, nature) {
-                    (Some(certificate), Some(nature)) => {
-                        certificates.retain(|c| c.nature != nature);
-                        certificates.push(NatureCertificate {
-                            nature,
-                            certificate,
-                        });
-                    }
-                    (Some(_), None) => {
-                        return Ok(Err(refuse(
-                            "Lower deduction certificate",
-                            "give the nature of payment it is for with --nature",
-                        )));
-                    }
-                    (None, _) => {}
-                }
-                Ok(Some(TdsLedgerRole::Deductee {
-                    deductee,
-                    certificates,
-                    age,
-                }))
-            }
+            Ok(deductee) => deductee_role(a, current, deductee, cert, nature, non_filer),
         },
         RoleFlag::Expense => match nature {
             Some(nature) => Ok(Some(TdsLedgerRole::Expense { nature })),
@@ -890,6 +862,61 @@ fn tds_role(
     })
 }
 
+/// A deductee role from `tds ledger`, keeping the stored certificates, age and s.206AB answers
+/// that the flags do not change.
+fn deductee_role(
+    a: &LedgerArgs,
+    current: Option<&TdsLedgerRole>,
+    deductee: DeducteeType,
+    cert: Option<LowerCertificate>,
+    nature: Option<TdsNature>,
+    non_filer: Option<(i32, bool)>,
+) -> Result<Option<TdsLedgerRole>, ExitCode> {
+    let (mut certificates, stored_age, mut non_filer_years) = match current {
+        Some(TdsLedgerRole::Deductee {
+            certificates,
+            age,
+            non_filer_years,
+            ..
+        }) => (certificates.clone(), *age, non_filer_years.clone()),
+        Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => (
+            Vec::new(),
+            PayeeAge::NotRecorded,
+            std::collections::BTreeMap::new(),
+        ),
+    };
+    let age = match a.age.as_deref().map(payee_age) {
+        None => stored_age,
+        Some(Ok(age)) => age,
+        Some(Err(code)) => return Err(code),
+    };
+    match (cert, nature) {
+        (Some(certificate), Some(nature)) => {
+            certificates.retain(|c| c.nature != nature);
+            certificates.push(NatureCertificate {
+                nature,
+                certificate,
+            });
+        }
+        (Some(_), None) => {
+            return Err(refuse(
+                "Lower deduction certificate",
+                "give the nature of payment it is for with --nature",
+            ));
+        }
+        (None, _) => {}
+    }
+    if let Some((year, answer)) = non_filer {
+        non_filer_years.insert(year, answer);
+    }
+    Ok(Some(TdsLedgerRole::Deductee {
+        deductee,
+        certificates,
+        age,
+        non_filer_years,
+    }))
+}
+
 /// The buyer-only answers of `tds ledger --tax tcs`, refused on another role: the s.206CCA
 /// answer for a year, if given.
 fn buyer_answers(a: &LedgerArgs) -> Result<Option<(i32, bool)>, ExitCode> {
@@ -900,11 +927,21 @@ fn buyer_answers(a: &LedgerArgs) -> Result<Option<(i32, bool)>, ExitCode> {
             "--sale-of-goods is for a buyer (--role buyer)",
         ));
     }
+    non_filer_answer(a, buyer, "a buyer (--role buyer) or a TDS deductee")
+}
+
+/// The s.206AB or s.206CCA answer for a year, if given; refused unless `party` (the role takes
+/// it), the refusal naming `takes` as the roles that do.
+fn non_filer_answer(
+    a: &LedgerArgs,
+    party: bool,
+    takes: &str,
+) -> Result<Option<(i32, bool)>, ExitCode> {
     let non_filer = a.non_filer_year.zip(a.non_filer.map(YesNo::yes));
-    if non_filer.is_some() && !buyer {
+    if non_filer.is_some() && !party {
         return Err(refuse(
             "Specified person",
-            "--non-filer is for a buyer (--role buyer)",
+            &format!("--non-filer is for {takes}"),
         ));
     }
     if let Some((year, _)) = non_filer
@@ -1045,6 +1082,7 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
                         deductee,
                         certificates,
                         age,
+                        non_filer_years,
                     } => {
                         println!("{name}\tdeductee\t{}", deductee.code());
                         match age {
@@ -1052,6 +1090,7 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
                             PayeeAge::NotAnIndividual => println!("{name}\tage\tnot_individual"),
                             PayeeAge::BornOn(born) => println!("{name}\tborn\t{born}"),
                         }
+                        print_non_filer(&name, &non_filer_years);
                         for c in certificates {
                             println!(
                                 "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",
@@ -1082,6 +1121,18 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
 }
 
 /// Prints a ledger's TCS role lines for `tds ledgers`.
+/// One line per answered year of a party's s.206AB or s.206CCA answer.
+fn print_non_filer(name: &str, years: &std::collections::BTreeMap<i32, bool>) {
+    for (year, answer) in years {
+        let label =
+            FinancialYear::april(*year).map_or_else(|_| year.to_string(), FinancialYear::label);
+        println!(
+            "{name}\tnon-filer {label}\t{}",
+            if *answer { "yes" } else { "no" }
+        );
+    }
+}
+
 fn print_tcs_role(name: &str, role: TcsLedgerRole) {
     match role {
         TcsLedgerRole::Buyer {
@@ -1101,14 +1152,7 @@ fn print_tcs_role(name: &str, role: TcsLedgerRole) {
                 "{name}\tsale of goods\t{}",
                 receipt_collection_code(sale_of_goods)
             );
-            for (year, answer) in non_filer_years {
-                let label = FinancialYear::april(year)
-                    .map_or_else(|_| year.to_string(), FinancialYear::label);
-                println!(
-                    "{name}\tnon-filer {label}\t{}",
-                    if answer { "yes" } else { "no" }
-                );
-            }
+            print_non_filer(name, &non_filer_years);
             for c in certificates {
                 println!(
                     "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",
@@ -1149,7 +1193,7 @@ fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
                 println!("citation\t{}", w.citation);
                 println!("deductee\t{}", w.deductee.code());
                 println!("rate\t{}", percent(w.rate));
-                println!("rate basis\t{}", basis(w.rate_basis));
+                println!("rate basis\t{}", basis(w.rate_basis, TaxKind::Tds));
                 println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
                 println!("base\t{}", rupees(w.base));
                 println!("year total\t{}", rupees(w.year_total));
@@ -1182,7 +1226,7 @@ fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
                 println!("citation\t{}", w.citation);
                 println!("buyer\t{}", w.buyer.code());
                 println!("rate\t{}", percent(w.rate));
-                println!("rate basis\t{}", basis(w.rate_basis));
+                println!("rate basis\t{}", basis(w.rate_basis, TaxKind::Tcs));
                 println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
                 println!("base\t{}", rupees(w.base));
                 if let Some(taxed) = w.taxed {
@@ -1353,7 +1397,7 @@ fn print_return(r: &ReturnData) {
             d.pan,
             d.section,
             percent(d.rate),
-            basis(d.rate_basis),
+            basis(d.rate_basis, r.tax),
             opt_text(d.certificate.as_deref()),
             rupees(d.amount),
             rupees(d.tax),

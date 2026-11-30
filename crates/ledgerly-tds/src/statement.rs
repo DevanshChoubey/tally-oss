@@ -169,7 +169,8 @@ pub enum RowReason {
     Certificate,
     /// The higher rate for want of a PAN (code C).
     NoPan,
-    /// The higher rate for a specified person under 1961 s.206CCA (27EQ code I, to FY 2024-25).
+    /// The higher rate for a specified person under 1961 s.206AB (26Q remark U) or s.206CCA
+    /// (27EQ remark I), to FY 2024-25.
     NonFiler,
 }
 
@@ -485,12 +486,12 @@ fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<Str
                 format!("the row of {} uses a certificate with no number", r.name),
             ));
         }
-        (RowReason::NonFiler, _) if form != StatementForm::Form27EQ => {
+        (RowReason::NonFiler, _) if act_2025 => {
             return Err(Outcome::unsupported(
                 "Statement file",
                 format!(
-                    "the row of {} takes the s.206CCA rate, which only Form 27EQ \
-                     records (remark I)",
+                    "the row of {} takes the s.206AB or s.206CCA rate, which only Forms 26Q \
+                     (remark U) and 27EQ (remark I) record",
                     r.name
                 ),
             ));
@@ -696,12 +697,18 @@ fn challan_record(form: StatementForm, serial: usize, c: &StatementChallan, rows
     }
 }
 
-fn reason_code(r: &StatementRow) -> &'static str {
-    match r.reason {
-        RowReason::None => "",
-        RowReason::Certificate => "A",
-        RowReason::NoPan => "C",
-        RowReason::NonFiler => "I",
+/// The row's remark: a non-filer's higher rate is remark U on Form 26Q (s.206AB) and remark I
+/// on Form 27EQ (s.206CCA); [`check_reason`] refuses it on the Act 2025 forms.
+fn reason_code(form: StatementForm, r: &StatementRow) -> &'static str {
+    match (r.reason, form) {
+        (RowReason::None, _) => "",
+        (RowReason::Certificate, _) => "A",
+        (RowReason::NoPan, _) => "C",
+        (RowReason::NonFiler, StatementForm::Form26Q) => "U",
+        (
+            RowReason::NonFiler,
+            StatementForm::Form27EQ | StatementForm::Form140 | StatementForm::Form143,
+        ) => "I",
     }
 }
 
@@ -729,7 +736,7 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
             dd.set(25, amount(r.tax));
             dd.set(27, ddmmyyyy(r.tax_date));
             dd.set(28, rate(r.rate));
-            dd.set(32, reason_code(r));
+            dd.set(32, reason_code(form, r));
             dd.set(33, certificate);
             if form == StatementForm::Form143 {
                 dd.set(11, yn(r.non_resident));
@@ -758,7 +765,7 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
             dd.set(23, ddmmyyyy(r.date));
             dd.set(24, ddmmyyyy(r.tax_date));
             dd.set(26, rate(r.rate));
-            dd.set(30, reason_code(r));
+            dd.set(30, reason_code(form, r));
             dd.set(33, r.section_code.as_str());
             dd.set(34, certificate);
             if form == StatementForm::Form27EQ {

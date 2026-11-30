@@ -219,7 +219,8 @@ fn a_specified_buyer_pays_five_per_cent() {
         listed.contains("Metal Recyclers\tnon-filer 2024-25\tyes"),
         "{listed}"
     );
-    // Only on a TCS buyer.
+    // Only on a TCS buyer (or, since s.206AB was added, a TDS deductee): refused on goods and on
+    // a TDS expense ledger.
     for args in [
         &[
             "--tax",
@@ -235,11 +236,11 @@ fn a_specified_buyer_pays_five_per_cent() {
             "--tax",
             "tds",
             "--ledger",
-            "Shah Builders",
+            "Contract Charges",
             "--role",
-            "deductee",
-            "--deductee-type",
-            "firm",
+            "expense",
+            "--nature",
+            "contractor",
         ][..],
     ] {
         let mut all = vec!["ledger", &file];

@@ -125,7 +125,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   collect|buyer_deducts_tds|not_applicable`. A buyer that is a specified person under s.206CCA
   that year pays the higher of twice the rate or 5% (remark I on the 27EQ row); the answer is
   required for each year, `ledgerly tds ledger --non-filer-year 2024 --non-filer yes|no` (CLI
-  only).
+  only). The same applies to TCS on sales under 206C(1), and to TDS from a deductee that is a
+  specified person under s.206AB (the higher of twice the rate or 5%, remark U on the 26Q row):
+  both before 1-4-2025, with the deductee's answer given the same way. A lower-collection
+  certificate no longer lowers TCS on a receipt before 1-10-2024, when s.206C(9) first covered
+  s.206C(1H): such a receipt is refused.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.

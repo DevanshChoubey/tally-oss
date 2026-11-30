@@ -44,6 +44,7 @@ fn a_new_deductee_type_keeps_the_certificates() {
             certificate: certificate(),
         }],
         age: PayeeAge::NotRecorded,
+        non_filer_years: std::collections::BTreeMap::new(),
     };
     api.set_tds_ledger_role(BUILDER, Some(&with_cert)).unwrap();
     assert_eq!(
@@ -60,6 +61,7 @@ fn a_new_deductee_type_keeps_the_certificates() {
                 certificate: certificate(),
             }],
             age: PayeeAge::NotRecorded,
+            non_filer_years: std::collections::BTreeMap::new(),
         })
     );
 }
@@ -113,6 +115,7 @@ fn a_new_deductee_starts_with_no_certificates_and_not_applicable_clears() {
             deductee: DeducteeType::IndividualHuf,
             certificates: Vec::new(),
             age: PayeeAge::NotRecorded,
+            non_filer_years: std::collections::BTreeMap::new(),
         })
     );
     assert_eq!(

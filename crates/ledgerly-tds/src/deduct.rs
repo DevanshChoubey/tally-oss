@@ -6,7 +6,7 @@
 //! deducted; those earlier bills appear as their own catch-up lines.
 
 use ledgerly_core::{
-    Date, FinancialYear, Outcome, Paise, Rate, RoundingRule, money_ops::percent_of,
+    Date, Decimal, FinancialYear, Outcome, Paise, Rate, RoundingRule, money_ops::percent_of,
 };
 use serde::{Deserialize, Serialize};
 
@@ -79,6 +79,10 @@ pub struct TdsInput {
     /// For an individual payee, whether they are a senior citizen in the year (resident and
     /// sixty or more at any time in it); `None` when not recorded.
     pub senior_citizen: Option<bool>,
+    /// Whether the deductee is a specified person this financial year (1961 s.206AB(3): the
+    /// preceding year's return not filed within the time, with TDS and TCS of Rs 50,000 or
+    /// more). Needed before 1-4-2025; `None`: not answered.
+    pub non_filer: Option<bool>,
 }
 
 /// Where the rate came from.
@@ -91,8 +95,8 @@ pub enum RateBasis {
     NoPan,
     /// A lower-deduction certificate.
     LowerCertificate,
-    /// The higher rate for a specified person who has not filed returns (1961 s.206CCA, to
-    /// 31-3-2025; collection only).
+    /// The higher rate for a specified person who has not filed returns (1961 s.206AB for
+    /// deduction, s.206CCA for collection; to 31-3-2025).
     NonFiler,
 }
 
@@ -152,6 +156,61 @@ pub struct TdsWorking {
     pub total_tax: Paise,
     /// Whether tax is deducted.
     pub status: DeductionStatus,
+}
+
+/// s.206AB and s.206CCA were omitted by the Finance Act 2025 from this date.
+pub(crate) const NON_FILER_OMITTED: Date = time::macros::date!(2025 - 04 - 01);
+
+/// The rate for a specified person who has not filed returns (1961 s.206AB for TDS, s.206CCA
+/// for TCS), before [`NON_FILER_OMITTED`]: the higher of twice `normal` or five per cent (at
+/// most `cap`), and the higher of that and the no-PAN rate already worked out in `worked`
+/// (sub-section (2) of each). A certificate with it is refused; an unanswered year is refused.
+pub(crate) fn non_filer_rate(
+    date: Date,
+    non_filer: Option<bool>,
+    certificate: bool,
+    normal: Rate,
+    worked: (Rate, RateBasis),
+    cap: Option<Decimal>,
+) -> Outcome<(Rate, RateBasis)> {
+    if date >= NON_FILER_OMITTED {
+        return Outcome::Value(worked);
+    }
+    match non_filer {
+        None => Outcome::unsupported(
+            "Is the party a specified person (s.206AB / s.206CCA)",
+            "Before 1-4-2025 a party that did not file the preceding year's return within the \
+             time, with TDS and TCS of Rs 50,000 or more, is taxed at a higher rate; whether \
+             this party was one in the year is not recorded.",
+        ),
+        Some(false) => Outcome::Value(worked),
+        Some(true) if certificate => Outcome::unsupported(
+            "Certificate for a specified person",
+            "s.206AB and s.206CCA apply notwithstanding the Act's other provisions; which of \
+             them and the certificate's rate governs is not worked out.",
+        ),
+        Some(true) => {
+            let Some(twice) = normal.0.checked_mul(Decimal::TWO) else {
+                return Outcome::unsupported("Specified person rate", "twice the rate overflows");
+            };
+            let mut higher = twice.max(Decimal::from(5));
+            if let Some(cap) = cap {
+                higher = higher.min(cap);
+            }
+            match worked {
+                (no_pan, RateBasis::NoPan) if no_pan.0 > higher => {
+                    Outcome::Value((no_pan, RateBasis::NoPan))
+                }
+                (
+                    _,
+                    RateBasis::Normal
+                    | RateBasis::NoPan
+                    | RateBasis::LowerCertificate
+                    | RateBasis::NonFiler,
+                ) => Outcome::Value((Rate(higher), RateBasis::NonFiler)),
+            }
+        }
+    }
 }
 
 /// Works out the TDS on one voucher.
@@ -232,6 +291,17 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             rule.rate_for(input.deductee).max(rule.no_pan_rate),
             RateBasis::NoPan,
         ),
+    };
+    let (rate, rate_basis) = match non_filer_rate(
+        input.date,
+        input.non_filer,
+        certificate.is_some(),
+        rule.rate_for(input.deductee),
+        (rate, rate_basis),
+        None,
+    ) {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
 
     let year = FinancialYear::containing(input.date)?.period()?;

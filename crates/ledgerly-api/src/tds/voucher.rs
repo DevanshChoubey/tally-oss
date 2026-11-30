@@ -314,6 +314,7 @@ impl Api {
             deductee,
             certificates,
             age,
+            non_filer_years,
         }) = roles.get(&shape.party)
         else {
             return unsupported("TDS without one deductee", "The party is not a deductee.");
@@ -353,6 +354,7 @@ impl Api {
             buyer: deductor.buyer_years.get(&year.start.year()).copied(),
             bank_payer: deductor.bank,
             senior_citizen,
+            non_filer: non_filer_years.get(&year.start.year()).copied(),
         };
         Ok(deduct_tds(&input)?.map(Some))
     }
@@ -484,12 +486,12 @@ impl Api {
             .iter()
             .find(|c| c.nature == shape.nature && c.certificate.covers(voucher.date))
             .map(|c| c.certificate.clone());
+        // The s.206CCA answer is kept per financial year, by its first calendar year.
+        let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
         if shape.bank.is_some() {
             let Some(details) = self.deductor_details(TaxKind::Tcs)? else {
                 return unsupported("TCS not enabled", "Enable TCS for the company.");
             };
-            let year =
-                FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
             let input = ReceiptTcsInput {
                 date: voucher.date,
                 buyer: *buyer,
@@ -511,6 +513,7 @@ impl Api {
             manufacturing_declaration: *manufacturing_declaration,
             certificate,
             amount: shape.base,
+            non_filer: non_filer_years.get(&year.start.year()).copied(),
         };
         Ok(collect_tcs(&input)?.map(Some))
     }

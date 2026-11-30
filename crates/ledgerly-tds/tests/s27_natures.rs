@@ -65,6 +65,7 @@ fn input(date: time::Date, nature: TdsNature, deductee: DeducteeType, amount: Pa
         buyer: None,
         bank_payer: false,
         senior_citizen: None,
+        non_filer: Some(false),
     }
 }
 
