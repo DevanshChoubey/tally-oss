@@ -581,6 +581,12 @@ enum Fixture {
     Tds,
     /// The TDS sample's masters with no TDS details recorded: the mock's `tds.not-enabled`.
     TdsNotEnabled,
+    /// Krishna Valley Pump Assembly, the payroll sample
+    /// ([`ledgerly_sample::payroll::create_payroll`]): the mock's `payroll.*` states.
+    Payroll,
+    /// The payroll sample's company with no payroll settings recorded: the mock's
+    /// `payroll.not-set`.
+    PayrollNotSet,
     /// The sample company with monthly filing recorded, so the unpaid bills name the return of
     /// each reversal: the mock's `gst.unpaid-bills`.
     GodavariMonthly,
@@ -727,6 +733,8 @@ impl Fixture {
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
             Fixture::Tds => Some(tds_file(dir, true)),
             Fixture::TdsNotEnabled => Some(tds_file(dir, false)),
+            Fixture::Payroll => Some(payroll_file(dir, true)),
+            Fixture::PayrollNotSet => Some(payroll_file(dir, false)),
             Fixture::GodavariCost => {
                 let path = dir.join("snapshot-cost-centres.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -838,6 +846,8 @@ impl Fixture {
                     | Fixture::CompositionNoCategory
                     | Fixture::Tds
                     | Fixture::TdsNotEnabled
+                    | Fixture::Payroll
+                    | Fixture::PayrollNotSet
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariCost
                     | Fixture::GodavariCheques
@@ -971,6 +981,8 @@ impl Fixture {
             | Fixture::CompositionNoCategory
             | Fixture::Tds
             | Fixture::TdsNotEnabled
+            | Fixture::Payroll
+            | Fixture::PayrollNotSet
             | Fixture::GodavariMonthly
             | Fixture::GodavariCost
             | Fixture::GodavariCheques
@@ -1564,6 +1576,16 @@ fn tds_file(dir: &Path, enabled: bool) -> Api {
         ledgerly_sample::tds::create_tds(&path, sample_clock()).unwrap()
     } else {
         ledgerly_sample::tds::create_tds_not_enabled(&path, sample_clock()).unwrap()
+    }
+}
+
+fn payroll_file(dir: &Path, set: bool) -> Api {
+    let path = dir.join("snapshot-payroll.ledgerly");
+    let _removed = std::fs::remove_file(&path);
+    if set {
+        ledgerly_sample::payroll::create_payroll(&path, sample_clock()).unwrap()
+    } else {
+        ledgerly_sample::payroll::create_payroll_masters(&path, sample_clock()).unwrap()
     }
 }
 
@@ -3741,7 +3763,8 @@ fn audit_shots() -> Vec<Shot> {
 /// one the mock has a capture of in that theme (`design/mock-v2/captures/states/<theme>/`).
 /// Prefixes of the entry states whose figures come from the engine one answer after another
 /// (voucher number, tax, balance): the capture waits longer for them.
-const ENGINE_SETTLED: [&str; 5] = [
+const ENGINE_SETTLED: [&str; 6] = [
+    "payroll.",
     "purchase.",
     "journal.",
     "credit-note.",
@@ -4075,6 +4098,62 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .wait(30)
             .expect("TDS and TCS", None),
+        // The payroll screen from the palette (S26), on the payroll sample: the tabs are keys 1 to
+        // 6. The pay sheet opens on the Factory for November, the month of the newest salary; the
+        // process tab on the Office's November salary, the one not yet posted.
+        shot("payroll.pay-sheet", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Payroll", Some("Ravi Patil")),
+        shot("payroll.pay-slip", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .seek("Ravi Patil")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Payroll", Some("Ravi Patil")),
+        shot("payroll.attendance", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(30)
+            .expect("Payroll", Some("Ravi Patil")),
+        shot("payroll.process", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(30)
+            .expect_in("Payroll", "Process salary", "Meera Shah"),
+        shot("payroll.statutory", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num5, NONE)])
+            .wait(30)
+            .expect("Payroll", Some("Ravi Patil")),
+        shot("payroll.income-tax", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num6, NONE)])
+            .wait(30)
+            .expect_in("Payroll", "Income tax", "Meera Shah"),
+        shot("payroll.not-set", &[palette])
+            .on(Fixture::PayrollNotSet)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Payroll", None),
         shot("gst.gstr3b", &[(Key::G, NONE), (Key::Num2, NONE)])
             .wait(60)
             .expect("GST returns", None),

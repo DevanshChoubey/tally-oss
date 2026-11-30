@@ -317,6 +317,8 @@ pub const GST_KEY: &str = "gst-returns";
 pub const EINVOICE_KEY: &str = "einvoice";
 /// The palette key of the TDS and TCS screen (S25).
 pub const TDS_KEY: &str = "tds";
+/// The palette key of the payroll screen (S26).
+pub const PAYROLL_KEY: &str = "payroll";
 /// The palette key of the cheque books screen (S25).
 pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the import screen.
@@ -411,7 +413,7 @@ fn report_icon(key: &str) -> Icon {
         GST_KEY | EINVOICE_KEY => Icon::Gst,
         TDS_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY => Icon::Bank,
-        MASTERS_KEY | SECURITY_KEY => Icon::Users,
+        MASTERS_KEY | SECURITY_KEY | PAYROLL_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
         KEYS_KEY => Icon::Kbd,
         AI_SETTINGS_KEY => Icon::Shield,
@@ -448,6 +450,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(HOME_KEY, "Home"),
         screen(EINVOICE_KEY, "e-Invoice"),
         screen(TDS_KEY, "TDS and TCS"),
+        screen(PAYROLL_KEY, "Payroll"),
         screen(CHEQUES_KEY, "Cheque books"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
@@ -919,6 +922,9 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         | PRICE_LIST_KEY | BOM_KEY => stock_screen(key, ctx),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
+        PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
+            Box::new(crate::screens::payroll::PayrollScreen::new(today())) as Box<dyn Screen>
+        }),
         CHEQUES_KEY => company_open(ctx, "Cheque books")
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         IMPORT_KEY => ImportScreen::new(today())

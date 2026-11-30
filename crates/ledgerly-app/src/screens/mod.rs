@@ -23,6 +23,7 @@ pub mod item_invoice;
 pub mod keymap_map;
 pub mod masters;
 pub mod order_outstanding;
+pub mod payroll;
 pub mod physical_stock;
 pub mod price_levels;
 pub mod price_list;
