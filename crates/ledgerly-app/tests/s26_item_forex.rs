@@ -14,6 +14,12 @@
 //! show the bill pending $100 at 82, 8,200.00 Dr. Neither page says how a party's foreign amount
 //! is worked out when rupee tax is added to it, so a taxed invoice priced in dollars is refused,
 //! never posted with a guessed figure.
+//!
+//! The print with base and foreign totals (2026-11-30): written before the code. It first failed
+//! with the export invoice refused by the printer ("the item lines total 8,200.00 but the stored
+//! taxable value is 0.00", then the overseas party's missing GSTIN and place of supply, then the
+//! GST rate of an invoice with no tax line); once it printed, it was seen failing against a
+//! mutation that never printed the foreign total, then restored.
 
 #![allow(
     clippy::unwrap_used,
@@ -489,6 +495,56 @@ fn a_rate_in_dollars_values_the_line_at_the_rate_of_exchange_and_the_party_owes_
     assert_eq!(bill.cells[2], Cell::Text("$ 100.00 Dr".to_owned()));
     assert_eq!(bill.cells[3], Cell::Text("82".to_owned()));
     assert_eq!(bill.cells[4], Cell::Amount(SignedAmount::dr(rupees(8_200))));
+
+    // Printed with "Show Base & Foreign Currency for Total" (help.tallysolutions.com/create-and-
+    // print-a-sales-invoice-with-foreign-currency/, read 2026-11-30: "The Total Invoice Amount
+    // appears in both the base currency and the foreign currency"), the grand total of 8,200.00
+    // is followed by the party's $100.00; without it only the rupee total prints.
+    let (both, base) = printed_texts(&app, saved.id);
+    // provenance: derived. The party owes $100 (ten Widgets at $10), worth 8,200.00 at 82.
+    let at = both
+        .iter()
+        .position(|t| t == "Grand total in $")
+        .unwrap_or_else(|| panic!("{both:?}"));
+    assert_eq!(both[at + 1], "$ 100.00");
+    assert!(both.iter().any(|t| t.contains("8,200.00")), "{both:?}");
+    assert!(!base.iter().any(|t| t.contains('$')), "{base:?}");
+}
+
+/// The texts of voucher `id` printed with and then without "Show Base & Foreign Currency for
+/// Total".
+fn printed_texts(app: &AppCtx, id: ledgerly_core::VoucherId) -> (Vec<String>, Vec<String>) {
+    let mut ticket = app.api.as_ref().unwrap().run(move |api: &mut Api| {
+        let texts = |both: bool| {
+            let setup = ledgerly_api::PrintSetup {
+                base_and_foreign_total: both,
+                ..ledgerly_api::PrintSetup::default()
+            };
+            match api.print_voucher_document_with(id, &setup) {
+                Ok(Outcome::Value(doc)) => Ok(doc
+                    .pages
+                    .iter()
+                    .flat_map(|p| p.items.iter())
+                    .filter_map(|i| match i {
+                        ledgerly_api::PageItem::Text { text, .. } => Some(text.clone()),
+                        ledgerly_api::PageItem::Rule { .. }
+                        | ledgerly_api::PageItem::Fill { .. } => None,
+                    })
+                    .collect::<Vec<String>>()),
+                other => Err(format!("the export invoice does not print: {other:?}")),
+            }
+        };
+        (texts(true), texts(false))
+    });
+    let start = Instant::now();
+    let (both, base) = loop {
+        if let ledgerly_app::worker::Poll::Ready(r) = ticket.poll() {
+            break r;
+        }
+        assert!(start.elapsed() < Duration::from_secs(30), "no answer");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    (both.unwrap(), base.unwrap())
 }
 
 /// Seen failing (2026-11-30): "timed out: tax block", the rate unread, so no refusal was given.

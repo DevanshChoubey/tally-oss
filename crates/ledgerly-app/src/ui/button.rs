@@ -24,6 +24,9 @@ pub enum ButtonKind {
 
 /// Height of a button, in points.
 const HEIGHT: f32 = 32.0;
+
+/// The height of every button, for laying out rows of them.
+pub const BUTTON_HEIGHT: f32 = HEIGHT;
 /// Horizontal padding inside a button.
 const PAD_X: f32 = 12.0;
 /// Space between the label and its key.
@@ -70,6 +73,24 @@ fn full_opacity(ui: &Ui, enabled: bool) -> Painter {
 /// Pass `None` for a button without a key. Disabled when the surrounding `Ui` is disabled.
 pub fn button(ui: &mut Ui, label: &str, key: Option<&str>, kind_of: ButtonKind) -> Response {
     button_icon(ui, None, label, key, kind_of)
+}
+
+/// The width [`button`] gives a button reading `label` with `key`, so a row of buttons can be
+/// laid out before it is drawn.
+#[must_use]
+#[expect(clippy::float_arithmetic, reason = "layout in points")]
+pub fn button_width(ui: &Ui, label: &str, key: Option<&str>) -> f32 {
+    let text_w = ui
+        .painter()
+        .layout_no_wrap(
+            label.to_owned(),
+            FontId::proportional(TEXT_BODY),
+            Color32::WHITE,
+        )
+        .size()
+        .x;
+    let key_w = key.map_or(0.0, |k| GAP + keycap::width(ui, k));
+    2.0 * PAD_X + text_w + key_w
 }
 
 /// Draws a button like [`button`], with `which` first when given (`.btn` with an icon: the icon,

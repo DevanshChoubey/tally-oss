@@ -1407,6 +1407,13 @@
    "description": "Ctrl+P on a saved invoice shows the tax invoice page as it will print, with the print settings and Save as PDF."
   },
   {
+   "id": "sales-invoice.print-forex",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=print-forex",
+   "title": "Sales invoice in dollars, print preview",
+   "description": "Ctrl+P on a saved export invoice whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."
+  },
+  {
    "id": "day-book.print-preview",
    "kind": "happy",
    "hash": "screen=day-book&state=print-preview",
@@ -2035,6 +2042,13 @@
    "hash": "screen=currencies&state=adjust",
    "title": "Currencies, forex gain/loss adjustment",
    "description": "Alt+J: the date and the forex gain/loss ledger of the journal that moves the unadjusted forex gain or loss; the engine drafts it from the statement."
+  },
+  {
+   "id": "currencies.bills",
+   "kind": "happy",
+   "hash": "screen=currencies&state=bills",
+   "title": "Currencies, opening bills of a ledger",
+   "description": "Alt+B: a bill-wise party ledger and its opening bills, one a line, each in a foreign currency at its own rate or in rupees; the opening balance becomes their total."
   },
   {
    "id": "cheque-book.default",

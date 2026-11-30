@@ -570,6 +570,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id":"profit-and-loss.print-config","kind":"happy","hash":"screen=profit-and-loss&state=print-config","title":"Profit and loss, print settings","description":"The print preview with the settings changed: A5 paper, 2 copies, Pages to print and First page number set; the page and the facts beside it follow."},
 {"id":"profit-and-loss.print-range-error","kind":"validation-error","hash":"screen=profit-and-loss&state=print-range-error","title":"Profit and loss, pages to print past the end","description":"Pages to print names a page the document does not have; the settings are refused in words, the preview keeps the last good pages and nothing is written."},
 {"id":"sales-invoice.print-preview","kind":"happy","hash":"screen=sales-invoice&state=print-preview","title":"Sales invoice, print preview","description":"Ctrl+P on a saved invoice shows the tax invoice page as it will print, with the print settings and Save as PDF."},
+{"id":"sales-invoice.print-forex","kind":"happy","hash":"screen=sales-invoice&state=print-forex","title":"Sales invoice in dollars, print preview","description":"Ctrl+P on a saved export invoice whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."},
 {"id":"day-book.print-preview","kind":"happy","hash":"screen=day-book&state=print-preview","title":"Day book, print preview","description":"Ctrl+P shows the day book as it will print: date, voucher type, number, particulars and amount, without the audit columns."},
 {"id":"journal.print-preview","kind":"happy","hash":"screen=journal&state=print-preview","title":"Journal, print preview","description":"Ctrl+P on a saved voucher without a tax invoice (journal, and likewise payment, receipt, contra and purchase) shows the voucher page: particulars with debit and credit, total and narration."},
 {"id":"gst.gstr1-failed","kind":"error","hash":"screen=gst&state=gstr1-failed","title":"GSTR-1, sections could not be built","description":"The engine could not build the GSTR-1 sections; the error is said in words and no table is shown."},
@@ -660,6 +661,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "currencies.ledger", "kind": "happy", "hash": "screen=currencies&state=ledger", "title": "Currencies, keep a ledger in a currency", "description": "Alt+L: a ledger, the currency it is kept in and its opening balance in that currency with the rate."},
  {"id": "currencies.alter", "kind": "happy", "hash": "screen=currencies&state=alter", "title": "Currencies, alter a currency", "description": "Enter on USD: its nine fields as the master has them; Ctrl+A saves the change and Alt+D deletes the currency, refused while a transaction, an opening balance or a master uses it."},
  {"id": "currencies.adjust", "kind": "happy", "hash": "screen=currencies&state=adjust", "title": "Currencies, forex gain/loss adjustment", "description": "Alt+J: the date and the forex gain/loss ledger of the journal that moves the unadjusted forex gain or loss; the engine drafts it from the statement."},
+ {"id": "currencies.bills", "kind": "happy", "hash": "screen=currencies&state=bills", "title": "Currencies, opening bills of a ledger", "description": "Alt+B: a bill-wise party ledger and its opening bills, one a line, each in a foreign currency at its own rate or in rupees; the opening balance becomes their total."},
  {"id": "cheque-book.default", "kind": "happy", "hash": "screen=cheque-book&state=default", "title": "Cheque books", "description": "Each cheque book set on a bank account with its first and last leaf and the engine's count of leaves; beside it, the cheque layout of each bank account."},
  {"id": "cheque-book.empty", "kind": "empty", "hash": "screen=cheque-book&state=empty", "title": "Cheque books, none set", "description": "No cheque book is set for any bank account: the screen says how to set one; no layout is set either."},
  {"id": "cheque-book.range-form", "kind": "happy", "hash": "screen=cheque-book&state=range-form", "title": "Cheque books, new cheque book", "description": "Alt+C opens the form for a new cheque book: the bank account, the first and last leaf number and the name of the book; Ctrl+A saves it as an audited setting change."},
@@ -3826,6 +3828,7 @@ function printPanel(o){
     <div class="fld"><label>Paper</label><div class="tabs" style="margin:0;border:0">${tab('A4',!a5)}${tab('A5',a5)}</div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${field('Copies',o.copies,'',null,'In the PDF, one after another')}${field('First page number',o.first,'',null,'The next pages count up from it')}</div>
     ${field('Pages to print',o.range,'All',err?'The pages to print ('+o.range+') select no page: the document has pages 1 to '+o.pages+'.':null,'Pages and ranges, such as 1, 3-5')}
+    ${o.forex===undefined?'':`<div class="row" style="gap:10px;align-items:center"><span class="switch" role="switch" aria-checked="${o.forex}" aria-label="Show base and foreign currency for total"></span><span>Show base &amp; foreign currency for total</span></div>`}
    </div>
    <table class="t"><tbody><tr><td class="t2">Pages</td><td>${o.shown}</td></tr><tr><td class="t2">Destination</td><td>PDF file</td></tr></tbody></table>
    <p class="meta">Paper printing is not built yet. The PDF is written to a folder you choose.</p>
@@ -3856,6 +3859,17 @@ function printPaperInvoice(){
    +ptable(['HSN/SAC','Taxable value','CGST rate','CGST','SGST rate','SGST','IGST rate','IGST','Total tax'],tax,['l','r','r','r','r','r','r','r','r'])
    +`<div style="margin-top:12px;text-align:right">Taxable value ${inr(inv.taxable)}<br>Total tax ${inr((inv.cgst||0)+(inv.sgst||0)+(inv.igst||0))}<br>Round off ${inr(inv.ro)}<br><b>Grand total ${inr(inv.total)}</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">${inWords}</div><div style="margin-top:10px;color:#4a4741">Goods once sold will not be taken back.</div>`;
 }
+/* An export invoice priced in dollars (s26): "Show Base & Foreign Currency for Total" prints the party's
+   foreign amount under the grand total (help.tallysolutions.com/create-and-print-a-sales-invoice-with-
+   foreign-currency/, read 2026-11-30). Ten Widgets at $10 are $100; at 82 that is 8,200.00. */
+function printPaperForexInvoice(){
+  const items=[{c:[1,'Widget','8481',10,'Nos','820.00','8,200.00','0%','8,200.00']}];
+  return `<h2 style="margin:0;color:#1c1b19">${esc(CO.name)}</h2><div style="color:#4a4741">Plot 14, Sample Industrial Estate, Pune, Maharashtra, 411026<br>GSTIN: ${CO.gstin}</div>`
+   +`<h2 style="margin:6px 0 0;color:#1c1b19">Tax Invoice</h2><div style="color:#4a4741">Invoice No: SI/0420<br>Date: 20-11-2026</div>`
+   +`<div style="margin-top:8px;color:#4a4741"><b>Bill to:</b><br>Name: Gulf Agro Imports<br>Address: Dubai, United Arab Emirates<br>GSTIN: Outside India<br>Place of supply: Outside India</div>`
+   +ptable(['#','Description','HSN/SAC','Qty','Unit','Rate','Taxable value','GST','Amount'],items,['l','l','l','r','l','r','r','r','r'])
+   +`<div style="margin-top:12px;text-align:right">Taxable value 8,200.00<br>Total tax 0.00<br>Round off 0.00<br><b>Grand total 8,200.00</b><br><b>Grand total in $ &nbsp; $ 100.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees Eight Thousand Two Hundred Only</div><div style="margin-top:10px;color:#4a4741">Supply meant for export under LUT without payment of IGST.</div>`;
+}
 function printPaperDayBook(){
   const day=VOUCHERS.filter(v=>v.date==='20-11-2026');
   const pp=v=>v.type==='Sales'?LED[v.party].name:LED[(v.type==='Purchase'?v.cr:v.dr)[0][0]].name;
@@ -3880,6 +3894,14 @@ function addPrintPreview(id,crumbs,title,sub,paper,sel){
   s.mount=function(st,p){ if(st==='print-preview')return; if(mount)return mount.call(this,st,p) };
 }
 addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sales invoice SI/0412','Saved · Shree Ganesh Traders · 14 Nov 2026',printPaperInvoice,false);
+{ /* the export invoice in dollars, printed with base and foreign totals (s26) */
+  const si=SCREENS['sales-invoice'], render=si.render, key=si.key, keys=si.keys, mount=si.mount;
+  si.render=function(st,p){ if(st!=='print-forex')return render.call(this,st,p);
+    return phead([['Home',hashFor('home')],['Sales invoice']],'Sales invoice SI/0420','Saved · Gulf Agro Imports · 20 Nov 2026','')+printLayout(printPaperForexInvoice(),{...PRINT_DEFAULT,forex:true,close:hashFor('sales-invoice')}); };
+  si.key=function(k,e,st,p){ if(st==='print-forex'){ if(k==='Escape'){go(hashFor('sales-invoice'));return true} if(k==='Ctrl+P'){go(hashFor('sales-invoice'));toast('PDF saved (mock).',true);return true} return false } return key?key.call(this,k,e,st,p):false };
+  si.keys=function(st){ return st==='print-forex'?PRINT_KEYS:keys.call(this,st) };
+  si.mount=function(st,p){ if(st==='print-forex')return; if(mount)return mount.call(this,st,p) };
+}
 addPrintPreview('day-book',[['Home',hashFor('home')],['Day book']],'Day book','20 Nov 2026 · F2 another date · Alt+F2 a period',printPaperDayBook,true);
 addPrintPreview('journal',[['Home',hashFor('home')],['Journal']],'Journal JV/0032','Saved · 20 Nov 2026',printPaperJournal,false);
 { /* profit and loss: the settings states */
@@ -4528,7 +4550,7 @@ const CUR_LEDGERS=[['Dollar Account','USD']];
 SCREENS.currencies={title:'Currencies',default:'default',
  render(st){
   const head=phead([['Home',hashFor('home')],['Currencies']],'Currencies','Foreign currencies, their rates of exchange and the ledgers kept in them',
-   `<button class="btn" data-go="${hashFor('currencies','new')}">New currency ${kb('Alt+C')}</button><button class="btn" data-go="${hashFor('currencies','rates')}">Rates of exchange ${kb('Ctrl+Enter')}</button><button class="btn" data-go="${hashFor('currencies','ledger')}">Ledger currency ${kb('Alt+L')}</button><button class="btn" data-go="${hashFor('currencies','adjust')}">Forex adjustment ${kb('Alt+J')}</button>`);
+   `<button class="btn" data-go="${hashFor('currencies','new')}">New currency ${kb('Alt+C')}</button><button class="btn" data-go="${hashFor('currencies','rates')}">Rates of exchange ${kb('Ctrl+Enter')}</button><button class="btn" data-go="${hashFor('currencies','ledger')}">Ledger currency ${kb('Alt+L')}</button><button class="btn" data-go="${hashFor('currencies','adjust')}">Forex adjustment ${kb('Alt+J')}</button><button class="btn" data-go="${hashFor('currencies','bills')}">Opening bills ${kb('Alt+B')}</button>`);
   const fld=(label,value,hint)=>`<div class="fld"><label>${label}</label><input aria-label="${esc(label)}" value="${esc(value)}"><span class="hint">${hint}</span></div>`;
   const actions=()=>`<div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('currencies')}">Close ${kb('Esc')}</button></div>`;
   let right;
@@ -4545,6 +4567,12 @@ SCREENS.currencies={title:'Currencies',default:'default',
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('currencies')}">Close ${kb('Esc')}</button><button class="btn">Delete ${kb('Alt+D')}</button></div></div>`;
   else if(st==='adjust')right=`<div class="card pad"><h2>Forex gain/loss adjustment</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Date','','The date of the journal; the gain or loss is valued at that day\'s rates')}${fld('Forex gain/loss ledger','','The ledger the gain or loss is moved to, by name')}</div>${actions()}</div>`;
+  /* currencies.bills: Alt+B, a party's opening balance broken up bill by bill, each bill in a foreign currency at its
+     own rate or in rupees (currency FAQ: bill-wise details "in foreign currency for the Opening Balance of party
+     master", broken up "into multiple bills"). The opening balance becomes the bills' total. */
+  else if(st==='bills')right=`<div class="card pad"><h2>Opening bills of a ledger</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Ledger','','A bill-wise party ledger, by name')}
+     <div class="fld"><label>Bills</label><textarea aria-label="Bills" rows="4"></textarea><span class="hint">One bill a line: name, date, amount, Dr or Cr; for example EXP/101, 10-02-2026, $1000 @ 74.16, Dr. Each bill may have its own rate; the opening balance becomes the bills' total.</span></div></div>${actions()}</div>`;
   else if(st==='new')right=`<div class="card pad"><h2>New currency</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Symbol','','Used in amounts, for example $')}${fld('Formal name','','The name the world knows it by; no two alike')}${fld('ISO currency code','','Three letters, for example USD')}
      ${fld('Number of decimal places','','From the currency\'s fractional unit')}
@@ -4558,13 +4586,13 @@ SCREENS.currencies={title:'Currencies',default:'default',
      ${fld('Opening balance in the currency','','For example $100 @ 80; empty for none')}${fld('Dr or Cr','Dr','The side of the opening balance')}</div>${actions()}</div>`;
   else right=`<div class="card pad"><h2>Ledgers kept in a currency</h2><table class="t"><thead><tr><th>Ledger</th><th>Currency</th></tr></thead><tbody>
      ${CUR_LEDGERS.map(([l,c])=>`<tr><td>${esc(l)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table>
-     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Alt+C')}</td><td class="t2">Create a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Give rates of exchange for a date</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+L')}</td><td class="t2">Keep a ledger in a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Alter or delete the currency on the cursor</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+J')}</td><td class="t2">Adjust the forex gain or loss by a journal</td></tr></tbody></table></div>`;
+     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Alt+C')}</td><td class="t2">Create a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Give rates of exchange for a date</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+L')}</td><td class="t2">Keep a ledger in a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Alter or delete the currency on the cursor</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+J')}</td><td class="t2">Adjust the forex gain or loss by a journal</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+B')}</td><td class="t2">Break a party's opening balance into bills</td></tr></tbody></table></div>`;
   const left=`<div class="card" id="report-body"><table class="t" id="curs"><thead><tr><th>Symbol</th><th>Formal name</th><th>ISO code</th><th class="num">Decimals</th><th class="num">Std Rate</th><th>Rate from</th></tr></thead><tbody>
     ${CUR_ROWS.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(r.sym)}</td><td>${esc(r.name)}</td><td>${esc(r.iso)}</td><td class="num">${r.dp}</td><td class="num">${r.rate}</td><td>${r.on}</td></tr>`).join('')}</tbody></table></div>`;
   return head+`<div class="grid g-main" style="align-items:start">${left}${right}</div>`;
  },
  key(k,e,st){
-  const form=['new','rates','ledger','alter','adjust'].includes(st);
+  const form=['new','rates','ledger','alter','adjust','bills'].includes(st);
   if(form&&k==='Escape'){go(hashFor('currencies'));return true}
   if(st==='alter'&&k==='Alt+D'){toast('Deletes through the engine, or shows why the currency is in use (mock).');return true}
   if(form&&k==='Ctrl+A'){toast('Saves through the engine, as an audited master change (mock).');return true}
@@ -4574,15 +4602,17 @@ SCREENS.currencies={title:'Currencies',default:'default',
   if(k==='Alt+C'){go(hashFor('currencies','new'));return true}
   if(k==='Ctrl+Enter'){go(hashFor('currencies','rates'));return true}
   if(k==='Alt+L'){go(hashFor('currencies','ledger'));return true}
+  if(k==='Alt+B'){go(hashFor('currencies','bills'));return true}
   return listKeys('#curs',k)},
- back(st){return ['new','rates','ledger','alter','adjust'].includes(st)?hashFor('currencies'):hashFor('home')},
+ back(st){return ['new','rates','ledger','alter','adjust','bills'].includes(st)?hashFor('currencies'):hashFor('home')},
  keys(st){
   if(st==='alter')return [['','Alter currency'],['Ctrl+A','Save'],['Tab','Next field'],['Alt+D','Delete currency'],['Esc','Close']];
   if(st==='adjust')return [['','Forex gain/loss adjustment'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
   if(st==='new')return [['','New currency'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
   if(st==='rates')return [['','Rates of exchange'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
   if(st==='ledger')return [['','Keep a ledger in a currency'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
-  return [['','Currencies'],['J / K','Move'],['Enter','Alter currency'],['Alt+C','New currency'],['Ctrl+Enter','Rates of exchange'],['Alt+L','Ledger currency'],['Alt+J','Forex adjustment'],['Esc','Back']]}
+  if(st==='bills')return [['','Opening bills of a ledger'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
+  return [['','Currencies'],['J / K','Move'],['Enter','Alter currency'],['Alt+C','New currency'],['Ctrl+Enter','Rates of exchange'],['Alt+L','Ledger currency'],['Alt+J','Forex adjustment'],['Alt+B','Opening bills'],['Esc','Back']]}
 };
 
 /* audit: the audit trail, read-only, in the shape the engine's reports give (crates/ledgerly-reports/src/audit.rs).

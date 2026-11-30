@@ -128,6 +128,11 @@ pub struct PrintSetup {
     pub pages: PageSelection,
     /// The number printed on the first page; the next pages count up from it.
     pub first_page_number: u32,
+    /// "Show Base & Foreign Currency for Total": an invoice whose party owes an amount in a
+    /// foreign currency prints that amount under the grand total
+    /// (help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/, read
+    /// 2026-11-30). Off unless chosen; other documents print the same either way.
+    pub base_and_foreign_total: bool,
 }
 
 impl Default for PrintSetup {
@@ -137,6 +142,7 @@ impl Default for PrintSetup {
             copies: 1,
             pages: PageSelection::All,
             first_page_number: 1,
+            base_and_foreign_total: false,
         }
     }
 }

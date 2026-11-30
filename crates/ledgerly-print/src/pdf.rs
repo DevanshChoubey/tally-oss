@@ -37,8 +37,9 @@ mod data {
     use ledgerly_core::format::{amount_in_words, format_inr};
     use ledgerly_core::{Date, Decimal, DrCr, Paise, Rate};
     use ledgerly_model::{
-        Address, BaseVoucherKind, Books, GstLine, GstRegistration, InventoryLine, Ledger,
-        RegistrationType, StockItem, StoredGst, TaxLedgerKind, Unit, Voucher, VoucherStatus,
+        Address, BaseVoucherKind, Books, ForexTarget, GstLine, GstRegistration, InventoryLine,
+        Ledger, RegistrationType, StockItem, StoredGst, TaxLedgerKind, Unit, Voucher,
+        VoucherStatus,
     };
 
     use crate::template::{ItemColumn, PrintError, Slot, TaxColumn};
@@ -523,21 +524,30 @@ mod data {
                     .map(|a| ("Address", a))
                     .ok_or_else(|| missing(format!("{}: the party has no address", self.label()))),
                 Slot::PartyGstin => self.party_gstin().map(|g| ("GSTIN", g)),
-                Slot::PlaceOfSupply => self
-                    .v
-                    .place_of_supply
-                    .map(|s| ("Place of supply", format!("{:02}-{}", s.get(), s.name())))
-                    .ok_or_else(|| {
-                        unsupported(format!(
-                            "{}: the voucher has no place of supply to print",
-                            self.label()
-                        ))
-                    }),
+                Slot::PlaceOfSupply => match self.v.place_of_supply {
+                    Some(s) => Ok(("Place of supply", format!("{:02}-{}", s.get(), s.name()))),
+                    // Goods exported to a party outside India: the place of supply is outside
+                    // India (IGST Act s.11(a)), which no state code names.
+                    None if self.overseas()? => Ok(("Place of supply", "Outside India".to_owned())),
+                    None => Err(unsupported(format!(
+                        "{}: the voucher has no place of supply to print",
+                        self.label()
+                    ))),
+                },
                 Slot::TaxableTotal => Ok(("Taxable value", format_inr(self.totals()?.taxable))),
                 Slot::TaxTotal => Ok(("Total tax", format_inr(self.totals()?.tax))),
                 Slot::RoundOff => Ok(("Round off", format_inr(self.totals()?.round_off))),
                 Slot::GrandTotal => Ok(("Grand total", format_inr(self.totals()?.grand))),
             }
+        }
+
+        /// Whether the party is outside India.
+        fn overseas(&self) -> Result<bool, PrintError> {
+            Ok(self
+                .party()?
+                .party
+                .as_ref()
+                .is_some_and(|p| p.registration == RegistrationType::Overseas))
         }
 
         fn party_gstin(&self) -> Result<String, PrintError> {
@@ -552,10 +562,11 @@ mod data {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
                     Ok("Unregistered".to_owned())
                 }
+                // A party outside India holds no GSTIN (CGST Act s.25 registers persons in India).
+                RegistrationType::Overseas => Ok("Outside India".to_owned()),
                 RegistrationType::Regular
                 | RegistrationType::Composition
                 | RegistrationType::Sez
-                | RegistrationType::Overseas
                 | RegistrationType::Uin => Err(missing(format!(
                     "{}: the party is registered but has no GSTIN on its ledger",
                     self.label()
@@ -566,7 +577,14 @@ mod data {
         /// Totals, checked against the stored lines and the amount posted to the party.
         fn totals(&self) -> Result<Totals, PrintError> {
             let rows = tax_rows(self.gst)?;
-            let taxable = sum(rows.iter().map(|r| r.taxable))?;
+            // An invoice that charges no tax (an export under LUT or bond, IGST Act s.16(3)(a))
+            // stores no tax line to carry a taxable value: its value is its items', and the
+            // party check below still confirms the total.
+            let taxable = if self.gst.lines.is_empty() {
+                sum(self.v.inventory_lines.iter().map(|l| l.amount))?
+            } else {
+                sum(rows.iter().map(|r| r.taxable))?
+            };
             let tax = sum(self.gst.lines.iter().map(|l| l.tax))?;
             let round_off = self.gst.round_off;
             let grand = add(add(taxable, tax)?, round_off)?;
@@ -617,6 +635,73 @@ mod data {
                 round_off,
                 grand,
             })
+        }
+
+        /// The grand total in the party's foreign currency, `$ 100.00`, as the currency master
+        /// writes it; `None` when the party's line has no amount in a foreign currency.
+        ///
+        /// "The Total Invoice Amount appears in both the base currency and the foreign currency"
+        /// (help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/, read
+        /// 2026-11-30): the foreign total is the amount the party's one line owes in that
+        /// currency, whose rupee value [`Self::totals`] has checked against the grand total.
+        pub(super) fn foreign_total(&self) -> Result<Option<(String, String)>, PrintError> {
+            self.totals()?;
+            let Some(party) = self.v.party else {
+                return Ok(None);
+            };
+            let lines: Vec<usize> = self
+                .v
+                .ledger_lines
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.ledger == party)
+                .map(|(i, _)| i)
+                .collect();
+            let foreign: Vec<_> = lines
+                .iter()
+                .filter_map(|i| u32::try_from(*i).ok())
+                .filter_map(|i| self.v.forex_for(ForexTarget::Line(i)))
+                .collect();
+            let f = match (lines.as_slice(), foreign.as_slice()) {
+                (_, []) => return Ok(None),
+                ([_], [one]) => *one,
+                (_, [_, ..]) => {
+                    return Err(unsupported(format!(
+                        "{}: the party has more than one line, so no one foreign amount is the \
+                         invoice total",
+                        self.label()
+                    )));
+                }
+            };
+            let c = self
+                .books
+                .masters
+                .currencies
+                .get(&f.currency)
+                .ok_or_else(|| {
+                    missing(format!(
+                        "{}: the party's currency is not in the books",
+                        self.label()
+                    ))
+                })?;
+            let mut figure = f.amount.abs();
+            if figure.round_dp(u32::from(c.decimal_places)) != figure {
+                return Err(unsupported(format!(
+                    "{}: {} {} has more decimal places than {} has",
+                    self.label(),
+                    c.symbol,
+                    f.amount,
+                    c.formal_name
+                )));
+            }
+            figure.rescale(u32::from(c.decimal_places));
+            let space = if c.space_between { " " } else { "" };
+            let shown = if c.suffix_symbol {
+                format!("{figure}{space}{}", c.symbol)
+            } else {
+                format!("{}{space}{figure}", c.symbol)
+            };
+            Ok(Some((format!("Grand total in {}", c.symbol), shown)))
         }
 
         /// The grand total.
@@ -694,6 +779,8 @@ mod data {
             let rows = tax_rows(self.gst)?;
             match rows.as_slice() {
                 [row] => Ok(format!("{}%", plain(row.gst_rate()?))),
+                // No tax line at all: the invoice charges no GST (an export under LUT or bond).
+                [] if self.gst.lines.is_empty() => Ok("0%".to_owned()),
                 [] | [_, _, ..] => Err(unsupported(format!(
                     "{}: an item's GST rate needs a rate on each stored item line; this invoice has {} tax rows",
                     self.label(),
@@ -1735,8 +1822,16 @@ pub fn render_invoice_pages_extras(
         .map_or_else(|| t.page.millimetres(), Paper::millimetres);
     let mut canvas = Canvas::new(mm_to_points(width_mm), mm_to_points(height_mm));
     let upi = extras.upi.as_ref();
+    let foreign = if setup.base_and_foreign_total {
+        invoice.foreign_total()?
+    } else {
+        None
+    };
     for (i, block) in t.blocks.iter().enumerate() {
         render_block(&mut canvas, &invoice, block, upi)?;
+        if let (BlockBody::Totals { .. }, Some((label, value))) = (&block.body, &foreign) {
+            canvas.label_value(label, value, BODY, true)?;
+        }
         canvas.skip(8);
         if i == 0
             && let Some(edoc) = &extras.edoc

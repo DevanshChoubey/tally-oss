@@ -34,6 +34,10 @@
 //! form open, because the plain J of the list took Alt+J first (fixed: Alt+J is read first);
 //! then seen failing against a mutation that answered a journal number without posting (no
 //! journal on the forex ledger), then restored.
+//!
+//! Opening bills (2026-11-30): written before `Form::Bills` existed (they did not compile), then
+//! seen failing against a mutation that left out `CurrencyCommand::SetOpeningBills` (the note
+//! read "... is now 0.00 Dr." and the dated-in-the-books bill was not refused), then restored.
 
 #![allow(
     clippy::unwrap_used,
@@ -586,4 +590,76 @@ fn alt_j_posts_the_forex_adjustment_journal_and_then_has_nothing_to_adjust() {
         screen.form_error(),
         Some("Not posted: nothing has a forex gain or loss to adjust on 20 Nov 2026.")
     );
+}
+
+/// Opening bills (the currency FAQ, Q2, read 2026-11-30): a party's opening balance broken into
+/// bills in a foreign currency, each with its own rate of exchange, so the opening reflects in
+/// the base currency. Alt+B asks for the ledger and the bills, one a line.
+#[test]
+fn alt_b_breaks_a_partys_opening_balance_into_bills_each_at_its_own_rate() {
+    let (_dir, mut screen, mut app, ctx) = opened();
+    open_form(&mut screen, &mut app, &ctx, Key::B, Modifiers::ALT);
+    let Some(Form::Bills(form)) = screen.form_mut() else {
+        panic!("no opening bills form: {:?}", screen.form());
+    };
+    form.ledger = "Gulf Agro Imports".to_owned();
+    form.bills = "EXP/101, 10-02-2026, $1,000 @ 74.16, Dr\nEXP/102, 01-03-2026, $500 @ 75.20, Dr\n\
+                  OB/1, 15-03-2026, 1,000.50, Dr"
+        .to_owned();
+    save(&mut screen, &mut app, &ctx, "saved");
+    assert_eq!(screen.form(), None, "{:?}", screen.form_error());
+    // provenance: derived. $1,000 at 74.16 is 74,160.00, $500 at 75.20 is 37,600.00 and OB/1 is
+    // 1,000.50 rupees: 74,160.00 + 37,600.00 + 1,000.50 = 1,12,760.50 Dr.
+    assert_eq!(
+        screen.note(),
+        Some(
+            "Gulf Agro Imports now opens with 3 bills; its opening balance is now 1,12,760.50 Dr."
+        )
+    );
+    let b = books(&app);
+    let party = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Gulf Agro Imports")
+        .unwrap();
+    assert_eq!(party.opening, SignedAmount::dr(Paise::new(11_276_050)));
+    let bills = &b.masters.opening_bills.get(&party.id).unwrap().bills;
+    let names: Vec<&str> = bills.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(names, ["EXP/101", "EXP/102", "OB/1"]);
+    let first = bills[0].forex.as_ref().unwrap();
+    assert_eq!(
+        (first.amount, first.rate),
+        ("1000".parse::<Decimal>().unwrap(), rate("74.16"))
+    );
+    assert_eq!(bills[0].date, date!(2026 - 02 - 10));
+    assert_eq!(bills[2].forex, None);
+}
+
+#[test]
+fn an_opening_bill_dated_in_the_books_is_refused_with_the_engines_reason_and_a_bad_line_is_named() {
+    let (_dir, mut screen, mut app, ctx) = opened();
+    open_form(&mut screen, &mut app, &ctx, Key::B, Modifiers::ALT);
+    let Some(Form::Bills(form)) = screen.form_mut() else {
+        panic!("no opening bills form");
+    };
+    form.ledger = "Gulf Agro Imports".to_owned();
+    form.bills = "EXP/101, 10-02-2026, $1000 @ 74.16\n".to_owned();
+    save(&mut screen, &mut app, &ctx, "bad line");
+    let error = screen.form_error().unwrap().to_owned();
+    assert!(error.starts_with("Not saved: line 1 "), "{error}");
+    let Some(Form::Bills(form)) = screen.form_mut() else {
+        panic!("the form closed");
+    };
+    // The books begin on 1 Apr 2026 (the forex sample), so a bill of that day is in the books.
+    form.bills = "EXP/101, 01-04-2026, $1000 @ 74.16, Dr".to_owned();
+    save(&mut screen, &mut app, &ctx, "refused");
+    assert!(screen.form().is_some());
+    let error = screen.form_error().unwrap();
+    assert!(
+        error.starts_with("Not saved: ") && error.contains("before the books begin"),
+        "{error}"
+    );
+    let b = books(&app);
+    assert!(b.masters.opening_bills.is_empty());
 }

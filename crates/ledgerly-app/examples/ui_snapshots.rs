@@ -5082,6 +5082,13 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::J, Modifiers::ALT)])
             .expect_bar("Currencies", "Forex gain/loss adjustment")
             .on(Fixture::GodavariForex),
+        shot("currencies.bills", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::B, Modifiers::ALT)])
+            .expect_bar("Currencies", "Opening bills of a ledger")
+            .on(Fixture::GodavariForex),
         // The cheque books screen (s25): the mock's `cheque-book.*`.
         shot("cheque-book.default", &[palette])
             .query("Cheque books")

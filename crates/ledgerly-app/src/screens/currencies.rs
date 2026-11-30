@@ -26,6 +26,9 @@
 //! ([`ledgerly_model::base_value`]). An empty Currency keeps the ledger in rupees again. The
 //! engine refuses a change on a ledger that vouchers post to.
 //!
+//! Alt+B breaks a bill-wise party's opening balance into bills, each in a foreign currency at its
+//! own rate (the currency FAQ, Q2; see [`bills`]).
+//!
 //! Ctrl+A saves through the engine as an audited master change; a refusal keeps the form open
 //! with the engine's reason. Esc closes a form. The screen is read again after each change.
 
@@ -44,7 +47,7 @@ use crate::screens::voucher_entry::{parse_entry_date, parse_forex};
 use crate::screens::voucher_sheet::FIELD_HEIGHT;
 use crate::screens::wire::{Done, Latest};
 use crate::theme::{TEXT_BODY, TEXT_INPUT, TEXT_META};
-use crate::ui::button::{ButtonKind, button};
+use crate::ui::button::{BUTTON_HEIGHT, ButtonKind, button, button_width};
 use crate::ui::card::{card, card_flush};
 use crate::ui::format::date as day;
 use crate::ui::icon::Icon;
@@ -55,9 +58,43 @@ use crate::ui::page_head::page_head_with;
 use crate::ui::{a11y, para_text, tokens};
 use crate::worker::ApiWorker;
 
-/// The currencies table's columns: Symbol, Formal name, ISO code, Decimals, Std Rate, Rate from.
-/// The width the four head buttons take, with their gaps, so the subtitle wraps clear of them.
-const HEAD_ACTIONS_WIDTH: f32 = 760.0;
+pub mod bills;
+pub use bills::BillsForm;
+
+/// The room kept between the subtitle and the head buttons.
+const HEAD_GAP: f32 = 24.0;
+
+/// A button of the page head.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeadButton {
+    New,
+    Rates,
+    Ledger,
+    Adjust,
+    Bills,
+}
+
+impl HeadButton {
+    fn label(self) -> &'static str {
+        match self {
+            Self::New => "currencies.btn.new",
+            Self::Rates => "currencies.btn.rates",
+            Self::Ledger => "currencies.btn.ledger",
+            Self::Adjust => "currencies.btn.adjust",
+            Self::Bills => "currencies.btn.bills",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::New => "Alt+C",
+            Self::Rates => "Ctrl+Enter",
+            Self::Ledger => "Alt+L",
+            Self::Adjust => "Alt+J",
+            Self::Bills => "Alt+B",
+        }
+    }
+}
 
 const CURRENCY_COLUMNS: [Width; 6] = [
     Width::Fixed(64.0),
@@ -185,6 +222,8 @@ pub enum Form {
     Alter(Box<AlterForm>),
     /// The forex gain or loss adjustment journal (Alt+J).
     Adjust(AdjustForm),
+    /// The opening bills of a bill-wise party ledger (Alt+B).
+    Bills(BillsForm),
 }
 
 /// The forex gain or loss adjustment form's typed text.
@@ -235,6 +274,12 @@ enum Changed {
         /// Every rate was blank, so the date's entry was removed (currency FAQ (e)).
         removed: bool,
         result: Result<(), String>,
+    },
+    /// A ledger's opening bills were saved: how many, and the opening balance they make.
+    Bills {
+        ledger: String,
+        count: usize,
+        result: Result<SignedAmount, String>,
     },
     /// A ledger's currency was set.
     Ledger {
@@ -421,6 +466,7 @@ impl CurrenciesScreen {
             Form::Ledger(f) => self.save_ledger(worker, &f),
             Form::Alter(f) => self.save_alter(worker, &f),
             Form::Adjust(f) => self.save_adjust(worker, &f),
+            Form::Bills(f) => self.save_bills(worker, &f),
         };
         match started {
             Ok(()) => self.form_error = None,
@@ -523,6 +569,21 @@ impl CurrenciesScreen {
         Ok(())
     }
 
+    fn save_bills(&mut self, worker: &ApiWorker, f: &BillsForm) -> Result<(), String> {
+        let ledger = f.ledger.trim().to_owned();
+        let fy = self.fy().ok_or_else(|| t("currencies.loading"))?;
+        let typed = bills::parse_bills(&f.bills, fy)?;
+        self.job.start(worker, move |api: &mut Api| {
+            let result = bills::set_opening_bills(api, &ledger, &typed);
+            Changed::Bills {
+                ledger,
+                count: typed.len(),
+                result,
+            }
+        });
+        Ok(())
+    }
+
     fn save_ledger(&mut self, worker: &ApiWorker, f: &LedgerForm) -> Result<(), String> {
         let ledger = f.ledger.trim().to_owned();
         let symbol = f.currency.trim().to_owned();
@@ -596,6 +657,16 @@ impl CurrenciesScreen {
                 };
                 tf(key, &[("symbol", &symbol), ("date", &day(date))])
             }),
+            Changed::Bills {
+                ledger,
+                count,
+                result,
+            } => match result {
+                Ok(opening) => {
+                    self.finish_form(Ok(()), || bills_note(&ledger, count, opening));
+                }
+                Err(why) => self.finish_form(Err(why), String::new),
+            },
             Changed::Ledger {
                 ledger,
                 currency,
@@ -666,6 +737,7 @@ impl CurrenciesScreen {
         }
         // Alt+J first: the plain J below would take it otherwise.
         let adjust = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::J));
+        let opening_bills = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::B));
         let (new, rates, ledger, down, up, alter) = ui.input_mut(|i| {
             (
                 i.consume_key(Modifiers::ALT, Key::C),
@@ -680,6 +752,8 @@ impl CurrenciesScreen {
         });
         if adjust {
             self.open(Form::Adjust(AdjustForm::default()));
+        } else if opening_bills {
+            self.open(Form::Bills(BillsForm::default()));
         } else if alter {
             self.open_alter();
         } else if new {
@@ -699,57 +773,65 @@ impl CurrenciesScreen {
     }
 
     fn draw_head(&mut self, ui: &mut Ui) {
-        let (mut new, mut rates, mut ledger, mut adjust) = (false, false, false, false);
+        let mut clicked = None;
         let sub = t("currencies.sub");
+        // Five head buttons wrap onto two rows, as the mock's flex head does: New currency, Rates
+        // of exchange and Ledger currency, then Forex adjustment and Opening bills, each row from
+        // the left. The subtitle wraps beside the wider first row.
+        let rows: [&[HeadButton]; 2] = [
+            &[HeadButton::New, HeadButton::Rates, HeadButton::Ledger],
+            &[HeadButton::Adjust, HeadButton::Bills],
+        ];
+        let gap = ui.spacing().item_spacing.x;
+        let row_width = |ui: &Ui, row: &[HeadButton]| {
+            row.iter()
+                .enumerate()
+                .map(|(at, b)| {
+                    let before = if at == 0 { 0.0 } else { gap };
+                    before + button_width(ui, &t(b.label()), Some(b.key()))
+                })
+                .sum::<f32>()
+        };
+        let width = rows
+            .iter()
+            .map(|row| row_width(ui, row))
+            .fold(0.0_f32, f32::max);
+        let height = 2.0 * BUTTON_HEIGHT + ui.spacing().item_spacing.y;
         page_head_with(
             ui,
             &t("currencies.title"),
             |ui| {
-                // Four head buttons take most of the row: the subtitle wraps beside them, as the
-                // mock's flex head does, instead of running under them.
-                ui.set_max_width((ui.available_width() - HEAD_ACTIONS_WIDTH).max(160.0));
+                ui.set_max_width((ui.available_width() - width - HEAD_GAP).max(160.0));
                 let t = tokens(ui);
                 ui.add(egui::Label::new(para_text(&sub, TEXT_BODY, t.text_2)).wrap());
             },
             |ui| {
-                adjust = button(
-                    ui,
-                    &t("currencies.btn.adjust"),
-                    Some("Alt+J"),
-                    ButtonKind::Secondary,
-                )
-                .clicked();
-                ledger = button(
-                    ui,
-                    &t("currencies.btn.ledger"),
-                    Some("Alt+L"),
-                    ButtonKind::Secondary,
-                )
-                .clicked();
-                rates = button(
-                    ui,
-                    &t("currencies.btn.rates"),
-                    Some("Ctrl+Enter"),
-                    ButtonKind::Secondary,
-                )
-                .clicked();
-                new = button(
-                    ui,
-                    &t("currencies.btn.new"),
-                    Some("Alt+C"),
-                    ButtonKind::Secondary,
-                )
-                .clicked();
+                ui.allocate_ui_with_layout(
+                    egui::vec2(width, height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        for row in rows {
+                            ui.horizontal(|ui| {
+                                for b in row {
+                                    let label = t(b.label());
+                                    let key = Some(b.key());
+                                    if button(ui, &label, key, ButtonKind::Secondary).clicked() {
+                                        clicked = Some(*b);
+                                    }
+                                }
+                            });
+                        }
+                    },
+                );
             },
         );
-        if new {
-            self.open_new();
-        } else if rates {
-            self.open_rates();
-        } else if ledger {
-            self.open_ledger();
-        } else if adjust {
-            self.open(Form::Adjust(AdjustForm::default()));
+        match clicked {
+            Some(HeadButton::New) => self.open_new(),
+            Some(HeadButton::Rates) => self.open_rates(),
+            Some(HeadButton::Ledger) => self.open_ledger(),
+            Some(HeadButton::Adjust) => self.open(Form::Adjust(AdjustForm::default())),
+            Some(HeadButton::Bills) => self.open(Form::Bills(BillsForm::default())),
+            None => {}
         }
     }
 
@@ -793,7 +875,7 @@ impl CurrenciesScreen {
 }
 
 /// The API's answer to a change: `Err` with its reason when it was refused or failed.
-fn refusal<T>(answer: Result<Outcome<T>, ledgerly_api::ApiError>) -> Result<(), String> {
+pub(crate) fn refusal<T>(answer: Result<Outcome<T>, ledgerly_api::ApiError>) -> Result<(), String> {
     match answer {
         Ok(Outcome::Value(_)) => Ok(()),
         Ok(Outcome::Unsupported(u)) => Err(u.reason),
@@ -990,7 +1072,7 @@ fn master(api: &Api, id: CurrencyId) -> Result<Currency, String> {
 }
 
 /// The one currency whose symbol is `symbol`, or why there is none.
-fn currency_by_symbol(api: &Api, symbol: &str) -> Result<Currency, String> {
+pub(crate) fn currency_by_symbol(api: &Api, symbol: &str) -> Result<Currency, String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(u.reason),
@@ -1083,6 +1165,23 @@ fn set_ledger_currency(
         })),
     )?;
     Ok(replaced)
+}
+
+/// The note after opening bills are saved: how many, and the opening balance they make.
+fn bills_note(ledger: &str, count: usize, opening: SignedAmount) -> String {
+    if count == 0 {
+        tf("currencies.removed_bills", &[("ledger", ledger)])
+    } else {
+        tf(
+            "currencies.saved_bills",
+            &[
+                ("ledger", ledger),
+                ("count", &count.to_string()),
+                ("amount", &crate::ui::format::amount(opening.amount)),
+                ("side", &side_label(opening.side)),
+            ],
+        )
+    }
 }
 
 /// `Dr` or `Cr`, as the opening's side is written in every language (as on the report screens).
@@ -1238,7 +1337,7 @@ fn icon_note(ui: &mut Ui, kind: NoteKind, text: &str) {
 }
 
 /// One labelled single-line field with its hint under it.
-fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, focus: bool) {
+pub(crate) fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, focus: bool) {
     let tk = tokens(ui);
     ui.label(RichText::new(label).size(TEXT_META).color(tk.text_2));
     let edit = egui::TextEdit::singleline(text)
@@ -1263,6 +1362,7 @@ fn draw_form(ui: &mut Ui, form: &mut Form, error: Option<&str>, focus: bool) -> 
         Form::Ledger(f) => draw_ledger_fields(ui, f, focus),
         Form::Alter(f) => draw_new_fields(ui, &mut f.fields, "currencies.alter.title", focus),
         Form::Adjust(f) => draw_adjust_fields(ui, f, focus),
+        Form::Bills(f) => bills::draw_bills_fields(ui, f, focus),
     }
     if let Some(error) = error {
         icon_note(ui, NoteKind::Bad, error);
@@ -1437,6 +1537,7 @@ impl Screen for CurrenciesScreen {
             Some(Form::Ledger(_)) => t("currencies.ledger.title"),
             Some(Form::Alter(_)) => t("currencies.alter.title"),
             Some(Form::Adjust(_)) => t("currencies.adjust.title"),
+            Some(Form::Bills(_)) => t("currencies.bills.title"),
             None => t("currencies.title"),
         }
     }
@@ -1449,7 +1550,9 @@ impl Screen for CurrenciesScreen {
                 KeyHint::new("Alt+D", t("currencies.kb.delete")),
                 KeyHint::new("Esc", t("currencies.kb.close")),
             ],
-            Some(Form::New(_) | Form::Rates(_) | Form::Ledger(_) | Form::Adjust(_)) => vec![
+            Some(
+                Form::New(_) | Form::Rates(_) | Form::Ledger(_) | Form::Adjust(_) | Form::Bills(_),
+            ) => vec![
                 KeyHint::new("Ctrl+A", t("currencies.kb.save")),
                 KeyHint::new("Tab", t("currencies.kb.next")),
                 KeyHint::new("Esc", t("currencies.kb.close")),
@@ -1461,6 +1564,7 @@ impl Screen for CurrenciesScreen {
                 KeyHint::new("Ctrl+Enter", t("currencies.kb.rates")),
                 KeyHint::new("Alt+L", t("currencies.kb.ledger")),
                 KeyHint::new("Alt+J", t("currencies.kb.adjust")),
+                KeyHint::new("Alt+B", t("currencies.kb.bills")),
             ],
         }
     }
