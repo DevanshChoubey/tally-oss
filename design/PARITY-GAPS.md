@@ -1544,6 +1544,13 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   - rsdebate.nic.in/bitstream/123456789/718027/1/PD_254_10082021_p3_p4_120.pdf, the Rajya Sabha
     list of notifications (redirected away from the document).
 
+  - In the app's built-in browser (2026-11-30): www.mca.gov.in/content/mca/global/en/home.html
+    loaded and could be read. But a direct navigation to
+    www.mca.gov.in/content/mca/global/en/acts-rules/ebooks/acts.html was denied, and the click on
+    the home page's "Acts & Rules" link (/content/mca/global/en/acts-rules.html) was refused
+    because the site is not approved for tool access; the tab then showed MCA's error page. So the
+    Act, Schedule III and G.S.R. 207(E) could not be reached that way either.
+
   The entry stays **NOT BUILT** until one of these hosts can be read.
 
 ### Cash Flow (`cash-flow.*`, `ledgerly export analysis cash-flow | cash-flow-summary`)
