@@ -2487,10 +2487,11 @@ rate.
 - **NOT BUILT** non-residents (195 / 393(2), Form 27Q): rates in force with treaty rates; the
   Form 27Q file format was not fetched.
   Until it is built, TDS on a nature of payment is refused for a deductee whose address names a
-  country other than India (or a name not on the country list), for every nature: s.194C(1),
-  s.194H and s.194J(1) deduct on a sum paid to a resident (incometaxindia.gov.in/income-tax-act,
-  read 2026-12-01; the other natures' sections were not read for this, and refusing them is not
-  a wrong number), and the sum would be under s.195. Residence (s.6) is not in the books, so a non-resident with an address
+  country other than India (or a name not on the country list), for every nature, since every
+  nature in the pack deducts on a sum paid to a resident (s.194A(1), 194C(1), 194H, 194J(1), 194Q(1),
+  194R(1), 194S(1), each opening "to a resident" or "to any resident";
+  incometaxindia.gov.in/income-tax-act, 1961 Act as amended by Finance Act 2024 (No. 2), read
+  2026-12-01), and the sum would be under s.195. Residence (s.6) is not in the books, so a non-resident with an address
   in India, or none, is still worked at the resident rate: the books carry no sign of it.
 - **DELIBERATE** benefits and virtual digital assets in kind with the tax paid before release
   (Form 26Q codes 4RP and 4SP, Form 140 codes 1034 and 1038) are not built. The help records a
