@@ -703,10 +703,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   has several. The Unadjusted Forex Gain/Loss statement is on the report menu (mock
   `forex.default`). The company setup row "Multiple currencies" has no switch: the help pages name
   none, and currencies are always on.
-- **DELIBERATE** the rate of exchange on a voucher is always typed: the FAQ has the rate typed
-  after the amount, and no page read (currency FAQ, set-up-forex-rates, read 2026-11-30) says
-  which rate a voucher fills in by itself, so `$500` without `@ rate` is refused, not valued at a
-  guessed rate.
+- **DELIBERATE** the rate of exchange on a voucher is always typed, so `$500` without `@ rate`
+  is refused. The older Defining Rates of Exchange page
+  (help.tallysolutions.com/docs/te9rel64/Advanced_Features/Advanced_Accounting_Features/Defining_Rates_of_Exchange.htm,
+  read 2026-11-30) does say the rate is "defaulted automatically" (the selling rate on receipts,
+  the buying rate on payments), but create-purchase-voucher-with-foreign-currency (read the same
+  day) puts the Last Voucher Rate ahead of the Specified Rate when both exist, and no page says
+  which voucher's rate that is (see the Last Voucher Rate below). Whenever a voucher exists in the
+  currency, a filled-in rate would be a guess, and a voucher valued at it a wrong number.
 - Built in s26, in the app: the Ledger Forex Gain/Loss Statement of one ledger, a ledger's
   vouchers with their forex details, the receivables and payables in a foreign currency (mock
   `forex.*`), the adjustment journal (Alt+J), and altering or deleting a currency (Enter, then
@@ -749,14 +753,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   or bills a typed amount adjusts in part, so the statement after a partial adjustment could not
   be worked out without guessing. The voucher posted is a Journal.
 - **DELIBERATE** the Last Voucher Rate is not shown beside the Selling and Buying rates and does
-  not fill in a voucher's rate. set-up-forex-rates (read 2026-11-30) shows it "for reference" for
-  currencies used in transactions, and create-and-print-a-sales-invoice-with-foreign-currency says
-  it is used before the Specified Rate, but neither page says which voucher's rate it is (the last
-  by date or by entry, of any voucher type or only sales and purchases), so any figure shown would
-  be a guess.
-- **DELIBERATE** a cost centre part typed in a foreign currency (`$50 @ 80`) is kept as its rupee
-  value: a line's cost allocations are parts of its rupee amount, and no page read (the currency
-  FAQ and the cost centre pages, read 2026-11-30) gives a part a foreign amount.
+  not fill in a voucher's rate. The risk, exactly: the rate shown or used would be the wrong
+  voucher's whenever two vouchers in the currency differ in date order and entry order, or when a
+  voucher type other than the one the product counts (a journal or contra rather than a sale,
+  purchase, receipt or payment) was the last. Pages read 2026-11-30: set-up-forex-rates shows it
+  "for reference" for currencies used in transactions; create-purchase-voucher-with-foreign-currency
+  uses it before the Specified Rate; the Defining Rates of Exchange page (te9rel64) calls it the
+  rate "at which the currency was last used"; the currency FAQ orders the Forex Rate as Standard
+  Rate, buying voucher rate, buying specified rate, selling voucher rate, selling specified rate.
+  None says whether "last" is by date or by entry, nor which voucher types give the buying and the
+  selling voucher rate. The report engine's Forex Rate refuses for the same reason (below).
+- **NOT BUILT** a cost centre part's own amount in a foreign currency: a part typed as `$50 @ 80`
+  is kept as its rupee value (4,000.00), a part of the line's rupee amount, and no foreign amount
+  is kept for it. No page read gives a cost centre part a foreign amount (all read 2026-11-30):
+  help.tallysolutions.com/currency-in-tallyprime-faq/, /cost-centres-in-tallyprime-faq/,
+  /tally-prime/financial-controlling/cost-centre-or-profit-centre-tally/,
+  /tally/cost-centre-allocation-tally/ and /allocate-payments-to-cost-centre/ say nothing of a
+  foreign currency; /cost-centre-allocation/ and /cost-centres-and-cost-categories/ answer 404.
 - Built in s26: several bill references on an item invoice priced in a foreign currency. The
   currency FAQ (help.tallysolutions.com/currency-in-tallyprime-faq/, read 2026-11-30) settles a
   party's bills one by one, each with its own amount typed "in the foreign currency", and does not
