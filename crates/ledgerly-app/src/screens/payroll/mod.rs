@@ -22,6 +22,8 @@ mod masters_draw;
 mod masters_tab;
 mod pay_head_draw;
 mod pay_head_form;
+mod salary_draw;
+mod salary_form;
 mod settings_draw;
 mod settings_form;
 
@@ -43,6 +45,7 @@ pub use pay_head_form::{
     CalcKind, ComputeKind, HeadPick, PayHeadBooks, PayHeadDraft, PayHeadForm, PerDayKind,
     RevisionDraft, SlabDraft, SlabKind,
 };
+pub use salary_form::{SalPick, SalaryDraft, SalaryForm, SalaryLineDraft};
 pub use settings_form::SettingsDraft;
 
 use crate::i18n::Tr;
@@ -232,6 +235,17 @@ impl PayrollScreen {
             PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
         };
         self.masters.open_head_pick(m, field, &self.tr);
+    }
+
+    /// Opens the pick list of `field` on the open salary details form, as a click on its box
+    /// does.
+    pub fn open_salary_pick(&mut self, field: SalPick) {
+        let none = PayrollMasters::default();
+        let m = match &self.feed {
+            PayrollFeed::Ready(d) => &d.masters,
+            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+        };
+        self.masters.open_salary_pick(m, field, &self.tr);
     }
 
     /// What the engine said last.
@@ -641,6 +655,13 @@ fn masters_keys(tab: &MastersTab, tr: &Tr) -> Vec<crate::screen::KeyHint> {
             KeyHint::new("Up/Down", tr.t("payroll.masters.key.move")),
             KeyHint::new("Enter", tr.t("payroll.masters.key.choose")),
             KeyHint::new("Esc", tr.t("payroll.masters.key.close")),
+        ];
+    }
+    if tab.salary().is_some() {
+        return vec![
+            KeyHint::new("Ctrl+A", tr.t("payroll.masters.key.save")),
+            KeyHint::new("Alt+Up/Down", tr.t("payroll.salary.key.move_line")),
+            KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")),
         ];
     }
     if tab.form().is_some()

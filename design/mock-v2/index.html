@@ -512,6 +512,10 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payroll.pay-head-computed","kind":"happy","hash":"screen=payroll&state=pay-head-computed","title":"Payroll, computed pay head","description":"House Rent Allowance altered to a computed value on a specified formula, Basic Pay added, with one slab from 01-04-2026 at 40 percent; not yet saved."},
  {"id":"payroll.pay-head-pt","kind":"happy","hash":"screen=payroll&state=pay-head-pt","title":"Payroll, professional tax pay head","description":"Ctrl+Enter on Professional Tax: a statutory deduction computed on the current earnings total, whose slabs come from the rule pack, so the statement is shown in place of slabs."},
  {"id":"payroll.pay-head-refused","kind":"validation-error","hash":"screen=payroll&state=pay-head-refused","title":"Payroll, pay head refused","description":"Professional Tax changed to Flat Rate and saved: the engine refuses it, since the law fixes its rates, and the form stays open."},
+ {"id":"payroll.salary-list","kind":"happy","hash":"screen=payroll&state=salary-list","title":"Payroll, salary details","description":"The Masters tab on the salary details: one row per revision, Factory and Office from 01-04-2026, with whose they are and how many pay heads they list."},
+ {"id":"payroll.salary-edit","kind":"happy","hash":"screen=payroll&state=salary-edit","title":"Payroll, salary details alteration","description":"Ctrl+Enter on the Factory's salary details: Basic Pay at 12,000.00 per month on attendance and House Rent Allowance at a flat 4,000.00, then the statutory pay heads, each with its per, pay head type, calculation type and what it is computed on."},
+ {"id":"payroll.salary-copy","kind":"happy","hash":"screen=payroll&state=salary-copy","title":"Payroll, salary details copied","description":"Alt+C on the salary details: Ravi Patil's own salary details from 01-12-2026, the lines copied from the Factory group's."},
+ {"id":"payroll.salary-refused","kind":"validation-error","hash":"screen=payroll&state=salary-refused","title":"Payroll, salary details refused","description":"Employer ESI moved above Professional Tax and saved: the engine refuses the order, since the ESI contribution comes after every earning and employee deduction, and the form stays open."},
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
 {"id":"journal.forex-class-pick","kind":"happy","hash":"screen=journal&state=forex-class-pick","title":"Journal, choosing the voucher class","description":"F7 on a Journal type with a class for forex gain/loss adjustments asks for the voucher class first: Not Applicable or Forex Gain Or Loss, the cursor on the class."},
@@ -2347,7 +2351,7 @@ const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/
   basic:R(12000),hra:R(4000),pfee:R(1440),esiee:R(120),pt:R(200),net:R(14240),eps:R(1000),epf:R(440),esier:R(520)},
  {id:'E002',name:'Arjun Rao',des:'Welder',pf:'MH/STA/0045678/000/0000002',esi:'3100456702',days:27,abs:3,
   basic:R(10800),hra:R(4000),pfee:R(1296),esiee:R(111),pt:R(200),net:R(13193),eps:R(900),epf:R(396),esier:R(481)}];
-function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7}[st]||1;
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7}[st]||1;
   return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','settings-view']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 2026 to 30 Nov 2026 · ${group} ${kb('Alt+F2')} period ${kb('F4')} group</p>`}
 /* The Masters tab (round s26, cp1): Units (Work), Employee groups and Attendance/Production types, from the
@@ -2356,9 +2360,9 @@ function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 
    2026-11-30). The sample records the groups Factory and Office, the types Present (Attendance / Leave with Pay)
    and Absent (Leave without Pay), and the unit Pcs (Pieces, 0 decimal places). The in-use refusal is the
    engine's (Api::remove_payroll_master). */
-function payKinds(k){return `<div class="tabs" role="tablist">${['Payroll settings','Units (Work)','Employee groups','Attendance/production types','Employees','Pay heads'].map((n,i)=>`<button role="tab" aria-selected="${k===i}">${n}</button>`).join('')}</div>`}
+function payKinds(k){return `<div class="tabs" role="tablist">${['Payroll settings','Units (Work)','Employee groups','Attendance/production types','Employees','Pay heads','Salary details'].map((n,i)=>`<button role="tab" aria-selected="${k===i}">${n}</button>`).join('')}</div>`}
 function payMasterKeys(){return `<p class="meta" style="margin:0 0 10px">${kb('Alt+Left')} ${kb('Alt+Right')} kind ${kb('Alt+C')} create ${kb('Ctrl+Enter')} alter ${kb('Alt+D')} delete</p>`}
-function paySheet(title,fields,foot){return `<h2 style="margin:0 0 10px">${title}</h2><div class="card vsheet" style="max-width:880px"><div class="vhead">${fields}</div>
+function paySheet(title,fields,foot,width){return `<h2 style="margin:0 0 10px">${title}</h2><div class="card vsheet" style="max-width:${width||880}px"><div class="vhead">${fields}</div>
    <div class="vfoot"><div class="meta">${foot||'Saving a master posts nothing. Esc goes back to the list.'}</div><div class="actions" style="justify-content:flex-end"><button class="btn">Cancel ${kb('Esc')}</button><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
 function payPick(label,value,span){return `<div class="fld${span?' span2':''}"><label>${label}</label><input aria-label="${label}" value="${esc(value)}" readonly></div>`}
 /* The payroll settings (round s26, cp2), the statutory sections of the help's
@@ -2385,7 +2389,7 @@ const PAY_SET_FOOT='Saving the settings posts nothing. Esc goes back.';
    assumed; the separation fields are the employee master's. Previous employment, salary details, contact and
    passport details are not built (PARITY-GAPS). The sample's employees are Ravi Patil (E001, Fitter) and Arjun Rao
    (E002, Welder) in Factory and Meera Shah (E003, Accounts Manager) in Office, all joined 01-04-2026. */
-function payEmployee(v,under){return payIn('Name',v.name,1)+(under||payPick('Under',v.under))+payIn('Date of joining',v.joined)
+function payEmployee(v,under){return payIn('Name',v.name,1)+(under||payPick('Under',v.under))+payIn('Date of joining',v.joined)+payPick('Define salary details','No')
   +payH('General information')+payIn('Employee number',v.number)+payIn('Designation',v.des)+payIn('Location',v.loc)+payPick('Gender',v.gender)
   +payIn('Blood group','')+payIn('Date of birth',v.dob)+payIn('Address','',1)
   +payH('Bank details')+payPick('Provide bank details','No')
@@ -2425,6 +2429,25 @@ const PAY_HEAD_HRA=payHeadTop({name:'House Rent Allowance',type:'Earnings for Em
   +payH('Computation slabs')+payIn('Effective from','01-04-2026')+payGap()+paySlab(0,'40')+paySlab(1)+payIn('Effective from (2)','')+payGap()+paySlab(2);
 const payHeadPt=(calc)=>payHeadTop({name:'Professional Tax',type:'Employees\' Statutory Deductions',stat:'Professional Tax',under:'Duties & Taxes'})+payPick('Calculation type',calc)
   +(calc==='Flat Rate'?payRound():payPick('Compute','On Current Earnings Total')+payRound()+`<div class="note" role="status" style="grid-column:1/-1"><span>${PAY_PT_RULE}</span></div>`);
+/* Salary details (round s26, cp5), from help.tallysolutions.com/define-salary-structure-for-employees-and-employee-groups/
+   (read 2026-11-30): an employee group's or an employee's pay heads from an Effective From date, each with a Rate
+   where its calculation type takes one (flat rate, on attendance, on production) and, shown read-only, Ledgerly's
+   order of the labels the help lists: Per, Pay Head Type, Calculation Type and Computed On. No amount is shown: the
+   engine works the salary when it is processed. A new revision copies an employee's or a group's latest lines, or
+   starts afresh; End of List removes a line and Alt+Up/Alt+Down move one. The order rules are the engine's
+   (Api::put_salary_details). The sample's Factory and Office salary details are from 01-04-2026. */
+const PAY_SAL_FOOT='Saving salary details posts nothing. Alt+Up and Alt+Down move the line under the cursor; End of List removes it. Esc goes back to the list.';
+const PAY_ESS='Employees\' Statutory Deductions',PAY_ERS='Employer\'s Statutory Contributions',PAY_CV='As Computed Value',PAY_CET='On Current Earnings Total',PAY_PFG='On PF Gross';
+const PAY_FACTORY_LINES=[['Basic Pay','12,000.00','Month','Earnings for Employees','On Attendance',''],['House Rent Allowance','4,000.00','Month','Earnings for Employees','Flat Rate',''],
+ ['Employee PF @ 12%','','',PAY_ESS,PAY_CV,'Basic Pay'],['Employee ESI @ 0.75%','','',PAY_ESS,PAY_CV,PAY_CET],['Professional Tax','','',PAY_ESS,PAY_CV,PAY_CET],
+ ['Employer EPF','','',PAY_ERS,PAY_CV,PAY_PFG],['Employer EPS @ 8.33%','','',PAY_ERS,PAY_CV,PAY_PFG],['EDLI Contribution','','',PAY_ERS,PAY_CV,PAY_PFG],
+ ['PF Admin Charges','','','Employer\'s Other Charges',PAY_CV,PAY_PFG],['Employer ESI @ 3.25%','','',PAY_ERS,PAY_CV,PAY_CET]];
+const payNum=(base,i)=>i?`${base} (${i+1})`:base;
+function paySalLines(lines,active){const td='style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"';
+ return `<div style="grid-column:1/-1"><table class="lines" style="table-layout:fixed"><colgroup><col style="width:230px"><col style="width:130px"><col style="width:80px"><col style="width:260px"><col style="width:170px"><col></colgroup>
+  <thead><tr><th>Pay head</th><th class="num" style="text-align:right">Rate</th><th>Per</th><th>Pay head type</th><th>Calculation type</th><th>Computed on</th></tr></thead><tbody>
+  ${[...lines,['','','','','','']].map(([h,r,per,t,c,on],i)=>`<tr${i===active?' class="active"':''}><td><input aria-label="${payNum('Pay head',i)}" value="${esc(h)}" readonly></td><td>${r?`<input class="num" aria-label="${payNum('Rate',i)}" value="${r}">`:''}</td><td ${td}>${per}</td><td ${td}>${esc(t)}</td><td ${td}>${c}</td><td ${td}>${esc(on)}</td></tr>`).join('')}</tbody></table></div>`}
+function paySalary(v){return payPick('Name',v.name,1)+payIn('Effective from',v.from)+(v.copy!==undefined?payPick('Copy from',v.copy):'')+paySalLines(v.lines,v.active)}
 SCREENS.payroll={title:'Payroll',default:'pay-sheet',
  render(st){
   const off=st==='not-set'||st==='settings-new';
@@ -2448,13 +2471,20 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
      +paySheet('Employee alteration',payEmployee({name:'Arjun Rao',under:'Factory',joined:'01-04-2026',number:'E002',des:'Welder',loc:'Satara',gender:'Male',dob:'12-03-1991',pan:'ZZZZZ01Z',uan:'100456780002',pfno:'MH/STA/0045678/000/0000002',eps:'Yes',pfj:'01-04-2026',esi:'3100456702',dis:'No',pt:'Maharashtra',regime:'Tax regime under section 202',res:'Yes'}),PAY_EMP_FOOT);
   if(st==='pay-head-list')return head+payKinds(5)+payMasterKeys()+`<div class="card"><table class="t" style="table-layout:fixed"><thead><tr><th>Name</th><th>Pay head type</th><th>Under</th><th>Calculation type</th></tr></thead><tbody>
      ${PAY_HEADS.map(([n,t,u,c],i)=>`<tr${i===0?' class="sel"':''}><td>${esc(n)}</td><td>${esc(t)}</td><td>${esc(u)}</td><td>${c}</td></tr>`).join('')}</tbody></table></div>`;
+  if(st==='salary-list')return head+payKinds(6)+payMasterKeys()+`<div class="card"><table class="t"><thead><tr><th>Name</th><th>Of</th><th>Effective from</th><th>Pay heads</th></tr></thead><tbody>
+     <tr class="sel"><td>Factory</td><td>Group</td><td>01-04-2026</td><td>10</td></tr><tr><td>Office</td><td>Group</td><td>01-04-2026</td><td>2</td></tr></tbody></table></div>`;
+  if(st==='salary-edit')return head+paySheet('Salary details alteration',paySalary({name:'Factory',from:'01-04-2026',lines:PAY_FACTORY_LINES,active:0}),PAY_SAL_FOOT,1100);
+  if(st==='salary-copy')return head+paySheet('Salary details creation',paySalary({name:'Ravi Patil',from:'01-12-2026',copy:'Factory',lines:PAY_FACTORY_LINES,active:0}),PAY_SAL_FOOT,1100);
+  if(st==='salary-refused'){const l=PAY_FACTORY_LINES.slice(0,4).concat([PAY_FACTORY_LINES[9]],PAY_FACTORY_LINES.slice(4,9));
+   return head+`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Salary details: Employer ESI @ 3.25% is an ESI contribution and must come after every earning and employee deduction; move it below Professional Tax</span></div>`
+     +paySheet('Salary details alteration',paySalary({name:'Factory',from:'01-04-2026',lines:l,active:4}),PAY_SAL_FOOT,1100)}
   if(st==='pay-head-attendance')return head+paySheet('Pay head alteration',PAY_HEAD_ATT,PAY_HEAD_FOOT);
   if(st==='pay-head-computed')return head+paySheet('Pay head alteration',PAY_HEAD_HRA,PAY_HEAD_FOOT);
   if(st==='pay-head-pt')return head+paySheet('Pay head alteration',payHeadPt('As Computed Value'),PAY_HEAD_FOOT);
   if(st==='pay-head-refused')return head+`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Pay head: Professional Tax: the rates, ceilings and rounding come from the law; choose the wages it is worked on, not slabs</span></div>`
      +paySheet('Pay head alteration',payHeadPt('Flat Rate'),PAY_HEAD_FOOT);
   if(st==='unit-create')return head+paySheet('Unit (work) creation',payPick('Type','Simple')+`<div class="fld"><label>Symbol</label><input aria-label="Symbol" value="min"></div><div class="fld span2"><label>Formal name</label><input aria-label="Formal name" value="Minutes"></div><div class="fld"><label>Number of decimal places</label><input class="num" aria-label="Number of decimal places" value="0"></div>`);
-  if(st==='group-create')return head+paySheet('Employee group creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembly"></div><div class="fld" style="position:relative"><label>Under</label><input aria-label="Under" value="Primary" readonly><div class="ta open" style="position:absolute;left:0;top:58px;margin:0" role="listbox"><div class="cap">Under</div><div class="opt" role="option">Primary</div><div class="opt hi" role="option">Factory</div><div class="opt" role="option">Office</div></div></div>`);
+  if(st==='group-create')return head+paySheet('Employee group creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembly"></div><div class="fld" style="position:relative"><label>Under</label><input aria-label="Under" value="Primary" readonly><div class="ta open" style="position:absolute;left:0;top:58px;margin:0" role="listbox"><div class="cap">Under</div><div class="opt" role="option">Primary</div><div class="opt hi" role="option">Factory</div><div class="opt" role="option">Office</div></div></div>`+payPick('Define salary details','No'));
   if(st==='type-create')return head+paySheet('Attendance/production type creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembled pumps"></div>`+payPick('Under','Primary')+payPick('Attendance type','Production')+payPick('Unit','Pcs'));
   if(st==='pay-slip'){const e=PAY_EMP[0];
    return head+`<div class="grid g-main"><div class="card pad"><h2>Pay slip, November 2026</h2>
@@ -2535,10 +2565,19 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='pay-head-list'&&k==='Ctrl+Enter'){go(hashFor('payroll','pay-head-attendance'));return true}
   if(st==='pay-head-list'&&k==='Alt+C'){toast('Opens the pay head creation (mock).');return true}
   if(st==='pay-head-list'&&k==='Alt+D'){toast('Asks to delete the pay head under the cursor; one in use is refused (mock).');return true}
-  if(st==='pay-head-list'&&(k==='Alt+Right'||k==='Alt+Left')){toast('Shows the next or the previous kind of master (mock).');return true}
+  if(st==='pay-head-list'&&k==='Alt+Right'){go(hashFor('payroll','salary-list'));return true}
+  if(st==='pay-head-list'&&k==='Alt+Left'){toast('Shows the previous kind of master (mock).');return true}
   if(['pay-head-attendance','pay-head-computed','pay-head-pt','pay-head-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','pay-head-list'));return true}
   if(st==='pay-head-pt'&&k==='Ctrl+A'){toast('Saves the pay head and its ledger through the engine (mock).',true);return true}
   if(st==='masters'&&k==='Alt+D'){go(hashFor('payroll','master-in-use'));return true}
+  if(st==='salary-list'&&k==='Alt+Left'){go(hashFor('payroll','pay-head-list'));return true}
+  if(st==='salary-list'&&k==='Ctrl+Enter'){go(hashFor('payroll','salary-edit'));return true}
+  if(st==='salary-list'&&k==='Alt+C'){go(hashFor('payroll','salary-copy'));return true}
+  if(st==='salary-list'&&k==='Alt+D'){toast('Asks to delete the revision under the cursor; one a posted payroll voucher may have used is refused (mock).');return true}
+  if(['salary-edit','salary-copy','salary-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','salary-list'));return true}
+  if(['salary-edit','salary-copy','salary-refused'].includes(st)&&(k==='Alt+ArrowUp'||k==='Alt+ArrowDown'||k==='Alt+Up'||k==='Alt+Down')){toast('Moves the line under the cursor up or down (mock).');return true}
+  if(st==='salary-edit'&&k==='Ctrl+A'){go(hashFor('payroll','salary-refused'));return true}
+  if(st==='salary-copy'&&k==='Ctrl+A'){toast('Saves the salary details through the engine (mock).',true);return true}
   if(['unit-create','group-create','type-create'].includes(st)&&k==='Escape'){go(hashFor('payroll','masters'));return true}
   return false},
  cmd(c){},
@@ -2548,6 +2587,8 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='employee-create')return [['','Employee creation'],['Up/Down','Move'],['Enter','Choose'],['Esc','Close']];
   if(st==='employee-refused')return [['','Employee alteration'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(['pay-head-attendance','pay-head-computed','pay-head-pt','pay-head-refused'].includes(st))return [['','Pay head alteration'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(['salary-edit','salary-copy','salary-refused'].includes(st))return [['',st==='salary-copy'?'Salary details creation':'Salary details alteration'],['Ctrl+A','Save'],['Alt+Up/Down','Move line'],['Esc','Cancel']];
+  if(st==='salary-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='pay-head-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='employee-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='settings-view')return [['','Payroll'],['Alt+Left/Right','Kind'],['Ctrl+Enter','Alter'],['1-7','Tabs'],['Esc','Back']];

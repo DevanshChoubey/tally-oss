@@ -23,22 +23,39 @@
 use ledgerly_api::Api;
 use ledgerly_api::payroll::masters::{
     ATTENDANCE_TYPE_PREFIX, CONFIG_KEY, EMPLOYEE_PREFIX, GROUP_PREFIX, PAY_HEAD_PREFIX,
-    PayrollConfig, PayrollMasters, UNIT_PREFIX,
+    PayrollConfig, PayrollMasters, SALARY_PREFIX, UNIT_PREFIX,
 };
 use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, CompoundUnit, EmployeeGroup, EmployeeGroupId,
-    EmployeeId, PayrollUnit, PayrollUnitId,
+    EmployeeId, PayrollUnit, PayrollUnitId, SalaryOwner,
 };
-use ledgerly_core::{Decimal, LedgerId, Outcome};
+use ledgerly_core::{Date, Decimal, LedgerId, Outcome};
 
 use super::employee_form::{self, EmpPick, EmployeeDraft, EmployeeForm};
 use super::pay_head_form::{self, HeadPick, PayHeadBooks, PayHeadDraft, PayHeadForm};
+use super::salary_form::{self, SalPick, SalaryDraft, SalaryForm};
 use super::settings_form::{SettingsDraft, view_lines};
 use crate::i18n::Tr;
 use crate::screens::wire::{Done, Latest, unsupported_text};
 
 /// What a write came back with: the notice, and whether it went wrong.
-type Reply = Result<String, String>;
+type Reply = Result<Saved, String>;
+
+/// A write that went right: its notice, and the salary details form to open next (after an
+/// employee group or employee saved with "Define salary details" set to Yes).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Saved {
+    /// The notice.
+    text: String,
+    /// The salary details form to open.
+    then: Option<SalaryDraft>,
+}
+
+impl From<String> for Saved {
+    fn from(text: String) -> Self {
+        Self { text, then: None }
+    }
+}
 
 /// The kinds of payroll master the tab lists, one at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,17 +72,20 @@ pub enum PayMasterKind {
     Employees,
     /// Pay heads, with their ledgers.
     PayHeads,
+    /// Salary details, one row per revision.
+    Salary,
 }
 
 impl PayMasterKind {
     /// The kinds, in the order of the tab's sub-tabs.
-    pub const ALL: [PayMasterKind; 6] = [
+    pub const ALL: [PayMasterKind; 7] = [
         PayMasterKind::Settings,
         PayMasterKind::Units,
         PayMasterKind::Groups,
         PayMasterKind::Types,
         PayMasterKind::Employees,
         PayMasterKind::PayHeads,
+        PayMasterKind::Salary,
     ];
 
     /// The kind's place among [`PayMasterKind::ALL`].
@@ -78,6 +98,7 @@ impl PayMasterKind {
             PayMasterKind::Types => 3,
             PayMasterKind::Employees => 4,
             PayMasterKind::PayHeads => 5,
+            PayMasterKind::Salary => 6,
         }
     }
 }
@@ -99,6 +120,8 @@ pub enum PickField {
     AttendanceKind,
     /// A production type's unit.
     Unit,
+    /// An employee group's "Define salary details".
+    DefineSalary,
 }
 
 /// A unit of work as the form edits it.
@@ -131,6 +154,10 @@ pub struct GroupDraft {
     pub name: String,
     /// The group it is under; `None` is Primary.
     pub under: Option<EmployeeGroupId>,
+    /// "Define salary details": Yes opens the group's salary details once it is saved (the
+    /// help's group creation screen,
+    /// <https://help.tallysolutions.com/payroll-create-employee-group-master-tally/>).
+    pub define_salary: bool,
 }
 
 /// An attendance/production type as the form edits it.
@@ -202,6 +229,8 @@ enum Mode {
     Employee(Box<EmployeeForm>),
     /// The pay head create or alter form (boxed, as the employee's).
     PayHead(Box<PayHeadForm>),
+    /// The salary details create or alter form (boxed, as the employee's).
+    Salary(Box<SalaryForm>),
 }
 
 /// The open payroll settings form.
@@ -234,6 +263,8 @@ pub(super) enum RowId {
     Type(AttendanceTypeId),
     Employee(EmployeeId),
     PayHead(LedgerId),
+    /// One revision of an owner's salary details.
+    Salary(SalaryOwner, Date),
 }
 
 impl RowId {
@@ -245,6 +276,10 @@ impl RowId {
             RowId::Type(id) => format!("{ATTENDANCE_TYPE_PREFIX}{}", id.0),
             RowId::Employee(id) => format!("{EMPLOYEE_PREFIX}{}", id.0),
             RowId::PayHead(id) => format!("{PAY_HEAD_PREFIX}{}", id.0),
+            RowId::Salary(SalaryOwner::Employee(id), _) => {
+                format!("{SALARY_PREFIX}employee.{}", id.0)
+            }
+            RowId::Salary(SalaryOwner::Group(id), _) => format!("{SALARY_PREFIX}group.{}", id.0),
             RowId::Settings => CONFIG_KEY.to_owned(),
         }
     }
@@ -259,6 +294,7 @@ pub(super) enum PickValue {
     Type(Option<AttendanceTypeId>),
     Kind(AttendanceKind),
     Symbol(String),
+    Flag(bool),
 }
 
 /// A key or click the tab acts on.
@@ -300,6 +336,14 @@ pub(super) enum MCmd {
     EmpPick(EmpPick),
     /// A pick box of the pay head form was clicked: open or close its list.
     HeadPick(HeadPick),
+    /// A pick box of the salary details form was clicked: open or close its list.
+    SalPick(SalPick),
+    /// A line of the salary details took the keyboard: the cursor goes to it.
+    SalLine(usize),
+    /// Alt+Up on the salary details: the cursor line goes up.
+    LineUp,
+    /// Alt+Down on the salary details: the cursor line goes down.
+    LineDown,
 }
 
 /// The attendance types, in the order the help page lists them.
@@ -475,6 +519,14 @@ pub(super) fn rows(
                 cells,
             })
             .collect(),
+        PayMasterKind::Salary => salary_form::rows(m, tr)
+            .into_iter()
+            .map(|(owner, from, name, cells)| Row {
+                id: RowId::Salary(owner, from),
+                name,
+                cells,
+            })
+            .collect(),
     }
 }
 
@@ -510,6 +562,12 @@ pub(super) fn columns(kind: PayMasterKind, tr: &Tr) -> Vec<String> {
             "payroll.head.col.type",
             "payroll.masters.col.under",
             "payroll.head.col.calculation",
+        ],
+        PayMasterKind::Salary => &[
+            "payroll.masters.col.name",
+            "payroll.salary.col.of",
+            "payroll.salary.col.from",
+            "payroll.salary.col.heads",
         ],
     };
     keys.iter().map(|k| tr.t(k)).collect()
@@ -555,7 +613,8 @@ pub(super) fn options(
                 | RowId::Type(_)
                 | RowId::Settings
                 | RowId::Employee(_)
-                | RowId::PayHead(_) => None,
+                | RowId::PayHead(_)
+                | RowId::Salary(..) => None,
             }));
             out
         }
@@ -572,10 +631,15 @@ pub(super) fn options(
                 | RowId::Group(_)
                 | RowId::Settings
                 | RowId::Employee(_)
-                | RowId::PayHead(_) => None,
+                | RowId::PayHead(_)
+                | RowId::Salary(..) => None,
             }));
             out
         }
+        PickField::DefineSalary => vec![
+            (tr.t("payroll.employee.yes"), PickValue::Flag(true)),
+            (tr.t("payroll.employee.no"), PickValue::Flag(false)),
+        ],
         PickField::AttendanceKind => KINDS
             .into_iter()
             .map(|k| (kind_label(k, tr), PickValue::Kind(k)))
@@ -590,6 +654,9 @@ pub(super) fn current(draft: &PayMasterDraft, field: PickField) -> Option<PickVa
         (PayMasterDraft::Unit(d), PickField::FirstUnit) => Some(PickValue::UnitId(d.first)),
         (PayMasterDraft::Unit(d), PickField::SecondUnit) => Some(PickValue::UnitId(d.second)),
         (PayMasterDraft::Group(d), PickField::GroupUnder) => Some(PickValue::Group(d.under)),
+        (PayMasterDraft::Group(d), PickField::DefineSalary) => {
+            Some(PickValue::Flag(d.define_salary))
+        }
         (PayMasterDraft::Type(d), PickField::TypeUnder) => Some(PickValue::Type(d.under)),
         (PayMasterDraft::Type(d), PickField::AttendanceKind) => Some(PickValue::Kind(d.kind)),
         (PayMasterDraft::Type(d), PickField::Unit) => Some(PickValue::Symbol(d.unit.clone())),
@@ -598,7 +665,8 @@ pub(super) fn current(draft: &PayMasterDraft, field: PickField) -> Option<PickVa
             PickField::GroupUnder
             | PickField::TypeUnder
             | PickField::AttendanceKind
-            | PickField::Unit,
+            | PickField::Unit
+            | PickField::DefineSalary,
         )
         | (
             PayMasterDraft::Group(_),
@@ -614,7 +682,8 @@ pub(super) fn current(draft: &PayMasterDraft, field: PickField) -> Option<PickVa
             PickField::UnitType
             | PickField::FirstUnit
             | PickField::SecondUnit
-            | PickField::GroupUnder,
+            | PickField::GroupUnder
+            | PickField::DefineSalary,
         ) => None,
     }
 }
@@ -626,6 +695,9 @@ fn set(draft: &mut PayMasterDraft, field: PickField, value: PickValue) {
         (PayMasterDraft::Unit(d), PickField::FirstUnit, PickValue::UnitId(u)) => d.first = u,
         (PayMasterDraft::Unit(d), PickField::SecondUnit, PickValue::UnitId(u)) => d.second = u,
         (PayMasterDraft::Group(d), PickField::GroupUnder, PickValue::Group(g)) => d.under = g,
+        (PayMasterDraft::Group(d), PickField::DefineSalary, PickValue::Flag(f)) => {
+            d.define_salary = f;
+        }
         (PayMasterDraft::Type(d), PickField::TypeUnder, PickValue::Type(t)) => d.under = t,
         (PayMasterDraft::Type(d), PickField::AttendanceKind, PickValue::Kind(k)) => d.kind = k,
         (PayMasterDraft::Type(d), PickField::Unit, PickValue::Symbol(s)) => d.unit = s,
@@ -655,7 +727,10 @@ pub(super) fn shown(
 /// not created from the list, and for an employee, which has its own form.
 fn blank(kind: PayMasterKind) -> Option<PayMasterDraft> {
     Some(match kind {
-        PayMasterKind::Settings | PayMasterKind::Employees | PayMasterKind::PayHeads => {
+        PayMasterKind::Settings
+        | PayMasterKind::Employees
+        | PayMasterKind::PayHeads
+        | PayMasterKind::Salary => {
             return None;
         }
         PayMasterKind::Units => PayMasterDraft::Unit(UnitDraft {
@@ -672,6 +747,7 @@ fn blank(kind: PayMasterKind) -> Option<PayMasterDraft> {
             id: None,
             name: String::new(),
             under: None,
+            define_salary: false,
         }),
         PayMasterKind::Types => PayMasterDraft::Type(TypeDraft {
             id: None,
@@ -686,8 +762,8 @@ fn blank(kind: PayMasterKind) -> Option<PayMasterDraft> {
 /// The alter form's draft of a recorded master, holding every stored field.
 fn draft_of(m: &PayrollMasters, id: RowId) -> Option<PayMasterDraft> {
     match id {
-        // The settings, the employees and the pay heads have their own forms.
-        RowId::Settings | RowId::Employee(_) | RowId::PayHead(_) => None,
+        // The settings, the employees, the pay heads and the salary details have their own forms.
+        RowId::Settings | RowId::Employee(_) | RowId::PayHead(_) | RowId::Salary(..) => None,
         RowId::Unit(id) => m.units.get(&id).map(|u| {
             PayMasterDraft::Unit(UnitDraft {
                 id: Some(u.id),
@@ -708,6 +784,7 @@ fn draft_of(m: &PayrollMasters, id: RowId) -> Option<PayMasterDraft> {
                 id: Some(g.id),
                 name: g.name.clone(),
                 under: g.under,
+                define_salary: false,
             })
         }),
         RowId::Type(id) => m.attendance_types.get(&id).map(|t| {
@@ -799,33 +876,37 @@ fn next<T>(outcome: Result<Outcome<T>, ledgerly_api::ApiError>) -> Result<T, Str
 }
 
 /// Saves `built` on the worker: a new master first takes the API's next id. Returns the name
-/// saved, or the API's refusal as `(what, reason)`; an error of the store is the second `Err`.
+/// saved and, for an employee group, the owner its salary details are under; or the API's
+/// refusal as `(what, reason)`; an error of the store is the second `Err`.
 fn save(
     api: &mut Api,
     built: Built,
     create: bool,
-) -> Result<Result<String, (String, String)>, String> {
+) -> employee_form::Written<(String, Option<SalaryOwner>)> {
     let outcome = match built {
         Built::Unit(mut u) => {
             if create {
                 u.id = next(api.next_payroll_unit_id())?;
             }
             let name = u.symbol.clone();
-            api.put_payroll_unit(&u).map(|o| o.map(|()| name))
+            api.put_payroll_unit(&u).map(|o| o.map(|()| (name, None)))
         }
         Built::Group(mut g) => {
             if create {
                 g.id = next(api.next_employee_group_id())?;
             }
             let name = g.name.clone();
-            api.put_employee_group(&g).map(|o| o.map(|()| name))
+            let owner = Some(SalaryOwner::Group(g.id));
+            api.put_employee_group(&g)
+                .map(|o| o.map(|()| (name, owner)))
         }
         Built::Type(mut t) => {
             if create {
                 t.id = next(api.next_attendance_type_id())?;
             }
             let name = t.name.clone();
-            api.put_attendance_type(&t).map(|o| o.map(|()| name))
+            api.put_attendance_type(&t)
+                .map(|o| o.map(|()| (name, None)))
         }
     };
     match outcome.map_err(|e| e.to_string())? {
@@ -889,7 +970,8 @@ impl MastersTab {
             | Mode::Asking { .. }
             | Mode::Settings(_)
             | Mode::Employee(_)
-            | Mode::PayHead(_) => None,
+            | Mode::PayHead(_)
+            | Mode::Salary(_) => None,
         }
     }
 
@@ -901,7 +983,8 @@ impl MastersTab {
             | Mode::Asking { .. }
             | Mode::Settings(_)
             | Mode::Employee(_)
-            | Mode::PayHead(_) => None,
+            | Mode::PayHead(_)
+            | Mode::Salary(_) => None,
         }
     }
 
@@ -914,7 +997,8 @@ impl MastersTab {
             | Mode::Asking { .. }
             | Mode::Form(_)
             | Mode::Employee(_)
-            | Mode::PayHead(_) => None,
+            | Mode::PayHead(_)
+            | Mode::Salary(_) => None,
         }
     }
 
@@ -926,7 +1010,8 @@ impl MastersTab {
             | Mode::Asking { .. }
             | Mode::Form(_)
             | Mode::Employee(_)
-            | Mode::PayHead(_) => None,
+            | Mode::PayHead(_)
+            | Mode::Salary(_) => None,
         }
     }
 
@@ -939,7 +1024,8 @@ impl MastersTab {
             | Mode::Asking { .. }
             | Mode::Form(_)
             | Mode::Settings(_)
-            | Mode::PayHead(_) => None,
+            | Mode::PayHead(_)
+            | Mode::Salary(_) => None,
         }
     }
 
@@ -951,7 +1037,8 @@ impl MastersTab {
             | Mode::Asking { .. }
             | Mode::Form(_)
             | Mode::Settings(_)
-            | Mode::PayHead(_) => None,
+            | Mode::PayHead(_)
+            | Mode::Salary(_) => None,
         }
     }
 
@@ -971,7 +1058,8 @@ impl MastersTab {
             | Mode::Asking { .. }
             | Mode::Form(_)
             | Mode::Settings(_)
-            | Mode::Employee(_) => None,
+            | Mode::Employee(_)
+            | Mode::Salary(_) => None,
         }
     }
 
@@ -983,8 +1071,51 @@ impl MastersTab {
             | Mode::Asking { .. }
             | Mode::Form(_)
             | Mode::Settings(_)
-            | Mode::Employee(_) => None,
+            | Mode::Employee(_)
+            | Mode::Salary(_) => None,
         }
+    }
+
+    /// The open salary details form.
+    #[must_use]
+    pub fn salary(&self) -> Option<&SalaryForm> {
+        match &self.mode.0 {
+            Mode::Salary(f) => Some(f),
+            Mode::List
+            | Mode::Asking { .. }
+            | Mode::Form(_)
+            | Mode::Settings(_)
+            | Mode::Employee(_)
+            | Mode::PayHead(_) => None,
+        }
+    }
+
+    /// The open salary details form, to change (a test fills its draft as typing would).
+    pub fn salary_mut(&mut self) -> Option<&mut SalaryForm> {
+        match &mut self.mode.0 {
+            Mode::Salary(f) => Some(&mut **f),
+            Mode::List
+            | Mode::Asking { .. }
+            | Mode::Form(_)
+            | Mode::Settings(_)
+            | Mode::Employee(_)
+            | Mode::PayHead(_) => None,
+        }
+    }
+
+    /// Opens the pick list of `field` on the open salary details form, or closes it when it is
+    /// open.
+    pub fn open_salary_pick(&mut self, m: &PayrollMasters, field: SalPick, tr: &Tr) {
+        let books = self.books.clone();
+        if let Some(form) = self.salary_mut() {
+            form.open_pick(m, &books, field, tr);
+        }
+    }
+
+    /// Opens the salary details form of `draft` on the salary details kind.
+    fn open_salary(&mut self, draft: SalaryDraft) {
+        self.kind = KindSlot(PayMasterKind::Salary);
+        self.mode = ModeSlot(Mode::Salary(Box::new(SalaryForm::editing(draft))));
     }
 
     /// Opens the pick list of `field` on the open pay head form, or closes it when it is open.
@@ -1016,6 +1147,7 @@ impl MastersTab {
         self.pick().is_some()
             || self.employee().and_then(EmployeeForm::pick).is_some()
             || self.pay_head().and_then(PayHeadForm::pick).is_some()
+            || self.salary().and_then(SalaryForm::pick).is_some()
     }
 
     /// Opens the payroll settings form: the alter form of `config`, or the empty form when no
@@ -1037,7 +1169,8 @@ impl MastersTab {
             | Mode::Form(_)
             | Mode::Settings(_)
             | Mode::Employee(_)
-            | Mode::PayHead(_) => None,
+            | Mode::PayHead(_)
+            | Mode::Salary(_) => None,
         }
     }
 
@@ -1082,6 +1215,8 @@ impl MastersTab {
             self.mode = ModeSlot(Mode::Employee(Box::default()));
         } else if kind == PayMasterKind::PayHeads {
             self.mode = ModeSlot(Mode::PayHead(Box::default()));
+        } else if kind == PayMasterKind::Salary {
+            self.open_salary(SalaryDraft::default());
         } else if let Some(draft) = blank(kind) {
             self.mode = ModeSlot(Mode::Form(MasterForm {
                 draft,
@@ -1180,10 +1315,21 @@ impl MastersTab {
             }
             MCmd::Yes => return self.delete(worker, tr),
             MCmd::No | MCmd::Close => self.mode = ModeSlot(Mode::List),
-            MCmd::Save => return self.save(worker, tr),
+            MCmd::Save => return self.save(m, worker, tr),
             MCmd::Pick(field) => self.open_pick(m, field, tr),
             MCmd::EmpPick(field) => self.open_employee_pick(m, field, tr),
             MCmd::HeadPick(field) => self.open_head_pick(m, field, tr),
+            MCmd::SalPick(field) => self.open_salary_pick(m, field, tr),
+            MCmd::SalLine(i) => {
+                if let Some(form) = self.salary_mut() {
+                    form.line = i.min(form.draft.lines.len().saturating_sub(1));
+                }
+            }
+            MCmd::LineUp | MCmd::LineDown => {
+                if let Some(form) = self.salary_mut() {
+                    form.move_line(cmd == MCmd::LineUp);
+                }
+            }
             MCmd::PickUp | MCmd::PickDown | MCmd::PickChoose | MCmd::PickLine(_) => {
                 self.in_pick(cmd, m, tr);
             }
@@ -1195,6 +1341,9 @@ impl MastersTab {
                     form.pick = None;
                 }
                 if let Some(form) = self.pay_head_mut() {
+                    form.pick = None;
+                }
+                if let Some(form) = self.salary_mut() {
                     form.pick = None;
                 }
             }
@@ -1220,6 +1369,11 @@ impl MastersTab {
                     self.mode = ModeSlot(Mode::PayHead(Box::new(form)));
                 }
             }
+            Some(RowId::Salary(owner, from)) => {
+                if let Some(d) = m.salary.iter().find(|d| d.owner == owner && d.from == from) {
+                    self.open_salary(SalaryDraft::of(d));
+                }
+            }
             other => {
                 if let Some(draft) = other.and_then(|id| draft_of(m, id)) {
                     self.mode = ModeSlot(Mode::Form(MasterForm {
@@ -1241,6 +1395,8 @@ impl MastersTab {
                 form.move_pick(m, down, tr);
             } else if let Some(form) = self.pay_head_mut() {
                 form.move_pick(m, &books, down, tr);
+            } else if let Some(form) = self.salary_mut() {
+                form.move_pick(m, &books, down, tr);
             } else {
                 self.move_pick(m, down, tr);
             }
@@ -1258,16 +1414,26 @@ impl MastersTab {
             form.choose(m, line, tr);
         } else if let Some(form) = self.pay_head_mut() {
             form.choose(m, &books, line, tr);
+        } else if let Some(form) = self.salary_mut() {
+            form.choose(m, &books, line, tr);
         } else {
             self.choose(m, line, tr);
         }
     }
 
     /// Ctrl+A: saves the form's master through the API on the worker.
-    fn save(&mut self, worker: Option<&crate::worker::ApiWorker>, tr: &Tr) -> Option<Finished> {
+    fn save(
+        &mut self,
+        m: &PayrollMasters,
+        worker: Option<&crate::worker::ApiWorker>,
+        tr: &Tr,
+    ) -> Option<Finished> {
         let worker = worker?;
         if self.action.is_pending() {
             return None;
+        }
+        if let Some(form) = self.salary() {
+            return self.save_salary(m, worker, &form.draft.clone(), tr);
         }
         if let Some(settings) = self.settings() {
             return self.save_settings(worker, &settings.draft.clone(), tr);
@@ -1280,6 +1446,7 @@ impl MastersTab {
         }
         let form = self.form()?;
         let create = !form.draft.alters();
+        let define = matches!(&form.draft, PayMasterDraft::Group(d) if d.define_salary);
         let built = match build(&form.draft, tr) {
             Ok(b) => b,
             Err(reason) => {
@@ -1296,9 +1463,14 @@ impl MastersTab {
         let tr = tr.clone();
         self.action
             .start(worker, move |api| match save(api, built, create) {
-                Ok(Ok(name)) => {
+                Ok(Ok((name, owner))) => {
                     crate::shell::submit::note_changed();
-                    Ok(tr.tf("payroll.masters.saved", &[("name", &name)]))
+                    Ok(Saved {
+                        text: tr.tf("payroll.masters.saved", &[("name", &name)]),
+                        then: owner
+                            .filter(|_| define)
+                            .and_then(|o| salary_form::define(api, o)),
+                    })
                 }
                 Ok(Err((what, reason))) => Err(tr.tf(
                     "payroll.masters.not_saved",
@@ -1334,7 +1506,7 @@ impl MastersTab {
             .start(worker, move |api| match api.set_payroll_config(&config) {
                 Ok(Outcome::Value(())) => {
                     crate::shell::submit::note_changed();
-                    Ok(tr.tf("payroll.masters.saved", &[("name", &what)]))
+                    Ok(tr.tf("payroll.masters.saved", &[("name", &what)]).into())
                 }
                 Ok(Outcome::Unsupported(u)) => Err(tr.tf(
                     "payroll.masters.not_saved",
@@ -1367,12 +1539,18 @@ impl MastersTab {
             }
         };
         let create = draft.id.is_none();
+        let define = draft.define_salary;
         let tr = tr.clone();
         self.action.start(worker, move |api| {
             match employee_form::save(api, employee, create) {
-                Ok(Ok(name)) => {
+                Ok(Ok((name, id))) => {
                     crate::shell::submit::note_changed();
-                    Ok(tr.tf("payroll.masters.saved", &[("name", &name)]))
+                    Ok(Saved {
+                        text: tr.tf("payroll.masters.saved", &[("name", &name)]),
+                        then: define
+                            .then(|| salary_form::define(api, SalaryOwner::Employee(id)))
+                            .flatten(),
+                    })
                 }
                 Ok(Err((what, reason))) => Err(tr.tf(
                     "payroll.masters.not_saved",
@@ -1411,7 +1589,7 @@ impl MastersTab {
             match pay_head_form::save(api, &ledger, &head, create) {
                 Ok(Ok(name)) => {
                     crate::shell::submit::note_changed();
-                    Ok(tr.tf("payroll.masters.saved", &[("name", &name)]))
+                    Ok(tr.tf("payroll.masters.saved", &[("name", &name)]).into())
                 }
                 Ok(Err((what, reason))) => Err(tr.tf(
                     "payroll.masters.not_saved",
@@ -1420,6 +1598,58 @@ impl MastersTab {
                 Err(error) => Err(tr.tf("payroll.masters.failed", &[("error", &error)])),
             }
         });
+        None
+    }
+
+    /// Ctrl+A on the salary details form: saves the revision through the API on the worker. A
+    /// revision altered to another Effective From is saved as a new one, and the one it came
+    /// from stays (the API keeps each revision by its date).
+    fn save_salary(
+        &mut self,
+        m: &PayrollMasters,
+        worker: &crate::worker::ApiWorker,
+        draft: &SalaryDraft,
+        tr: &Tr,
+    ) -> Option<Finished> {
+        let details = match draft.build(tr) {
+            Ok(d) => d,
+            Err(reason) => {
+                let what = tr.t("payroll.salary.what");
+                return Some((
+                    tr.tf(
+                        "payroll.masters.not_saved",
+                        &[("what", &what), ("reason", &reason)],
+                    ),
+                    true,
+                ));
+            }
+        };
+        let name = salary_form::owner_name(m, details.owner);
+        let from = employee_form::date_text(details.from);
+        let text = match draft.alters {
+            Some((_, old)) if old != details.from => tr.tf(
+                "payroll.salary.saved_new",
+                &[
+                    ("name", &name),
+                    ("from", &from),
+                    ("old", &employee_form::date_text(old)),
+                ],
+            ),
+            Some(_) | None => tr.tf("payroll.salary.saved", &[("name", &name), ("from", &from)]),
+        };
+        let tr = tr.clone();
+        self.action
+            .start(worker, move |api| match salary_form::save(api, &details) {
+                Ok(Ok(())) => {
+                    crate::shell::submit::note_changed();
+                    Ok(text.into())
+                }
+                Ok(Err((what, reason))) => Err(tr.tf(
+                    "payroll.masters.not_saved",
+                    &[("what", &what), ("reason", &reason)],
+                )),
+                Err(error) => Err(tr.tf("payroll.masters.failed", &[("error", &error)])),
+            });
         None
     }
 
@@ -1433,6 +1663,7 @@ impl MastersTab {
         let tr = tr.clone();
         let remove = move |api: &mut Api| match id {
             RowId::PayHead(ledger) => api.delete_pay_head(ledger),
+            RowId::Salary(owner, from) => api.delete_salary_details(owner, from),
             RowId::Settings
             | RowId::Unit(_)
             | RowId::Group(_)
@@ -1442,7 +1673,7 @@ impl MastersTab {
         self.action.start(worker, move |api| match remove(api) {
             Ok(Outcome::Value(())) => {
                 crate::shell::submit::note_changed();
-                Ok(tr.tf("payroll.masters.deleted", &[("name", &name)]))
+                Ok(tr.tf("payroll.masters.deleted", &[("name", &name)]).into())
             }
             Ok(Outcome::Unsupported(u)) => Err(tr.tf(
                 "payroll.masters.not_deleted",
@@ -1456,12 +1687,19 @@ impl MastersTab {
     /// Looks at the write in flight: a save that went right closes the form.
     pub(super) fn poll(&mut self, tr: &Tr) -> Option<Finished> {
         match self.action.poll()? {
-            Done::Ready(Ok(text)) => {
+            Done::Ready(Ok(Saved { text, then })) => {
                 if matches!(
                     self.mode.0,
-                    Mode::Form(_) | Mode::Settings(_) | Mode::Employee(_) | Mode::PayHead(_)
+                    Mode::Form(_)
+                        | Mode::Settings(_)
+                        | Mode::Employee(_)
+                        | Mode::PayHead(_)
+                        | Mode::Salary(_)
                 ) {
                     self.mode = ModeSlot(Mode::List);
+                }
+                if let Some(draft) = then {
+                    self.open_salary(draft);
                 }
                 Some((text, false))
             }
@@ -1493,6 +1731,14 @@ impl MastersTab {
                 "payroll.head.alter_title"
             } else {
                 "payroll.head.create_title"
+            };
+            return Some(tr.t(key));
+        }
+        if let Some(f) = self.salary() {
+            let key = if f.draft.alters.is_some() {
+                "payroll.salary.alter_title"
+            } else {
+                "payroll.salary.create_title"
             };
             return Some(tr.t(key));
         }
@@ -1549,7 +1795,7 @@ pub(super) fn read_keys(ui: &egui::Ui, tab: &MastersTab, on_tab: bool) -> Vec<MC
         i.events.len() != before
     };
     ui.ctx().input_mut(|i| match &tab.mode.0 {
-        Mode::Form(_) | Mode::Employee(_) | Mode::PayHead(_) if tab.picking() => {
+        Mode::Form(_) | Mode::Employee(_) | Mode::PayHead(_) | Mode::Salary(_) if tab.picking() => {
             let table = [
                 (Key::ArrowUp, MCmd::PickUp),
                 (Key::ArrowDown, MCmd::PickDown),
@@ -1562,7 +1808,19 @@ pub(super) fn read_keys(ui: &egui::Ui, tab: &MastersTab, on_tab: bool) -> Vec<MC
                 }
             }
         }
-        Mode::Form(_) | Mode::Settings(_) | Mode::Employee(_) | Mode::PayHead(_) => {
+        Mode::Form(_)
+        | Mode::Settings(_)
+        | Mode::Employee(_)
+        | Mode::PayHead(_)
+        | Mode::Salary(_) => {
+            if matches!(tab.mode.0, Mode::Salary(_)) {
+                if exact(i, Key::ArrowUp, Modifiers::ALT) {
+                    out.push(MCmd::LineUp);
+                }
+                if exact(i, Key::ArrowDown, Modifiers::ALT) {
+                    out.push(MCmd::LineDown);
+                }
+            }
             let save = i.consume_key(Modifiers::COMMAND, Key::A);
             if save | i.consume_key(Modifiers::COMMAND, Key::S) {
                 out.push(MCmd::Save);

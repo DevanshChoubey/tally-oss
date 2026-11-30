@@ -1001,6 +1001,34 @@
    "description": "Professional Tax changed to Flat Rate and saved: the engine refuses it, since the law fixes its rates, and the form stays open."
   },
   {
+   "id": "payroll.salary-list",
+   "kind": "happy",
+   "hash": "screen=payroll&state=salary-list",
+   "title": "Payroll, salary details",
+   "description": "The Masters tab on the salary details: one row per revision, Factory and Office from 01-04-2026, with whose they are and how many pay heads they list."
+  },
+  {
+   "id": "payroll.salary-edit",
+   "kind": "happy",
+   "hash": "screen=payroll&state=salary-edit",
+   "title": "Payroll, salary details alteration",
+   "description": "Ctrl+Enter on the Factory's salary details: Basic Pay at 12,000.00 per month on attendance and House Rent Allowance at a flat 4,000.00, then the statutory pay heads, each with its per, pay head type, calculation type and what it is computed on."
+  },
+  {
+   "id": "payroll.salary-copy",
+   "kind": "happy",
+   "hash": "screen=payroll&state=salary-copy",
+   "title": "Payroll, salary details copied",
+   "description": "Alt+C on the salary details: Ravi Patil's own salary details from 01-12-2026, the lines copied from the Factory group's."
+  },
+  {
+   "id": "payroll.salary-refused",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=salary-refused",
+   "title": "Payroll, salary details refused",
+   "description": "Employer ESI moved above Professional Tax and saved: the engine refuses the order, since the ESI contribution comes after every earning and employee deduction, and the form stays open."
+  },
+  {
    "id": "payroll.master-in-use",
    "kind": "validation-error",
    "hash": "screen=payroll&state=master-in-use",

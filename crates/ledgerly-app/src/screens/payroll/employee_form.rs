@@ -45,6 +45,8 @@ pub enum EmpPick {
     TaxRegime,
     /// Whether the employee is resident in India.
     Resident,
+    /// "Define salary details".
+    DefineSalary,
 }
 
 /// A value a line of an employee pick list stands for.
@@ -158,6 +160,9 @@ pub struct EmployeeDraft {
     pub separation: SeparationDraft,
     /// Earlier employers' salary and tax: no field shows it, so it is kept as stored.
     pub previous_employment: Vec<PreviousEmployment>,
+    /// "Define salary details": Yes opens the employee's salary details once the employee is
+    /// saved (the help's employee creation screen). It is a choice of this save, not stored.
+    pub define_salary: bool,
 }
 
 /// The open employee form.
@@ -317,6 +322,7 @@ impl EmployeeDraft {
                 pf_relieved: opt_date_text(e.pf.relieved),
             },
             previous_employment: e.previous_employment.clone(),
+            define_salary: false,
         }
     }
 
@@ -410,7 +416,11 @@ pub(super) fn options(m: &PayrollMasters, field: EmpPick, tr: &Tr) -> Vec<(Strin
         .into_iter()
         .map(|g| (gender_label(g, tr), EmpValue::Gender(g)))
         .collect(),
-        EmpPick::Bank | EmpPick::EpsMember | EmpPick::EsiDisabled | EmpPick::Resident => yes_no(),
+        EmpPick::Bank
+        | EmpPick::EpsMember
+        | EmpPick::EsiDisabled
+        | EmpPick::Resident
+        | EmpPick::DefineSalary => yes_no(),
         EmpPick::PtState => {
             let mut out = vec![(tr.t("payroll.employee.not_recorded"), EmpValue::State(None))];
             out.extend(StateCode::all().map(|s| (s.name().to_owned(), EmpValue::State(Some(s)))));
@@ -435,6 +445,7 @@ pub(super) fn current(d: &EmployeeDraft, field: EmpPick) -> EmpValue {
         EmpPick::PtState => EmpValue::State(s.pt_state),
         EmpPick::TaxRegime => EmpValue::Regime(s.tax_regime),
         EmpPick::Resident => EmpValue::Flag(s.resident),
+        EmpPick::DefineSalary => EmpValue::Flag(Some(d.define_salary)),
     }
 }
 
@@ -450,6 +461,7 @@ fn set(d: &mut EmployeeDraft, field: EmpPick, value: EmpValue) {
         (EmpPick::PtState, EmpValue::State(st)) => s.pt_state = st,
         (EmpPick::TaxRegime, EmpValue::Regime(r)) => s.tax_regime = r,
         (EmpPick::Resident, EmpValue::Flag(f)) => s.resident = f,
+        (EmpPick::DefineSalary, EmpValue::Flag(Some(f))) => d.define_salary = f,
         (_, _) => {}
     }
 }
@@ -565,13 +577,14 @@ pub(super) fn rows(m: &PayrollMasters, tr: &Tr) -> Vec<(EmployeeId, String, Vec<
         .collect()
 }
 
-/// Saves `e` on the worker: a new employee first takes the API's next id. Returns the name
-/// saved, or the API's refusal as `(what, reason)`; an error of the store is the second `Err`.
-pub(super) fn save(
-    api: &mut Api,
-    mut e: Employee,
-    create: bool,
-) -> Result<Result<String, (String, String)>, String> {
+/// What a write on the worker gives: its value, or the API's refusal as `(what, reason)`; an
+/// error of the store is the outer `Err`.
+pub(super) type Written<T> = Result<Result<T, (String, String)>, String>;
+
+/// Saves `e` on the worker: a new employee first takes the API's next id. Returns the name and
+/// id saved, or the API's refusal as `(what, reason)`; an error of the store is the second
+/// `Err`.
+pub(super) fn save(api: &mut Api, mut e: Employee, create: bool) -> Written<(String, EmployeeId)> {
     if create {
         e.id = match api.next_employee_id().map_err(|err| err.to_string())? {
             Outcome::Value(id) => id,
@@ -579,7 +592,7 @@ pub(super) fn save(
         };
     }
     match api.put_employee(&e).map_err(|err| err.to_string())? {
-        Outcome::Value(()) => Ok(Ok(e.name)),
+        Outcome::Value(()) => Ok(Ok((e.name, e.id))),
         Outcome::Unsupported(u) => Ok(Err((u.what, u.reason))),
     }
 }
