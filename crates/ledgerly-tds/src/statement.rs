@@ -23,7 +23,7 @@
 use ledgerly_core::{Date, Outcome, Paise, Rate};
 
 use crate::error::TdsError;
-use crate::nature::{DeducteeType, TcsNature, TdsNature};
+use crate::nature::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
 
 /// Which statement, and so which file format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -755,6 +755,7 @@ pub fn tds_section_code(
     form: StatementForm,
     nature: TdsNature,
     deductee: DeducteeType,
+    deductor: DeductorStatus,
 ) -> Outcome<&'static str> {
     let code = match (form, nature) {
         (StatementForm::Form26Q, TdsNature::Contractor) => "94C",
@@ -776,6 +777,39 @@ pub fn tds_section_code(
         (StatementForm::Form140, TdsNature::TechnicalFees) => "1026",
         (StatementForm::Form140, TdsNature::ProfessionalFees) => "1027",
         (StatementForm::Form140, TdsNature::DirectorRemuneration) => "1028",
+        (StatementForm::Form26Q, TdsNature::Perquisite) => "94R",
+        (StatementForm::Form140, TdsNature::Perquisite) => "1033",
+        (StatementForm::Form26Q, TdsNature::VirtualDigitalAsset) => match deductor {
+            DeductorStatus::NotIndividualHuf | DeductorStatus::IndividualHufAboveLimit => "94S",
+            DeductorStatus::IndividualHufWithinLimit => {
+                return Outcome::unsupported(
+                    "Section code",
+                    "Form 26Q's code 94S is for payers other than specified persons; an \
+                     individual or HUF within the turnover limit does not report section 194S \
+                     in Form 26Q",
+                );
+            }
+        },
+        (StatementForm::Form140, TdsNature::VirtualDigitalAsset) => match deductor {
+            DeductorStatus::NotIndividualHuf => "1037",
+            DeductorStatus::IndividualHufAboveLimit | DeductorStatus::IndividualHufWithinLimit => {
+                return Outcome::unsupported(
+                    "Section code",
+                    "Form 140's code 1037 is for a virtual digital asset paid for by other than an \
+                     individual or HUF, and its list names none for an individual or HUF",
+                );
+            }
+        },
+        (StatementForm::Form26Q, TdsNature::PurchaseOfGoods) => "94Q",
+        (StatementForm::Form140, TdsNature::PurchaseOfGoods) => "1031",
+        (StatementForm::Form140, TdsNature::Interest) => "1022",
+        (StatementForm::Form26Q, TdsNature::Interest) => {
+            return Outcome::unsupported(
+                "Section code",
+                "interest is built under the Income-tax Act 2025 only (Form 140); a Form 26Q row \
+                 for section 194A is not built",
+            );
+        }
         (StatementForm::Form27EQ | StatementForm::Form143, _) => {
             return Outcome::unsupported("Section code", "a TCS statement has no TDS rows");
         }

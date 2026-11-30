@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::TdsError;
 use crate::nature::{DeducteeType, DeductorStatus, TdsNature};
-use crate::pack::tds_rule;
+use crate::pack::{PayerRule, TaxBase, WithinLimit, tds_rule};
 use crate::regime::Regime;
 
 /// A certificate for deduction at a lower rate or none (1961 s.197; 2025 s.395).
@@ -69,6 +69,11 @@ pub struct TdsInput {
     pub amount: Paise,
     /// Earlier sums to the same deductee; those outside this voucher's year are ignored.
     pub earlier: Vec<EarlierCredit>,
+    /// Whether the company is a buyer for the purchase of goods in this year: its turnover from
+    /// business exceeded ten crore rupees in the preceding year and it is not a person the
+    /// Central Government has notified (1961 s.194Q Explanation; 2025 s.402(6)). `None`: not
+    /// answered.
+    pub buyer: Option<bool>,
 }
 
 /// Where the rate came from.
@@ -226,19 +231,67 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
         })
     };
 
-    if !input.deductor.must_deduct() {
+    let aggregate_limit = match (rule.payer, input.deductor.must_deduct()) {
+        (PayerRule::Buyer, _) => match input.buyer {
+            Some(true) => rule.aggregate_limit,
+            Some(false) => {
+                return Ok(Outcome::Value(working(
+                    DeductionStatus::NotRequired,
+                    Paise::ZERO,
+                    Vec::new(),
+                )?));
+            }
+            None => {
+                return Ok(Outcome::unsupported(
+                    format!("{}: is the company a buyer", rule.section),
+                    "Only a buyer deducts on the purchase of goods: a company whose turnover \
+                     from business exceeded ten crore rupees in the preceding year. Record \
+                     whether the company is a buyer for this year in its TDS details.",
+                ));
+            }
+        },
+        (PayerRule::SpecifiedPerson | PayerRule::AnyPerson { .. }, true) => rule.aggregate_limit,
+        (PayerRule::SpecifiedPerson, false) => {
+            return Ok(Outcome::Value(working(
+                DeductionStatus::NotRequired,
+                Paise::ZERO,
+                Vec::new(),
+            )?));
+        }
+        (PayerRule::AnyPerson { within_limit }, false) => match within_limit {
+            WithinLimit::Aggregate(limit) => Some(limit),
+            WithinLimit::Unsettled(reason) => {
+                return Ok(Outcome::unsupported(
+                    format!("{} paid by an individual or HUF", rule.section),
+                    reason,
+                ));
+            }
+        },
+    };
+
+    if let TaxBase::ExcessOver(limit) = rule.base {
+        let earlier_total = year_total.checked_sub(input.amount)?;
+        if year_total <= limit {
+            return Ok(Outcome::Value(working(
+                DeductionStatus::BelowThreshold,
+                Paise::ZERO,
+                Vec::new(),
+            )?));
+        }
+        let over = year_total.checked_sub(limit.max(earlier_total))?;
+        let tax_on_bill = percent_of(over, rate, RoundingRule::HalfUpToPaise)?;
         return Ok(Outcome::Value(working(
-            DeductionStatus::NotRequired,
-            Paise::ZERO,
+            DeductionStatus::Deducted,
+            tax_on_bill,
             Vec::new(),
         )?));
     }
 
     let single_crossed = rule.single_limit.is_some_and(|s| input.amount > s);
-    let aggregate_crossed = rule.aggregate_limit.is_some_and(|g| year_total > g);
-    let no_threshold = rule.single_limit.is_none() && rule.aggregate_limit.is_none();
+    let aggregate_crossed = aggregate_limit.is_some_and(|g| year_total > g);
+    let no_threshold = rule.single_limit.is_none() && aggregate_limit.is_none();
 
-    if let (Some(other), Some(limit)) = (rule.shares_threshold_with, rule.aggregate_limit) {
+    if let (Some(other), Some(limit)) = (rule.shares_threshold_with, aggregate_limit) {
         let others: Vec<&EarlierCredit> = same_year
             .iter()
             .copied()

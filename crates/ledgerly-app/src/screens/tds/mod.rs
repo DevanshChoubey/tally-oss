@@ -163,6 +163,9 @@ pub struct DetailsForm {
     pub responsible_phone_country: String,
     /// The responsible person's mobile number.
     pub responsible_mobile: String,
+    /// TDS: whether the company is a buyer for purchase of goods in the current financial
+    /// year; `None` while not answered.
+    pub buyer: Option<bool>,
 }
 
 impl Default for DetailsForm {
@@ -184,13 +187,15 @@ impl Default for DetailsForm {
             responsible_email: String::new(),
             responsible_phone_country: String::new(),
             responsible_mobile: String::new(),
+            buyer: None,
         }
     }
 }
 
 impl DetailsForm {
-    /// The form filled from stored details.
-    fn from_details(d: &DeductorDetails) -> Self {
+    /// The form filled from stored details, with the buyer answer for the financial year
+    /// starting in `year`.
+    fn from_details(d: &DeductorDetails, year: Option<i32>) -> Self {
         let c = &d.statement;
         Self {
             tan: d.tan.clone(),
@@ -211,6 +216,7 @@ impl DetailsForm {
             responsible_email: c.responsible_email.clone(),
             responsible_phone_country: c.responsible_phone_country.clone(),
             responsible_mobile: c.responsible_mobile.clone(),
+            buyer: year.and_then(|y| d.buyer_years.get(&y).copied()),
         }
     }
 }
@@ -352,6 +358,8 @@ enum Cmd {
     SetStatus(DeductorStatus),
     /// An office was clicked.
     SetOffice(DeductorOffice),
+    /// A buyer answer was clicked (`None`: not answered).
+    SetBuyer(Option<bool>),
     /// Up arrow, this many times.
     Up(usize),
     /// Down arrow, this many times.
@@ -559,7 +567,8 @@ impl TdsScreen {
                     self.form_seeded = true;
                 }
                 if !self.details_seeded {
-                    self.details = DetailsForm::from_details(&data.details);
+                    let year = self.fy().map(|y| y.start.year());
+                    self.details = DetailsForm::from_details(&data.details, year);
                     self.details_seeded = true;
                 }
             }
@@ -664,6 +673,7 @@ impl TdsScreen {
             | Cmd::Save
             | Cmd::SetStatus(_)
             | Cmd::SetOffice(_)
+            | Cmd::SetBuyer(_)
             | Cmd::Up(_)
             | Cmd::Down(_)
             | Cmd::Open
@@ -802,6 +812,7 @@ impl TdsScreen {
             }
             Cmd::SetStatus(status) => self.details.status = status,
             Cmd::SetOffice(office) => self.details.office = office,
+            Cmd::SetBuyer(buyer) => self.details.buyer = buyer,
             Cmd::Save => match self.tab {
                 TdsTab::Payment => self.post(worker),
                 TdsTab::Details if self.role_form.is_some() => self.save_role(worker),
@@ -1066,11 +1077,15 @@ impl TdsScreen {
             return;
         };
         // What the form does not show (the countries) is kept as stored.
-        let mut contact = match &self.feed {
-            TdsFeed::Ready(data) => (*data.details.statement).clone(),
-            TdsFeed::NotEnabled { .. } | TdsFeed::Loading | TdsFeed::Failed(_) => {
-                ledgerly_api::tds::masters::StatementContact::default()
-            }
+        let (mut contact, mut buyer_years) = match &self.feed {
+            TdsFeed::Ready(data) => (
+                (*data.details.statement).clone(),
+                data.details.buyer_years.clone(),
+            ),
+            TdsFeed::NotEnabled { .. } | TdsFeed::Loading | TdsFeed::Failed(_) => (
+                ledgerly_api::tds::masters::StatementContact::default(),
+                std::collections::BTreeMap::new(),
+            ),
         };
         let trim = |s: &str| s.trim().to_owned();
         contact.branch = trim(&d.branch);
@@ -1090,12 +1105,20 @@ impl TdsScreen {
         contact.responsible_email = trim(&d.responsible_email);
         contact.responsible_phone_country = trim(&d.responsible_phone_country);
         contact.responsible_mobile = trim(&d.responsible_mobile);
+        // The answer is for the current financial year; other years are kept as stored.
+        if let Some(year) = self.fy().map(|y| y.start.year()) {
+            match d.buyer {
+                Some(answer) => buyer_years.insert(year, answer),
+                None => buyer_years.remove(&year),
+            };
+        }
         let details = DeductorDetails {
             tan: d.tan.trim().to_owned(),
             status: d.status,
             office: d.office,
             responsible_name: d.name.trim().to_owned(),
             responsible_designation: d.designation.trim().to_owned(),
+            buyer_years,
             statement: Box::new(contact),
         };
         let (tax, saved) = (self.tax, self.tr.t("tds.details.saved"));

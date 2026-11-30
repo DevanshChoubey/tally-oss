@@ -49,6 +49,12 @@ pub struct DeductorDetails {
     /// it was asked for).
     #[serde(default)]
     pub statement: Box<StatementContact>,
+    /// For each financial year, by its first calendar year, whether the company is a buyer for
+    /// TDS on the purchase of goods: its turnover from business exceeded ten crore rupees in the
+    /// preceding year and it is not a person the Central Government has notified (1961 s.194Q
+    /// Explanation; 2025 s.402(6)). A year not listed is not answered.
+    #[serde(default)]
+    pub buyer_years: BTreeMap<i32, bool>,
 }
 
 /// The deductor's and the responsible person's contact details the statement file asks for

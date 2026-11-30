@@ -22,7 +22,7 @@ use ledgerly_tds::statement::{
     StatementRow, deductor_category, party_code, statement_state_code, tcs_collection_code,
     tds_section_code, write_statement,
 };
-use ledgerly_tds::{DeducteeType, TcsNature, TdsNature};
+use ledgerly_tds::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
 use time::macros::date;
 
 /// A record of `count` fields with the given (Sr. No., value) pairs and the rest empty.
@@ -533,7 +533,8 @@ fn tds_section_codes_follow_annexure_2() {
     use TdsNature::{
         Commission, Contractor, DirectorRemuneration, ProfessionalFees, TechnicalFees,
     };
-    let v = |f, n, d| match tds_section_code(f, n, d) {
+    let by = DeductorStatus::NotIndividualHuf;
+    let v = |f, n, d| match tds_section_code(f, n, d, by) {
         Outcome::Value(c) => c,
         Outcome::Unsupported(u) => panic!("{f:?} {n:?} {d:?}: {u:?}"),
     };
@@ -543,7 +544,7 @@ fn tds_section_codes_follow_annexure_2() {
     assert_eq!(v(Form26Q, TechnicalFees, Other), "4JA");
     assert_eq!(v(Form26Q, ProfessionalFees, IndividualHuf), "4JB");
     assert!(matches!(
-        tds_section_code(Form26Q, DirectorRemuneration, IndividualHuf),
+        tds_section_code(Form26Q, DirectorRemuneration, IndividualHuf, by),
         Outcome::Unsupported(_)
     ));
     assert_eq!(v(Form140, Contractor, IndividualHuf), "1023");
@@ -555,7 +556,7 @@ fn tds_section_codes_follow_annexure_2() {
     assert_eq!(v(Form140, ProfessionalFees, Company), "1027");
     assert_eq!(v(Form140, DirectorRemuneration, IndividualHuf), "1028");
     assert!(matches!(
-        tds_section_code(StatementForm::Form143, Contractor, Company),
+        tds_section_code(StatementForm::Form143, Contractor, Company, by),
         Outcome::Unsupported(_)
     ));
 }

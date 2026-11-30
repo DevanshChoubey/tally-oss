@@ -452,6 +452,7 @@
 | light | ai-settings.off | 0.6850 |
 | dark | sales-invoice.b2c | 0.6852 |
 | light | sales-invoice.saved | 0.6852 |
+| light | tds.details | 0.6861 |
 | hc | sales-invoice.no-gst-as-voucher | 0.6861 |
 | dark | stock-journal.manufacture-unsupported | 0.6865 |
 | hc | outstanding.receivables | 0.6870 |
@@ -459,7 +460,6 @@
 | hc | journal.validation-error | 0.6875 |
 | dark | sales-invoice.export | 0.6877 |
 | light | hi.gst.gstr1 | 0.6880 |
-| light | tds.details | 0.6888 |
 | hc | funds-flow.default | 0.6889 |
 | dark | ai-settings.off | 0.6890 |
 | hc | cash-flow.default | 0.6891 |
@@ -470,17 +470,17 @@
 | dark | profit-and-loss.print-failed | 0.6902 |
 | hc | sales-invoice.print-forex | 0.6903 |
 | light | stock-journal.transfer | 0.6908 |
+| dark | tds.details | 0.6908 |
 | hc | palette.commands | 0.6912 |
 | hc | stock-note.validation-error | 0.6913 |
 | hc | stock-journal.default | 0.6917 |
+| hc | tds.details | 0.6919 |
 | dark | ai.quick-entry.accepted | 0.6928 |
 | light | backup.backed-up | 0.6941 |
 | hc | order.validation-error | 0.6943 |
-| dark | tds.details | 0.6945 |
 | dark | balance-sheet.detailed | 0.6945 |
 | light | einvoice.settings | 0.6945 |
 | dark | hi.gst.gstr1 | 0.6947 |
-| hc | tds.details | 0.6949 |
 | light | ai.quick-entry.accepted | 0.6959 |
 | light | stock-journal.production | 0.6960 |
 | dark | masters.no-match | 0.6964 |
@@ -6486,6 +6486,18 @@ SSIM 0.6852
 </tr>
 </table>
 
+## light / tds.details
+
+SSIM 0.6861
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/tds.details.webp" width="480" alt="mock light tds.details"></td>
+<td><img src="app-captures/light/tds.details.webp" width="480" alt="app light tds.details"></td>
+</tr>
+</table>
+
 ## hc / sales-invoice.no-gst-as-voucher
 
 SSIM 0.6861
@@ -6567,18 +6579,6 @@ SSIM 0.6880
 <tr>
 <td><img src="mock-v2/captures/states/light/hi.gst.gstr1.webp" width="480" alt="mock light hi.gst.gstr1"></td>
 <td><img src="app-captures/light/hi.gst.gstr1.webp" width="480" alt="app light hi.gst.gstr1"></td>
-</tr>
-</table>
-
-## light / tds.details
-
-SSIM 0.6888
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/tds.details.webp" width="480" alt="mock light tds.details"></td>
-<td><img src="app-captures/light/tds.details.webp" width="480" alt="app light tds.details"></td>
 </tr>
 </table>
 
@@ -6702,6 +6702,18 @@ SSIM 0.6908
 </tr>
 </table>
 
+## dark / tds.details
+
+SSIM 0.6908
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/tds.details.webp" width="480" alt="mock dark tds.details"></td>
+<td><img src="app-captures/dark/tds.details.webp" width="480" alt="app dark tds.details"></td>
+</tr>
+</table>
+
 ## hc / palette.commands
 
 SSIM 0.6912
@@ -6735,6 +6747,18 @@ SSIM 0.6917
 <tr>
 <td><img src="mock-v2/captures/states/hc/stock-journal.default.webp" width="480" alt="mock hc stock-journal.default"></td>
 <td><img src="app-captures/hc/stock-journal.default.webp" width="480" alt="app hc stock-journal.default"></td>
+</tr>
+</table>
+
+## hc / tds.details
+
+SSIM 0.6919
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/tds.details.webp" width="480" alt="mock hc tds.details"></td>
+<td><img src="app-captures/hc/tds.details.webp" width="480" alt="app hc tds.details"></td>
 </tr>
 </table>
 
@@ -6774,18 +6798,6 @@ SSIM 0.6943
 </tr>
 </table>
 
-## dark / tds.details
-
-SSIM 0.6945
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/tds.details.webp" width="480" alt="mock dark tds.details"></td>
-<td><img src="app-captures/dark/tds.details.webp" width="480" alt="app dark tds.details"></td>
-</tr>
-</table>
-
 ## dark / balance-sheet.detailed
 
 SSIM 0.6945
@@ -6819,18 +6831,6 @@ SSIM 0.6947
 <tr>
 <td><img src="mock-v2/captures/states/dark/hi.gst.gstr1.webp" width="480" alt="mock dark hi.gst.gstr1"></td>
 <td><img src="app-captures/dark/hi.gst.gstr1.webp" width="480" alt="app dark hi.gst.gstr1"></td>
-</tr>
-</table>
-
-## hc / tds.details
-
-SSIM 0.6949
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/tds.details.webp" width="480" alt="mock hc tds.details"></td>
-<td><img src="app-captures/hc/tds.details.webp" width="480" alt="app hc tds.details"></td>
 </tr>
 </table>
 

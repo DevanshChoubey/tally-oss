@@ -44,6 +44,46 @@ pub struct TdsRule {
     /// Another nature whose sums the law may count with this one's for the threshold. When the
     /// two together cross it but neither alone does, the deduction is unsupported.
     pub shares_threshold_with: Option<TdsNature>,
+    /// Which payers deduct.
+    pub payer: PayerRule,
+    /// The part of the sum the rate is applied to.
+    pub base: TaxBase,
+}
+
+/// The part of the year's sums the rate is applied to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum TaxBase {
+    /// The whole sum, once a limit is crossed (earlier sums of the year caught up).
+    WholeSum,
+    /// Only what the year's sums exceed this by; earlier sums are not caught up.
+    ExcessOver(Paise),
+}
+
+/// Which payers deduct under a rule version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum PayerRule {
+    /// Every payer other than an individual or HUF within the turnover limit, which does not
+    /// deduct.
+    SpecifiedPerson,
+    /// Only a buyer: a company whose turnover from business exceeded ten crore rupees in the
+    /// preceding year ([`crate::TdsInput::buyer`]).
+    Buyer,
+    /// Every payer; an individual or HUF within the turnover limit deducts too, under its own
+    /// limit.
+    AnyPerson {
+        /// The year's limit for an individual or HUF within the turnover limit.
+        within_limit: WithinLimit,
+    },
+}
+
+/// The year's limit for an individual or HUF within the turnover limit, under
+/// [`PayerRule::AnyPerson`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum WithinLimit {
+    /// No deduction while the year's sums do not exceed this.
+    Aggregate(Paise),
+    /// The Act's text does not settle the limit; the working is refused with this reason.
+    Unsettled(&'static str),
 }
 
 impl TdsRule {
@@ -139,12 +179,50 @@ const C393_6III_C: &str = "Income-tax Act 2025 s.393(1) Table Sl. 6(iii)(c): 10%
      remuneration, fees or commission to a director; threshold Nil; s.397(2)(b)(i): 20% \
      without PAN (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-29).";
 
+const C194R: &str = "Income-tax Act 1961 s.194R(1): ten per cent of the value or aggregate of \
+     value of the benefit or perquisite; second proviso: not where the year's value does not \
+     exceed Rs 20,000; third proviso: not for an individual or HUF within the turnover limit; \
+     s.206AA: 20% without PAN (incometaxindia.gov.in/income-tax-act, read 2026-11-30).";
+const C393_8IV: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(iv): specified person; 10% of \
+     value or aggregate of values of the benefit or perquisite; threshold Rs 20,000; \
+     s.397(2)(b)(i): 20% without PAN (incometaxindia.gov.in/income-tax-act-2025, read \
+     2026-11-30).";
+
+const C194S: &str = "Income-tax Act 1961 s.194S(1): one per cent of the sum; (3): none where \
+     the year's consideration does not exceed Rs 50,000 when payable by a specified person (an \
+     individual or HUF within the turnover limit) or Rs 10,000 when payable by any other \
+     person; s.206AA: 20% without PAN (incometaxindia.gov.in/income-tax-act, read 2026-11-30).";
+const C393_8VI: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(vi): any person; 1%; s.393(4) \
+     Table Sl. 12(b): none where the year's value does not exceed Rs 10,000 for a payer other \
+     than in (a); s.397(2)(b)(i): 20% without PAN (incometaxindia.gov.in/income-tax-act-2025, \
+     read 2026-11-30).";
+const VDA_2025_WITHIN_LIMIT: &str = "Section 393(4) Table Sl. 12(a) gives Rs 50,000 for an \
+     individual or HUF within the turnover limit and with no business income, listing the two \
+     without saying whether both are needed; a business within the limit may be under Rs 50,000 \
+     or Rs 10,000, so work this deduction out by hand.";
+
+const C194Q: &str = "Income-tax Act 1961 s.194Q(1): a buyer (turnover above ten crore rupees in \
+     the preceding year) paying a resident seller for goods above fifty lakh rupees in the year \
+     deducts 0.1 per cent of the sum exceeding fifty lakh rupees; s.206AA second proviso: 5% \
+     without PAN (incometaxindia.gov.in/income-tax-act, read 2026-11-30).";
+const C393_8II: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(ii): any person, being a buyer \
+     (s.402(6)); 0.1%; Note 1(b): on the sum exceeding fifty lakh rupees; s.397(2)(b)(i)(C): 5% \
+     without PAN for Sl. 8(ii) (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-30).";
+
+const C393_5III: &str = "Income-tax Act 2025 s.393(1) Table Sl. 5(iii): interest other than \
+     interest on securities, specified person other than a bank, co-operative bank or post office \
+     (Sl. 5(ii)); rate: rates in force; threshold Rs 10,000; s.397(2)(b)(i): 20% without PAN \
+     (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-30). Rates in force: Finance Act \
+     2026 First Schedule Part II, items 1(a)(i) and 2(a)(i): 10% for a resident other than a \
+     company and for a domestic company (incometaxindia.gov.in/finance-acts, read 2026-11-30).";
+
 /// Every TDS rule version Ledgerly has, oldest first within each nature.
 #[allow(clippy::too_many_lines, reason = "a table of rule versions")]
 pub fn tds_rules() -> Vec<TdsRule> {
     use Regime::{Act1961, Act2025};
     use TdsNature::{
-        Commission, Contractor, DirectorRemuneration, ProfessionalFees, TechnicalFees,
+        Commission, Contractor, DirectorRemuneration, Interest, Perquisite, ProfessionalFees,
+        PurchaseOfGoods, TechnicalFees, VirtualDigitalAsset,
     };
     let twenty = pct(20, 0);
     let rule = |nature,
@@ -170,6 +248,8 @@ pub fn tds_rules() -> Vec<TdsRule> {
         aggregate_limit: aggregate,
         no_pan_rate: twenty,
         shares_threshold_with: shares,
+        payer: PayerRule::SpecifiedPerson,
+        base: TaxBase::WholeSum,
     };
 
     let r2025 = crate::regime::ACT_2025_START;
@@ -354,6 +434,117 @@ pub fn tds_rules() -> Vec<TdsRule> {
             pct(10, 0),
             None,
             None,
+            None,
+        ),
+        rule(
+            Perquisite,
+            Act1961,
+            "194R",
+            C194R,
+            FY24_START,
+            Some(LAST_1961),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(20_000)),
+            None,
+        ),
+        rule(
+            Perquisite,
+            Act2025,
+            "393(1) Sl. 8(iv)",
+            C393_8IV,
+            r2025,
+            None,
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(20_000)),
+            None,
+        ),
+        TdsRule {
+            payer: PayerRule::AnyPerson {
+                within_limit: WithinLimit::Aggregate(rupees(50_000)),
+            },
+            ..rule(
+                VirtualDigitalAsset,
+                Act1961,
+                "194S",
+                C194S,
+                FY24_START,
+                Some(LAST_1961),
+                pct(1, 0),
+                pct(1, 0),
+                None,
+                Some(rupees(10_000)),
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::AnyPerson {
+                within_limit: WithinLimit::Unsettled(VDA_2025_WITHIN_LIMIT),
+            },
+            ..rule(
+                VirtualDigitalAsset,
+                Act2025,
+                "393(1) Sl. 8(vi)",
+                C393_8VI,
+                r2025,
+                None,
+                pct(1, 0),
+                pct(1, 0),
+                None,
+                Some(rupees(10_000)),
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Buyer,
+            base: TaxBase::ExcessOver(rupees(5_000_000)),
+            no_pan_rate: pct(5, 0),
+            ..rule(
+                PurchaseOfGoods,
+                Act1961,
+                "194Q",
+                C194Q,
+                FY24_START,
+                Some(LAST_1961),
+                pct(1, 1),
+                pct(1, 1),
+                None,
+                None,
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Buyer,
+            base: TaxBase::ExcessOver(rupees(5_000_000)),
+            no_pan_rate: pct(5, 0),
+            ..rule(
+                PurchaseOfGoods,
+                Act2025,
+                "393(1) Sl. 8(ii)",
+                C393_8II,
+                r2025,
+                None,
+                pct(1, 1),
+                pct(1, 1),
+                None,
+                None,
+                None,
+            )
+        },
+        rule(
+            Interest,
+            Act2025,
+            "393(1) Sl. 5(iii)",
+            C393_5III,
+            r2025,
+            Some(date!(2027 - 03 - 31)),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(10_000)),
             None,
         ),
     ]

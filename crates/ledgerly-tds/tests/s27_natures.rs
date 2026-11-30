@@ -1,0 +1,494 @@
+//! Natures of payment added in S27, against hand working from the Acts.
+//!
+//! Sources, read 2026-11-30 in the built-in browser: the Income-tax Act 1961 as amended
+//! (incometaxindia.gov.in/income-tax-act: s.194Q, 194R, 194S, 206AA) and the Income-tax Act 2025 as amended
+//! by the Finance Act 2026 (incometaxindia.gov.in/income-tax-act-2025: s.393(1) Table, 397(2),
+//! 393(4) Table Sl. 12, 397(2), 402(6), 402(37)). Section codes: Protean's file-format sheets for Form 26Q version 7.8
+//! (`File_Format_26Q_Regular_Q1_to_Q4_Version_7.8_27052025_201011.xls`) and Form 140 version 1.1
+//! (`Form Number 140 - 26Q - Q1 to Q4_22072026.xlsx`), Annexure 2,
+//! <https://tinpan.proteantech.in/downloads/e-tds/>, read 2026-11-30.
+//!
+//! Seen failing: the perquisite tests ran against a `Perquisite` nature with no rule versions
+//! (every working Unsupported) and a section code stub, and failed; they pass with the rules.
+//! The virtual digital asset tests failed the same way against a `VirtualDigitalAsset` nature
+//! with no rule versions and a stub code, before the payer-dependent threshold was built.
+//! `a_small_individual_paying_for_a_vda_under_the_2025_act_is_unsupported` passed against that
+//! stub, so it was checked by giving the 2025 version a Rs 50,000 limit for that payer: it
+//! failed, and passes with the refusal restored. The purchase-of-goods tests failed against a
+//! `PurchaseOfGoods` nature with no rule versions, a stub code and a `buyer` input the engine
+//! ignored. Three interest tests failed against an `Interest` nature with no rule versions and
+//! a stub code; `interest_outside_the_2026_27_tax_year_is_unsupported` passed against that stub
+//! (no rule is Unsupported), so it was checked by leaving the rule open-ended (`to: None`): the
+//! 1-4-2027 case failed, and passes with the end date restored. Interest's rate is the Finance
+//! Act 2026 First Schedule Part II (incometaxindia.gov.in/finance-acts, read 2026-11-30).
+
+#![allow(clippy::panic, reason = "a test fails by panicking")]
+
+use ledgerly_core::{Decimal, Outcome, Paise, Rate};
+use ledgerly_tds::statement::{StatementForm, tds_section_code};
+use ledgerly_tds::{
+    DeducteeType, DeductionStatus, DeductorStatus, EarlierCredit, Regime, TdsInput, TdsNature,
+    TdsWorking, deduct_tds,
+};
+use time::macros::date;
+
+fn rs(rupees: i64) -> Paise {
+    Paise::new(rupees * 100)
+}
+
+fn input(date: time::Date, nature: TdsNature, deductee: DeducteeType, amount: Paise) -> TdsInput {
+    TdsInput {
+        date,
+        nature,
+        deductor: DeductorStatus::NotIndividualHuf,
+        deductee,
+        pan_furnished: true,
+        certificate: None,
+        amount,
+        earlier: Vec::new(),
+        buyer: None,
+    }
+}
+
+fn earlier(id: &str, date: time::Date, nature: TdsNature, amount: Paise) -> EarlierCredit {
+    EarlierCredit {
+        id: id.to_owned(),
+        date,
+        nature,
+        amount,
+        tds_deducted: false,
+    }
+}
+
+fn worked(input: &TdsInput) -> TdsWorking {
+    match deduct_tds(input) {
+        Ok(Outcome::Value(w)) => w,
+        other => panic!("expected a working, got {other:?}"),
+    }
+}
+
+fn code(form: StatementForm, nature: TdsNature, deductee: DeducteeType) -> &'static str {
+    code_by(form, nature, deductee, DeductorStatus::NotIndividualHuf)
+}
+
+fn code_by(
+    form: StatementForm,
+    nature: TdsNature,
+    deductee: DeducteeType,
+    deductor: DeductorStatus,
+) -> &'static str {
+    match tds_section_code(form, nature, deductee, deductor) {
+        Outcome::Value(c) => c,
+        Outcome::Unsupported(u) => panic!("{form:?} {nature:?}: {u:?}"),
+    }
+}
+
+#[test]
+fn a_perquisite_crossing_rs_20000_in_the_year_is_taxed_at_10_percent_with_catch_up() {
+    // provenance: derived — 1961 s.194R(1): "ten per cent of the value or aggregate of value";
+    // second proviso: not where the year's value "does not exceed twenty thousand rupees".
+    // Year's value 8,000 + 15,000 = 23,000 > 20,000: this bill 15,000 x 10% = 1,500.00; the
+    // earlier 8,000 x 10% = 800.00; total 2,300.00.
+    let mut i = input(
+        date!(2025 - 08 - 05),
+        TdsNature::Perquisite,
+        DeducteeType::Company,
+        rs(15_000),
+    );
+    i.earlier.push(earlier(
+        "V1",
+        date!(2025 - 06 - 01),
+        TdsNature::Perquisite,
+        rs(8_000),
+    ));
+    let w = worked(&i);
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.section, "194R");
+    assert_eq!(w.regime, Regime::Act1961);
+    assert_eq!(w.rate, Rate(Decimal::from(10)));
+    assert_eq!(w.tax_on_bill, rs(1_500));
+    assert_eq!(w.catch_up.len(), 1);
+    assert_eq!(w.catch_up[0].tax, rs(800));
+    assert_eq!(w.total_tax, rs(2_300));
+}
+
+#[test]
+fn a_perquisite_of_exactly_rs_20000_is_below_the_limit() {
+    // provenance: derived — 1961 s.194R second proviso: "does not exceed twenty thousand".
+    let w = worked(&input(
+        date!(2024 - 09 - 01),
+        TdsNature::Perquisite,
+        DeducteeType::IndividualHuf,
+        rs(20_000),
+    ));
+    assert_eq!(w.status, DeductionStatus::BelowThreshold);
+    assert_eq!(w.total_tax, Paise::ZERO);
+}
+
+#[test]
+fn a_perquisite_from_a_small_individual_needs_no_deduction() {
+    // provenance: derived — 1961 s.194R third proviso: not for an individual or HUF whose
+    // turnover did not exceed one crore (business) or fifty lakh (profession) the year before.
+    let mut i = input(
+        date!(2025 - 08 - 05),
+        TdsNature::Perquisite,
+        DeducteeType::Company,
+        rs(50_000),
+    );
+    i.deductor = DeductorStatus::IndividualHufWithinLimit;
+    let w = worked(&i);
+    assert_eq!(w.status, DeductionStatus::NotRequired);
+    assert_eq!(w.total_tax, Paise::ZERO);
+}
+
+#[test]
+fn a_perquisite_under_the_2025_act_is_sl_8_iv_at_10_percent() {
+    // provenance: derived — 2025 s.393(1) Table Sl. 8(iv): specified person, "10% of value or
+    // aggregate of values", threshold Rs 20,000. 25,000 x 10% = 2,500.00; without a PAN
+    // s.397(2)(b)(i)(C): 20%, so 5,000.00.
+    let i = input(
+        date!(2026 - 07 - 01),
+        TdsNature::Perquisite,
+        DeducteeType::IndividualHuf,
+        rs(25_000),
+    );
+    let w = worked(&i);
+    assert_eq!(w.regime, Regime::Act2025);
+    assert_eq!(w.section, "393(1) Sl. 8(iv)");
+    assert_eq!(w.total_tax, rs(2_500));
+    let mut no_pan = i;
+    no_pan.pan_furnished = false;
+    assert_eq!(worked(&no_pan).total_tax, rs(5_000));
+}
+
+#[test]
+fn perquisite_rows_take_94r_and_1033() {
+    // provenance: derived — F26Q v7.8 Annexure 2: "194R - Benefits or perquisites of business or
+    // profession" 94R; F140 v1.1 Annexure 2: "Any benefit or perquisite ... 393(1) [Table: Sl.
+    // No. 8(iv)]" 1033.
+    assert_eq!(
+        code(
+            StatementForm::Form26Q,
+            TdsNature::Perquisite,
+            DeducteeType::Company
+        ),
+        "94R"
+    );
+    assert_eq!(
+        code(
+            StatementForm::Form140,
+            TdsNature::Perquisite,
+            DeducteeType::IndividualHuf
+        ),
+        "1033"
+    );
+}
+
+#[test]
+fn a_vda_payment_by_a_company_crosses_rs_10000_and_is_taxed_at_1_percent() {
+    // provenance: derived — 1961 s.194S(1): "one per cent of such sum"; (3)(b): none where a
+    // person other than a specified person pays not more than ten thousand rupees in the year.
+    // 6,000 + 5,000 = 11,000 > 10,000: this bill 5,000 x 1% = 50.00, the earlier 6,000 x 1% =
+    // 60.00, total 110.00.
+    let mut i = input(
+        date!(2025 - 07 - 10),
+        TdsNature::VirtualDigitalAsset,
+        DeducteeType::IndividualHuf,
+        rs(5_000),
+    );
+    i.earlier.push(earlier(
+        "V1",
+        date!(2025 - 05 - 02),
+        TdsNature::VirtualDigitalAsset,
+        rs(6_000),
+    ));
+    let w = worked(&i);
+    assert_eq!(w.section, "194S");
+    assert_eq!(w.rate, Rate(Decimal::from(1)));
+    assert_eq!(w.tax_on_bill, rs(50));
+    assert_eq!(w.total_tax, rs(110));
+}
+
+#[test]
+fn a_small_individual_paying_for_a_vda_deducts_above_rs_50000() {
+    // provenance: derived — 1961 s.194S(3)(a): a specified person (an individual or HUF within
+    // the one crore / fifty lakh turnover limit) deducts once the year's consideration exceeds
+    // fifty thousand rupees; unlike ss.194C to 194J it is not excused. 40,000 + 15,000 =
+    // 55,000 > 50,000: 15,000 x 1% = 150.00 plus 40,000 x 1% = 400.00, total 550.00; 45,000
+    // alone does not exceed it.
+    let mut i = input(
+        date!(2025 - 07 - 10),
+        TdsNature::VirtualDigitalAsset,
+        DeducteeType::Company,
+        rs(15_000),
+    );
+    i.deductor = DeductorStatus::IndividualHufWithinLimit;
+    i.earlier.push(earlier(
+        "V1",
+        date!(2025 - 05 - 02),
+        TdsNature::VirtualDigitalAsset,
+        rs(40_000),
+    ));
+    let w = worked(&i);
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.total_tax, rs(550));
+    let mut below = i;
+    below.amount = rs(45_000);
+    below.earlier.clear();
+    assert_eq!(worked(&below).status, DeductionStatus::BelowThreshold);
+}
+
+#[test]
+fn a_vda_payment_under_the_2025_act_is_sl_8_vi() {
+    // provenance: derived — 2025 s.393(1) Sl. 8(vi): 1%; s.393(4) Sl. 12(b): none where the
+    // year's value does not exceed Rs 10,000 for a payer other than in (a). 12,000 x 1% = 120.00.
+    let w = worked(&input(
+        date!(2026 - 05 - 01),
+        TdsNature::VirtualDigitalAsset,
+        DeducteeType::Firm,
+        rs(12_000),
+    ));
+    assert_eq!(w.regime, Regime::Act2025);
+    assert_eq!(w.section, "393(1) Sl. 8(vi)");
+    assert_eq!(w.total_tax, rs(120));
+}
+
+#[test]
+fn a_small_individual_paying_for_a_vda_under_the_2025_act_is_unsupported() {
+    // provenance: derived — 2025 s.393(4) Sl. 12(a) gives Rs 50,000 for an individual or HUF
+    // "(i) whose total sales ... does not exceed one crore ... (ii) not having any income under
+    // the head Profits and gains of business or profession" with neither "and" nor "or" between
+    // (i) and (ii); a business within the limit may be either limit, so it is refused.
+    let mut i = input(
+        date!(2026 - 05 - 01),
+        TdsNature::VirtualDigitalAsset,
+        DeducteeType::Firm,
+        rs(30_000),
+    );
+    i.deductor = DeductorStatus::IndividualHufWithinLimit;
+    assert!(matches!(deduct_tds(&i), Ok(Outcome::Unsupported(_))));
+}
+
+#[test]
+fn vda_rows_take_94s_and_1037_by_the_payer() {
+    // provenance: derived — F26Q v7.8 Annexure 2: "194S - Payment of consideration for transfer
+    // of virtual digital asset by persons other than specified persons" 94S; F140 v1.1 Annexure
+    // 2: "consideration for transfer of a virtual digital asset by other than Individual or
+    // Hindu Undivided Family" 1037. Neither lists a code for the other payers.
+    use DeductorStatus::{IndividualHufAboveLimit, IndividualHufWithinLimit, NotIndividualHuf};
+    use StatementForm::{Form26Q, Form140};
+    let vda = TdsNature::VirtualDigitalAsset;
+    let party = DeducteeType::IndividualHuf;
+    assert_eq!(code_by(Form26Q, vda, party, NotIndividualHuf), "94S");
+    assert_eq!(code_by(Form26Q, vda, party, IndividualHufAboveLimit), "94S");
+    assert_eq!(code_by(Form140, vda, party, NotIndividualHuf), "1037");
+    for (form, deductor) in [
+        (Form26Q, IndividualHufWithinLimit),
+        (Form140, IndividualHufAboveLimit),
+        (Form140, IndividualHufWithinLimit),
+    ] {
+        assert!(
+            matches!(
+                tds_section_code(form, vda, party, deductor),
+                Outcome::Unsupported(_)
+            ),
+            "{form:?} {deductor:?}"
+        );
+    }
+}
+
+fn goods(date: time::Date, amount: Paise) -> TdsInput {
+    let mut i = input(
+        date,
+        TdsNature::PurchaseOfGoods,
+        DeducteeType::Company,
+        amount,
+    );
+    i.buyer = Some(true);
+    i
+}
+
+#[test]
+fn goods_bought_past_fifty_lakh_are_taxed_on_the_excess_only() {
+    // provenance: derived — 1961 s.194Q(1): a buyer paying a resident seller for goods of value
+    // "exceeding fifty lakh rupees in any previous year" deducts "0.1 per cent of such sum
+    // exceeding fifty lakh rupees". 45,00,000 earlier + 8,00,000 now = 53,00,000: the sum over
+    // fifty lakh in this bill is 3,00,000, x 0.1% = 300.00; the earlier bill is not taxed.
+    let mut i = goods(date!(2025 - 08 - 01), rs(800_000));
+    i.earlier.push(earlier(
+        "V1",
+        date!(2025 - 05 - 10),
+        TdsNature::PurchaseOfGoods,
+        rs(4_500_000),
+    ));
+    let w = worked(&i);
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.section, "194Q");
+    assert_eq!(w.rate, Rate(Decimal::new(1, 1)));
+    assert_eq!(w.tax_on_bill, rs(300));
+    assert_eq!(w.catch_up, Vec::new());
+    assert_eq!(w.total_tax, rs(300));
+    // Without a PAN, s.206AA second proviso: five per cent. 3,00,000 x 5% = 15,000.00.
+    let mut no_pan = i.clone();
+    no_pan.pan_furnished = false;
+    assert_eq!(worked(&no_pan).total_tax, rs(15_000));
+    // Once past fifty lakh, the whole of a later bill is over it: 2,00,000 x 0.1% = 200.00.
+    let mut later = goods(date!(2025 - 09 - 01), rs(200_000));
+    later.earlier = i.earlier.clone();
+    later.earlier.push(EarlierCredit {
+        tds_deducted: true,
+        ..earlier(
+            "V2",
+            date!(2025 - 08 - 01),
+            TdsNature::PurchaseOfGoods,
+            rs(800_000),
+        )
+    });
+    assert_eq!(worked(&later).total_tax, rs(200));
+}
+
+#[test]
+fn goods_of_exactly_fifty_lakh_are_below_the_limit() {
+    // provenance: derived — 1961 s.194Q(1): only the sum "exceeding fifty lakh rupees".
+    let w = worked(&goods(date!(2025 - 08 - 01), rs(5_000_000)));
+    assert_eq!(w.status, DeductionStatus::BelowThreshold);
+    assert_eq!(w.total_tax, Paise::ZERO);
+}
+
+#[test]
+fn only_a_buyer_deducts_on_goods_and_an_unanswered_buyer_is_refused() {
+    // provenance: derived — 1961 s.194Q Explanation: "buyer" means a person whose turnover
+    // exceeded ten crore rupees in the preceding year; others do not deduct under it. The books
+    // do not hold that turnover, so an unanswered company is refused.
+    let mut not_buyer = goods(date!(2025 - 08 - 01), rs(6_000_000));
+    not_buyer.buyer = Some(false);
+    assert_eq!(worked(&not_buyer).status, DeductionStatus::NotRequired);
+    let mut unanswered = not_buyer;
+    unanswered.buyer = None;
+    assert!(matches!(
+        deduct_tds(&unanswered),
+        Ok(Outcome::Unsupported(_))
+    ));
+}
+
+#[test]
+fn goods_under_the_2025_act_are_sl_8_ii_with_five_percent_without_pan() {
+    // provenance: derived — 2025 s.393(1) Sl. 8(ii): 0.1%, Note 1(b): "on the sum exceeding fifty
+    // lakh rupees"; s.397(2)(b)(i)(C): 5% for Sl. 8(ii) without a PAN. One bill of 60,00,000:
+    // 10,00,000 x 0.1% = 1,000.00; without a PAN 10,00,000 x 5% = 50,000.00.
+    let i = goods(date!(2026 - 06 - 01), rs(6_000_000));
+    let w = worked(&i);
+    assert_eq!(w.regime, Regime::Act2025);
+    assert_eq!(w.section, "393(1) Sl. 8(ii)");
+    assert_eq!(w.total_tax, rs(1_000));
+    let mut no_pan = i;
+    no_pan.pan_furnished = false;
+    assert_eq!(worked(&no_pan).total_tax, rs(50_000));
+}
+
+#[test]
+fn goods_rows_take_94q_and_1031() {
+    // provenance: derived — F26Q v7.8 Annexure 2: "194Q - Payment of certain sums for purchase
+    // of goods" 94Q; F140 v1.1 Annexure 2: "Any sum for purchase of any goods" 1031.
+    let n = TdsNature::PurchaseOfGoods;
+    assert_eq!(code(StatementForm::Form26Q, n, DeducteeType::Firm), "94Q");
+    assert_eq!(
+        code(StatementForm::Form140, n, DeducteeType::Company),
+        "1031"
+    );
+}
+
+#[test]
+fn interest_crossing_rs_10000_in_the_2026_27_tax_year_is_taxed_at_10_percent() {
+    // provenance: derived — 2025 s.393(1) Table Sl. 5(iii): interest other than interest on
+    // securities, specified person other than Sl. 5(ii) (bank, co-operative bank, post office);
+    // rate "Rates in force", threshold Rs 10,000. Finance Act 2026 First Schedule Part II item
+    // 2(a)(i): domestic company, interest other than "Interest on securities", 10%. Year's
+    // interest 6,000 + 7,000 = 13,000 > 10,000: this credit 7,000 x 10% = 700.00; the earlier
+    // 6,000 x 10% = 600.00; total 1,300.00.
+    let mut i = input(
+        date!(2026 - 09 - 30),
+        TdsNature::Interest,
+        DeducteeType::Company,
+        rs(7_000),
+    );
+    i.earlier.push(earlier(
+        "V1",
+        date!(2026 - 06 - 30),
+        TdsNature::Interest,
+        rs(6_000),
+    ));
+    let w = worked(&i);
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.regime, Regime::Act2025);
+    assert_eq!(w.section, "393(1) Sl. 5(iii)");
+    assert_eq!(w.rate, Rate(Decimal::from(10)));
+    assert_eq!(w.tax_on_bill, rs(700));
+    assert_eq!(w.catch_up.len(), 1);
+    assert_eq!(w.catch_up[0].tax, rs(600));
+    assert_eq!(w.total_tax, rs(1_300));
+}
+
+#[test]
+fn interest_to_an_individual_is_taxed_at_10_percent_and_rs_10000_is_below_the_limit() {
+    // provenance: derived — Finance Act 2026 First Schedule Part II item 1(a)(i): a resident
+    // person other than a company, interest other than "Interest on securities", 10%;
+    // Sl. 5(iii) threshold "Rs. 10,000": a year's interest of exactly 10,000 does not exceed it.
+    let w = worked(&input(
+        date!(2026 - 05 - 01),
+        TdsNature::Interest,
+        DeducteeType::IndividualHuf,
+        rs(10_000),
+    ));
+    assert_eq!(w.status, DeductionStatus::BelowThreshold);
+    let w = worked(&input(
+        date!(2026 - 05 - 01),
+        TdsNature::Interest,
+        DeducteeType::IndividualHuf,
+        rs(10_001),
+    ));
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.total_tax, Paise::new(100_010));
+}
+
+#[test]
+fn interest_outside_the_2026_27_tax_year_is_unsupported() {
+    // provenance: derived — the rate is "Rates in force"; only the Finance Act 2026 Part II
+    // (tax year 2026-27) was read. Before 1-4-2026 the 1961 Act's s.194A rate in force (Finance
+    // Act 2025) was not read; from 1-4-2027 the next Finance Act sets it.
+    for date in [date!(2026 - 03 - 31), date!(2027 - 04 - 01)] {
+        let out = deduct_tds(&input(
+            date,
+            TdsNature::Interest,
+            DeducteeType::Company,
+            rs(50_000),
+        ));
+        assert!(
+            matches!(out, Ok(Outcome::Unsupported(_))),
+            "{date}: {out:?}"
+        );
+    }
+}
+
+#[test]
+fn interest_is_form_140_code_1022_and_has_no_form_26q_code() {
+    // provenance: observed — Form 140 version 1.1 Annexure 2: 1022, "393(1) [Table: Sl. No.
+    // 5(iii)]" interest other than interest on securities by a specified person.
+    assert_eq!(
+        code(
+            StatementForm::Form140,
+            TdsNature::Interest,
+            DeducteeType::Firm
+        ),
+        "1022"
+    );
+    assert!(matches!(
+        tds_section_code(
+            StatementForm::Form26Q,
+            TdsNature::Interest,
+            DeducteeType::Firm,
+            DeductorStatus::NotIndividualHuf
+        ),
+        Outcome::Unsupported(_)
+    ));
+}
