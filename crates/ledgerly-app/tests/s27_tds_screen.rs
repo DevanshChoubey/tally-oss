@@ -279,3 +279,35 @@ fn esc_closes_the_role_form_without_saving() {
     );
     assert_eq!(s.notice(), None);
 }
+
+#[test]
+fn the_stat_payment_lists_every_bank_to_pay_from() {
+    // provenance: derived. With a second bank ledger the payment tab's "Paid from" is a list of
+    // both banks, the first chosen (mock `tds.payment`), not one box that steps through them.
+    let api = file("s27_tds_banks.ledgerly", true);
+    let books = match api.books().unwrap() {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let mut second = books
+        .masters
+        .ledgers
+        .get(&ledgerly_sample::tds::BANK)
+        .unwrap()
+        .clone();
+    second.id = ledgerly_core::LedgerId(0);
+    "Saraswat Bank A/c".clone_into(&mut second.name);
+    second.aliases.clear();
+    let mut api = api;
+    assert!(matches!(
+        api.execute(ledgerly_api::Command::CreateLedger(second)),
+        Ok(Outcome::Value(_))
+    ));
+    let mut app = app(api);
+    let mut s = TdsScreen::new(date!(2026 - 11 - 21));
+    settle(&mut s, &mut app, &[]);
+    let painted = settle(&mut s, &mut app, &[key(Key::Num2, Modifiers::NONE)]);
+    assert!(has(&painted, "Paid from"), "{painted:?}");
+    assert!(has(&painted, "Bhima Co-op Bank A/c"), "{painted:?}");
+    assert!(has(&painted, "Saraswat Bank A/c"), "{painted:?}");
+}

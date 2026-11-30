@@ -607,8 +607,22 @@ fn deposit_due_dates() {
         due(date!(2026 - 06 - 15), true),
         Outcome::Value(date!(2026 - 07 - 07))
     );
-    // 1961 TCS: r.37CA not read.
-    assert!(due(date!(2025 - 06 - 15), true).is_unsupported());
+    // 1961 TCS: Income-tax Rules 1962 r.37CA(2) (incometaxindia.gov.in/income-tax-rules, read
+    // 2026-11-30): "within one week from the last day of the month in which the collection is
+    // made", with no March exception. provenance: derived — 30 Jun + 7 days = 7 Jul; 31 Mar +
+    // 7 days = 7 Apr; 31 Dec 2025 + 7 days = 7 Jan 2026.
+    assert_eq!(
+        due(date!(2025 - 06 - 15), true),
+        Outcome::Value(date!(2025 - 07 - 07))
+    );
+    assert_eq!(
+        due(date!(2026 - 03 - 10), true),
+        Outcome::Value(date!(2026 - 04 - 07))
+    );
+    assert_eq!(
+        due(date!(2025 - 12 - 31), true),
+        Outcome::Value(date!(2026 - 01 - 07))
+    );
     // Government offices are not supported.
     assert!(matches!(
         deposit_due_date(date!(2025 - 06 - 15), false, DeductorOffice::Government),

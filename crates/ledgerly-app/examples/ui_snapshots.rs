@@ -581,6 +581,9 @@ enum Fixture {
     Tds,
     /// The TDS sample's masters with no TDS details recorded: the mock's `tds.not-enabled`.
     TdsNotEnabled,
+    /// The TDS sample registered for GST with TCS enabled
+    /// ([`ledgerly_sample::tds::create_tds_with_tcs`]): the mock's `sales-invoice.tcs`.
+    TdsTcs,
     /// Krishna Valley Pump Assembly, the payroll sample
     /// ([`ledgerly_sample::payroll::create_payroll`]): the mock's `payroll.*` states.
     Payroll,
@@ -749,6 +752,11 @@ impl Fixture {
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
             Fixture::Tds => Some(tds_file(dir, true)),
             Fixture::TdsNotEnabled => Some(tds_file(dir, false)),
+            Fixture::TdsTcs => {
+                let path = dir.join("snapshot-tds-tcs.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                Some(ledgerly_sample::tds::create_tds_with_tcs(&path, sample_clock()).unwrap())
+            }
             Fixture::Payroll => Some(payroll_file(dir, true)),
             Fixture::PayrollNotSet => Some(payroll_file(dir, false)),
             Fixture::GodavariCost => {
@@ -870,6 +878,7 @@ impl Fixture {
                     | Fixture::CompositionNoCategory
                     | Fixture::Tds
                     | Fixture::TdsNotEnabled
+                    | Fixture::TdsTcs
                     | Fixture::Payroll
                     | Fixture::PayrollNotSet
                     | Fixture::GodavariMonthly
@@ -1009,6 +1018,7 @@ impl Fixture {
             | Fixture::CompositionNoCategory
             | Fixture::Tds
             | Fixture::TdsNotEnabled
+            | Fixture::TdsTcs
             | Fixture::Payroll
             | Fixture::PayrollNotSet
             | Fixture::GodavariMonthly
@@ -6888,6 +6898,24 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::T, Modifiers::ALT)])
             .wait(60)
             .expect("Journal", None),
+        // s27: the mock's `sales-invoice.tcs`: F8 in the TCS variant of the TDS sample opens an
+        // accounting invoice; Mula Scrap Traders buys scrap for 50,000.00 and Alt+T shows the
+        // engine's TCS working.
+        shot("sales-invoice.tcs", &[(Key::F8, NONE)])
+            .on(Fixture::TdsTcs)
+            .type_text("Mula Scrap")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("27")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Scrap sales")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("50000")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Mild steel offcuts, November")
+            .wait(30)
+            .press(&[(Key::T, Modifiers::ALT)])
+            .wait(60)
+            .expect("Sales invoice", None),
         // The mock's `journal.validation-error`: the credit is typed as 1,480.00 against the
         // debit of 1,840.00. The prefilled third line is deleted (Ctrl+D) and Ctrl+A is refused
         // with the difference.

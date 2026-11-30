@@ -47,7 +47,7 @@ mod refs;
 mod save;
 mod search;
 mod state;
-mod tds_card;
+pub(crate) mod tds_card;
 
 pub use amount::{AmountError, eval_amount};
 pub use cost::CostDraft;
@@ -146,7 +146,7 @@ impl Screen for VoucherEntryScreen {
         }
         let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
         if self.tds_card.enabled() {
-            hints.push(KeyHint::new("Alt+T", tr.t("voucher.tds.key")));
+            hints.push(KeyHint::new("Alt+T", self.tds_card.key_label(tr)));
         }
         let bound = [
             (Action::CreateMaster, tr.t("voucher.key.create_ledger")),

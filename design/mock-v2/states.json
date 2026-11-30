@@ -518,6 +518,13 @@
    "description": "A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."
   },
   {
+   "id": "sales-invoice.tcs",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=tcs",
+   "title": "Sales invoice with TCS",
+   "description": "A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."
+  },
+  {
    "id": "purchase-bill.choose",
    "kind": "empty",
    "hash": "screen=purchase-bill&state=choose",

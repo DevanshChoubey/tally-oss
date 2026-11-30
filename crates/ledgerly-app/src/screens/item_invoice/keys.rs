@@ -102,6 +102,9 @@ pub(super) fn read_keys(
             if consume_exact(i, Key::D, Modifiers::ALT) {
                 out.push(KeyCmd::ToggleDiscount);
             }
+            if consume_exact(i, Key::T, Modifiers::ALT) {
+                out.push(KeyCmd::TaxWorking);
+            }
             if consume_exact(i, Key::I, Modifiers::COMMAND) {
                 out.push(KeyCmd::More);
             }
@@ -153,6 +156,7 @@ impl ItemInvoiceScreen {
             KeyCmd::ToggleDiscount => self.toggle_discount(),
             KeyCmd::More => self.toggle_more(masters),
             KeyCmd::ReverseCharge => self.toggle_reverse_charge(masters),
+            KeyCmd::TaxWorking => self.tax_card.toggle(),
             KeyCmd::Escape => {
                 if self.alloc.is_some() {
                     self.close_alloc();

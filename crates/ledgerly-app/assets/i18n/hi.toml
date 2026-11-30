@@ -2586,6 +2586,17 @@ name = "हिन्दी"
 "tds.chl.cheque_partial" = "चेक या ड्राफ्ट की संख्या और तारीख साथ भरें, या दोनों खाली छोड़ें।"  # unsourced
 
 # S25: वाउचर पर Alt+T, TDS की गणना
+"voucher.tds.title" = "TDS"  # unsourced
+"voucher.tcs.title" = "TCS"  # unsourced
+"voucher.tax.title" = "TDS और TCS"  # unsourced
+"voucher.tcs.key" = "TCS निकालें"  # unsourced
+"voucher.tax.key" = "TDS या TCS निकालें"  # unsourced
+"voucher.tcs.none" = "इस वाउचर पर TCS नहीं: कोई पंक्ति माल की प्रकृति वाले लेजर पर नहीं है।"  # unsourced
+"voucher.tax.none" = "इस वाउचर पर TDS या TCS नहीं: कोई पंक्ति भुगतान या माल की प्रकृति वाले लेजर पर नहीं है।"  # unsourced
+"voucher.tcs.nature" = "माल की प्रकृति"  # unsourced
+"voucher.tcs.buyer" = "क्रेता"  # unsourced
+"voucher.tcs.this_sale" = "यह बिक्री"  # unsourced
+"voucher.tcs.declaration" = "TCS नहीं: क्रेता ने घोषित किया है कि माल विनिर्माण के लिए है।"  # unsourced
 "voucher.tds.key" = "TDS निकालें"  # unsourced
 "voucher.tds.working" = "TDS निकाला जा रहा है…"  # unsourced
 "voucher.tds.none" = "इस वाउचर पर TDS नहीं: कोई पंक्ति भुगतान की प्रकृति वाले लेजर पर नहीं है।"  # unsourced

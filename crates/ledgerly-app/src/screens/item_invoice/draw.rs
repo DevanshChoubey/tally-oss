@@ -2158,6 +2158,7 @@ impl ItemInvoiceScreen {
                     self.draw_invoiced_line(left, masters);
                 }
             }
+            self.tax_card.draw(left, tr);
             self.draw_tax(right, masters);
         });
         self.shown.narration = narration;
@@ -2796,9 +2797,18 @@ impl Screen for ItemInvoiceScreen {
                 KeyHint::new("\u{2191} \u{2193}", tr.lit("List")),
                 KeyHint::new("Alt+C", tr.lit("Create master")),
                 KeyHint::new("Ctrl+H", tr.lit("Change mode")),
+            ]
+            .into_iter()
+            .chain(
+                self.tax_card
+                    .enabled()
+                    .then(|| KeyHint::new("Alt+T", self.tax_card.key_label(tr))),
+            )
+            .chain([
                 KeyHint::new("Ctrl+A", tr.lit("Save")),
                 KeyHint::new("Esc", tr.lit("Back")),
-            ],
+            ])
+            .collect(),
             // index.html:2013 and :2041.
             InvoiceKind::Purchase => {
                 let mut hints = vec![
@@ -2924,6 +2934,13 @@ impl ItemInvoiceScreen {
             self.computing = Some((voucher, ticket));
         }
         if self.computing.is_some() {
+            ui.ctx().request_repaint();
+        }
+        // Alt+T asks about the voucher the engine's tax made, which carries the party line.
+        if self
+            .tax_card
+            .drive(worker, self.computed_voucher(&books.masters))
+        {
             ui.ctx().request_repaint();
         }
     }

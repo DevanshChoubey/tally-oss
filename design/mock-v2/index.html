@@ -446,6 +446,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"sales-invoice.save-confirm","kind":"happy","hash":"screen=sales-invoice&state=save-confirm","title":"Sales invoice, confirm save","description":"Enter on the last field asks to save; Ctrl+A saves from anywhere."},
  {"id":"sales-invoice.saved","kind":"happy","hash":"screen=sales-invoice&state=saved","title":"Sales invoice, saved","description":"A fresh invoice opens after saving, with a toast naming the voucher saved."},
  {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."},
+ {"id":"sales-invoice.tcs","kind":"happy","hash":"screen=sales-invoice&state=tcs","title":"Sales invoice with TCS","description":"A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."},
  {"id":"purchase-bill.choose","kind":"empty","hash":"screen=purchase-bill&state=choose","title":"Bill photo, choose a file","description":"Ctrl+Alt+O: the path of a bill photo (PNG or JPEG) or PDF is typed; Enter reads it on this computer. Nothing is read or kept until then."},
  {"id":"purchase-bill.ledger-lines","kind":"validation-error","hash":"screen=purchase-bill&state=ledger-lines","title":"Bill photo, choose the purchase ledger","description":"What the bill reader reads today: the printed supplier, bill number, date, taxable value, tax and total, drafted as ledger lines with a box on the image for each. The taxable value names no purchase ledger, so the person chooses one; the engine checks the draft after every choice and its verdict is the check line. Item rows are not read yet."},
  {"id":"purchase-bill.rejected","kind":"empty","hash":"screen=purchase-bill&state=rejected","title":"Bill photo, draft rejected","description":"Alt+D: the draft is rejected and nothing is posted; the rejection is in the AI activity log. Another bill can be read, or the bill typed."},
@@ -1261,9 +1262,9 @@ function renderShell(p,def,state){
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
-   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')?TDSCO:p.screen==='payroll'?PAYCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
+   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
    <button class="chip" data-cmd="date" title="Change date or period (F2)">${ic('cal')}<b>Sat, 21 Nov 2026</b> ${kb('F2')}</button>
-   ${noCompany||p.screen==='tds'||(p.screen==='journal'&&state==='tds')?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${fmtDate(CO.lock)}</span>`}`}
+   ${noCompany||p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${fmtDate(CO.lock)}</span>`}`}
    <button class="chip search" data-cmd="palette" aria-label="Open command palette"><span>${ic('search')}Search, jump or type an entry</span><span>${kb('Ctrl+K')}</span></button>
    <button class="chip aichip" data-tier="${tier}" data-go="${hashFor('ai-settings',tier==='off'?'off':tier)}" title="${esc(t.tip)}">${ic(t.icon)}${esc(t.label)}</button>
    <button class="iconbtn" data-cmd="theme" title="Theme: light, dark, high contrast (Ctrl+Shift+L)" aria-label="Switch theme">${ic(document.documentElement.dataset.theme==='light'?'sun':'contrast')}</button>
@@ -1807,9 +1808,44 @@ function batchPop(rows){const it=BATCH_KIT;const byName=Object.fromEntries(BATCH
    ${rows.map(([b,q])=>`<tr><td><input class="flow" style="width:160px" value="${esc(b)}" aria-label="Batch"></td><td class="t2">${fmtDate(byName[b].mfg)}</td><td><input class="flow num" style="width:100px" value="${q}" aria-label="Quantity"></td></tr>`).join('')}
    <tr><td><input class="flow" id="alloc-next" style="width:160px" value="" aria-label="Batch"><div class="ta" style="display:block;position:static;margin-top:4px;min-width:0;width:160px"><div class="cap">Batches · 3 of 3</div>${[...BATCH_KIT.batches.map(b=>b.name),'New Number'].map((g,i)=>`<div class="opt ${i===0?'hi':''}"><span>${esc(g)}</span></div>`).join('')}</div></td><td style="vertical-align:top"><input class="flow" style="width:100px" value="" aria-label="Mfg date"></td><td style="vertical-align:top"><input class="flow num" style="width:100px" value="" aria-label="Quantity"></td></tr></tbody></table>
    <p class="meta" style="margin-top:6px;color:var(--text-3)">Enter on an empty first box ends the list (End of List).</p></div>`}
+/* sales-invoice.tcs: the TCS variant of the TDS company (Indrayani Steel Fabricators, GSTIN 27AAACI4521K1ZN, crates/ledgerly-sample
+   tds.rs create_tds_with_tcs). F8 opens an accounting invoice (no inventory). Mula Scrap Traders (a company with a PAN, Maharashtra,
+   unregistered) buys scrap on 21 Nov 2026: Scrap sales 50,000.00 at GST 18%, intra-state, so CGST 9% = 4,500.00 and SGST 9% =
+   4,500.00; the invoice total is 59,000.00, with no round-off. Alt+T shows the engine's TCS working.
+   Hand check: TCS is collected on the amount payable by the buyer (1961 s.206C(1); 2025 s.394(1)(c)), which includes the GST
+   (as s25_tds_voucher derives: 1,00,000 + IGST 18,000 = 1,18,000). Scrap, 2025 s.394(1) Table Sl. 4: 2%
+   (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-29, as crates/ledgerly-tds/src/pack.rs cites it):
+   2% x 59,000.00 = 1,180.00 credited to TCS payable; the buyer is debited 59,000.00 + 1,180.00 = 60,180.00. */
+function tcsSale(){
+  const nc=(l,v,b)=>`<div class="taxrow${b?' tot':''}"><span class="lab">${l}</span><span class="num">${inr(v)}</span></div>`;
+  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">1</span>`,'Accounting invoice · ledgers under Particulars; tax is recomputed by the GST engine on every keystroke',
+    `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Accounting invoice ${kb('Ctrl+H')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label>Party</label><div class="ro">Mula Scrap Traders</div></div>
+    <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
+    <div class="fld"><label>Party GSTIN</label><div class="ro"><span class="t2">Unregistered (B2C)</span></div></div>
+    <div class="fld"><label>Buyer's order no.</label><input value=""></div>
+    <div class="fld"><label>e-Invoice</label><div class="ro">Not applicable: B2C</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
+    <tr><td class="n">1</td><td>Scrap sales</td><td class="num">50000</td><td class="num">18%</td></tr>
+    <tr class="active"><td class="n">2</td><td><input placeholder="Ledger: type to search" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input id="v-narr" value="Mild steel offcuts, November"></div>
+     <div class="pos">${ic('info')}<span>Place of supply and your state are both Maharashtra (27). <b>Tax splits into CGST and SGST.</b> Rates come from the ledger masters and the rule pack.</span></div>
+     <div class="card pad" style="margin:0"><h2>TCS ${prov('eng','engine')}</h2><table class="t"><tbody>
+      <tr><td class="t2">Provision</td><td>394(1) Sl. 4</td></tr>
+      <tr><td class="t2">Nature of goods</td><td>Scrap</td></tr>
+      <tr><td class="t2">Buyer</td><td>Company, PAN given: 2%</td></tr>
+      <tr><td class="t2">This sale</td><td class="num">${inr(R(59000))}</td></tr>
+      <tr class="total"><td>Tax</td><td class="num">${inr(R(1180))}</td></tr></tbody></table>
+      <p class="meta" style="margin:8px 0 0">Saving posts TCS payable Cr ${inr(R(1180))} and Mula Scrap Traders Dr ${inr(R(60180))}.</p></div></div>
+    <div><div class="taxbox">${nc('Taxable value',R(50000))}${nc('CGST 9% on 50,000.00',R(4500))}${nc('SGST 9%',R(4500))}${nc('Round off',0)}
+     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(R(59000))}</span></div></div></div></div>
+  </div>`;
+}
 SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  render(st){
   if(st==='as-voucher')return asVoucherSheet();
+  if(st==='tcs')return tcsSale();
   const s=INV_SEED[st]||INV_SEED.default; INV={party:s.party,pos:null,date:s.date,no:s.no||'SI/0418',lines:s.lines.map(([item,qty,rate,text,disc])=>({item,qty,rate,text:text||'',disc:disc||null})),st,disc:!!s.disc};
   if(INV.lines.length<4&&st!=='validation-error')INV.lines.push({item:null,qty:null,rate:null,text:''});
   const p=LED[INV.party]; const locked=ddiff(INV.date,CO.lock)<=0;
@@ -1844,6 +1880,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  },
  mount(st){
   if(st==='as-voucher'){const i=$('.lines tbody tr:last-child input');i&&i.focus();return}
+  if(st==='tcs'){const i=$('#v-narr');i&&i.focus();return}
   buildLines(); recalcInv(false);
   if(st==='saved'&&parseHash().toast!=='none'){const last=window.__lastInv||{party:'Shree Ganesh Traders',total:computeInvoice([{item:'lat16',qty:25,rate:R(3850)},{item:'noz6',qty:67,rate:R(505)},{item:'spr16',qty:40,rate:R(1450)}],'27').total};window.__lastInv=null;toast(`Saved SI/0418 · ${esc(last.party)} · ₹${inr(last.total)}`,true,FREEZE!=null)}
   const sheet=$('#sheet');
@@ -1885,7 +1922,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   return false},
  cmd(c,el,p){const st=p&&p.state;if(c==='save'){go(hashFor('sales-invoice','saved'),'toast-in')}if(c==='nosave')go(hashFor('sales-invoice','default'));if(c==='mode'){modeList(st==='as-voucher'?2:0);return}if(c==='more')toast('Not drawn in this mock.')},
  back(st){return st==='save-confirm'?hashFor('sales-invoice'):hashFor('home')},
- keys(st){return st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){return st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 function buildLines(){
   const tb=$('#lines tbody');tb.innerHTML='';const errs=invErrors();
@@ -2293,7 +2330,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='payment'){const p=TDS_PENDING[0];
    return head+`<div class="grid g-main"><div class="card pad"><h2>Stat payment, deductions of September 2026</h2>
     <div class="grid g2" style="margin:8px 0 12px"><div class="fld"><label>Deductions from</label><input aria-label="Deductions from" value="01-09-2026"></div><div class="fld"><label>to</label><input aria-label="Deductions to" value="30-09-2026"></div>
-     <div class="fld"><label>Paid from</label><input aria-label="Paid from" value="Bhima Co-op Bank A/c"></div><div class="fld"><label>Payment date</label><input aria-label="Payment date" value="21-11-2026"></div></div>
+     ${plist('Paid from',['Bhima Co-op Bank A/c'],'Bhima Co-op Bank A/c')}<div class="fld"><label>Payment date</label><input aria-label="Payment date" value="21-11-2026"></div></div>
     <table class="t"><thead><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Provision</th><th>Duty ledger</th><th class="num">Pending</th></tr></thead><tbody>
      <tr class="sel"><td>${fmtDate(p[0])}</td><td>${p[1]}</td><td>${esc(p[2])}</td><td>${p[3]}</td><td>TDS payable</td><td class="num">${inr(p[4])}</td></tr>
      <tr class="total"><td colspan="5">Dr TDS payable, Cr Bhima Co-op Bank A/c ${prov('eng','engine')}</td><td class="num">${inr(p[4])}</td></tr></tbody></table>
