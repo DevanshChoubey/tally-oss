@@ -434,13 +434,8 @@ impl Mock {
             Mock::Godowns => tf("report.sub.godowns", &[("date", &day(as_of))]),
             Mock::Batches => tf("report.sub.batches", &[("date", &day(as_of))]),
             Mock::ProfitLoss => {
-                let from = period.from();
                 let to = period.to();
-                let start = format!(
-                    "{} {}",
-                    from.day(),
-                    crate::ui::format::month_abbrev_in(from.month(), &crate::i18n::current())
-                );
+                let start = start_text(period.from());
                 // index.html:2235 `plScreen`: "... · by group" or "... · ledgers under each
                 // group" in the detailed view.
                 let form = crate::i18n::lit(match detail {
@@ -465,12 +460,7 @@ impl Mock {
             }
             Mock::CostSummary => {
                 // index.html `cost-centres.default`: "1 Apr to 20 Nov 2026 · ...".
-                let from = period.from();
-                let start = format!(
-                    "{} {}",
-                    from.day(),
-                    crate::ui::format::month_abbrev_in(from.month(), &crate::i18n::current())
-                );
+                let start = start_text(period.from());
                 tf(
                     "report.sub.cost",
                     &[("start", &start), ("end", &day(period.to()))],
@@ -482,12 +472,7 @@ impl Mock {
             }
             Mock::Cheques => {
                 // index.html `cheque-register.default`: "1 Apr to 20 Nov 2026 · ...".
-                let from = period.from();
-                let start = format!(
-                    "{} {}",
-                    from.day(),
-                    crate::ui::format::month_abbrev_in(from.month(), &crate::i18n::current())
-                );
+                let start = start_text(period.from());
                 tf(
                     "report.sub.cheques",
                     &[("start", &start), ("end", &day(period.to()))],
@@ -496,12 +481,7 @@ impl Mock {
             Mock::Ratios => {
                 // index.html `ratio-analysis.default`: "1 Apr to 21 Nov 2026 · balances as on 21
                 // Nov 2026; ...".
-                let from = period.from();
-                let start = format!(
-                    "{} {}",
-                    from.day(),
-                    crate::ui::format::month_abbrev_in(from.month(), &crate::i18n::current())
-                );
+                let start = start_text(period.from());
                 tf(
                     "report.sub.ratios",
                     &[("start", &start), ("end", &day(period.to()))],
@@ -894,6 +874,15 @@ pub(super) fn provisional_banner(
         | Mock::Ratios
         | Mock::Flow(_) => None,
     }
+}
+
+/// `1 Apr`: the day and month a period starts, as the subtitles write it.
+fn start_text(from: Date) -> String {
+    format!(
+        "{} {}",
+        from.day(),
+        crate::ui::format::month_abbrev_in(from.month(), &crate::i18n::current())
+    )
 }
 
 /// Pairs the collected left and right entries into rows, then the section's total row.
