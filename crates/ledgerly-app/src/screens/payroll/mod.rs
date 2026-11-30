@@ -10,10 +10,12 @@
 //! `fetch::resolve` documents.
 //!
 //! The Masters tab (7) shows and alters the payroll settings (`settings_form`), and lists and
-//! edits the units of work, the employee groups and the attendance/production types
-//! (`masters_tab`). A company with no payroll settings records them with Ctrl+Enter.
+//! edits the units of work, the employee groups, the attendance/production types
+//! (`masters_tab`) and the employees (`employee_form`). A company with no payroll settings records them with Ctrl+Enter.
 
 mod draw;
+mod employee_draw;
+mod employee_form;
 mod fetch;
 mod masters_draw;
 mod masters_tab;
@@ -26,6 +28,9 @@ use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{EmployeeGroupId, EmployeeId};
 use ledgerly_core::{Date, Outcome};
 
+pub use employee_form::{
+    BankDraft, EmpPick, EmployeeDraft, EmployeeForm, GeneralDraft, SeparationDraft, StatutoryDraft,
+};
 pub use fetch::{PayrollData, PayrollFeed, Selection, quarter_dates};
 pub use masters_tab::{
     GroupDraft, MasterForm, MastersTab, PayMasterDraft, PayMasterKind, PickField, SettingsForm,
@@ -200,6 +205,16 @@ impl PayrollScreen {
             PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
         };
         self.masters.open_pick(m, field, &self.tr);
+    }
+
+    /// Opens the pick list of `field` on the open employee form, as a click on its box does.
+    pub fn open_employee_pick(&mut self, field: EmpPick) {
+        let none = PayrollMasters::default();
+        let m = match &self.feed {
+            PayrollFeed::Ready(d) => &d.masters,
+            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+        };
+        self.masters.open_employee_pick(m, field, &self.tr);
     }
 
     /// What the engine said last.
@@ -601,14 +616,14 @@ fn read_keys(ui: &Ui) -> Vec<Cmd> {
 /// list's.
 fn masters_keys(tab: &MastersTab, tr: &Tr) -> Vec<crate::screen::KeyHint> {
     use crate::screen::KeyHint;
-    if tab.pick().is_some() {
+    if tab.picking() {
         return vec![
             KeyHint::new("Up/Down", tr.t("payroll.masters.key.move")),
             KeyHint::new("Enter", tr.t("payroll.masters.key.choose")),
             KeyHint::new("Esc", tr.t("payroll.masters.key.close")),
         ];
     }
-    if tab.form().is_some() || tab.settings().is_some() {
+    if tab.form().is_some() || tab.settings().is_some() || tab.employee().is_some() {
         return vec![
             KeyHint::new("Ctrl+A", tr.t("payroll.masters.key.save")),
             KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")),

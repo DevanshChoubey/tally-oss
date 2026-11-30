@@ -26,7 +26,7 @@ fn across(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 }
 
 /// A section heading across the grid.
-fn heading(ui: &mut Ui, words: &str) {
+pub(super) fn heading(ui: &mut Ui, words: &str) {
     across(ui, |ui| {
         let t = tokens(ui);
         let font = bold_font(ui, TEXT_H3);

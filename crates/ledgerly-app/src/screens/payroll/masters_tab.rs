@@ -1,8 +1,10 @@
 //! The payroll screen's Masters tab (mock `payroll.masters`, `payroll.unit-create`,
 //! `payroll.group-create`, `payroll.type-create`, `payroll.master-in-use`,
-//! `payroll.settings-view` and `payroll.settings`): the payroll settings (shown, and altered with
-//! Ctrl+Enter, `settings_form`), the units of work, the employee groups and the
-//! attendance/production types, one kind at a time, with their create, alter and delete.
+//! `payroll.settings-view`, `payroll.settings`, `payroll.employee-list`,
+//! `payroll.employee-create` and `payroll.employee-refused`): the payroll settings (shown, and
+//! altered with Ctrl+Enter, `settings_form`), the units of work, the employee groups, the
+//! attendance/production types and the employees (`employee_form`), one kind at a time, with
+//! their create, alter and delete.
 //!
 //! The fields follow the help pages, read 2026-11-30:
 //! * units: <https://help.tallysolutions.com/create-payroll-units-tally/> (a simple unit has a
@@ -20,14 +22,16 @@
 
 use ledgerly_api::Api;
 use ledgerly_api::payroll::masters::{
-    ATTENDANCE_TYPE_PREFIX, CONFIG_KEY, GROUP_PREFIX, PayrollConfig, PayrollMasters, UNIT_PREFIX,
+    ATTENDANCE_TYPE_PREFIX, CONFIG_KEY, EMPLOYEE_PREFIX, GROUP_PREFIX, PayrollConfig,
+    PayrollMasters, UNIT_PREFIX,
 };
 use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, CompoundUnit, EmployeeGroup, EmployeeGroupId,
-    PayrollUnit, PayrollUnitId,
+    EmployeeId, PayrollUnit, PayrollUnitId,
 };
 use ledgerly_core::{Decimal, Outcome};
 
+use super::employee_form::{self, EmpPick, EmployeeDraft, EmployeeForm};
 use super::settings_form::{SettingsDraft, view_lines};
 use crate::i18n::Tr;
 use crate::screens::wire::{Done, Latest, unsupported_text};
@@ -46,15 +50,18 @@ pub enum PayMasterKind {
     Groups,
     /// Attendance and production types.
     Types,
+    /// Employees.
+    Employees,
 }
 
 impl PayMasterKind {
     /// The kinds, in the order of the tab's sub-tabs.
-    pub const ALL: [PayMasterKind; 4] = [
+    pub const ALL: [PayMasterKind; 5] = [
         PayMasterKind::Settings,
         PayMasterKind::Units,
         PayMasterKind::Groups,
         PayMasterKind::Types,
+        PayMasterKind::Employees,
     ];
 
     /// The kind's place among [`PayMasterKind::ALL`].
@@ -65,6 +72,7 @@ impl PayMasterKind {
             PayMasterKind::Units => 1,
             PayMasterKind::Groups => 2,
             PayMasterKind::Types => 3,
+            PayMasterKind::Employees => 4,
         }
     }
 }
@@ -185,6 +193,8 @@ enum Mode {
     Form(MasterForm),
     /// The payroll settings form.
     Settings(SettingsForm),
+    /// The employee create or alter form (boxed: it is far larger than the other modes).
+    Employee(Box<EmployeeForm>),
 }
 
 /// The open payroll settings form.
@@ -215,6 +225,7 @@ pub(super) enum RowId {
     Unit(PayrollUnitId),
     Group(EmployeeGroupId),
     Type(AttendanceTypeId),
+    Employee(EmployeeId),
 }
 
 impl RowId {
@@ -224,6 +235,7 @@ impl RowId {
             RowId::Unit(id) => format!("{UNIT_PREFIX}{}", id.0),
             RowId::Group(id) => format!("{GROUP_PREFIX}{}", id.0),
             RowId::Type(id) => format!("{ATTENDANCE_TYPE_PREFIX}{}", id.0),
+            RowId::Employee(id) => format!("{EMPLOYEE_PREFIX}{}", id.0),
             RowId::Settings => CONFIG_KEY.to_owned(),
         }
     }
@@ -275,6 +287,8 @@ pub(super) enum MCmd {
     PickLine(usize),
     /// Esc in an open pick list.
     PickClose,
+    /// A pick box of the employee form was clicked: open or close its list.
+    EmpPick(EmpPick),
 }
 
 /// The attendance types, in the order the help page lists them.
@@ -428,6 +442,14 @@ pub(super) fn rows(m: &PayrollMasters, kind: PayMasterKind, tr: &Tr) -> Vec<Row>
         PayMasterKind::Units => unit_rows(m, tr),
         PayMasterKind::Groups => group_rows(m, tr),
         PayMasterKind::Types => type_rows(m, tr),
+        PayMasterKind::Employees => employee_form::rows(m, tr)
+            .into_iter()
+            .map(|(id, name, cells)| Row {
+                id: RowId::Employee(id),
+                name,
+                cells,
+            })
+            .collect(),
     }
 }
 
@@ -450,6 +472,13 @@ pub(super) fn columns(kind: PayMasterKind, tr: &Tr) -> Vec<String> {
             "payroll.masters.col.under",
             "payroll.masters.col.attendance_type",
             "payroll.masters.col.unit",
+        ],
+        PayMasterKind::Employees => &[
+            "payroll.masters.col.name",
+            "payroll.masters.col.under",
+            "payroll.employee.col.number",
+            "payroll.employee.col.designation",
+            "payroll.employee.col.joined",
         ],
     };
     keys.iter().map(|k| tr.t(k)).collect()
@@ -490,7 +519,11 @@ pub(super) fn options(
             let mut out = vec![(primary, PickValue::Group(None))];
             out.extend(group_rows(m, tr).into_iter().filter_map(|r| match r.id {
                 RowId::Group(id) if Some(id) != me => Some((r.name, PickValue::Group(Some(id)))),
-                RowId::Group(_) | RowId::Unit(_) | RowId::Type(_) | RowId::Settings => None,
+                RowId::Group(_)
+                | RowId::Unit(_)
+                | RowId::Type(_)
+                | RowId::Settings
+                | RowId::Employee(_) => None,
             }));
             out
         }
@@ -502,7 +535,11 @@ pub(super) fn options(
             let mut out = vec![(primary, PickValue::Type(None))];
             out.extend(type_rows(m, tr).into_iter().filter_map(|r| match r.id {
                 RowId::Type(id) if Some(id) != me => Some((r.name, PickValue::Type(Some(id)))),
-                RowId::Type(_) | RowId::Unit(_) | RowId::Group(_) | RowId::Settings => None,
+                RowId::Type(_)
+                | RowId::Unit(_)
+                | RowId::Group(_)
+                | RowId::Settings
+                | RowId::Employee(_) => None,
             }));
             out
         }
@@ -582,10 +619,10 @@ pub(super) fn shown(
 }
 
 /// A new master of `kind`, as the create form starts it; `None` for the settings, which are
-/// not created from the list.
+/// not created from the list, and for an employee, which has its own form.
 fn blank(kind: PayMasterKind) -> Option<PayMasterDraft> {
     Some(match kind {
-        PayMasterKind::Settings => return None,
+        PayMasterKind::Settings | PayMasterKind::Employees => return None,
         PayMasterKind::Units => PayMasterDraft::Unit(UnitDraft {
             id: None,
             compound: false,
@@ -614,8 +651,8 @@ fn blank(kind: PayMasterKind) -> Option<PayMasterDraft> {
 /// The alter form's draft of a recorded master, holding every stored field.
 fn draft_of(m: &PayrollMasters, id: RowId) -> Option<PayMasterDraft> {
     match id {
-        // The settings have their own form (`MastersTab::open_settings`).
-        RowId::Settings => None,
+        // The settings and the employees have their own forms.
+        RowId::Settings | RowId::Employee(_) => None,
         RowId::Unit(id) => m.units.get(&id).map(|u| {
             PayMasterDraft::Unit(UnitDraft {
                 id: Some(u.id),
@@ -811,7 +848,7 @@ impl MastersTab {
     pub fn form(&self) -> Option<&MasterForm> {
         match &self.mode.0 {
             Mode::Form(f) => Some(f),
-            Mode::List | Mode::Asking { .. } | Mode::Settings(_) => None,
+            Mode::List | Mode::Asking { .. } | Mode::Settings(_) | Mode::Employee(_) => None,
         }
     }
 
@@ -819,7 +856,7 @@ impl MastersTab {
     pub fn form_mut(&mut self) -> Option<&mut MasterForm> {
         match &mut self.mode.0 {
             Mode::Form(f) => Some(f),
-            Mode::List | Mode::Asking { .. } | Mode::Settings(_) => None,
+            Mode::List | Mode::Asking { .. } | Mode::Settings(_) | Mode::Employee(_) => None,
         }
     }
 
@@ -828,7 +865,7 @@ impl MastersTab {
     pub fn settings(&self) -> Option<&SettingsForm> {
         match &self.mode.0 {
             Mode::Settings(f) => Some(f),
-            Mode::List | Mode::Asking { .. } | Mode::Form(_) => None,
+            Mode::List | Mode::Asking { .. } | Mode::Form(_) | Mode::Employee(_) => None,
         }
     }
 
@@ -836,8 +873,38 @@ impl MastersTab {
     pub fn settings_mut(&mut self) -> Option<&mut SettingsForm> {
         match &mut self.mode.0 {
             Mode::Settings(f) => Some(f),
-            Mode::List | Mode::Asking { .. } | Mode::Form(_) => None,
+            Mode::List | Mode::Asking { .. } | Mode::Form(_) | Mode::Employee(_) => None,
         }
+    }
+
+    /// The open employee form.
+    #[must_use]
+    pub fn employee(&self) -> Option<&EmployeeForm> {
+        match &self.mode.0 {
+            Mode::Employee(f) => Some(f),
+            Mode::List | Mode::Asking { .. } | Mode::Form(_) | Mode::Settings(_) => None,
+        }
+    }
+
+    /// The open employee form, to change (a test fills its draft as typing would).
+    pub fn employee_mut(&mut self) -> Option<&mut EmployeeForm> {
+        match &mut self.mode.0 {
+            Mode::Employee(f) => Some(&mut **f),
+            Mode::List | Mode::Asking { .. } | Mode::Form(_) | Mode::Settings(_) => None,
+        }
+    }
+
+    /// Opens the pick list of `field` on the open employee form, or closes it when it is open.
+    pub fn open_employee_pick(&mut self, m: &PayrollMasters, field: EmpPick, tr: &Tr) {
+        if let Some(form) = self.employee_mut() {
+            form.open_pick(m, field, tr);
+        }
+    }
+
+    /// Whether a pick list is open, on any form.
+    #[must_use]
+    pub fn picking(&self) -> bool {
+        self.pick().is_some() || self.employee().and_then(EmployeeForm::pick).is_some()
     }
 
     /// Opens the payroll settings form: the alter form of `config`, or the empty form when no
@@ -855,7 +922,7 @@ impl MastersTab {
     pub fn asking(&self) -> Option<&str> {
         match &self.mode.0 {
             Mode::Asking { name, .. } => Some(name),
-            Mode::List | Mode::Form(_) | Mode::Settings(_) => None,
+            Mode::List | Mode::Form(_) | Mode::Settings(_) | Mode::Employee(_) => None,
         }
     }
 
@@ -896,7 +963,9 @@ impl MastersTab {
     /// Opens the create form of `kind`.
     pub(super) fn create(&mut self, kind: PayMasterKind) {
         self.kind = KindSlot(kind);
-        if let Some(draft) = blank(kind) {
+        if kind == PayMasterKind::Employees {
+            self.mode = ModeSlot(Mode::Employee(Box::default()));
+        } else if let Some(draft) = blank(kind) {
             self.mode = ModeSlot(Mode::Form(MasterForm {
                 draft,
                 focus_first: true,
@@ -983,16 +1052,7 @@ impl MastersTab {
             }
             // The settings are one record: nothing to delete.
             MCmd::Delete if kind == PayMasterKind::Settings => {}
-            MCmd::Alter => {
-                let row = rows(m, kind, tr).into_iter().nth(self.row());
-                if let Some(draft) = row.and_then(|r| draft_of(m, r.id)) {
-                    self.mode = ModeSlot(Mode::Form(MasterForm {
-                        draft,
-                        focus_first: true,
-                        pick: None,
-                    }));
-                }
-            }
+            MCmd::Alter => self.alter(m, tr),
             MCmd::Delete => {
                 if let Some(r) = rows(m, kind, tr).into_iter().nth(self.row()) {
                     self.mode = ModeSlot(Mode::Asking {
@@ -1005,16 +1065,67 @@ impl MastersTab {
             MCmd::No | MCmd::Close => self.mode = ModeSlot(Mode::List),
             MCmd::Save => return self.save(worker, tr),
             MCmd::Pick(field) => self.open_pick(m, field, tr),
-            MCmd::PickUp | MCmd::PickDown => self.move_pick(m, cmd == MCmd::PickDown, tr),
-            MCmd::PickChoose => self.choose(m, None, tr),
-            MCmd::PickLine(i) => self.choose(m, Some(i), tr),
+            MCmd::EmpPick(field) => self.open_employee_pick(m, field, tr),
+            MCmd::PickUp | MCmd::PickDown | MCmd::PickChoose | MCmd::PickLine(_) => {
+                self.in_pick(cmd, m, tr);
+            }
             MCmd::PickClose => {
                 if let Some(form) = self.form_mut() {
+                    form.pick = None;
+                }
+                if let Some(form) = self.employee_mut() {
                     form.pick = None;
                 }
             }
         }
         None
+    }
+
+    /// Ctrl+Enter: the alter form of the cursor row.
+    fn alter(&mut self, m: &PayrollMasters, tr: &Tr) {
+        let row = rows(m, self.kind.0, tr).into_iter().nth(self.row());
+        match row.map(|r| r.id) {
+            Some(RowId::Employee(id)) => {
+                if let Some(e) = m.employees.get(&id) {
+                    let form = EmployeeForm::editing(EmployeeDraft::of(e));
+                    self.mode = ModeSlot(Mode::Employee(Box::new(form)));
+                }
+            }
+            other => {
+                if let Some(draft) = other.and_then(|id| draft_of(m, id)) {
+                    self.mode = ModeSlot(Mode::Form(MasterForm {
+                        draft,
+                        focus_first: true,
+                        pick: None,
+                    }));
+                }
+            }
+        }
+    }
+
+    /// Up, Down, Enter or a click in the open pick list, of the employee form or the other.
+    fn in_pick(&mut self, cmd: MCmd, m: &PayrollMasters, tr: &Tr) {
+        if matches!(cmd, MCmd::PickUp | MCmd::PickDown) {
+            let down = cmd == MCmd::PickDown;
+            if let Some(form) = self.employee_mut() {
+                form.move_pick(m, down, tr);
+            } else {
+                self.move_pick(m, down, tr);
+            }
+            return;
+        }
+        let line = if let MCmd::PickLine(i) = cmd {
+            Some(i)
+        } else if cmd == MCmd::PickChoose {
+            None
+        } else {
+            return;
+        };
+        if let Some(form) = self.employee_mut() {
+            form.choose(m, line, tr);
+        } else {
+            self.choose(m, line, tr);
+        }
     }
 
     /// Ctrl+A: saves the form's master through the API on the worker.
@@ -1025,6 +1136,9 @@ impl MastersTab {
         }
         if let Some(settings) = self.settings() {
             return self.save_settings(worker, &settings.draft.clone(), tr);
+        }
+        if let Some(form) = self.employee() {
+            return self.save_employee(worker, &form.draft.clone(), tr);
         }
         let form = self.form()?;
         let create = !form.draft.alters();
@@ -1093,6 +1207,45 @@ impl MastersTab {
         None
     }
 
+    /// Ctrl+A on the employee form: saves the employee through the API on the worker; a new one
+    /// first takes the API's next id.
+    fn save_employee(
+        &mut self,
+        worker: &crate::worker::ApiWorker,
+        draft: &EmployeeDraft,
+        tr: &Tr,
+    ) -> Option<Finished> {
+        let employee = match draft.build(tr) {
+            Ok(e) => e,
+            Err(reason) => {
+                let what = tr.t("payroll.employee.what");
+                return Some((
+                    tr.tf(
+                        "payroll.masters.not_saved",
+                        &[("what", &what), ("reason", &reason)],
+                    ),
+                    true,
+                ));
+            }
+        };
+        let create = draft.id.is_none();
+        let tr = tr.clone();
+        self.action.start(worker, move |api| {
+            match employee_form::save(api, employee, create) {
+                Ok(Ok(name)) => {
+                    crate::shell::submit::note_changed();
+                    Ok(tr.tf("payroll.masters.saved", &[("name", &name)]))
+                }
+                Ok(Err((what, reason))) => Err(tr.tf(
+                    "payroll.masters.not_saved",
+                    &[("what", &what), ("reason", &reason)],
+                )),
+                Err(error) => Err(tr.tf("payroll.masters.failed", &[("error", &error)])),
+            }
+        });
+        None
+    }
+
     /// Y: deletes the asked-about master through the API on the worker.
     fn delete(&mut self, worker: Option<&crate::worker::ApiWorker>, tr: &Tr) -> Option<Finished> {
         let worker = worker?;
@@ -1119,7 +1272,10 @@ impl MastersTab {
     pub(super) fn poll(&mut self, tr: &Tr) -> Option<Finished> {
         match self.action.poll()? {
             Done::Ready(Ok(text)) => {
-                if matches!(self.mode.0, Mode::Form(_) | Mode::Settings(_)) {
+                if matches!(
+                    self.mode.0,
+                    Mode::Form(_) | Mode::Settings(_) | Mode::Employee(_)
+                ) {
                     self.mode = ModeSlot(Mode::List);
                 }
                 Some((text, false))
@@ -1136,6 +1292,14 @@ impl MastersTab {
                 "payroll.settings.alter_title"
             } else {
                 "payroll.settings.title"
+            };
+            return Some(tr.t(key));
+        }
+        if let Some(e) = self.employee() {
+            let key = if e.draft.id.is_some() {
+                "payroll.employee.alter_title"
+            } else {
+                "payroll.employee.create_title"
             };
             return Some(tr.t(key));
         }
@@ -1192,7 +1356,7 @@ pub(super) fn read_keys(ui: &egui::Ui, tab: &MastersTab, on_tab: bool) -> Vec<MC
         i.events.len() != before
     };
     ui.ctx().input_mut(|i| match &tab.mode.0 {
-        Mode::Form(form) if form.pick.is_some() => {
+        Mode::Form(_) | Mode::Employee(_) if tab.picking() => {
             let table = [
                 (Key::ArrowUp, MCmd::PickUp),
                 (Key::ArrowDown, MCmd::PickDown),
@@ -1205,7 +1369,7 @@ pub(super) fn read_keys(ui: &egui::Ui, tab: &MastersTab, on_tab: bool) -> Vec<MC
                 }
             }
         }
-        Mode::Form(_) | Mode::Settings(_) => {
+        Mode::Form(_) | Mode::Settings(_) | Mode::Employee(_) => {
             let save = i.consume_key(Modifiers::COMMAND, Key::A);
             if save | i.consume_key(Modifiers::COMMAND, Key::S) {
                 out.push(MCmd::Save);

@@ -945,6 +945,27 @@
    "description": "Ctrl+Enter on a company with no payroll settings: the same sections, empty, to record them."
   },
   {
+   "id": "payroll.employee-list",
+   "kind": "happy",
+   "hash": "screen=payroll&state=employee-list",
+   "title": "Payroll, employees",
+   "description": "The Masters tab on the employees, by name: Arjun Rao, Meera Shah and Ravi Patil, with their group, number, designation and date of joining."
+  },
+  {
+   "id": "payroll.employee-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=employee-create",
+   "title": "Payroll, employee creation",
+   "description": "Alt+C on the employees: the name Sunita Kale typed and the Under list open on Primary and the recorded groups; the general, bank, statutory and separation sections still empty, the choices that change a figure not yet made."
+  },
+  {
+   "id": "payroll.employee-refused",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=employee-refused",
+   "title": "Payroll, employee refused",
+   "description": "Arjun Rao altered with the PAN ZZZZZ01Z and saved: the engine refuses it as not a PAN and the form stays open."
+  },
+  {
    "id": "payroll.master-in-use",
    "kind": "validation-error",
    "hash": "screen=payroll&state=master-in-use",
