@@ -9,7 +9,7 @@ use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
 use ledgerly_api::tds::rules::{DeducteeType, DeductorOffice, DeductorStatus, Regime};
 use ledgerly_core::{Date, DrCr, Outcome, Paise};
 
-use super::fetch::{RoleKind, TdsData};
+use super::fetch::{AgeKind, RoleKind, TdsData};
 use super::{Cmd, Listed, TdsFeed, TdsScreen, TdsTab, natures};
 use crate::i18n::Tr;
 use crate::screens::home::draw::{split, title};
@@ -976,8 +976,8 @@ impl TdsScreen {
         clippy::too_many_lines,
         reason = "the role card: its two lists, the kept note and the buttons, in the mock's order"
     )]
-    fn role_card(&self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
-        let Some(f) = &self.role_form else {
+    fn role_card(&mut self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
+        let Some(f) = self.role_form.as_mut() else {
             return;
         };
         let tr = &self.tr;
@@ -1051,6 +1051,29 @@ impl TdsScreen {
                 if let Some(i) = plist(ui, &label, &options, at) {
                     clicked.push(Cmd::Pick(1, i));
                 }
+            }
+            if f.pick.kind == RoleKind::Party && self.tax == TaxKind::Tds {
+                ui.add_space(10.0);
+                let names: Vec<String> = AgeKind::ALL.iter().map(|a| tr.t(a.key())).collect();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let at = AgeKind::ALL.iter().position(|a| *a == f.age).unwrap_or(0);
+                if let Some(i) = plist(ui, &tr.t("tds.role.age"), &names, at)
+                    && let Some(age) = AgeKind::ALL.get(i)
+                {
+                    clicked.push(Cmd::SetAge(*age));
+                }
+                if f.age == AgeKind::BornOn {
+                    ui.add_space(8.0);
+                    field(
+                        ui,
+                        &tr.t("tds.role.born"),
+                        "born",
+                        &mut f.born,
+                        &tr.t("tds.role.born_hint"),
+                    );
+                }
+                ui.add_space(4.0);
+                para(ui, &tr.t("tds.role.age_hint"), TEXT_META, tokens(ui).text_3);
             }
             if f.pick.kind == RoleKind::Party {
                 ui.add_space(8.0);
@@ -1154,6 +1177,19 @@ impl TdsScreen {
                 para(
                     ui,
                     &tr.t("tds.details.buyer_hint"),
+                    TEXT_META,
+                    tokens(ui).text_3,
+                );
+                ui.add_space(8.0);
+                let names = [tr.t("tds.details.buyer_no"), tr.t("tds.details.buyer_yes")];
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                if let Some(i) = plist(ui, &tr.t("tds.details.bank"), &names, usize::from(d.bank)) {
+                    clicked.push(Cmd::SetBank(i == 1));
+                }
+                ui.add_space(4.0);
+                para(
+                    ui,
+                    &tr.t("tds.details.bank_hint"),
                     TEXT_META,
                     tokens(ui).text_3,
                 );

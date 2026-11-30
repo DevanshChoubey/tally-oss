@@ -9,7 +9,7 @@ use ledgerly_api::tds::masters::{
 };
 use ledgerly_api::tds::payment::{ChallanDetails, PendingDeduction, StatPayment};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
-use ledgerly_api::tds::rules::{DeducteeType, Regime, TcsNature, TdsNature, regime_for};
+use ledgerly_api::tds::rules::{DeducteeType, PayeeAge, Regime, TcsNature, TdsNature, regime_for};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, LedgerId, Outcome, Paise, VoucherId};
@@ -43,6 +43,36 @@ impl RoleKind {
     ];
 }
 
+/// The age list of the role form, for a TDS deductee.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgeKind {
+    /// Nothing recorded.
+    NotRecorded,
+    /// A date of birth, typed in the form's date field.
+    BornOn,
+    /// Not an individual.
+    NotAnIndividual,
+}
+
+impl AgeKind {
+    /// The kinds, in list order.
+    pub const ALL: [AgeKind; 3] = [
+        AgeKind::NotRecorded,
+        AgeKind::BornOn,
+        AgeKind::NotAnIndividual,
+    ];
+
+    /// The translation key of the kind's name.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            AgeKind::NotRecorded => "tds.role.age_unrecorded",
+            AgeKind::BornOn => "tds.role.age_born",
+            AgeKind::NotAnIndividual => "tds.role.age_not_individual",
+        }
+    }
+}
+
 /// What the role form shows for a ledger: the kind, and the choice of each second list (kept
 /// while the kind changes, so going back to a kind finds its choice again).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +87,8 @@ pub struct RolePick {
     pub duty: usize,
     /// How many lower-deduction or lower-collection certificates the ledger has; they are kept.
     pub certificates: usize,
+    /// A TDS deductee's recorded age.
+    pub age: PayeeAge,
 }
 
 impl RolePick {
@@ -67,6 +99,7 @@ impl RolePick {
             nature: 0,
             duty: 0,
             certificates: 0,
+            age: PayeeAge::NotRecorded,
         }
     }
 }
@@ -202,9 +235,10 @@ fn tds_role(role: &TdsLedgerRole) -> (&'static str, String, RolePick) {
         TdsLedgerRole::Deductee {
             deductee,
             certificates,
-            age: _,
+            age,
         } => {
             pick.kind = RoleKind::Party;
+            pick.age = *age;
             pick.party = *deductee;
             pick.certificates = certificates.len();
             ("tds.role.deductee", deductee.label().into(), pick)
@@ -525,12 +559,14 @@ fn tcs_choice(pick: RolePick) -> Option<TcsRoleChoice> {
     })
 }
 
-/// Saves a ledger's role as the role form chose it; the engine keeps its certificates.
+/// Saves a ledger's role as the role form chose it; the engine keeps its certificates. `age`,
+/// for a TDS deductee, is recorded after the role.
 pub(super) fn save_role(
     api: &mut Api,
     tax: TaxKind,
     ledger: LedgerId,
     pick: RolePick,
+    age: Option<PayeeAge>,
 ) -> Result<(), String> {
     let out = match tax {
         TaxKind::Tds => {
@@ -543,6 +579,12 @@ pub(super) fn save_role(
         }
     }
     .map_err(|e| e.to_string())?;
+    let out = match (out, age) {
+        (Outcome::Value(()), Some(age)) => api
+            .set_tds_payee_age(ledger, age)
+            .map_err(|e| e.to_string())?,
+        (out, _) => out,
+    };
     match out {
         Outcome::Value(()) => {
             crate::shell::submit::note_changed();

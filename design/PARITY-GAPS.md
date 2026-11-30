@@ -2450,10 +2450,24 @@ rate.
   (194J / Sl. 6(iii)); since S27 benefits or perquisites (194R / Sl. 8(iv), 10% over Rs 20,000
   in the year), virtual digital assets (194S / Sl. 8(vi), 1%; Rs 50,000 or Rs 10,000 by payer
   under the 1961 Act), purchase of goods (194Q / Sl. 8(ii), 0.1% of the year's purchases from a
-  seller above Rs 50 lakh, by a buyer; 5% without PAN) and interest other than on securities by
-  a payer other than a bank (2025 Sl. 5(iii), 10% over Rs 10,000 in the year, tax year 2026-27
-  only). Whether the company is a buyer is answered per financial year on the details form
-  (`tds deductor --buyer-year Y --buyer yes|no`); an unanswered year is refused.
+  seller above Rs 50 lakh, by a buyer; 5% without PAN) and interest other than interest on
+  securities (1961 s.194A for 2024-25 and 2025-26; 2025 Sl. 5(ii) and 5(iii) for tax year
+  2026-27; 10%). Interest limits: Rs 5,000 (2024-25) or Rs 10,000 (from 1-4-2025, Act 7 of
+  2025) for a payer other than a bank; for a bank, co-operative bank or post office Rs 40,000,
+  or Rs 50,000 for a senior citizen (2024-25), then Rs 50,000, or Rs 1,00,000 for a senior
+  citizen (s.194A(3)(i)(a) as substituted; Sl. 5(ii) D(a)/D(b)). The rates in force are the
+  Finance Act 2024 (No. 1) and (No. 2), 2025 and 2026 First Schedule Part II, items 1(a)(i) and
+  2(a)(i) (incometaxindia.gov.in/finance-acts, read 2026-11-30). Whether the company is a bank
+  is asked on the details form (`tds deductor --bank yes|no`); a deductee's age (a date of birth,
+  not an individual, or not recorded) on its role (`tds ledger --age`). A senior citizen is a
+  resident sixty or more at any time in the year (s.194A(3) Explanation): one whose sixtieth
+  birthday is on or before 31 March. An individual or HUF paid by a bank with no age recorded is
+  refused, and so is one whose sixtieth birthday is the next 1 April: whether a person attains an
+  age the day before the anniversary was looked for in the CBDT circulars search
+  (incometaxindia.gov.in/circulars, "anniversary" and "senior citizen", 2026-11-30) and not found.
+  Section codes 94A (Form 26Q) and 1020, 1021, 1022 (Form 140). Whether the company is a buyer is
+  answered per financial year on the details form (`tds deductor --buyer-year Y --buyer
+  yes|no`); an unanswered year is refused.
 - **DELIBERATE** rent (194-I / 2025 Sl. 2(ii)) is not built. The 1961 proviso (as substituted by
   Act 7 of 2025 from 1-4-2025, footnote 40) excuses rent "credited or paid for a month or part of
   a month" that does not exceed Rs 50,000, and Sl. 2 has the same monthly limit. A voucher does
@@ -2462,12 +2476,14 @@ rate.
   deducting from voucher amounts or dates risks a wrong figure either way. The rent before
   1-4-2025 is not sourced (the page shows only the substituted text), and a payer within the
   turnover limit falls under 194-IB / Sl. 2(i), which Form 140 lists no code for.
-- **NOT BUILT** interest under the 1961 Act (194A) and interest from 1-4-2027: the rate is "the
-  rates in force", and only the Finance Act 2026 First Schedule Part II
-  (incometaxindia.gov.in/finance-acts, read 2026-11-30) was read, which gives 10% for tax year
-  2026-27; the Finance Act 2025 rates for 2025-26 were not read. Interest paid by a bank, a
-  co-operative bank or a post office (Sl. 5(ii), Rs 50,000 or Rs 1,00,000 for a senior citizen)
-  is not built: the deductee's age is not recorded.
+- **NOT BUILT** interest before 1-4-2024 and from 1-4-2027: the rate is the rates in force,
+  and the Finance Acts for those years were not read (Ledgerly's rule versions start with
+  2024-25).
+- **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
+  (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
+  by a co-operative society to its member) are not asked: such a ledger must not be given the
+  interest role. Building an exemption list from the party's name or group would guess; the
+  risk is a deduction on interest the Act exempts when the user gives such a ledger the role.
 - **NOT BUILT** non-residents (195 / 393(2), Form 27Q): rates in force with treaty rates; the
   Form 27Q file format was not fetched. Perquisites and virtual digital assets paid in kind
   (Form 140 codes 1034 and 1038) are not built: the tax is paid by the payer before release,

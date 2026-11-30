@@ -111,9 +111,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ledgerly tds deductor --branch --email --responsible-pan ...`.
   New natures of payment: benefits or perquisites (194R / 393(1) Sl. 8(iv)), virtual digital
   assets (194S / Sl. 8(vi)), purchase of goods (194Q / Sl. 8(ii), on the year's purchases above
-  Rs 50 lakh, by a buyer) and interest other than on securities by a payer other than a bank
-  (Sl. 5(iii), tax year 2026-27). The details form asks whether the company is a buyer this
-  financial year; `ledgerly tds deductor --buyer-year 2026 --buyer yes|no`.
+  Rs 50 lakh, by a buyer) and interest other than interest on securities (194A for 2024-25 and
+  2025-26, Sl. 5(ii) and 5(iii) for tax year 2026-27), with the bank and senior-citizen limits.
+  The details form asks whether the company is a buyer this financial year and whether it is a
+  bank, co-operative bank or post office; a deductee's role takes its date of birth.
+  `ledgerly tds deductor --buyer-year 2026 --buyer yes|no --bank yes|no`, `ledgerly tds ledger
+  --age 1950-06-15|not_individual|not_recorded`.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.

@@ -448,6 +448,38 @@ impl Api {
         self.set_tds_ledger_role(ledger, role.as_ref())
     }
 
+    /// Records a deductee's age, keeping its type and certificates; a ledger that is not a
+    /// deductee is refused.
+    ///
+    /// # Errors
+    /// As [`Api::set_tds_ledger_role`].
+    pub fn set_tds_payee_age(
+        &mut self,
+        ledger: LedgerId,
+        age: PayeeAge,
+    ) -> Result<Outcome<()>, ApiError> {
+        match self.tds_ledger_roles()?.remove(&ledger) {
+            Some(TdsLedgerRole::Deductee {
+                deductee,
+                certificates,
+                ..
+            }) => self.set_tds_ledger_role(
+                ledger,
+                Some(&TdsLedgerRole::Deductee {
+                    deductee,
+                    certificates,
+                    age,
+                }),
+            ),
+            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
+                Ok(Outcome::unsupported(
+                    "Age of a deductee",
+                    "The ledger is not a TDS deductee; make it one first.",
+                ))
+            }
+        }
+    }
+
     /// Alters a ledger's TCS role to `choice`, keeping a buyer's declaration and certificates
     /// when the ledger stays a buyer.
     ///

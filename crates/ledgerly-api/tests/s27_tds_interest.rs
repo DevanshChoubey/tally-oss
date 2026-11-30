@@ -13,6 +13,8 @@
 //! the party's role, except `a_new_deductee_type_keeps_the_age`, which was written after the
 //! alter kept the age and was checked by breaking it (`age: PayeeAge::NotRecorded` in
 //! `alter_tds_ledger_role`): it failed, and passes with the age kept.
+//! `a_deductees_age_is_set_alone_and_only_on_a_deductee` failed against a stub that stored
+//! nothing.
 
 #![allow(
     clippy::unwrap_used,
@@ -199,4 +201,26 @@ fn a_senior_citizens_bank_interest_row_takes_code_1020() {
     let lines: Vec<&str> = f.text.split("\r\n").collect();
     let dd: Vec<&str> = lines[3].split('^').collect();
     assert_eq!((dd[14], dd[19], dd[23]), ("1020", "120000.00", "12000.00"));
+}
+
+#[test]
+fn a_deductees_age_is_set_alone_and_only_on_a_deductee() {
+    let (_dir, mut api) = bank_file(PayeeAge::NotRecorded);
+    let born = PayeeAge::BornOn(date!(1950 - 06 - 15));
+    assert_eq!(
+        api.set_tds_payee_age(BUILDER, born).unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(
+        api.tds_ledger_roles().unwrap().get(&BUILDER),
+        Some(&TdsLedgerRole::Deductee {
+            deductee: DeducteeType::IndividualHuf,
+            certificates: Vec::new(),
+            age: born,
+        })
+    );
+    assert!(matches!(
+        api.set_tds_payee_age(PROFESSIONAL, born).unwrap(),
+        Outcome::Unsupported(_)
+    ));
 }

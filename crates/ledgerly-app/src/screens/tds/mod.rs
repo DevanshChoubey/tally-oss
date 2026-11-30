@@ -17,13 +17,13 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::DeductorDetails;
 use ledgerly_api::tds::payment::challan_field_problem;
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, StatPayment};
-use ledgerly_api::tds::rules::{DeducteeType, TcsNature, TdsNature};
+use ledgerly_api::tds::rules::{DeducteeType, PayeeAge, TcsNature, TdsNature};
 use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus, Regime};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, StateCode};
 
 pub use fetch::{
-    PayRequest, RoleKind, RolePick, RoleRow, TdsData, TdsFeed, last_quarter, month_of,
+    AgeKind, PayRequest, RoleKind, RolePick, RoleRow, TdsData, TdsFeed, last_quarter, month_of,
 };
 
 use crate::i18n::Tr;
@@ -126,6 +126,10 @@ pub struct RoleForm {
     pub pick: RolePick,
     /// The list the arrow keys move in: 0 the role, 1 the type or nature.
     pub list: usize,
+    /// A TDS deductee's age, as the age list shows it.
+    pub age: AgeKind,
+    /// The date of birth as typed (dd-mm-yyyy), read when `age` is [`AgeKind::BornOn`].
+    pub born: String,
 }
 
 /// The deductor details, as typed.
@@ -166,6 +170,8 @@ pub struct DetailsForm {
     /// TDS: whether the company is a buyer for purchase of goods in the current financial
     /// year; `None` while not answered.
     pub buyer: Option<bool>,
+    /// TDS: whether the company is a bank, a co-operative bank or a post office.
+    pub bank: bool,
 }
 
 impl Default for DetailsForm {
@@ -188,6 +194,7 @@ impl Default for DetailsForm {
             responsible_phone_country: String::new(),
             responsible_mobile: String::new(),
             buyer: None,
+            bank: false,
         }
     }
 }
@@ -217,6 +224,7 @@ impl DetailsForm {
             responsible_phone_country: c.responsible_phone_country.clone(),
             responsible_mobile: c.responsible_mobile.clone(),
             buyer: year.and_then(|y| d.buyer_years.get(&y).copied()),
+            bank: d.bank,
         }
     }
 }
@@ -360,6 +368,10 @@ enum Cmd {
     SetOffice(DeductorOffice),
     /// A buyer answer was clicked (`None`: not answered).
     SetBuyer(Option<bool>),
+    /// A bank answer was clicked.
+    SetBank(bool),
+    /// An age kind of the role form was clicked.
+    SetAge(AgeKind),
     /// Up arrow, this many times.
     Up(usize),
     /// Down arrow, this many times.
@@ -505,6 +517,11 @@ impl TdsScreen {
     #[must_use]
     pub fn role_form(&self) -> Option<&RoleForm> {
         self.role_form.as_ref()
+    }
+
+    /// The open role form, to type in.
+    pub fn role_form_mut(&mut self) -> Option<&mut RoleForm> {
+        self.role_form.as_mut()
     }
 
     /// What the last post or save said.
@@ -674,6 +691,8 @@ impl TdsScreen {
             | Cmd::SetStatus(_)
             | Cmd::SetOffice(_)
             | Cmd::SetBuyer(_)
+            | Cmd::SetBank(_)
+            | Cmd::SetAge(_)
             | Cmd::Up(_)
             | Cmd::Down(_)
             | Cmd::Open
@@ -813,6 +832,12 @@ impl TdsScreen {
             Cmd::SetStatus(status) => self.details.status = status,
             Cmd::SetOffice(office) => self.details.office = office,
             Cmd::SetBuyer(buyer) => self.details.buyer = buyer,
+            Cmd::SetBank(bank) => self.details.bank = bank,
+            Cmd::SetAge(age) => {
+                if let Some(f) = &mut self.role_form {
+                    f.age = age;
+                }
+            }
             Cmd::Save => match self.tab {
                 TdsTab::Payment => self.post(worker),
                 TdsTab::Details if self.role_form.is_some() => self.save_role(worker),
@@ -880,11 +905,18 @@ impl TdsScreen {
         match self.tab {
             TdsTab::Details if self.role_form.is_none() => {
                 if let Some(row) = data.roles.get(self.role_row) {
+                    let (age, born) = match row.pick.age {
+                        PayeeAge::NotRecorded => (AgeKind::NotRecorded, String::new()),
+                        PayeeAge::BornOn(d) => (AgeKind::BornOn, format_entry_date(d)),
+                        PayeeAge::NotAnIndividual => (AgeKind::NotAnIndividual, String::new()),
+                    };
                     self.role_form = Some(RoleForm {
                         ledger: row.id,
                         name: row.ledger.clone(),
                         pick: row.pick,
                         list: 0,
+                        age,
+                        born,
                     });
                     self.notice = None;
                 }
@@ -925,6 +957,30 @@ impl TdsScreen {
         if self.action.is_pending() {
             return;
         }
+        let age = match (self.tax, f.pick.kind, f.age) {
+            (TaxKind::Tds, RoleKind::Party, AgeKind::NotRecorded) => Some(PayeeAge::NotRecorded),
+            (TaxKind::Tds, RoleKind::Party, AgeKind::NotAnIndividual) => {
+                Some(PayeeAge::NotAnIndividual)
+            }
+            (TaxKind::Tds, RoleKind::Party, AgeKind::BornOn) => {
+                // A date of birth is typed in full; a day and month alone would take the
+                // financial year's.
+                let full = f.born.trim().split(['-', '/']).count() == 3;
+                match self
+                    .fy()
+                    .filter(|_| full)
+                    .map(|fy| parse_entry_date(&f.born, fy))
+                {
+                    Some(Ok(born)) => Some(PayeeAge::BornOn(born)),
+                    Some(Err(_)) | None => {
+                        self.refuse(self.tr.t("tds.role.bad_born"));
+                        return;
+                    }
+                }
+            }
+            (TaxKind::Tcs, _, _)
+            | (TaxKind::Tds, RoleKind::None | RoleKind::Nature | RoleKind::Duty, _) => None,
+        };
         let (tax, saved) = (
             self.tax,
             self.tr.tf(
@@ -933,7 +989,7 @@ impl TdsScreen {
             ),
         );
         self.action.start(worker, move |api| {
-            fetch::save_role(api, tax, f.ledger, f.pick).map(|()| saved)
+            fetch::save_role(api, tax, f.ledger, f.pick, age).map(|()| saved)
         });
     }
 
@@ -1077,16 +1133,14 @@ impl TdsScreen {
             return;
         };
         // What the form does not show (the countries) is kept as stored.
-        let (mut contact, mut buyer_years, bank) = match &self.feed {
+        let (mut contact, mut buyer_years) = match &self.feed {
             TdsFeed::Ready(data) => (
                 (*data.details.statement).clone(),
                 data.details.buyer_years.clone(),
-                data.details.bank,
             ),
             TdsFeed::NotEnabled { .. } | TdsFeed::Loading | TdsFeed::Failed(_) => (
                 ledgerly_api::tds::masters::StatementContact::default(),
                 std::collections::BTreeMap::new(),
-                false,
             ),
         };
         let trim = |s: &str| s.trim().to_owned();
@@ -1122,7 +1176,8 @@ impl TdsScreen {
             responsible_designation: d.designation.trim().to_owned(),
             buyer_years,
             statement: Box::new(contact),
-            bank,
+            // TCS does not ask; a bank's answer is kept for TDS only.
+            bank: self.tax == TaxKind::Tds && d.bank,
         };
         let (tax, saved) = (self.tax, self.tr.t("tds.details.saved"));
         self.action.start(worker, move |api| {
