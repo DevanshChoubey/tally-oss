@@ -342,3 +342,61 @@ fn dollar_contra(
         additional_costs: Vec::new(),
     }
 }
+
+/// The currency FAQ, "How to Specify Opening Balance of ledger configured with foreign
+/// currency?" (read 2026-11-30): the currency's rate is entered "as on 31-Mar-2021" for books
+/// beginning 1-Apr-2021, and "the rate of exchange provided in the currency master as on the date
+/// previous to the Books beginning from date" should be the same as the rate of the ledger's
+/// opening balance. A ledger's opening at another rate, or with no rate in the master that day,
+/// is refused.
+///
+/// Seen failing (2026-11-30): both openings were saved.
+// provenance: derived: the books begin 1 Apr 2026, so the day before is 31 Mar 2026; $1,000 at
+// 80 = 80,000.00, but the master's rates that day are 74.16, 74 and 74.50.
+#[test]
+fn an_opening_at_a_rate_other_than_the_masters_on_the_day_before_the_books_begin_is_refused() {
+    let (_dir, mut api) = company_file();
+    let made = ok(api.execute(Command::Currency(CurrencyCommand::Create(usd()))));
+    let Some(CreatedId::Currency(id)) = made.created else {
+        panic!("expected a currency id");
+    };
+    let bank = LedgerId(90);
+    ok(api.execute(Command::CreateLedger(plain(
+        bank,
+        "Dollar Account",
+        ReservedGroup::BankAccounts,
+    ))));
+    let attempt = |api: &mut Api| {
+        let mut altered = plain(bank, "Dollar Account", ReservedGroup::BankAccounts);
+        altered.opening = SignedAmount::dr(Paise::new(8_000_000));
+        api.execute(Command::Currency(CurrencyCommand::SetLedgerCurrency {
+            ledger: Box::new(altered),
+            currency: Some(LedgerCurrency {
+                ledger: bank,
+                currency: id,
+                opening: Some(ForexAmount {
+                    currency: id,
+                    amount: Decimal::from(1000),
+                    rate: rate("80"),
+                }),
+            }),
+        }))
+    };
+    // No rate in the master on 31 Mar 2026.
+    let none = attempt(&mut api);
+    assert!(none.is_err(), "saved with no rate: {none:?}");
+    ok(api.execute(Command::Currency(CurrencyCommand::SetRates {
+        date: date!(2026 - 03 - 31),
+        rates: vec![DatedRates {
+            currency: id,
+            standard: Some(rate("74.16")),
+            selling: Some(rate("74")),
+            buying: Some(rate("74.50")),
+        }],
+    })));
+    let other = attempt(&mut api);
+    let Err(e) = other else {
+        panic!("saved at another rate: {other:?}");
+    };
+    assert!(e.to_string().contains("31 Mar 2026"), "{e}");
+}

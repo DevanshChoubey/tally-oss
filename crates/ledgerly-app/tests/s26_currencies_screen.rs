@@ -278,9 +278,56 @@ fn ctrl_enter_enters_rates_of_exchange_for_a_date() {
     );
 }
 
+/// Currency FAQ (help.tallysolutions.com/tally-prime/accounting/currency-faq/, read 2026-11-30),
+/// question (e): a Specified Rate is removed by clearing the rates entered for its date. Saving
+/// the date with every rate blank removes that date's entry and says so.
+#[test]
+fn ctrl_enter_with_every_rate_blank_removes_the_rates_entered_for_that_date() {
+    let (_dir, mut screen, mut app, ctx) = opened();
+    open_form(&mut screen, &mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    let Some(Form::Rates(form)) = screen.form_mut() else {
+        panic!("no rates form");
+    };
+    form.date = "21-11-2026".to_owned();
+    form.standard = "85".to_owned();
+    save(&mut screen, &mut app, &ctx, "saved");
+    assert_eq!(screen.form(), None, "{:?}", screen.form_error());
+    open_form(&mut screen, &mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    let Some(Form::Rates(form)) = screen.form_mut() else {
+        panic!("no rates form");
+    };
+    form.date = "21-11-2026".to_owned();
+    form.standard.clear();
+    form.selling.clear();
+    form.buying.clear();
+    save(&mut screen, &mut app, &ctx, "removed");
+    assert_eq!(screen.form(), None, "{:?}", screen.form_error());
+    assert_eq!(
+        screen.note(),
+        Some("Removed the rates of exchange of $ for 21 Nov 2026.")
+    );
+    let b = books(&app);
+    let usd = b.masters.currencies.values().next().unwrap();
+    assert!(
+        usd.rates.iter().all(|r| r.date != date!(2026 - 11 - 21)),
+        "{:?}",
+        usd.rates
+    );
+}
+
 #[test]
 fn alt_l_keeps_a_ledger_in_a_currency_with_its_opening_in_that_currency() {
     let (_dir, mut screen, mut app, ctx) = opened();
+    // The opening's rate must be the master's on the day before the books begin (the currency
+    // FAQ, read 2026-11-30): the books begin 1 Apr 2026, so 85.60 is entered for 31 Mar 2026.
+    open_form(&mut screen, &mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    let Some(Form::Rates(form)) = screen.form_mut() else {
+        panic!("no rates form");
+    };
+    form.date = "31-03-2026".to_owned();
+    form.standard = "85.60".to_owned();
+    save(&mut screen, &mut app, &ctx, "rates saved");
+    assert_eq!(screen.form(), None, "{:?}", screen.form_error());
     open_form(&mut screen, &mut app, &ctx, Key::L, Modifiers::ALT);
     let Some(Form::Ledger(form)) = screen.form_mut() else {
         panic!("no ledger form");

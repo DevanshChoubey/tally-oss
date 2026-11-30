@@ -232,6 +232,8 @@ enum Changed {
     Rates {
         symbol: String,
         date: Date,
+        /// Every rate was blank, so the date's entry was removed (currency FAQ (e)).
+        removed: bool,
         result: Result<(), String>,
     },
     /// A ledger's currency was set.
@@ -498,6 +500,7 @@ impl CurrenciesScreen {
         let selling = rate(&f.selling, "currencies.new.selling")?;
         let buying = rate(&f.buying, "currencies.new.buying")?;
         let symbol = f.currency.trim().to_owned();
+        let removed = standard.is_none() && selling.is_none() && buying.is_none();
         self.job.start(worker, move |api: &mut Api| {
             let result = currency_by_symbol(api, &symbol).and_then(|c| {
                 refusal(api.execute(Command::Currency(CurrencyCommand::SetRates {
@@ -513,6 +516,7 @@ impl CurrenciesScreen {
             Changed::Rates {
                 symbol,
                 date,
+                removed,
                 result,
             }
         });
@@ -582,12 +586,15 @@ impl CurrenciesScreen {
             Changed::Rates {
                 symbol,
                 date,
+                removed,
                 result,
             } => self.finish_form(result, || {
-                tf(
-                    "currencies.saved_rates",
-                    &[("symbol", &symbol), ("date", &day(date))],
-                )
+                let key = if removed {
+                    "currencies.removed_rates"
+                } else {
+                    "currencies.saved_rates"
+                };
+                tf(key, &[("symbol", &symbol), ("date", &day(date))])
             }),
             Changed::Ledger {
                 ledger,

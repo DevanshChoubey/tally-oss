@@ -2884,6 +2884,7 @@ name = "हिन्दी"
 "currencies.not_saved" = "सहेजा नहीं गया: {why}।"  # s26: unsourced
 "currencies.saved_new" = "मुद्रा {name} सहेजी गई।"  # s26: unsourced
 "currencies.saved_rates" = "{symbol} की {date} से विनिमय दरें सहेजी गईं।"  # s26: unsourced
+"currencies.removed_rates" = "{symbol} की {date} की विनिमय दरें हटाई गईं।"  # s26: unsourced
 "currencies.saved_ledger" = "{ledger} अब {symbol} में रखा जाता है।"  # s26: unsourced
 "currencies.saved_ledger_rupees" = "{ledger} अब रुपयों में रखा जाता है।"  # s26: unsourced
 "currencies.saved_ledger_opening" = "{ledger} अब {symbol} में रखा जाता है; इसका प्रारंभिक शेष अब {amount} {side} ({typed}) है।"  # s26: unsourced
