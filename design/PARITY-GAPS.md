@@ -746,12 +746,25 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   export under LUT or bond) now prints: its taxable value is its items', its GST rate 0%, and a
   party outside India prints "Outside India" for its GSTIN and, when the voucher has none, for the
   place of supply (IGST Act s.11(a)).
-- **DELIBERATE** the forex adjustment is drafted by the engine from the Unadjusted Forex Gain/Loss
-  statement (Alt+J), not typed into a Journal of a voucher class with "Class for Forex Gain/Loss
-  Adjustments" (help.tallysolutions.com/account-for-forex-gain-or-loss/, read 2026-11-30). That
-  page has the user "enter the amount" against a forex ledger and gives no rule for which ledgers
-  or bills a typed amount adjusts in part, so the statement after a partial adjustment could not
-  be worked out without guessing. The voucher posted is a Journal.
+- Built in s26: a Journal of a voucher class with "Class for Forex Gain/Loss Adjustments". The
+  help's account-for-forex-gain-or-loss (help.tallysolutions.com/account-for-forex-gain-or-loss/,
+  read 2026-11-30) alters the Journal voucher type with a class name, the class set to Yes and the
+  forex ledger (under Indirect Expenses or Indirect Income); in a Journal of the class the ledgers
+  with a forex gain or loss are shown and selected. The Currencies screen makes the class (Alt+V;
+  mock `currencies.voucher-class`), since voucher types have no screen of their own here; F7 on
+  a Journal type with the class asks for it (mock `journal.forex-class-pick`) and lists each
+  ledger with its gain or loss on the voucher date; Space selects a ledger and Ctrl+A posts the
+  journal for the selected ledgers only (mock `journal.forex-class`). The class is kept beside
+  the voucher type (`SetVoucherClasses`), so voucher types saved before keep their bytes. Alt+J
+  and `ledgerly forex-adjust` still post the adjustment for every ledger.
+- **DELIBERATE** the amounts in a Journal of the forex class are the engine's and cannot be typed.
+  The older Voucher Class for Journals page
+  (help.tallysolutions.com/docs/te9rel54/Creating_Masters/Accounts_Info/Voucher_Class_for_Journals.htm,
+  read 2026-11-30) says the amounts are calculated automatically; account-for-forex-gain-or-loss
+  has the user "enter the amount". The risk of accepting a typed amount that differs from the
+  calculated one, exactly: neither page says which of the ledger's bills (or its on-account part)
+  a partial amount adjusts, so the ledger's unadjusted gain or loss, its bills' values and the
+  Balance Sheet line after it would be guessed numbers.
 - **DELIBERATE** the Last Voucher Rate is not shown beside the Selling and Buying rates and does
   not fill in a voucher's rate. The risk, exactly: the rate shown or used would be the wrong
   voucher's whenever two vouchers in the currency differ in date order and entry order, or when a

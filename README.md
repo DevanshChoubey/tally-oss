@@ -51,7 +51,8 @@ in Rust with [egui](https://github.com/emilk/egui).
 - **Foreign currency.** Currencies with their rates of exchange by date, ledgers kept in a
   currency, amounts typed on a voucher or an item invoice (and its bills) as `$500 @ 82`, a
   party's opening balance in bills at their own rates, and the unadjusted forex gain or loss, in its own
-  statement and on the Balance Sheet, with the journal that adjusts it (`ledgerly export forex`,
+  statement and on the Balance Sheet, with the journal that adjusts it, for every ledger or, in a Journal of a forex
+  gain/loss voucher class, for the ledgers selected (`ledgerly export forex`,
   `ledgerly forex-adjust`).
 - **Stock.** Stock items, units and godown masters; invoices for items; stock valuation. In
   1.0.0 item invoices work in a company with one godown; with more than one, the invoice is

@@ -11,6 +11,7 @@ use crate::group::Group;
 use crate::inventory::{Batch, CostCategory, CostCentre, Godown, StockGroup, StockItem, Unit};
 use crate::ledger::Ledger;
 use crate::opening_bills::OpeningBills;
+use crate::voucher_class::VoucherClasses;
 use crate::voucher_type::VoucherType;
 
 /// All masters of a company.
@@ -47,6 +48,9 @@ pub struct Masters {
     /// the stored form while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub opening_bills: BTreeMap<LedgerId, OpeningBills>,
+    /// The voucher classes of each voucher type that has any, by voucher type (round s26).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub voucher_classes: BTreeMap<VoucherTypeId, VoucherClasses>,
 }
 
 /// A full copy of one master, as stored in audit events.
@@ -78,4 +82,6 @@ pub enum MasterSnapshot {
     LedgerCurrency(LedgerCurrency),
     /// The bills a ledger's opening balance is made of (round s26).
     OpeningBills(OpeningBills),
+    /// The voucher classes of a voucher type (round s26).
+    VoucherClasses(VoucherClasses),
 }

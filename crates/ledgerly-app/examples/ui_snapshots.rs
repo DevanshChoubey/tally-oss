@@ -603,6 +603,10 @@ enum Fixture {
     /// dollars saved on 20 Nov 2026 ([`godavari_forex_export_file`]): the mock's
     /// `sales-invoice.print-forex`.
     GodavariForexExport,
+    /// [`Fixture::GodavariForex`] with the Journal voucher type's class "Forex Gain Or Loss" for
+    /// forex gain/loss adjustments on Forex Gain/Loss and a Standard Rate of 84 on 21 Nov 2026
+    /// ([`godavari_forex_class_file`]): the mock's `journal.forex-class*`.
+    GodavariForexClass,
     /// The sample company with one cheque range, leaves 4501 to 4525 ("Book 1") on Saptagiri
     /// Commercial Bank A/c: the mock's `cheque-register.default` and `cheque-book.print-refused`.
     GodavariCheques,
@@ -761,6 +765,7 @@ impl Fixture {
                 Some(ledgerly_sample::forex::create_with_forex(&path, sample_clock()).unwrap())
             }
             Fixture::GodavariForexExport => Some(godavari_forex_export_file(dir)),
+            Fixture::GodavariForexClass => Some(godavari_forex_class_file(dir)),
             Fixture::GodavariCheques => {
                 let mut api = godavari_company_file(dir);
                 let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
@@ -871,6 +876,7 @@ impl Fixture {
                     | Fixture::GodavariCost
                     | Fixture::GodavariForex
                     | Fixture::GodavariForexExport
+                    | Fixture::GodavariForexClass
                     | Fixture::GodavariCheques
                     | Fixture::GodavariChequeBook
                     | Fixture::GodavariBudget
@@ -1009,6 +1015,7 @@ impl Fixture {
             | Fixture::GodavariCost
             | Fixture::GodavariForex
             | Fixture::GodavariForexExport
+            | Fixture::GodavariForexClass
             | Fixture::GodavariCheques
             | Fixture::GodavariChequeBook
             | Fixture::GodavariBudget
@@ -1365,6 +1372,58 @@ fn godavari_export_file(dir: &Path) -> Api {
 /// Export sales (LUT/Bond) of [`godavari_export_file`], and an export invoice saved through the
 /// item invoice screen's own draft and the API's tax computation: on 20 Nov 2026, ten "PVC ball
 /// valve 50 mm" at `$10 @ 82` to Gulf Agro Imports. The mock's `sales-invoice.print-forex`.
+/// The forex sample with the Journal voucher type's class for forex gain/loss adjustments
+/// ("Forex Gain Or Loss", the help's example, on Forex Gain/Loss) and a Standard Rate of 84 on
+/// 21 Nov 2026, the day the journal is entered: the mock's `journal.forex-class*`.
+fn godavari_forex_class_file(dir: &Path) -> Api {
+    let path = dir.join("snapshot-forex-class.ledgerly");
+    let _removed = std::fs::remove_file(&path);
+    let mut api = ledgerly_sample::forex::create_with_forex(&path, sample_clock()).unwrap();
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let usd = *books.masters.currencies.keys().next().unwrap();
+    let journal = books
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.base == ledgerly_model::BaseVoucherKind::Journal && t.active)
+        .unwrap()
+        .id;
+    let forex = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == ledgerly_sample::forex::FOREX_LEDGER)
+        .unwrap()
+        .id;
+    for command in [
+        Command::Currency(ledgerly_api::CurrencyCommand::SetRates {
+            date: date!(2026 - 11 - 21),
+            rates: vec![ledgerly_api::DatedRates {
+                currency: usd,
+                standard: Some(Rate(Decimal::from(84))),
+                selling: None,
+                buying: None,
+            }],
+        }),
+        Command::Currency(ledgerly_api::CurrencyCommand::SetVoucherClasses {
+            voucher_type: journal,
+            classes: vec![ledgerly_model::VoucherClass {
+                name: "Forex Gain Or Loss".to_owned(),
+                forex_gain_loss: Some(forex),
+            }],
+        }),
+    ] {
+        match api.execute(command) {
+            Ok(ledgerly_core::Outcome::Value(_)) => {}
+            other => panic!("the forex class fixture was not made: {other:?}"),
+        }
+    }
+    api
+}
+
 fn godavari_forex_export_file(dir: &Path) -> Api {
     use ledgerly_app::screens::item_invoice::ItemInvoiceScreen;
     let path = dir.join("snapshot-forex-export.ledgerly");
@@ -5447,6 +5506,33 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::B, Modifiers::ALT)])
             .expect_bar("Currencies", "Opening bills of a ledger")
             .on(Fixture::GodavariForex),
+        shot("currencies.voucher-class", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::V, Modifiers::ALT)])
+            .type_text("Forex Gain Or Loss")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("Yes")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("Forex Gain/Loss")
+            .expect_bar("Currencies", "Journal voucher class")
+            .on(Fixture::GodavariForex),
+        // A journal of the class for forex gain/loss adjustments (s26): the mock's
+        // `journal.forex-class-pick` (the class asked for first) and `journal.forex-class` (Gulf
+        // Agro Imports selected; the Dollar Account, listed first, is not).
+        shot("journal.forex-class-pick", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariForexClass)
+            .wait(30)
+            .expect_bar("Journal", "Journal, forex gain/loss class"),
+        shot("journal.forex-class", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariForexClass)
+            .wait(30)
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .press(&[(Key::J, NONE), (Key::Space, NONE)])
+            .wait(60)
+            .expect_bar("Journal", "Journal, forex gain/loss class"),
         // The cheque books screen (s25): the mock's `cheque-book.*`.
         shot("cheque-book.default", &[palette])
             .query("Cheque books")

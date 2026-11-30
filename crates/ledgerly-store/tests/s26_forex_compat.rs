@@ -223,3 +223,38 @@ fn masters_with_no_opening_bills_write_no_opening_bills_and_read_back_without_th
     let back: ledgerly_model::Masters = ciborium::from_reader(bytes.as_slice()).unwrap();
     assert!(back.opening_bills.is_empty());
 }
+
+/// The Journal voucher type's class for forex gain/loss adjustments (round s26), stored beside the
+/// voucher type so a voucher type record written before it keeps its bytes.
+fn voucher_classes() -> ledgerly_model::VoucherClasses {
+    ledgerly_model::VoucherClasses {
+        voucher_type: VoucherTypeId(6),
+        classes: vec![ledgerly_model::VoucherClass {
+            name: "Forex Gain Or Loss".to_owned(),
+            forex_gain_loss: Some(LedgerId(41)),
+        }],
+    }
+}
+
+#[test]
+fn voucher_classes_round_trip_through_the_record() {
+    for event in [
+        Event::MasterCreated(MasterSnapshot::VoucherClasses(voucher_classes())),
+        Event::MasterDeleted(MasterSnapshot::VoucherClasses(voucher_classes())),
+    ] {
+        let back: Event = ciborium::from_reader(cbor(&event).as_slice()).unwrap();
+        assert_eq!(back, event);
+    }
+}
+
+/// Seen failing (2026-11-30) against a mutation that dropped `skip_serializing_if` from
+/// `Masters.voucher_classes`: the bytes then held `voucher_classes`, so a company's masters
+/// snapshot written by this round would differ from one written before it.
+#[test]
+fn masters_with_no_voucher_classes_write_no_voucher_classes_and_read_back_without_them() {
+    let mut bytes = Vec::new();
+    ciborium::into_writer(&ledgerly_model::Masters::default(), &mut bytes).unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("voucher_classes"));
+    let back: ledgerly_model::Masters = ciborium::from_reader(bytes.as_slice()).unwrap();
+    assert!(back.voucher_classes.is_empty());
+}

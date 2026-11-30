@@ -43,6 +43,7 @@ impl VoucherEntryScreen {
             CommandReply::Booked(result) => {
                 self.entry_print.remember(result.posted);
                 self.confirm_saved();
+                self.forex_class.saved();
             }
             CommandReply::Unsupported(u) => {
                 self.save_failed(&format!("not supported yet: {} ({})", u.what, u.reason));

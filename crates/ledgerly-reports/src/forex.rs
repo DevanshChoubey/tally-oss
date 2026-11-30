@@ -43,7 +43,7 @@
 //! adjustment ([`ledgerly_model::ForexAmount::is_adjustment`]) against each bill and ledger with a
 //! gain or loss, and the total on the forex gain/loss ledger. Once posted, the report shows nil.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
     CurrencyId, Date, Decimal, LedgerId, Outcome, Paise, Rate, SignedAmount, VoucherId,
@@ -566,6 +566,26 @@ pub fn forex_adjustment(
     voucher_type: VoucherTypeId,
     forex_ledger: LedgerId,
 ) -> Result<Outcome<Option<Voucher>>, ReportError> {
+    forex_adjustment_of(books, as_of, id, voucher_type, forex_ledger, None)
+}
+
+/// As [`forex_adjustment`], restricted to the ledgers in `only` when it is given: a journal of a
+/// class for forex gain/loss adjustments adjusts the ledgers the user selects among those with a
+/// gain or loss (<https://help.tallysolutions.com/account-for-forex-gain-or-loss/>, read
+/// 2026-11-30). Each selected ledger's line and bills are the same as in the whole draft, and the
+/// forex ledger takes the selected lines' total. `None` when no selected ledger has a gain or
+/// loss.
+///
+/// # Errors
+/// As [`forex_gain_loss`].
+pub fn forex_adjustment_of(
+    books: &Books,
+    as_of: Date,
+    id: VoucherId,
+    voucher_type: VoucherTypeId,
+    forex_ledger: LedgerId,
+    only: Option<&BTreeSet<LedgerId>>,
+) -> Result<Outcome<Option<Voucher>>, ReportError> {
     let list = match entries(books, None, as_of)? {
         Outcome::Value(list) => list,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -574,6 +594,9 @@ pub fn forex_adjustment(
     let mut forex = Vec::new();
     let mut total = Paise::ZERO;
     for d in drafts(list)? {
+        if only.is_some_and(|set| !set.contains(&d.ledger)) {
+            continue;
+        }
         if d.amount.is_zero() {
             return Ok(Outcome::unsupported(
                 "forex adjustment",

@@ -146,6 +146,15 @@ pub enum CurrencyCommand {
         /// The bills, in the order entered.
         bills: Vec<ledgerly_model::OpeningBill>,
     },
+    /// Save the voucher classes of a Journal voucher type, replacing those it had; a class may be
+    /// a "Class for Forex Gain/Loss Adjustments" with its forex ledger (the help's "Account for
+    /// Forex Gain or Loss"). No classes removes them.
+    SetVoucherClasses {
+        /// The Journal voucher type.
+        voucher_type: ledgerly_core::VoucherTypeId,
+        /// The classes, in the order entered.
+        classes: Vec<ledgerly_model::VoucherClass>,
+    },
 }
 
 /// Runs `cmd` against `books` with the period lock `lock` and returns the events to commit.
@@ -257,6 +266,10 @@ fn run_currency(cmd: CurrencyCommand, books: &Books) -> Result<Outcome<Vec<Event
         CurrencyCommand::SetOpeningBills { ledger, bills } => {
             ledgerly_engine::opening_bills::set_opening_bills(ledger, bills, books)
         }
+        CurrencyCommand::SetVoucherClasses {
+            voucher_type,
+            classes,
+        } => ledgerly_engine::voucher_class::set_voucher_classes(voucher_type, classes, books),
     }
 }
 
@@ -798,7 +811,8 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
             | CurrencyCommand::Delete(_)
             | CurrencyCommand::SetRates { .. }
             | CurrencyCommand::SetLedgerCurrency { .. }
-            | CurrencyCommand::SetOpeningBills { .. },
+            | CurrencyCommand::SetOpeningBills { .. }
+            | CurrencyCommand::SetVoucherClasses { .. },
         )
         | Command::AlterVoucherType(_)
         | Command::AlterVoucher(_)
@@ -820,7 +834,8 @@ fn created_id(event: &Event) -> Option<CreatedId> {
         MasterSnapshot::Ledger(l) => Some(CreatedId::Ledger(l.id)),
         MasterSnapshot::VoucherType(_)
         | MasterSnapshot::LedgerCurrency(_)
-        | MasterSnapshot::OpeningBills(_) => None,
+        | MasterSnapshot::OpeningBills(_)
+        | MasterSnapshot::VoucherClasses(_) => None,
         MasterSnapshot::Unit(u) => Some(CreatedId::Unit(u.id)),
         MasterSnapshot::StockGroup(g) => Some(CreatedId::StockGroup(g.id)),
         MasterSnapshot::StockItem(i) => Some(CreatedId::StockItem(i.id)),

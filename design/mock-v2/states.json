@@ -1015,6 +1015,20 @@
    "description": "A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."
   },
   {
+   "id": "journal.forex-class-pick",
+   "kind": "happy",
+   "hash": "screen=journal&state=forex-class-pick",
+   "title": "Journal, choosing the voucher class",
+   "description": "F7 on a Journal type with a class for forex gain/loss adjustments asks for the voucher class first: Not Applicable or Forex Gain Or Loss, the cursor on the class."
+  },
+  {
+   "id": "journal.forex-class",
+   "kind": "happy",
+   "hash": "screen=journal&state=forex-class",
+   "title": "Journal in the forex gain/loss class",
+   "description": "F7 with the class Forex Gain Or Loss: the ledgers with a forex gain or loss on 21 Nov 2026, each with the engine's amount; the Dollar Account is not selected and Gulf Agro Imports is, so saving posts Gulf Agro Imports Dr 1,000.00 and Forex Gain/Loss Cr 1,000.00."
+  },
+  {
    "id": "balance-sheet.voucher",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher",
@@ -2133,6 +2147,13 @@
    "hash": "screen=currencies&state=bills",
    "title": "Currencies, opening bills of a ledger",
    "description": "Alt+B: a bill-wise party ledger and its opening bills, one a line, each in a foreign currency at its own rate or in rupees; the opening balance becomes their total."
+  },
+  {
+   "id": "currencies.voucher-class",
+   "kind": "happy",
+   "hash": "screen=currencies&state=voucher-class",
+   "title": "Currencies, Journal voucher class",
+   "description": "Alt+V: a voucher class of the Journal voucher type for forex gain/loss adjustments, its name, Class for Forex Gain/Loss Adjustments set to Yes and the forex gain/loss ledger, as the help makes it on the Journal voucher type."
   },
   {
    "id": "cheque-book.default",

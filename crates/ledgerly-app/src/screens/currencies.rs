@@ -29,6 +29,9 @@
 //! Alt+B breaks a bill-wise party's opening balance into bills, each in a foreign currency at its
 //! own rate (the currency FAQ, Q2; see [`bills`]).
 //!
+//! Alt+V makes a voucher class of the Journal voucher type for forex gain/loss adjustments (the
+//! help's "Account for Forex Gain or Loss"; see [`class`]).
+//!
 //! Ctrl+A saves through the engine as an audited master change; a refusal keeps the form open
 //! with the engine's reason. Esc closes a form. The screen is read again after each change.
 
@@ -59,7 +62,9 @@ use crate::ui::{a11y, para_text, tokens};
 use crate::worker::ApiWorker;
 
 pub mod bills;
+pub mod class;
 pub use bills::BillsForm;
+pub use class::ClassForm;
 
 /// The room kept between the subtitle and the head buttons.
 const HEAD_GAP: f32 = 24.0;
@@ -224,6 +229,8 @@ pub enum Form {
     Adjust(AdjustForm),
     /// The opening bills of a bill-wise party ledger (Alt+B).
     Bills(BillsForm),
+    /// A voucher class of the Journal voucher type (Alt+V).
+    Class(ClassForm),
 }
 
 /// The forex gain or loss adjustment form's typed text.
@@ -280,6 +287,11 @@ enum Changed {
         ledger: String,
         count: usize,
         result: Result<SignedAmount, String>,
+    },
+    /// A voucher class was saved on the Journal voucher type (its name).
+    Class {
+        name: String,
+        result: Result<String, String>,
     },
     /// A ledger's currency was set.
     Ledger {
@@ -467,6 +479,7 @@ impl CurrenciesScreen {
             Form::Alter(f) => self.save_alter(worker, &f),
             Form::Adjust(f) => self.save_adjust(worker, &f),
             Form::Bills(f) => self.save_bills(worker, &f),
+            Form::Class(f) => self.save_class(worker, &f),
         };
         match started {
             Ok(()) => self.form_error = None,
@@ -584,6 +597,15 @@ impl CurrenciesScreen {
         Ok(())
     }
 
+    fn save_class(&mut self, worker: &ApiWorker, f: &ClassForm) -> Result<(), String> {
+        let typed = class::parse_class(f)?;
+        self.job.start(worker, move |api: &mut Api| Changed::Class {
+            name: typed.name.clone(),
+            result: class::save_class(api, &typed),
+        });
+        Ok(())
+    }
+
     fn save_ledger(&mut self, worker: &ApiWorker, f: &LedgerForm) -> Result<(), String> {
         let ledger = f.ledger.trim().to_owned();
         let symbol = f.currency.trim().to_owned();
@@ -610,6 +632,19 @@ impl CurrenciesScreen {
             }
         });
         Ok(())
+    }
+
+    /// A voucher class was saved on the Journal type `result` names, or refused.
+    fn finish_class(&mut self, name: &str, result: Result<String, String>) {
+        match result {
+            Ok(journal) => self.finish_form(Ok(()), || {
+                tf(
+                    "currencies.saved_class",
+                    &[("name", name), ("type", &journal)],
+                )
+            }),
+            Err(why) => self.finish_form(Err(why), String::new),
+        }
     }
 
     fn finish(&mut self, done: Done<Changed>) {
@@ -667,6 +702,7 @@ impl CurrenciesScreen {
                 }
                 Err(why) => self.finish_form(Err(why), String::new),
             },
+            Changed::Class { name, result } => self.finish_class(&name, result),
             Changed::Ledger {
                 ledger,
                 currency,
@@ -738,6 +774,7 @@ impl CurrenciesScreen {
         // Alt+J first: the plain J below would take it otherwise.
         let adjust = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::J));
         let opening_bills = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::B));
+        let voucher_class = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::V));
         let (new, rates, ledger, down, up, alter) = ui.input_mut(|i| {
             (
                 i.consume_key(Modifiers::ALT, Key::C),
@@ -754,6 +791,8 @@ impl CurrenciesScreen {
             self.open(Form::Adjust(AdjustForm::default()));
         } else if opening_bills {
             self.open(Form::Bills(BillsForm::default()));
+        } else if voucher_class {
+            self.open(Form::Class(ClassForm::default()));
         } else if alter {
             self.open_alter();
         } else if new {
@@ -1309,6 +1348,8 @@ fn draw_kept(ui: &mut Ui, state: &CurrenciesState) {
         ("Alt+L", "currencies.key.ledger"),
         ("Enter", "currencies.key.alter"),
         ("Alt+J", "currencies.key.adjust"),
+        ("Alt+B", "currencies.key.bills"),
+        ("Alt+V", "currencies.key.class"),
     ];
     let rows = keys
         .iter()
@@ -1363,6 +1404,7 @@ fn draw_form(ui: &mut Ui, form: &mut Form, error: Option<&str>, focus: bool) -> 
         Form::Alter(f) => draw_new_fields(ui, &mut f.fields, "currencies.alter.title", focus),
         Form::Adjust(f) => draw_adjust_fields(ui, f, focus),
         Form::Bills(f) => bills::draw_bills_fields(ui, f, focus),
+        Form::Class(f) => class::draw_class_fields(ui, f, focus),
     }
     if let Some(error) = error {
         icon_note(ui, NoteKind::Bad, error);
@@ -1538,6 +1580,7 @@ impl Screen for CurrenciesScreen {
             Some(Form::Alter(_)) => t("currencies.alter.title"),
             Some(Form::Adjust(_)) => t("currencies.adjust.title"),
             Some(Form::Bills(_)) => t("currencies.bills.title"),
+            Some(Form::Class(_)) => t("currencies.class.title"),
             None => t("currencies.title"),
         }
     }
@@ -1551,7 +1594,12 @@ impl Screen for CurrenciesScreen {
                 KeyHint::new("Esc", t("currencies.kb.close")),
             ],
             Some(
-                Form::New(_) | Form::Rates(_) | Form::Ledger(_) | Form::Adjust(_) | Form::Bills(_),
+                Form::New(_)
+                | Form::Rates(_)
+                | Form::Ledger(_)
+                | Form::Adjust(_)
+                | Form::Bills(_)
+                | Form::Class(_),
             ) => vec![
                 KeyHint::new("Ctrl+A", t("currencies.kb.save")),
                 KeyHint::new("Tab", t("currencies.kb.next")),
@@ -1565,6 +1613,7 @@ impl Screen for CurrenciesScreen {
                 KeyHint::new("Alt+L", t("currencies.kb.ledger")),
                 KeyHint::new("Alt+J", t("currencies.kb.adjust")),
                 KeyHint::new("Alt+B", t("currencies.kb.bills")),
+                KeyHint::new("Alt+V", t("currencies.kb.class")),
             ],
         }
     }

@@ -305,6 +305,9 @@ fn put(m: &mut Masters, snapshot: MasterSnapshot) {
         MasterSnapshot::OpeningBills(x) => {
             m.opening_bills.insert(x.ledger, x);
         }
+        MasterSnapshot::VoucherClasses(x) => {
+            m.voucher_classes.insert(x.voucher_type, x);
+        }
     }
 }
 
