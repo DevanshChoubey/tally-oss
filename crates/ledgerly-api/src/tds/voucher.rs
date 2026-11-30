@@ -335,6 +335,8 @@ impl Api {
             amount: shape.base,
             earlier: earlier_credits(&books, &roles, voucher, shape.party)?,
             buyer: deductor.buyer_years.get(&year.start.year()).copied(),
+            bank_payer: false,
+            senior_citizen: None,
         };
         Ok(deduct_tds(&input)?.map(Some))
     }

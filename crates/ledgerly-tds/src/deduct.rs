@@ -74,6 +74,11 @@ pub struct TdsInput {
     /// Central Government has notified (1961 s.194Q Explanation; 2025 s.402(6)). `None`: not
     /// answered.
     pub buyer: Option<bool>,
+    /// The company is a bank, a co-operative bank or a post office (interest limits).
+    pub bank_payer: bool,
+    /// For an individual payee, whether they are a senior citizen in the year (resident and
+    /// sixty or more at any time in it); `None` when not recorded.
+    pub senior_citizen: Option<bool>,
 }
 
 /// Where the rate came from.
@@ -173,6 +178,42 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
         Outcome::Value(rule) => rule,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
+    let (section, bank_limit) = match (rule.payer, input.bank_payer) {
+        (PayerRule::Interest(bank), true) => {
+            if !input.deductor.must_deduct() {
+                return Ok(Outcome::unsupported(
+                    format!("{}: a bank within the turnover limit", rule.section),
+                    "The TDS details say the company is a bank, co-operative bank or post office \
+                     and also an individual or HUF within the turnover limit; correct one of \
+                     them.",
+                ));
+            }
+            let senior = match input.deductee {
+                DeducteeType::IndividualHuf => match input.senior_citizen {
+                    Some(senior) => senior,
+                    None => {
+                        return Ok(Outcome::unsupported(
+                            format!("{}: is the payee a senior citizen", rule.section),
+                            "Interest paid by a bank, co-operative bank or post office has a \
+                             higher limit for a senior citizen (a resident sixty or more at any \
+                             time in the year). Record the party's date of birth, or that it is \
+                             not an individual, in its TDS details.",
+                        ));
+                    }
+                },
+                DeducteeType::Company | DeducteeType::Firm | DeducteeType::Other => false,
+            };
+            if senior {
+                (bank.senior_section, Some(bank.senior_limit))
+            } else {
+                (bank.other_section, Some(bank.other_limit))
+            }
+        }
+        (PayerRule::Interest(_), false)
+        | (PayerRule::SpecifiedPerson | PayerRule::Buyer | PayerRule::AnyPerson { .. }, _) => {
+            (rule.section, None)
+        }
+    };
     let certificate = input.certificate.as_ref().filter(|c| c.covers(input.date));
     let (rate, rate_basis) = match (certificate, input.pan_furnished) {
         (Some(c), true) => (c.rate, RateBasis::LowerCertificate),
@@ -213,7 +254,7 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
         Ok(TdsWorking {
             regime: rule.regime,
             nature: input.nature,
-            section: rule.section.to_owned(),
+            section: section.to_owned(),
             citation: rule.citation.to_owned(),
             deductee: input.deductee,
             rate,
@@ -251,7 +292,8 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             }
         },
         (PayerRule::SpecifiedPerson | PayerRule::AnyPerson { .. }, true) => rule.aggregate_limit,
-        (PayerRule::SpecifiedPerson, false) => {
+        (PayerRule::Interest(_), true) => bank_limit.or(rule.aggregate_limit),
+        (PayerRule::SpecifiedPerson | PayerRule::Interest(_), false) => {
             return Ok(Outcome::Value(working(
                 DeductionStatus::NotRequired,
                 Paise::ZERO,

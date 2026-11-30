@@ -24,8 +24,8 @@ pub enum TdsNature {
     VirtualDigitalAsset,
     /// A sum for the purchase of goods, by a buyer (1961 s.194Q; 2025 Sl. 8(ii)).
     PurchaseOfGoods,
-    /// Interest other than interest on securities, paid by other than a bank, a co-operative
-    /// bank or a post office (2025 s.393(1) Table Sl. 5(iii)).
+    /// Interest other than interest on securities (1961 s.194A; 2025 s.393(1) Table Sl. 5(ii)
+    /// and 5(iii)).
     Interest,
 }
 
@@ -74,7 +74,7 @@ impl TdsNature {
             TdsNature::Perquisite => "Benefits or perquisites of business or profession",
             TdsNature::VirtualDigitalAsset => "Transfer of a virtual digital asset",
             TdsNature::PurchaseOfGoods => "Purchase of goods",
-            TdsNature::Interest => "Interest other than on securities (payer not a bank)",
+            TdsNature::Interest => "Interest other than interest on securities",
         }
     }
 }

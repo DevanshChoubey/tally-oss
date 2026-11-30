@@ -21,6 +21,22 @@
 //! (no rule is Unsupported), so it was checked by leaving the rule open-ended (`to: None`): the
 //! 1-4-2027 case failed, and passes with the end date restored. Interest's rate is the Finance
 //! Act 2026 First Schedule Part II (incometaxindia.gov.in/finance-acts, read 2026-11-30).
+//!
+//! Interest under the 1961 Act (s.194A, 2024-25 and 2025-26) and from a bank: the earlier
+//! `interest_outside_the_2026_27_tax_year_is_unsupported` (2026-03-31 refused) and
+//! `interest_is_form_140_code_1022_and_has_no_form_26q_code` (26Q refused) changed expectation
+//! once s.194A was built, and are now `interest_outside_the_years_read_is_unsupported` and
+//! `interest_rows_take_94a_and_1020_1021_or_1022_by_provision`. Seven tests failed against a
+//! stub with `bank_payer` and `senior_citizen` inputs the engine ignored, no 1961 rule versions
+//! and no 94A/1020/1021 codes. `interest_outside_the_years_read_is_unsupported` and
+//! `a_bank_within_the_individual_turnover_limit_is_refused` passed against that stub; they were
+//! checked by leaving the 2025 rule open-ended and by skipping the bank-within-limit refusal:
+//! each failed, and passes with the code restored. Only the 1-4-2027 half of the first was
+//! break-checked: its 2024-03-31 half is refused by `regime_for` (rules start 1-4-2024), and
+//! starting the 2024-25 interest rule on 1-4-2023 did not fail it. Rates in force for 2024-25 and 2025-26: the
+//! Finance Act 2024 (No. 1) and (No. 2) and Finance Act 2025 First Schedule Part II
+//! (incometaxindia.gov.in/finance-acts, read 2026-11-30); s.194A(3)(i) before and after its
+//! substitution by Act No. 7 of 2025 (incometaxindia.gov.in/income-tax-act, read 2026-11-30).
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
 
@@ -47,6 +63,8 @@ fn input(date: time::Date, nature: TdsNature, deductee: DeducteeType, amount: Pa
         amount,
         earlier: Vec::new(),
         buyer: None,
+        bank_payer: false,
+        senior_citizen: None,
     }
 }
 
@@ -77,7 +95,8 @@ fn code_by(
     deductee: DeducteeType,
     deductor: DeductorStatus,
 ) -> &'static str {
-    match tds_section_code(form, nature, deductee, deductor) {
+    // The provision only picks the code for interest, which its own test covers.
+    match tds_section_code(form, nature, deductee, deductor, "") {
         Outcome::Value(c) => c,
         Outcome::Unsupported(u) => panic!("{form:?} {nature:?}: {u:?}"),
     }
@@ -289,7 +308,7 @@ fn vda_rows_take_94s_and_1037_by_the_payer() {
     ] {
         assert!(
             matches!(
-                tds_section_code(form, vda, party, deductor),
+                tds_section_code(form, vda, party, deductor, ""),
                 Outcome::Unsupported(_)
             ),
             "{form:?} {deductor:?}"
@@ -452,11 +471,11 @@ fn interest_to_an_individual_is_taxed_at_10_percent_and_rs_10000_is_below_the_li
 }
 
 #[test]
-fn interest_outside_the_2026_27_tax_year_is_unsupported() {
-    // provenance: derived — the rate is "Rates in force"; only the Finance Act 2026 Part II
-    // (tax year 2026-27) was read. Before 1-4-2026 the 1961 Act's s.194A rate in force (Finance
-    // Act 2025) was not read; from 1-4-2027 the next Finance Act sets it.
-    for date in [date!(2026 - 03 - 31), date!(2027 - 04 - 01)] {
+fn interest_outside_the_years_read_is_unsupported() {
+    // provenance: derived — the rate is "rates in force", set by each year's Finance Act. Read:
+    // Finance Act 2024 (No. 1) and (No. 2) for 2024-25, Finance Act 2025 for 2025-26 and
+    // Finance Act 2026 for 2026-27. Before 1-4-2024 and from 1-4-2027 none was read.
+    for date in [date!(2024 - 03 - 31), date!(2027 - 04 - 01)] {
         let out = deduct_tds(&input(
             date,
             TdsNature::Interest,
@@ -470,25 +489,213 @@ fn interest_outside_the_2026_27_tax_year_is_unsupported() {
     }
 }
 
+fn bank(date: time::Date, deductee: DeducteeType, senior: Option<bool>, amount: Paise) -> TdsInput {
+    let mut i = input(date, TdsNature::Interest, deductee, amount);
+    i.bank_payer = true;
+    i.senior_citizen = senior;
+    i
+}
+
 #[test]
-fn interest_is_form_140_code_1022_and_has_no_form_26q_code() {
-    // provenance: observed — Form 140 version 1.1 Annexure 2: 1022, "393(1) [Table: Sl. No.
-    // 5(iii)]" interest other than interest on securities by a specified person.
-    assert_eq!(
-        code(
-            StatementForm::Form140,
-            TdsNature::Interest,
-            DeducteeType::Firm
-        ),
-        "1022"
+fn interest_in_2024_25_from_a_payer_other_than_a_bank_crosses_rs_5000() {
+    // provenance: derived — 1961 s.194A(1): rates in force; (3)(i)(b) before its substitution
+    // by Act No. 7 of 2025 w.e.f. 1-4-2025 (footnotes 24-27): Rs 5,000 where the payer is not a
+    // bank, co-operative bank or post office. Finance Act 2024 (No. 1) s.2(b)(i), First
+    // Schedule Part II item 2(a)(i): domestic company, interest other than "Interest on
+    // securities", 10 per cent. Year's interest 3,000 + 2,500 = 5,500 > 5,000: this credit
+    // 2,500 x 10% = 250.00; the earlier 3,000 x 10% = 300.00; total 550.00.
+    let mut i = input(
+        date!(2024 - 06 - 30),
+        TdsNature::Interest,
+        DeducteeType::Company,
+        rs(2_500),
     );
-    assert!(matches!(
-        tds_section_code(
-            StatementForm::Form26Q,
-            TdsNature::Interest,
-            DeducteeType::Firm,
-            DeductorStatus::NotIndividualHuf
-        ),
-        Outcome::Unsupported(_)
+    i.earlier.push(earlier(
+        "V1",
+        date!(2024 - 05 - 31),
+        TdsNature::Interest,
+        rs(3_000),
     ));
+    let w = worked(&i);
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.regime, Regime::Act1961);
+    assert_eq!(w.section, "194A");
+    assert_eq!(w.rate, Rate(Decimal::from(10)));
+    assert_eq!(w.tax_on_bill, rs(250));
+    assert_eq!(w.catch_up.len(), 1);
+    assert_eq!(w.catch_up[0].tax, rs(300));
+    assert_eq!(w.total_tax, rs(550));
+    let w = worked(&input(
+        date!(2025 - 03 - 31),
+        TdsNature::Interest,
+        DeducteeType::IndividualHuf,
+        rs(5_000),
+    ));
+    assert_eq!(w.status, DeductionStatus::BelowThreshold);
+}
+
+#[test]
+fn interest_in_2025_26_from_a_payer_other_than_a_bank_crosses_rs_10000() {
+    // provenance: derived — 1961 s.194A(3)(i)(b) as substituted by Act No. 7 of 2025 w.e.f.
+    // 1-4-2025: Rs 10,000. Finance Act 2025 First Schedule Part II item 1(a)(i): resident
+    // person other than a company, 10 per cent. 10,001 x 10% = 1,000.10.
+    let w = worked(&input(
+        date!(2025 - 04 - 01),
+        TdsNature::Interest,
+        DeducteeType::IndividualHuf,
+        rs(10_000),
+    ));
+    assert_eq!(w.status, DeductionStatus::BelowThreshold);
+    let w = worked(&input(
+        date!(2026 - 03 - 31),
+        TdsNature::Interest,
+        DeducteeType::IndividualHuf,
+        rs(10_001),
+    ));
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.section, "194A");
+    assert_eq!(w.total_tax, Paise::new(100_010));
+}
+
+#[test]
+fn bank_interest_in_2024_25_is_limited_at_rs_40000_or_rs_50000_for_a_senior_citizen() {
+    // provenance: derived — 1961 s.194A(3)(i)(a) before 1-4-2025: Rs 40,000 where the payer is
+    // a banking company, co-operative bank or post office, and Rs 50,000 where the payee is a
+    // senior citizen (Explanation: resident, sixty or more at any time in the year). 10 per
+    // cent (Finance Act 2024 (No. 1) Part II item 1(a)(i)). 40,001 x 10% = 4,000.10;
+    // 50,001 x 10% = 5,000.10.
+    let d = date!(2024 - 09 - 30);
+    let other = DeducteeType::IndividualHuf;
+    assert_eq!(
+        worked(&bank(d, other, Some(false), rs(40_000))).status,
+        DeductionStatus::BelowThreshold
+    );
+    assert_eq!(
+        worked(&bank(d, other, Some(false), rs(40_001))).total_tax,
+        Paise::new(400_010)
+    );
+    assert_eq!(
+        worked(&bank(d, other, Some(true), rs(50_000))).status,
+        DeductionStatus::BelowThreshold
+    );
+    let w = worked(&bank(d, other, Some(true), rs(50_001)));
+    assert_eq!(w.total_tax, Paise::new(500_010));
+    assert_eq!(w.section, "194A");
+    let w = worked(&bank(d, DeducteeType::Firm, None, rs(40_001)));
+    assert_eq!(w.total_tax, Paise::new(400_010));
+}
+
+#[test]
+fn bank_interest_in_2025_26_is_limited_at_rs_50000_or_rs_100000_for_a_senior_citizen() {
+    // provenance: derived — 1961 s.194A(3)(i)(a) as substituted by Act No. 7 of 2025 w.e.f.
+    // 1-4-2025: Rs 1,00,000 for a senior citizen payee and Rs 50,000 in any other case, where
+    // the payer is a banking company, co-operative bank or post office; 10 per cent (Finance Act
+    // 2025 Part II items 1(a)(i), 2(a)(i)). 50,001 x 10% = 5,000.10; 1,00,001 x 10% =
+    // 10,000.10.
+    let d = date!(2025 - 12 - 31);
+    let ind = DeducteeType::IndividualHuf;
+    assert_eq!(
+        worked(&bank(d, ind, Some(false), rs(50_000))).status,
+        DeductionStatus::BelowThreshold
+    );
+    assert_eq!(
+        worked(&bank(d, ind, Some(false), rs(50_001))).total_tax,
+        Paise::new(500_010)
+    );
+    assert_eq!(
+        worked(&bank(d, ind, Some(true), rs(100_000))).status,
+        DeductionStatus::BelowThreshold
+    );
+    assert_eq!(
+        worked(&bank(d, ind, Some(true), rs(100_001))).total_tax,
+        Paise::new(1_000_010)
+    );
+    assert_eq!(
+        worked(&bank(d, DeducteeType::Company, None, rs(50_001))).total_tax,
+        Paise::new(500_010)
+    );
+}
+
+#[test]
+fn bank_interest_in_2026_27_is_sl_5_ii_with_its_own_limits() {
+    // provenance: derived — 2025 s.393(1) Table Sl. 5(ii): interest other than interest on
+    // securities by a banking company, co-operative society engaged in banking or post office;
+    // rates in force (Finance Act 2026 Part II items 1(a)(i), 2(a)(i): 10 per cent); threshold
+    // D(a) Rs 1,00,000 for a senior citizen, D(b) Rs 50,000 in any other case.
+    let d = date!(2026 - 07 - 31);
+    let ind = DeducteeType::IndividualHuf;
+    let w = worked(&bank(d, ind, Some(true), rs(100_000)));
+    assert_eq!(w.status, DeductionStatus::BelowThreshold);
+    assert_eq!(w.section, "393(1) Sl. 5(ii) D(a)");
+    let w = worked(&bank(d, ind, Some(true), rs(100_001)));
+    assert_eq!(w.total_tax, Paise::new(1_000_010));
+    let w = worked(&bank(d, ind, Some(false), rs(50_001)));
+    assert_eq!(w.section, "393(1) Sl. 5(ii) D(b)");
+    assert_eq!(w.total_tax, Paise::new(500_010));
+    let w = worked(&bank(d, DeducteeType::Other, None, rs(50_000)));
+    assert_eq!(w.status, DeductionStatus::BelowThreshold);
+    assert_eq!(w.section, "393(1) Sl. 5(ii) D(b)");
+}
+
+#[test]
+fn bank_interest_to_an_individual_or_huf_whose_age_is_not_recorded_is_unsupported() {
+    // provenance: derived — the bank limit turns on whether the payee is a senior citizen
+    // (1961 s.194A(3)(i)(a) and its Explanation; 2025 Sl. 5(ii) D(a)/(b)); for an individual or
+    // HUF the books must say so.
+    for d in [
+        date!(2024 - 09 - 30),
+        date!(2025 - 09 - 30),
+        date!(2026 - 09 - 30),
+    ] {
+        let out = deduct_tds(&bank(d, DeducteeType::IndividualHuf, None, rs(60_000)));
+        assert!(matches!(out, Ok(Outcome::Unsupported(_))), "{d}: {out:?}");
+    }
+}
+
+#[test]
+fn a_bank_within_the_individual_turnover_limit_is_refused() {
+    // provenance: derived — a banking company, co-operative bank or post office is not an
+    // individual or HUF, so the two answers in the TDS details contradict each other.
+    let mut i = bank(
+        date!(2025 - 09 - 30),
+        DeducteeType::Company,
+        None,
+        rs(60_000),
+    );
+    i.deductor = DeductorStatus::IndividualHufWithinLimit;
+    assert!(matches!(deduct_tds(&i), Ok(Outcome::Unsupported(_))));
+}
+
+#[test]
+fn interest_rows_take_94a_and_1020_1021_or_1022_by_provision() {
+    // provenance: observed — Form 26Q version 7.8 Annexure 2: 94A, section 194A. Form 140
+    // version 1.1 Annexure 2: 1020 "393(1) [Table: Sl. No. 5(ii).D(a)]", 1021 "[Table: Sl. No.
+    // 5(ii).D(b)]", 1022 "[Table: Sl. No. 5(iii)]".
+    let by = DeductorStatus::NotIndividualHuf;
+    let at = |form, section| match tds_section_code(
+        form,
+        TdsNature::Interest,
+        DeducteeType::Firm,
+        by,
+        section,
+    ) {
+        Outcome::Value(c) => c,
+        Outcome::Unsupported(u) => panic!("{form:?} {section}: {u:?}"),
+    };
+    assert_eq!(at(StatementForm::Form26Q, "194A"), "94A");
+    assert_eq!(at(StatementForm::Form140, "393(1) Sl. 5(ii) D(a)"), "1020");
+    assert_eq!(at(StatementForm::Form140, "393(1) Sl. 5(ii) D(b)"), "1021");
+    assert_eq!(at(StatementForm::Form140, "393(1) Sl. 5(iii)"), "1022");
+    for (form, section) in [
+        (StatementForm::Form140, "194A"),
+        (StatementForm::Form26Q, "393(1) Sl. 5(iii)"),
+    ] {
+        assert!(
+            matches!(
+                tds_section_code(form, TdsNature::Interest, DeducteeType::Firm, by, section),
+                Outcome::Unsupported(_)
+            ),
+            "{form:?} {section}"
+        );
+    }
 }

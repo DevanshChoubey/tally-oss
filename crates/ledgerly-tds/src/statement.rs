@@ -24,6 +24,7 @@ use ledgerly_core::{Date, Outcome, Paise, Rate};
 
 use crate::error::TdsError;
 use crate::nature::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
+use crate::pack::{S194A, S393_5II_OTHER, S393_5II_SENIOR, S393_5III};
 
 /// Which statement, and so which file format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -756,6 +757,7 @@ pub fn tds_section_code(
     nature: TdsNature,
     deductee: DeducteeType,
     deductor: DeductorStatus,
+    section: &str,
 ) -> Outcome<&'static str> {
     let code = match (form, nature) {
         (StatementForm::Form26Q, TdsNature::Contractor) => "94C",
@@ -802,14 +804,26 @@ pub fn tds_section_code(
         },
         (StatementForm::Form26Q, TdsNature::PurchaseOfGoods) => "94Q",
         (StatementForm::Form140, TdsNature::PurchaseOfGoods) => "1031",
-        (StatementForm::Form140, TdsNature::Interest) => "1022",
-        (StatementForm::Form26Q, TdsNature::Interest) => {
-            return Outcome::unsupported(
-                "Section code",
-                "interest is built under the Income-tax Act 2025 only (Form 140); a Form 26Q row \
-                 for section 194A is not built",
-            );
-        }
+        (StatementForm::Form26Q, TdsNature::Interest) => match section {
+            S194A => "94A",
+            other => {
+                return Outcome::unsupported(
+                    "Section code",
+                    format!("Form 26Q takes 94A for section 194A, not for {other}"),
+                );
+            }
+        },
+        (StatementForm::Form140, TdsNature::Interest) => match section {
+            S393_5II_SENIOR => "1020",
+            S393_5II_OTHER => "1021",
+            S393_5III => "1022",
+            other => {
+                return Outcome::unsupported(
+                    "Section code",
+                    format!("Form 140 names no interest code for {other}"),
+                );
+            }
+        },
         (StatementForm::Form27EQ | StatementForm::Form143, _) => {
             return Outcome::unsupported("Section code", "a TCS statement has no TDS rows");
         }

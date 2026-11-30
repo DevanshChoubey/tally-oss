@@ -74,6 +74,22 @@ pub enum PayerRule {
         /// The year's limit for an individual or HUF within the turnover limit.
         within_limit: WithinLimit,
     },
+    /// As [`PayerRule::SpecifiedPerson`], with the limits and provision of a payer that is a
+    /// bank, a co-operative bank or a post office ([`crate::TdsInput::bank_payer`]).
+    Interest(BankInterest),
+}
+
+/// The limits and provisions for interest paid by a bank, a co-operative bank or a post office.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct BankInterest {
+    /// The year's limit when the payee is a senior citizen.
+    pub senior_limit: Paise,
+    /// The provision when the payee is a senior citizen.
+    pub senior_section: &'static str,
+    /// The year's limit for any other payee.
+    pub other_limit: Paise,
+    /// The provision for any other payee.
+    pub other_section: &'static str,
 }
 
 /// The year's limit for an individual or HUF within the turnover limit, under
@@ -209,9 +225,36 @@ const C393_8II: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(ii): any person
      (s.402(6)); 0.1%; Note 1(b): on the sum exceeding fifty lakh rupees; s.397(2)(b)(i)(C): 5% \
      without PAN for Sl. 8(ii) (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-30).";
 
+/// The provision of interest other than interest on securities, Income-tax Act 1961.
+pub(crate) const S194A: &str = "194A";
+/// Interest by a bank, co-operative bank or post office to a senior citizen, 2025 Act.
+pub(crate) const S393_5II_SENIOR: &str = "393(1) Sl. 5(ii) D(a)";
+/// Interest by a bank, co-operative bank or post office to any other payee, 2025 Act.
+pub(crate) const S393_5II_OTHER: &str = "393(1) Sl. 5(ii) D(b)";
+/// Interest by any other specified person, 2025 Act.
+pub(crate) const S393_5III: &str = "393(1) Sl. 5(iii)";
+
+const C194A_FY24: &str = "Income-tax Act 1961 s.194A(1): rates in force; s.194A(3)(i) before \
+     its substitution by Act No. 7 of 2025 w.e.f. 1-4-2025: no deduction while the year's \
+     interest does not exceed Rs 40,000 where the payer is a banking company, co-operative bank \
+     or post office (Rs 50,000 where the payee is a senior citizen, a resident sixty or more at \
+     any time in the year) and Rs 5,000 in any other case; s.206AA: 20% without PAN \
+     (incometaxindia.gov.in/income-tax-act, read 2026-11-30). Rates in force for 2024-25: \
+     Finance Act 2024 (No. 1) s.2(b)(i) and Finance (No. 2) Act 2024, First Schedule Part II \
+     items 1(a)(i) and 2(a)(i): 10% for a resident other than a company and for a domestic \
+     company (incometaxindia.gov.in/finance-acts, read 2026-11-30).";
+const C194A_FY25: &str = "Income-tax Act 1961 s.194A(1): rates in force; s.194A(3)(i) as \
+     substituted by Act No. 7 of 2025 w.e.f. 1-4-2025: no deduction while the year's interest \
+     does not exceed Rs 50,000 where the payer is a banking company, co-operative bank or post \
+     office (Rs 1,00,000 where the payee is a senior citizen) and Rs 10,000 in any other case; \
+     s.206AA: 20% without PAN (incometaxindia.gov.in/income-tax-act, read 2026-11-30). Rates in \
+     force for 2025-26: Finance Act 2025 First Schedule Part II items 1(a)(i) and 2(a)(i): 10% \
+     (incometaxindia.gov.in/finance-acts, read 2026-11-30).";
 const C393_5III: &str = "Income-tax Act 2025 s.393(1) Table Sl. 5(iii): interest other than \
-     interest on securities, specified person other than a bank, co-operative bank or post office \
-     (Sl. 5(ii)); rate: rates in force; threshold Rs 10,000; s.397(2)(b)(i): 20% without PAN \
+     interest on securities, specified person other than a bank, co-operative bank or post office, \
+     threshold Rs 10,000; Sl. 5(ii): a banking company, co-operative society engaged in banking \
+     or post office, threshold D(a) Rs 1,00,000 for a senior citizen and D(b) Rs 50,000 in any \
+     other case; rate: rates in force; s.397(2)(b)(i): 20% without PAN \
      (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-30). Rates in force: Finance Act \
      2026 First Schedule Part II, items 1(a)(i) and 2(a)(i): 10% for a resident other than a \
      company and for a domestic company (incometaxindia.gov.in/finance-acts, read 2026-11-30).";
@@ -534,19 +577,69 @@ pub fn tds_rules() -> Vec<TdsRule> {
                 None,
             )
         },
-        rule(
-            Interest,
-            Act2025,
-            "393(1) Sl. 5(iii)",
-            C393_5III,
-            r2025,
-            Some(date!(2027 - 03 - 31)),
-            pct(10, 0),
-            pct(10, 0),
-            None,
-            Some(rupees(10_000)),
-            None,
-        ),
+        TdsRule {
+            payer: PayerRule::Interest(BankInterest {
+                senior_limit: rupees(50_000),
+                senior_section: S194A,
+                other_limit: rupees(40_000),
+                other_section: S194A,
+            }),
+            ..rule(
+                Interest,
+                Act1961,
+                S194A,
+                C194A_FY24,
+                FY24_START,
+                Some(date!(2025 - 03 - 31)),
+                pct(10, 0),
+                pct(10, 0),
+                None,
+                Some(rupees(5_000)),
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Interest(BankInterest {
+                senior_limit: rupees(100_000),
+                senior_section: S194A,
+                other_limit: rupees(50_000),
+                other_section: S194A,
+            }),
+            ..rule(
+                Interest,
+                Act1961,
+                S194A,
+                C194A_FY25,
+                FY25_START,
+                Some(LAST_1961),
+                pct(10, 0),
+                pct(10, 0),
+                None,
+                Some(rupees(10_000)),
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Interest(BankInterest {
+                senior_limit: rupees(100_000),
+                senior_section: S393_5II_SENIOR,
+                other_limit: rupees(50_000),
+                other_section: S393_5II_OTHER,
+            }),
+            ..rule(
+                Interest,
+                Act2025,
+                S393_5III,
+                C393_5III,
+                r2025,
+                Some(date!(2027 - 03 - 31)),
+                pct(10, 0),
+                pct(10, 0),
+                None,
+                Some(rupees(10_000)),
+                None,
+            )
+        },
     ]
 }
 

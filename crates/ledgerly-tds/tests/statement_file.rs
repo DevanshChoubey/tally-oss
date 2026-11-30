@@ -534,7 +534,7 @@ fn tds_section_codes_follow_annexure_2() {
         Commission, Contractor, DirectorRemuneration, ProfessionalFees, TechnicalFees,
     };
     let by = DeductorStatus::NotIndividualHuf;
-    let v = |f, n, d| match tds_section_code(f, n, d, by) {
+    let v = |f, n, d| match tds_section_code(f, n, d, by, "") {
         Outcome::Value(c) => c,
         Outcome::Unsupported(u) => panic!("{f:?} {n:?} {d:?}: {u:?}"),
     };
@@ -544,7 +544,7 @@ fn tds_section_codes_follow_annexure_2() {
     assert_eq!(v(Form26Q, TechnicalFees, Other), "4JA");
     assert_eq!(v(Form26Q, ProfessionalFees, IndividualHuf), "4JB");
     assert!(matches!(
-        tds_section_code(Form26Q, DirectorRemuneration, IndividualHuf, by),
+        tds_section_code(Form26Q, DirectorRemuneration, IndividualHuf, by, ""),
         Outcome::Unsupported(_)
     ));
     assert_eq!(v(Form140, Contractor, IndividualHuf), "1023");
@@ -556,7 +556,7 @@ fn tds_section_codes_follow_annexure_2() {
     assert_eq!(v(Form140, ProfessionalFees, Company), "1027");
     assert_eq!(v(Form140, DirectorRemuneration, IndividualHuf), "1028");
     assert!(matches!(
-        tds_section_code(StatementForm::Form143, Contractor, Company, by),
+        tds_section_code(StatementForm::Form143, Contractor, Company, by, ""),
         Outcome::Unsupported(_)
     ));
 }
