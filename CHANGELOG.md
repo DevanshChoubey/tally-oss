@@ -129,7 +129,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   specified person under s.206AB (the higher of twice the rate or 5%, remark U on the 26Q row):
   both before 1-4-2025, with the deductee's answer given the same way. A lower-collection
   certificate no longer lowers TCS on a receipt before 1-10-2024, when s.206C(9) first covered
-  s.206C(1H): such a receipt is refused.
+  s.206C(1H): such a receipt is refused. TDS for a deductee whose address is outside India is
+  refused: the natures of payment are for residents, and s.195 is not built.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.

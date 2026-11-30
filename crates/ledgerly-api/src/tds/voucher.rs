@@ -280,6 +280,20 @@ pub fn voucher_ref(id: VoucherId) -> String {
     id.0.to_string()
 }
 
+/// `true` when `party`'s address names a country other than India (an empty country is India). A
+/// name not on the country list is not taken as India either.
+fn address_outside_india(books: &Books, party: LedgerId) -> bool {
+    books
+        .masters
+        .ledgers
+        .get(&party)
+        .and_then(|l| l.party.as_ref())
+        .is_some_and(|p| {
+            let country = p.address.country.trim();
+            !country.is_empty() && ledgerly_model::country::country_code(country) != Some("IN")
+        })
+}
+
 fn books_or<T>(api: &Api) -> Result<Result<Books, Outcome<T>>, ApiError> {
     Ok(match api.books()? {
         Outcome::Value(b) => Ok(b),
@@ -319,6 +333,14 @@ impl Api {
         else {
             return unsupported("TDS without one deductee", "The party is not a deductee.");
         };
+        if address_outside_india(&books, shape.party) {
+            return unsupported(
+                "TDS on a payment to a party outside India",
+                "The natures of payment are for residents; a sum to a non-resident is taxed under \
+                 s.195 (s.393(2) of the 2025 Act), which is not worked out. Clear the party's \
+                 country if it is resident in India.",
+            );
+        }
         let pan_furnished = books
             .masters
             .ledgers
