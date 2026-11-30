@@ -1287,7 +1287,11 @@ fn a_sub_godown_is_listed_under_its_parent_and_the_parent_sums_its_hierarchy() {
         Detail::Condensed,
     );
     let rc = run_godowns(&b, &pc, vals);
-    let labels: Vec<(&str, u8)> = rc.rows.iter().map(|x| (x.label.as_str(), x.depth)).collect();
+    let labels: Vec<(&str, u8)> = rc
+        .rows
+        .iter()
+        .map(|x| (x.label.as_str(), x.depth))
+        .collect();
     assert_eq!(labels, vec![("Main godown", 0), ("Annexe", 1)]);
 }
 
