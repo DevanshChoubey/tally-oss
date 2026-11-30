@@ -225,6 +225,7 @@ fn deductor() -> Result<DeductorDetails, SampleError> {
         office: DeductorOffice::Other,
         responsible_name: "Meera Patwardhan".to_owned(),
         responsible_designation: "Director".to_owned(),
+        buyer_years: std::collections::BTreeMap::new(),
         statement: Box::new(StatementContact {
             branch: "Chakan works".to_owned(),
             email: "accounts@indrayani.example".to_owned(),

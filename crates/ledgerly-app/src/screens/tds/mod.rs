@@ -1066,11 +1066,15 @@ impl TdsScreen {
             return;
         };
         // What the form does not show (the countries) is kept as stored.
-        let mut contact = match &self.feed {
-            TdsFeed::Ready(data) => (*data.details.statement).clone(),
-            TdsFeed::NotEnabled { .. } | TdsFeed::Loading | TdsFeed::Failed(_) => {
-                ledgerly_api::tds::masters::StatementContact::default()
-            }
+        let (mut contact, buyer_years) = match &self.feed {
+            TdsFeed::Ready(data) => (
+                (*data.details.statement).clone(),
+                data.details.buyer_years.clone(),
+            ),
+            TdsFeed::NotEnabled { .. } | TdsFeed::Loading | TdsFeed::Failed(_) => (
+                ledgerly_api::tds::masters::StatementContact::default(),
+                std::collections::BTreeMap::new(),
+            ),
         };
         let trim = |s: &str| s.trim().to_owned();
         contact.branch = trim(&d.branch);
@@ -1096,6 +1100,7 @@ impl TdsScreen {
             office: d.office,
             responsible_name: d.name.trim().to_owned(),
             responsible_designation: d.designation.trim().to_owned(),
+            buyer_years,
             statement: Box::new(contact),
         };
         let (tax, saved) = (self.tax, self.tr.t("tds.details.saved"));

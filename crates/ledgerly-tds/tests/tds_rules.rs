@@ -38,6 +38,7 @@ fn input(date: time::Date, nature: TdsNature, deductee: DeducteeType, amount: Pa
         certificate: None,
         amount,
         earlier: Vec::new(),
+        buyer: None,
     }
 }
 

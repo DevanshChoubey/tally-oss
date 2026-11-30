@@ -31,6 +31,6 @@ pub use due::{DeductorOffice, deposit_due_date};
 pub use error::TdsError;
 pub use nature::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
 pub use pack::{
-    PayerRule, TcsRule, TdsRule, WithinLimit, tcs_rule, tcs_rules, tds_rule, tds_rules,
+    PayerRule, TaxBase, TcsRule, TdsRule, WithinLimit, tcs_rule, tcs_rules, tds_rule, tds_rules,
 };
 pub use regime::{ACT_2025_START, Regime, SUPPORTED_FROM, regime_for};

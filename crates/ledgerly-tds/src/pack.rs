@@ -46,6 +46,17 @@ pub struct TdsRule {
     pub shares_threshold_with: Option<TdsNature>,
     /// Which payers deduct.
     pub payer: PayerRule,
+    /// The part of the sum the rate is applied to.
+    pub base: TaxBase,
+}
+
+/// The part of the year's sums the rate is applied to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum TaxBase {
+    /// The whole sum, once a limit is crossed (earlier sums of the year caught up).
+    WholeSum,
+    /// Only what the year's sums exceed this by; earlier sums are not caught up.
+    ExcessOver(Paise),
 }
 
 /// Which payers deduct under a rule version.
@@ -54,6 +65,9 @@ pub enum PayerRule {
     /// Every payer other than an individual or HUF within the turnover limit, which does not
     /// deduct.
     SpecifiedPerson,
+    /// Only a buyer: a company whose turnover from business exceeded ten crore rupees in the
+    /// preceding year ([`crate::TdsInput::buyer`]).
+    Buyer,
     /// Every payer; an individual or HUF within the turnover limit deducts too, under its own
     /// limit.
     AnyPerson {
@@ -187,13 +201,21 @@ const VDA_2025_WITHIN_LIMIT: &str = "Section 393(4) Table Sl. 12(a) gives Rs 50,
      without saying whether both are needed; a business within the limit may be under Rs 50,000 \
      or Rs 10,000, so work this deduction out by hand.";
 
+const C194Q: &str = "Income-tax Act 1961 s.194Q(1): a buyer (turnover above ten crore rupees in \
+     the preceding year) paying a resident seller for goods above fifty lakh rupees in the year \
+     deducts 0.1 per cent of the sum exceeding fifty lakh rupees; s.206AA second proviso: 5% \
+     without PAN (incometaxindia.gov.in/income-tax-act, read 2026-11-30).";
+const C393_8II: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(ii): any person, being a buyer \
+     (s.402(6)); 0.1%; Note 1(b): on the sum exceeding fifty lakh rupees; s.397(2)(b)(i)(C): 5% \
+     without PAN for Sl. 8(ii) (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-30).";
+
 /// Every TDS rule version Ledgerly has, oldest first within each nature.
 #[allow(clippy::too_many_lines, reason = "a table of rule versions")]
 pub fn tds_rules() -> Vec<TdsRule> {
     use Regime::{Act1961, Act2025};
     use TdsNature::{
-        Commission, Contractor, DirectorRemuneration, Perquisite, ProfessionalFees, TechnicalFees,
-        VirtualDigitalAsset,
+        Commission, Contractor, DirectorRemuneration, Perquisite, ProfessionalFees,
+        PurchaseOfGoods, TechnicalFees, VirtualDigitalAsset,
     };
     let twenty = pct(20, 0);
     let rule = |nature,
@@ -220,6 +242,7 @@ pub fn tds_rules() -> Vec<TdsRule> {
         no_pan_rate: twenty,
         shares_threshold_with: shares,
         payer: PayerRule::SpecifiedPerson,
+        base: TaxBase::WholeSum,
     };
 
     let r2025 = crate::regime::ACT_2025_START;
@@ -465,6 +488,42 @@ pub fn tds_rules() -> Vec<TdsRule> {
                 pct(1, 0),
                 None,
                 Some(rupees(10_000)),
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Buyer,
+            base: TaxBase::ExcessOver(rupees(5_000_000)),
+            no_pan_rate: pct(5, 0),
+            ..rule(
+                PurchaseOfGoods,
+                Act1961,
+                "194Q",
+                C194Q,
+                FY24_START,
+                Some(LAST_1961),
+                pct(1, 1),
+                pct(1, 1),
+                None,
+                None,
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Buyer,
+            base: TaxBase::ExcessOver(rupees(5_000_000)),
+            no_pan_rate: pct(5, 0),
+            ..rule(
+                PurchaseOfGoods,
+                Act2025,
+                "393(1) Sl. 8(ii)",
+                C393_8II,
+                r2025,
+                None,
+                pct(1, 1),
+                pct(1, 1),
+                None,
+                None,
                 None,
             )
         },

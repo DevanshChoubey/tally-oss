@@ -800,6 +800,8 @@ pub fn tds_section_code(
                 );
             }
         },
+        (StatementForm::Form26Q, TdsNature::PurchaseOfGoods) => "94Q",
+        (StatementForm::Form140, TdsNature::PurchaseOfGoods) => "1031",
         (StatementForm::Form27EQ | StatementForm::Form143, _) => {
             return Outcome::unsupported("Section code", "a TCS statement has no TDS rows");
         }

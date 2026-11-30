@@ -135,6 +135,7 @@ pub fn deductor() -> DeductorDetails {
         office: DeductorOffice::Other,
         responsible_name: "Asha Kulkarni".to_owned(),
         responsible_designation: "Director".to_owned(),
+        buyer_years: std::collections::BTreeMap::new(),
         statement: Box::default(),
     }
 }

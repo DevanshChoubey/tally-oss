@@ -1,9 +1,9 @@
 //! Natures of payment added in S27, against hand working from the Acts.
 //!
 //! Sources, read 2026-11-30 in the built-in browser: the Income-tax Act 1961 as amended
-//! (incometaxindia.gov.in/income-tax-act: s.194R, 194S, 206AA) and the Income-tax Act 2025 as amended
+//! (incometaxindia.gov.in/income-tax-act: s.194Q, 194R, 194S, 206AA) and the Income-tax Act 2025 as amended
 //! by the Finance Act 2026 (incometaxindia.gov.in/income-tax-act-2025: s.393(1) Table, 397(2),
-//! 393(4) Table Sl. 12, 397(2), 402(37)). Section codes: Protean's file-format sheets for Form 26Q version 7.8
+//! 393(4) Table Sl. 12, 397(2), 402(6), 402(37)). Section codes: Protean's file-format sheets for Form 26Q version 7.8
 //! (`File_Format_26Q_Regular_Q1_to_Q4_Version_7.8_27052025_201011.xls`) and Form 140 version 1.1
 //! (`Form Number 140 - 26Q - Q1 to Q4_22072026.xlsx`), Annexure 2,
 //! <https://tinpan.proteantech.in/downloads/e-tds/>, read 2026-11-30.
@@ -14,7 +14,9 @@
 //! with no rule versions and a stub code, before the payer-dependent threshold was built.
 //! `a_small_individual_paying_for_a_vda_under_the_2025_act_is_unsupported` passed against that
 //! stub, so it was checked by giving the 2025 version a Rs 50,000 limit for that payer: it
-//! failed, and passes with the refusal restored.
+//! failed, and passes with the refusal restored. The purchase-of-goods tests failed against a
+//! `PurchaseOfGoods` nature with no rule versions, a stub code and a `buyer` input the engine
+//! ignored.
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
 
@@ -40,6 +42,7 @@ fn input(date: time::Date, nature: TdsNature, deductee: DeducteeType, amount: Pa
         certificate: None,
         amount,
         earlier: Vec::new(),
+        buyer: None,
     }
 }
 
@@ -288,4 +291,105 @@ fn vda_rows_take_94s_and_1037_by_the_payer() {
             "{form:?} {deductor:?}"
         );
     }
+}
+
+fn goods(date: time::Date, amount: Paise) -> TdsInput {
+    let mut i = input(
+        date,
+        TdsNature::PurchaseOfGoods,
+        DeducteeType::Company,
+        amount,
+    );
+    i.buyer = Some(true);
+    i
+}
+
+#[test]
+fn goods_bought_past_fifty_lakh_are_taxed_on_the_excess_only() {
+    // provenance: derived — 1961 s.194Q(1): a buyer paying a resident seller for goods of value
+    // "exceeding fifty lakh rupees in any previous year" deducts "0.1 per cent of such sum
+    // exceeding fifty lakh rupees". 45,00,000 earlier + 8,00,000 now = 53,00,000: the sum over
+    // fifty lakh in this bill is 3,00,000, x 0.1% = 300.00; the earlier bill is not taxed.
+    let mut i = goods(date!(2025 - 08 - 01), rs(800_000));
+    i.earlier.push(earlier(
+        "V1",
+        date!(2025 - 05 - 10),
+        TdsNature::PurchaseOfGoods,
+        rs(4_500_000),
+    ));
+    let w = worked(&i);
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.section, "194Q");
+    assert_eq!(w.rate, Rate(Decimal::new(1, 1)));
+    assert_eq!(w.tax_on_bill, rs(300));
+    assert_eq!(w.catch_up, Vec::new());
+    assert_eq!(w.total_tax, rs(300));
+    // Without a PAN, s.206AA second proviso: five per cent. 3,00,000 x 5% = 15,000.00.
+    let mut no_pan = i.clone();
+    no_pan.pan_furnished = false;
+    assert_eq!(worked(&no_pan).total_tax, rs(15_000));
+    // Once past fifty lakh, the whole of a later bill is over it: 2,00,000 x 0.1% = 200.00.
+    let mut later = goods(date!(2025 - 09 - 01), rs(200_000));
+    later.earlier = i.earlier.clone();
+    later.earlier.push(EarlierCredit {
+        tds_deducted: true,
+        ..earlier(
+            "V2",
+            date!(2025 - 08 - 01),
+            TdsNature::PurchaseOfGoods,
+            rs(800_000),
+        )
+    });
+    assert_eq!(worked(&later).total_tax, rs(200));
+}
+
+#[test]
+fn goods_of_exactly_fifty_lakh_are_below_the_limit() {
+    // provenance: derived — 1961 s.194Q(1): only the sum "exceeding fifty lakh rupees".
+    let w = worked(&goods(date!(2025 - 08 - 01), rs(5_000_000)));
+    assert_eq!(w.status, DeductionStatus::BelowThreshold);
+    assert_eq!(w.total_tax, Paise::ZERO);
+}
+
+#[test]
+fn only_a_buyer_deducts_on_goods_and_an_unanswered_buyer_is_refused() {
+    // provenance: derived — 1961 s.194Q Explanation: "buyer" means a person whose turnover
+    // exceeded ten crore rupees in the preceding year; others do not deduct under it. The books
+    // do not hold that turnover, so an unanswered company is refused.
+    let mut not_buyer = goods(date!(2025 - 08 - 01), rs(6_000_000));
+    not_buyer.buyer = Some(false);
+    assert_eq!(worked(&not_buyer).status, DeductionStatus::NotRequired);
+    let mut unanswered = not_buyer;
+    unanswered.buyer = None;
+    assert!(matches!(
+        deduct_tds(&unanswered),
+        Ok(Outcome::Unsupported(_))
+    ));
+}
+
+#[test]
+fn goods_under_the_2025_act_are_sl_8_ii_with_five_percent_without_pan() {
+    // provenance: derived — 2025 s.393(1) Sl. 8(ii): 0.1%, Note 1(b): "on the sum exceeding fifty
+    // lakh rupees"; s.397(2)(b)(i)(C): 5% for Sl. 8(ii) without a PAN. One bill of 60,00,000:
+    // 10,00,000 x 0.1% = 1,000.00; without a PAN 10,00,000 x 5% = 50,000.00.
+    let i = goods(date!(2026 - 06 - 01), rs(6_000_000));
+    let w = worked(&i);
+    assert_eq!(w.regime, Regime::Act2025);
+    assert_eq!(w.section, "393(1) Sl. 8(ii)");
+    assert_eq!(w.total_tax, rs(1_000));
+    let mut no_pan = i;
+    no_pan.pan_furnished = false;
+    assert_eq!(worked(&no_pan).total_tax, rs(50_000));
+}
+
+#[test]
+fn goods_rows_take_94q_and_1031() {
+    // provenance: derived — F26Q v7.8 Annexure 2: "194Q - Payment of certain sums for purchase
+    // of goods" 94Q; F140 v1.1 Annexure 2: "Any sum for purchase of any goods" 1031.
+    let n = TdsNature::PurchaseOfGoods;
+    assert_eq!(code(StatementForm::Form26Q, n, DeducteeType::Firm), "94Q");
+    assert_eq!(
+        code(StatementForm::Form140, n, DeducteeType::Company),
+        "1031"
+    );
 }

@@ -46,6 +46,7 @@ fn full_company() -> Company {
 
 fn full_details() -> DeductorDetails {
     DeductorDetails {
+        buyer_years: std::collections::BTreeMap::new(),
         statement: Box::new(StatementContact {
             branch: "Pune works".to_owned(),
             email: "accounts@fictional.example".to_owned(),

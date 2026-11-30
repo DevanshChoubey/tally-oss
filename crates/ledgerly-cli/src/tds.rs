@@ -574,7 +574,8 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let Some(status) = DeductorStatus::from_code(status) else {
         return Ok(refuse("Deductor status", "not a known status code"));
     };
-    let mut contact = stored.map_or_else(Box::default, |d| d.statement);
+    let (mut contact, buyer_years) =
+        stored.map_or_else(Default::default, |d| (d.statement, d.buyer_years));
     if let Err(code) = a.contact.apply(&mut contact) {
         return Ok(code);
     }
@@ -587,6 +588,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         },
         responsible_name: name.clone(),
         responsible_designation: a.designation.clone().unwrap_or_default(),
+        buyer_years,
         statement: contact,
     };
     take!(api.set_deductor_details(kind, Some(&details))?);

@@ -22,11 +22,13 @@ pub enum TdsNature {
     Perquisite,
     /// Consideration for the transfer of a virtual digital asset (1961 s.194S; 2025 Sl. 8(vi)).
     VirtualDigitalAsset,
+    /// A sum for the purchase of goods, by a buyer (1961 s.194Q; 2025 Sl. 8(ii)).
+    PurchaseOfGoods,
 }
 
 impl TdsNature {
     /// Every supported nature, in the order lists show them.
-    pub const ALL: [TdsNature; 7] = [
+    pub const ALL: [TdsNature; 8] = [
         TdsNature::Contractor,
         TdsNature::Commission,
         TdsNature::ProfessionalFees,
@@ -34,6 +36,7 @@ impl TdsNature {
         TdsNature::DirectorRemuneration,
         TdsNature::Perquisite,
         TdsNature::VirtualDigitalAsset,
+        TdsNature::PurchaseOfGoods,
     ];
 
     /// Stable code stored with masters and vouchers.
@@ -46,6 +49,7 @@ impl TdsNature {
             TdsNature::DirectorRemuneration => "director_remuneration",
             TdsNature::Perquisite => "perquisite",
             TdsNature::VirtualDigitalAsset => "virtual_digital_asset",
+            TdsNature::PurchaseOfGoods => "purchase_of_goods",
         }
     }
 
@@ -64,6 +68,7 @@ impl TdsNature {
             TdsNature::DirectorRemuneration => "Remuneration to a director",
             TdsNature::Perquisite => "Benefits or perquisites of business or profession",
             TdsNature::VirtualDigitalAsset => "Transfer of a virtual digital asset",
+            TdsNature::PurchaseOfGoods => "Purchase of goods",
         }
     }
 }
