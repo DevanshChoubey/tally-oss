@@ -1,6 +1,6 @@
 # App against mock
 
-934 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+940 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -72,6 +72,7 @@
 | hc | import.failed | 0.5637 |
 | hc | profit-and-loss.print-range-error | 0.5640 |
 | dark | profit-and-loss.print-range-error | 0.5652 |
+| hc | budget-columns.trial-balance | 0.5681 |
 | dark | import.file-overwritten | 0.5687 |
 | light | import.file-overwritten | 0.5697 |
 | hc | ai.quick-entry.proposal | 0.5709 |
@@ -112,6 +113,7 @@
 | light | hi.import.file-masters | 0.5927 |
 | hc | hi.masters.ledgers | 0.5929 |
 | dark | backup.restore | 0.5930 |
+| hc | budget-columns.group | 0.5938 |
 | dark | hi.import.file-backed-up | 0.5938 |
 | light | sales-invoice.price-level | 0.5955 |
 | dark | gst.unpaid-bills-no-filing | 0.5964 |
@@ -210,9 +212,11 @@
 | dark | home.nudge-open | 0.6269 |
 | hc | gst.recon-explain | 0.6270 |
 | dark | gst.unpaid-bills | 0.6271 |
+| light | budget-columns.group | 0.6275 |
 | light | hi.import.file-imported | 0.6278 |
 | light | profit-and-loss.detailed | 0.6280 |
 | dark | hi.bank.default | 0.6283 |
+| light | budget-columns.trial-balance | 0.6287 |
 | hc | godown-summary.detailed | 0.6288 |
 | hc | bank.brs | 0.6291 |
 | light | bank.default | 0.6294 |
@@ -262,6 +266,7 @@
 | light | hi.sales-invoice.default | 0.6437 |
 | dark | einvoice.bulk-imported | 0.6438 |
 | light | import.port-error | 0.6440 |
+| dark | budget-columns.group | 0.6440 |
 | light | bank.ai-suggestions | 0.6440 |
 | light | balance-sheet.voucher-irn-type | 0.6442 |
 | light | ca.sheet-delete-template | 0.6444 |
@@ -278,6 +283,7 @@
 | light | profit-and-loss.provisional | 0.6471 |
 | dark | import.port-error | 0.6471 |
 | hc | stock-journal.validation-error | 0.6474 |
+| dark | budget-columns.trial-balance | 0.6476 |
 | dark | hi.sales-invoice.print-preview | 0.6479 |
 | hc | masters.item-standard-price | 0.6479 |
 | dark | sales-invoice.mode-list | 0.6482 |
@@ -577,6 +583,7 @@
 | light | outstanding.payables | 0.7429 |
 | dark | stock-summary.default | 0.7438 |
 | dark | gst.cmp08-no-category | 0.7446 |
+| hc | budgets.removed | 0.7448 |
 | hc | ai.quick-entry.read-failed | 0.7452 |
 | hc | outstanding.payables | 0.7458 |
 | dark | purchase.reverse-charge-no-date | 0.7463 |
@@ -620,7 +627,6 @@
 | light | gst.recon-explain-asking | 0.7618 |
 | light | gst.cmp08 | 0.7623 |
 | dark | credit-note.default | 0.7627 |
-| hc | budgets.removed | 0.7627 |
 | dark | payroll.income-tax | 0.7629 |
 | hc | home.empty | 0.7630 |
 | light | ai.ask.unsupported | 0.7636 |
@@ -689,6 +695,7 @@
 | light | masters.ledger-detail | 0.7763 |
 | dark | setup.new-tab | 0.7765 |
 | hc | tds.outstandings | 0.7775 |
+| hc | budgets.default | 0.7780 |
 | hc | budgets.line-form | 0.7784 |
 | dark | masters.party-price-level | 0.7786 |
 | hc | masters.create-item-batches | 0.7787 |
@@ -706,6 +713,7 @@
 | light | masters.export-sales-ledger | 0.7822 |
 | dark | ai.quick-entry.read-failed | 0.7853 |
 | light | contra.validation-error | 0.7853 |
+| hc | budgets.empty | 0.7858 |
 | dark | journal.default | 0.7860 |
 | light | physical-stock.validation-error | 0.7862 |
 | light | ai.quick-entry.read-failed | 0.7873 |
@@ -725,8 +733,8 @@
 | light | setup.company | 0.7935 |
 | light | cost-centres.default | 0.7945 |
 | hc | gst.recon-locked | 0.7946 |
-| hc | budgets.default | 0.7950 |
 | hc | setup.gstin-error | 0.7961 |
+| light | budgets.default | 0.7962 |
 | dark | setup.company | 0.7965 |
 | hc | masters.items-empty | 0.7969 |
 | dark | physical-stock.counted | 0.7971 |
@@ -739,7 +747,6 @@
 | light | budget-variance.default | 0.8000 |
 | hc | einvoice.not-set | 0.8000 |
 | dark | masters.gstin-error | 0.8003 |
-| hc | budgets.empty | 0.8004 |
 | light | masters.create-ledger | 0.8005 |
 | dark | cost-centres.breakup | 0.8005 |
 | hc | payroll.attendance | 0.8007 |
@@ -754,6 +761,7 @@
 | hc | security.user-new | 0.8028 |
 | hc | funds-flow.summary | 0.8030 |
 | dark | home.empty | 0.8030 |
+| dark | budgets.default | 0.8033 |
 | light | cheque-book.default | 0.8036 |
 | dark | budgets.line-form | 0.8049 |
 | light | home.loading | 0.8060 |
@@ -765,14 +773,15 @@
 | hc | gst.recon-empty | 0.8083 |
 | light | cheque-book.empty | 0.8085 |
 | light | masters.create-item-batches | 0.8086 |
+| dark | budgets.removed | 0.8087 |
 | light | bank.import-error | 0.8089 |
 | dark | setup.gstin-error | 0.8095 |
 | light | profit-and-loss.loading | 0.8098 |
 | light | physical-stock.default | 0.8100 |
+| light | budgets.removed | 0.8106 |
 | light | payroll.attendance | 0.8108 |
 | dark | cheque-book.default | 0.8113 |
 | hc | cheque-register.default | 0.8116 |
-| light | budgets.default | 0.8121 |
 | hc | day-book.empty | 0.8124 |
 | dark | masters.create-item-batches | 0.8126 |
 | dark | cheque-book.empty | 0.8131 |
@@ -790,7 +799,6 @@
 | light | masters.create-item | 0.8174 |
 | hc | ai.purchase-bill.choose | 0.8174 |
 | light | gst.recon-locked | 0.8175 |
-| dark | budgets.default | 0.8182 |
 | hc | cheque-book.print-refused | 0.8183 |
 | hc | start.switch | 0.8184 |
 | hc | security.recover | 0.8185 |
@@ -802,13 +810,13 @@
 | hc | gst.recon-error | 0.8218 |
 | light | audit.integrity | 0.8221 |
 | light | security.user-alter | 0.8224 |
-| dark | budgets.removed | 0.8225 |
+| light | budgets.empty | 0.8225 |
 | light | godown-summary.default | 0.8234 |
 | light | stock-summary.loading | 0.8241 |
 | dark | godown-summary.default | 0.8244 |
 | hc | gst.gstr3b-unsupported | 0.8246 |
-| light | budgets.removed | 0.8250 |
 | light | outstanding.loading | 0.8251 |
+| dark | budgets.empty | 0.8252 |
 | hc | security.change-password | 0.8254 |
 | light | trial-balance.loading | 0.8258 |
 | dark | profit-and-loss.loading | 0.8259 |
@@ -854,8 +862,6 @@
 | dark | audit.loading | 0.8374 |
 | hc | hi.setup.welcome | 0.8376 |
 | dark | ai.purchase-bill.choose | 0.8378 |
-| light | budgets.empty | 0.8381 |
-| dark | budgets.empty | 0.8399 |
 | dark | stock-summary.loading | 0.8399 |
 | light | cheque-book.print-refused | 0.8402 |
 | hc | payroll.not-set | 0.8403 |
@@ -1755,6 +1761,18 @@ SSIM 0.5652
 </tr>
 </table>
 
+## hc / budget-columns.trial-balance
+
+SSIM 0.5681
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/budget-columns.trial-balance.webp" width="480" alt="mock hc budget-columns.trial-balance"></td>
+<td><img src="app-captures/hc/budget-columns.trial-balance.webp" width="480" alt="app hc budget-columns.trial-balance"></td>
+</tr>
+</table>
+
 ## dark / import.file-overwritten
 
 SSIM 0.5687
@@ -2232,6 +2250,18 @@ SSIM 0.5930
 <tr>
 <td><img src="mock-v2/captures/states/dark/backup.restore.webp" width="480" alt="mock dark backup.restore"></td>
 <td><img src="app-captures/dark/backup.restore.webp" width="480" alt="app dark backup.restore"></td>
+</tr>
+</table>
+
+## hc / budget-columns.group
+
+SSIM 0.5938
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/budget-columns.group.webp" width="480" alt="mock hc budget-columns.group"></td>
+<td><img src="app-captures/hc/budget-columns.group.webp" width="480" alt="app hc budget-columns.group"></td>
 </tr>
 </table>
 
@@ -3411,6 +3441,18 @@ SSIM 0.6271
 </tr>
 </table>
 
+## light / budget-columns.group
+
+SSIM 0.6275
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/budget-columns.group.webp" width="480" alt="mock light budget-columns.group"></td>
+<td><img src="app-captures/light/budget-columns.group.webp" width="480" alt="app light budget-columns.group"></td>
+</tr>
+</table>
+
 ## light / hi.import.file-imported
 
 SSIM 0.6278
@@ -3444,6 +3486,18 @@ SSIM 0.6283
 <tr>
 <td><img src="mock-v2/captures/states/dark/hi.bank.default.webp" width="480" alt="mock dark hi.bank.default"></td>
 <td><img src="app-captures/dark/hi.bank.default.webp" width="480" alt="app dark hi.bank.default"></td>
+</tr>
+</table>
+
+## light / budget-columns.trial-balance
+
+SSIM 0.6287
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/budget-columns.trial-balance.webp" width="480" alt="mock light budget-columns.trial-balance"></td>
+<td><img src="app-captures/light/budget-columns.trial-balance.webp" width="480" alt="app light budget-columns.trial-balance"></td>
 </tr>
 </table>
 
@@ -4035,6 +4089,18 @@ SSIM 0.6440
 </tr>
 </table>
 
+## dark / budget-columns.group
+
+SSIM 0.6440
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/budget-columns.group.webp" width="480" alt="mock dark budget-columns.group"></td>
+<td><img src="app-captures/dark/budget-columns.group.webp" width="480" alt="app dark budget-columns.group"></td>
+</tr>
+</table>
+
 ## light / bank.ai-suggestions
 
 SSIM 0.6440
@@ -4224,6 +4290,18 @@ SSIM 0.6474
 <tr>
 <td><img src="mock-v2/captures/states/hc/stock-journal.validation-error.webp" width="480" alt="mock hc stock-journal.validation-error"></td>
 <td><img src="app-captures/hc/stock-journal.validation-error.webp" width="480" alt="app hc stock-journal.validation-error"></td>
+</tr>
+</table>
+
+## dark / budget-columns.trial-balance
+
+SSIM 0.6476
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/budget-columns.trial-balance.webp" width="480" alt="mock dark budget-columns.trial-balance"></td>
+<td><img src="app-captures/dark/budget-columns.trial-balance.webp" width="480" alt="app dark budget-columns.trial-balance"></td>
 </tr>
 </table>
 
@@ -7815,6 +7893,18 @@ SSIM 0.7446
 </tr>
 </table>
 
+## hc / budgets.removed
+
+SSIM 0.7448
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/budgets.removed.webp" width="480" alt="mock hc budgets.removed"></td>
+<td><img src="app-captures/hc/budgets.removed.webp" width="480" alt="app hc budgets.removed"></td>
+</tr>
+</table>
+
 ## hc / ai.quick-entry.read-failed
 
 SSIM 0.7452
@@ -8328,18 +8418,6 @@ SSIM 0.7627
 <tr>
 <td><img src="mock-v2/captures/states/dark/credit-note.default.webp" width="480" alt="mock dark credit-note.default"></td>
 <td><img src="app-captures/dark/credit-note.default.webp" width="480" alt="app dark credit-note.default"></td>
-</tr>
-</table>
-
-## hc / budgets.removed
-
-SSIM 0.7627
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/budgets.removed.webp" width="480" alt="mock hc budgets.removed"></td>
-<td><img src="app-captures/hc/budgets.removed.webp" width="480" alt="app hc budgets.removed"></td>
 </tr>
 </table>
 
@@ -9159,6 +9237,18 @@ SSIM 0.7775
 </tr>
 </table>
 
+## hc / budgets.default
+
+SSIM 0.7780
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/budgets.default.webp" width="480" alt="mock hc budgets.default"></td>
+<td><img src="app-captures/hc/budgets.default.webp" width="480" alt="app hc budgets.default"></td>
+</tr>
+</table>
+
 ## hc / budgets.line-form
 
 SSIM 0.7784
@@ -9360,6 +9450,18 @@ SSIM 0.7853
 <tr>
 <td><img src="mock-v2/captures/states/light/contra.validation-error.webp" width="480" alt="mock light contra.validation-error"></td>
 <td><img src="app-captures/light/contra.validation-error.webp" width="480" alt="app light contra.validation-error"></td>
+</tr>
+</table>
+
+## hc / budgets.empty
+
+SSIM 0.7858
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/budgets.empty.webp" width="480" alt="mock hc budgets.empty"></td>
+<td><img src="app-captures/hc/budgets.empty.webp" width="480" alt="app hc budgets.empty"></td>
 </tr>
 </table>
 
@@ -9591,18 +9693,6 @@ SSIM 0.7946
 </tr>
 </table>
 
-## hc / budgets.default
-
-SSIM 0.7950
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/budgets.default.webp" width="480" alt="mock hc budgets.default"></td>
-<td><img src="app-captures/hc/budgets.default.webp" width="480" alt="app hc budgets.default"></td>
-</tr>
-</table>
-
 ## hc / setup.gstin-error
 
 SSIM 0.7961
@@ -9612,6 +9702,18 @@ SSIM 0.7961
 <tr>
 <td><img src="mock-v2/captures/states/hc/setup.gstin-error.webp" width="480" alt="mock hc setup.gstin-error"></td>
 <td><img src="app-captures/hc/setup.gstin-error.webp" width="480" alt="app hc setup.gstin-error"></td>
+</tr>
+</table>
+
+## light / budgets.default
+
+SSIM 0.7962
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/budgets.default.webp" width="480" alt="mock light budgets.default"></td>
+<td><img src="app-captures/light/budgets.default.webp" width="480" alt="app light budgets.default"></td>
 </tr>
 </table>
 
@@ -9756,18 +9858,6 @@ SSIM 0.8003
 <tr>
 <td><img src="mock-v2/captures/states/dark/masters.gstin-error.webp" width="480" alt="mock dark masters.gstin-error"></td>
 <td><img src="app-captures/dark/masters.gstin-error.webp" width="480" alt="app dark masters.gstin-error"></td>
-</tr>
-</table>
-
-## hc / budgets.empty
-
-SSIM 0.8004
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/budgets.empty.webp" width="480" alt="mock hc budgets.empty"></td>
-<td><img src="app-captures/hc/budgets.empty.webp" width="480" alt="app hc budgets.empty"></td>
 </tr>
 </table>
 
@@ -9939,6 +10029,18 @@ SSIM 0.8030
 </tr>
 </table>
 
+## dark / budgets.default
+
+SSIM 0.8033
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/budgets.default.webp" width="480" alt="mock dark budgets.default"></td>
+<td><img src="app-captures/dark/budgets.default.webp" width="480" alt="app dark budgets.default"></td>
+</tr>
+</table>
+
 ## light / cheque-book.default
 
 SSIM 0.8036
@@ -10071,6 +10173,18 @@ SSIM 0.8086
 </tr>
 </table>
 
+## dark / budgets.removed
+
+SSIM 0.8087
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/budgets.removed.webp" width="480" alt="mock dark budgets.removed"></td>
+<td><img src="app-captures/dark/budgets.removed.webp" width="480" alt="app dark budgets.removed"></td>
+</tr>
+</table>
+
 ## light / bank.import-error
 
 SSIM 0.8089
@@ -10119,6 +10233,18 @@ SSIM 0.8100
 </tr>
 </table>
 
+## light / budgets.removed
+
+SSIM 0.8106
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/budgets.removed.webp" width="480" alt="mock light budgets.removed"></td>
+<td><img src="app-captures/light/budgets.removed.webp" width="480" alt="app light budgets.removed"></td>
+</tr>
+</table>
+
 ## light / payroll.attendance
 
 SSIM 0.8108
@@ -10152,18 +10278,6 @@ SSIM 0.8116
 <tr>
 <td><img src="mock-v2/captures/states/hc/cheque-register.default.webp" width="480" alt="mock hc cheque-register.default"></td>
 <td><img src="app-captures/hc/cheque-register.default.webp" width="480" alt="app hc cheque-register.default"></td>
-</tr>
-</table>
-
-## light / budgets.default
-
-SSIM 0.8121
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/budgets.default.webp" width="480" alt="mock light budgets.default"></td>
-<td><img src="app-captures/light/budgets.default.webp" width="480" alt="app light budgets.default"></td>
 </tr>
 </table>
 
@@ -10371,18 +10485,6 @@ SSIM 0.8175
 </tr>
 </table>
 
-## dark / budgets.default
-
-SSIM 0.8182
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/budgets.default.webp" width="480" alt="mock dark budgets.default"></td>
-<td><img src="app-captures/dark/budgets.default.webp" width="480" alt="app dark budgets.default"></td>
-</tr>
-</table>
-
 ## hc / cheque-book.print-refused
 
 SSIM 0.8183
@@ -10515,15 +10617,15 @@ SSIM 0.8224
 </tr>
 </table>
 
-## dark / budgets.removed
+## light / budgets.empty
 
 SSIM 0.8225
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/dark/budgets.removed.webp" width="480" alt="mock dark budgets.removed"></td>
-<td><img src="app-captures/dark/budgets.removed.webp" width="480" alt="app dark budgets.removed"></td>
+<td><img src="mock-v2/captures/states/light/budgets.empty.webp" width="480" alt="mock light budgets.empty"></td>
+<td><img src="app-captures/light/budgets.empty.webp" width="480" alt="app light budgets.empty"></td>
 </tr>
 </table>
 
@@ -10575,18 +10677,6 @@ SSIM 0.8246
 </tr>
 </table>
 
-## light / budgets.removed
-
-SSIM 0.8250
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/budgets.removed.webp" width="480" alt="mock light budgets.removed"></td>
-<td><img src="app-captures/light/budgets.removed.webp" width="480" alt="app light budgets.removed"></td>
-</tr>
-</table>
-
 ## light / outstanding.loading
 
 SSIM 0.8251
@@ -10596,6 +10686,18 @@ SSIM 0.8251
 <tr>
 <td><img src="mock-v2/captures/states/light/outstanding.loading.webp" width="480" alt="mock light outstanding.loading"></td>
 <td><img src="app-captures/light/outstanding.loading.webp" width="480" alt="app light outstanding.loading"></td>
+</tr>
+</table>
+
+## dark / budgets.empty
+
+SSIM 0.8252
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/budgets.empty.webp" width="480" alt="mock dark budgets.empty"></td>
+<td><img src="app-captures/dark/budgets.empty.webp" width="480" alt="app dark budgets.empty"></td>
 </tr>
 </table>
 
@@ -11136,30 +11238,6 @@ SSIM 0.8378
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.purchase-bill.choose.webp" width="480" alt="mock dark ai.purchase-bill.choose"></td>
 <td><img src="app-captures/dark/ai.purchase-bill.choose.webp" width="480" alt="app dark ai.purchase-bill.choose"></td>
-</tr>
-</table>
-
-## light / budgets.empty
-
-SSIM 0.8381
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/budgets.empty.webp" width="480" alt="mock light budgets.empty"></td>
-<td><img src="app-captures/light/budgets.empty.webp" width="480" alt="app light budgets.empty"></td>
-</tr>
-</table>
-
-## dark / budgets.empty
-
-SSIM 0.8399
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/budgets.empty.webp" width="480" alt="mock dark budgets.empty"></td>
-<td><img src="app-captures/dark/budgets.empty.webp" width="480" alt="app dark budgets.empty"></td>
 </tr>
 </table>
 
