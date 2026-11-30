@@ -440,6 +440,45 @@ fn new_company_file(dir: &Path) -> Api {
     api
 }
 
+/// Sahyadri Hardware Stores (round s27): a Maharashtra company with inventory on and GST off, so
+/// it has no GST registration; its masters are the mock's `PLAINCO` and `PLAIN_ITEMS`
+/// (index.html): Asha Stores under Sundry Debtors, Mehta Wholesale under Sundry Creditors, the
+/// Sales and Purchase ledgers, the unit nos, and the stock items Claw hammer and Steel padlock
+/// 50 mm with no HSN and no GST rate. No voucher.
+fn plain_traders_file(dir: &Path) -> Api {
+    let mut company = maharashtra_company(
+        "Sahyadri Hardware Stores",
+        Features::default(),
+        NegativeStockPolicy::Allow,
+    );
+    company.registrations = Vec::new();
+    company.features = Features {
+        inventory: true,
+        gst: false,
+        ..Features::default()
+    };
+    let mut api = create_file(dir, "snapshot-plain.ledgerly", &company);
+    for l in [
+        ledger(BUYER, "Asha Stores", ReservedGroup::SundryDebtors),
+        ledger(
+            OTHER_BUYER,
+            "Mehta Wholesale",
+            ReservedGroup::SundryCreditors,
+        ),
+        ledger(SALES, "Sales", ReservedGroup::SalesAccounts),
+        ledger(RENT, "Purchase", ReservedGroup::PurchaseAccounts),
+    ] {
+        run(&mut api, Command::CreateLedger(l));
+    }
+    run(&mut api, Command::CreateUnit(unit(NOS, "nos", "Numbers")));
+    for (id, name) in [(1, "Claw hammer"), (2, "Steel padlock 50 mm")] {
+        let mut item = stock_item(id, name, NOS, 0);
+        item.gst_history = Vec::new();
+        run(&mut api, Command::CreateStockItem(item));
+    }
+    api
+}
+
 /// Which company file a shot opens.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Fixture {
@@ -571,6 +610,10 @@ enum Fixture {
     Blank,
     /// [`Fixture::Blank`] with inventory on ([`blank_inventory_company_file`]).
     BlankInventory,
+    /// Sahyadri Hardware Stores, a company with inventory and without GST (round s27,
+    /// [`plain_traders_file`]): the mock's `sales-invoice.no-gst` and `purchase.no-gst`
+    /// (index.html `PLAINCO`, `PLAIN_ITEMS`).
+    PlainTraders,
     /// Sahyadri Agro Implements, the composition sample
     /// ([`ledgerly_sample::composition::create_composition`]): the mock's `gst.cmp08`.
     Composition,
@@ -737,6 +780,7 @@ impl Fixture {
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
             Fixture::BlankInventory => Some(blank_inventory_company_file(dir)),
+            Fixture::PlainTraders => Some(plain_traders_file(dir)),
             Fixture::GodavariSecured => Some(godavari_secured_file(dir, ("Meera", "meera-pass"))),
             Fixture::GodavariAuditor => Some(godavari_secured_file(dir, ("Kavya", "kavya-pass"))),
             Fixture::GodavariRavi => Some(godavari_secured_file(dir, ("Ravi", "ravi-pass"))),
@@ -866,6 +910,7 @@ impl Fixture {
                     | Fixture::New
                     | Fixture::Blank
                     | Fixture::BlankInventory
+                    | Fixture::PlainTraders
                     | Fixture::GodavariSecured
                     | Fixture::GodavariAuditor
                     | Fixture::GodavariRecent
@@ -1012,6 +1057,7 @@ impl Fixture {
             | Fixture::New
             | Fixture::Blank
             | Fixture::BlankInventory
+            | Fixture::PlainTraders
             | Fixture::GodavariTemplate
             | Fixture::GodavariStock
             | Fixture::Composition
@@ -6624,6 +6670,28 @@ fn light_shots() -> Vec<Shot> {
         )
         .press(&[(Key::Enter, NONE)])
         .expect("Sales invoice", None),
+        // The mock's `sales-invoice.no-gst` (round s27, index.html `plainInvoiceSheet`): a company
+        // without GST, so the head asks the party, the sales ledger and the buyer's order number
+        // and draws no place of supply or GSTIN. Asha Stores, Sales, no order number, then 4 claw
+        // hammers at 250.00 and 6 padlocks at 180.00; the keyboard is on line 3.
+        invoice_line(
+            invoice_line(
+                shot("sales-invoice.no-gst", &[(Key::F8, NONE)])
+                    .on(Fixture::PlainTraders)
+                    .expect("Sales invoice", None)
+                    .type_text("Asha")
+                    .press(&[(Key::Enter, NONE)])
+                    .type_text("Sales")
+                    .press(&[(Key::Enter, NONE), (Key::Enter, NONE)]),
+                "Claw",
+                "4",
+                "250",
+            ),
+            "Steel padlock",
+            "6",
+            "180",
+        )
+        .expect("Sales invoice", None),
         // A cash sale: Cash has no GSTIN, so the sale is B2C.
         invoice_line(
             invoice_line(
@@ -6774,6 +6842,27 @@ fn light_shots() -> Vec<Shot> {
             .click_named("Quantity")
             .type_text(RCM_NARRATION)
             .expect("Purchase", None),
+        // The mock's `purchase.no-gst` (round s27, index.html `plainInvoiceSheet`): a company
+        // without GST, so the head asks the supplier's bill number and date, the supplier and the
+        // purchase ledger, and draws no place of supply or GSTIN. Mehta Wholesale's bill MW/2211
+        // of 18-11-2026, Purchase, 20 claw hammers at 190.00; the keyboard is on line 2.
+        invoice_line(
+            shot("purchase.no-gst", &[(Key::F9, NONE)])
+                .on(Fixture::PlainTraders)
+                .expect("Purchase", None)
+                .type_text("MW/2211")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("18-11-2026")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("Mehta")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("Purchase")
+                .press(&[(Key::Enter, NONE)]),
+            "Claw",
+            "20",
+            "190",
+        )
+        .expect("Purchase", None),
         // The mock's `purchase.validation-error`: line 1 is HDPE at 2,050.00 with the quantity
         // left out (Tab skips it; Enter on an empty quantity is refused), line 2 is a name no item
         // has, "Brass elbow 25 mm", 50 at 228.40. Ctrl+A is refused with both reasons.

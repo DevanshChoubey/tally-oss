@@ -226,6 +226,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   place of supply and then the GST engine, which refused. Such a company now enters item and
   accounting invoices with no place of supply and no tax lines: the party against the sales or
   purchase ledgers (or the particulars), for the value of the lines.
+- A company without GST still saw the Place of supply and Party GSTIN boxes, the GSTIN beside the
+  supplier, the e-Invoice box and the HSN and GST columns on its invoices. They are no longer drawn,
+  and the tax box shows only the invoice total.
 
 ## [1.0.0] - 2026-11-26
 

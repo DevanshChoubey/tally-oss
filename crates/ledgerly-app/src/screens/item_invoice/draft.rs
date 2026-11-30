@@ -501,9 +501,13 @@ impl InvoiceDraft {
     }
 
     /// `true` when this purchase is marked reverse charge: the F12 choice when one is made, else
-    /// the lines' ledgers or items. A sale or a note is never marked.
+    /// the lines' ledgers or items. A sale or a note is never marked, nor is any invoice of a
+    /// company without GST: reverse charge is a GST rule (round s27).
     #[must_use]
     pub fn is_reverse_charge(&self, masters: &Masters) -> bool {
+        if !self.gst_enabled {
+            return false;
+        }
         match self.kind {
             InvoiceKind::Purchase => self
                 .reverse_charge

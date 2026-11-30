@@ -64,46 +64,18 @@ const PURCHASE_META: &str =
 const AS_VOUCHER_SUBTITLE: &str = "As voucher mode \u{b7} ledger lines \u{b7} tax is recomputed by the GST engine on every keystroke";
 const ACCOUNTING_SUBTITLE: &str = "Accounting invoice · ledgers under Particulars; tax is recomputed by the GST engine on every keystroke";
 
-/// The item table: heading, width and whether the column holds figures. The mock's columns run
-/// # Item HSN Qty Unit Rate GST Amount (index.html:1283).
-const LINE_COLS: [Col; 8] = [
-    Col::text("#", 36.0),
-    Col::rest("Item"),
-    Col::text("HSN", 70.0),
-    Col::num("Qty", 90.0),
-    Col::text("Unit", 60.0),
-    Col::num("Rate", 120.0),
-    Col::num("GST", 60.0),
-    Col::num("Amount", 140.0),
-];
+/// The subtitles of a company without GST (round s27, index.html `sales-invoice.no-gst` and
+/// `purchase.no-gst`): the same, with no word of tax.
+const PLAIN_SUBTITLE: &str = "Item invoice";
+const PLAIN_PURCHASE_SUBTITLE: &str = "Typed by hand \u{b7} no bill reader";
+const PLAIN_ACCOUNTING_SUBTITLE: &str = "Accounting invoice · ledgers under Particulars";
 
-/// The item table of a purchase, credit note and debit note: the mock's # Item HSN Qty Rate GST
-/// Amount, with no Unit (index.html:1999, 2020).
-const LINE_COLS_NO_UNIT: [Col; 7] = [
-    Col::text("#", 36.0),
-    Col::rest("Item"),
-    Col::text("HSN", 70.0),
-    Col::num("Qty", 90.0),
-    Col::num("Rate", 120.0),
-    Col::num("GST", 60.0),
-    Col::num("Amount", 140.0),
-];
-
-/// [`LINE_COLS_NO_UNIT`] with the discount and typed-amount columns.
-const LINE_COLS_NO_UNIT_DISCOUNT: [Col; 9] = [
-    Col::text("#", 36.0),
-    Col::rest("Item"),
-    Col::text("HSN", 70.0),
-    Col::num("Qty", 90.0),
-    Col::num("Rate", 120.0),
-    Col::num("Disc %", 64.0),
-    Col::num("Typed amount", 108.0),
-    Col::num("GST", 60.0),
-    Col::num("Amount", 140.0),
-];
-
-/// The item table with the discount and typed-amount columns Alt+D brings in, between Rate and
-/// GST. They are live inputs the mock has no column for, so they are hidden until asked for.
+/// The widest item table: heading, width and whether the column holds figures. The mock's
+/// columns run # Item HSN Qty Unit Rate GST Amount (index.html:1283); a purchase, credit note and
+/// debit note have no Unit (index.html:1999, 2020); a company without GST has no HSN or GST
+/// (index.html, `sales-invoice.no-gst`). The discount and typed-amount columns Alt+D brings in sit
+/// between Rate and GST; they are live inputs the mock has no column for, so they are hidden until
+/// asked for. `draw_lines` draws the columns that apply.
 const LINE_COLS_DISCOUNT: [Col; 10] = [
     Col::text("#", 36.0),
     Col::rest("Item"),
@@ -475,7 +447,7 @@ fn text_field_shown(
 
 /// The party as the mock's read-only value (index.html:1993): the name, then "· GSTIN" and the
 /// check badge, until the keyboard is on the field, when it is the box. An unregistered party
-/// shows the name alone.
+/// shows the name alone, as does any party of a company without GST (`gst` false).
 fn party_inline(
     ui: &mut Ui,
     cx: &mut Cx<'_>,
@@ -483,15 +455,18 @@ fn party_inline(
     text: &mut String,
     masters: &Masters,
     party: Option<LedgerId>,
+    gst: bool,
 ) {
     let Some(party) = party.filter(|_| cx.focus != spec.field) else {
         text_field(ui, cx, spec, text, BOXED);
         return;
     };
     let t = tokens(ui);
+    // A company without GST shows no GSTIN beside the party (round s27).
     let gstin = masters
         .ledgers
         .get(&party)
+        .filter(|_| gst)
         .and_then(|l| l.party.as_ref())
         .and_then(|p| p.gstin.as_ref())
         .map(|g| g.as_str().to_owned());
@@ -902,6 +877,7 @@ impl ItemInvoiceScreen {
     #[must_use]
     pub fn lines_shown(&self, masters: &Masters) -> Vec<LineShown> {
         let computed: Option<&GstBlock> = self.shown_block(masters);
+        let plain = computed.is_some_and(|block| block.stored.is_none());
         let focused_row = row_of(self.focus);
         let mut engine_line = 0_usize;
         let mut shown = Vec::with_capacity(self.draft.rows.len());
@@ -931,7 +907,9 @@ impl ItemInvoiceScreen {
                 None
             };
             let item = row.item.and_then(|id| masters.stock_items.get(&id));
+            // HSN is a GST code: a company without GST shows none.
             let hsn = item
+                .filter(|_| self.draft.gst_enabled)
                 .and_then(|item| item.hsn.as_ref())
                 .map_or_else(String::new, |h| h.as_str().to_owned());
             let unit = item
@@ -941,7 +919,8 @@ impl ItemInvoiceScreen {
                 number,
                 hsn,
                 unit,
-                gst: engine.map_or_else(String::new, |line| {
+                // An invoice without GST has no rate to show (its block stores no GST).
+                gst: engine.filter(|_| !plain).map_or_else(String::new, |line| {
                     format!("{}%", line.rate_percent.normalize())
                 }),
                 amount: engine.map_or_else(String::new, |line| format::amount(line.taxable)),
@@ -970,6 +949,8 @@ impl ItemInvoiceScreen {
     )]
     fn draw_head_sales(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         let kind = self.draft.kind;
+        // A company without GST has no place of supply, party GSTIN or e-invoice (round s27).
+        let gst = self.draft.gst_enabled;
         let mode = self.draft.mode;
         let required = self.draft.number_required;
         let party = self.draft.party;
@@ -1044,58 +1025,87 @@ impl ItemInvoiceScreen {
                     );
                     note_field(label, shown.response.rect);
                 }
-                let outside = self.zero_rated == Some(ZeroRatedParty::Overseas);
-                let shown = sheet::fld(
-                    ui,
-                    total,
-                    1,
-                    |ui| sheet::caption(ui, &crate::i18n::lit("Place of supply"), None),
-                    |ui| {
-                        if outside {
-                            // IGST Act s.7(5): an export is inter-State; its place is not asked.
-                            sheet::read_only(ui, |ui| {
-                                ui.label(
-                                    RichText::new(crate::i18n::lit("Outside India"))
-                                        .size(TEXT_BODY)
-                                        .color(tokens(ui).text),
-                                );
-                            });
-                        } else {
-                            let s = spec("place", "Place of supply", Field::Place, "code or name");
-                            text_field(ui, cx, &s, &mut self.draft.place_text, BOXED);
+                if gst {
+                    let outside = self.zero_rated == Some(ZeroRatedParty::Overseas);
+                    let shown = sheet::fld(
+                        ui,
+                        total,
+                        1,
+                        |ui| sheet::caption(ui, &crate::i18n::lit("Place of supply"), None),
+                        |ui| {
+                            if outside {
+                                // IGST Act s.7(5): an export is inter-State; its place is not asked.
+                                sheet::read_only(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(crate::i18n::lit("Outside India"))
+                                            .size(TEXT_BODY)
+                                            .color(tokens(ui).text),
+                                    );
+                                });
+                            } else {
+                                let s =
+                                    spec("place", "Place of supply", Field::Place, "code or name");
+                                text_field(ui, cx, &s, &mut self.draft.place_text, BOXED);
+                            }
+                        },
+                    );
+                    note_field("Place of supply", shown.response.rect);
+                } else {
+                    match mode {
+                        InvoiceMode::Item => {
+                            let label = kind.account_label();
+                            let shown = sheet::fld(
+                                ui,
+                                total,
+                                1,
+                                |ui| sheet::caption(ui, label, None),
+                                |ui| {
+                                    let s =
+                                        spec("account", label, Field::Account, "type to search");
+                                    let style = if account_plain { CELL } else { BOXED };
+                                    text_field(ui, cx, &s, &mut self.draft.account_text, style);
+                                },
+                            );
+                            note_field(label, shown.response.rect);
                         }
-                    },
-                );
-                note_field("Place of supply", shown.response.rect);
+                        // The sales FAQ: no Sales ledger field in accounting invoice mode.
+                        InvoiceMode::Accounting | InvoiceMode::AsVoucher => {
+                            ui.allocate_space(egui::vec2(sheet::span_width(total, 1), 0.0));
+                        }
+                    }
+                }
             });
             sheet::head_row(ui, |ui| {
-                let shown = sheet::fld(
-                    ui,
-                    total,
-                    1,
-                    |ui| sheet::caption(ui, &crate::i18n::lit("Party GSTIN"), None),
-                    |ui| sheet::read_only(ui, |ui| gstin_line(ui, masters, party)),
-                );
-                note_field("Party GSTIN", shown.response.rect);
-                match mode {
-                    InvoiceMode::Item => {
-                        let label = kind.account_label();
-                        let shown = sheet::fld(
-                            ui,
-                            total,
-                            1,
-                            |ui| sheet::caption(ui, label, None),
-                            |ui| {
-                                let s = spec("account", label, Field::Account, "type to search");
-                                let style = if account_plain { CELL } else { BOXED };
-                                text_field(ui, cx, &s, &mut self.draft.account_text, style);
-                            },
-                        );
-                        note_field(label, shown.response.rect);
-                    }
-                    // The sales FAQ: no Sales ledger field in accounting invoice mode.
-                    InvoiceMode::Accounting | InvoiceMode::AsVoucher => {
-                        ui.allocate_space(egui::vec2(sheet::span_width(total, 1), 0.0));
+                if gst {
+                    let shown = sheet::fld(
+                        ui,
+                        total,
+                        1,
+                        |ui| sheet::caption(ui, &crate::i18n::lit("Party GSTIN"), None),
+                        |ui| sheet::read_only(ui, |ui| gstin_line(ui, masters, party)),
+                    );
+                    note_field("Party GSTIN", shown.response.rect);
+                    match mode {
+                        InvoiceMode::Item => {
+                            let label = kind.account_label();
+                            let shown = sheet::fld(
+                                ui,
+                                total,
+                                1,
+                                |ui| sheet::caption(ui, label, None),
+                                |ui| {
+                                    let s =
+                                        spec("account", label, Field::Account, "type to search");
+                                    let style = if account_plain { CELL } else { BOXED };
+                                    text_field(ui, cx, &s, &mut self.draft.account_text, style);
+                                },
+                            );
+                            note_field(label, shown.response.rect);
+                        }
+                        // The sales FAQ: no Sales ledger field in accounting invoice mode.
+                        InvoiceMode::Accounting | InvoiceMode::AsVoucher => {
+                            ui.allocate_space(egui::vec2(sheet::span_width(total, 1), 0.0));
+                        }
                     }
                 }
                 let label = kind.reference_label();
@@ -1122,7 +1132,7 @@ impl ItemInvoiceScreen {
                         },
                     );
                     note_field(label, shown.response.rect);
-                } else {
+                } else if gst {
                     let shown = sheet::fld(
                         ui,
                         total,
@@ -1196,6 +1206,8 @@ impl ItemInvoiceScreen {
     )]
     fn draw_head_bill(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         let kind = self.draft.kind;
+        // A company without GST has no place of supply and no GSTIN to show (round s27).
+        let gst = self.draft.gst_enabled;
         let purchase = match kind {
             InvoiceKind::Purchase => true,
             InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => false,
@@ -1249,7 +1261,15 @@ impl ItemInvoiceScreen {
                         |ui| sheet::caption(ui, label, None),
                         |ui| {
                             let s = spec("party", label, Field::Party, "type to search");
-                            party_inline(ui, cx, &s, &mut self.draft.party_text, masters, party);
+                            party_inline(
+                                ui,
+                                cx,
+                                &s,
+                                &mut self.draft.party_text,
+                                masters,
+                                party,
+                                gst,
+                            );
                         },
                     );
                     note_field(label, shown.response.rect);
@@ -1314,25 +1334,28 @@ impl ItemInvoiceScreen {
                         },
                     );
                     note_field("Date", shown.response.rect);
-                    let shown = sheet::fld(
-                        ui,
-                        total,
-                        1,
-                        |ui| sheet::caption(ui, &crate::i18n::lit("Place of supply"), None),
-                        |ui| {
-                            let s = spec("place", "Place of supply", Field::Place, "code or name");
-                            let style = style_of(place_shown.is_some());
-                            text_field_shown(
-                                ui,
-                                cx,
-                                &s,
-                                &mut self.draft.place_text,
-                                style,
-                                place_shown.clone(),
-                            );
-                        },
-                    );
-                    note_field("Place of supply", shown.response.rect);
+                    if gst {
+                        let shown = sheet::fld(
+                            ui,
+                            total,
+                            1,
+                            |ui| sheet::caption(ui, &crate::i18n::lit("Place of supply"), None),
+                            |ui| {
+                                let s =
+                                    spec("place", "Place of supply", Field::Place, "code or name");
+                                let style = style_of(place_shown.is_some());
+                                text_field_shown(
+                                    ui,
+                                    cx,
+                                    &s,
+                                    &mut self.draft.place_text,
+                                    style,
+                                    place_shown.clone(),
+                                );
+                            },
+                        );
+                        note_field("Place of supply", shown.response.rect);
+                    }
                 }
             });
             sheet::head_row(ui, |ui| {
@@ -1354,25 +1377,28 @@ impl ItemInvoiceScreen {
                     } else if rc_text.is_none() {
                         ui.allocate_space(egui::vec2(sheet::span_width(total, 1), 0.0));
                     }
-                    let shown = sheet::fld(
-                        ui,
-                        total,
-                        1,
-                        |ui| sheet::caption(ui, &crate::i18n::lit("Place of supply"), None),
-                        |ui| {
-                            let s = spec("place", "Place of supply", Field::Place, "code or name");
-                            let style = style_of(place_shown.is_some());
-                            text_field_shown(
-                                ui,
-                                cx,
-                                &s,
-                                &mut self.draft.place_text,
-                                style,
-                                place_shown.clone(),
-                            );
-                        },
-                    );
-                    note_field("Place of supply", shown.response.rect);
+                    if gst {
+                        let shown = sheet::fld(
+                            ui,
+                            total,
+                            1,
+                            |ui| sheet::caption(ui, &crate::i18n::lit("Place of supply"), None),
+                            |ui| {
+                                let s =
+                                    spec("place", "Place of supply", Field::Place, "code or name");
+                                let style = style_of(place_shown.is_some());
+                                text_field_shown(
+                                    ui,
+                                    cx,
+                                    &s,
+                                    &mut self.draft.place_text,
+                                    style,
+                                    place_shown.clone(),
+                                );
+                            },
+                        );
+                        note_field("Place of supply", shown.response.rect);
+                    }
                     let shown = sheet::fld(
                         ui,
                         total,
@@ -1520,7 +1546,10 @@ impl ItemInvoiceScreen {
                 rates.push(String::new());
                 continue;
             }
-            let engine = computed.and_then(|block| block.lines.get(engine_line));
+            // An invoice without GST has no rate to show (its block stores no GST).
+            let engine = computed
+                .filter(|block| block.stored.is_some())
+                .and_then(|block| block.lines.get(engine_line));
             engine_line = engine_line.saturating_add(1);
             rates.push(engine.map_or_else(String::new, |line| {
                 format!("{}%", line.rate_percent.normalize())
@@ -1636,16 +1665,25 @@ impl ItemInvoiceScreen {
             InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => "",
         };
         let last_row = shown.len().saturating_sub(1);
-        let cols: &[Col] = match (unit, with_discount) {
-            (true, true) => &LINE_COLS_DISCOUNT,
-            (true, false) => &LINE_COLS,
-            (false, true) => &LINE_COLS_NO_UNIT_DISCOUNT,
-            (false, false) => &LINE_COLS_NO_UNIT,
-        };
+        // The columns drawn, as their numbers in the widest table: Unit only on a sale, the two
+        // extra columns only when asked for, HSN and GST only in a company with GST (round s27).
+        let gst = self.draft.gst_enabled;
+        let logical: Vec<usize> = (0..LINE_COLS_DISCOUNT.len())
+            .filter(|&c| match c {
+                2 | 8 => gst,
+                4 => unit,
+                6 | 7 => with_discount,
+                _ => true,
+            })
+            .collect();
+        let cols: Vec<Col> = logical
+            .iter()
+            .filter_map(|&c| LINE_COLS_DISCOUNT.get(c).copied())
+            .collect();
         let rows = &mut self.draft.rows;
         let rects = sheet::lines(
             ui,
-            cols,
+            &cols,
             shown.len(),
             |r| shown.get(r).is_some_and(|l| l.focused),
             |ui, r, c| {
@@ -1655,19 +1693,9 @@ impl ItemInvoiceScreen {
                 let item_flag =
                     !line.focused && cells.item.is_none() && !cells.item_text.trim().is_empty();
                 let qty_flag = cells.item.is_some() && cells.qty_text.trim().is_empty();
-                // Cell numbers below are those of the widest table (with Unit and the two extra
-                // columns): shift past a missing Unit, then past the two extra columns.
-                let c = if unit || c < 4 {
-                    c
-                } else {
-                    c.saturating_add(1)
-                };
-                // The cells of the table without the two extra columns are the first six and the
-                // last two of the table with them.
-                let c = if with_discount || c < 6 {
-                    c
-                } else {
-                    c.saturating_add(2)
+                // Cell numbers below are those of the widest table.
+                let Some(&c) = logical.get(c) else {
+                    return;
                 };
                 // No hints in the cells: the mock's empty row is its number and nothing else.
                 let spec = |id: &str, name: &'static str, field: Field| FieldSpec {
@@ -1862,10 +1890,16 @@ impl ItemInvoiceScreen {
             | Field::Export(_)
             | Field::Narration => None,
         };
+        // A company without GST has no GST column (round s27).
+        let cols: &[Col] = if self.draft.gst_enabled {
+            &PARTICULAR_COLS
+        } else {
+            PARTICULAR_COLS.get(..3).unwrap_or(&PARTICULAR_COLS)
+        };
         let parts = &mut self.draft.particulars;
         let rects = sheet::lines(
             ui,
-            &PARTICULAR_COLS,
+            cols,
             rates.len(),
             |r| focused_row == Some(r),
             |ui, r, c| {
@@ -1897,7 +1931,7 @@ impl ItemInvoiceScreen {
                 }
             },
         );
-        self.shown.heads = PARTICULAR_COLS.iter().map(|c| c.label).zip(rects).collect();
+        self.shown.heads = cols.iter().map(|c| c.label).zip(rects).collect();
     }
 
     /// The tax box, with the note that says why it has no figures yet when it has none. Until the
@@ -2743,12 +2777,21 @@ impl Screen for ItemInvoiceScreen {
             InvoiceKind::CreditNote => Some(tr.lit("Credit note")),
             InvoiceKind::DebitNote => Some(tr.lit("Debit note")),
         };
+        let gst = self.draft.gst_enabled;
         let text = match (note, self.draft.mode) {
             (None, InvoiceMode::Item) if self.draft.kind == InvoiceKind::Purchase => {
-                tr.lit(PURCHASE_SUBTITLE)
+                tr.lit(if gst {
+                    PURCHASE_SUBTITLE
+                } else {
+                    PLAIN_PURCHASE_SUBTITLE
+                })
             }
-            (None, InvoiceMode::Item) => tr.lit(SUBTITLE),
-            (None, InvoiceMode::Accounting) => tr.lit(ACCOUNTING_SUBTITLE),
+            (None, InvoiceMode::Item) => tr.lit(if gst { SUBTITLE } else { PLAIN_SUBTITLE }),
+            (None, InvoiceMode::Accounting) => tr.lit(if gst {
+                ACCOUNTING_SUBTITLE
+            } else {
+                PLAIN_ACCOUNTING_SUBTITLE
+            }),
             (_, InvoiceMode::AsVoucher) => tr.lit(AS_VOUCHER_SUBTITLE),
             (Some(_), InvoiceMode::Item) => match self.draft.kind {
                 InvoiceKind::DebitNote => tr.lit(DEBIT_NOTE_SUBTITLE),
@@ -2814,8 +2857,11 @@ impl Screen for ItemInvoiceScreen {
                 let mut hints = vec![
                     KeyHint::new("Enter", tr.lit("Next field")),
                     KeyHint::new("Alt+C", tr.lit("Create master")),
-                    KeyHint::new("F12", tr.lit("Reverse charge")),
                 ];
+                // Reverse charge is a GST rule: a company without GST is not offered it (s27).
+                if self.draft.gst_enabled {
+                    hints.push(KeyHint::new("F12", tr.lit("Reverse charge")));
+                }
                 if crate::release::ai_enabled() {
                     hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));
                 }
@@ -2908,7 +2954,8 @@ impl ItemInvoiceScreen {
             match compute::settle(&mut ticket) {
                 Some(reply) => {
                     let computed = matches!(reply, Ok(Outcome::Value(_)));
-                    if computed && self.draft.kind == InvoiceKind::Sales {
+                    // A company without GST has no e-invoice to check (round s27).
+                    if computed && self.draft.gst_enabled && self.draft.kind == InvoiceKind::Sales {
                         let draft = voucher.clone();
                         self.einvoice =
                             EInvoiceState::Checking(worker.run(move |api| {

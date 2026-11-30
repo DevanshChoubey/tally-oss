@@ -24,7 +24,7 @@
 use std::time::{Duration, Instant};
 
 use ledgerly_api::{Api, Command};
-use ledgerly_app::screens::item_invoice::{InvoiceMode, ItemInvoiceScreen};
+use ledgerly_app::screens::item_invoice::{GstStatus, InvoiceMode, ItemInvoiceScreen};
 use ledgerly_app::worker::{ApiWorker, Poll};
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{
@@ -343,4 +343,97 @@ fn a_company_without_gst_saves_an_accounting_invoice_with_no_tax_lines() {
         ]
     );
     assert_eq!(sold.gst, None);
+}
+
+/// Frames `screen` until the engine's answer for the invoice on screen is shown (ten seconds at
+/// most).
+fn computed(screen: &mut ItemInvoiceScreen, app: &mut AppCtx) {
+    let start = Instant::now();
+    loop {
+        frame(screen, app);
+        let masters = app.books.as_ref().unwrap().masters.clone();
+        if matches!(screen.gst_status(&masters), GstStatus::Computed(_)) {
+            return;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "not computed: {:?}",
+            screen.gst_status(&masters)
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn headings(screen: &ItemInvoiceScreen) -> Vec<&'static str> {
+    screen.heading_rects().into_iter().map(|(h, _)| h).collect()
+}
+
+// Mock `sales-invoice.no-gst` and `purchase.no-gst` (round s27): a company without GST is drawn
+// no place of supply, party GSTIN, e-invoice, HSN or GST column; the line amounts are the
+// engine's. Seen failing (2026-11-30) on the place of supply box still drawn on both.
+#[test]
+fn a_company_without_gst_draws_no_gst_boxes_or_columns() {
+    let mut app = setup("drawn");
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    let mut sale = screen(&app, BaseVoucherKind::Sales, InvoiceMode::Item);
+    fill_items(
+        &mut sale,
+        (BUYER, "Asha Stores"),
+        (SALES, "Sales"),
+        "4",
+        "250",
+    );
+    computed(&mut sale, &mut app);
+    for name in ["Place of supply", "Party GSTIN", "e-Invoice"] {
+        assert_eq!(sale.field_rect(name), None, "{name}");
+    }
+    assert!(sale.field_rect("Sales ledger").is_some());
+    assert_eq!(
+        headings(&sale),
+        vec!["#", "Item", "Qty", "Unit", "Rate", "Amount"]
+    );
+    let shown = sale.lines_shown(&masters);
+    // provenance: derived. 4 x 250.00 = 1,000.00, the engine's line value; no GST rate.
+    assert_eq!(shown[0].amount, "1,000.00");
+    assert_eq!(shown[0].gst, "");
+    assert_eq!(shown[0].hsn, "");
+
+    let mut purchase = screen(&app, BaseVoucherKind::Purchase, InvoiceMode::Item);
+    fill_items(
+        &mut purchase,
+        (SUPPLIER, "Mehta Wholesale"),
+        (PURCHASE, "Purchase"),
+        "20",
+        "190",
+    );
+    computed(&mut purchase, &mut app);
+    assert_eq!(purchase.field_rect("Place of supply"), None);
+    assert!(purchase.field_rect("Purchase ledger").is_some());
+    assert_eq!(
+        headings(&purchase),
+        vec!["#", "Item", "Qty", "Rate", "Amount"]
+    );
+    // provenance: derived. 20 x 190.00 = 3,800.00.
+    assert_eq!(purchase.lines_shown(&masters)[0].amount, "3,800.00");
+
+    let mut accounting = screen(&app, BaseVoucherKind::Sales, InvoiceMode::Accounting);
+    frame(&mut accounting, &mut app);
+    assert_eq!(headings(&accounting), vec!["#", "Particulars", "Amount"]);
+}
+
+#[test]
+fn a_company_without_gst_has_no_reverse_charge_on_a_purchase() {
+    // derived: F12 marks a purchase "Applicable for Reverse Charge"
+    // (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>, read 2026-11-29), a GST
+    // rule; the API refuses reverse charge for a company without GST. So the key bar does not
+    // offer F12 there and pressing it leaves the purchase unmarked.
+    // Seen failing (2026-11-30): the key bar listed "F12 Reverse charge" and F12 marked it.
+    let mut app = setup("no_reverse_charge");
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    let mut purchase = screen(&app, BaseVoucherKind::Purchase, InvoiceMode::Item);
+    frame(&mut purchase, &mut app);
+    let keys: Vec<String> = purchase.keys(&app.tr).into_iter().map(|k| k.keys).collect();
+    assert!(!keys.iter().any(|k| k == "F12"), "keys were {keys:?}");
+    purchase.toggle_reverse_charge(&masters);
+    assert!(!purchase.is_reverse_charge(&masters));
 }
