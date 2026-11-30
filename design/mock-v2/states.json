@@ -2951,7 +2951,7 @@
    "kind": "happy",
    "hash": "screen=order-outstanding&state=preclose",
    "title": "Sales order outstandings, pre-close",
-   "description": "Alt+W on SO/0001: the Pre-Close Quantity, set to the Nett Balance by Alt+W again, and the Reason for Pre-Close; closed on the report's date."
+   "description": "Alt+W on SO/0001: the Pre-Close Quantity, set to the Nett Balance (6) by Alt+W again and changed to 2, and the Reason for Pre-Close; closed on the report's date."
   },
   {
    "id": "order-outstanding.preclosed",

@@ -413,6 +413,8 @@ pub struct VoucherViewScreen {
     preclose: Option<PrecloseForm>,
     /// The form wants its first box focused.
     preclose_focus: bool,
+    /// The form's Pre-close button was clicked (taken as Ctrl+A on the next frame).
+    preclose_clicked: bool,
     /// The pre-close asked of the engine, and what was said about the last one.
     preclose_call: Latest<Result<(), String>>,
     preclose_note: Option<Notice>,
@@ -634,6 +636,7 @@ impl VoucherViewScreen {
             edoc: super::edoc_card::EDocCard::default(),
             preclose: None,
             preclose_focus: false,
+            preclose_clicked: false,
             preclose_call: Latest::default(),
             preclose_note: None,
             preclose_said: None,
@@ -714,9 +717,11 @@ impl VoucherViewScreen {
             self.preclose = None;
             return;
         }
-        if !ui
+        let clicked = std::mem::take(&mut self.preclose_clicked);
+        if !(ui
             .ctx()
             .input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A))
+            || clicked)
             || self.preclose_call.is_pending()
         {
             return;
@@ -803,8 +808,12 @@ impl VoucherViewScreen {
                         );
                         return;
                     };
-                    if draw_preclose_form(ui, form, focus) {
-                        self.preclose = None;
+                    match draw_preclose_form(ui, form, focus) {
+                        FormClick::Nothing => {}
+                        // Saved with the keys' path on the next frame, where the books and the
+                        // worker are at hand.
+                        FormClick::Save => self.preclose_clicked = true,
+                        FormClick::Close => self.preclose = None,
                     }
                 });
         });
@@ -1218,10 +1227,20 @@ impl VoucherViewScreen {
     }
 }
 
+/// What a click on the pre-close form's buttons asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FormClick {
+    /// No button was clicked.
+    Nothing,
+    /// Pre-close (as Ctrl+A).
+    Save,
+    /// Close (as Esc).
+    Close,
+}
+
 /// The pre-close form's fields and buttons (mock `balance-sheet.voucher-preclose`): the Reason,
-/// the Closed on date and its hint. True when Close was clicked; the Pre-close button sends Ctrl+A,
-/// which the screen's keys take on the next frame.
-fn draw_preclose_form(ui: &mut Ui, form: &mut PrecloseForm, focus: bool) -> bool {
+/// the Closed on date and its hint, and which button was clicked.
+fn draw_preclose_form(ui: &mut Ui, form: &mut PrecloseForm, focus: bool) -> FormClick {
     let t = tokens(ui);
     let tr = crate::i18n::current();
     ui.label(
@@ -1257,7 +1276,7 @@ fn draw_preclose_form(ui: &mut Ui, form: &mut PrecloseForm, focus: bool) -> bool
         )
         .wrap(),
     );
-    let mut close = false;
+    let mut click = FormClick::Nothing;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         if button(
@@ -1268,21 +1287,13 @@ fn draw_preclose_form(ui: &mut Ui, form: &mut PrecloseForm, focus: bool) -> bool
         )
         .clicked()
         {
-            ui.ctx().input_mut(|i| {
-                i.events.push(egui::Event::Key {
-                    key: Key::A,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: Modifiers::COMMAND,
-                });
-            });
+            click = FormClick::Save;
         }
         if button(ui, &tr.lit("Close"), Some("Esc"), ButtonKind::Secondary).clicked() {
-            close = true;
+            click = FormClick::Close;
         }
     });
-    close
+    click
 }
 
 /// Whether voucher `id` is a sales or purchase order that is not cancelled: the vouchers the

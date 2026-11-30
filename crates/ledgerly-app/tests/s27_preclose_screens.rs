@@ -613,3 +613,65 @@ fn the_shell_reads_the_books_again_after_the_outstandings_pre_close() {
             .is_some_and(|p| p.qty == q(6))
     });
 }
+
+#[test]
+fn the_pre_close_button_pre_closes_as_ctrl_a_does() {
+    let (api, books, id) = ordered("s27_pc_order_button.ledgerly");
+    let mut app = ctx(&books, Some(ApiWorker::spawn(api).unwrap()));
+    let mut view = VoucherViewScreen::new(id);
+    let egui_ctx = egui::Context::default();
+    egui_ctx.enable_accesskit();
+    let mut draw = |view: &mut VoucherViewScreen, events: Vec<egui::Event>| {
+        let mut named = Vec::new();
+        let out = egui_ctx.run_ui(
+            RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..RawInput::default()
+            },
+            |ui| {
+                let _stay = view.ui(ui, &mut app);
+                named = ledgerly_app::ui::capture::collect_named(ui.ctx());
+            },
+        );
+        out.drop_without_applying_deltas();
+        named
+    };
+    draw(&mut view, vec![key_event(Key::W, egui::Modifiers::ALT)]);
+    let form = view.preclose_form_mut().unwrap();
+    "Customer closed the season".clone_into(&mut form.reason);
+    "23-11-2026".clone_into(&mut form.closed_on);
+    let named = draw(&mut view, Vec::new());
+    let button = named
+        .iter()
+        .find(|n| n.name == "Pre-close")
+        .unwrap_or_else(|| panic!("no Pre-close button among {named:?}"))
+        .rect
+        .center();
+    let press = |pressed| egui::Event::PointerButton {
+        pos: button,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    draw(
+        &mut view,
+        vec![egui::Event::PointerMoved(button), press(true)],
+    );
+    draw(&mut view, vec![press(false)]);
+    for _ in 0..2000 {
+        draw(&mut view, Vec::new());
+        if view.preclose_note().is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        matches!(view.preclose_note(), Some(Notice::Info(t)) if t.starts_with("Pre-closed 1:")),
+        "{:?}",
+        view.preclose_note()
+    );
+}
