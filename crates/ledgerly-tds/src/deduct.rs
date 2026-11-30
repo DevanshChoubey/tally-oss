@@ -91,6 +91,9 @@ pub enum RateBasis {
     NoPan,
     /// A lower-deduction certificate.
     LowerCertificate,
+    /// The higher rate for a specified person who has not filed returns (1961 s.206CCA, to
+    /// 31-3-2025; collection only).
+    NonFiler,
 }
 
 /// Whether tax is deducted.
@@ -261,7 +264,7 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             rate_basis,
             certificate: match rate_basis {
                 RateBasis::LowerCertificate => certificate.map(|c| c.number.clone()),
-                RateBasis::Normal | RateBasis::NoPan => None,
+                RateBasis::Normal | RateBasis::NoPan | RateBasis::NonFiler => None,
             },
             base: input.amount,
             year_total,

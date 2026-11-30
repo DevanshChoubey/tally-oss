@@ -298,6 +298,7 @@ fn tcs_on_sales(api: &mut ledgerly_api::Api, books: &ledgerly_model::Books) {
                 manufacturing_declaration: false,
                 certificates: Vec::new(),
                 sale_of_goods: ReceiptCollection::NotApplicable,
+                non_filer_years: std::collections::BTreeMap::new(),
             },
         ),
     ] {

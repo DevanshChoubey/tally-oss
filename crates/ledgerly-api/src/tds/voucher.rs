@@ -458,6 +458,7 @@ impl Api {
             manufacturing_declaration,
             certificates,
             sale_of_goods,
+            non_filer_years,
         }) = roles.get(&shape.party)
         else {
             return unsupported("TCS without one buyer", "The party is not a TCS buyer.");
@@ -494,6 +495,7 @@ impl Api {
                 buyer: *buyer,
                 pan_furnished,
                 seller: details.seller_years.get(&year.start.year()).copied(),
+                non_filer: non_filer_years.get(&year.start.year()).copied(),
                 buyer_deducted_tds: *sale_of_goods == ReceiptCollection::BuyerDeductsTds,
                 certificate,
                 earlier: earlier_receipts(&books, voucher, shape.party)?,

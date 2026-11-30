@@ -63,8 +63,8 @@ fn texts(shapes: &[ClippedShape]) -> Vec<String> {
 
 /// A journal of 21 Nov 2026 on the TDS sample with `lines` (ledger, side, name), 20,000 each.
 /// A receipt of `rupees` from Metal Recyclers into State Bank on 1 July 2024, in a company that
-/// is a seller in 2024-25 and collects from Metal Recyclers at receipt; `earlier` rupees were
-/// received on 3 June.
+/// is a seller in 2024-25 and collects from Metal Recyclers at receipt (not a specified person
+/// under s.206CCA); `earlier` rupees were received on 3 June.
 fn receipt_screen(earlier: i64, rupees: &str) -> (tempfile::TempDir, VoucherEntryScreen, AppCtx) {
     let mut company = company();
     company.books_begin = date!(2024 - 04 - 01);
@@ -73,6 +73,11 @@ fn receipt_screen(earlier: i64, rupees: &str) -> (tempfile::TempDir, VoucherEntr
     let (dir, mut api) = tds_file_with(&company, &details);
     assert_eq!(
         api.set_tcs_receipt_collection(SCRAP_BUYER, ReceiptCollection::Collect)
+            .unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(
+        api.set_tcs_non_filer(SCRAP_BUYER, 2024, Some(false))
             .unwrap(),
         Outcome::Value(())
     );

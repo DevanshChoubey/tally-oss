@@ -10,6 +10,12 @@
 //! argument `--sale-of-goods`) before the flag existed. The `--seller-year` flag was written
 //! before this test; its part was checked by making `tds deductor` drop the answer (the test
 //! failed on `seller 2024-25`).
+//!
+//! s.206CCA (incometaxindia.gov.in/income-tax-act as amended by the Finance Act 2024 (No. 2),
+//! read 2026-12-01): a specified person pays the higher of twice the rate or five per cent. The
+//! receipt now needs the buyer's answer for the year, so the first test gives `--non-filer no`
+//! with its role; it and `a_specified_buyer_pays_five_per_cent` failed with exit 2 (unknown
+//! argument `--non-filer-year`) before the flags existed.
 
 #![allow(
     clippy::unwrap_used,
@@ -102,10 +108,18 @@ fn a_seller_year_and_a_buyers_receipts_collect_tcs() {
         "company",
         "--sale-of-goods",
         "collect",
+        "--non-filer-year",
+        "2024",
+        "--non-filer",
+        "no",
     ]));
     let listed = stdout(&tds(&["ledgers", &file, "--tax", "tcs"]));
     assert!(
         listed.contains("Metal Recyclers\tsale of goods\tcollect"),
+        "{listed}"
+    );
+    assert!(
+        listed.contains("Metal Recyclers\tnon-filer 2024-25\tno"),
         "{listed}"
     );
     // Not on a goods ledger, nor for TDS.
@@ -161,6 +175,95 @@ fn a_seller_year_and_a_buyers_receipts_collect_tcs() {
         "tax\t1000.00",
         "status\tcollected",
     ] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+}
+
+#[test]
+#[allow(clippy::too_many_lines, reason = "one walk through the commands")]
+fn a_specified_buyer_pays_five_per_cent() {
+    // provenance: derived — s.206CCA(1): the higher of twice 0.1% or 5%; one receipt of
+    // 60,00,000: 10,00,000 above Rs 50 lakh x 5% = 50,000.00.
+    let mut company = company();
+    company.books_begin = date!(2024 - 04 - 01);
+    let mut details = deductor();
+    details.seller_years.insert(2024, true);
+    let (dir, api) = tds_file_with(&company, &details);
+    drop(api);
+    let file = dir
+        .path()
+        .join("company.ledgerly")
+        .to_string_lossy()
+        .into_owned();
+    let buyer = [
+        "ledger",
+        &file,
+        "--tax",
+        "tcs",
+        "--ledger",
+        "Metal Recyclers",
+        "--role",
+        "buyer",
+        "--deductee-type",
+        "company",
+        "--sale-of-goods",
+        "collect",
+        "--non-filer-year",
+        "2024",
+        "--non-filer",
+        "yes",
+    ];
+    stdout(&tds(&buyer));
+    let listed = stdout(&tds(&["ledgers", &file, "--tax", "tcs"]));
+    assert!(
+        listed.contains("Metal Recyclers\tnon-filer 2024-25\tyes"),
+        "{listed}"
+    );
+    // Only on a TCS buyer.
+    for args in [
+        &[
+            "--tax",
+            "tcs",
+            "--ledger",
+            "Scrap Sales",
+            "--role",
+            "goods",
+            "--nature",
+            "scrap",
+        ][..],
+        &[
+            "--tax",
+            "tds",
+            "--ledger",
+            "Shah Builders",
+            "--role",
+            "deductee",
+            "--deductee-type",
+            "firm",
+        ][..],
+    ] {
+        let mut all = vec!["ledger", &file];
+        all.extend_from_slice(args);
+        all.extend_from_slice(&["--non-filer-year", "2024", "--non-filer", "yes"]);
+        assert_ne!(tds(&all).status.code(), Some(0), "{args:?}");
+    }
+    let mut api = Api::open(&dir.path().join("company.ledgerly")).unwrap();
+    let v = voucher(
+        1,
+        BaseVoucherKind::Receipt,
+        date!(2024 - 07 - 01),
+        vec![
+            line(BANK, SignedAmount::dr(rs(6_000_000))),
+            line(SCRAP_BUYER, SignedAmount::cr(rs(6_000_000))),
+        ],
+    );
+    let Outcome::Value(v) = api.apply_tcs(v).unwrap() else {
+        panic!()
+    };
+    post(&mut api, v);
+    drop(api);
+    let text = stdout(&tds(&["working", &file, "--tax", "tcs", "--voucher", "1"]));
+    for want in ["taxed\t1000000.00", "tax\t50000.00", "s.206CCA non-filer"] {
         assert!(text.contains(want), "{want}: {text}");
     }
 }

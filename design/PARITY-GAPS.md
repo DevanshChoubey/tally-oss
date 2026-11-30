@@ -2525,6 +2525,14 @@ rate.
   Budget 2020" and help.tallysolutions.com/tally/tcs-on-advance-receipts/, read 2026-11-30). The
   limit counts amounts received, as the help's "amount received that is over the threshold
   limit". From 1-4-2025 nothing is collected (third proviso, Act 7 of 2025). Form 27EQ code R.
+  From a specified person (s.206CCA, incometaxindia.gov.in/income-tax-act as amended by the
+  Finance Act 2024 (No. 2), read 2026-12-01: the preceding year's return not filed within the
+  time, with TDS and TCS of Rs 50,000 or more) the rate is the higher of twice the rate or 5%, at
+  most 20%, and with no PAN the higher of that and the s.206CC rate; the row takes remark I (27EQ
+  v6.9 Annexure 6, to FY 2024-25). The buyer's answer is recorded per financial year
+  (`tds ledger --non-filer-year --non-filer`, CLI only: the app's role form does not ask it, so
+  an app user meets the refusal); an unanswered year is refused, as is a lower-collection
+  certificate for a specified person.
   The TCS details form asks the seller answer for the current financial year and the TCS role
   form asks a buyer's answer (`tds deductor --seller-year --seller`, `tds ledger
   --sale-of-goods`); the voucher's TCS card shows the receipt and its part above the limit
@@ -2535,6 +2543,12 @@ rate.
   (the sub-section excludes them and a receipt cannot tell what it pays for). Receipts with no
   TCS (within the limit, or the buyer deducted TDS) write no statement row: the remark G row
   needs the buyer's TDS challan, which Ledgerly does not record.
+- **OPEN, wrong-number risk** s.206CCA (TCS) before 1-4-2025 on everything but 206C(1H), and
+  s.206AB (TDS): a TCS working dated in 2024-25 for a buyer that is a specified person takes the
+  normal or no-PAN rate, where s.206CCA required the higher of twice the rate or 5% (read
+  2026-12-01; omitted by the Finance Act 2025 w.e.f. 1-4-2025). TDS has the like risk under
+  s.206AB, whose text was not read. Building it means the same per-year party answer on every
+  2024-25 working; left for the coordinator to scope.
 - **DELIBERATE** 206C(1F) (motor vehicle, or notified goods, of a value above Rs 10 lakh, 1% at
   receipt; substituted w.e.f. 1-1-2025 by Act 15 of 2024) is not built: the Rs 10 lakh is the
   value of one vehicle, which neither a receipt nor a sale's ledger line records (a line can hold

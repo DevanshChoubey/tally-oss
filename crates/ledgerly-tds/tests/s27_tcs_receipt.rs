@@ -15,6 +15,15 @@
 //! `Outcome::Value(None)`); each test failed, except
 //! `receipts_from_1_april_2025_collect_nothing`, which passed against that stub and was checked
 //! by breaking the omission date (to 2025-04-02): it failed.
+//!
+//! s.206CCA (as amended by the Finance Act 2024 (No. 2), read 2026-12-01 on the same page; omitted
+//! by the Finance Act 2025 w.e.f. 1-4-2025): tax collected under Chapter XVII-BB from a specified
+//! person is at the higher of twice the rate or five per cent, at most twenty per cent (proviso);
+//! where s.206CC also applies, the higher of the two (sub-section (2)); a specified person
+//! (sub-section (3)) has not filed the preceding year's return within the time with TDS and TCS of
+//! Rs 50,000 or more, not a non-resident without a permanent establishment in India or a notified
+//! person. The `non_filer` tests failed with the answer read by nothing (the receipt taken at the
+//! rule's rate).
 
 #![allow(
     clippy::unwrap_used,
@@ -40,6 +49,7 @@ fn receipt(date: time::Date, earlier: i64, amount: i64) -> ReceiptTcsInput {
         buyer: DeducteeType::Company,
         pan_furnished: true,
         seller: Some(true),
+        non_filer: Some(false),
         buyer_deducted_tds: false,
         certificate: None,
         earlier: rs(earlier),
@@ -165,4 +175,62 @@ fn a_negative_receipt_is_invalid() {
     let mut i = receipt(date!(2024 - 12 - 01), 0, 0);
     i.amount = rs(-1);
     assert!(collect_tcs_on_receipt(&i).is_err());
+}
+
+#[test]
+fn a_specified_person_pays_five_per_cent_on_the_excess() {
+    // provenance: derived — s.206CCA(1): higher of twice 0.1% (0.2%) or 5%: 5%; 15,00,000 x 5% =
+    // 75,000.00. Remark I (27EQ v6.9 Annexure 6).
+    let mut input = receipt(date!(2024 - 10 - 01), 4_000_000, 2_500_000);
+    input.non_filer = Some(true);
+    let w = working(&input);
+    assert_eq!(w.status, TcsStatus::Collected);
+    assert_eq!(
+        (w.rate.0, w.rate_basis),
+        (Decimal::from(5), RateBasis::NonFiler)
+    );
+    assert_eq!((w.taxed, w.tax), (Some(rs(1_500_000)), rs(75_000)));
+}
+
+#[test]
+fn a_specified_person_without_a_pan_pays_the_higher_of_the_two() {
+    // provenance: derived — s.206CCA(2): the higher of 5% (s.206CCA) and 1% (s.206CC with the
+    // first proviso to s.206C(1H)): 5%.
+    let mut input = receipt(date!(2024 - 10 - 01), 4_000_000, 2_500_000);
+    input.non_filer = Some(true);
+    input.pan_furnished = false;
+    let w = working(&input);
+    assert_eq!(
+        (w.rate.0, w.rate_basis),
+        (Decimal::from(5), RateBasis::NonFiler)
+    );
+    assert_eq!(w.tax, rs(75_000));
+}
+
+#[test]
+fn an_unanswered_specified_person_question_is_refused() {
+    let mut input = receipt(date!(2024 - 10 - 01), 4_000_000, 2_500_000);
+    input.non_filer = None;
+    assert!(matches!(
+        collect_tcs_on_receipt(&input),
+        Ok(Outcome::Unsupported(_))
+    ));
+}
+
+#[test]
+fn a_certificate_for_a_specified_person_is_refused() {
+    // s.206CCA(1) applies "notwithstanding anything contained in any other provisions": which of
+    // it and a s.206C(9) certificate governs is not worked out.
+    let mut input = receipt(date!(2024 - 10 - 01), 4_000_000, 2_500_000);
+    input.non_filer = Some(true);
+    input.certificate = Some(LowerCertificate {
+        number: "CERT0000001".to_owned(),
+        rate: Rate(Decimal::new(5, 2)),
+        from: date!(2024 - 04 - 01),
+        to: date!(2025 - 03 - 31),
+    });
+    assert!(matches!(
+        collect_tcs_on_receipt(&input),
+        Ok(Outcome::Unsupported(_))
+    ));
 }

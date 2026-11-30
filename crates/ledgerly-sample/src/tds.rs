@@ -531,6 +531,7 @@ pub fn create_tds_with_tcs(path: &Path, clock: Clock) -> Result<Api, SampleError
                 manufacturing_declaration: false,
                 certificates: Vec::new(),
                 sale_of_goods: ReceiptCollection::NotApplicable,
+                non_filer_years: std::collections::BTreeMap::new(),
             },
         ),
         (

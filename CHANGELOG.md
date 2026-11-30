@@ -122,7 +122,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (1% without PAN) on the TCS duty ledger, and the bank line takes the tax; the TCS details ask
   whether the company is a seller that year. Form 27EQ collection code R. `ledgerly tds deductor
   --tax tcs --seller-year 2024 --seller yes|no`, `ledgerly tds ledger --sale-of-goods
-  collect|buyer_deducts_tds|not_applicable`.
+  collect|buyer_deducts_tds|not_applicable`. A buyer that is a specified person under s.206CCA
+  that year pays the higher of twice the rate or 5% (remark I on the 27EQ row); the answer is
+  required for each year, `ledgerly tds ledger --non-filer-year 2024 --non-filer yes|no` (CLI
+  only).
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.

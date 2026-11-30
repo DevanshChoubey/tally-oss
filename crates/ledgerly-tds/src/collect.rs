@@ -143,7 +143,7 @@ pub fn collect_tcs(input: &TcsInput) -> Result<Outcome<TcsWorking>, TdsError> {
         rate_basis,
         certificate: match rate_basis {
             RateBasis::LowerCertificate => certificate.map(|c| c.number.clone()),
-            RateBasis::Normal | RateBasis::NoPan => None,
+            RateBasis::Normal | RateBasis::NoPan | RateBasis::NonFiler => None,
         },
         base: input.amount,
         taxed: None,
@@ -164,6 +164,10 @@ pub struct ReceiptTcsInput {
     /// Whether the company is a seller this financial year: its turnover exceeded ten crore
     /// rupees in the preceding year (s.206C(1H) Explanation (b)). `None`: not answered.
     pub seller: Option<bool>,
+    /// Whether the buyer is a specified person this financial year (s.206CCA(3): it has not
+    /// filed the preceding year's return within the time and its TDS and TCS were Rs 50,000 or
+    /// more). `None`: not answered.
+    pub non_filer: Option<bool>,
     /// The buyer is liable to deduct TDS on the goods and has deducted it (second proviso).
     pub buyer_deducted_tds: bool,
     /// A lower-collection certificate, if any (s.206C(9)).
@@ -217,10 +221,19 @@ pub fn collect_tcs_on_receipt(
         Some(true) => {}
     }
     let certificate = input.certificate.as_ref().filter(|c| c.covers(input.date));
-    let (rate, rate_basis) = match receipt_rate(rule.rate, certificate, input.pan_furnished)? {
-        Outcome::Value(r) => r,
-        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    let Some(non_filer) = input.non_filer else {
+        return Ok(Outcome::unsupported(
+            "TCS on the sale of goods without the specified-person answer",
+            "Whether the buyer is a specified person this financial year (s.206CCA(3): the \
+             preceding year's return not filed within the time, with TDS and TCS of Rs 50,000 \
+             or more) is not recorded; it sets the rate.",
+        ));
     };
+    let (rate, rate_basis) =
+        match receipt_rate(rule.rate, certificate, input.pan_furnished, non_filer)? {
+            Outcome::Value(r) => r,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
     let total = input.earlier.checked_add(input.amount)?;
     let over = |p: Paise| -> Result<Paise, TdsError> {
         let excess = p.checked_sub(SALE_OF_GOODS_LIMIT)?;
@@ -251,7 +264,7 @@ pub fn collect_tcs_on_receipt(
         rate_basis,
         certificate: match rate_basis {
             RateBasis::LowerCertificate => certificate.map(|c| c.number.clone()),
-            RateBasis::Normal | RateBasis::NoPan => None,
+            RateBasis::Normal | RateBasis::NoPan | RateBasis::NonFiler => None,
         },
         base: input.amount,
         taxed: Some(taxed),
@@ -261,12 +274,33 @@ pub fn collect_tcs_on_receipt(
 }
 
 /// The rate of a receipt: a certificate's (with a PAN), the rule's, or without a PAN the higher
-/// of twice the rate or 1 per cent, at most 20 (s.206CC(1)).
+/// of twice the rate or 1 per cent, at most 20 (s.206CC(1)). From a specified person, the higher
+/// of twice the rate or 5 per cent, at most 20 (s.206CCA(1)), and with no PAN the higher of that
+/// and the s.206CC rate (s.206CCA(2)).
 fn receipt_rate(
     rate: Rate,
     certificate: Option<&LowerCertificate>,
     pan_furnished: bool,
+    non_filer: bool,
 ) -> Result<Outcome<(Rate, RateBasis)>, TdsError> {
+    let twice = rate
+        .0
+        .checked_mul(Decimal::TWO)
+        .ok_or(MoneyError::Overflow)?;
+    if non_filer {
+        if certificate.is_some() {
+            return Ok(Outcome::unsupported(
+                "Lower-collection certificate for a specified person",
+                "s.206CCA applies notwithstanding the Act's other provisions; which of it and the \
+                 certificate's rate governs is not worked out.",
+            ));
+        }
+        let mut higher = twice.max(Decimal::from(5)).min(Decimal::from(20));
+        if !pan_furnished {
+            higher = higher.max(twice.max(Decimal::ONE).min(Decimal::from(20)));
+        }
+        return Ok(Outcome::Value((Rate(higher), RateBasis::NonFiler)));
+    }
     Ok(Outcome::Value(match (certificate, pan_furnished) {
         (Some(c), true) => (c.rate, RateBasis::LowerCertificate),
         (Some(_), false) => {
@@ -277,15 +311,9 @@ fn receipt_rate(
             ));
         }
         (None, true) => (rate, RateBasis::Normal),
-        (None, false) => {
-            let twice = rate
-                .0
-                .checked_mul(Decimal::TWO)
-                .ok_or(MoneyError::Overflow)?;
-            (
-                Rate(twice.max(Decimal::ONE).min(Decimal::from(20))),
-                RateBasis::NoPan,
-            )
-        }
+        (None, false) => (
+            Rate(twice.max(Decimal::ONE).min(Decimal::from(20))),
+            RateBasis::NoPan,
+        ),
     }))
 }

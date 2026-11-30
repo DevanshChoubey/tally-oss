@@ -75,6 +75,7 @@ fn a_new_buyer_type_keeps_the_declaration_and_the_certificates() {
             certificate: certificate(),
         }],
         sale_of_goods: ReceiptCollection::NotApplicable,
+        non_filer_years: std::collections::BTreeMap::new(),
     };
     api.set_tcs_ledger_role(SCRAP_BUYER, Some(&buyer)).unwrap();
     assert_eq!(
@@ -92,6 +93,7 @@ fn a_new_buyer_type_keeps_the_declaration_and_the_certificates() {
                 certificate: certificate(),
             }],
             sale_of_goods: ReceiptCollection::NotApplicable,
+            non_filer_years: std::collections::BTreeMap::new(),
         })
     );
 }

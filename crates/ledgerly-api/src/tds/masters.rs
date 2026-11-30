@@ -160,6 +160,12 @@ pub enum TcsLedgerRole {
         /// saved before it was asked: not applicable.
         #[serde(default)]
         sale_of_goods: ReceiptCollection,
+        /// Per financial year (by its starting year), whether the buyer is a specified person
+        /// under 1961 s.206CCA(3), so its receipts collect at the s.206CCA rate. Absent in roles
+        /// saved before it was asked: no year answered. Stored as `[year, answer]` pairs: the
+        /// role is an internally tagged enum, through which serde cannot read integer map keys.
+        #[serde(default, with = "year_pairs")]
+        non_filer_years: BTreeMap<i32, bool>,
     },
     /// A sales or income ledger TCS applies to ("Is TCS Applicable").
     Goods {
@@ -514,17 +520,27 @@ impl Api {
         ledger: LedgerId,
         choice: TcsRoleChoice,
     ) -> Result<Outcome<()>, ApiError> {
-        let (declared, kept, sale_of_goods) = match self.tcs_ledger_roles()?.remove(&ledger) {
-            Some(TcsLedgerRole::Buyer {
-                manufacturing_declaration,
-                certificates,
-                sale_of_goods,
-                ..
-            }) => (manufacturing_declaration, certificates, sale_of_goods),
-            Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
-                (false, Vec::new(), ReceiptCollection::NotApplicable)
-            }
-        };
+        let (declared, kept, sale_of_goods, non_filer_years) =
+            match self.tcs_ledger_roles()?.remove(&ledger) {
+                Some(TcsLedgerRole::Buyer {
+                    manufacturing_declaration,
+                    certificates,
+                    sale_of_goods,
+                    non_filer_years,
+                    ..
+                }) => (
+                    manufacturing_declaration,
+                    certificates,
+                    sale_of_goods,
+                    non_filer_years,
+                ),
+                Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => (
+                    false,
+                    Vec::new(),
+                    ReceiptCollection::NotApplicable,
+                    BTreeMap::new(),
+                ),
+            };
         let role = match choice {
             TcsRoleChoice::NotApplicable => None,
             TcsRoleChoice::Buyer(buyer) => Some(TcsLedgerRole::Buyer {
@@ -532,6 +548,7 @@ impl Api {
                 manufacturing_declaration: declared,
                 certificates: kept,
                 sale_of_goods,
+                non_filer_years,
             }),
             TcsRoleChoice::Goods(nature) => Some(TcsLedgerRole::Goods { nature }),
             TcsRoleChoice::Duty(nature) => Some(TcsLedgerRole::Duty { nature }),
@@ -554,6 +571,7 @@ impl Api {
                 buyer,
                 manufacturing_declaration,
                 certificates,
+                non_filer_years,
                 ..
             }) => self.set_tcs_ledger_role(
                 ledger,
@@ -562,6 +580,7 @@ impl Api {
                     manufacturing_declaration,
                     certificates,
                     sale_of_goods: collection,
+                    non_filer_years,
                 }),
             ),
             Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
@@ -571,5 +590,74 @@ impl Api {
                 ))
             }
         }
+    }
+
+    /// Records, for the financial year starting in `year`, whether a buyer is a specified person
+    /// under 1961 s.206CCA(3) (`None` clears the answer), keeping the rest of its role; a ledger
+    /// that is not a TCS buyer is refused.
+    ///
+    /// # Errors
+    /// As [`Api::set_tcs_ledger_role`].
+    pub fn set_tcs_non_filer(
+        &mut self,
+        ledger: LedgerId,
+        year: i32,
+        answer: Option<bool>,
+    ) -> Result<Outcome<()>, ApiError> {
+        match self.tcs_ledger_roles()?.remove(&ledger) {
+            Some(TcsLedgerRole::Buyer {
+                buyer,
+                manufacturing_declaration,
+                certificates,
+                sale_of_goods,
+                mut non_filer_years,
+            }) => {
+                match answer {
+                    Some(a) => non_filer_years.insert(year, a),
+                    None => non_filer_years.remove(&year),
+                };
+                self.set_tcs_ledger_role(
+                    ledger,
+                    Some(&TcsLedgerRole::Buyer {
+                        buyer,
+                        manufacturing_declaration,
+                        certificates,
+                        sale_of_goods,
+                        non_filer_years,
+                    }),
+                )
+            }
+            Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
+                Ok(Outcome::unsupported(
+                    "Specified person (s.206CCA)",
+                    "The ledger is not a TCS buyer; make it one first.",
+                ))
+            }
+        }
+    }
+}
+
+/// A per-year map stored as `[year, answer]` pairs.
+mod year_pairs {
+    use std::collections::BTreeMap;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(
+        map: &BTreeMap<i32, bool>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        map.iter()
+            .map(|(year, answer)| (*year, *answer))
+            .collect::<Vec<_>>()
+            .serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<BTreeMap<i32, bool>, D::Error> {
+        Ok(Vec::<(i32, bool)>::deserialize(deserializer)?
+            .into_iter()
+            .collect())
     }
 }

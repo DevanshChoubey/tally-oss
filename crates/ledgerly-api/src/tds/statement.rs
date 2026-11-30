@@ -345,6 +345,7 @@ fn statement_row(
     let reason = match r.rate_basis {
         RateBasis::Normal => RowReason::None,
         RateBasis::NoPan => RowReason::NoPan,
+        RateBasis::NonFiler => RowReason::NonFiler,
         RateBasis::LowerCertificate => RowReason::Certificate,
     };
     Outcome::Value(StatementRow {

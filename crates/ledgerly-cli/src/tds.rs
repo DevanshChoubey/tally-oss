@@ -419,6 +419,15 @@ pub(crate) struct LedgerArgs {
     /// 31-3-2025). Kept as stored when not given.
     #[arg(long, value_enum)]
     sale_of_goods: Option<SaleOfGoodsFlag>,
+    /// The financial year, by its first calendar year (2024 for 2024-25), that `--non-filer`
+    /// answers for (a TCS buyer).
+    #[arg(long, requires = "non_filer")]
+    non_filer_year: Option<i32>,
+    /// Whether the buyer is a specified person that year: it has not filed the preceding year's
+    /// return within the time and its TDS and TCS were Rs 50,000 or more (s.206CCA(3), until
+    /// 31 March 2025). Its receipts then collect at the s.206CCA rate.
+    #[arg(long, value_enum, requires = "non_filer_year")]
+    non_filer: Option<YesNo>,
 }
 
 /// A buyer's receipts and TCS on the sale of goods.
@@ -609,6 +618,7 @@ fn basis(b: RateBasis) -> &'static str {
     match b {
         RateBasis::Normal => "normal",
         RateBasis::NoPan => "no PAN",
+        RateBasis::NonFiler => "s.206CCA non-filer",
         RateBasis::LowerCertificate => "lower certificate",
     }
 }
@@ -812,6 +822,12 @@ fn tds_role(
             "--sale-of-goods is for a TCS buyer (--tax tcs --role buyer)",
         )));
     }
+    if a.non_filer_year.is_some() {
+        return Ok(Err(refuse(
+            "Specified person",
+            "--non-filer is for a TCS buyer (--tax tcs --role buyer)",
+        )));
+    }
     if a.age.is_some() && !matches!(a.role, RoleFlag::Deductee) {
         return Ok(Err(refuse(
             "Age",
@@ -874,6 +890,34 @@ fn tds_role(
     })
 }
 
+/// The buyer-only answers of `tds ledger --tax tcs`, refused on another role: the s.206CCA
+/// answer for a year, if given.
+fn buyer_answers(a: &LedgerArgs) -> Result<Option<(i32, bool)>, ExitCode> {
+    let buyer = matches!(a.role, RoleFlag::Buyer);
+    if a.sale_of_goods.is_some() && !buyer {
+        return Err(refuse(
+            "Sale of goods",
+            "--sale-of-goods is for a buyer (--role buyer)",
+        ));
+    }
+    let non_filer = a.non_filer_year.zip(a.non_filer.map(YesNo::yes));
+    if non_filer.is_some() && !buyer {
+        return Err(refuse(
+            "Specified person",
+            "--non-filer is for a buyer (--role buyer)",
+        ));
+    }
+    if let Some((year, _)) = non_filer
+        && FinancialYear::april(year).is_err()
+    {
+        return Err(refuse(
+            "Specified person year",
+            "not a year the calendar can hold",
+        ));
+    }
+    Ok(non_filer)
+}
+
 fn tcs_role(
     a: &LedgerArgs,
     current: Option<&TcsLedgerRole>,
@@ -884,26 +928,31 @@ fn tcs_role(
         None => None,
     };
     let cert = certificate(a)?;
-    if a.sale_of_goods.is_some() && !matches!(a.role, RoleFlag::Buyer) {
-        return Ok(Err(refuse(
-            "Sale of goods",
-            "--sale-of-goods is for a buyer (--role buyer)",
-        )));
-    }
+    let non_filer = match buyer_answers(a) {
+        Ok(n) => n,
+        Err(code) => return Ok(Err(code)),
+    };
     Ok(match a.role {
         RoleFlag::None => Ok(None),
         RoleFlag::Buyer => match deductee_type(a) {
             Err(code) => Err(code),
             Ok(buyer) => {
-                let (mut certificates, sale_of_goods) = match current {
+                let (mut certificates, sale_of_goods, mut non_filer_years) = match current {
                     Some(TcsLedgerRole::Buyer {
                         certificates,
                         sale_of_goods,
+                        non_filer_years,
                         ..
-                    }) => (certificates.clone(), *sale_of_goods),
-                    Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
-                        (Vec::new(), ReceiptCollection::NotApplicable)
-                    }
+                    }) => (
+                        certificates.clone(),
+                        *sale_of_goods,
+                        non_filer_years.clone(),
+                    ),
+                    Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => (
+                        Vec::new(),
+                        ReceiptCollection::NotApplicable,
+                        std::collections::BTreeMap::new(),
+                    ),
                 };
                 match (cert, nature) {
                     (Some(certificate), Some(nature)) => {
@@ -928,6 +977,12 @@ fn tcs_role(
                     sale_of_goods: a
                         .sale_of_goods
                         .map_or(sale_of_goods, SaleOfGoodsFlag::collection),
+                    non_filer_years: {
+                        if let Some((year, answer)) = non_filer {
+                            non_filer_years.insert(year, answer);
+                        }
+                        non_filer_years
+                    },
                 }))
             }
         },
@@ -1034,6 +1089,7 @@ fn print_tcs_role(name: &str, role: TcsLedgerRole) {
             manufacturing_declaration,
             certificates,
             sale_of_goods,
+            non_filer_years,
         } => {
             let decl = if manufacturing_declaration {
                 "manufacturing declaration"
@@ -1045,6 +1101,14 @@ fn print_tcs_role(name: &str, role: TcsLedgerRole) {
                 "{name}\tsale of goods\t{}",
                 receipt_collection_code(sale_of_goods)
             );
+            for (year, answer) in non_filer_years {
+                let label = FinancialYear::april(year)
+                    .map_or_else(|_| year.to_string(), FinancialYear::label);
+                println!(
+                    "{name}\tnon-filer {label}\t{}",
+                    if answer { "yes" } else { "no" }
+                );
+            }
             for c in certificates {
                 println!(
                     "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",

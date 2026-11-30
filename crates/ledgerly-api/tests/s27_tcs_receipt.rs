@@ -14,6 +14,12 @@
 //! `the_answer_is_set_only_on_a_buyer_and_kept_by_a_new_buyer_type`, whose setter was written
 //! before the test, was checked by making `Api::set_tcs_receipt_collection` store
 //! `NotApplicable` (it failed, with five others).
+//!
+//! s.206CCA (incometaxindia.gov.in/income-tax-act as amended by the Finance Act 2024 (No. 2),
+//! read 2026-12-01): from a specified person, the higher of twice the rate or five per cent; the
+//! row takes remark I, "collection is at a higher rate in view of section 206CCA" (27EQ v6.9
+//! Annexure 6, to FY 2024-25). The s.206CCA tests failed against a `set_tcs_non_filer` that
+//! stored nothing and an API that passed `non_filer: Some(false)` to the engine.
 
 #![allow(
     clippy::unwrap_used,
@@ -24,7 +30,7 @@
 
 mod s25_tds_fixture;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_api::Api;
 use ledgerly_api::tds::TaxKind;
@@ -70,6 +76,11 @@ fn seller_file(collection: ReceiptCollection) -> (tempfile::TempDir, Api) {
     let (dir, mut api) = tds_file_with(&company, &details);
     assert_eq!(
         api.set_tcs_receipt_collection(SCRAP_BUYER, collection)
+            .unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(
+        api.set_tcs_non_filer(SCRAP_BUYER, 2024, Some(false))
             .unwrap(),
         Outcome::Value(())
     );
@@ -214,6 +225,7 @@ fn the_answer_is_set_only_on_a_buyer_and_kept_by_a_new_buyer_type() {
             manufacturing_declaration: false,
             certificates: Vec::new(),
             sale_of_goods: ReceiptCollection::Collect,
+            non_filer_years: BTreeMap::from([(2024, false)]),
         })
     );
 }
@@ -302,4 +314,116 @@ fn receipts_on_one_day_count_in_the_order_they_were_entered() {
     assert_eq!(tcs_applied(&api, first.clone()), first);
     let third = tcs_applied(&api, receipt(0, date!(2024 - 06 - 03), 500_000));
     assert_eq!(amount_on(&third, TCS_ANY), Some(SignedAmount::cr(rs(500))));
+}
+
+/// The statement row of Metal Recyclers' July receipt (DD fields), after a June receipt of
+/// 40,00,000 and a July one of 25,00,000, with the challan paid in August.
+fn july_row(api: &mut Api) -> Vec<String> {
+    let v = tcs_applied(api, receipt(1, date!(2024 - 06 - 03), 4_000_000));
+    post(api, v);
+    let v = tcs_applied(api, receipt(2, date!(2024 - 07 - 01), 2_500_000));
+    post(api, v);
+    let Outcome::Value(payment) = api
+        .stat_payment_draft(
+            TaxKind::Tcs,
+            date!(2024 - 07 - 01),
+            date!(2024 - 07 - 31),
+            BANK,
+            date!(2024 - 08 - 05),
+            VoucherId(3),
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    post(api, payment);
+    api.set_challan(VoucherId(3), "0510308", "00456", date!(2024 - 08 - 05))
+        .unwrap();
+    api.set_clock(Clock::Fixed(datetime!(2024-10-15 10:00 UTC)));
+    let options = StatementOptions {
+        sequence: 1,
+        earlier_regular: false,
+        previous_token: None,
+        address_changed: false,
+        responsible_address_changed: false,
+        collectees_confirmed: true,
+        opted_out: BTreeSet::new(),
+    };
+    let f = match api.statement_file(TaxKind::Tcs, 2024, 2, &options).unwrap() {
+        Outcome::Value(f) => f,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let lines: Vec<&str> = f.text.split("\r\n").collect();
+    lines[3].split('^').map(str::to_owned).collect()
+}
+
+/// A specified person (s.206CCA): 15,00,000 above the limit x 5% = 75,000.00; the row takes the
+/// rate 5.0000 and remark I (27EQ v6.9 DD fields 14, 26 and 30).
+#[test]
+fn a_specified_buyer_pays_five_per_cent_and_its_row_takes_remark_i() {
+    let (_dir, mut api) = seller_file(ReceiptCollection::Collect);
+    assert_eq!(
+        api.set_tcs_non_filer(SCRAP_BUYER, 2024, Some(true))
+            .unwrap(),
+        Outcome::Value(())
+    );
+    let dd = july_row(&mut api);
+    assert_eq!(
+        (
+            dd[13].as_str(),
+            dd[25].as_str(),
+            dd[29].as_str(),
+            dd[32].as_str()
+        ),
+        ("75000.00", "5.0000", "I", "R")
+    );
+}
+
+#[test]
+fn an_unanswered_specified_person_year_is_refused() {
+    let (_dir, mut api) = seller_file(ReceiptCollection::Collect);
+    assert_eq!(
+        api.set_tcs_non_filer(SCRAP_BUYER, 2024, None).unwrap(),
+        Outcome::Value(())
+    );
+    assert!(matches!(
+        api.apply_tcs(receipt(1, date!(2024 - 06 - 03), 4_000_000))
+            .unwrap(),
+        Outcome::Unsupported(_)
+    ));
+}
+
+#[test]
+fn the_specified_person_answer_is_set_only_on_a_buyer_and_kept() {
+    let (_dir, mut api) = seller_file(ReceiptCollection::Collect);
+    assert!(matches!(
+        api.set_tcs_non_filer(SCRAP_SALES, 2024, Some(true))
+            .unwrap(),
+        Outcome::Unsupported(_)
+    ));
+    assert_eq!(
+        api.set_tcs_non_filer(SCRAP_BUYER, 2024, Some(true))
+            .unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(
+        api.alter_tcs_ledger_role(SCRAP_BUYER, TcsRoleChoice::Buyer(DeducteeType::Firm))
+            .unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(
+        api.set_tcs_receipt_collection(SCRAP_BUYER, ReceiptCollection::BuyerDeductsTds)
+            .unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(
+        api.tcs_ledger_roles().unwrap().get(&SCRAP_BUYER),
+        Some(&TcsLedgerRole::Buyer {
+            buyer: DeducteeType::Firm,
+            manufacturing_declaration: false,
+            certificates: Vec::new(),
+            sale_of_goods: ReceiptCollection::BuyerDeductsTds,
+            non_filer_years: BTreeMap::from([(2024, true)]),
+        })
+    );
 }

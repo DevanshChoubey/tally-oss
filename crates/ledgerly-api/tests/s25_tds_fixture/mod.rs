@@ -261,6 +261,7 @@ pub fn tds_file_with(company: &Company, details: &DeductorDetails) -> (tempfile:
                 manufacturing_declaration: false,
                 certificates: Vec::new(),
                 sale_of_goods: ReceiptCollection::NotApplicable,
+                non_filer_years: std::collections::BTreeMap::new(),
             },
         ),
         (

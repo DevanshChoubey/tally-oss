@@ -169,6 +169,8 @@ pub enum RowReason {
     Certificate,
     /// The higher rate for want of a PAN (code C).
     NoPan,
+    /// The higher rate for a specified person under 1961 s.206CCA (27EQ code I, to FY 2024-25).
+    NonFiler,
 }
 
 /// One deductee or collectee row.
@@ -469,6 +471,35 @@ fn check(h: &StatementHeader, challans: &[StatementChallan]) -> Result<(), Outco
     check_challans(h.form, challans)
 }
 
+/// A row's remark against its form: a certificate needs its number, and the s.206CCA remark
+/// (code I) is Form 27EQ's.
+fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<String>> {
+    let act_2025 = form.is_act_2025();
+    match (r.reason, &r.certificate) {
+        (RowReason::Certificate, Some(n)) => {
+            need("Certificate number", n, if act_2025 { 15 } else { 10 })?;
+        }
+        (RowReason::Certificate, None) => {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                format!("the row of {} uses a certificate with no number", r.name),
+            ));
+        }
+        (RowReason::NonFiler, _) if form != StatementForm::Form27EQ => {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                format!(
+                    "the row of {} takes the s.206CCA rate, which only Form 27EQ \
+                     records (remark I)",
+                    r.name
+                ),
+            ));
+        }
+        (RowReason::None | RowReason::NoPan | RowReason::NonFiler, _) => {}
+    }
+    Ok(())
+}
+
 fn check_challans(
     form: StatementForm,
     challans: &[StatementChallan],
@@ -520,18 +551,7 @@ fn check_challans(
             } else {
                 fits("Party reference", &r.reference, 10)?;
             }
-            match (r.reason, &r.certificate) {
-                (RowReason::Certificate, Some(n)) => {
-                    need("Certificate number", n, if act_2025 { 15 } else { 10 })?;
-                }
-                (RowReason::Certificate, None) => {
-                    return Err(Outcome::unsupported(
-                        "Statement file",
-                        format!("the row of {} uses a certificate with no number", r.name),
-                    ));
-                }
-                (RowReason::None | RowReason::NoPan, _) => {}
-            }
+            check_reason(form, r)?;
             if r.non_resident {
                 return Err(Outcome::unsupported(
                     "Statement file",
@@ -681,6 +701,7 @@ fn reason_code(r: &StatementRow) -> &'static str {
         RowReason::None => "",
         RowReason::Certificate => "A",
         RowReason::NoPan => "C",
+        RowReason::NonFiler => "I",
     }
 }
 
@@ -688,7 +709,7 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
     let zero = amount(Paise::ZERO);
     let certificate = match r.reason {
         RowReason::Certificate => r.certificate.clone().unwrap_or_default(),
-        RowReason::None | RowReason::NoPan => String::new(),
+        RowReason::None | RowReason::NoPan | RowReason::NonFiler => String::new(),
     };
     match form {
         StatementForm::Form140 | StatementForm::Form143 => {

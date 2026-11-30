@@ -236,6 +236,7 @@ fn basis(tr: &Tr, rate_basis: RateBasis, certificate: Option<&str>) -> String {
     match rate_basis {
         RateBasis::Normal => tr.t("voucher.tds.pan_given"),
         RateBasis::NoPan => tr.t("voucher.tds.no_pan"),
+        RateBasis::NonFiler => tr.t("voucher.tcs.non_filer"),
         RateBasis::LowerCertificate => tr.tf(
             "voucher.tds.certificate",
             &[("number", certificate.unwrap_or_default())],
