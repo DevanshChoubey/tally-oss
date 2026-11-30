@@ -4,6 +4,8 @@
 //! A screen shows a booked change only from [`CommandReply::Booked`], which carries the engine's
 //! own [`CommandResult`]. The draft on screen is never shown as saved.
 
+use std::cell::RefCell;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ledgerly_api::{Books, Command, CommandResult};
@@ -23,21 +25,82 @@ pub enum CommandReply {
 }
 
 /// Counts the changes after which the shell must fetch the books again: a company opened or
-/// created, and every command that saved something. The shell compares it with the value it last
-/// saw; screens that show engine figures read it only through [`super::books_print`], to ask for
-/// their figures again after a change.
-static CHANGES: AtomicU64 = AtomicU64::new(0);
+/// created, and every command that saved something. The shell compares [`change_count`] with the
+/// value it last saw; screens that show engine figures read it only through
+/// [`super::books_print`], to ask for their figures again after a change.
+///
+/// Each company worker has its own count (its "change domain", [`ChangeDomain`]), entered by the
+/// thread that started the worker (the UI thread) and by the worker's own thread, so a change
+/// saved through one worker is seen by the screens over that worker and by no other. Before,
+/// one process-wide count was shared: under threaded `cargo test`, a change noted by one test's
+/// company sent another test's screens back to reading (s5_ai_screens failed about one run in
+/// three). A change noted on a thread that has entered no domain goes in [`SHARED`], which every
+/// thread sees, as every change did before.
+static SHARED: AtomicU64 = AtomicU64::new(0);
+
+/// Hands each new change domain its own starting point, so a screen that last saw a count in
+/// one domain sees a different count once its thread enters another (a company opened is a
+/// change).
+static NEXT_DOMAIN: AtomicU64 = AtomicU64::new(1);
+
+/// How far apart the domains' starting points are: no domain notes this many changes.
+const DOMAIN_SPAN: u64 = 1 << 32;
+
+thread_local! {
+    static DOMAIN: RefCell<Option<ChangeDomain>> = const { RefCell::new(None) };
+}
+
+/// One company worker's change count, shared by the threads that entered it.
+#[derive(Debug, Clone)]
+pub struct ChangeDomain(Arc<AtomicU64>);
+
+impl ChangeDomain {
+    /// A new domain, starting where no other domain's count can be.
+    #[must_use]
+    pub fn new() -> Self {
+        let base = NEXT_DOMAIN
+            .fetch_add(1, Ordering::SeqCst)
+            .wrapping_mul(DOMAIN_SPAN);
+        Self(Arc::new(AtomicU64::new(base)))
+    }
+
+    /// Makes this the calling thread's domain: [`note_changed`] and [`change_count`] on this
+    /// thread use it from now on.
+    pub fn enter(&self) {
+        let domain = self.clone();
+        DOMAIN.with(|d| *d.borrow_mut() = Some(domain));
+    }
+}
+
+impl Default for ChangeDomain {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 /// Tells the shell that the books changed (a company was opened, or a command saved something),
 /// so it fetches them again. [`send`] calls this after a saved command; code that runs a saving
-/// command on the worker some other way should call it too.
+/// command on the worker some other way should call it too. The change goes in the calling
+/// thread's domain, or in the shared count when the thread has entered none.
 pub fn note_changed() {
-    CHANGES.fetch_add(1, Ordering::SeqCst);
+    DOMAIN.with(|d| match d.borrow().as_ref() {
+        Some(domain) => {
+            domain.0.fetch_add(1, Ordering::SeqCst);
+        }
+        None => {
+            SHARED.fetch_add(1, Ordering::SeqCst);
+        }
+    });
 }
 
-/// The current change count, for the shell.
+/// The current change count as the calling thread sees it: the shared count plus its domain's.
 pub(crate) fn change_count() -> u64 {
-    CHANGES.load(Ordering::SeqCst)
+    let own = DOMAIN.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map_or(0, |domain| domain.0.load(Ordering::SeqCst))
+    });
+    SHARED.load(Ordering::SeqCst).wrapping_add(own)
 }
 
 /// The answer to a books fetch.
