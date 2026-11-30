@@ -325,10 +325,7 @@ fn fits(what: &str, value: &str, size: usize) -> Result<(), Outcome<String>> {
     if value.chars().count() > size {
         return Err(Outcome::unsupported(
             "Statement file",
-            format!(
-                "{what} \"{value}\" is longer than the {size} characters the file allows; \
-                 shorten it in the TDS details"
-            ),
+            format!("{what} \"{value}\" is longer than the {size} characters the file allows"),
         ));
     }
     Ok(())
@@ -338,7 +335,7 @@ fn need(what: &str, value: &str, size: usize) -> Result<(), Outcome<String>> {
     if value.trim().is_empty() {
         return Err(Outcome::unsupported(
             "Statement file",
-            format!("{what} is needed for the statement file; enter it in the TDS details"),
+            format!("{what} is needed for the statement file"),
         ));
     }
     fits(what, value, size)
@@ -509,27 +506,19 @@ fn check_challans(
             ));
         }
         for r in &c.rows {
-            let special = match r.reason {
-                RowReason::None => None,
-                RowReason::Certificate => Some("certificate"),
-                RowReason::NoPan => Some("no-PAN"),
-            };
-            if let (StatementForm::Form27EQ, Some(kind)) = (form, special) {
-                // F27EQ v6.9 Annexure 6: remark A "will be applicable to Collection code R",
-                // remark C "is applicable to collection codes 206C- MA ... MJ"; neither is a
-                // nature Ledgerly collects on, and the format gives no other remark for it.
-                return Err(Outcome::unsupported(
-                    "Statement file",
-                    format!(
-                        "the row of {} is at a {kind} rate; Form 27EQ has a remark for that only \
-                         for collection codes this company does not use",
-                        r.name
-                    ),
-                ));
-            }
             need("PAN of the party", &r.pan, 10)?;
             need("Name of the party", &r.name, 75)?;
-            fits("Party reference", &r.reference, 10)?;
+            let no_pan = matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID");
+            if no_pan && !act_2025 {
+                // F26Q and F27EQ field 12: mandatory with PANAPPLIED, PANINVALID or PANNOTAVBL.
+                need(
+                    "Deductee reference number of a party without a PAN",
+                    &r.reference,
+                    10,
+                )?;
+            } else {
+                fits("Party reference", &r.reference, 10)?;
+            }
             match (r.reason, &r.certificate) {
                 (RowReason::Certificate, Some(n)) => {
                     need("Certificate number", n, if act_2025 { 15 } else { 10 })?;

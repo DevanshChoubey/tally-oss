@@ -469,21 +469,53 @@ fn state_and_category_codes_follow_the_annexures() {
     assert_eq!(deductor_category(DeductorKind::IndividualHuf), 'Q');
 }
 
-/// F27EQ v6.9 Annexure 6: remark A (lower collection, 206C(9)) "will be applicable to Collection
-/// code R", and remark C (higher rate, no PAN) "is applicable to collection codes 206C- MA ...
-/// 206C- MJ". Neither code is one Ledgerly collects on, so such a row has no remark to carry.
+/// F27EQ Annexure 6: A "In case of lower collection as per section 206C (9)", C "If
+/// collection is at higher rate under section 206CC on account of non-furnishing of PAN". Both
+/// stand without a restriction in version 6.7; version 6.9 adds that A also applies to code R and
+/// C to codes MA to MJ (where it withdraws a remark it says "will not be applicable"), and DD
+/// field 30 states no per-code rule. Field 34: "Mandatory to mention 10 digit alphanumeric value
+/// if, "A" is mentioned in field no. 30". Field 12, the collectee reference, is mandatory with
+/// `PANNOTAVBL` (as F26Q field 12).
 #[test]
-fn form_27eq_refuses_a_remark_it_has_no_code_for() {
+fn form_27eq_writes_the_certificate_and_no_pan_remarks() {
     let d = date!(2025 - 05 - 10);
     let h = header(StatementForm::Form27EQ, 2025);
-    for reason in [RowReason::Certificate, RowReason::NoPan] {
-        let mut r = row("E", "01", d);
-        r.reason = reason;
-        r.certificate = Some("ABCDE12345".into());
-        match write_statement(&h, &[challan(vec![r], date!(2025 - 06 - 05))]) {
-            Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("Form 27EQ"), "{u:?}"),
-            other => panic!("{reason:?}: expected refusal, got {other:?}"),
-        }
+    let mut cert = row("E", "01", d);
+    cert.reason = RowReason::Certificate;
+    cert.certificate = Some("ABCDE12345".into());
+    let mut no_pan = row("E", "01", d);
+    no_pan.pan = "PANNOTAVBL".into();
+    no_pan.reason = RowReason::NoPan;
+    no_pan.tax = Paise::new(500_000);
+    let mut c = challan(vec![cert, no_pan], date!(2025 - 06 - 05));
+    c.amount = Paise::new(700_000);
+    let got = lines(StatementForm::Form27EQ, &h, &[c]);
+    let first: Vec<&str> = got[3].split('^').collect();
+    let second: Vec<&str> = got[4].split('^').collect();
+    assert_eq!(
+        (first[29], first[33]),
+        ("A", "ABCDE12345"),
+        "fields 30 and 34"
+    );
+    assert_eq!(
+        (second[9], second[11], second[29], second[33]),
+        ("PANNOTAVBL", "L17", "C", "")
+    );
+}
+
+/// F26Q field 12: "Mandatory to mention deductee reference number, in case of invalid PAN ...
+/// "PANAPPLIED", "PANINVALID" and "PANNOTAVBL"".
+#[test]
+fn a_row_without_a_pan_needs_its_reference() {
+    let d = date!(2025 - 05 - 10);
+    let h = header(StatementForm::Form26Q, 2025);
+    let mut r = row("94C", "01", d);
+    r.pan = "PANNOTAVBL".into();
+    r.reason = RowReason::NoPan;
+    r.reference = String::new();
+    match write_statement(&h, &[challan(vec![r], date!(2025 - 06 - 05))]) {
+        Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("reference"), "{u:?}"),
+        other => panic!("expected refusal, got {other:?}"),
     }
 }
 
