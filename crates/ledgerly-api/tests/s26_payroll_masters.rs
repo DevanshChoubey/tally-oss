@@ -222,6 +222,7 @@ fn the_pf_rate_is_ten_or_twelve_percent() {
         pf_establishment: String::new(),
         esi_employer_code: String::new(),
         pt_registration: String::new(),
+        registrations: ledgerly_api::payroll::masters::PayrollRegistrations::default(),
     };
     assert!(api.set_payroll_config(&c).unwrap().is_unsupported());
     c.pf_rate = Rate(Decimal::from(10_u8));

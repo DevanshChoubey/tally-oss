@@ -893,7 +893,7 @@
    "kind": "empty",
    "hash": "screen=payroll&state=not-set",
    "title": "Payroll not set",
-   "description": "No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs."
+   "description": "No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs, and Ctrl+Enter records the settings."
   },
   {
    "id": "payroll.masters",
@@ -922,6 +922,48 @@
    "hash": "screen=payroll&state=type-create",
    "title": "Payroll, production type creation",
    "description": "A production type, Assembled pumps, whose unit Pcs is picked from the recorded units (work)."
+  },
+  {
+   "id": "payroll.settings-view",
+   "kind": "happy",
+   "hash": "screen=payroll&state=settings-view",
+   "title": "Payroll, payroll settings",
+   "description": "The Masters tab on its first kind, the payroll settings: the PF rate, the PF, ESI, NPS and professional tax numbers, and the income tax details, which are the company's TDS details (none recorded for the sample)."
+  },
+  {
+   "id": "payroll.settings",
+   "kind": "happy",
+   "hash": "screen=payroll&state=settings",
+   "title": "Payroll, payroll settings alteration",
+   "description": "Ctrl+Enter on the payroll settings: the Provident Fund, Employee State Insurance, National Pension Scheme and professional tax sections filled for the sample, and the income tax section read from the company's TDS details."
+  },
+  {
+   "id": "payroll.settings-new",
+   "kind": "empty",
+   "hash": "screen=payroll&state=settings-new",
+   "title": "Payroll, payroll settings creation",
+   "description": "Ctrl+Enter on a company with no payroll settings: the same sections, empty, to record them."
+  },
+  {
+   "id": "payroll.employee-list",
+   "kind": "happy",
+   "hash": "screen=payroll&state=employee-list",
+   "title": "Payroll, employees",
+   "description": "The Masters tab on the employees, by name: Arjun Rao, Meera Shah and Ravi Patil, with their group, number, designation and date of joining."
+  },
+  {
+   "id": "payroll.employee-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=employee-create",
+   "title": "Payroll, employee creation",
+   "description": "Alt+C on the employees: the name Sunita Kale typed and the Under list open on Primary and the recorded groups; the general, bank, statutory and separation sections still empty, the choices that change a figure not yet made."
+  },
+  {
+   "id": "payroll.employee-refused",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=employee-refused",
+   "title": "Payroll, employee refused",
+   "description": "Arjun Rao altered with the PAN ZZZZZ01Z and saved: the engine refuses it as not a PAN and the form stays open."
   },
   {
    "id": "payroll.master-in-use",

@@ -13,6 +13,8 @@ use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::income_tax::TAX_YEAR;
 use ledgerly_api::payroll::rules::masters::{Employee, EmployeeGroupId, EmployeeId};
 use ledgerly_api::payroll::vouchers::{PayrollDraft, PayrollFill, PostedPayroll, in_group};
+use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::masters::DeductorDetails;
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
 use time::Month;
@@ -59,6 +61,8 @@ pub struct PayrollData {
     pub attendance_types: BTreeMap<ledgerly_api::payroll::rules::masters::AttendanceTypeId, String>,
     /// Every payroll master, for the Masters tab.
     pub masters: PayrollMasters,
+    /// The company's TDS details, which the payroll settings show (income tax).
+    pub deductor: Option<DeductorDetails>,
     /// Ledger names (a pay head is named by its ledger).
     pub names: BTreeMap<LedgerId, String>,
     /// First days of the months with posted salary, oldest first.
@@ -107,6 +111,8 @@ pub enum PayrollFeed {
     NotSet {
         /// The company's name.
         company: String,
+        /// The company's TDS details, which the settings form shows (income tax).
+        deductor: Option<DeductorDetails>,
     },
     /// The figures.
     Ready(Box<PayrollData>),
@@ -303,8 +309,11 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
     };
     let company = books.company.name.clone();
     let m = api.payroll_masters().map_err(|e| e.to_string())?;
+    let deductor = api
+        .deductor_details(TaxKind::Tds)
+        .map_err(|e| e.to_string())?;
     let Some(config) = m.config.clone() else {
-        return Ok(PayrollFeed::NotSet { company });
+        return Ok(PayrollFeed::NotSet { company, deductor });
     };
     let posted = match api.payroll_vouchers().map_err(|e| e.to_string())? {
         Outcome::Value(p) => p,
@@ -385,6 +394,7 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
             .map(|t| (t.id, t.name.clone()))
             .collect(),
         masters: m.clone(),
+        deductor,
         names,
         salary_months,
         sheet: api.pay_sheet(from, to, s.group).map_err(e)?,

@@ -1,12 +1,15 @@
 //! Drawing the payroll screen's Masters tab, as the mock's `payroll.masters`,
-//! `payroll.unit-create`, `payroll.group-create`, `payroll.type-create` and
-//! `payroll.master-in-use` lay it out (`design/mock-v2/index.html`, `SCREENS.payroll`).
+//! `payroll.unit-create`, `payroll.group-create`, `payroll.type-create`,
+//! `payroll.master-in-use`, `payroll.settings-view` and `payroll.employee-list` lay it out
+//! (`design/mock-v2/index.html`, `SCREENS.payroll`); the settings form is `settings_draw`, the
+//! employee form `employee_draw`.
 
 #![allow(clippy::float_arithmetic, reason = "layout in points")]
 
 use egui::{Align, Align2, Layout, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use ledgerly_api::payroll::masters::PayrollMasters;
 use ledgerly_api::payroll::rules::masters::AttendanceKind;
+use ledgerly_api::tds::masters::DeductorDetails;
 
 use super::masters_tab::{
     MCmd, MasterForm, MastersTab, PayMasterDraft, PayMasterKind, PickField, columns, options, rows,
@@ -27,13 +30,30 @@ use crate::ui::{kind, para_text, tokens};
 /// The widest the form grows (`style="max-width:880px"` on the mock's sheet).
 const FORM_MAX_WIDTH: f32 = 880.0;
 
-/// Draws the tab and returns what was clicked.
-pub(super) fn draw(ui: &mut Ui, tab: &mut MastersTab, m: &PayrollMasters, tr: &Tr) -> Vec<MCmd> {
+/// Draws the tab, with the masters and the company's TDS details, and returns what was clicked.
+pub(super) fn draw(
+    ui: &mut Ui,
+    tab: &mut MastersTab,
+    (m, deductor): (&PayrollMasters, Option<&DeductorDetails>),
+    tr: &Tr,
+) -> Vec<MCmd> {
     let mut clicked = Vec::new();
     if let Some(heading) = tab.form_title(tr) {
         title(ui, &heading);
         ui.add_space(10.0);
-        if let Some(form) = tab.form_mut() {
+        if let Some(form) = tab.settings_mut() {
+            let width = ui.available_width().min(FORM_MAX_WIDTH);
+            ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(width);
+                super::settings_draw::sheet(ui, form, deductor, tr, &mut clicked);
+            });
+        } else if let Some(form) = tab.employee_mut() {
+            let width = ui.available_width().min(FORM_MAX_WIDTH);
+            ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(width);
+                super::employee_draw::sheet(ui, form, m, tr, &mut clicked);
+            });
+        } else if let Some(form) = tab.form_mut() {
             let width = ui.available_width().min(FORM_MAX_WIDTH);
             ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(width);
@@ -43,20 +63,31 @@ pub(super) fn draw(ui: &mut Ui, tab: &mut MastersTab, m: &PayrollMasters, tr: &T
         return clicked;
     }
     draw_kinds(ui, tab.kind(), tr, &mut clicked);
-    draw_keys(ui, tr);
+    draw_keys(ui, tab.kind(), tr);
     if let Some(name) = tab.asking() {
         draw_question(ui, name, tr, &mut clicked);
         ui.add_space(SPACE_2);
     }
     draw_list(ui, tab, m, tr);
+    if tab.kind() == PayMasterKind::Settings && m.config.is_some() {
+        ui.add_space(10.0);
+        let t = tokens(ui);
+        let text = tr.tf(
+            "payroll.settings.income_tax_line",
+            &[("text", &super::settings_form::income_tax_text(deductor, tr))],
+        );
+        ui.add(egui::Label::new(para_text(&text, TEXT_META, t.text_2)).wrap());
+    }
     clicked
 }
 
 fn draw_kinds(ui: &mut Ui, now: PayMasterKind, tr: &Tr, clicked: &mut Vec<MCmd>) {
     let labels = [
+        tr.t("payroll.settings.kind"),
         tr.t("payroll.masters.units"),
         tr.t("payroll.masters.groups"),
         tr.t("payroll.masters.types"),
+        tr.t("payroll.employee.kind"),
     ];
     let items: Vec<&str> = labels.iter().map(String::as_str).collect();
     let r = crate::ui::tabs::tabs(ui, &items, now.index());
@@ -66,17 +97,24 @@ fn draw_kinds(ui: &mut Ui, now: PayMasterKind, tr: &Tr, clicked: &mut Vec<MCmd>)
 }
 
 /// The key line over the list (the mock's `p.meta`).
-fn draw_keys(ui: &mut Ui, tr: &Tr) {
+fn draw_keys(ui: &mut Ui, kind_now: PayMasterKind, tr: &Tr) {
     let t = tokens(ui);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let pairs = [
+        let all = [
             ("Alt+Left", None),
             ("Alt+Right", Some("payroll.masters.line.kind")),
             ("Alt+C", Some("payroll.masters.line.create")),
             ("Ctrl+Enter", Some("payroll.masters.line.alter")),
             ("Alt+D", Some("payroll.masters.line.delete")),
         ];
+        // The settings are one record: altered, not created or deleted.
+        let pairs: Vec<_> = all
+            .into_iter()
+            .filter(|(key, _)| {
+                kind_now != PayMasterKind::Settings || !matches!(*key, "Alt+C" | "Alt+D")
+            })
+            .collect();
         for (key, words) in pairs {
             keycap(ui, key);
             if let Some(words) = words {
@@ -158,6 +196,20 @@ fn draw_list(ui: &mut Ui, tab: &MastersTab, m: &PayrollMasters, tr: &Tr) {
 
 /// The form's sheet: the fields, a rule, and the foot with the note and the buttons.
 fn sheet(ui: &mut Ui, form: &mut MasterForm, m: &PayrollMasters, tr: &Tr, clicked: &mut Vec<MCmd>) {
+    frame(ui, "payroll.masters.foot", tr, clicked, |ui, clicked| {
+        fields(ui, form, m, tr, clicked);
+    });
+}
+
+/// A sheet: `body` lays out the fields on the four-column grid, then a rule, and the foot with
+/// the note `foot_key` and the Cancel and Save buttons.
+pub(super) fn frame(
+    ui: &mut Ui,
+    foot_key: &str,
+    tr: &Tr,
+    clicked: &mut Vec<MCmd>,
+    body: impl FnOnce(&mut Ui, &mut Vec<MCmd>),
+) {
     let t = tokens(ui);
     let k = kind(ui);
     egui::Frame::new()
@@ -180,7 +232,7 @@ fn sheet(ui: &mut Ui, form: &mut MasterForm, m: &PayrollMasters, tr: &Tr, clicke
                         |ui| {
                             ui.set_width(width);
                             ui.spacing_mut().item_spacing = vec2(GAP_X, GAP_Y);
-                            fields(ui, form, m, tr, clicked);
+                            body(ui, clicked);
                         },
                     );
                 });
@@ -191,11 +243,11 @@ fn sheet(ui: &mut Ui, form: &mut MasterForm, m: &PayrollMasters, tr: &Tr, clicke
                 Stroke::new(border_width(k), t.border),
             );
             ui.add_space(1.0);
-            foot(ui, tr, clicked);
+            foot(ui, foot_key, tr, clicked);
         });
 }
 
-fn foot(ui: &mut Ui, tr: &Tr, clicked: &mut Vec<MCmd>) {
+fn foot(ui: &mut Ui, foot_key: &str, tr: &Tr, clicked: &mut Vec<MCmd>) {
     let t = tokens(ui);
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(16, 14))
@@ -208,7 +260,7 @@ fn foot(ui: &mut Ui, tr: &Tr, clicked: &mut Vec<MCmd>) {
                 ui.allocate_ui_with_layout(vec2(note_w, 0.0), Layout::top_down(Align::Min), |ui| {
                     ui.set_width(note_w);
                     ui.label(
-                        RichText::new(tr.t("payroll.masters.foot"))
+                        RichText::new(tr.t(foot_key))
                             .size(TEXT_META)
                             .color(t.text_2),
                     );
@@ -241,7 +293,7 @@ fn foot(ui: &mut Ui, tr: &Tr, clicked: &mut Vec<MCmd>) {
 }
 
 /// A one-line text field; the first one takes the keyboard when the form opens.
-fn text(ui: &mut Ui, span: u8, label: &str, value: &mut String, focus: &mut bool) {
+pub(super) fn text(ui: &mut Ui, span: u8, label: &str, value: &mut String, focus: &mut bool) {
     fld(ui, span, label, |ui| {
         let response = input(ui, label, value);
         if *focus {

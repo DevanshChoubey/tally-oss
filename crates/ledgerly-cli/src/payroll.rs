@@ -13,7 +13,7 @@ use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use std::collections::BTreeMap;
 
-use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters};
+use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters, PayrollRegistrations};
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{
     AttendanceType, AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId,
@@ -343,11 +343,17 @@ fn config(a: &ConfigArgs) -> anyhow::Result<ExitCode> {
     let rate =
         Decimal::from_str(&a.pf_rate).map_err(|e| anyhow!("--pf-rate must be a number ({e})"))?;
     let mut api = open_company_for_changes(&a.file)?;
+    // The other registrations are not flags: the ones recorded (in the app) are kept.
+    let registrations = api
+        .payroll_masters()?
+        .config
+        .map_or_else(PayrollRegistrations::default, |c| c.registrations);
     take!(api.set_payroll_config(&PayrollConfig {
         pf_rate: Rate(rate),
         pf_establishment: a.pf_establishment.clone(),
         esi_employer_code: a.esi_employer_code.clone(),
         pt_registration: a.pt_registration.clone(),
+        registrations,
     })?);
     println!("payroll settings saved");
     Ok(ExitCode::SUCCESS)

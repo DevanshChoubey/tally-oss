@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ledgerly_api::payroll::masters::PayrollConfig;
+use ledgerly_api::payroll::masters::{PayrollConfig, PayrollRegistrations};
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn, Employee,
@@ -217,6 +217,7 @@ fn config() -> PayrollConfig {
         pf_establishment: "MHSTA0045678000".to_owned(),
         esi_employer_code: "31000456780001001".to_owned(),
         pt_registration: "27987654321P".to_owned(),
+        registrations: PayrollRegistrations::default(),
     }
 }
 

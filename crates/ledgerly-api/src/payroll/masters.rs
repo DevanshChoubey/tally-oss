@@ -51,6 +51,32 @@ pub struct PayrollConfig {
     pub esi_employer_code: String,
     /// The professional tax registration number.
     pub pt_registration: String,
+    /// The other identifying numbers of the PF, ESI and NPS sections; a record stored before
+    /// they existed reads with them empty.
+    #[serde(default)]
+    pub registrations: PayrollRegistrations,
+}
+
+/// The identifying numbers the help's payroll statutory settings list besides the PF and ESI
+/// company codes (<https://help.tallysolutions.com/enabling-payroll-in-tallyprime-tally/>, read
+/// 2026-11-30). None of them changes a figure.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct PayrollRegistrations {
+    /// Provident Fund: "Company account group code".
+    #[serde(default)]
+    pub pf_account_group_code: String,
+    /// Provident Fund: "Company security code".
+    #[serde(default)]
+    pub pf_security_code: String,
+    /// Employee State Insurance: "Name of ESI branch office".
+    #[serde(default)]
+    pub esi_branch_office: String,
+    /// National Pension Scheme: "Corporate registration number".
+    #[serde(default)]
+    pub nps_registration: String,
+    /// National Pension Scheme: "Corporate branch office number".
+    #[serde(default)]
+    pub nps_branch_office: String,
 }
 
 impl PayrollConfig {

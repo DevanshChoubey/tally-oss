@@ -496,11 +496,17 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payroll.process","kind":"happy","hash":"screen=payroll&state=process","title":"Payroll, process salary","description":"The Office salary for November 2026 filled by the engine: Meera Shah's salary and income tax spread over the months left, and the journal that posting makes."},
  {"id":"payroll.statutory","kind":"happy","hash":"screen=payroll&state=statutory","title":"Payroll, PF, ESI and professional tax","description":"November 2026's PF statement (employee 12%, EPS and EPF), ESI statement (employee and employer) and the Maharashtra professional tax statement for the Factory."},
  {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted."},
- {"id":"payroll.not-set","kind":"empty","hash":"screen=payroll&state=not-set","title":"Payroll not set","description":"No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs."},
+ {"id":"payroll.not-set","kind":"empty","hash":"screen=payroll&state=not-set","title":"Payroll not set","description":"No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs, and Ctrl+Enter records the settings."},
  {"id":"payroll.masters","kind":"happy","hash":"screen=payroll&state=masters","title":"Payroll, masters","description":"The Masters tab on the employee groups: Factory and Office, both under Primary, with the keys that create, alter and delete them."},
  {"id":"payroll.unit-create","kind":"happy","hash":"screen=payroll&state=unit-create","title":"Payroll, unit (work) creation","description":"A simple unit of work: type Simple, symbol min, formal name Minutes, no decimal places."},
  {"id":"payroll.group-create","kind":"happy","hash":"screen=payroll&state=group-create","title":"Payroll, employee group creation","description":"A new employee group, Assembly, with its Under picked from the list of Primary and the recorded groups."},
  {"id":"payroll.type-create","kind":"happy","hash":"screen=payroll&state=type-create","title":"Payroll, production type creation","description":"A production type, Assembled pumps, whose unit Pcs is picked from the recorded units (work)."},
+ {"id":"payroll.settings-view","kind":"happy","hash":"screen=payroll&state=settings-view","title":"Payroll, payroll settings","description":"The Masters tab on its first kind, the payroll settings: the PF rate, the PF, ESI, NPS and professional tax numbers, and the income tax details, which are the company's TDS details (none recorded for the sample)."},
+ {"id":"payroll.settings","kind":"happy","hash":"screen=payroll&state=settings","title":"Payroll, payroll settings alteration","description":"Ctrl+Enter on the payroll settings: the Provident Fund, Employee State Insurance, National Pension Scheme and professional tax sections filled for the sample, and the income tax section read from the company's TDS details."},
+ {"id":"payroll.settings-new","kind":"empty","hash":"screen=payroll&state=settings-new","title":"Payroll, payroll settings creation","description":"Ctrl+Enter on a company with no payroll settings: the same sections, empty, to record them."},
+ {"id":"payroll.employee-list","kind":"happy","hash":"screen=payroll&state=employee-list","title":"Payroll, employees","description":"The Masters tab on the employees, by name: Arjun Rao, Meera Shah and Ravi Patil, with their group, number, designation and date of joining."},
+ {"id":"payroll.employee-create","kind":"happy","hash":"screen=payroll&state=employee-create","title":"Payroll, employee creation","description":"Alt+C on the employees: the name Sunita Kale typed and the Under list open on Primary and the recorded groups; the general, bank, statutory and separation sections still empty, the choices that change a figure not yet made."},
+ {"id":"payroll.employee-refused","kind":"validation-error","hash":"screen=payroll&state=employee-refused","title":"Payroll, employee refused","description":"Arjun Rao altered with the PAN ZZZZZ01Z and saved: the engine refuses it as not a PAN and the form stays open."},
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Voucher SI/0412 read-only, with its audit line."},
@@ -2332,8 +2338,8 @@ const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/
   basic:R(12000),hra:R(4000),pfee:R(1440),esiee:R(120),pt:R(200),net:R(14240),eps:R(1000),epf:R(440),esier:R(520)},
  {id:'E002',name:'Arjun Rao',des:'Welder',pf:'MH/STA/0045678/000/0000002',esi:'3100456702',days:27,abs:3,
   basic:R(10800),hra:R(4000),pfee:R(1296),esiee:R(111),pt:R(200),net:R(13193),eps:R(900),epf:R(396),esier:R(481)}];
-function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7}[st]||1;
-  return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','masters']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7}[st]||1;
+  return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','settings-view']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 2026 to 30 Nov 2026 · ${group} ${kb('Alt+F2')} period ${kb('F4')} group</p>`}
 /* The Masters tab (round s26, cp1): Units (Work), Employee groups and Attendance/Production types, from the
    accounting product's payroll help (help.tallysolutions.com/create-payroll-units-tally/,
@@ -2341,22 +2347,67 @@ function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 
    2026-11-30). The sample records the groups Factory and Office, the types Present (Attendance / Leave with Pay)
    and Absent (Leave without Pay), and the unit Pcs (Pieces, 0 decimal places). The in-use refusal is the
    engine's (Api::remove_payroll_master). */
-function payKinds(k){return `<div class="tabs" role="tablist">${['Units (Work)','Employee groups','Attendance/production types'].map((n,i)=>`<button role="tab" aria-selected="${k===i}">${n}</button>`).join('')}</div>`}
+function payKinds(k){return `<div class="tabs" role="tablist">${['Payroll settings','Units (Work)','Employee groups','Attendance/production types','Employees'].map((n,i)=>`<button role="tab" aria-selected="${k===i}">${n}</button>`).join('')}</div>`}
 function payMasterKeys(){return `<p class="meta" style="margin:0 0 10px">${kb('Alt+Left')} ${kb('Alt+Right')} kind ${kb('Alt+C')} create ${kb('Ctrl+Enter')} alter ${kb('Alt+D')} delete</p>`}
-function paySheet(title,fields){return `<h2 style="margin:0 0 10px">${title}</h2><div class="card vsheet" style="max-width:880px"><div class="vhead">${fields}</div>
-   <div class="vfoot"><div class="meta">Saving a master posts nothing. Esc goes back to the list.</div><div class="actions" style="justify-content:flex-end"><button class="btn">Cancel ${kb('Esc')}</button><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
+function paySheet(title,fields,foot){return `<h2 style="margin:0 0 10px">${title}</h2><div class="card vsheet" style="max-width:880px"><div class="vhead">${fields}</div>
+   <div class="vfoot"><div class="meta">${foot||'Saving a master posts nothing. Esc goes back to the list.'}</div><div class="actions" style="justify-content:flex-end"><button class="btn">Cancel ${kb('Esc')}</button><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
 function payPick(label,value){return `<div class="fld"><label>${label}</label><input aria-label="${label}" value="${esc(value)}" readonly></div>`}
+/* The payroll settings (round s26, cp2), the statutory sections of the help's
+   help.tallysolutions.com/enabling-payroll-in-tallyprime-tally/ (read 2026-11-30): Provident Fund (company code,
+   company account group code, company security code), Employee State Insurance (company code, name of the ESI
+   branch office), National Pension Scheme (corporate registration number, corporate branch office number), and
+   Ledgerly's PF rate and professional tax registration. Income tax is the company's TDS details (TAN, deductor type,
+   person responsible), recorded on the TDS and TCS screen and shown here read-only; the sample records none.
+   Standard working days per month is not built (PARITY-GAPS). */
+function payH(t){return `<h3 style="grid-column:1/-1;margin:4px 0 0">${t}</h3>`}
+function payIn(label,value,span){return `<div class="fld${span?' span2':''}"><label>${label}</label><input aria-label="${label}" value="${esc(value)}"></div>`}
+const PAY_TDS_NONE='Not recorded: the TAN, deductor type and person responsible are the company\'s TDS details, recorded on the TDS and TCS screen (Company and ledgers).';
+function paySettings(v){return payH('Provident Fund')+payIn('PF rate (%)',v.rate)+payIn('Company code',v.pf)+payIn('Company account group code','')+payIn('Company security code','')
+  +payH('Employee State Insurance')+payIn('Company code',v.esi,1)+payIn('Name of ESI branch office','',1)
+  +payH('National Pension Scheme')+payIn('Corporate registration number','',1)+payIn('Corporate branch office number','',1)
+  +payH('Professional tax')+payIn('Registration number',v.pt,1)
+  +payH('Income tax')+`<p class="meta" style="grid-column:1/-1;margin:0">${PAY_TDS_NONE}</p>`}
+const PAY_SET_FOOT='Saving the settings posts nothing. Esc goes back.';
+/* Employees (round s26, cp3), from help.tallysolutions.com/payroll-create-employees-tally/ and
+   /create-employees-with-statutory/ (read 2026-11-30): Name, Under, Date of joining; General information; "Provide
+   bank details" (A/c No., IFS Code, Bank Name, Branch, Transaction Type); statutory details (PAN, Aadhaar, UAN, PF
+   number, EPS account number, Date of joining for PF, ESI number, ESI dispensary name, PRAN, Applicable Tax Regime).
+   EPS membership, ESI disability, residence and the professional tax state change a figure, so they are picked, never
+   assumed; the separation fields are the employee master's. Previous employment, salary details, contact and
+   passport details are not built (PARITY-GAPS). The sample's employees are Ravi Patil (E001, Fitter) and Arjun Rao
+   (E002, Welder) in Factory and Meera Shah (E003, Accounts Manager) in Office, all joined 01-04-2026. */
+function payEmployee(v,under){return payIn('Name',v.name,1)+(under||payPick('Under',v.under))+payIn('Date of joining',v.joined)
+  +payH('General information')+payIn('Employee number',v.number)+payIn('Designation',v.des)+payIn('Location',v.loc)+payPick('Gender',v.gender)
+  +payIn('Blood group','')+payIn('Date of birth',v.dob)+payIn('Address','',1)
+  +payH('Bank details')+payPick('Provide bank details','No')
+  +payH('Statutory details')+payIn('PAN',v.pan)+payIn('Aadhaar','')+payIn('UAN',v.uan)+payIn('PF number',v.pfno)
+  +payPick('Member of EPS',v.eps)+payIn('EPS account number','')+payIn('Date of joining for PF',v.pfj)+payIn('ESI number',v.esi)
+  +payIn('ESI dispensary name','')+payPick('Person with disability (ESI)',v.dis)+payIn('PRAN','')+payPick('Professional tax state',v.pt)
+  +payPick('Applicable tax regime',v.regime)+payPick('Resident in India',v.res)
+  +payH('Separation')+payIn('Date of resignation/retirement','')+payIn('Reason for leaving','',1)+payIn('PF date of relieving','')}
+const PAY_EMP_FOOT='Saving an employee posts nothing. Esc goes back to the list.';
+const PAY_UNDER_OPEN=`<div class="fld" style="position:relative"><label>Under</label><input aria-label="Under" value="Primary" readonly><div class="ta open" style="position:absolute;left:0;top:58px;margin:0;z-index:5" role="listbox"><div class="cap">Under</div><div class="opt" role="option">Primary</div><div class="opt hi" role="option">Factory</div><div class="opt" role="option">Office</div></div></div>`;
 SCREENS.payroll={title:'Payroll',default:'pay-sheet',
  render(st){
-  const off=st==='not-set';
+  const off=st==='not-set'||st==='settings-new';
   const head=phead([['Home',hashFor('home')],['Payroll']],'Payroll',off?`${PAYCO.name} · payroll not set`:`${PAYCO.name} · PF ${PAYCO.pf} · ESI ${PAYCO.esi}`,
    `<button class="btn" data-go="${hashFor('payroll','process')}">Process ${kb('Ctrl+F4')}</button>`)+(off?'':payTabs(st));
-  if(off)return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: no payroll settings are recorded for the company. Record the PF rate and the PF, ESI and professional tax registrations first, then the employee groups, attendance types, pay heads, employees and salary details.</span></div></div>
-   <div class="card pad"><h2>What payroll needs</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payroll settings: ledgerly payroll config.</li><li>The masters, one JSON file each: ledgerly payroll put.</li><li>Attendance for the month, then the salary processed from it.</li></ul></div></div>`;
+  if(st==='settings-new')return head+paySheet('Payroll settings',paySettings({rate:'',pf:'',esi:'',pt:''}),PAY_SET_FOOT);
+  if(off)return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: no payroll settings are recorded for the company. Record the PF rate and the PF, ESI and professional tax registrations first (Ctrl+Enter), then the masters: employee groups, attendance types, pay heads, employees and salary details.</span></div></div>
+   <div class="card pad"><h2>What payroll needs</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payroll settings: Ctrl+Enter records them.</li><li>The masters, on the Masters tab once the settings are recorded.</li><li>Attendance for the month, then the salary processed from it.</li></ul></div></div>`;
+  if(st==='settings')return head+paySheet('Payroll settings alteration',paySettings({rate:'12',pf:PAYCO.pf,esi:PAYCO.esi,pt:PAYCO.pt}),PAY_SET_FOOT);
+  if(st==='settings-view')return head+payKinds(0)+`<p class="meta" style="margin:0 0 10px">${kb('Alt+Left')} ${kb('Alt+Right')} kind ${kb('Ctrl+Enter')} alter</p><div class="card"><table class="t"><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+     ${[['PF rate','12%'],['PF company code',PAYCO.pf],['PF company account group code',''],['PF company security code',''],['ESI company code',PAYCO.esi],['Name of ESI branch office',''],['NPS corporate registration number',''],['NPS corporate branch office number',''],['Professional tax registration number',PAYCO.pt]].map(([n,v],i)=>`<tr${i===0?' class="sel"':''}><td>${n}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>
+     <p class="meta" style="margin:10px 0 0">Income tax: ${PAY_TDS_NONE}</p>`;
   if(st==='masters'||st==='master-in-use'){
    const refusal=st==='master-in-use'?`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not deleted: Employee group: Factory is in use: employees Ravi Patil, Arjun Rao; salary details</span></div>`:'';
-   return head+refusal+payKinds(1)+payMasterKeys()+`<div class="card"><table class="t"><thead><tr><th>Name</th><th>Under</th></tr></thead><tbody>
+   return head+refusal+payKinds(2)+payMasterKeys()+`<div class="card"><table class="t"><thead><tr><th>Name</th><th>Under</th></tr></thead><tbody>
      <tr class="sel"><td>Factory</td><td class="t2">Primary</td></tr><tr><td>Office</td><td class="t2">Primary</td></tr></tbody></table></div>`}
+  if(st==='employee-list')return head+payKinds(4)+payMasterKeys()+`<div class="card"><table class="t"><thead><tr><th>Name</th><th>Under</th><th>Number</th><th>Designation</th><th>Date of joining</th></tr></thead><tbody>
+     ${[['Arjun Rao','Factory','E002','Welder'],['Meera Shah','Office','E003','Accounts Manager'],['Ravi Patil','Factory','E001','Fitter']].map(([n,g,no,d],i)=>`<tr${i===0?' class="sel"':''}><td>${n}</td><td>${g}</td><td>${no}</td><td>${d}</td><td>01-04-2026</td></tr>`).join('')}</tbody></table></div>`;
+  if(st==='employee-create')return head+paySheet('Employee creation',payEmployee({name:'Sunita Kale',joined:'',number:'',des:'',loc:'',gender:'',dob:'',pan:'',uan:'',pfno:'',eps:'',pfj:'',esi:'',dis:'',pt:'',regime:'',res:''},PAY_UNDER_OPEN),PAY_EMP_FOOT);
+  if(st==='employee-refused')return head+`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Employee: 'ZZZZZ01Z' is not a PAN (five letters, four digits, a letter); use PANAPPLIED, PANINVALID or PANNOTAVBL when there is none</span></div>`
+     +paySheet('Employee alteration',payEmployee({name:'Arjun Rao',under:'Factory',joined:'01-04-2026',number:'E002',des:'Welder',loc:'Satara',gender:'Male',dob:'12-03-1991',pan:'ZZZZZ01Z',uan:'100456780002',pfno:'MH/STA/0045678/000/0000002',eps:'Yes',pfj:'01-04-2026',esi:'3100456702',dis:'No',pt:'Maharashtra',regime:'Tax regime under section 202',res:'Yes'}),PAY_EMP_FOOT);
   if(st==='unit-create')return head+paySheet('Unit (work) creation',payPick('Type','Simple')+`<div class="fld"><label>Symbol</label><input aria-label="Symbol" value="min"></div><div class="fld span2"><label>Formal name</label><input aria-label="Formal name" value="Minutes"></div><div class="fld"><label>Number of decimal places</label><input class="num" aria-label="Number of decimal places" value="0"></div>`);
   if(st==='group-create')return head+paySheet('Employee group creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembly"></div><div class="fld" style="position:relative"><label>Under</label><input aria-label="Under" value="Primary" readonly><div class="ta open" style="position:absolute;left:0;top:58px;margin:0" role="listbox"><div class="cap">Under</div><div class="opt" role="option">Primary</div><div class="opt hi" role="option">Factory</div><div class="opt" role="option">Office</div></div></div>`);
   if(st==='type-create')return head+paySheet('Attendance/production type creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembled pumps"></div>`+payPick('Under','Primary')+payPick('Attendance type','Production')+payPick('Unit','Pcs'));
@@ -2416,22 +2467,37 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
     <tr class="total"><td>Total ${prov('eng','engine')}</td>${[22800,8000,2736,231,400].map(a=>`<td class="num">${inr(R(a))}</td>`).join('')}<td class="num">${inr(R(27433))}</td></tr></tbody></table>
    <p class="meta" style="padding:10px 16px">Earnings ${inr(R(30800))} · deductions ${inr(R(3367))} · from the posted salary vouchers. ${kb('Enter')} opens the pay slip.</p></div>`;
  },
- key(k,e,st){if(isTyping())return false;
-  const tabs={'1':'pay-sheet','2':'pay-slip','3':'attendance','4':'process','5':'statutory','6':'income-tax','7':'masters'};
-  if(tabs[k]&&st!=='not-set'){go(hashFor('payroll',tabs[k]));return true}
-  if(k==='Ctrl+F4'&&st!=='not-set'){go(hashFor('payroll','process'));return true}
+ key(k,e,st){if(isTyping())return false;const off=s=>s==='not-set'||s==='settings-new';
+  const tabs={'1':'pay-sheet','2':'pay-slip','3':'attendance','4':'process','5':'statutory','6':'income-tax','7':'settings-view'};
+  if((st==='settings-view'||st==='masters')&&(k==='Alt+Right'||k==='Alt+Left')){toast('Shows the next or the previous kind of master (mock).');return true}
+  if(st==='not-set'&&k==='Ctrl+Enter'){go(hashFor('payroll','settings-new'));return true}
+  if(st==='settings-view'&&k==='Ctrl+Enter'){go(hashFor('payroll','settings'));return true}
+  if(st==='settings'&&k==='Escape'){go(hashFor('payroll','settings-view'));return true}
+  if(st==='settings-new'&&k==='Escape'){go(hashFor('payroll','not-set'));return true}
+  if(tabs[k]&&!off(st)){go(hashFor('payroll',tabs[k]));return true}
+  if(k==='Ctrl+F4'&&!off(st)){go(hashFor('payroll','process'));return true}
   if(st==='pay-sheet'&&k==='Enter'){go(hashFor('payroll','pay-slip'));return true}
   if(st==='process'&&k==='Ctrl+A'){toast('Posts the salary through the engine (mock).',true);return true}
-  if(k==='F4'&&st!=='not-set'){toast('Chooses another employee group or employee (mock).');return true}
-  if(k==='Alt+F2'&&st!=='not-set'){toast('Changes the period (mock).');return true}
+  if(k==='F4'&&!off(st)){toast('Chooses another employee group or employee (mock).');return true}
+  if(k==='Alt+F2'&&!off(st)){toast('Changes the period (mock).');return true}
   if(st==='income-tax'&&k==='Q'){toast('Shows the next quarter (mock).');return true}
   if(st==='masters'&&k==='Alt+C'){go(hashFor('payroll','group-create'));return true}
+  if(st==='employee-list'&&k==='Alt+C'){go(hashFor('payroll','employee-create'));return true}
+  if(st==='employee-list'&&k==='Ctrl+Enter'){toast('Opens the alteration of the employee under the cursor (mock).');return true}
+  if(st==='employee-list'&&(k==='Alt+Right'||k==='Alt+Left')){toast('Shows the next or the previous kind of master (mock).');return true}
+  if(['employee-create','employee-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','employee-list'));return true}
+  if(st==='employee-create'&&k==='Ctrl+A'){toast('Saves the employee through the engine (mock).',true);return true}
   if(st==='masters'&&k==='Alt+D'){go(hashFor('payroll','master-in-use'));return true}
   if(['unit-create','group-create','type-create'].includes(st)&&k==='Escape'){go(hashFor('payroll','masters'));return true}
   return false},
  cmd(c){},
  back(){return hashFor('home')},
- keys(st){if(st==='not-set')return [['','Payroll'],['Esc','Back']];
+ keys(st){if(st==='not-set')return [['','Payroll'],['Ctrl+Enter','Payroll settings'],['Esc','Back']];
+  if(st==='settings'||st==='settings-new')return [['',st==='settings'?'Payroll settings alteration':'Payroll settings'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='employee-create')return [['','Employee creation'],['Up/Down','Move'],['Enter','Choose'],['Esc','Close']];
+  if(st==='employee-refused')return [['','Employee alteration'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='employee-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
+  if(st==='settings-view')return [['','Payroll'],['Alt+Left/Right','Kind'],['Ctrl+Enter','Alter'],['1-7','Tabs'],['Esc','Back']];
   if(st==='process')return [['','Process salary'],['Tab','Next field'],['Ctrl+A','Post'],['1-6','Tabs'],['Esc','Back']];
   if(st==='income-tax')return [['','Income tax'],['Q','Quarter'],['F4','Employee'],['1-6','Tabs'],['Esc','Back']];
   return [['','Payroll'],['1-6','Tabs'],['Alt+F2','Period'],['F4','Group'],['Ctrl+F4','Process'],['Esc','Back']]}
