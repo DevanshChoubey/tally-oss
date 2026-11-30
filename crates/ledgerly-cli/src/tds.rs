@@ -574,7 +574,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let Some(status) = DeductorStatus::from_code(status) else {
         return Ok(refuse("Deductor status", "not a known status code"));
     };
-    let mut contact = stored.map(|d| d.statement).unwrap_or_default();
+    let mut contact = stored.map_or_else(Box::default, |d| d.statement);
     if let Err(code) = a.contact.apply(&mut contact) {
         return Ok(code);
     }

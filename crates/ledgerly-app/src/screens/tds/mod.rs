@@ -642,6 +642,39 @@ impl TdsScreen {
         });
     }
 
+    /// Ctrl+E opens the statement form; a clicked choice answers one of its questions.
+    fn apply_statement(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::Statement => {
+                if self.tab == TdsTab::Return && self.statement_form.is_none() {
+                    self.open_statement();
+                }
+            }
+            Cmd::Answer(place, yes) => {
+                if let Some(f) = &mut self.statement_form
+                    && let Some(q) = f.questions().get(place).copied()
+                {
+                    f.at = place;
+                    f.set(q, yes);
+                }
+            }
+            Cmd::Tab(_)
+            | Cmd::Toggle
+            | Cmd::Alter
+            | Cmd::Save
+            | Cmd::SetStatus(_)
+            | Cmd::SetOffice(_)
+            | Cmd::Up(_)
+            | Cmd::Down(_)
+            | Cmd::Open
+            | Cmd::NextList
+            | Cmd::Pick(..)
+            | Cmd::ShowAll
+            | Cmd::Reconcile
+            | Cmd::Back => {}
+        }
+    }
+
     /// Ctrl+E: the statement form for the quarter the return tab shows.
     fn open_statement(&mut self) {
         let TdsFeed::Ready(data) = &self.feed else {
@@ -716,19 +749,7 @@ impl TdsScreen {
                 self.challan_form = None;
                 self.statement_form = None;
             }
-            Cmd::Statement => {
-                if self.tab == TdsTab::Return && self.statement_form.is_none() {
-                    self.open_statement();
-                }
-            }
-            Cmd::Answer(place, yes) => {
-                if let Some(f) = &mut self.statement_form
-                    && let Some(q) = f.questions().get(place).copied()
-                {
-                    f.at = place;
-                    f.set(q, yes);
-                }
-            }
+            Cmd::Statement | Cmd::Answer(..) => self.apply_statement(cmd),
             Cmd::Up(n) => self.step(n, false),
             Cmd::Down(n) => self.step(n, true),
             Cmd::Open => self.open(),

@@ -1284,6 +1284,10 @@ impl TdsScreen {
 
     /// The statement form (mock `tds.statement`): the sequence number and the yes-or-no
     /// questions, none chosen until answered.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the form's fields and questions in the order the mock lays them out"
+    )]
     fn statement_card(&mut self, ui: &mut Ui, form: &str, quarter: &str, clicked: &mut Vec<Cmd>) {
         let tr = self.tr.clone();
         let Some(f) = &mut self.statement_form else {
