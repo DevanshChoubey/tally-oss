@@ -237,7 +237,8 @@ fn master_facility(snapshot: &MasterSnapshot) -> Facility {
         | MasterSnapshot::CostCategory(_)
         | MasterSnapshot::CostCentre(_)
         | MasterSnapshot::Currency(_)
-        | MasterSnapshot::LedgerCurrency(_) => Facility::AccountsMasters,
+        | MasterSnapshot::LedgerCurrency(_)
+        | MasterSnapshot::OpeningBills(_) => Facility::AccountsMasters,
         MasterSnapshot::Unit(_)
         | MasterSnapshot::StockGroup(_)
         | MasterSnapshot::StockItem(_)

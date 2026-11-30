@@ -323,6 +323,9 @@ fn apply_master(masters: &mut Masters, snapshot: MasterSnapshot, op: Op) -> Resu
             v,
             "ledger currency",
         ),
+        MasterSnapshot::OpeningBills(v) => {
+            op.apply(&mut masters.opening_bills, v.ledger, v, "opening bills")
+        }
     }
 }
 
@@ -341,5 +344,6 @@ fn master_key(snapshot: &MasterSnapshot) -> (&'static str, u64) {
         MasterSnapshot::CostCentre(v) => ("cost centre", v.id.0),
         MasterSnapshot::Currency(v) => ("currency", v.id.0),
         MasterSnapshot::LedgerCurrency(v) => ("ledger currency", v.ledger.0),
+        MasterSnapshot::OpeningBills(v) => ("opening bills", v.ledger.0),
     }
 }

@@ -151,17 +151,30 @@ pub(crate) fn voucher_uses(v: &Voucher, id: CurrencyId) -> bool {
 
 /// The first master that uses `id`, named for the user.
 fn master_user(books: &Books, id: CurrencyId) -> Option<String> {
-    books
+    let kept = books
         .masters
         .ledger_currencies
         .values()
         .find(|l| l.currency == id || l.opening.is_some_and(|f| f.currency == id))
-        .map(|l| {
-            books.masters.ledgers.get(&l.ledger).map_or_else(
-                || format!("ledger id {}", l.ledger.0),
-                |m| format!("ledger '{}'", m.name),
-            )
-        })
+        .map(|l| l.ledger);
+    let billed = || {
+        books
+            .masters
+            .opening_bills
+            .values()
+            .find(|o| {
+                o.bills
+                    .iter()
+                    .any(|b| b.forex.is_some_and(|f| f.currency == id))
+            })
+            .map(|o| o.ledger)
+    };
+    kept.or_else(billed).map(|ledger| {
+        books.masters.ledgers.get(&ledger).map_or_else(
+            || format!("ledger id {}", ledger.0),
+            |m| format!("ledger '{}'", m.name),
+        )
+    })
 }
 
 /// Create a currency.
@@ -358,8 +371,7 @@ pub fn check_ledger_currency(
         )),
         (Some(f), false) => {
             check_amount("opening balance", &f, currency)?;
-            check_opening_rate(l, &f, currency, books)?;
-            Ok(base_value(f.amount, f.rate).and_then(|base| {
+            let worth = base_value(f.amount, f.rate).and_then(|base| {
                 if base == l.opening.amount {
                     Outcome::Value(())
                 } else {
@@ -376,7 +388,13 @@ pub fn check_ledger_currency(
                         ),
                     )
                 }
-            }))
+            });
+            // The opening's worth is checked before its rate, so an opening that is not worth
+            // the ledger's opening balance is named as that, whatever the master's rates.
+            if let Outcome::Value(()) = worth {
+                check_opening_rate(l, &f, currency, books)?;
+            }
+            Ok(worth)
         }
     }
 }
@@ -423,7 +441,7 @@ fn check_opening_rate(
 }
 
 /// `31 Mar 2026`.
-fn day_text(d: Date) -> String {
+pub(crate) fn day_text(d: Date) -> String {
     let month = match d.month() {
         time::Month::January => "Jan",
         time::Month::February => "Feb",
@@ -501,6 +519,7 @@ pub fn set_ledger_currency(
             return Err(EngineError::InUse { vouchers });
         }
     }
+    crate::opening_bills::check_ledger_opening(&ledger, books)?;
     if let Outcome::Unsupported(u) = check_ledger_currency(&ledger, currency.as_ref(), books)? {
         return Ok(Outcome::Unsupported(u));
     }

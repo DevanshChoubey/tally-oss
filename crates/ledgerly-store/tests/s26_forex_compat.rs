@@ -169,3 +169,57 @@ fn a_currency_and_a_ledger_currency_round_trip_through_the_record() {
         assert_eq!(back, event);
     }
 }
+
+fn opening_bills() -> ledgerly_model::OpeningBills {
+    ledgerly_model::OpeningBills {
+        ledger: LedgerId(40),
+        bills: vec![
+            ledgerly_model::OpeningBill {
+                name: "EXP/101".to_owned(),
+                date: Date::from_calendar_date(2026, Month::February, 10).unwrap(),
+                due_date: Some(Date::from_calendar_date(2026, Month::March, 12).unwrap()),
+                amount: ledgerly_core::SignedAmount::dr(ledgerly_core::Paise::new(900_000)),
+                forex: Some(usd()),
+            },
+            ledgerly_model::OpeningBill {
+                name: "OLD/7".to_owned(),
+                date: Date::from_calendar_date(2026, Month::March, 1).unwrap(),
+                due_date: None,
+                amount: ledgerly_core::SignedAmount::cr(ledgerly_core::Paise::new(50_000)),
+                forex: None,
+            },
+        ],
+    }
+}
+
+#[test]
+fn opening_bills_round_trip_through_the_record() {
+    for event in [
+        Event::MasterCreated(MasterSnapshot::OpeningBills(opening_bills())),
+        Event::MasterDeleted(MasterSnapshot::OpeningBills(opening_bills())),
+    ] {
+        let back: Event = ciborium::from_reader(cbor(&event).as_slice()).unwrap();
+        assert_eq!(back, event);
+    }
+}
+
+#[test]
+fn a_bill_in_rupees_with_no_due_date_writes_no_foreign_amount_or_due_date() {
+    let mut rupee = opening_bills();
+    rupee.bills.remove(0);
+    let bytes = cbor(&Event::MasterCreated(MasterSnapshot::OpeningBills(rupee)));
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(
+        !text.contains("forex") && !text.contains("due_date"),
+        "{text}"
+    );
+}
+
+#[test]
+fn masters_with_no_opening_bills_write_no_opening_bills_and_read_back_without_them() {
+    let mut bytes = Vec::new();
+    ciborium::into_writer(&ledgerly_model::Masters::default(), &mut bytes).unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("opening_bills"));
+    let back: ledgerly_model::Masters = ciborium::from_reader(bytes.as_slice()).unwrap();
+    assert!(back.opening_bills.is_empty());
+}

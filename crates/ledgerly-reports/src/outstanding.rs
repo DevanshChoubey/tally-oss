@@ -41,8 +41,8 @@
 //! - comparative or monthly columns, `exceptions_only`, filters by voucher type or item;
 //! - a named scenario that includes optional or other statuses (open bills are only defined over
 //!   regular and post-dated vouchers);
-//! - a bill-wise party ledger with a non-zero opening balance: the model has no opening bill
-//!   breakup, so the list would omit it (same limit as card E7);
+//! - a bill-wise party ledger with a non-zero opening balance and no opening bills (round s26):
+//!   the list would omit the opening balance (same limit as card E7);
 //! - a party with a bill in a foreign currency (round s26): what is left on such a bill after it
 //!   is settled at another rate is a forex gain or loss, which the currency FAQ shows in its own
 //!   column; this report has none.
@@ -124,14 +124,13 @@ pub fn outstanding(
     if let Some(ledger) = parties
         .bill_wise
         .iter()
-        .find(|l| !l.opening.amount.is_zero())
+        .find(|l| ledgerly_engine::opening_bills::opening_without_bills(books, l))
     {
         return Ok(Outcome::unsupported(
             "outstanding: opening balance on a bill-wise ledger",
             format!(
-                "ledger '{}' has an opening balance but the model has no opening bill breakup, \
-                 so its bills would be incomplete; bill-by-bill opening balances are not \
-                 supported yet",
+                "ledger '{}' has an opening balance with no opening bills, so its bills would \
+                 be incomplete; enter its opening bills first",
                 ledger.name
             ),
         ));

@@ -28,9 +28,11 @@
 //!   master never moves the due date of an existing bill.
 //! - **Same name twice**: two `New` allocations with one name on one ledger are a
 //!   [`EngineError::Duplicate`]. An `Advance` and a `New` of one name form a single bill.
-//! - **Opening balances**: the model has no opening bill breakup. A bill-wise ledger with a
-//!   non-zero opening balance therefore cannot be projected and `open_bills` returns an error
-//!   instead of a list that omits it.
+//! - **Opening balances**: a bill-wise ledger's opening balance is projected from its opening
+//!   bills ([`crate::opening_bills`], round s26), each a `New` reference dated by the bill and
+//!   applied before any voucher. A bill-wise ledger with a non-zero opening balance and no
+//!   opening bills cannot be projected, and `open_bills` returns an error instead of a list that
+//!   omits it.
 //! - **Order**: output is sorted by `(date, name)`; voucher application order is `(date, id)`.
 //! - **Bills in a foreign currency** (round s26, the currency FAQ
 //!   <https://help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/>, read
@@ -537,6 +539,38 @@ fn apply_settlements(
     Ok(())
 }
 
+/// Opens the bills that the projected ledgers' opening balances are made of (round s26, see
+/// [`crate::opening_bills`]), each as a `New` reference dated by the bill.
+fn apply_opening_bills(
+    ctx: &Ctx<'_>,
+    map: &mut BTreeMap<BillKey, BillState>,
+) -> Result<(), EngineError> {
+    for ledger in ctx.ledgers {
+        let Some(entry) = ctx.books.masters.opening_bills.get(ledger) else {
+            continue;
+        };
+        for b in &entry.bills {
+            let a = BillAllocation {
+                kind: BillRefKind::New,
+                name: b.name.clone(),
+                due_date: b.due_date,
+                credit_days: None,
+                amount: b.amount,
+            };
+            open_bill(
+                ctx.books,
+                map,
+                *ledger,
+                b.date,
+                &a,
+                RANK_NEW,
+                b.forex.as_ref(),
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Projects every counted voucher: all origins first (so order of entry cannot matter), then
 /// all settlements in `(date, id)` order.
 fn project(ctx: &Ctx<'_>, h: Horizon) -> Result<BTreeMap<BillKey, BillState>, EngineError> {
@@ -548,6 +582,7 @@ fn project(ctx: &Ctx<'_>, h: Horizon) -> Result<BTreeMap<BillKey, BillState>, En
     }
     counted.sort_by_key(|v| (v.date, v.id));
     let mut map = BTreeMap::new();
+    apply_opening_bills(ctx, &mut map)?;
     for v in &counted {
         apply_origins(ctx, &mut map, v)?;
     }
@@ -564,8 +599,8 @@ fn project(ctx: &Ctx<'_>, h: Horizon) -> Result<BTreeMap<BillKey, BillState>, En
 ///
 /// # Errors
 /// - [`EngineError::NotFound`] when the ledger or a settled bill does not exist.
-/// - [`EngineError::Invalid`] when a bill-wise ledger has an opening balance (the model has no
-///   opening bill breakup), when a due date and credit days disagree, or on malformed
+/// - [`EngineError::Invalid`] when a bill-wise ledger has an opening balance with no opening
+///   bills, when a due date and credit days disagree, or on malformed
 ///   allocations.
 /// - [`EngineError::Duplicate`] for two `New` allocations of one name.
 /// - [`EngineError::OverSettled`] when recorded settlements exceed a bill.
@@ -620,11 +655,11 @@ fn ledger_bills(
     if master.bill_wise.is_none() {
         return Ok(BTreeMap::new());
     }
-    if !master.opening.amount.is_zero() {
+    if crate::opening_bills::opening_without_bills(books, master) {
         return Err(invalid(
             format!("ledger '{}' opening balance", master.name),
             "the opening balance has no bill-by-bill breakup, so open bills would omit it; \
-             this is not supported yet",
+             enter its opening bills first",
         ));
     }
     let ledgers = BTreeSet::from([ledger]);
@@ -760,13 +795,19 @@ pub fn validate_bill_refs(v: &Voucher, books: &Books) -> Result<(), EngineError>
 /// they cannot show such a ledger, instead of listing a forex difference as an ordinary bill.
 #[must_use]
 pub fn has_forex_bills(books: &Books, ledger: LedgerId) -> bool {
-    books.vouchers.values().any(|v| {
-        v.forex.iter().any(|f| match f.target {
-            ForexTarget::Bill(i, _) => v
-                .ledger_lines
-                .get(i as usize)
-                .is_some_and(|l| l.ledger == ledger),
-            ForexTarget::Line(_) | ForexTarget::Item(_) => false,
+    let opening = books
+        .masters
+        .opening_bills
+        .get(&ledger)
+        .is_some_and(|o| o.bills.iter().any(|b| b.forex.is_some()));
+    opening
+        || books.vouchers.values().any(|v| {
+            v.forex.iter().any(|f| match f.target {
+                ForexTarget::Bill(i, _) => v
+                    .ledger_lines
+                    .get(i as usize)
+                    .is_some_and(|l| l.ledger == ledger),
+                ForexTarget::Line(_) | ForexTarget::Item(_) => false,
+            })
         })
-    })
 }
