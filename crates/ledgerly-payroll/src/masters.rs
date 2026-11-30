@@ -8,9 +8,13 @@
 //! (pay head type, income type, affect net salary, statutory pay type, calculation type,
 //! calculation period, per-day basis, rounding, compute and slabs) and "Salary Details".
 //!
+//! Units of work follow <https://help.tallysolutions.com/create-payroll-units-tally/> (read
+//! 2026-11-30): a simple unit has a symbol, a formal name and a number of decimal places; a
+//! compound unit is a first unit, a conversion and a second unit, both picked from the units.
+//!
 //! A pay head is a ledger in the books; its payroll settings are keyed by the ledger's id.
 
-use ledgerly_core::{Date, LedgerId, Paise, Rate, StateCode};
+use ledgerly_core::{Date, Decimal, LedgerId, Paise, Rate, StateCode};
 use serde::{Deserialize, Serialize};
 
 /// An employee group.
@@ -27,6 +31,40 @@ pub struct EmployeeId(pub u64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct AttendanceTypeId(pub u64);
+
+/// A payroll unit of work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct PayrollUnitId(pub u64);
+
+/// The compound part of a unit of work: one `first` unit is `conversion` `second` units (the
+/// help's example: Hrs, 60, Mins).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompoundUnit {
+    /// "First Unit", a simple unit.
+    pub first: PayrollUnitId,
+    /// "Conversion": how many second units make one first unit.
+    pub conversion: Decimal,
+    /// "Second Unit" (the tail unit), a simple unit.
+    pub second: PayrollUnitId,
+}
+
+/// A unit of work ("Units (Work)"), which production types are counted in. A simple unit has a
+/// symbol, a formal name and decimal places and no compound part; a compound unit has only the
+/// compound part (the help gives it no symbol of its own).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PayrollUnit {
+    /// Identifier.
+    pub id: PayrollUnitId,
+    /// "Symbol", such as `min`; empty for a compound unit.
+    pub symbol: String,
+    /// "Formal Name", such as `Minutes`; empty for a compound unit.
+    pub formal_name: String,
+    /// "Number of decimal places"; 0 for a compound unit.
+    pub decimal_places: u8,
+    /// The compound part; `None` for a simple unit.
+    pub compound: Option<CompoundUnit>,
+}
 
 /// An employee group ("Under" is another group, or the primary level when `None`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,7 +275,8 @@ pub struct AttendanceType {
     pub under: Option<AttendanceTypeId>,
     /// What it counts.
     pub kind: AttendanceKind,
-    /// The unit for a production type (for example `Pcs`); empty for the others.
+    /// The unit for a production type: the symbol of a simple unit of work (for example `Pcs`);
+    /// empty for the others.
     pub unit: String,
 }
 

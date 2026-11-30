@@ -1,9 +1,9 @@
 //! A fourth small fictional company: Krishna Valley Pump Assembly, Satara, which runs payroll.
 //! It is the company of the mock's `payroll.*` states (`design/mock-v2/index.html`, `PAYCO`).
 //!
-//! Two employee groups: the Factory (Ravi Patil and Arjun Rao, Basic on attendance, HRA, PF,
-//! ESI and Maharashtra professional tax) and the Office (Meera Shah, a flat salary with income
-//! tax). The Factory's salary is posted for October and November 2026, with November's PF and
+//! One unit of work, Pcs (Pieces, no decimal places). Two employee groups: the Factory (Ravi
+//! Patil and Arjun Rao, Basic on attendance, HRA, PF, ESI and Maharashtra professional tax) and
+//! the Office (Meera Shah, a flat salary with income tax). The Factory's salary is posted for October and November 2026, with November's PF and
 //! ESI contributions. The Office's salary is posted from April to October, which leaves its
 //! November salary to process. Every payroll voucher is drafted by [`Api::payroll_draft`] and
 //! posted through the API, so every figure on screen is the engine's. PANs use the fake pattern
@@ -17,8 +17,8 @@ use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn, Employee,
     EmployeeGroup, EmployeeGroupId, EmployeeId, EsiDetails, Gender, IncomeType, PanEntry, PayHead,
-    PayHeadType, PerDayBasis, PfDetails, Rounding, RoundingMethod, SalaryDetails, SalaryLine,
-    SalaryOwner, StatutoryType, TaxRegime,
+    PayHeadType, PayrollUnit, PayrollUnitId, PerDayBasis, PfDetails, Rounding, RoundingMethod,
+    SalaryDetails, SalaryLine, SalaryOwner, StatutoryType, TaxRegime,
 };
 use ledgerly_api::payroll::vouchers::{AttendanceEntry, AttendanceVoucher, PayrollFill};
 use ledgerly_api::{Api, Command};
@@ -80,6 +80,8 @@ pub const OFFICE: EmployeeGroupId = EmployeeGroupId(2);
 pub const PRESENT: AttendanceTypeId = AttendanceTypeId(1);
 /// Leave without pay: absent.
 pub const ABSENT: AttendanceTypeId = AttendanceTypeId(2);
+/// The unit of work Pcs (Pieces), for production counted in pieces.
+pub const PIECES_UNIT: PayrollUnitId = PayrollUnitId(1);
 /// Ravi Patil, Factory.
 pub const RAVI: EmployeeId = EmployeeId(1);
 /// Arjun Rao, Factory.
@@ -401,6 +403,17 @@ fn masters(api: &mut Api) -> Result<(), SampleError> {
             }),
         )?;
     }
+    // Units of work come before the types (help.tallysolutions.com/create-payroll-units-tally/).
+    ok(
+        "unit of work",
+        api.put_payroll_unit(&PayrollUnit {
+            id: PIECES_UNIT,
+            symbol: "Pcs".to_owned(),
+            formal_name: "Pieces".to_owned(),
+            decimal_places: 0,
+            compound: None,
+        }),
+    )?;
     for (id, name, kind) in [
         (PRESENT, "Present", AttendanceKind::AttendanceWithPay),
         (ABSENT, "Absent", AttendanceKind::LeaveWithoutPay),

@@ -497,6 +497,11 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payroll.statutory","kind":"happy","hash":"screen=payroll&state=statutory","title":"Payroll, PF, ESI and professional tax","description":"November 2026's PF statement (employee 12%, EPS and EPF), ESI statement (employee and employer) and the Maharashtra professional tax statement for the Factory."},
  {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted."},
  {"id":"payroll.not-set","kind":"empty","hash":"screen=payroll&state=not-set","title":"Payroll not set","description":"No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs."},
+ {"id":"payroll.masters","kind":"happy","hash":"screen=payroll&state=masters","title":"Payroll, masters","description":"The Masters tab on the employee groups: Factory and Office, both under Primary, with the keys that create, alter and delete them."},
+ {"id":"payroll.unit-create","kind":"happy","hash":"screen=payroll&state=unit-create","title":"Payroll, unit (work) creation","description":"A simple unit of work: type Simple, symbol min, formal name Minutes, no decimal places."},
+ {"id":"payroll.group-create","kind":"happy","hash":"screen=payroll&state=group-create","title":"Payroll, employee group creation","description":"A new employee group, Assembly, with its Under picked from the list of Primary and the recorded groups."},
+ {"id":"payroll.type-create","kind":"happy","hash":"screen=payroll&state=type-create","title":"Payroll, production type creation","description":"A production type, Assembled pumps, whose unit Pcs is picked from the recorded units (work)."},
+ {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Voucher SI/0412 read-only, with its audit line."},
  {"id":"balance-sheet.loading","kind":"loading","hash":"screen=balance-sheet&state=loading","title":"Balance sheet, computing","description":"Report is computing; cancellable; the last result is never shown as current."},
@@ -2310,9 +2315,20 @@ const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/
   basic:R(12000),hra:R(4000),pfee:R(1440),esiee:R(120),pt:R(200),net:R(14240),eps:R(1000),epf:R(440),esier:R(520)},
  {id:'E002',name:'Arjun Rao',des:'Welder',pf:'MH/STA/0045678/000/0000002',esi:'3100456702',days:27,abs:3,
   basic:R(10800),hra:R(4000),pfee:R(1296),esiee:R(111),pt:R(200),net:R(13193),eps:R(900),epf:R(396),esier:R(481)}];
-function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6}[st]||1;
-  return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7}[st]||1;
+  return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','masters']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 2026 to 30 Nov 2026 · ${group} ${kb('Alt+F2')} period ${kb('F4')} group</p>`}
+/* The Masters tab (round s26, cp1): Units (Work), Employee groups and Attendance/Production types, from the
+   accounting product's payroll help (help.tallysolutions.com/create-payroll-units-tally/,
+   /payroll-create-employee-group-master-tally/ and /create-attendance-or-production-types-payroll/, read
+   2026-11-30). The sample records the groups Factory and Office, the types Present (Attendance / Leave with Pay)
+   and Absent (Leave without Pay), and the unit Pcs (Pieces, 0 decimal places). The in-use refusal is the
+   engine's (Api::remove_payroll_master). */
+function payKinds(k){return `<div class="tabs" role="tablist">${['Units (Work)','Employee groups','Attendance/production types'].map((n,i)=>`<button role="tab" aria-selected="${k===i}">${n}</button>`).join('')}</div>`}
+function payMasterKeys(){return `<p class="meta" style="margin:0 0 10px">${kb('Alt+Left')} ${kb('Alt+Right')} kind ${kb('Alt+C')} create ${kb('Ctrl+Enter')} alter ${kb('Alt+D')} delete</p>`}
+function paySheet(title,fields){return `<h2 style="margin:0 0 10px">${title}</h2><div class="card vsheet" style="max-width:880px"><div class="vhead">${fields}</div>
+   <div class="vfoot"><div class="meta">Saving a master posts nothing. Esc goes back to the list.</div><div class="actions" style="justify-content:flex-end"><button class="btn">Cancel ${kb('Esc')}</button><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
+function payPick(label,value){return `<div class="fld"><label>${label}</label><input aria-label="${label}" value="${esc(value)}" readonly></div>`}
 SCREENS.payroll={title:'Payroll',default:'pay-sheet',
  render(st){
   const off=st==='not-set';
@@ -2320,6 +2336,13 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
    `<button class="btn" data-go="${hashFor('payroll','process')}">Process ${kb('Ctrl+F4')}</button>`)+(off?'':payTabs(st));
   if(off)return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: no payroll settings are recorded for the company. Record the PF rate and the PF, ESI and professional tax registrations first, then the employee groups, attendance types, pay heads, employees and salary details.</span></div></div>
    <div class="card pad"><h2>What payroll needs</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payroll settings: ledgerly payroll config.</li><li>The masters, one JSON file each: ledgerly payroll put.</li><li>Attendance for the month, then the salary processed from it.</li></ul></div></div>`;
+  if(st==='masters'||st==='master-in-use'){
+   const refusal=st==='master-in-use'?`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not deleted: Employee group: Factory is in use: employees Ravi Patil, Arjun Rao; salary details</span></div>`:'';
+   return head+refusal+payKinds(1)+payMasterKeys()+`<div class="card"><table class="t"><thead><tr><th>Name</th><th>Under</th></tr></thead><tbody>
+     <tr class="sel"><td>Factory</td><td class="t2">Primary</td></tr><tr><td>Office</td><td class="t2">Primary</td></tr></tbody></table></div>`}
+  if(st==='unit-create')return head+paySheet('Unit (work) creation',payPick('Type','Simple')+`<div class="fld"><label>Symbol</label><input aria-label="Symbol" value="min"></div><div class="fld span2"><label>Formal name</label><input aria-label="Formal name" value="Minutes"></div><div class="fld"><label>Number of decimal places</label><input class="num" aria-label="Number of decimal places" value="0"></div>`);
+  if(st==='group-create')return head+paySheet('Employee group creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembly"></div><div class="fld" style="position:relative"><label>Under</label><input aria-label="Under" value="Primary" readonly><div class="ta open" style="position:absolute;left:0;top:58px;margin:0" role="listbox"><div class="cap">Under</div><div class="opt" role="option">Primary</div><div class="opt hi" role="option">Factory</div><div class="opt" role="option">Office</div></div></div>`);
+  if(st==='type-create')return head+paySheet('Attendance/production type creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembled pumps"></div>`+payPick('Under','Primary')+payPick('Attendance type','Production')+payPick('Unit','Pcs'));
   if(st==='pay-slip'){const e=PAY_EMP[0];
    return head+`<div class="grid g-main"><div class="card pad"><h2>Pay slip, November 2026</h2>
     <p class="meta" style="margin:4px 0 10px">${esc(e.name)} · ${e.id} · ${e.des} · Factory · PAN ZZZZZ0101Z · PF ${e.pf}</p>
@@ -2377,7 +2400,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
    <p class="meta" style="padding:10px 16px">Earnings ${inr(R(30800))} · deductions ${inr(R(3367))} · from the posted salary vouchers. ${kb('Enter')} opens the pay slip.</p></div>`;
  },
  key(k,e,st){if(isTyping())return false;
-  const tabs={'1':'pay-sheet','2':'pay-slip','3':'attendance','4':'process','5':'statutory','6':'income-tax'};
+  const tabs={'1':'pay-sheet','2':'pay-slip','3':'attendance','4':'process','5':'statutory','6':'income-tax','7':'masters'};
   if(tabs[k]&&st!=='not-set'){go(hashFor('payroll',tabs[k]));return true}
   if(k==='Ctrl+F4'&&st!=='not-set'){go(hashFor('payroll','process'));return true}
   if(st==='pay-sheet'&&k==='Enter'){go(hashFor('payroll','pay-slip'));return true}
@@ -2385,6 +2408,9 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(k==='F4'&&st!=='not-set'){toast('Chooses another employee group or employee (mock).');return true}
   if(k==='Alt+F2'&&st!=='not-set'){toast('Changes the period (mock).');return true}
   if(st==='income-tax'&&k==='Q'){toast('Shows the next quarter (mock).');return true}
+  if(st==='masters'&&k==='Alt+C'){go(hashFor('payroll','group-create'));return true}
+  if(st==='masters'&&k==='Alt+D'){go(hashFor('payroll','master-in-use'));return true}
+  if(['unit-create','group-create','type-create'].includes(st)&&k==='Escape'){go(hashFor('payroll','masters'));return true}
   return false},
  cmd(c){},
  back(){return hashFor('home')},

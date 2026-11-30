@@ -17,7 +17,7 @@ use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters};
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{
     AttendanceType, AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId,
-    PayHead, SalaryDetails, SalaryOwner,
+    PayHead, PayrollUnit, SalaryDetails, SalaryOwner,
 };
 use ledgerly_api::payroll::vouchers::{AttendanceFill, AttendanceVoucher, PayrollFill};
 use ledgerly_api::{Books, Command};
@@ -131,6 +131,8 @@ pub(crate) enum KindFlag {
     Employee,
     /// An attendance or production type.
     AttendanceType,
+    /// A unit of work, which production types count in.
+    Unit,
     /// A pay head (the payroll settings of a ledger).
     PayHead,
     /// Salary details effective from a date.
@@ -229,6 +231,7 @@ fn masters_json(m: &PayrollMasters) -> anyhow::Result<String> {
         "groups": m.groups.values().collect::<Vec<_>>(),
         "employees": m.employees.values().collect::<Vec<_>>(),
         "attendance_types": m.attendance_types.values().collect::<Vec<_>>(),
+        "units": m.units.values().collect::<Vec<_>>(),
         "pay_heads": m.pay_heads.values().collect::<Vec<_>>(),
         "salary": m.salary,
     });
@@ -260,6 +263,28 @@ fn masters(a: &MastersArgs) -> anyhow::Result<ExitCode> {
             "payroll.attendance_type.{}\tattendance type\t{}",
             t.id.0, t.name
         );
+    }
+    for u in m.units.values() {
+        match &u.compound {
+            None => println!(
+                "payroll.unit.{}\tunit (work)\t{}\t{}\t{} decimal places",
+                u.id.0, u.symbol, u.formal_name, u.decimal_places
+            ),
+            Some(c) => {
+                let symbol = |id: ledgerly_api::payroll::rules::masters::PayrollUnitId| {
+                    m.units
+                        .get(&id)
+                        .map_or_else(|| format!("unit {}", id.0), |p| p.symbol.clone())
+                };
+                println!(
+                    "payroll.unit.{}\tunit (work)\tcompound\tfirst {}\tconversion {}\tsecond {}",
+                    u.id.0,
+                    symbol(c.first),
+                    c.conversion.normalize(),
+                    symbol(c.second)
+                );
+            }
+        }
     }
     for h in m.pay_heads.values() {
         println!(
@@ -298,6 +323,7 @@ fn put(a: &PutArgs) -> anyhow::Result<ExitCode> {
         KindFlag::AttendanceType => {
             api.put_attendance_type(&read_json::<AttendanceType>(&a.json)?)?
         }
+        KindFlag::Unit => api.put_payroll_unit(&read_json::<PayrollUnit>(&a.json)?)?,
         KindFlag::PayHead => api.put_pay_head(&read_json::<PayHead>(&a.json)?)?,
         KindFlag::Salary => api.put_salary_details(&read_json::<SalaryDetails>(&a.json)?)?,
     };

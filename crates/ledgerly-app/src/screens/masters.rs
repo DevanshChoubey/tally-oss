@@ -51,7 +51,7 @@ pub mod bills;
 mod check;
 mod command;
 mod draft;
-mod form_ui;
+pub(crate) mod form_ui;
 mod list;
 mod look;
 pub mod stock;

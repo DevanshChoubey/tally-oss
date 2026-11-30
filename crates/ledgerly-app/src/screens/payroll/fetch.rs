@@ -57,6 +57,8 @@ pub struct PayrollData {
     pub employees: BTreeMap<EmployeeId, Employee>,
     /// Attendance and production type names.
     pub attendance_types: BTreeMap<ledgerly_api::payroll::rules::masters::AttendanceTypeId, String>,
+    /// Every payroll master, for the Masters tab.
+    pub masters: PayrollMasters,
     /// Ledger names (a pay head is named by its ledger).
     pub names: BTreeMap<LedgerId, String>,
     /// First days of the months with posted salary, oldest first.
@@ -382,6 +384,7 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
             .values()
             .map(|t| (t.id, t.name.clone()))
             .collect(),
+        masters: m.clone(),
         names,
         salary_months,
         sheet: api.pay_sheet(from, to, s.group).map_err(e)?,

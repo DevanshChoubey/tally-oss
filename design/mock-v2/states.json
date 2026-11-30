@@ -896,6 +896,41 @@
    "description": "No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs."
   },
   {
+   "id": "payroll.masters",
+   "kind": "happy",
+   "hash": "screen=payroll&state=masters",
+   "title": "Payroll, masters",
+   "description": "The Masters tab on the employee groups: Factory and Office, both under Primary, with the keys that create, alter and delete them."
+  },
+  {
+   "id": "payroll.unit-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=unit-create",
+   "title": "Payroll, unit (work) creation",
+   "description": "A simple unit of work: type Simple, symbol min, formal name Minutes, no decimal places."
+  },
+  {
+   "id": "payroll.group-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=group-create",
+   "title": "Payroll, employee group creation",
+   "description": "A new employee group, Assembly, with its Under picked from the list of Primary and the recorded groups."
+  },
+  {
+   "id": "payroll.type-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=type-create",
+   "title": "Payroll, production type creation",
+   "description": "A production type, Assembled pumps, whose unit Pcs is picked from the recorded units (work)."
+  },
+  {
+   "id": "payroll.master-in-use",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=master-in-use",
+   "title": "Payroll, master in use",
+   "description": "Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."
+  },
+  {
    "id": "journal.tds",
    "kind": "happy",
    "hash": "screen=journal&state=tds",

@@ -9,6 +9,8 @@
 //! subcommands answering exit 2 unrun.
 //! The pay slip report test failed on the status assertion (exit 2, unrecognized subcommand
 //! 'report') before `payroll report` existed.
+//! The unit test (cp1) failed on the status assertion (exit 2, invalid value 'unit' for
+//! `--kind`) before `KindFlag::Unit` existed (`$TMPDIR/cp1-fail-2.log`).
 
 #![allow(
     clippy::unwrap_used,
@@ -79,6 +81,49 @@ fn an_employee_given_as_json_is_saved_and_listed() {
     let all = stdout(&ledgerly(&["payroll", "masters", &file, "--json"]));
     let doc: serde_json::Value = serde_json::from_str(&all).unwrap();
     assert_eq!(doc["employees"][0]["name"], "Ravi Patil");
+}
+
+#[test]
+fn a_unit_of_work_given_as_json_is_saved_and_listed() {
+    // provenance: derived — the help's example simple unit
+    // (https://help.tallysolutions.com/create-payroll-units-tally/, read 2026-11-30): symbol
+    // min, formal name Minutes; the fixture already records unit 1, Pcs.
+    let (dir, api) = payroll_file();
+    drop(api);
+    let json = dir.path().join("min.json");
+    std::fs::write(
+        &json,
+        serde_json::to_string(&simple_unit(
+            ledgerly_api::payroll::rules::masters::PayrollUnitId(2),
+            "min",
+            "Minutes",
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let file = path_of(&dir);
+    let out = ledgerly(&[
+        "payroll",
+        "put",
+        &file,
+        "--kind",
+        "unit",
+        "--json",
+        &json.to_string_lossy(),
+    ]);
+    assert_eq!(stdout(&out), "saved\n");
+    let list = stdout(&ledgerly(&["payroll", "masters", &file]));
+    assert!(
+        list.contains("payroll.unit.2\tunit (work)\tmin\tMinutes\t0 decimal places"),
+        "{list}"
+    );
+    assert!(
+        list.contains("payroll.unit.1\tunit (work)\tPcs\tPieces\t0 decimal places"),
+        "{list}"
+    );
+    let all = stdout(&ledgerly(&["payroll", "masters", &file, "--json"]));
+    let doc: serde_json::Value = serde_json::from_str(&all).unwrap();
+    assert_eq!(doc["units"][1]["symbol"], "min");
 }
 
 #[test]

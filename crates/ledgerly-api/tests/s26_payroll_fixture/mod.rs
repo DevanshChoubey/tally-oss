@@ -15,8 +15,8 @@ use ledgerly_api::payroll::masters::PayrollConfig;
 use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn, Employee,
     EmployeeGroup, EmployeeGroupId, EmployeeId, EsiDetails, Gender, IncomeType, PanEntry, PayHead,
-    PayHeadType, PerDayBasis, PfDetails, Rounding, RoundingMethod, SalaryDetails, SalaryLine,
-    SalaryOwner, StatutoryType, TaxRegime,
+    PayHeadType, PayrollUnit, PayrollUnitId, PerDayBasis, PfDetails, Rounding, RoundingMethod,
+    SalaryDetails, SalaryLine, SalaryOwner, StatutoryType, TaxRegime,
 };
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{
@@ -55,9 +55,21 @@ pub const OFFICE: EmployeeGroupId = EmployeeGroupId(2);
 pub const PRESENT: AttendanceTypeId = AttendanceTypeId(1);
 pub const ABSENT: AttendanceTypeId = AttendanceTypeId(2);
 pub const PIECES: AttendanceTypeId = AttendanceTypeId(3);
+pub const PCS: PayrollUnitId = PayrollUnitId(1);
 pub const RAVI: EmployeeId = EmployeeId(1);
 pub const MEERA: EmployeeId = EmployeeId(2);
 pub const ARJUN: EmployeeId = EmployeeId(3);
+
+/// A simple unit of work.
+pub fn simple_unit(id: PayrollUnitId, symbol: &str, formal_name: &str) -> PayrollUnit {
+    PayrollUnit {
+        id,
+        symbol: symbol.to_owned(),
+        formal_name: formal_name.to_owned(),
+        decimal_places: 0,
+        compound: None,
+    }
+}
 
 pub fn rs(r: i64) -> Paise {
     Paise::new(r * 100)
@@ -291,6 +303,10 @@ pub fn payroll_file() -> (tempfile::TempDir, Api) {
             })
             .unwrap());
     }
+    // The help (create-payroll-units-tally) says to create the units before the production types.
+    ok(api
+        .put_payroll_unit(&simple_unit(PCS, "Pcs", "Pieces"))
+        .unwrap());
     for (id, name, kind, unit) in [
         (PRESENT, "Present", AttendanceKind::AttendanceWithPay, ""),
         (ABSENT, "Absent", AttendanceKind::LeaveWithoutPay, ""),
