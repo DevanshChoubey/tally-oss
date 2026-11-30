@@ -4747,6 +4747,28 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .wait(30)
             .expect_in("Payroll", "Process salary", "Process salary"),
+        // F4 on the pay slip lists the employees (round s26, cp7).
+        shot("payroll.pick-employee", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num2, NONE)])
+            .wait(30)
+            .press(&[(Key::F4, NONE)])
+            .wait(10)
+            .expect_in("Payroll", "Employees", "Ravi Patil"),
+        // Alt+F2 on the attendance tab lists the months (round s26, cp7).
+        shot("payroll.pick-month", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(30)
+            .press(&[(Key::F2, Modifiers::ALT)])
+            .wait(10)
+            .expect_in("Payroll", "Months", "Ravi Patil"),
         shot("payroll.statutory", &[palette])
             .on(Fixture::Payroll)
             .query("Payroll")

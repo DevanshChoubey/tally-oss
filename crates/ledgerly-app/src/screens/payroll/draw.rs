@@ -76,7 +76,7 @@ fn day(d: Date, tr: &Tr) -> String {
 }
 
 /// "November 2026".
-fn month_year(d: Date, tr: &Tr) -> String {
+pub(super) fn month_year(d: Date, tr: &Tr) -> String {
     format!(
         "{} {}",
         crate::ui::format::month_name_in(d.month(), tr),
@@ -255,6 +255,8 @@ impl PayrollScreen {
     pub(super) fn draw(&mut self, ui: &mut Ui) -> Vec<Cmd> {
         let mut clicked = Vec::new();
         self.draw_head(ui, &mut clicked);
+        // The F4 and Alt+F2 lists open under the tabs.
+        let below_tabs = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(360.0, 0.0));
         if let Some((text, bad)) = &self.notice {
             let kind_of = if *bad { NoteKind::Bad } else { NoteKind::Ok };
             note(ui, kind_of, text);
@@ -316,6 +318,7 @@ impl PayrollScreen {
                 },
             });
         self.feed = feed;
+        self.draw_pick(ui, below_tabs);
         clicked
     }
 

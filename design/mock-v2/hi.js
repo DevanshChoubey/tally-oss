@@ -1669,6 +1669,8 @@ window.HI={
 "Not shown: no payroll settings are recorded for the company. Record the PF rate and the PF, ESI and professional tax registrations first (Ctrl+Enter), then the masters: employee groups, attendance types, pay heads, employees and salary details.": "नहीं दिखाया: कंपनी की कोई पेरोल सेटिंग दर्ज नहीं है। पहले PF दर और PF, ESI तथा व्यवसाय कर के पंजीकरण दर्ज करें (Ctrl+Enter), फिर मास्टर: कर्मचारी समूह, उपस्थिति प्रकार, वेतन मद, कर्मचारी और वेतन विवरण।",
 "What payroll needs": "पेरोल को क्या चाहिए",
 "PF, monthly statement": "PF, मासिक विवरण",
+"attendance only": "केवल उपस्थिति",
+"salary posted": "वेतन दर्ज",
 "Auto-fill": "स्वतः भरना",
 "Voucher date": "वाउचर की तारीख",
 "ESI contribution": "ESI अंशदान",

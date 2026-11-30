@@ -980,6 +980,20 @@
    "description": "The Office salary for November 2026 filled by the engine: Meera Shah's salary and income tax spread over the months left, and the journal that posting makes."
   },
   {
+   "id": "payroll.pick-employee",
+   "kind": "happy",
+   "hash": "screen=payroll&state=pick-employee",
+   "title": "Payroll, choosing the employee",
+   "description": "F4 on the pay slip: the list of employees with their employee numbers, the cursor on Ravi Patil. Typing filters it by name; Up, Down and Enter choose; Esc closes it. On the pay sheet, attendance and statutory tabs F4 lists the employee groups and All employees."
+  },
+  {
+   "id": "payroll.pick-month",
+   "kind": "happy",
+   "hash": "screen=payroll&state=pick-month",
+   "title": "Payroll, choosing the month",
+   "description": "Alt+F2 on the attendance tab: the months the engine has a posted salary or an attendance voucher for, newest first, the cursor on November 2026. A month with attendance vouchers and no salary is listed as attendance only, so its vouchers can be shown and altered."
+  },
+  {
    "id": "payroll.process-dates",
    "kind": "validation-error",
    "hash": "screen=payroll&state=process-dates",

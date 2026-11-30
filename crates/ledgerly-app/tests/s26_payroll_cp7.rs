@@ -31,11 +31,12 @@ use std::path::PathBuf;
 use egui::epaint::ClippedShape;
 use egui::{Event, Key, Modifiers, RawInput, Shape};
 use ledgerly_api::Api;
-use ledgerly_app::screens::payroll::{PayrollFeed, PayrollScreen, PayrollTab};
+use ledgerly_api::payroll::vouchers::{AttendanceEntry, AttendanceVoucher};
+use ledgerly_app::screens::payroll::{ListKind, PayrollFeed, PayrollScreen, PayrollTab};
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
-use ledgerly_core::{Clock, Outcome};
-use ledgerly_sample::payroll::OFFICE;
+use ledgerly_core::{Clock, Decimal, Outcome};
+use ledgerly_sample::payroll::{FACTORY, MEERA, OFFICE, PRESENT, RAVI};
 use time::OffsetDateTime;
 use time::macros::date;
 
@@ -150,9 +151,18 @@ fn contains(painted: &[String], text: &str) -> bool {
     painted.iter().any(|p| p.contains(text))
 }
 
+fn typed(text: &str) -> Event {
+    Event::Text(text.to_owned())
+}
+
 /// The screen with the sample read, on `tab`'s key.
 fn on(name: &str, tab: Key) -> (PayrollScreen, AppCtx) {
-    let mut app = app(file(name));
+    on_file(file(name), tab)
+}
+
+/// The screen with the file `api` read, on `tab`'s key.
+fn on_file(api: Api, tab: Key) -> (PayrollScreen, AppCtx) {
+    let mut app = app(api);
     let mut s = PayrollScreen::new(date!(2026 - 11 - 21));
     settle(&mut s, &mut app, &[]);
     assert!(matches!(s.feed(), PayrollFeed::Ready(_)), "{:?}", s.feed());
@@ -243,4 +253,118 @@ fn a_blank_or_unreadable_date_is_not_filled() {
         s.selection().unwrap().process_period,
         (date!(2026 - 11 - 01), date!(2026 - 11 - 30))
     );
+}
+
+// ---- Items 1 and 2: the F4 and Alt+F2 pick lists ----
+
+#[test]
+fn f4_lists_the_groups_and_enter_or_a_typed_filter_chooses_one() {
+    let (mut s, mut app) = on("s26_cp7_pick_group.ledgerly", Key::Num1);
+    assert_eq!(s.selection().unwrap().group, Some(FACTORY));
+    let painted = settle(&mut s, &mut app, &[plain(Key::F4)]);
+    assert_eq!(s.pick_list().map(|p| p.kind), Some(ListKind::Group));
+    // provenance: derived: the sample's groups in id order, Factory (1) and Office (2), then
+    // every employee, as F4 stepped through them before.
+    assert_eq!(
+        s.pick_lines(),
+        vec!["Factory", "Office", "All employees"],
+        "{painted:?}"
+    );
+    let painted = settle(&mut s, &mut app, &[plain(Key::ArrowUp)]);
+    for line in ["Employee groups", "Factory", "Office", "All employees"] {
+        assert!(has(&painted, line), "no \"{line}\" in {painted:?}");
+    }
+    settle(&mut s, &mut app, &[plain(Key::ArrowDown)]);
+    let painted = settle(&mut s, &mut app, &[plain(Key::Enter)]);
+    assert!(s.pick_list().is_none(), "Enter left the list open");
+    assert_eq!(s.selection().unwrap().group, Some(OFFICE));
+    assert!(
+        has(&painted, "1 Nov 2026 to 30 Nov 2026 · Office"),
+        "{painted:?}"
+    );
+    // A typed filter: "all" holds only "All employees"; digits and letters do not reach the tabs.
+    settle(&mut s, &mut app, &[plain(Key::F4)]);
+    settle(&mut s, &mut app, &[typed("all")]);
+    assert_eq!(s.pick_lines(), vec!["All employees"]);
+    assert_eq!(s.tab(), PayrollTab::PaySheet);
+    settle(&mut s, &mut app, &[plain(Key::Enter)]);
+    assert_eq!(s.selection().unwrap().group, None);
+    // Esc closes the list and keeps the group; the screen stays.
+    settle(&mut s, &mut app, &[plain(Key::F4)]);
+    let (_, popped) = settle_with(&mut s, &mut app, &[plain(Key::Escape)]);
+    assert!(!popped, "Esc in the list left the screen");
+    assert!(s.pick_list().is_none());
+    assert_eq!(s.selection().unwrap().group, None);
+}
+
+#[test]
+fn f4_on_the_pay_slip_lists_the_employees() {
+    let (mut s, mut app) = on("s26_cp7_pick_employee.ledgerly", Key::Num2);
+    assert_eq!(s.selection().unwrap().employee, Some(RAVI));
+    settle(&mut s, &mut app, &[plain(Key::F4)]);
+    assert_eq!(s.pick_list().map(|p| p.kind), Some(ListKind::Employee));
+    // provenance: derived: the sample's employees in id order, each with the employee number
+    // the sample records (E001 to E003), after the three spaces the type-ahead splits on.
+    assert_eq!(
+        s.pick_lines(),
+        vec!["Ravi Patil   E001", "Arjun Rao   E002", "Meera Shah   E003"]
+    );
+    settle(&mut s, &mut app, &[typed("MEE")]);
+    assert_eq!(s.pick_lines(), vec!["Meera Shah   E003"]);
+    settle(&mut s, &mut app, &[plain(Key::Enter)]);
+    assert_eq!(s.selection().unwrap().employee, Some(MEERA));
+}
+
+#[test]
+fn alt_f2_lists_a_month_with_attendance_and_no_salary_and_shows_its_vouchers() {
+    let mut api = file("s26_cp7_pick_month.ledgerly");
+    // provenance: derived: the mock's December voucher (payroll.attendance-voucher): voucher 3
+    // of 31-12-2026; no salary is posted for December.
+    let december = AttendanceVoucher {
+        number: 3,
+        date: date!(2026 - 12 - 31),
+        narration: "Factory, December 2026".to_owned(),
+        entries: vec![AttendanceEntry {
+            employee: RAVI,
+            attendance_type: PRESENT,
+            value: Decimal::from(31_u8),
+        }],
+    };
+    assert_eq!(
+        api.put_attendance_voucher(&december).unwrap(),
+        Outcome::Value(())
+    );
+    let (mut s, mut app) = on_file(api, Key::Num3);
+    settle(&mut s, &mut app, &[key(Key::F2, Modifiers::ALT)]);
+    assert_eq!(s.pick_list().map(|p| p.kind), Some(ListKind::Month));
+    // provenance: derived: salary is posted for the Office April to October 2026 and the
+    // Factory October and November 2026; attendance vouchers are dated 31-10-2026, 30-11-2026
+    // and 31-12-2026. Newest first; a month with salary says so, December has attendance only.
+    assert_eq!(
+        s.pick_lines(),
+        vec![
+            "December 2026   attendance only",
+            "November 2026   salary posted",
+            "October 2026   salary posted",
+            "September 2026   salary posted",
+            "August 2026   salary posted",
+            "July 2026   salary posted",
+            "June 2026   salary posted",
+            "May 2026   salary posted",
+            "April 2026   salary posted",
+        ]
+    );
+    // The cursor opens on the period's month, November.
+    assert_eq!(s.pick_list().map(|p| p.at), Some(1));
+    settle(&mut s, &mut app, &[typed("dec")]);
+    assert_eq!(s.pick_lines(), vec!["December 2026   attendance only"]);
+    assert_eq!(s.tab(), PayrollTab::Attendance);
+    settle(&mut s, &mut app, &[plain(Key::Enter)]);
+    assert_eq!(
+        s.selection().unwrap().period,
+        (date!(2026 - 12 - 01), date!(2026 - 12 - 31))
+    );
+    // December's voucher is listed: Ctrl+Enter alters it.
+    settle(&mut s, &mut app, &[key(Key::Enter, Modifiers::COMMAND)]);
+    assert_eq!(s.attendance().form().and_then(|f| f.draft.alters), Some(3));
 }

@@ -28,6 +28,7 @@ mod pay_head_form;
 mod process_dates;
 mod salary_draw;
 mod salary_form;
+mod screen_pick;
 mod settings_draw;
 mod settings_form;
 
@@ -55,6 +56,7 @@ pub use pay_head_form::{
 };
 pub use process_dates::ProcessDates;
 pub use salary_form::{SalPick, SalaryDraft, SalaryForm, SalaryLineDraft};
+pub use screen_pick::{ListKind, ScreenPick};
 pub use settings_form::SettingsDraft;
 
 use crate::i18n::Tr;
@@ -117,9 +119,9 @@ enum Cmd {
     Down,
     /// K or Up: the previous pay sheet row.
     Up,
-    /// F4: the next group, or employee on the slip and Form 16.
+    /// F4: the list of groups, or of employees on the slip and Form 16.
     Next,
-    /// Alt+F2: the next month with posted salary, going back.
+    /// Alt+F2: the list of months.
     Period,
     /// Q: the next quarter of Form 24Q.
     Quarter,
@@ -172,17 +174,10 @@ pub struct PayrollScreen {
     pending_attendance: bool,
     /// The process tab's From and To, as typed.
     dates: ProcessDates,
+    /// The open F4 or Alt+F2 list.
+    pick: Option<ScreenPick>,
     /// The strings of the current language.
     tr: Tr,
-}
-
-/// The item after `current` in `items`, wrapping; the first item when `current` is not there.
-fn after<T: Copy + PartialEq>(items: &[T], current: T) -> Option<T> {
-    let at = items.iter().position(|i| *i == current);
-    match at {
-        Some(i) => items.get(i + 1).or_else(|| items.first()).copied(),
-        None => items.first().copied(),
-    }
 }
 
 impl PayrollScreen {
@@ -204,6 +199,7 @@ impl PayrollScreen {
             attendance: AttendanceTab::default(),
             pending_attendance: false,
             dates: ProcessDates::default(),
+            pick: None,
             tr: crate::i18n::current(),
         }
     }
@@ -266,6 +262,18 @@ impl PayrollScreen {
             }
             Err(text) => self.notice = Some((text, true)),
         }
+    }
+
+    /// The open F4 or Alt+F2 list.
+    #[must_use]
+    pub fn pick_list(&self) -> Option<&ScreenPick> {
+        self.pick.as_ref()
+    }
+
+    /// The lines the open F4 or Alt+F2 list shows, after its filter.
+    #[must_use]
+    pub fn pick_lines(&self) -> Vec<String> {
+        self.shown_lines()
     }
 
     /// The Masters tab.
@@ -378,6 +386,29 @@ impl PayrollScreen {
         self.data()?.employees.get(&id).map(|e| e.name.clone())
     }
 
+    /// The keys of the Masters tab, the attendance tab and the screen, in that order.
+    fn read_all_keys(&self, ui: &Ui) -> Vec<Cmd> {
+        let on_masters =
+            self.tab == PayrollTab::Masters && matches!(self.feed, PayrollFeed::Ready(_));
+        let mut keys: Vec<Cmd> = masters_tab::read_keys(ui, &self.masters, on_masters)
+            .into_iter()
+            .map(Cmd::Master)
+            .collect();
+        let on_attendance =
+            self.tab == PayrollTab::Attendance && matches!(self.feed, PayrollFeed::Ready(_));
+        if on_attendance || self.attendance.modal() {
+            keys.extend(
+                attendance_tab::read_keys(ui, &self.attendance, on_attendance)
+                    .into_iter()
+                    .map(Cmd::Attend),
+            );
+        }
+        if !self.masters.modal() && !self.attendance.modal() {
+            keys.extend(read_keys(ui));
+        }
+        keys
+    }
+
     fn tick(&mut self, worker: Option<&crate::worker::ApiWorker>) {
         if let Some(worker) = worker {
             if !self.wanted
@@ -439,66 +470,6 @@ impl PayrollScreen {
         }
         if let Some(s) = &self.selection {
             self.dates.follow(s.process_period);
-        }
-    }
-
-    /// F4: the next group (with every employee after the last), or the next employee on the
-    /// slip and Form 16.
-    fn next(&mut self) {
-        let Some(data) = self.data() else {
-            return;
-        };
-        let mut groups: Vec<Option<EmployeeGroupId>> =
-            data.groups.iter().map(|(id, _)| Some(*id)).collect();
-        groups.push(None);
-        let employees: Vec<Option<EmployeeId>> =
-            data.employees.keys().map(|id| Some(*id)).collect();
-        let tab = self.tab;
-        let Some(s) = self.selection.as_mut() else {
-            return;
-        };
-        match tab {
-            PayrollTab::PaySheet | PayrollTab::Attendance | PayrollTab::Statutory => {
-                if let Some(g) = after(&groups, s.group) {
-                    s.group = g;
-                    self.row = 0;
-                }
-            }
-            PayrollTab::Process => {
-                if let Some(g) = after(&groups, s.process_group) {
-                    s.process_group = g;
-                }
-            }
-            PayrollTab::PaySlip => {
-                if let Some(e) = after(&employees, s.employee) {
-                    s.employee = e;
-                }
-            }
-            PayrollTab::IncomeTax => {
-                if let Some(e) = after(&employees, s.form16) {
-                    s.form16 = e;
-                }
-            }
-            PayrollTab::Masters => {}
-        }
-    }
-
-    /// Alt+F2: the month before the period that has posted salary, wrapping to the newest.
-    fn period(&mut self) {
-        let Some(data) = self.data() else {
-            return;
-        };
-        let months = data.salary_months.clone();
-        let Some(s) = self.selection.as_mut() else {
-            return;
-        };
-        let older = months.iter().rev().copied().find(|m| *m < s.period.0);
-        if let Some(period) = older
-            .or_else(|| months.last().copied())
-            .and_then(crate::screens::tds::month_of)
-        {
-            s.period = period;
-            self.row = 0;
         }
     }
 
@@ -580,8 +551,8 @@ impl PayrollScreen {
                     self.row = self.row.saturating_sub(1);
                 }
             }
-            Cmd::Next => self.next(),
-            Cmd::Period => self.period(),
+            Cmd::Next => self.open_f4(),
+            Cmd::Period => self.open_months(),
             Cmd::Quarter => {
                 if let Some(s) = self.selection.as_mut() {
                     s.quarter = s.quarter % 4 + 1;
@@ -861,6 +832,9 @@ impl Screen for PayrollScreen {
     }
 
     fn key_bar_name(&self, tr: &Tr) -> String {
+        if let Some(pick) = &self.pick {
+            return tr.t(screen_pick::caption_key(pick.kind));
+        }
         if let Some(heading) = self.masters.settings().and(self.masters.form_title(tr)) {
             return heading;
         }
@@ -898,6 +872,13 @@ impl Screen for PayrollScreen {
             return vec![
                 KeyHint::new("Ctrl+Enter", tr.t("payroll.settings.title")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
+            ];
+        }
+        if self.pick.is_some() {
+            return vec![
+                KeyHint::new("Up/Down", tr.t("payroll.masters.key.move")),
+                KeyHint::new("Enter", tr.t("payroll.masters.key.choose")),
+                KeyHint::new("Esc", tr.t("payroll.masters.key.close")),
             ];
         }
         if self.tab == PayrollTab::Attendance
@@ -986,23 +967,14 @@ impl Screen for PayrollScreen {
         self.tr = ctx.tr.clone();
         let worker = ctx.api.as_ref();
         let mut action = ScreenAction::Stay;
-        let on_masters =
-            self.tab == PayrollTab::Masters && matches!(self.feed, PayrollFeed::Ready(_));
-        let mut keys: Vec<Cmd> = masters_tab::read_keys(ui, &self.masters, on_masters)
-            .into_iter()
-            .map(Cmd::Master)
-            .collect();
-        let on_attendance =
-            self.tab == PayrollTab::Attendance && matches!(self.feed, PayrollFeed::Ready(_));
-        if on_attendance || self.attendance.modal() {
-            keys.extend(
-                attendance_tab::read_keys(ui, &self.attendance, on_attendance)
-                    .into_iter()
-                    .map(Cmd::Attend),
-            );
-        }
-        if !self.masters.modal() && !self.attendance.modal() {
-            keys.extend(read_keys(ui));
+        let mut keys: Vec<Cmd> = Vec::new();
+        if self.pick.is_some() {
+            // The open F4 or Alt+F2 list has the keyboard.
+            for p in screen_pick::read_keys(ui) {
+                self.pick_key(p);
+            }
+        } else {
+            keys = self.read_all_keys(ui);
         }
         for cmd in keys {
             if matches!(self.apply(cmd, worker), ScreenAction::Pop) {
