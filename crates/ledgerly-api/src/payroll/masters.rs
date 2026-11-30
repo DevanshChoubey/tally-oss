@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledgerly_core::{Decimal, LedgerId, Outcome, Rate};
 use ledgerly_payroll::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, Calculation, ComputeOn, Employee,
-    EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead, PayrollUnit, PayrollUnitId, PerDayBasis,
-    SalaryDetails, SalaryOwner,
+    EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead, PayHeadType, PayrollUnit, PayrollUnitId,
+    PerDayBasis, SalaryDetails, SalaryOwner, StatutoryType,
 };
 use ledgerly_payroll::{check_attendance_type, check_employee, check_pay_head};
 use ledgerly_store::Event;
@@ -559,9 +559,20 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
-    /// Saves salary details effective from a date (replacing a revision with the same date). The
-    /// owner and every pay head must exist; flat-rate, on-attendance and on-production heads need
-    /// a rate and the others take none.
+    /// Saves salary details effective from a date (replacing a revision with the same date; a
+    /// new date adds a revision). The owner and every pay head must exist; flat-rate,
+    /// on-attendance and on-production heads need a rate and the others take none
+    /// ([`Calculation::takes_rate`]).
+    ///
+    /// The lines are worked in their order, so the order is checked too:
+    /// * a formula's pay heads, and a PF Account pay head for one worked on the PF gross, are
+    ///   listed before it (the engine works only what comes earlier);
+    /// * a pay head "As Computed Value" on the current earnings total comes before the
+    ///   deduction and contribution pay heads, and the ESI contribution after every earning and
+    ///   employee deduction
+    ///   (<https://help.tallysolutions.com/define-salary-structure-for-employees-and-employee-groups/>,
+    ///   read 2026-11-30, prerequisites 5 and 6). Pay heads themselves worked on the current
+    ///   earnings total may follow one another in any order.
     ///
     /// # Errors
     /// [`ApiError::Store`] or [`ApiError::BadSetting`].
@@ -579,6 +590,7 @@ impl Api {
             return refuse(what, "add at least one pay head");
         }
         let mut seen = BTreeSet::new();
+        let mut heads = Vec::new();
         for line in &details.lines {
             if !seen.insert(line.pay_head) {
                 return refuse(what, format!("ledger {} is listed twice", line.pay_head.0));
@@ -589,16 +601,7 @@ impl Api {
                     format!("ledger {} is not a pay head", line.pay_head.0),
                 );
             };
-            let needs_rate = match head.calculation {
-                Calculation::FlatRate
-                | Calculation::OnAttendance { .. }
-                | Calculation::OnProduction { .. } => true,
-                Calculation::UserDefined
-                | Calculation::Computed { .. }
-                | Calculation::Statutory { .. }
-                | Calculation::IncomeTaxSlab => false,
-            };
-            match (needs_rate, line.rate) {
+            match (head.calculation.takes_rate(), line.rate) {
                 (true, None) => {
                     return refuse(what, format!("enter a rate for ledger {}", line.pay_head.0));
                 }
@@ -616,6 +619,11 @@ impl Api {
                 }
                 (true, Some(_)) | (false, None) => {}
             }
+            heads.push(head);
+        }
+        let names = self.ledger_names()?;
+        if let Some(reason) = order_refusal(&heads, &|id| ledger_name(&names, id)) {
+            return refuse(what, reason);
         }
         let key = salary_key(details.owner);
         let mut revisions: Vec<SalaryDetails> = m
@@ -628,6 +636,103 @@ impl Api {
         let value = to_json(&key, &revisions)?;
         self.change_setting(&key, &value)?;
         Ok(Outcome::Value(()))
+    }
+
+    /// Deletes one revision of an owner's salary details: the help's "You can add, delete, or
+    /// modify pay head components or values"
+    /// (<https://help.tallysolutions.com/define-salary-structure-for-employees-and-employee-groups/>,
+    /// read 2026-11-30). A posted payroll voucher does not record which revision it was worked
+    /// from, so a revision is refused while a posted voucher pays an employee it covers (the
+    /// employee, or one in the group or its sub-groups) for a month ending on or after its
+    /// Effective From. Deleting the last revision removes the owner's salary details.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the change cannot be committed; [`ApiError::BadSetting`] for a
+    /// master or voucher this build cannot read.
+    pub fn delete_salary_details(
+        &mut self,
+        owner: SalaryOwner,
+        from: ledgerly_core::Date,
+    ) -> Result<Outcome<()>, ApiError> {
+        let m = self.payroll_masters()?;
+        let what = "Salary details";
+        let name = owner_name(&m, owner);
+        if !m.salary.iter().any(|d| d.owner == owner && d.from == from) {
+            return refuse(what, format!("{name} has no salary details from {from}"));
+        }
+        let uses = self.revision_uses(&m, owner, Some(from))?;
+        if !uses.is_empty() {
+            return refuse(
+                what,
+                format!("{name} from {from} is in use: {}", uses.join("; ")),
+            );
+        }
+        let key = salary_key(owner);
+        let rest: Vec<SalaryDetails> = m
+            .salary
+            .into_iter()
+            .filter(|d| d.owner == owner && d.from != from)
+            .collect();
+        // An empty value removes the setting.
+        let value = if rest.is_empty() {
+            String::new()
+        } else {
+            to_json(&key, &rest)?
+        };
+        self.change_setting(&key, &value)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// The ledger names, by id; none when the books cannot be read.
+    fn ledger_names(&self) -> Result<BTreeMap<LedgerId, String>, ApiError> {
+        Ok(match self.books()? {
+            Outcome::Value(b) => b
+                .masters
+                .ledgers
+                .iter()
+                .map(|(id, l)| (*id, l.name.clone()))
+                .collect(),
+            Outcome::Unsupported(_) => BTreeMap::new(),
+        })
+    }
+
+    /// The posted payroll vouchers that may have used `owner`'s salary details: those paying an
+    /// employee it covers for a month ending on or after `from` (any month for `None`, every
+    /// revision).
+    fn revision_uses(
+        &self,
+        m: &PayrollMasters,
+        owner: SalaryOwner,
+        from: Option<ledgerly_core::Date>,
+    ) -> Result<Vec<String>, ApiError> {
+        let covers = |employee: EmployeeId| match owner {
+            SalaryOwner::Employee(e) => e == employee,
+            SalaryOwner::Group(g) => m
+                .employees
+                .get(&employee)
+                .is_some_and(|e| super::vouchers::in_group(e, &m.groups, Some(g))),
+        };
+        let mut uses = Vec::new();
+        match self.payroll_vouchers()? {
+            Outcome::Value(posted) => push_names(
+                &mut uses,
+                "payroll vouchers",
+                posted
+                    .iter()
+                    .filter(|p| {
+                        p.record
+                            .workings
+                            .iter()
+                            .any(|w| from.is_none_or(|f| w.to >= f) && covers(w.employee))
+                    })
+                    .map(|p| p.number.clone().unwrap_or_else(|| p.voucher.0.to_string())),
+            ),
+            // Without the books it cannot be told whether a payroll voucher used the revision.
+            Outcome::Unsupported(u) => {
+                uses.push(format!("the payroll vouchers cannot be read: {}", u.reason));
+            }
+        }
+        Ok(uses)
     }
 
     /// Removes a payroll master by its setting key (for example `payroll.employee.3`). A master
@@ -656,7 +761,7 @@ impl Api {
     }
 
     /// What uses the master under `key`: its kind, its name and one line per kind of use.
-    /// `None` for a key this check does not cover (salary details).
+    /// `None` for a key naming no master.
     fn uses_of(&self, key: &str) -> Result<Option<Uses>, ApiError> {
         let m = self.payroll_masters()?;
         let id = |prefix: &str| key.strip_prefix(prefix).and_then(|r| r.parse::<u64>().ok());
@@ -670,6 +775,13 @@ impl Api {
             self.employee_uses(&m, EmployeeId(e))?
         } else if let Some(h) = id(PAY_HEAD_PREFIX) {
             self.pay_head_uses(&m, LedgerId(h))?
+        } else if let Some(owner) = salary_owner_of(key) {
+            if m.salary.iter().any(|d| d.owner == owner) {
+                let uses = self.revision_uses(&m, owner, None)?;
+                Some(("Salary details", owner_name(&m, owner), uses))
+            } else {
+                None
+            }
         } else {
             None
         };
@@ -874,6 +986,159 @@ fn next_id(largest: Option<u64>, what: &str) -> Outcome<u64> {
             ),
         },
     }
+}
+
+/// The owner whose salary details `key` holds.
+fn salary_owner_of(key: &str) -> Option<SalaryOwner> {
+    let rest = key.strip_prefix(SALARY_PREFIX)?;
+    if let Some(e) = rest.strip_prefix("employee.") {
+        e.parse().ok().map(|e| SalaryOwner::Employee(EmployeeId(e)))
+    } else {
+        let g = rest.strip_prefix("group.")?;
+        g.parse()
+            .ok()
+            .map(|g| SalaryOwner::Group(EmployeeGroupId(g)))
+    }
+}
+
+/// The name of a salary details owner.
+fn owner_name(m: &PayrollMasters, owner: SalaryOwner) -> String {
+    match owner {
+        SalaryOwner::Employee(e) => m
+            .employees
+            .get(&e)
+            .map_or_else(|| format!("employee {}", e.0), |x| x.name.clone()),
+        SalaryOwner::Group(g) => m
+            .groups
+            .get(&g)
+            .map_or_else(|| format!("group {}", g.0), |x| x.name.clone()),
+    }
+}
+
+/// A ledger's name, or "ledger <id>" when the books do not name it.
+fn ledger_name(names: &BTreeMap<LedgerId, String>, id: LedgerId) -> String {
+    names
+        .get(&id)
+        .cloned()
+        .unwrap_or_else(|| format!("ledger {}", id.0))
+}
+
+/// What a salary details line's pay head is worked on, if it is computed or statutory.
+fn compute_of(head: &PayHead) -> Option<&ComputeOn> {
+    match &head.calculation {
+        Calculation::Computed { compute, .. } | Calculation::Statutory { compute } => Some(compute),
+        Calculation::FlatRate
+        | Calculation::OnAttendance { .. }
+        | Calculation::OnProduction { .. }
+        | Calculation::UserDefined
+        | Calculation::IncomeTaxSlab => None,
+    }
+}
+
+/// Whether the pay head is worked on the current earnings total.
+fn on_earnings_total(head: &PayHead) -> bool {
+    matches!(compute_of(head), Some(ComputeOn::CurrentEarningsTotal))
+}
+
+/// Whether the pay head is a deduction or a contribution (the help's step 5).
+fn deducts_or_contributes(kind: PayHeadType) -> bool {
+    match kind {
+        PayHeadType::Deductions
+        | PayHeadType::EmployeeStatutoryDeductions
+        | PayHeadType::EmployerStatutoryContributions => true,
+        PayHeadType::Earnings
+        | PayHeadType::Reimbursements
+        | PayHeadType::LoansAndAdvances
+        | PayHeadType::EmployerOtherCharges
+        | PayHeadType::Gratuity
+        | PayHeadType::NotApplicable => false,
+    }
+}
+
+/// Whether the pay head is an earning or an employee deduction (the help's step 6).
+fn earning_or_employee_deduction(kind: PayHeadType) -> bool {
+    match kind {
+        PayHeadType::Earnings
+        | PayHeadType::Deductions
+        | PayHeadType::EmployeeStatutoryDeductions => true,
+        PayHeadType::Reimbursements
+        | PayHeadType::LoansAndAdvances
+        | PayHeadType::EmployerStatutoryContributions
+        | PayHeadType::EmployerOtherCharges
+        | PayHeadType::Gratuity
+        | PayHeadType::NotApplicable => false,
+    }
+}
+
+/// Why the salary details lines (their pay heads, in order) cannot be worked in that order; see
+/// [`Api::put_salary_details`].
+fn order_refusal(heads: &[&PayHead], name: &dyn Fn(LedgerId) -> String) -> Option<String> {
+    for at in 0..heads.len() {
+        let (before, rest) = heads.split_at(at);
+        let Some((head, after)) = rest.split_first() else {
+            break;
+        };
+        let listed_before = |id: LedgerId| before.iter().any(|h| h.ledger == id);
+        match compute_of(head) {
+            Some(ComputeOn::Formula { add, subtract }) => {
+                let words = add.iter().map(|id| ("adds", id));
+                let words = words.chain(subtract.iter().map(|id| ("subtracts", id)));
+                for (verb, id) in words {
+                    if !listed_before(*id) {
+                        return Some(format!(
+                            "{} {verb} {}, which must be listed before it",
+                            name(head.ledger),
+                            name(*id)
+                        ));
+                    }
+                }
+            }
+            Some(ComputeOn::PfGross) => {
+                let pf_account = before.iter().any(|h| {
+                    h.statutory == Some(StatutoryType::PfAccount)
+                        && matches!(h.calculation, Calculation::Statutory { .. })
+                        && !matches!(compute_of(h), Some(ComputeOn::PfGross))
+                });
+                if !pf_account {
+                    return Some(format!(
+                        "{} is worked on the PF gross: list a PF Account pay head worked on another base before it",
+                        name(head.ledger)
+                    ));
+                }
+            }
+            Some(ComputeOn::CurrentEarningsTotal) | None => {}
+        }
+        if matches!(
+            head.calculation,
+            Calculation::Computed {
+                compute: ComputeOn::CurrentEarningsTotal,
+                ..
+            }
+        ) && let Some(first) = before
+            .iter()
+            .find(|h| deducts_or_contributes(h.kind) && !on_earnings_total(h))
+        {
+            return Some(format!(
+                "{} is computed on the current earnings total and must come before the deduction and contribution pay heads; move it above {}",
+                name(head.ledger),
+                name(first.ledger)
+            ));
+        }
+        if head.kind == PayHeadType::EmployerStatutoryContributions
+            && head.statutory == Some(StatutoryType::EmployeeStateInsurance)
+            && let Some(last) = after
+                .iter()
+                .rev()
+                .find(|h| earning_or_employee_deduction(h.kind))
+        {
+            return Some(format!(
+                "{} is an ESI contribution and must come after every earning and employee deduction; move it below {}",
+                name(head.ledger),
+                name(last.ledger)
+            ));
+        }
+    }
+    None
 }
 
 /// Adds "`label` a, b" to `uses` when `names` is not empty.

@@ -306,7 +306,7 @@ fn statutory_label(ty: Option<StatutoryType>, tr: &Tr) -> String {
     })
 }
 
-fn calc_label(calc: CalcKind, tr: &Tr) -> String {
+pub(super) fn calc_label(calc: CalcKind, tr: &Tr) -> String {
     tr.t(match calc {
         CalcKind::Computed => "payroll.head.calc.computed",
         CalcKind::IncomeTaxSlab => "payroll.head.calc.income_tax_slab",
@@ -318,7 +318,7 @@ fn calc_label(calc: CalcKind, tr: &Tr) -> String {
 }
 
 /// The form's calculation type of a stored calculation.
-fn calc_kind(calculation: &Calculation) -> CalcKind {
+pub(super) fn calc_kind(calculation: &Calculation) -> CalcKind {
     match calculation {
         Calculation::FlatRate => CalcKind::FlatRate,
         Calculation::UserDefined => CalcKind::UserDefined,
@@ -347,7 +347,7 @@ fn rounding_label(method: RoundingMethod, tr: &Tr) -> String {
 }
 
 /// A ledger's name; its number when it has none.
-fn ledger_name(books: &PayHeadBooks, id: LedgerId) -> String {
+pub(super) fn ledger_name(books: &PayHeadBooks, id: LedgerId) -> String {
     books
         .names
         .get(&id)
@@ -356,7 +356,7 @@ fn ledger_name(books: &PayHeadBooks, id: LedgerId) -> String {
 }
 
 /// A typed amount in rupees; the reason, naming the field, when it is not one.
-fn parse_amount(text: &str, key: &str, tr: &Tr) -> Result<Paise, String> {
+pub(super) fn parse_amount(text: &str, key: &str, tr: &Tr) -> Result<Paise, String> {
     let bad = || {
         tr.tf(
             "payroll.head.bad_amount",

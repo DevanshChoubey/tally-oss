@@ -31,6 +31,10 @@ use crate::ui::{kind, para_text, tokens};
 /// The widest the form grows (`style="max-width:880px"` on the mock's sheet).
 const FORM_MAX_WIDTH: f32 = 880.0;
 
+/// The widest the salary details form grows (`paySheet(…, 1100)`: its lines table is wider than
+/// the other sheets).
+const SALARY_FORM_MAX_WIDTH: f32 = 1100.0;
+
 /// Draws the tab, with the masters and the company's TDS details, and returns what was clicked.
 pub(super) fn draw(
     ui: &mut Ui,
@@ -61,6 +65,16 @@ pub(super) fn draw(
                 ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
                     ui.set_width(width);
                     super::pay_head_draw::sheet(ui, form, (m, &books), tr, &mut clicked);
+                });
+            }
+        } else if tab.salary().is_some() {
+            let books = tab.books().clone();
+            if let Some(form) = tab.salary_mut() {
+                let width = ui.available_width().min(SALARY_FORM_MAX_WIDTH);
+                ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(width);
+                    let books = super::salary_draw::Books { m, books: &books };
+                    super::salary_draw::sheet(ui, form, &books, tr, &mut clicked);
                 });
             }
         } else if let Some(form) = tab.form_mut() {
@@ -99,6 +113,7 @@ fn draw_kinds(ui: &mut Ui, now: PayMasterKind, tr: &Tr, clicked: &mut Vec<MCmd>)
         tr.t("payroll.masters.types"),
         tr.t("payroll.employee.kind"),
         tr.t("payroll.head.kind"),
+        tr.t("payroll.salary.kind"),
     ];
     let items: Vec<&str> = labels.iter().map(String::as_str).collect();
     let r = crate::ui::tabs::tabs(ui, &items, now.index());
@@ -411,6 +426,11 @@ fn fields(
             let label = tr.t("payroll.masters.field.name");
             text(ui, 2, &label, &mut d.name, &mut focus);
             picks(ui, PickField::GroupUnder, "payroll.masters.field.under");
+            picks(
+                ui,
+                PickField::DefineSalary,
+                "payroll.masters.field.define_salary",
+            );
         }
         PayMasterDraft::Type(d) => {
             let label = tr.t("payroll.masters.field.name");

@@ -3291,6 +3291,9 @@ enum Inject {
     ClickNamedScrolling(&'static str, &'static str),
     /// As `ClickNamed`, near the left end of the widget, for one whose middle a popup covers.
     ClickNamedStart(&'static str),
+    /// The wheel turned up over the widget with this name until the screen is at its top again
+    /// (a form scrolled down by `ClickNamedScrolling`), then a pause for the scroll to settle.
+    WheelToTop(&'static str),
     /// Nothing for this many frames, for an answer from the worker that the next input needs (the
     /// open bills of a bill-wise party arrive some frames after the amount's Enter).
     Wait(u32),
@@ -3502,6 +3505,10 @@ const NOTCH_SETTLE_FRAMES: u32 = 30;
 /// Points one wheel notch of [`Inject::ClickNamedScrolling`] turns a list (negative: down).
 const SCROLL_NOTCH: f32 = -150.0;
 
+/// Points one [`Inject::WheelToTop`] turns a screen up at once (positive: up), more than any
+/// form here is tall.
+const WHEEL_TO_TOP: f32 = 3000.0;
+
 /// J presses a `Seek` may make before it gives up (more than any list of the sample company).
 const SEEK_PRESSES_MAX: u32 = 200;
 
@@ -3643,6 +3650,13 @@ impl Shot {
         self
     }
 
+    /// The same shot with the screen scrolled back to its top by the wheel over the widget
+    /// `over` (see [`Inject::WheelToTop`]).
+    fn wheel_to_top(mut self, over: &'static str) -> Self {
+        self.after.push(Inject::WheelToTop(over));
+        self
+    }
+
     /// The same shot with the assistant on (the later release), as the mock's `ai=on` pages.
     fn ai_on(mut self) -> Self {
         self.ai = true;
@@ -3677,6 +3691,14 @@ fn pay_heads(state: &'static str) -> Shot {
     for _ in 0..5 {
         s = s.press(&[(Key::ArrowRight, Modifiers::ALT)]).wait(10);
     }
+    s
+}
+
+/// The payroll sample's Masters tab on the salary details (key 7, then Alt+Right six times): the
+/// start of the mock's `payroll.salary-*` states.
+fn salary_details(state: &'static str) -> Shot {
+    let mut s = pay_heads(state);
+    s = s.press(&[(Key::ArrowRight, Modifiers::ALT)]).wait(10);
     s
 }
 
@@ -4630,6 +4652,63 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(30)
             .expect_bar("Payroll", "Pay head alteration"),
+        // The salary details (round s26, cp5), the seventh kind of master: one row per revision.
+        salary_details("payroll.salary-list").expect("Payroll", Some("Factory from 01-04-2026")),
+        // Ctrl+Enter on the Factory's salary details: its ten lines.
+        salary_details("payroll.salary-edit")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .wait(10)
+            .expect_bar("Payroll", "Salary details alteration"),
+        // Alt+C: Ravi Patil's own salary details from 01-12-2026, copied from the Factory's.
+        salary_details("payroll.salary-copy")
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(10)
+            .click_named("Name")
+            .wait(5)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::Enter, NONE)])
+            .wait(5)
+            .click_named("Effective from")
+            .wait(2)
+            .type_text("01-12-2026")
+            .wait(5)
+            .click_named("Copy from")
+            .wait(5)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .expect_bar("Payroll", "Salary details creation"),
+        // Employer ESI moved five lines up, above Professional Tax, and saved: the engine's
+        // refusal, the form still open.
+        salary_details("payroll.salary-refused")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .wait(10)
+            .click_named_scrolling("Pay head (10)", "Pay head (2)")
+            .wait(5)
+            .press(&[ESC])
+            .wait(5)
+            .press(&[(Key::ArrowUp, Modifiers::ALT)])
+            .wait(2)
+            .press(&[(Key::ArrowUp, Modifiers::ALT)])
+            .wait(2)
+            .press(&[(Key::ArrowUp, Modifiers::ALT)])
+            .wait(2)
+            .press(&[(Key::ArrowUp, Modifiers::ALT)])
+            .wait(2)
+            .press(&[(Key::ArrowUp, Modifiers::ALT)])
+            .wait(2)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(30)
+            .wheel_to_top("Pay head (5)")
+            .expect_bar("Payroll", "Salary details alteration"),
         shot("payroll.settings-view", &[palette])
             .on(Fixture::Payroll)
             .query("Payroll")
@@ -7464,6 +7543,34 @@ impl Snapshots {
         }
     }
 
+    /// One step of a `WheelToTop`: once the widget `over` is on screen, one turn of the wheel up
+    /// over it, far enough for any form here, then a pause for the scroll to settle.
+    fn wheel_step(&mut self, over: &'static str, raw_input: &mut egui::RawInput) {
+        match ledgerly_app::ui::capture::find_named(&self.named, over) {
+            Ok(pos) => {
+                self.inject.pop_front();
+                self.reach_frames = 0;
+                raw_input.events.push(Event::PointerMoved(pos));
+                raw_input.events.push(Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, WHEEL_TO_TOP),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    modifiers: Modifiers::NONE,
+                });
+                self.gap = NOTCH_SETTLE_FRAMES;
+            }
+            Err(e) => {
+                self.reach_frames += 1;
+                assert!(
+                    self.reach_frames < REACH_FRAMES_MAX,
+                    "{}: {e}",
+                    self.shots[self.index].label(),
+                );
+            }
+        }
+    }
+
     /// Closes the open company and opens `company` on a new shell, as the start of the run does.
     fn reopen(&mut self, ctx: &egui::Context, company: Fixture) -> Stage {
         // Scroll offsets, open popups, collapsing headers and the focus live in the egui context,
@@ -7574,6 +7681,10 @@ impl eframe::App for Snapshots {
                 self.click_named_step(name, None, true, raw_input);
                 return;
             }
+            Some(Inject::WheelToTop(over)) => {
+                self.wheel_step(over, raw_input);
+                return;
+            }
             Some(_) | None => {}
         }
         if let Some(item) = self.inject.pop_front() {
@@ -7585,7 +7696,8 @@ impl eframe::App for Snapshots {
                 | Inject::Expect(_)
                 | Inject::ClickNamed(_)
                 | Inject::ClickNamedStart(_)
-                | Inject::ClickNamedScrolling(..) => 0,
+                | Inject::ClickNamedScrolling(..)
+                | Inject::WheelToTop(_) => 0,
                 Inject::HoldWorker
                 | Inject::PushScreen(_)
                 | Inject::Key(..)
@@ -7618,7 +7730,8 @@ impl eframe::App for Snapshots {
                 | Inject::Expect(_)
                 | Inject::ClickNamed(_)
                 | Inject::ClickNamedStart(_)
-                | Inject::ClickNamedScrolling(..) => {}
+                | Inject::ClickNamedScrolling(..)
+                | Inject::WheelToTop(_) => {}
                 Inject::PushScreen(build) => push(&mut self.shell, build(&self.out)),
                 Inject::HoldWorker => {
                     self.held = self.shell.app_ctx_mut().api.as_ref().map(ApiWorker::hold);

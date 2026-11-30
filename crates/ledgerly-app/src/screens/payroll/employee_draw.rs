@@ -96,6 +96,11 @@ pub(super) fn sheet(
         field(ui, 2, "payroll.employee.field.name", &mut d.name);
         picks(ui, EmpPick::Under, "payroll.employee.field.under");
         field(ui, 1, "payroll.employee.field.joined", &mut d.joined);
+        picks(
+            ui,
+            EmpPick::DefineSalary,
+            "payroll.masters.field.define_salary",
+        );
         general(ui, d, tr, &mut field, &mut picks);
         bank(ui, d, tr, &mut field, &mut picks);
         statutory(ui, d, tr, &mut field, &mut picks);

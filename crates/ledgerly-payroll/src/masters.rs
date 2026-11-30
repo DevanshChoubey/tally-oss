@@ -571,6 +571,24 @@ pub enum Calculation {
     IncomeTaxSlab,
 }
 
+impl Calculation {
+    /// Whether salary details give the pay head a rate: flat rate, on attendance and on
+    /// production do; the help skips the Rate field for "As User Defined Value" and "As
+    /// Computed Value" (<https://help.tallysolutions.com/define-salary-structure-for-employees-and-employee-groups/>,
+    /// read 2026-11-30), and the income tax slab takes none either.
+    pub fn takes_rate(&self) -> bool {
+        match self {
+            Calculation::FlatRate
+            | Calculation::OnAttendance { .. }
+            | Calculation::OnProduction { .. } => true,
+            Calculation::UserDefined
+            | Calculation::Computed { .. }
+            | Calculation::Statutory { .. }
+            | Calculation::IncomeTaxSlab => false,
+        }
+    }
+}
+
 /// The rounding method of a pay head.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
