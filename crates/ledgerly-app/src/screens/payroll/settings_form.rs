@@ -163,14 +163,38 @@ pub(super) fn view_lines(c: &PayrollConfig, tr: &Tr) -> Vec<(String, String)> {
 pub(super) fn income_tax_text(deductor: Option<&DeductorDetails>, tr: &Tr) -> String {
     match deductor {
         None => tr.t("payroll.settings.tds_none"),
-        Some(d) => tr.tf(
-            "payroll.settings.tds_line",
-            &[
-                ("tan", &d.tan),
-                ("office", &office_label(d.office, tr)),
-                ("person", &d.responsible_name),
-                ("designation", &d.responsible_designation),
-            ],
-        ),
+        Some(d) => {
+            let line = tr.tf(
+                "payroll.settings.tds_line",
+                &[
+                    ("tan", &d.tan),
+                    ("office", &office_label(d.office, tr)),
+                    ("person", &d.responsible_name),
+                    ("designation", &d.responsible_designation),
+                ],
+            );
+            let (it, c) = (&d.income_tax, &d.statement);
+            // The help's order: TAN registration number, circle/ward, branch/division, then the
+            // person responsible's son/daughter of and PAN. Each is named, recorded or not.
+            let empty = tr.t("payroll.settings.tds_empty");
+            let fields: Vec<String> = [
+                ("tds.details.tan_registration", &it.tan_registration),
+                ("tds.details.circle_ward", &it.circle_ward),
+                ("tds.details.branch", &c.branch),
+                ("tds.details.parent", &it.responsible_parent),
+                ("tds.details.responsible_pan", &c.responsible_pan),
+            ]
+            .into_iter()
+            .map(|(key, value)| {
+                let value = if value.is_empty() { &empty } else { value };
+                format!("{} {value}", tr.t(key))
+            })
+            .collect();
+            let fields = fields.join(" · ");
+            format!(
+                "{line} {}",
+                tr.tf("payroll.settings.tds_also", &[("fields", &fields)])
+            )
+        }
     }
 }

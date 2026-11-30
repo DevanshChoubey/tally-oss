@@ -11,7 +11,8 @@ use std::path::Path;
 
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
-    DeductorDetails, ReceiptCollection, StatementContact, TcsLedgerRole, TdsLedgerRole,
+    DeductorDetails, DeductorIncomeTax, ReceiptCollection, StatementContact, TcsLedgerRole,
+    TdsLedgerRole,
 };
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, PayeeAge, TcsNature, TdsNature,
@@ -244,6 +245,8 @@ fn deductor() -> Result<DeductorDetails, SampleError> {
             responsible_phone_country: "91".to_owned(),
             responsible_mobile: "9800000001".to_owned(),
         }),
+        // No source gives the sample a TAN registration number, circle/ward or son/daughter of.
+        income_tax: DeductorIncomeTax::default(),
     })
 }
 

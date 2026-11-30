@@ -132,8 +132,9 @@ pub enum PayrollFeed {
     NotSet {
         /// The company's name.
         company: String,
-        /// The company's TDS details, which the settings form shows (income tax).
-        deductor: Option<DeductorDetails>,
+        /// The company's TDS details, which the settings form shows (income tax); boxed, as
+        /// they are far larger than the other variants.
+        deductor: Option<Box<DeductorDetails>>,
     },
     /// The figures.
     Ready(Box<PayrollData>),
@@ -339,7 +340,10 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         .map_err(|e| e.to_string())?;
     let config = m.config.clone();
     if config.is_none() && features.statutory_on() {
-        return Ok(PayrollFeed::NotSet { company, deductor });
+        return Ok(PayrollFeed::NotSet {
+            company,
+            deductor: deductor.map(Box::new),
+        });
     }
     let posted = match api.payroll_vouchers().map_err(|e| e.to_string())? {
         Outcome::Value(p) => p,

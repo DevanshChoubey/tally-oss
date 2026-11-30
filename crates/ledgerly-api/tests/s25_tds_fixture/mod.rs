@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
-    DeductorDetails, ReceiptCollection, TcsLedgerRole, TdsLedgerRole,
+    DeductorDetails, DeductorIncomeTax, ReceiptCollection, TcsLedgerRole, TdsLedgerRole,
 };
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, PayeeAge, TcsNature, TdsNature,
@@ -141,6 +141,7 @@ pub fn deductor() -> DeductorDetails {
         bank: false,
         seller_years: BTreeMap::new(),
         statement: Box::default(),
+        income_tax: DeductorIncomeTax::default(),
     }
 }
 

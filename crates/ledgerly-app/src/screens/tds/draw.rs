@@ -1193,6 +1193,25 @@ impl TdsScreen {
                 tokens(ui).text_3,
             );
             ui.add_space(8.0);
+            // The help's order: TAN, TAN registration number, income tax circle/ward, deductor
+            // type, then the person responsible, son/daughter of and designation. Its branch/
+            // division and PAN are in the statement section below.
+            field(
+                ui,
+                &tr.t("tds.details.tan_registration"),
+                "tan-registration",
+                &mut d.tan_registration,
+                "",
+            );
+            ui.add_space(8.0);
+            field(
+                ui,
+                &tr.t("tds.details.circle_ward"),
+                "circle-ward",
+                &mut d.circle_ward,
+                "",
+            );
+            ui.add_space(8.0);
             let statuses: Vec<&str> = DeductorStatus::ALL.iter().map(|s| s.label()).collect();
             let at = DeductorStatus::ALL
                 .iter()
@@ -1218,6 +1237,8 @@ impl TdsScreen {
             }
             ui.add_space(8.0);
             field(ui, &tr.t("tds.details.person"), "person", &mut d.name, "");
+            ui.add_space(8.0);
+            field(ui, &tr.t("tds.details.parent"), "parent", &mut d.parent, "");
             ui.add_space(8.0);
             field(
                 ui,

@@ -292,7 +292,7 @@ impl PayrollScreen {
                             let cmds = super::masters_draw::draw(
                                 ui,
                                 &mut self.masters,
-                                (&none, deductor.as_ref()),
+                                (&none, deductor.as_deref()),
                                 &self.tr,
                             );
                             clicked.extend(cmds.into_iter().map(Cmd::Master));

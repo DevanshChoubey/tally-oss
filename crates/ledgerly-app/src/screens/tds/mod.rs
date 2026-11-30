@@ -14,7 +14,7 @@ mod fetch;
 
 use egui::Ui;
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::{DeductorDetails, ReceiptCollection};
+use ledgerly_api::tds::masters::{DeductorDetails, DeductorIncomeTax, ReceiptCollection};
 use ledgerly_api::tds::payment::challan_field_problem;
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, StatPayment};
 use ledgerly_api::tds::rules::{DeducteeType, PayeeAge, TcsNature, TdsNature};
@@ -145,6 +145,12 @@ pub struct DetailsForm {
     pub name: String,
     /// That person's designation.
     pub designation: String,
+    /// TAN registration number.
+    pub tan_registration: String,
+    /// Income tax circle/ward.
+    pub circle_ward: String,
+    /// The person responsible's "Son/daughter of".
+    pub parent: String,
     /// Branch or division, for the statement file.
     pub branch: String,
     /// The deductor's e-mail.
@@ -185,6 +191,9 @@ impl Default for DetailsForm {
             office: DeductorOffice::Other,
             name: String::new(),
             designation: String::new(),
+            tan_registration: String::new(),
+            circle_ward: String::new(),
+            parent: String::new(),
             branch: String::new(),
             email: String::new(),
             phone_country: String::new(),
@@ -214,6 +223,9 @@ impl DetailsForm {
             office: d.office,
             name: d.responsible_name.clone(),
             designation: d.responsible_designation.clone(),
+            tan_registration: d.income_tax.tan_registration.clone(),
+            circle_ward: d.income_tax.circle_ward.clone(),
+            parent: d.income_tax.responsible_parent.clone(),
             branch: c.branch.clone(),
             email: c.email.clone(),
             phone_country: c.phone_country.clone(),
@@ -1241,6 +1253,11 @@ impl TdsScreen {
             bank: self.tax == TaxKind::Tds && d.bank,
 
             seller_years,
+            income_tax: DeductorIncomeTax {
+                tan_registration: trim(&d.tan_registration),
+                circle_ward: trim(&d.circle_ward),
+                responsible_parent: trim(&d.parent),
+            },
         };
         let (tax, saved) = (self.tax, self.tr.t("tds.details.saved"));
         self.action.start(worker, move |api| {

@@ -14,8 +14,8 @@ use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
-    DeductorDetails, GoodsCertificate, NatureCertificate, ReceiptCollection, StatementContact,
-    TcsLedgerRole, TdsLedgerRole,
+    DeductorDetails, DeductorIncomeTax, GoodsCertificate, NatureCertificate, ReceiptCollection,
+    StatementContact, TcsLedgerRole, TdsLedgerRole,
 };
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
@@ -178,21 +178,63 @@ pub(crate) struct DeductorArgs {
     seller: Option<YesNo>,
     #[command(flatten)]
     contact: ContactArgs,
+    #[command(flatten)]
+    income_tax: IncomeTaxArgs,
+}
+
+/// The deductor's other income tax details; each given flag replaces what is stored.
+#[derive(Debug, Args)]
+pub(crate) struct IncomeTaxArgs {
+    /// TAN registration number.
+    #[arg(long)]
+    tan_registration: Option<String>,
+    /// Income tax circle/ward.
+    #[arg(long)]
+    circle_ward: Option<String>,
+    /// The person responsible's "son/daughter of".
+    #[arg(long)]
+    responsible_parent: Option<String>,
+}
+
+impl IncomeTaxArgs {
+    fn any(&self) -> bool {
+        self.tan_registration.is_some()
+            || self.circle_ward.is_some()
+            || self.responsible_parent.is_some()
+    }
+
+    /// `it` with the given flags applied.
+    fn apply(&self, it: &mut DeductorIncomeTax) {
+        for (slot, v) in [
+            (&mut it.tan_registration, &self.tan_registration),
+            (&mut it.circle_ward, &self.circle_ward),
+            (&mut it.responsible_parent, &self.responsible_parent),
+        ] {
+            if let Some(v) = v {
+                v.trim().clone_into(slot);
+            }
+        }
+    }
 }
 
 /// The yes/no answers of `tds deductor`, checked against the tax they belong to.
-struct DeductorAnswers {
+struct DeductorAnswers<'a> {
+    income_tax: &'a IncomeTaxArgs,
     bank: Option<bool>,
     buyer: Option<(i32, bool)>,
     seller: Option<(i32, bool)>,
 }
 
-impl DeductorAnswers {
+impl DeductorAnswers<'_> {
     fn any(&self) -> bool {
-        self.bank.is_some() || self.buyer.is_some() || self.seller.is_some()
+        self.income_tax.any()
+            || self.bank.is_some()
+            || self.buyer.is_some()
+            || self.seller.is_some()
     }
 
     fn apply(&self, details: &mut DeductorDetails) {
+        self.income_tax.apply(&mut details.income_tax);
         if let Some((year, answer)) = self.buyer {
             details.buyer_years.insert(year, answer);
         }
@@ -207,7 +249,7 @@ impl DeductorAnswers {
 
 /// The answers given to `tds deductor`, or the refusal when one is for the other tax or names
 /// a year the calendar cannot hold.
-fn deductor_answers(a: &DeductorArgs, kind: TaxKind) -> Result<DeductorAnswers, ExitCode> {
+fn deductor_answers(a: &DeductorArgs, kind: TaxKind) -> Result<DeductorAnswers<'_>, ExitCode> {
     if a.bank.is_some() && kind == TaxKind::Tcs {
         return Err(refuse(
             "Bank",
@@ -236,6 +278,7 @@ fn deductor_answers(a: &DeductorArgs, kind: TaxKind) -> Result<DeductorAnswers, 
         }
     }
     Ok(DeductorAnswers {
+        income_tax: &a.income_tax,
         bank: a.bank.map(YesNo::yes),
         buyer,
         seller,
@@ -704,9 +747,16 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let Some(status) = DeductorStatus::from_code(status) else {
         return Ok(refuse("Deductor status", "not a known status code"));
     };
-    let (contact, buyer_years, seller_years, bank) = stored.map_or_else(Default::default, |d| {
-        (d.statement, d.buyer_years, d.seller_years, d.bank)
-    });
+    let (contact, buyer_years, seller_years, bank, income_tax) =
+        stored.map_or_else(Default::default, |d| {
+            (
+                d.statement,
+                d.buyer_years,
+                d.seller_years,
+                d.bank,
+                d.income_tax,
+            )
+        });
     let mut details = DeductorDetails {
         tan: tan.clone(),
         status,
@@ -720,6 +770,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         seller_years,
         statement: contact,
         bank,
+        income_tax,
     };
     if let Err(code) = a.contact.apply(&mut details.statement) {
         return Ok(code);
@@ -741,6 +792,7 @@ fn show_deductor(api: &Api, kind: TaxKind) -> anyhow::Result<()> {
             println!("office\t{}", office_code(d.office));
             println!("responsible person\t{}", d.responsible_name);
             println!("designation\t{}", d.responsible_designation);
+            print_income_tax(&d.income_tax);
             print_contact(&d.statement);
             for (year, answer) in &d.buyer_years {
                 let label = FinancialYear::april(*year)
@@ -1425,6 +1477,23 @@ fn quarterly_return(a: &ReturnArgs) -> anyhow::Result<ExitCode> {
     let r = take!(api.quarterly_return(a.tax.kind(), a.year, a.quarter)?);
     print_return(&r);
     Ok(ExitCode::SUCCESS)
+}
+
+fn print_income_tax(it: &DeductorIncomeTax) {
+    for (label, value) in [
+        ("TAN registration number", &it.tan_registration),
+        ("income tax circle/ward", &it.circle_ward),
+        ("responsible son/daughter of", &it.responsible_parent),
+    ] {
+        println!(
+            "{label}\t{}",
+            if value.is_empty() {
+                "-"
+            } else {
+                value.as_str()
+            }
+        );
+    }
 }
 
 fn print_contact(c: &StatementContact) {
