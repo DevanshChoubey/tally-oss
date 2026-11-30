@@ -136,6 +136,16 @@ pub enum CurrencyCommand {
         /// The currency it is kept in, or `None`.
         currency: Option<ledgerly_model::LedgerCurrency>,
     },
+    /// Save the bills a bill-wise ledger's opening balance is made of, each in the company's
+    /// currency or in a foreign one at its own rate, and set the opening balance to their total
+    /// (the currency FAQ: opening bill-wise details "in foreign currency", broken up "into
+    /// multiple bills"). No bills removes the break-up.
+    SetOpeningBills {
+        /// The ledger.
+        ledger: LedgerId,
+        /// The bills, in the order entered.
+        bills: Vec<ledgerly_model::OpeningBill>,
+    },
 }
 
 /// Runs `cmd` against `books` with the period lock `lock` and returns the events to commit.
@@ -244,12 +254,16 @@ fn run_currency(cmd: CurrencyCommand, books: &Books) -> Result<Outcome<Vec<Event
         CurrencyCommand::SetLedgerCurrency { ledger, currency } => {
             currency::set_ledger_currency(*ledger, currency, books)
         }
+        CurrencyCommand::SetOpeningBills { ledger, bills } => {
+            ledgerly_engine::opening_bills::set_opening_bills(ledger, bills, books)
+        }
     }
 }
 
 /// Alters a ledger after checking it against the currency it is kept in (round s26).
 fn alter_ledger(l: Ledger, books: &Books) -> Result<Outcome<Vec<Event>>, EngineError> {
     let entry = books.masters.ledger_currencies.get(&l.id);
+    ledgerly_engine::opening_bills::check_ledger_opening(&l, books)?;
     match currency::check_ledger_currency(&l, entry, books)? {
         Outcome::Value(()) => masters_accounts::alter_ledger(l, books),
         Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
@@ -263,6 +277,12 @@ fn delete_ledger(id: LedgerId, books: &Books) -> Result<Outcome<Vec<Event>>, Eng
         (&mut out, books.masters.ledger_currencies.get(&id))
     {
         events.push(Event::MasterDeleted(MasterSnapshot::LedgerCurrency(*entry)));
+    }
+    if let (Outcome::Value(events), Some(entry)) = (&mut out, books.masters.opening_bills.get(&id))
+    {
+        events.push(Event::MasterDeleted(MasterSnapshot::OpeningBills(
+            entry.clone(),
+        )));
     }
     Ok(out)
 }
@@ -777,7 +797,8 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
             CurrencyCommand::Alter(_)
             | CurrencyCommand::Delete(_)
             | CurrencyCommand::SetRates { .. }
-            | CurrencyCommand::SetLedgerCurrency { .. },
+            | CurrencyCommand::SetLedgerCurrency { .. }
+            | CurrencyCommand::SetOpeningBills { .. },
         )
         | Command::AlterVoucherType(_)
         | Command::AlterVoucher(_)
@@ -797,7 +818,9 @@ fn created_id(event: &Event) -> Option<CreatedId> {
     match snapshot {
         MasterSnapshot::Group(g) => Some(CreatedId::Group(g.id)),
         MasterSnapshot::Ledger(l) => Some(CreatedId::Ledger(l.id)),
-        MasterSnapshot::VoucherType(_) | MasterSnapshot::LedgerCurrency(_) => None,
+        MasterSnapshot::VoucherType(_)
+        | MasterSnapshot::LedgerCurrency(_)
+        | MasterSnapshot::OpeningBills(_) => None,
         MasterSnapshot::Unit(u) => Some(CreatedId::Unit(u.id)),
         MasterSnapshot::StockGroup(g) => Some(CreatedId::StockGroup(g.id)),
         MasterSnapshot::StockItem(i) => Some(CreatedId::StockItem(i.id)),

@@ -367,6 +367,7 @@ fn block_for_10000() -> GstBlock {
         },
         eligible_itc: None,
         reverse_charge: None,
+        forex: Vec::new(),
     }
 }
 
@@ -494,6 +495,20 @@ fn a_product_with_a_fraction_of_a_paisa_needs_a_typed_amount() {
         amount_of(&b, "3", "33.333", "", "100", WIDGET),
         Ok(Paise::new(10_000))
     );
+}
+
+/// S26: an item line takes no amount in a foreign currency yet. `$100 @ 80` is worth 8,000.00
+/// rupees, but saving only the rupees would drop the dollars the party's foreign outstanding is
+/// read from, so the screen refuses it instead of keeping it in rupees.
+///
+/// Seen failing (2026-11-30): `Ok(Paise(800000))`, the dollars dropped.
+#[test]
+fn a_foreign_amount_on_an_item_line_is_refused_not_kept_in_rupees() {
+    let b = books();
+    match amount_of(&b, "100", "100", "", "$100 @ 80", WIDGET) {
+        Err(e) => assert!(e.to_string().contains("rupees"), "{e}"),
+        Ok(p) => panic!("kept as {p:?}"),
+    }
 }
 
 #[test]

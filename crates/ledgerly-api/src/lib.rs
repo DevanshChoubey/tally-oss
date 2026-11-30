@@ -41,6 +41,7 @@ mod gstr1_sections;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
+mod invoice_forex;
 mod itc_draft;
 mod maintenance;
 mod manufacture;

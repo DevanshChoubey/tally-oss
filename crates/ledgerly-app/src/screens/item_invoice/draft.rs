@@ -2,6 +2,7 @@
 
 use super::allocation::{AllocRow, line_allocations, planned_batches};
 use super::export::{ExportDraft, ZeroRatedParty, zero_rated_party};
+use super::forex::{ForeignLine, RateText, foreign_line, parse_rate};
 use super::{InvoiceError, InvoiceKind, InvoiceMode, parse_decimal, parse_place};
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, eval_amount, parse_entry_date};
 use ledgerly_api::PartyBill;
@@ -11,7 +12,8 @@ use ledgerly_core::{
     SignedAmount, StockItemId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
-    Batch, BillRefKind, InventoryLine, LedgerLine, Masters, Voucher, VoucherMode, VoucherStatus,
+    Batch, BillRefKind, ForexAmount, ForexTarget, InventoryLine, LedgerLine, LineForex, Masters,
+    Voucher, VoucherMode, VoucherStatus,
 };
 use std::collections::BTreeMap;
 
@@ -24,7 +26,7 @@ pub struct InvoiceRow {
     pub item_text: String,
     /// Quantity in the item's unit.
     pub qty_text: String,
-    /// Rate per unit, in rupees.
+    /// Rate per unit, in rupees, or in a foreign currency with its rate of exchange (`$10 @ 82`).
     pub rate_text: String,
     /// Discount in percent; empty for none.
     pub discount_text: String,
@@ -177,6 +179,14 @@ pub(super) fn typed_amount(text: &str) -> Result<Paise, String> {
             text.trim()
         ));
     }
+    // An item line keeps no amount in a foreign currency (s26): its rupees alone would drop the
+    // foreign amount the party's outstanding is read from.
+    if crate::screens::voucher_entry::is_foreign_amount(text) {
+        return Err(format!(
+            "'{}' is in a foreign currency; type an item line's amount in rupees",
+            text.trim()
+        ));
+    }
     eval_amount(text).map_err(|e| e.to_string())
 }
 
@@ -186,6 +196,15 @@ pub(super) fn line_amount(
     row: &InvoiceRow,
     line: usize,
 ) -> Result<Paise, InvoiceError> {
+    Ok(line_value(masters, row, line)?.0)
+}
+
+/// [`line_amount`], with the line's working in a foreign currency when its rate is in one.
+fn line_value(
+    masters: &Masters,
+    row: &InvoiceRow,
+    line: usize,
+) -> Result<(Paise, Option<ForeignLine>), InvoiceError> {
     let bad = |reason: String| InvoiceError::Line { line, reason };
     // Text that names no item: say what was typed and where to make the item (the screen cannot
     // create one: Alt+C is documented on ledger fields only).
@@ -220,7 +239,7 @@ pub(super) fn line_amount(
             unit.symbol, unit.decimals
         )));
     }
-    let rate = parse_decimal(&row.rate_text).map_err(|e| bad(format!("rate: {e}")))?;
+    let rate = parse_rate(&row.rate_text).map_err(|e| bad(format!("rate: {e}")))?;
     let discount = if row.discount_text.trim().is_empty() {
         Decimal::ZERO
     } else {
@@ -229,8 +248,26 @@ pub(super) fn line_amount(
     if discount > Decimal::ONE_HUNDRED {
         return Err(bad("discount cannot be more than 100%".to_owned()));
     }
+    let rate = match rate {
+        RateText::Rupees(rate) => rate,
+        RateText::Foreign(t) => {
+            // The amount follows from the foreign rate and the rate of exchange (the help enters
+            // no amount for such a line); a rupee amount typed over it would part from them.
+            if !row.amount_text.trim().is_empty() {
+                return Err(bad(
+                    "the rate is in a foreign currency, so the amount follows from it; clear the \
+                     amount"
+                        .to_owned(),
+                ));
+            }
+            let foreign = foreign_line(masters, &t, qty, discount, line)?;
+            return Ok((foreign.amount, Some(foreign)));
+        }
+    };
     if !row.amount_text.trim().is_empty() {
-        return typed_amount(&row.amount_text).map_err(|e| bad(format!("amount: {e}")));
+        return typed_amount(&row.amount_text)
+            .map(|a| (a, None))
+            .map_err(|e| bad(format!("amount: {e}")));
     }
     let exact = Decimal::ONE_HUNDRED
         .checked_sub(discount)
@@ -240,7 +277,10 @@ pub(super) fn line_amount(
     if exact.normalize().scale() > 2 {
         return Err(InvoiceError::NeedsAmount { line });
     }
-    Ok(round_rupees_to_paise(exact, RoundingRule::HalfUpToPaise)?)
+    Ok((
+        round_rupees_to_paise(exact, RoundingRule::HalfUpToPaise)?,
+        None,
+    ))
 }
 
 /// An invoice being entered, as typed.
@@ -613,22 +653,24 @@ impl InvoiceDraft {
                 BTreeMap::new()
             }
         };
-        let (mode, ledger_lines, inventory_lines) = match self.mode {
+        let (mode, ledger_lines, inventory_lines, forex) = match self.mode {
             InvoiceMode::Item => {
                 let account = self.account.ok_or(InvoiceError::Missing {
                     field: self.kind.account_label(),
                 })?;
-                let lines = self.inventory_lines(masters, account, lenient)?;
-                (VoucherMode::ItemInvoice, Vec::new(), lines)
+                let (lines, forex) = self.inventory_lines(masters, account, lenient)?;
+                (VoucherMode::ItemInvoice, Vec::new(), lines, forex)
             }
             InvoiceMode::Accounting => (
                 VoucherMode::AccountingInvoice,
                 self.particular_lines(masters, lenient)?,
                 Vec::new(),
+                Vec::new(),
             ),
             InvoiceMode::AsVoucher => (
                 VoucherMode::AsVoucher,
                 self.particular_lines(masters, lenient)?,
+                Vec::new(),
                 Vec::new(),
             ),
         };
@@ -667,7 +709,9 @@ impl InvoiceDraft {
                 InvoiceKind::Sales => self.price_level.clone(),
                 InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => None,
             },
-            forex: Vec::new(),
+            // The stock lines priced in a foreign currency; the engine adds the party's when it
+            // builds the accounting lines.
+            forex,
             additional_costs: Vec::new(),
         })
     }
@@ -756,15 +800,26 @@ impl InvoiceDraft {
         masters: &Masters,
         account: LedgerId,
         lenient: bool,
-    ) -> Result<Vec<InventoryLine>, InvoiceError> {
+    ) -> Result<(Vec<InventoryLine>, Vec<LineForex>), InvoiceError> {
         let mut lines = Vec::new();
+        let mut forex = Vec::new();
         let planned = planned_batches(masters, &self.rows)?;
         for (index, row) in self.rows.iter().enumerate() {
             if row.is_blank() {
                 continue;
             }
             match inventory_line(masters, &planned, row, index.saturating_add(1), account) {
-                Ok(mut line) => {
+                Ok((mut line, foreign)) => {
+                    if let Some(amount) = foreign {
+                        let at = u32::try_from(lines.len()).map_err(|_| InvoiceError::Line {
+                            line: index.saturating_add(1),
+                            reason: "the invoice has too many lines".to_owned(),
+                        })?;
+                        forex.push(LineForex {
+                            target: ForexTarget::Item(at),
+                            amount,
+                        });
+                    }
                     line.refs.tracking.clone_from(&self.tracking);
                     if let Some(pick) = self.order.as_ref().filter(|p| p.items.contains(&line.item))
                     {
@@ -779,19 +834,20 @@ impl InvoiceDraft {
         if lines.is_empty() {
             return Err(InvoiceError::Missing { field: "an item" });
         }
-        Ok(lines)
+        Ok((lines, forex))
     }
 }
 
-/// One typed row as an inventory line posted to `account`.
+/// One typed row as an inventory line posted to `account`, with its amount in a foreign
+/// currency when its rate is in one.
 fn inventory_line(
     masters: &Masters,
     planned: &[Batch],
     row: &InvoiceRow,
     line: usize,
     account: LedgerId,
-) -> Result<InventoryLine, InvoiceError> {
-    let amount = line_amount(masters, row, line)?;
+) -> Result<(InventoryLine, Option<ForexAmount>), InvoiceError> {
+    let (amount, foreign) = line_value(masters, row, line)?;
     let Some(item) = row.item.and_then(|id| masters.stock_items.get(&id)) else {
         return Err(InvoiceError::Line {
             line,
@@ -805,7 +861,10 @@ fn inventory_line(
         })
     };
     let qty = number("quantity", &row.qty_text)?;
-    let rate = number("rate", &row.rate_text)?;
+    let rate = match foreign {
+        Some(f) => f.rupee_rate,
+        None => number("rate", &row.rate_text)?,
+    };
     let discount = if row.discount_text.trim().is_empty() {
         None
     } else {
@@ -822,7 +881,7 @@ fn inventory_line(
         discount.unwrap_or(Decimal::ZERO),
         amount,
     )?;
-    Ok(InventoryLine {
+    let line = InventoryLine {
         refs: ledgerly_model::LineRefs::default(),
         item: item.id,
         qty: Qty(qty),
@@ -832,7 +891,8 @@ fn inventory_line(
         amount,
         ledger: Some(account),
         godowns,
-    })
+    };
+    Ok((line, foreign.map(|f| f.forex)))
 }
 
 fn nonblank(text: &str) -> Option<String> {

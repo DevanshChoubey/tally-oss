@@ -11,6 +11,7 @@
 pub mod composition;
 pub mod cost_centres;
 mod error;
+pub mod forex;
 mod load;
 pub mod payroll;
 mod seed;

@@ -302,6 +302,9 @@ fn put(m: &mut Masters, snapshot: MasterSnapshot) {
         MasterSnapshot::LedgerCurrency(x) => {
             m.ledger_currencies.insert(x.ledger, x);
         }
+        MasterSnapshot::OpeningBills(x) => {
+            m.opening_bills.insert(x.ledger, x);
+        }
     }
 }
 

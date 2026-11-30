@@ -31,6 +31,10 @@ pub(crate) fn command_for(request: MasterRequest) -> Result<Command, String> {
 const LEDGER_CURRENCY_FROM_LEDGER: &str =
     "a ledger's currency is saved with the ledger, not on its own";
 
+/// A ledger's opening bills are saved by `CurrencyCommand::SetOpeningBills`.
+const OPENING_BILLS_ON_THEIR_OWN: &str =
+    "a ledger's opening bills are saved from the currencies screen, by their own command";
+
 /// The create command for a snapshot of a new master (id 0, assigned by the API).
 fn create_command(snapshot: MasterSnapshot) -> Result<Command, String> {
     Ok(match snapshot {
@@ -46,6 +50,7 @@ fn create_command(snapshot: MasterSnapshot) -> Result<Command, String> {
         MasterSnapshot::CostCentre(c) => Command::CreateCostCentre(c),
         MasterSnapshot::Currency(c) => Command::Currency(CurrencyCommand::Create(c)),
         MasterSnapshot::LedgerCurrency(_) => return Err(LEDGER_CURRENCY_FROM_LEDGER.to_owned()),
+        MasterSnapshot::OpeningBills(_) => return Err(OPENING_BILLS_ON_THEIR_OWN.to_owned()),
     })
 }
 
@@ -64,6 +69,7 @@ fn alter_command(snapshot: MasterSnapshot) -> Result<Command, String> {
         MasterSnapshot::CostCentre(c) => Command::AlterCostCentre(c),
         MasterSnapshot::Currency(c) => Command::Currency(CurrencyCommand::Alter(c)),
         MasterSnapshot::LedgerCurrency(_) => return Err(LEDGER_CURRENCY_FROM_LEDGER.to_owned()),
+        MasterSnapshot::OpeningBills(_) => return Err(OPENING_BILLS_ON_THEIR_OWN.to_owned()),
     })
 }
 

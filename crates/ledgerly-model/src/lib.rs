@@ -11,6 +11,7 @@ mod group;
 mod inventory;
 mod ledger;
 mod masters;
+mod opening_bills;
 mod records;
 mod voucher;
 mod voucher_type;
@@ -43,6 +44,7 @@ pub use ledger::{
     RegistrationType, ReservedLedger, TaxDetails, TaxLedgerKind, Taxability,
 };
 pub use masters::{MasterSnapshot, Masters};
+pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
 pub use voucher::{
     AdditionalCost, BankAllocation, BillAllocation, BillRefKind, CostAllocation, GodownAllocation,

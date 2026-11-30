@@ -679,7 +679,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   first category (Primary Cost Category) and has no category list. The item invoice does not open
   cost centres; a line there is saved without them.
 
-### Multiple currencies (round s26, engine, API and CLI)
+### Multiple currencies (round s26, engine, API, CLI and app)
 
 - Built in s26: currency masters, rates of exchange by date (standard, selling, buying), ledgers
   kept in a currency with an opening in it, and vouchers carrying a foreign amount and rate per
@@ -693,6 +693,73 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   journal that moves the gain or loss to the forex ledger. CLI: `ledgerly export forex FILE
   --as-of DATE [--ledger NAME [--vouchers [--from DATE]] | --receivables | --payables] --out PATH`
   and `ledgerly forex-adjust FILE --as-of DATE --forex-ledger NAME`.
+- Built in s26, in the app: the Currencies screen (Ctrl+K, Currencies; mock `currencies.*`)
+  lists the currencies with their latest Standard Rate and the ledgers kept in a currency, and
+  creates a currency (Alt+C, the nine fields of create-alter-or-delete-currencies, all required:
+  the page gives no defaults), enters the rates of exchange for a date (Ctrl+Enter) and keeps a
+  ledger in a currency with its opening typed as `$100 @ 80` (Alt+L). A voucher line takes an
+  amount in a currency as `$500 @ 82` (mock `contra.forex`), worth amount x rate to the nearest
+  paisa; each bill of the line takes the line's amount, or its own typed `$` amount when the line
+  has several. The Unadjusted Forex Gain/Loss statement is on the report menu (mock
+  `forex.default`). The company setup row "Multiple currencies" has no switch: the help pages name
+  none, and currencies are always on.
+- **DELIBERATE** the rate of exchange on a voucher is always typed: the FAQ has the rate typed
+  after the amount, and no page read (currency FAQ, set-up-forex-rates, read 2026-11-30) says
+  which rate a voucher fills in by itself, so `$500` without `@ rate` is refused, not valued at a
+  guessed rate.
+- Built in s26, in the app: the Ledger Forex Gain/Loss Statement of one ledger, a ledger's
+  vouchers with their forex details, the receivables and payables in a foreign currency (mock
+  `forex.*`), the adjustment journal (Alt+J), and altering or deleting a currency (Enter, then
+  Alt+D; a currency in use is refused with the engine's reason).
+- Built in s26: an item invoice priced in a foreign currency (`$10 @ 82` in the rate cell, the
+  form of help.tallysolutions.com/create-sales-voucher-with-foreign-currency-and-print-invoice-in-tallyprime/,
+  read 2026-11-30); the party's line and its one bill owe the items' foreign total at that rate.
+  An invoice that adds rupee tax or a round-off to dollar lines is refused: no page says what the
+  party owes in the currency then.
+- Built in s26: a ledger's opening balance in a currency must be at the master's rate of exchange
+  on the day before the books begin (the currency FAQ, read 2026-11-30: the rate "as on the date
+  previous to the Books beginning from date" should be the opening's rate); and the rates of a date
+  are removed by entering every rate of that date blank (the FAQ's (e)).
+- Built in s26: opening bills of a bill-wise party ledger, each in a foreign currency at its own
+  rate or in rupees (the FAQ's Q2: the opening balance broken "into multiple bills" with the rate
+  of exchange, "at different Foreign Exchange Rates"). Saving them sets the ledger's opening
+  balance to their total; they are pending in Outstanding and the receivables in a foreign
+  currency, and settle bill by bill with the forex gain or loss kept. In the app: Alt+B on the
+  Currencies screen (mock `currencies.bills`), one bill a line. Each bill is dated before the
+  books begin; the FAQ speaks only of the opening balance. No page read gives the opening bill's
+  fields (help.tallysolutions.com/tally-prime/accounting/bill-wise-details/ and
+  /bill-wise-details-tallyprime/ answer 404, read 2026-11-30), so a bill is name, date, amount and
+  side, with no credit period.
+- Built in s26: "Show Base & Foreign Currency for Total" on an invoice print
+  (help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/, read
+  2026-11-30: "The Total Invoice Amount appears in both the base currency and the foreign
+  currency"). The party's foreign amount prints under the grand total, after the engine has
+  checked its rupee value against the total. In the app the switch is in the print card of an
+  invoice whose party owes a foreign amount (mock `sales-invoice.print-forex`), off at first;
+  `PrintSetup::base_and_foreign_total` in the API. For it, an invoice that charges no tax (an
+  export under LUT or bond) now prints: its taxable value is its items', its GST rate 0%, and a
+  party outside India prints "Outside India" for its GSTIN and, when the voucher has none, for the
+  place of supply (IGST Act s.11(a)).
+- **DELIBERATE** the forex adjustment is drafted by the engine from the Unadjusted Forex Gain/Loss
+  statement (Alt+J), not typed into a Journal of a voucher class with "Class for Forex Gain/Loss
+  Adjustments" (help.tallysolutions.com/account-for-forex-gain-or-loss/, read 2026-11-30). That
+  page has the user "enter the amount" against a forex ledger and gives no rule for which ledgers
+  or bills a typed amount adjusts in part, so the statement after a partial adjustment could not
+  be worked out without guessing. The voucher posted is a Journal.
+- **DELIBERATE** the Last Voucher Rate is not shown beside the Selling and Buying rates and does
+  not fill in a voucher's rate. set-up-forex-rates (read 2026-11-30) shows it "for reference" for
+  currencies used in transactions, and create-and-print-a-sales-invoice-with-foreign-currency says
+  it is used before the Specified Rate, but neither page says which voucher's rate it is (the last
+  by date or by entry, of any voucher type or only sales and purchases), so any figure shown would
+  be a guess.
+- **DELIBERATE** a cost centre part typed in a foreign currency (`$50 @ 80`) is kept as its rupee
+  value: a line's cost allocations are parts of its rupee amount, and no page read (the currency
+  FAQ and the cost centre pages, read 2026-11-30) gives a part a foreign amount.
+- **NOT BUILT** several bill references on an item invoice priced in a foreign currency (refused
+  with the reason): create-sales-voucher-with-foreign-currency-and-print-invoice-in-tallyprime,
+  create-and-print-a-sales-invoice-with-foreign-currency and the currency FAQ (read 2026-11-30)
+  show such an invoice with one bill only and say nothing of each bill's foreign amount or how
+  the rupee value is split when the parts do not round to the whole.
 - **DELIBERATE** the Forex Gain/Loss column is the entry the adjustment journal makes on the forex
   ledger: Dr is a loss, Cr a gain. The FAQ calls its realised purchase paid at a higher rate a
   loss but its unrealised purchase valued at a higher rate a gain of 500, though both raise what is
@@ -713,10 +780,6 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   engine refuses a line whose rupee amount is not amount x rate.
 - **NOT BUILT** reports shown in a foreign currency (Column Details): the FAQ says it can be done
   but not which rate converts the figures.
-- **NOT BUILT** opening bills of a party in a foreign currency: a ledger's opening balance has no
-  bill-wise break-up in this program for any currency (`BillWiseConfig` holds only the credit
-  days), so there is nothing to carry a foreign amount; a foreign opening is kept on a ledger kept
-  in the currency instead.
 - **NOT BUILT** currencies in the XML import and the live pull: no help page read gives the XML
   layout of a currency master, a ledger's currency or an amount in a foreign currency
   (help.tallysolutions.com/sample-xml/ and the currency FAQ, read 2026-11-30). A `<CURRENCY>`

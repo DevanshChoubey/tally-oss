@@ -461,7 +461,7 @@ impl ItemInvoiceScreen {
         };
         let check = match self.focus {
             Field::Qty(_) => parse_decimal(&row.qty_text).map(|_| ()),
-            Field::Rate(_) => parse_decimal(&row.rate_text).map(|_| ()),
+            Field::Rate(_) => super::forex::parse_rate(&row.rate_text).map(|_| ()),
             Field::Discount(_) if !row.discount_text.trim().is_empty() => {
                 parse_decimal(&row.discount_text).map(|_| ())
             }

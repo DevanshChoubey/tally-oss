@@ -373,7 +373,8 @@ fn as_ledger(s: MasterSnapshot) -> Ledger {
         | MasterSnapshot::CostCategory(_)
         | MasterSnapshot::CostCentre(_)
         | MasterSnapshot::Currency(_)
-        | MasterSnapshot::LedgerCurrency(_)) => panic!("expected a ledger, got {other:?}"),
+        | MasterSnapshot::LedgerCurrency(_)
+        | MasterSnapshot::OpeningBills(_)) => panic!("expected a ledger, got {other:?}"),
     }
 }
 
@@ -390,7 +391,8 @@ fn as_group(s: MasterSnapshot) -> Group {
         | MasterSnapshot::CostCategory(_)
         | MasterSnapshot::CostCentre(_)
         | MasterSnapshot::Currency(_)
-        | MasterSnapshot::LedgerCurrency(_)) => panic!("expected a group, got {other:?}"),
+        | MasterSnapshot::LedgerCurrency(_)
+        | MasterSnapshot::OpeningBills(_)) => panic!("expected a group, got {other:?}"),
     }
 }
 
@@ -1413,7 +1415,8 @@ fn a_create_carries_the_unassigned_id_for_every_kind() {
             | MasterSnapshot::Batch(_)
             | MasterSnapshot::CostCentre(_)
             | MasterSnapshot::Currency(_)
-            | MasterSnapshot::LedgerCurrency(_)) => panic!("unexpected {other:?}"),
+            | MasterSnapshot::LedgerCurrency(_)
+            | MasterSnapshot::OpeningBills(_)) => panic!("unexpected {other:?}"),
         };
         assert_eq!(id, UNASSIGNED_ID);
     }

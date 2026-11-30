@@ -10,6 +10,7 @@ use crate::currency::{Currency, LedgerCurrency};
 use crate::group::Group;
 use crate::inventory::{Batch, CostCategory, CostCentre, Godown, StockGroup, StockItem, Unit};
 use crate::ledger::Ledger;
+use crate::opening_bills::OpeningBills;
 use crate::voucher_type::VoucherType;
 
 /// All masters of a company.
@@ -42,6 +43,10 @@ pub struct Masters {
     /// empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ledger_currencies: BTreeMap<LedgerId, LedgerCurrency>,
+    /// The bills that bill-wise ledgers' opening balances are made of (round s26). Left out of
+    /// the stored form while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub opening_bills: BTreeMap<LedgerId, OpeningBills>,
 }
 
 /// A full copy of one master, as stored in audit events.
@@ -71,4 +76,6 @@ pub enum MasterSnapshot {
     Currency(Currency),
     /// The currency a ledger is kept in, with its opening balance in it (round s26).
     LedgerCurrency(LedgerCurrency),
+    /// The bills a ledger's opening balance is made of (round s26).
+    OpeningBills(OpeningBills),
 }

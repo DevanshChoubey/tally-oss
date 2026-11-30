@@ -56,7 +56,7 @@
 //! period is a valid input to the engine.
 
 use ledgerly_api::AnalysisKind;
-use ledgerly_api::{AuditReportKind, ReportKind, ReportParams};
+use ledgerly_api::{AuditReportKind, ForexReport, ReportKind, ReportParams};
 use ledgerly_core::{
     Date, FinancialYear, GroupId, LedgerId, Outcome, Period, PeriodError, VoucherId,
 };
@@ -151,7 +151,21 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         }
         ReportKind::LedgerVouchers(ledger) => Some(ledger_key(*ledger)),
         ReportKind::DayBook => plain("day-book"),
-        ReportKind::Register(_) | ReportKind::Forex(_) => None,
+        ReportKind::Forex(ForexReport::Unadjusted) => plain("forex-gain-loss"),
+        ReportKind::Forex(ForexReport::Outstanding { receivable }) => {
+            if *receivable {
+                plain("forex-receivables")
+            } else {
+                plain("forex-payables")
+            }
+        }
+        ReportKind::Forex(ForexReport::Ledger(ledger)) => {
+            Some(format!("forex-ledger:{}", ledger.0))
+        }
+        ReportKind::Forex(ForexReport::LedgerVouchers(ledger)) => {
+            Some(format!("forex-vouchers:{}", ledger.0))
+        }
+        ReportKind::Register(_) => None,
         ReportKind::Outstanding { receivable } => {
             if *receivable {
                 plain("receivables")
@@ -209,6 +223,13 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "cash-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::CashFlowSummary)),
         "funds-flow" => Some(ReportKind::Analysis(AnalysisKind::FundsFlow)),
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
+        "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
+        "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
+            receivable: true,
+        })),
+        "forex-payables" => Some(ReportKind::Forex(ForexReport::Outstanding {
+            receivable: false,
+        })),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
             if let Some(name) = other.strip_prefix("budget-tb:").filter(|n| !n.is_empty()) {
@@ -236,6 +257,10 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
                 Some(ReportKind::CostCentreBreakup(ledgerly_core::CostCentreId(
                     id,
                 )))
+            } else if let Some(id) = parse_id(other, "forex-ledger:") {
+                Some(ReportKind::Forex(ForexReport::Ledger(LedgerId(id))))
+            } else if let Some(id) = parse_id(other, "forex-vouchers:") {
+                Some(ReportKind::Forex(ForexReport::LedgerVouchers(LedgerId(id))))
             } else if let Some(id) = parse_id(other, "cost-ledger:") {
                 Some(ReportKind::CostLedgerBreakup(LedgerId(id)))
             } else {
@@ -272,12 +297,24 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         ("Cash Flow", ReportKind::Analysis(AnalysisKind::CashFlow)),
         ("Funds Flow", ReportKind::Analysis(AnalysisKind::FundsFlow)),
         (
+            "Unadjusted Forex Gain/Loss",
+            ReportKind::Forex(ForexReport::Unadjusted),
+        ),
+        (
             "Receivables Outstanding",
             ReportKind::Outstanding { receivable: true },
         ),
         (
             "Payables Outstanding",
             ReportKind::Outstanding { receivable: false },
+        ),
+        (
+            "Receivables in a Foreign Currency",
+            ReportKind::Forex(ForexReport::Outstanding { receivable: true }),
+        ),
+        (
+            "Payables in a Foreign Currency",
+            ReportKind::Forex(ForexReport::Outstanding { receivable: false }),
         ),
         (
             "Integrity Certificate",
@@ -353,6 +390,8 @@ pub const PAYROLL_TYPE_KEY: &str = "payroll-create-type";
 pub const PAYROLL_UNIT_KEY: &str = "payroll-create-unit";
 /// The palette key of the cheque books screen (S25).
 pub const CHEQUES_KEY: &str = "cheque-books";
+/// The palette key of the currencies screen (S26).
+pub const CURRENCIES_KEY: &str = "currencies";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -446,7 +485,7 @@ fn report_icon(key: &str) -> Icon {
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
         TDS_KEY => Icon::File,
-        BANK_RECON_KEY | CHEQUES_KEY => Icon::Bank,
+        BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
         MASTERS_KEY | SECURITY_KEY | PAYROLL_KEY | PAYROLL_GROUP_KEY | PAYROLL_TYPE_KEY
         | PAYROLL_UNIT_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
@@ -490,6 +529,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PAYROLL_TYPE_KEY, "Create attendance/production type"),
         screen(PAYROLL_UNIT_KEY, "Create unit (work)"),
         screen(CHEQUES_KEY, "Cheque books"),
+        screen(CURRENCIES_KEY, "Currencies"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -971,6 +1011,9 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
+        CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
+            Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
+        }),
         IMPORT_KEY => ImportScreen::new(today())
             .map(|s| Box::new(s) as Box<dyn Screen>)
             .map_err(NavError::from),

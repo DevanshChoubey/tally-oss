@@ -1407,6 +1407,13 @@
    "description": "Ctrl+P on a saved invoice shows the tax invoice page as it will print, with the print settings and Save as PDF."
   },
   {
+   "id": "sales-invoice.print-forex",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=print-forex",
+   "title": "Sales invoice in dollars, print preview",
+   "description": "Ctrl+P on a saved export invoice whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."
+  },
+  {
    "id": "day-book.print-preview",
    "kind": "happy",
    "hash": "screen=day-book&state=print-preview",
@@ -1806,6 +1813,13 @@
    "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."
   },
   {
+   "id": "contra.forex",
+   "kind": "happy",
+   "hash": "screen=contra&state=forex",
+   "title": "Contra, dollars into the Dollar Account",
+   "description": "$500 bought at 82 into the Dollar Account, kept in USD: the amount is typed with its symbol and rate, and the line is worth 41,000.00, from Saptagiri Commercial Bank A/c."
+  },
+  {
    "id": "contra.validation-error",
    "kind": "validation-error",
    "hash": "screen=contra&state=validation-error",
@@ -1918,6 +1932,34 @@
    "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."
   },
   {
+   "id": "forex.default",
+   "kind": "happy",
+   "hash": "screen=forex&state=default",
+   "title": "Unadjusted forex gain/loss",
+   "description": "Each bill and ledger open in a foreign currency, with its foreign amount, its rate of exchange and the Forex Rate of the day, and the gain or loss the adjustment journal would take to the forex ledger, from the report engine."
+  },
+  {
+   "id": "forex.ledger",
+   "kind": "happy",
+   "hash": "screen=forex&state=ledger",
+   "title": "Ledger forex gain/loss statement",
+   "description": "Enter on Gulf Agro Imports: the bills of one ledger with their foreign amount, rate of exchange, Forex Rate and gain or loss, from the report engine."
+  },
+  {
+   "id": "forex.vouchers",
+   "kind": "happy",
+   "hash": "screen=forex&state=vouchers",
+   "title": "Ledger vouchers with forex details",
+   "description": "Enter on the ledger in its statement: its vouchers with the debit, credit and balance and the foreign amount and rate of exchange of each."
+  },
+  {
+   "id": "forex.receivables",
+   "kind": "happy",
+   "hash": "screen=forex&state=receivables",
+   "title": "Receivables in a foreign currency",
+   "description": "From the report menu: each party with a bill in a foreign currency, its pending total and every pending bill with its foreign amount and rate of exchange."
+  },
+  {
    "id": "cheque-register.default",
    "kind": "happy",
    "hash": "screen=cheque-register&state=default",
@@ -1958,6 +2000,55 @@
    "hash": "screen=funds-flow&state=summary",
    "title": "Funds flow, summary of a month",
    "description": "One month's sources and applications of funds: the nett profit or loss and the balance sheet groups that moved, and the funds flow."
+  },
+  {
+   "id": "currencies.default",
+   "kind": "happy",
+   "hash": "screen=currencies&state=default",
+   "title": "Currencies",
+   "description": "The company's foreign currencies with the Std Rate in force, and the ledgers kept in a currency."
+  },
+  {
+   "id": "currencies.new",
+   "kind": "happy",
+   "hash": "screen=currencies&state=new",
+   "title": "Currencies, new currency",
+   "description": "Alt+C: the nine fields of a currency, empty, in the order the currency master gives them."
+  },
+  {
+   "id": "currencies.rates",
+   "kind": "happy",
+   "hash": "screen=currencies&state=rates",
+   "title": "Currencies, rates of exchange",
+   "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date."
+  },
+  {
+   "id": "currencies.ledger",
+   "kind": "happy",
+   "hash": "screen=currencies&state=ledger",
+   "title": "Currencies, keep a ledger in a currency",
+   "description": "Alt+L: a ledger, the currency it is kept in and its opening balance in that currency with the rate."
+  },
+  {
+   "id": "currencies.alter",
+   "kind": "happy",
+   "hash": "screen=currencies&state=alter",
+   "title": "Currencies, alter a currency",
+   "description": "Enter on USD: its nine fields as the master has them; Ctrl+A saves the change and Alt+D deletes the currency, refused while a transaction, an opening balance or a master uses it."
+  },
+  {
+   "id": "currencies.adjust",
+   "kind": "happy",
+   "hash": "screen=currencies&state=adjust",
+   "title": "Currencies, forex gain/loss adjustment",
+   "description": "Alt+J: the date and the forex gain/loss ledger of the journal that moves the unadjusted forex gain or loss; the engine drafts it from the statement."
+  },
+  {
+   "id": "currencies.bills",
+   "kind": "happy",
+   "hash": "screen=currencies&state=bills",
+   "title": "Currencies, opening bills of a ledger",
+   "description": "Alt+B: a bill-wise party ledger and its opening bills, one a line, each in a foreign currency at its own rate or in rupees; the opening balance becomes their total."
   },
   {
    "id": "cheque-book.default",

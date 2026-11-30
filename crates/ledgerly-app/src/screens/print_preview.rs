@@ -63,6 +63,9 @@ pub struct PrintForm {
     pub first_page: String,
     /// Pages to print, as typed; blank means every page.
     pub pages: String,
+    /// "Show base & foreign currency for total": `None` when the document has no amount in a
+    /// foreign currency, so the switch is not shown; else whether it is on (off at first).
+    pub base_and_foreign_total: Option<bool>,
 }
 
 impl Default for PrintForm {
@@ -72,6 +75,7 @@ impl Default for PrintForm {
             copies: "1".to_owned(),
             first_page: "1".to_owned(),
             pages: String::new(),
+            base_and_foreign_total: None,
         }
     }
 }
@@ -100,6 +104,7 @@ impl PrintForm {
             copies,
             pages,
             first_page_number,
+            base_and_foreign_total: self.base_and_foreign_total.unwrap_or(false),
         };
         setup.check().map_err(|e| e.to_string())?;
         Ok(setup)
@@ -377,6 +382,18 @@ fn draw_settings(ui: &mut Ui, form: &mut PrintForm, error: Option<&str>) {
         &crate::i18n::lit("All"),
         error,
     );
+    if let Some(on) = form.base_and_foreign_total.as_mut() {
+        // The mock's `sales-invoice.print-forex`: a switch, then its words.
+        ui.add_space(6.0);
+        let label = crate::i18n::lit("Show base & foreign currency for total");
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            if crate::ui::switch::switch(ui, *on, Sense::click(), &label).clicked() {
+                *on = !*on;
+            }
+            ui.add(egui::Label::new(para_text(&label, TEXT_BODY, t.text)).wrap());
+        });
+    }
     ui.add_space(8.0);
 }
 

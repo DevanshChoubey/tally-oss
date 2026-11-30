@@ -129,6 +129,9 @@ impl EntryPrint {
             .start(worker, &self.head.title.clone(), move |api, setup| {
                 api.print_voucher_document_with(id, setup)
             });
+        if party_owes_foreign(&saved.voucher) {
+            self.print.form_mut().base_and_foreign_total = Some(false);
+        }
         PrintKey::Started
     }
 
@@ -155,6 +158,24 @@ impl EntryPrint {
         ui.ctx().request_repaint();
         true
     }
+}
+
+/// Whether the party's line of `voucher` holds an amount in a foreign currency, so its print
+/// can show the total in base and foreign currency
+/// (help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/, read
+/// 2026-11-30).
+fn party_owes_foreign(voucher: &Voucher) -> bool {
+    let Some(party) = voucher.party else {
+        return false;
+    };
+    voucher.ledger_lines.iter().enumerate().any(|(i, l)| {
+        l.ledger == party
+            && u32::try_from(i).is_ok_and(|i| {
+                voucher
+                    .forex_for(ledgerly_model::ForexTarget::Line(i))
+                    .is_some()
+            })
+    })
 }
 
 /// The preview's head for `voucher`: the screen's name and the number, then what was saved. The

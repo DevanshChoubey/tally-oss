@@ -151,17 +151,30 @@ pub(crate) fn voucher_uses(v: &Voucher, id: CurrencyId) -> bool {
 
 /// The first master that uses `id`, named for the user.
 fn master_user(books: &Books, id: CurrencyId) -> Option<String> {
-    books
+    let kept = books
         .masters
         .ledger_currencies
         .values()
         .find(|l| l.currency == id || l.opening.is_some_and(|f| f.currency == id))
-        .map(|l| {
-            books.masters.ledgers.get(&l.ledger).map_or_else(
-                || format!("ledger id {}", l.ledger.0),
-                |m| format!("ledger '{}'", m.name),
-            )
-        })
+        .map(|l| l.ledger);
+    let billed = || {
+        books
+            .masters
+            .opening_bills
+            .values()
+            .find(|o| {
+                o.bills
+                    .iter()
+                    .any(|b| b.forex.is_some_and(|f| f.currency == id))
+            })
+            .map(|o| o.ledger)
+    };
+    kept.or_else(billed).map(|ledger| {
+        books.masters.ledgers.get(&ledger).map_or_else(
+            || format!("ledger id {}", ledger.0),
+            |m| format!("ledger '{}'", m.name),
+        )
+    })
 }
 
 /// Create a currency.
@@ -358,7 +371,7 @@ pub fn check_ledger_currency(
         )),
         (Some(f), false) => {
             check_amount("opening balance", &f, currency)?;
-            Ok(base_value(f.amount, f.rate).and_then(|base| {
+            let worth = base_value(f.amount, f.rate).and_then(|base| {
                 if base == l.opening.amount {
                     Outcome::Value(())
                 } else {
@@ -375,9 +388,75 @@ pub fn check_ledger_currency(
                         ),
                     )
                 }
-            }))
+            });
+            // The opening's worth is checked before its rate, so an opening that is not worth
+            // the ledger's opening balance is named as that, whatever the master's rates.
+            if let Outcome::Value(()) = worth {
+                check_opening_rate(l, &f, currency, books)?;
+            }
+            Ok(worth)
         }
     }
+}
+
+/// The currency FAQ ("How to Specify Opening Balance of ledger configured with foreign
+/// currency?", <https://help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/>,
+/// read 2026-11-30): the rate of exchange in the currency master "as on the date previous to the
+/// Books beginning from date" should be the rate of the ledger's opening balance. The page names
+/// the master's rate without saying which of the three, so the opening's rate must be one of the
+/// rates in force that day.
+fn check_opening_rate(
+    l: &ledgerly_model::Ledger,
+    f: &ForexAmount,
+    currency: &Currency,
+    books: &Books,
+) -> Result<(), EngineError> {
+    let begin = books.company.books_begin;
+    let day_before = begin.previous_day().ok_or_else(|| {
+        invalid(
+            "opening balance",
+            "the books begin on the first day there is, so no rate can be set the day before",
+        )
+    })?;
+    let shown = day_text(day_before);
+    let Some(entry) = currency.rates_on(day_before) else {
+        return Err(invalid(
+            "opening balance",
+            format!(
+                "the opening balance of '{}' is at {}, but {} has no rate of exchange on {shown}, the day before the books begin; enter that rate under Rates of exchange first",
+                l.name, f.rate.0, currency.formal_name
+            ),
+        ));
+    };
+    if [entry.standard, entry.selling, entry.buying].contains(&Some(f.rate)) {
+        return Ok(());
+    }
+    Err(invalid(
+        "opening balance",
+        format!(
+            "the opening balance of '{}' is at {}, but the rate of exchange of {} on {shown}, the day before the books begin, is not that; the two must be the same",
+            l.name, f.rate.0, currency.formal_name
+        ),
+    ))
+}
+
+/// `31 Mar 2026`.
+pub(crate) fn day_text(d: Date) -> String {
+    let month = match d.month() {
+        time::Month::January => "Jan",
+        time::Month::February => "Feb",
+        time::Month::March => "Mar",
+        time::Month::April => "Apr",
+        time::Month::May => "May",
+        time::Month::June => "Jun",
+        time::Month::July => "Jul",
+        time::Month::August => "Aug",
+        time::Month::September => "Sep",
+        time::Month::October => "Oct",
+        time::Month::November => "Nov",
+        time::Month::December => "Dec",
+    };
+    format!("{} {month} {}", d.day(), d.year())
 }
 
 /// Checks a foreign amount against its currency: above zero, no more decimal places than the
@@ -440,6 +519,7 @@ pub fn set_ledger_currency(
             return Err(EngineError::InUse { vouchers });
         }
     }
+    crate::opening_bills::check_ledger_opening(&ledger, books)?;
     if let Outcome::Unsupported(u) = check_ledger_currency(&ledger, currency.as_ref(), books)? {
         return Ok(Outcome::Unsupported(u));
     }

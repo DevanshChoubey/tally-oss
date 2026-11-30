@@ -398,6 +398,7 @@ fn master_kind(s: &MasterSnapshot) -> &'static str {
         MasterSnapshot::CostCentre(_) => "cost centre",
         MasterSnapshot::Currency(_) => "currency",
         MasterSnapshot::LedgerCurrency(_) => "ledger currency",
+        MasterSnapshot::OpeningBills(_) => "opening bills",
     }
 }
 
@@ -416,6 +417,10 @@ fn master_key(s: &MasterSnapshot) -> (ObjectKey, String) {
         MasterSnapshot::CostCentre(x) => (ObjectKey::CostCentre(x.id), x.name.clone()),
         MasterSnapshot::Currency(x) => (ObjectKey::Currency(x.id), x.formal_name.clone()),
         MasterSnapshot::LedgerCurrency(x) => (
+            ObjectKey::Ledger(x.ledger),
+            format!("ledger id {}", x.ledger.0),
+        ),
+        MasterSnapshot::OpeningBills(x) => (
             ObjectKey::Ledger(x.ledger),
             format!("ledger id {}", x.ledger.0),
         ),

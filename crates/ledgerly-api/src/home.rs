@@ -282,8 +282,8 @@ fn under(books: &Books, start: Option<GroupId>, reserved: ReservedGroup) -> Resu
 /// normally stands (a debit bill for a customer, a credit bill for a supplier).
 ///
 /// `Unsupported` when the count could be short: a party ledger without bill tracking that has
-/// postings or an opening balance, or a bill-wise ledger with an opening balance (the model has
-/// no opening bill breakup), as the Outstanding report refuses.
+/// postings or an opening balance, or a bill-wise ledger with an opening balance and no opening
+/// bills, as the Outstanding report refuses.
 fn late_bills(books: &Books, as_of: Date, receivable: bool, over_days: i64) -> Outcome<LateBills> {
     let (reserved, what, side) = if receivable {
         (
@@ -347,9 +347,9 @@ fn late_bills(books: &Books, as_of: Date, receivable: bool, over_days: i64) -> O
 /// Why `ledger`'s bills cannot be counted, when they cannot.
 fn untracked(books: &Books, ledger: &Ledger) -> Option<String> {
     if ledger.bill_wise.is_some() {
-        return (!ledger.opening.amount.is_zero()).then(|| {
+        return ledgerly_engine::opening_bills::opening_without_bills(books, ledger).then(|| {
             format!(
-                "ledger '{}' has an opening balance but the model has no opening bill breakup, so its bills would be incomplete",
+                "ledger '{}' has an opening balance with no opening bills, so its bills would be incomplete",
                 ledger.name
             )
         });

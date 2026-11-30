@@ -595,6 +595,10 @@ enum Fixture {
     /// ([`ledgerly_sample::cost_centres::create_with_cost_centres`]): the mock's
     /// `cost-centres.*` and `payment.cost-centres`.
     GodavariCost,
+    /// The sample company with the dollar, a Standard Rate of 84 on the sample's today, a Dollar
+    /// Account and a bill of Gulf Agro Imports in dollars
+    /// ([`ledgerly_sample::forex::create_with_forex`]): the mock's `forex.default`.
+    GodavariForex,
     /// The sample company with one cheque range, leaves 4501 to 4525 ("Book 1") on Saptagiri
     /// Commercial Bank A/c: the mock's `cheque-register.default` and `cheque-book.print-refused`.
     GodavariCheques,
@@ -747,6 +751,11 @@ impl Fixture {
                         .unwrap(),
                 )
             }
+            Fixture::GodavariForex => {
+                let path = dir.join("snapshot-forex.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                Some(ledgerly_sample::forex::create_with_forex(&path, sample_clock()).unwrap())
+            }
             Fixture::GodavariCheques => {
                 let mut api = godavari_company_file(dir);
                 let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
@@ -855,6 +864,7 @@ impl Fixture {
                     | Fixture::PayrollNotSet
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariCost
+                    | Fixture::GodavariForex
                     | Fixture::GodavariCheques
                     | Fixture::GodavariChequeBook
                     | Fixture::GodavariBudget
@@ -991,6 +1001,7 @@ impl Fixture {
             | Fixture::PayrollNotSet
             | Fixture::GodavariMonthly
             | Fixture::GodavariCost
+            | Fixture::GodavariForex
             | Fixture::GodavariCheques
             | Fixture::GodavariChequeBook
             | Fixture::GodavariBudget
@@ -4971,6 +4982,41 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Cheque register", "Cheque register")
             .on(Fixture::GodavariCheques),
+        // Unadjusted Forex Gain/Loss (s26): the mock's `forex.default`.
+        shot("forex.default", &[palette])
+            .query("Unadjusted Forex Gain/Loss")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Unadjusted forex gain/loss", "Forex gain/loss")
+            .on(Fixture::GodavariForex),
+        // The drills of the statement (s26): the mock's `forex.ledger` and `forex.vouchers`, and the
+        // report menu's receivables in a foreign currency, the mock's `forex.receivables`.
+        shot("forex.ledger", &[palette])
+            .query("Unadjusted Forex Gain/Loss")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Unadjusted forex gain/loss", "Forex gain/loss")
+            .seek("Gulf Agro Imports")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Ledger Forex Gain/Loss Statement: Gulf Agro Imports", None)
+            .on(Fixture::GodavariForex),
+        shot("forex.vouchers", &[palette])
+            .query("Unadjusted Forex Gain/Loss")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Unadjusted forex gain/loss", "Forex gain/loss")
+            .seek("Gulf Agro Imports")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .seek("Gulf Agro Imports")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Ledger Vouchers: Gulf Agro Imports (forex details)", None)
+            .on(Fixture::GodavariForex),
+        shot("forex.receivables", &[palette])
+            .query("Receivables in a Foreign Currency")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Receivables in a foreign currency", None)
+            .on(Fixture::GodavariForex),
         // Ratio Analysis (s26): the mock's `ratio-analysis.default`.
         shot("ratio-analysis.default", &[palette])
             .query("Ratio Analysis")
@@ -4994,6 +5040,55 @@ fn light_shots() -> Vec<Shot> {
             .query("Funds Flow")
             .then(&[(Key::Enter, NONE), (Key::Enter, NONE)])
             .expect_bar("Funds flow summary", "Funds flow summary"),
+        // The currencies screen (s26): the mock's `currencies.*`, on the forex sample.
+        shot("currencies.default", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect_bar("Currencies", "Currencies")
+            .on(Fixture::GodavariForex),
+        shot("currencies.new", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .expect_bar("Currencies", "New currency")
+            .on(Fixture::GodavariForex),
+        shot("currencies.rates", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .expect_bar("Currencies", "Rates of exchange")
+            .on(Fixture::GodavariForex),
+        shot("currencies.ledger", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::L, Modifiers::ALT)])
+            .expect_bar("Currencies", "Keep a ledger in a currency")
+            .on(Fixture::GodavariForex),
+        shot("currencies.alter", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, NONE)])
+            .expect_bar("Currencies", "Alter currency")
+            .on(Fixture::GodavariForex),
+        shot("currencies.adjust", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .expect_bar("Currencies", "Forex gain/loss adjustment")
+            .on(Fixture::GodavariForex),
+        shot("currencies.bills", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::B, Modifiers::ALT)])
+            .expect_bar("Currencies", "Opening bills of a ledger")
+            .on(Fixture::GodavariForex),
         // The cheque books screen (s25): the mock's `cheque-book.*`.
         shot("cheque-book.default", &[palette])
             .query("Cheque books")
@@ -6148,6 +6243,17 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Cash")
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
             .type_text("Cash deposited into the Saptagiri account")
+            .expect("Contra", None),
+        // The mock's `contra.forex` (s26): $500 at 82 into the Dollar Account, kept in USD.
+        shot("contra.forex", &[(Key::F4, NONE)])
+            .on(Fixture::GodavariForex)
+            .type_text("Dollar Account")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("$500 @ 82")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Saptagiri")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Dollars for the Gulf Agro order")
             .expect("Contra", None),
         // The mock's `contra.validation-error`: nothing picked, nothing typed, Ctrl+A.
         shot("contra.validation-error", &[(Key::F4, NONE)])

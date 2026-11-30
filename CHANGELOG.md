@@ -33,6 +33,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not balance to the change in working capital, or whose month has no Profit & Loss A/c, shows as
   not supported. Opened from the menu, with Hindi strings. Commands: `ledgerly export analysis
   cash-flow | cash-flow-summary | funds-flow | funds-flow-summary`.
+- **Foreign currencies** (round s26). The Currencies screen (palette, "Currencies") creates a
+  currency (symbol, formal name, ISO code, decimal places and how amounts are written; every field
+  is required), enters its Std, Selling and Buying Rates for a date, and keeps a ledger in a
+  currency with its opening balance typed as `$100 @ 80`. A voucher line takes an amount in a
+  currency as `$500 @ 82`, worth 500 x 82 in rupees; the rate is always typed. The Unadjusted
+  Forex Gain/Loss statement is on the report menu, and the Balance Sheet shows the unadjusted
+  gain or loss. Commands: `ledgerly export forex` (the statement, one ledger's statement or
+  vouchers, or the receivables and payables in a foreign currency) and `ledgerly forex-adjust`
+  (the journal that moves the gain or loss to a forex ledger). On the Currencies screen, Enter
+  alters a currency and Alt+D deletes one not in use, Alt+J posts the forex adjustment journal
+  and Alt+B breaks a bill-wise party's opening balance into bills, each in a currency at its own
+  rate. A ledger's opening in a currency must be at the rate of the day before the books begin.
+  An item invoice takes the item's rate as `$10 @ 82`, and its print can show the total in both
+  rupees and the party's currency ("Show base & foreign currency for total" in the print card).
+  The forex receivables and payables open from the report menu, and a ledger's forex statement
+  and its vouchers by Enter on the statement's rows.
 - **Ratio Analysis** (round s26). The principal groups (working capital, cash, bank, overdraft,
   debtors, creditors, sales, purchases, stock, nett profit and the two turnovers) and the
   principal ratios (current, quick, debt/equity, gross and nett profit %, receivables turnover in

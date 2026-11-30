@@ -14,6 +14,7 @@ pub mod budgets;
 pub mod ca;
 pub mod cheques;
 pub mod cmp08;
+pub mod currencies;
 pub mod einvoice;
 pub mod entry_print;
 pub mod gate;

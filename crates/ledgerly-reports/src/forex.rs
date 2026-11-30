@@ -416,11 +416,9 @@ pub fn forex_gain_loss(
         notes: vec![
             "Forex Gain/Loss is the entry on the forex gain/loss ledger: Dr is a loss, Cr a gain."
                 .to_owned(),
-            format!(
-                "Bills and ledgers open in a foreign currency are valued at the Standard Rate for \
-                 {}.",
-                params.as_of
-            ),
+            "Bills and ledgers open in a foreign currency are valued at the Forex Rate of the \
+             report's date."
+                .to_owned(),
         ],
     }))
 }

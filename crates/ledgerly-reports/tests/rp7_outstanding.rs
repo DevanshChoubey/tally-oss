@@ -892,6 +892,36 @@ fn bill_wise_ledger_with_opening_balance_is_unsupported() {
 }
 
 #[test]
+fn a_bill_wise_opening_balance_made_of_opening_bills_is_listed_bill_by_bill() {
+    // provenance: derived — round s26: an opening balance broken up into opening bills (the
+    // currency FAQ, help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/,
+    // read 2026-11-30: the total can be broken up "into multiple bills") is no longer missing
+    // from the bills. Asha's 1,000 opening is one bill OB/1 dated 15-Mar-2026, so Asha's pending
+    // is 483,000 (asha_pending_is_the_sum_of_open_bills) + 1,000 = 484,000.
+    let mut books = books_with(hand_vouchers());
+    books.masters.ledgers.get_mut(&ASHA).unwrap().opening = SignedAmount::dr(rs(1_000));
+    books.masters.opening_bills.insert(
+        ASHA,
+        ledgerly_model::OpeningBills {
+            ledger: ASHA,
+            bills: vec![ledgerly_model::OpeningBill {
+                name: "OB/1".to_owned(),
+                date: d(2026, Month::March, 15),
+                due_date: None,
+                amount: SignedAmount::dr(rs(1_000)),
+                forex: None,
+            }],
+        },
+    );
+    let r = match outstanding(&books, &params(true, Detail::Detailed), true).unwrap() {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!(bill(&r, "OB/1").cells[C_PENDING], dr(1_000));
+    assert_eq!(party(&r, "Asha Traders").cells[C_PENDING], dr(484_000));
+}
+
+#[test]
 fn unsupported_parameters_are_reported_not_guessed() {
     // provenance: derived — rule A1: parameters the engine does not compute return Unsupported.
     let books = books_with(hand_vouchers());

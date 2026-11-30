@@ -1134,6 +1134,8 @@ impl ReportViewScreen {
             | mock::Mock::ProfitLoss
             | mock::Mock::CostSummary
             | mock::Mock::Cheques
+            | mock::Mock::Forex
+            | mock::Mock::ForexOutstanding { .. }
             | mock::Mock::Ratios
             | mock::Mock::Flow(_) => Vec::new(),
         };
@@ -1222,6 +1224,8 @@ impl ReportViewScreen {
                     | mock::Mock::Batches
                     | mock::Mock::CostSummary
                     | mock::Mock::Cheques
+                    | mock::Mock::Forex
+                    | mock::Mock::ForexOutstanding { .. }
                     | mock::Mock::Ratios
                     | mock::Mock::Flow(_) => {}
                 }
@@ -1260,6 +1264,8 @@ impl ReportViewScreen {
                 | mock::Mock::ProfitLoss
                 | mock::Mock::CostSummary
                 | mock::Mock::Cheques
+                | mock::Mock::Forex
+                | mock::Mock::ForexOutstanding { .. }
                 | mock::Mock::Ratios
                 | mock::Mock::Flow(_) => None,
             };
@@ -1393,6 +1399,42 @@ impl ReportViewScreen {
         ScreenAction::Stay
     }
 
+    /// The warning note a provisional stock puts over the figures of `look`, when it does.
+    fn provisional_banner(&self, look: Look) -> Option<(String, String)> {
+        match look {
+            Look::Mock(
+                m @ (mock::Mock::ProfitLoss
+                | mock::Mock::Stock
+                | mock::Mock::Godowns
+                | mock::Mock::Batches),
+            ) => {
+                let items = if matches!(
+                    m,
+                    mock::Mock::Stock | mock::Mock::Godowns | mock::Mock::Batches
+                ) {
+                    mock::provisional_row_labels(&self.report)
+                } else {
+                    Vec::new()
+                };
+                mock::provisional_banner(m, &mock::pl_provisional_reasons(&self.report), &items)
+            }
+            Look::Mock(
+                mock::Mock::Trial
+                | mock::Mock::Outstanding { .. }
+                | mock::Mock::Audit(_)
+                | mock::Mock::CostSummary
+                | mock::Mock::Cheques
+                | mock::Mock::Forex
+                | mock::Mock::ForexOutstanding { .. }
+                | mock::Mock::Ratios
+                | mock::Mock::Flow(_),
+            )
+            | Look::Generic
+            | Look::DayBook
+            | Look::BalanceSheet => None,
+        }
+    }
+
     /// The generic table, or the empty day book's card, with the footnote under it.
     fn draw_plain(
         &mut self,
@@ -1427,36 +1469,7 @@ impl ReportViewScreen {
             // index.html `plScreen` and `stockScreen`: a provisional stock puts a warning note
             // over the figures. The engine's reason (it names the item) is the note's text; the
             // marked lines say which figures depend on it.
-            let banner = match look {
-                Look::Mock(
-                    m @ (mock::Mock::ProfitLoss
-                    | mock::Mock::Stock
-                    | mock::Mock::Godowns
-                    | mock::Mock::Batches),
-                ) => {
-                    let items = if matches!(
-                        m,
-                        mock::Mock::Stock | mock::Mock::Godowns | mock::Mock::Batches
-                    ) {
-                        mock::provisional_row_labels(&self.report)
-                    } else {
-                        Vec::new()
-                    };
-                    mock::provisional_banner(m, &mock::pl_provisional_reasons(&self.report), &items)
-                }
-                Look::Mock(
-                    mock::Mock::Trial
-                    | mock::Mock::Outstanding { .. }
-                    | mock::Mock::Audit(_)
-                    | mock::Mock::CostSummary
-                    | mock::Mock::Cheques
-                    | mock::Mock::Ratios
-                    | mock::Mock::Flow(_),
-                )
-                | Look::Generic
-                | Look::DayBook
-                | Look::BalanceSheet => None,
-            };
+            let banner = self.provisional_banner(look);
             let drawn = egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)
                 .show(ui, |ui| {
