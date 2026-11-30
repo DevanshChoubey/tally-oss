@@ -395,8 +395,9 @@ pub struct GstBlock {
     pub invoice_total: Paise,
     /// The accounting lines the engine derived (party, sales or purchase, tax, round-off).
     pub ledger_lines: Vec<LedgerLine>,
-    /// What is stored on the voucher.
-    pub stored: StoredGst,
+    /// What is stored on the voucher; `None` for the invoice of a company without GST, whose
+    /// lines are the party and the sales or purchase ledgers alone (round s27).
+    pub stored: Option<StoredGst>,
     /// The input credit a purchase draft is eligible for, from the engine; `None` for any other
     /// invoice.
     pub eligible_itc: Option<Box<Outcome<EligibleItc>>>,
@@ -463,7 +464,7 @@ pub(super) fn with_engine_lines(mut voucher: Voucher, block: &GstBlock) -> Vouch
         .forex
         .retain(|f| matches!(f.target, ledgerly_model::ForexTarget::Item(_)));
     voucher.forex.extend(block.forex.iter().copied());
-    voucher.gst = Some(block.stored.clone());
+    voucher.gst.clone_from(&block.stored);
     match voucher.mode {
         VoucherMode::AsVoucher => voucher.mode = VoucherMode::AccountingInvoice,
         VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice => {}
@@ -484,18 +485,21 @@ fn check_block(voucher: &Voucher, block: &GstBlock) -> Result<(), String> {
     } else {
         voucher.inventory_lines.iter().map(|l| l.amount).collect()
     };
-    let same_lines = match voucher.mode {
-        // As voucher: the engine taxes the lines that are not GST ledgers, so its lines are some
-        // of the typed ones, in the typed order.
-        VoucherMode::AsVoucher => {
-            let mut rest = typed.iter();
-            block.lines.iter().all(|b| rest.any(|v| b.taxable == *v))
-        }
-        VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice => {
-            block.lines.len() == typed.len()
-                && block.lines.iter().zip(&typed).all(|(b, v)| b.taxable == *v)
-        }
-    };
+    // An invoice without GST: the answer has no tax lines to match; its party line is checked
+    // below against its total.
+    let same_lines = block.stored.is_none()
+        || match voucher.mode {
+            // As voucher: the engine taxes the lines that are not GST ledgers, so its lines are some
+            // of the typed ones, in the typed order.
+            VoucherMode::AsVoucher => {
+                let mut rest = typed.iter();
+                block.lines.iter().all(|b| rest.any(|v| b.taxable == *v))
+            }
+            VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice => {
+                block.lines.len() == typed.len()
+                    && block.lines.iter().zip(&typed).all(|(b, v)| b.taxable == *v)
+            }
+        };
     if !same_lines {
         return Err(
             "the engine's lines do not match the invoice lines; nothing is shown".to_owned(),
@@ -791,7 +795,10 @@ impl ItemInvoiceScreen {
                 Stock::NotKept
             },
             fy,
-            draft: InvoiceDraft::new(type_id, kind, manual, format_entry_date(today)).in_mode(mode),
+            draft: InvoiceDraft {
+                gst_enabled: books.company.features.gst,
+                ..InvoiceDraft::new(type_id, kind, manual, format_entry_date(today)).in_mode(mode)
+            },
             balances: BTreeMap::new(),
             recents: Vec::new(),
             focus: Field::Party,
@@ -1267,6 +1274,7 @@ impl ItemInvoiceScreen {
         self.order = order::OrderState::default();
         // The party and the place of supply carry over, as the mock's saved state shows (a run of
         // invoices to one buyer); the lines, the number and the narration start empty.
+        let gst_enabled = self.draft.gst_enabled;
         let (party, party_text, place_text) = (
             self.draft.party,
             std::mem::take(&mut self.draft.party_text),
@@ -1279,6 +1287,7 @@ impl ItemInvoiceScreen {
             self.draft.date_text.clone(),
         )
         .in_mode(self.draft.mode);
+        self.draft.gst_enabled = gst_enabled;
         self.draft.party = party;
         self.draft.party_text = party_text;
         self.draft.place_text = place_text;

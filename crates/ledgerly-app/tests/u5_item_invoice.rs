@@ -244,7 +244,12 @@ fn company() -> Company {
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
         entity_kind: EntityKind::Company,
-        features: Features::default(),
+        // A GST company: these invoices ask the place of supply and the GST engine (round s27:
+        // a company without GST is asked neither).
+        features: Features {
+            gst: true,
+            ..Features::default()
+        },
         negative_stock: NegativeStockPolicy::Block,
     }
 }
@@ -357,14 +362,14 @@ fn block_for_10000() -> GstBlock {
             line(CGST, SignedAmount::cr(rupees(900))),
             line(SGST, SignedAmount::cr(rupees(900))),
         ],
-        stored: StoredGst {
+        stored: Some(StoredGst {
             pack_version: "test-pack".to_owned(),
             lines: vec![
                 gst_line(CGST, TaxLedgerKind::Cgst, rupees(900)),
                 gst_line(SGST, TaxLedgerKind::Sgst, rupees(900)),
             ],
             round_off: Paise::ZERO,
-        },
+        }),
         eligible_itc: None,
         reverse_charge: None,
         forex: Vec::new(),
@@ -917,7 +922,7 @@ fn save_hands_the_host_the_voucher_with_the_engines_lines_and_gst() {
     // The accounting lines and stored GST are exactly the engine's; the rest is the request.
     let block = block_for_10000();
     assert_eq!(v.ledger_lines, block.ledger_lines);
-    assert_eq!(v.gst, Some(block.stored));
+    assert_eq!(v.gst, block.stored);
     assert_eq!(v.inventory_lines, requested.inventory_lines);
     assert_eq!(v.party, requested.party);
     assert_eq!(v.place_of_supply, requested.place_of_supply);
