@@ -1517,7 +1517,6 @@ window.HI={
 "First unit": "पहली इकाई",
 "Second unit": "दूसरी इकाई",
 "Compound": "संयुक्त",
-"Number of decimal places": "दशमलव स्थानों की संख्या",
 "Saving a master posts nothing. Esc goes back to the list.": "मास्टर सहेजने से कुछ पोस्ट नहीं होता। Esc से सूची पर लौटें।",
 "Employee group alteration": "कर्मचारी समूह बदलना",
 "Employee group creation": "कर्मचारी समूह बनाना",
