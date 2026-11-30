@@ -26,7 +26,9 @@ use ledgerly_api::tds::rules::{
 use ledgerly_api::tds::statement::StatementOptions;
 use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_working};
 use ledgerly_api::{Api, Books, Command};
-use ledgerly_core::{Clock, Date, Decimal, LedgerId, Outcome, Paise, Rate, StateCode, VoucherId};
+use ledgerly_core::{
+    Clock, Date, Decimal, FinancialYear, LedgerId, Outcome, Paise, Rate, StateCode, VoucherId,
+};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
@@ -34,7 +36,7 @@ use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_da
 #[derive(Debug, Subcommand)]
 pub(crate) enum TdsCmd {
     /// Show the company's deductor (TDS) or collector (TCS) details, or set them with the flags.
-    Deductor(DeductorArgs),
+    Deductor(Box<DeductorArgs>),
     /// Set or clear the TDS or TCS role of one ledger.
     Ledger(LedgerArgs),
     /// List the ledgers with a TDS or TCS role.
@@ -154,6 +156,14 @@ pub(crate) struct DeductorArgs {
     /// Turn the tax off for the company (clears the details).
     #[arg(long)]
     off: bool,
+    /// The financial year, by its first calendar year (2025 for 2025-26), that `--buyer`
+    /// answers for (TDS only).
+    #[arg(long, requires = "buyer")]
+    buyer_year: Option<i32>,
+    /// Whether the company is a buyer for that year: its turnover exceeded ten crore rupees in
+    /// the year before (s.194Q purchase of goods).
+    #[arg(long, value_enum, requires = "buyer_year")]
+    buyer: Option<YesNo>,
     #[command(flatten)]
     contact: ContactArgs,
 }
@@ -526,20 +536,20 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         || a.office.is_some()
         || a.name.is_some()
         || a.designation.is_some();
-    if !any_flag && !a.off && !a.contact.any() {
-        let api = open_company(&a.file)?;
-        match api.deductor_details(kind)? {
-            None => println!("{} is not enabled for this company", kind.label()),
-            Some(d) => {
-                println!("tax\t{}", kind.label());
-                println!("TAN\t{}", d.tan);
-                println!("status\t{}", d.status.code());
-                println!("office\t{}", office_code(d.office));
-                println!("responsible person\t{}", d.responsible_name);
-                println!("designation\t{}", d.responsible_designation);
-                print_contact(&d.statement);
-            }
-        }
+    if a.buyer_year.is_some() && kind == TaxKind::Tcs {
+        return Ok(refuse(
+            "Buyer year",
+            "the buyer answer is for TDS (purchase of goods); give --tax tds",
+        ));
+    }
+    let buyer = a.buyer_year.zip(a.buyer.map(YesNo::yes));
+    if let Some((year, _)) = buyer
+        && FinancialYear::april(year).is_err()
+    {
+        return Ok(refuse("Buyer year", "not a year the calendar can hold"));
+    }
+    if !any_flag && !a.off && !a.contact.any() && buyer.is_none() {
+        show_deductor(&open_company(&a.file)?, kind)?;
         return Ok(ExitCode::SUCCESS);
     }
     let mut api = open_company_for_changes(&a.file)?;
@@ -559,6 +569,9 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         if let Err(code) = a.contact.apply(&mut details.statement) {
             return Ok(code);
         }
+        if let Some((year, answer)) = buyer {
+            details.buyer_years.insert(year, answer);
+        }
         take!(api.set_deductor_details(kind, Some(&details))?);
         println!("{} details saved", kind.label());
         return Ok(ExitCode::SUCCESS);
@@ -574,8 +587,11 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let Some(status) = DeductorStatus::from_code(status) else {
         return Ok(refuse("Deductor status", "not a known status code"));
     };
-    let (mut contact, buyer_years) =
+    let (mut contact, mut buyer_years) =
         stored.map_or_else(Default::default, |d| (d.statement, d.buyer_years));
+    if let Some((year, answer)) = buyer {
+        buyer_years.insert(year, answer);
+    }
     if let Err(code) = a.contact.apply(&mut contact) {
         return Ok(code);
     }
@@ -594,6 +610,28 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     take!(api.set_deductor_details(kind, Some(&details))?);
     println!("{} details saved", kind.label());
     Ok(ExitCode::SUCCESS)
+}
+
+/// Prints the company's stored details for `kind`.
+fn show_deductor(api: &Api, kind: TaxKind) -> anyhow::Result<()> {
+    match api.deductor_details(kind)? {
+        None => println!("{} is not enabled for this company", kind.label()),
+        Some(d) => {
+            println!("tax\t{}", kind.label());
+            println!("TAN\t{}", d.tan);
+            println!("status\t{}", d.status.code());
+            println!("office\t{}", office_code(d.office));
+            println!("responsible person\t{}", d.responsible_name);
+            println!("designation\t{}", d.responsible_designation);
+            print_contact(&d.statement);
+            for (year, answer) in &d.buyer_years {
+                let label = FinancialYear::april(*year)
+                    .map_or_else(|_| year.to_string(), FinancialYear::label);
+                println!("buyer {label}\t{}", if *answer { "yes" } else { "no" });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The certificate given on the command line, if any.
