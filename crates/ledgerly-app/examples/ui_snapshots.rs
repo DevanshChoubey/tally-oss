@@ -6692,6 +6692,26 @@ fn light_shots() -> Vec<Shot> {
             "180",
         )
         .expect("Sales invoice", None),
+        // The mock's `sales-invoice.no-gst-as-voucher` (round s27, index.html `plainAsVoucherSheet`):
+        // Ctrl+H, Down, Down, Enter (As voucher), then the party, an empty buyer's order number, the
+        // Sales ledger for 1,500.00; the keyboard is on the next ledger line. No place of supply is
+        // asked and no tax ledger is typed: the company has no GST.
+        shot("sales-invoice.no-gst-as-voucher", &[(Key::F8, NONE)])
+            .on(Fixture::PlainTraders)
+            .expect("Sales invoice", None)
+            .press(&[
+                (Key::H, Modifiers::COMMAND),
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
+            .type_text("Asha")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Sales")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("1500")
+            .press(&[(Key::Enter, NONE)])
+            .expect("Sales invoice", None),
         // A cash sale: Cash has no GSTIN, so the sale is B2C.
         invoice_line(
             invoice_line(

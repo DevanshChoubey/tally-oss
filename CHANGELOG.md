@@ -229,6 +229,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A company without GST still saw the Place of supply and Party GSTIN boxes, the GSTIN beside the
   supplier, the e-Invoice box and the HSN and GST columns on its invoices. They are no longer drawn,
   and the tax box shows only the invoice total.
+- A company without GST could not save a sale or purchase entered As voucher ("Not supported
+  yet"). It now saves: the party for the sum of the typed lines against each ledger, with no tax.
 
 ## [1.0.0] - 2026-11-26
 

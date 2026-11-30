@@ -36,7 +36,8 @@ use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, Company, EntityKind, Features, Ledger, Masters,
-    NegativeStockPolicy, ReservedGroup, StockItem, Unit, UnitKind, ValuationMethod, Voucher,
+    NegativeStockPolicy, ReservedGroup, StockItem, TaxDetails, TaxLedgerKind, Unit, UnitKind,
+    ValuationMethod, Voucher,
 };
 use time::OffsetDateTime;
 use time::macros::date;
@@ -46,6 +47,7 @@ const SUPPLIER: LedgerId = LedgerId(102);
 const SALES: LedgerId = LedgerId(103);
 const PURCHASE: LedgerId = LedgerId(104);
 const SERVICES: LedgerId = LedgerId(105);
+const CGST: LedgerId = LedgerId(106);
 
 fn group(kind: ReservedGroup) -> GroupId {
     reserved_groups()
@@ -81,6 +83,15 @@ fn ledgers() -> Vec<Ledger> {
         plain(SALES, "Sales", ReservedGroup::SalesAccounts),
         plain(PURCHASE, "Purchase", ReservedGroup::PurchaseAccounts),
         plain(SERVICES, "Service charges", ReservedGroup::SalesAccounts),
+        // A GST tax ledger left from before GST was turned off: as voucher must not treat a
+        // blank amount on it as the engine's to fill.
+        Ledger {
+            tax: Some(TaxDetails {
+                kind: TaxLedgerKind::Cgst,
+                rate_percent: None,
+            }),
+            ..plain(CGST, "Output CGST", ReservedGroup::DutiesAndTaxes)
+        },
     ]
 }
 
@@ -345,6 +356,82 @@ fn a_company_without_gst_saves_an_accounting_invoice_with_no_tax_lines() {
     assert_eq!(sold.gst, None);
 }
 
+/// Sets the party and the particulars of an as-voucher or accounting draft.
+fn particulars(
+    screen: &mut ItemInvoiceScreen,
+    party: (LedgerId, &str),
+    rows: &[(LedgerId, &str, &str)],
+) {
+    let d = screen.draft_mut();
+    d.party = Some(party.0);
+    party.1.clone_into(&mut d.party_text);
+    while d.particulars.len() < rows.len() {
+        d.particulars.push(d.particulars[0].clone());
+    }
+    for (row, (ledger, name, amount)) in d.particulars.iter_mut().zip(rows) {
+        row.ledger = Some(*ledger);
+        (*name).clone_into(&mut row.ledger_text);
+        (*amount).clone_into(&mut row.amount_text);
+    }
+}
+
+// As voucher on a company without GST (round s27). The sales page: "In the Dr field, select the
+// party ledger", then the sales ledger and the amount under Cr
+// (<https://help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/>, read
+// 2026-11-30); a purchase is the other way round. With no GST there is no tax ledger to fill, so
+// the voucher is the party for the sum of the typed lines against each of them.
+// Seen failing (2026-11-30): both saves timed out unsaved on "Not supported yet: accounting
+// lines for this voucher (only an item invoice without ledger lines, or an accounting invoice
+// with only its particulars, gets its lines here; ...)". The subtitle check, added after, failed on
+// "As voucher mode · ledger lines · tax is recomputed by the GST engine on every keystroke".
+#[test]
+fn a_company_without_gst_saves_a_sale_and_a_purchase_as_voucher() {
+    let mut app = setup("as_voucher");
+    let mut sale = screen(&app, BaseVoucherKind::Sales, InvoiceMode::AsVoucher);
+    // derived: with no GST there is no tax to recompute, so the subtitle drops that clause.
+    assert_eq!(
+        sale.subtitle(&app.tr).as_deref(),
+        Some("As voucher mode \u{b7} ledger lines")
+    );
+    particulars(
+        &mut sale,
+        (BUYER, "Asha Stores"),
+        &[
+            (SALES, "Sales", "1000"),
+            (SERVICES, "Service charges", "500"),
+        ],
+    );
+    let sold = save(&mut sale, &mut app, 1);
+    // provenance: derived. 1,000.00 + 500.00 = 1,500.00 debited to the buyer; each ledger
+    // credited with its own amount; no tax line, nothing stored for GST.
+    assert_eq!(
+        lines(&sold),
+        vec![
+            (BUYER, DrCr::Dr, Paise::new(150_000)),
+            (SALES, DrCr::Cr, Paise::new(100_000)),
+            (SERVICES, DrCr::Cr, Paise::new(50_000)),
+        ]
+    );
+    assert_eq!(sold.gst, None);
+
+    let mut purchase = screen(&app, BaseVoucherKind::Purchase, InvoiceMode::AsVoucher);
+    particulars(
+        &mut purchase,
+        (SUPPLIER, "Mehta Wholesale"),
+        &[(PURCHASE, "Purchase", "800")],
+    );
+    let bought = save(&mut purchase, &mut app, 2);
+    // provenance: derived. Purchase debited 800.00, the supplier credited 800.00.
+    assert_eq!(
+        lines(&bought),
+        vec![
+            (SUPPLIER, DrCr::Cr, Paise::new(80_000)),
+            (PURCHASE, DrCr::Dr, Paise::new(80_000)),
+        ]
+    );
+    assert_eq!(bought.gst, None);
+}
+
 /// Frames `screen` until the engine's answer for the invoice on screen is shown (ten seconds at
 /// most).
 fn computed(screen: &mut ItemInvoiceScreen, app: &mut AppCtx) {
@@ -436,4 +523,48 @@ fn a_company_without_gst_has_no_reverse_charge_on_a_purchase() {
     assert!(!keys.iter().any(|k| k == "F12"), "keys were {keys:?}");
     purchase.toggle_reverse_charge(&masters);
     assert!(!purchase.is_reverse_charge(&masters));
+}
+
+// Round s27: an as-voucher particular with no amount is refused, never posted at zero. In a GST
+// company the engine fills a GST ledger left blank (the sales page: the tax ledgers' amounts are
+// calculated); a company without GST has no engine to fill it, so the blank is the user's to
+// fill, and the API refuses a zero particular whoever sends it.
+// Seen failing (2026-11-30), each with its guard taken out: the draft built a voucher with a
+// 0.00 line on Output CGST; the API answered a Value with Output CGST credited 0.00.
+#[test]
+fn a_company_without_gst_refuses_an_as_voucher_line_with_no_amount() {
+    let app = setup("blank_amount");
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    let fy = FinancialYear::april(2026).unwrap();
+    let mut sale = screen(&app, BaseVoucherKind::Sales, InvoiceMode::AsVoucher);
+    particulars(
+        &mut sale,
+        (BUYER, "Asha Stores"),
+        &[(SALES, "Sales", "1000"), (CGST, "Output CGST", "")],
+    );
+    let refused = sale.draft().build_voucher(&masters, fy);
+    assert!(refused.is_err(), "built {refused:?}");
+
+    // The API, handed a zero particular directly.
+    particulars(
+        &mut sale,
+        (BUYER, "Asha Stores"),
+        &[(SALES, "Sales", "1000"), (CGST, "Output CGST", "90")],
+    );
+    let mut voucher = sale.draft().build_voucher(&masters, fy).unwrap();
+    voucher.ledger_lines[1].amount.amount = Paise::ZERO;
+    let mut ticket = app.api.as_ref().unwrap().run(move |api: &mut Api| {
+        api.plain_invoice_with_bills(&voucher, &[])
+            .map_err(|e| e.to_string())
+    });
+    let answer = loop {
+        if let Poll::Ready(answer) = ticket.poll() {
+            break answer;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    match answer {
+        Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("has no amount"), "{u:?}"),
+        other => panic!("not refused: {other:?}"),
+    }
 }

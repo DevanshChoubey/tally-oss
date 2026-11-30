@@ -927,6 +927,7 @@ window.HI={
 "as at": "तक की स्थिति",
 "As voucher": "वाउचर के रूप में",
 "As voucher is for sales and purchase invoices; a note has item and accounting mode.": "वाउचर के रूप में केवल बिक्री और खरीद बीजक के लिए है; नोट में मद और लेखा रूप होता है।",
+"As voucher mode · ledger lines": "वाउचर मोड · खाता पंक्तियाँ",
 "As voucher mode · ledger lines · tax is recomputed by the GST engine on every keystroke": "वाउचर मोड · खाता पंक्तियाँ · हर कुंजी-दबाव पर GST इंजन कर दोबारा निकालता है",
 "ask": "पूछें",
 "Ask about your books, for example: who owes us money?": "अपनी बहियों के बारे में पूछें, जैसे: हमें किसने पैसे देने हैं?",

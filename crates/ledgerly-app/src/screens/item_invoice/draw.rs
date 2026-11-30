@@ -68,6 +68,8 @@ const ACCOUNTING_SUBTITLE: &str = "Accounting invoice · ledgers under Particula
 /// `purchase.no-gst`): the same, with no word of tax.
 const PLAIN_SUBTITLE: &str = "Item invoice";
 const PLAIN_PURCHASE_SUBTITLE: &str = "Typed by hand \u{b7} no bill reader";
+/// [`AS_VOUCHER_SUBTITLE`] for a company without GST: no tax to recompute (round s27).
+const PLAIN_AS_VOUCHER_SUBTITLE: &str = "As voucher mode \u{b7} ledger lines";
 const PLAIN_ACCOUNTING_SUBTITLE: &str = "Accounting invoice · ledgers under Particulars";
 
 /// The widest item table: heading, width and whether the column holds figures. The mock's
@@ -2792,7 +2794,11 @@ impl Screen for ItemInvoiceScreen {
             } else {
                 PLAIN_ACCOUNTING_SUBTITLE
             }),
-            (_, InvoiceMode::AsVoucher) => tr.lit(AS_VOUCHER_SUBTITLE),
+            (_, InvoiceMode::AsVoucher) => tr.lit(if gst {
+                AS_VOUCHER_SUBTITLE
+            } else {
+                PLAIN_AS_VOUCHER_SUBTITLE
+            }),
             (Some(_), InvoiceMode::Item) => match self.draft.kind {
                 InvoiceKind::DebitNote => tr.lit(DEBIT_NOTE_SUBTITLE),
                 InvoiceKind::CreditNote | InvoiceKind::Sales | InvoiceKind::Purchase => {
