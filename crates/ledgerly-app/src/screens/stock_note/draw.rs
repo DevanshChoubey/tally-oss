@@ -32,15 +32,27 @@ enum Cell {
     Due,
     Tracking,
     Godown,
+    Batch,
+    Mfg,
+    Expiry,
     Qty,
     Rate,
     Amount,
 }
 
+/// Which of the batch columns a note shows: Batch when a row's item is kept in batches, and Mfg
+/// date and Expiry date when such an item tracks them (round s27).
+#[derive(Debug, Clone, Copy, Default)]
+struct BatchCols {
+    batch: bool,
+    mfg: bool,
+    expiry: bool,
+}
+
 /// The columns of a note of `kind`: an order's item, Order No., Due on, quantity, rate and
 /// amount; a note's item, Order No. (when `order` holds), tracking number, godown (when `godown`
-/// holds), quantity, rate and amount.
-fn columns(kind: NoteKind, order: bool, godown: bool) -> Vec<(Col, Cell)> {
+/// holds), the batch columns `batch` asks for, quantity, rate and amount.
+fn columns(kind: NoteKind, order: bool, godown: bool, batch: BatchCols) -> Vec<(Col, Cell)> {
     let mut cols = vec![
         (Col::text("#", 36.0), Cell::Number),
         (Col::rest("Item"), Cell::Item),
@@ -56,6 +68,15 @@ fn columns(kind: NoteKind, order: bool, godown: bool) -> Vec<(Col, Cell)> {
         cols.push((Col::text("Tracking No.", 150.0), Cell::Tracking));
         if godown {
             cols.push((Col::text("Godown", 140.0), Cell::Godown));
+        }
+        if batch.batch {
+            cols.push((Col::text("Batch", 205.0), Cell::Batch));
+        }
+        if batch.mfg {
+            cols.push((Col::text("Mfg date", 130.0), Cell::Mfg));
+        }
+        if batch.expiry {
+            cols.push((Col::text("Expiry date", 130.0), Cell::Expiry));
         }
         cols.push((Col::num("Quantity", 110.0), Cell::Qty));
     }
@@ -129,6 +150,30 @@ fn field(
 fn cell_text(ui: &mut Ui, text: &str) {
     let t = tokens(ui);
     ui.label(para_text(text, TEXT_BODY, t.text_2));
+}
+
+/// What the foot says of a delivery or receipt note whose lines are of items kept in batches
+/// (`batches`), one of them naming a new batch number (`new`) (mocks `stock-note.batch` and
+/// `stock-note.batch-new`). `None` keeps the note's own hint.
+fn batch_hint(kind: NoteKind, batches: bool, new: bool) -> Option<&'static str> {
+    if !batches {
+        return None;
+    }
+    match kind {
+        NoteKind::DeliveryNote => Some(
+            "The goods leave the batch. No account changes until a sales invoice is made against the tracking number.",
+        ),
+        NoteKind::ReceiptNote if new => Some(
+            "The goods come into the batch. A new batch number is created when the note is saved.",
+        ),
+        NoteKind::ReceiptNote => Some(
+            "The goods come into the batch. No account changes until a purchase invoice is made against the tracking number.",
+        ),
+        NoteKind::RejectionIn
+        | NoteKind::RejectionOut
+        | NoteKind::SalesOrder
+        | NoteKind::PurchaseOrder => None,
+    }
 }
 
 /// What the foot says of a note of `kind` before anything happens.
@@ -218,9 +263,12 @@ impl StockNoteScreen {
                 NoteField::Tracking(..) => "Tracking numbers",
                 NoteField::Order(..) => "Order numbers",
                 NoteField::Godown(..) => "Godowns",
+                NoteField::Batch(..) => "Batches",
                 NoteField::Date
                 | NoteField::Item(..)
                 | NoteField::Due(..)
+                | NoteField::Mfg(..)
+                | NoteField::Expiry(..)
                 | NoteField::Qty(..)
                 | NoteField::Rate(..)
                 | NoteField::Narration => "Stock items",
@@ -281,10 +329,17 @@ impl StockNoteScreen {
                     row.godown = None;
                 }
             }
+            NoteField::Batch(i) => {
+                if let Some(row) = self.draft.rows.get_mut(i) {
+                    row.batch = None;
+                }
+            }
             NoteField::Date
             | NoteField::Order(..)
             | NoteField::Due(..)
             | NoteField::Tracking(..)
+            | NoteField::Mfg(..)
+            | NoteField::Expiry(..)
             | NoteField::Qty(..)
             | NoteField::Rate(..)
             | NoteField::Narration => {}
@@ -405,7 +460,55 @@ impl StockNoteScreen {
     )]
     fn draw_lines(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         ui.add_space(10.0);
-        let layout = columns(self.draft.kind, self.shows_order(), asks_godown(masters));
+        let batch_items: Vec<&ledgerly_model::StockItem> = self
+            .draft
+            .rows
+            .iter()
+            .filter_map(|r| r.item.and_then(|id| masters.stock_items.get(&id)))
+            .filter(|it| it.batches_enabled)
+            .collect();
+        let batch_cols = BatchCols {
+            batch: !batch_items.is_empty(),
+            mfg: batch_items.iter().any(|it| it.track_mfg_date),
+            expiry: batch_items.iter().any(|it| it.use_expiry_dates),
+        };
+        let layout = columns(
+            self.draft.kind,
+            self.shows_order(),
+            asks_godown(masters),
+            batch_cols,
+        );
+        // An existing batch's dates are its master's, shown and not typed here.
+        // A new batch number reads "HS-02 · New Number" while its cell is not typed in.
+        let new_numbers: Vec<Option<String>> = (0..self.draft.rows.len())
+            .map(|i| self.draft.new_number_label(masters, i))
+            .collect();
+        let master_dates: Vec<Option<(String, String)>> = self
+            .draft
+            .rows
+            .iter()
+            .map(|r| {
+                let item = r.item.and_then(|id| masters.stock_items.get(&id))?;
+                let b = super::existing_batch(masters, item, r)?;
+                let show = |d: Option<ledgerly_core::Date>| {
+                    d.map_or_else(String::new, crate::ui::format::date)
+                };
+                Some((show(b.mfg), show(b.expiry)))
+            })
+            .collect();
+        let tracks: Vec<(bool, bool, bool)> = self
+            .draft
+            .rows
+            .iter()
+            .map(|r| {
+                r.item
+                    .and_then(|id| masters.stock_items.get(&id))
+                    .filter(|it| it.batches_enabled)
+                    .map_or((false, false, false), |it| {
+                        (true, it.track_mfg_date, it.use_expiry_dates)
+                    })
+            })
+            .collect();
         let cols: Vec<Col> = layout.iter().map(|(c, _)| *c).collect();
         let fy = self.fy;
         let focused = match cx.focus {
@@ -414,6 +517,9 @@ impl StockNoteScreen {
             | NoteField::Due(i)
             | NoteField::Tracking(i)
             | NoteField::Godown(i)
+            | NoteField::Batch(i)
+            | NoteField::Mfg(i)
+            | NoteField::Expiry(i)
             | NoteField::Qty(i)
             | NoteField::Rate(i) => Some(i),
             NoteField::Date | NoteField::Party | NoteField::Narration => None,
@@ -550,6 +656,62 @@ impl StockNoteScreen {
                             false,
                         );
                     }
+                    Cell::Batch => {
+                        if tracks.get(r).is_some_and(|t| t.0) {
+                            let typing = focus == NoteField::Batch(r);
+                            let hint = if typing { "Pick a batch" } else { "" };
+                            match new_numbers.get(r).cloned().flatten() {
+                                Some(mut label) if !typing => {
+                                    field(
+                                        ui,
+                                        cx,
+                                        id("batch"),
+                                        NoteField::Batch(r),
+                                        &mut label,
+                                        ("Batch", ""),
+                                        false,
+                                    );
+                                }
+                                Some(_) | None => {
+                                    field(
+                                        ui,
+                                        cx,
+                                        id("batch"),
+                                        NoteField::Batch(r),
+                                        &mut row.batch_text,
+                                        ("Batch", hint),
+                                        false,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    Cell::Mfg | Cell::Expiry => {
+                        let mfg = matches!(cell, Cell::Mfg);
+                        let asks = tracks.get(r).is_some_and(|t| if mfg { t.1 } else { t.2 });
+                        if !asks {
+                            return;
+                        }
+                        if let Some(Some((m, e))) = master_dates.get(r) {
+                            cell_text(ui, if mfg { m } else { e });
+                            return;
+                        }
+                        let (at, text, name) = if mfg {
+                            (NoteField::Mfg(r), &mut row.mfg_text, "Mfg date")
+                        } else {
+                            (NoteField::Expiry(r), &mut row.expiry_text, "Expiry date")
+                        };
+                        let hint = if focus == at { "dd-mm-yyyy" } else { "" };
+                        field(
+                            ui,
+                            cx,
+                            id(if mfg { "mfg" } else { "expiry" }),
+                            at,
+                            text,
+                            (name, hint),
+                            false,
+                        );
+                    }
                     Cell::Qty => {
                         if let Some(unit) = units.get(r).filter(|u| !u.is_empty()) {
                             cell_text(ui, unit);
@@ -586,6 +748,13 @@ impl StockNoteScreen {
     fn draw_foot(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         let notice = self.notice.clone();
         let kind = self.draft.kind;
+        let batches = self.draft.rows.iter().any(|r| {
+            r.item
+                .and_then(|id| masters.stock_items.get(&id))
+                .is_some_and(|i| i.batches_enabled)
+        });
+        let new =
+            (0..self.draft.rows.len()).any(|i| self.draft.new_number_label(masters, i).is_some());
         let total = self
             .draft
             .lines(masters, self.fy)
@@ -626,7 +795,10 @@ impl StockNoteScreen {
                 Some(NoteNotice::Info(text)) => {
                     note(left, Ink::Info, text);
                 }
-                None => sheet::hint(left, &crate::i18n::lit(kind_hint(kind))),
+                None => sheet::hint(
+                    left,
+                    &crate::i18n::lit(batch_hint(kind, batches, new).unwrap_or(kind_hint(kind))),
+                ),
             }
             sheet::taxbox(
                 right,

@@ -2071,9 +2071,17 @@ Destination (Production) side").
   Destination (Production) list, each line an item, its godown (asked when the company has more
   than one), quantity, rate and amount; each side's total comes from the model; Enter on an empty
   item ends a side; Ctrl+A posts and the engine's refusal is the reason shown.
-- **NOT BUILT** on the screen: batches on a stock journal line (the API takes them), the rate
-  filled in from the item's valuation rate, and the side of each line on the Day Book's voucher
-  view (it lists the lines without their side).
+- A line of an item kept in batches asks its batch after the godown (round s27, mock
+  `stock-journal.batch`; the Stock Journal page
+  <https://help.tallysolutions.com/docs/te9rel55/Voucher_Entry/Inventory_Vouchers/Stock_Journal_Voucher.htm>,
+  read 2026-11-30: each side's item with its godown and batch). A Source line names a batch the
+  books hold; a Destination line may name a New Number, with its Mfg and Expiry dates when the
+  item tracks them, created when the journal is saved. A batch item's line with no batch is
+  refused with the reason. Before round s27 the screen posted such a line with no batch.
+- **DIFFERENT** one batch per line: a quantity from two batches is two lines, where the product
+  opens an allocation box per item with a row per godown and batch. The figures are the same.
+- **NOT BUILT** on the screen: the rate filled in from the item's valuation rate, and the side of
+  each line on the Day Book's voucher view (it lists the lines without their side).
 
 ### Delivery and receipt notes, tracking numbers and rejections (round s25, engine, API and CLI)
 
@@ -2145,8 +2153,16 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - **DIFFERENT** the invoice's Tracking No. is one per invoice, picked from a list box with the
   mouse, not asked per line with the keyboard as the pages show; a bill of two notes is two
   invoices here. It keeps the shared invoice screen's key order unchanged.
-- **NOT BUILT** a note or rejection line of an item kept in batches (the screen refuses it with
-  the reason): the batch allocation of the invoice is not on the note screen yet.
+- A note or rejection line of an item kept in batches asks its batch (round s27, mocks
+  `stock-note.batch` and `stock-note.batch-new`; sales with batches
+  <https://help.tallysolutions.com/sales-with-batches/> and purchase with batches
+  <https://help.tallysolutions.com/purchase-with-batches/>, read 2026-11-30: "Select an active
+  Batch or create a New Number"). Goods going out (a delivery note, a rejection out) name a batch
+  the books hold; goods coming in (a receipt note, a rejection in) may name a New Number, with
+  its Mfg and Expiry dates when the item tracks them, created when the note is saved, as on the
+  invoice. An existing batch's dates are its master's, shown and not typed.
+- **DIFFERENT** one batch per note line: a quantity from two batches is two lines, where the
+  product opens an allocation box with a row per godown and batch. The figures are the same.
 - **NOT BUILT** an invoice line that bills only part of a note's quantity under the number of one
   line and the rest without: every stock line of the invoice takes the number.
 - **DELIBERATE** an invoice line with no tracking number moves stock as before. An older release's
@@ -2191,8 +2207,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - **DIFFERENT** the screen asks no rate or amount on a count line: the store values a shortage at
   the item's costing method and ignores a count's own value, so a typed value would be a number
   shown and not used.
-- **NOT BUILT** on the screen, counting an item kept in batches: the line is refused with that
-  reason (the API takes a batch).
+- A count of an item kept in batches asks the batch after the godown, one line per batch, each
+  with the engine's book for that batch (round s27, mock `physical-stock.batch`; the physical
+  stock page: "its godown and batch"). A count names a batch the books hold. The store now
+  takes two counts of one item and godown in different batches on one date (it refused them as
+  two counts of one item and godown before round s27).
 
 ### Sales and purchase orders (round s25, engine, API and CLI)
 

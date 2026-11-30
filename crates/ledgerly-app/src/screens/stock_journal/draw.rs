@@ -21,24 +21,45 @@ use crate::ui::page_head::page_head_numbered;
 use crate::ui::prov::ProvKind;
 use crate::ui::{bold_font, para_text, tokens};
 
-/// The columns with the godown (a company with more than one godown).
-const COLS_GODOWN: [Col; 6] = [
-    Col::text("#", 36.0),
-    Col::rest("Item"),
-    Col::text("Godown", 170.0),
-    Col::num("Quantity", 130.0),
-    Col::num("Rate", 130.0),
-    Col::num("Amount", 150.0),
-];
+/// What one column of a side's table holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cell {
+    Number,
+    Item,
+    Godown,
+    Batch,
+    Mfg,
+    Expiry,
+    Qty,
+    Rate,
+    Amount,
+}
 
-/// The columns without it.
-const COLS: [Col; 5] = [
-    Col::text("#", 36.0),
-    Col::rest("Item"),
-    Col::num("Quantity", 130.0),
-    Col::num("Rate", 130.0),
-    Col::num("Amount", 150.0),
-];
+/// The columns of a side: the item, the godown (a company with more than one godown), the batch
+/// with the Mfg and Expiry dates when a row's item is kept in batches and tracks them (round
+/// s27), the quantity, rate and amount.
+fn columns(godown: bool, (batch, mfg, expiry): (bool, bool, bool)) -> Vec<(Col, Cell)> {
+    let mut cols = vec![
+        (Col::text("#", 36.0), Cell::Number),
+        (Col::rest("Item"), Cell::Item),
+    ];
+    if godown {
+        cols.push((Col::text("Godown", 170.0), Cell::Godown));
+    }
+    if batch {
+        cols.push((Col::text("Batch", 205.0), Cell::Batch));
+    }
+    if mfg {
+        cols.push((Col::text("Mfg date", 130.0), Cell::Mfg));
+    }
+    if expiry {
+        cols.push((Col::text("Expiry date", 130.0), Cell::Expiry));
+    }
+    cols.push((Col::num("Quantity", 130.0), Cell::Qty));
+    cols.push((Col::num("Rate", 130.0), Cell::Rate));
+    cols.push((Col::num("Amount", 150.0), Cell::Amount));
+    cols
+}
 
 /// What the empty row at the end of a side says.
 const NEXT_ITEM_HINT: &str = "Next item, or Enter on empty to end the list";
@@ -176,7 +197,11 @@ impl StockJournalScreen {
                             }
                         }
                         let note = self.mfg_note(masters);
-                        self.draw_foot(ui, base, &mut cx, note.as_ref());
+                        let batches = [JournalSide::Source, JournalSide::Destination]
+                            .iter()
+                            .flat_map(|&side| self.draft.rows(side))
+                            .any(|r| super::draft::batch_item(masters, r).is_some());
+                        self.draw_foot(ui, base, &mut cx, (note.as_ref(), batches));
                     });
                 });
         });
@@ -185,6 +210,7 @@ impl StockJournalScreen {
         {
             let caption = match self.focus {
                 JournalField::Godown(..) | JournalField::Mfg(MfgField::Godown) => "Godowns",
+                JournalField::Batch(..) => "Batches",
                 JournalField::Mfg(MfgField::AddLedger(_)) => "Ledgers",
                 JournalField::Mfg(
                     MfgField::Product
@@ -195,6 +221,8 @@ impl StockJournalScreen {
                 )
                 | JournalField::Date
                 | JournalField::Item(..)
+                | JournalField::BatchMfg(..)
+                | JournalField::BatchExpiry(..)
                 | JournalField::Qty(..)
                 | JournalField::Rate(..)
                 | JournalField::Narration => "Stock items",
@@ -258,8 +286,17 @@ impl StockJournalScreen {
                     row.godown = None;
                 }
             }
+            JournalField::Batch(side, i) => {
+                if let Some(row) = self.draft.rows_mut(side).get_mut(i)
+                    && row.batch.is_some()
+                {
+                    row.batch = None;
+                }
+            }
             JournalField::Mfg(f) => self.mfg_forget(f),
             JournalField::Date
+            | JournalField::BatchMfg(..)
+            | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
             | JournalField::Narration => {}
@@ -354,11 +391,52 @@ impl StockJournalScreen {
             );
         });
         ui.add_space(6.0);
-        let godown = asks_godown(masters);
-        let cols: &[Col] = if godown { &COLS_GODOWN } else { &COLS };
+        // The batch columns, and each row's batch item with what it tracks (round s27).
+        let tracks: Vec<(bool, bool, bool)> = self
+            .draft
+            .rows(side)
+            .iter()
+            .map(|r| {
+                super::draft::batch_item(masters, r).map_or((false, false, false), |it| {
+                    (true, it.track_mfg_date, it.use_expiry_dates)
+                })
+            })
+            .collect();
+        let layout = columns(
+            asks_godown(masters),
+            (
+                tracks.iter().any(|t| t.0),
+                tracks.iter().any(|t| t.1),
+                tracks.iter().any(|t| t.2),
+            ),
+        );
+        let cols: Vec<Col> = layout.iter().map(|(c, _)| *c).collect();
+        // A new batch number reads "HS-02 · New Number" while its cell is not typed in.
+        let new_numbers: Vec<Option<String>> = (0..self.draft.rows(side).len())
+            .map(|i| self.draft.new_number_label(masters, side, i))
+            .collect();
+        // An existing batch's dates are its master's, shown and not typed here.
+        let master_dates: Vec<Option<(String, String)>> = self
+            .draft
+            .rows(side)
+            .iter()
+            .map(|r| {
+                let item = super::draft::batch_item(masters, r)?;
+                let b =
+                    crate::screens::batch_line::existing(masters, item, r.batch, &r.batch_text)?;
+                let show = |d: Option<ledgerly_core::Date>| {
+                    d.map_or_else(String::new, crate::ui::format::date)
+                };
+                Some((show(b.mfg), show(b.expiry)))
+            })
+            .collect();
+        let focus = cx.focus;
         let focused = match cx.focus {
             JournalField::Item(s, i)
             | JournalField::Godown(s, i)
+            | JournalField::Batch(s, i)
+            | JournalField::BatchMfg(s, i)
+            | JournalField::BatchExpiry(s, i)
             | JournalField::Qty(s, i)
             | JournalField::Rate(s, i)
                 if s == side =>
@@ -367,6 +445,9 @@ impl StockJournalScreen {
             }
             JournalField::Item(..)
             | JournalField::Godown(..)
+            | JournalField::Batch(..)
+            | JournalField::BatchMfg(..)
+            | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
             | JournalField::Date
@@ -400,18 +481,20 @@ impl StockJournalScreen {
         let count = rows.len();
         sheet::lines(
             ui,
-            cols,
+            &cols,
             count,
             |r| focused == Some(r),
             |ui, r, c| {
                 let Some(row) = rows.get_mut(r) else {
                     return;
                 };
-                let col = if godown || c < 2 { c } else { c + 1 };
+                let Some(&(_, cell)) = layout.get(c) else {
+                    return;
+                };
                 let id = |what: &str| base.with((what, side_index(side), r));
-                match col {
-                    0 => cell_text(ui, &r.saturating_add(1).to_string()),
-                    1 => {
+                match cell {
+                    Cell::Number => cell_text(ui, &r.saturating_add(1).to_string()),
+                    Cell::Item => {
                         let hint = if row.is_blank() { NEXT_ITEM_HINT } else { "" };
                         field(
                             ui,
@@ -423,7 +506,7 @@ impl StockJournalScreen {
                             false,
                         );
                     }
-                    2 => {
+                    Cell::Godown => {
                         field(
                             ui,
                             cx,
@@ -434,7 +517,71 @@ impl StockJournalScreen {
                             false,
                         );
                     }
-                    3 => {
+                    Cell::Batch => {
+                        if tracks.get(r).is_some_and(|t| t.0) {
+                            let typing = focus == JournalField::Batch(side, r);
+                            let hint = if typing { "Pick a batch" } else { "" };
+                            match new_numbers.get(r).cloned().flatten() {
+                                Some(mut label) if !typing => {
+                                    field(
+                                        ui,
+                                        cx,
+                                        id("batch"),
+                                        JournalField::Batch(side, r),
+                                        &mut label,
+                                        ("Batch", ""),
+                                        false,
+                                    );
+                                }
+                                Some(_) | None => {
+                                    field(
+                                        ui,
+                                        cx,
+                                        id("batch"),
+                                        JournalField::Batch(side, r),
+                                        &mut row.batch_text,
+                                        ("Batch", hint),
+                                        false,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    Cell::Mfg | Cell::Expiry => {
+                        let mfg = cell == Cell::Mfg;
+                        let asks = tracks.get(r).is_some_and(|t| if mfg { t.1 } else { t.2 });
+                        if !asks {
+                            return;
+                        }
+                        if let Some(Some((m, e))) = master_dates.get(r) {
+                            cell_text(ui, if mfg { m } else { e });
+                            return;
+                        }
+                        let (at, text, name) = if mfg {
+                            (
+                                JournalField::BatchMfg(side, r),
+                                &mut row.mfg_text,
+                                "Mfg date",
+                            )
+                        } else {
+                            (
+                                JournalField::BatchExpiry(side, r),
+                                &mut row.expiry_text,
+                                "Expiry date",
+                            )
+                        };
+                        let hint = if focus == at { "dd-mm-yyyy" } else { "" };
+                        field(
+                            ui,
+                            cx,
+                            id(if mfg { "mfg" } else { "expiry" }),
+                            at,
+                            text,
+                            (name, hint),
+                            false,
+                        );
+                    }
+                    Cell::Qty => {
                         if let Some(unit) = units.get(r).filter(|u| !u.is_empty()) {
                             cell_text(ui, unit);
                         }
@@ -448,7 +595,7 @@ impl StockJournalScreen {
                             true,
                         );
                     }
-                    4 => {
+                    Cell::Rate => {
                         field(
                             ui,
                             cx,
@@ -459,7 +606,7 @@ impl StockJournalScreen {
                             true,
                         );
                     }
-                    _ => cell_text(ui, amounts.get(r).map_or("", String::as_str)),
+                    Cell::Amount => cell_text(ui, amounts.get(r).map_or("", String::as_str)),
                 }
             },
         );
@@ -509,7 +656,16 @@ impl StockJournalScreen {
     }
 
     /// The foot: the narration and the notice.
-    fn draw_foot(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>, mfg: Option<&(bool, String)>) {
+    ///
+    /// `batches` is whether a row's item is kept in batches: the note then says where the batches
+    /// come from (mock `stock-journal.batch`).
+    fn draw_foot(
+        &mut self,
+        ui: &mut Ui,
+        base: Id,
+        cx: &mut Cx<'_>,
+        (mfg, batches): (Option<&(bool, String)>, bool),
+    ) {
         let notice = self.notice.clone();
         sheet::foot(ui, |left, _right| {
             sheet::fld(
@@ -543,7 +699,11 @@ impl StockJournalScreen {
                     Some((false, text)) => sheet::hint(left, text),
                     None => sheet::hint(
                         left,
-                        &crate::i18n::lit("A stock journal changes stock only, no account."),
+                        &crate::i18n::lit(if batches {
+                            "The source names a batch the books hold; a new batch number on the destination is created when the journal is saved."
+                        } else {
+                            "A stock journal changes stock only, no account."
+                        }),
                     ),
                 },
             }

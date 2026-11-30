@@ -26,6 +26,7 @@ use ledgerly_model::{BaseVoucherKind, Books, JournalSide, Masters};
 use crate::i18n::Tr;
 use crate::keymap::{self, Action, Keymap};
 use crate::screen::KeyHint;
+use crate::screens::batch_line::{self, BatchChoice};
 use crate::screens::item_invoice::extras::Extras;
 use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
 use crate::screens::wire::{Done, Latest};
@@ -43,6 +44,12 @@ pub enum JournalField {
     Item(JournalSide, usize),
     /// The godown of a row (a company with more than one godown).
     Godown(JournalSide, usize),
+    /// The batch of a row of an item kept in batches (round s27).
+    Batch(JournalSide, usize),
+    /// A new batch's manufacturing date (an item that tracks it).
+    BatchMfg(JournalSide, usize),
+    /// A new batch's expiry date (an item that uses expiry dates).
+    BatchExpiry(JournalSide, usize),
     /// The quantity of a row.
     Qty(JournalSide, usize),
     /// The rate of a row.
@@ -76,6 +83,7 @@ pub struct StockJournalScreen {
     notice: Option<JournalNotice>,
     confirm_discard: bool,
     outbox: Option<ledgerly_model::Voucher>,
+    new_batches: Vec<ledgerly_model::Batch>,
     posting: Option<Ticket<CommandReply>>,
     extras: Extras,
     mfg: Option<MfgState>,
@@ -214,6 +222,7 @@ impl StockJournalScreen {
             notice: None,
             confirm_discard: false,
             outbox: None,
+            new_batches: Vec::new(),
             posting: None,
             extras: Extras::default(),
             mfg: None,
@@ -324,8 +333,13 @@ impl StockJournalScreen {
             }
             return;
         }
-        match self.draft.build(masters, self.fy) {
-            Ok(v) => {
+        let built = self
+            .draft
+            .planned_batches(masters)
+            .and_then(|batches| Ok((batches, self.draft.build(masters, self.fy)?)));
+        match built {
+            Ok((batches, v)) => {
+                self.new_batches = batches;
                 self.outbox = Some(v);
                 self.notice = Some(JournalNotice::Info(
                     "Checking with the engine...".to_owned(),
@@ -338,6 +352,12 @@ impl StockJournalScreen {
     /// The voucher the user asked to save, once.
     pub fn take_save_request(&mut self) -> Option<ledgerly_model::Voucher> {
         self.outbox.take()
+    }
+
+    /// The new batch numbers of the journal taken by [`Self::take_save_request`], once: they are
+    /// created before it is posted (round s27).
+    pub fn take_new_batches(&mut self) -> Vec<ledgerly_model::Batch> {
+        std::mem::take(&mut self.new_batches)
     }
 
     /// Shows the engine's answer: a posted journal starts a fresh one with the same date; anything
@@ -397,15 +417,23 @@ impl StockJournalScreen {
                 } else if asks_godown(masters) {
                     JournalField::Godown(side, i)
                 } else {
-                    JournalField::Qty(side, i)
+                    self.after_godown(masters, side, i)
                 }
             }
             JournalField::Godown(side, i) => {
                 if !self.pick_godown(masters, side, i) {
                     return;
                 }
-                JournalField::Qty(side, i)
+                self.after_godown(masters, side, i)
             }
+            JournalField::Batch(side, i) => {
+                if !self.pick_batch(masters, side, i) {
+                    return;
+                }
+                self.after_batch(masters, field)
+            }
+            JournalField::BatchMfg(..) => self.after_batch(masters, field),
+            JournalField::BatchExpiry(side, i) => JournalField::Qty(side, i),
             JournalField::Qty(side, i) => JournalField::Rate(side, i),
             JournalField::Rate(side, i) => {
                 self.draft.keep_tails();
@@ -449,6 +477,101 @@ impl StockJournalScreen {
         true
     }
 
+    /// The item of row `i` of `side` when it is kept in batches.
+    fn batch_item<'m>(
+        &self,
+        masters: &'m Masters,
+        side: JournalSide,
+        i: usize,
+    ) -> Option<&'m ledgerly_model::StockItem> {
+        self.draft
+            .rows(side)
+            .get(i)
+            .and_then(|r| draft::batch_item(masters, r))
+    }
+
+    /// The box after the godown: the batch for an item kept in batches, else the quantity.
+    fn after_godown(&self, masters: &Masters, side: JournalSide, i: usize) -> JournalField {
+        if self.batch_item(masters, side, i).is_some() {
+            JournalField::Batch(side, i)
+        } else {
+            JournalField::Qty(side, i)
+        }
+    }
+
+    /// The box after `from` (the batch or a new batch's Mfg date): the dates a new batch's item
+    /// tracks, then the quantity. An existing batch's dates are its master's, not typed here.
+    fn after_batch(&self, masters: &Masters, from: JournalField) -> JournalField {
+        let (JournalField::Batch(side, i)
+        | JournalField::BatchMfg(side, i)
+        | JournalField::BatchExpiry(side, i)) = from
+        else {
+            return from;
+        };
+        let Some(item) = self.batch_item(masters, side, i) else {
+            return JournalField::Qty(side, i);
+        };
+        let new =
+            self.draft.rows(side).get(i).is_some_and(|r| {
+                batch_line::existing(masters, item, r.batch, &r.batch_text).is_none()
+            });
+        if !new {
+            return JournalField::Qty(side, i);
+        }
+        if from == JournalField::Batch(side, i) && item.track_mfg_date {
+            return JournalField::BatchMfg(side, i);
+        }
+        if from != JournalField::BatchExpiry(side, i) && item.use_expiry_dates {
+            return JournalField::BatchExpiry(side, i);
+        }
+        JournalField::Qty(side, i)
+    }
+
+    /// The batches row `i` of `side` may take, filtered by what is typed; New Number only on the
+    /// Destination, as goods leave a batch that exists ([`batch_line::choices`]).
+    fn batch_choices(&self, masters: &Masters, side: JournalSide, i: usize) -> Vec<BatchChoice> {
+        let (Some(item), Some(row)) = (
+            self.batch_item(masters, side, i),
+            self.draft.rows(side).get(i),
+        ) else {
+            return Vec::new();
+        };
+        batch_line::choices(
+            masters,
+            item,
+            &row.batch_text,
+            side == JournalSide::Destination,
+        )
+    }
+
+    /// Picks the highlighted batch for row `i` of `side`, or keeps the one already picked.
+    /// `false` (with the reason shown) when nothing fits.
+    fn pick_batch(&mut self, masters: &Masters, side: JournalSide, i: usize) -> bool {
+        if self
+            .draft
+            .rows(side)
+            .get(i)
+            .is_some_and(|r| r.batch.is_some())
+        {
+            return true;
+        }
+        let choices = self.batch_choices(masters, side, i);
+        let Some(choice) = choices.get(self.pick).or_else(|| choices.first()).cloned() else {
+            let typed = self
+                .draft
+                .rows(side)
+                .get(i)
+                .map_or("", |r| r.batch_text.as_str());
+            self.notice = Some(JournalNotice::Error(batch_line::no_choice(typed)));
+            return false;
+        };
+        if let Some(row) = self.draft.rows_mut(side).get_mut(i) {
+            row.batch = choice.id;
+            row.batch_text = choice.name;
+        }
+        true
+    }
+
     /// As [`Self::pick_item`] for the godown.
     fn pick_godown(&mut self, masters: &Masters, side: JournalSide, i: usize) -> bool {
         let pick = self.pick;
@@ -487,6 +610,9 @@ impl StockJournalScreen {
         }
         let (JournalField::Item(side, i)
         | JournalField::Godown(side, i)
+        | JournalField::Batch(side, i)
+        | JournalField::BatchMfg(side, i)
+        | JournalField::BatchExpiry(side, i)
         | JournalField::Qty(side, i)
         | JournalField::Rate(side, i)) = self.focus
         else {
@@ -525,8 +651,18 @@ impl StockJournalScreen {
                 }
                 Some(_) | None => Vec::new(),
             },
+            JournalField::Batch(side, i) => match self.draft.rows(side).get(i) {
+                Some(row) if row.batch.is_none() => self
+                    .batch_choices(masters, side, i)
+                    .into_iter()
+                    .map(|c| c.label)
+                    .collect(),
+                Some(_) | None => Vec::new(),
+            },
             JournalField::Mfg(f) => self.mfg_labels(masters, f),
             JournalField::Date
+            | JournalField::BatchMfg(..)
+            | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
             | JournalField::Narration => Vec::new(),
@@ -561,7 +697,13 @@ impl StockJournalScreen {
             return;
         };
         if let Some(v) = self.take_save_request() {
-            self.posting = Some(submit::send_voucher(worker, Vec::new(), v));
+            // The new batch numbers the Destination names are created first, then the journal.
+            let batches = self
+                .take_new_batches()
+                .into_iter()
+                .map(ledgerly_api::Command::CreateBatch)
+                .collect();
+            self.posting = Some(submit::send_voucher(worker, batches, v));
             ui.ctx().request_repaint();
         }
         if let Some(inputs) = self.mfg_outbox.take() {

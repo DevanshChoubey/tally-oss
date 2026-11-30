@@ -11,18 +11,26 @@
 //! order moves no stock (<https://help.tallysolutions.com/sales-order-tally/>, read 2026-11-29).
 //! A delivery or receipt note's row may name the party's pending order it delivers against
 //! (<https://help.tallysolutions.com/delivery-note/>, read 2026-11-29).
+//!
+//! An item kept in batches takes its batch on the row (round s27; sales with batches,
+//! <https://help.tallysolutions.com/sales-with-batches/>, and purchase with batches,
+//! <https://help.tallysolutions.com/purchase-with-batches/>, read 2026-11-30: "Select an active
+//! Batch or create a New Number"). Goods coming in (a receipt note, a rejection in) may name a
+//! new batch number, created when the note is saved with the dates typed for it; goods going out
+//! name a batch that exists. One row is one batch: a line from two batches is two rows.
 
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
-    Date, FinancialYear, GodownId, LedgerId, Paise, Qty, Rate, StockItemId, VoucherTypeId,
+    BatchId, Date, FinancialYear, GodownId, LedgerId, Paise, Qty, Rate, StockItemId, VoucherTypeId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, GodownAllocation, InventoryLine, LineRefs, Masters, Voucher, VoucherMode,
-    VoucherStatus,
+    BaseVoucherKind, Batch, GodownAllocation, InventoryLine, LineRefs, Masters, StockItem, Voucher,
+    VoucherMode, VoucherStatus,
 };
 use thiserror::Error;
 
+use crate::screens::batch_line;
 use crate::screens::stock_journal::{JournalRow, asks_godown, number, row_amount};
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, parse_entry_date};
 
@@ -108,6 +116,19 @@ impl NoteKind {
         }
     }
 
+    /// `true` for goods coming in (a receipt note, a rejection in), whose rows may name a new
+    /// batch number (round s27).
+    #[must_use]
+    pub fn takes_new_batches(self) -> bool {
+        match self {
+            NoteKind::ReceiptNote | NoteKind::RejectionIn => true,
+            NoteKind::DeliveryNote
+            | NoteKind::RejectionOut
+            | NoteKind::SalesOrder
+            | NoteKind::PurchaseOrder => false,
+        }
+    }
+
     /// `true` for a delivery or receipt note, whose rows may be made against an order.
     #[must_use]
     pub fn fulfils_orders(self) -> bool {
@@ -143,6 +164,15 @@ pub struct NoteRow {
     pub qty_text: String,
     /// The rate per unit, in rupees.
     pub rate_text: String,
+    /// The existing batch, once picked; `None` with a name in `batch_text` is a new batch
+    /// (round s27).
+    pub batch: Option<BatchId>,
+    /// The text in the batch field: the query, the picked batch's name or a new batch number.
+    pub batch_text: String,
+    /// A new batch's manufacturing date, `dd-mm-yyyy`; empty for none.
+    pub mfg_text: String,
+    /// A new batch's expiry date, `dd-mm-yyyy`; empty for none.
+    pub expiry_text: String,
 }
 
 impl NoteRow {
@@ -151,6 +181,7 @@ impl NoteRow {
     pub fn is_blank(&self) -> bool {
         self.item.is_none()
             && self.godown.is_none()
+            && self.batch.is_none()
             && [
                 &self.item_text,
                 &self.tracking_text,
@@ -159,6 +190,9 @@ impl NoteRow {
                 &self.godown_text,
                 &self.qty_text,
                 &self.rate_text,
+                &self.batch_text,
+                &self.mfg_text,
+                &self.expiry_text,
             ]
             .iter()
             .all(|t| t.trim().is_empty())
@@ -173,6 +207,7 @@ impl NoteRow {
             godown_text: self.godown_text.clone(),
             qty_text: self.qty_text.clone(),
             rate_text: self.rate_text.clone(),
+            ..JournalRow::default()
         }
     }
 
@@ -260,6 +295,54 @@ impl NoteDraft {
             && self.narration.trim().is_empty()
     }
 
+    /// What row `i`'s batch cell reads while it is not being typed in, when the row names a new
+    /// batch number: "HS-02 · New Number" (mock `stock-note.batch-new`). `None` for an existing
+    /// batch, an empty batch, a row whose item is not kept in batches, and goods going out.
+    #[must_use]
+    pub fn new_number_label(&self, masters: &Masters, i: usize) -> Option<String> {
+        let row = self.rows.get(i)?;
+        let item = batch_item(masters, row)?;
+        batch_line::new_number_label(
+            masters,
+            item,
+            row.batch,
+            &row.batch_text,
+            self.kind.takes_new_batches(),
+        )
+    }
+
+    /// The new batch numbers the rows name, in row order, each once per item, with ids after the
+    /// last batch the books hold. Saving the note creates them before the voucher (round s27).
+    /// Only goods coming in name new batches; elsewhere this is empty.
+    ///
+    /// # Errors
+    /// [`NoteError::Line`] when a new batch's date is not a date, or its expiry is before its
+    /// manufacturing date.
+    pub fn planned_batches(&self, masters: &Masters) -> Result<Vec<Batch>, NoteError> {
+        let mut out: Vec<Batch> = Vec::new();
+        if !self.kind.takes_new_batches() {
+            return Ok(out);
+        }
+        for (i, row) in self.rows.iter().enumerate() {
+            let Some(item) = batch_item(masters, row) else {
+                continue;
+            };
+            if !batch_line::is_unplanned(masters, &out, item, row.batch, &row.batch_text) {
+                continue;
+            }
+            let bad = |reason: String| NoteError::Line {
+                line: i.saturating_add(1),
+                reason,
+            };
+            let id = batch_line::next_id(masters, &out).map_err(bad)?;
+            let batch =
+                batch_line::new_batch(item, id, &row.batch_text, &row.mfg_text, &row.expiry_text)
+                    .map_err(bad)?;
+            out.push(batch);
+        }
+        Ok(out)
+    }
+
     /// The typed rows as inventory lines. Blank rows are skipped.
     ///
     /// # Errors
@@ -269,14 +352,17 @@ impl NoteDraft {
         masters: &Masters,
         fy: FinancialYear,
     ) -> Result<Vec<InventoryLine>, NoteError> {
+        let planned = self.planned_batches(masters)?;
         let mut out = Vec::new();
         for (i, row) in self.rows.iter().enumerate() {
             if row.is_blank() {
                 continue;
             }
-            let line = row_line(masters, self.kind, fy, row).map_err(|reason| NoteError::Line {
-                line: i.saturating_add(1),
-                reason,
+            let line = row_line(masters, self.kind, fy, &planned, row).map_err(|reason| {
+                NoteError::Line {
+                    line: i.saturating_add(1),
+                    reason,
+                }
             })?;
             out.push(line);
         }
@@ -386,11 +472,30 @@ fn order_line(
     })
 }
 
+/// The row's item when it is kept in batches.
+fn batch_item<'m>(masters: &'m Masters, row: &NoteRow) -> Option<&'m StockItem> {
+    row.item
+        .and_then(|id| masters.stock_items.get(&id))
+        .filter(|i| i.batches_enabled)
+}
+
+/// The existing batch of `item` the row names: the one picked, or the one of the typed name
+/// (case-insensitive).
+#[must_use]
+pub fn existing_batch<'m>(
+    masters: &'m Masters,
+    item: &StockItem,
+    row: &NoteRow,
+) -> Option<&'m Batch> {
+    batch_line::existing(masters, item, row.batch, &row.batch_text)
+}
+
 /// One typed row as an inventory line.
 fn row_line(
     masters: &Masters,
     kind: NoteKind,
     fy: FinancialYear,
+    planned: &[Batch],
     row: &NoteRow,
 ) -> Result<InventoryLine, String> {
     if kind.is_order() {
@@ -401,13 +506,18 @@ fn row_line(
         .item
         .and_then(|id| masters.stock_items.get(&id))
         .ok_or_else(|| "choose an item".to_owned())?;
-    if item.batches_enabled {
-        // Not built: a note's batch allocation (round s25, PARITY-GAPS).
-        return Err(format!(
-            "'{}' is kept in batches, and a note with batches is not built yet",
-            item.name
-        ));
-    }
+    let batch = if item.batches_enabled {
+        Some(batch_line::resolve(
+            masters,
+            planned,
+            item,
+            row.batch,
+            &row.batch_text,
+            kind.takes_new_batches(),
+        )?)
+    } else {
+        None
+    };
     let tracking = tracking_of(&row.tracking_text)?;
     let qty = number("quantity", &row.qty_text)?;
     let rate = number("rate", &row.rate_text)?;
@@ -447,7 +557,7 @@ fn row_line(
         ledger: None,
         godowns: vec![GodownAllocation {
             godown,
-            batch: None,
+            batch,
             qty: Qty(qty),
             amount,
         }],

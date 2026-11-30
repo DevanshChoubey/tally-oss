@@ -18,14 +18,32 @@ use crate::ui::page_head::page_head_numbered;
 use crate::ui::{para_text, tokens};
 
 /// The columns of the line table, as the mock's `table.lines`.
-const COLS: [Col; 5] = [
-    Col::text("#", 36.0),
-    Col::rest("Item"),
-    Col::text("Godown", 170.0),
+/// What a column of the line table holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cell {
+    Number,
+    Item,
+    Godown,
+    Batch,
+    Book,
+    Counted,
+}
+
+/// The columns: the Batch column only when a row's item is kept in batches (round s27).
+fn columns(batch: bool) -> Vec<(Col, Cell)> {
+    let mut cols = vec![
+        (Col::text("#", 36.0), Cell::Number),
+        (Col::rest("Item"), Cell::Item),
+        (Col::text("Godown", 170.0), Cell::Godown),
+    ];
+    if batch {
+        cols.push((Col::text("Batch", 150.0), Cell::Batch));
+    }
     // The Book heading is painted over this column with the engine tag ([`paint_book_head`]).
-    Col::num("", 130.0),
-    Col::num("Counted", 130.0),
-];
+    cols.push((Col::num("", 130.0), Cell::Book));
+    cols.push((Col::num("Counted", 130.0), Cell::Counted));
+    cols
+}
 
 /// What the empty row at the end says.
 const NEXT_ITEM_HINT: &str = "Next item, or Enter on empty to end the list";
@@ -163,6 +181,7 @@ impl PhysicalStockScreen {
         {
             let caption = match self.focus {
                 CountField::Godown(..) => "Godowns",
+                CountField::Batch(..) => "Batches",
                 CountField::Date
                 | CountField::Item(..)
                 | CountField::Counted(..)
@@ -221,6 +240,11 @@ impl PhysicalStockScreen {
             CountField::Godown(i) => {
                 if let Some(row) = self.draft.rows.get_mut(i) {
                     row.godown = None;
+                }
+            }
+            CountField::Batch(i) => {
+                if let Some(row) = self.draft.rows.get_mut(i) {
+                    row.batch = None;
                 }
             }
             CountField::Date | CountField::Counted(..) | CountField::Narration => {}
@@ -328,7 +352,10 @@ impl PhysicalStockScreen {
             .next()
             .map_or_else(String::new, |g| g.name.clone());
         let focused = match cx.focus {
-            CountField::Item(i) | CountField::Godown(i) | CountField::Counted(i) => Some(i),
+            CountField::Item(i)
+            | CountField::Godown(i)
+            | CountField::Batch(i)
+            | CountField::Counted(i) => Some(i),
             CountField::Date | CountField::Narration => None,
         };
         let units: Vec<String> = self
@@ -345,11 +372,24 @@ impl PhysicalStockScreen {
         let books: Vec<Option<Book>> = (0..self.draft.rows.len())
             .map(|i| self.book(masters, i))
             .collect();
+        let batch_rows: Vec<bool> = self
+            .draft
+            .rows
+            .iter()
+            .map(|r| {
+                r.item
+                    .and_then(|id| masters.stock_items.get(&id))
+                    .is_some_and(|it| it.batches_enabled)
+            })
+            .collect();
+        let layout = columns(batch_rows.iter().any(|b| *b));
+        let cols: Vec<Col> = layout.iter().map(|(c, _)| *c).collect();
+        let book_at = layout.iter().position(|(_, c)| *c == Cell::Book);
         let count = self.draft.rows.len();
         let rows = &mut self.draft.rows;
         let heads = sheet::lines(
             ui,
-            &COLS,
+            &cols,
             count,
             |r| focused == Some(r),
             |ui, r, c| {
@@ -358,9 +398,12 @@ impl PhysicalStockScreen {
                 };
                 let id = |what: &str| base.with((what, r));
                 let unit = units.get(r).map_or("", String::as_str);
-                match c {
-                    0 => cell_text(ui, &r.saturating_add(1).to_string()),
-                    1 => {
+                let Some((_, cell)) = layout.get(c) else {
+                    return;
+                };
+                match cell {
+                    Cell::Number => cell_text(ui, &r.saturating_add(1).to_string()),
+                    Cell::Item => {
                         let hint = if row.is_blank() { NEXT_ITEM_HINT } else { "" };
                         field(
                             ui,
@@ -372,7 +415,7 @@ impl PhysicalStockScreen {
                             false,
                         );
                     }
-                    2 => {
+                    Cell::Godown => {
                         if godown_asked {
                             field(
                                 ui,
@@ -387,7 +430,20 @@ impl PhysicalStockScreen {
                             cell_text(ui, &only_godown);
                         }
                     }
-                    3 => match books.get(r).cloned().flatten() {
+                    Cell::Batch => {
+                        if batch_rows.get(r).copied().unwrap_or(false) {
+                            field(
+                                ui,
+                                cx,
+                                id("batch"),
+                                CountField::Batch(r),
+                                &mut row.batch_text,
+                                ("Batch", ""),
+                                false,
+                            );
+                        }
+                    }
+                    Cell::Book => match books.get(r).cloned().flatten() {
                         Some(Book::Held(qty)) => {
                             cell_figure(ui, format!("{} {unit}", qty.0.normalize()).trim());
                         }
@@ -400,7 +456,7 @@ impl PhysicalStockScreen {
                         }
                         None => {}
                     },
-                    _ => {
+                    Cell::Counted => {
                         if !unit.is_empty() {
                             cell_text(ui, unit);
                         }
@@ -417,7 +473,7 @@ impl PhysicalStockScreen {
                 }
             },
         );
-        if let Some(rect) = heads.get(3) {
+        if let Some(rect) = book_at.and_then(|at| heads.get(at)) {
             paint_book_head(ui, *rect);
         }
         ui.add_space(8.0);

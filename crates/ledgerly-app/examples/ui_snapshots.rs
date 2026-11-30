@@ -2829,6 +2829,7 @@ fn godavari_orders_file(dir: &Path) -> Api {
             },
             qty_text: qty.to_owned(),
             rate_text: rate.to_owned(),
+            ..NoteRow::default()
         };
         let mut v = note.draft.build(&books.masters, fy).unwrap();
         v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
@@ -6221,6 +6222,72 @@ fn light_shots() -> Vec<Shot> {
         .wait(30)
         .expect("Physical Stock", None)
         .on(Fixture::GodavariGodowns),
+        // Round s27: the mock's batch states, on the sample with the drip kit kept in batches
+        // (KIT-2610 and KIT-2611) and one godown, so a batch item's batch comes after its item.
+        // A delivery note: the batch list offers the item's batches with their Mfg dates.
+        shot("stock-note.batch", &[(Key::F8, Modifiers::ALT)])
+            .type_text("Kisan")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .wait(20)
+            .expect("Delivery Note", None)
+            .on(Fixture::GodavariBatches),
+        // A receipt note into a new batch number, its Mfg date typed on the line.
+        shot("stock-note.batch-new", &[(Key::F9, Modifiers::ALT)])
+            .type_text("Rupa")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("KIT-2612")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("18-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("6")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("5400")
+            .wait(20)
+            .expect("Receipt Note", None)
+            .on(Fixture::GodavariBatches),
+        // A count by batch: 4 in KIT-2610 and 7 in KIT-2611, each book the engine's.
+        shot("physical-stock.batch", &[(Key::F7, Modifiers::COMMAND)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("2610")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("4")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("2611")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("7")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .expect("Physical Stock", None)
+            .on(Fixture::GodavariBatches),
+        // A stock journal from KIT-2610 into a new batch KIT-2612, the rates typed.
+        shot("stock-journal.batch", &[(Key::F7, Modifiers::ALT)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("2610")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("3")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("5400")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("KIT-2612")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("21-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("3")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("5400")
+            .wait(20)
+            .expect("Stock Journal", None)
+            .on(Fixture::GodavariBatches),
         // Round s25: the mock's `order.*`. Ctrl+F8 and Ctrl+F9 open the orders from Home with the
         // keyboard on the party; the Order No. starts as the number the engine predicts.
         order_line(

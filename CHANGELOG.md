@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same figures as the screens. `ledgerly stock note` posts a delivery note, receipt note,
   rejection in or rejection out, with a godown, batch, tracking number and order number on each
   line; the engine checks it as it checks a note saved on the screen.
+- **Batches on notes, stock journals and physical stock** (round s27). A delivery note, receipt
+  note, rejection, stock journal or physical stock line of an item kept in batches asks its
+  batch. Goods coming in (a receipt note, a rejection in, a stock journal's Destination) may name
+  a new batch number with its dates, created when the voucher is saved; goods going out and
+  counts name a batch the books hold. A count's book quantity is the batch's.
+- **Sub-godowns in the Godown Summary** (round s27). Each sub-godown is listed under its parent,
+  the parent's row summing its hierarchy.
 - **Budgets and the Budget Variance** (round s26). Budgets have a Name, Under and Period of
   Budget, with lines on groups and ledgers (On Closing Balance or On Nett Transactions) and on
   cost centres (Expenses, Income or Closing Balance). They are kept in the company file as

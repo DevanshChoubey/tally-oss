@@ -26,7 +26,9 @@
 mod draft;
 mod draw;
 
-pub use draft::{NOT_APPLICABLE, NoteDraft, NoteError, NoteKind, NoteRow, order_of, tracking_of};
+pub use draft::{
+    NOT_APPLICABLE, NoteDraft, NoteError, NoteKind, NoteRow, existing_batch, order_of, tracking_of,
+};
 
 use crate::worker::Poll;
 
@@ -38,6 +40,7 @@ use ledgerly_model::{Books, Masters};
 use crate::i18n::Tr;
 use crate::keymap::{self, Action, Keymap};
 use crate::screen::KeyHint;
+use crate::screens::batch_line::{self, BatchChoice};
 use crate::screens::item_invoice::extras::Extras;
 use crate::screens::voucher_entry::{
     OpenError, PickerItem, format_entry_date, parse_entry_date, search_ledgers,
@@ -63,6 +66,12 @@ pub enum NoteField {
     Tracking(usize),
     /// The godown of a row (a company with more than one godown).
     Godown(usize),
+    /// The batch of a row whose item is kept in batches (round s27).
+    Batch(usize),
+    /// A new batch's manufacturing date, when the item tracks it (round s27).
+    Mfg(usize),
+    /// A new batch's expiry date, when the item uses expiry dates (round s27).
+    Expiry(usize),
     /// The quantity of a row.
     Qty(usize),
     /// The rate of a row.
@@ -107,6 +116,8 @@ pub struct StockNoteScreen {
     notice: Option<NoteNotice>,
     confirm_discard: bool,
     outbox: Option<ledgerly_model::Voucher>,
+    /// The new batch numbers the note in the outbox names, created before it is posted.
+    new_batches: Vec<ledgerly_model::Batch>,
     posting: Option<Ticket<CommandReply>>,
     extras: Extras,
     /// The engine's bills pending list of the note's side, as on the date it was asked for.
@@ -191,6 +202,7 @@ impl StockNoteScreen {
             notice: None,
             confirm_discard: false,
             outbox: None,
+            new_batches: Vec::new(),
             posting: None,
             extras: Extras::default(),
             pending: None,
@@ -280,8 +292,13 @@ impl StockNoteScreen {
     /// Ctrl+A: checks the note and, when it builds, leaves it for posting
     /// ([`Self::take_save_request`]).
     pub fn save(&mut self, masters: &Masters) {
-        match self.draft.build(masters, self.fy) {
-            Ok(v) => {
+        let built = self
+            .draft
+            .planned_batches(masters)
+            .and_then(|batches| Ok((batches, self.draft.build(masters, self.fy)?)));
+        match built {
+            Ok((batches, v)) => {
+                self.new_batches = batches;
                 self.outbox = Some(v);
                 self.notice = Some(NoteNotice::Info("Checking with the engine...".to_owned()));
             }
@@ -292,6 +309,12 @@ impl StockNoteScreen {
     /// The voucher the user asked to save, once.
     pub fn take_save_request(&mut self) -> Option<ledgerly_model::Voucher> {
         self.outbox.take()
+    }
+
+    /// The new batch numbers of the voucher taken by [`Self::take_save_request`], once: they are
+    /// created before it is posted (round s27).
+    pub fn take_new_batches(&mut self) -> Vec<ledgerly_model::Batch> {
+        std::mem::take(&mut self.new_batches)
     }
 
     /// Shows the engine's answer: a posted note starts a fresh one with the same date; anything
@@ -365,21 +388,28 @@ impl StockNoteScreen {
                     NoteField::Tracking(i)
                 }
             }
-            NoteField::Due(i) => NoteField::Qty(i),
+            NoteField::Due(i) | NoteField::Expiry(i) => NoteField::Qty(i),
             NoteField::Tracking(i) => {
                 self.pick_tracking(masters, i);
                 if crate::screens::stock_journal::asks_godown(masters) {
                     NoteField::Godown(i)
                 } else {
-                    NoteField::Qty(i)
+                    self.after_godown(masters, i)
                 }
             }
             NoteField::Godown(i) => {
                 if !self.pick_godown(masters, i) {
                     return;
                 }
-                NoteField::Qty(i)
+                self.after_godown(masters, i)
             }
+            NoteField::Batch(i) => {
+                if !self.pick_batch(masters, i) {
+                    return;
+                }
+                self.after_batch(masters, i, NoteField::Batch(i))
+            }
+            NoteField::Mfg(i) => self.after_batch(masters, i, NoteField::Mfg(i)),
             NoteField::Qty(i) => NoteField::Rate(i),
             NoteField::Rate(i) => {
                 self.draft.keep_tail();
@@ -389,6 +419,85 @@ impl StockNoteScreen {
         };
         self.draft.keep_tail();
         self.go(next);
+    }
+
+    /// The item of row `i` when it is kept in batches.
+    fn batch_item<'m>(
+        &self,
+        masters: &'m Masters,
+        i: usize,
+    ) -> Option<&'m ledgerly_model::StockItem> {
+        self.draft
+            .rows
+            .get(i)
+            .and_then(|r| r.item)
+            .and_then(|id| masters.stock_items.get(&id))
+            .filter(|it| it.batches_enabled)
+    }
+
+    /// The box after the godown: the batch for an item kept in batches, else the quantity.
+    fn after_godown(&self, masters: &Masters, i: usize) -> NoteField {
+        if self.batch_item(masters, i).is_some() {
+            NoteField::Batch(i)
+        } else {
+            NoteField::Qty(i)
+        }
+    }
+
+    /// The box after `from` (the batch or the Mfg date): a new batch's dates the item tracks,
+    /// then the quantity. An existing batch's dates are its master's, not typed here.
+    fn after_batch(&self, masters: &Masters, i: usize, from: NoteField) -> NoteField {
+        let Some(item) = self.batch_item(masters, i) else {
+            return NoteField::Qty(i);
+        };
+        let new = self
+            .draft
+            .rows
+            .get(i)
+            .is_some_and(|r| existing_batch(masters, item, r).is_none());
+        if !new {
+            return NoteField::Qty(i);
+        }
+        if from == NoteField::Batch(i) && item.track_mfg_date {
+            return NoteField::Mfg(i);
+        }
+        if from != NoteField::Expiry(i) && item.use_expiry_dates {
+            return NoteField::Expiry(i);
+        }
+        NoteField::Qty(i)
+    }
+
+    /// The batches row `i` may take, filtered by what is typed, with New Number on goods coming
+    /// in ([`batch_line::choices`]).
+    fn batch_choices(&self, masters: &Masters, i: usize) -> Vec<BatchChoice> {
+        let (Some(item), Some(row)) = (self.batch_item(masters, i), self.draft.rows.get(i)) else {
+            return Vec::new();
+        };
+        batch_line::choices(
+            masters,
+            item,
+            &row.batch_text,
+            self.draft.kind.takes_new_batches(),
+        )
+    }
+
+    /// Picks the highlighted batch for row `i`, or keeps the one already picked. `false` (with
+    /// the reason shown) when nothing fits: goods going out name a batch that exists.
+    fn pick_batch(&mut self, masters: &Masters, i: usize) -> bool {
+        if self.draft.rows.get(i).is_some_and(|r| r.batch.is_some()) {
+            return true;
+        }
+        let choices = self.batch_choices(masters, i);
+        let Some(choice) = choices.get(self.pick).or_else(|| choices.first()).cloned() else {
+            let typed = self.draft.rows.get(i).map_or("", |r| r.batch_text.as_str());
+            self.notice = Some(NoteNotice::Error(batch_line::no_choice(typed)));
+            return false;
+        };
+        if let Some(row) = self.draft.rows.get_mut(i) {
+            row.batch = choice.id;
+            row.batch_text = choice.name;
+        }
+        true
     }
 
     /// A delivery or receipt note's row takes the note's own number, the New Number the engine
@@ -566,6 +675,9 @@ impl StockNoteScreen {
         | NoteField::Due(i)
         | NoteField::Tracking(i)
         | NoteField::Godown(i)
+        | NoteField::Batch(i)
+        | NoteField::Mfg(i)
+        | NoteField::Expiry(i)
         | NoteField::Qty(i)
         | NoteField::Rate(i)) = self.focus
         else {
@@ -677,8 +789,18 @@ impl StockNoteScreen {
                 }
                 Some(_) | None => Vec::new(),
             },
+            NoteField::Batch(i) => match self.draft.rows.get(i) {
+                Some(row) if row.batch.is_none() => self
+                    .batch_choices(masters, i)
+                    .into_iter()
+                    .map(|c| c.label)
+                    .collect(),
+                Some(_) | None => Vec::new(),
+            },
             NoteField::Date
             | NoteField::Due(..)
+            | NoteField::Mfg(..)
+            | NoteField::Expiry(..)
             | NoteField::Qty(..)
             | NoteField::Rate(..)
             | NoteField::Narration => Vec::new(),
@@ -799,7 +921,13 @@ impl StockNoteScreen {
             return;
         };
         if let Some(v) = self.take_save_request() {
-            self.posting = Some(submit::send_voucher(worker, Vec::new(), v));
+            // The new batch numbers the rows name are created first, then the note is posted.
+            let batches = self
+                .take_new_batches()
+                .into_iter()
+                .map(ledgerly_api::Command::CreateBatch)
+                .collect();
+            self.posting = Some(submit::send_voucher(worker, batches, v));
             ui.ctx().request_repaint();
         }
     }

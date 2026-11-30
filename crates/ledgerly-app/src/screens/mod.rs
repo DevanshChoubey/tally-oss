@@ -8,6 +8,7 @@ pub mod assist;
 pub mod audit;
 pub mod backup;
 pub mod bank;
+pub mod batch_line;
 pub mod bills_pending;
 pub mod bom;
 pub mod budgets;

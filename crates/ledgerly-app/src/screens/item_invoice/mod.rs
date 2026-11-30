@@ -95,6 +95,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::str::FromStr;
 use thiserror::Error;
 
+pub(crate) use self::allocation::parse_full_date;
 pub use self::allocation::{
     AllocColumn, AllocPanel, AllocRow, BatchHit, GodownHit, alloc_columns, asks_allocations,
     asks_godowns, planned_batches, search_batches, search_godowns,

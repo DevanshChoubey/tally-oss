@@ -218,7 +218,7 @@ fn batch_named<'a>(masters: &'a Masters, item: &StockItem, name: &str) -> Option
 ///
 /// # Errors
 /// A reason in words for any other text.
-pub(super) fn parse_full_date(text: &str) -> Result<Option<Date>, String> {
+pub(crate) fn parse_full_date(text: &str) -> Result<Option<Date>, String> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);

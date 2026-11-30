@@ -433,6 +433,9 @@ impl StockJournalScreen {
             | JournalField::Date
             | JournalField::Item(..)
             | JournalField::Godown(..)
+            | JournalField::Batch(..)
+            | JournalField::BatchMfg(..)
+            | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
             | JournalField::Narration => None,
@@ -481,6 +484,9 @@ impl StockJournalScreen {
             | JournalField::Date
             | JournalField::Item(..)
             | JournalField::Godown(..)
+            | JournalField::Batch(..)
+            | JournalField::BatchMfg(..)
+            | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
             | JournalField::Narration => None,
