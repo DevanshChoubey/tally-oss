@@ -310,10 +310,23 @@ fn opening_a_company_whose_daily_backup_is_due_takes_it() {
     );
 }
 
+/// The folders named with `show_paths_under` are one table for the whole test process: each test
+/// here that names or reads them holds this lock, from no names, so tests run in parallel by
+/// `cargo test` cannot read each other's.
+fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let guard = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    ledgerly_app::ui::shown_path::clear_shown_paths();
+    guard
+}
+
 // ---- the Backup and restore tab --------------------------------------------------------------
 
 #[test]
 fn the_backup_tab_shows_the_settings_and_an_empty_folder() {
+    let _one = one_at_a_time();
     let (path, mut app) = app_with_company("tab-empty");
     // A fixed shown name for the test's folder, so the note reads the same on every machine (a
     // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).
@@ -401,6 +414,7 @@ fn alt_b_backs_up_now_and_the_list_shows_it() {
 /// shown as `~/Documents`.
 #[test]
 fn the_folder_hint_and_the_taken_note_name_paths_as_the_app_shows_them() {
+    let _one = one_at_a_time();
     let (path, mut app) = app_with_company("tab-shown");
     ledgerly_app::ui::shown_path::show_paths_under(
         path.parent().unwrap().to_path_buf(),
@@ -422,6 +436,7 @@ fn the_folder_hint_and_the_taken_note_name_paths_as_the_app_shows_them() {
 /// Ctrl+A restores to it, and a saved folder reopens under its shown name.
 #[test]
 fn the_restore_and_folder_fields_show_paths_as_the_app_shows_them_and_still_name_the_real_file() {
+    let _one = one_at_a_time();
     let (path, mut app) = app_with_company("tab-restore-shown");
     let parent = path.parent().unwrap().to_path_buf();
     ledgerly_app::ui::shown_path::show_paths_under(parent.clone(), "~/Documents");
@@ -459,6 +474,7 @@ fn the_restore_and_folder_fields_show_paths_as_the_app_shows_them_and_still_name
 
 #[test]
 fn enter_then_ctrl_a_restores_the_selected_backup_to_a_new_checked_file() {
+    let _one = one_at_a_time();
     let (path, mut app) = app_with_company("tab-restore");
     // A fixed shown name for the test's folder, so the note reads the same on every machine (a
     // folder under the home folder is shown as `~/...`, and CI's temp dirs are under its home).

@@ -14,15 +14,32 @@ static ALIASES: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 
 /// Makes every path under `real` show as `shown` followed by the rest of the path, for example
 /// `<capture dir>/scripted-saves/a.pdf` as `~/Documents/Ledgerly/a.pdf`. For the capture tool
-/// and tests; the app never calls it. A later call for the same folder replaces the earlier one.
+/// and tests; the app never calls it. A later call for the same folder replaces the earlier one,
+/// and so does a later call giving the same shown name to another folder: a field's text read
+/// back by [`typed_path`] names one folder. Two spellings of one folder (a path and its
+/// canonical form) may share a name.
 pub fn show_paths_under(real: PathBuf, shown: &str) {
+    let shown = shown.trim_end_matches('/').to_owned();
+    let canonical = std::fs::canonicalize(&real).ok();
     let mut aliases = ALIASES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    aliases.retain(|(folder, _)| *folder != real);
-    aliases.push((real, shown.trim_end_matches('/').to_owned()));
+    aliases.retain(|(folder, name)| {
+        let same = canonical.is_some() && std::fs::canonicalize(folder).ok() == canonical;
+        *folder != real && (*name != shown || same)
+    });
+    aliases.push((real, shown));
     // The deepest folder is tried first, so a folder inside another keeps its own name.
     aliases.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.components().count()));
+}
+
+/// Forgets every folder named with [`show_paths_under`]. For tests, which share one process: a
+/// test that names folders starts from none, so another test's names cannot read its fields.
+pub fn clear_shown_paths() {
+    ALIASES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
 }
 
 /// The user's home folder as [`crate::paths::home`] names it (so a test's or capture's override

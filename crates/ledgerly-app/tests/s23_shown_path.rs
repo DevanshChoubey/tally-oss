@@ -17,8 +17,21 @@ fn capture_out() -> PathBuf {
         .join("app-snapshots")
 }
 
+/// The folders named with `show_paths_under` are one table for the whole test process: each test
+/// here that names or reads them holds this lock, from no names, so tests run in parallel by
+/// `cargo test` cannot read each other's.
+fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let guard = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    ledgerly_app::ui::shown_path::clear_shown_paths();
+    guard
+}
+
 #[test]
 fn a_saved_pdf_in_the_capture_folder_shows_the_neutral_folder() {
+    let _one = one_at_a_time();
     show_capture_paths(&capture_out());
     let saved = capture_out()
         .join(CAPTURE_DOCUMENTS)
@@ -30,6 +43,7 @@ fn a_saved_pdf_in_the_capture_folder_shows_the_neutral_folder() {
 
 #[test]
 fn every_capture_flow_path_shows_no_local_folder() {
+    let _one = one_at_a_time();
     show_capture_paths(&capture_out());
     // The names ui_snapshots' ScriptedFile and SaveTarget write, and the folders the engine
     // writes into under the capture folder (backups, raw XML).
@@ -77,6 +91,7 @@ fn every_capture_flow_path_shows_no_local_folder() {
 
 #[test]
 fn a_path_under_home_reads_with_a_tilde() {
+    let _one = one_at_a_time();
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
         return;
     };
@@ -91,6 +106,7 @@ fn a_path_under_home_reads_with_a_tilde() {
 
 #[test]
 fn a_shown_path_in_a_field_reads_back_as_the_real_file() {
+    let _one = one_at_a_time();
     let real = std::env::temp_dir().join("s23-shown-path").join("picked");
     show_paths_under(real.clone(), "~/Picked");
     let file = real.join("masters.xml");
@@ -100,13 +116,32 @@ fn a_shown_path_in_a_field_reads_back_as_the_real_file() {
 }
 
 #[test]
+fn a_shown_name_given_to_a_second_folder_reads_back_as_that_folder() {
+    let _one = one_at_a_time();
+    // A field's text names one file, so a shown name stands for one folder: the later call
+    // replaces the earlier folder. (Seen failing: both folders were kept and the earlier one
+    // read the field back.)
+    let first = std::env::temp_dir().join("s23-shown-path").join("first");
+    let second = std::env::temp_dir().join("s23-shown-path").join("second");
+    show_paths_under(first.clone(), "~/Twice");
+    show_paths_under(second.clone(), "~/Twice");
+    assert_eq!(typed_path("~/Twice/a.ledgerly"), second.join("a.ledgerly"));
+    assert_eq!(
+        shown_path(&first.join("a.ledgerly")),
+        first.join("a.ledgerly").display().to_string()
+    );
+}
+
+#[test]
 fn a_path_outside_every_named_folder_is_shown_as_it_is() {
+    let _one = one_at_a_time();
     let path = Path::new("srv").join("books").join("godavari.ledgerly");
     assert_eq!(shown_path(&path), path.display().to_string());
 }
 
 #[test]
 fn the_frame_check_finds_a_local_path_in_painted_text() {
+    let _one = one_at_a_time();
     let ctx = egui::Context::default();
     let mut found = Vec::new();
     let out = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -124,6 +159,7 @@ fn the_frame_check_finds_a_local_path_in_painted_text() {
 
 #[test]
 fn the_frame_check_passes_a_frame_with_shown_paths_only() {
+    let _one = one_at_a_time();
     show_capture_paths(&capture_out());
     let shown = shown_path(&capture_out().join(CAPTURE_DOCUMENTS).join("c.pdf"));
     let ctx = egui::Context::default();
@@ -139,6 +175,7 @@ fn the_frame_check_passes_a_frame_with_shown_paths_only() {
 
 #[test]
 fn a_file_shown_in_the_capture_documents_reads_back_as_the_real_file() {
+    let _one = one_at_a_time();
     show_capture_paths(&capture_out());
     let file = capture_out()
         .join(CAPTURE_DOCUMENTS)
