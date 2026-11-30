@@ -406,6 +406,35 @@ impl StatutoryType {
         }
     }
 
+    /// What the rule pack works for this statutory type, shown on the pay head screen in place
+    /// of the slabs, which the law fixes for it; `None` for NPS, whose heads have their own slabs.
+    pub fn rule_pack_statement(self) -> Option<&'static str> {
+        match self {
+            StatutoryType::PfAccount => Some(
+                "From the rule pack: the company's PF rate (10% or 12%, Code on Social Security 2020 s.16(1)(a)) of the PF wages within the wage ceiling, the employer's share less the EPS share, rounded to the nearest rupee (EPF Scheme 1952 para 29).",
+            ),
+            StatutoryType::EpsAccount => Some(
+                "From the rule pack: 8.33% of the PF wages within the wage ceiling, for a member of the pension scheme (EPFO wage ceiling FAQs, Q13), rounded to the nearest rupee.",
+            ),
+            StatutoryType::EdliContribution => Some(
+                "From the rule pack: 0.5% of the PF wages within the wage ceiling (EPFO wage ceiling FAQs, Q13).",
+            ),
+            StatutoryType::AdminCharges => Some(
+                "From the rule pack: 0.5% of the PF wages within the wage ceiling, at least Rs 500 a month for the establishment (EPFO wage ceiling FAQs, Q13).",
+            ),
+            StatutoryType::EmployeeStateInsurance => Some(
+                "From the rule pack: employer 3.25% and employee 0.75% of the wages within the ESI ceiling, each rounded to the next higher rupee (Social Security (Central) Rules 2026, rule 19).",
+            ),
+            StatutoryType::ProfessionalTax => Some(
+                "From the rule pack: the slab of the employee's professional tax state for the month's salary (Maharashtra, Gujarat and West Bengal; other states are refused).",
+            ),
+            StatutoryType::IncomeTax => Some(
+                "From the rule pack: the year's tax on the estimated salary under the employee's tax regime, less the tax already deducted, spread over the months left (Income-tax Act 2025 s.392).",
+            ),
+            StatutoryType::NpsTier1 | StatutoryType::NpsTier2 => None,
+        }
+    }
+
     /// The pay head types this statutory type may be used under.
     pub fn allowed_under(self, ty: PayHeadType) -> bool {
         match self {
@@ -587,6 +616,18 @@ pub struct PayHead {
     /// Whether the earning is taxable salary for income tax (the help's "Income Tax Component"
     /// other than an exempt one). Only meaningful for earnings.
     pub taxable: bool,
+    /// "Name to be displayed in payslip": the pay slip shows it in place of the ledger's name;
+    /// empty shows the pay head's own name ("By default, ... displays the name you create",
+    /// <https://help.tallysolutions.com/earnings-pay-head-with-calculation-type-as-attendance-payroll/>,
+    /// read 2026-11-30). It changes no figure.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub payslip_name: String,
+    /// The professional tax pay head's "Registration Number"
+    /// (<https://help.tallysolutions.com/professional-tax-deduction-pay-head-tally/>, read
+    /// 2026-11-30), shown on the pay head only; the statements use the company's number in the
+    /// payroll settings. It changes no figure.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub registration: String,
 }
 
 /// Whose salary details these are.

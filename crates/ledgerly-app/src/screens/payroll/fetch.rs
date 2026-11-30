@@ -19,6 +19,7 @@ use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
 use time::Month;
 
+use super::pay_head_form::PayHeadBooks;
 use crate::screens::tds::month_of;
 use crate::screens::wire::unsupported_text;
 
@@ -65,6 +66,8 @@ pub struct PayrollData {
     pub deductor: Option<DeductorDetails>,
     /// Ledger names (a pay head is named by its ledger).
     pub names: BTreeMap<LedgerId, String>,
+    /// The ledgers' names and groups and the account groups, for the pay head form.
+    pub pay_head_books: PayHeadBooks,
     /// First days of the months with posted salary, oldest first.
     pub salary_months: Vec<Date>,
     /// The pay sheet.
@@ -329,6 +332,23 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         .values()
         .map(|l| (l.id, l.name.clone()))
         .collect();
+    let mut groups: Vec<(ledgerly_core::GroupId, String)> = books
+        .masters
+        .groups
+        .values()
+        .map(|g| (g.id, g.name.clone()))
+        .collect();
+    groups.sort_by_key(|(id, name)| (name.to_lowercase(), *id));
+    let pay_head_books = PayHeadBooks {
+        names: names.clone(),
+        ledger_groups: books
+            .masters
+            .ledgers
+            .values()
+            .filter_map(|l| l.group.map(|g| (l.id, g)))
+            .collect(),
+        groups,
+    };
     let mut salary_months: Vec<Date> = posted
         .iter()
         .filter(|p| p.record.process == Process::Salary)
@@ -396,6 +416,7 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         masters: m.clone(),
         deductor,
         names,
+        pay_head_books,
         salary_months,
         sheet: api.pay_sheet(from, to, s.group).map_err(e)?,
         slip: slips.0,

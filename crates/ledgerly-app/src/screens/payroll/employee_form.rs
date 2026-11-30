@@ -182,7 +182,7 @@ fn opt_date_text(date: Option<Date>) -> String {
 }
 
 /// A typed DD-MM-YYYY date; the reason, naming the field, when it is not one.
-fn parse_date(text: &str, field: &str, tr: &Tr) -> Result<Date, String> {
+pub(super) fn parse_date(text: &str, field: &str, tr: &Tr) -> Result<Date, String> {
     let format = time::macros::format_description!("[day]-[month]-[year]");
     Date::parse(text.trim(), &format).map_err(|_| {
         tr.tf(

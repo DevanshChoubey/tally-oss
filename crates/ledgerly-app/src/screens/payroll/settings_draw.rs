@@ -17,7 +17,7 @@ use crate::ui::{bold_font, tokens};
 const TEXT_H3: f32 = 14.0;
 
 /// A line across the grid with no label above it (the mock's `grid-column:1/-1`).
-fn across(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+pub(super) fn across(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     let width = ui.max_rect().width();
     ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
         ui.set_width(width);

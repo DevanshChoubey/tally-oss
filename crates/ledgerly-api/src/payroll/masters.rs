@@ -481,6 +481,24 @@ impl Api {
                 format!("there is no ledger with id {}", head.ledger.0),
             );
         }
+        if let Outcome::Unsupported(u) = self.pay_head_references(head)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        let key = format!("{PAY_HEAD_PREFIX}{}", head.ledger.0);
+        let value = to_json(&key, head)?;
+        self.change_setting(&key, &value)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// The checks of a pay head that need the other payroll masters: the attendance, production
+    /// and calendar types it is worked on exist and are of the right kind, a user-defined month
+    /// has days, and a formula adds at least one other recorded pay head. `Value(())` when they
+    /// pass.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_masters`].
+    pub(super) fn pay_head_references(&self, head: &PayHead) -> Result<Outcome<()>, ApiError> {
+        let what = "Pay head";
         let m = self.payroll_masters()?;
         let type_is = |id: AttendanceTypeId, kinds: &[AttendanceKind]| {
             m.attendance_types
@@ -538,9 +556,6 @@ impl Api {
             }
             Calculation::FlatRate | Calculation::UserDefined | Calculation::IncomeTaxSlab => {}
         }
-        let key = format!("{PAY_HEAD_PREFIX}{}", head.ledger.0);
-        let value = to_json(&key, head)?;
-        self.change_setting(&key, &value)?;
         Ok(Outcome::Value(()))
     }
 
@@ -619,7 +634,10 @@ impl Api {
     /// the books still use is not removed, and the refusal says what uses it: a group with
     /// employees, sub-groups or salary details; an attendance or production type used by a pay
     /// head, a sub-type or an attendance voucher; a unit of work a type counts in or a compound
-    /// unit is made of; an employee with salary details, attendance or payroll vouchers.
+    /// unit is made of; an employee with salary details, attendance or payroll vouchers; a pay
+    /// head listed in salary details, in another pay head's formula or in a posted payroll
+    /// voucher. For a pay head this removes its payroll settings only and the ledger stays;
+    /// [`Api::delete_pay_head`] deletes both.
     ///
     /// # Errors
     /// [`ApiError::Store`] when the change cannot be committed; [`ApiError::BadSetting`] for a
@@ -638,7 +656,7 @@ impl Api {
     }
 
     /// What uses the master under `key`: its kind, its name and one line per kind of use.
-    /// `None` for a key this check does not cover (pay heads and salary details).
+    /// `None` for a key this check does not cover (salary details).
     fn uses_of(&self, key: &str) -> Result<Option<Uses>, ApiError> {
         let m = self.payroll_masters()?;
         let id = |prefix: &str| key.strip_prefix(prefix).and_then(|r| r.parse::<u64>().ok());
@@ -650,6 +668,8 @@ impl Api {
             unit_uses(&m, PayrollUnitId(u))
         } else if let Some(e) = id(EMPLOYEE_PREFIX) {
             self.employee_uses(&m, EmployeeId(e))?
+        } else if let Some(h) = id(PAY_HEAD_PREFIX) {
+            self.pay_head_uses(&m, LedgerId(h))?
         } else {
             None
         };
@@ -727,6 +747,81 @@ impl Api {
         Ok(Some(("Attendance/Production type", ty.name.clone(), uses)))
     }
 
+    /// What uses the pay head `id`: salary details that list it, another pay head's formula
+    /// that adds or subtracts it, and posted payroll vouchers that worked it.
+    pub(super) fn pay_head_uses(
+        &self,
+        m: &PayrollMasters,
+        id: LedgerId,
+    ) -> Result<Option<Uses>, ApiError> {
+        if !m.pay_heads.contains_key(&id) {
+            return Ok(None);
+        }
+        let books = match self.books()? {
+            Outcome::Value(b) => Some(b),
+            Outcome::Unsupported(_) => None,
+        };
+        let ledger_name = |l: LedgerId| {
+            books
+                .as_ref()
+                .and_then(|b| b.masters.ledgers.get(&l))
+                .map_or_else(|| format!("ledger {}", l.0), |x| x.name.clone())
+        };
+        let mut uses = Vec::new();
+        let mut owners: Vec<String> = Vec::new();
+        // Groups first, then employees: the order of the masters screen's tabs.
+        let using = m
+            .salary
+            .iter()
+            .filter(|d| d.lines.iter().any(|l| l.pay_head == id));
+        let (groups, employees): (Vec<_>, Vec<_>) =
+            using.partition(|d| matches!(d.owner, SalaryOwner::Group(_)));
+        for d in groups.into_iter().chain(employees) {
+            let owner = match d.owner {
+                SalaryOwner::Employee(e) => m
+                    .employees
+                    .get(&e)
+                    .map_or_else(|| format!("employee {}", e.0), |x| x.name.clone()),
+                SalaryOwner::Group(g) => m
+                    .groups
+                    .get(&g)
+                    .map_or_else(|| format!("group {}", g.0), |x| x.name.clone()),
+            };
+            if !owners.contains(&owner) {
+                owners.push(owner);
+            }
+        }
+        push_names(&mut uses, "salary details of", owners.into_iter());
+        push_names(
+            &mut uses,
+            "the formulas of",
+            m.pay_heads
+                .values()
+                .filter(|h| h.ledger != id && formula_uses(&h.calculation, id))
+                .map(|h| ledger_name(h.ledger)),
+        );
+        match self.payroll_vouchers()? {
+            Outcome::Value(posted) => push_names(
+                &mut uses,
+                "payroll vouchers",
+                posted
+                    .iter()
+                    .filter(|p| {
+                        p.record
+                            .workings
+                            .iter()
+                            .any(|w| w.lines.iter().any(|l| l.pay_head == id))
+                    })
+                    .map(|p| p.number.clone().unwrap_or_else(|| p.voucher.0.to_string())),
+            ),
+            // Without the books it cannot be told whether a payroll voucher worked the head.
+            Outcome::Unsupported(u) => {
+                uses.push(format!("the payroll vouchers cannot be read: {}", u.reason));
+            }
+        }
+        Ok(Some(("Pay head", ledger_name(id), uses)))
+    }
+
     fn employee_uses(&self, m: &PayrollMasters, id: EmployeeId) -> Result<Option<Uses>, ApiError> {
         let Some(employee) = m.employees.get(&id) else {
             return Ok(None);
@@ -765,7 +860,7 @@ impl Api {
 }
 
 /// What uses a master: its kind, its name and one line per kind of use.
-type Uses = (&'static str, String, Vec<String>);
+pub(super) type Uses = (&'static str, String, Vec<String>);
 
 /// One more than `largest`, 1 when there is none; refused when no id is left.
 fn next_id(largest: Option<u64>, what: &str) -> Outcome<u64> {
@@ -808,6 +903,22 @@ fn calculation_uses(calculation: &Calculation, id: AttendanceTypeId) -> bool {
         | Calculation::UserDefined
         | Calculation::Computed { .. }
         | Calculation::Statutory { .. }
+        | Calculation::IncomeTaxSlab => false,
+    }
+}
+
+/// Whether a pay head's calculation adds or subtracts the pay head `id` in its formula.
+fn formula_uses(calculation: &Calculation, id: LedgerId) -> bool {
+    match calculation {
+        Calculation::Computed { compute, .. } | Calculation::Statutory { compute } => match compute
+        {
+            ComputeOn::Formula { add, subtract } => add.contains(&id) || subtract.contains(&id),
+            ComputeOn::CurrentEarningsTotal | ComputeOn::PfGross => false,
+        },
+        Calculation::FlatRate
+        | Calculation::UserDefined
+        | Calculation::OnAttendance { .. }
+        | Calculation::OnProduction { .. }
         | Calculation::IncomeTaxSlab => false,
     }
 }

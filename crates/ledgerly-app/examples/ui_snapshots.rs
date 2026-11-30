@@ -3487,6 +3487,23 @@ impl Shot {
     }
 }
 
+/// The payroll sample's Masters tab on the pay heads (key 7, then Alt+Right five times): the
+/// start of the mock's `payroll.pay-head-*` states.
+fn pay_heads(state: &'static str) -> Shot {
+    let palette = (Key::K, Modifiers::COMMAND);
+    let mut s = shot(state, &[palette])
+        .on(Fixture::Payroll)
+        .query("Payroll")
+        .then(&[(Key::Enter, Modifiers::NONE)])
+        .wait(30)
+        .press(&[(Key::Num7, Modifiers::NONE)])
+        .wait(30);
+    for _ in 0..5 {
+        s = s.press(&[(Key::ArrowRight, Modifiers::ALT)]).wait(10);
+    }
+    s
+}
+
 fn shot(state: &'static str, keys: &[(Key, Modifiers)]) -> Shot {
     Shot {
         state,
@@ -4364,6 +4381,79 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(30)
             .expect_bar("Payroll", "Employee alteration"),
+        // The pay heads (round s26, cp4), the sixth kind of master: by name, with their type, group
+        // and calculation type.
+        pay_heads("payroll.pay-head-list").expect("Payroll", Some("Basic Pay")),
+        // Ctrl+Enter on Basic Pay: on attendance, the calendar month's days present.
+        pay_heads("payroll.pay-head-attendance")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .wait(10)
+            .expect_bar("Payroll", "Pay head alteration"),
+        // House Rent Allowance altered to a computed value: 40% of Basic Pay from 01-04-2026, not
+        // yet saved.
+        pay_heads("payroll.pay-head-computed")
+            .seek_by(Key::ArrowDown, NONE, "House Rent Allowance")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .wait(10)
+            .click_named("Calculation type")
+            .wait(5)
+            .press(&[(Key::ArrowUp, NONE)])
+            .wait(2)
+            .press(&[(Key::ArrowUp, NONE)])
+            .wait(2)
+            .press(&[(Key::ArrowUp, NONE)])
+            .wait(2)
+            .press(&[(Key::Enter, NONE)])
+            .wait(5)
+            .click_named("Compute")
+            .wait(5)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::Enter, NONE)])
+            .wait(5)
+            .click_named("Add pay head")
+            .wait(5)
+            .press(&[(Key::Enter, NONE)])
+            .wait(5)
+            .click_named_scrolling("Effective from", "Rounding method")
+            .wait(2)
+            .type_text("01-04-2026")
+            .wait(5)
+            .click_named_scrolling("Slab type", "Rounding method")
+            .wait(5)
+            .press(&[(Key::Enter, NONE)])
+            .wait(5)
+            .click_named_scrolling("Value", "Rounding method")
+            .wait(2)
+            .type_text("40")
+            .wait(10)
+            .expect_bar("Payroll", "Pay head alteration"),
+        // Ctrl+Enter on Professional Tax: the rule pack's statement in place of the slabs.
+        pay_heads("payroll.pay-head-pt")
+            .seek_by(Key::ArrowDown, NONE, "Professional Tax")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .wait(10)
+            .expect_bar("Payroll", "Pay head alteration"),
+        // Professional Tax changed to Flat Rate and saved: the engine's refusal.
+        pay_heads("payroll.pay-head-refused")
+            .seek_by(Key::ArrowDown, NONE, "Professional Tax")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .wait(10)
+            .click_named("Calculation type")
+            .wait(5)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::ArrowDown, NONE)])
+            .wait(2)
+            .press(&[(Key::Enter, NONE)])
+            .wait(5)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(30)
+            .expect_bar("Payroll", "Pay head alteration"),
         shot("payroll.settings-view", &[palette])
             .on(Fixture::Payroll)
             .query("Payroll")

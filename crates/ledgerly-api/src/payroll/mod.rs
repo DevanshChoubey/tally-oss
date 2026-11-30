@@ -2,6 +2,7 @@
 //!
 //! * [`masters`]: employee groups, employees, attendance and production types, pay heads and
 //!   salary details, and the company's payroll settings.
+//! * [`pay_heads`]: a pay head created, altered and deleted with its ledger.
 //! * [`vouchers`]: attendance vouchers and payroll vouchers, with their auto-fill.
 //! * [`reports`]: pay slip, pay sheet, attendance sheet, payroll statement, PF, ESI and
 //!   professional tax statements, and Form 24Q and Form 16 data.
@@ -13,6 +14,7 @@
 //! Storage: every master is a `SettingChanged` event holding JSON (an empty value removes it).
 
 pub mod masters;
+pub mod pay_heads;
 pub mod reports;
 pub mod vouchers;
 

@@ -239,6 +239,8 @@ fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> PayHea
         calculation,
         rounding: rupee(),
         taxable: kind.is_earning(),
+        payslip_name: String::new(),
+        registration: String::new(),
     }
 }
 

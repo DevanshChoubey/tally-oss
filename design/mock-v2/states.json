@@ -966,6 +966,41 @@
    "description": "Arjun Rao altered with the PAN ZZZZZ01Z and saved: the engine refuses it as not a PAN and the form stays open."
   },
   {
+   "id": "payroll.pay-head-list",
+   "kind": "happy",
+   "hash": "screen=payroll&state=pay-head-list",
+   "title": "Payroll, pay heads",
+   "description": "The Masters tab on the pay heads, by name: each with its pay head type, its group and its calculation type, from Basic Pay on attendance to TDS on Salary on the income tax slab."
+  },
+  {
+   "id": "payroll.pay-head-attendance",
+   "kind": "happy",
+   "hash": "screen=payroll&state=pay-head-attendance",
+   "title": "Payroll, pay head on attendance",
+   "description": "Ctrl+Enter on Basic Pay: an earning under Indirect Expenses worked on attendance, Present over the months' calendar period, rounded normally to the rupee."
+  },
+  {
+   "id": "payroll.pay-head-computed",
+   "kind": "happy",
+   "hash": "screen=payroll&state=pay-head-computed",
+   "title": "Payroll, computed pay head",
+   "description": "House Rent Allowance altered to a computed value on a specified formula, Basic Pay added, with one slab from 01-04-2026 at 40 percent; not yet saved."
+  },
+  {
+   "id": "payroll.pay-head-pt",
+   "kind": "happy",
+   "hash": "screen=payroll&state=pay-head-pt",
+   "title": "Payroll, professional tax pay head",
+   "description": "Ctrl+Enter on Professional Tax: a statutory deduction computed on the current earnings total, whose slabs come from the rule pack, so the statement is shown in place of slabs."
+  },
+  {
+   "id": "payroll.pay-head-refused",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=pay-head-refused",
+   "title": "Payroll, pay head refused",
+   "description": "Professional Tax changed to Flat Rate and saved: the engine refuses it, since the law fixes its rates, and the form stays open."
+  },
+  {
    "id": "payroll.master-in-use",
    "kind": "validation-error",
    "hash": "screen=payroll&state=master-in-use",

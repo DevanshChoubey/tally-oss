@@ -75,7 +75,7 @@ pub fn rs(r: i64) -> Paise {
     Paise::new(r * 100)
 }
 
-fn group_id(group: ReservedGroup) -> GroupId {
+pub fn group_id(group: ReservedGroup) -> GroupId {
     reserved_groups()
         .into_iter()
         .find(|g| g.reserved == Some(group))
@@ -214,6 +214,8 @@ pub fn head(ledger: LedgerId, kind: PayHeadType, calculation: Calculation) -> Pa
         calculation,
         rounding: rupee(),
         taxable: kind.is_earning(),
+        payslip_name: String::new(),
+        registration: String::new(),
     }
 }
 
