@@ -4764,6 +4764,29 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Cheque register", "Cheque register")
             .on(Fixture::GodavariCheques),
+        // Ratio Analysis (s26): the mock's `ratio-analysis.default`.
+        shot("ratio-analysis.default", &[palette])
+            .query("Ratio Analysis")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Ratio analysis", "Ratio analysis"),
+        // Cash Flow and Funds Flow (s26): the mock's `cash-flow.*` and `funds-flow.*`. Enter on
+        // the first month (April) opens its summary.
+        shot("cash-flow.default", &[palette])
+            .query("Cash Flow")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Cash flow", "Cash flow"),
+        shot("cash-flow.summary", &[palette])
+            .query("Cash Flow")
+            .then(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .expect_bar("Cash flow summary", "Cash flow summary"),
+        shot("funds-flow.default", &[palette])
+            .query("Funds Flow")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Funds flow", "Funds flow"),
+        shot("funds-flow.summary", &[palette])
+            .query("Funds Flow")
+            .then(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .expect_bar("Funds flow summary", "Funds flow summary"),
         // The cheque books screen (s25): the mock's `cheque-book.*`.
         shot("cheque-book.default", &[palette])
             .query("Cheque books")

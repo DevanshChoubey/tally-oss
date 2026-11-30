@@ -10,6 +10,7 @@ mod ai_drafts;
 mod ai_explain;
 mod ai_features;
 mod ai_settings;
+mod analysis;
 mod as_voucher;
 mod ask_books;
 mod backup;
@@ -32,6 +33,7 @@ mod error;
 mod events;
 mod eway_bill;
 pub mod facade;
+mod forex;
 mod gst;
 mod gst_filing;
 mod gstr1_sections;
@@ -122,6 +124,7 @@ pub use ledgerly_assist::{
     DifferenceQuestion, Direction, DraftItem, DraftLine, MappingSuggestion, MatchSuggestion,
     Proposal, ReconExplanation, ReportQuery, SourceRef, Transcribed, VoucherDraft,
 };
+pub use ledgerly_engine::currency::DatedRates;
 pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
@@ -175,10 +178,13 @@ pub use ledgerly_model::{
 };
 pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
+pub use ledgerly_reports::analysis::{
+    AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
+};
 pub use ledgerly_reports::outstanding::days_overdue;
 pub use ledgerly_reports::{
-    AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportFilter,
-    ReportKind, ReportParams, ReportRow, RowKind,
+    AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, ForexReport, Report,
+    ReportFilter, ReportKind, ReportParams, ReportRow, RowKind,
 };
 pub use ledgerly_store::StoreError;
 pub use ledgerly_store::backup::{BackupFile, BackupKind, RebuildOutcome, RebuildReport};

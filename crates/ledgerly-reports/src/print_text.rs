@@ -523,6 +523,8 @@ pub fn print_text(report: &Report) -> Result<PrintText, ReportError> {
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_)
         | ReportKind::ChequeRegister
+        | ReportKind::Analysis(_)
+        | ReportKind::Forex(_)
         | ReportKind::Audit(_) => None,
     };
     match special {

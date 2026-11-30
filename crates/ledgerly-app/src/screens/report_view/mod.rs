@@ -37,10 +37,12 @@
 //!
 //! Dr and Cr are written as words next to each amount, so no meaning rests on colour alone.
 
+mod analysis_words;
 pub mod balance;
 pub mod day_book;
 mod edoc_card;
 pub mod edoc_form;
+mod flow_look;
 pub mod generic;
 mod ledger_side;
 mod mock;
@@ -251,6 +253,8 @@ fn look_of(kind: &ReportKind) -> Look {
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_)
         | ReportKind::ChequeRegister
+        | ReportKind::Analysis(_)
+        | ReportKind::Forex(_)
         | ReportKind::Audit(_) => mock::Mock::of(kind).map_or(Look::Generic, Look::Mock),
     }
 }
@@ -267,7 +271,8 @@ pub fn drill_title(title: &str, kind: &ReportKind) -> String {
         ReportKind::CostCentreBreakup(_) => "Cost Centre Break-up: ",
         ReportKind::CostCategorySummary
         | ReportKind::CostLedgerBreakup(_)
-        | ReportKind::ChequeRegister => {
+        | ReportKind::ChequeRegister
+        | ReportKind::Analysis(_) => {
             return title.to_owned();
         }
         ReportKind::BalanceSheet
@@ -279,6 +284,7 @@ pub fn drill_title(title: &str, kind: &ReportKind) -> String {
         | ReportKind::StockSummary
         | ReportKind::GodownSummary
         | ReportKind::BatchSummary
+        | ReportKind::Forex(_)
         | ReportKind::Audit(_) => return title.to_owned(),
     };
     title.strip_prefix(prefix).unwrap_or(title).to_owned()
@@ -984,6 +990,7 @@ impl ReportViewScreen {
                 ReportKind::CostCategorySummary
                 | ReportKind::CostLedgerBreakup(_)
                 | ReportKind::ChequeRegister
+                | ReportKind::Analysis(_)
                 | ReportKind::BalanceSheet
                 | ReportKind::DayBook
                 | ReportKind::TrialBalance
@@ -993,6 +1000,7 @@ impl ReportViewScreen {
                 | ReportKind::StockSummary
                 | ReportKind::GodownSummary
                 | ReportKind::BatchSummary
+                | ReportKind::Forex(_)
                 | ReportKind::Audit(_) => false,
             })
     }
@@ -1124,7 +1132,9 @@ impl ReportViewScreen {
             | mock::Mock::Batches
             | mock::Mock::ProfitLoss
             | mock::Mock::CostSummary
-            | mock::Mock::Cheques => Vec::new(),
+            | mock::Mock::Cheques
+            | mock::Mock::Ratios
+            | mock::Mock::Flow(_) => Vec::new(),
         };
         let (mut export, mut print, mut goto, mut drill) = (false, false, false, false);
         let mut detail = false;
@@ -1210,7 +1220,9 @@ impl ReportViewScreen {
                     | mock::Mock::Audit(_)
                     | mock::Mock::Batches
                     | mock::Mock::CostSummary
-                    | mock::Mock::Cheques => {}
+                    | mock::Mock::Cheques
+                    | mock::Mock::Ratios
+                    | mock::Mock::Flow(_) => {}
                 }
             },
         );
@@ -1246,7 +1258,9 @@ impl ReportViewScreen {
                 | mock::Mock::Batches
                 | mock::Mock::ProfitLoss
                 | mock::Mock::CostSummary
-                | mock::Mock::Cheques => None,
+                | mock::Mock::Cheques
+                | mock::Mock::Ratios
+                | mock::Mock::Flow(_) => None,
             };
             if let Some(kind) = kind {
                 self.switch_kind(kind);
@@ -1408,8 +1422,7 @@ impl ReportViewScreen {
             self.footer = Some(footer);
             let report = self.shown();
             let side = &self.side;
-            let mut alter = false;
-            let mut open_stock = false;
+            let (mut alter, mut open_stock) = (false, false);
             // index.html `plScreen` and `stockScreen`: a provisional stock puts a warning note
             // over the figures. The engine's reason (it names the item) is the note's text; the
             // marked lines say which figures depend on it.
@@ -1435,7 +1448,9 @@ impl ReportViewScreen {
                     | mock::Mock::Outstanding { .. }
                     | mock::Mock::Audit(_)
                     | mock::Mock::CostSummary
-                    | mock::Mock::Cheques,
+                    | mock::Mock::Cheques
+                    | mock::Mock::Ratios
+                    | mock::Mock::Flow(_),
                 )
                 | Look::Generic
                 | Look::DayBook

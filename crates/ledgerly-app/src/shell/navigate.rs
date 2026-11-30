@@ -55,6 +55,7 @@
 //! `ledgerly-gst` accepts one calendar month or one calendar quarter (`check_period`), so a monthly
 //! period is a valid input to the engine.
 
+use ledgerly_api::AnalysisKind;
 use ledgerly_api::{AuditReportKind, ReportKind, ReportParams};
 use ledgerly_core::{
     Date, FinancialYear, GroupId, LedgerId, Outcome, Period, PeriodError, VoucherId,
@@ -150,7 +151,7 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         }
         ReportKind::LedgerVouchers(ledger) => Some(ledger_key(*ledger)),
         ReportKind::DayBook => plain("day-book"),
-        ReportKind::Register(_) => None,
+        ReportKind::Register(_) | ReportKind::Forex(_) => None,
         ReportKind::Outstanding { receivable } => {
             if *receivable {
                 plain("receivables")
@@ -165,6 +166,11 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::CostCentreBreakup(centre) => Some(format!("cost-centre:{}", centre.0)),
         ReportKind::CostLedgerBreakup(ledger) => Some(format!("cost-ledger:{}", ledger.0)),
         ReportKind::ChequeRegister => plain("cheque-register"),
+        ReportKind::Analysis(AnalysisKind::RatioAnalysis) => plain("ratio-analysis"),
+        ReportKind::Analysis(AnalysisKind::CashFlow) => plain("cash-flow"),
+        ReportKind::Analysis(AnalysisKind::CashFlowSummary) => plain("cash-flow-summary"),
+        ReportKind::Analysis(AnalysisKind::FundsFlow) => plain("funds-flow"),
+        ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
@@ -191,6 +197,11 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "batch-summary" => Some(ReportKind::BatchSummary),
         "cost-category-summary" => Some(ReportKind::CostCategorySummary),
         "cheque-register" => Some(ReportKind::ChequeRegister),
+        "ratio-analysis" => Some(ReportKind::Analysis(AnalysisKind::RatioAnalysis)),
+        "cash-flow" => Some(ReportKind::Analysis(AnalysisKind::CashFlow)),
+        "cash-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::CashFlowSummary)),
+        "funds-flow" => Some(ReportKind::Analysis(AnalysisKind::FundsFlow)),
+        "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
             if let Some(id) = parse_id(other, "group:") {
@@ -228,6 +239,12 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         ("Batch Summary", ReportKind::BatchSummary),
         ("Cost Category Summary", ReportKind::CostCategorySummary),
         ("Cheque Register", ReportKind::ChequeRegister),
+        (
+            "Ratio Analysis",
+            ReportKind::Analysis(AnalysisKind::RatioAnalysis),
+        ),
+        ("Cash Flow", ReportKind::Analysis(AnalysisKind::CashFlow)),
+        ("Funds Flow", ReportKind::Analysis(AnalysisKind::FundsFlow)),
         (
             "Receivables Outstanding",
             ReportKind::Outstanding { receivable: true },

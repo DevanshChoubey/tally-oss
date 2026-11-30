@@ -75,6 +75,8 @@ pub enum ViewKey {
         /// Bill name.
         name: String,
     },
+    /// A whole statement an analysis row explains itself with (round s26).
+    Analysis(ledgerly_api::AnalysisDrill),
 }
 
 /// Row kind; mirrors `ledgerly_reports::RowKind`.

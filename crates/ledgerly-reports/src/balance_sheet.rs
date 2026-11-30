@@ -58,6 +58,10 @@
 //! the item's value would be both an opening stock and part of the injected closing valuation.
 //! Postings that do not balance among themselves are corrupt input and an error, never absorbed.
 //!
+//! Bills and ledgers in a foreign currency (round s26) are shown at their value at the Standard
+//! Rate, and the difference from the books is one `Unadjusted Forex Gain/Loss` line
+//! (`forex::unadjusted_on_sheet`); the forex adjustment journal moves it to the profit.
+//!
 //! Closing stock is injected, never computed here: the valuation must be dated `params.as_of`.
 //! A provisional valuation makes the stock row, the profit row and both totals provisional.
 //!
@@ -242,7 +246,12 @@ pub fn balance_sheet(
             walked.insert(*id, Paise::ZERO);
         }
     }
-    build_report(books, params, &walked, opening_net, &stock, held)
+    let forex = supported!(crate::forex::unadjusted_on_sheet(
+        books,
+        params,
+        &mut walked
+    )?);
+    build_report(books, params, &walked, opening_net, &stock, held, forex)
 }
 
 fn check_kind(params: &ReportParams) -> Result<(), ReportError> {
@@ -263,6 +272,8 @@ fn check_kind(params: &ReportParams) -> Result<(), ReportError> {
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_)
         | ReportKind::ChequeRegister
+        | ReportKind::Analysis(_)
+        | ReportKind::Forex(_)
         | ReportKind::Audit(_) => Err(ReportError::Invalid {
             field: "kind".to_owned(),
             reason: "balance_sheet needs ReportKind::BalanceSheet".to_owned(),
@@ -904,6 +915,7 @@ fn build_report(
     opening_net: Paise,
     stock: &StockTotal,
     opening_stock: Paise,
+    forex_dr: Paise,
 ) -> Result<Outcome<Report>, ReportError> {
     let mut st = supported!(walk_primaries(books, balances, params.detail, stock)?);
     let provisional = stock.provisional.as_deref();
@@ -936,6 +948,14 @@ fn build_report(
             RowKind::Difference,
             difference_dr,
             amount_cell(difference_dr)?,
+        )?;
+    }
+    if !forex_dr.is_zero() {
+        st.add_by_sign(
+            crate::forex::SHEET_LABEL,
+            RowKind::Difference,
+            forex_dr,
+            amount_cell(forex_dr)?,
         )?;
     }
     if st.liability_net.checked_add(st.asset_net)? != Paise::ZERO {

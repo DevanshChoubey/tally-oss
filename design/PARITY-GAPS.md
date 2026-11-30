@@ -593,6 +593,18 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   help.tallysolutions.com/article/te9rel52/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_on_Ledger_Balances.htm.
   Interest worked out elsewhere can be booked by hand with a journal; no ledger setting for
   interest is kept, since nothing would read it.
+- Rechecked in s26 (2026-11-30). help.tallysolutions.com/tally-prime/accounting/interest-calculation-tally/
+  defines the four interest styles (30-Day Month, Calendar Month, 365-Day Year, Calendar Year)
+  and the balance options (All Balances, Debit Balances Only, Credit Balances Only). It gives no
+  worked figure and no rounding rule. "Calendar Month" is "30 or 31 days" with no rule for which.
+  Including or excluding the transaction date is an option, but the page does not say how it
+  changes the day count. The older pages were read on the same day and give no worked figure
+  either:
+  - help.tallysolutions.com/article/te9rel64/Advanced_Features/Advanced_Accounting_Features/Interest_Calculation_on_Ledger_Balances.htm
+    shows its report only as an image;
+  - help.tallysolutions.com/docs/te9rel49/04_ADVANCED_FEATURES_IN_TALLY/01_Advanced_Accounting_Features_in_Tally/Interest_Calculations/Interest_Calculation_in_Simple_Mode.htm
+    gives a 15% rate and the 365-Day Year style, but no amounts.
+  So the entry stays **NOT BUILT**.
 
 ### Cheque register and cheque printing (round s25)
 
@@ -666,6 +678,53 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   picker for it), and more than one cost category on a line: the popup allocates to the company's
   first category (Primary Cost Category) and has no category list. The item invoice does not open
   cost centres; a line there is saved without them.
+
+### Multiple currencies (round s26, engine, API and CLI)
+
+- Built in s26: currency masters, rates of exchange by date (standard, selling, buying), ledgers
+  kept in a currency with an opening in it, and vouchers carrying a foreign amount and rate per
+  line, bill or item; a bill opened in a currency settles by its foreign amount, and what is left
+  in rupees is the realised gain or loss (help.tallysolutions.com/create-alter-or-delete-currencies/,
+  /set-up-forex-rates/ and /tally-prime/accounting/currency-in-tallyprime-faq/, read 2026-11-30).
+- Built in s26: the Unadjusted Forex Gain/Loss statement (all ledgers, or one), a ledger's vouchers
+  with their foreign amounts and rates, and the receivables or payables in a foreign currency
+  (`ledgerly-reports/src/forex.rs`); the Balance Sheet line "Unadjusted Forex Gain/Loss"
+  (help.tallysolutions.com/account-for-forex-gain-or-loss/, read 2026-11-30); and the adjustment
+  journal that moves the gain or loss to the forex ledger. CLI: `ledgerly export forex FILE
+  --as-of DATE [--ledger NAME [--vouchers [--from DATE]] | --receivables | --payables] --out PATH`
+  and `ledgerly forex-adjust FILE --as-of DATE --forex-ledger NAME`.
+- **DELIBERATE** the Forex Gain/Loss column is the entry the adjustment journal makes on the forex
+  ledger: Dr is a loss, Cr a gain. The FAQ calls its realised purchase paid at a higher rate a
+  loss but its unrealised purchase valued at a higher rate a gain of 500, though both raise what is
+  owed; both are shown Dr here, so the column and the journal never disagree.
+- **DELIBERATE** the Forex Rate follows the FAQ's order (Standard Rate on the date, buying voucher
+  rate, buying specified rate, selling voucher rate, selling specified rate), but neither page says
+  which voucher gives a "voucher rate" or whether an earlier date's rate carries forward. So without
+  that day's Standard Rate the specified rates are used only when no voucher in the currency is
+  dated on or before the day, and otherwise the report is `Unsupported` and asks for the Standard
+  Rate.
+- **DELIBERATE** the Balance Sheet line sits with the differences, on the side its sign puts it;
+  account-for-forex-gain-or-loss says only that the difference "appear[s] as Unadjusted Forex
+  Gain/Loss in the Balance Sheet". A sheet with forex and a scenario other than Actual is
+  `Unsupported`.
+- **DELIBERATE** gain or loss is ledger-wise only; the FAQ says it is not tracked item-wise.
+- **NOT BUILT** a rupee amount typed over amount x rate on a voucher: the FAQ mentions altering the
+  forex amount "manually" in one payment example only, with no rule for which amount wins, and the
+  engine refuses a line whose rupee amount is not amount x rate.
+- **NOT BUILT** reports shown in a foreign currency (Column Details): the FAQ says it can be done
+  but not which rate converts the figures.
+- **NOT BUILT** opening bills of a party in a foreign currency: a ledger's opening balance has no
+  bill-wise break-up in this program for any currency (`BillWiseConfig` holds only the credit
+  days), so there is nothing to carry a foreign amount; a foreign opening is kept on a ledger kept
+  in the currency instead.
+- **NOT BUILT** currencies in the XML import and the live pull: no help page read gives the XML
+  layout of a currency master, a ledger's currency or an amount in a foreign currency
+  (help.tallysolutions.com/sample-xml/ and the currency FAQ, read 2026-11-30). A `<CURRENCY>`
+  master in an import file is listed as not read, by name; a foreign amount that is not a plain
+  rupee amount is refused by the amount reader, so nothing is imported as a wrong rupee figure.
+- **NOT BUILT** on-account amounts in the foreign-currency outstandings (which are `Unsupported`):
+  the currency FAQ (read 2026-11-30) says outstanding is not tracked for ledgers kept in a foreign
+  currency and does not cover on-account amounts of a party with foreign bills.
 
 ## Sales invoice and item invoices (`sales-invoice.*`)
 
@@ -1421,6 +1480,89 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   voucher type the level may not create: the sidebar's Enter rows, the palette, the voucher keys
   and Home's New sale. The API still refuses the save on its own; the read-only banner says what
   the level allows.
+
+## Analysis reports (round s26)
+
+### Ratio Analysis (`ratio-analysis.*`, `ledgerly export analysis ratio-analysis`)
+
+- Built in s26: Ratio Analysis (`ledgerly-reports/src/ratios.rs`), from the Balance Sheet as of the
+  report date and the Profit & Loss A/c for the period, as
+  help.tallysolutions.com/tally-prime/accounting-financial-reports/ratio-analysis-tally/,
+  help.tallysolutions.com/article/te9rel54/Reports/MIS_Reports/Principal_Ratios.htm and
+  help.tallysolutions.com/ratio-analysis-tally/ (read 2026-11-30). Principal Groups: Working
+  Capital, Cash-in-Hand, Bank Accounts, Bank OD A/c, Sundry Debtors and Creditors (due till
+  today), Sales and Purchase Accounts, Stock-in-Hand, Nett Profit, Wkg. Capital Turnover and
+  Inventory Turnover. Principal Ratios: Current, Quick, Debt/Equity, Gross Profit %, Nett Profit
+  %, Recv. Turnover in days, Return on Investment % and Return on Wkg. Capital %. The explanation
+  column is shown (the page's default). Group rows drill to the group; the statement ratios drill
+  to the Balance Sheet or the Profit & Loss A/c. A ratio with a zero divisor is "not supported",
+  never zero.
+- **DELIBERATE** ratios, percentages and days are rounded to two places, half away from zero: no
+  page read gives the places shown. Total turnover is the Sales Accounts (the te9 page's
+  Operating Cost % names "Sales Accounts" as its base). Recv. Turnover counts both ends of the
+  period.
+- **NOT BUILT** Operating Cost %: the pages give it "as percentage of Sales Accounts" but no page
+  read defines operating cost, so the row is "not supported".
+- **NOT BUILT** the Show Vertical Analysis option (no page read says what it shows) and the Recv.
+  Turnover drill to the Payment Performance of Debtors (the page names the report but gives no
+  rule for its columns), both on the pages above.
+
+### Schedule III, Division I (round s26)
+
+- **NOT BUILT** the Schedule III (Division I) Balance Sheet and Statement of Profit and Loss.
+  help.tallysolutions.com/prepare-fs-for-schedule-iii-for-division-i/ (read 2026-11-30) says the
+  user maps each group to a Schedule III head (C1, C2 and C3 levels, "Unmapped" until mapped). It
+  gives no default mapping, and it does not print the format.
+- The format is statutory: Schedule III to the Companies Act, 2013. Secondary copies say it was
+  amended by MCA notification G.S.R. 207(E) of 24 March 2021, effective 1 April 2021. That
+  citation is as those copies report it; no primary page could be read to confirm it.
+- Primary sources tried on 2026-11-30, none readable:
+  - www.mca.gov.in/Ministry/pdf/ScheduleIIIAmendmentNotification_13042021.pdf (403);
+  - www.mca.gov.in/content/mca/global/en/acts-rules/ebooks/acts.html (403);
+  - www.indiacode.nic.in/handle/123456789/2114 (403);
+  - legislative.gov.in/actsofparliamentfromtheyear/the-companies-act-2013/ (403);
+  - egazette.gov.in (TLS certificate could not be verified).
+- Secondary copies (TaxGuru, advocatekhoj, firm PDFs) are not primary sources for statutory line
+  items, so the heads are not built from them.
+
+### Cash Flow (`cash-flow.*`, `ledgerly export analysis cash-flow | cash-flow-summary`)
+
+- Built in s26: Cash Flow (`ledgerly-reports/src/cash_flow.rs`), one row per month of the period
+  with Inflow, Outflow and Nett Flow and their totals, and the Cash Flow Summary a month opens,
+  as help.tallysolutions.com/tally-prime/accounting-financial-reports/cash-flow-and-projection-report-tally/
+  and help.tallysolutions.com/article/Tally.ERP9/Reports/MIS_Reports/Cash_Flow_in_Tally.ERP.htm
+  (read 2026-11-30): cash is "cash and bank balances" (every ledger under Cash-in-Hand, Bank
+  Accounts or Bank OD A/c); the Nett Flow is negative when outflow is more.
+- **DELIBERATE** how a voucher splits into inflow and outflow (no page read says): each line of
+  a voucher that touches cash, other than its cash lines, is one flow of its primary group, a
+  credit coming in and a debit going out. A transfer between cash and bank accounts is neither.
+  So the Nett Flow is the change in the cash and bank balances. The summary lists primary groups
+  by name, and a group row opens nothing (the pages do not say what it opens).
+- **NOT BUILT** the Cash Flow Projection the first page also describes (Current Balance,
+  Receivables, Payables and a Nett Balance per month for the rest of the year). The page does not
+  say how a bill is placed in a period, and its detailed view lists Sundry Debtors under both
+  Receivables and Payables, so the rule cannot be read from it.
+- **NOT BUILT** the voucher types the page says the Cash Flow Summary also shows: it names them
+  but not their columns. The summary shows the groups only.
+
+### Funds Flow (`funds-flow.*`, `ledgerly export analysis funds-flow | funds-flow-summary`)
+
+- Built in s26: Funds Flow (`ledgerly-reports/src/funds_flow.rs`), one row per month with the
+  working capital before and after it and the Funds Flow (blank when nothing moved, negative
+  when applications are more), and the Funds Flow Summary of Sources and Applications a month
+  opens, as help.tallysolutions.com/tally-prime/accounting-financial-reports/funds-flow-report-tally/
+  (read 2026-11-30). Working capital is Current Assets less Current Liabilities (the Ratio
+  Analysis page), read from the Balance Sheet on each date, or from the opening balances before
+  the books begin.
+- **DELIBERATE** the summary's lines (the page names Nett Profit or Nett Loss and the assets and
+  liabilities that moved the funds, but lists none): every primary balance sheet group other
+  than the two working capital groups, a decrease of its debit balance a source and an increase
+  an application, from the balance sheet equation. The summary must balance to the change in
+  working capital or it is "not supported", never balanced by a made-up line. It is also not
+  supported when the Profit & Loss A/c of the month is (a Stock-in-Hand ledger states the stock
+  on the books' first day only, so a month after the first has no opening stock).
+- **NOT BUILT** the Nett Profit drill to the transactions the page mentions: Enter on the Nett
+  Profit opens the Profit & Loss A/c of the month instead.
 
 ## Captures with no real cause
 

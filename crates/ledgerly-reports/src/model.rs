@@ -68,8 +68,31 @@ pub enum ReportKind {
     /// ranges are company settings, so the API reads them and passes them to
     /// [`crate::cheque_register::cheque_register`].
     ChequeRegister,
+    /// An analysis report of round s26 (ratio analysis, cash and funds flow, Schedule III,
+    /// budget variance, interest): one variant, the kinds inside [`crate::analysis::AnalysisKind`].
+    Analysis(crate::analysis::AnalysisKind),
     /// An auditor report.
     Audit(AuditReportKind),
+    /// A forex gain or loss report (round s26); see [`crate::forex`].
+    Forex(ForexReport),
+}
+
+/// Forex gain or loss reports (round s26), from the currency FAQ
+/// (<https://help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/>, read
+/// 2026-11-30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ForexReport {
+    /// The forex gain or loss not yet adjusted, on every bill and ledger in a foreign currency.
+    Unadjusted,
+    /// The Ledger Forex Gain/Loss Statement of one ledger.
+    Ledger(LedgerId),
+    /// A ledger's vouchers with their amounts in a foreign currency ("Show Forex details").
+    LedgerVouchers(LedgerId),
+    /// Bills outstanding of the parties with bills in a foreign currency, with the amounts in it.
+    Outstanding {
+        /// Receivables when `true`, payables when `false`.
+        receivable: bool,
+    },
 }
 
 /// Auditor reports (spec 6.6).
@@ -135,6 +158,8 @@ pub enum DrillKey {
     Item(StockItemId),
     /// A cost centre (its Cost Centre Break-up).
     CostCentre(CostCentreId),
+    /// Another report an analysis row explains itself with (round s26).
+    Analysis(crate::analysis::AnalysisDrill),
     /// A bill.
     Bill {
         /// Ledger.

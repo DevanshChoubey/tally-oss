@@ -392,7 +392,8 @@ fn read_ours(report: &Report) -> Result<OurTb, String> {
                 DrillKey::Voucher(_)
                 | DrillKey::Item(_)
                 | DrillKey::CostCentre(_)
-                | DrillKey::Bill { .. },
+                | DrillKey::Bill { .. }
+                | DrillKey::Analysis(_),
             ) => {
                 return Err(format!(
                     "our trial balance row {} drills to something other than a group or ledger",

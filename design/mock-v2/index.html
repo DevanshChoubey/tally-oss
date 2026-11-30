@@ -632,6 +632,11 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
  {"id": "cheque-register.default", "kind": "happy", "hash": "screen=cheque-register&state=default", "title": "Cheque register", "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."},
+ {"id": "ratio-analysis.default", "kind": "happy", "hash": "screen=ratio-analysis&state=default", "title": "Ratio analysis", "description": "The principal groups and principal ratios of the period, each with its formula, worked from the balance sheet and the profit and loss; the Operating Cost % is not supported."},
+ {"id": "cash-flow.default", "kind": "happy", "hash": "screen=cash-flow&state=default", "title": "Cash flow", "description": "Inflow, outflow and nett flow of cash and bank for each month of the period, with the totals; Enter on a month opens its summary."},
+ {"id": "cash-flow.summary", "kind": "happy", "hash": "screen=cash-flow&state=summary", "title": "Cash flow, summary of a month", "description": "One month's cash and bank in and out by the group it came from or went to."},
+ {"id": "funds-flow.default", "kind": "happy", "hash": "screen=funds-flow&state=default", "title": "Funds flow", "description": "Working capital before and after each month and its movement, blank when nothing moved; Enter on a month opens its sources and applications."},
+ {"id": "funds-flow.summary", "kind": "happy", "hash": "screen=funds-flow&state=summary", "title": "Funds flow, summary of a month", "description": "One month's sources and applications of funds: the nett profit or loss and the balance sheet groups that moved, and the funds flow."},
  {"id": "cheque-book.default", "kind": "happy", "hash": "screen=cheque-book&state=default", "title": "Cheque books", "description": "Each cheque book set on a bank account with its first and last leaf and the engine's count of leaves; beside it, the cheque layout of each bank account."},
  {"id": "cheque-book.empty", "kind": "empty", "hash": "screen=cheque-book&state=empty", "title": "Cheque books, none set", "description": "No cheque book is set for any bank account: the screen says how to set one; no layout is set either."},
  {"id": "cheque-book.range-form", "kind": "happy", "hash": "screen=cheque-book&state=range-form", "title": "Cheque books, new cheque book", "description": "Alt+C opens the form for a new cheque book: the bank account, the first and last leaf number and the name of the book; Ctrl+A saves it as an audited setting change."},
@@ -3911,6 +3916,128 @@ SCREENS['cheque-register']={title:'Cheque register',default:'default',
  key(k){return listKeys('#chq',k)},
  back(st){return hashFor('home')},
  keys(st){return [['','Cheque register'],['J / K','Move'],['Esc','Back']]}
+};
+
+/* ratio analysis (s26): the principal groups and principal ratios, as the report engine gives them
+   (crates/ledgerly-reports/src/ratios.rs; help.tallysolutions.com/tally-prime/accounting-financial-reports/ratio-analysis-tally/,
+   help.tallysolutions.com/article/te9rel54/Reports/MIS_Reports/Principal_Ratios.htm and help.tallysolutions.com/ratio-analysis-tally/,
+   read 2026-11-30). Every figure is worked here from the same balance sheet and profit and loss the other screens show
+   (balanceSheet(), plRows()), so nothing is typed: Working Capital = Current Assets - Current Liabilities; Current Ratio
+   = CA : CL; Quick Ratio = CA - Stock : CL; Debt/Equity = Loans (Liability) : Capital + Nett Profit; Gross and Nett
+   Profit % of the Sales Accounts; Recv. Turnover = Debtors / Sales x days of the period (both ends counted); Return on
+   Investment % = Nett Profit / (Capital + Nett Profit); Return on Wkg. Capital % = Nett Profit / Working Capital;
+   Wkg. Capital Turnover = Sales / Working Capital; Inventory Turnover = Sales / Closing Stock. Quotients are rounded to
+   two places, half away from zero (ours: no page gives the places). Operating Cost % is not supported: no page read
+   defines operating cost. The words are ours; the product's screen appears only in screenshots. */
+const RATIO_PERIOD={from:'2026-04-01',to:'2026-11-20',days:234}; // 30+31+30+31+31+30+31 + 20 = 234
+function ratioFigures(){
+  const bs=balanceSheet(), pl=plRows(); const n=id=>findNode([...bs.liab,...bs.assets],id);
+  const ca=n('curassets').amt, cl=n('curliab').amt; // CA debit-positive, CL credit-positive
+  return {ca,cl,wc:ca-cl,cash:n('cash').amt,bank:n('bank').amt,od:0,debtors:n('debtors').amt,creditors:n('creditors').amt,
+   sales:pl.sales.amt,purch:pl.purch.amt,stock:pl.close.amt,gp:pl.gp,net:pl.net,loans:n('loans').amt,capital:n('capital').amt};
+}
+/* n / d x scale to two places, half away from zero, in integers; null for a zero divisor. */
+function ratioQ(num,den,scale){if(den===0)return null;const a=num*scale*100,s=(a<0)!==(den<0)?-1:1,q=Math.floor((2*Math.abs(a)+Math.abs(den))/(2*Math.abs(den)));
+  const v=s*q;return (v<0?'-':'')+Math.floor(Math.abs(v)/100)+'.'+String(Math.abs(v)%100).padStart(2,'0')}
+SCREENS['ratio-analysis']={title:'Ratio analysis',default:'default',
+ render(st){
+  const f=ratioFigures(); const dc=(p,credit)=>{const v=credit?-p:p;return v===0?inr(0)+' Dr':inr(Math.abs(v))+(v<0?' Cr':' Dr')};
+  const nos='Unsupported';
+  const q=(what,num,den,scale,form)=>{const v=ratioQ(num,den,scale);if(v===null)return `<span class="t2" style="white-space:normal;display:block">${nos}: ratio analysis: ${esc(what)} (its divisor is zero for this period)</span>`;
+   return form==='to1'?`${v} : 1`:form==='pc'?`${v} %`:v};
+  const eq=f.capital+f.net;
+  const groups=[['Working Capital',dc(f.wc),'(Current Assets - Current Liabilities)'],
+   ['Cash-in-Hand',dc(f.cash),'(balance as on the report date)'],['Bank Accounts',dc(f.bank),'(balance as on the report date)'],
+   ['Bank OD A/c',dc(f.od),'(balance as on the report date)'],['Sundry Debtors (due till today)',dc(f.debtors),'(balance as on the report date)'],
+   ['Sundry Creditors (due till today)',dc(f.creditors,true),'(balance as on the report date)'],['Sales Accounts',dc(f.sales,true),'(for the period)'],
+   ['Purchase Accounts',dc(f.purch),'(for the period)'],['Stock-in-Hand',dc(f.stock),'(as on the report date)'],
+   ['Nett Profit',dc(f.net,true),'(from the Profit & Loss A/c)'],
+   ['Wkg. Capital Turnover',q('Wkg. Capital Turnover',f.sales,f.wc,1),'(Sales Accounts / Working Capital)'],
+   ['Inventory Turnover',q('Inventory Turnover',f.sales,f.stock,1),'(Sales Accounts / Closing Stock)']];
+  const ratios=[['Current Ratio',q('Current Ratio',f.ca,f.cl,1,'to1'),'(Current Assets : Current Liabilities)'],
+   ['Quick Ratio',q('Quick Ratio',f.ca-f.stock,f.cl,1,'to1'),'(Current Assets - Stock-in-Hand : Current Liabilities)'],
+   ['Debt/Equity Ratio',q('Debt/Equity Ratio',f.loans,eq,1,'to1'),'(Loans (Liability) : Capital Account + Nett Profit)'],
+   ['Gross Profit %',q('Gross Profit %',f.gp,f.sales,100,'pc'),'(Gross Profit / Sales Accounts)'],
+   ['Nett Profit %',q('Nett Profit %',f.net,f.sales,100,'pc'),'(Nett Profit / Sales Accounts)'],
+   ['Operating Cost %',`<span class="t2" style="white-space:normal;display:block">${nos}: ratio analysis: Operating Cost % (the help pages give it as a percentage of the Sales Accounts but do not define operating cost)</span>`,'(as a percentage of Sales Accounts)'],
+   ['Recv. Turnover in days',q('Recv. Turnover in days',f.debtors,f.sales,RATIO_PERIOD.days),'(Sundry Debtors / Sales Accounts x days in the period)'],
+   ['Return on Investment %',q('Return on Investment %',f.net,eq,100,'pc'),'(Nett Profit / Capital Account + Nett Profit)'],
+   ['Return on Wkg. Capital %',q('Return on Wkg. Capital %',f.net,f.wc,100,'pc'),'(Nett Profit / Working Capital)']];
+  let i=0; const line=([l,v,x])=>`<tr data-row="${i}" class="${i++===0?'sel':''}"><td style="padding-left:28px;white-space:nowrap">${esc(l)}</td><td class="num">${v}</td><td class="t2">${esc(x)}</td></tr>`;
+  const band=t=>`<tr class="sub"><td colspan="3"><b>${t}</b></td></tr>`;
+  return `${phead([['Home',hashFor('home')],['Ratio analysis']],'Ratio Analysis','1 Apr to 20 Nov 2026 · balances as on 20 Nov 2026; Enter on a group opens it, on a ratio its statement')}
+   <div class="card" id="report-body"><table class="t" id="ratios"><thead><tr><th style="width:26%">Particulars</th><th class="num" style="width:30%">${RATIO_PERIOD.from} to ${RATIO_PERIOD.to}</th><th>Explanation</th></tr></thead><tbody>
+    ${band('Principal Groups')}${groups.map(line).join('')}${band('Principal Ratios')}${ratios.map(line).join('')}</tbody></table></div>
+   <p class="meta">From the Balance Sheet as on the last day and the Profit &amp; Loss A/c for the period. A ratio whose divisor is zero is not supported, never zero.</p>`;
+ },
+ key(k){return listKeys('#ratios',k)},
+ back(st){return hashFor('home')},
+ keys(st){return [['','Ratio analysis'],['J / K','Move'],['Enter','Open'],['Esc','Back'],['Ctrl+E','Export'],['F2','Period']]}
+};
+
+/* cash flow and funds flow (s26): crates/ledgerly-reports/src/cash_flow.rs and funds_flow.rs, after
+   help.tallysolutions.com/tally-prime/accounting-financial-reports/cash-flow-and-projection-report-tally/ and
+   help.tallysolutions.com/tally-prime/accounting-financial-reports/funds-flow-report-tally/ (read 2026-11-30).
+   Cash is the cash and bank balances; each month shows Inflow, Outflow and Nett Flow (negative when outflow is more),
+   and a month opens its Cash Flow Summary by group. The Funds Flow shows the working capital (Current Assets less
+   Current Liabilities) before and after each month and the movement, blank when nothing moved, negative when the
+   applications are more; a month opens its Funds Flow Summary of Sources and Applications. The mock has no voucher
+   list of the sample's whole year, so the monthly inflows, outflows and month-end working capital below are data
+   (the sample company over 1 Apr to 20 Nov 2026), like CHQ_ROWS; the totals, nett flows, openings and movements are
+   worked here. The last closing working capital, 21,73,723.70 Dr, is the Working Capital of ratio-analysis.default.
+   The words and layout are ours; the product's own screens appear only in screenshots. */
+const FLOW_MONTHS=['Apr 2026','May 2026','Jun 2026','Jul 2026','Aug 2026','Sep 2026','Oct 2026','Nov 2026'];
+const CASH_FLOW=[[102000000,0],[114500000,0],[98000000,0],[121000000,0],[121658000,0],[102375000,0],[148517950,831178400],[23750650,8986000]];
+const CASH_SUMMARY_APR=[['Sales Accounts',102000000,0]];
+const FUNDS_OPENING=185449000; // working capital before 1 Apr: the opening balances
+const FUNDS_CLOSING=[196249000,310749000,408749000,529749000,660249000,762819000,229767200,217372370];
+const FUNDS_SUMMARY_APR=[['Nett Profit',10800000,'source']];
+const FLOW_CASH_NOTE='Cash is the cash and bank balances. A transfer between them is neither inflow nor outflow; each other line of a voucher is a flow of its group.';
+const FLOW_FUNDS_NOTE='Working capital is Current Assets less Current Liabilities. A positive funds flow means the sources were more than the applications.';
+function flowRows(rows,id){return rows.map((cells,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(cells[0])}</td>${cells.slice(1).map(c=>`<td class="num">${c}</td>`).join('')}</tr>`).join('')}
+SCREENS['cash-flow']={title:'Cash flow',default:'default',
+ render(st){
+  if(st==='summary'){
+   const rows=CASH_SUMMARY_APR.map(([g,i,o])=>[g,inr(i),inr(o),inr(i-o)]);
+   const ti=CASH_SUMMARY_APR.reduce((a,r)=>a+r[1],0), to=CASH_SUMMARY_APR.reduce((a,r)=>a+r[2],0);
+   return `${phead([['Home',hashFor('home')],['Cash flow',hashFor('cash-flow')],['Cash flow summary']],'Cash Flow Summary','1 Apr to 30 Apr 2026 · cash and bank in and out by group')}
+    <div class="card" id="report-body"><table class="t" id="cfs"><thead><tr><th>Particulars</th><th class="num">Inflow</th><th class="num">Outflow</th><th class="num">Nett Flow</th></tr></thead><tbody>
+     ${flowRows(rows)}<tr class="total"><td>Total</td><td class="num">${inr(ti)}</td><td class="num">${inr(to)}</td><td class="num">${inr(ti-to)}</td></tr></tbody></table></div>
+    <p class="meta">${esc(FLOW_CASH_NOTE)}</p>`;
+  }
+  const rows=CASH_FLOW.map(([i,o],k)=>[FLOW_MONTHS[k],inr(i),inr(o),inr(i-o)]);
+  const ti=CASH_FLOW.reduce((a,r)=>a+r[0],0), to=CASH_FLOW.reduce((a,r)=>a+r[1],0);
+  return `${phead([['Home',hashFor('home')],['Cash flow']],'Cash Flow','1 Apr to 20 Nov 2026 · cash and bank in and out by month; Enter on a month opens its summary')}
+   <div class="card" id="report-body"><table class="t" id="cf"><thead><tr><th>Particulars</th><th class="num">Inflow</th><th class="num">Outflow</th><th class="num">Nett Flow</th></tr></thead><tbody>
+    ${flowRows(rows)}<tr class="total"><td>Total</td><td class="num">${inr(ti)}</td><td class="num">${inr(to)}</td><td class="num">${inr(ti-to)}</td></tr></tbody></table></div>
+   <p class="meta">${esc(FLOW_CASH_NOTE)}</p>`;
+ },
+ key(k){return listKeys(document.querySelector('#cfs')?'#cfs':'#cf',k)},
+ back(st){return st==='summary'?hashFor('cash-flow'):hashFor('home')},
+ keys(st){return st==='summary'?[['','Cash flow summary'],['J / K','Move'],['Esc','Back'],['Ctrl+E','Export']]
+  :[['','Cash flow'],['J / K','Move'],['Enter','Open'],['Esc','Back'],['Ctrl+E','Export'],['F2','Period']]}
+};
+SCREENS['funds-flow']={title:'Funds flow',default:'default',
+ render(st){
+  if(st==='summary'){
+   const src=FUNDS_SUMMARY_APR.filter(r=>r[2]==='source').reduce((a,r)=>a+r[1],0), app=FUNDS_SUMMARY_APR.filter(r=>r[2]!=='source').reduce((a,r)=>a+r[1],0);
+   const rows=FUNDS_SUMMARY_APR.map(([l,v,side])=>side==='source'?[l,inr(v),'']:[l,'',inr(v)]);
+   return `${phead([['Home',hashFor('home')],['Funds flow',hashFor('funds-flow')],['Funds flow summary']],'Funds Flow Summary','1 Apr to 30 Apr 2026 · sources and applications of funds')}
+    <div class="card" id="report-body"><table class="t" id="ffs"><thead><tr><th>Particulars</th><th class="num">Sources</th><th class="num">Applications</th></tr></thead><tbody>
+     ${flowRows(rows)}<tr class="sub"><td><b>Funds Flow</b></td><td class="num"><b>${inr(src-app)}</b></td><td></td></tr>
+     <tr class="total"><td>Total</td><td class="num">${inr(src)}</td><td class="num">${inr(app)}</td></tr></tbody></table></div>
+    <p class="meta">${esc(FLOW_FUNDS_NOTE)}</p>`;
+  }
+  const rows=FUNDS_CLOSING.map((c,k)=>{const o=k===0?FUNDS_OPENING:FUNDS_CLOSING[k-1];return [FLOW_MONTHS[k],inr(o)+' Dr',inr(c)+' Dr',c===o?'':inr(c-o)]});
+  return `${phead([['Home',hashFor('home')],['Funds flow']],'Funds Flow','1 Apr to 20 Nov 2026 · working capital by month; Enter on a month opens its sources and applications')}
+   <div class="card" id="report-body"><table class="t" id="ff"><thead><tr><th>Particulars</th><th class="num">Opening Balance</th><th class="num">Closing Balance</th><th class="num">Funds Flow</th></tr></thead><tbody>
+    ${flowRows(rows)}</tbody></table></div>
+   <p class="meta">${esc(FLOW_FUNDS_NOTE)}</p>`;
+ },
+ key(k){return listKeys(document.querySelector('#ffs')?'#ffs':'#ff',k)},
+ back(st){return st==='summary'?hashFor('funds-flow'):hashFor('home')},
+ keys(st){return st==='summary'?[['','Funds flow summary'],['J / K','Move'],['Enter','Open'],['Esc','Back'],['Ctrl+E','Export'],['F2','Period']]
+  :[['','Funds flow'],['J / K','Move'],['Enter','Open'],['Esc','Back'],['Ctrl+E','Export'],['F2','Period']]}
 };
 
 /* cheque books (s25): the cheque ranges and the cheque layouts of the bank accounts, and cheque printing

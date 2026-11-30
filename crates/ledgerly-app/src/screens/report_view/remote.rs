@@ -54,6 +54,9 @@ pub(super) fn with_view(base: &ReportParams, p: ViewParams, as_of: Date) -> Repo
 /// caller opens it, see `ReportViewScreen::drill`), and a stock item or a bill has no report yet.
 pub(super) fn drill_params(base: &ReportParams, key: &ViewKey) -> Result<ReportParams, Notice> {
     let kind = match key {
+        ViewKey::Analysis(drill) => {
+            return Ok(ledgerly_api::analysis_drill_params(*drill, base));
+        }
         ViewKey::Group(group) => ReportKind::GroupLedgers(*group),
         ViewKey::Ledger(ledger) => ReportKind::LedgerVouchers(*ledger),
         ViewKey::CostCentre(centre) => ReportKind::CostCentreBreakup(*centre),
@@ -153,33 +156,13 @@ pub(super) fn mock_lines(
                 | ReportKind::CostCentreBreakup(_)
                 | ReportKind::CostLedgerBreakup(_)
                 | ReportKind::ChequeRegister
+                | ReportKind::Analysis(_)
+                | ReportKind::Forex(_)
                 | ReportKind::Audit(_) => mock::trial_balance(detailed),
             })
         }
         ReportKind::StockSummary | ReportKind::GodownSummary | ReportKind::BatchSummary => {
-            let books = match api.books() {
-                Ok(Outcome::Value(books)) => Some(books),
-                Ok(Outcome::Unsupported(_)) | Err(_) => None,
-            };
-            let facts = |id: StockItemId| {
-                let books = books.as_ref()?;
-                let item = books.masters.stock_items.get(&id)?;
-                let unit = books.masters.units.get(&item.unit)?;
-                Some(mock::ItemFacts {
-                    hsn: item
-                        .hsn
-                        .as_ref()
-                        .map_or_else(|| "none".to_owned(), |h| h.as_str().to_owned()),
-                    unit: unit.symbol.clone(),
-                })
-            };
-            Some(if params.kind == ReportKind::BatchSummary {
-                mock::batch_summary(view.clone(), &facts)
-            } else if params.kind == ReportKind::GodownSummary {
-                mock::godown_summary(view.clone(), &facts)
-            } else {
-                mock::stock_summary(view.clone(), &facts)
-            })
+            Some(stock_lines(api, params, view))
         }
         ReportKind::ProfitAndLoss => Some(mock::profit_loss(view.clone())),
         ReportKind::Audit(AuditReportKind::EditLog | AuditReportKind::EditsAfterLock) => {
@@ -195,12 +178,42 @@ pub(super) fn mock_lines(
         | ReportKind::CostCentreBreakup(_)
         | ReportKind::CostLedgerBreakup(_)
         | ReportKind::ChequeRegister
+        | ReportKind::Analysis(_)
+        | ReportKind::Forex(_)
         | ReportKind::Audit(
             AuditReportKind::IntegrityCertificate
             | AuditReportKind::ObjectHistory
             | AuditReportKind::DeletedAltered
             | AuditReportKind::BackDated,
         ) => None,
+    }
+}
+
+/// The stock summary, godown summary or batch summary lines of the mock, with each item's HSN and
+/// unit read from the books.
+fn stock_lines(api: &Api, params: &ReportParams, view: &ViewReport) -> ViewReport {
+    let books = match api.books() {
+        Ok(Outcome::Value(books)) => Some(books),
+        Ok(Outcome::Unsupported(_)) | Err(_) => None,
+    };
+    let facts = |id: StockItemId| {
+        let books = books.as_ref()?;
+        let item = books.masters.stock_items.get(&id)?;
+        let unit = books.masters.units.get(&item.unit)?;
+        Some(mock::ItemFacts {
+            hsn: item
+                .hsn
+                .as_ref()
+                .map_or_else(|| "none".to_owned(), |h| h.as_str().to_owned()),
+            unit: unit.symbol.clone(),
+        })
+    };
+    if params.kind == ReportKind::BatchSummary {
+        mock::batch_summary(view.clone(), &facts)
+    } else if params.kind == ReportKind::GodownSummary {
+        mock::godown_summary(view.clone(), &facts)
+    } else {
+        mock::stock_summary(view.clone(), &facts)
     }
 }
 
@@ -251,6 +264,7 @@ fn view_key(key: &DrillKey) -> ViewKey {
             ledger: *ledger,
             name: name.clone(),
         },
+        DrillKey::Analysis(drill) => ViewKey::Analysis(*drill),
     }
 }
 

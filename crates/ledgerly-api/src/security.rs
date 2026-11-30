@@ -147,6 +147,9 @@ pub enum ReportFacility {
     EditLog,
     /// GST returns and their exports.
     GstReports,
+    /// The analysis reports of round s26 (Ratio Analysis and those built after it), which show
+    /// figures of the Balance Sheet and the Profit & Loss A/c.
+    Analysis,
 }
 
 impl ReportFacility {
@@ -166,6 +169,7 @@ impl ReportFacility {
             Self::CostCentres => "Cost Centres",
             Self::EditLog => "Edit Log",
             Self::GstReports => "GST Reports",
+            Self::Analysis => "Analysis Reports",
         }
     }
 }
