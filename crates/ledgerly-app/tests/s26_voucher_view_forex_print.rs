@@ -120,7 +120,7 @@ fn export_invoice() -> (Api, VoucherId) {
     let m = &books.masters;
     fill(&mut s, m);
     let mut v = s.draft().build_voucher(m, fy).unwrap();
-    let bills = s.draft().party_bills().unwrap();
+    let bills = s.draft().party_bills(m).unwrap();
     let Ok(Outcome::Value(gst)) = api.invoice_gst_with_bills(&v, &bills) else {
         panic!("the export invoice's tax is computed");
     };

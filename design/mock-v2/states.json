@@ -1491,6 +1491,13 @@
    "description": "Ctrl+P on a saved export invoice (SI/0418, opened from the Day book) whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."
   },
   {
+   "id": "sales-invoice.forex-bills",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=forex-bills",
+   "title": "Sales invoice in dollars, two bills",
+   "description": "The next export invoice (SI/0419) priced at $10 @ 82 (ten PVC ball valves 50 mm, $100, worth 8,200.00) with More details open (Ctrl+I): the party's bill references are typed in dollars, $60 @ 82 and $40 @ 82, so each bill carries its own foreign amount; their rupee values, 4,920.00 and 3,280.00, add up to the invoice's, as the engine checks."
+  },
+  {
    "id": "day-book.print-preview",
    "kind": "happy",
    "hash": "screen=day-book&state=print-preview",

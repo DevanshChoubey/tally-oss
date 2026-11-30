@@ -250,7 +250,7 @@ impl ItemInvoiceScreen {
             Field::LedgerAmount(i) => self.submit_particular_amount(masters, i),
             Field::Number | Field::Reference | Field::BillName(_) => Step::Next,
             Field::BillKind(i) => self.submit_bill_kind(i),
-            Field::BillAmount(i) => self.submit_bill_amount(i),
+            Field::BillAmount(i) => self.submit_bill_amount(masters, i),
             Field::Export(f) => self.submit_export(f),
             Field::Narration => {
                 self.ask_save(masters);
@@ -514,14 +514,21 @@ impl ItemInvoiceScreen {
 
     /// Enter on a bill reference's amount: it must be empty or a plain amount; on the last
     /// reference a typed one opens the next row.
-    fn submit_bill_amount(&mut self, i: usize) -> Step {
+    fn submit_bill_amount(&mut self, masters: &Masters, i: usize) -> Step {
         let Some(row) = self.draft.bills.get(i) else {
             return Step::Stay;
         };
-        if !row.amount_text.trim().is_empty()
-            && let Err(e) = typed_amount(&row.amount_text)
-        {
-            return self.refuse(format!("Amount: {e}"));
+        if !row.amount_text.trim().is_empty() {
+            // An amount in a foreign currency, `$60 @ 82`, on an invoice priced in one (s26).
+            match super::forex::bill_forex(masters, &row.amount_text, i.saturating_add(1)) {
+                Some(Err(e)) => return self.refuse(e.to_string()),
+                Some(Ok(_)) => {}
+                None => {
+                    if let Err(e) = typed_amount(&row.amount_text) {
+                        return self.refuse(format!("Amount: {e}"));
+                    }
+                }
+            }
         }
         let typed = !row.is_blank();
         if typed && i.saturating_add(1) == self.draft.bills.len() {

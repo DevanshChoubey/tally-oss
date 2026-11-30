@@ -1450,7 +1450,7 @@ fn godavari_forex_export_file(dir: &Path) -> Api {
     "$10 @ 82".clone_into(&mut screen.draft_mut().rows[0].rate_text);
     screen.submit(m);
     let mut voucher = screen.draft().build_voucher(m, fy).unwrap();
-    let bills = screen.draft().party_bills().unwrap();
+    let bills = screen.draft().party_bills(m).unwrap();
     let gst = match api.invoice_gst_with_bills(&voucher, &bills) {
         Ok(ledgerly_core::Outcome::Value(gst)) => gst,
         other => panic!("the export invoice's tax was not computed: {other:?}"),
@@ -5336,6 +5336,39 @@ fn light_shots() -> Vec<Shot> {
             .click_named("Update preview")
             .wait(60)
             .on(Fixture::GodavariForexExport),
+        // The next export invoice in dollars with two bill references typed in dollars (s26):
+        // the mock's `sales-invoice.forex-bills`. Ctrl+I opens More details on the first bill.
+        invoice_line(
+            shot("sales-invoice.forex-bills", &[(Key::F8, NONE)])
+                .on(Fixture::GodavariForexExport)
+                .type_text("Gulf Agro")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("Export sales (LUT")
+                .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+                .type_text("4411207")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("18-11-2026")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("INNSA1")
+                .press(&[(Key::Enter, NONE)]),
+            "PVC ball valve 50",
+            "10",
+            "$10 @ 82",
+        )
+        .press(&[(Key::I, Modifiers::COMMAND)])
+        .type_text("New Ref")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("GA/0419-1")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("$60 @ 82")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("New Ref")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("GA/0419-2")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("$40 @ 82")
+        .wait(60)
+        .expect("Sales invoice", None),
         shot("forex.receivables", &[palette])
             .query("Receivables in a Foreign Currency")
             .then(&[(Key::Enter, NONE)])

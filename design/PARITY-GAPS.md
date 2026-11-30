@@ -713,7 +713,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Alt+D; a currency in use is refused with the engine's reason).
 - Built in s26: an item invoice priced in a foreign currency (`$10 @ 82` in the rate cell, the
   form of help.tallysolutions.com/create-sales-voucher-with-foreign-currency-and-print-invoice-in-tallyprime/,
-  read 2026-11-30); the party's line and its one bill owe the items' foreign total at that rate.
+  read 2026-11-30); the party's line owes the items' foreign total at that rate, in one bill or in
+  several typed in the currency (below).
   An invoice that adds rupee tax or a round-off to dollar lines is refused: no page says what the
   party owes in the currency then.
 - Built in s26: a ledger's opening balance in a currency must be at the master's rate of exchange
@@ -756,11 +757,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** a cost centre part typed in a foreign currency (`$50 @ 80`) is kept as its rupee
   value: a line's cost allocations are parts of its rupee amount, and no page read (the currency
   FAQ and the cost centre pages, read 2026-11-30) gives a part a foreign amount.
-- **NOT BUILT** several bill references on an item invoice priced in a foreign currency (refused
-  with the reason): create-sales-voucher-with-foreign-currency-and-print-invoice-in-tallyprime,
-  create-and-print-a-sales-invoice-with-foreign-currency and the currency FAQ (read 2026-11-30)
-  show such an invoice with one bill only and say nothing of each bill's foreign amount or how
-  the rupee value is split when the parts do not round to the whole.
+- Built in s26: several bill references on an item invoice priced in a foreign currency. The
+  currency FAQ (help.tallysolutions.com/currency-in-tallyprime-faq/, read 2026-11-30) settles a
+  party's bills one by one, each with its own amount typed "in the foreign currency", and does not
+  allow bills to be set off together when their separately rounded rupee values do not add up. So
+  each bill's amount is typed as `$60 @ 82` in More details (Ctrl+I; mock
+  `sales-invoice.forex-bills`), at the invoice's currency and rate; one left blank takes the rest.
+  The foreign amounts must make the invoice's and the rupee values its value, or the invoice is
+  refused with the reason (the FAQ's case); a bill typed in rupees among several is refused, since
+  no page gives its foreign amount.
 - **DELIBERATE** the Forex Gain/Loss column is the entry the adjustment journal makes on the forex
   ledger: Dr is a loss, Cr a gain. The FAQ calls its realised purchase paid at a higher rate a
   loss but its unrealised purchase valued at a higher rate a gain of 500, though both raise what is

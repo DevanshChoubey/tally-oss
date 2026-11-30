@@ -820,6 +820,7 @@ window.HI={
 "The godowns this line's stock goes to or comes from, with the quantity in each. Their quantities make the line's quantity.": "इस पंक्ति का स्टॉक जिन गोदामों में जाता है या जिनसे आता है, हर एक की मात्रा के साथ। इनकी मात्राएँ मिलकर पंक्ति की मात्रा बनाती हैं।",
 "The batches (and godowns) this line's stock goes to or comes from, with the quantity in each. Choose a batch, or type a new number and choose New Number.": "इस पंक्ति का स्टॉक जिन बैचों (और गोदामों) में जाता है या जिनसे आता है, हर एक की मात्रा के साथ। बैच चुनें, या नया नंबर लिखकर New Number चुनें।",
 "Choose a party first: bill references depend on whether it tracks bills.": "पहले पार्टी चुनें: बिल संदर्भ इस पर निर्भर हैं कि वह बिल-वार चलती है या नहीं।",
+"The invoice is in a foreign currency: type each bill's amount with its symbol and rate, as $60 @ 82. The foreign amounts must add up to the invoice's, and so must their values in rupees.": "इनवॉइस विदेशी मुद्रा में है: हर बिल की राशि उसके चिह्न और दर के साथ लिखें, जैसे $60 @ 82। विदेशी राशियों का जोड़ इनवॉइस की राशि के बराबर होना चाहिए, और रुपये में उनके मूल्यों का भी।",
 "Bill references. Leave empty for one New Ref named by the voucher number. Types: New Ref, Agst Ref, Advance, On Account.": "बिल संदर्भ। खाली छोड़ने पर वाउचर संख्या के नाम से एक नया संदर्भ बनता है। प्रकार: नया संदर्भ, संदर्भ के विरुद्ध, अग्रिम, खाते में।",
 "This party does not track bills, so there are no bill references to enter.": "यह पार्टी बिल-वार नहीं चलती, इसलिए भरने के लिए कोई बिल संदर्भ नहीं है।",
 "Check OK": "जाँच ठीक",
