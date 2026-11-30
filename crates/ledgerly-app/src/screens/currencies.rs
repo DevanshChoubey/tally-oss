@@ -196,7 +196,8 @@ enum Changed {
     Ledger {
         ledger: String,
         currency: Option<String>,
-        result: Result<(), String>,
+        /// The opening the ledger now has, with the foreign amount it was typed as.
+        result: Result<Option<(SignedAmount, String)>, String>,
     },
 }
 
@@ -462,13 +463,26 @@ impl CurrenciesScreen {
                 ledger,
                 currency,
                 result,
-            } => self.finish_form(result, || match currency {
-                Some(symbol) => tf(
-                    "currencies.saved_ledger",
-                    &[("ledger", &ledger), ("symbol", &symbol)],
-                ),
-                None => tf("currencies.saved_ledger_rupees", &[("ledger", &ledger)]),
-            }),
+            } => match result {
+                Ok(opening) => self.finish_form(Ok(()), || match (currency, opening) {
+                    (Some(symbol), Some((amount, typed))) => tf(
+                        "currencies.saved_ledger_opening",
+                        &[
+                            ("ledger", &ledger),
+                            ("symbol", &symbol),
+                            ("amount", &crate::ui::format::amount(amount.amount)),
+                            ("side", &side_label(amount.side)),
+                            ("typed", &typed),
+                        ],
+                    ),
+                    (Some(symbol), None) => tf(
+                        "currencies.saved_ledger",
+                        &[("ledger", &ledger), ("symbol", &symbol)],
+                    ),
+                    (None, _) => tf("currencies.saved_ledger_rupees", &[("ledger", &ledger)]),
+                }),
+                Err(why) => self.finish_form(Err(why), String::new),
+            },
         }
     }
 
@@ -758,7 +772,7 @@ fn set_ledger_currency(
     symbol: &str,
     typed: Option<&crate::screens::voucher_entry::ForexText>,
     side: ledgerly_core::DrCr,
-) -> Result<(), String> {
+) -> Result<Option<(SignedAmount, String)>, String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(u.reason),
@@ -779,6 +793,7 @@ fn set_ledger_currency(
             ));
         }
     };
+    let mut replaced = None;
     let currency = if symbol.is_empty() {
         None
     } else {
@@ -797,6 +812,10 @@ fn set_ledger_currency(
                     ledgerly_core::DrCr::Dr => SignedAmount::dr(rupees),
                     ledgerly_core::DrCr::Cr => SignedAmount::cr(rupees),
                 };
+                replaced = Some((
+                    ledger.opening,
+                    format!("{}{} at {}", c.symbol, text.amount, text.rate.0),
+                ));
                 Some(ForexAmount {
                     currency: c.id,
                     amount: text.amount,
@@ -815,7 +834,17 @@ fn set_ledger_currency(
             ledger: Box::new(ledger),
             currency,
         })),
-    )
+    )?;
+    Ok(replaced)
+}
+
+/// `Dr` or `Cr`, as the opening's side is written in every language (as on the report screens).
+fn side_label(side: ledgerly_core::DrCr) -> String {
+    match side {
+        ledgerly_core::DrCr::Dr => "Dr",
+        ledgerly_core::DrCr::Cr => "Cr",
+    }
+    .to_owned()
 }
 
 /// The left of the page: the currencies, or the note saying there are none. Returns the row

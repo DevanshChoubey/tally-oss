@@ -14,6 +14,13 @@
 //! test `enter_on_a_foreign_amount_keeps_it_and_the_contra_posts` failed with the amount text
 //! rewritten to "41000.00" on Enter (the dollars and the rate lost), as the app capture
 //! `contra.forex` showed; `submit_amount` now keeps a foreign amount as typed.
+//!
+//! The payment tests (2026-11-30): `a_payment_puts_the_foreign_amount_on_the_particular_not_the_account`
+//! passed on its first run (it pins the line index of a single-entry particular). The two
+//! account tests failed first: a Dollar Account as the account of a payment was refused with
+//! "type its amount in US Dollar", though the account line has no amount field to type one in,
+//! and particulars at two rates were not refused. The account line now takes the particulars'
+//! total in its currency at their one rate.
 
 #![allow(
     clippy::unwrap_used,
@@ -347,5 +354,86 @@ fn enter_on_a_foreign_amount_keeps_it_and_the_contra_posts() {
     match api.execute(ledgerly_api::Command::PostVoucher(v)).unwrap() {
         Outcome::Value(r) => assert!(r.posted.is_some()),
         Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+}
+
+fn payment(rows: Vec<DraftRow>) -> VoucherDraft {
+    VoucherDraft {
+        kind: EntryKind::Payment,
+        ..journal(rows)
+    }
+}
+
+/// The account line of a single-entry voucher has no amount of its own.
+fn account(ledger: LedgerId) -> DraftRow {
+    DraftRow {
+        ledger: Some(LedgerRef::Chosen(ledger)),
+        ledger_text: String::new(),
+        side: DrCr::Cr,
+        amount_text: String::new(),
+        ..DraftRow::empty(DrCr::Cr)
+    }
+}
+
+#[test]
+fn a_payment_puts_the_foreign_amount_on_the_particular_not_the_account() {
+    // derived: Cash pays Gulf Agro Imports $100 at 80 = 8,000.00; the particular is line 1, its
+    // one bill (On Account) bill 0, and the cash account line 0 carries no foreign amount.
+    let mut party = row(PARTY, DrCr::Dr, "$100 @ 80");
+    party.bills_done = true;
+    let v = build(&payment(vec![account(CASH), party])).unwrap();
+    assert_eq!(v.ledger_lines[0].ledger, CASH);
+    assert_eq!(
+        v.forex,
+        vec![
+            LineForex {
+                target: ForexTarget::Line(1),
+                amount: usd("100", "80"),
+            },
+            LineForex {
+                target: ForexTarget::Bill(1, 0),
+                amount: usd("100", "80"),
+            },
+        ]
+    );
+}
+
+#[test]
+fn an_account_kept_in_a_currency_takes_the_particulars_foreign_total() {
+    // derived: the Dollar Account (kept in USD) pays $60 at 80 and $40 at 80 of export sales
+    // returns: the account line is $100 at 80 = 4,800.00 + 3,200.00 = 8,000.00.
+    let v = build(&payment(vec![
+        account(DOLLAR),
+        row(SALES, DrCr::Dr, "$60 @ 80"),
+        row(CASH, DrCr::Dr, "$40 @ 80"),
+    ]))
+    .unwrap();
+    assert_eq!(
+        v.ledger_lines[0].amount,
+        SignedAmount::cr(Paise::new(800_000))
+    );
+    assert!(
+        v.forex.contains(&LineForex {
+            target: ForexTarget::Line(0),
+            amount: usd("100", "80"),
+        }),
+        "{:?}",
+        v.forex
+    );
+}
+
+#[test]
+fn an_account_kept_in_a_currency_refuses_particulars_in_rupees_or_at_two_rates() {
+    // derived: the account's amount in USD is the particulars' total only when every one is in
+    // USD at one rate; otherwise there is no one rate for the account line.
+    for second in ["3200", "$40 @ 81"] {
+        let err = build(&payment(vec![
+            account(DOLLAR),
+            row(SALES, DrCr::Dr, "$60 @ 80"),
+            row(CASH, DrCr::Dr, second),
+        ]))
+        .unwrap_err();
+        assert!(matches!(&err, DraftError::Forex { line: 1, .. }), "{err:?}");
+        assert!(err.to_string().contains("one rate"), "{err}");
     }
 }

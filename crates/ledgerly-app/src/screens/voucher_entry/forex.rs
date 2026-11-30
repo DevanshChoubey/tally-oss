@@ -63,6 +63,12 @@ pub fn parse_forex(text: &str) -> Option<Result<ForexText, AmountError>> {
     Some(parse_parts(text))
 }
 
+/// Whether `text` is written as an amount in a foreign currency, complete or not.
+#[must_use]
+pub fn is_foreign_amount(text: &str) -> bool {
+    parse_forex(text).is_some()
+}
+
 fn forex_error(reason: impl Into<String>) -> AmountError {
     AmountError::Forex {
         reason: reason.into(),
@@ -115,17 +121,25 @@ fn parse_parts(text: &str) -> Result<ForexText, AmountError> {
 /// typed amount, or the line's when the line has one reference only. A ledger kept in a currency
 /// takes every amount in it.
 ///
+/// With `single_entry`, the first line is the account of a payment, receipt or contra, which has
+/// no amount of its own: kept in a currency, it takes the particulars' total in that currency,
+/// when every particular is typed in it at one rate.
+///
 /// # Errors
 /// [`DraftError::Forex`] naming the line, or [`DraftError::Amount`] for a bad bill amount.
 pub(super) fn forex_of(
     masters: &Masters,
     rows: &[(usize, &DraftRow)],
     lines: &[LedgerLine],
+    single_entry: bool,
 ) -> Result<Vec<LineForex>, DraftError> {
     let mut out = Vec::new();
     for (i, ((row_index, row), built)) in rows.iter().zip(lines).enumerate() {
         let line = row_index.saturating_add(1);
         let target_line = index(i, line)?;
+        if single_entry && i == 0 {
+            continue;
+        }
         let typed = match parse_forex(&row.amount_text) {
             Some(parsed) => Some(parsed.map_err(|source| DraftError::Amount { line, source })?),
             None => None,
@@ -184,7 +198,78 @@ pub(super) fn forex_of(
             });
         }
     }
+    if single_entry {
+        account_line(masters, rows, lines, &mut out)?;
+    }
     Ok(out)
+}
+
+/// Puts the account line's foreign amount first in `out`, when the account of a single-entry
+/// voucher is kept in a currency.
+fn account_line(
+    masters: &Masters,
+    rows: &[(usize, &DraftRow)],
+    lines: &[LedgerLine],
+    out: &mut Vec<LineForex>,
+) -> Result<(), DraftError> {
+    if let Some(((row_index, _), built)) = rows.iter().zip(lines).next()
+        && let Some(kept) = masters.ledger_currencies.get(&built.ledger)
+    {
+        let line = row_index.saturating_add(1);
+        let account = account_forex(masters, out, rows.len(), kept.currency).ok_or_else(|| {
+            let name = masters.currencies.get(&kept.currency).map_or_else(
+                || format!("currency {}", kept.currency.0),
+                |c| c.formal_name.clone(),
+            );
+            DraftError::Forex {
+                line,
+                reason: format!(
+                    "the account is kept in {name}; type every particular in {name} at one rate"
+                ),
+            }
+        })?;
+        out.insert(
+            0,
+            LineForex {
+                target: ForexTarget::Line(0),
+                amount: account,
+            },
+        );
+    }
+    Ok(())
+}
+
+/// The account line's amount in `currency`: the total of the particulars' amounts, when each of
+/// the `count - 1` particulars is typed in `currency` and all at one rate.
+fn account_forex(
+    masters: &Masters,
+    out: &[LineForex],
+    count: usize,
+    currency: ledgerly_core::CurrencyId,
+) -> Option<ForexAmount> {
+    let particulars: Vec<&ForexAmount> = out
+        .iter()
+        .filter(|f| matches!(f.target, ForexTarget::Line(_)))
+        .map(|f| &f.amount)
+        .collect();
+    let first = particulars.first()?;
+    if particulars.len() != count.saturating_sub(1)
+        || particulars
+            .iter()
+            .any(|a| a.currency != currency || a.rate != first.rate)
+        || !masters.currencies.contains_key(&currency)
+    {
+        return None;
+    }
+    let mut total = Decimal::ZERO;
+    for a in &particulars {
+        total = total.checked_add(a.amount)?;
+    }
+    Some(ForexAmount {
+        currency,
+        amount: total,
+        rate: first.rate,
+    })
 }
 
 /// The typed amounts of the bill references of `row`, in the order the draft builds them:

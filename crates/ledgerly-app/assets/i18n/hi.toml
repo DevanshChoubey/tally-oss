@@ -2884,6 +2884,7 @@ name = "हिन्दी"
 "currencies.saved_rates" = "{symbol} की {date} से विनिमय दरें सहेजी गईं।"  # s26: unsourced
 "currencies.saved_ledger" = "{ledger} अब {symbol} में रखा जाता है।"  # s26: unsourced
 "currencies.saved_ledger_rupees" = "{ledger} अब रुपयों में रखा जाता है।"  # s26: unsourced
+"currencies.saved_ledger_opening" = "{ledger} अब {symbol} में रखा जाता है; इसका प्रारंभिक शेष अब {amount} {side} ({typed}) है।"  # s26: unsourced
 "currencies.err.side" = "Dr या Cr में Dr या Cr लिखें"  # s26: unsourced
 "currencies.err.opening" = "आरंभिक शेष मुद्रा चिह्न और दर के साथ लिखें, जैसे $100 @ 80"  # s26: unsourced
 "currencies.err.opening_no_currency" = "मुद्रा में आरंभिक शेष के लिए मुद्रा चाहिए"  # s26: unsourced

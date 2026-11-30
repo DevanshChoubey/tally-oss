@@ -177,6 +177,14 @@ pub(super) fn typed_amount(text: &str) -> Result<Paise, String> {
             text.trim()
         ));
     }
+    // An item line keeps no amount in a foreign currency (s26): its rupees alone would drop the
+    // foreign amount the party's outstanding is read from.
+    if crate::screens::voucher_entry::is_foreign_amount(text) {
+        return Err(format!(
+            "'{}' is in a foreign currency; type an item line's amount in rupees",
+            text.trim()
+        ));
+    }
     eval_amount(text).map_err(|e| e.to_string())
 }
 

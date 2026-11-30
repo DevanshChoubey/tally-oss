@@ -21,6 +21,10 @@
 //! `src/screens/currencies.rs` replaced by one answering `Ok(Value(()))` without saving fails
 //! the new currency, rates, ledger currency and in-use refusal tests (4 of 6; the listing and
 //! the palette tests do not save).
+//!
+//! The opening note (2026-11-30): `alt_l_keeps_a_ledger_in_a_currency_with_its_opening_in_that_currency`
+//! was changed first to expect the replaced rupee opening in the note, and failed with the old
+//! note "... is now kept in $.".
 
 #![allow(
     clippy::unwrap_used,
@@ -279,7 +283,12 @@ fn alt_l_keeps_a_ledger_in_a_currency_with_its_opening_in_that_currency() {
     assert_eq!(screen.form(), None, "{:?}", screen.form_error());
     assert_eq!(
         screen.note(),
-        Some("Mula Valley Co-op Bank, current A/c is now kept in $.")
+        // provenance: derived. $2,500 at 85.60 is 2,14,000.00 rupees (Indian grouping), on the
+        // Dr side chosen; the note says so because the rupee opening the ledger had is replaced.
+        Some(
+            "Mula Valley Co-op Bank, current A/c is now kept in $; its opening balance is now \
+             2,14,000.00 Dr ($2500 at 85.60)."
+        )
     );
     let b = books(&app);
     let mula = b.masters.ledgers.values().find(|l| l.name == MULA).unwrap();

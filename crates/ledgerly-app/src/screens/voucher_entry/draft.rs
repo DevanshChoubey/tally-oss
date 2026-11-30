@@ -401,7 +401,7 @@ impl VoucherDraft {
             .into());
         }
         let rows: Vec<(usize, &DraftRow)> = self.built_rows().collect();
-        let forex = super::forex::forex_of(masters, &rows, &lines)?;
+        let forex = super::forex::forex_of(masters, &rows, &lines, self.is_single_entry())?;
         let mut voucher = self.voucher_with(date, lines);
         voucher.forex = forex;
         Ok(Outcome::Value(voucher))
