@@ -173,6 +173,14 @@ fn plist(ui: &mut Ui, label: &str, options: &[&str], chosen: usize) -> Option<us
                         font,
                         ink,
                     );
+                    // A screen reader hears each option as a radio button, chosen or not.
+                    crate::ui::a11y::name_selected(
+                        ui,
+                        &response,
+                        egui::Role::RadioButton,
+                        on,
+                        option,
+                    );
                     if response.clicked() {
                         clicked = Some(i);
                     }
@@ -1111,6 +1119,31 @@ impl TdsScreen {
                 );
             }
             if f.pick.kind == RoleKind::Party {
+                ui.add_space(10.0);
+                let all = [None, Some(false), Some(true)];
+                let names = [
+                    tr.t("tds.details.buyer_unanswered"),
+                    tr.t("tds.details.buyer_no"),
+                    tr.t("tds.details.buyer_yes"),
+                ];
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let at = all.iter().position(|a| *a == f.pick.non_filer).unwrap_or(0);
+                let label = match self.tax {
+                    TaxKind::Tds => tr.t("tds.role.non_filer_tds"),
+                    TaxKind::Tcs => tr.t("tds.role.non_filer_tcs"),
+                };
+                if let Some(i) = plist(ui, &label, &names, at)
+                    && let Some(a) = all.get(i)
+                {
+                    clicked.push(Cmd::SetNonFiler(*a));
+                }
+                ui.add_space(4.0);
+                para(
+                    ui,
+                    &tr.t("tds.role.non_filer_hint"),
+                    TEXT_META,
+                    tokens(ui).text_3,
+                );
                 ui.add_space(8.0);
                 para(ui, &kept, TEXT_META, tokens(ui).text_2);
             }

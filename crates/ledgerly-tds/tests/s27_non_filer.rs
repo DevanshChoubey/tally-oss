@@ -19,6 +19,9 @@
 //! passed against that and was checked by moving the omission date to 2025-04-02 (it failed),
 //! and `without_a_pan_the_higher_of_206ab_and_206aa_applies`, which passed against it (the
 //! no-PAN 20% already won) and was checked by never letting the no-PAN rate win (it failed).
+//! `one_text_applies_through_2024_25_on_either_side_of_1_october_2024` pins what was read (no
+//! commencement inside the year); it passed as written and was checked by ending both sections
+//! at 1-10-2024 (it failed).
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
 
@@ -154,6 +157,39 @@ fn a_specified_buyer_of_scrap_pays_five_per_cent() {
         (w.rate.0, w.rate_basis),
         (Decimal::from(5), RateBasis::NonFiler)
     );
+}
+
+#[test]
+fn one_text_applies_through_2024_25_on_either_side_of_1_october_2024() {
+    // provenance: derived — incometaxindia.gov.in/income-tax-act, "As amended by Finance Act
+    // 2024 (No. 2)", read 2026-12-01: s.206AB's footnotes end at Act No. 8 of 2023 (w.e.f.
+    // 1-4-2023) and s.206CCA's at Act No. 8 of 2023 (the 20% cap, w.e.f. 1-7-2023); neither
+    // carries an amendment by Act No. 15 of 2024, which that version shows on s.206C with its
+    // later dates (1-10-2024, 1-1-2025). So 30-9-2024 and 1-10-2024 take the same rate: s.194C
+    // 2% doubled or 5%: 5,000.00; s.206C(1) scrap 1% doubled or 5%: 5,000.00.
+    for day in [
+        date!(2024 - 04 - 01),
+        date!(2024 - 09 - 30),
+        date!(2024 - 10 - 01),
+        date!(2025 - 03 - 31),
+    ] {
+        let Ok(Outcome::Value(w)) = deduct_tds(&contractor(day, 100_000, Some(true))) else {
+            panic!("expected a working on {day}");
+        };
+        assert_eq!(
+            (w.rate_basis, w.total_tax),
+            (RateBasis::NonFiler, rs(5_000)),
+            "{day}"
+        );
+        let Ok(Outcome::Value(w)) = collect_tcs(&scrap(day, 100_000, Some(true))) else {
+            panic!("expected a working on {day}");
+        };
+        assert_eq!(
+            (w.rate_basis, w.tax),
+            (RateBasis::NonFiler, rs(5_000)),
+            "{day}"
+        );
+    }
 }
 
 #[test]

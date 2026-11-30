@@ -2559,15 +2559,18 @@ rate.
   for statements from FY 2025-26 Q1) and the 27EQ row remark I (v6.9 Annexure 6, to FY
   2024-25); such a row on Form 140 or 143 is refused. The answer is given with `tds ledger
   --non-filer-year 2024 --non-filer yes|no` on a deductee or a buyer and listed by `tds
-  ledgers`; the app's role forms do not ask it (an app user meets the refusal), the voucher card
-  names s.206AB or s.206CCA beside the rate, and the return's deductee table marks the row
-  "Non-filer (s.206AB)" or "(s.206CCA)" (that table label has no test, like its "No PAN" and
-  "Lower certificate" labels); `tds working` prints "s.206AB non-filer" or "s.206CCA
+  ledgers`, and in the app on the deductee and buyer role forms ("Specified person in 2024-25",
+  not answered, no or yes); the voucher card names s.206AB or s.206CCA beside the rate, and the
+  return's deductee table marks the row "Non-filer (s.206AB)" or "(s.206CCA)", as it marks "No
+  PAN" and "Lower certificate"; `tds working` prints "s.206AB non-filer" or "s.206CCA
   non-filer". Where twice the rate equals the no-PAN rate (a 10% nature without a PAN: 20% both
   ways) the tax is the same and the row takes the s.206AB remark U; the 26Q sheet does not say
   which remark a tie takes (remark C needs only a structurally invalid PAN, which such a row has).
-  The commencement of the Finance Act 2024 (No. 2) amendments to the two sections was not read:
-  the text read is applied from 1-4-2024.
+  Commencement: the site's version as amended by the Finance Act 2024 (No. 2), which carries that
+  Act's later-dated amendments on s.206C (1-10-2024, 1-1-2025), shows none on s.206AB or
+  s.206CCA; their last amendments are by the Finance Act 2023 (the proviso to sub-section (3) of
+  each, w.e.f. 1-4-2023, and the 20% cap of s.206CCA, w.e.f. 1-7-2023), so one text governs from
+  1-4-2024, when the pack starts, to its omission on 1-4-2025 (read 2026-12-01).
 - Remark C (no PAN, s.206CC) on a 2024-25 Form 27EQ row of code R or a 206C(1) code: the v6.7
   format (fvu4, Annexure 6) lists C for any collection at the s.206CC rate; v6.9 adds that it
   applies to codes MA to MJ from FY 2025-26 Q1, which extends it to the new codes.

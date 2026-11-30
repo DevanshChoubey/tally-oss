@@ -4539,6 +4539,8 @@ fn light_shots() -> Vec<Shot> {
                 (Key::Enter, NONE),
             ])
             .wait(10)
+            // The 2024-25 specified-person list is below the fold, as the mock scrolls to it.
+            .click_named_scrolling("Not answered", "Not an individual")
             .expect("TDS and TCS", None),
         // S27: T in the TCS variant of the sample shows the TCS details, with the seller answer.
         shot("tds.tcs-details", &[palette])
@@ -4569,6 +4571,8 @@ fn light_shots() -> Vec<Shot> {
                 (Key::Enter, NONE),
             ])
             .wait(10)
+            // The 2024-25 specified-person list is below the fold, as the mock scrolls to it.
+            .click_named_scrolling("Not answered", "Collect at receipt")
             .expect("TDS and TCS", None),
         // The September deduction paid with no challan (Ctrl+A on the payment tab), then the
         // Challans tab lists it as pending; Enter opens its challan form, typed in.
