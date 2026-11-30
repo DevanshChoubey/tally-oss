@@ -94,5 +94,6 @@ fn to_block(gst: InvoiceGst) -> GstBlock {
         stored: gst.stored,
         eligible_itc: gst.eligible_itc.map(Box::new),
         reverse_charge: gst.reverse_charge.map(Box::new),
+        forex: gst.forex,
     }
 }

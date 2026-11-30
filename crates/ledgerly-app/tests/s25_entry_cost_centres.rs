@@ -222,3 +222,41 @@ fn enter_on_an_empty_first_centre_is_refused_because_the_line_must_be_allocated(
         Some("Give the line to at least one cost centre; the parts must add up to 6,500.00.")
     );
 }
+
+/// A part typed in a foreign currency (round s26) is kept as its value in rupees: the cost
+/// allocations of a line are parts of its rupee amount (`CostAllocation::amount` is in paise),
+/// and the help's cost-centre page gives no foreign amount for a part. A pinning test of the
+/// behaviour the s26 forex parser gave the amount fields: it passed when written, so it was not
+/// seen failing.
+// provenance: derived: $50 at 80 = 4,000.00 (the currency FAQ: the amount times the rate of
+// exchange), and 4,000.00 + 2,500.00 = 6,500.00, the line.
+#[test]
+fn a_part_typed_in_a_foreign_currency_is_kept_as_its_rupee_value() {
+    let api = sample("forex_part");
+    let b = books(&api);
+    let mut s = freight_line(&b);
+    s.set_cost_centre_text(0, "Pune");
+    s.submit(&b.masters);
+    s.set_cost_amount_text(0, "$50 @ 80");
+    s.submit(&b.masters);
+    assert_eq!(s.focus(), Field::CostCentre(1), "{:?}", s.error_text());
+    s.set_cost_centre_text(1, "nashik");
+    s.submit(&b.masters);
+    s.set_cost_amount_text(1, "2500");
+    s.submit(&b.masters);
+    s.submit(&b.masters);
+    let v = match s
+        .draft()
+        .build_voucher(
+            &b.masters,
+            FinancialYear::april(2026).unwrap(),
+            b.company.books_begin,
+        )
+        .unwrap()
+    {
+        Outcome::Value(v) => v,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!(v.ledger_lines[1].cost[0].amount, Paise::new(400_000));
+    assert!(v.forex.is_empty(), "a part keeps no foreign amount");
+}

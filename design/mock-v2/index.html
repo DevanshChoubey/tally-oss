@@ -645,6 +645,9 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
  {"id": "forex.default", "kind": "happy", "hash": "screen=forex&state=default", "title": "Unadjusted forex gain/loss", "description": "Each bill and ledger open in a foreign currency, with its foreign amount, its rate of exchange and the Forex Rate of the day, and the gain or loss the adjustment journal would take to the forex ledger, from the report engine."},
+ {"id": "forex.ledger", "kind": "happy", "hash": "screen=forex&state=ledger", "title": "Ledger forex gain/loss statement", "description": "Enter on Gulf Agro Imports: the bills of one ledger with their foreign amount, rate of exchange, Forex Rate and gain or loss, from the report engine."},
+ {"id": "forex.vouchers", "kind": "happy", "hash": "screen=forex&state=vouchers", "title": "Ledger vouchers with forex details", "description": "Enter on the ledger in its statement: its vouchers with the debit, credit and balance and the foreign amount and rate of exchange of each."},
+ {"id": "forex.receivables", "kind": "happy", "hash": "screen=forex&state=receivables", "title": "Receivables in a foreign currency", "description": "From the report menu: each party with a bill in a foreign currency, its pending total and every pending bill with its foreign amount and rate of exchange."},
  {"id": "cheque-register.default", "kind": "happy", "hash": "screen=cheque-register&state=default", "title": "Cheque register", "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."},
  {"id": "ratio-analysis.default", "kind": "happy", "hash": "screen=ratio-analysis&state=default", "title": "Ratio analysis", "description": "The principal groups and principal ratios of the period, each with its formula, worked from the balance sheet and the profit and loss; the Operating Cost % is not supported."},
  {"id": "cash-flow.default", "kind": "happy", "hash": "screen=cash-flow&state=default", "title": "Cash flow", "description": "Inflow, outflow and nett flow of cash and bank for each month of the period, with the totals; Enter on a month opens its summary."},
@@ -655,6 +658,8 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "currencies.new", "kind": "happy", "hash": "screen=currencies&state=new", "title": "Currencies, new currency", "description": "Alt+C: the nine fields of a currency, empty, in the order the currency master gives them."},
  {"id": "currencies.rates", "kind": "happy", "hash": "screen=currencies&state=rates", "title": "Currencies, rates of exchange", "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date."},
  {"id": "currencies.ledger", "kind": "happy", "hash": "screen=currencies&state=ledger", "title": "Currencies, keep a ledger in a currency", "description": "Alt+L: a ledger, the currency it is kept in and its opening balance in that currency with the rate."},
+ {"id": "currencies.alter", "kind": "happy", "hash": "screen=currencies&state=alter", "title": "Currencies, alter a currency", "description": "Enter on USD: its nine fields as the master has them; Ctrl+A saves the change and Alt+D deletes the currency, refused while a transaction, an opening balance or a master uses it."},
+ {"id": "currencies.adjust", "kind": "happy", "hash": "screen=currencies&state=adjust", "title": "Currencies, forex gain/loss adjustment", "description": "Alt+J: the date and the forex gain/loss ledger of the journal that moves the unadjusted forex gain or loss; the engine drafts it from the statement."},
  {"id": "cheque-book.default", "kind": "happy", "hash": "screen=cheque-book&state=default", "title": "Cheque books", "description": "Each cheque book set on a bank account with its first and last leaf and the engine's count of leaves; beside it, the cheque layout of each bank account."},
  {"id": "cheque-book.empty", "kind": "empty", "hash": "screen=cheque-book&state=empty", "title": "Cheque books, none set", "description": "No cheque book is set for any bank account: the screen says how to set one; no layout is set either."},
  {"id": "cheque-book.range-form", "kind": "happy", "hash": "screen=cheque-book&state=range-form", "title": "Cheque books, new cheque book", "description": "Alt+C opens the form for a new cheque book: the bank account, the first and last leaf number and the name of the book; Ctrl+A saves it as an audited setting change."},
@@ -1462,7 +1467,7 @@ function nudgeDialog(inOverlay){
 }
 
 /* ---------- palette ---------- */
-const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Payroll','payroll',null,'users'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank'],['Unadjusted forex gain/loss','forex',null,'scale'],['Currencies','currencies',null,'bank']];
+const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Payroll','payroll',null,'users'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank'],['Unadjusted forex gain/loss','forex',null,'scale'],['Receivables in a foreign currency','forex','receivables','scale'],['Currencies','currencies',null,'bank']];
 const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['Price list','','price-list'],['Bill of materials','','bom'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
@@ -4114,8 +4119,44 @@ const FX_ROWS=[
  {name:'Gulf Agro Imports',depth:0,date:'',fx:'',roe:'',rate:'',gl:-R(1000)},
  {name:'GAI/01',depth:1,date:'14 Nov 2026',fx:'$ 1000.00 Dr',roe:'83',rate:'84',gl:-R(1000)}];
 const fxAmt=v=>`${inr(Math.abs(v))} ${v>0?'Dr':'Cr'}`;
+/* forex.ledger, forex.vouchers, forex.receivables (s26): Enter on a ledger of the statement opens its Ledger Forex
+   Gain/Loss Statement (the currency FAQ: the statement is opened for a selected ledger), Enter on the ledger there
+   opens its vouchers with their forex details (the FAQ's Ledger Vouchers with "Show Forex details" set to Yes), and
+   the report menu's Receivables in a Foreign Currency lists the parties with a bill in a currency (the FAQ: "in Party
+   Outstanding, Rs. 18,400 will appear on account of Forex Gain/Loss"). Same sample. Hand check: Gulf Agro Imports has
+   only GAI/01, so its statement is that bill, 1,000.00 Cr; its vouchers are the journal of 14 Nov 2026, Dr 83,000.00
+   against Export sales, $1,000 at 83, closing 83,000.00 Dr; nothing is received, so GAI/01 is pending in full:
+   $1,000.00 at 83, 83,000.00 Dr. The columns are the report engine's (crates/ledgerly-reports/src/forex.rs). */
+const FX_LEDGER_ROWS=FX_ROWS.slice(1);
+const FX_JOURNAL_NO='JV/0033'; /* the sample's journals run to JV/0032 and the forex sample posts one, JV/0033 (its app capture) */
+function forexLedger(){
+  return `${phead([['Home',hashFor('home')],['Unadjusted forex gain/loss',hashFor('forex')],['Gulf Agro Imports']],'Ledger Forex Gain/Loss Statement: Gulf Agro Imports','As at 20 Nov 2026 · the bills of one ledger, valued at the Forex Rate; Enter on the ledger opens its vouchers')}
+   <div class="card" id="report-body"><table class="t" id="fxl"><thead><tr><th>Particulars</th><th>Date</th><th class="num">Forex Amount</th><th class="num">Rate of Exchange</th><th class="num">Forex Rate</th><th class="num">Forex Gain/Loss</th></tr></thead><tbody>
+    ${FX_LEDGER_ROWS.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td style="padding-left:${12+16*r.depth}px">${esc(r.name)}</td><td>${r.date}</td><td class="num">${r.fx}</td><td class="num">${r.roe}</td><td class="num">${r.rate}</td><td class="num">${fxAmt(r.gl)}</td></tr>`).join('')}
+    <tr class="total"><td>Total</td><td></td><td></td><td></td><td></td><td class="num">${fxAmt(-R(1000))}</td></tr></tbody></table></div>
+   <p class="meta">Forex Gain/Loss is the entry on the forex gain/loss ledger: Dr is a loss, Cr a gain.</p>`;
+}
+function forexVouchers(){
+  return `${phead([['Home',hashFor('home')],['Unadjusted forex gain/loss',hashFor('forex')],['Gulf Agro Imports',hashFor('forex','ledger')],['Forex details']],'Ledger Vouchers: Gulf Agro Imports (forex details)','1 Apr to 20 Nov 2026 · the ledger\'s vouchers with the foreign amount and rate of each')}
+   <div class="card" id="report-body"><table class="t" id="fxv"><thead><tr><th>Particulars</th><th>Date</th><th>Voucher Type</th><th>Voucher No</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th><th class="num">Forex Amount</th><th class="num">Rate of Exchange</th></tr></thead><tbody>
+    <tr data-row="0" class="sel"><td>Opening Balance</td><td></td><td></td><td></td><td class="num"></td><td class="num"></td><td class="num">${inr(0)} Dr</td><td class="num"></td><td class="num"></td></tr>
+    <tr data-row="1"><td>Export sales</td><td>14 Nov 2026</td><td>Journal</td><td>${FX_JOURNAL_NO}</td><td class="num">${inr(R(83000))}</td><td class="num"></td><td class="num">${inr(R(83000))} Dr</td><td class="num">$ 1000.00 Dr</td><td class="num">83</td></tr>
+    <tr data-row="2" class="sub"><td>Closing Balance</td><td></td><td></td><td></td><td class="num"></td><td class="num"></td><td class="num">${inr(R(83000))} Dr</td><td class="num"></td><td class="num"></td></tr>
+    <tr class="total"><td>Total</td><td></td><td></td><td></td><td class="num">${inr(R(83000))}</td><td class="num">${inr(0)}</td><td class="num">${inr(R(83000))} Dr</td><td class="num"></td><td class="num"></td></tr></tbody></table></div>`;
+}
+function forexReceivables(){
+  return `${phead([['Home',hashFor('home')],['Receivables in a foreign currency']],'Receivables in a foreign currency','As at 20 Nov 2026 · the parties with a bill in a foreign currency, with every bill pending')}
+   <div class="card" id="report-body"><table class="t" id="fxr"><thead><tr><th>Particulars</th><th>Date</th><th class="num">Forex Amount</th><th class="num">Rate of Exchange</th><th class="num">Pending</th></tr></thead><tbody>
+    <tr data-row="0" class="sel"><td>Gulf Agro Imports</td><td></td><td class="num"></td><td class="num"></td><td class="num">${inr(R(83000))} Dr</td></tr>
+    <tr data-row="1"><td style="padding-left:28px">GAI/01</td><td>14 Nov 2026</td><td class="num">$ 1000.00 Dr</td><td class="num">83</td><td class="num">${inr(R(83000))} Dr</td></tr>
+    <tr class="total"><td>Total</td><td></td><td></td><td></td><td class="num">${inr(R(83000))} Dr</td></tr></tbody></table></div>
+   <p class="meta">Parties with a bill in a foreign currency; Pending is in the company's currency. A bill settled in full in the currency shows Forex Gain/Loss under Particulars until it is adjusted.</p>`;
+}
 SCREENS['forex']={title:'Forex gain/loss',default:'default',
  render(st){
+  if(st==='ledger')return forexLedger();
+  if(st==='vouchers')return forexVouchers();
+  if(st==='receivables')return forexReceivables();
   const tot=FX_ROWS.filter(r=>r.depth===0).reduce((a,r)=>a+r.gl,0);
   return `${phead([['Home',hashFor('home')],['Unadjusted forex gain/loss']],'Unadjusted forex gain/loss','As at 20 Nov 2026 · bills and ledgers in a foreign currency, valued at the Forex Rate')}
    <div class="card" id="report-body"><table class="t" id="fx"><thead><tr><th>Particulars</th><th>Date</th><th class="num">Forex Amount</th><th class="num">Rate of Exchange</th><th class="num">Forex Rate</th><th class="num">Forex Gain/Loss</th></tr></thead><tbody>
@@ -4124,9 +4165,16 @@ SCREENS['forex']={title:'Forex gain/loss',default:'default',
    <p class="meta">Forex Gain/Loss is the entry on the forex gain/loss ledger: Dr is a loss, Cr a gain.</p>
    <p class="meta">Bills and ledgers open in a foreign currency are valued at the Forex Rate of the report's date.</p>`;
  },
- key(k){return listKeys('#fx',k)},
- back(st){return hashFor('home')},
- keys(st){return [['','Forex gain/loss'],['J / K','Move'],['Esc','Back']]}
+ key(k,e,st){
+  if(st==='default'&&k==='Enter'){go(hashFor('forex','ledger'));return true}
+  if(st==='ledger'&&k==='Enter'){go(hashFor('forex','vouchers'));return true}
+  return listKeys({ledger:'#fxl',vouchers:'#fxv',receivables:'#fxr'}[st]||'#fx',k)},
+ back(st){return st==='vouchers'?hashFor('forex','ledger'):st==='ledger'?hashFor('forex'):hashFor('home')},
+ keys(st){
+  if(st==='vouchers')return [['','Forex details'],['J / K','Move'],['Esc','Back']];
+  if(st==='receivables')return [['','Receivables in a foreign currency'],['J / K','Move'],['Esc','Back']];
+  if(st==='ledger')return [['','Ledger forex gain/loss'],['J / K','Move'],['Enter','Open'],['Esc','Back']];
+  return [['','Forex gain/loss'],['J / K','Move'],['Enter','Open'],['Esc','Back']]}
 };
 
 /* ratio analysis (s26): the principal groups and principal ratios, as the report engine gives them
@@ -4480,11 +4528,24 @@ const CUR_LEDGERS=[['Dollar Account','USD']];
 SCREENS.currencies={title:'Currencies',default:'default',
  render(st){
   const head=phead([['Home',hashFor('home')],['Currencies']],'Currencies','Foreign currencies, their rates of exchange and the ledgers kept in them',
-   `<button class="btn" data-go="${hashFor('currencies','new')}">New currency ${kb('Alt+C')}</button><button class="btn" data-go="${hashFor('currencies','rates')}">Rates of exchange ${kb('Ctrl+Enter')}</button><button class="btn" data-go="${hashFor('currencies','ledger')}">Ledger currency ${kb('Alt+L')}</button>`);
+   `<button class="btn" data-go="${hashFor('currencies','new')}">New currency ${kb('Alt+C')}</button><button class="btn" data-go="${hashFor('currencies','rates')}">Rates of exchange ${kb('Ctrl+Enter')}</button><button class="btn" data-go="${hashFor('currencies','ledger')}">Ledger currency ${kb('Alt+L')}</button><button class="btn" data-go="${hashFor('currencies','adjust')}">Forex adjustment ${kb('Alt+J')}</button>`);
   const fld=(label,value,hint)=>`<div class="fld"><label>${label}</label><input aria-label="${esc(label)}" value="${esc(value)}"><span class="hint">${hint}</span></div>`;
   const actions=()=>`<div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('currencies')}">Close ${kb('Esc')}</button></div>`;
   let right;
-  if(st==='new')right=`<div class="card pad"><h2>New currency</h2><div style="display:grid;gap:10px;margin-top:8px">
+  /* currencies.alter: Enter on the cursor's currency, its fields as the master has them; Ctrl+A saves, Alt+D deletes
+     (create-alter-or-delete-currencies: alter by selecting the currency and changing its details; delete by Alt+D on
+     it, refused while a transaction, an opening balance or a master uses it). The sample's USD: Yes for millions,
+     No for the suffix, Yes for the space, Cent, 2. currencies.adjust: Alt+J, the journal that moves the forex gain or
+     loss to a forex ledger (account-for-forex-gain-or-loss); the engine drafts it from the statement. */
+  if(st==='alter')right=`<div class="card pad"><h2>Alter currency</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Symbol','$','Used in amounts, for example $')}${fld('Formal name','USD','The name the world knows it by; no two alike')}${fld('ISO currency code','USD','Three letters, for example USD')}
+     ${fld('Number of decimal places','2','From the currency\'s fractional unit')}
+     ${fld('Show amounts in millions','Yes','Yes or No')}${fld('Suffix symbol to amount','No','Yes or No')}${fld('Add space between amount and symbol','Yes','Yes or No')}
+     ${fld('Word representing amount after decimal','Cent','For example Cent')}${fld('No. of decimal places for amounts in words','2','No more than the decimal places')}</div>
+     <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('currencies')}">Close ${kb('Esc')}</button><button class="btn">Delete ${kb('Alt+D')}</button></div></div>`;
+  else if(st==='adjust')right=`<div class="card pad"><h2>Forex gain/loss adjustment</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Date','','The date of the journal; the gain or loss is valued at that day\'s rates')}${fld('Forex gain/loss ledger','','The ledger the gain or loss is moved to, by name')}</div>${actions()}</div>`;
+  else if(st==='new')right=`<div class="card pad"><h2>New currency</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Symbol','','Used in amounts, for example $')}${fld('Formal name','','The name the world knows it by; no two alike')}${fld('ISO currency code','','Three letters, for example USD')}
      ${fld('Number of decimal places','','From the currency\'s fractional unit')}
      ${fld('Show amounts in millions','','Yes or No')}${fld('Suffix symbol to amount','','Yes or No')}${fld('Add space between amount and symbol','','Yes or No')}
@@ -4497,26 +4558,31 @@ SCREENS.currencies={title:'Currencies',default:'default',
      ${fld('Opening balance in the currency','','For example $100 @ 80; empty for none')}${fld('Dr or Cr','Dr','The side of the opening balance')}</div>${actions()}</div>`;
   else right=`<div class="card pad"><h2>Ledgers kept in a currency</h2><table class="t"><thead><tr><th>Ledger</th><th>Currency</th></tr></thead><tbody>
      ${CUR_LEDGERS.map(([l,c])=>`<tr><td>${esc(l)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table>
-     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Alt+C')}</td><td class="t2">Create a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Give rates of exchange for a date</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+L')}</td><td class="t2">Keep a ledger in a currency</td></tr></tbody></table></div>`;
+     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Alt+C')}</td><td class="t2">Create a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Give rates of exchange for a date</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+L')}</td><td class="t2">Keep a ledger in a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Alter or delete the currency on the cursor</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+J')}</td><td class="t2">Adjust the forex gain or loss by a journal</td></tr></tbody></table></div>`;
   const left=`<div class="card" id="report-body"><table class="t" id="curs"><thead><tr><th>Symbol</th><th>Formal name</th><th>ISO code</th><th class="num">Decimals</th><th class="num">Std Rate</th><th>Rate from</th></tr></thead><tbody>
     ${CUR_ROWS.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(r.sym)}</td><td>${esc(r.name)}</td><td>${esc(r.iso)}</td><td class="num">${r.dp}</td><td class="num">${r.rate}</td><td>${r.on}</td></tr>`).join('')}</tbody></table></div>`;
   return head+`<div class="grid g-main" style="align-items:start">${left}${right}</div>`;
  },
  key(k,e,st){
-  const form=['new','rates','ledger'].includes(st);
+  const form=['new','rates','ledger','alter','adjust'].includes(st);
   if(form&&k==='Escape'){go(hashFor('currencies'));return true}
+  if(st==='alter'&&k==='Alt+D'){toast('Deletes through the engine, or shows why the currency is in use (mock).');return true}
   if(form&&k==='Ctrl+A'){toast('Saves through the engine, as an audited master change (mock).');return true}
   if(form)return false;
+  if(k==='Enter'){go(hashFor('currencies','alter'));return true}
+  if(k==='Alt+J'){go(hashFor('currencies','adjust'));return true}
   if(k==='Alt+C'){go(hashFor('currencies','new'));return true}
   if(k==='Ctrl+Enter'){go(hashFor('currencies','rates'));return true}
   if(k==='Alt+L'){go(hashFor('currencies','ledger'));return true}
   return listKeys('#curs',k)},
- back(st){return ['new','rates','ledger'].includes(st)?hashFor('currencies'):hashFor('home')},
+ back(st){return ['new','rates','ledger','alter','adjust'].includes(st)?hashFor('currencies'):hashFor('home')},
  keys(st){
+  if(st==='alter')return [['','Alter currency'],['Ctrl+A','Save'],['Tab','Next field'],['Alt+D','Delete currency'],['Esc','Close']];
+  if(st==='adjust')return [['','Forex gain/loss adjustment'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
   if(st==='new')return [['','New currency'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
   if(st==='rates')return [['','Rates of exchange'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
   if(st==='ledger')return [['','Keep a ledger in a currency'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
-  return [['','Currencies'],['J / K','Move'],['Alt+C','New currency'],['Ctrl+Enter','Rates of exchange'],['Alt+L','Ledger currency'],['Esc','Back']]}
+  return [['','Currencies'],['J / K','Move'],['Enter','Alter currency'],['Alt+C','New currency'],['Ctrl+Enter','Rates of exchange'],['Alt+L','Ledger currency'],['Alt+J','Forex adjustment'],['Esc','Back']]}
 };
 
 /* audit: the audit trail, read-only, in the shape the engine's reports give (crates/ledgerly-reports/src/audit.rs).

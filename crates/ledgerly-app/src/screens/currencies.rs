@@ -51,11 +51,14 @@ use crate::ui::icon::Icon;
 use crate::ui::keycap::keycap;
 use crate::ui::mock_table::{self, Width};
 use crate::ui::note::{NoteKind, note_with_icon};
-use crate::ui::page_head::page_head;
+use crate::ui::page_head::page_head_with;
 use crate::ui::{a11y, para_text, tokens};
 use crate::worker::ApiWorker;
 
 /// The currencies table's columns: Symbol, Formal name, ISO code, Decimals, Std Rate, Rate from.
+/// The width the four head buttons take, with their gaps, so the subtitle wraps clear of them.
+const HEAD_ACTIONS_WIDTH: f32 = 760.0;
+
 const CURRENCY_COLUMNS: [Width; 6] = [
     Width::Fixed(64.0),
     Width::Rest,
@@ -690,10 +693,17 @@ impl CurrenciesScreen {
 
     fn draw_head(&mut self, ui: &mut Ui) {
         let (mut new, mut rates, mut ledger, mut adjust) = (false, false, false, false);
-        page_head(
+        let sub = t("currencies.sub");
+        page_head_with(
             ui,
             &t("currencies.title"),
-            Some(&t("currencies.sub")),
+            |ui| {
+                // Four head buttons take most of the row: the subtitle wraps beside them, as the
+                // mock's flex head does, instead of running under them.
+                ui.set_max_width((ui.available_width() - HEAD_ACTIONS_WIDTH).max(160.0));
+                let t = tokens(ui);
+                ui.add(egui::Label::new(para_text(&sub, TEXT_BODY, t.text_2)).wrap());
+            },
             |ui| {
                 adjust = button(
                     ui,
@@ -1191,6 +1201,8 @@ fn draw_kept(ui: &mut Ui, state: &CurrenciesState) {
         ("Alt+C", "currencies.key.new"),
         ("Ctrl+Enter", "currencies.key.rates"),
         ("Alt+L", "currencies.key.ledger"),
+        ("Enter", "currencies.key.alter"),
+        ("Alt+J", "currencies.key.adjust"),
     ];
     let rows = keys
         .iter()

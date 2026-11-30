@@ -66,6 +66,7 @@ mod draft;
 mod draw;
 mod export;
 pub(crate) mod extras;
+mod forex;
 mod keys;
 mod nav;
 mod order;
@@ -402,6 +403,9 @@ pub struct GstBlock {
     /// The tax the company owes on a purchase marked reverse charge, from the engine; `None` for
     /// any other invoice.
     pub reverse_charge: Option<Box<ledgerly_api::RcmPayable>>,
+    /// The engine's amounts in a foreign currency for the party line, its bill and the sales or
+    /// purchase ledgers, when the stock lines are priced in one (round s26); empty otherwise.
+    pub forex: Vec<ledgerly_model::LineForex>,
 }
 
 /// The engine's answer to a compute request.
@@ -454,6 +458,11 @@ pub(super) fn itc_line_text(block: &GstBlock) -> Option<(String, String)> {
 /// returns read that mode.
 pub(super) fn with_engine_lines(mut voucher: Voucher, block: &GstBlock) -> Voucher {
     voucher.ledger_lines.clone_from(&block.ledger_lines);
+    // The stock lines keep their own foreign amounts; the engine's lines take the engine's.
+    voucher
+        .forex
+        .retain(|f| matches!(f.target, ledgerly_model::ForexTarget::Item(_)));
+    voucher.forex.extend(block.forex.iter().copied());
     voucher.gst = Some(block.stored.clone());
     match voucher.mode {
         VoucherMode::AsVoucher => voucher.mode = VoucherMode::AccountingInvoice,

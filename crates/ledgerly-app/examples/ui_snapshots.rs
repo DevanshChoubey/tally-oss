@@ -4988,6 +4988,35 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Unadjusted forex gain/loss", "Forex gain/loss")
             .on(Fixture::GodavariForex),
+        // The drills of the statement (s26): the mock's `forex.ledger` and `forex.vouchers`, and the
+        // report menu's receivables in a foreign currency, the mock's `forex.receivables`.
+        shot("forex.ledger", &[palette])
+            .query("Unadjusted Forex Gain/Loss")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Unadjusted forex gain/loss", "Forex gain/loss")
+            .seek("Gulf Agro Imports")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Ledger Forex Gain/Loss Statement: Gulf Agro Imports", None)
+            .on(Fixture::GodavariForex),
+        shot("forex.vouchers", &[palette])
+            .query("Unadjusted Forex Gain/Loss")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Unadjusted forex gain/loss", "Forex gain/loss")
+            .seek("Gulf Agro Imports")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .seek("Gulf Agro Imports")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Ledger Vouchers: Gulf Agro Imports (forex details)", None)
+            .on(Fixture::GodavariForex),
+        shot("forex.receivables", &[palette])
+            .query("Receivables in a Foreign Currency")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Receivables in a foreign currency", None)
+            .on(Fixture::GodavariForex),
         // Ratio Analysis (s26): the mock's `ratio-analysis.default`.
         shot("ratio-analysis.default", &[palette])
             .query("Ratio Analysis")
@@ -5038,6 +5067,20 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::L, Modifiers::ALT)])
             .expect_bar("Currencies", "Keep a ledger in a currency")
+            .on(Fixture::GodavariForex),
+        shot("currencies.alter", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, NONE)])
+            .expect_bar("Currencies", "Alter currency")
+            .on(Fixture::GodavariForex),
+        shot("currencies.adjust", &[palette])
+            .query("Currencies")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .expect_bar("Currencies", "Forex gain/loss adjustment")
             .on(Fixture::GodavariForex),
         // The cheque books screen (s25): the mock's `cheque-book.*`.
         shot("cheque-book.default", &[palette])

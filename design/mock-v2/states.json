@@ -1932,6 +1932,27 @@
    "description": "Each bill and ledger open in a foreign currency, with its foreign amount, its rate of exchange and the Forex Rate of the day, and the gain or loss the adjustment journal would take to the forex ledger, from the report engine."
   },
   {
+   "id": "forex.ledger",
+   "kind": "happy",
+   "hash": "screen=forex&state=ledger",
+   "title": "Ledger forex gain/loss statement",
+   "description": "Enter on Gulf Agro Imports: the bills of one ledger with their foreign amount, rate of exchange, Forex Rate and gain or loss, from the report engine."
+  },
+  {
+   "id": "forex.vouchers",
+   "kind": "happy",
+   "hash": "screen=forex&state=vouchers",
+   "title": "Ledger vouchers with forex details",
+   "description": "Enter on the ledger in its statement: its vouchers with the debit, credit and balance and the foreign amount and rate of exchange of each."
+  },
+  {
+   "id": "forex.receivables",
+   "kind": "happy",
+   "hash": "screen=forex&state=receivables",
+   "title": "Receivables in a foreign currency",
+   "description": "From the report menu: each party with a bill in a foreign currency, its pending total and every pending bill with its foreign amount and rate of exchange."
+  },
+  {
    "id": "cheque-register.default",
    "kind": "happy",
    "hash": "screen=cheque-register&state=default",
@@ -2000,6 +2021,20 @@
    "hash": "screen=currencies&state=ledger",
    "title": "Currencies, keep a ledger in a currency",
    "description": "Alt+L: a ledger, the currency it is kept in and its opening balance in that currency with the rate."
+  },
+  {
+   "id": "currencies.alter",
+   "kind": "happy",
+   "hash": "screen=currencies&state=alter",
+   "title": "Currencies, alter a currency",
+   "description": "Enter on USD: its nine fields as the master has them; Ctrl+A saves the change and Alt+D deletes the currency, refused while a transaction, an opening balance or a master uses it."
+  },
+  {
+   "id": "currencies.adjust",
+   "kind": "happy",
+   "hash": "screen=currencies&state=adjust",
+   "title": "Currencies, forex gain/loss adjustment",
+   "description": "Alt+J: the date and the forex gain/loss ledger of the journal that moves the unadjusted forex gain or loss; the engine drafts it from the statement."
   },
   {
    "id": "cheque-book.default",

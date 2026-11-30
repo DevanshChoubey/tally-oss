@@ -80,6 +80,10 @@ pub struct InvoiceGst {
     /// The tax the company owes on a purchase marked reverse charge, which the supplier does not
     /// charge and the purchase does not post; `None` on any other voucher.
     pub reverse_charge: Option<RcmPayable>,
+    /// The amounts in a foreign currency of [`InvoiceGst::ledger_lines`] (the party line, its
+    /// bill and the sales or purchase ledgers) when the stock lines are priced in one; empty
+    /// otherwise. The voucher keeps its stock lines' own amounts beside these.
+    pub forex: Vec<ledgerly_model::LineForex>,
 }
 
 /// The input tax credit of a purchase draft, by the rule GSTR-3B 4(A) uses. It cannot know the
@@ -841,6 +845,7 @@ pub(crate) fn build_invoice(
         Outcome::Value(accounts) => accounts,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
+    let account_sums = accounts.clone();
     let Some(stored) = stored_gst(&breakup, ledgers)? else {
         return Ok(Outcome::unsupported(
             "choice of tax ledgers",
@@ -892,6 +897,15 @@ pub(crate) fn build_invoice(
             },
         ));
     }
+    let forex = match v.mode {
+        VoucherMode::ItemInvoice => {
+            match crate::invoice_forex::party_forex(v, &lines, &account_sums)? {
+                Outcome::Value(f) => f,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            }
+        }
+        VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => Vec::new(),
+    };
     let rate_rows = rate_rows(&breakup)?;
     let with_lines = Voucher {
         ledger_lines: lines.clone(),
@@ -906,6 +920,7 @@ pub(crate) fn build_invoice(
         rate_rows,
         eligible_itc,
         reverse_charge: None,
+        forex,
     }))
 }
 
