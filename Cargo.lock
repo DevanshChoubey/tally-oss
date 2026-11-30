@@ -2459,6 +2459,7 @@ version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
+ "csv",
  "ledgerly-api",
  "ledgerly-conformance",
  "ledgerly-core",

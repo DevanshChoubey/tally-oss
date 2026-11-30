@@ -58,8 +58,9 @@ in Rust with [egui](https://github.com/emilk/egui).
   1.0.0 item invoices work in a company with one godown; with more than one, the invoice is
   refused. Godown and batch allocation on item lines, the godown summary, the batch summary, the
   stock journal (Alt+F7), delivery and receipt notes and rejections (Alt+F8, Alt+F9, Ctrl+F6,
-  Ctrl+F5) with invoices against their tracking numbers, the bills pending lists (palette,
-  `ledgerly stock pending`), physical stock (Ctrl+F7), sales and purchase orders (Ctrl+F8,
+  Ctrl+F5, `ledgerly stock note`) with invoices against their tracking numbers, the bills
+  pending lists (palette, `ledgerly stock pending`), the stock, godown and batch summaries as
+  CSV or XLSX (`ledgerly export stock`), physical stock (Ctrl+F7), sales and purchase orders (Ctrl+F8,
   Ctrl+F9) with notes and invoices against them, the order outstandings (palette), and price
   levels, price lists and standard rates (the Price List screen from the palette, a party's
   Pricing level applicable, the invoice's Price Level kept on the voucher, an item's Standard Cost

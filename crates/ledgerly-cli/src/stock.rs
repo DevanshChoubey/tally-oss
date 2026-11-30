@@ -30,6 +30,8 @@ pub(crate) enum StockCmd {
     /// An item's bill of materials scaled to a quantity made; with a rate for each component, the
     /// manufacturing journal's Effective Cost and the amount and rate of each item made.
     Bom(BomArgs),
+    /// Post a delivery note, receipt note, rejection in or rejection out (round s27).
+    Note(crate::stock_note::NoteArgs),
 }
 
 /// Arguments of `stock bom`.
@@ -116,6 +118,7 @@ pub(crate) fn run(cmd: &StockCmd) -> anyhow::Result<ExitCode> {
         StockCmd::Orders(a) => orders(a),
         StockCmd::Price(a) => price(a),
         StockCmd::Bom(a) => bom(a),
+        StockCmd::Note(a) => crate::stock_note::run(a),
     }
 }
 

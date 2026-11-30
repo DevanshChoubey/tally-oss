@@ -1212,3 +1212,119 @@ fn godown_summary_leaves_quantities_empty_when_units_differ_and_refuses_other_ki
         Err(ReportError::Invalid { .. })
     ));
 }
+
+// Round s27: godowns in a hierarchy. The release 6.5 Godown Summary page
+// (https://help.tallysolutions.com/docs/te9rel65/Creating_Masters/Inventory_Info/godown-summary.htm,
+// read 2026-11-30): the report gives "the view of inventory available in different godowns as per
+// the hierarchy created", and "on selecting the parent godown, the report will summarise the stock"
+// of the godowns under it; Shift+Enter shows "the next level of data for the selected line".
+//
+// Seen failing (round s27): the labels came back flat, [("Main godown", 0), ("Widget", 1),
+// ("Annexe", 0), ("Gadget", 1)], with Annexe at depth 0 and Main godown's row holding Widget alone.
+
+#[test]
+fn a_sub_godown_is_listed_under_its_parent_and_the_parent_sums_its_hierarchy() {
+    // provenance: derived, the data of godown_summary_lists_each_godown_with_the_items_held_there
+    // with Annexe made a godown under Main godown. Main godown's own item Widget: opening 100
+    // (1,000.00), inwards 50 (650.00), outwards 120 (1,320.00), closing 30 (330.00). Annexe holds
+    // Gadget: opening and closing 10 (50.00), no movement. The parent summarises its hierarchy:
+    // opening 100 + 10 = 110 (1,000 + 50 = 1,050.00), inwards 50 (650.00), outwards 120
+    // (1,320.00), closing 30 + 10 = 40 (330 + 50 = 380.00); both items are in nos, so the
+    // quantities add. Each item is in one godown, so no value is withheld.
+    let mut b = books(
+        vec![
+            item(1, "Widget", ValuationMethod::AverageCost, &[(1, 100, 10)]),
+            item(2, "Gadget", ValuationMethod::Fifo, &[(2, 10, 5)]),
+        ],
+        r3_moves(),
+    );
+    if let Some(annexe) = b.masters.godowns.get_mut(&GodownId(2)) {
+        annexe.parent = Some(GodownId(1));
+    }
+    let vals = vec![
+        valuation(1, date!(2026 - 04 - 30), 30, rs(330)),
+        valuation(2, date!(2026 - 04 - 30), 10, rs(50)),
+    ];
+    let p = godown_params(
+        date!(2026 - 04 - 01),
+        date!(2026 - 04 - 30),
+        Detail::Detailed,
+    );
+    let r = run_godowns(&b, &p, vals.clone());
+    let labels: Vec<(&str, u8)> = r.rows.iter().map(|x| (x.label.as_str(), x.depth)).collect();
+    assert_eq!(
+        labels,
+        vec![
+            ("Main godown", 0),
+            ("Widget", 1),
+            ("Annexe", 1),
+            ("Gadget", 2)
+        ]
+    );
+    assert_eq!(
+        row_of(&r, "Main godown").cells,
+        vec![
+            qty(110),
+            amount(rs(1050)),
+            qty(50),
+            amount(rs(650)),
+            qty(120),
+            amount(rs(1320)),
+            qty(40),
+            amount(rs(380)),
+            Cell::Empty,
+        ]
+    );
+    let annexe = row_of(&r, "Annexe");
+    assert_eq!(annexe.cells.first(), Some(&qty(10)));
+    assert_eq!(annexe.cells.get(7), Some(&amount(rs(50))));
+    // provenance: derived. The totals are the items' own, as before: closing 330 + 50 = 380.00.
+    assert_eq!(r.totals.get(7), Some(&amount(rs(380))));
+    // Condensed: the godown rows alone, still nested.
+    let pc = godown_params(
+        date!(2026 - 04 - 01),
+        date!(2026 - 04 - 30),
+        Detail::Condensed,
+    );
+    let rc = run_godowns(&b, &pc, vals);
+    let labels: Vec<(&str, u8)> = rc
+        .rows
+        .iter()
+        .map(|x| (x.label.as_str(), x.depth))
+        .collect();
+    assert_eq!(labels, vec![("Main godown", 0), ("Annexe", 1)]);
+}
+
+#[test]
+fn a_parent_godown_with_no_stock_of_its_own_still_heads_its_sub_godowns() {
+    // provenance: derived. Gadget (10 @ 5 = 50.00, no movement) is the only stock, in Annexe,
+    // which is under Main godown; Main godown holds nothing itself, so its row summarises Annexe
+    // alone: opening and closing 10 (50.00).
+    let mut b = books(
+        vec![item(2, "Gadget", ValuationMethod::Fifo, &[(2, 10, 5)])],
+        vec![],
+    );
+    if let Some(annexe) = b.masters.godowns.get_mut(&GodownId(2)) {
+        annexe.parent = Some(GodownId(1));
+    }
+    let p = godown_params(
+        date!(2026 - 04 - 01),
+        date!(2026 - 04 - 30),
+        Detail::Detailed,
+    );
+    let r = run_godowns(
+        &b,
+        &p,
+        vec![valuation(2, date!(2026 - 04 - 30), 10, rs(50))],
+    );
+    let labels: Vec<(&str, u8)> = r.rows.iter().map(|x| (x.label.as_str(), x.depth)).collect();
+    assert_eq!(
+        labels,
+        vec![("Main godown", 0), ("Annexe", 1), ("Gadget", 2)]
+    );
+    let main = row_of(&r, "Main godown");
+    assert_eq!(main.cells.first(), Some(&qty(10)));
+    assert_eq!(main.cells.get(1), Some(&amount(rs(50))));
+    assert_eq!(main.cells.get(6), Some(&qty(10)));
+    assert_eq!(main.cells.get(7), Some(&amount(rs(50))));
+}

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Stock reports and notes from the command line** (round s27). `ledgerly export stock
+  stock-summary | godown-summary | batch-summary` writes the report as CSV or XLSX, with the
+  same figures as the screens. `ledgerly stock note` posts a delivery note, receipt note,
+  rejection in or rejection out, with a godown, batch, tracking number and order number on each
+  line; the engine checks it as it checks a note saved on the screen.
 - **Budgets and the Budget Variance** (round s26). Budgets have a Name, Under and Period of
   Budget, with lines on groups and ledgers (On Closing Balance or On Nett Transactions) and on
   cost centres (Expenses, Income or Closing Balance). They are kept in the company file as
