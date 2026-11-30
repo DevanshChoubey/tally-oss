@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 ledgerly-core.workspace = true
 ledgerly-api.workspace = true
+ledgerly-model.workspace = true
 ledgerly-store.workspace = true
 ledgerly-conformance.workspace = true
 ledgerly-mcp.workspace = true
@@ -28,10 +29,10 @@ serde_json.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+csv.workspace = true
 rusqlite.workspace = true
 tempfile.workspace = true
 ledgerly-sample.workspace = true
-ledgerly-model.workspace = true
 
 [lints]
 workspace = true

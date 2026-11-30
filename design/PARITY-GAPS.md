@@ -1966,9 +1966,10 @@ Godown Summary (<https://help.tallysolutions.com/godown-summary-tally/>).
   stock summary's.
 - **NOT BUILT** a godown row's unit: the engine gives a godown's quantity only when its items share
   a unit, and the row shows the quantity without the unit's symbol (the mock does the same).
-- **NOT BUILT** sub-godowns in the godown summary (godowns under a parent are listed flat), and the
-  godown summary from the CLI (the CLI has no report command; the API runs it as
-  `ReportKind::GodownSummary`).
+- **NOT BUILT** sub-godowns in the godown summary (godowns under a parent are listed flat).
+- The stock, godown and batch summaries from the CLI (round s27): `ledgerly export stock
+  stock-summary | godown-summary | batch-summary FILE --from --to --out FILE.csv|.xlsx`, the
+  report engine's rows and columns as the export writes any report.
 
 ### Batches (`sales-invoice.batch-allocation`, `batch-summary.default`, `masters.create-item-batches`)
 
@@ -2000,9 +2001,9 @@ create a New Number", so New Number is offered on sales and purchases alike).
   archived pages of the older release describe them, and the current help does not.
 - **NOT BUILT** an expiry given as a shelf life (a period after the manufacturing date); the
   expiry date is typed as a date. The current help does not describe the period form.
-- **NOT BUILT** the batch summary from the CLI (the CLI has no report command; the API runs it as
-  `ReportKind::BatchSummary`), and the inward and outward columns of the batch summary in the
-  mock's look (the engine gives them; the screen shows the closing balance, as for godowns).
+- **NOT BUILT** the inward and outward columns of the batch summary in the mock's look (the
+  engine gives them; the screen shows the closing balance, as for godowns). The batch summary
+  from the CLI is `ledgerly export stock batch-summary` (round s27), with every column.
 
 ### Stock journal (round s25, engine and API)
 
@@ -2127,7 +2128,12 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   says a purchase with Tracking No. Not Applicable updates the accounts "without increasing the
   stock"; that holds under a "use tracking numbers" company feature we do not have, and applied
   to every invoice it would drop the stock of every purchase. The TallyPrime page does not say it.
-- **NOT BUILT** posting a note from the command line (the CLI lists the pending rows only).
+- Posting a note from the command line (round s27): `ledgerly stock note FILE --kind
+  delivery-note | receipt-note | rejection-in | rejection-out --party --date --line
+  item=NAME,qty=Q,rate=R[,godown=][,batch=][,tracking=][,order=]`, one `--line` per line. A
+  note's line takes the note's own number as its Tracking No. unless one is given (the delivery
+  note page's default); a rejection's line carries none unless given. The engine's refusal is
+  the message, and nothing is posted then. It prints the voucher id and the number allocated.
 
 ### Physical stock (round s25, engine, API and CLI)
 

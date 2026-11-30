@@ -22,6 +22,8 @@ mod edoc;
 mod forex;
 mod payroll;
 mod stock;
+mod stock_note;
+mod stock_reports;
 mod tds;
 
 use std::io::Write;
@@ -250,6 +252,10 @@ enum ExportCmd {
     /// An analysis report (round s26) for a period, as CSV or XLSX: `ratio-analysis`, the
     /// principal groups and principal ratios.
     Analysis(analysis::AnalysisArgs),
+    /// A stock report (round s27) for a period, as CSV or XLSX: `stock-summary`,
+    /// `godown-summary` (each godown with its items) or `batch-summary` (each item kept in
+    /// batches with its batches).
+    Stock(stock_reports::StockReportArgs),
     /// The Unadjusted Forex Gain/Loss statement as on `--as-of`, or with `--ledger` one ledger's
     /// (with `--vouchers`, its vouchers with the foreign-currency amounts), or the receivables or
     /// payables in a foreign currency, as CSV or XLSX.
@@ -406,6 +412,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
                 ExportCmd::CostCentres(args) => cost_centres::run(args),
                 ExportCmd::ChequeRegister(args) => cheques::run_register(args),
                 ExportCmd::Analysis(args) => analysis::run(args),
+                ExportCmd::Stock(args) => stock_reports::run(args),
                 ExportCmd::Forex(args) => forex::run(args),
                 ExportCmd::BudgetVariance(args) => budgets::run_variance(args),
             }

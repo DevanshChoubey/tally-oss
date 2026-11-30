@@ -1,0 +1,302 @@
+//! `ledgerly stock note` (round s27): posts a delivery note, receipt note, rejection in or
+//! rejection out, the same voucher the note screen posts. The engine checks everything again when
+//! it posts (tracking numbers, the party's notes, the unit, negative stock) and its refusal is
+//! the message shown; nothing is posted then.
+//!
+//! A line is `item=NAME,qty=Q,rate=R` with optional `godown=NAME` (needed when the company has
+//! more than one godown), `batch=NAME` (an existing batch of the item), `tracking=NUMBER` and
+//! `order=NUMBER`. A delivery or receipt note line with no `tracking` takes the note's own number,
+//! as the delivery note page says ("By default the invoice number will appear"); a rejection line
+//! with none carries no tracking number (Not Applicable). The amount is the quantity times the
+//! rate, refused when that is not a whole number of paise (the note screen's rule).
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use anyhow::{Context, anyhow};
+use clap::{Args, ValueEnum};
+use ledgerly_api::Command;
+use ledgerly_core::{
+    Date, Decimal, LedgerId, Outcome, Paise, Qty, Rate, RoundingRule, VoucherId, VoucherTypeId,
+    round_rupees_to_paise,
+};
+use ledgerly_model::{
+    BaseVoucherKind, Books, GodownAllocation, InventoryLine, LineRefs, Voucher, VoucherMode,
+    VoucherStatus,
+};
+
+use crate::{EXIT_COULD_NOT_RUN, open_company_for_changes, parse_date};
+
+/// The kind of note.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum NoteFlag {
+    /// Sends goods out to a customer.
+    DeliveryNote,
+    /// Brings goods in from a supplier.
+    ReceiptNote,
+    /// Brings back goods a customer returned.
+    RejectionIn,
+    /// Sends goods back to a supplier.
+    RejectionOut,
+}
+
+impl NoteFlag {
+    fn base(self) -> BaseVoucherKind {
+        match self {
+            NoteFlag::DeliveryNote => BaseVoucherKind::DeliveryNote,
+            NoteFlag::ReceiptNote => BaseVoucherKind::ReceiptNote,
+            NoteFlag::RejectionIn => BaseVoucherKind::RejectionIn,
+            NoteFlag::RejectionOut => BaseVoucherKind::RejectionOut,
+        }
+    }
+
+    /// `true` for a delivery or receipt note, whose lines default to the note's own number.
+    fn is_note(self) -> bool {
+        match self {
+            NoteFlag::DeliveryNote | NoteFlag::ReceiptNote => true,
+            NoteFlag::RejectionIn | NoteFlag::RejectionOut => false,
+        }
+    }
+}
+
+/// Arguments of `stock note`.
+#[derive(Debug, Args)]
+pub(crate) struct NoteArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The kind of note.
+    #[arg(long, value_enum)]
+    kind: NoteFlag,
+    /// The party ledger.
+    #[arg(long)]
+    party: String,
+    /// The date (YYYY-MM-DD).
+    #[arg(long)]
+    date: String,
+    /// A line: `item=NAME,qty=Q,rate=R[,godown=NAME][,batch=NAME][,tracking=NO][,order=NO]`.
+    /// Give one `--line` per line.
+    #[arg(long = "line", required = true)]
+    lines: Vec<String>,
+    /// The narration.
+    #[arg(long, default_value = "")]
+    narration: String,
+}
+
+/// Runs `stock note`.
+pub(crate) fn run(a: &NoteArgs) -> anyhow::Result<ExitCode> {
+    let date = parse_date("--date", &a.date)?;
+    let mut api = open_company_for_changes(&a.file)?;
+    let books = match api.books().context("cannot read the company file")? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(refuse(&u.what, &u.reason)),
+    };
+    let base = a.kind.base();
+    let Some(vtype) = books
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.base == base && t.active)
+    else {
+        return Ok(refuse(
+            "Voucher type",
+            "the company has no active type of this kind",
+        ));
+    };
+    let Some(party) = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name.eq_ignore_ascii_case(a.party.trim()))
+        .map(|l| l.id)
+    else {
+        return Ok(refuse(
+            "Party",
+            &format!("there is no ledger named {}", a.party),
+        ));
+    };
+    let own_number = if a.kind.is_note() {
+        match api.next_voucher_number(vtype.id, date)? {
+            Outcome::Value(n) => n,
+            Outcome::Unsupported(u) => return Ok(refuse(&u.what, &u.reason)),
+        }
+    } else {
+        None
+    };
+    let mut lines = Vec::with_capacity(a.lines.len());
+    for (i, text) in a.lines.iter().enumerate() {
+        match line(&books, text, own_number.as_deref()) {
+            Ok(l) => lines.push(l),
+            Err(reason) => {
+                return Ok(refuse(&format!("Line {}", i.saturating_add(1)), &reason));
+            }
+        }
+    }
+    let draft = note_voucher(vtype.id, party, date, a.narration.trim(), lines);
+    let result = match api.execute(Command::PostVoucher(draft))? {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => return Ok(refuse(&u.what, &u.reason)),
+    };
+    let posted = result
+        .posted
+        .ok_or_else(|| anyhow!("the note was not posted"))?;
+    println!(
+        "posted\t{}\t{}",
+        posted.id.0,
+        posted.number.as_deref().unwrap_or("-")
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The note to post: id 0 and no number, so the engine gives the next number of the series.
+fn note_voucher(
+    type_id: VoucherTypeId,
+    party: LedgerId,
+    date: Date,
+    narration: &str,
+    inventory_lines: Vec<InventoryLine>,
+) -> Voucher {
+    Voucher {
+        id: VoucherId(0),
+        type_id,
+        number: None,
+        series: None,
+        date,
+        supply_date: None,
+        payment_date: None,
+        status: VoucherStatus::Regular,
+        mode: VoucherMode::ItemInvoice,
+        party: Some(party),
+        place_of_supply: None,
+        reverse_charge: false,
+        reference: None,
+        reference_date: None,
+        narration: narration.to_owned(),
+        ledger_lines: Vec::new(),
+        inventory_lines,
+        gst: None,
+        tally: None,
+        extra: BTreeMap::new(),
+        price_level: None,
+        forex: Vec::new(),
+        additional_costs: Vec::new(),
+    }
+}
+
+fn refuse(what: &str, reason: &str) -> ExitCode {
+    eprintln!("unsupported: {what}: {reason}");
+    ExitCode::from(EXIT_COULD_NOT_RUN)
+}
+
+/// The `key=value` fields of a line, each key once.
+fn fields(text: &str) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    for part in text.split(',') {
+        let (key, value) = part
+            .split_once('=')
+            .ok_or_else(|| format!("'{part}' is not key=value"))?;
+        let key = key.trim().to_ascii_lowercase();
+        match key.as_str() {
+            "item" | "qty" | "rate" | "godown" | "batch" | "tracking" | "order" => {}
+            other => return Err(format!("unknown field '{other}'")),
+        }
+        if out.insert(key.clone(), value.trim().to_owned()).is_some() {
+            return Err(format!("'{key}' is given twice"));
+        }
+    }
+    Ok(out)
+}
+
+fn decimal(name: &str, text: Option<&String>) -> Result<Decimal, String> {
+    let text = text.ok_or_else(|| format!("give {name}="))?;
+    let d: Decimal = text
+        .parse()
+        .map_err(|_| format!("{name} '{text}' is not a number"))?;
+    if d.is_sign_negative() {
+        return Err(format!("{name} must not be below zero"));
+    }
+    Ok(d)
+}
+
+/// One `--line` as an inventory line.
+fn line(books: &Books, text: &str, own_number: Option<&str>) -> Result<InventoryLine, String> {
+    let f = fields(text)?;
+    let name = f.get("item").ok_or_else(|| "give item=".to_owned())?;
+    let item = books
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name.eq_ignore_ascii_case(name))
+        .ok_or_else(|| format!("there is no stock item named {name}"))?;
+    let qty = decimal("qty", f.get("qty"))?;
+    if qty.is_zero() {
+        return Err("qty must be more than zero".to_owned());
+    }
+    let rate = decimal("rate", f.get("rate"))?;
+    let exact = qty
+        .checked_mul(rate)
+        .ok_or_else(|| "the amount is too large".to_owned())?;
+    if exact.normalize().scale() > 2 {
+        return Err("qty times rate is not a whole number of paise".to_owned());
+    }
+    let amount: Paise =
+        round_rupees_to_paise(exact, RoundingRule::HalfUpToPaise).map_err(|e| e.to_string())?;
+    let godown = if let Some(g) = f.get("godown") {
+        books
+            .masters
+            .godowns
+            .values()
+            .find(|d| d.name.eq_ignore_ascii_case(g))
+            .map(|d| d.id)
+            .ok_or_else(|| format!("there is no godown named {g}"))?
+    } else {
+        let mut all = books.masters.godowns.keys();
+        match (all.next(), all.next()) {
+            (Some(only), None) => *only,
+            (Some(_), Some(_)) => {
+                return Err("the company has several godowns: give godown=".to_owned());
+            }
+            (None, _) => return Err("the company has no godown".to_owned()),
+        }
+    };
+    let batch = match f.get("batch") {
+        Some(b) => Some(
+            books
+                .masters
+                .batches
+                .values()
+                .find(|x| x.item == item.id && x.name.eq_ignore_ascii_case(b))
+                .map(|x| x.id)
+                .ok_or_else(|| format!("'{}' has no batch named {b}", item.name))?,
+        ),
+        None if item.batches_enabled => {
+            return Err(format!("'{}' is kept in batches: give batch=", item.name));
+        }
+        None => None,
+    };
+    let tracking = match f.get("tracking") {
+        Some(t) => Some(t.clone()),
+        None => own_number.map(str::to_owned),
+    };
+    Ok(InventoryLine {
+        refs: LineRefs {
+            side: None,
+            tracking,
+            order: f.get("order").cloned(),
+            ..LineRefs::default()
+        },
+        item: item.id,
+        qty: Qty(qty),
+        unit: item.unit,
+        rate: Rate(rate),
+        discount_percent: None,
+        amount,
+        ledger: None,
+        godowns: vec![GodownAllocation {
+            godown,
+            batch,
+            qty: Qty(qty),
+            amount,
+        }],
+    })
+}
