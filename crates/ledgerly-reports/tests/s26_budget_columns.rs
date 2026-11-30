@@ -270,3 +270,52 @@ fn monthly_columns_and_another_report_are_refused() {
     };
     assert!(budget_columns(&books(), &trial_params(), &renamed, &base).is_err());
 }
+
+#[test]
+fn a_report_over_part_of_the_budgets_period_does_not_show_the_whole_budget_against_it() {
+    // F10 on the Trial Balance keeps the report's own period (the help's screenshot is "For
+    // 1-Apr-23" with a year's budget); no page says how a budget is apportioned over part of
+    // its period, so a Nett Transactions line's Budget and Variance are not shown, while its
+    // Actuals is the period's own figure.
+    let b = budget(vec![
+        line(
+            BudgetTarget::Group {
+                group: INDIRECT_EXPENSES,
+                basis: BudgetBasis::NettTransactions,
+            },
+            SignedAmount::dr(rs(25_000)),
+        ),
+        line(
+            BudgetTarget::Group {
+                group: CURRENT_ASSETS,
+                basis: BudgetBasis::ClosingBalance,
+            },
+            SignedAmount::dr(rs(400_000)),
+        ),
+    ]);
+    let june = time::macros::date!(2026 - 06 - 30);
+    let p = ReportParams {
+        period: ledgerly_core::Period::new(time::macros::date!(2026 - 04 - 01), june).unwrap(),
+        as_of: june,
+        ..trial_params()
+    };
+    let r = report(trial(&b, &p));
+    let cells = &row(&r, "Indirect Expenses").cells;
+    assert!(is_unsupported(&cells[0]), "{cells:?}");
+    // provenance: derived (fixture vouchers 1 to 4): the nett of 1 April to 30 June is Rent's
+    // Dr 30,000 (V4, 30 Jun)
+    assert_eq!(cells[1], dr(30_000));
+    assert!(is_unsupported(&cells[2]), "{cells:?}");
+    // provenance: derived (fixture): a closing budget is read on 30 June, inside its period:
+    // Cash 50,000 - 30,000 + First Bank 1,50,000 + 2,00,000 + Customer One 3,00,000 - 2,00,000
+    // = Dr 4,70,000; 4,00,000 - 4,70,000 = -70,000
+    assert_eq!(
+        row(&r, "Current Assets").cells,
+        vec![dr(400_000), dr(470_000), variance(-70_000)]
+    );
+    assert!(
+        r.notes.iter().any(|n| n.contains("apportioned")),
+        "{:?}",
+        r.notes
+    );
+}

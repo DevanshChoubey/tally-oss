@@ -264,3 +264,133 @@ fn t_opens_the_trial_balance_with_the_budgets_columns() {
     }
     assert_eq!(pushed.title(&tr), "Trial Balance (Plan 2026-27)");
 }
+
+/// Runs frames on `screen`, the first with `input`, until `done`; returns the first action that
+/// was not `Stay`.
+fn drive(
+    screen: &mut Box<dyn Screen>,
+    app: &mut AppCtx,
+    ctx: &egui::Context,
+    mut input: Option<egui::RawInput>,
+    what: &str,
+    done: impl Fn(&dyn Screen, &Option<ScreenAction>) -> bool,
+) -> Option<ScreenAction> {
+    let start = Instant::now();
+    let mut action = None;
+    loop {
+        let o = ctx.run_ui(input.take().unwrap_or_default(), |ui| {
+            let a = screen.ui(ui, app);
+            if action.is_none() && !matches!(a, ScreenAction::Stay) {
+                action = Some(a);
+            }
+        });
+        o.drop_without_applying_deltas();
+        if done(screen.as_ref(), &action) {
+            return action;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "{what} timed out"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The Trial Balance, once computed.
+fn trial_balance(app: &mut AppCtx, ctx: &egui::Context) -> Box<dyn Screen> {
+    let target = ledgerly_app::palette::PaletteTarget::Report("trial-balance".to_owned());
+    let mut tb = navigate::open_target(&target, app).unwrap();
+    let tr = ledgerly_app::i18n::Tr::default();
+    drive(&mut tb, app, ctx, None, "trial balance", |s, _| {
+        s.title(&tr) == "Trial balance" && s.cursor_label(&AppCtx::default()).is_some()
+    });
+    tb
+}
+
+// Source: help.tallysolutions.com/budgets/ (last updated 2026-11-19, read 2026-11-30): "Open
+// Trial Balance > F10 (Budget Variance) and select the budget from the List of Budgets". The
+// screenshot keeps the report's own date ("For 1-Apr-23"). Mock: `budget-list.default`,
+// `budget-columns.as-at`.
+#[test]
+fn f10_on_the_trial_balance_lists_the_budgets_and_opens_its_columns_at_its_own_date() {
+    let (_dir, mut screen, mut app, ctx) = opened();
+    with_plan(&mut screen, &mut app, &ctx);
+    let tr = ledgerly_app::i18n::Tr::default();
+    let mut tb = trial_balance(&mut app, &ctx);
+    let tb_period = tb.subtitle(&tr);
+    let pushed = drive(
+        &mut tb,
+        &mut app,
+        &ctx,
+        Some(press(Key::F10, Modifiers::NONE)),
+        "F10",
+        |_, a| a.is_some(),
+    );
+    let Some(ScreenAction::Push(mut list)) = pushed else {
+        panic!("F10 did not open the list of budgets");
+    };
+    assert_eq!(list.title(&tr), "List of Budgets");
+    drive(&mut list, &mut app, &ctx, None, "list", |s, _| {
+        s.cursor_label(&AppCtx::default()).is_some()
+    });
+    assert_eq!(
+        list.cursor_label(&AppCtx::default()).as_deref(),
+        Some("Plan 2026-27")
+    );
+    let opened = drive(
+        &mut list,
+        &mut app,
+        &ctx,
+        Some(press(Key::Enter, Modifiers::NONE)),
+        "Enter",
+        |_, a| a.is_some(),
+    );
+    let Some(ScreenAction::Replace(mut report)) = opened else {
+        panic!("Enter did not open the trial balance with the budget's columns");
+    };
+    drive(&mut report, &mut app, &ctx, None, "report", |s, _| {
+        s.title(&tr) != "Report"
+    });
+    assert_eq!(report.title(&tr), "Trial Balance (Plan 2026-27)");
+    // The Trial Balance's own period, not the budget's 1 April 2026 to 31 March 2027.
+    let sub = report.subtitle(&tr).unwrap();
+    assert!(
+        !sub.contains("2027"),
+        "{sub} (the trial balance: {tb_period:?})"
+    );
+}
+
+#[test]
+fn f10_without_a_budget_says_there_is_none() {
+    let (_dir, _screen, mut app, ctx) = opened();
+    let tr = ledgerly_app::i18n::Tr::default();
+    let mut tb = trial_balance(&mut app, &ctx);
+    let pushed = drive(
+        &mut tb,
+        &mut app,
+        &ctx,
+        Some(press(Key::F10, Modifiers::NONE)),
+        "F10",
+        |_, a| a.is_some(),
+    );
+    let Some(ScreenAction::Push(mut list)) = pushed else {
+        panic!("F10 did not open the list of budgets");
+    };
+    // Give the list time to read the (empty) budgets, then Enter opens nothing.
+    let start = Instant::now();
+    let action = drive(&mut list, &mut app, &ctx, None, "list", |_, _| {
+        start.elapsed() > Duration::from_millis(500)
+    });
+    assert!(action.is_none());
+    let action = drive(
+        &mut list,
+        &mut app,
+        &ctx,
+        Some(press(Key::Enter, Modifiers::NONE)),
+        "Enter",
+        |_, _| true,
+    );
+    assert!(action.is_none(), "Enter opened a report without a budget");
+    assert_eq!(list.cursor_label(&AppCtx::default()), None);
+    assert_eq!(list.title(&tr), "List of Budgets");
+}

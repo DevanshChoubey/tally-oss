@@ -25,6 +25,10 @@
 //!   difference in opening balances that no page explains, so those rows have Budget and Variance
 //!   `Unsupported`.
 //! - The columns are not totalled; the screenshot's totals include those unexplained figures.
+//! - Over a period other than the budget's Period of Budget, a line that [`crate::budgets`]
+//!   cannot measure (a Nett Transactions line over another period, a Closing Balance line read
+//!   outside its period) has its Budget and Variance `Unsupported`, and Actuals the report's own
+//!   figure: the screenshot shows a budget apportioned over one day, but no page gives the rule.
 //! - The screenshot shows a percentage beside the actual; no page says how it is rounded, so it is
 //!   not shown.
 
@@ -48,6 +52,14 @@ const NOT_SHOWN_NOTE: &str = "Budget and Budget Variance are not shown on a grou
      are only on the groups and ledgers under it, because no page says they are added up, nor on \
      the Profit & Loss A/c and the difference in opening balances, because no page explains the \
      product's figures there.";
+
+/// The subject of the cells whose budget is for another period than the report's.
+const OTHER_PERIOD: &str = "budget columns: a budget over another period";
+
+/// The note a report with such cells carries.
+const OTHER_PERIOD_NOTE: &str = "Budget and Budget Variance are not shown where the budget's \
+     Period of Budget is not the report's period, because no page says how a budget is \
+     apportioned over part of its period; set the report's period to the budget's.";
 
 /// The title of the Trial Balance with budget columns.
 pub const TRIAL_BALANCE_TITLE: &str = "Trial Balance: Budget Variance";
@@ -166,12 +178,17 @@ pub fn budget_columns(
         None => format!("{} ({})", base.title, budget.name),
     };
     let mut notes = base.notes.clone();
-    if rows
-        .iter()
-        .flat_map(|r| r.cells.iter())
-        .any(|c| matches!(c, Cell::Unsupported(u) if u.what.starts_with(UNSHOWN)))
-    {
+    let unshown = |other: bool| {
+        rows.iter().flat_map(|r| r.cells.iter()).any(|c| {
+            matches!(c, Cell::Unsupported(u)
+                if u.what.starts_with(UNSHOWN) && u.what.starts_with(OTHER_PERIOD) == other)
+        })
+    };
+    if unshown(false) {
         notes.push(NOT_SHOWN_NOTE.to_owned());
+    }
+    if unshown(true) {
+        notes.push(OTHER_PERIOD_NOTE.to_owned());
     }
     notes.push(format!(
         "{}: {} to {}. Budget Variance = Budget - Actuals, on the budget's side; a negative \
@@ -359,11 +376,22 @@ impl Ctx<'_> {
                     Cell::Signed(variance),
                 ])
             }
-            Actual::Unsupported(why) => Ok(vec![
-                Cell::Amount(amount),
-                Cell::Unsupported(why.clone()),
-                Cell::Unsupported(why),
-            ]),
+            // The budget's figure for the report's period is what is not known; the actual is.
+            Actual::Unsupported(why) => {
+                let why = Unsupported {
+                    what: format!("{OTHER_PERIOD}: {}", why.what),
+                    reason: why.reason,
+                };
+                let actual = match basis {
+                    BudgetBasis::ClosingBalance => closing,
+                    BudgetBasis::NettTransactions => nett,
+                };
+                Ok(vec![
+                    Cell::Unsupported(why.clone()),
+                    actual_cell(actual)?,
+                    Cell::Unsupported(why),
+                ])
+            }
         }
     }
 }

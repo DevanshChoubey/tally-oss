@@ -495,7 +495,13 @@ impl Mock {
     /// The key hints after the report's name, as (key, action).
     pub(super) fn keys(self) -> Vec<(&'static str, &'static str)> {
         match self {
-            Mock::Trial | Mock::Outstanding { .. } => {
+            Mock::Trial => vec![
+                ("J / K", "Move"),
+                ("Enter", "Open ledger"),
+                ("F10", "Budget Variance"),
+                ("Esc", "Back"),
+            ],
+            Mock::Outstanding { .. } => {
                 vec![("J / K", "Move"), ("Enter", "Open ledger"), ("Esc", "Back")]
             }
             Mock::Stock => vec![("J / K", "Move"), ("Enter", "Stock items"), ("Esc", "Back")],
@@ -1422,9 +1428,15 @@ mod tests {
             trial.subtitle(as_of, period, ViewDetail::Condensed),
             "As at 20 Nov 2026 \u{b7} every ledger with a balance \u{b7} Enter opens a ledger"
         );
+        // The mock's `trial-balance` keys: F10 is Budget Variance (help.tallysolutions.com/budgets/).
         assert_eq!(
             trial.keys(),
-            vec![("J / K", "Move"), ("Enter", "Open ledger"), ("Esc", "Back")]
+            vec![
+                ("J / K", "Move"),
+                ("Enter", "Open ledger"),
+                ("F10", "Budget Variance"),
+                ("Esc", "Back")
+            ]
         );
         let bills = Mock::of(&ReportKind::Outstanding { receivable: true }).unwrap();
         assert_eq!(bills.page_title(), "Bills receivable");
