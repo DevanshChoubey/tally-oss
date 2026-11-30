@@ -776,6 +776,8 @@ pub fn tds_section_code(
         (StatementForm::Form140, TdsNature::TechnicalFees) => "1026",
         (StatementForm::Form140, TdsNature::ProfessionalFees) => "1027",
         (StatementForm::Form140, TdsNature::DirectorRemuneration) => "1028",
+        (StatementForm::Form26Q, TdsNature::Perquisite) => "94R",
+        (StatementForm::Form140, TdsNature::Perquisite) => "1033",
         (StatementForm::Form27EQ | StatementForm::Form143, _) => {
             return Outcome::unsupported("Section code", "a TCS statement has no TDS rows");
         }

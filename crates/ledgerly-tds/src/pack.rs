@@ -139,12 +139,21 @@ const C393_6III_C: &str = "Income-tax Act 2025 s.393(1) Table Sl. 6(iii)(c): 10%
      remuneration, fees or commission to a director; threshold Nil; s.397(2)(b)(i): 20% \
      without PAN (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-29).";
 
+const C194R: &str = "Income-tax Act 1961 s.194R(1): ten per cent of the value or aggregate of \
+     value of the benefit or perquisite; second proviso: not where the year's value does not \
+     exceed Rs 20,000; third proviso: not for an individual or HUF within the turnover limit; \
+     s.206AA: 20% without PAN (incometaxindia.gov.in/income-tax-act, read 2026-11-30).";
+const C393_8IV: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(iv): specified person; 10% of \
+     value or aggregate of values of the benefit or perquisite; threshold Rs 20,000; \
+     s.397(2)(b)(i): 20% without PAN (incometaxindia.gov.in/income-tax-act-2025, read \
+     2026-11-30).";
+
 /// Every TDS rule version Ledgerly has, oldest first within each nature.
 #[allow(clippy::too_many_lines, reason = "a table of rule versions")]
 pub fn tds_rules() -> Vec<TdsRule> {
     use Regime::{Act1961, Act2025};
     use TdsNature::{
-        Commission, Contractor, DirectorRemuneration, ProfessionalFees, TechnicalFees,
+        Commission, Contractor, DirectorRemuneration, Perquisite, ProfessionalFees, TechnicalFees,
     };
     let twenty = pct(20, 0);
     let rule = |nature,
@@ -354,6 +363,32 @@ pub fn tds_rules() -> Vec<TdsRule> {
             pct(10, 0),
             None,
             None,
+            None,
+        ),
+        rule(
+            Perquisite,
+            Act1961,
+            "194R",
+            C194R,
+            FY24_START,
+            Some(LAST_1961),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(20_000)),
+            None,
+        ),
+        rule(
+            Perquisite,
+            Act2025,
+            "393(1) Sl. 8(iv)",
+            C393_8IV,
+            r2025,
+            None,
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(20_000)),
             None,
         ),
     ]
