@@ -865,7 +865,35 @@
    "kind": "happy",
    "hash": "screen=payroll&state=attendance",
    "title": "Payroll, attendance sheet",
-   "description": "Days present and absent in November 2026 for each employee with attendance, with the totals."
+   "description": "Days present and absent in November 2026 for each employee with attendance, with the totals, beside the period's attendance vouchers."
+  },
+  {
+   "id": "payroll.attendance-list",
+   "kind": "happy",
+   "hash": "screen=payroll&state=attendance-list",
+   "title": "Payroll, attendance vouchers",
+   "description": "The attendance tab's list of the period's attendance vouchers: November 2026 has voucher 2 of 30-11-2026 with three lines; Alt+C creates, Ctrl+Enter alters and Alt+D deletes."
+  },
+  {
+   "id": "payroll.attendance-voucher",
+   "kind": "happy",
+   "hash": "screen=payroll&state=attendance-voucher",
+   "title": "Payroll, attendance voucher creation",
+   "description": "Alt+C on the attendance tab: voucher 3 of 31-12-2026 for the Factory, Ravi Patil and Arjun Rao each 31 days Present, with a narration; the values are as typed and nothing is added up."
+  },
+  {
+   "id": "payroll.attendance-autofill",
+   "kind": "happy",
+   "hash": "screen=payroll&state=attendance-autofill",
+   "title": "Payroll, attendance autofill",
+   "description": "Ctrl+F on a new attendance voucher: Attendance Autofill for 31-12-2026, the Factory, Present, 31 as the default value, sorted by employee name."
+  },
+  {
+   "id": "payroll.attendance-refused",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=attendance-refused",
+   "title": "Payroll, attendance voucher deletion refused",
+   "description": "Alt+D on November's attendance voucher, answered Y: the engine refuses, since the posted November salary, PF and ESI vouchers 9, 10 and 11 were worked from it."
   },
   {
    "id": "payroll.process",

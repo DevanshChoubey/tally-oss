@@ -492,7 +492,11 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"tds.not-enabled","kind":"empty","hash":"screen=tds&state=not-enabled","title":"TDS not enabled","description":"No TDS details are recorded for the company, so nothing is worked out; Ctrl+Enter records them."},
  {"id":"payroll.pay-sheet","kind":"happy","hash":"screen=payroll&state=pay-sheet","title":"Payroll, pay sheet","description":"The Factory's salary for November 2026 by employee and pay head, with the column totals and the net salary, read from the posted salary vouchers."},
  {"id":"payroll.pay-slip","kind":"happy","hash":"screen=payroll&state=pay-slip","title":"Payroll, pay slip","description":"Ravi Patil's pay slip for November 2026: earnings and deductions for the month and the year to date, and the days present."},
- {"id":"payroll.attendance","kind":"happy","hash":"screen=payroll&state=attendance","title":"Payroll, attendance sheet","description":"Days present and absent in November 2026 for each employee with attendance, with the totals."},
+ {"id":"payroll.attendance","kind":"happy","hash":"screen=payroll&state=attendance","title":"Payroll, attendance sheet","description":"Days present and absent in November 2026 for each employee with attendance, with the totals, beside the period's attendance vouchers."},
+ {"id":"payroll.attendance-list","kind":"happy","hash":"screen=payroll&state=attendance-list","title":"Payroll, attendance vouchers","description":"The attendance tab's list of the period's attendance vouchers: November 2026 has voucher 2 of 30-11-2026 with three lines; Alt+C creates, Ctrl+Enter alters and Alt+D deletes."},
+ {"id":"payroll.attendance-voucher","kind":"happy","hash":"screen=payroll&state=attendance-voucher","title":"Payroll, attendance voucher creation","description":"Alt+C on the attendance tab: voucher 3 of 31-12-2026 for the Factory, Ravi Patil and Arjun Rao each 31 days Present, with a narration; the values are as typed and nothing is added up."},
+ {"id":"payroll.attendance-autofill","kind":"happy","hash":"screen=payroll&state=attendance-autofill","title":"Payroll, attendance autofill","description":"Ctrl+F on a new attendance voucher: Attendance Autofill for 31-12-2026, the Factory, Present, 31 as the default value, sorted by employee name."},
+ {"id":"payroll.attendance-refused","kind":"validation-error","hash":"screen=payroll&state=attendance-refused","title":"Payroll, attendance voucher deletion refused","description":"Alt+D on November's attendance voucher, answered Y: the engine refuses, since the posted November salary, PF and ESI vouchers 9, 10 and 11 were worked from it."},
  {"id":"payroll.process","kind":"happy","hash":"screen=payroll&state=process","title":"Payroll, process salary","description":"The Office salary for November 2026 filled by the engine: Meera Shah's salary and income tax spread over the months left, and the journal that posting makes."},
  {"id":"payroll.statutory","kind":"happy","hash":"screen=payroll&state=statutory","title":"Payroll, PF, ESI and professional tax","description":"November 2026's PF statement (employee 12%, EPS and EPF), ESI statement (employee and employer) and the Maharashtra professional tax statement for the Factory."},
  {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted."},
@@ -2351,7 +2355,7 @@ const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/
   basic:R(12000),hra:R(4000),pfee:R(1440),esiee:R(120),pt:R(200),net:R(14240),eps:R(1000),epf:R(440),esier:R(520)},
  {id:'E002',name:'Arjun Rao',des:'Welder',pf:'MH/STA/0045678/000/0000002',esi:'3100456702',days:27,abs:3,
   basic:R(10800),hra:R(4000),pfee:R(1296),esiee:R(111),pt:R(200),net:R(13193),eps:R(900),epf:R(396),esier:R(481)}];
-function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7}[st]||1;
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7,'attendance-list':3,'attendance-voucher':3,'attendance-autofill':3,'attendance-refused':3}[st]||1;
   return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','settings-view']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 2026 to 30 Nov 2026 · ${group} ${kb('Alt+F2')} period ${kb('F4')} group</p>`}
 /* The Masters tab (round s26, cp1): Units (Work), Employee groups and Attendance/Production types, from the
@@ -2448,6 +2452,35 @@ function paySalLines(lines,active){const td='style="white-space:nowrap;overflow:
   <thead><tr><th>Pay head</th><th class="num" style="text-align:right">Rate</th><th>Per</th><th>Pay head type</th><th>Calculation type</th><th>Computed on</th></tr></thead><tbody>
   ${[...lines,['','','','','','']].map(([h,r,per,t,c,on],i)=>`<tr${i===active?' class="active"':''}><td><input aria-label="${payNum('Pay head',i)}" value="${esc(h)}" readonly></td><td>${r?`<input class="num" aria-label="${payNum('Rate',i)}" value="${r}">`:''}</td><td ${td}>${per}</td><td ${td}>${esc(t)}</td><td ${td}>${c}</td><td ${td}>${esc(on)}</td></tr>`).join('')}</tbody></table></div>`}
 function paySalary(v){return payPick('Name',v.name,1)+payIn('Effective from',v.from)+(v.copy!==undefined?payPick('Copy from',v.copy):'')+paySalLines(v.lines,v.active)}
+/* Attendance vouchers (round s26, cp6), from help.tallysolutions.com/create-attendance-or-production-vouchers-payroll-tally/
+   (read 2026-11-30): the voucher's date, then per line the employee, the Attendance/Production Type and the Value
+   (days, or the unit of a production type), then the Narration; Ctrl+A saves. Ctrl+F opens Autofill on a new voucher:
+   Type of transaction (Attendance Autofill), Voucher Date (the last entry date), Employee/Group,
+   Attendance/Production Type, Default Value to Fill and Sort by (Employee Name or Employee Number); the filled lines
+   replace the voucher's. Autofill is not available in alteration. Employee Category is not built. The attendance tab
+   lists the period's vouchers: in the sample, November has voucher 2 (30-11-2026: Ravi Patil 30 Present, Arjun Rao 27
+   Present and 3 Absent). A voucher a posted payroll voucher's month covers is neither altered nor deleted: the
+   refusal is the engine's (Api::delete_attendance_voucher). The sample posts the Factory's November salary as journal
+   9, the PF contribution as 10 and the Factory's ESI contribution as 11. */
+const PAY_ATT_HELP='Attendance is recorded on attendance vouchers; the salary for Basic Pay is worked from the days present in the calendar month.';
+const PAY_ATT_FOOT='Saving an attendance voucher posts nothing; the salary is worked from it when it is processed. Ctrl+F fills the lines by Autofill. End of List removes a line.';
+const PAY_FILL_FOOT='Ctrl+A fills one line for each employee of the group with the default value, in place of the voucher\'s lines. Esc goes back to the voucher.';
+function payAttList(){return `<div class="card pad"><h2>Attendance vouchers</h2><p class="meta" style="margin:0 0 10px">${kb('Alt+C')} create ${kb('Ctrl+Enter')} alter ${kb('Alt+D')} delete</p>
+  <table class="t"><thead><tr><th style="width:80px">Number</th><th style="width:110px">Date</th><th style="width:70px">Lines</th><th>Narration</th></tr></thead><tbody><tr class="sel"><td>2</td><td>30-11-2026</td><td>3</td><td></td></tr></tbody></table>
+  <p class="t2" style="margin:10px 0 0">${PAY_ATT_HELP}</p></div>`}
+function payAttendance(note){return (note||'')+payPeriod('Factory')+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Employee</th><th class="num">Present</th><th class="num">Absent</th></tr></thead><tbody>
+     ${PAY_EMP.map((e,i)=>`<tr class="${i===0?'sel':''}"><td>${esc(e.name)}</td><td class="num">${e.days}</td><td class="num">${e.abs||''}</td></tr>`).join('')}
+     <tr class="total"><td>Total</td><td class="num">57</td><td class="num">3</td></tr></tbody></table></div>
+    ${payAttList()}</div>`}
+function payAttLines(lines,active){
+ return `<div style="grid-column:1/-1"><table class="lines" style="table-layout:fixed"><colgroup><col style="width:260px"><col style="width:260px"><col style="width:130px"><col></colgroup>
+  <thead><tr><th>Employee</th><th>Attendance/production type</th><th class="num" style="text-align:right">Value</th><th>Unit</th></tr></thead><tbody>
+  ${[...lines,null].map((l,i)=>l?`<tr${i===active?' class="active"':''}><td><input aria-label="${payNum('Employee',i)}" value="${esc(l[0])}" readonly></td><td><input aria-label="${payNum('Attendance/production type',i)}" value="${esc(l[1])}" readonly></td><td><input class="num" aria-label="${payNum('Value',i)}" value="${l[2]}"></td><td class="t2">${l[3]}</td></tr>`
+   :`<tr><td><input aria-label="${payNum('Employee',i)}" value="" readonly></td><td></td><td></td><td></td></tr>`).join('')}</tbody></table></div>`}
+function payAttVoucher(v){return payPick('Voucher number',v.number)+payIn('Date',v.date)+payAttLines(v.lines,v.active)
+  +`<div class="fld" style="grid-column:1/-1"><label>Narration</label><input aria-label="Narration" value="${esc(v.narration)}"></div>`}
+function payAttFill(v){return payPick('Type of transaction','Attendance Autofill')+payIn('Voucher date',v.date)+payPick('Employee/Group',v.group)+payPick('Attendance/production type',v.type)
+  +payIn('Default value to fill',v.value)+payPick('Sort by',v.order)}
 SCREENS.payroll={title:'Payroll',default:'pay-sheet',
  render(st){
   const off=st==='not-set'||st==='settings-new';
@@ -2501,11 +2534,10 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
     <table class="t" style="margin-top:12px"><tbody><tr class="total"><td>Net salary ${prov('eng','engine')}</td><td class="num">${inr(R(14240))}</td><td class="num">${inr(R(28480))}</td></tr></tbody></table></div>
     <div class="card pad"><h2>Attendance</h2><table class="t"><thead><tr><th>Type</th><th class="num">This month</th><th class="num">Year to date</th></tr></thead><tbody><tr><td>Present</td><td class="num">30</td><td class="num">61</td></tr></tbody></table>
      <p class="meta" style="margin-top:10px">The slip is read from the posted salary voucher; nothing is worked again. ${kb('F4')} another employee.</p></div></div>`}
-  if(st==='attendance'){
-   return head+payPeriod('Factory')+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Employee</th><th class="num">Present</th><th class="num">Absent</th></tr></thead><tbody>
-     ${PAY_EMP.map((e,i)=>`<tr class="${i===0?'sel':''}"><td>${esc(e.name)}</td><td class="num">${e.days}</td><td class="num">${e.abs||''}</td></tr>`).join('')}
-     <tr class="total"><td>Total</td><td class="num">57</td><td class="num">3</td></tr></tbody></table></div>
-    <div class="card pad"><h2>Attendance vouchers</h2><p class="t2" style="margin:0">Attendance is recorded on attendance vouchers; the salary for Basic Pay is worked from the days present in the calendar month.</p></div></div>`}
+  if(st==='attendance'||st==='attendance-list')return head+payAttendance();
+  if(st==='attendance-refused')return head+payAttendance(`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not deleted: Attendance voucher: voucher 2 of 2026-11-30 is used by the posted payroll vouchers 9 (Salary), 10 (PF Contribution), 11 (ESI Contribution); cancel them first, or the pay they hold would no longer agree with the attendance</span></div>`);
+  if(st==='attendance-voucher')return head+paySheet('Attendance voucher creation',payAttVoucher({number:'3',date:'31-12-2026',lines:[['Ravi Patil','Present','31','days'],['Arjun Rao','Present','31','days']],active:1,narration:'Factory, December 2026'}),PAY_ATT_FOOT);
+  if(st==='attendance-autofill')return head+paySheet('Attendance autofill',payAttFill({date:'31-12-2026',group:'Factory',type:'Present',value:'31',order:'Employee Name'}),PAY_FILL_FOOT);
   if(st==='process'){
    return head+`<div class="grid g-main"><div class="card pad"><h2>Salary, Office, November 2026</h2>
     <div class="grid g2" style="margin:8px 0 12px"><div class="fld"><label>Process for</label><input aria-label="Process for" value="Salary"></div><div class="fld"><label>Employee group</label><input aria-label="Employee group" value="Office"></div>
@@ -2577,6 +2609,14 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(['salary-edit','salary-copy','salary-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','salary-list'));return true}
   if(['salary-edit','salary-copy','salary-refused'].includes(st)&&(k==='Alt+ArrowUp'||k==='Alt+ArrowDown'||k==='Alt+Up'||k==='Alt+Down')){toast('Moves the line under the cursor up or down (mock).');return true}
   if(st==='salary-edit'&&k==='Ctrl+A'){go(hashFor('payroll','salary-refused'));return true}
+  if((st==='attendance'||st==='attendance-list')&&k==='Alt+C'){go(hashFor('payroll','attendance-voucher'));return true}
+  if((st==='attendance'||st==='attendance-list')&&k==='Ctrl+Enter'){toast('Opens the alteration of the voucher under the cursor; Autofill is not available there (mock).');return true}
+  if((st==='attendance'||st==='attendance-list')&&k==='Alt+D'){go(hashFor('payroll','attendance-refused'));return true}
+  if(st==='attendance-voucher'&&k==='Ctrl+F'){go(hashFor('payroll','attendance-autofill'));return true}
+  if(st==='attendance-voucher'&&k==='Ctrl+A'){toast('Saves the attendance voucher through the engine (mock).',true);return true}
+  if(st==='attendance-voucher'&&k==='Escape'){go(hashFor('payroll','attendance-list'));return true}
+  if(st==='attendance-autofill'&&k==='Ctrl+A'){go(hashFor('payroll','attendance-voucher'));return true}
+  if(st==='attendance-autofill'&&k==='Escape'){go(hashFor('payroll','attendance-voucher'));return true}
   if(st==='salary-copy'&&k==='Ctrl+A'){toast('Saves the salary details through the engine (mock).',true);return true}
   if(['unit-create','group-create','type-create'].includes(st)&&k==='Escape'){go(hashFor('payroll','masters'));return true}
   return false},
@@ -2588,6 +2628,9 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='employee-refused')return [['','Employee alteration'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(['pay-head-attendance','pay-head-computed','pay-head-pt','pay-head-refused'].includes(st))return [['','Pay head alteration'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(['salary-edit','salary-copy','salary-refused'].includes(st))return [['',st==='salary-copy'?'Salary details creation':'Salary details alteration'],['Ctrl+A','Save'],['Alt+Up/Down','Move line'],['Esc','Cancel']];
+  if(st==='attendance-voucher')return [['','Attendance voucher creation'],['Ctrl+A','Save'],['Ctrl+F','Autofill'],['Esc','Cancel']];
+  if(st==='attendance-autofill')return [['','Attendance autofill'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(['attendance','attendance-list','attendance-refused'].includes(st))return [['','Payroll'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Alt+F2','Period'],['F4','Group'],['Esc','Back']];
   if(st==='salary-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='pay-head-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='employee-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];

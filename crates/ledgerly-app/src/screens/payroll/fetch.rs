@@ -12,7 +12,9 @@ use ledgerly_api::payroll::reports::{
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::income_tax::TAX_YEAR;
 use ledgerly_api::payroll::rules::masters::{Employee, EmployeeGroupId, EmployeeId};
-use ledgerly_api::payroll::vouchers::{PayrollDraft, PayrollFill, PostedPayroll, in_group};
+use ledgerly_api::payroll::vouchers::{
+    AttendanceVoucher, PayrollDraft, PayrollFill, PostedPayroll, in_group,
+};
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::DeductorDetails;
 use ledgerly_api::{Api, Command};
@@ -79,6 +81,10 @@ pub struct PayrollData {
     pub slip_year: Option<Outcome<PaySlip>>,
     /// The attendance sheet.
     pub attendance: AttendanceSheet,
+    /// Every attendance voucher, by number (the attendance tab lists those of the period).
+    pub attendance_vouchers: Vec<AttendanceVoucher>,
+    /// The number a new attendance voucher would take, from the API; the save takes it again.
+    pub next_attendance: u64,
     /// The PF monthly statement.
     pub pf: Outcome<Vec<PfRow>>,
     /// Its totals (`None` when the statement is refused).
@@ -422,6 +428,8 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         slip: slips.0,
         slip_year: slips.1,
         attendance: api.attendance_sheet(from, to, s.group).map_err(e)?,
+        attendance_vouchers: api.attendance_vouchers().map_err(e)?,
+        next_attendance: api.next_attendance_number().map_err(e)?,
         pf,
         pf_totals: provident,
         esi,

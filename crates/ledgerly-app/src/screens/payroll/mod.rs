@@ -14,6 +14,9 @@
 //! (`masters_tab`), the employees (`employee_form`) and the pay heads with their ledgers
 //! (`pay_head_form`). A company with no payroll settings records them with Ctrl+Enter.
 
+mod attendance_draw;
+mod attendance_form;
+mod attendance_tab;
 mod draw;
 mod employee_draw;
 mod employee_form;
@@ -33,6 +36,10 @@ use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{EmployeeGroupId, EmployeeId};
 use ledgerly_core::{Date, Outcome};
 
+pub use attendance_form::{
+    AttPick, AttendanceDraft, AttendanceForm, AttendanceLineDraft, FillDraft,
+};
+pub use attendance_tab::AttendanceTab;
 pub use employee_form::{
     BankDraft, EmpPick, EmployeeDraft, EmployeeForm, GeneralDraft, SeparationDraft, StatutoryDraft,
 };
@@ -124,6 +131,8 @@ enum Cmd {
     Master(masters_tab::MCmd),
     /// Ctrl+Enter on a company with no payroll settings: the settings form.
     Settings,
+    /// A key or click of the attendance tab's vouchers.
+    Attend(attendance_tab::ACmd),
 }
 
 /// What a post came back with.
@@ -153,6 +162,10 @@ pub struct PayrollScreen {
     masters: MastersTab,
     /// The create form to open once the masters are read (a palette row asked for it).
     pending_create: Option<PayMasterKind>,
+    /// The attendance tab's vouchers.
+    attendance: AttendanceTab,
+    /// A new attendance voucher is to open once the vouchers are read (a palette row asked).
+    pending_attendance: bool,
     /// The strings of the current language.
     tr: Tr,
 }
@@ -182,6 +195,8 @@ impl PayrollScreen {
             notice: None,
             masters: MastersTab::default(),
             pending_create: None,
+            attendance: AttendanceTab::default(),
+            pending_attendance: false,
             tr: crate::i18n::current(),
         }
     }
@@ -194,6 +209,37 @@ impl PayrollScreen {
             pending_create: Some(kind),
             ..Self::new(today)
         }
+    }
+
+    /// The screen, opening a new attendance voucher on the attendance tab once the vouchers are
+    /// read. A company with no payroll settings sees why, and no form.
+    #[must_use]
+    pub fn creating_attendance(today: Date) -> Self {
+        Self {
+            pending_attendance: true,
+            ..Self::new(today)
+        }
+    }
+
+    /// The attendance tab's vouchers.
+    #[must_use]
+    pub fn attendance(&self) -> &AttendanceTab {
+        &self.attendance
+    }
+
+    /// The attendance tab's vouchers, to change (a test fills the form as typing would).
+    pub fn attendance_mut(&mut self) -> &mut AttendanceTab {
+        &mut self.attendance
+    }
+
+    /// Opens the pick list of `field` on the attendance voucher form, as a click on its box does.
+    pub fn open_attendance_pick(&mut self, field: AttPick) {
+        let none = PayrollMasters::default();
+        let m = match &self.feed {
+            PayrollFeed::Ready(d) => &d.masters,
+            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+        };
+        self.attendance.open_pick(m, field, &self.tr);
     }
 
     /// The Masters tab.
@@ -279,6 +325,7 @@ impl PayrollScreen {
             || self.call.is_pending()
             || self.action.is_pending()
             || self.masters.busy()
+            || self.attendance.busy()
             || matches!(self.feed, PayrollFeed::Loading)
     }
 
@@ -336,6 +383,11 @@ impl PayrollScreen {
                 }
                 if let PayrollFeed::Ready(data) = &feed {
                     self.masters.set_books(data.pay_head_books.clone());
+                    if std::mem::take(&mut self.pending_attendance) {
+                        self.tab = PayrollTab::Attendance;
+                        let (_, next, last) = attendance_context(data);
+                        self.attendance.create(next, last);
+                    }
                 }
                 self.feed = feed;
             }
@@ -352,6 +404,10 @@ impl PayrollScreen {
             None => {}
         }
         if let Some((text, bad)) = self.masters.poll(&self.tr) {
+            self.wanted |= !bad;
+            self.notice = Some((text, bad));
+        }
+        if let Some((text, bad)) = self.attendance.poll(&self.tr) {
             self.wanted |= !bad;
             self.notice = Some((text, bad));
         }
@@ -437,6 +493,7 @@ impl PayrollScreen {
                 ScreenAction::Stay
             }
             Cmd::Tab(_)
+            | Cmd::Attend(_)
             | Cmd::Process
             | Cmd::Open
             | Cmd::Down
@@ -469,6 +526,11 @@ impl PayrollScreen {
                 }
             }
             Cmd::Master(c) => self.master(c, worker),
+            Cmd::Attend(c) => self.attend(c, worker),
+            Cmd::Down | Cmd::Up if self.tab == PayrollTab::Attendance => {
+                let len = self.data().map_or(0, |d| attendance_context(d).0.len());
+                self.attendance.step(cmd == Cmd::Down, len);
+            }
             Cmd::Down | Cmd::Up if self.tab == PayrollTab::Masters => {
                 let len = self
                     .data()
@@ -522,6 +584,20 @@ impl PayrollScreen {
             PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
         };
         if let Some(notice) = self.masters.apply(cmd, m, worker, &self.tr) {
+            self.notice = Some(notice);
+        }
+    }
+
+    /// Acts on a key or click of the attendance tab's vouchers.
+    fn attend(&mut self, cmd: attendance_tab::ACmd, worker: Option<&crate::worker::ApiWorker>) {
+        let PayrollFeed::Ready(data) = &self.feed else {
+            return;
+        };
+        let (listed, next, last) = attendance_context(data);
+        if let Some(notice) =
+            self.attendance
+                .apply(cmd, &data.masters, (&listed, next, last), worker, &self.tr)
+        {
             self.notice = Some(notice);
         }
     }
@@ -581,6 +657,52 @@ impl PayrollScreen {
             PayrollFeed::Loading | PayrollFeed::Failed(_) => String::new(),
         }
     }
+}
+
+/// The period's attendance vouchers, the number a new one takes and the date it opens with:
+/// the last voucher's date (the help's "last entry date"), else the period's last day.
+fn attendance_context(
+    data: &PayrollData,
+) -> (
+    Vec<&ledgerly_api::payroll::vouchers::AttendanceVoucher>,
+    u64,
+    Date,
+) {
+    let listed = attendance_tab::in_period(&data.attendance_vouchers, data.selection.period);
+    let last = data
+        .attendance_vouchers
+        .iter()
+        .map(|v| v.date)
+        .max()
+        .unwrap_or(data.selection.period.1);
+    (listed, data.next_attendance, last)
+}
+
+/// The key hints of the attendance tab while its form or question is open.
+fn attendance_keys(tab: &AttendanceTab, tr: &Tr) -> Option<Vec<crate::screen::KeyHint>> {
+    use crate::screen::KeyHint;
+    if tab.picking() {
+        return Some(vec![
+            KeyHint::new("Up/Down", tr.t("payroll.masters.key.move")),
+            KeyHint::new("Enter", tr.t("payroll.masters.key.choose")),
+            KeyHint::new("Esc", tr.t("payroll.masters.key.close")),
+        ]);
+    }
+    if let Some(form) = tab.form() {
+        let mut keys = vec![KeyHint::new("Ctrl+A", tr.t("payroll.masters.key.save"))];
+        if form.fill.is_none() && form.draft.alters.is_none() {
+            keys.push(KeyHint::new("Ctrl+F", tr.t("payroll.voucher.key.autofill")));
+        }
+        keys.push(KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")));
+        return Some(keys);
+    }
+    if tab.asking().is_some() {
+        return Some(vec![
+            KeyHint::new("Y", tr.t("payroll.masters.key.delete")),
+            KeyHint::new("N", tr.t("payroll.masters.key.keep")),
+        ]);
+    }
+    None
 }
 
 /// Reads the screen's keys. The letter and number keys and Enter are not read while a text
@@ -718,6 +840,10 @@ impl Screen for PayrollScreen {
             PayrollTab::IncomeTax if !matches!(self.feed, PayrollFeed::NotSet { .. }) => {
                 tr.t("payroll.tab.income_tax")
             }
+            PayrollTab::Attendance if !matches!(self.feed, PayrollFeed::NotSet { .. }) => self
+                .attendance
+                .form_title(tr)
+                .unwrap_or_else(|| tr.t("payroll.title")),
             PayrollTab::Masters if !matches!(self.feed, PayrollFeed::NotSet { .. }) => self
                 .masters
                 .form_title(tr)
@@ -743,8 +869,22 @@ impl Screen for PayrollScreen {
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ];
         }
+        if self.tab == PayrollTab::Attendance
+            && let Some(keys) = attendance_keys(&self.attendance, tr)
+        {
+            return keys;
+        }
         match self.tab {
             PayrollTab::Masters => masters_keys(&self.masters, tr),
+            PayrollTab::Attendance => vec![
+                KeyHint::new("Alt+C", tr.t("payroll.masters.key.create")),
+                KeyHint::new("Ctrl+Enter", tr.t("payroll.masters.key.alter")),
+                KeyHint::new("Alt+D", tr.t("payroll.masters.key.delete")),
+                KeyHint::new("1-7", tr.t("payroll.key.tabs")),
+                KeyHint::new("Alt+F2", tr.t("payroll.key.period")),
+                KeyHint::new("F4", tr.t("payroll.key.group")),
+                KeyHint::new("Esc", tr.t("chrome.back")),
+            ],
             PayrollTab::Process => vec![
                 KeyHint::new("F4", tr.t("payroll.key.group")),
                 KeyHint::new("Ctrl+A", tr.t("payroll.key.post")),
@@ -764,7 +904,7 @@ impl Screen for PayrollScreen {
                 KeyHint::new("Ctrl+F4", tr.t("payroll.key.process")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ],
-            PayrollTab::PaySheet | PayrollTab::Attendance | PayrollTab::Statutory => vec![
+            PayrollTab::PaySheet | PayrollTab::Statutory => vec![
                 KeyHint::new("1-7", tr.t("payroll.key.tabs")),
                 KeyHint::new("Alt+F2", tr.t("payroll.key.period")),
                 KeyHint::new("F4", tr.t("payroll.key.group")),
@@ -788,10 +928,13 @@ impl Screen for PayrollScreen {
                 self.employee_name(first)
             }
             // The highlighted row of the attendance sheet and of the PF statement: their first.
-            PayrollTab::Attendance => self.employee_name(
-                self.data()
-                    .and_then(|d| d.attendance.rows.first().map(|r| r.0)),
-            ),
+            PayrollTab::Attendance => match self.attendance.form_title(&self.tr) {
+                Some(heading) => Some(heading),
+                None => self.employee_name(
+                    self.data()
+                        .and_then(|d| d.attendance.rows.first().map(|r| r.0)),
+                ),
+            },
             PayrollTab::Masters => match (self.masters.form_title(&self.tr), self.data()) {
                 (Some(heading), _) => Some(heading),
                 (None, Some(d)) => self.masters.cursor_name(&d.masters, &self.tr),
@@ -818,7 +961,16 @@ impl Screen for PayrollScreen {
             .into_iter()
             .map(Cmd::Master)
             .collect();
-        if !self.masters.modal() {
+        let on_attendance =
+            self.tab == PayrollTab::Attendance && matches!(self.feed, PayrollFeed::Ready(_));
+        if on_attendance || self.attendance.modal() {
+            keys.extend(
+                attendance_tab::read_keys(ui, &self.attendance, on_attendance)
+                    .into_iter()
+                    .map(Cmd::Attend),
+            );
+        }
+        if !self.masters.modal() && !self.attendance.modal() {
             keys.extend(read_keys(ui));
         }
         for cmd in keys {

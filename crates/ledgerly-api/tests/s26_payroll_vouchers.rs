@@ -28,7 +28,7 @@ use std::fmt::Debug;
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{EmployeeId, SalaryOwner};
 use ledgerly_api::payroll::vouchers::{
-    AttendanceEntry, AttendanceFill, AttendanceVoucher, PayrollFill,
+    AttendanceEntry, AttendanceFill, AttendanceVoucher, FillOrder, PayrollFill,
 };
 use ledgerly_api::{Api, ApiError, Command};
 use ledgerly_core::{Decimal, DrCr, LedgerId, Outcome, Paise, VoucherId};
@@ -126,6 +126,7 @@ fn attendance_auto_fill_lists_the_group_by_name_with_the_default_value() {
         group: Some(FACTORY),
         attendance_type: PRESENT,
         value: Decimal::from(30),
+        order: FillOrder::EmployeeName,
     }));
     let who: Vec<EmployeeId> = entries.iter().map(|e| e.employee).collect();
     assert_eq!(who, vec![ARJUN, RAVI]);
@@ -144,6 +145,7 @@ fn attendance_auto_fill_leaves_out_an_employee_who_has_left() {
         group: Some(FACTORY),
         attendance_type: PRESENT,
         value: Decimal::from(30),
+        order: FillOrder::EmployeeName,
     }));
     let who: Vec<EmployeeId> = entries.iter().map(|e| e.employee).collect();
     assert_eq!(who, vec![RAVI]);

@@ -3,7 +3,9 @@
 //! The behaviour follows the product's payroll voucher help (help.tallysolutions.com
 //! /tally-prime/payroll/..., read 2026-11-30):
 //! * Attendance auto-fill takes the voucher date, the employee or group, the attendance or
-//!   production type and a default value to fill, and lists every employee with that value.
+//!   production type, a default value to fill and the order (Sort by: Employee Name or
+//!   Employee Number), and lists every employee with that value
+//!   (<https://help.tallysolutions.com/create-attendance-or-production-vouchers-payroll-tally/>).
 //! * Payroll auto-fill takes what to process for (Salary, PF Contribution, ESI Contribution,
 //!   NPS Contribution), the period, the employee or group and the payroll (payable, bank or
 //!   cash) ledger, and fills every employee's pay heads.
@@ -77,6 +79,20 @@ pub struct AttendanceFill {
     pub attendance_type: AttendanceTypeId,
     /// The default value to fill.
     pub value: Decimal,
+    /// The order of the employees (the help's "Sort by").
+    pub order: FillOrder,
+}
+
+/// The order the attendance auto-fill lists the employees in: the help's "Sort by" (Employee
+/// Name or Employee Number; help.tallysolutions.com/create-attendance-or-production-vouchers-payroll-tally/,
+/// read 2026-11-30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FillOrder {
+    /// By the employee's name.
+    EmployeeName,
+    /// By the employee number, compared as text (the master's number is free text, such as
+    /// `E001`), then by name.
+    EmployeeNumber,
 }
 
 /// The payroll auto-fill.
@@ -159,6 +175,21 @@ pub fn in_group(
         at = groups.get(&g).and_then(|x| x.under);
     }
     false
+}
+
+/// The setting key of attendance voucher `number`.
+fn attendance_key(number: u64) -> String {
+    format!("{ATTENDANCE_PREFIX}{number:08}")
+}
+
+/// Why `v` cannot change: the posted payroll vouchers `uses` hold pay worked from it.
+fn covered(v: &AttendanceVoucher, uses: &[String]) -> String {
+    format!(
+        "voucher {} of {} is used by the posted payroll vouchers {}; cancel them first, or the pay they hold would no longer agree with the attendance",
+        v.number,
+        v.date,
+        uses.join(", ")
+    )
 }
 
 fn employed_between(e: &Employee, from: Date, to: Date) -> bool {
@@ -257,6 +288,68 @@ impl Api {
         Ok(out)
     }
 
+    /// Deletes attendance voucher `number`. Refused for a number not recorded, and for a voucher
+    /// a posted payroll voucher used (see [`Api::put_attendance_voucher`]): the refusal names
+    /// those vouchers.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] or [`ApiError::BadSetting`]; as [`Api::books`].
+    pub fn delete_attendance_voucher(&mut self, number: u64) -> Result<Outcome<()>, ApiError> {
+        let what = "Attendance voucher";
+        let Some(old) = self
+            .attendance_vouchers()?
+            .into_iter()
+            .find(|v| v.number == number)
+        else {
+            return refuse(what, format!("there is no attendance voucher {number}"));
+        };
+        let uses = self.attendance_uses(old.date, old.entries.iter().map(|e| e.employee))?;
+        if !uses.is_empty() {
+            return refuse(what, covered(&old, &uses));
+        }
+        // An empty value removes the setting.
+        self.change_setting(&attendance_key(number), "")?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// The posted payroll vouchers (not cancelled) for the month holding `date` that paid one of
+    /// `employees`, named by number and process ("9 (Salary)"). Every process reads the
+    /// month's attendance, so each counts. When the books cannot be read the reason is the one
+    /// entry, so that nothing is changed unchecked.
+    fn attendance_uses(
+        &self,
+        date: Date,
+        employees: impl Iterator<Item = EmployeeId>,
+    ) -> Result<Vec<String>, ApiError> {
+        let employees: std::collections::BTreeSet<EmployeeId> = employees.collect();
+        let posted = match self.payroll_vouchers()? {
+            Outcome::Value(p) => p,
+            Outcome::Unsupported(u) => {
+                return Ok(vec![format!(
+                    "the payroll vouchers cannot be read: {}",
+                    u.reason
+                )]);
+            }
+        };
+        Ok(posted
+            .iter()
+            .filter(|p| p.record.from <= date && date <= p.record.to)
+            .filter(|p| {
+                p.record
+                    .workings
+                    .iter()
+                    .any(|w| employees.contains(&w.employee))
+            })
+            .map(|p| {
+                format!(
+                    "{} ({})",
+                    p.number.clone().unwrap_or_else(|| p.voucher.0.to_string()),
+                    p.record.process.label()
+                )
+            })
+            .collect())
+    }
+
     /// The next free attendance voucher number.
     ///
     /// # Errors
@@ -271,6 +364,12 @@ impl Api {
     /// Saves an attendance voucher (a new number creates it, an existing one alters it).
     /// Employees and types must exist, the employee must be employed on the date, values must
     /// not be negative and an employee appears once per type.
+    ///
+    /// A posted payroll voucher is worked from the attendance of its month, so its pay must keep
+    /// agreeing with it: a voucher is refused when a posted payroll voucher (any process) for the
+    /// month of its date paid one of its employees, and an alter is refused when that is so of
+    /// the voucher as stored or as altered. An alter that changes only the narration, or
+    /// nothing, is saved. The refusal names the payroll vouchers.
     ///
     /// # Errors
     /// [`ApiError::Store`] or [`ApiError::BadSetting`].
@@ -313,7 +412,24 @@ impl Api {
                 );
             }
         }
-        let key = format!("{ATTENDANCE_PREFIX}{:08}", v.number);
+        let stored = self
+            .attendance_vouchers()?
+            .into_iter()
+            .find(|s| s.number == v.number);
+        // Saved untouched, or with only the narration changed, nothing a figure reads changes.
+        let unchanged = stored
+            .as_ref()
+            .is_some_and(|old| old.date == v.date && old.entries == v.entries);
+        if !unchanged {
+            for check in stored.iter().chain(std::iter::once(v)) {
+                let uses =
+                    self.attendance_uses(check.date, check.entries.iter().map(|e| e.employee))?;
+                if !uses.is_empty() {
+                    return refuse(what, covered(check, &uses));
+                }
+            }
+        }
+        let key = attendance_key(v.number);
         let value = to_json(&key, v)?;
         self.change_setting(&key, &value)?;
         Ok(Outcome::Value(()))
@@ -348,7 +464,17 @@ impl Api {
             .filter(|e| in_group(e, &m.groups, fill.group))
             .filter(|e| employed_between(e, fill.date, fill.date))
             .collect();
-        employees.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        match fill.order {
+            FillOrder::EmployeeName => {
+                employees.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+            }
+            FillOrder::EmployeeNumber => employees.sort_by(|a, b| {
+                a.number
+                    .cmp(&b.number)
+                    .then(a.name.cmp(&b.name))
+                    .then(a.id.cmp(&b.id))
+            }),
+        }
         Ok(Outcome::Value(
             employees
                 .into_iter()
