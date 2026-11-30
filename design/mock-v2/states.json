@@ -893,7 +893,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=role",
    "title": "TDS role of a ledger",
-   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
+   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) and whether it was a specified person in 2024-25 under s.206AB (not answered, no or yes); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
   },
   {
    "id": "tds.tcs-details",
@@ -907,7 +907,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=tcs-role",
    "title": "TCS role of a ledger",
-   "description": "Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS); Ctrl+A saves it, keeping the declaration and lower-collection certificates."
+   "description": "Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS), and whether it was a specified person in 2024-25 under s.206CCA (not answered, no or yes); Ctrl+A saves it, keeping the declaration and lower-collection certificates."
   },
   {
    "id": "tds.challans",

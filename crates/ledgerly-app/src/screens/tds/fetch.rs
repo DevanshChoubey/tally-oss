@@ -91,7 +91,15 @@ pub struct RolePick {
     pub age: PayeeAge,
     /// Whether a TCS buyer's receipts collect TCS on the sale of goods.
     pub sale_of_goods: ReceiptCollection,
+    /// Whether the deductee (s.206AB) or buyer (s.206CCA) was a specified person in 2024-25,
+    /// the one year either section applies to; `None` when not answered.
+    pub non_filer: Option<bool>,
 }
+
+/// The one financial year, by its first calendar year, whose specified-person answer the role
+/// form asks: the rule pack starts on 1-4-2024 and s.206AB and s.206CCA were omitted w.e.f.
+/// 1-4-2025.
+pub(super) const NON_FILER_YEAR: i32 = 2024;
 
 impl RolePick {
     fn none() -> Self {
@@ -103,6 +111,7 @@ impl RolePick {
             certificates: 0,
             age: PayeeAge::NotRecorded,
             sale_of_goods: ReceiptCollection::NotApplicable,
+            non_filer: None,
         }
     }
 }
@@ -239,10 +248,11 @@ fn tds_role(role: &TdsLedgerRole) -> (&'static str, String, RolePick) {
             deductee,
             certificates,
             age,
-            non_filer_years: _,
+            non_filer_years,
         } => {
             pick.kind = RoleKind::Party;
             pick.age = *age;
+            pick.non_filer = non_filer_years.get(&NON_FILER_YEAR).copied();
             pick.party = *deductee;
             pick.certificates = certificates.len();
             ("tds.role.deductee", deductee.label().into(), pick)
@@ -274,10 +284,12 @@ fn tcs_role(role: &TcsLedgerRole) -> (&'static str, String, RolePick) {
             buyer,
             certificates,
             sale_of_goods,
+            non_filer_years,
             ..
         } => {
             pick.kind = RoleKind::Party;
             pick.sale_of_goods = *sale_of_goods;
+            pick.non_filer = non_filer_years.get(&NON_FILER_YEAR).copied();
             pick.party = *buyer;
             pick.certificates = certificates.len();
             ("tds.role.buyer", buyer.label().into(), pick)
@@ -595,6 +607,16 @@ pub(super) fn save_role(
     let out = match (out, tax, pick.kind) {
         (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => api
             .set_tcs_receipt_collection(ledger, pick.sale_of_goods)
+            .map_err(|e| e.to_string())?,
+        (out, _, _) => out,
+    };
+    // A deductee's or buyer's specified-person answer for 2024-25.
+    let out = match (out, tax, pick.kind) {
+        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => api
+            .set_tds_non_filer(ledger, NON_FILER_YEAR, pick.non_filer)
+            .map_err(|e| e.to_string())?,
+        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => api
+            .set_tcs_non_filer(ledger, NON_FILER_YEAR, pick.non_filer)
             .map_err(|e| e.to_string())?,
         (out, _, _) => out,
     };

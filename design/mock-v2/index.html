@@ -499,9 +499,9 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"tds.statement-written","kind":"happy","hash":"screen=tds&state=statement-written","title":"TDS statement file written","description":"The September deduction paid with its challan, then Ctrl+A: the Form 140 file for the validation utility is written to the file chosen; a note says where."},
  {"id":"tds.details","kind":"happy","hash":"screen=tds&state=details","title":"TDS company details and ledger roles","description":"The company's TAN, deductor type and person responsible, whether the company is a buyer for purchase of goods this financial year (not answered), whether it is a bank, co-operative bank or post office (no), the contact details the statement file needs (branch, e-mail, phone, and the responsible person's PAN, address, state, PIN code, e-mail and mobile), and each ledger's TDS role: deductee, nature of payment or duty ledger."},
  {"id":"tds.not-enabled","kind":"empty","hash":"screen=tds&state=not-enabled","title":"TDS not enabled","description":"No TDS details are recorded for the company, so nothing is worked out; Ctrl+Enter records them."},
-{"id":"tds.role","kind":"happy","hash":"screen=tds&state=role","title":"TDS role of a ledger","description":"Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."},
+{"id":"tds.role","kind":"happy","hash":"screen=tds&state=role","title":"TDS role of a ledger","description":"Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) and whether it was a specified person in 2024-25 under s.206AB (not answered, no or yes); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."},
 {"id":"tds.tcs-details","kind":"happy","hash":"screen=tds&state=tcs-details","title":"TCS company details","description":"T on the Company and ledgers tab of a company with TCS: the collector's TAN, type and person responsible, whether the company is a seller for TCS on the sale of goods this financial year (not answered; it counts for receipts up to 31-3-2025), the statement file's contact details, and each ledger's TCS role: collectee, nature of goods or duty ledger."},
-{"id":"tds.tcs-role","kind":"happy","hash":"screen=tds&state=tcs-role","title":"TCS role of a ledger","description":"Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS); Ctrl+A saves it, keeping the declaration and lower-collection certificates."},
+{"id":"tds.tcs-role","kind":"happy","hash":"screen=tds&state=tcs-role","title":"TCS role of a ledger","description":"Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS), and whether it was a specified person in 2024-25 under s.206CCA (not answered, no or yes); Ctrl+A saves it, keeping the declaration and lower-collection certificates."},
 {"id":"tds.challans","kind":"happy","hash":"screen=tds&state=challans","title":"TDS challan reconciliation","description":"The stat payments whose challan is not filled: September's deduction paid on 21 Nov 2026 with no challan; F8 shows every payment."},
 {"id":"tds.challan-reconcile","kind":"happy","hash":"screen=tds&state=challan-reconcile","title":"TDS challan details of a payment","description":"Enter on a pending payment: its BSR code, challan number and date, and the cheque or demand draft when paid by one; Alt+R reconciles."},
  {"id":"payroll.pay-sheet","kind":"happy","hash":"screen=payroll&state=pay-sheet","title":"Payroll, pay sheet","description":"The Factory's salary for November 2026 by employee and pay head, with the column totals and the net salary, read from the posted salary vouchers."},
@@ -2442,7 +2442,9 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      ${plist('TCS role',['Not applicable','Collectee','Nature of goods','TCS duty ledger'],'Collectee')}
      ${plist('Collectee type',['Individual / HUF','Company','Firm','Other (AOP, BOI, trust and others)'],'Company')}
      ${plist('Sale of goods, TCS at receipt',['Not applicable','Collect at receipt','Buyer deducts TDS'],'Not applicable')}
-     <p class="meta">For receipts up to 31-3-2025: the buyer's receipts collect TCS on the part of the year's receipts above ₹50 lakh, unless the buyer deducts TDS on the goods.</p></div>
+     <p class="meta">For receipts up to 31-3-2025: the buyer's receipts collect TCS on the part of the year's receipts above ₹50 lakh, unless the buyer deducts TDS on the goods.</p>
+     <div id="tds-nf">${plist('Specified person in 2024-25 (s.206CCA)',['Not answered','No','Yes'],'Not answered')}</div>
+     <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate. Its 2024-25 entries are refused until this is answered.</p></div>
      <p class="meta" style="margin-top:10px">The ledger's declaration and lower-collection certificates are kept.</p>
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div></div>`}
   if(st==='role'){
@@ -2451,7 +2453,9 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      ${plist('TDS role',['Not applicable','Deductee','Nature of payment','TDS duty ledger'],'Deductee')}
      ${plist('Deductee type',['Individual / HUF','Company','Firm','Other (AOP, BOI, trust and others)'],'Firm')}
      ${plist('Age',['Not recorded','Date of birth','Not an individual'],'Not recorded')}
-     <p class="meta">The age is asked for interest paid by a bank: a senior citizen, sixty or more in the year, has a higher limit.</p></div>
+     <p class="meta">The age is asked for interest paid by a bank: a senior citizen, sixty or more in the year, has a higher limit.</p>
+     <div id="tds-nf">${plist('Specified person in 2024-25 (s.206AB)',['Not answered','No','Yes'],'Not answered')}</div>
+     <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate. Its 2024-25 entries are refused until this is answered.</p></div>
      <p class="meta" style="margin-top:10px">The ledger's lower-deduction certificates are kept: none recorded.</p>
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div></div>`}
   if(st==='challans'||st==='challan-reconcile'){
@@ -2521,6 +2525,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   return false},
  cmd(c){if(c==='tds-tax')toast('T switches between TDS and TCS.')},
  back(){return hashFor('home')},
+ mount(st){if(st==='role'||st==='tcs-role'){const n=$('#tds-nf');n&&n.scrollIntoView({block:'center'})}},
  keys(st){if(st==='not-enabled')return [['','TDS and TCS'],['Ctrl+Enter','Record details'],['Esc','Back']];
   if(st==='payment')return [['','Stat payment'],['Tab','Next field'],['Ctrl+A','Post'],['1 2 3 4 5','Tabs'],['Esc','Back']];
   if(st==='details')return [['','TDS details'],['Tab','Next field'],['Enter','Alter role'],['Ctrl+A','Save'],['Esc','Back']];

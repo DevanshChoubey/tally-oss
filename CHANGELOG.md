@@ -124,8 +124,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   --tax tcs --seller-year 2024 --seller yes|no`, `ledgerly tds ledger --sale-of-goods
   collect|buyer_deducts_tds|not_applicable`. A buyer that is a specified person under s.206CCA
   that year pays the higher of twice the rate or 5% (remark I on the 27EQ row); the answer is
-  required for each year, `ledgerly tds ledger --non-filer-year 2024 --non-filer yes|no` (CLI
-  only). The same applies to TCS on sales under 206C(1), and to TDS from a deductee that is a
+  required for each year, `ledgerly tds ledger --non-filer-year 2024 --non-filer yes|no`, or
+  "Specified person in 2024-25" on the app's role form. The same applies to TCS on sales under 206C(1), and to TDS from a deductee that is a
   specified person under s.206AB (the higher of twice the rate or 5%, remark U on the 26Q row):
   both before 1-4-2025, with the deductee's answer given the same way. A lower-collection
   certificate no longer lowers TCS on a receipt before 1-10-2024, when s.206C(9) first covered

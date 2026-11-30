@@ -379,6 +379,8 @@ enum Cmd {
     SetSeller(Option<bool>),
     /// A buyer's answer for TCS at receipt was clicked on the role form.
     SetSaleOfGoods(ReceiptCollection),
+    /// The role form's specified-person answer for 2024-25.
+    SetNonFiler(Option<bool>),
     /// An age kind of the role form was clicked.
     SetAge(AgeKind),
     /// Up arrow, this many times.
@@ -703,6 +705,7 @@ impl TdsScreen {
             | Cmd::SetBank(_)
             | Cmd::SetSeller(_)
             | Cmd::SetSaleOfGoods(_)
+            | Cmd::SetNonFiler(_)
             | Cmd::SetAge(_)
             | Cmd::Up(_)
             | Cmd::Down(_)
@@ -831,6 +834,7 @@ impl TdsScreen {
             | Cmd::SetBank(_)
             | Cmd::SetSeller(_)
             | Cmd::SetSaleOfGoods(_)
+            | Cmd::SetNonFiler(_)
             | Cmd::SetAge(_) => self.set_field(cmd),
             Cmd::Save => match self.tab {
                 TdsTab::Payment => self.post(worker),
@@ -872,6 +876,11 @@ impl TdsScreen {
             Cmd::SetSaleOfGoods(collection) => {
                 if let Some(f) = &mut self.role_form {
                     f.pick.sale_of_goods = collection;
+                }
+            }
+            Cmd::SetNonFiler(answer) => {
+                if let Some(f) = &mut self.role_form {
+                    f.pick.non_filer = answer;
                 }
             }
             Cmd::SetAge(age) => {
