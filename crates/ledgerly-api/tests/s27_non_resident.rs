@@ -9,7 +9,7 @@
 //! residents; see `design/PARITY-GAPS.md`).
 //!
 //! Seen failing: `a_party_with_an_address_outside_india_is_refused` failed with the working at
-//! s.194C's 2% (2,000.00) for a party in the United States.
+//! s.194C's 2% (2,000.00) for a party in the United States of America.
 
 #![allow(
     clippy::unwrap_used,
@@ -49,11 +49,19 @@ fn working(api: &Api) -> Outcome<Option<ledgerly_api::tds::rules::TdsWorking>> {
 #[test]
 fn a_party_with_an_address_outside_india_is_refused() {
     let (_dir, mut api) = tds_file();
-    living_in(&mut api, BUILDER, "United States");
+    living_in(&mut api, BUILDER, "United States of America");
     let Outcome::Unsupported(u) = working(&api) else {
         panic!("expected a refusal");
     };
     assert!(u.reason.contains("s.195"), "{u:?}");
+}
+
+#[test]
+fn a_country_name_not_on_the_list_is_not_taken_as_india() {
+    // Checked by breaking the code: with an unlisted name taken as India, it got a working.
+    let (_dir, mut api) = tds_file();
+    living_in(&mut api, BUILDER, "Indea");
+    assert!(matches!(working(&api), Outcome::Unsupported(_)));
 }
 
 #[test]

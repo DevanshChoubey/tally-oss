@@ -126,10 +126,29 @@ fn a_shown_name_given_to_a_second_folder_reads_back_as_that_folder() {
     show_paths_under(first.clone(), "~/Twice");
     show_paths_under(second.clone(), "~/Twice");
     assert_eq!(typed_path("~/Twice/a.ledgerly"), second.join("a.ledgerly"));
-    assert_eq!(
-        shown_path(&first.join("a.ledgerly")),
-        first.join("a.ledgerly").display().to_string()
-    );
+    // The first folder no longer shows as "~/Twice" (it may show under the home folder's "~").
+    let shown = shown_path(&first.join("a.ledgerly"));
+    assert!(!shown.starts_with("~/Twice"), "{shown}");
+}
+
+/// Both spellings of a capture folder reached through a link keep their names, also before the
+/// documents folder under it is made. (Seen failing: the second spelling's documents folder
+/// replaced the first, so a path through the link showed the local folder.)
+#[cfg(unix)]
+#[test]
+fn a_linked_capture_folder_keeps_both_spellings_before_its_documents_folder_exists() {
+    let _one = one_at_a_time();
+    let base = std::env::temp_dir().join("s23-shown-path-link");
+    let _gone = std::fs::remove_dir_all(&base);
+    let real = base.join("real");
+    std::fs::create_dir_all(&real).unwrap();
+    let link = base.join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    show_capture_paths(&link);
+    for out in [&link, &real] {
+        let saved = out.join(CAPTURE_DOCUMENTS).join("a.pdf");
+        assert_eq!(shown_path(&saved), "~/Documents/a.pdf", "{}", out.display());
+    }
 }
 
 #[test]

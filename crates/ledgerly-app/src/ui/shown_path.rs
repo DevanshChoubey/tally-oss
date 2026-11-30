@@ -20,17 +20,36 @@ static ALIASES: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 /// canonical form) may share a name.
 pub fn show_paths_under(real: PathBuf, shown: &str) {
     let shown = shown.trim_end_matches('/').to_owned();
-    let canonical = std::fs::canonicalize(&real).ok();
+    let resolved_real = resolved(&real);
     let mut aliases = ALIASES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     aliases.retain(|(folder, name)| {
-        let same = canonical.is_some() && std::fs::canonicalize(folder).ok() == canonical;
-        *folder != real && (*name != shown || same)
+        *folder != real && (*name != shown || resolved(folder) == resolved_real)
     });
     aliases.push((real, shown));
     // The deepest folder is tried first, so a folder inside another keeps its own name.
     aliases.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.components().count()));
+}
+
+/// `path` with links resolved as far as it exists: its deepest existing folder made canonical,
+/// then the parts not made yet, so a folder through a link and its target agree before either
+/// is created.
+fn resolved(path: &Path) -> PathBuf {
+    let mut tail = Vec::new();
+    let mut at = path;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(at) {
+            return tail.iter().rev().fold(real, |p, part| p.join(part));
+        }
+        match (at.parent(), at.file_name()) {
+            (Some(parent), Some(name)) => {
+                tail.push(name.to_owned());
+                at = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
 }
 
 /// Forgets every folder named with [`show_paths_under`]. For tests, which share one process: a

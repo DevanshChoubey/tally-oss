@@ -336,9 +336,9 @@ impl Api {
         if address_outside_india(&books, shape.party) {
             return unsupported(
                 "TDS on a payment to a party outside India",
-                "The natures of payment are for residents; a sum to a non-resident is taxed under \
-                 s.195 (s.393(2) of the 2025 Act), which is not worked out. Clear the party's \
-                 country if it is resident in India.",
+                "Deduction under s.194C, s.194H or s.194J is on a sum paid to a resident; a sum to \
+                 a non-resident is taxed under s.195 (s.393(2) of the 2025 Act), which is not \
+                 worked out. Clear the party's country if it is resident in India.",
             );
         }
         let pan_furnished = books
