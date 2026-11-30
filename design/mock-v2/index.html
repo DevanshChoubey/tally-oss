@@ -2624,7 +2624,7 @@ const PAY_SET_FOOT='Saving the settings posts nothing. Esc goes back.';
    assumed; the separation fields are the employee master's. Previous employment, salary details, contact and
    passport details are not built (PARITY-GAPS). The sample's employees are Ravi Patil (E001, Fitter) and Arjun Rao
    (E002, Welder) in Factory and Meera Shah (E003, Accounts Manager) in Office, all joined 01-04-2026. */
-function payMulti(title,emp,names){const span=emp?'':' span2',gap='<div class="span2"></div>';
+function payMulti(title,emp,names){const span=emp?'':' span2',gap='<div class="fld span2"></div>';
   let f=payPick('Under employee group','All Items',1)+(emp?payPick('Member of EPS','')+payPick('Person with disability (ESI)','')+payPick('Applicable tax regime','')+payPick('Resident in India','')+gap:gap);
   [...names,''].forEach((n,i)=>{const lab=x=>i?'&nbsp;':x;
    f+=`<div class="fld${span}"><label>${lab(emp?'Employee name':'Name of employee group')}</label><input aria-label="${emp?'Employee name':'Name of employee group'}" value="${esc(n)}"></div>`
@@ -2737,7 +2737,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
      <tr class="sel"><td>Factory</td><td class="t2">Primary</td></tr><tr><td>Office</td><td class="t2">Primary</td></tr></tbody></table></div>`}
   if(st==='employee-list')return head+payKinds(4)+payMasterKeys()+`<div class="card"><table class="t"><thead><tr><th>Name</th><th>Under</th><th>Number</th><th>Designation</th><th>Date of joining</th></tr></thead><tbody>
      ${[['Arjun Rao','Factory','E002','Welder'],['Meera Shah','Office','E003','Accounts Manager'],['Ravi Patil','Factory','E001','Fitter']].map(([n,g,no,d],i)=>`<tr${i===0?' class="sel"':''}><td>${n}</td><td>${g}</td><td>${no}</td><td>${d}</td><td>01-04-2026</td></tr>`).join('')}</tbody></table></div>`;
-  if(st==='employee-create')return head+paySheet('Employee creation',payEmployee({name:'Sunita Kale',joined:'',number:'',des:'',loc:'',gender:'',dob:'',pan:'',uan:'',pfno:'',eps:'',pfj:'',esi:'',dis:'',pt:'',regime:'',res:''},PAY_UNDER_OPEN),PAY_EMP_FOOT);
+  if(st==='employee-create')return head+paySheet('Employee creation',payEmployee({name:'Sunita Kale',joined:'',number:'',des:'',loc:'',gender:'Not recorded',dob:'',pan:'',uan:'',pfno:'',eps:'',pfj:'',esi:'',dis:'',pt:'',regime:'',res:''},PAY_UNDER_OPEN),PAY_EMP_FOOT);
   if(st==='group-multi-create'||st==='multi-create-refused')return head+(st==='multi-create-refused'?`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Employee group: row 1: a group named Office exists</span></div>`:'')+payMulti('Employee group multi creation',false,[st==='multi-create-refused'?'Office':'Assembly']);
   if(st==='employee-multi-create')return head+payMulti('Employee multi creation',true,['Sunita Kale']);
   if(st==='employee-under-create')return head+paySheet('Employee group creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembly"></div>`+payPick('Under','Primary')+payPick('Define salary details','No'));
@@ -2894,10 +2894,11 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='pay-head-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='employee-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='settings-view')return [['','Payroll'],['Alt+Left/Right','Kind'],['Ctrl+Enter','Alter'],['1-7','Tabs'],['Esc','Back']];
-  if(st==='process'||st==='process-dates')return [['','Process salary'],['Tab','Next field'],['Ctrl+A','Post'],['1-6','Tabs'],['Esc','Back']];
+  if(st==='process'||st==='process-dates')return [['','Process salary'],['F4','Group'],['Ctrl+A','Post'],['1-7','Tabs'],['Esc','Back']];
   if(st==='pick-employee'||st==='pick-month')return [['',st==='pick-employee'?'Employees':'Months'],['Up/Down','Move'],['Enter','Choose'],['Esc','Close']];
-  if(st==='income-tax')return [['','Income tax'],['Q','Quarter'],['F4','Employee'],['1-6','Tabs'],['Esc','Back']];
-  return [['','Payroll'],['1-6','Tabs'],['Alt+F2','Period'],['F4','Group'],['Ctrl+F4','Process'],['Esc','Back']]}
+  if(st==='income-tax')return [['','Income tax'],['Q','Quarter'],['F4','Employee'],['1-7','Tabs'],['Esc','Back']];
+  if(st==='pay-slip')return [['','Payroll'],['1-7','Tabs'],['Alt+F2','Period'],['F4','Employee'],['Ctrl+F4','Process'],['Esc','Back']];
+  return [['','Payroll'],['1-7','Tabs'],['Alt+F2','Period'],['F4','Group'],['Ctrl+F4','Process'],['Esc','Back']]}
 };
 
 /* ---------- balance sheet with drill-down ---------- */
