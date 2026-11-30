@@ -4401,6 +4401,56 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Num4, NONE)])
             .wait(10)
             .expect("TDS and TCS", None),
+        // S27: Enter on the fourth ledger by name (Deccan Civil Contractors) opens its role form.
+        shot("tds.role", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(10)
+            .press(&[
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
+            .wait(10)
+            .expect("TDS and TCS", None),
+        // The September deduction paid with no challan (Ctrl+A on the payment tab), then the
+        // Challans tab lists it as pending; Enter opens its challan form, typed in.
+        shot("tds.challans", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num2, NONE)])
+            .wait(30)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .press(&[(Key::Num5, NONE)])
+            .wait(30)
+            .expect("TDS and TCS", None),
+        shot("tds.challan-reconcile", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num2, NONE)])
+            .wait(30)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .press(&[(Key::Num5, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .type_text("0510308")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("00061")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("21-11-2026")
+            .wait(10)
+            .expect("TDS and TCS", None),
         shot("tds.not-enabled", &[palette])
             .on(Fixture::TdsNotEnabled)
             .query("TDS and TCS")

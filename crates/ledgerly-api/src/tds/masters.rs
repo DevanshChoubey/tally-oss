@@ -113,6 +113,34 @@ pub enum TcsLedgerRole {
     },
 }
 
+/// A TDS role as the ledger's role form chooses it. What the form does not show (a deductee's
+/// lower-deduction certificates) is kept by [`Api::alter_tds_ledger_role`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TdsRoleChoice {
+    /// No TDS role.
+    NotApplicable,
+    /// A party TDS is deducted from, of this kind.
+    Deductee(DeducteeType),
+    /// An expense ledger of this nature of payment.
+    Expense(TdsNature),
+    /// A duty ledger for this nature, or `None` for any.
+    Duty(Option<TdsNature>),
+}
+
+/// A TCS role as the ledger's role form chooses it. What the form does not show (a buyer's
+/// declaration and lower-collection certificates) is kept by [`Api::alter_tcs_ledger_role`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TcsRoleChoice {
+    /// No TCS role.
+    NotApplicable,
+    /// A buyer or lessee TCS is collected from, of this kind.
+    Buyer(DeducteeType),
+    /// A sales or income ledger of this nature of goods.
+    Goods(TcsNature),
+    /// A duty ledger for this nature, or `None` for any.
+    Duty(Option<TcsNature>),
+}
+
 /// Why a TAN is refused, or `None` when it has the shape of one: ten letters and digits.
 #[must_use]
 pub fn tan_problem(tan: &str) -> Option<&'static str> {
@@ -336,5 +364,64 @@ impl Api {
         };
         self.change_setting(&key, &value)?;
         Ok(Outcome::Value(()))
+    }
+
+    /// Alters a ledger's TDS role to `choice`, keeping a deductee's certificates when the
+    /// ledger stays a deductee.
+    ///
+    /// # Errors
+    /// As [`Api::set_tds_ledger_role`].
+    pub fn alter_tds_ledger_role(
+        &mut self,
+        ledger: LedgerId,
+        choice: TdsRoleChoice,
+    ) -> Result<Outcome<()>, ApiError> {
+        let kept = match self.tds_ledger_roles()?.remove(&ledger) {
+            Some(TdsLedgerRole::Deductee { certificates, .. }) => certificates,
+            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => Vec::new(),
+        };
+        let role = match choice {
+            TdsRoleChoice::NotApplicable => None,
+            TdsRoleChoice::Deductee(deductee) => Some(TdsLedgerRole::Deductee {
+                deductee,
+                certificates: kept,
+            }),
+            TdsRoleChoice::Expense(nature) => Some(TdsLedgerRole::Expense { nature }),
+            TdsRoleChoice::Duty(nature) => Some(TdsLedgerRole::Duty { nature }),
+        };
+        self.set_tds_ledger_role(ledger, role.as_ref())
+    }
+
+    /// Alters a ledger's TCS role to `choice`, keeping a buyer's declaration and certificates
+    /// when the ledger stays a buyer.
+    ///
+    /// # Errors
+    /// As [`Api::set_tcs_ledger_role`].
+    pub fn alter_tcs_ledger_role(
+        &mut self,
+        ledger: LedgerId,
+        choice: TcsRoleChoice,
+    ) -> Result<Outcome<()>, ApiError> {
+        let (declared, kept) = match self.tcs_ledger_roles()?.remove(&ledger) {
+            Some(TcsLedgerRole::Buyer {
+                manufacturing_declaration,
+                certificates,
+                ..
+            }) => (manufacturing_declaration, certificates),
+            Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
+                (false, Vec::new())
+            }
+        };
+        let role = match choice {
+            TcsRoleChoice::NotApplicable => None,
+            TcsRoleChoice::Buyer(buyer) => Some(TcsLedgerRole::Buyer {
+                buyer,
+                manufacturing_declaration: declared,
+                certificates: kept,
+            }),
+            TcsRoleChoice::Goods(nature) => Some(TcsLedgerRole::Goods { nature }),
+            TcsRoleChoice::Duty(nature) => Some(TcsLedgerRole::Duty { nature }),
+        };
+        self.set_tcs_ledger_role(ledger, role.as_ref())
     }
 }

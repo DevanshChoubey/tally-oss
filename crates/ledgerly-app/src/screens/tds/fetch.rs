@@ -4,10 +4,12 @@
 use std::collections::BTreeMap;
 
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::{DeductorDetails, TcsLedgerRole, TdsLedgerRole};
-use ledgerly_api::tds::payment::PendingDeduction;
+use ledgerly_api::tds::masters::{
+    DeductorDetails, TcsLedgerRole, TcsRoleChoice, TdsLedgerRole, TdsRoleChoice,
+};
+use ledgerly_api::tds::payment::{ChallanDetails, PendingDeduction, StatPayment};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
-use ledgerly_api::tds::rules::{Regime, regime_for};
+use ledgerly_api::tds::rules::{DeducteeType, Regime, TcsNature, TdsNature, regime_for};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_model::seed_groups::reserved_groups;
@@ -16,15 +18,71 @@ use time::Month;
 
 use crate::screens::wire::unsupported_text;
 
-/// One ledger with a TDS or TCS role, as the details tab lists it.
+/// The first list of the role form: what the ledger is for the tax.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoleKind {
+    /// No role.
+    None,
+    /// A deductee (TDS) or a buyer (TCS).
+    Party,
+    /// An expense ledger with a nature of payment (TDS), or a sales ledger with a nature of goods
+    /// (TCS).
+    Nature,
+    /// A duty ledger.
+    Duty,
+}
+
+impl RoleKind {
+    /// The kinds, in list order.
+    pub const ALL: [RoleKind; 4] = [
+        RoleKind::None,
+        RoleKind::Party,
+        RoleKind::Nature,
+        RoleKind::Duty,
+    ];
+}
+
+/// What the role form shows for a ledger: the kind, and the choice of each second list (kept
+/// while the kind changes, so going back to a kind finds its choice again).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RolePick {
+    /// What the ledger is.
+    pub kind: RoleKind,
+    /// The deductee or buyer type.
+    pub party: DeducteeType,
+    /// The nature, by its place in the rule pack's list.
+    pub nature: usize,
+    /// The duty ledger's nature: 0 for any, else one more than its place in the list.
+    pub duty: usize,
+    /// How many lower-deduction or lower-collection certificates the ledger has; they are kept.
+    pub certificates: usize,
+}
+
+impl RolePick {
+    fn none() -> Self {
+        Self {
+            kind: RoleKind::None,
+            party: DeducteeType::Firm,
+            nature: 0,
+            duty: 0,
+            certificates: 0,
+        }
+    }
+}
+
+/// One ledger, with its TDS or TCS role when it has one, as the details tab lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoleRow {
+    /// The ledger.
+    pub id: LedgerId,
     /// The ledger's name.
     pub ledger: String,
-    /// The translation key of the role.
-    pub role: &'static str,
+    /// The translation key of the role; `None` when it has no role.
+    pub role: Option<&'static str>,
     /// The deductee type or nature, in the rule pack's words.
     pub kind: String,
+    /// The role as the role form opens on it.
+    pub pick: RolePick,
 }
 
 /// What a stat payment is for: the period of the deductions, the bank and the payment date.
@@ -68,8 +126,10 @@ pub struct TdsData {
     pub outstandings: Outcome<Outstandings>,
     /// The last quarter that ended before the report date.
     pub ret: Outcome<ReturnData>,
-    /// Ledgers with a role, by name.
+    /// Every ledger, by name, with its role.
     pub roles: Vec<RoleRow>,
+    /// The stat payments of the tax, with their challans, in date order.
+    pub payments: Outcome<Vec<StatPayment>>,
     /// Bank ledgers a payment can come from.
     pub banks: Vec<(LedgerId, String)>,
     /// Deductions with tax still to pay, in date order.
@@ -131,40 +191,82 @@ pub fn month_of(date: Date) -> Option<(Date, Date)> {
     Some((first, next.previous_day()?))
 }
 
-fn tds_role(role: &TdsLedgerRole) -> (&'static str, String) {
+fn place<T: PartialEq>(all: &[T], item: &T) -> usize {
+    all.iter().position(|x| x == item).unwrap_or(0)
+}
+
+fn tds_role(role: &TdsLedgerRole) -> (&'static str, String, RolePick) {
+    let mut pick = RolePick::none();
     match role {
-        TdsLedgerRole::Deductee { deductee, .. } => ("tds.role.deductee", deductee.label().into()),
-        TdsLedgerRole::Expense { nature } => ("tds.role.expense", nature.label().into()),
-        TdsLedgerRole::Duty { nature } => (
-            "tds.role.duty",
-            nature.map_or_else(
-                || crate::i18n::current().t("tds.any_nature"),
-                |n| n.label().into(),
-            ),
-        ),
+        TdsLedgerRole::Deductee {
+            deductee,
+            certificates,
+        } => {
+            pick.kind = RoleKind::Party;
+            pick.party = *deductee;
+            pick.certificates = certificates.len();
+            ("tds.role.deductee", deductee.label().into(), pick)
+        }
+        TdsLedgerRole::Expense { nature } => {
+            pick.kind = RoleKind::Nature;
+            pick.nature = place(&TdsNature::ALL, nature);
+            ("tds.role.expense", nature.label().into(), pick)
+        }
+        TdsLedgerRole::Duty { nature } => {
+            pick.kind = RoleKind::Duty;
+            pick.duty = nature.map_or(0, |n| place(&TdsNature::ALL, &n).saturating_add(1));
+            (
+                "tds.role.duty",
+                nature.map_or_else(
+                    || crate::i18n::current().t("tds.any_nature"),
+                    |n| n.label().into(),
+                ),
+                pick,
+            )
+        }
     }
 }
 
-fn tcs_role(role: &TcsLedgerRole) -> (&'static str, String) {
+fn tcs_role(role: &TcsLedgerRole) -> (&'static str, String, RolePick) {
+    let mut pick = RolePick::none();
     match role {
-        TcsLedgerRole::Buyer { buyer, .. } => ("tds.role.buyer", buyer.label().into()),
-        TcsLedgerRole::Goods { nature } => ("tds.role.goods", nature.label().into()),
-        TcsLedgerRole::Duty { nature } => (
-            "tds.role.tcs_duty",
-            nature.map_or_else(
-                || crate::i18n::current().t("tds.any_nature"),
-                |n| n.label().into(),
-            ),
-        ),
+        TcsLedgerRole::Buyer {
+            buyer,
+            certificates,
+            ..
+        } => {
+            pick.kind = RoleKind::Party;
+            pick.party = *buyer;
+            pick.certificates = certificates.len();
+            ("tds.role.buyer", buyer.label().into(), pick)
+        }
+        TcsLedgerRole::Goods { nature } => {
+            pick.kind = RoleKind::Nature;
+            pick.nature = place(&TcsNature::ALL, nature);
+            ("tds.role.goods", nature.label().into(), pick)
+        }
+        TcsLedgerRole::Duty { nature } => {
+            pick.kind = RoleKind::Duty;
+            pick.duty = nature.map_or(0, |n| place(&TcsNature::ALL, &n).saturating_add(1));
+            (
+                "tds.role.tcs_duty",
+                nature.map_or_else(
+                    || crate::i18n::current().t("tds.any_nature"),
+                    |n| n.label().into(),
+                ),
+                pick,
+            )
+        }
     }
 }
 
+/// Every ledger by name, with its role for `tax`.
 fn roles(
     api: &Api,
     tax: TaxKind,
     names: &BTreeMap<LedgerId, String>,
 ) -> Result<Vec<RoleRow>, String> {
-    let rows: Vec<(LedgerId, (&'static str, String))> = match tax {
+    let mut found: BTreeMap<LedgerId, (&'static str, String, RolePick)> = match tax {
         TaxKind::Tds => api
             .tds_ledger_roles()
             .map_err(|e| e.to_string())?
@@ -178,14 +280,35 @@ fn roles(
             .map(|(id, r)| (*id, tcs_role(r)))
             .collect(),
     };
-    Ok(rows
-        .into_iter()
-        .map(|(id, (role, kind))| RoleRow {
-            ledger: names.get(&id).cloned().unwrap_or_else(|| id.0.to_string()),
-            role,
-            kind,
+    let mut rows: Vec<RoleRow> = names
+        .iter()
+        .map(|(id, name)| match found.remove(id) {
+            Some((role, kind, pick)) => RoleRow {
+                id: *id,
+                ledger: name.clone(),
+                role: Some(role),
+                kind,
+                pick,
+            },
+            None => RoleRow {
+                id: *id,
+                ledger: name.clone(),
+                role: None,
+                kind: String::new(),
+                pick: RolePick::none(),
+            },
         })
-        .collect())
+        .collect();
+    // A role on a ledger that is no longer in the masters is still listed, by its id.
+    rows.extend(found.into_iter().map(|(id, (role, kind, pick))| RoleRow {
+        id,
+        ledger: id.0.to_string(),
+        role: Some(role),
+        kind,
+        pick,
+    }));
+    rows.sort_by(|a, b| a.ledger.cmp(&b.ledger).then(a.id.cmp(&b.id)));
+    Ok(rows)
 }
 
 /// Reads everything the screen shows for `tax` on `today`, with the stat payment drafted for
@@ -263,6 +386,7 @@ fn gather(
             .quarterly_return(tax, year, quarter)
             .map_err(|e| e.to_string())?,
         roles: roles(api, tax, &names)?,
+        payments: api.stat_payments(tax).map_err(|e| e.to_string())?,
         banks,
         pending: api.pending_deductions(tax).map_err(|e| e.to_string())?,
         draft,
@@ -345,6 +469,77 @@ pub(super) fn save_details(
 ) -> Result<(), String> {
     match api
         .set_deductor_details(tax, Some(details))
+        .map_err(|e| e.to_string())?
+    {
+        Outcome::Value(()) => {
+            crate::shell::submit::note_changed();
+            Ok(())
+        }
+        Outcome::Unsupported(u) => Err(unsupported_text(&u)),
+    }
+}
+
+/// The role `pick` stands for, or `None` when a list's choice is out of its list.
+fn tds_choice(pick: RolePick) -> Option<TdsRoleChoice> {
+    Some(match pick.kind {
+        RoleKind::None => TdsRoleChoice::NotApplicable,
+        RoleKind::Party => TdsRoleChoice::Deductee(pick.party),
+        RoleKind::Nature => TdsRoleChoice::Expense(*TdsNature::ALL.get(pick.nature)?),
+        RoleKind::Duty => TdsRoleChoice::Duty(match pick.duty {
+            0 => None,
+            n => Some(*TdsNature::ALL.get(n.checked_sub(1)?)?),
+        }),
+    })
+}
+
+/// As [`tds_choice`], for TCS.
+fn tcs_choice(pick: RolePick) -> Option<TcsRoleChoice> {
+    Some(match pick.kind {
+        RoleKind::None => TcsRoleChoice::NotApplicable,
+        RoleKind::Party => TcsRoleChoice::Buyer(pick.party),
+        RoleKind::Nature => TcsRoleChoice::Goods(*TcsNature::ALL.get(pick.nature)?),
+        RoleKind::Duty => TcsRoleChoice::Duty(match pick.duty {
+            0 => None,
+            n => Some(*TcsNature::ALL.get(n.checked_sub(1)?)?),
+        }),
+    })
+}
+
+/// Saves a ledger's role as the role form chose it; the engine keeps its certificates.
+pub(super) fn save_role(
+    api: &mut Api,
+    tax: TaxKind,
+    ledger: LedgerId,
+    pick: RolePick,
+) -> Result<(), String> {
+    let out = match tax {
+        TaxKind::Tds => {
+            let choice = tds_choice(pick).ok_or_else(|| "no such nature".to_owned())?;
+            api.alter_tds_ledger_role(ledger, choice)
+        }
+        TaxKind::Tcs => {
+            let choice = tcs_choice(pick).ok_or_else(|| "no such nature".to_owned())?;
+            api.alter_tcs_ledger_role(ledger, choice)
+        }
+    }
+    .map_err(|e| e.to_string())?;
+    match out {
+        Outcome::Value(()) => {
+            crate::shell::submit::note_changed();
+            Ok(())
+        }
+        Outcome::Unsupported(u) => Err(unsupported_text(&u)),
+    }
+}
+
+/// Enters the challan details on a stat payment; `Err` holds why they were refused.
+pub(super) fn reconcile(
+    api: &mut Api,
+    payment: VoucherId,
+    details: &ChallanDetails,
+) -> Result<(), String> {
+    match api
+        .reconcile_challan(payment, details)
         .map_err(|e| e.to_string())?
     {
         Outcome::Value(()) => {

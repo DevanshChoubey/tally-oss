@@ -15,6 +15,7 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
     DeductorDetails, GoodsCertificate, NatureCertificate, TcsLedgerRole, TdsLedgerRole,
 };
+use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate, RateBasis,
@@ -41,6 +42,8 @@ pub(crate) enum TdsCmd {
     Pay(PayArgs),
     /// Fill the challan details of a posted statutory payment.
     Challan(ChallanArgs),
+    /// List the stat payments whose challan details are not filled (all of them with `--all`).
+    Challans(ChallansArgs),
     /// Tax deducted or collected and not yet paid, as on a date.
     Outstandings(OutstandingsArgs),
     /// The deductee and challan rows of one quarter's statement (data only, not the file).
@@ -219,6 +222,25 @@ pub(crate) struct ChallanArgs {
     /// Challan date (YYYY-MM-DD).
     #[arg(long)]
     challan_date: String,
+    /// Cheque or demand draft number, in full, when the tax was paid by one.
+    #[arg(long)]
+    cheque: Option<String>,
+    /// Cheque or demand draft date (YYYY-MM-DD).
+    #[arg(long)]
+    cheque_date: Option<String>,
+}
+
+/// Arguments of `tds challans`.
+#[derive(Debug, Args)]
+pub(crate) struct ChallansArgs {
+    /// The company file.
+    file: PathBuf,
+    /// TDS or TCS.
+    #[arg(long, value_enum)]
+    tax: TaxFlag,
+    /// Every stat payment, not only those still to reconcile.
+    #[arg(long)]
+    all: bool,
 }
 
 /// Arguments of `tds outstandings`.
@@ -285,6 +307,7 @@ pub(crate) fn run(cmd: &TdsCmd) -> anyhow::Result<ExitCode> {
         TdsCmd::Working(a) => working(a),
         TdsCmd::Pay(a) => pay(a),
         TdsCmd::Challan(a) => challan(a),
+        TdsCmd::Challans(a) => challans(a),
         TdsCmd::Outstandings(a) => outstandings(a),
         TdsCmd::Return(a) => quarterly_return(a),
     }
@@ -753,9 +776,52 @@ fn pay(a: &PayArgs) -> anyhow::Result<ExitCode> {
 
 fn challan(a: &ChallanArgs) -> anyhow::Result<ExitCode> {
     let date = parse_date("--challan-date", &a.challan_date)?;
+    let cheque = match (&a.cheque, &a.cheque_date) {
+        (None, None) => None,
+        (Some(number), Some(on)) => Some(ChequeDetails {
+            number: number.clone(),
+            date: parse_date("--cheque-date", on)?,
+        }),
+        (Some(_), None) | (None, Some(_)) => {
+            return Ok(refuse(
+                "Cheque/DD",
+                "give both --cheque and --cheque-date, or neither",
+            ));
+        }
+    };
+    let details = ChallanDetails {
+        bsr_code: a.bsr.clone(),
+        challan_number: a.challan.clone(),
+        challan_date: date,
+        cheque,
+    };
     let mut api = open_company_for_changes(&a.file)?;
-    take!(api.set_challan(VoucherId(a.payment), &a.bsr, &a.challan, date)?);
+    take!(api.reconcile_challan(VoucherId(a.payment), &details)?);
     println!("challan details saved on voucher {}", a.payment);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn challans(a: &ChallansArgs) -> anyhow::Result<ExitCode> {
+    let api = open_company(&a.file)?;
+    let payments = take!(api.stat_payments(a.tax.kind())?);
+    println!("payment\tdate\tamount\tBSR code\tchallan\tchallan date\tcheque/DD\tcheque/DD date");
+    for p in payments
+        .iter()
+        .filter(|p| a.all || !p.challan.is_complete())
+    {
+        let c = &p.challan;
+        println!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            p.payment.0,
+            p.date,
+            rupees(p.amount),
+            opt_text(c.bsr_code.as_deref()),
+            opt_text(c.challan_number.as_deref()),
+            opt_date(c.challan_date),
+            opt_text(c.cheque_number.as_deref()),
+            opt_date(c.cheque_date),
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 
