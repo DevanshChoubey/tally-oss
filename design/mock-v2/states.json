@@ -2023,6 +2023,20 @@
    "description": "Enter on a budget: each line's Type of Budget, the budget, the actuals from the books and the variance, budget less actuals on the budget's side, for the Period of Budget."
   },
   {
+   "id": "budget-columns.trial-balance",
+   "kind": "happy",
+   "hash": "screen=budget-columns&state=trial-balance",
+   "title": "Trial balance with budget columns",
+   "description": "T on a budget: the Trial Balance for the Period of Budget with the budget's Budget, Actuals and Budget Variance columns. Actuals is each row's closing balance; Indirect Expenses has its budgets only on ledgers under it, so its Budget and Variance are not shown and a note says why."
+  },
+  {
+   "id": "budget-columns.group",
+   "kind": "happy",
+   "hash": "screen=budget-columns&state=group",
+   "title": "Group summary with budget columns",
+   "description": "Enter on Indirect Expenses: its Group Summary with the same budget's columns. Rent and Salaries carry their budget, the nett transactions of the year and the variance; the other ledgers their closing balance."
+  },
+  {
    "id": "audit.default",
    "kind": "happy",
    "hash": "screen=audit&state=default",

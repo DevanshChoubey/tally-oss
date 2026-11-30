@@ -232,3 +232,35 @@ fn the_palette_opens_the_screen() {
         .unwrap();
     assert_eq!(opened.title(&ledgerly_app::i18n::Tr::default()), "Budgets");
 }
+
+/// T opens the Trial Balance with the budget's columns
+/// (`help.tallysolutions.com/budgets/`: the Trial Balance shows Budget, Actuals and Budget
+/// Variance for a chosen budget; read 2026-11-30).
+#[test]
+fn t_opens_the_trial_balance_with_the_budgets_columns() {
+    let (_dir, mut screen, mut app, ctx) = opened();
+    with_plan(&mut screen, &mut app, &ctx);
+    let mut pushed = None;
+    let o = ctx.run_ui(press(Key::T, Modifiers::NONE), |ui| {
+        if let ScreenAction::Push(s) = screen.ui(ui, &mut app) {
+            pushed = Some(s);
+        }
+    });
+    o.drop_without_applying_deltas();
+    let mut pushed = pushed.expect("T did not open a report");
+    // The report loads on the worker; its title is the engine's once it has.
+    let tr = ledgerly_app::i18n::Tr::default();
+    let start = Instant::now();
+    while pushed.title(&tr) == "Report" {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "the report did not load"
+        );
+        let o = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = pushed.ui(ui, &mut app);
+        });
+        o.drop_without_applying_deltas();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(pushed.title(&tr), "Trial Balance (Plan 2026-27)");
+}

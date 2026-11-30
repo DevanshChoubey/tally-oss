@@ -5013,6 +5013,39 @@ fn light_shots() -> Vec<Shot> {
             .wait(60)
             .expect_bar("Budget Variance", "Budget Variance")
             .on(Fixture::GodavariBudget),
+        // T on the budget: the Trial Balance with the budget's columns (`budget-columns.*`).
+        shot("budget-columns.trial-balance", &[palette])
+            .query("Budgets")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::T, NONE)])
+            .wait(60)
+            .expect_bar(
+                "Trial Balance (Plan 2026-27)",
+                "Trial Balance (Plan 2026-27)",
+            )
+            .on(Fixture::GodavariBudget),
+        // Enter on Indirect Expenses: its Group Summary with the same budget's columns.
+        shot("budget-columns.group", &[palette])
+            .query("Budgets")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::T, NONE)])
+            .wait(60)
+            .press(&[
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::Enter, NONE),
+            ])
+            .wait(60)
+            .expect_bar(
+                "Group Summary: Indirect Expenses: Plan 2026-27",
+                "Group Summary: Indirect Expenses: Plan 2026-27",
+            )
+            .on(Fixture::GodavariBudget),
         // Round s25: the mock's `stock-note.*`. Alt+F8, Alt+F9, Ctrl+F6 and Ctrl+F5 open the four
         // notes from Home with the keyboard on the party.
         note_line(

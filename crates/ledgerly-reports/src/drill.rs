@@ -4,7 +4,7 @@
 //!
 //! | Row key | Opens | Notes |
 //! |---|---|---|
-//! | `Group(g)` | `GroupSummary(g)`, `Detailed` | one level down: sub-groups and ledgers |
+//! | `Group(g)` | `GroupSummary(g)`, `Detailed` | one level down: sub-groups and ledgers; from a report with budget columns, `GroupSummaryBudget(g, budget)` |
 //! | `Ledger(l)` | `LedgerVouchers(l)`, `Detailed`, `Single` column, `exceptions_only` off | a voucher list has no period columns and must show every voucher |
 //! | `Analysis(d)` | the whole report `d` names (round s26, [`crate::analysis::drill_params`]) | |
 //! | `Voucher`, `Item`, `Bill` | nothing (`None`) | no report kind exists for them; the app opens a voucher itself |
@@ -20,7 +20,7 @@ pub fn drill_down(report: &Report, row: usize) -> Option<ReportParams> {
     let base = &report.params;
     match key {
         DrillKey::Group(group) => Some(ReportParams {
-            kind: ReportKind::GroupSummary(*group),
+            kind: crate::budget_columns::group_drill_kind(&base.kind, *group),
             detail: Detail::Detailed,
             ..base.clone()
         }),

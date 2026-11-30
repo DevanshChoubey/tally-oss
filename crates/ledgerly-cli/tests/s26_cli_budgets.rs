@@ -215,3 +215,74 @@ fn what_cannot_be_set_is_refused_and_nothing_is_written() {
     let list = ledgerly(&["budget", "list", path(&file)]);
     assert_eq!(String::from_utf8(list.stdout).unwrap().lines().count(), 3);
 }
+
+/// `--group` writes the Group Summary with the budget's columns, as the API computes it for the
+/// same group, budget and period; an unknown group is refused and nothing is written.
+#[test]
+fn the_group_summary_with_the_budgets_columns_is_the_one_the_api_computes() {
+    let (dir, file) = company();
+    with_plan(&file);
+    let out = dir.path().join("group.csv");
+    let args = |group: &'static str, out: &Path| {
+        vec![
+            "export".to_owned(),
+            "budget-variance".to_owned(),
+            path(&file).to_owned(),
+            "--budget".to_owned(),
+            "Plan 2026-27".to_owned(),
+            "--from".to_owned(),
+            "2026-04-01".to_owned(),
+            "--to".to_owned(),
+            "2027-03-31".to_owned(),
+            "--group".to_owned(),
+            group.to_owned(),
+            "--out".to_owned(),
+            path(out).to_owned(),
+        ]
+    };
+    let run = |a: Vec<String>| {
+        let refs: Vec<&str> = a.iter().map(String::as_str).collect();
+        ledgerly(&refs)
+    };
+    succeeds(&run(args("indirect expenses", &out)));
+    let csv = std::fs::read_to_string(&out).unwrap();
+    let api = ledgerly_api::Api::open(&file).unwrap();
+    let books = match api.books().unwrap() {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let group = books
+        .masters
+        .groups
+        .values()
+        .find(|g| g.name == "Indirect Expenses")
+        .unwrap()
+        .id;
+    let kind = ReportKind::Analysis(AnalysisKind::GroupSummaryBudget(
+        group,
+        "Plan 2026-27".to_owned(),
+    ));
+    let mut params = default_report_params(kind, &books).unwrap();
+    params.period = Period::new(date!(2026 - 04 - 01), date!(2027 - 03 - 31)).unwrap();
+    params.as_of = date!(2027 - 03 - 31);
+    let api_csv = dir.path().join("api.csv");
+    match api
+        .export_report(&params, ExportFormat::Csv, &api_csv)
+        .unwrap()
+    {
+        Outcome::Value(()) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    assert_eq!(csv, std::fs::read_to_string(&api_csv).unwrap());
+    assert!(csv.contains("Budget Variance"), "{csv}");
+    assert!(csv.contains("Rent"), "{csv}");
+    let missing = dir.path().join("missing.csv");
+    let refused = run(args("No such group", &missing));
+    assert_ne!(refused.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("no group named No such group"),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    assert!(!missing.exists());
+}

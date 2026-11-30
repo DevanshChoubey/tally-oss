@@ -1592,7 +1592,7 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
 - **NOT BUILT** the Nett Profit drill to the transactions the page mentions: Enter on the Nett
   Profit opens the Profit & Loss A/c of the month instead.
 
-### Budgets and the Budget Variance (`budgets.*`, `budget-variance.default`, `ledgerly budget`, `ledgerly export budget-variance`)
+### Budgets and the Budget Variance (`budgets.*`, `budget-variance.default`, `budget-columns.*`, `ledgerly budget`, `ledgerly export budget-variance`)
 
 Sources, read 2026-11-30:
 - help.tallysolutions.com/tally-prime/financial-controlling/budgets-tally/ (a budget is a Name,
@@ -1601,7 +1601,15 @@ Sources, read 2026-11-30:
 - help.tallysolutions.com/article/te9rel61/Advanced_Features/Advanced_Accounting_Features/Creating_Budgets_for_Cost_Centres.htm
   (a cost centre's budget is on Expenses, Income or Closing Balance);
 - help.tallysolutions.com/article/te9rel62/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm
-  (the variance is shown from the Trial Balance, the Group Summary and the Monthly Summary).
+  (the variance is shown from the Trial Balance, the Group Summary and the Monthly Summary);
+- help.tallysolutions.com/budgets/ ("Open Trial Balance > F10 (Budget Variance)", select the
+  budget, and the Trial Balance shows Budget, Actuals and Budget Variance columns), with its
+  screenshot `wp-content/uploads/2020/08/trial-balance-budget.gif`, seen in the built-in browser.
+  The screenshot shows the budget only on the budgeted row and the closing balance in Actuals on
+  every row;
+- help.tallysolutions.com/docs/te9rel61/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm
+  (the variance can be viewed from the Trial Balance and the Group Summary; Corporate Budget -
+  Actuals = Corporate Budget Variance).
 
 What is built and where:
 - Built in s26: budget masters kept in the company file as audited setting changes under
@@ -1618,10 +1626,17 @@ What is built and where:
   sub-groups.
 - It is reached from the Budgets screen (palette, "Budgets"; Enter on a budget) and from
   `ledgerly export budget-variance`.
+- Built in s26: the Trial Balance and the Group Summary with a budget's Budget, Actuals and Budget
+  Variance columns (`ledgerly-reports/src/budget_columns.rs`, from help.tallysolutions.com/budgets/
+  and te9rel61 above). The Trial Balance is opened with T on a budget in the Budgets screen, and a
+  group row opens that group's summary with the same budget. `ledgerly export budget-variance`
+  writes them with `--trial-balance` or `--group NAME`. On a budgeted row Actuals is the figure
+  the line's Type of Budget measures; on any other row it is the report's closing balance.
 
 **DELIBERATE** choices:
-- The variance is its own report, opened per budget, not extra columns in the Trial Balance and
-  Group Summary. The figures are the ones the help names, but the layout is ours.
+- The product opens the budget columns with F10 in the Trial Balance. In this app F10 on the Trial
+  Balance already opens the Profit & Loss A/c (the mock's `trial-balance` keys), so the budget
+  columns are opened with T on the budget in the Budgets screen instead.
 - A line set again on the same group or ledger replaces the earlier one, which follows the help's
   one budget per master per budget. On a cost centre it replaces the earlier one only for the
   same figure.
@@ -1630,11 +1645,30 @@ What is built and where:
 - **Spreading a budget over another period.** A Nett Transactions line is computed only for its
   own Period of Budget. Over any other period, and over monthly or comparative columns, it is
   `Unsupported`, because no page says how a budget is spread across part of its period. A Closing
-  Balance line is computed for any date inside its period.
+  Balance line is computed for any date inside its period. The budgets/ screenshot shows a budget
+  of 166.67 for a report "For 1-Apr-23", which suggests some spreading, but the page gives neither
+  the budget's amount nor its period, so no rule can be taken from it.
 - **Cost-centre actuals.** These are `Unsupported`. The cost-centre page names the figures but
   not how Expenses and Income are taken from the allocations (te9rel61, above).
-- **Budget columns in the Balance Sheet and Profit & Loss A/c.** The variance pages above name
-  only the Trial Balance, Group Summary and Monthly Summary.
+- **Budget columns in the Balance Sheet and Profit & Loss A/c.** No page found names them.
+  Checked 2026-11-30: help.tallysolutions.com/budgets/,
+  help.tallysolutions.com/tally-prime/financial-controlling/budgets-tally/,
+  help.tallysolutions.com/docs/te9rel61/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm,
+  help.tallysolutions.com/docs/te9rel52/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm,
+  help.tallysolutions.com/tally-prime/financial-controlling/scenarios-tally/ (column variance there
+  is for scenarios, not budgets), and a site search of help.tallysolutions.com.
+- **Budget columns in the Monthly Summary.** te9rel61 names it but gives no steps or columns.
+- **Cost centres in the budget columns.** help.tallysolutions.com/budgets/ says only "Similarly,
+  you can also view budget variance for Cost Centres". Neither that page, te9rel52 nor te9rel61
+  (Creating_Budgets_for_Cost_Centres.htm) says which figure a cost centre's budget is compared with.
+- **In the budget columns:**
+  - A group with budgets only under it has its Budget and Variance `Unsupported`, because no page
+    says whether those budgets are added up.
+  - The Profit & Loss A/c and the difference in opening balances have Budget and Variance
+    `Unsupported`. The screenshot shows figures there that no page explains.
+  - The columns are not totalled, because the screenshot's totals include those figures.
+  - The percentage the screenshot shows beside Actuals is left out, because no page says how it
+    is rounded.
 - **Filters and a named scenario on the variance.** These are refused with the reason.
 
 ## Captures with no real cause

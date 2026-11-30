@@ -255,7 +255,8 @@ enum ExportCmd {
     /// payables in a foreign currency, as CSV or XLSX.
     Forex(forex::ForexArgs),
     /// The Budget Variance of one budget for a period (budget, actuals and variance of each
-    /// group, ledger and cost centre budgeted), as CSV or XLSX.
+    /// group, ledger and cost centre budgeted), or with `--trial-balance` or `--group` the Trial
+    /// Balance or a Group Summary with the budget's columns, as CSV or XLSX.
     BudgetVariance(budgets::VarianceArgs),
 }
 

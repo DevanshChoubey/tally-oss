@@ -198,3 +198,54 @@ fn what_cannot_be_set_is_refused_with_the_reason() {
         Outcome::Value(r) => panic!("expected a refusal, got {r:?}"),
     }
 }
+
+/// The Trial Balance with a stored budget's columns, and the Group Summary its group row opens.
+/// Sources: `help.tallysolutions.com/budgets/` (F10 in the Trial Balance shows Budget, Actuals and
+/// Budget Variance) and `help.tallysolutions.com/docs/te9rel61/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm`
+/// (also from the Group Summary), read 2026-11-30.
+#[test]
+fn the_trial_balance_and_group_summary_carry_a_stored_budgets_columns() {
+    let (_dir, mut api) = company_with_one_sale();
+    ok(api.add_budget("Plan", None, year()));
+    ok(api.set_budget_line("Plan", sales_line(1_500)));
+    let trial = ok(api.report(&ReportParams {
+        kind: ReportKind::Analysis(AnalysisKind::TrialBalanceBudget("PLAN".to_owned())),
+        ..params("Plan")
+    }));
+    let heads: Vec<&str> = trial.columns.iter().map(|c| c.label.as_str()).collect();
+    assert_eq!(heads, ["Budget", "Actuals", "Budget Variance"]);
+    let at = trial
+        .rows
+        .iter()
+        .position(|r| r.label == "Sales Accounts")
+        .unwrap();
+    // The budget is on the Sales ledger, under the group: the group does not add it up.
+    assert!(matches!(trial.rows[at].cells[0], Cell::Unsupported(_)));
+    // provenance: derived. The trial balance's closing balance of Sales Accounts: Cr 1,000.
+    assert_eq!(
+        trial.rows[at].cells[1],
+        Cell::Amount(SignedAmount::cr(rs(1_000)))
+    );
+    let drilled = ledgerly_reports::drill::drill_down(&trial, at).unwrap();
+    let summary = ok(api.report(&drilled));
+    let sales = summary.rows.iter().find(|r| r.label == "Sales").unwrap();
+    // provenance: derived. Cr 1,500 budget, Cr 1,000 nett for the year: 1,500 - 1,000 = 500.
+    assert_eq!(
+        sales.cells,
+        vec![
+            Cell::Amount(SignedAmount::cr(rs(1_500))),
+            Cell::Amount(SignedAmount::cr(rs(1_000))),
+            Cell::Signed(rs(500)),
+        ]
+    );
+    match api
+        .report(&ReportParams {
+            kind: ReportKind::Analysis(AnalysisKind::TrialBalanceBudget("Other".to_owned())),
+            ..params("Plan")
+        })
+        .unwrap()
+    {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("no budget named Other")),
+        Outcome::Value(r) => panic!("expected a refusal, got {r:?}"),
+    }
+}

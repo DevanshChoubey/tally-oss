@@ -129,6 +129,15 @@ pub enum Form {
 }
 
 /// What a change brought back: `Err` holds the reason it was refused.
+/// The report a key on the list opens for the budget on the cursor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Open {
+    /// Enter: the Budget Variance.
+    Variance,
+    /// T: the Trial Balance with the budget's columns.
+    TrialBalance,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Changed {
     /// A budget was created.
@@ -370,11 +379,16 @@ impl BudgetsScreen {
         self.form_error = None;
     }
 
-    /// The Budget Variance of the budget on the cursor, for its Period of Budget.
-    fn variance(&self, ctx: &AppCtx) -> Option<Box<dyn Screen>> {
+    /// The Budget Variance (`open` [`Open::Variance`]) or the Trial Balance with the budget's
+    /// columns ([`Open::TrialBalance`]) of the budget on the cursor, for its Period of Budget.
+    fn report(&self, ctx: &AppCtx, open: Open) -> Option<Box<dyn Screen>> {
         let budget = self.budgets().get(self.selected)?;
         let books = ctx.books.as_ref()?;
-        let kind = ReportKind::Analysis(AnalysisKind::BudgetVariance(budget.name.clone()));
+        let kind = match open {
+            Open::Variance => AnalysisKind::BudgetVariance(budget.name.clone()),
+            Open::TrialBalance => AnalysisKind::TrialBalanceBudget(budget.name.clone()),
+        };
+        let kind = ReportKind::Analysis(kind);
         let mut params = ledgerly_api::default_report_params(kind, books).ok()?;
         params.period = budget.period;
         params.as_of = budget.period.to();
@@ -383,8 +397,8 @@ impl BudgetsScreen {
             .map(|s| Box::new(s) as Box<dyn Screen>)
     }
 
-    /// Reads this frame's keys; returns whether Enter asked for the variance.
-    fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) -> bool {
+    /// Reads this frame's keys; returns the report Enter or T asked for.
+    fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) -> Option<Open> {
         if self.form.is_some() {
             let (save, close) = ui.input_mut(|i| {
                 (
@@ -397,21 +411,24 @@ impl BudgetsScreen {
             } else if save && let Some(w) = worker {
                 self.save(w);
             }
-            return false;
+            return None;
         }
         if ui.ctx().text_edit_focused() {
-            return false;
+            return None;
         }
-        let (new, line, remove, open, down, up) = ui.input_mut(|i| {
+        let (trial, (new, line, remove, open, down, up)) = ui.input_mut(|i| {
             (
-                i.consume_key(Modifiers::ALT, Key::C),
-                i.consume_key(Modifiers::ALT, Key::L),
-                i.consume_key(Modifiers::ALT, Key::D),
-                i.consume_key(Modifiers::NONE, Key::Enter),
-                i.consume_key(Modifiers::NONE, Key::J)
-                    || i.consume_key(Modifiers::NONE, Key::ArrowDown),
-                i.consume_key(Modifiers::NONE, Key::K)
-                    || i.consume_key(Modifiers::NONE, Key::ArrowUp),
+                i.consume_key(Modifiers::NONE, Key::T),
+                (
+                    i.consume_key(Modifiers::ALT, Key::C),
+                    i.consume_key(Modifiers::ALT, Key::L),
+                    i.consume_key(Modifiers::ALT, Key::D),
+                    i.consume_key(Modifiers::NONE, Key::Enter),
+                    i.consume_key(Modifiers::NONE, Key::J)
+                        || i.consume_key(Modifiers::NONE, Key::ArrowDown),
+                    i.consume_key(Modifiers::NONE, Key::K)
+                        || i.consume_key(Modifiers::NONE, Key::ArrowUp),
+                ),
             )
         });
         if new {
@@ -428,7 +445,13 @@ impl BudgetsScreen {
         if up {
             self.selected = self.selected.saturating_sub(1);
         }
-        open
+        if open {
+            Some(Open::Variance)
+        } else if trial {
+            Some(Open::TrialBalance)
+        } else {
+            None
+        }
     }
 
     fn draw_head(&mut self, ui: &mut Ui) {
@@ -518,6 +541,7 @@ impl Screen for BudgetsScreen {
             None => vec![
                 KeyHint::new("J / K", t("budgets.kb.move")),
                 KeyHint::new("Enter", t("budgets.kb.open")),
+                KeyHint::new("T", t("budgets.kb.trial")),
                 KeyHint::new("Alt+C", t("budgets.kb.new")),
                 KeyHint::new("Alt+L", t("budgets.kb.line")),
                 KeyHint::new("Alt+D", t("budgets.kb.remove")),
@@ -543,7 +567,9 @@ impl Screen for BudgetsScreen {
             .show(ui, |ui| {
                 self.draw(ui, worker);
             });
-        if open && let Some(screen) = self.variance(ctx) {
+        if let Some(open) = open
+            && let Some(screen) = self.report(ctx, open)
+        {
             return ScreenAction::Push(screen);
         }
         ScreenAction::Stay

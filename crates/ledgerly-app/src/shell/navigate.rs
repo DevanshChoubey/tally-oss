@@ -172,6 +172,12 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Analysis(AnalysisKind::FundsFlow) => plain("funds-flow"),
         ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
         ReportKind::Analysis(AnalysisKind::BudgetVariance(name)) => Some(format!("budget:{name}")),
+        ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(name)) => {
+            Some(format!("budget-tb:{name}"))
+        }
+        ReportKind::Analysis(AnalysisKind::GroupSummaryBudget(group, name)) => {
+            Some(format!("budget-group:{}:{name}", group.0))
+        }
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
@@ -205,7 +211,22 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
-            if let Some(name) = other.strip_prefix("budget:").filter(|n| !n.is_empty()) {
+            if let Some(name) = other.strip_prefix("budget-tb:").filter(|n| !n.is_empty()) {
+                Some(ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(
+                    name.to_owned(),
+                )))
+            } else if let Some((id, name)) = other
+                .strip_prefix("budget-group:")
+                .and_then(|rest| rest.split_once(':'))
+                .filter(|(_, name)| !name.is_empty())
+            {
+                id.parse().ok().map(|id| {
+                    ReportKind::Analysis(AnalysisKind::GroupSummaryBudget(
+                        GroupId(id),
+                        name.to_owned(),
+                    ))
+                })
+            } else if let Some(name) = other.strip_prefix("budget:").filter(|n| !n.is_empty()) {
                 Some(ReportKind::Analysis(AnalysisKind::BudgetVariance(
                     name.to_owned(),
                 )))

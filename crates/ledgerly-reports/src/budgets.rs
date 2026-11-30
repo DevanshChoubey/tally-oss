@@ -191,8 +191,10 @@ pub fn budget_variance(
     }))
 }
 
-/// The reason the variance cannot be drawn for `params`, if any.
-fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
+/// The reason the variance, or a report with budget columns, cannot be drawn for `params`, if
+/// any: comparative or monthly columns, a named scenario, a filter or exceptions only.
+#[must_use]
+pub fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
         ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
@@ -222,7 +224,7 @@ fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
 
 /// Debit-positive balance of every ledger: the opening plus the counted postings dated up to `to`
 /// when `from` is `None`, or the counted postings dated from `from` to `to` alone.
-fn balances(
+pub(crate) fn balances(
     books: &Books,
     from: Option<Date>,
     to: Date,
@@ -247,7 +249,7 @@ fn balances(
 }
 
 /// Debit-positive value of a stored amount, rejecting a negative one.
-fn signed(amount: SignedAmount) -> Result<Paise, ReportError> {
+pub(crate) fn signed(amount: SignedAmount) -> Result<Paise, ReportError> {
     if amount.amount.is_negative() {
         return Err(ReportError::Invalid {
             field: "amount".to_owned(),
@@ -334,7 +336,7 @@ fn row(
 }
 
 /// A line's actual figure, or why it cannot be had.
-enum Actual {
+pub(crate) enum Actual {
     /// The debit-positive actual.
     Value(Paise),
     /// Not computed.
@@ -343,7 +345,7 @@ enum Actual {
 
 /// The actual of a group or ledger line, read from the balances its basis needs; `Unsupported`
 /// when the report's period or date is one the basis gives no figure for.
-fn basis_actual(
+pub(crate) fn basis_actual(
     params: &ReportParams,
     budget: &Budget,
     basis: BudgetBasis,
@@ -399,7 +401,7 @@ fn group_name(books: &Books, group: GroupId) -> Result<String, ReportError> {
 }
 
 /// The sum of the balances of every ledger under `group`, at any depth.
-fn group_sum(
+pub(crate) fn group_sum(
     books: &Books,
     group: GroupId,
     balances: &BTreeMap<LedgerId, Paise>,
@@ -414,7 +416,11 @@ fn group_sum(
 }
 
 /// Whether `start` is `group` or sits under it.
-fn under_group(books: &Books, start: Option<GroupId>, group: GroupId) -> Result<bool, ReportError> {
+pub(crate) fn under_group(
+    books: &Books,
+    start: Option<GroupId>,
+    group: GroupId,
+) -> Result<bool, ReportError> {
     let mut next = start;
     // The hop bound stops a cyclic chart.
     for _ in 0..=books.masters.groups.len() {
@@ -461,7 +467,7 @@ fn cells(type_label: &str, budget: SignedAmount, actual: Actual) -> Result<Vec<C
 }
 
 /// `amount` (debit positive) as measured on `side`: itself for Dr, negated for Cr.
-fn on_side(amount: Paise, side: DrCr) -> Result<Paise, ReportError> {
+pub(crate) fn on_side(amount: Paise, side: DrCr) -> Result<Paise, ReportError> {
     match side {
         DrCr::Dr => Ok(amount),
         DrCr::Cr => Ok(amount.checked_neg()?),

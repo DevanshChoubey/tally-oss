@@ -121,6 +121,7 @@ pub(super) fn draw_lines(ui: &mut Ui, state: &BudgetsState, selected: usize) {
     ui.add_space(8.0);
     let keys = [
         ("Enter", "budgets.key.open"),
+        ("T", "budgets.key.trial"),
         ("Alt+C", "budgets.key.new"),
         ("Alt+L", "budgets.key.line"),
         ("Alt+D", "budgets.key.remove"),

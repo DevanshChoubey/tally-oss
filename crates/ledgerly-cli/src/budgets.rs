@@ -133,6 +133,13 @@ pub(crate) struct VarianceArgs {
     /// The file to write; `.csv` or `.xlsx`. Written whole or not at all.
     #[arg(long)]
     out: PathBuf,
+    /// Write the Trial Balance with the budget's Budget, Actuals and Budget Variance columns
+    /// instead of the Budget Variance.
+    #[arg(long, conflicts_with = "group")]
+    trial_balance: bool,
+    /// Write the Group Summary of this group (by name) with the budget's columns instead.
+    #[arg(long)]
+    group: Option<String>,
 }
 
 /// Rupees with at most two places, as paise; never negative.
@@ -328,7 +335,20 @@ pub(crate) fn run_variance(args: &VarianceArgs) -> anyhow::Result<ExitCode> {
         .ok_or_else(|| anyhow!("--out must name a .csv or .xlsx file"))?;
     let api = open_company(&args.file)?;
     let books = books_of(&api)?;
-    let kind = ReportKind::Analysis(AnalysisKind::BudgetVariance(args.budget.clone()));
+    let kind = if let Some(name) = &args.group {
+        let group = books
+            .masters
+            .groups
+            .values()
+            .find(|g| g.name.eq_ignore_ascii_case(name.trim()))
+            .ok_or_else(|| anyhow!("there is no group named {name}"))?;
+        AnalysisKind::GroupSummaryBudget(group.id, args.budget.clone())
+    } else if args.trial_balance {
+        AnalysisKind::TrialBalanceBudget(args.budget.clone())
+    } else {
+        AnalysisKind::BudgetVariance(args.budget.clone())
+    };
+    let kind = ReportKind::Analysis(kind);
     let mut params = default_report_params(kind, &books)
         .map_err(|e| anyhow!("cannot work out the report period ({e})"))?;
     params.period = period;

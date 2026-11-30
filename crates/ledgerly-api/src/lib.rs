@@ -183,6 +183,7 @@ pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
 pub use ledgerly_reports::analysis::{
     AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
 };
+pub use ledgerly_reports::budget_columns::UNSHOWN as BUDGET_UNSHOWN;
 pub use ledgerly_reports::outstanding::days_overdue;
 pub use ledgerly_reports::{
     AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, ForexReport, Report,

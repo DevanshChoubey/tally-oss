@@ -317,6 +317,10 @@ fn drawn_cell_text(heading: &str, cell: &ViewCell) -> String {
         ViewCell::Text(text) if fixed_words(text).is_some() => {
             fixed_words(text).unwrap_or_default()
         }
+        // A budget column the engine does not show: its reason is the report's note.
+        ViewCell::Unsupported(_) if super::analysis_words::budget_unshown(cell).is_some() => {
+            super::analysis_words::budget_unshown(cell).unwrap_or_default()
+        }
         // An unsupported ratio's subject and reason are the engine's own words.
         ViewCell::Unsupported(_) if super::analysis_words::unsupported(cell).is_some() => {
             super::analysis_words::unsupported(cell).unwrap_or_default()

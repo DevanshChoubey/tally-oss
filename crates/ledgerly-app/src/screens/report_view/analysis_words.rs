@@ -86,6 +86,18 @@ fn month_label(text: &str) -> Option<String> {
     ))
 }
 
+/// The words of a budget column whose figure the engine does not show
+/// (`ledgerly_reports::budget_columns`): the reason is in the report's note, as the cell is too
+/// narrow for it.
+pub(super) fn budget_unshown(cell: &ViewCell) -> Option<String> {
+    let ViewCell::Unsupported(u) = cell else {
+        return None;
+    };
+    u.what
+        .starts_with(ledgerly_api::BUDGET_UNSHOWN)
+        .then(|| crate::i18n::t("report.budget_unshown"))
+}
+
 /// The text of an unsupported ratio cell in the current language, when the ratio engine wrote
 /// both its subject and its reason.
 pub(super) fn unsupported(cell: &ViewCell) -> Option<String> {
