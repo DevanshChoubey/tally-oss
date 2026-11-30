@@ -92,7 +92,7 @@ pub struct RolePick {
     /// Whether a TCS buyer's receipts collect TCS on the sale of goods.
     pub sale_of_goods: ReceiptCollection,
     /// Whether the deductee (s.206AB) or buyer (s.206CCA) was a specified person in 2024-25,
-    /// [`NON_FILER_YEAR`]; `None` when not answered.
+    /// the one year either section applies to; `None` when not answered.
     pub non_filer: Option<bool>,
 }
 
