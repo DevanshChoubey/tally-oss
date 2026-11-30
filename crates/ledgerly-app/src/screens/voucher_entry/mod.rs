@@ -38,6 +38,7 @@ mod date;
 mod display;
 mod draft;
 mod draw;
+mod forex;
 mod keys;
 mod kind;
 mod post;
@@ -55,6 +56,7 @@ pub use draft::{
     Balance, BillDraft, DraftError, DraftRow, LedgerRef, MODES, UNASSIGNED_VOUCHER_ID,
     VoucherDraft, mode_label, parse_mode,
 };
+pub use forex::{ForexText, parse_forex};
 pub use kind::EntryKind;
 pub(crate) use post::{created_ledger, new_ledger};
 pub use refs::RefDraft;

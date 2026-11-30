@@ -48,6 +48,9 @@ in Rust with [egui](https://github.com/emilk/egui).
   e-way bill number recorded from the portals' response files and printed on the invoice
   (`ledgerly edoc`). Ledgerly does not call any GST portal API: you upload the files yourself.
 - **Bank.** Import statements in CSV, XLSX and MT940; match entries and reconcile; record cheques.
+- **Foreign currency.** Currencies with their rates of exchange by date, ledgers kept in a
+  currency, amounts typed on a voucher as `$500 @ 82`, and the unadjusted forex gain or loss, in
+  its own statement and on the Balance Sheet (`ledgerly export forex`, `ledgerly forex-adjust`).
 - **Stock.** Stock items, units and godown masters; invoices for items; stock valuation. In
   1.0.0 item invoices work in a company with one godown; with more than one, the invoice is
   refused. Godown and batch allocation on item lines, the godown summary, the batch summary, the

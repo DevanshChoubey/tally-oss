@@ -555,7 +555,11 @@ impl VoucherEntryScreen {
         if amount.is_zero() {
             return self.fail(self.tr.t("voucher.zero_amount"));
         }
-        if let Some(r) = self.draft.rows.get_mut(i) {
+        // An amount in a foreign currency keeps its typed text: the voucher needs the amount in
+        // the currency and its rate, not only the rupee value.
+        if let Some(r) = self.draft.rows.get_mut(i)
+            && super::forex::parse_forex(&r.amount_text).is_none()
+        {
             r.amount_text = amount.to_rupees().to_string();
         }
         if self.line_takes_cost(masters, i) {

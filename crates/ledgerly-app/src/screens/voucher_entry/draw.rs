@@ -211,17 +211,26 @@ fn amount_field(ui: &mut Ui, cx: &mut Cx<'_>, base: Id, i: usize, row: &mut Draf
         .amount_text
         .chars()
         .all(|c| c.is_ascii_digit() || c == '.');
+    let left = cx.focus != spec.field && !row.amount_text.trim().is_empty();
+    // An amount in a foreign currency, once the keyboard has left it, reads as typed,
+    // `$500 @ 82`, with no aid beside it: the amount column is too narrow for the mock's
+    // `$500 @ 82 = 41,000.00`, and a clipped figure would read as a different number. The
+    // rupee value is in the voucher's total.
+    let foreign = left && super::forex::parse_forex(&row.amount_text).is_some();
     let entry = if plain {
         None
     } else {
         eval_amount(&row.amount_text).ok()
     };
+    let entry = entry.filter(|_| !foreign);
     let width = entry.map(|_| (ui.available_width() - AID_WIDTH).max(80.0));
     // Once the keyboard has left the line, a plain amount reads as the mock writes it
     // (`6,500.00`): the parsed value, formatted. While it is edited, or when it does not parse,
     // the typed text stays. The draft keeps what was typed.
-    let committed = if plain && cx.focus != spec.field && !row.amount_text.trim().is_empty() {
+    let committed = if plain && left {
         eval_amount(&row.amount_text).ok().map(format_amount)
+    } else if foreign {
+        Some(row.amount_text.trim().to_owned())
     } else {
         None
     };

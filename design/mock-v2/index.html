@@ -627,6 +627,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
  {"id": "journal.bill-wise", "kind": "happy", "hash": "screen=journal&state=bill-wise", "title": "Journal, bill-wise details", "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."},
  {"id": "contra.default", "kind": "happy", "hash": "screen=contra&state=default", "title": "Contra, cash to bank", "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."},
+ {"id": "contra.forex", "kind": "happy", "hash": "screen=contra&state=forex", "title": "Contra, dollars into the Dollar Account", "description": "$500 bought at 82 into the Dollar Account, kept in USD: the amount is typed with its symbol and rate, and the line is worth 41,000.00, from Saptagiri Commercial Bank A/c."},
  {"id": "contra.validation-error", "kind": "validation-error", "hash": "screen=contra&state=validation-error", "title": "Contra, no account and zero amount", "description": "Neither account is picked and the amount is zero: both errors shown, Save blocked."},
  {"id": "bank-chooser.default", "kind": "happy", "hash": "screen=bank-chooser&state=default", "title": "Choose bank account", "description": "Two bank accounts: balances per books and whether a statement is imported, with Enter to open the one selected."},
  {"id": "start.recent", "kind": "happy", "hash": "screen=start&state=recent", "title": "Start, recent companies", "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."},
@@ -643,12 +644,17 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "stock-summary.provisional", "kind": "error", "hash": "screen=stock-summary&state=provisional", "title": "Stock summary, provisional item", "description": "Steel pickaxe went 30 nos below zero on 19 Nov and is back to 70: its value is kept and marked Provisional, and so is the total."},
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
+ {"id": "forex.default", "kind": "happy", "hash": "screen=forex&state=default", "title": "Unadjusted forex gain/loss", "description": "Each bill and ledger open in a foreign currency, with its foreign amount, its rate of exchange and the Forex Rate of the day, and the gain or loss the adjustment journal would take to the forex ledger, from the report engine."},
  {"id": "cheque-register.default", "kind": "happy", "hash": "screen=cheque-register&state=default", "title": "Cheque register", "description": "Each bank account with a cheque range or an issued cheque: the leaves still available, and the cheques issued by status, from the report engine."},
  {"id": "ratio-analysis.default", "kind": "happy", "hash": "screen=ratio-analysis&state=default", "title": "Ratio analysis", "description": "The principal groups and principal ratios of the period, each with its formula, worked from the balance sheet and the profit and loss; the Operating Cost % is not supported."},
  {"id": "cash-flow.default", "kind": "happy", "hash": "screen=cash-flow&state=default", "title": "Cash flow", "description": "Inflow, outflow and nett flow of cash and bank for each month of the period, with the totals; Enter on a month opens its summary."},
  {"id": "cash-flow.summary", "kind": "happy", "hash": "screen=cash-flow&state=summary", "title": "Cash flow, summary of a month", "description": "One month's cash and bank in and out by the group it came from or went to."},
  {"id": "funds-flow.default", "kind": "happy", "hash": "screen=funds-flow&state=default", "title": "Funds flow", "description": "Working capital before and after each month and its movement, blank when nothing moved; Enter on a month opens its sources and applications."},
  {"id": "funds-flow.summary", "kind": "happy", "hash": "screen=funds-flow&state=summary", "title": "Funds flow, summary of a month", "description": "One month's sources and applications of funds: the nett profit or loss and the balance sheet groups that moved, and the funds flow."},
+ {"id": "currencies.default", "kind": "happy", "hash": "screen=currencies&state=default", "title": "Currencies", "description": "The company's foreign currencies with the Std Rate in force, and the ledgers kept in a currency."},
+ {"id": "currencies.new", "kind": "happy", "hash": "screen=currencies&state=new", "title": "Currencies, new currency", "description": "Alt+C: the nine fields of a currency, empty, in the order the currency master gives them."},
+ {"id": "currencies.rates", "kind": "happy", "hash": "screen=currencies&state=rates", "title": "Currencies, rates of exchange", "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date."},
+ {"id": "currencies.ledger", "kind": "happy", "hash": "screen=currencies&state=ledger", "title": "Currencies, keep a ledger in a currency", "description": "Alt+L: a ledger, the currency it is kept in and its opening balance in that currency with the rate."},
  {"id": "cheque-book.default", "kind": "happy", "hash": "screen=cheque-book&state=default", "title": "Cheque books", "description": "Each cheque book set on a bank account with its first and last leaf and the engine's count of leaves; beside it, the cheque layout of each bank account."},
  {"id": "cheque-book.empty", "kind": "empty", "hash": "screen=cheque-book&state=empty", "title": "Cheque books, none set", "description": "No cheque book is set for any bank account: the screen says how to set one; no layout is set either."},
  {"id": "cheque-book.range-form", "kind": "happy", "hash": "screen=cheque-book&state=range-form", "title": "Cheque books, new cheque book", "description": "Alt+C opens the form for a new cheque book: the bank account, the first and last leaf number and the name of the book; Ctrl+A saves it as an audited setting change."},
@@ -1456,7 +1462,7 @@ function nudgeDialog(inOverlay){
 }
 
 /* ---------- palette ---------- */
-const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Payroll','payroll',null,'users'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank']];
+const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Payroll','payroll',null,'users'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank'],['Unadjusted forex gain/loss','forex',null,'scale'],['Currencies','currencies',null,'bank']];
 const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['Price list','','price-list'],['Bill of materials','','bom'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
@@ -3339,8 +3345,24 @@ SCREENS.journal = {title:'Journal',default:'default',
 
 /* contra, CT/0022: cash paid into the Saptagiri account. Hand check: 30,000.00 both sides.
    Validation: a zero amount and no cash or bank account picked on the From line. */
+/* contra.forex (round s26): dollars bought into the Dollar Account (kept in USD) of the forex sample
+   (crates/ledgerly-sample/src/forex.rs). The amount is typed with the currency symbol and then the rate
+   of exchange (help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/, read
+   2026-11-30: "$602.34 @ INR 74.16"); the line is worth amount x rate. Hand check: $500 x 82 = 41,000.00. */
+function forexContra(){
+  return `${phead([['Home',hashFor('home')],['Contra']],`Contra <span class="t2" style="font-weight:500">CT/0022</span>`,'F4 · cash and bank transfers · every line has its own Dr or Cr',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Account</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    <tr><td class="n">1</td><td>Dollar Account</td><td class="t2">Dr</td><td class="t2">Bank Accounts</td><td class="num">$500 @ 82 <span class="t2">= ${inr(R(41000))}</span></td></tr>
+    <tr><td class="n">2</td><td>Saptagiri Commercial Bank A/c</td><td class="t2">Cr</td><td class="t2">Bank Accounts</td><td class="num">${inr(R(41000))}</td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Dollars for the Gulf Agro order"></div><div class="meta">An amount in a foreign currency is typed with its symbol and rate: $500 @ 82 is worth 500 x 82.</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${inr(R(41000))}</span></div></div></div></div>
+  </div>`;
+}
 SCREENS.contra = {title:'Contra',default:'default',
  render(st){
+  if(st==='forex')return forexContra();
   const bad = st==='validation-error';
   return `${phead([['Home',hashFor('home')],['Contra']],`Contra <span class="t2" style="font-weight:500">CT/0022</span>`,'F4 · cash and bank transfers · every line has its own Dr or Cr',
    `<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
@@ -4077,6 +4099,36 @@ SCREENS['cheque-register']={title:'Cheque register',default:'default',
  keys(st){return [['','Cheque register'],['J / K','Move'],['Esc','Back']]}
 };
 
+/* forex gain/loss (s26): the Unadjusted Forex Gain/Loss statement, as the report engine gives it
+   (crates/ledgerly-reports/src/forex.rs; help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/ and
+   help.tallysolutions.com/account-for-forex-gain-or-loss/, read 2026-11-30). The sample's forex data, posted on top of the
+   sample by the capture harness (Fixture::GodavariForex, ledgerly_sample::forex): currency $ (USD) with a Standard Rate of
+   84 on 20 Nov 2026 (the last voucher date); Dollar Account (Bank Accounts, kept in USD); Gulf Agro Imports (Sundry Debtors); a contra of 12 Nov
+   2026, Dollar Account Dr 41,000.00 = $500 at 82; a journal of 14 Nov 2026, Gulf Agro Imports Dr 83,000.00 = $1,000 at 83,
+   new bill GAI/01. Hand check at 84: $500 is worth 42,000.00, 1,000.00 more than booked, so the forex ledger takes
+   1,000.00 Cr (a gain); GAI/01's $1,000 is worth 84,000.00 against 83,000.00, 1,000.00 Cr; total 2,000.00 Cr.
+   The column is the entry the adjustment journal makes on the forex gain/loss ledger: Dr a loss, Cr a gain. A ledger kept
+   in the currency shows its balance in that currency on its own row; a party's bills follow it. */
+const FX_ROWS=[
+ {name:'Dollar Account',depth:0,date:'',fx:'$ 500.00 Dr',roe:'',rate:'84',gl:-R(1000)},
+ {name:'Gulf Agro Imports',depth:0,date:'',fx:'',roe:'',rate:'',gl:-R(1000)},
+ {name:'GAI/01',depth:1,date:'14 Nov 2026',fx:'$ 1000.00 Dr',roe:'83',rate:'84',gl:-R(1000)}];
+const fxAmt=v=>`${inr(Math.abs(v))} ${v>0?'Dr':'Cr'}`;
+SCREENS['forex']={title:'Forex gain/loss',default:'default',
+ render(st){
+  const tot=FX_ROWS.filter(r=>r.depth===0).reduce((a,r)=>a+r.gl,0);
+  return `${phead([['Home',hashFor('home')],['Unadjusted forex gain/loss']],'Unadjusted forex gain/loss','As at 20 Nov 2026 · bills and ledgers in a foreign currency, valued at the Forex Rate')}
+   <div class="card" id="report-body"><table class="t" id="fx"><thead><tr><th>Particulars</th><th>Date</th><th class="num">Forex Amount</th><th class="num">Rate of Exchange</th><th class="num">Forex Rate</th><th class="num">Forex Gain/Loss</th></tr></thead><tbody>
+    ${FX_ROWS.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td style="padding-left:${12+16*r.depth}px">${esc(r.name)}</td><td>${r.date}</td><td class="num">${r.fx}</td><td class="num">${r.roe}</td><td class="num">${r.rate}</td><td class="num">${fxAmt(r.gl)}</td></tr>`).join('')}
+    <tr class="total"><td>Total</td><td></td><td></td><td></td><td></td><td class="num">${fxAmt(tot)}</td></tr></tbody></table></div>
+   <p class="meta">Forex Gain/Loss is the entry on the forex gain/loss ledger: Dr is a loss, Cr a gain.</p>
+   <p class="meta">Bills and ledgers open in a foreign currency are valued at the Forex Rate of the report's date.</p>`;
+ },
+ key(k){return listKeys('#fx',k)},
+ back(st){return hashFor('home')},
+ keys(st){return [['','Forex gain/loss'],['J / K','Move'],['Esc','Back']]}
+};
+
 /* ratio analysis (s26): the principal groups and principal ratios, as the report engine gives them
    (crates/ledgerly-reports/src/ratios.rs; help.tallysolutions.com/tally-prime/accounting-financial-reports/ratio-analysis-tally/,
    help.tallysolutions.com/article/te9rel54/Reports/MIS_Reports/Principal_Ratios.htm and help.tallysolutions.com/ratio-analysis-tally/,
@@ -4411,6 +4463,60 @@ SCREENS['cheque-book']={title:'Cheque books',default:'default',
   if(st==='layout-form')return [['','Cheque layout'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
   if(st==='print-form'||st==='print-refused')return [['','Print cheque'],['Ctrl+A','Print'],['Tab','Next field'],['Esc','Close']];
   return [['','Cheque books'],['J / K','Move'],['Alt+C','New cheque book'],['Alt+D','Remove'],['Ctrl+Enter','Alter layout'],['Ctrl+P','Print cheque'],['Esc','Back']]}
+};
+
+/* currencies (s26): the company's foreign currencies, their rates of exchange and the ledgers kept in a currency
+   (crates/ledgerly-app/src/screens/currencies.rs). A currency is Symbol, Formal name, ISO currency code, Number of
+   decimal places, Show amounts in millions, Suffix symbol to amount, Add space between amount and symbol, Word
+   representing amount after decimal and No. of decimal places for amounts in words, in that order
+   (help.tallysolutions.com/create-alter-or-delete-currencies/, read 2026-11-30; the page gives no defaults, so the
+   form starts empty). Rates of exchange are given for a date: Std Rate, Selling Rate and Buying Rate
+   (help.tallysolutions.com/set-up-forex-rates/, read 2026-11-30). A ledger is kept in a currency (the currency FAQ);
+   with an opening balance, that balance is typed in the currency with its rate. The words, layout and keys are ours.
+   The company is the forex sample (crates/ledgerly-sample/src/forex.rs): $ USD, 2 decimal places, a Standard Rate of
+   84 on 20 Nov 2026 and no selling or buying rate; the Dollar Account is kept in USD with no opening balance. */
+const CUR_ROWS=[{sym:'$',name:'USD',iso:'USD',dp:2,rate:'84',on:'20 Nov 2026'}];
+const CUR_LEDGERS=[['Dollar Account','USD']];
+SCREENS.currencies={title:'Currencies',default:'default',
+ render(st){
+  const head=phead([['Home',hashFor('home')],['Currencies']],'Currencies','Foreign currencies, their rates of exchange and the ledgers kept in them',
+   `<button class="btn" data-go="${hashFor('currencies','new')}">New currency ${kb('Alt+C')}</button><button class="btn" data-go="${hashFor('currencies','rates')}">Rates of exchange ${kb('Ctrl+Enter')}</button><button class="btn" data-go="${hashFor('currencies','ledger')}">Ledger currency ${kb('Alt+L')}</button>`);
+  const fld=(label,value,hint)=>`<div class="fld"><label>${label}</label><input aria-label="${esc(label)}" value="${esc(value)}"><span class="hint">${hint}</span></div>`;
+  const actions=()=>`<div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('currencies')}">Close ${kb('Esc')}</button></div>`;
+  let right;
+  if(st==='new')right=`<div class="card pad"><h2>New currency</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Symbol','','Used in amounts, for example $')}${fld('Formal name','','The name the world knows it by; no two alike')}${fld('ISO currency code','','Three letters, for example USD')}
+     ${fld('Number of decimal places','','From the currency\'s fractional unit')}
+     ${fld('Show amounts in millions','','Yes or No')}${fld('Suffix symbol to amount','','Yes or No')}${fld('Add space between amount and symbol','','Yes or No')}
+     ${fld('Word representing amount after decimal','','For example Cent')}${fld('No. of decimal places for amounts in words','','No more than the decimal places')}</div>${actions()}</div>`;
+  else if(st==='rates')right=`<div class="card pad"><h2>Rates of exchange</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Currency','$','The currency, by symbol')}${fld('Date','','The day the rates apply from, for example 20-11-2026')}
+     ${fld('Std Rate','','Rupees for one unit')}${fld('Selling Rate','','May be empty')}${fld('Buying Rate','','May be empty')}</div>${actions()}</div>`;
+  else if(st==='ledger')right=`<div class="card pad"><h2>Keep a ledger in a currency</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Ledger','','The ledger, by name; no vouchers may post to it yet')}${fld('Currency','$','The currency, by symbol')}
+     ${fld('Opening balance in the currency','','For example $100 @ 80; empty for none')}${fld('Dr or Cr','Dr','The side of the opening balance')}</div>${actions()}</div>`;
+  else right=`<div class="card pad"><h2>Ledgers kept in a currency</h2><table class="t"><thead><tr><th>Ledger</th><th>Currency</th></tr></thead><tbody>
+     ${CUR_LEDGERS.map(([l,c])=>`<tr><td>${esc(l)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table>
+     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Alt+C')}</td><td class="t2">Create a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Give rates of exchange for a date</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+L')}</td><td class="t2">Keep a ledger in a currency</td></tr></tbody></table></div>`;
+  const left=`<div class="card" id="report-body"><table class="t" id="curs"><thead><tr><th>Symbol</th><th>Formal name</th><th>ISO code</th><th class="num">Decimals</th><th class="num">Std Rate</th><th>Rate from</th></tr></thead><tbody>
+    ${CUR_ROWS.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(r.sym)}</td><td>${esc(r.name)}</td><td>${esc(r.iso)}</td><td class="num">${r.dp}</td><td class="num">${r.rate}</td><td>${r.on}</td></tr>`).join('')}</tbody></table></div>`;
+  return head+`<div class="grid g-main" style="align-items:start">${left}${right}</div>`;
+ },
+ key(k,e,st){
+  const form=['new','rates','ledger'].includes(st);
+  if(form&&k==='Escape'){go(hashFor('currencies'));return true}
+  if(form&&k==='Ctrl+A'){toast('Saves through the engine, as an audited master change (mock).');return true}
+  if(form)return false;
+  if(k==='Alt+C'){go(hashFor('currencies','new'));return true}
+  if(k==='Ctrl+Enter'){go(hashFor('currencies','rates'));return true}
+  if(k==='Alt+L'){go(hashFor('currencies','ledger'));return true}
+  return listKeys('#curs',k)},
+ back(st){return ['new','rates','ledger'].includes(st)?hashFor('currencies'):hashFor('home')},
+ keys(st){
+  if(st==='new')return [['','New currency'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
+  if(st==='rates')return [['','Rates of exchange'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
+  if(st==='ledger')return [['','Keep a ledger in a currency'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
+  return [['','Currencies'],['J / K','Move'],['Alt+C','New currency'],['Ctrl+Enter','Rates of exchange'],['Alt+L','Ledger currency'],['Esc','Back']]}
 };
 
 /* audit: the audit trail, read-only, in the shape the engine's reports give (crates/ledgerly-reports/src/audit.rs).

@@ -1,0 +1,1170 @@
+//! The currencies screen (S26): the company's foreign currencies, their rates of exchange and the
+//! ledgers kept in a currency.
+//!
+//! # What it shows
+//!
+//! Each currency with its symbol, formal name, ISO code and number of decimal places, and its
+//! latest Standard Rate with the date it applies from (blank when no Standard Rate is entered).
+//! Beside them, each ledger kept in a currency. The mock states are `currencies.default`,
+//! `.new`, `.rates` and `.ledger` (design/mock-v2/index.html, `SCREENS.currencies`).
+//!
+//! # What it does
+//!
+//! Alt+C opens the new currency form: Symbol, Formal name, ISO currency code, Number of decimal
+//! places, Show amounts in millions, Suffix symbol to amount, Add space between amount and symbol,
+//! Word representing amount after decimal and No. of decimal places for amounts in words, in that
+//! order (`help.tallysolutions.com/create-alter-or-delete-currencies/`, read 2026-11-30). The page
+//! gives no defaults, so every field starts empty and every field must be given.
+//!
+//! Ctrl+Enter opens the rates of exchange for a date: Std Rate, Selling Rate and Buying Rate
+//! (`help.tallysolutions.com/set-up-forex-rates/`, read 2026-11-30); an empty rate is not entered.
+//!
+//! Alt+L keeps a ledger in a currency (the currency FAQ,
+//! `help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/`, read 2026-11-30,
+//! names a Currency field on the ledger). An opening balance is typed in the currency with its
+//! rate, `$100 @ 80`; the rupee opening is the amount times the rate
+//! ([`ledgerly_model::base_value`]). An empty Currency keeps the ledger in rupees again. The
+//! engine refuses a change on a ledger that vouchers post to.
+//!
+//! Ctrl+A saves through the engine as an audited master change; a refusal keeps the form open
+//! with the engine's reason. Esc closes a form. The screen is read again after each change.
+
+#![allow(clippy::float_arithmetic, reason = "layout in points")]
+
+use egui::{Key, Modifiers, RichText, Ui};
+use ledgerly_api::{Api, Command, CurrencyCommand, DatedRates};
+use ledgerly_core::{CurrencyId, Decimal, FinancialYear, Outcome, Rate, SignedAmount};
+use ledgerly_model::{Currency, ForexAmount, LedgerCurrency};
+use time::Date;
+
+use crate::i18n::{t, tf};
+use crate::screen::{AppCtx, KeyHint, Screen, ScreenAction};
+use crate::screens::home::draw::{split, title};
+use crate::screens::voucher_entry::{parse_entry_date, parse_forex};
+use crate::screens::voucher_sheet::FIELD_HEIGHT;
+use crate::screens::wire::{Done, Latest};
+use crate::theme::{TEXT_BODY, TEXT_INPUT, TEXT_META};
+use crate::ui::button::{ButtonKind, button};
+use crate::ui::card::{card, card_flush};
+use crate::ui::format::date as day;
+use crate::ui::icon::Icon;
+use crate::ui::keycap::keycap;
+use crate::ui::mock_table::{self, Width};
+use crate::ui::note::{NoteKind, note_with_icon};
+use crate::ui::page_head::page_head;
+use crate::ui::{a11y, para_text, tokens};
+use crate::worker::ApiWorker;
+
+/// The currencies table's columns: Symbol, Formal name, ISO code, Decimals, Std Rate, Rate from.
+const CURRENCY_COLUMNS: [Width; 6] = [
+    Width::Fixed(64.0),
+    Width::Rest,
+    Width::Fixed(80.0),
+    Width::Fixed(80.0),
+    Width::Fixed(80.0),
+    Width::Fixed(110.0),
+];
+
+/// Which columns of the currencies table are figures, set at the right.
+const CURRENCY_FIGURES: [bool; 6] = [false, false, false, true, true, false];
+
+/// One currency as the table lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrencyRow {
+    /// The currency.
+    pub id: CurrencyId,
+    /// Its symbol.
+    pub symbol: String,
+    /// Its formal name.
+    pub formal_name: String,
+    /// Its ISO currency code.
+    pub iso_code: String,
+    /// Its number of decimal places.
+    pub decimal_places: u8,
+    /// The latest Standard Rate entered and the date it applies from; `None` when none is.
+    pub standard: Option<(Rate, Date)>,
+}
+
+/// One ledger kept in a currency.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptRow {
+    /// The ledger's name.
+    pub ledger: String,
+    /// The formal name of the currency it is kept in.
+    pub currency: String,
+}
+
+/// What one read of the screen brought back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Read {
+    /// The currencies, in the order they were created.
+    pub currencies: Vec<CurrencyRow>,
+    /// The ledgers kept in a currency, in ledger order.
+    pub kept: Vec<KeptRow>,
+    /// The company's first financial year, for dates typed without a year.
+    pub fy: FinancialYear,
+}
+
+/// Where the screen stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CurrenciesState {
+    /// The currencies are being read.
+    Loading,
+    /// The currencies were read.
+    Ready(Read),
+    /// They could not be read.
+    Failed(String),
+}
+
+/// The new currency form's typed text, in the order the fields are given.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NewForm {
+    /// Symbol.
+    pub symbol: String,
+    /// Formal name.
+    pub formal_name: String,
+    /// ISO currency code.
+    pub iso_code: String,
+    /// Number of decimal places.
+    pub decimal_places: String,
+    /// Show amounts in millions: Yes or No.
+    pub millions: String,
+    /// Suffix symbol to amount: Yes or No.
+    pub suffix: String,
+    /// Add space between amount and symbol: Yes or No.
+    pub space: String,
+    /// Word representing amount after decimal.
+    pub word: String,
+    /// No. of decimal places for amounts in words.
+    pub words_decimal_places: String,
+}
+
+/// The rates of exchange form's typed text.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RatesForm {
+    /// The currency, by symbol.
+    pub currency: String,
+    /// The date the rates apply from.
+    pub date: String,
+    /// Std Rate.
+    pub standard: String,
+    /// Selling Rate.
+    pub selling: String,
+    /// Buying Rate.
+    pub buying: String,
+}
+
+/// The ledger currency form's typed text.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LedgerForm {
+    /// The ledger, by name.
+    pub ledger: String,
+    /// The currency, by symbol; empty keeps the ledger in rupees.
+    pub currency: String,
+    /// The opening balance in the currency with its rate, `$100 @ 80`; empty for none.
+    pub opening: String,
+    /// The side of the opening balance: Dr or Cr.
+    pub side: String,
+}
+
+/// The form that is open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Form {
+    /// A new currency.
+    New(Box<NewForm>),
+    /// Rates of exchange for a date.
+    Rates(RatesForm),
+    /// Keep a ledger in a currency.
+    Ledger(LedgerForm),
+}
+
+/// What a change brought back: `Err` holds the reason it was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Changed {
+    /// A currency was created.
+    Created {
+        name: String,
+        result: Result<(), String>,
+    },
+    /// Rates were entered for a date.
+    Rates {
+        symbol: String,
+        date: Date,
+        result: Result<(), String>,
+    },
+    /// A ledger's currency was set.
+    Ledger {
+        ledger: String,
+        currency: Option<String>,
+        result: Result<(), String>,
+    },
+}
+
+/// The currencies screen.
+#[derive(Debug)]
+pub struct CurrenciesScreen {
+    state: CurrenciesState,
+    load: Latest<Result<Read, String>>,
+    started: bool,
+    selected: usize,
+    form: Option<Form>,
+    focus_first: bool,
+    form_error: Option<String>,
+    job: Latest<Changed>,
+    note: Option<(NoteKind, String)>,
+}
+
+impl Default for CurrenciesScreen {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl CurrenciesScreen {
+    /// The screen, before it has read the currencies.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            state: CurrenciesState::Loading,
+            load: Latest::default(),
+            started: false,
+            selected: 0,
+            form: None,
+            focus_first: false,
+            form_error: None,
+            job: Latest::default(),
+            note: None,
+        }
+    }
+
+    /// Where the screen stands.
+    #[must_use]
+    pub fn state(&self) -> &CurrenciesState {
+        &self.state
+    }
+
+    /// The currencies, when they were read.
+    #[must_use]
+    pub fn currencies(&self) -> &[CurrencyRow] {
+        match &self.state {
+            CurrenciesState::Ready(read) => &read.currencies,
+            CurrenciesState::Loading | CurrenciesState::Failed(_) => &[],
+        }
+    }
+
+    /// The ledgers kept in a currency, when they were read.
+    #[must_use]
+    pub fn kept(&self) -> &[KeptRow] {
+        match &self.state {
+            CurrenciesState::Ready(read) => &read.kept,
+            CurrenciesState::Loading | CurrenciesState::Failed(_) => &[],
+        }
+    }
+
+    /// The open form, if any.
+    #[must_use]
+    pub fn form(&self) -> Option<&Form> {
+        self.form.as_ref()
+    }
+
+    /// The open form, for typing into it.
+    pub fn form_mut(&mut self) -> Option<&mut Form> {
+        self.form.as_mut()
+    }
+
+    /// Why the form was not saved, when it was not.
+    #[must_use]
+    pub fn form_error(&self) -> Option<&str> {
+        self.form_error.as_deref()
+    }
+
+    /// The note the screen shows, when there is one.
+    #[must_use]
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_ref().map(|(_, text)| text.as_str())
+    }
+
+    /// Whether a call is running.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        self.load.is_pending() || self.job.is_pending()
+    }
+
+    fn start_load(&mut self, worker: &ApiWorker) {
+        self.load.start(worker, read_all);
+    }
+
+    fn tick(&mut self, worker: &ApiWorker) {
+        if !self.started {
+            self.started = true;
+            self.start_load(worker);
+        }
+        if let Some(done) = self.load.poll() {
+            self.state = match done {
+                Done::Ready(Ok(read)) => CurrenciesState::Ready(read),
+                Done::Ready(Err(why)) => CurrenciesState::Failed(why),
+                Done::Lost => CurrenciesState::Failed(t("currencies.worker_stopped")),
+            };
+            let count = self.currencies().len();
+            self.selected = self.selected.min(count.saturating_sub(1));
+        }
+        if let Some(done) = self.job.poll() {
+            self.finish(done);
+            self.start_load(worker);
+        }
+    }
+
+    /// The symbol of the currency on the cursor; empty with none.
+    fn cursor_symbol(&self) -> String {
+        self.currencies()
+            .get(self.selected)
+            .map_or_else(String::new, |c| c.symbol.clone())
+    }
+
+    fn open(&mut self, form: Form) {
+        self.form = Some(form);
+        self.form_error = None;
+        self.focus_first = true;
+    }
+
+    fn open_new(&mut self) {
+        self.open(Form::New(Box::default()));
+    }
+
+    fn open_rates(&mut self) {
+        let currency = self.cursor_symbol();
+        self.open(Form::Rates(RatesForm {
+            currency,
+            ..RatesForm::default()
+        }));
+    }
+
+    fn open_ledger(&mut self) {
+        let currency = self.cursor_symbol();
+        self.open(Form::Ledger(LedgerForm {
+            currency,
+            side: "Dr".to_owned(),
+            ..LedgerForm::default()
+        }));
+    }
+
+    fn fy(&self) -> Option<FinancialYear> {
+        match &self.state {
+            CurrenciesState::Ready(read) => Some(read.fy),
+            CurrenciesState::Loading | CurrenciesState::Failed(_) => None,
+        }
+    }
+
+    fn save(&mut self, worker: &ApiWorker) {
+        let Some(form) = self.form.clone() else {
+            return;
+        };
+        let started = match form {
+            Form::New(f) => self.save_new(worker, &f),
+            Form::Rates(f) => self.save_rates(worker, &f),
+            Form::Ledger(f) => self.save_ledger(worker, &f),
+        };
+        match started {
+            Ok(()) => self.form_error = None,
+            Err(why) => self.form_error = Some(tf("currencies.not_saved", &[("why", &why)])),
+        }
+    }
+
+    fn save_new(&mut self, worker: &ApiWorker, f: &NewForm) -> Result<(), String> {
+        let currency = new_currency(f)?;
+        let name = currency.formal_name.clone();
+        self.job.start(worker, move |api: &mut Api| {
+            let result = refusal(api.execute(Command::Currency(CurrencyCommand::Create(currency))));
+            Changed::Created { name, result }
+        });
+        Ok(())
+    }
+
+    fn save_rates(&mut self, worker: &ApiWorker, f: &RatesForm) -> Result<(), String> {
+        let fy = self.fy().ok_or_else(|| t("currencies.loading"))?;
+        let date = parse_entry_date(&f.date, fy).map_err(|e| e.to_string())?;
+        let standard = rate(&f.standard, "currencies.new.std")?;
+        let selling = rate(&f.selling, "currencies.new.selling")?;
+        let buying = rate(&f.buying, "currencies.new.buying")?;
+        let symbol = f.currency.trim().to_owned();
+        self.job.start(worker, move |api: &mut Api| {
+            let result = currency_by_symbol(api, &symbol).and_then(|c| {
+                refusal(api.execute(Command::Currency(CurrencyCommand::SetRates {
+                    date,
+                    rates: vec![DatedRates {
+                        currency: c.id,
+                        standard,
+                        selling,
+                        buying,
+                    }],
+                })))
+            });
+            Changed::Rates {
+                symbol,
+                date,
+                result,
+            }
+        });
+        Ok(())
+    }
+
+    fn save_ledger(&mut self, worker: &ApiWorker, f: &LedgerForm) -> Result<(), String> {
+        let ledger = f.ledger.trim().to_owned();
+        let symbol = f.currency.trim().to_owned();
+        let opening = f.opening.trim().to_owned();
+        let side = match f.side.trim().to_ascii_lowercase().as_str() {
+            "dr" => ledgerly_core::DrCr::Dr,
+            "cr" => ledgerly_core::DrCr::Cr,
+            _other => return Err(t("currencies.err.side")),
+        };
+        let typed = match parse_forex(&opening) {
+            None if opening.is_empty() => None,
+            None => return Err(t("currencies.err.opening")),
+            Some(parsed) => Some(parsed.map_err(|e| e.to_string())?),
+        };
+        if symbol.is_empty() && typed.is_some() {
+            return Err(t("currencies.err.opening_no_currency"));
+        }
+        self.job.start(worker, move |api: &mut Api| {
+            let result = set_ledger_currency(api, &ledger, &symbol, typed.as_ref(), side);
+            Changed::Ledger {
+                ledger,
+                currency: (!symbol.is_empty()).then_some(symbol),
+                result,
+            }
+        });
+        Ok(())
+    }
+
+    fn finish(&mut self, done: Done<Changed>) {
+        let changed = match done {
+            Done::Ready(changed) => changed,
+            Done::Lost => {
+                self.note = Some((NoteKind::Bad, t("currencies.worker_stopped")));
+                return;
+            }
+        };
+        match changed {
+            Changed::Created { name, result } => {
+                self.finish_form(result, || tf("currencies.saved_new", &[("name", &name)]));
+            }
+            Changed::Rates {
+                symbol,
+                date,
+                result,
+            } => self.finish_form(result, || {
+                tf(
+                    "currencies.saved_rates",
+                    &[("symbol", &symbol), ("date", &day(date))],
+                )
+            }),
+            Changed::Ledger {
+                ledger,
+                currency,
+                result,
+            } => self.finish_form(result, || match currency {
+                Some(symbol) => tf(
+                    "currencies.saved_ledger",
+                    &[("ledger", &ledger), ("symbol", &symbol)],
+                ),
+                None => tf("currencies.saved_ledger_rupees", &[("ledger", &ledger)]),
+            }),
+        }
+    }
+
+    /// Closes the form with `saved`'s note, or keeps it open with the refusal.
+    fn finish_form(&mut self, result: Result<(), String>, saved: impl FnOnce() -> String) {
+        match result {
+            Ok(()) => {
+                self.form = None;
+                self.note = Some((NoteKind::Ok, saved()));
+            }
+            Err(why) => {
+                self.form_error = Some(tf("currencies.not_saved", &[("why", &why)]));
+            }
+        }
+    }
+
+    fn close_form(&mut self) {
+        self.form = None;
+        self.form_error = None;
+    }
+
+    /// Reads this frame's keys; the screen never leaves on a key of its own.
+    fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
+        if self.form.is_some() {
+            let (save, close) = ui.input_mut(|i| {
+                (
+                    i.consume_key(Modifiers::COMMAND, Key::A),
+                    i.consume_key(Modifiers::NONE, Key::Escape),
+                )
+            });
+            if close {
+                self.close_form();
+            } else if save && let Some(w) = worker {
+                self.save(w);
+            }
+            return;
+        }
+        if ui.ctx().text_edit_focused() {
+            return;
+        }
+        let (new, rates, ledger, down, up) = ui.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::ALT, Key::C),
+                i.consume_key(Modifiers::COMMAND, Key::Enter),
+                i.consume_key(Modifiers::ALT, Key::L),
+                i.consume_key(Modifiers::NONE, Key::J)
+                    || i.consume_key(Modifiers::NONE, Key::ArrowDown),
+                i.consume_key(Modifiers::NONE, Key::K)
+                    || i.consume_key(Modifiers::NONE, Key::ArrowUp),
+            )
+        });
+        if new {
+            self.open_new();
+        } else if rates {
+            self.open_rates();
+        } else if ledger {
+            self.open_ledger();
+        }
+        let count = self.currencies().len();
+        if down && count > 0 {
+            self.selected = (self.selected + 1).min(count - 1);
+        }
+        if up {
+            self.selected = self.selected.saturating_sub(1);
+        }
+    }
+
+    fn draw_head(&mut self, ui: &mut Ui) {
+        let (mut new, mut rates, mut ledger) = (false, false, false);
+        page_head(
+            ui,
+            &t("currencies.title"),
+            Some(&t("currencies.sub")),
+            |ui| {
+                ledger = button(
+                    ui,
+                    &t("currencies.btn.ledger"),
+                    Some("Alt+L"),
+                    ButtonKind::Secondary,
+                )
+                .clicked();
+                rates = button(
+                    ui,
+                    &t("currencies.btn.rates"),
+                    Some("Ctrl+Enter"),
+                    ButtonKind::Secondary,
+                )
+                .clicked();
+                new = button(
+                    ui,
+                    &t("currencies.btn.new"),
+                    Some("Alt+C"),
+                    ButtonKind::Secondary,
+                )
+                .clicked();
+            },
+        );
+        if new {
+            self.open_new();
+        } else if rates {
+            self.open_rates();
+        } else if ledger {
+            self.open_ledger();
+        }
+    }
+
+    fn draw(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
+        self.draw_head(ui);
+        if let Some((kind, text)) = &self.note {
+            icon_note(ui, *kind, text);
+            ui.add_space(12.0);
+        }
+        let state = self.state.clone();
+        let selected = self.selected;
+        let mut clicked = None;
+        let (mut save, mut close) = (false, false);
+        split(
+            ui,
+            |ui| clicked = draw_left(ui, &state, selected),
+            |ui| {
+                card(ui, |ui| {
+                    let focus = std::mem::take(&mut self.focus_first);
+                    let error = self.form_error.clone();
+                    match self.form.as_mut() {
+                        Some(form) => (save, close) = draw_form(ui, form, error.as_deref(), focus),
+                        None => draw_kept(ui, &state),
+                    }
+                });
+            },
+        );
+        if let Some(index) = clicked {
+            self.selected = index;
+        }
+        if close {
+            self.close_form();
+        } else if save && let Some(w) = worker {
+            self.save(w);
+        }
+    }
+}
+
+/// The API's answer to a change: `Err` with its reason when it was refused or failed.
+fn refusal<T>(answer: Result<Outcome<T>, ledgerly_api::ApiError>) -> Result<(), String> {
+    match answer {
+        Ok(Outcome::Value(_)) => Ok(()),
+        Ok(Outcome::Unsupported(u)) => Err(u.reason),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Reads the currencies and the ledgers kept in one.
+fn read_all(api: &mut Api) -> Result<Read, String> {
+    let books = match api.books().map_err(|e| e.to_string())? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Err(u.reason),
+    };
+    let currencies = books
+        .masters
+        .currencies
+        .values()
+        .map(|c| CurrencyRow {
+            id: c.id,
+            symbol: c.symbol.clone(),
+            formal_name: c.formal_name.clone(),
+            iso_code: c.iso_code.clone(),
+            decimal_places: c.decimal_places,
+            standard: c
+                .rates
+                .iter()
+                .rev()
+                .find_map(|r| r.standard.map(|s| (s, r.date))),
+        })
+        .collect();
+    let kept = books
+        .masters
+        .ledger_currencies
+        .values()
+        .map(|k| KeptRow {
+            ledger: books
+                .masters
+                .ledgers
+                .get(&k.ledger)
+                .map_or_else(|| format!("ledger {}", k.ledger.0), |l| l.name.clone()),
+            currency: books.masters.currencies.get(&k.currency).map_or_else(
+                || format!("currency {}", k.currency.0),
+                |c| c.formal_name.clone(),
+            ),
+        })
+        .collect();
+    let fy = FinancialYear::containing(books.company.fy_start).map_err(|e| e.to_string())?;
+    Ok(Read {
+        currencies,
+        kept,
+        fy,
+    })
+}
+
+/// A Yes or No field, by its label key.
+fn yes_no(text: &str, label: &str) -> Result<bool, String> {
+    match text.trim().to_ascii_lowercase().as_str() {
+        "yes" | "y" => Ok(true),
+        "no" | "n" => Ok(false),
+        _other => Err(tf("currencies.err.yes_no", &[("field", &t(label))])),
+    }
+}
+
+/// A count of decimal places, by its label key.
+fn places(text: &str, label: &str) -> Result<u8, String> {
+    text.trim()
+        .parse::<u8>()
+        .map_err(|_| tf("currencies.err.places", &[("field", &t(label))]))
+}
+
+/// A rate, by its label key; empty is no rate.
+fn rate(text: &str, label: &str) -> Result<Option<Rate>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    text.parse::<Decimal>()
+        .map(|r| Some(Rate(r)))
+        .map_err(|_| tf("currencies.err.rate", &[("field", &t(label))]))
+}
+
+/// The currency the form gives. Every field must be given: the help page names no defaults.
+///
+/// # Errors
+/// The reason when a field is empty or not in its form.
+pub fn new_currency(f: &NewForm) -> Result<Currency, String> {
+    let texts = [
+        (&f.symbol, "currencies.new.symbol"),
+        (&f.formal_name, "currencies.new.formal_name"),
+        (&f.iso_code, "currencies.new.iso"),
+        (&f.decimal_places, "currencies.new.places"),
+        (&f.millions, "currencies.new.millions"),
+        (&f.suffix, "currencies.new.suffix"),
+        (&f.space, "currencies.new.space"),
+        (&f.word, "currencies.new.word"),
+        (&f.words_decimal_places, "currencies.new.words_places"),
+    ];
+    if let Some((_, label)) = texts.iter().find(|(text, _)| text.trim().is_empty()) {
+        return Err(tf("currencies.err.empty", &[("field", &t(label))]));
+    }
+    Ok(Currency {
+        id: CurrencyId(0),
+        symbol: f.symbol.trim().to_owned(),
+        formal_name: f.formal_name.trim().to_owned(),
+        iso_code: f.iso_code.trim().to_owned(),
+        decimal_places: places(&f.decimal_places, "currencies.new.places")?,
+        show_in_millions: yes_no(&f.millions, "currencies.new.millions")?,
+        suffix_symbol: yes_no(&f.suffix, "currencies.new.suffix")?,
+        space_between: yes_no(&f.space, "currencies.new.space")?,
+        word_after_decimal: f.word.trim().to_owned(),
+        words_decimal_places: places(&f.words_decimal_places, "currencies.new.words_places")?,
+        rates: Vec::new(),
+        tally: None,
+    })
+}
+
+/// The one currency whose symbol is `symbol`, or why there is none.
+fn currency_by_symbol(api: &Api, symbol: &str) -> Result<Currency, String> {
+    let books = match api.books().map_err(|e| e.to_string())? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Err(u.reason),
+    };
+    let named: Vec<&Currency> = books
+        .masters
+        .currencies
+        .values()
+        .filter(|c| c.symbol == symbol)
+        .collect();
+    match named.as_slice() {
+        [one] => Ok((*one).clone()),
+        [] => Err(tf("currencies.err.no_currency", &[("symbol", symbol)])),
+        [_, _, ..] => Err(tf(
+            "currencies.err.many_currencies",
+            &[("count", &named.len().to_string()), ("symbol", symbol)],
+        )),
+    }
+}
+
+/// Keeps the ledger named `name` in the currency whose symbol is `symbol` (rupees when empty),
+/// with the opening balance `typed` on `side`.
+fn set_ledger_currency(
+    api: &mut Api,
+    name: &str,
+    symbol: &str,
+    typed: Option<&crate::screens::voucher_entry::ForexText>,
+    side: ledgerly_core::DrCr,
+) -> Result<(), String> {
+    let books = match api.books().map_err(|e| e.to_string())? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Err(u.reason),
+    };
+    let named: Vec<_> = books
+        .masters
+        .ledgers
+        .values()
+        .filter(|l| l.name == name)
+        .collect();
+    let mut ledger = match named.as_slice() {
+        [one] => (*one).clone(),
+        [] => return Err(tf("currencies.err.no_ledger", &[("name", name)])),
+        [_, _, ..] => {
+            return Err(tf(
+                "currencies.err.many_ledgers",
+                &[("count", &named.len().to_string()), ("name", name)],
+            ));
+        }
+    };
+    let currency = if symbol.is_empty() {
+        None
+    } else {
+        let c = currency_by_symbol(api, symbol)?;
+        let opening = match typed {
+            None => None,
+            Some(text) => {
+                if text.symbol != c.symbol {
+                    return Err(tf(
+                        "currencies.err.opening_symbol",
+                        &[("typed", &text.symbol), ("symbol", &c.symbol)],
+                    ));
+                }
+                let rupees = text.rupees().map_err(|e| e.to_string())?;
+                ledger.opening = match side {
+                    ledgerly_core::DrCr::Dr => SignedAmount::dr(rupees),
+                    ledgerly_core::DrCr::Cr => SignedAmount::cr(rupees),
+                };
+                Some(ForexAmount {
+                    currency: c.id,
+                    amount: text.amount,
+                    rate: text.rate,
+                })
+            }
+        };
+        Some(LedgerCurrency {
+            ledger: ledger.id,
+            currency: c.id,
+            opening,
+        })
+    };
+    refusal(
+        api.execute(Command::Currency(CurrencyCommand::SetLedgerCurrency {
+            ledger: Box::new(ledger),
+            currency,
+        })),
+    )
+}
+
+/// The left of the page: the currencies, or the note saying there are none. Returns the row
+/// clicked, when one was.
+fn draw_left(ui: &mut Ui, state: &CurrenciesState, selected: usize) -> Option<usize> {
+    let read = match state {
+        CurrenciesState::Loading => {
+            icon_note(ui, NoteKind::Info, &t("currencies.loading"));
+            return None;
+        }
+        CurrenciesState::Failed(why) => {
+            icon_note(ui, NoteKind::Bad, &tf("currencies.failed", &[("why", why)]));
+            return None;
+        }
+        CurrenciesState::Ready(read) => read,
+    };
+    if read.currencies.is_empty() {
+        icon_note(ui, NoteKind::Warn, &t("currencies.empty"));
+        return None;
+    }
+    let mut clicked = None;
+    card_flush(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        let head = [
+            t("currencies.col.symbol"),
+            t("currencies.col.name"),
+            t("currencies.col.iso"),
+            t("currencies.col.places"),
+            t("currencies.col.std"),
+            t("currencies.col.from"),
+        ];
+        let head: Vec<&str> = head.iter().map(String::as_str).collect();
+        let cells = read
+            .currencies
+            .iter()
+            .map(|c| {
+                let (std, from) = c.standard.map_or((String::new(), String::new()), |(r, d)| {
+                    (r.0.normalize().to_string(), day(d))
+                });
+                let texts = [
+                    c.symbol.clone(),
+                    c.formal_name.clone(),
+                    c.iso_code.clone(),
+                    c.decimal_places.to_string(),
+                    std,
+                    from,
+                ];
+                texts
+                    .into_iter()
+                    .zip(CURRENCY_FIGURES)
+                    .map(|(text, is_figure)| {
+                        if is_figure {
+                            figure(text)
+                        } else {
+                            mock_table::text_owned(text)
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let (_, lines) =
+            mock_table::table_rows(ui, &CURRENCY_COLUMNS, Some(&head), cells, Some(selected));
+        for (at, (line, c)) in lines.iter().zip(&read.currencies).enumerate() {
+            let response = ui.interact(
+                *line,
+                ui.make_persistent_id(("currency-row", at)),
+                egui::Sense::click(),
+            );
+            a11y::name(
+                ui,
+                &response,
+                egui::Role::Row,
+                &format!("{} {}", c.symbol, c.formal_name),
+            );
+            if response.clicked() {
+                clicked = Some(at);
+            }
+        }
+    });
+    clicked
+}
+
+/// A cell of body text set at the right, as the mock sets a figure (`td.num`).
+fn figure<'a>(value: String) -> mock_table::Cell<'a> {
+    Box::new(move |ui: &mut Ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            let tk = tokens(ui);
+            ui.label(para_text(&value, TEXT_BODY, tk.text));
+        });
+    })
+}
+
+/// The ledgers kept in a currency, then the screen's keys as keycaps.
+fn draw_kept(ui: &mut Ui, state: &CurrenciesState) {
+    title(ui, &t("currencies.kept.title"));
+    let kept: &[KeptRow] = match state {
+        CurrenciesState::Ready(read) => &read.kept,
+        CurrenciesState::Loading | CurrenciesState::Failed(_) => &[],
+    };
+    let head = [t("currencies.col.ledger"), t("currencies.col.currency")];
+    let head: Vec<&str> = head.iter().map(String::as_str).collect();
+    let rows = kept
+        .iter()
+        .map(|k| {
+            vec![
+                mock_table::text_owned(k.ledger.clone()),
+                mock_table::text_owned(k.currency.clone()),
+            ]
+        })
+        .collect();
+    mock_table::table(ui, &[Width::Rest, Width::Fixed(115.0)], Some(&head), rows);
+    ui.add_space(8.0);
+    let keys = [
+        ("Alt+C", "currencies.key.new"),
+        ("Ctrl+Enter", "currencies.key.rates"),
+        ("Alt+L", "currencies.key.ledger"),
+    ];
+    let rows = keys
+        .iter()
+        .map(|(key, what)| {
+            let key = *key;
+            let cap: mock_table::Cell<'_> = Box::new(move |ui: &mut Ui| {
+                keycap(ui, key);
+            });
+            vec![cap, mock_table::muted_owned(t(what))]
+        })
+        .collect();
+    mock_table::table(ui, &[Width::Fixed(97.0), Width::Rest], None, rows);
+}
+
+/// A note over the whole width with the mock's icon at its left.
+fn icon_note(ui: &mut Ui, kind: NoteKind, text: &str) {
+    let icon = match kind {
+        NoteKind::Ok => Icon::Check,
+        NoteKind::Warn | NoteKind::Bad => Icon::Alert,
+        NoteKind::Info => Icon::Info,
+        NoteKind::Ai => Icon::Spark,
+    };
+    note_with_icon(ui, kind, icon, |ui, ink| {
+        ui.add(egui::Label::new(para_text(text, TEXT_BODY, ink)).wrap());
+    });
+}
+
+/// One labelled single-line field with its hint under it.
+fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, focus: bool) {
+    let tk = tokens(ui);
+    ui.label(RichText::new(label).size(TEXT_META).color(tk.text_2));
+    let edit = egui::TextEdit::singleline(text)
+        .font(egui::FontId::proportional(TEXT_INPUT))
+        .align(egui::Align2::LEFT_CENTER)
+        .min_size(egui::vec2(0.0, FIELD_HEIGHT))
+        .desired_width(ui.available_width());
+    let response = a11y::text_edit(ui, label, edit);
+    if focus {
+        response.request_focus();
+    }
+    ui.label(RichText::new(hint).size(TEXT_META).color(tk.text_3));
+    ui.add_space(10.0);
+}
+
+/// The open form; returns whether Save and Close were clicked.
+fn draw_form(ui: &mut Ui, form: &mut Form, error: Option<&str>, focus: bool) -> (bool, bool) {
+    match form {
+        Form::New(f) => draw_new_fields(ui, f, focus),
+        Form::Rates(f) => draw_rates_fields(ui, f, focus),
+        Form::Ledger(f) => draw_ledger_fields(ui, f, focus),
+    }
+    if let Some(error) = error {
+        icon_note(ui, NoteKind::Bad, error);
+        ui.add_space(8.0);
+    }
+    let (mut save, mut close) = (false, false);
+    ui.horizontal(|ui| {
+        save = button(
+            ui,
+            &t("currencies.btn.save"),
+            Some("Ctrl+A"),
+            ButtonKind::Primary,
+        )
+        .clicked();
+        close = button(
+            ui,
+            &t("currencies.btn.close"),
+            Some("Esc"),
+            ButtonKind::Secondary,
+        )
+        .clicked();
+    });
+    (save, close)
+}
+
+/// The new currency form's fields, in the help page's order.
+fn draw_new_fields(ui: &mut Ui, f: &mut NewForm, focus: bool) {
+    title(ui, &t("currencies.new.title"));
+    let fields: [(&mut String, &str, &str); 9] = [
+        (
+            &mut f.symbol,
+            "currencies.new.symbol",
+            "currencies.hint.symbol",
+        ),
+        (
+            &mut f.formal_name,
+            "currencies.new.formal_name",
+            "currencies.hint.formal_name",
+        ),
+        (&mut f.iso_code, "currencies.new.iso", "currencies.hint.iso"),
+        (
+            &mut f.decimal_places,
+            "currencies.new.places",
+            "currencies.hint.places",
+        ),
+        (
+            &mut f.millions,
+            "currencies.new.millions",
+            "currencies.hint.yes_no",
+        ),
+        (
+            &mut f.suffix,
+            "currencies.new.suffix",
+            "currencies.hint.yes_no",
+        ),
+        (
+            &mut f.space,
+            "currencies.new.space",
+            "currencies.hint.yes_no",
+        ),
+        (&mut f.word, "currencies.new.word", "currencies.hint.word"),
+        (
+            &mut f.words_decimal_places,
+            "currencies.new.words_places",
+            "currencies.hint.words_places",
+        ),
+    ];
+    for (at, (text, label, hint)) in fields.into_iter().enumerate() {
+        field(ui, &t(label), text, &t(hint), focus && at == 0);
+    }
+}
+
+/// The rates of exchange form's fields.
+fn draw_rates_fields(ui: &mut Ui, f: &mut RatesForm, focus: bool) {
+    title(ui, &t("currencies.rates.title"));
+    let fields: [(&mut String, &str, &str); 5] = [
+        (
+            &mut f.currency,
+            "currencies.rates.currency",
+            "currencies.hint.currency",
+        ),
+        (&mut f.date, "currencies.rates.date", "currencies.hint.date"),
+        (&mut f.standard, "currencies.new.std", "currencies.hint.std"),
+        (
+            &mut f.selling,
+            "currencies.new.selling",
+            "currencies.hint.may_be_empty",
+        ),
+        (
+            &mut f.buying,
+            "currencies.new.buying",
+            "currencies.hint.may_be_empty",
+        ),
+    ];
+    for (at, (text, label, hint)) in fields.into_iter().enumerate() {
+        field(ui, &t(label), text, &t(hint), focus && at == 1);
+    }
+}
+
+/// The ledger currency form's fields.
+fn draw_ledger_fields(ui: &mut Ui, f: &mut LedgerForm, focus: bool) {
+    title(ui, &t("currencies.ledger.title"));
+    let fields: [(&mut String, &str, &str); 4] = [
+        (
+            &mut f.ledger,
+            "currencies.ledger.ledger",
+            "currencies.hint.ledger",
+        ),
+        (
+            &mut f.currency,
+            "currencies.rates.currency",
+            "currencies.hint.currency",
+        ),
+        (
+            &mut f.opening,
+            "currencies.ledger.opening",
+            "currencies.hint.opening",
+        ),
+        (
+            &mut f.side,
+            "currencies.ledger.side",
+            "currencies.hint.side",
+        ),
+    ];
+    for (at, (text, label, hint)) in fields.into_iter().enumerate() {
+        field(ui, &t(label), text, &t(hint), focus && at == 0);
+    }
+}
+
+impl Screen for CurrenciesScreen {
+    fn title(&self, _tr: &crate::i18n::Tr) -> String {
+        t("currencies.title")
+    }
+
+    fn subtitle(&self, _tr: &crate::i18n::Tr) -> Option<String> {
+        Some(t("currencies.sub"))
+    }
+
+    fn key_bar_name(&self, _tr: &crate::i18n::Tr) -> String {
+        match &self.form {
+            Some(Form::New(_)) => t("currencies.new.title"),
+            Some(Form::Rates(_)) => t("currencies.rates.title"),
+            Some(Form::Ledger(_)) => t("currencies.ledger.title"),
+            None => t("currencies.title"),
+        }
+    }
+
+    fn keys(&self, _tr: &crate::i18n::Tr) -> Vec<KeyHint> {
+        match &self.form {
+            Some(_) => vec![
+                KeyHint::new("Ctrl+A", t("currencies.kb.save")),
+                KeyHint::new("Tab", t("currencies.kb.next")),
+                KeyHint::new("Esc", t("currencies.kb.close")),
+            ],
+            None => vec![
+                KeyHint::new("J / K", t("currencies.kb.move")),
+                KeyHint::new("Alt+C", t("currencies.kb.new")),
+                KeyHint::new("Ctrl+Enter", t("currencies.kb.rates")),
+                KeyHint::new("Alt+L", t("currencies.kb.ledger")),
+            ],
+        }
+    }
+
+    fn cursor_label(&self, _ctx: &AppCtx) -> Option<String> {
+        self.currencies()
+            .get(self.selected)
+            .map(|c| format!("{} {}", c.symbol, c.formal_name))
+    }
+
+    fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        let worker = ctx.api.as_ref();
+        if let Some(w) = worker {
+            self.tick(w);
+        }
+        if self.is_busy() {
+            ui.ctx().request_repaint();
+        }
+        self.handle_keys(ui, worker);
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                self.draw(ui, worker);
+            });
+        ScreenAction::Stay
+    }
+}

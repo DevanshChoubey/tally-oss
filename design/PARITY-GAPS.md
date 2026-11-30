@@ -679,7 +679,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   first category (Primary Cost Category) and has no category list. The item invoice does not open
   cost centres; a line there is saved without them.
 
-### Multiple currencies (round s26, engine, API and CLI)
+### Multiple currencies (round s26, engine, API, CLI and app)
 
 - Built in s26: currency masters, rates of exchange by date (standard, selling, buying), ledgers
   kept in a currency with an opening in it, and vouchers carrying a foreign amount and rate per
@@ -693,6 +693,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   journal that moves the gain or loss to the forex ledger. CLI: `ledgerly export forex FILE
   --as-of DATE [--ledger NAME [--vouchers [--from DATE]] | --receivables | --payables] --out PATH`
   and `ledgerly forex-adjust FILE --as-of DATE --forex-ledger NAME`.
+- Built in s26, in the app: the Currencies screen (Ctrl+K, Currencies; mock `currencies.*`)
+  lists the currencies with their latest Standard Rate and the ledgers kept in a currency, and
+  creates a currency (Alt+C, the nine fields of create-alter-or-delete-currencies, all required:
+  the page gives no defaults), enters the rates of exchange for a date (Ctrl+Enter) and keeps a
+  ledger in a currency with its opening typed as `$100 @ 80` (Alt+L). A voucher line takes an
+  amount in a currency as `$500 @ 82` (mock `contra.forex`), worth amount x rate to the nearest
+  paisa; each bill of the line takes the line's amount, or its own typed `$` amount when the line
+  has several. The Unadjusted Forex Gain/Loss statement is on the report menu (mock
+  `forex.default`). The company setup row "Multiple currencies" has no switch: the help pages name
+  none, and currencies are always on.
+- **DELIBERATE** the rate of exchange on a voucher is always typed: the FAQ has the rate typed
+  after the amount, and no page read (currency FAQ, set-up-forex-rates, read 2026-11-30) says
+  which rate a voucher fills in by itself, so `$500` without `@ rate` is refused, not valued at a
+  guessed rate.
+- Not yet in the app (unfinished in s26, reachable from the CLI and the API): the Ledger Forex
+  Gain/Loss Statement of one ledger, a ledger's vouchers with their forex details, the
+  receivables and payables in a foreign currency, the adjustment journal, and altering or
+  deleting a currency.
 - **DELIBERATE** the Forex Gain/Loss column is the entry the adjustment journal makes on the forex
   ledger: Dr is a loss, Cr a gain. The FAQ calls its realised purchase paid at a higher rate a
   loss but its unrealised purchase valued at a higher rate a gain of 500, though both raise what is

@@ -28,6 +28,12 @@ pub enum AmountError {
         /// The text.
         text: String,
     },
+    /// An amount in a foreign currency (`$500 @ 82`, round s26) that cannot be valued.
+    #[error("{reason}")]
+    Forex {
+        /// What is wrong.
+        reason: String,
+    },
     /// A literal finer than a paisa, such as `0.005` or `42000.0040000`.
     #[error("'{text}' has more than two decimal places; an amount is in rupees and paise")]
     TooManyDecimals {
@@ -282,6 +288,10 @@ pub fn eval_amount(input: &str) -> Result<Paise, AmountError> {
     let text = input.trim();
     if text.is_empty() {
         return Err(AmountError::Empty);
+    }
+    // An amount in a foreign currency is worth its amount times its rate (s26).
+    if let Some(forex) = super::forex::parse_forex(text) {
+        return forex?.rupees();
     }
     if let Some(ch) = text.chars().find(|c| !allowed_in_amount(*c)) {
         return Err(AmountError::BadChar { ch });

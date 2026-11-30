@@ -1806,6 +1806,13 @@
    "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."
   },
   {
+   "id": "contra.forex",
+   "kind": "happy",
+   "hash": "screen=contra&state=forex",
+   "title": "Contra, dollars into the Dollar Account",
+   "description": "$500 bought at 82 into the Dollar Account, kept in USD: the amount is typed with its symbol and rate, and the line is worth 41,000.00, from Saptagiri Commercial Bank A/c."
+  },
+  {
    "id": "contra.validation-error",
    "kind": "validation-error",
    "hash": "screen=contra&state=validation-error",
@@ -1918,6 +1925,13 @@
    "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."
   },
   {
+   "id": "forex.default",
+   "kind": "happy",
+   "hash": "screen=forex&state=default",
+   "title": "Unadjusted forex gain/loss",
+   "description": "Each bill and ledger open in a foreign currency, with its foreign amount, its rate of exchange and the Forex Rate of the day, and the gain or loss the adjustment journal would take to the forex ledger, from the report engine."
+  },
+  {
    "id": "cheque-register.default",
    "kind": "happy",
    "hash": "screen=cheque-register&state=default",
@@ -1958,6 +1972,34 @@
    "hash": "screen=funds-flow&state=summary",
    "title": "Funds flow, summary of a month",
    "description": "One month's sources and applications of funds: the nett profit or loss and the balance sheet groups that moved, and the funds flow."
+  },
+  {
+   "id": "currencies.default",
+   "kind": "happy",
+   "hash": "screen=currencies&state=default",
+   "title": "Currencies",
+   "description": "The company's foreign currencies with the Std Rate in force, and the ledgers kept in a currency."
+  },
+  {
+   "id": "currencies.new",
+   "kind": "happy",
+   "hash": "screen=currencies&state=new",
+   "title": "Currencies, new currency",
+   "description": "Alt+C: the nine fields of a currency, empty, in the order the currency master gives them."
+  },
+  {
+   "id": "currencies.rates",
+   "kind": "happy",
+   "hash": "screen=currencies&state=rates",
+   "title": "Currencies, rates of exchange",
+   "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date."
+  },
+  {
+   "id": "currencies.ledger",
+   "kind": "happy",
+   "hash": "screen=currencies&state=ledger",
+   "title": "Currencies, keep a ledger in a currency",
+   "description": "Alt+L: a ledger, the currency it is kept in and its opening balance in that currency with the rate."
   },
   {
    "id": "cheque-book.default",

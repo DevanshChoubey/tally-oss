@@ -122,6 +122,16 @@ pub enum DraftError {
     /// Money arithmetic overflowed.
     #[error(transparent)]
     Money(#[from] MoneyError),
+    /// An amount in a foreign currency that cannot go on the line (round s26): a symbol no
+    /// currency has, a ledger kept in a currency given another amount, or a bill with no amount in
+    /// the line's currency.
+    #[error("line {line}: {reason}")]
+    Forex {
+        /// 1-based line number.
+        line: usize,
+        /// What is wrong.
+        reason: String,
+    },
     /// A line has an amount without a ledger, or a ledger without an amount.
     #[error("line {line} is incomplete: it needs both a ledger and an amount")]
     IncompleteLine {
@@ -390,7 +400,19 @@ impl VoucherDraft {
             }
             .into());
         }
-        Ok(Outcome::Value(self.voucher_with(date, lines)))
+        let rows: Vec<(usize, &DraftRow)> = self.built_rows().collect();
+        let forex = super::forex::forex_of(masters, &rows, &lines)?;
+        let mut voucher = self.voucher_with(date, lines);
+        voucher.forex = forex;
+        Ok(Outcome::Value(voucher))
+    }
+
+    /// The rows [`VoucherDraft::build_lines`] makes lines of, with their indexes, in order.
+    fn built_rows(&self) -> impl Iterator<Item = (usize, &DraftRow)> {
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| !r.is_blank() || (*i == 0 && self.is_single_entry()))
     }
 
     /// The ledger lines of the draft and its date, with no check that they balance: what the foot
@@ -409,12 +431,7 @@ impl VoucherDraft {
             return Err(VoucherError::BeforeBooksBegin { date, books_begin }.into());
         }
         let mut lines = Vec::new();
-        for (i, row) in self
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(i, r)| !r.is_blank() || (*i == 0 && self.is_single_entry()))
-        {
+        for (i, row) in self.built_rows() {
             match self.line_for(masters, i, row)? {
                 Outcome::Value(line) => lines.push(line),
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

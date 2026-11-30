@@ -21,6 +21,9 @@ use crate::ui::{a11y, bold_font, kind, tokens};
 const LABEL_HEADING: &str = "Particulars";
 /// The engine's title of the Cheque Register (`ledgerly-reports/src/cheque_register.rs`).
 const CHEQUE_REGISTER_TITLE: &str = "Cheque Register";
+/// The forex statement's columns that the engine writes as text but the mock right-aligns
+/// (`ledgerly-reports/src/forex.rs`, index.html `forex.default`).
+const FOREX_FIGURES: [&str; 3] = ["Forex Amount", "Rate of Exchange", "Forex Rate"];
 /// Heading of the label column of the group ledgers report (index.html:1600, "Ledger or group").
 const GROUP_LABEL_HEADING: &str = "Ledger or group";
 /// Width a figure column takes when there is room (the table's earlier width).
@@ -91,6 +94,15 @@ pub fn column_kinds(report: &ViewReport) -> Vec<ColumnKind> {
             // The Cheque Register's counts are words to the engine but figures in the mock
             // (index.html `cheque-register.default`: every count column is `num`).
             if report.title == CHEQUE_REGISTER_TITLE {
+                return ColumnKind::Figure;
+            }
+            // The forex statement's foreign amounts and rates are words to the engine but
+            // figures in the mock (index.html `forex.default`: each is `num`).
+            if report
+                .columns
+                .get(i)
+                .is_some_and(|c| FOREX_FIGURES.contains(&c.as_str()))
+            {
                 return ColumnKind::Figure;
             }
             report
@@ -1036,6 +1048,45 @@ mod provisional_marks {
         // capture): the bank's name is shown whole.
         let cols = Columns::new(&r, 1022.0);
         assert!(cols.label.1 - cols.label.0 >= 300.0, "{:?}", cols.label);
+    }
+
+    #[test]
+    fn the_forex_amounts_and_rates_sit_at_the_right_like_figures() {
+        // provenance: derived from design/mock-v2/index.html `forex.default` (s26): Forex Amount,
+        // Rate of Exchange and Forex Rate are `class="num"` though the engine writes them as text
+        // ("$ 500.00 Dr", "83"); the Date column stays text.
+        let cols = [
+            "Date",
+            "Forex Amount",
+            "Rate of Exchange",
+            "Forex Rate",
+            "Forex Gain/Loss",
+        ];
+        let text = |t: &str| ViewCell::Text(t.to_owned());
+        let r = report(
+            &cols,
+            vec![line(
+                "GAI/01",
+                vec![
+                    text("14 Nov 2026"),
+                    text("$ 1000.00 Dr"),
+                    text("83"),
+                    text("84"),
+                    ViewCell::Amount(SignedAmount::cr(Paise::new(100_000))),
+                ],
+            )],
+            Vec::new(),
+        );
+        assert_eq!(
+            column_kinds(&r),
+            vec![
+                ColumnKind::Text,
+                ColumnKind::Figure,
+                ColumnKind::Figure,
+                ColumnKind::Figure,
+                ColumnKind::Figure,
+            ]
+        );
     }
 
     fn line(label: &str, cells: Vec<ViewCell>) -> ViewRow {

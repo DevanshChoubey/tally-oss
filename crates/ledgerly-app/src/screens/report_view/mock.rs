@@ -9,7 +9,7 @@
 //! overdue), the column is left out or shows the engine's own wording, and
 //! `design/PARITY-GAPS.md` says so.
 
-use ledgerly_api::{AuditReportKind, ReportKind};
+use ledgerly_api::{AuditReportKind, ForexReport, ReportKind};
 use ledgerly_core::{Date, Period, StockItemId};
 
 use super::{ViewCell, ViewDetail, ViewKey, ViewReport, ViewRow, ViewRowKind};
@@ -309,6 +309,8 @@ pub(super) enum Mock {
     Ratios,
     /// `cash-flow.*` and `funds-flow.*` (round s26): the flow reports.
     Flow(super::flow_look::FlowLook),
+    /// `forex.default` (round s26): the Unadjusted Forex Gain/Loss statement.
+    Forex,
 }
 
 impl Mock {
@@ -324,6 +326,7 @@ impl Mock {
             ReportKind::BatchSummary => Some(Mock::Batches),
             ReportKind::CostCategorySummary => Some(Mock::CostSummary),
             ReportKind::ChequeRegister => Some(Mock::Cheques),
+            ReportKind::Forex(ForexReport::Unadjusted) => Some(Mock::Forex),
             ReportKind::ProfitAndLoss => Some(Mock::ProfitLoss),
             ReportKind::Audit(AuditReportKind::EditLog) => Some(Mock::Audit(AuditTab::EditLog)),
             ReportKind::Audit(AuditReportKind::IntegrityCertificate) => {
@@ -345,7 +348,11 @@ impl Mock {
             | ReportKind::Register(_)
             | ReportKind::CostCentreBreakup(_)
             | ReportKind::CostLedgerBreakup(_)
-            | ReportKind::Forex(_) => None,
+            | ReportKind::Forex(
+                ForexReport::Ledger(_)
+                | ForexReport::LedgerVouchers(_)
+                | ForexReport::Outstanding { .. },
+            ) => None,
             ReportKind::Analysis(kind) => super::flow_look::mock_of(kind),
         }
     }
@@ -363,6 +370,7 @@ impl Mock {
             Mock::Audit(_) => "Audit",
             Mock::CostSummary => "Cost category summary",
             Mock::Cheques => "Cheque register",
+            Mock::Forex => "Unadjusted forex gain/loss",
             Mock::Ratios => "Ratio Analysis",
             Mock::Flow(f) => f.page_title(),
         }
@@ -382,7 +390,8 @@ impl Mock {
             | Mock::ProfitLoss
             | Mock::Audit(_)
             | Mock::CostSummary
-            | Mock::Cheques => self.page_title(),
+            | Mock::Cheques
+            | Mock::Forex => self.page_title(),
         }
     }
 
@@ -393,6 +402,7 @@ impl Mock {
             Mock::CostSummary => "Cost centres",
             Mock::Ratios => "Ratio analysis",
             Mock::Flow(f) => f.crumb(),
+            Mock::Forex => "Forex gain/loss",
             Mock::Trial
             | Mock::Stock
             | Mock::Godowns
@@ -456,6 +466,7 @@ impl Mock {
                     &[("start", &start), ("end", &day(period.to()))],
                 )
             }
+            Mock::Forex => tf("report.sub.forex", &[("date", &day(as_of))]),
             Mock::Cheques => {
                 // index.html `cheque-register.default`: "1 Apr to 20 Nov 2026 · ...".
                 let from = period.from();
@@ -505,7 +516,7 @@ impl Mock {
                 vec![("J / K", "Move"), ("Enter", "Open ledger"), ("Esc", "Back")]
             }
             Mock::Stock => vec![("J / K", "Move"), ("Enter", "Stock items"), ("Esc", "Back")],
-            Mock::Batches | Mock::Cheques => vec![("J / K", "Move"), ("Esc", "Back")],
+            Mock::Batches | Mock::Cheques | Mock::Forex => vec![("J / K", "Move"), ("Esc", "Back")],
             Mock::Godowns => vec![
                 ("J / K", "Move"),
                 ("Alt+F1", "Condensed or detailed"),
@@ -863,6 +874,7 @@ pub(super) fn provisional_banner(
         | Mock::Audit(_)
         | Mock::CostSummary
         | Mock::Cheques
+        | Mock::Forex
         | Mock::Ratios
         | Mock::Flow(_) => None,
     }
@@ -1535,6 +1547,32 @@ mod tests {
             "1 Apr to 20 Nov 2026 \u{b7} cheques issued from each bank account, by status"
         );
         assert_eq!(cheques.keys(), vec![("J / K", "Move"), ("Esc", "Back")]);
+    }
+
+    #[test]
+    fn the_forex_statement_is_worded_as_the_mock_words_it() {
+        // provenance: derived from design/mock-v2/index.html `forex.default` (s26): title and
+        // crumb "Unadjusted forex gain/loss", key bar name "Forex gain/loss", subtitle "As at 20 Nov
+        // 2026 · bills and ledgers in a foreign currency, valued at the Forex Rate", keys J / K
+        // Move, Esc Back. The other forex reports keep the generic look. Written after the look;
+        // seen failing (2026-11-30) with the key bar name mutated to "Forex gain or loss".
+        let as_of = date!(2026 - 11 - 20);
+        let period = ledgerly_core::Period::new(date!(2026 - 04 - 01), as_of).unwrap();
+        let forex = Mock::of(&ReportKind::Forex(ForexReport::Unadjusted)).unwrap();
+        assert_eq!(forex.page_title(), "Unadjusted forex gain/loss");
+        assert_eq!(forex.crumb(), "Unadjusted forex gain/loss");
+        assert_eq!(forex.key_bar_name(), "Forex gain/loss");
+        assert_eq!(
+            forex.subtitle(as_of, period, ViewDetail::Condensed),
+            "As at 20 Nov 2026 \u{b7} bills and ledgers in a foreign currency, valued at the Forex Rate"
+        );
+        assert_eq!(forex.keys(), vec![("J / K", "Move"), ("Esc", "Back")]);
+        assert_eq!(
+            Mock::of(&ReportKind::Forex(ForexReport::Outstanding {
+                receivable: true
+            })),
+            None
+        );
     }
 
     fn cr(n: i64) -> ViewCell {
