@@ -26,7 +26,7 @@ use std::time::Duration;
 use egui::epaint::ClippedShape;
 use egui::{Event, Key, Modifiers, RawInput, Shape};
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::{DeductorDetails, TcsLedgerRole};
+use ledgerly_api::tds::masters::{DeductorDetails, ReceiptCollection, TcsLedgerRole};
 use ledgerly_api::tds::rules::{DeducteeType, DeductorOffice, DeductorStatus, TcsNature};
 use ledgerly_app::screens::item_invoice::{Field, InvoiceMode, ItemInvoiceScreen};
 use ledgerly_app::worker::ApiWorker;
@@ -275,7 +275,9 @@ fn tcs_on_sales(api: &mut ledgerly_api::Api, books: &ledgerly_model::Books) {
         responsible_name: "Meera Patwardhan".to_owned(),
         responsible_designation: "Director".to_owned(),
         buyer_years: std::collections::BTreeMap::new(),
+        bank: false,
         statement: Box::default(),
+        seller_years: std::collections::BTreeMap::new(),
     };
     assert_eq!(
         api.set_deductor_details(TaxKind::Tcs, Some(&details))
@@ -295,6 +297,8 @@ fn tcs_on_sales(api: &mut ledgerly_api::Api, books: &ledgerly_model::Books) {
                 buyer: DeducteeType::Company,
                 manufacturing_declaration: false,
                 certificates: Vec::new(),
+                sale_of_goods: ReceiptCollection::NotApplicable,
+                non_filer_years: std::collections::BTreeMap::new(),
             },
         ),
     ] {

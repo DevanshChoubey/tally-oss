@@ -13,18 +13,22 @@
 //! * TCS: one debit line on a buyer ledger; credit lines on goods ledgers of one nature and on
 //!   tax ledgers only. The base is the buyer's debit before TCS, the amount payable by the buyer
 //!   (1961 s.206C(1); 2025 s.394(1)).
+//! * TCS at receipt on the sale of goods (1961 s.206C(1H), to 31-3-2025): a receipt voucher
+//!   crediting one buyer whose receipts collect TCS, and debiting one cash or bank ledger. The
+//!   base is the buyer's credit; the TCS duty ledger is credited and the cash or bank debit rises
+//!   by the tax (help.tallysolutions.com/tally/tcs-on-advance-receipts/, read 2026-11-30).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{DrCr, FinancialYear, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
-use ledgerly_model::{Books, LedgerLine, Voucher, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherStatus};
 use ledgerly_tds::{
-    DeductionStatus, EarlierCredit, TcsInput, TcsNature, TcsWorking, TdsInput, TdsNature,
-    TdsWorking, collect_tcs, deduct_tds,
+    DeductionStatus, EarlierCredit, ReceiptTcsInput, TcsInput, TcsNature, TcsWorking, TdsInput,
+    TdsNature, TdsWorking, collect_tcs, collect_tcs_on_receipt, deduct_tds,
 };
 
 use super::TaxKind;
-use super::masters::{TcsLedgerRole, TdsLedgerRole};
+use super::masters::{ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -309,6 +313,7 @@ impl Api {
         let Some(TdsLedgerRole::Deductee {
             deductee,
             certificates,
+            age,
         }) = roles.get(&shape.party)
         else {
             return unsupported("TDS without one deductee", "The party is not a deductee.");
@@ -323,6 +328,17 @@ impl Api {
             .iter()
             .find(|c| c.nature == shape.nature && c.certificate.covers(voucher.date))
             .map(|c| c.certificate.clone());
+        // The age matters only for interest paid by a bank; elsewhere an unsettled age is not
+        // asked.
+        let senior_citizen = match age.senior_citizen(voucher.date)? {
+            Outcome::Value(senior) => senior,
+            Outcome::Unsupported(u) => {
+                if deductor.bank && shape.nature == TdsNature::Interest {
+                    return Ok(Outcome::Unsupported(u));
+                }
+                None
+            }
+        };
         // The buyer answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
         let input = TdsInput {
@@ -335,6 +351,8 @@ impl Api {
             amount: shape.base,
             earlier: earlier_credits(&books, &roles, voucher, shape.party)?,
             buyer: deductor.buyer_years.get(&year.start.year()).copied(),
+            bank_payer: deductor.bank,
+            senior_citizen,
         };
         Ok(deduct_tds(&input)?.map(Some))
     }
@@ -439,10 +457,23 @@ impl Api {
             buyer,
             manufacturing_declaration,
             certificates,
+            sale_of_goods,
+            non_filer_years,
         }) = roles.get(&shape.party)
         else {
             return unsupported("TCS without one buyer", "The party is not a TCS buyer.");
         };
+        if shape.bank.is_none()
+            && *sale_of_goods != ReceiptCollection::NotApplicable
+            && voucher.date < SALE_OF_GOODS_OMITTED
+        {
+            return unsupported(
+                "TCS on a sale to a buyer collected from at receipt",
+                "Before 1-4-2025 s.206C(1H) excludes goods TCS is collected on at sale, but a \
+                 receipt from this buyer cannot tell which goods it pays for; record the buyer's \
+                 receipts and sales of these goods under a separate ledger.",
+            );
+        }
         let pan_furnished = books
             .masters
             .ledgers
@@ -453,6 +484,25 @@ impl Api {
             .iter()
             .find(|c| c.nature == shape.nature && c.certificate.covers(voucher.date))
             .map(|c| c.certificate.clone());
+        if shape.bank.is_some() {
+            let Some(details) = self.deductor_details(TaxKind::Tcs)? else {
+                return unsupported("TCS not enabled", "Enable TCS for the company.");
+            };
+            let year =
+                FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
+            let input = ReceiptTcsInput {
+                date: voucher.date,
+                buyer: *buyer,
+                pan_furnished,
+                seller: details.seller_years.get(&year.start.year()).copied(),
+                non_filer: non_filer_years.get(&year.start.year()).copied(),
+                buyer_deducted_tds: *sale_of_goods == ReceiptCollection::BuyerDeductsTds,
+                certificate,
+                earlier: earlier_receipts(&books, voucher, shape.party)?,
+                amount: shape.base,
+            };
+            return Ok(collect_tcs_on_receipt(&input)?);
+        }
         let input = TcsInput {
             date: voucher.date,
             nature: shape.nature,
@@ -485,8 +535,22 @@ impl Api {
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // A receipt's answer does not depend on its TCS lines: where nothing applies (from
+        // 1-4-2025, or not a seller) the receipt is left as entered, with any TCS line on it.
+        if shape.bank.is_some() {
+            match self.tcs_working(&voucher)? {
+                Outcome::Value(Some(_)) => {}
+                Outcome::Value(None) => {
+                    voucher.extra.remove(TCS_WORKING_KEY);
+                    return Ok(Outcome::Value(voucher));
+                }
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            }
+        }
         let is_duty = |l: LedgerId| matches!(roles.get(&l), Some(TcsLedgerRole::Duty { .. }));
-        if !strip_duty_lines(&mut voucher, &is_duty, shape.party_index, DrCr::Dr)? {
+        // On a sale the buyer is debited with the tax; on a receipt, the cash or bank ledger.
+        let (raised_index, raised) = shape.bank.unwrap_or((shape.party_index, shape.party));
+        if !strip_duty_lines(&mut voucher, &is_duty, raised_index, DrCr::Dr)? {
             return unsupported(
                 "TCS line that cannot be re-worked",
                 "Remove the TCS line by hand and apply TCS again.",
@@ -507,10 +571,7 @@ impl Api {
                     ),
                 );
             };
-            let party_index = voucher
-                .ledger_lines
-                .iter()
-                .position(|l| l.ledger == shape.party);
+            let party_index = voucher.ledger_lines.iter().position(|l| l.ledger == raised);
             let Some(party) = party_index.and_then(|i| voucher.ledger_lines.get_mut(i)) else {
                 return unsupported("TCS without one buyer", "The buyer line is missing.");
             };
@@ -610,6 +671,114 @@ struct TcsShape {
     party: LedgerId,
     nature: TcsNature,
     base: Paise,
+    /// On a receipt, the cash or bank line (its index and ledger), whose debit takes the tax.
+    bank: Option<(usize, LedgerId)>,
+}
+
+/// The third proviso to 1961 s.206C(1H) (Act 7 of 2025): no TCS at receipt from this date.
+const SALE_OF_GOODS_OMITTED: time::Date = time::macros::date!(2025 - 04 - 01);
+
+fn is_receipt(books: &Books, v: &Voucher) -> bool {
+    books.masters.voucher_types.get(&v.type_id).map(|t| t.base) == Some(BaseVoucherKind::Receipt)
+}
+
+/// The amounts received from `party` on receipt vouchers earlier in the financial year: dated
+/// before `current`, or on its date and entered before it (a lower id; a voucher not yet entered,
+/// id 0, comes after every voucher of its date).
+fn earlier_receipts(books: &Books, current: &Voucher, party: LedgerId) -> Result<Paise, ApiError> {
+    let year = FinancialYear::containing(current.date)
+        .and_then(FinancialYear::period)
+        .map_err(ledgerly_tds::TdsError::from)?;
+    let order = |v: &Voucher| (v.date, if v.id.0 == 0 { u64::MAX } else { v.id.0 });
+    let mut total = Paise::ZERO;
+    for v in books.vouchers.values() {
+        if !counts(v)
+            || v.id == current.id
+            || !year.contains(v.date)
+            || order(v) >= order(current)
+            || !is_receipt(books, v)
+        {
+            continue;
+        }
+        for line in v.ledger_lines.iter().filter(|l| l.ledger == party) {
+            if line.amount.side == DrCr::Cr {
+                total = total
+                    .checked_add(line.amount.amount)
+                    .map_err(ledgerly_tds::TdsError::from)?;
+            }
+        }
+    }
+    Ok(total)
+}
+
+/// A receipt crediting one buyer whose receipts collect TCS on the sale of goods, or `None`.
+fn receipt_shape(
+    v: &Voucher,
+    roles: &BTreeMap<LedgerId, TcsLedgerRole>,
+    books: &Books,
+) -> Result<Outcome<Option<TcsShape>>, ApiError> {
+    if !is_receipt(books, v) {
+        return Ok(Outcome::Value(None));
+    }
+    let collecting = |l: LedgerId| {
+        matches!(
+            roles.get(&l),
+            Some(TcsLedgerRole::Buyer { sale_of_goods, .. })
+                if *sale_of_goods != ReceiptCollection::NotApplicable
+        )
+    };
+    let parties: Vec<usize> = v
+        .ledger_lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| collecting(l.ledger))
+        .map(|(i, _)| i)
+        .collect();
+    let [party_index] = parties[..] else {
+        if parties.is_empty() {
+            return Ok(Outcome::Value(None));
+        }
+        return unsupported(
+            "TCS at receipt from several buyers",
+            "Enter one receipt for each buyer.",
+        );
+    };
+    let Some(party) = v.ledger_lines.get(party_index) else {
+        return unsupported("TCS without one buyer", "The buyer line is missing.");
+    };
+    if party.amount.side != DrCr::Cr || !v.inventory_lines.is_empty() {
+        return unsupported(
+            "TCS at receipt on this receipt",
+            "The receipt must credit the buyer with the amount received, without items.",
+        );
+    }
+    let mut banks = Vec::new();
+    for (i, line) in v.ledger_lines.iter().enumerate() {
+        if i == party_index || matches!(roles.get(&line.ledger), Some(TcsLedgerRole::Duty { .. })) {
+            continue;
+        }
+        if line.amount.side == DrCr::Cr {
+            return unsupported(
+                "TCS at receipt with other credits",
+                "The amount received for goods cannot be told apart; enter the other credits on \
+                 their own receipt.",
+            );
+        }
+        banks.push((i, line.ledger));
+    }
+    let [bank] = banks[..] else {
+        return unsupported(
+            "TCS at receipt without one cash or bank line",
+            "The receipt needs exactly one cash or bank ledger debited.",
+        );
+    };
+    Ok(Outcome::Value(Some(TcsShape {
+        party_index,
+        party: party.ledger,
+        nature: TcsNature::SaleOfGoods,
+        base: party.amount.amount,
+        bank: Some(bank),
+    })))
 }
 
 fn tcs_shape(
@@ -640,7 +809,7 @@ fn tcs_shape(
         }
     }
     let Some(&nature) = natures.first() else {
-        return Ok(Outcome::Value(None));
+        return receipt_shape(v, roles, books);
     };
     if natures.len() > 1 {
         return unsupported(
@@ -667,7 +836,8 @@ fn tcs_shape(
     if line.amount.side != DrCr::Dr {
         return unsupported(
             "TCS where the buyer is credited",
-            "TCS at receipt (an advance) is not built; collect on the sale that debits the buyer.",
+            "TCS on goods is collected on the sale that debits the buyer; at receipt only for \
+             the sale of goods (s.206C(1H)), on a receipt without goods ledgers.",
         );
     }
     Ok(Outcome::Value(Some(TcsShape {
@@ -675,6 +845,7 @@ fn tcs_shape(
         party: line.ledger,
         nature,
         base: line.amount.amount,
+        bank: None,
     })))
 }
 

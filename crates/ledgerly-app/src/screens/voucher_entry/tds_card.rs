@@ -236,6 +236,7 @@ fn basis(tr: &Tr, rate_basis: RateBasis, certificate: Option<&str>) -> String {
     match rate_basis {
         RateBasis::Normal => tr.t("voucher.tds.pan_given"),
         RateBasis::NoPan => tr.t("voucher.tds.no_pan"),
+        RateBasis::NonFiler => tr.t("voucher.tcs.non_filer"),
         RateBasis::LowerCertificate => tr.tf(
             "voucher.tds.certificate",
             &[("number", certificate.unwrap_or_default())],
@@ -289,7 +290,7 @@ fn grid(ui: &mut Ui, id: &str, rows: &[(String, String)], tax_label: &str, tax: 
 
 fn draw_tcs(ui: &mut Ui, tr: &Tr, w: &TcsWorking, posted: &[Posted]) {
     let t = tokens(ui);
-    let rows: Vec<(String, String)> = vec![
+    let mut rows: Vec<(String, String)> = vec![
         (tr.t("voucher.tds.provision"), w.section.clone()),
         (tr.t("voucher.tcs.nature"), w.nature.label().to_owned()),
         (
@@ -301,8 +302,15 @@ fn draw_tcs(ui: &mut Ui, tr: &Tr, w: &TcsWorking, posted: &[Posted]) {
                 w.rate.0.normalize()
             ),
         ),
-        (tr.t("voucher.tcs.this_sale"), amount(w.base)),
     ];
+    match w.taxed {
+        // At receipt (s.206C(1H)): the receipt, and the part of it above the year's limit.
+        Some(taxed) => {
+            rows.push((tr.t("voucher.tcs.this_receipt"), amount(w.base)));
+            rows.push((tr.t("voucher.tcs.above_limit"), amount(taxed)));
+        }
+        None => rows.push((tr.t("voucher.tcs.this_sale"), amount(w.base))),
+    }
     grid(
         ui,
         "voucher-tcs-working",
@@ -315,6 +323,8 @@ fn draw_tcs(ui: &mut Ui, tr: &Tr, w: &TcsWorking, posted: &[Posted]) {
         TcsStatus::Collected if posted.is_empty() => tr.t("voucher.tds.nothing_posted"),
         TcsStatus::Collected => saving_posts(tr, posted),
         TcsStatus::ManufacturingDeclaration => tr.t("voucher.tcs.declaration"),
+        TcsStatus::BelowThreshold => tr.t("voucher.tcs.below_limit"),
+        TcsStatus::BuyerDeductedTds => tr.t("voucher.tcs.buyer_deducts"),
     };
     let _said = para(ui, &said, TEXT_META, t.text_2);
 }

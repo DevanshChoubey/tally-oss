@@ -24,6 +24,7 @@ use ledgerly_core::{Date, Outcome, Paise, Rate};
 
 use crate::error::TdsError;
 use crate::nature::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
+use crate::pack::{S194A, S393_5II_OTHER, S393_5II_SENIOR, S393_5III};
 
 /// Which statement, and so which file format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -168,6 +169,8 @@ pub enum RowReason {
     Certificate,
     /// The higher rate for want of a PAN (code C).
     NoPan,
+    /// The higher rate for a specified person under 1961 s.206CCA (27EQ code I, to FY 2024-25).
+    NonFiler,
 }
 
 /// One deductee or collectee row.
@@ -468,6 +471,35 @@ fn check(h: &StatementHeader, challans: &[StatementChallan]) -> Result<(), Outco
     check_challans(h.form, challans)
 }
 
+/// A row's remark against its form: a certificate needs its number, and the s.206CCA remark
+/// (code I) is Form 27EQ's.
+fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<String>> {
+    let act_2025 = form.is_act_2025();
+    match (r.reason, &r.certificate) {
+        (RowReason::Certificate, Some(n)) => {
+            need("Certificate number", n, if act_2025 { 15 } else { 10 })?;
+        }
+        (RowReason::Certificate, None) => {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                format!("the row of {} uses a certificate with no number", r.name),
+            ));
+        }
+        (RowReason::NonFiler, _) if form != StatementForm::Form27EQ => {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                format!(
+                    "the row of {} takes the s.206CCA rate, which only Form 27EQ \
+                     records (remark I)",
+                    r.name
+                ),
+            ));
+        }
+        (RowReason::None | RowReason::NoPan | RowReason::NonFiler, _) => {}
+    }
+    Ok(())
+}
+
 fn check_challans(
     form: StatementForm,
     challans: &[StatementChallan],
@@ -519,18 +551,7 @@ fn check_challans(
             } else {
                 fits("Party reference", &r.reference, 10)?;
             }
-            match (r.reason, &r.certificate) {
-                (RowReason::Certificate, Some(n)) => {
-                    need("Certificate number", n, if act_2025 { 15 } else { 10 })?;
-                }
-                (RowReason::Certificate, None) => {
-                    return Err(Outcome::unsupported(
-                        "Statement file",
-                        format!("the row of {} uses a certificate with no number", r.name),
-                    ));
-                }
-                (RowReason::None | RowReason::NoPan, _) => {}
-            }
+            check_reason(form, r)?;
             if r.non_resident {
                 return Err(Outcome::unsupported(
                     "Statement file",
@@ -680,6 +701,7 @@ fn reason_code(r: &StatementRow) -> &'static str {
         RowReason::None => "",
         RowReason::Certificate => "A",
         RowReason::NoPan => "C",
+        RowReason::NonFiler => "I",
     }
 }
 
@@ -687,7 +709,7 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
     let zero = amount(Paise::ZERO);
     let certificate = match r.reason {
         RowReason::Certificate => r.certificate.clone().unwrap_or_default(),
-        RowReason::None | RowReason::NoPan => String::new(),
+        RowReason::None | RowReason::NoPan | RowReason::NonFiler => String::new(),
     };
     match form {
         StatementForm::Form140 | StatementForm::Form143 => {
@@ -756,6 +778,7 @@ pub fn tds_section_code(
     nature: TdsNature,
     deductee: DeducteeType,
     deductor: DeductorStatus,
+    section: &str,
 ) -> Outcome<&'static str> {
     let code = match (form, nature) {
         (StatementForm::Form26Q, TdsNature::Contractor) => "94C",
@@ -802,14 +825,26 @@ pub fn tds_section_code(
         },
         (StatementForm::Form26Q, TdsNature::PurchaseOfGoods) => "94Q",
         (StatementForm::Form140, TdsNature::PurchaseOfGoods) => "1031",
-        (StatementForm::Form140, TdsNature::Interest) => "1022",
-        (StatementForm::Form26Q, TdsNature::Interest) => {
-            return Outcome::unsupported(
-                "Section code",
-                "interest is built under the Income-tax Act 2025 only (Form 140); a Form 26Q row \
-                 for section 194A is not built",
-            );
-        }
+        (StatementForm::Form26Q, TdsNature::Interest) => match section {
+            S194A => "94A",
+            other => {
+                return Outcome::unsupported(
+                    "Section code",
+                    format!("Form 26Q takes 94A for section 194A, not for {other}"),
+                );
+            }
+        },
+        (StatementForm::Form140, TdsNature::Interest) => match section {
+            S393_5II_SENIOR => "1020",
+            S393_5II_OTHER => "1021",
+            S393_5III => "1022",
+            other => {
+                return Outcome::unsupported(
+                    "Section code",
+                    format!("Form 140 names no interest code for {other}"),
+                );
+            }
+        },
         (StatementForm::Form27EQ | StatementForm::Form143, _) => {
             return Outcome::unsupported("Section code", "a TCS statement has no TDS rows");
         }
@@ -847,6 +882,9 @@ pub fn tcs_collection_code(
             TcsNature::MiningQuarrying => "H",
             TcsNature::TenduLeaves => "I",
             TcsNature::Minerals => "J",
+            // "Collection at source on sale of goods", not for FY 2025-26 Q1 onwards; s.206C(1H)
+            // does not apply from 1-4-2025.
+            TcsNature::SaleOfGoods => "R",
         },
         StatementForm::Form143 => match nature {
             TcsNature::Liquor => "1068",
@@ -859,6 +897,12 @@ pub fn tcs_collection_code(
             TcsNature::ParkingLot => "1090",
             TcsNature::TollPlaza => "1091",
             TcsNature::MiningQuarrying => "1092",
+            TcsNature::SaleOfGoods => {
+                return Outcome::unsupported(
+                    "Collection code",
+                    "s.206C(1H) does not apply from 1-4-2025, before Form 143's first tax year",
+                );
+            }
         },
         StatementForm::Form26Q | StatementForm::Form140 => {
             return Outcome::unsupported("Collection code", "a TDS statement has no TCS rows");

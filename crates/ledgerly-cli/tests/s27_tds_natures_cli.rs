@@ -119,3 +119,108 @@ fn a_buyer_year_is_given_and_purchase_of_goods_is_worked() {
     ]);
     assert_eq!(bad.status.code(), Some(2));
 }
+
+/// Written after `--bank` and `--age` were built; checked by breaking them (the stored bank
+/// answer not updated, the age not read): it failed, and passes with the code restored.
+#[test]
+#[allow(clippy::too_many_lines, reason = "one walk through the commands")]
+fn a_bank_answer_and_a_date_of_birth_set_the_senior_citizen_limit() {
+    // provenance: derived — 1961 s.194A(3)(i)(a) from 1-4-2025: a bank paying a senior citizen
+    // deducts above Rs 1,00,000; 80,000 to a payee born 1950 is below it (the API tests cover
+    // the refusal without a recorded age).
+    let (dir, api) = tds_file();
+    drop(api);
+    let file = dir
+        .path()
+        .join("company.ledgerly")
+        .to_string_lossy()
+        .into_owned();
+    let tds = |args: &[&str]| {
+        let mut all = vec!["tds"];
+        all.extend_from_slice(args);
+        ledgerly(&all)
+    };
+    stdout(&tds(&[
+        "ledger",
+        &file,
+        "--tax",
+        "tds",
+        "--ledger",
+        "Professional Fees",
+        "--role",
+        "expense",
+        "--nature",
+        "interest",
+    ]));
+    stdout(&tds(&["deductor", &file, "--tax", "tds", "--bank", "yes"]));
+    let shown = stdout(&tds(&["deductor", &file, "--tax", "tds"]));
+    assert!(shown.contains("bank\tyes"), "{shown}");
+    stdout(&tds(&[
+        "ledger",
+        &file,
+        "--tax",
+        "tds",
+        "--ledger",
+        "Shah Builders",
+        "--role",
+        "deductee",
+        "--deductee-type",
+        "individual_huf",
+    ]));
+
+    stdout(&tds(&[
+        "ledger",
+        &file,
+        "--tax",
+        "tds",
+        "--ledger",
+        "Shah Builders",
+        "--role",
+        "deductee",
+        "--deductee-type",
+        "individual_huf",
+        "--age",
+        "1950-06-15",
+    ]));
+    let listed = stdout(&tds(&["ledgers", &file, "--tax", "tds"]));
+    assert!(
+        listed.contains("Shah Builders\tborn\t1950-06-15"),
+        "{listed}"
+    );
+    let mut api = Api::open(&dir.path().join("company.ledgerly")).unwrap();
+    // The working is stored when the bill is entered.
+    let v = applied(
+        &api,
+        journal(1, date!(2025 - 08 - 01), PROFESSIONAL, BUILDER, 80_000),
+    );
+    post(&mut api, v);
+    drop(api);
+    let working = || tds(&["working", &file, "--tax", "tds", "--voucher", "1"]);
+    let text = stdout(&working());
+    assert!(text.contains("section\t194A"), "{text}");
+    assert!(text.contains("below"), "{text}");
+
+    // A bad age, and an age on a role other than deductee, are refused.
+    for args in [
+        &[
+            "--role",
+            "deductee",
+            "--deductee-type",
+            "individual_huf",
+            "--age",
+            "sixty",
+        ][..],
+        &[
+            "--role",
+            "expense",
+            "--nature",
+            "interest",
+            "--age",
+            "1950-06-15",
+        ][..],
+    ] {
+        let mut all = vec!["ledger", &file, "--tax", "tds", "--ledger", "Shah Builders"];
+        all.extend_from_slice(args);
+        assert_ne!(tds(&all).status.code(), Some(0), "{args:?}");
+    }
+}

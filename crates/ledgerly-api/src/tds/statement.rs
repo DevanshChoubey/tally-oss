@@ -333,7 +333,7 @@ fn statement_row(
         }
     };
     let section = match r.nature {
-        RowNature::Tds(n) => tds_section_code(form, n, r.party_type, deductor),
+        RowNature::Tds(n) => tds_section_code(form, n, r.party_type, deductor, &r.section),
         RowNature::Tcs(n) => tcs_collection_code(form, n, r.date),
     };
     let section_code = match section {
@@ -345,6 +345,7 @@ fn statement_row(
     let reason = match r.rate_basis {
         RateBasis::Normal => RowReason::None,
         RateBasis::NoPan => RowReason::NoPan,
+        RateBasis::NonFiler => RowReason::NonFiler,
         RateBasis::LowerCertificate => RowReason::Certificate,
     };
     Outcome::Value(StatementRow {

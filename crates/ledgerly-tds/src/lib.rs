@@ -22,15 +22,18 @@ pub mod pack;
 pub mod regime;
 pub mod statement;
 
-pub use collect::{TcsInput, TcsStatus, TcsWorking, collect_tcs};
+pub use collect::{
+    ReceiptTcsInput, TcsInput, TcsStatus, TcsWorking, collect_tcs, collect_tcs_on_receipt,
+};
 pub use deduct::{
     CatchUp, DeductionStatus, EarlierCredit, LowerCertificate, RateBasis, TdsInput, TdsWorking,
     deduct_tds,
 };
 pub use due::{DeductorOffice, deposit_due_date};
 pub use error::TdsError;
-pub use nature::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
+pub use nature::{DeducteeType, DeductorStatus, PayeeAge, TcsNature, TdsNature};
 pub use pack::{
-    PayerRule, TaxBase, TcsRule, TdsRule, WithinLimit, tcs_rule, tcs_rules, tds_rule, tds_rules,
+    BankInterest, PayerRule, TaxBase, TcsRule, TdsRule, WithinLimit, tcs_rule, tcs_rules, tds_rule,
+    tds_rules,
 };
 pub use regime::{ACT_2025_START, Regime, SUPPORTED_FROM, regime_for};

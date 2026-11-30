@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   batch. Goods coming in (a receipt note, a rejection in, a stock journal's Destination) may name
   a new batch number with its dates, created when the voucher is saved; goods going out and
   counts name a batch the books hold. A count's book quantity is the batch's.
+- **Inwards and outwards on the Batch Summary** (round s27). Each item and batch shows the
+  quantity that came in and went out in the period before its closing quantity.
 - **Sub-godowns in the Godown Summary** (round s27). Each sub-godown is listed under its parent,
   the parent's row summing its hierarchy.
 - **Budgets and the Budget Variance** (round s26). Budgets have a Name, Under and Period of
@@ -109,9 +111,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ledgerly tds deductor --branch --email --responsible-pan ...`.
   New natures of payment: benefits or perquisites (194R / 393(1) Sl. 8(iv)), virtual digital
   assets (194S / Sl. 8(vi)), purchase of goods (194Q / Sl. 8(ii), on the year's purchases above
-  Rs 50 lakh, by a buyer) and interest other than on securities by a payer other than a bank
-  (Sl. 5(iii), tax year 2026-27). The details form asks whether the company is a buyer this
-  financial year; `ledgerly tds deductor --buyer-year 2026 --buyer yes|no`.
+  Rs 50 lakh, by a buyer) and interest other than interest on securities (194A for 2024-25 and
+  2025-26, Sl. 5(ii) and 5(iii) for tax year 2026-27), with the bank and senior-citizen limits.
+  The details form asks whether the company is a buyer this financial year and whether it is a
+  bank, co-operative bank or post office; a deductee's role takes its date of birth.
+  `ledgerly tds deductor --buyer-year 2026 --buyer yes|no --bank yes|no`, `ledgerly tds ledger
+  --age 1950-06-15|not_individual|not_recorded`.
+  TCS at receipt on the sale of goods (206C(1H)) for receipts from 1-4-2024 to 31-3-2025: a
+  receipt from a buyer whose role collects it takes 0.1% of the year's receipts above Rs 50 lakh
+  (1% without PAN) on the TCS duty ledger, and the bank line takes the tax; the TCS details ask
+  whether the company is a seller that year. Form 27EQ collection code R. `ledgerly tds deductor
+  --tax tcs --seller-year 2024 --seller yes|no`, `ledgerly tds ledger --sale-of-goods
+  collect|buyer_deducts_tds|not_applicable`. A buyer that is a specified person under s.206CCA
+  that year pays the higher of twice the rate or 5% (remark I on the 27EQ row); the answer is
+  required for each year, `ledgerly tds ledger --non-filer-year 2024 --non-filer yes|no` (CLI
+  only).
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.

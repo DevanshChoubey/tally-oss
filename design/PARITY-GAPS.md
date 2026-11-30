@@ -2024,12 +2024,17 @@ create a New Number", so New Number is offered on sales and purchases alike).
   separate change; if the post is then refused, the new batch stays (with no stock), and saving
   the invoice again uses it.
 - **NOT BUILT** rules for an expired batch (a warning or a refusal when selling from one): only
-  archived pages of the older release describe them, and the current help does not.
+  archived pages of the older release describe them, and the current help does not (checked
+  2026-12-01: <https://help.tallysolutions.com/sales-with-batches/> says only to select an active
+  batch, and <https://help.tallysolutions.com/batch-summary/> offers an "Expired Batches only"
+  filter on the report, which is not built either).
 - **NOT BUILT** an expiry given as a shelf life (a period after the manufacturing date); the
   expiry date is typed as a date. The current help does not describe the period form.
-- **NOT BUILT** the inward and outward columns of the batch summary in the mock's look (the
-  engine gives them; the screen shows the closing balance, as for godowns). The batch summary
-  from the CLI is `ledgerly export stock batch-summary` (round s27), with every column.
+- The batch summary screen shows each batch's Inwards and Outwards quantities of the period
+  before its closing Quantity (round s27, mock `batch-summary.default`; the Batch Summary page
+  <https://help.tallysolutions.com/batch-summary/>, read 2026-11-29: each batch's inward and
+  outward quantities and its closing quantity). Every figure is the engine's. The CLI's
+  `ledgerly export stock batch-summary` (round s27) has every column, values included.
 
 ### Stock journal (round s25, engine and API)
 
@@ -2080,8 +2085,11 @@ Destination (Production) side").
   refused with the reason. Before round s27 the screen posted such a line with no batch.
 - **DIFFERENT** one batch per line: a quantity from two batches is two lines, where the product
   opens an allocation box per item with a row per godown and batch. The figures are the same.
-- **NOT BUILT** on the screen: the rate filled in from the item's valuation rate, and the side of
-  each line on the Day Book's voucher view (it lists the lines without their side).
+- **NOT BUILT** on the screen: the rate filled in from the item's valuation rate (the stock journal
+  page <https://help.tallysolutions.com/stock-journal/>, checked 2026-12-01, says the Rate and
+  Amount are prefilled "if you have specified them" without naming the rate, so a filled rate could
+  be the wrong number), and the side of each line on the Day Book's voucher view (it lists the lines
+  without their side).
 
 ### Delivery and receipt notes, tracking numbers and rejections (round s25, engine, API and CLI)
 
@@ -2130,8 +2138,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - The sales side needs nothing: average cost and FIFO ignore an issue's own value, so a sales
   invoice at another rate than its delivery note changes no stock value. A Rejection In is valued
   at its amount, as a credit note's goods are; no page gives its effect on average cost.
-- **NOT BUILT** a debit note against a rejection out's tracking number (the average cost page's
-  11 April entry, which it shows changing nothing): debit notes carry no tracking number here.
+- **NOT BUILT** a debit note against a rejection out's tracking number (the average cost page's 11
+  April entry, which it shows changing nothing): debit notes carry no tracking number here. The
+  current pages (<https://help.tallysolutions.com/receipt-note/> and
+  <https://help.tallysolutions.com/sales-return-tally/>, checked 2026-12-01) link a credit or debit
+  note only by its original invoice and bill-wise reference.
 - **DELIBERATE** last purchase cost takes every receipt (a receipt note and a Rejection In
   included) as a purchase, as before; no page says which receipts set that cost.
 - A note not yet billed moves the closing stock on the profit and loss and the balance sheet and
@@ -2164,7 +2175,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - **DIFFERENT** one batch per note line: a quantity from two batches is two lines, where the
   product opens an allocation box with a row per godown and batch. The figures are the same.
 - **NOT BUILT** an invoice line that bills only part of a note's quantity under the number of one
-  line and the rest without: every stock line of the invoice takes the number.
+  line and the rest without: every stock line of the invoice takes the number. The receipt note page
+  (<https://help.tallysolutions.com/receipt-note/>) and Purchase Bills Pending
+  (<https://help.tallysolutions.com/purchase-bills-pending/>), checked 2026-12-01, keep a partly
+  billed receipt note pending with the quantity still to bill; the sales side
+  (<https://help.tallysolutions.com/track-sales-bill/>) does not say.
 - **DELIBERATE** an invoice line with no tracking number moves stock as before. An older release's
   receipt note page (<https://help.tallysolutions.com/docs/te9rel66/Voucher_Entry/Inventory_Vouchers/Receipt_Note_Voucher_GRN.htm>)
   says a purchase with Tracking No. Not Applicable updates the accounts "without increasing the
@@ -2231,10 +2246,20 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   date; a fully met line leaves the list.
 - **NOT BUILT** an invoice line with both a tracking number and an Order No.: the note moved the
   goods, and no page read says whether the order counts them again. Refused.
-- **NOT BUILT** a rejection against an order, and pre-closing an order (Alt+W on the
-  outstandings): no page read says what either does to the pending quantity.
-- **NOT BUILT** the value of a pending order (the outstandings page shows quantity, rate and
-  value by stock group): the rounding of pending quantity at the order rate is not given.
+- **NOT BUILT** a rejection against an order: the current pages
+  (<https://help.tallysolutions.com/sales-return-tally/>,
+  <https://help.tallysolutions.com/receipt-note/>, checked 2026-12-01) show a rejection only
+  against a note's tracking number.
+- **NOT BUILT** pre-closing a sales order. The pre-close page
+  (<https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01) documents it: a
+  Pre-Close Quantity with a Reason, on the order (Alt+W), on a delivery note, or on the Sales Orders
+  (Due Only) report, and the balance quantity left pending. No page read covers a purchase order.
+  Not built yet: the order, the note and the report would each need the pre-close quantity, and
+  pending would need to subtract it.
+- **NOT BUILT** the value of a pending order: the outstandings page
+  (<https://help.tallysolutions.com/sales-order-outstandings/>, checked 2026-12-01) shows quantity,
+  rate and value by stock group, but does not give the rounding of pending quantity at the order
+  rate, so a computed value could be a wrong number.
 - The screens (round s25): Ctrl+F8 Sales Order and Ctrl+F9 Purchase Order (mock `order.*`), each
   line an item, its Order No. (starting at the number the engine predicts for the order), Due on,
   quantity and rate, with the engine's total and no godown. A delivery or receipt note shows an
@@ -2250,8 +2275,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   the other lines carry none. The sales order page's per-item Order No. on the invoice is not
   offered. The box sits on one row with its pending hint beside it; the mock puts the hint under
   a wider box.
-- **NOT BUILT** the delivery note page's "Order No(s)" list in the note's head, which picks
-  several orders at once: each line picks its own order instead.
+- **NOT BUILT** the delivery note page's "Order No(s)" list in the note's head, which picks several
+  orders at once: each line picks its own order instead. The delivery note
+  (<https://help.tallysolutions.com/delivery-note/>) and receipt note
+  (<https://help.tallysolutions.com/receipt-note/>) pages, checked 2026-12-01, prefill the lines
+  from the order picked there; neither says how several orders are picked.
 
 ### Price levels and price lists (round s25, engine, API and CLI)
 
@@ -2422,10 +2450,24 @@ rate.
   (194J / Sl. 6(iii)); since S27 benefits or perquisites (194R / Sl. 8(iv), 10% over Rs 20,000
   in the year), virtual digital assets (194S / Sl. 8(vi), 1%; Rs 50,000 or Rs 10,000 by payer
   under the 1961 Act), purchase of goods (194Q / Sl. 8(ii), 0.1% of the year's purchases from a
-  seller above Rs 50 lakh, by a buyer; 5% without PAN) and interest other than on securities by
-  a payer other than a bank (2025 Sl. 5(iii), 10% over Rs 10,000 in the year, tax year 2026-27
-  only). Whether the company is a buyer is answered per financial year on the details form
-  (`tds deductor --buyer-year Y --buyer yes|no`); an unanswered year is refused.
+  seller above Rs 50 lakh, by a buyer; 5% without PAN) and interest other than interest on
+  securities (1961 s.194A for 2024-25 and 2025-26; 2025 Sl. 5(ii) and 5(iii) for tax year
+  2026-27; 10%). Interest limits: Rs 5,000 (2024-25) or Rs 10,000 (from 1-4-2025, Act 7 of
+  2025) for a payer other than a bank; for a bank, co-operative bank or post office Rs 40,000,
+  or Rs 50,000 for a senior citizen (2024-25), then Rs 50,000, or Rs 1,00,000 for a senior
+  citizen (s.194A(3)(i)(a) as substituted; Sl. 5(ii) D(a)/D(b)). The rates in force are the
+  Finance Act 2024 (No. 1) and (No. 2), 2025 and 2026 First Schedule Part II, items 1(a)(i) and
+  2(a)(i) (incometaxindia.gov.in/finance-acts, read 2026-11-30). Whether the company is a bank
+  is asked on the details form (`tds deductor --bank yes|no`); a deductee's age (a date of birth,
+  not an individual, or not recorded) on its role (`tds ledger --age`). A senior citizen is a
+  resident sixty or more at any time in the year (s.194A(3) Explanation): one whose sixtieth
+  birthday is on or before 31 March. An individual or HUF paid by a bank with no age recorded is
+  refused, and so is one whose sixtieth birthday is the next 1 April: whether a person attains an
+  age the day before the anniversary was looked for in the CBDT circulars search
+  (incometaxindia.gov.in/circulars, "anniversary" and "senior citizen", 2026-11-30) and not found.
+  Section codes 94A (Form 26Q) and 1020, 1021, 1022 (Form 140). Whether the company is a buyer is
+  answered per financial year on the details form (`tds deductor --buyer-year Y --buyer
+  yes|no`); an unanswered year is refused.
 - **DELIBERATE** rent (194-I / 2025 Sl. 2(ii)) is not built. The 1961 proviso (as substituted by
   Act 7 of 2025 from 1-4-2025, footnote 40) excuses rent "credited or paid for a month or part of
   a month" that does not exceed Rs 50,000, and Sl. 2 has the same monthly limit. A voucher does
@@ -2434,16 +2476,29 @@ rate.
   deducting from voucher amounts or dates risks a wrong figure either way. The rent before
   1-4-2025 is not sourced (the page shows only the substituted text), and a payer within the
   turnover limit falls under 194-IB / Sl. 2(i), which Form 140 lists no code for.
-- **NOT BUILT** interest under the 1961 Act (194A) and interest from 1-4-2027: the rate is "the
-  rates in force", and only the Finance Act 2026 First Schedule Part II
-  (incometaxindia.gov.in/finance-acts, read 2026-11-30) was read, which gives 10% for tax year
-  2026-27; the Finance Act 2025 rates for 2025-26 were not read. Interest paid by a bank, a
-  co-operative bank or a post office (Sl. 5(ii), Rs 50,000 or Rs 1,00,000 for a senior citizen)
-  is not built: the deductee's age is not recorded.
+- **NOT BUILT** interest before 1-4-2024 and from 1-4-2027: the rate is the rates in force,
+  and the Finance Acts for those years were not read (Ledgerly's rule versions start with
+  2024-25).
+- **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
+  (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
+  by a co-operative society to its member) are not asked: such a ledger must not be given the
+  interest role. Building an exemption list from the party's name or group would guess; the
+  risk is a deduction on interest the Act exempts when the user gives such a ledger the role.
 - **NOT BUILT** non-residents (195 / 393(2), Form 27Q): rates in force with treaty rates; the
-  Form 27Q file format was not fetched. Perquisites and virtual digital assets paid in kind
-  (Form 140 codes 1034 and 1038) are not built: the tax is paid by the payer before release,
-  which no voucher records.
+  Form 27Q file format was not fetched.
+- **DELIBERATE** benefits and virtual digital assets in kind with the tax paid before release
+  (Form 26Q codes 4RP and 4SP, Form 140 codes 1034 and 1038) are not built. The help records a
+  benefit in kind as an ordinary 194R deduction, the TDS recovered from the business associate
+  by journals ("How to Record TDS on Benefits under Section 194R",
+  help.tallysolutions.com/tds-under-section-194r/, last updated 18-11-2026, read 2026-11-30),
+  which Ledgerly does under 94R / 1033. The file formats define the other route: such a row
+  carries tax deducted 0.00 and rate 0.0000 with tax deposited above 0.00, against a challan of
+  minor head 100, advance tax (26Q sheet version 7.8, the rules under DD field 33 and the
+  challan's minor head; Form 140 file format version 1.1, those under DD field 15 and the
+  challan's minor head). The help says
+  nothing of who pays that challan or how it is recorded, and Ledgerly's challans are all minor
+  head 200; reporting such a payment against a minor head 200 challan, or without one, would
+  give a file the utility rejects or a deposit the deductor did not make.
 - **DELIBERATE** a purchase-of-goods row in Form 26Q or 140 carries the bill as the amount paid
   ("Mention the Amount paid to deductee", 26Q sheet version 7.8) while the tax is on the excess
   over Rs 50 lakh: the row's tax is then not the rate times its amount, and the validation
@@ -2451,16 +2506,55 @@ rate.
 - **DELIBERATE** a virtual digital asset under the 2025 Act paid by an individual or HUF within
   the turnover limit is refused: Sl. 12(a) of s.393(4) gives Rs 50,000 for a payer within the
   limit and with no business income, joining the two by neither "and" nor "or".
-- **NOT BUILT** TDS on an advance or at payment (the party debited), and TCS at receipt
-  (206C(1F) motor vehicles of a value above Rs 10 lakh and other notified goods, 1%; 206C(1H)
-  goods above Rs 50 lakh, 0.1%, which "shall not apply from the 1st day of April, 2025"; both
-  "at the time of receipt", read 2026-11-30): only the deduction at credit on a purchase or journal and the collection at
-  debit on a sale are worked out. Several natures in one voucher, and TDS on an item invoice, are
-  refused (`Unsupported`), not split. The product's help shows the advance payment itself
-  (help.tallysolutions.com/docs/te9rel65/Tax_India/tds/tds-on-advance-payment.htm and
-  /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
+- **NOT BUILT** TDS on an advance or at payment (the party debited): only the deduction at
+  credit on a purchase or journal is worked out. Several natures in one voucher, and TDS on an
+  item invoice, are refused (`Unsupported`), not split. The product's help shows the advance
+  payment itself (help.tallysolutions.com/docs/te9rel65/Tax_India/tds/tds-on-advance-payment.htm
+  and /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
   against that advance is treated; deducting on the advance without that rule would deduct twice
   when the bill is entered.
+- **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
+  incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
+  receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods
+  (second proviso: nothing collected); the TCS details answer, per financial year, whether the
+  company is a seller (turnover above Rs 10 crore in the preceding year, Explanation (b)); an
+  unanswered year is refused. A receipt voucher crediting such a buyer collects 0.1% of the part
+  of the year's receipts from that buyer above Rs 50 lakh (1% without PAN: the first proviso with
+  s.206CC(1)); the TCS duty ledger is credited and the cash or bank line takes the tax, as the
+  help enters the TCS duty ledger among the receipt's particulars (Tally.ERP 9 "TCS Changes in
+  Budget 2020" and help.tallysolutions.com/tally/tcs-on-advance-receipts/, read 2026-11-30). The
+  limit counts amounts received, as the help's "amount received that is over the threshold
+  limit". From 1-4-2025 nothing is collected (third proviso, Act 7 of 2025). Form 27EQ code R.
+  From a specified person (s.206CCA, incometaxindia.gov.in/income-tax-act as amended by the
+  Finance Act 2024 (No. 2), read 2026-12-01: the preceding year's return not filed within the
+  time, with TDS and TCS of Rs 50,000 or more) the rate is the higher of twice the rate or 5%, at
+  most 20%, and with no PAN the higher of that and the s.206CC rate; the row takes remark I (27EQ
+  v6.9 Annexure 6, to FY 2024-25). The buyer's answer is recorded per financial year
+  (`tds ledger --non-filer-year --non-filer`, CLI only: the app's role form does not ask it, so
+  an app user meets the refusal); an unanswered year is refused, as is a lower-collection
+  certificate for a specified person.
+  The TCS details form asks the seller answer for the current financial year and the TCS role
+  form asks a buyer's answer (`tds deductor --seller-year --seller`, `tds ledger
+  --sale-of-goods`); the voucher's TCS card shows the receipt and its part above the limit
+  (the sale's card with two receipt rows; no mock state of its own beside `sales-invoice.tcs`).
+- **DELIBERATE** 206C(1H): exported goods and buyers outside the Explanation's "buyer"
+  (governments, embassies, local authorities, importers) are not asked: such a party must not
+  be given the role. A buyer with the role is refused a sale of 206C(1) goods before 1-4-2025
+  (the sub-section excludes them and a receipt cannot tell what it pays for). Receipts with no
+  TCS (within the limit, or the buyer deducted TDS) write no statement row: the remark G row
+  needs the buyer's TDS challan, which Ledgerly does not record.
+- **OPEN, wrong-number risk** s.206CCA (TCS) before 1-4-2025 on everything but 206C(1H), and
+  s.206AB (TDS): a TCS working dated in 2024-25 for a buyer that is a specified person takes the
+  normal or no-PAN rate, where s.206CCA required the higher of twice the rate or 5% (read
+  2026-12-01; omitted by the Finance Act 2025 w.e.f. 1-4-2025). TDS has the like risk under
+  s.206AB, whose text was not read. Building it means the same per-year party answer on every
+  2024-25 working; left for the coordinator to scope.
+- **DELIBERATE** 206C(1F) (motor vehicle, or notified goods, of a value above Rs 10 lakh, 1% at
+  receipt; substituted w.e.f. 1-1-2025 by Act 15 of 2024) is not built: the Rs 10 lakh is the
+  value of one vehicle, which neither a receipt nor a sale's ledger line records (a line can hold
+  several vehicles, and TCS is not worked on item invoices). Collecting on a line above Rs 10
+  lakh would collect on two vehicles each within the limit. The text before 1-1-2025 and the
+  2025 Act's row were not read.
 - **NOT BUILT** the amount limit of a lower-deduction certificate (its rate and dates are used).
   The product's help does not say how a limit is entered or applied; checked 2026-11-30:
   help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, /create-tds-masters/,
@@ -2507,9 +2601,9 @@ rate.
   sheets has no LLP category, and an LLP is a firm under the Act. Risk if built otherwise: a
   category the sheet does not list fails validation.
 - **DELIBERATE** Form 27EQ field 21 (total value of purchase) is the row's amount: the sheet says
-  only "Specifies the Total Amount of Purchase". Risk: where the collection is on part of a
-  larger purchase (206C(1H) above the threshold), the utility may expect the whole purchase; that
-  section is not built, so no such row is written.
+  only "Specifies the Total Amount of Purchase". For 206C(1H) it is the whole receipt, though
+  the tax is on its part above Rs 50 lakh. Risk: the utility may expect only that part, or the
+  year's purchases.
 - **DELIBERATE** tax is rounded half up to the paisa on each bill; no rounding to ten rupees
   (s.288B speaks of the amount payable, not each deduction).
 - **NOT BUILT** a TAN's letter and digit pattern, and the length of a BSR code and a challan

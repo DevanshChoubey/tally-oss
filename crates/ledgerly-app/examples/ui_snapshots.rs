@@ -4540,6 +4540,36 @@ fn light_shots() -> Vec<Shot> {
             ])
             .wait(10)
             .expect("TDS and TCS", None),
+        // S27: T in the TCS variant of the sample shows the TCS details, with the seller answer.
+        shot("tds.tcs-details", &[palette])
+            .on(Fixture::TdsTcs)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::T, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(10)
+            .expect("TDS and TCS", None),
+        // Enter on the fifth ledger by name (Mula Scrap Traders) opens its TCS role form.
+        shot("tds.tcs-role", &[palette])
+            .on(Fixture::TdsTcs)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::T, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(10)
+            .press(&[
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
+            .wait(10)
+            .expect("TDS and TCS", None),
         // The September deduction paid with no challan (Ctrl+A on the payment tab), then the
         // Challans tab lists it as pending; Enter opens its challan form, typed in.
         shot("tds.challans", &[palette])

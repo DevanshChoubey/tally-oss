@@ -14,7 +14,7 @@ use ledgerly_core::{LedgerId, Outcome, StateCode};
 use ledgerly_model::TaxLedgerKind;
 use ledgerly_store::Event;
 use ledgerly_tds::{
-    DeducteeType, DeductorOffice, DeductorStatus, LowerCertificate, TcsNature, TdsNature,
+    DeducteeType, DeductorOffice, DeductorStatus, LowerCertificate, PayeeAge, TcsNature, TdsNature,
 };
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +55,16 @@ pub struct DeductorDetails {
     /// Explanation; 2025 s.402(6)). A year not listed is not answered.
     #[serde(default)]
     pub buyer_years: BTreeMap<i32, bool>,
+    /// The company is a banking company, a co-operative society engaged in banking or a post
+    /// office, which has its own limits for TDS on interest (1961 s.194A(3)(i)(a); 2025
+    /// s.393(1) Table Sl. 5(ii)). Absent in details saved before it was asked: not a bank.
+    #[serde(default)]
+    pub bank: bool,
+    /// For each financial year, by its first calendar year, whether the company is a seller for
+    /// TCS on the sale of goods: its turnover from business exceeded ten crore rupees in the
+    /// preceding year (1961 s.206C(1H) Explanation (b)). A year not listed is not answered.
+    #[serde(default)]
+    pub seller_years: BTreeMap<i32, bool>,
 }
 
 /// The deductor's and the responsible person's contact details the statement file asks for
@@ -117,6 +127,10 @@ pub enum TdsLedgerRole {
         deductee: DeducteeType,
         /// Lower-deduction certificates.
         certificates: Vec<NatureCertificate>,
+        /// What the books record of the party's age, for the senior-citizen limit on interest
+        /// paid by a bank. Absent in roles saved before it was asked: not recorded.
+        #[serde(default)]
+        age: PayeeAge,
     },
     /// An expense ledger TDS applies to ("Is TDS Applicable").
     Expense {
@@ -142,6 +156,16 @@ pub enum TcsLedgerRole {
         manufacturing_declaration: bool,
         /// Lower-collection certificates.
         certificates: Vec<GoodsCertificate>,
+        /// Whether its receipts for goods sold collect TCS (1961 s.206C(1H)). Absent in roles
+        /// saved before it was asked: not applicable.
+        #[serde(default)]
+        sale_of_goods: ReceiptCollection,
+        /// Per financial year (by its starting year), whether the buyer is a specified person
+        /// under 1961 s.206CCA(3), so its receipts collect at the s.206CCA rate. Absent in roles
+        /// saved before it was asked: no year answered. Stored as `[year, answer]` pairs: the
+        /// role is an internally tagged enum, through which serde cannot read integer map keys.
+        #[serde(default, with = "year_pairs")]
+        non_filer_years: BTreeMap<i32, bool>,
     },
     /// A sales or income ledger TCS applies to ("Is TCS Applicable").
     Goods {
@@ -153,6 +177,21 @@ pub enum TcsLedgerRole {
         /// The nature it is for.
         nature: Option<TcsNature>,
     },
+}
+
+/// Whether a buyer's receipts collect TCS on the sale of goods (1961 s.206C(1H), to
+/// 31-3-2025).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptCollection {
+    /// The buyer's receipts collect nothing on the sale of goods.
+    #[default]
+    NotApplicable,
+    /// The buyer's receipts collect TCS on the consideration above the year's limit.
+    Collect,
+    /// The buyer deducts TDS on its purchases (the second proviso to s.206C(1H)): nothing is
+    /// collected.
+    BuyerDeductsTds,
 }
 
 /// A TDS role as the ledger's role form chooses it. What the form does not show (a deductee's
@@ -418,20 +457,57 @@ impl Api {
         ledger: LedgerId,
         choice: TdsRoleChoice,
     ) -> Result<Outcome<()>, ApiError> {
-        let kept = match self.tds_ledger_roles()?.remove(&ledger) {
-            Some(TdsLedgerRole::Deductee { certificates, .. }) => certificates,
-            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => Vec::new(),
+        let (kept, age) = match self.tds_ledger_roles()?.remove(&ledger) {
+            Some(TdsLedgerRole::Deductee {
+                certificates, age, ..
+            }) => (certificates, age),
+            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
+                (Vec::new(), PayeeAge::NotRecorded)
+            }
         };
         let role = match choice {
             TdsRoleChoice::NotApplicable => None,
             TdsRoleChoice::Deductee(deductee) => Some(TdsLedgerRole::Deductee {
                 deductee,
                 certificates: kept,
+                age,
             }),
             TdsRoleChoice::Expense(nature) => Some(TdsLedgerRole::Expense { nature }),
             TdsRoleChoice::Duty(nature) => Some(TdsLedgerRole::Duty { nature }),
         };
         self.set_tds_ledger_role(ledger, role.as_ref())
+    }
+
+    /// Records a deductee's age, keeping its type and certificates; a ledger that is not a
+    /// deductee is refused.
+    ///
+    /// # Errors
+    /// As [`Api::set_tds_ledger_role`].
+    pub fn set_tds_payee_age(
+        &mut self,
+        ledger: LedgerId,
+        age: PayeeAge,
+    ) -> Result<Outcome<()>, ApiError> {
+        match self.tds_ledger_roles()?.remove(&ledger) {
+            Some(TdsLedgerRole::Deductee {
+                deductee,
+                certificates,
+                ..
+            }) => self.set_tds_ledger_role(
+                ledger,
+                Some(&TdsLedgerRole::Deductee {
+                    deductee,
+                    certificates,
+                    age,
+                }),
+            ),
+            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
+                Ok(Outcome::unsupported(
+                    "Age of a deductee",
+                    "The ledger is not a TDS deductee; make it one first.",
+                ))
+            }
+        }
     }
 
     /// Alters a ledger's TCS role to `choice`, keeping a buyer's declaration and certificates
@@ -444,26 +520,144 @@ impl Api {
         ledger: LedgerId,
         choice: TcsRoleChoice,
     ) -> Result<Outcome<()>, ApiError> {
-        let (declared, kept) = match self.tcs_ledger_roles()?.remove(&ledger) {
-            Some(TcsLedgerRole::Buyer {
-                manufacturing_declaration,
-                certificates,
-                ..
-            }) => (manufacturing_declaration, certificates),
-            Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
-                (false, Vec::new())
-            }
-        };
+        let (declared, kept, sale_of_goods, non_filer_years) =
+            match self.tcs_ledger_roles()?.remove(&ledger) {
+                Some(TcsLedgerRole::Buyer {
+                    manufacturing_declaration,
+                    certificates,
+                    sale_of_goods,
+                    non_filer_years,
+                    ..
+                }) => (
+                    manufacturing_declaration,
+                    certificates,
+                    sale_of_goods,
+                    non_filer_years,
+                ),
+                Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => (
+                    false,
+                    Vec::new(),
+                    ReceiptCollection::NotApplicable,
+                    BTreeMap::new(),
+                ),
+            };
         let role = match choice {
             TcsRoleChoice::NotApplicable => None,
             TcsRoleChoice::Buyer(buyer) => Some(TcsLedgerRole::Buyer {
                 buyer,
                 manufacturing_declaration: declared,
                 certificates: kept,
+                sale_of_goods,
+                non_filer_years,
             }),
             TcsRoleChoice::Goods(nature) => Some(TcsLedgerRole::Goods { nature }),
             TcsRoleChoice::Duty(nature) => Some(TcsLedgerRole::Duty { nature }),
         };
         self.set_tcs_ledger_role(ledger, role.as_ref())
+    }
+
+    /// Records whether a buyer's receipts collect TCS on the sale of goods, keeping the rest of
+    /// its role; a ledger that is not a TCS buyer is refused.
+    ///
+    /// # Errors
+    /// As [`Api::set_tcs_ledger_role`].
+    pub fn set_tcs_receipt_collection(
+        &mut self,
+        ledger: LedgerId,
+        collection: ReceiptCollection,
+    ) -> Result<Outcome<()>, ApiError> {
+        match self.tcs_ledger_roles()?.remove(&ledger) {
+            Some(TcsLedgerRole::Buyer {
+                buyer,
+                manufacturing_declaration,
+                certificates,
+                non_filer_years,
+                ..
+            }) => self.set_tcs_ledger_role(
+                ledger,
+                Some(&TcsLedgerRole::Buyer {
+                    buyer,
+                    manufacturing_declaration,
+                    certificates,
+                    sale_of_goods: collection,
+                    non_filer_years,
+                }),
+            ),
+            Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
+                Ok(Outcome::unsupported(
+                    "TCS on the sale of goods",
+                    "The ledger is not a TCS buyer; make it one first.",
+                ))
+            }
+        }
+    }
+
+    /// Records, for the financial year starting in `year`, whether a buyer is a specified person
+    /// under 1961 s.206CCA(3) (`None` clears the answer), keeping the rest of its role; a ledger
+    /// that is not a TCS buyer is refused.
+    ///
+    /// # Errors
+    /// As [`Api::set_tcs_ledger_role`].
+    pub fn set_tcs_non_filer(
+        &mut self,
+        ledger: LedgerId,
+        year: i32,
+        answer: Option<bool>,
+    ) -> Result<Outcome<()>, ApiError> {
+        match self.tcs_ledger_roles()?.remove(&ledger) {
+            Some(TcsLedgerRole::Buyer {
+                buyer,
+                manufacturing_declaration,
+                certificates,
+                sale_of_goods,
+                mut non_filer_years,
+            }) => {
+                match answer {
+                    Some(a) => non_filer_years.insert(year, a),
+                    None => non_filer_years.remove(&year),
+                };
+                self.set_tcs_ledger_role(
+                    ledger,
+                    Some(&TcsLedgerRole::Buyer {
+                        buyer,
+                        manufacturing_declaration,
+                        certificates,
+                        sale_of_goods,
+                        non_filer_years,
+                    }),
+                )
+            }
+            Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
+                Ok(Outcome::unsupported(
+                    "Specified person (s.206CCA)",
+                    "The ledger is not a TCS buyer; make it one first.",
+                ))
+            }
+        }
+    }
+}
+
+/// A per-year map stored as `[year, answer]` pairs.
+mod year_pairs {
+    use std::collections::BTreeMap;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(
+        map: &BTreeMap<i32, bool>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        map.iter()
+            .map(|(year, answer)| (*year, *answer))
+            .collect::<Vec<_>>()
+            .serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<BTreeMap<i32, bool>, D::Error> {
+        Ok(Vec::<(i32, bool)>::deserialize(deserializer)?
+            .into_iter()
+            .collect())
     }
 }

@@ -24,13 +24,13 @@ pub enum TdsNature {
     VirtualDigitalAsset,
     /// A sum for the purchase of goods, by a buyer (1961 s.194Q; 2025 Sl. 8(ii)).
     PurchaseOfGoods,
-    /// Interest other than interest on securities, paid by other than a bank, a co-operative
-    /// bank or a post office (2025 s.393(1) Table Sl. 5(iii)).
+    /// Interest other than interest on securities (1961 s.194A; 2025 s.393(1) Table Sl. 5(ii)
+    /// and 5(iii)).
     Interest,
 }
 
 impl TdsNature {
-    /// Every supported nature, in the order lists show them.
+    /// Every nature collected on a sale (a goods ledger's nature), in the order lists show them.
     pub const ALL: [TdsNature; 9] = [
         TdsNature::Contractor,
         TdsNature::Commission,
@@ -74,7 +74,7 @@ impl TdsNature {
             TdsNature::Perquisite => "Benefits or perquisites of business or profession",
             TdsNature::VirtualDigitalAsset => "Transfer of a virtual digital asset",
             TdsNature::PurchaseOfGoods => "Purchase of goods",
-            TdsNature::Interest => "Interest other than on securities (payer not a bank)",
+            TdsNature::Interest => "Interest other than interest on securities",
         }
     }
 }
@@ -103,10 +103,14 @@ pub enum TcsNature {
     TollPlaza,
     /// Licence or lease of a mine or quarry.
     MiningQuarrying,
+    /// Any goods, collected at receipt from a buyer above Rs 50 lakh in the year (1961
+    /// s.206C(1H), until 31 March 2025). Not in [`TcsNature::ALL`]: it is never on a sales
+    /// ledger, but asked on the buyer's role.
+    SaleOfGoods,
 }
 
 impl TcsNature {
-    /// Every supported nature, in the order lists show them.
+    /// Every nature collected on a sale (a goods ledger's nature), in the order lists show them.
     pub const ALL: [TcsNature; 10] = [
         TcsNature::Liquor,
         TcsNature::TenduLeaves,
@@ -133,6 +137,7 @@ impl TcsNature {
             TcsNature::ParkingLot => "parking_lot",
             TcsNature::TollPlaza => "toll_plaza",
             TcsNature::MiningQuarrying => "mining_quarrying",
+            TcsNature::SaleOfGoods => "sale_of_goods",
         }
     }
 
@@ -154,6 +159,7 @@ impl TcsNature {
             TcsNature::ParkingLot => "Parking lot",
             TcsNature::TollPlaza => "Toll plaza",
             TcsNature::MiningQuarrying => "Mining and quarrying",
+            TcsNature::SaleOfGoods => "Sale of goods (at receipt)",
         }
     }
 
@@ -169,7 +175,10 @@ impl TcsNature {
             | TcsNature::OtherForestProduceLease
             | TcsNature::Scrap
             | TcsNature::Minerals => true,
-            TcsNature::ParkingLot | TcsNature::TollPlaza | TcsNature::MiningQuarrying => false,
+            TcsNature::ParkingLot
+            | TcsNature::TollPlaza
+            | TcsNature::MiningQuarrying
+            | TcsNature::SaleOfGoods => false,
         }
     }
 }
@@ -276,6 +285,65 @@ impl DeductorStatus {
         match self {
             DeductorStatus::NotIndividualHuf | DeductorStatus::IndividualHufAboveLimit => true,
             DeductorStatus::IndividualHufWithinLimit => false,
+        }
+    }
+}
+
+/// What the books record of a deductee's age, for the senior-citizen limit on interest paid
+/// by a bank, a co-operative bank or a post office.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "age", content = "born", rename_all = "snake_case")]
+pub enum PayeeAge {
+    /// Nothing recorded.
+    #[default]
+    NotRecorded,
+    /// An individual born on this date.
+    BornOn(ledgerly_core::Date),
+    /// Not an individual (an HUF, company, firm or other), so never a senior citizen.
+    NotAnIndividual,
+}
+
+impl PayeeAge {
+    /// Whether the payee is a senior citizen in the financial year containing `date`: an
+    /// individual "of the age of sixty years or more at any time during the relevant previous
+    /// year" (1961 s.194A(3) Explanation; 2025 s.393(1) Table Sl. 5(ii) D(a)). `None` when
+    /// nothing is recorded. The books are taken to record residents only.
+    ///
+    /// # Errors
+    /// [`crate::TdsError`] at the edges of the calendar.
+    pub fn senior_citizen(
+        self,
+        date: ledgerly_core::Date,
+    ) -> Result<ledgerly_core::Outcome<Option<bool>>, crate::TdsError> {
+        use ledgerly_core::{FinancialYear, Outcome};
+        let born = match self {
+            PayeeAge::NotRecorded => return Ok(Outcome::Value(None)),
+            PayeeAge::NotAnIndividual => return Ok(Outcome::Value(Some(false))),
+            PayeeAge::BornOn(born) => born,
+        };
+        let end = FinancialYear::containing(date)?.end()?;
+        let after = end
+            .next_day()
+            .ok_or(ledgerly_core::PeriodError::OutOfRange)?;
+        // The sixtieth anniversary, compared as (year, month, day) so 29 February needs no
+        // date of its own.
+        let sixtieth = (
+            born.year().saturating_add(60),
+            u8::from(born.month()),
+            born.day(),
+        );
+        let key = |d: ledgerly_core::Date| (d.year(), u8::from(d.month()), d.day());
+        if sixtieth <= key(end) {
+            Ok(Outcome::Value(Some(true)))
+        } else if sixtieth == key(after) {
+            Ok(Outcome::unsupported(
+                "Senior citizen: sixtieth birthday the day after the year",
+                "The payee turns sixty on the first day of the next year. Whether a person \
+                 attains an age on the day before the anniversary is not settled in what \
+                 Ledgerly read; work this deduction out by hand.",
+            ))
+        } else {
+            Ok(Outcome::Value(Some(false)))
         }
     }
 }

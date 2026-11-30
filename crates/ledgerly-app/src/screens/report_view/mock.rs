@@ -667,14 +667,34 @@ pub(super) fn godown_summary(
     }
 }
 
-/// The batch summary in the mock's `batch-summary.default` look (round s25): the godown summary's
-/// columns (closing quantity, unit, rate, value), each batch row with its item's unit. A batch
-/// has no value of its own when its item is in more than one batch: the engine's `Unsupported`
-/// rate and value are left blank there, and the report's note under the table says why.
+/// The batch summary in the mock's `batch-summary.default` look (round s25): the engine's inwards
+/// and outwards quantities (round s27), then the godown summary's columns (closing quantity, unit,
+/// rate, value), each batch row with its item's unit. A batch has no value of its own when its
+/// item is in more than one batch: the engine's `Unsupported` rate and value are left blank
+/// there, and the report's note under the table says why. A report without the engine's columns
+/// is returned as it came.
 pub(super) fn batch_summary(
     report: ViewReport,
     facts: &dyn Fn(StockItemId) -> Option<ItemFacts>,
 ) -> ViewReport {
+    let at = |name: &str| report.columns.iter().position(|c| c == name);
+    let (Some(inwards), Some(outwards), Some(_), Some(_), Some(_)) = (
+        at("Inwards quantity"),
+        at("Outwards quantity"),
+        at("Closing quantity"),
+        at("Closing value"),
+        at("Closing rate"),
+    ) else {
+        return report;
+    };
+    let moved: Vec<[ViewCell; 2]> = report
+        .rows
+        .iter()
+        .map(|row| {
+            let cell = |i: usize| row.cells.get(i).cloned().unwrap_or(ViewCell::Empty);
+            [cell(inwards), cell(outwards)]
+        })
+        .collect();
     let shown = godown_summary(report, facts);
     let mut unit = ViewCell::Empty;
     let rows = shown
@@ -705,8 +725,28 @@ pub(super) fn batch_summary(
                 ..row.clone()
             }
         })
+        .zip(&moved)
+        .map(|(row, [inwards, outwards])| {
+            let mut cells = vec![inwards.clone(), outwards.clone()];
+            cells.extend(row.cells);
+            ViewRow { cells, ..row }
+        })
         .collect();
-    ViewReport { rows, ..shown }
+    let mut columns = vec!["Inwards".to_owned(), "Outwards".to_owned()];
+    columns.extend(shown.columns.iter().cloned());
+    let totals = if shown.totals.is_empty() {
+        Vec::new()
+    } else {
+        let mut t = vec![ViewCell::Empty, ViewCell::Empty];
+        t.extend(shown.totals.iter().cloned());
+        t
+    };
+    ViewReport {
+        columns,
+        rows,
+        totals,
+        ..shown
+    }
 }
 
 /// Heading of the debit amount column of the profit and loss.
@@ -1313,6 +1353,119 @@ mod tests {
             true,
         );
         assert_eq!(out.rows[0].cells[4], text("Due today"));
+    }
+
+    #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the report literal is the test's data"
+    )]
+    fn the_batch_summary_shows_inwards_and_outwards_before_the_closing_quantity() {
+        // provenance: derived from `batch-summary.default` in the mock (round s27): Item, Inwards,
+        // Outwards, Quantity, Unit, Rate, Value, as the Batch Summary page
+        // (help.tallysolutions.com/batch-summary/, read 2026-11-29) lists each batch's inward and
+        // outward quantities and its closing quantity. Every figure is the engine's cell: the kit
+        // took 12 sets in (5 into KIT-2610, 7 into KIT-2611), none went out, 12 closing at
+        // 5,400.00 = 64,800.00. A batch of an item held in two batches has no rate or value of its
+        // own (the engine's Unsupported), so those cells are blank; its unit is the item's.
+        let e = ViewCell::Empty;
+        let q = |n: i64| ViewCell::Qty(Qty(Decimal::from(n)));
+        let no_value = ViewCell::Unsupported(ledgerly_core::Unsupported {
+            what: "a batch's own value".to_owned(),
+            reason: "stock is valued per item".to_owned(),
+        });
+        let kit = ViewRow {
+            key: Some(ViewKey::Item(StockItemId(7))),
+            label: "Drip kit, 1 acre".to_owned(),
+            depth: 0,
+            kind: ViewRowKind::Item,
+            cells: vec![
+                q(0),
+                e.clone(),
+                q(12),
+                ViewCell::Amount(rs(64_800)),
+                q(0),
+                e.clone(),
+                q(12),
+                ViewCell::Amount(rs(64_800)),
+                ViewCell::Amount(rs(5_400)),
+            ],
+        };
+        let batch = |name: &str, n: i64| ViewRow {
+            key: Some(ViewKey::Item(StockItemId(7))),
+            label: name.to_owned(),
+            depth: 1,
+            kind: ViewRowKind::Item,
+            cells: vec![
+                q(0),
+                no_value.clone(),
+                q(n),
+                e.clone(),
+                q(0),
+                no_value.clone(),
+                q(n),
+                no_value.clone(),
+                no_value.clone(),
+            ],
+        };
+        let mut totals = vec![e.clone(); 9];
+        totals[7] = ViewCell::Amount(rs(64_800));
+        let mut report = base(
+            &[
+                "Opening quantity",
+                "Opening value",
+                "Inwards quantity",
+                "Inwards value (at voucher rate)",
+                "Outwards quantity",
+                "Outwards value (cost of consumption)",
+                "Closing quantity",
+                "Closing value",
+                "Closing rate",
+            ],
+            vec![kit, batch("KIT-2610", 5), batch("KIT-2611", 7)],
+            totals,
+        );
+        report.title = "Batch Summary".to_owned();
+        let facts = |_: StockItemId| {
+            Some(ItemFacts {
+                hsn: "8424".to_owned(),
+                unit: "set".to_owned(),
+            })
+        };
+        let out = batch_summary(report, &facts);
+        assert_eq!(
+            out.columns,
+            vec![
+                "Inwards", "Outwards", "Quantity", "Unit", "Rate Dr", "Value Dr"
+            ]
+        );
+        assert_eq!(
+            out.rows[0].cells,
+            vec![
+                q(12),
+                q(0),
+                q(12),
+                text("set"),
+                ViewCell::Amount(rs(5_400)),
+                ViewCell::Amount(rs(64_800)),
+            ]
+        );
+        assert_eq!(
+            out.rows[1].cells,
+            vec![q(5), q(0), q(5), text("set"), e.clone(), e.clone()]
+        );
+        assert_eq!(out.rows[2].cells[0], q(7));
+        assert_eq!(
+            out.totals,
+            vec![
+                e.clone(),
+                e.clone(),
+                e.clone(),
+                e.clone(),
+                e,
+                ViewCell::Amount(rs(64_800))
+            ]
+        );
     }
 
     #[test]
