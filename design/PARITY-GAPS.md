@@ -2024,12 +2024,17 @@ create a New Number", so New Number is offered on sales and purchases alike).
   separate change; if the post is then refused, the new batch stays (with no stock), and saving
   the invoice again uses it.
 - **NOT BUILT** rules for an expired batch (a warning or a refusal when selling from one): only
-  archived pages of the older release describe them, and the current help does not.
+  archived pages of the older release describe them, and the current help does not (checked
+  2026-12-01: <https://help.tallysolutions.com/sales-with-batches/> says only to select an active
+  batch, and <https://help.tallysolutions.com/batch-summary/> offers an "Expired Batches only"
+  filter on the report, which is not built either).
 - **NOT BUILT** an expiry given as a shelf life (a period after the manufacturing date); the
   expiry date is typed as a date. The current help does not describe the period form.
-- **NOT BUILT** the inward and outward columns of the batch summary in the mock's look (the
-  engine gives them; the screen shows the closing balance, as for godowns). The batch summary
-  from the CLI is `ledgerly export stock batch-summary` (round s27), with every column.
+- The batch summary screen shows each batch's Inwards and Outwards quantities of the period
+  before its closing Quantity (round s27, mock `batch-summary.default`; the Batch Summary page
+  <https://help.tallysolutions.com/batch-summary/>, read 2026-11-29: each batch's inward and
+  outward quantities and its closing quantity). Every figure is the engine's. The CLI's
+  `ledgerly export stock batch-summary` (round s27) has every column, values included.
 
 ### Stock journal (round s25, engine and API)
 
@@ -2080,8 +2085,11 @@ Destination (Production) side").
   refused with the reason. Before round s27 the screen posted such a line with no batch.
 - **DIFFERENT** one batch per line: a quantity from two batches is two lines, where the product
   opens an allocation box per item with a row per godown and batch. The figures are the same.
-- **NOT BUILT** on the screen: the rate filled in from the item's valuation rate, and the side of
-  each line on the Day Book's voucher view (it lists the lines without their side).
+- **NOT BUILT** on the screen: the rate filled in from the item's valuation rate (the stock journal
+  page <https://help.tallysolutions.com/stock-journal/>, checked 2026-12-01, says the Rate and
+  Amount are prefilled "if you have specified them" without naming the rate, so a filled rate could
+  be the wrong number), and the side of each line on the Day Book's voucher view (it lists the lines
+  without their side).
 
 ### Delivery and receipt notes, tracking numbers and rejections (round s25, engine, API and CLI)
 
@@ -2130,8 +2138,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - The sales side needs nothing: average cost and FIFO ignore an issue's own value, so a sales
   invoice at another rate than its delivery note changes no stock value. A Rejection In is valued
   at its amount, as a credit note's goods are; no page gives its effect on average cost.
-- **NOT BUILT** a debit note against a rejection out's tracking number (the average cost page's
-  11 April entry, which it shows changing nothing): debit notes carry no tracking number here.
+- **NOT BUILT** a debit note against a rejection out's tracking number (the average cost page's 11
+  April entry, which it shows changing nothing): debit notes carry no tracking number here. The
+  current pages (<https://help.tallysolutions.com/receipt-note/> and
+  <https://help.tallysolutions.com/sales-return-tally/>, checked 2026-12-01) link a credit or debit
+  note only by its original invoice and bill-wise reference.
 - **DELIBERATE** last purchase cost takes every receipt (a receipt note and a Rejection In
   included) as a purchase, as before; no page says which receipts set that cost.
 - A note not yet billed moves the closing stock on the profit and loss and the balance sheet and
@@ -2164,7 +2175,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - **DIFFERENT** one batch per note line: a quantity from two batches is two lines, where the
   product opens an allocation box with a row per godown and batch. The figures are the same.
 - **NOT BUILT** an invoice line that bills only part of a note's quantity under the number of one
-  line and the rest without: every stock line of the invoice takes the number.
+  line and the rest without: every stock line of the invoice takes the number. The receipt note page
+  (<https://help.tallysolutions.com/receipt-note/>) and Purchase Bills Pending
+  (<https://help.tallysolutions.com/purchase-bills-pending/>), checked 2026-12-01, keep a partly
+  billed receipt note pending with the quantity still to bill; the sales side
+  (<https://help.tallysolutions.com/track-sales-bill/>) does not say.
 - **DELIBERATE** an invoice line with no tracking number moves stock as before. An older release's
   receipt note page (<https://help.tallysolutions.com/docs/te9rel66/Voucher_Entry/Inventory_Vouchers/Receipt_Note_Voucher_GRN.htm>)
   says a purchase with Tracking No. Not Applicable updates the accounts "without increasing the
@@ -2231,10 +2246,20 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   date; a fully met line leaves the list.
 - **NOT BUILT** an invoice line with both a tracking number and an Order No.: the note moved the
   goods, and no page read says whether the order counts them again. Refused.
-- **NOT BUILT** a rejection against an order, and pre-closing an order (Alt+W on the
-  outstandings): no page read says what either does to the pending quantity.
-- **NOT BUILT** the value of a pending order (the outstandings page shows quantity, rate and
-  value by stock group): the rounding of pending quantity at the order rate is not given.
+- **NOT BUILT** a rejection against an order: the current pages
+  (<https://help.tallysolutions.com/sales-return-tally/>,
+  <https://help.tallysolutions.com/receipt-note/>, checked 2026-12-01) show a rejection only
+  against a note's tracking number.
+- **NOT BUILT** pre-closing a sales order. The pre-close page
+  (<https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01) documents it: a
+  Pre-Close Quantity with a Reason, on the order (Alt+W), on a delivery note, or on the Sales Orders
+  (Due Only) report, and the balance quantity left pending. No page read covers a purchase order.
+  Not built yet: the order, the note and the report would each need the pre-close quantity, and
+  pending would need to subtract it.
+- **NOT BUILT** the value of a pending order: the outstandings page
+  (<https://help.tallysolutions.com/sales-order-outstandings/>, checked 2026-12-01) shows quantity,
+  rate and value by stock group, but does not give the rounding of pending quantity at the order
+  rate, so a computed value could be a wrong number.
 - The screens (round s25): Ctrl+F8 Sales Order and Ctrl+F9 Purchase Order (mock `order.*`), each
   line an item, its Order No. (starting at the number the engine predicts for the order), Due on,
   quantity and rate, with the engine's total and no godown. A delivery or receipt note shows an
@@ -2250,8 +2275,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   the other lines carry none. The sales order page's per-item Order No. on the invoice is not
   offered. The box sits on one row with its pending hint beside it; the mock puts the hint under
   a wider box.
-- **NOT BUILT** the delivery note page's "Order No(s)" list in the note's head, which picks
-  several orders at once: each line picks its own order instead.
+- **NOT BUILT** the delivery note page's "Order No(s)" list in the note's head, which picks several
+  orders at once: each line picks its own order instead. The delivery note
+  (<https://help.tallysolutions.com/delivery-note/>) and receipt note
+  (<https://help.tallysolutions.com/receipt-note/>) pages, checked 2026-12-01, prefill the lines
+  from the order picked there; neither says how several orders are picked.
 
 ### Price levels and price lists (round s25, engine, API and CLI)
 

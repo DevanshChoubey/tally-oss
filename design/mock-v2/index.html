@@ -747,7 +747,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "godown-summary.default", "kind": "happy", "hash": "screen=godown-summary&state=default", "title": "Godown summary", "description": "Closing stock in each godown from the stock engine: quantity only where the godown's items share a unit, value always; the total is the stock summary's."},
 {"id": "godown-summary.detailed", "kind": "happy", "hash": "screen=godown-summary&state=detailed", "title": "Godown summary, detailed", "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."},
 {"id": "sales-invoice.batch-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=batch-allocation", "title": "Sales invoice, batch allocation", "description": "An item kept in batches: Enter on the item opens Stock Item Allocations with the batch, its manufacturing date and the quantity per row; an existing batch shows its own date, and the list offers the item's batches and New Number."},
-{"id": "batch-summary.default", "kind": "happy", "hash": "screen=batch-summary&state=default", "title": "Batch summary", "description": "Every item kept in batches with its batches under it: closing quantity per batch from the stock engine; the item's rate and value, which a batch has none of its own."},
+{"id": "batch-summary.default", "kind": "happy", "hash": "screen=batch-summary&state=default", "title": "Batch summary", "description": "Every item kept in batches with its batches under it: inwards, outwards and closing quantity per batch from the stock engine; the item's rate and value, which a batch has none of its own."},
 {"id": "masters.create-item-batches", "kind": "happy", "hash": "screen=masters&state=create-item-batches", "title": "Masters, new stock item in batches", "description": "Track batches on: the form asks whether to track the date of manufacturing and to use expiry dates."},
 {"id": "stock-journal.default", "kind": "happy", "hash": "screen=stock-journal&state=default", "title": "Stock journal", "description": "Alt+F7: a new stock journal with the Source (Consumption) and Destination (Production) sides empty, the cursor on the first Source item."},
 {"id": "stock-journal.transfer", "kind": "happy", "hash": "screen=stock-journal&state=transfer", "title": "Stock journal, transfer between godowns", "description": "4 drip kits leave the Store Room and arrive in Main Location at the same rate: the quantity moves, the item's value stays, and no account changes."},
@@ -4540,17 +4540,19 @@ SCREENS['godown-summary'] = {title:'Godown summary',default:'default',
    5 sets of batch KIT-2610 and 7 of KIT-2611. Stock is valued per item across its batches, so a batch shows its closing
    quantity and no rate or value of its own; the item's rate and value are the stock summary's. Every item kept in batches
    is listed (the product picks one item first; DELIBERATE in PARITY-GAPS). Hand check: 5 + 7 = 12 sets, 12 x 5,400.00 =
-   64,800.00, the total. */
+   64,800.00, the total. Round s27: the inward and outward quantities of the period come before the closing quantity, as
+   the Batch Summary page (help.tallysolutions.com/batch-summary/) lists them; nothing has gone out of the sample's
+   batches, so Outwards is 0. Hand check: inwards 5 + 7 = 12 sets, outwards 0, closing 12 - 0 = 12. */
 const BATCH_KIT={name:'Drip kit, 1 acre',unit:'set',cost:R(5400),batches:[{name:'KIT-2610',mfg:'15-10-2026',qty:5},{name:'KIT-2611',mfg:'12-11-2026',qty:7}]};
 ITEM.kit={id:'kit',name:BATCH_KIT.name,hsn:'8424',gst:18,rate:R(5400),cost:R(5400),qty:12,unit:'set'};
 SCREENS['batch-summary'] = {title:'Batch summary',default:'default',
  render(st){
   const q=BATCH_KIT.batches.reduce((a,b)=>a+b.qty,0);
   return `${phead([['Home',hashFor('home')],['Batch summary']],'Batch summary','As at 20 Nov 2026 · closing stock by batch, from the stock engine')}
-   <div class="card"><table class="t" id="bs"><thead><tr><th>Item</th><th class="num">Quantity</th><th>Unit</th><th class="num">Rate</th><th class="num">Value</th></tr></thead><tbody>
-    <tr data-row="kit" class="sel"><td>${esc(BATCH_KIT.name)}</td><td class="num">${q}</td><td class="t2">${BATCH_KIT.unit}</td><td class="num">${inr(BATCH_KIT.cost)}</td><td class="num">${inr(q*BATCH_KIT.cost)}</td></tr>
-    ${BATCH_KIT.batches.map(b=>`<tr data-row="${b.name}"><td style="padding-left:28px">${esc(b.name)}</td><td class="num">${b.qty}</td><td class="t2">${BATCH_KIT.unit}</td><td class="num"></td><td class="num"></td></tr>`).join('')}
-    <tr class="total"><td colspan="4">Total ${prov('eng','engine')}</td><td class="num">${inr(q*BATCH_KIT.cost)}</td></tr></tbody></table></div>
+   <div class="card"><table class="t" id="bs"><thead><tr><th>Item</th><th class="num">Inwards</th><th class="num">Outwards</th><th class="num">Quantity</th><th>Unit</th><th class="num">Rate</th><th class="num">Value</th></tr></thead><tbody>
+    <tr data-row="kit" class="sel"><td>${esc(BATCH_KIT.name)}</td><td class="num">${q}</td><td class="num">0</td><td class="num">${q}</td><td class="t2">${BATCH_KIT.unit}</td><td class="num">${inr(BATCH_KIT.cost)}</td><td class="num">${inr(q*BATCH_KIT.cost)}</td></tr>
+    ${BATCH_KIT.batches.map(b=>`<tr data-row="${b.name}"><td style="padding-left:28px">${esc(b.name)}</td><td class="num">${b.qty}</td><td class="num">0</td><td class="num">${b.qty}</td><td class="t2">${BATCH_KIT.unit}</td><td class="num"></td><td class="num"></td></tr>`).join('')}
+    <tr class="total"><td colspan="6">Total ${prov('eng','engine')}</td><td class="num">${inr(q*BATCH_KIT.cost)}</td></tr></tbody></table></div>
    <div class="meta" style="padding:10px 4px">Stock is valued per item across its batches: an item held in more than one batch has no value of its own in each, so those values are not shown.</div>`;
  },
  key(k){return listKeys('#bs',k)},

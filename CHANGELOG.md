@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   batch. Goods coming in (a receipt note, a rejection in, a stock journal's Destination) may name
   a new batch number with its dates, created when the voucher is saved; goods going out and
   counts name a batch the books hold. A count's book quantity is the batch's.
+- **Inwards and outwards on the Batch Summary** (round s27). Each item and batch shows the
+  quantity that came in and went out in the period before its closing quantity.
 - **Sub-godowns in the Godown Summary** (round s27). Each sub-godown is listed under its parent,
   the parent's row summing its hierarchy.
 - **Budgets and the Budget Variance** (round s26). Budgets have a Name, Under and Period of

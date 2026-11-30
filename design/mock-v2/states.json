@@ -2629,7 +2629,7 @@
    "kind": "happy",
    "hash": "screen=batch-summary&state=default",
    "title": "Batch summary",
-   "description": "Every item kept in batches with its batches under it: closing quantity per batch from the stock engine; the item's rate and value, which a batch has none of its own."
+   "description": "Every item kept in batches with its batches under it: inwards, outwards and closing quantity per batch from the stock engine; the item's rate and value, which a batch has none of its own."
   },
   {
    "id": "masters.create-item-batches",
