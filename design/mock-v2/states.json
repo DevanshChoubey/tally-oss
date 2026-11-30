@@ -448,6 +448,13 @@
    "description": "Party in Gujarat: place of supply differs, so the engine applies IGST."
   },
   {
+   "id": "sales-invoice.no-gst",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=no-gst",
+   "title": "Sales invoice, company without GST",
+   "description": "Round s27: Sahyadri Hardware Stores has GST off. The invoice asks the party, the sales ledger and the lines: no place of supply, no party GSTIN, no e-invoice, no HSN or GST column, and the total is the sum of the lines with no tax."
+  },
+  {
    "id": "sales-invoice.b2c",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=b2c",
@@ -1895,6 +1902,13 @@
    "hash": "screen=purchase&state=default",
    "title": "Purchase, typed by hand",
    "description": "F9 purchase with no bill photo: supplier bill, item lines and IGST computed by the engine (Nilgiri in Karnataka, place of supply Maharashtra, so IGST)."
+  },
+  {
+   "id": "purchase.no-gst",
+   "kind": "happy",
+   "hash": "screen=purchase&state=no-gst",
+   "title": "Purchase, company without GST",
+   "description": "Round s27: Sahyadri Hardware Stores has GST off. The purchase asks the supplier bill, the supplier, the purchase ledger and the lines: no place of supply, no GSTIN, no HSN or GST column, no input credit, and the total is the sum of the lines."
   },
   {
    "id": "purchase.validation-error",

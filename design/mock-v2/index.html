@@ -436,6 +436,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"ask.offline-ai","kind":"offline-ai","hash":"screen=ask&state=offline-ai","title":"Ask your books, AI off","description":"AI is off for this company; the question box offers the report list and filters instead."},
  {"id":"sales-invoice.default","kind":"happy","hash":"screen=sales-invoice&state=default","title":"Sales invoice, intra-state","description":"F8 item invoice to a Maharashtra party: CGST + SGST recomputed live on every keystroke."},
  {"id":"sales-invoice.gst-inter-state","kind":"happy","hash":"screen=sales-invoice&state=gst-inter-state","title":"Sales invoice, inter-state","description":"Party in Gujarat: place of supply differs, so the engine applies IGST."},
+ {"id":"sales-invoice.no-gst","kind":"happy","hash":"screen=sales-invoice&state=no-gst","title":"Sales invoice, company without GST","description":"Round s27: Sahyadri Hardware Stores has GST off. The invoice asks the party, the sales ledger and the lines: no place of supply, no party GSTIN, no e-invoice, no HSN or GST column, and the total is the sum of the lines with no tax."},
  {"id":"sales-invoice.b2c","kind":"happy","hash":"screen=sales-invoice&state=b2c","title":"Sales invoice, unregistered buyer","description":"Cash sale to an unregistered buyer: B2C, no GSTIN, e-invoice not applicable."},
  {"id":"sales-invoice.einvoice-not-ready","kind":"happy","hash":"screen=sales-invoice&state=einvoice-not-ready","title":"Sales invoice, e-invoice not ready","description":"A registered buyer whose address has no PIN code: the e-Invoice cell says what the JSON still needs, in the schema's words; nothing is guessed."},
  {"id":"sales-invoice.as-voucher","kind":"happy","hash":"screen=sales-invoice&state=as-voucher","title":"Sales invoice, as voucher","description":"Ctrl+H, As voucher: ledger lines with the CGST and SGST ledgers chosen; the engine fills the party and tax amounts."},
@@ -643,6 +644,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id":"setup.new-tab","kind":"happy","hash":"screen=setup&state=welcome&tabs=2","title":"Cold start, new tab","description":"Ctrl+T with no company open opens a second Company setup tab; the tab strip shows both and New tab and Close tab."},
 {"id":"setup.rail","kind":"happy","hash":"screen=setup&state=welcome&rail=1","title":"Cold start, sidebar collapsed to the rail","description":"Ctrl+\\ folds the sidebar to its 60 px rail: icons only, labels hidden."},
  {"id": "purchase.default", "kind": "happy", "hash": "screen=purchase&state=default", "title": "Purchase, typed by hand", "description": "F9 purchase with no bill photo: supplier bill, item lines and IGST computed by the engine (Nilgiri in Karnataka, place of supply Maharashtra, so IGST)."},
+ {"id": "purchase.no-gst", "kind": "happy", "hash": "screen=purchase&state=no-gst", "title": "Purchase, company without GST", "description": "Round s27: Sahyadri Hardware Stores has GST off. The purchase asks the supplier bill, the supplier, the purchase ledger and the lines: no place of supply, no GSTIN, no HSN or GST column, no input credit, and the total is the sum of the lines."},
  {"id": "purchase.validation-error", "kind": "validation-error", "hash": "screen=purchase&state=validation-error", "title": "Purchase, validation errors", "description": "A missing quantity and an unknown item block saving; each error names its line and the fix."},
  {"id": "purchase.reverse-charge", "kind": "happy", "hash": "screen=purchase&state=reverse-charge", "title": "Purchase under reverse charge", "description": "A transporter's bill through the reverse-charge freight ledger: the purchase is marked, the supplier charges no tax, and the engine shows the CGST and SGST you owe from the supply date."},
  {"id": "purchase.reverse-charge-no-date", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-no-date", "title": "Purchase under reverse charge, no supply date", "description": "The same purchase with the supply date left empty: the engine refuses the reverse-charge tax and says why."},
@@ -1262,9 +1264,9 @@ function renderShell(p,def,state){
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
-   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
+   <button class="chip" data-cmd="company" title="Switch company (F3)">${ic('building')}${noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:(p.screen==='sales-invoice'||p.screen==='purchase')&&state==='no-gst'?PLAINCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
    <button class="chip" data-cmd="date" title="Change date or period (F2)">${ic('cal')}<b>Sat, 21 Nov 2026</b> ${kb('F2')}</button>
-   ${noCompany||p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${fmtDate(CO.lock)}</span>`}`}
+   ${noCompany||p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')||((p.screen==='sales-invoice'||p.screen==='purchase')&&state==='no-gst')?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${fmtDate(CO.lock)}</span>`}`}
    <button class="chip search" data-cmd="palette" aria-label="Open command palette"><span>${ic('search')}Search, jump or type an entry</span><span>${kb('Ctrl+K')}</span></button>
    <button class="chip aichip" data-tier="${tier}" data-go="${hashFor('ai-settings',tier==='off'?'off':tier)}" title="${esc(t.tip)}">${ic(t.icon)}${esc(t.label)}</button>
    <button class="iconbtn" data-cmd="theme" title="Theme: light, dark, high contrast (Ctrl+Shift+L)" aria-label="Switch theme">${ic(document.documentElement.dataset.theme==='light'?'sun':'contrast')}</button>
@@ -1842,10 +1844,47 @@ function tcsSale(){
      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(R(59000))}</span></div></div></div></div>
   </div>`;
 }
+/* Round s27: a company without GST (help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/, read 2026-11-30):
+   an item invoice is the party, the sales or purchase ledger and the stock items with quantity and rate. GST, its place of supply,
+   the party's GSTIN, HSN codes and e-invoicing belong to a company with GST enabled, so none of them is drawn. The engine posts
+   the party against the ledger for the value of the lines; there is no tax, no round-off and no input credit.
+   Hand check, sale: 4 x 250.00 = 1,000.00; 6 x 180.00 = 1,080.00; total 2,080.00. Purchase: 20 x 190.00 = 3,800.00.
+   This company has no period lock, and reverse charge (F12) is a GST rule, so neither is shown. A ledger with no
+   postings has no trial balance row, so the app says the balance is not shown rather than draw a zero. */
+const PLAINCO={name:'Sahyadri Hardware Stores',short:'Sahyadri Hardware Stores'};
+const PLAIN_ITEMS={hammer:{name:'Claw hammer',unit:'nos'},lock:{name:'Steel padlock 50 mm',unit:'nos'}};
+function plainInvoiceSheet(kind){
+  const sale=kind==='sales';
+  const lines=sale?[['hammer',4,R(250)],['lock',6,R(180)]]:[['hammer',20,R(190)]];
+  const total=lines.reduce((t,[,q,r])=>t+q*r,0);
+  const rows=lines.map(([id,q,r],i)=>{const it=PLAIN_ITEMS[id];return `<tr data-i="${i}"><td class="n">${i+1}</td><td><input class="flow" value="${esc(it.name)}" aria-label="Item, line ${i+1}"></td><td><input class="flow num" value="${q}" aria-label="Quantity, line ${i+1}"></td>${sale?`<td class="t2">${it.unit}</td>`:''}<td><input class="flow num" value="${inr(r)}" aria-label="Rate, line ${i+1}"></td><td class="num">${inr(q*r)}</td></tr>`}).join('')
+    +`<tr class="active"><td class="n">${lines.length+1}</td><td><input class="flow" id="plain-next" value="" ${sale?'':'placeholder="Item, or Enter on empty to finish"'} aria-label="Item, line ${lines.length+1}"></td><td></td>${sale?'<td></td>':''}<td></td><td></td></tr>`;
+  const head=sale?`<div class="vhead">
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label for="v-party">Party</label><input id="v-party" class="flow" value="Asha Stores" autocomplete="off"></div>
+    <div class="fld"><label>Sales ledger</label><div class="ro">Sales</div></div>
+    <div class="fld"><label for="v-ref">Buyer's order no.</label><input id="v-ref" class="flow" value=""></div></div>`
+   :vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Mehta Wholesale</div></div>
+    <div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">MW/2211</div></div>
+    <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld"><label>Purchase ledger</label><div class="ro">Purchase</div></div>
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`);
+  const cols=`<th class="n">#</th><th>Item</th><th style="width:90px" class="num">Qty</th>${sale?'<th style="width:60px">Unit</th>':''}<th style="width:120px" class="num">Rate</th><th style="width:140px" class="num">Amount</th>`;
+  const foot=`<div class="vfoot"><div class="stack"><div class="fld"><label for="v-narr">Narration</label><input id="v-narr" class="flow" value=""></div>
+     ${sale?'<div class="meta">Asha Stores: balance not shown (the trial balance has no row for ledger 4, so no balance is shown).</div>':'<div class="meta">Each line is checked when you leave it. Save waits until every line is complete.</div>'}</div>
+    <div><div class="taxbox"><div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(total)}</span></div></div>${sale?`<div class="words">${words(total)}</div>`:''}</div></div>`;
+  return `${phead([['Home',hashFor('home')],[sale?'Sales invoice':'Purchase']],`${sale?'Sales invoice':'Purchase'} <span class="t2" style="font-weight:500">1</span>`,sale?'Item invoice':'Typed by hand · no bill reader',
+    sale?`<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Item invoice ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`
+        :`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${sale?'<div class="card vsheet" id="sheet">':''}${head}
+   <table class="lines"><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody></table>
+   ${foot}
+  </div>`}
 SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  render(st){
   if(st==='as-voucher')return asVoucherSheet();
   if(st==='tcs')return tcsSale();
+  if(st==='no-gst')return plainInvoiceSheet('sales');
   const s=INV_SEED[st]||INV_SEED.default; INV={party:s.party,pos:null,date:s.date,no:s.no||'SI/0418',lines:s.lines.map(([item,qty,rate,text,disc])=>({item,qty,rate,text:text||'',disc:disc||null})),st,disc:!!s.disc};
   if(INV.lines.length<4&&st!=='validation-error')INV.lines.push({item:null,qty:null,rate:null,text:''});
   const p=LED[INV.party]; const locked=ddiff(INV.date,CO.lock)<=0;
@@ -1881,6 +1920,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  mount(st){
   if(st==='as-voucher'){const i=$('.lines tbody tr:last-child input');i&&i.focus();return}
   if(st==='tcs'){const i=$('#v-narr');i&&i.focus();return}
+  if(st==='no-gst'){const i=$('#plain-next');i&&i.focus();return}
   buildLines(); recalcInv(false);
   if(st==='saved'&&parseHash().toast!=='none'){const last=window.__lastInv||{party:'Shree Ganesh Traders',total:computeInvoice([{item:'lat16',qty:25,rate:R(3850)},{item:'noz6',qty:67,rate:R(505)},{item:'spr16',qty:40,rate:R(1450)}],'27').total};window.__lastInv=null;toast(`Saved SI/0418 · ${esc(last.party)} · ₹${inr(last.total)}`,true,FREEZE!=null)}
   const sheet=$('#sheet');
@@ -3492,6 +3532,7 @@ const PURCH_LINES = [['hdpe32',10,R(2050)],['bv50',100,R(228.4)]];
 SCREENS.purchase = {title:'Purchase',default:'default',
  render(st){
   if(st==='reverse-charge-item')return rcmItemPurchase();
+  if(st==='no-gst')return plainInvoiceSheet('purchase');
   if(st.startsWith('reverse-charge'))return rcmPurchase(st==='reverse-charge'||st==='reverse-charge-f12-yes',st==='reverse-charge-f12-yes'?'yes':st==='reverse-charge-f12-no'?'no':'');
   const bad = st==='validation-error';
   const lines = bad ? [['hdpe32',null,R(2050)],[null,50,R(228.4),'Brass elbow 25 mm']] : PURCH_LINES;
@@ -3520,11 +3561,11 @@ SCREENS.purchase = {title:'Purchase',default:'default',
      <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>${bad?'Not computed':inr(inv.igst)}</b></div></div></div>
   </div>`;
  },
- mount(st){if(st.startsWith('reverse-charge')){const d=$(['reverse-charge','reverse-charge-no-date'].includes(st)?'#p-supply':'#p-narr');d&&d.focus();return}const i=$('.lines tbody tr.active input, .lines tbody tr input');i&&i.focus()},
+ mount(st){if(st==='no-gst'){const i=$('#plain-next');i&&i.focus();return}if(st.startsWith('reverse-charge')){const d=$(['reverse-charge','reverse-charge-no-date'].includes(st)?'#p-supply':'#p-narr');d&&d.focus();return}const i=$('.lines tbody tr.active input, .lines tbody tr input');i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Purchase PB/0145 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){return [['','Purchase'],['Enter','Next field'],['Alt+C','Create master'],['F12','Reverse charge'],...(AI_IN_RELEASE?[['Ctrl+Alt+O','Read a bill']]:[]),['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){return [['','Purchase'],['Enter','Next field'],['Alt+C','Create master'],...(st==='no-gst'?[]:[['F12','Reverse charge']]),...(AI_IN_RELEASE?[['Ctrl+Alt+O','Read a bill']]:[]),['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* credit note against SI/0412 (Shree Ganesh Traders, Maharashtra) and debit note against Rupa Polymers' bill RP/5398 (the sample's

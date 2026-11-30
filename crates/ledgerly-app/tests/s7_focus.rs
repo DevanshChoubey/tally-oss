@@ -231,7 +231,12 @@ fn books() -> Books {
             fy_start: date!(2026 - 04 - 01),
             books_begin: date!(2026 - 04 - 01),
             entity_kind: EntityKind::Company,
-            features: Features::default(),
+            // GST on (round s27): the Tab order below starts at the place of supply, which a
+            // company without GST is not shown.
+            features: Features {
+                gst: true,
+                ..Features::default()
+            },
             negative_stock: NegativeStockPolicy::Block,
         },
         masters,

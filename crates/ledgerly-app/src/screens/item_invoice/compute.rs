@@ -9,7 +9,7 @@
 //! stored for GST.
 
 use ledgerly_api::{Api, ApiError, InvoiceGst, PartyBill, PlainInvoice};
-use ledgerly_core::{Outcome, Paise};
+use ledgerly_core::{Decimal, Outcome, Paise};
 use ledgerly_model::Voucher;
 
 use super::{GstBlock, GstBlockLine, GstRateRow, GstResult, GstTotal};
@@ -111,12 +111,20 @@ fn to_block(gst: InvoiceGst) -> GstBlock {
     }
 }
 
-/// The block of an invoice without GST: the API's lines and total, no tax heads, no round-off and
-/// nothing stored for GST.
+/// The block of an invoice without GST: the API's line values and total, no tax heads, no
+/// round-off and nothing stored for GST. Its lines carry no rate: `stored` is `None`, and the
+/// screen draws no GST cell for such a block, so the zero is never shown.
 fn plain_block(plain: PlainInvoice) -> GstBlock {
     GstBlock {
         pack_version: String::new(),
-        lines: Vec::new(),
+        lines: plain
+            .line_values
+            .iter()
+            .map(|&taxable| GstBlockLine {
+                taxable,
+                rate_percent: Decimal::ZERO,
+            })
+            .collect(),
         taxable_total: plain.invoice_total,
         heads: Vec::new(),
         rate_rows: Vec::new(),

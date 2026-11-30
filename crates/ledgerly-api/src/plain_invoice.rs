@@ -22,6 +22,9 @@ use crate::voucher_gst::{PartyBill, item_accounts, line, party_bills, tax_side};
 pub struct PlainInvoice {
     /// The invoice value: the sum of the stock lines, or of the particulars.
     pub invoice_total: Paise,
+    /// The value of each stock line (an item invoice) or particular (an accounting invoice), in
+    /// the order typed: the figures the invoice's Amount column shows.
+    pub line_values: Vec<Paise>,
     /// The accounting lines: the party first, then each sales or purchase ledger (an item
     /// invoice) or each particular (an accounting invoice). They balance.
     pub ledger_lines: Vec<LedgerLine>,
@@ -88,20 +91,8 @@ fn plain_invoice(
             "set the party first",
         ));
     };
-    let accounts = match v.mode {
-        VoucherMode::ItemInvoice if v.ledger_lines.is_empty() => item_accounts(v)?,
-        VoucherMode::AccountingInvoice if v.inventory_lines.is_empty() => {
-            particulars(books, v, party, side)
-        }
-        VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => {
-            return Ok(Outcome::unsupported(
-                "accounting lines for this voucher",
-                "only an item invoice without ledger lines, or an accounting invoice with only its particulars, gets its lines here; a voucher entered as Dr/Cr lines is posted as typed",
-            ));
-        }
-    };
-    let accounts = match accounts {
-        Outcome::Value(accounts) => accounts,
+    let (accounts, line_values) = match accounts(books, v, party, side)? {
+        Outcome::Value(found) => found,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
     let mut invoice_total = Paise::ZERO;
@@ -133,10 +124,41 @@ fn plain_invoice(
     Ok(
         forex(v, &lines, &accounts, bills)?.map(|forex| PlainInvoice {
             invoice_total,
+            line_values,
             ledger_lines: lines,
             forex,
         }),
     )
+}
+
+/// The accounts of an invoice's lines with the value each takes.
+type Accounts = Vec<(LedgerId, Paise)>;
+
+/// The accounts the lines go to with their values, and the value of each line as the screen
+/// lists it: the inventory lines of an item invoice, the particulars of an accounting invoice.
+fn accounts(
+    books: &Books,
+    v: &Voucher,
+    party: LedgerId,
+    side: ledgerly_core::DrCr,
+) -> Result<Outcome<(Accounts, Vec<Paise>)>, GstError> {
+    let (accounts, line_values) = match v.mode {
+        VoucherMode::ItemInvoice if v.ledger_lines.is_empty() => (
+            item_accounts(v)?,
+            v.inventory_lines.iter().map(|l| l.amount).collect(),
+        ),
+        VoucherMode::AccountingInvoice if v.inventory_lines.is_empty() => (
+            particulars(books, v, party, side),
+            v.ledger_lines.iter().map(|l| l.amount.amount).collect(),
+        ),
+        VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => {
+            return Ok(Outcome::unsupported(
+                "accounting lines for this voucher",
+                "only an item invoice without ledger lines, or an accounting invoice with only its particulars, gets its lines here; a voucher entered as Dr/Cr lines is posted as typed",
+            ));
+        }
+    };
+    Ok(accounts.map(|accounts| (accounts, line_values)))
 }
 
 /// The foreign amounts of the party line, its bills and the accounts of an item invoice priced in

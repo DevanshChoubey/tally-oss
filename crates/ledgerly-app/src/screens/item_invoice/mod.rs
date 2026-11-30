@@ -485,21 +485,18 @@ fn check_block(voucher: &Voucher, block: &GstBlock) -> Result<(), String> {
     } else {
         voucher.inventory_lines.iter().map(|l| l.amount).collect()
     };
-    // An invoice without GST: the answer has no tax lines to match; its party line is checked
-    // below against its total.
-    let same_lines = block.stored.is_none()
-        || match voucher.mode {
-            // As voucher: the engine taxes the lines that are not GST ledgers, so its lines are some
-            // of the typed ones, in the typed order.
-            VoucherMode::AsVoucher => {
-                let mut rest = typed.iter();
-                block.lines.iter().all(|b| rest.any(|v| b.taxable == *v))
-            }
-            VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice => {
-                block.lines.len() == typed.len()
-                    && block.lines.iter().zip(&typed).all(|(b, v)| b.taxable == *v)
-            }
-        };
+    let same_lines = match voucher.mode {
+        // As voucher: the engine taxes the lines that are not GST ledgers, so its lines are some
+        // of the typed ones, in the typed order.
+        VoucherMode::AsVoucher => {
+            let mut rest = typed.iter();
+            block.lines.iter().all(|b| rest.any(|v| b.taxable == *v))
+        }
+        VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice => {
+            block.lines.len() == typed.len()
+                && block.lines.iter().zip(&typed).all(|(b, v)| b.taxable == *v)
+        }
+    };
     if !same_lines {
         return Err(
             "the engine's lines do not match the invoice lines; nothing is shown".to_owned(),
@@ -1343,8 +1340,12 @@ impl ItemInvoiceScreen {
 
     /// F12 on a purchase: sets "Applicable for Reverse Charge" for this purchase alone, the
     /// opposite of what it is now (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>,
-    /// read 2026-11-29). A sale or a note is never marked, so it does nothing there.
+    /// read 2026-11-29). A sale or a note is never marked, so it does nothing there; nor does it
+    /// in a company without GST (round s27).
     pub fn toggle_reverse_charge(&mut self, masters: &Masters) {
+        if !self.draft.gst_enabled {
+            return;
+        }
         match self.draft.kind {
             InvoiceKind::Purchase => {}
             InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => return,
