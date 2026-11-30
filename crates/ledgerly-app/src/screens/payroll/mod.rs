@@ -11,7 +11,8 @@
 //!
 //! The Masters tab (7) shows and alters the payroll settings (`settings_form`), and lists and
 //! edits the units of work, the employee groups, the attendance/production types
-//! (`masters_tab`) and the employees (`employee_form`). A company with no payroll settings records them with Ctrl+Enter.
+//! (`masters_tab`), the employees (`employee_form`) and the pay heads with their ledgers
+//! (`pay_head_form`). A company with no payroll settings records them with Ctrl+Enter.
 
 mod draw;
 mod employee_draw;
@@ -19,6 +20,8 @@ mod employee_form;
 mod fetch;
 mod masters_draw;
 mod masters_tab;
+mod pay_head_draw;
+mod pay_head_form;
 mod settings_draw;
 mod settings_form;
 
@@ -35,6 +38,10 @@ pub use fetch::{PayrollData, PayrollFeed, Selection, quarter_dates};
 pub use masters_tab::{
     GroupDraft, MasterForm, MastersTab, PayMasterDraft, PayMasterKind, PickField, SettingsForm,
     TypeDraft, UnitDraft,
+};
+pub use pay_head_form::{
+    CalcKind, ComputeKind, HeadPick, PayHeadBooks, PayHeadDraft, PayHeadForm, PerDayKind,
+    RevisionDraft, SlabDraft, SlabKind,
 };
 pub use settings_form::SettingsDraft;
 
@@ -217,6 +224,16 @@ impl PayrollScreen {
         self.masters.open_employee_pick(m, field, &self.tr);
     }
 
+    /// Opens the pick list of `field` on the open pay head form, as a click on its box does.
+    pub fn open_head_pick(&mut self, field: HeadPick) {
+        let none = PayrollMasters::default();
+        let m = match &self.feed {
+            PayrollFeed::Ready(d) => &d.masters,
+            PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
+        };
+        self.masters.open_head_pick(m, field, &self.tr);
+    }
+
     /// What the engine said last.
     #[must_use]
     pub fn feed(&self) -> &PayrollFeed {
@@ -302,6 +319,9 @@ impl PayrollScreen {
                 {
                     self.tab = PayrollTab::Masters;
                     self.masters.create(kind);
+                }
+                if let PayrollFeed::Ready(data) = &feed {
+                    self.masters.set_books(data.pay_head_books.clone());
                 }
                 self.feed = feed;
             }
@@ -436,9 +456,9 @@ impl PayrollScreen {
             }
             Cmd::Master(c) => self.master(c, worker),
             Cmd::Down | Cmd::Up if self.tab == PayrollTab::Masters => {
-                let len = self.data().map_or(0, |d| {
-                    masters_tab::rows(&d.masters, self.masters.kind(), &self.tr).len()
-                });
+                let len = self
+                    .data()
+                    .map_or(0, |d| self.masters.row_count(&d.masters, &self.tr));
                 self.masters.step(cmd == Cmd::Down, len);
             }
             Cmd::Down => {
@@ -623,7 +643,11 @@ fn masters_keys(tab: &MastersTab, tr: &Tr) -> Vec<crate::screen::KeyHint> {
             KeyHint::new("Esc", tr.t("payroll.masters.key.close")),
         ];
     }
-    if tab.form().is_some() || tab.settings().is_some() || tab.employee().is_some() {
+    if tab.form().is_some()
+        || tab.settings().is_some()
+        || tab.employee().is_some()
+        || tab.pay_head().is_some()
+    {
         return vec![
             KeyHint::new("Ctrl+A", tr.t("payroll.masters.key.save")),
             KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")),

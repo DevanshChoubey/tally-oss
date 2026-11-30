@@ -507,6 +507,11 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payroll.employee-list","kind":"happy","hash":"screen=payroll&state=employee-list","title":"Payroll, employees","description":"The Masters tab on the employees, by name: Arjun Rao, Meera Shah and Ravi Patil, with their group, number, designation and date of joining."},
  {"id":"payroll.employee-create","kind":"happy","hash":"screen=payroll&state=employee-create","title":"Payroll, employee creation","description":"Alt+C on the employees: the name Sunita Kale typed and the Under list open on Primary and the recorded groups; the general, bank, statutory and separation sections still empty, the choices that change a figure not yet made."},
  {"id":"payroll.employee-refused","kind":"validation-error","hash":"screen=payroll&state=employee-refused","title":"Payroll, employee refused","description":"Arjun Rao altered with the PAN ZZZZZ01Z and saved: the engine refuses it as not a PAN and the form stays open."},
+ {"id":"payroll.pay-head-list","kind":"happy","hash":"screen=payroll&state=pay-head-list","title":"Payroll, pay heads","description":"The Masters tab on the pay heads, by name: each with its pay head type, its group and its calculation type, from Basic Pay on attendance to TDS on Salary on the income tax slab."},
+ {"id":"payroll.pay-head-attendance","kind":"happy","hash":"screen=payroll&state=pay-head-attendance","title":"Payroll, pay head on attendance","description":"Ctrl+Enter on Basic Pay: an earning under Indirect Expenses worked on attendance, Present over the months' calendar period, rounded normally to the rupee."},
+ {"id":"payroll.pay-head-computed","kind":"happy","hash":"screen=payroll&state=pay-head-computed","title":"Payroll, computed pay head","description":"House Rent Allowance altered to a computed value on a specified formula, Basic Pay added, with one slab from 01-04-2026 at 40 percent; not yet saved."},
+ {"id":"payroll.pay-head-pt","kind":"happy","hash":"screen=payroll&state=pay-head-pt","title":"Payroll, professional tax pay head","description":"Ctrl+Enter on Professional Tax: a statutory deduction computed on the current earnings total, whose slabs come from the rule pack, so the statement is shown in place of slabs."},
+ {"id":"payroll.pay-head-refused","kind":"validation-error","hash":"screen=payroll&state=pay-head-refused","title":"Payroll, pay head refused","description":"Professional Tax changed to Flat Rate and saved: the engine refuses it, since the law fixes its rates, and the form stays open."},
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Voucher SI/0412 read-only, with its audit line."},
@@ -2338,7 +2343,7 @@ const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/
   basic:R(12000),hra:R(4000),pfee:R(1440),esiee:R(120),pt:R(200),net:R(14240),eps:R(1000),epf:R(440),esier:R(520)},
  {id:'E002',name:'Arjun Rao',des:'Welder',pf:'MH/STA/0045678/000/0000002',esi:'3100456702',days:27,abs:3,
   basic:R(10800),hra:R(4000),pfee:R(1296),esiee:R(111),pt:R(200),net:R(13193),eps:R(900),epf:R(396),esier:R(481)}];
-function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7}[st]||1;
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7}[st]||1;
   return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','settings-view']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 2026 to 30 Nov 2026 · ${group} ${kb('Alt+F2')} period ${kb('F4')} group</p>`}
 /* The Masters tab (round s26, cp1): Units (Work), Employee groups and Attendance/Production types, from the
@@ -2347,11 +2352,11 @@ function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 
    2026-11-30). The sample records the groups Factory and Office, the types Present (Attendance / Leave with Pay)
    and Absent (Leave without Pay), and the unit Pcs (Pieces, 0 decimal places). The in-use refusal is the
    engine's (Api::remove_payroll_master). */
-function payKinds(k){return `<div class="tabs" role="tablist">${['Payroll settings','Units (Work)','Employee groups','Attendance/production types','Employees'].map((n,i)=>`<button role="tab" aria-selected="${k===i}">${n}</button>`).join('')}</div>`}
+function payKinds(k){return `<div class="tabs" role="tablist">${['Payroll settings','Units (Work)','Employee groups','Attendance/production types','Employees','Pay heads'].map((n,i)=>`<button role="tab" aria-selected="${k===i}">${n}</button>`).join('')}</div>`}
 function payMasterKeys(){return `<p class="meta" style="margin:0 0 10px">${kb('Alt+Left')} ${kb('Alt+Right')} kind ${kb('Alt+C')} create ${kb('Ctrl+Enter')} alter ${kb('Alt+D')} delete</p>`}
 function paySheet(title,fields,foot){return `<h2 style="margin:0 0 10px">${title}</h2><div class="card vsheet" style="max-width:880px"><div class="vhead">${fields}</div>
    <div class="vfoot"><div class="meta">${foot||'Saving a master posts nothing. Esc goes back to the list.'}</div><div class="actions" style="justify-content:flex-end"><button class="btn">Cancel ${kb('Esc')}</button><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
-function payPick(label,value){return `<div class="fld"><label>${label}</label><input aria-label="${label}" value="${esc(value)}" readonly></div>`}
+function payPick(label,value,span){return `<div class="fld${span?' span2':''}"><label>${label}</label><input aria-label="${label}" value="${esc(value)}" readonly></div>`}
 /* The payroll settings (round s26, cp2), the statutory sections of the help's
    help.tallysolutions.com/enabling-payroll-in-tallyprime-tally/ (read 2026-11-30): Provident Fund (company code,
    company account group code, company security code), Employee State Insurance (company code, name of the ESI
@@ -2387,6 +2392,35 @@ function payEmployee(v,under){return payIn('Name',v.name,1)+(under||payPick('Und
   +payH('Separation')+payIn('Date of resignation/retirement','')+payIn('Reason for leaving','',1)+payIn('PF date of relieving','')}
 const PAY_EMP_FOOT='Saving an employee posts nothing. Esc goes back to the list.';
 const PAY_UNDER_OPEN=`<div class="fld" style="position:relative"><label>Under</label><input aria-label="Under" value="Primary" readonly><div class="ta open" style="position:absolute;left:0;top:58px;margin:0;z-index:5" role="listbox"><div class="cap">Under</div><div class="opt" role="option">Primary</div><div class="opt hi" role="option">Factory</div><div class="opt" role="option">Office</div></div></div>`;
+/* Pay heads (round s26, cp4), from help.tallysolutions.com/earnings-pay-head-with-calculation-type-as-attendance-payroll/,
+   /professional-tax-deduction-pay-head-tally/, /payroll-create-loans-and-advances-pay-head-tally/,
+   /payroll-employers-eps-contribution-pay-head/ and /payroll-create-gratuity-pay-head-tally/ (read 2026-11-30): Name,
+   Pay head type, Statutory pay type, Registration number (professional tax), Income type, Under, Affect net salary,
+   Name to be displayed in payslip, Use for gratuity and the income tax details (earnings); then the calculation type
+   and the fields it asks for. A statutory pay type whose rates the law fixes shows the rule pack's statement in place
+   of slabs. The pay head's ledger is created and altered with it. The sample's twelve pay heads are listed by name. */
+const PAY_HEAD_FOOT='Ctrl+A saves the pay head with its ledger. Esc goes back to the list.';
+const PAY_HEADS=[['Basic Pay','Earnings for Employees','Indirect Expenses','On Attendance'],['EDLI Contribution','Employer\'s Statutory Contributions','Indirect Expenses','As Computed Value'],
+ ['Employee ESI @ 0.75%','Employees\' Statutory Deductions','Current Liabilities','As Computed Value'],['Employee PF @ 12%','Employees\' Statutory Deductions','Current Liabilities','As Computed Value'],
+ ['Employer EPF','Employer\'s Statutory Contributions','Indirect Expenses','As Computed Value'],['Employer EPS @ 8.33%','Employer\'s Statutory Contributions','Indirect Expenses','As Computed Value'],
+ ['Employer ESI @ 3.25%','Employer\'s Statutory Contributions','Indirect Expenses','As Computed Value'],['House Rent Allowance','Earnings for Employees','Indirect Expenses','Flat Rate'],
+ ['PF Admin Charges','Employer\'s Other Charges','Indirect Expenses','As Computed Value'],['Professional Tax','Employees\' Statutory Deductions','Duties & Taxes','As Computed Value'],
+ ['Staff Salary','Earnings for Employees','Indirect Expenses','Flat Rate'],['TDS on Salary','Employees\' Statutory Deductions','Duties & Taxes','As Per Income Tax Slab']];
+const PAY_PT_RULE='From the rule pack: the slab of the employee\'s professional tax state for the month\'s salary (Maharashtra, Gujarat and West Bengal; other states are refused).';
+const payGap=()=>`<div style="grid-column:1/-1"></div>`;
+function payHeadTop(v){return payIn('Name',v.name,1)+payPick('Pay head type',v.type,1)
+  +(v.stat?payPick('Statutory pay type',v.stat)+payIn('Registration number',''):'')
+  +payPick('Income type','Fixed')+payPick('Under',v.under)+payPick('Affect net salary','Yes')+payIn('Name to be displayed in payslip','',1)
+  +(v.stat?'':payPick('Use for gratuity','No')+payPick('Taxable for income tax','Yes'))+payH('Calculation')}
+const payRound=()=>payPick('Rounding method','Normal Rounding')+payIn('Limit','1.00');
+function paySlab(n,v){const k=n?` (${n+1})`:'';return payIn('Amount greater than'+k,'')+payIn('Amount up to'+k,'')+payPick('Slab type'+k,v?'Percentage':'')+payIn('Value'+k,v||'')}
+const PAY_HEAD_ATT=payHeadTop({name:'Basic Pay',type:'Earnings for Employees',under:'Indirect Expenses'})+payPick('Calculation type','On Attendance')+payPick('Attendance/leave with pay','Present')
+  +payPick('Calculation period','Months')+payPick('Per day calculation basis','Calendar Period')+payRound();
+const PAY_HEAD_HRA=payHeadTop({name:'House Rent Allowance',type:'Earnings for Employees',under:'Indirect Expenses'})+payPick('Calculation type','As Computed Value')+payPick('Compute','On Specified Formula')+payRound()
+  +payH('Computation formula')+payPick('Add pay head','Basic Pay')+payPick('Add pay head (2)','')+payGap()+payPick('Subtract pay head','')
+  +payH('Computation slabs')+payIn('Effective from','01-04-2026')+payGap()+paySlab(0,'40')+paySlab(1)+payIn('Effective from (2)','')+payGap()+paySlab(2);
+const payHeadPt=(calc)=>payHeadTop({name:'Professional Tax',type:'Employees\' Statutory Deductions',stat:'Professional Tax',under:'Duties & Taxes'})+payPick('Calculation type',calc)
+  +(calc==='Flat Rate'?payRound():payPick('Compute','On Current Earnings Total')+payRound()+`<div class="note" role="status" style="grid-column:1/-1"><span>${PAY_PT_RULE}</span></div>`);
 SCREENS.payroll={title:'Payroll',default:'pay-sheet',
  render(st){
   const off=st==='not-set'||st==='settings-new';
@@ -2408,6 +2442,13 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='employee-create')return head+paySheet('Employee creation',payEmployee({name:'Sunita Kale',joined:'',number:'',des:'',loc:'',gender:'',dob:'',pan:'',uan:'',pfno:'',eps:'',pfj:'',esi:'',dis:'',pt:'',regime:'',res:''},PAY_UNDER_OPEN),PAY_EMP_FOOT);
   if(st==='employee-refused')return head+`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Employee: 'ZZZZZ01Z' is not a PAN (five letters, four digits, a letter); use PANAPPLIED, PANINVALID or PANNOTAVBL when there is none</span></div>`
      +paySheet('Employee alteration',payEmployee({name:'Arjun Rao',under:'Factory',joined:'01-04-2026',number:'E002',des:'Welder',loc:'Satara',gender:'Male',dob:'12-03-1991',pan:'ZZZZZ01Z',uan:'100456780002',pfno:'MH/STA/0045678/000/0000002',eps:'Yes',pfj:'01-04-2026',esi:'3100456702',dis:'No',pt:'Maharashtra',regime:'Tax regime under section 202',res:'Yes'}),PAY_EMP_FOOT);
+  if(st==='pay-head-list')return head+payKinds(5)+payMasterKeys()+`<div class="card"><table class="t" style="table-layout:fixed"><thead><tr><th>Name</th><th>Pay head type</th><th>Under</th><th>Calculation type</th></tr></thead><tbody>
+     ${PAY_HEADS.map(([n,t,u,c],i)=>`<tr${i===0?' class="sel"':''}><td>${esc(n)}</td><td>${esc(t)}</td><td>${esc(u)}</td><td>${c}</td></tr>`).join('')}</tbody></table></div>`;
+  if(st==='pay-head-attendance')return head+paySheet('Pay head alteration',PAY_HEAD_ATT,PAY_HEAD_FOOT);
+  if(st==='pay-head-computed')return head+paySheet('Pay head alteration',PAY_HEAD_HRA,PAY_HEAD_FOOT);
+  if(st==='pay-head-pt')return head+paySheet('Pay head alteration',payHeadPt('As Computed Value'),PAY_HEAD_FOOT);
+  if(st==='pay-head-refused')return head+`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Pay head: Professional Tax: the rates, ceilings and rounding come from the law; choose the wages it is worked on, not slabs</span></div>`
+     +paySheet('Pay head alteration',payHeadPt('Flat Rate'),PAY_HEAD_FOOT);
   if(st==='unit-create')return head+paySheet('Unit (work) creation',payPick('Type','Simple')+`<div class="fld"><label>Symbol</label><input aria-label="Symbol" value="min"></div><div class="fld span2"><label>Formal name</label><input aria-label="Formal name" value="Minutes"></div><div class="fld"><label>Number of decimal places</label><input class="num" aria-label="Number of decimal places" value="0"></div>`);
   if(st==='group-create')return head+paySheet('Employee group creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembly"></div><div class="fld" style="position:relative"><label>Under</label><input aria-label="Under" value="Primary" readonly><div class="ta open" style="position:absolute;left:0;top:58px;margin:0" role="listbox"><div class="cap">Under</div><div class="opt" role="option">Primary</div><div class="opt hi" role="option">Factory</div><div class="opt" role="option">Office</div></div></div>`);
   if(st==='type-create')return head+paySheet('Attendance/production type creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembled pumps"></div>`+payPick('Under','Primary')+payPick('Attendance type','Production')+payPick('Unit','Pcs'));
@@ -2487,6 +2528,12 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='employee-list'&&(k==='Alt+Right'||k==='Alt+Left')){toast('Shows the next or the previous kind of master (mock).');return true}
   if(['employee-create','employee-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','employee-list'));return true}
   if(st==='employee-create'&&k==='Ctrl+A'){toast('Saves the employee through the engine (mock).',true);return true}
+  if(st==='pay-head-list'&&k==='Ctrl+Enter'){go(hashFor('payroll','pay-head-attendance'));return true}
+  if(st==='pay-head-list'&&k==='Alt+C'){toast('Opens the pay head creation (mock).');return true}
+  if(st==='pay-head-list'&&k==='Alt+D'){toast('Asks to delete the pay head under the cursor; one in use is refused (mock).');return true}
+  if(st==='pay-head-list'&&(k==='Alt+Right'||k==='Alt+Left')){toast('Shows the next or the previous kind of master (mock).');return true}
+  if(['pay-head-attendance','pay-head-computed','pay-head-pt','pay-head-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','pay-head-list'));return true}
+  if(st==='pay-head-pt'&&k==='Ctrl+A'){toast('Saves the pay head and its ledger through the engine (mock).',true);return true}
   if(st==='masters'&&k==='Alt+D'){go(hashFor('payroll','master-in-use'));return true}
   if(['unit-create','group-create','type-create'].includes(st)&&k==='Escape'){go(hashFor('payroll','masters'));return true}
   return false},
@@ -2496,6 +2543,8 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='settings'||st==='settings-new')return [['',st==='settings'?'Payroll settings alteration':'Payroll settings'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(st==='employee-create')return [['','Employee creation'],['Up/Down','Move'],['Enter','Choose'],['Esc','Close']];
   if(st==='employee-refused')return [['','Employee alteration'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(['pay-head-attendance','pay-head-computed','pay-head-pt','pay-head-refused'].includes(st))return [['','Pay head alteration'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='pay-head-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='employee-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='settings-view')return [['','Payroll'],['Alt+Left/Right','Kind'],['Ctrl+Enter','Alter'],['1-7','Tabs'],['Esc','Back']];
   if(st==='process')return [['','Process salary'],['Tab','Next field'],['Ctrl+A','Post'],['1-6','Tabs'],['Esc','Back']];

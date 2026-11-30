@@ -1,8 +1,9 @@
 //! Drawing the payroll screen's Masters tab, as the mock's `payroll.masters`,
 //! `payroll.unit-create`, `payroll.group-create`, `payroll.type-create`,
-//! `payroll.master-in-use`, `payroll.settings-view` and `payroll.employee-list` lay it out
-//! (`design/mock-v2/index.html`, `SCREENS.payroll`); the settings form is `settings_draw`, the
-//! employee form `employee_draw`.
+//! `payroll.master-in-use`, `payroll.settings-view`, `payroll.employee-list` and
+//! `payroll.pay-head-list` lay it out (`design/mock-v2/index.html`, `SCREENS.payroll`); the
+//! settings form is `settings_draw`, the employee form `employee_draw`, the pay head form
+//! `pay_head_draw`.
 
 #![allow(clippy::float_arithmetic, reason = "layout in points")]
 
@@ -53,6 +54,15 @@ pub(super) fn draw(
                 ui.set_width(width);
                 super::employee_draw::sheet(ui, form, m, tr, &mut clicked);
             });
+        } else if tab.pay_head().is_some() {
+            let books = tab.books().clone();
+            if let Some(form) = tab.pay_head_mut() {
+                let width = ui.available_width().min(FORM_MAX_WIDTH);
+                ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(width);
+                    super::pay_head_draw::sheet(ui, form, (m, &books), tr, &mut clicked);
+                });
+            }
         } else if let Some(form) = tab.form_mut() {
             let width = ui.available_width().min(FORM_MAX_WIDTH);
             ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
@@ -88,6 +98,7 @@ fn draw_kinds(ui: &mut Ui, now: PayMasterKind, tr: &Tr, clicked: &mut Vec<MCmd>)
         tr.t("payroll.masters.groups"),
         tr.t("payroll.masters.types"),
         tr.t("payroll.employee.kind"),
+        tr.t("payroll.head.kind"),
     ];
     let items: Vec<&str> = labels.iter().map(String::as_str).collect();
     let r = crate::ui::tabs::tabs(ui, &items, now.index());
@@ -161,7 +172,7 @@ fn draw_question(ui: &mut Ui, name: &str, tr: &Tr, clicked: &mut Vec<MCmd>) {
 
 fn draw_list(ui: &mut Ui, tab: &MastersTab, m: &PayrollMasters, tr: &Tr) {
     let kind_now = tab.kind();
-    let lines = rows(m, kind_now, tr);
+    let lines = rows(m, tab.books(), kind_now, tr);
     card_flush(ui, |ui| {
         ui.set_min_width(ui.available_width());
         if lines.is_empty() {

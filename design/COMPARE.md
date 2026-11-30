@@ -1,6 +1,6 @@
 # App against mock
 
-1021 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1036 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -22,6 +22,7 @@
 | hc | gst.unpaid-bills-no-filing | 0.4952 |
 | hc | backup.restore | 0.5023 |
 | hc | ratio-analysis.default | 0.5066 |
+| hc | payroll.pay-head-list | 0.5066 |
 | hc | audit.default | 0.5098 |
 | hc | sales-invoice.price-level | 0.5108 |
 | hc | day-book.month | 0.5164 |
@@ -99,6 +100,7 @@
 | light | gst.unpaid-bills-no-filing | 0.5828 |
 | hc | import.running | 0.5837 |
 | hc | ai.purchase-bill.ledger-lines | 0.5848 |
+| light | payroll.pay-head-list | 0.5850 |
 | dark | hi.import.file-masters | 0.5854 |
 | light | audit.default | 0.5855 |
 | light | import.file-imported | 0.5864 |
@@ -160,9 +162,10 @@
 | light | masters.ledgers | 0.6064 |
 | light | ai.ai-settings.local-downloading | 0.6067 |
 | hc | balance-sheet.voucher | 0.6069 |
+| hc | payroll.settings-view | 0.6070 |
+| dark | payroll.pay-head-list | 0.6072 |
 | light | ai.ai-settings.local-ready | 0.6078 |
 | dark | import.print-preview | 0.6082 |
-| hc | payroll.settings-view | 0.6086 |
 | hc | gst.gstr1 | 0.6089 |
 | dark | bank.default | 0.6090 |
 | dark | bank.offline-ai | 0.6090 |
@@ -305,6 +308,7 @@
 | light | import.failed | 0.6492 |
 | dark | ca.sheet-delete-template | 0.6493 |
 | dark | balance-sheet.voucher-irn-mismatch | 0.6494 |
+| hc | payroll.pay-head-pt | 0.6497 |
 | light | hi.bank.default | 0.6502 |
 | hc | stock-journal.transfer | 0.6504 |
 | dark | trial-balance.default | 0.6512 |
@@ -379,6 +383,7 @@
 | hc | price-list.default | 0.6697 |
 | light | gst.recon-explain | 0.6699 |
 | hc | balance-sheet.ledger | 0.6699 |
+| hc | payroll.pay-head-refused | 0.6699 |
 | light | balance-sheet.voucher-ewb-extend | 0.6701 |
 | hc | payment.bill-wise | 0.6707 |
 | dark | profit-and-loss.print-busy | 0.6708 |
@@ -402,6 +407,7 @@
 | light | ai.quick-entry.unknown-ledger | 0.6756 |
 | dark | ca.sheet-stock-items | 0.6757 |
 | dark | sales-invoice.b2c | 0.6763 |
+| hc | payroll.pay-head-attendance | 0.6765 |
 | dark | security.level | 0.6766 |
 | light | hi.balance-sheet.default | 0.6769 |
 | dark | sales-invoice.export | 0.6772 |
@@ -432,6 +438,7 @@
 | hc | payroll.employee-create | 0.6894 |
 | light | einvoice.default | 0.6894 |
 | dark | ca.export | 0.6898 |
+| hc | payroll.pay-head-computed | 0.6898 |
 | light | price-list.validation-error | 0.6899 |
 | dark | profit-and-loss.print-failed | 0.6902 |
 | dark | tds.return | 0.6903 |
@@ -462,13 +469,14 @@
 | light | bom.validation-error | 0.6984 |
 | light | purchase.reverse-charge-item | 0.6987 |
 | dark | sales-invoice.saved | 0.6993 |
+| light | payroll.settings-view | 0.6995 |
 | light | purchase.validation-error | 0.6996 |
 | dark | balance-sheet.voucher | 0.6998 |
 | dark | godown-summary.detailed | 0.7003 |
 | dark | balance-sheet.default | 0.7010 |
-| light | payroll.settings-view | 0.7011 |
 | dark | price-list.validation-error | 0.7011 |
 | dark | hi.home.default | 0.7015 |
+| light | payroll.pay-head-pt | 0.7020 |
 | light | masters.no-match | 0.7026 |
 | hc | gst.cmp08-no-category | 0.7031 |
 | dark | einvoice.default | 0.7033 |
@@ -478,6 +486,7 @@
 | dark | purchase.validation-error | 0.7039 |
 | dark | einvoice.settings | 0.7040 |
 | hc | debit-note.default | 0.7050 |
+| light | payroll.pay-head-computed | 0.7052 |
 | hc | tds.details | 0.7052 |
 | light | profit-and-loss.default | 0.7058 |
 | dark | payment.cost-centres | 0.7062 |
@@ -493,6 +502,7 @@
 | hc | stock-note.receipt-note | 0.7102 |
 | hc | order.purchase-order | 0.7116 |
 | hc | balance-sheet.group | 0.7119 |
+| dark | payroll.pay-head-pt | 0.7120 |
 | dark | hi.balance-sheet.default | 0.7121 |
 | dark | stock-journal.transfer | 0.7122 |
 | dark | stock-journal.validation-error | 0.7122 |
@@ -511,14 +521,15 @@
 | hc | journal.default | 0.7148 |
 | hc | stock-summary.default | 0.7155 |
 | hc | gst.cmp08 | 0.7157 |
+| dark | payroll.settings-view | 0.7163 |
 | light | payroll.employee-refused | 0.7166 |
 | dark | purchase.default | 0.7167 |
 | dark | tds.details | 0.7168 |
 | light | receipt.default | 0.7170 |
+| hc | payroll.master-in-use | 0.7172 |
 | light | cash-flow.default | 0.7176 |
 | light | payroll.settings | 0.7177 |
-| dark | payroll.settings-view | 0.7179 |
-| hc | payroll.master-in-use | 0.7189 |
+| light | payroll.pay-head-attendance | 0.7180 |
 | light | palette.search | 0.7189 |
 | light | payment.bill-wise | 0.7193 |
 | light | purchase.reverse-charge-f12-yes | 0.7194 |
@@ -543,12 +554,15 @@
 | hc | payroll.process | 0.7240 |
 | dark | profit-and-loss.print-saved | 0.7243 |
 | light | credit-note.validation-error | 0.7247 |
+| dark | payroll.pay-head-computed | 0.7248 |
+| dark | payroll.pay-head-attendance | 0.7248 |
 | hc | ai.quick-entry.not-installed | 0.7251 |
 | hc | contra.forex | 0.7252 |
 | hc | payment.account-list | 0.7257 |
 | light | debit-note.validation-error | 0.7260 |
 | hc | home.loading | 0.7264 |
 | dark | payment.bill-wise | 0.7266 |
+| dark | payroll.pay-head-refused | 0.7279 |
 | hc | payment.default | 0.7282 |
 | dark | tds.payment | 0.7285 |
 | hc | currencies.alter | 0.7287 |
@@ -558,11 +572,13 @@
 | dark | masters.loading | 0.7297 |
 | dark | purchase.reverse-charge-f12-yes | 0.7301 |
 | light | ai.purchase-bill.cloud-send | 0.7306 |
+| light | payroll.pay-head-refused | 0.7308 |
 | dark | purchase.reverse-charge | 0.7310 |
 | dark | payroll.employee-create | 0.7314 |
 | light | stock-summary.default | 0.7314 |
 | dark | credit-note.validation-error | 0.7315 |
 | dark | security.off-confirm | 0.7319 |
+| hc | payroll.employee-list | 0.7319 |
 | light | bom.default | 0.7321 |
 | dark | journal.tds | 0.7321 |
 | dark | payroll.process | 0.7322 |
@@ -575,7 +591,6 @@
 | dark | debit-note.validation-error | 0.7330 |
 | dark | palette.search | 0.7332 |
 | dark | price-list.default | 0.7332 |
-| hc | payroll.employee-list | 0.7335 |
 | hc | currencies.new | 0.7337 |
 | hc | ai.ask.failed | 0.7338 |
 | hc | gst.recon-explain-asking | 0.7339 |
@@ -690,6 +705,7 @@
 | light | cheque-book.layout-form | 0.7705 |
 | hc | stock-summary.loading | 0.7709 |
 | dark | ai.quick-entry.loading | 0.7712 |
+| hc | payroll.masters | 0.7712 |
 | dark | payment.account-list | 0.7712 |
 | dark | journal.validation-error | 0.7714 |
 | light | stock-note.receipt-note | 0.7714 |
@@ -707,7 +723,6 @@
 | light | ai.quick-entry.not-installed | 0.7726 |
 | dark | order.validation-error | 0.7726 |
 | light | ai.purchase-bill.cloud-declined | 0.7728 |
-| hc | payroll.masters | 0.7728 |
 | dark | order.sales-order | 0.7729 |
 | dark | setup.company-composition | 0.7729 |
 | light | stock-note.against-order | 0.7729 |
@@ -735,6 +750,7 @@
 | hc | payroll.type-create | 0.7769 |
 | hc | tds.outstandings | 0.7775 |
 | hc | budgets.default | 0.7780 |
+| light | payroll.employee-list | 0.7781 |
 | hc | budgets.line-form | 0.7784 |
 | dark | masters.party-price-level | 0.7786 |
 | hc | masters.create-item-batches | 0.7787 |
@@ -743,11 +759,10 @@
 | light | masters.rcm-service-ledger | 0.7791 |
 | dark | currencies.rates | 0.7793 |
 | light | journal.print-preview | 0.7796 |
-| light | payroll.employee-list | 0.7796 |
+| dark | payroll.employee-list | 0.7798 |
 | light | cheque-book.removed | 0.7799 |
 | hc | payroll.unit-create | 0.7801 |
 | dark | cheque-book.removed | 0.7808 |
-| dark | payroll.employee-list | 0.7814 |
 | hc | godown-summary.default | 0.7815 |
 | hc | security.recovery-key | 0.7815 |
 | light | journal.default | 0.7820 |
@@ -803,6 +818,7 @@
 | hc | security.user-alter | 0.8000 |
 | light | budget-variance.default | 0.8000 |
 | hc | einvoice.not-set | 0.8000 |
+| dark | payroll.master-in-use | 0.8000 |
 | dark | masters.gstin-error | 0.8003 |
 | light | masters.create-ledger | 0.8005 |
 | dark | cost-centres.breakup | 0.8005 |
@@ -811,7 +827,6 @@
 | dark | masters.create-ledger | 0.8013 |
 | light | currencies.default | 0.8013 |
 | light | ai.quick-entry.idle | 0.8015 |
-| dark | payroll.master-in-use | 0.8016 |
 | light | budgets.line-form | 0.8019 |
 | dark | cheque-book.range-form | 0.8020 |
 | hc | audit.unsupported | 0.8024 |
@@ -826,11 +841,11 @@
 | light | currencies.bills | 0.8045 |
 | light | payroll.unit-create | 0.8045 |
 | dark | payroll.type-create | 0.8049 |
+| light | payroll.master-in-use | 0.8049 |
 | dark | budgets.line-form | 0.8049 |
 | light | home.loading | 0.8060 |
 | light | audit.loading | 0.8063 |
 | dark | currencies.bills | 0.8065 |
-| light | payroll.master-in-use | 0.8066 |
 | hc | security.off | 0.8066 |
 | dark | currencies.default | 0.8067 |
 | hc | budgets.budget-form | 0.8072 |
@@ -852,14 +867,14 @@
 | hc | day-book.empty | 0.8124 |
 | dark | payroll.attendance | 0.8124 |
 | dark | masters.create-item-batches | 0.8126 |
+| light | payroll.masters | 0.8128 |
 | dark | cheque-book.empty | 0.8131 |
 | dark | physical-stock.default | 0.8131 |
+| dark | payroll.masters | 0.8133 |
 | light | currencies.adjust | 0.8133 |
 | hc | ai.purchase-bill.error | 0.8138 |
-| light | payroll.masters | 0.8144 |
 | dark | bank.empty | 0.8144 |
 | light | bank.empty | 0.8149 |
-| dark | payroll.masters | 0.8149 |
 | hc | bank-chooser.default | 0.8152 |
 | hc | review.empty | 0.8154 |
 | light | setup.gstin-error | 0.8154 |
@@ -1239,6 +1254,18 @@ SSIM 0.5066
 <tr>
 <td><img src="mock-v2/captures/states/hc/ratio-analysis.default.webp" width="480" alt="mock hc ratio-analysis.default"></td>
 <td><img src="app-captures/hc/ratio-analysis.default.webp" width="480" alt="app hc ratio-analysis.default"></td>
+</tr>
+</table>
+
+## hc / payroll.pay-head-list
+
+SSIM 0.5066
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payroll.pay-head-list.webp" width="480" alt="mock hc payroll.pay-head-list"></td>
+<td><img src="app-captures/hc/payroll.pay-head-list.webp" width="480" alt="app hc payroll.pay-head-list"></td>
 </tr>
 </table>
 
@@ -2166,6 +2193,18 @@ SSIM 0.5848
 </tr>
 </table>
 
+## light / payroll.pay-head-list
+
+SSIM 0.5850
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payroll.pay-head-list.webp" width="480" alt="mock light payroll.pay-head-list"></td>
+<td><img src="app-captures/light/payroll.pay-head-list.webp" width="480" alt="app light payroll.pay-head-list"></td>
+</tr>
+</table>
+
 ## dark / hi.import.file-masters
 
 SSIM 0.5854
@@ -2898,6 +2937,30 @@ SSIM 0.6069
 </tr>
 </table>
 
+## hc / payroll.settings-view
+
+SSIM 0.6070
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payroll.settings-view.webp" width="480" alt="mock hc payroll.settings-view"></td>
+<td><img src="app-captures/hc/payroll.settings-view.webp" width="480" alt="app hc payroll.settings-view"></td>
+</tr>
+</table>
+
+## dark / payroll.pay-head-list
+
+SSIM 0.6072
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payroll.pay-head-list.webp" width="480" alt="mock dark payroll.pay-head-list"></td>
+<td><img src="app-captures/dark/payroll.pay-head-list.webp" width="480" alt="app dark payroll.pay-head-list"></td>
+</tr>
+</table>
+
 ## light / ai.ai-settings.local-ready
 
 SSIM 0.6078
@@ -2919,18 +2982,6 @@ SSIM 0.6082
 <tr>
 <td><img src="mock-v2/captures/states/dark/import.print-preview.webp" width="480" alt="mock dark import.print-preview"></td>
 <td><img src="app-captures/dark/import.print-preview.webp" width="480" alt="app dark import.print-preview"></td>
-</tr>
-</table>
-
-## hc / payroll.settings-view
-
-SSIM 0.6086
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/payroll.settings-view.webp" width="480" alt="mock hc payroll.settings-view"></td>
-<td><img src="app-captures/hc/payroll.settings-view.webp" width="480" alt="app hc payroll.settings-view"></td>
 </tr>
 </table>
 
@@ -4638,6 +4689,18 @@ SSIM 0.6494
 </tr>
 </table>
 
+## hc / payroll.pay-head-pt
+
+SSIM 0.6497
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payroll.pay-head-pt.webp" width="480" alt="mock hc payroll.pay-head-pt"></td>
+<td><img src="app-captures/hc/payroll.pay-head-pt.webp" width="480" alt="app hc payroll.pay-head-pt"></td>
+</tr>
+</table>
+
 ## light / hi.bank.default
 
 SSIM 0.6502
@@ -5526,6 +5589,18 @@ SSIM 0.6699
 </tr>
 </table>
 
+## hc / payroll.pay-head-refused
+
+SSIM 0.6699
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payroll.pay-head-refused.webp" width="480" alt="mock hc payroll.pay-head-refused"></td>
+<td><img src="app-captures/hc/payroll.pay-head-refused.webp" width="480" alt="app hc payroll.pay-head-refused"></td>
+</tr>
+</table>
+
 ## light / balance-sheet.voucher-ewb-extend
 
 SSIM 0.6701
@@ -5799,6 +5874,18 @@ SSIM 0.6763
 <tr>
 <td><img src="mock-v2/captures/states/dark/sales-invoice.b2c.webp" width="480" alt="mock dark sales-invoice.b2c"></td>
 <td><img src="app-captures/dark/sales-invoice.b2c.webp" width="480" alt="app dark sales-invoice.b2c"></td>
+</tr>
+</table>
+
+## hc / payroll.pay-head-attendance
+
+SSIM 0.6765
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payroll.pay-head-attendance.webp" width="480" alt="mock hc payroll.pay-head-attendance"></td>
+<td><img src="app-captures/hc/payroll.pay-head-attendance.webp" width="480" alt="app hc payroll.pay-head-attendance"></td>
 </tr>
 </table>
 
@@ -6162,6 +6249,18 @@ SSIM 0.6898
 </tr>
 </table>
 
+## hc / payroll.pay-head-computed
+
+SSIM 0.6898
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payroll.pay-head-computed.webp" width="480" alt="mock hc payroll.pay-head-computed"></td>
+<td><img src="app-captures/hc/payroll.pay-head-computed.webp" width="480" alt="app hc payroll.pay-head-computed"></td>
+</tr>
+</table>
+
 ## light / price-list.validation-error
 
 SSIM 0.6899
@@ -6522,6 +6621,18 @@ SSIM 0.6993
 </tr>
 </table>
 
+## light / payroll.settings-view
+
+SSIM 0.6995
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payroll.settings-view.webp" width="480" alt="mock light payroll.settings-view"></td>
+<td><img src="app-captures/light/payroll.settings-view.webp" width="480" alt="app light payroll.settings-view"></td>
+</tr>
+</table>
+
 ## light / purchase.validation-error
 
 SSIM 0.6996
@@ -6570,18 +6681,6 @@ SSIM 0.7010
 </tr>
 </table>
 
-## light / payroll.settings-view
-
-SSIM 0.7011
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/payroll.settings-view.webp" width="480" alt="mock light payroll.settings-view"></td>
-<td><img src="app-captures/light/payroll.settings-view.webp" width="480" alt="app light payroll.settings-view"></td>
-</tr>
-</table>
-
 ## dark / price-list.validation-error
 
 SSIM 0.7011
@@ -6603,6 +6702,18 @@ SSIM 0.7015
 <tr>
 <td><img src="mock-v2/captures/states/dark/hi.home.default.webp" width="480" alt="mock dark hi.home.default"></td>
 <td><img src="app-captures/dark/hi.home.default.webp" width="480" alt="app dark hi.home.default"></td>
+</tr>
+</table>
+
+## light / payroll.pay-head-pt
+
+SSIM 0.7020
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payroll.pay-head-pt.webp" width="480" alt="mock light payroll.pay-head-pt"></td>
+<td><img src="app-captures/light/payroll.pay-head-pt.webp" width="480" alt="app light payroll.pay-head-pt"></td>
 </tr>
 </table>
 
@@ -6711,6 +6822,18 @@ SSIM 0.7050
 <tr>
 <td><img src="mock-v2/captures/states/hc/debit-note.default.webp" width="480" alt="mock hc debit-note.default"></td>
 <td><img src="app-captures/hc/debit-note.default.webp" width="480" alt="app hc debit-note.default"></td>
+</tr>
+</table>
+
+## light / payroll.pay-head-computed
+
+SSIM 0.7052
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payroll.pay-head-computed.webp" width="480" alt="mock light payroll.pay-head-computed"></td>
+<td><img src="app-captures/light/payroll.pay-head-computed.webp" width="480" alt="app light payroll.pay-head-computed"></td>
 </tr>
 </table>
 
@@ -6891,6 +7014,18 @@ SSIM 0.7119
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.group.webp" width="480" alt="mock hc balance-sheet.group"></td>
 <td><img src="app-captures/hc/balance-sheet.group.webp" width="480" alt="app hc balance-sheet.group"></td>
+</tr>
+</table>
+
+## dark / payroll.pay-head-pt
+
+SSIM 0.7120
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payroll.pay-head-pt.webp" width="480" alt="mock dark payroll.pay-head-pt"></td>
+<td><img src="app-captures/dark/payroll.pay-head-pt.webp" width="480" alt="app dark payroll.pay-head-pt"></td>
 </tr>
 </table>
 
@@ -7110,6 +7245,18 @@ SSIM 0.7157
 </tr>
 </table>
 
+## dark / payroll.settings-view
+
+SSIM 0.7163
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payroll.settings-view.webp" width="480" alt="mock dark payroll.settings-view"></td>
+<td><img src="app-captures/dark/payroll.settings-view.webp" width="480" alt="app dark payroll.settings-view"></td>
+</tr>
+</table>
+
 ## light / payroll.employee-refused
 
 SSIM 0.7166
@@ -7158,6 +7305,18 @@ SSIM 0.7170
 </tr>
 </table>
 
+## hc / payroll.master-in-use
+
+SSIM 0.7172
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payroll.master-in-use.webp" width="480" alt="mock hc payroll.master-in-use"></td>
+<td><img src="app-captures/hc/payroll.master-in-use.webp" width="480" alt="app hc payroll.master-in-use"></td>
+</tr>
+</table>
+
 ## light / cash-flow.default
 
 SSIM 0.7176
@@ -7182,27 +7341,15 @@ SSIM 0.7177
 </tr>
 </table>
 
-## dark / payroll.settings-view
+## light / payroll.pay-head-attendance
 
-SSIM 0.7179
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/payroll.settings-view.webp" width="480" alt="mock dark payroll.settings-view"></td>
-<td><img src="app-captures/dark/payroll.settings-view.webp" width="480" alt="app dark payroll.settings-view"></td>
-</tr>
-</table>
-
-## hc / payroll.master-in-use
-
-SSIM 0.7189
+SSIM 0.7180
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/payroll.master-in-use.webp" width="480" alt="mock hc payroll.master-in-use"></td>
-<td><img src="app-captures/hc/payroll.master-in-use.webp" width="480" alt="app hc payroll.master-in-use"></td>
+<td><img src="mock-v2/captures/states/light/payroll.pay-head-attendance.webp" width="480" alt="mock light payroll.pay-head-attendance"></td>
+<td><img src="app-captures/light/payroll.pay-head-attendance.webp" width="480" alt="app light payroll.pay-head-attendance"></td>
 </tr>
 </table>
 
@@ -7494,6 +7641,30 @@ SSIM 0.7247
 </tr>
 </table>
 
+## dark / payroll.pay-head-computed
+
+SSIM 0.7248
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payroll.pay-head-computed.webp" width="480" alt="mock dark payroll.pay-head-computed"></td>
+<td><img src="app-captures/dark/payroll.pay-head-computed.webp" width="480" alt="app dark payroll.pay-head-computed"></td>
+</tr>
+</table>
+
+## dark / payroll.pay-head-attendance
+
+SSIM 0.7248
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payroll.pay-head-attendance.webp" width="480" alt="mock dark payroll.pay-head-attendance"></td>
+<td><img src="app-captures/dark/payroll.pay-head-attendance.webp" width="480" alt="app dark payroll.pay-head-attendance"></td>
+</tr>
+</table>
+
 ## hc / ai.quick-entry.not-installed
 
 SSIM 0.7251
@@ -7563,6 +7734,18 @@ SSIM 0.7266
 <tr>
 <td><img src="mock-v2/captures/states/dark/payment.bill-wise.webp" width="480" alt="mock dark payment.bill-wise"></td>
 <td><img src="app-captures/dark/payment.bill-wise.webp" width="480" alt="app dark payment.bill-wise"></td>
+</tr>
+</table>
+
+## dark / payroll.pay-head-refused
+
+SSIM 0.7279
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payroll.pay-head-refused.webp" width="480" alt="mock dark payroll.pay-head-refused"></td>
+<td><img src="app-captures/dark/payroll.pay-head-refused.webp" width="480" alt="app dark payroll.pay-head-refused"></td>
 </tr>
 </table>
 
@@ -7674,6 +7857,18 @@ SSIM 0.7306
 </tr>
 </table>
 
+## light / payroll.pay-head-refused
+
+SSIM 0.7308
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payroll.pay-head-refused.webp" width="480" alt="mock light payroll.pay-head-refused"></td>
+<td><img src="app-captures/light/payroll.pay-head-refused.webp" width="480" alt="app light payroll.pay-head-refused"></td>
+</tr>
+</table>
+
 ## dark / purchase.reverse-charge
 
 SSIM 0.7310
@@ -7731,6 +7926,18 @@ SSIM 0.7319
 <tr>
 <td><img src="mock-v2/captures/states/dark/security.off-confirm.webp" width="480" alt="mock dark security.off-confirm"></td>
 <td><img src="app-captures/dark/security.off-confirm.webp" width="480" alt="app dark security.off-confirm"></td>
+</tr>
+</table>
+
+## hc / payroll.employee-list
+
+SSIM 0.7319
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payroll.employee-list.webp" width="480" alt="mock hc payroll.employee-list"></td>
+<td><img src="app-captures/hc/payroll.employee-list.webp" width="480" alt="app hc payroll.employee-list"></td>
 </tr>
 </table>
 
@@ -7875,18 +8082,6 @@ SSIM 0.7332
 <tr>
 <td><img src="mock-v2/captures/states/dark/price-list.default.webp" width="480" alt="mock dark price-list.default"></td>
 <td><img src="app-captures/dark/price-list.default.webp" width="480" alt="app dark price-list.default"></td>
-</tr>
-</table>
-
-## hc / payroll.employee-list
-
-SSIM 0.7335
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/payroll.employee-list.webp" width="480" alt="mock hc payroll.employee-list"></td>
-<td><img src="app-captures/hc/payroll.employee-list.webp" width="480" alt="app hc payroll.employee-list"></td>
 </tr>
 </table>
 
@@ -9258,6 +9453,18 @@ SSIM 0.7712
 </tr>
 </table>
 
+## hc / payroll.masters
+
+SSIM 0.7712
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payroll.masters.webp" width="480" alt="mock hc payroll.masters"></td>
+<td><img src="app-captures/hc/payroll.masters.webp" width="480" alt="app hc payroll.masters"></td>
+</tr>
+</table>
+
 ## dark / payment.account-list
 
 SSIM 0.7712
@@ -9459,18 +9666,6 @@ SSIM 0.7728
 <tr>
 <td><img src="mock-v2/captures/states/light/ai.purchase-bill.cloud-declined.webp" width="480" alt="mock light ai.purchase-bill.cloud-declined"></td>
 <td><img src="app-captures/light/ai.purchase-bill.cloud-declined.webp" width="480" alt="app light ai.purchase-bill.cloud-declined"></td>
-</tr>
-</table>
-
-## hc / payroll.masters
-
-SSIM 0.7728
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/payroll.masters.webp" width="480" alt="mock hc payroll.masters"></td>
-<td><img src="app-captures/hc/payroll.masters.webp" width="480" alt="app hc payroll.masters"></td>
 </tr>
 </table>
 
@@ -9798,6 +9993,18 @@ SSIM 0.7780
 </tr>
 </table>
 
+## light / payroll.employee-list
+
+SSIM 0.7781
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payroll.employee-list.webp" width="480" alt="mock light payroll.employee-list"></td>
+<td><img src="app-captures/light/payroll.employee-list.webp" width="480" alt="app light payroll.employee-list"></td>
+</tr>
+</table>
+
 ## hc / budgets.line-form
 
 SSIM 0.7784
@@ -9894,15 +10101,15 @@ SSIM 0.7796
 </tr>
 </table>
 
-## light / payroll.employee-list
+## dark / payroll.employee-list
 
-SSIM 0.7796
+SSIM 0.7798
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/light/payroll.employee-list.webp" width="480" alt="mock light payroll.employee-list"></td>
-<td><img src="app-captures/light/payroll.employee-list.webp" width="480" alt="app light payroll.employee-list"></td>
+<td><img src="mock-v2/captures/states/dark/payroll.employee-list.webp" width="480" alt="mock dark payroll.employee-list"></td>
+<td><img src="app-captures/dark/payroll.employee-list.webp" width="480" alt="app dark payroll.employee-list"></td>
 </tr>
 </table>
 
@@ -9939,18 +10146,6 @@ SSIM 0.7808
 <tr>
 <td><img src="mock-v2/captures/states/dark/cheque-book.removed.webp" width="480" alt="mock dark cheque-book.removed"></td>
 <td><img src="app-captures/dark/cheque-book.removed.webp" width="480" alt="app dark cheque-book.removed"></td>
-</tr>
-</table>
-
-## dark / payroll.employee-list
-
-SSIM 0.7814
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/payroll.employee-list.webp" width="480" alt="mock dark payroll.employee-list"></td>
-<td><img src="app-captures/dark/payroll.employee-list.webp" width="480" alt="app dark payroll.employee-list"></td>
 </tr>
 </table>
 
@@ -10614,6 +10809,18 @@ SSIM 0.8000
 </tr>
 </table>
 
+## dark / payroll.master-in-use
+
+SSIM 0.8000
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payroll.master-in-use.webp" width="480" alt="mock dark payroll.master-in-use"></td>
+<td><img src="app-captures/dark/payroll.master-in-use.webp" width="480" alt="app dark payroll.master-in-use"></td>
+</tr>
+</table>
+
 ## dark / masters.gstin-error
 
 SSIM 0.8003
@@ -10707,18 +10914,6 @@ SSIM 0.8015
 <tr>
 <td><img src="mock-v2/captures/states/light/ai.quick-entry.idle.webp" width="480" alt="mock light ai.quick-entry.idle"></td>
 <td><img src="app-captures/light/ai.quick-entry.idle.webp" width="480" alt="app light ai.quick-entry.idle"></td>
-</tr>
-</table>
-
-## dark / payroll.master-in-use
-
-SSIM 0.8016
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/payroll.master-in-use.webp" width="480" alt="mock dark payroll.master-in-use"></td>
-<td><img src="app-captures/dark/payroll.master-in-use.webp" width="480" alt="app dark payroll.master-in-use"></td>
 </tr>
 </table>
 
@@ -10890,6 +11085,18 @@ SSIM 0.8049
 </tr>
 </table>
 
+## light / payroll.master-in-use
+
+SSIM 0.8049
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payroll.master-in-use.webp" width="480" alt="mock light payroll.master-in-use"></td>
+<td><img src="app-captures/light/payroll.master-in-use.webp" width="480" alt="app light payroll.master-in-use"></td>
+</tr>
+</table>
+
 ## dark / budgets.line-form
 
 SSIM 0.8049
@@ -10935,18 +11142,6 @@ SSIM 0.8065
 <tr>
 <td><img src="mock-v2/captures/states/dark/currencies.bills.webp" width="480" alt="mock dark currencies.bills"></td>
 <td><img src="app-captures/dark/currencies.bills.webp" width="480" alt="app dark currencies.bills"></td>
-</tr>
-</table>
-
-## light / payroll.master-in-use
-
-SSIM 0.8066
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/payroll.master-in-use.webp" width="480" alt="mock light payroll.master-in-use"></td>
-<td><img src="app-captures/light/payroll.master-in-use.webp" width="480" alt="app light payroll.master-in-use"></td>
 </tr>
 </table>
 
@@ -11202,6 +11397,18 @@ SSIM 0.8126
 </tr>
 </table>
 
+## light / payroll.masters
+
+SSIM 0.8128
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payroll.masters.webp" width="480" alt="mock light payroll.masters"></td>
+<td><img src="app-captures/light/payroll.masters.webp" width="480" alt="app light payroll.masters"></td>
+</tr>
+</table>
+
 ## dark / cheque-book.empty
 
 SSIM 0.8131
@@ -11223,6 +11430,18 @@ SSIM 0.8131
 <tr>
 <td><img src="mock-v2/captures/states/dark/physical-stock.default.webp" width="480" alt="mock dark physical-stock.default"></td>
 <td><img src="app-captures/dark/physical-stock.default.webp" width="480" alt="app dark physical-stock.default"></td>
+</tr>
+</table>
+
+## dark / payroll.masters
+
+SSIM 0.8133
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payroll.masters.webp" width="480" alt="mock dark payroll.masters"></td>
+<td><img src="app-captures/dark/payroll.masters.webp" width="480" alt="app dark payroll.masters"></td>
 </tr>
 </table>
 
@@ -11250,18 +11469,6 @@ SSIM 0.8138
 </tr>
 </table>
 
-## light / payroll.masters
-
-SSIM 0.8144
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/payroll.masters.webp" width="480" alt="mock light payroll.masters"></td>
-<td><img src="app-captures/light/payroll.masters.webp" width="480" alt="app light payroll.masters"></td>
-</tr>
-</table>
-
 ## dark / bank.empty
 
 SSIM 0.8144
@@ -11283,18 +11490,6 @@ SSIM 0.8149
 <tr>
 <td><img src="mock-v2/captures/states/light/bank.empty.webp" width="480" alt="mock light bank.empty"></td>
 <td><img src="app-captures/light/bank.empty.webp" width="480" alt="app light bank.empty"></td>
-</tr>
-</table>
-
-## dark / payroll.masters
-
-SSIM 0.8149
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/payroll.masters.webp" width="480" alt="mock dark payroll.masters"></td>
-<td><img src="app-captures/dark/payroll.masters.webp" width="480" alt="app dark payroll.masters"></td>
 </tr>
 </table>
 

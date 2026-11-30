@@ -6,7 +6,7 @@ use egui::{Align, Align2, Layout, RichText, Sense, Stroke, StrokeKind, Ui, pos2,
 use ledgerly_api::payroll::reports::{PaySlip, SlipLine};
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::PayHeadType;
-use ledgerly_core::{Date, Decimal, DrCr, Outcome, Paise, Unsupported};
+use ledgerly_core::{Date, Decimal, DrCr, LedgerId, Outcome, Paise, Unsupported};
 
 use super::fetch::PayrollData;
 use super::{Cmd, PayrollFeed, PayrollScreen, PayrollTab};
@@ -225,6 +225,16 @@ fn name_of(data: &PayrollData, id: ledgerly_api::payroll::rules::masters::Employ
     data.employees
         .get(&id)
         .map_or_else(|| id.0.to_string(), |e| e.name.clone())
+}
+
+/// A pay head's name on the pay slip: its "Name to be displayed in payslip" when it has one,
+/// else its ledger's name (help, read 2026-11-30:
+/// <https://help.tallysolutions.com/earnings-pay-head-with-calculation-type-as-attendance-payroll/>).
+fn slip_name(data: &PayrollData, pay_head: LedgerId) -> String {
+    match data.masters.pay_heads.get(&pay_head) {
+        Some(h) if !h.payslip_name.is_empty() => h.payslip_name.clone(),
+        Some(_) | None => data.names.get(&pay_head).cloned().unwrap_or_default(),
+    }
 }
 
 impl PayrollScreen {
@@ -485,9 +495,7 @@ impl PayrollScreen {
             .iter()
             .map(|l| {
                 vec![
-                    mock_table::text_owned(
-                        data.names.get(&l.pay_head).cloned().unwrap_or_default(),
-                    ),
+                    mock_table::text_owned(slip_name(data, l.pay_head)),
                     num_text(amount(l.amount)),
                     num_text(amount(l.year_to_date)),
                 ]
