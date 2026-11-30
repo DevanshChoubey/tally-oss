@@ -226,26 +226,8 @@ impl Api {
     /// [`ApiError::Store`] or [`ApiError::BadSetting`].
     pub fn put_employee_group(&mut self, group: &EmployeeGroup) -> Result<Outcome<()>, ApiError> {
         let m = self.payroll_masters()?;
-        let what = "Employee group";
-        if group.name.trim().is_empty() {
-            return refuse(what, "enter a name");
-        }
-        if m.groups
-            .values()
-            .any(|g| g.id != group.id && g.name.eq_ignore_ascii_case(group.name.trim()))
-        {
-            return refuse(what, format!("a group named {} exists", group.name.trim()));
-        }
-        let mut parent = group.under;
-        let mut seen = BTreeSet::from([group.id]);
-        while let Some(p) = parent {
-            if !seen.insert(p) {
-                return refuse(what, "a group cannot be under itself");
-            }
-            let Some(found) = m.groups.get(&p) else {
-                return refuse(what, format!("there is no employee group with id {}", p.0));
-            };
-            parent = found.under;
+        if let Outcome::Unsupported(u) = group_check(&m, group) {
+            return Ok(Outcome::Unsupported(u));
         }
         let key = format!("{GROUP_PREFIX}{}", group.id.0);
         let value = to_json(&key, group)?;
@@ -262,20 +244,8 @@ impl Api {
             return Ok(Outcome::Unsupported(u));
         }
         let m = self.payroll_masters()?;
-        let what = "Employee";
-        if let Some(g) = employee.group
-            && !m.groups.contains_key(&g)
-        {
-            return refuse(what, format!("there is no employee group with id {}", g.0));
-        }
-        if m.employees
-            .values()
-            .any(|e| e.id != employee.id && e.name.eq_ignore_ascii_case(employee.name.trim()))
-        {
-            return refuse(
-                what,
-                format!("an employee named {} exists", employee.name.trim()),
-            );
+        if let Outcome::Unsupported(u) = employee_check(&m, employee) {
+            return Ok(Outcome::Unsupported(u));
         }
         let key = format!("{EMPLOYEE_PREFIX}{}", employee.id.0);
         let value = to_json(&key, employee)?;
@@ -974,8 +944,59 @@ impl Api {
 /// What uses a master: its kind, its name and one line per kind of use.
 pub(super) type Uses = (&'static str, String, Vec<String>);
 
+/// Whether `group` can be stored beside the masters `m`: a name, unique in any case, and a
+/// parent that exists without making a loop.
+pub(super) fn group_check(m: &PayrollMasters, group: &EmployeeGroup) -> Outcome<()> {
+    let what = "Employee group";
+    if group.name.trim().is_empty() {
+        return Outcome::unsupported(what, "enter a name");
+    }
+    if m.groups
+        .values()
+        .any(|g| g.id != group.id && g.name.eq_ignore_ascii_case(group.name.trim()))
+    {
+        return Outcome::unsupported(what, format!("a group named {} exists", group.name.trim()));
+    }
+    let mut parent = group.under;
+    let mut seen = BTreeSet::from([group.id]);
+    while let Some(p) = parent {
+        if !seen.insert(p) {
+            return Outcome::unsupported(what, "a group cannot be under itself");
+        }
+        let Some(found) = m.groups.get(&p) else {
+            return Outcome::unsupported(
+                what,
+                format!("there is no employee group with id {}", p.0),
+            );
+        };
+        parent = found.under;
+    }
+    Outcome::Value(())
+}
+
+/// Whether `employee`, already through `check_employee`, can be stored beside the masters `m`:
+/// its group exists and its name is unique in any case.
+pub(super) fn employee_check(m: &PayrollMasters, employee: &Employee) -> Outcome<()> {
+    let what = "Employee";
+    if let Some(g) = employee.group
+        && !m.groups.contains_key(&g)
+    {
+        return Outcome::unsupported(what, format!("there is no employee group with id {}", g.0));
+    }
+    if m.employees
+        .values()
+        .any(|e| e.id != employee.id && e.name.eq_ignore_ascii_case(employee.name.trim()))
+    {
+        return Outcome::unsupported(
+            what,
+            format!("an employee named {} exists", employee.name.trim()),
+        );
+    }
+    Outcome::Value(())
+}
+
 /// One more than `largest`, 1 when there is none; refused when no id is left.
-fn next_id(largest: Option<u64>, what: &str) -> Outcome<u64> {
+pub(super) fn next_id(largest: Option<u64>, what: &str) -> Outcome<u64> {
     match largest {
         None => Outcome::Value(1),
         Some(last) => match last.checked_add(1) {
