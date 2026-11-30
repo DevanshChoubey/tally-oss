@@ -113,6 +113,30 @@ fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
     });
 }
 
+/// A labelled multi-line input, one line of text per line of the value.
+fn area(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        caption(ui, label);
+        let response = ui.add(
+            egui::TextEdit::multiline(value)
+                .id(egui::Id::unique(("tds-area", id)))
+                .font(egui::FontId::proportional(TEXT_BODY))
+                .desired_rows(2)
+                .desired_width(ui.available_width()),
+        );
+        crate::ui::a11y::name(
+            ui,
+            &response,
+            egui::accesskit::Role::MultilineTextInput,
+            label,
+        );
+        if !hint.is_empty() {
+            para(ui, hint, TEXT_META, tokens(ui).text_3);
+        }
+    });
+}
+
 /// A caption over a bordered list of choices with the chosen one marked (the mock's `.plist`).
 /// Returns the place of a clicked choice.
 fn plist(ui: &mut Ui, label: &str, options: &[&str], chosen: usize) -> Option<usize> {
@@ -239,7 +263,7 @@ impl TdsScreen {
                 TdsFeed::Ready(data) => match self.tab {
                     TdsTab::Outstandings => self.draw_outstandings(ui, data),
                     TdsTab::Payment => self.draw_payment(ui, data, request, &mut clicked),
-                    TdsTab::Return => self.draw_return(ui, data),
+                    TdsTab::Return => self.draw_return(ui, data, &mut clicked),
                     TdsTab::Details => self.draw_details(ui, data, &mut clicked),
                     TdsTab::Challans => self.draw_challans(ui, data, &mut clicked),
                 },
@@ -700,8 +724,8 @@ impl TdsScreen {
         clippy::too_many_lines,
         reason = "the challan table, the corrections and the form card, in the mock's order"
     )]
-    fn draw_return(&self, ui: &mut Ui, data: &TdsData) {
-        let tr = &self.tr;
+    fn draw_return(&mut self, ui: &mut Ui, data: &TdsData, clicked: &mut Vec<Cmd>) {
+        let tr = &self.tr.clone();
         let r = match &data.ret {
             Outcome::Value(r) => r,
             Outcome::Unsupported(u) => {
@@ -780,13 +804,17 @@ impl TdsScreen {
             );
         }
         ui.add_space(SPACE_3);
+        let quarter = format!(
+            "{} to {} {}",
+            crate::ui::format::month_name_in(r.from.month(), tr),
+            crate::ui::format::month_name_in(r.to.month(), tr),
+            r.to.year()
+        );
+        if self.statement_form.is_some() {
+            self.statement_card(ui, r.form, &quarter, clicked);
+            return;
+        }
         card(ui, |ui| {
-            let quarter = format!(
-                "{} to {} {}",
-                crate::ui::format::month_name_in(r.from.month(), tr),
-                crate::ui::format::month_name_in(r.to.month(), tr),
-                r.to.year()
-            );
             title(
                 ui,
                 &tr.tf("tds.ret.title", &[("form", r.form), ("quarter", &quarter)]),
@@ -797,7 +825,7 @@ impl TdsScreen {
                 (TaxKind::Tcs, Regime::Act2025) => lines.push(tr.t("tds.ret.replaces_27eq")),
                 (TaxKind::Tds | TaxKind::Tcs, Regime::Act1961) => {}
             }
-            lines.push(tr.t("tds.ret.data_only"));
+            lines.push(tr.t("tds.ret.ctrl_e"));
             lines.push(tr.t("tds.ret.pannotavbl"));
             bullets(ui, &lines);
         });
@@ -1107,6 +1135,112 @@ impl TdsScreen {
                 &mut d.designation,
                 "",
             );
+            ui.add_space(14.0);
+            ui.label(
+                RichText::new(tr.t("tds.details.for_statement"))
+                    .font(bold_font(ui, TEXT_BODY))
+                    .color(tokens(ui).text),
+            );
+            ui.add_space(8.0);
+            field(ui, &tr.t("tds.details.branch"), "branch", &mut d.branch, "");
+            ui.add_space(8.0);
+            field(ui, &tr.t("tds.details.email"), "email", &mut d.email, "");
+            ui.add_space(8.0);
+            pair(
+                ui,
+                |ui| {
+                    field(
+                        ui,
+                        &tr.t("tds.details.phone_country"),
+                        "phone-country",
+                        &mut d.phone_country,
+                        "",
+                    );
+                    ui.add_space(4.0);
+                    para(
+                        ui,
+                        &tr.t("tds.details.phone_country_hint"),
+                        TEXT_META,
+                        tokens(ui).text_3,
+                    );
+                },
+                |ui| field(ui, &tr.t("tds.details.phone"), "phone", &mut d.phone, ""),
+            );
+            ui.add_space(8.0);
+            field(
+                ui,
+                &tr.t("tds.details.responsible_pan"),
+                "responsible-pan",
+                &mut d.responsible_pan,
+                "",
+            );
+            ui.add_space(8.0);
+            area(
+                ui,
+                &tr.t("tds.details.responsible_address"),
+                "responsible-address",
+                &mut d.responsible_address,
+                &tr.t("tds.details.address_hint"),
+            );
+            ui.add_space(8.0);
+            let state = super::typed_state(&d.responsible_state);
+            pair(
+                ui,
+                |ui| {
+                    field(
+                        ui,
+                        &tr.t("tds.details.state"),
+                        "responsible-state",
+                        &mut d.responsible_state,
+                        "",
+                    );
+                    ui.add_space(4.0);
+                    let hint = match state {
+                        Ok(Some(s)) => s.name().to_owned(),
+                        Ok(None) | Err(()) => tr.t("tds.details.state_hint"),
+                    };
+                    para(ui, &hint, TEXT_META, tokens(ui).text_3);
+                },
+                |ui| {
+                    field(
+                        ui,
+                        &tr.t("tds.details.pin"),
+                        "responsible-pin",
+                        &mut d.responsible_pin,
+                        "",
+                    );
+                },
+            );
+            ui.add_space(8.0);
+            field(
+                ui,
+                &tr.t("tds.details.responsible_email"),
+                "responsible-email",
+                &mut d.responsible_email,
+                "",
+            );
+            ui.add_space(8.0);
+            pair(
+                ui,
+                |ui| {
+                    field(
+                        ui,
+                        &tr.t("tds.details.responsible_phone_country"),
+                        "responsible-phone-country",
+                        &mut d.responsible_phone_country,
+                        "",
+                    );
+                },
+                |ui| {
+                    field(
+                        ui,
+                        &tr.t("tds.details.responsible_mobile"),
+                        "responsible-mobile",
+                        &mut d.responsible_mobile,
+                        "",
+                    );
+                },
+            );
             ui.add_space(12.0);
             if button(
                 ui,
@@ -1145,6 +1279,99 @@ impl TdsScreen {
                     ));
                 });
             }
+        });
+    }
+
+    /// The statement form (mock `tds.statement`): the sequence number and the yes-or-no
+    /// questions, none chosen until answered.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the form's fields and questions in the order the mock lays them out"
+    )]
+    fn statement_card(&mut self, ui: &mut Ui, form: &str, quarter: &str, clicked: &mut Vec<Cmd>) {
+        let tr = self.tr.clone();
+        let Some(f) = &mut self.statement_form else {
+            return;
+        };
+        card(ui, |ui| {
+            title(
+                ui,
+                &tr.tf("tds.stmt.title", &[("form", form), ("quarter", quarter)]),
+            );
+            let no_yes = [tr.t("tds.stmt.no"), tr.t("tds.stmt.yes")];
+            let no_yes: Vec<&str> = no_yes.iter().map(String::as_str).collect();
+            let chosen = |a: Option<bool>| a.map_or(usize::MAX, usize::from);
+            field(
+                ui,
+                &tr.t("tds.stmt.sequence"),
+                "stmt-sequence",
+                &mut f.sequence,
+                "",
+            );
+            for (place, q) in f.questions().into_iter().enumerate() {
+                ui.add_space(8.0);
+                let label = match q {
+                    super::Question::Earlier => tr.t("tds.stmt.earlier"),
+                    super::Question::Address => tr.t("tds.stmt.address"),
+                    super::Question::ResponsibleAddress => tr.t("tds.stmt.responsible_address"),
+                    super::Question::Confirm => tr.t("tds.stmt.confirm"),
+                    super::Question::OptedOut(i) => format!(
+                        "{}: {}",
+                        f.opted_out.get(i).map_or("", |c| c.1.as_str()),
+                        tr.t("tds.stmt.opted_out")
+                    ),
+                };
+                if let Some(i) = plist(ui, &label, &no_yes, chosen(f.answer(q))) {
+                    clicked.push(Cmd::Answer(place, i == 1));
+                }
+                if q == super::Question::Earlier {
+                    ui.add_space(8.0);
+                    field(
+                        ui,
+                        &tr.t("tds.stmt.token"),
+                        "stmt-token",
+                        &mut f.previous_token,
+                        "",
+                    );
+                    ui.add_space(4.0);
+                    para(
+                        ui,
+                        &tr.t("tds.stmt.token_hint"),
+                        TEXT_META,
+                        tokens(ui).text_3,
+                    );
+                }
+            }
+            ui.add_space(10.0);
+            para(
+                ui,
+                &tr.t("tds.stmt.from_books"),
+                TEXT_META,
+                tokens(ui).text_2,
+            );
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if button(
+                    ui,
+                    &tr.t("tds.key.write"),
+                    Some("Ctrl+A"),
+                    ButtonKind::Primary,
+                )
+                .clicked()
+                {
+                    clicked.push(Cmd::Save);
+                }
+                if button(
+                    ui,
+                    &tr.t("tds.key.cancel"),
+                    Some("Esc"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+                {
+                    clicked.push(Cmd::Back);
+                }
+            });
         });
     }
 

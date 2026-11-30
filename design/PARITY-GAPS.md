@@ -2420,18 +2420,55 @@ rate.
 - **NOT BUILT** the deposit due date of a Government office (r.30(1), r.37CA(1), r.218(1): the
   same day without a challan, or by book entry): the books do not record which way the office
   pays, so it is shown as not worked out.
-- **NOT BUILT** the statement file for the validation utility (FVU): the Protean file layout is
-  published only as spreadsheet downloads, which were not fetched. The quarter's deductee and
-  challan rows are shown on screen and printed by `ledgerly tds return`, with the section as the
-  provision text, not the statement's section code. Form 16A is not built.
+- The statement file for the file validation utility (S27): `Api::statement_file`,
+  `ledgerly tds statement` and Ctrl+E on the Quarterly return tab (mock `tds.statement`,
+  `tds.statement-refused`, `tds.statement-written`) write the quarter's file: FH, BH, then each
+  challan (CD) followed by its rows (DD), `^`-delimited, each record ending CR LF. Every field
+  is taken from Protean's file-format spreadsheets (<https://tinpan.proteantech.in/downloads/e-tds/>,
+  read 2026-11-30): Form 26Q regular version 7.8
+  (`File_Format_26Q_Regular_Q1_to_Q4_Version_7.8_27052025_201011.xls`, checked against 7.4) and
+  Form 27EQ version 6.9 (`File_Format_27EQ_Regular_Q1_to_Q4_Version_6.9_ 27052025_201011.xls`,
+  checked against 6.7) for periods before tax year 2026-27; Form 140
+  (`Form Number 140 - 26Q - Q1 to Q4_22072026.xlsx`, version 1.1) and Form 143
+  (`Form Number 143-27EQ - Q1 to Q4_22072026.xlsx`) from tax year 2026-27. The section,
+  collection, deductee, state and deductor-category codes are the sheets' annexures. The file is
+  refused, with the reason, while the quarter needs correction (a deduction unpaid or its
+  challan not entered), while a mandatory field is empty (the company's PAN, PIN code, the
+  e-mail, phone and responsible person's details recorded in the TDS or TCS details), when a
+  date is after the file's creation date (note 8 of the sheets), or a value is longer than its
+  field. The questions the books do not answer (file sequence number, an earlier regular
+  statement and its token, changed addresses for 26Q and 27EQ, and for TCS that every collectee
+  is resident and which opted out of the new tax regime) are asked, none chosen until answered.
+  The file is not validated here: it is to be checked with the file validation utility before
+  filing. Form 16A is not built.
+- **NOT BUILT** the statement file of a government office (its AIN, ministry and book-entry
+  details are not recorded), of a non-resident deductee or collectee (the non-resident fields
+  and Form 27Q, whose file format was not fetched), and a correction statement: each is refused.
+- **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet
+  (version 7.8) lists no section code for 194J(1)(ba), so the row is refused (`Unsupported`), not
+  given another section's code. Form 140 has one (1028) and writes it.
+- **DELIBERATE** a company buyer is collectee code 01 in Form 27EQ. The 27EQ sheet (version 6.9,
+  Annexure 6) labels code 01 "Company, other than domestic company" while its validation column
+  says "4th character of PAN is C"; the file validation utility checks the validation column, so
+  a company PAN takes 01. Risk if the label were followed: a domestic company buyer would have
+  no code and the file would be refused by the utility.
+- **DELIBERATE** a limited liability partnership is deductor category F (firm): Annexure 4 of the
+  sheets has no LLP category, and an LLP is a firm under the Act. Risk if built otherwise: a
+  category the sheet does not list fails validation.
+- **DELIBERATE** Form 27EQ field 21 (total value of purchase) is the row's amount: the sheet says
+  only "Specifies the Total Amount of Purchase". Risk: where the collection is on part of a
+  larger purchase (206C(1H) above the threshold), the utility may expect the whole purchase; that
+  section is not built, so no such row is written.
 - **DELIBERATE** tax is rounded half up to the paisa on each bill; no rounding to ten rupees
   (s.288B speaks of the amount payable, not each deduction).
 - **NOT BUILT** a TAN's letter and digit pattern, and the length of a BSR code and a challan
-  number: a TAN is checked for ten capital letters and digits, a BSR code and a challan number
-  for digits only. No source for the patterns was read: incometaxindia.gov.in refused the tools
-  (403, 2026-11-30), and the challan help
-  (help.tallysolutions.com/tds-outstanding-challan/, read 2026-11-30) names the fields without
-  their lengths.
+  number when they are entered: a TAN is checked for ten capital letters and digits, a BSR code
+  and a challan number for digits only. The statement file's sheets give the field sizes (TAN
+  10 characters, BSR code 7 and challan serial 5 digits, read 2026-11-30) and the file is refused
+  when a value is longer; the sheets do not say whether a shorter one is padded, so entry is not
+  checked against them. incometaxindia.gov.in refused the tools for the patterns (403,
+  2026-11-30), and the challan help (help.tallysolutions.com/tds-outstanding-challan/, read
+  2026-11-30) names the fields without their lengths.
 - **DELIBERATE** the deductor details and the ledger roles are stored as company settings, so the
   XML export does not carry them. Risk if built without a source for the importing program's TDS
   tags: a company read back could deduct on a ledger under a wrong nature or deductee type, at a
@@ -2504,7 +2541,7 @@ The screen's figures are the engine's: the reports read the workings stored on t
 - The Masters tab (key 7) lists, creates, alters and deletes the units (work), employee groups and attendance/production types, with the fields of the help pages (read 2026-11-30): <https://help.tallysolutions.com/create-payroll-units-tally/>, <https://help.tallysolutions.com/payroll-create-employee-group-master-tally/> and <https://help.tallysolutions.com/create-attendance-or-production-types-payroll/>. A delete of a master in use is refused with what uses it.
 - The payroll settings are the Masters tab's first kind: listed read-only, altered with Ctrl+Enter, and recorded with Ctrl+Enter on a company that has none. The form has the help's statutory sections (<https://help.tallysolutions.com/enabling-payroll-in-tallyprime-tally/>, read 2026-11-30): Provident Fund (company code, company account group code, company security code), Employee State Insurance (company code, name of the ESI branch office) and National Pension Scheme (corporate registration number, corporate branch office number), with Ledgerly's PF rate and professional tax registration. Its income tax section shows the company's TDS details (TAN, deductor type, person responsible and designation) read-only and points to the TDS and TCS screen, where they are recorded once.
 - **NOT BUILT** "Standard working days per month" in the ESI section. The help says it sets the daily wage and the monthly gross for ESI, the calendar period being used when it is blank. The ESI source the engine cites, rule 2(g) of the Social Security (Central) Rules 2026 (average daily wages), does not say how a standard number of working days changes the ESI wage. Missing source: how standard working days change the ESI wage under the 2026 rules.
-- **NOT BUILT** the income tax fields recorded nowhere in Ledgerly: the TAN registration number, the income tax circle/ward, the deductor branch/division, and the responsible person's "son/daughter of" and PAN. They belong with the company's TDS details on the TDS and TCS screen, not in a second record here. Missing source: the Form 24Q statement layout (Protean's), not fetched (see the Form 24Q line above), which says how they are reported.
+- **NOT BUILT** the income tax fields recorded nowhere in Ledgerly: the TAN registration number, the income tax circle/ward, and the responsible person's "son/daughter of". (The deductor branch/division and the responsible person's PAN are recorded with the TDS details since S27.) They belong with the company's TDS details on the TDS and TCS screen, not in a second record here. Missing source: the Form 24Q statement layout (Protean's), not fetched (see the Form 24Q line above), which says how they are reported.
 - **NOT BUILT** the features switches "Maintain Payroll" and "Enable Payroll Statutory" (F11 in the help): payroll is on once the settings are recorded, and the statutory sections are always on the form. No source is missing: Ledgerly has no features screen for payroll.
 - The employees are the Masters tab's fifth kind: listed by name with the group, number, designation and date of joining, created with Alt+C and altered with Ctrl+Enter. The form follows the help's sections (<https://help.tallysolutions.com/payroll-create-employees-tally/> and <https://help.tallysolutions.com/create-employees-with-statutory/>, read 2026-11-30): name, Under (Primary or a group, picked), date of joining; general information (employee number, designation, location, gender, blood group, date of birth, address); "Provide bank details" with A/c No., IFS code, bank name, branch and transaction type; statutory details (PAN or PANAPPLIED, PANINVALID, PANNOTAVBL; Aadhaar; UAN; PF number; EPS account number; date of joining for PF; ESI number; ESI dispensary name; PRAN; applicable tax regime). The form also has the engine's fields that change a figure and that the help pages do not show (member of EPS, person with disability for ESI, professional tax state, resident in India), each picked and never assumed, and the separation fields (date of resignation, reason for leaving, PF date of relieving). The API checks the employee and the form shows its refusal; an untouched alter keeps every field.
 - **DELIBERATE** the tax regime choices are "Tax regime under section 202" and "Regular tax regime". The help names the first "Tax Regime U/s 115BAC", the section of the Income-tax Act 1961; the engine cites the Income-tax Act 2025, where the regime is section 202.

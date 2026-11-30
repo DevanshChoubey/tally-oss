@@ -118,7 +118,7 @@ enum Cmd {
         what: edoc::EdocCmd,
     },
     /// TDS and TCS: deductor details, ledger roles, the working of a voucher, stat payments with
-    /// their challans, outstandings and the quarterly return data (not the statement file).
+    /// their challans, outstandings, the quarterly return data and its statement file.
     Tds {
         /// What to do.
         #[command(subcommand)]

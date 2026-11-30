@@ -8,6 +8,7 @@
 //!   rate, each citing its source.
 //! * [`deduct`] and [`collect`]: the deduction (TDS) and collection (TCS) on one voucher.
 //! * [`due`]: the date the deducted or collected tax is due for deposit.
+//! * [`statement`]: the quarterly statement as the text file the validation utility reads.
 //!
 //! Every function answers with a value, [`Outcome::Unsupported`](ledgerly_core::Outcome) or a
 //! typed [`TdsError`]; nothing here guesses a figure.
@@ -19,6 +20,7 @@ mod error;
 pub mod nature;
 pub mod pack;
 pub mod regime;
+pub mod statement;
 
 pub use collect::{TcsInput, TcsStatus, TcsWorking, collect_tcs};
 pub use deduct::{

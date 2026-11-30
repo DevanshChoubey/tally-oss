@@ -493,8 +493,11 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"einvoice.settings","kind":"happy","hash":"screen=einvoice&state=settings","title":"e-Invoice report, settings","description":"Ctrl+Enter opens the e-invoicing date and the UPI address for editing; Ctrl+A saves both as audited setting changes."},
  {"id":"tds.outstandings","kind":"happy","hash":"screen=tds&state=outstandings","title":"TDS outstandings","description":"Tax deducted and not yet paid on 21 Nov 2026, with the due date by Rules 2026 r.218 and the days late; by provision under the Income-tax Act 2025 s.393(1)."},
  {"id":"tds.payment","kind":"happy","hash":"screen=tds&state=payment","title":"TDS stat payment","description":"The payment of September's pending deduction: each duty ledger debited by the engine, the bank credited, and the challan's BSR code, number and date to fill."},
- {"id":"tds.return","kind":"happy","hash":"screen=tds&state=return","title":"TDS quarterly return data","description":"Form 140 rows for July to September 2026: deductees with PAN (PANNOTAVBL when none), provision, rate and tax, and the challans; the statement file is not written."},
- {"id":"tds.details","kind":"happy","hash":"screen=tds&state=details","title":"TDS company details and ledger roles","description":"The company's TAN, deductor type and person responsible, and each ledger's TDS role: deductee, nature of payment or duty ledger."},
+ {"id":"tds.return","kind":"happy","hash":"screen=tds&state=return","title":"TDS quarterly return","description":"Form 140 rows for July to September 2026: deductees with PAN (PANNOTAVBL when none), provision, rate and tax, and the challans; Ctrl+E prepares the statement file."},
+ {"id":"tds.statement","kind":"happy","hash":"screen=tds&state=statement","title":"TDS statement file, questions","description":"Ctrl+E on the quarterly return: the questions the file asks that the books do not answer: the file sequence number and whether a regular statement was filed for an earlier quarter, with its token number. Nothing is chosen until answered. Forms 26Q and 27EQ also ask whether the deductor's and the responsible person's addresses changed; TCS asks to confirm that every collectee is resident and which opted out of the new tax regime."},
+ {"id":"tds.statement-refused","kind":"error","hash":"screen=tds&state=statement-refused","title":"TDS statement file refused","description":"Ctrl+A with the September deduction unpaid: no file is written and no save dialog opens; the note says what to correct first."},
+ {"id":"tds.statement-written","kind":"happy","hash":"screen=tds&state=statement-written","title":"TDS statement file written","description":"The September deduction paid with its challan, then Ctrl+A: the Form 140 file for the validation utility is written to the file chosen; a note says where."},
+ {"id":"tds.details","kind":"happy","hash":"screen=tds&state=details","title":"TDS company details and ledger roles","description":"The company's TAN, deductor type and person responsible, the contact details the statement file needs (branch, e-mail, phone, and the responsible person's PAN, address, state, PIN code, e-mail and mobile), and each ledger's TDS role: deductee, nature of payment or duty ledger."},
  {"id":"tds.not-enabled","kind":"empty","hash":"screen=tds&state=not-enabled","title":"TDS not enabled","description":"No TDS details are recorded for the company, so nothing is worked out; Ctrl+Enter records them."},
 {"id":"tds.role","kind":"happy","hash":"screen=tds&state=role","title":"TDS role of a ledger","description":"Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists; Ctrl+A saves it, keeping the ledger's lower-deduction certificates."},
 {"id":"tds.challans","kind":"happy","hash":"screen=tds&state=challans","title":"TDS challan reconciliation","description":"The stat payments whose challan is not filled: September's deduction paid on 21 Nov 2026 with no challan; F8 shows every payment."},
@@ -2379,7 +2382,7 @@ const plist=(label,opts,hi)=>`<div class="fld"><label>${label}</label><div class
    Challan Date, Cheque/DD No. and Cheque/DD Date; "Press Alt+R (Reconcile)". */
 const TDS_PAYMENTS=[['PY/0001','05-09-2026','01-08-2026','31-08-2026',R(900),'0510308','00042','05-09-2026'],
  ['PY/0002','21-11-2026','01-09-2026','30-09-2026',R(12000),'','','']];
-function tdsTabs(st){const t=st==='payment'?2:st==='return'?3:st==='details'||st==='role'?4:st==='challans'||st==='challan-reconcile'?5:1;
+function tdsTabs(st){const t=st==='payment'?2:st==='return'||st.startsWith('statement')?3:st==='details'||st==='role'?4:st==='challans'||st==='challan-reconcile'?5:1;
   return `<div class="tabs" role="tablist">${[['Outstandings','outstandings'],['Stat payment','payment'],['Quarterly return','return'],['Company and ledgers','details'],['Challans','challans']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('tds',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 SCREENS.tds={title:'TDS and TCS',default:'outstandings',
  render(st){
@@ -2398,14 +2401,24 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
     <h2 style="margin-top:16px">Challan</h2><div class="grid g3" style="margin-top:8px"><div class="fld"><label>BSR code</label><input aria-label="BSR code" value=""><span class="hint">Seven digits, from the bank's counterfoil</span></div><div class="fld"><label>Challan No.</label><input aria-label="Challan No." value=""></div><div class="fld"><label>Challan date</label><input aria-label="Challan date" value=""><span class="hint">dd-mm-yyyy</span></div></div>
     <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('save')}Post the payment ${kb('Ctrl+A')}</button></div></div>
     <div class="card pad"><h2>Paying TDS</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payment debits each duty ledger with what is still pending for deductions dated in the period.</li><li>Pay on the income-tax portal yourself, then enter the challan details here.</li><li>Due by the 7th of the next month; deductions of March by 30 April (Rules 2026 r.218).</li></ul></div></div>`}
-  if(st==='return'){
-   const d=[['12-08-2026','JV/0001','Deccan Civil Contractors','ZZZZZ0011Z','393(1) Sl. 6(i)','2','',R(45000),R(900),'00042'],['18-09-2026','JV/0002','Sahil Joshi & Associates','PANNOTAVBL','393(1) Sl. 6(iii)','20','No PAN',R(60000),R(12000),'']];
-   return head+`<div><div><div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Date</th><th>Voucher</th><th>Deductee</th><th>PAN</th><th>Provision</th><th class="num">Rate %</th><th class="num">Amount paid or credited</th><th class="num">Tax</th><th>Challan</th></tr></thead><tbody>
+  if(st==='return'||st.startsWith('statement')){const paid=st==='statement-written';
+   const d=[['12-08-2026','JV/0001','Deccan Civil Contractors','ZZZZZ0011Z','393(1) Sl. 6(i)','2','',R(45000),R(900),'00042'],['18-09-2026','JV/0002','Sahil Joshi & Associates','PANNOTAVBL','393(1) Sl. 6(iii)','20','No PAN',R(60000),R(12000),paid?'00061':'']];
+   const chl=[['PY/0001','5 Sep 2026','00042',R(900)]].concat(paid?[['PY/0002','21 Nov 2026','00061',R(12000)]]:[]);
+   const note=st==='statement-refused'?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>Statement file not written: correct these first: Voucher JV/0002: TDS deducted but not paid.</span></div>`
+    :paid?`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span>Statement file written to ~/Documents/${TDSCO.tan}_140_Q2_2026-27.txt. Check it with the file validation utility before filing.</span></div>`:'';
+   const side=st==='statement'||st==='statement-refused'?`<div class="card pad" style="margin-top:12px"><h2>Statement file, Form 140, July to September 2026</h2><div style="display:grid;gap:10px;margin-top:8px">
+     <div class="fld"><label>File sequence No.</label><input aria-label="File sequence No." value="1"></div>
+     ${plist('Regular statement filed for an earlier quarter',['No','Yes'],st==='statement-refused'?'No':'')}
+     <div class="fld"><label>Token No. of that statement</label><input aria-label="Token No. of that statement" value=""><span class="hint">15 digits, when Yes</span></div></div>
+     <p class="meta" style="margin-top:10px">The rest of the file comes from the books: the company and deductor details, the rows and the challans.</p>
+     <div class="actions" style="margin-top:10px"><button class="btn primary">${ic('save')}Write the file ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`
+    :`<div class="card pad" style="margin-top:12px"><h2>Form 140, July to September 2026</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Form 140 replaces Form 26Q from tax year 2026-27.</li><li>Ctrl+E writes the statement file for the file validation utility.</li><li>A deductee with no PAN is shown as PANNOTAVBL.</li></ul></div>`;
+   return head+note+`<div><div><div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Date</th><th>Voucher</th><th>Deductee</th><th>PAN</th><th>Provision</th><th class="num">Rate %</th><th class="num">Amount paid or credited</th><th class="num">Tax</th><th>Challan</th></tr></thead><tbody>
      ${d.map((r,i)=>`<tr class="${i===0?'sel':''}"><td>${fmtDate(r[0])}</td><td>${r[1]}</td><td>${esc(r[2])}</td><td>${r[3]}</td><td>${r[4]}</td><td class="num">${r[5]}${r[6]?` <span class="t2">${r[6]}</span>`:''}</td><td class="num">${inr(r[7])}</td><td class="num">${inr(r[8])}</td><td>${r[9]||'<span class="t2">Not paid</span>'}</td></tr>`).join('')}</tbody></table></div>
     <div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Payment</th><th>Date</th><th>BSR code</th><th>Challan No.</th><th>Challan date</th><th class="num">Tax paid</th><th class="num">Deductions</th></tr></thead><tbody>
-     <tr><td>PY/0001</td><td>5 Sep 2026</td><td>0510308</td><td>00042</td><td>5 Sep 2026</td><td class="num">${inr(R(900))}</td><td class="num">1</td></tr></tbody></table></div>
-    <div class="note warn" role="status">${ic('alert')}<div><b>Needs correction before filing</b><div>Voucher JV/0002: TDS deducted but not paid.</div></div></div></div>
-    <div class="card pad" style="margin-top:12px"><h2>Form 140, July to September 2026</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Form 140 replaces Form 26Q from tax year 2026-27.</li><li>The deductee and challan rows are the data of the statement. Ledgerly does not write the statement file; file it with the validation utility yourself.</li><li>A deductee with no PAN is shown as PANNOTAVBL.</li></ul></div></div>`}
+     ${chl.map(c=>`<tr><td>${c[0]}</td><td>${c[1]}</td><td>0510308</td><td>${c[2]}</td><td>${c[1]}</td><td class="num">${inr(c[3])}</td><td class="num">1</td></tr>`).join('')}</tbody></table></div>
+    ${paid?'':`<div class="note warn" role="status">${ic('alert')}<div><b>Needs correction before filing</b><div>Voucher JV/0002: TDS deducted but not paid.</div></div></div>`}</div>
+    ${side}</div>`}
   const rolesTable=sel=>`<div class="card"><table class="t"><thead><tr><th>Ledger</th><th>TDS role</th><th>Type or nature</th></tr></thead><tbody>
      ${TDS_ROLES.map((r,i)=>`<tr class="${i===sel?'sel':''}"><td>${esc(r[0])}</td><td>${r[1]||'<span class="t2">—</span>'}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table>
      <p class="meta" style="padding:10px 16px">${kb('↑')}${kb('↓')} choose a ledger, ${kb('Enter')} alter its TDS role. A duty ledger needs the type of duty TDS in its master.</p></div>`;
@@ -2437,6 +2450,15 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      ${plist('Office',['Other than Government','Government'],'Other than Government')}
      <div class="fld"><label>Person responsible</label><input aria-label="Person responsible" value="Meera Patwardhan"></div>
      <div class="fld"><label>Designation</label><input aria-label="Designation" value="Director"></div></div>
+     <h3 style="margin:14px 0 0">For the statement file</h3><div style="display:grid;gap:10px;margin-top:8px">
+     <div class="fld"><label>Branch or division</label><input aria-label="Branch or division" value="Chakan works"></div>
+     <div class="fld"><label>E-mail</label><input aria-label="E-mail" value="accounts@indrayani.example"></div>
+     <div class="grid g2"><div class="fld"><label>Country code</label><input aria-label="Country code" value="91"><span class="hint">Calling code, such as 91</span></div><div class="fld"><label>Telephone</label><input aria-label="Telephone" value="2027350000"></div></div>
+     <div class="fld"><label>Responsible person's PAN</label><input aria-label="Responsible person's PAN" value="ZZZZZ0002Z"></div>
+     <div class="fld"><label>Responsible person's address</label><textarea aria-label="Responsible person's address" rows="2">Chakan, Pune</textarea><span class="hint">One line per address line, up to five</span></div>
+     <div class="grid g2"><div class="fld"><label>State code</label><input aria-label="State code" value="27"><span class="hint">Maharashtra</span></div><div class="fld"><label>PIN code</label><input aria-label="PIN code" value="410501"></div></div>
+     <div class="fld"><label>Responsible person's e-mail</label><input aria-label="Responsible person's e-mail" value="meera@indrayani.example"></div>
+     <div class="grid g2"><div class="fld"><label>Responsible person's country code</label><input aria-label="Responsible person's country code" value="91"></div><div class="fld"><label>Responsible person's mobile</label><input aria-label="Responsible person's mobile" value="9800000001"></div></div></div>
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button></div>
      <p class="meta" style="margin-top:10px">TCS: not enabled. ${kb('T')} shows the TCS details.</p></div></div>`}
   const rows=TDS_PENDING.map(([d,n,party,sec,amt,due,late],i)=>`<tr class="${i===0?'sel':''}"><td>${fmtDate(d)}</td><td>${n}</td><td>${esc(party)}</td><td>${sec}</td><td class="num">${inr(amt)}</td><td class="num">${inr(amt)}</td><td>${fmtDate(due)}</td><td class="num">${late?`<span style="color:var(--bad)">${late}</span>`:'<span class="t2">Not yet due</span>'}</td></tr>`).join('');
@@ -2450,6 +2472,9 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='details'&&k==='Enter'){go(hashFor('tds','role'));return true}
   if(st==='role'&&k==='Escape'){go(hashFor('tds','details'));return true}
   if(st==='role'&&k==='Ctrl+A'){toast('Saves the ledger\'s TDS role as an audited setting change (mock).',true);go(hashFor('tds','details'));return true}
+  if(st==='return'&&k==='Ctrl+E'){go(hashFor('tds','statement'));return true}
+  if((st==='statement'||st==='statement-refused')&&k==='Escape'){go(hashFor('tds','return'));return true}
+  if(st==='statement'&&k==='Ctrl+A'){go(hashFor('tds','statement-refused'));return true}
   if(st==='challans'&&k==='Enter'){go(hashFor('tds','challan-reconcile'));return true}
   if(st==='challans'&&k==='F8'){toast('Shows every stat payment, reconciled or not (mock).');return true}
   if(st==='challan-reconcile'&&k==='Escape'){go(hashFor('tds','challans'));return true}
@@ -2466,6 +2491,8 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='payment')return [['','Stat payment'],['Tab','Next field'],['Ctrl+A','Post'],['1 2 3 4 5','Tabs'],['Esc','Back']];
   if(st==='details')return [['','TDS details'],['Tab','Next field'],['Enter','Alter role'],['Ctrl+A','Save'],['Esc','Back']];
   if(st==='role')return [['','TDS role'],['Tab','Next list'],['↑ ↓','Choose'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='statement'||st==='statement-refused')return [['','Statement file'],['Tab','Next field'],['Ctrl+A','Write the file'],['Esc','Cancel']];
+  if(st==='return'||st==='statement-written')return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['Ctrl+E','Statement file'],['T','TDS or TCS'],['Esc','Back']];
   if(st==='challans')return [['','Challans'],['Enter','Enter challan'],['F8','Show all'],['1 2 3 4 5','Tabs'],['Esc','Back']];
   if(st==='challan-reconcile')return [['','Challan'],['Tab','Next field'],['Alt+R','Reconcile'],['Esc','Cancel']];
   return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['T','TDS or TCS'],['Ctrl+Enter','Alter details'],['Esc','Back']]}

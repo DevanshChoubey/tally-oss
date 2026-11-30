@@ -2,9 +2,10 @@
 //! with their challans, outstandings and the quarterly return data (round s25).
 //!
 //! Every figure comes from the API; this module only formats it. Output is tab-separated text
-//! with amounts in rupees. The return data is not a statement file: the file the e-filing
-//! utility validates is not built.
+//! with amounts in rupees. `tds statement` writes the quarterly statement file the validation
+//! utility reads.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::str::FromStr;
@@ -13,7 +14,8 @@ use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
-    DeductorDetails, GoodsCertificate, NatureCertificate, TcsLedgerRole, TdsLedgerRole,
+    DeductorDetails, GoodsCertificate, NatureCertificate, StatementContact, TcsLedgerRole,
+    TdsLedgerRole,
 };
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
@@ -21,9 +23,10 @@ use ledgerly_api::tds::rules::{
     DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate, RateBasis,
     TcsNature, TcsStatus, TdsNature,
 };
+use ledgerly_api::tds::statement::StatementOptions;
 use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_working};
 use ledgerly_api::{Api, Books, Command};
-use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise, Rate, VoucherId};
+use ledgerly_core::{Clock, Date, Decimal, LedgerId, Outcome, Paise, Rate, StateCode, VoucherId};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
@@ -46,8 +49,28 @@ pub(crate) enum TdsCmd {
     Challans(ChallansArgs),
     /// Tax deducted or collected and not yet paid, as on a date.
     Outstandings(OutstandingsArgs),
-    /// The deductee and challan rows of one quarter's statement (data only, not the file).
+    /// The deductee and challan rows of one quarter's statement (the data; see `statement`).
     Return(ReturnArgs),
+    /// Write one quarter's statement file for the validation utility.
+    Statement(StatementArgs),
+}
+
+/// A yes or no the statement file asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum YesNo {
+    /// Yes.
+    Yes,
+    /// No.
+    No,
+}
+
+impl YesNo {
+    fn yes(self) -> bool {
+        match self {
+            YesNo::Yes => true,
+            YesNo::No => false,
+        }
+    }
 }
 
 /// TDS or TCS.
@@ -131,6 +154,142 @@ pub(crate) struct DeductorArgs {
     /// Turn the tax off for the company (clears the details).
     #[arg(long)]
     off: bool,
+    #[command(flatten)]
+    contact: ContactArgs,
+}
+
+/// The statement contact details; each given flag replaces what is stored.
+#[derive(Debug, Args)]
+pub(crate) struct ContactArgs {
+    /// Branch or division (Forms 26Q and 27EQ).
+    #[arg(long)]
+    branch: Option<String>,
+    /// The deductor's e-mail.
+    #[arg(long)]
+    email: Option<String>,
+    /// The deductor's country calling code, such as 91 (Forms 140 and 143).
+    #[arg(long)]
+    phone_country: Option<String>,
+    /// The deductor's contact number (Forms 140 and 143).
+    #[arg(long)]
+    phone: Option<String>,
+    /// The responsible person's PAN.
+    #[arg(long)]
+    responsible_pan: Option<String>,
+    /// A line of the responsible person's address (repeat for up to five lines).
+    #[arg(long)]
+    responsible_address: Vec<String>,
+    /// The responsible person's state, by its GST state code (27 for Maharashtra).
+    #[arg(long)]
+    responsible_state: Option<u8>,
+    /// The responsible person's PIN code.
+    #[arg(long)]
+    responsible_pin: Option<String>,
+    /// The responsible person's e-mail.
+    #[arg(long)]
+    responsible_email: Option<String>,
+    /// The responsible person's country (empty is India; Forms 140 and 143).
+    #[arg(long)]
+    responsible_country: Option<String>,
+    /// The responsible person's country calling code (Forms 140 and 143).
+    #[arg(long)]
+    responsible_phone_country: Option<String>,
+    /// The responsible person's mobile number.
+    #[arg(long)]
+    responsible_mobile: Option<String>,
+}
+
+impl ContactArgs {
+    fn any(&self) -> bool {
+        self.branch.is_some()
+            || self.email.is_some()
+            || self.phone_country.is_some()
+            || self.phone.is_some()
+            || self.responsible_pan.is_some()
+            || !self.responsible_address.is_empty()
+            || self.responsible_state.is_some()
+            || self.responsible_pin.is_some()
+            || self.responsible_email.is_some()
+            || self.responsible_country.is_some()
+            || self.responsible_phone_country.is_some()
+            || self.responsible_mobile.is_some()
+    }
+
+    /// `c` with the given flags applied; a state code not in the table is refused.
+    fn apply(&self, c: &mut StatementContact) -> Result<(), ExitCode> {
+        let set = |slot: &mut String, v: &Option<String>| {
+            if let Some(v) = v {
+                v.trim().clone_into(slot);
+            }
+        };
+        set(&mut c.branch, &self.branch);
+        set(&mut c.email, &self.email);
+        set(&mut c.phone_country, &self.phone_country);
+        set(&mut c.phone, &self.phone);
+        set(&mut c.responsible_pan, &self.responsible_pan);
+        set(&mut c.responsible_pin, &self.responsible_pin);
+        set(&mut c.responsible_email, &self.responsible_email);
+        set(&mut c.responsible_country, &self.responsible_country);
+        set(
+            &mut c.responsible_phone_country,
+            &self.responsible_phone_country,
+        );
+        set(&mut c.responsible_mobile, &self.responsible_mobile);
+        if !self.responsible_address.is_empty() {
+            c.responsible_address.clone_from(&self.responsible_address);
+        }
+        if let Some(code) = self.responsible_state {
+            match StateCode::new(code) {
+                Ok(s) => c.responsible_state = Some(s),
+                Err(_) => return Err(refuse("Responsible person's state", "not a GST state code")),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Arguments of `tds statement`.
+#[derive(Debug, Args)]
+pub(crate) struct StatementArgs {
+    /// The company file.
+    file: PathBuf,
+    /// TDS or TCS.
+    #[arg(long, value_enum)]
+    tax: TaxFlag,
+    /// The financial or tax year, by the year it starts in (2025 for 2025-26).
+    #[arg(long)]
+    year: i32,
+    /// The quarter, 1 to 4.
+    #[arg(long)]
+    quarter: u8,
+    /// Where to write the file.
+    #[arg(long)]
+    out: PathBuf,
+    /// The day the file is made (YYYY-MM-DD; today when not given).
+    #[arg(long)]
+    date: Option<String>,
+    /// File sequence number.
+    #[arg(long, default_value_t = 1)]
+    sequence: u32,
+    /// Whether a regular statement of this form was filed for an earlier period.
+    #[arg(long, value_enum)]
+    earlier_regular: YesNo,
+    /// The token number of that previous regular statement.
+    #[arg(long)]
+    previous_token: Option<String>,
+    /// Whether the deductor's address changed since the last return (Forms 26Q and 27EQ).
+    #[arg(long, value_enum)]
+    address_changed: YesNo,
+    /// Whether the responsible person's address changed since the last return.
+    #[arg(long, value_enum)]
+    responsible_address_changed: YesNo,
+    /// TCS: every collectee is resident and, unless named with --opted-out, has not opted out
+    /// of the new tax regime.
+    #[arg(long)]
+    collectees_confirmed: bool,
+    /// TCS: a collectee ledger that opted out of the new tax regime (repeat for each).
+    #[arg(long)]
+    opted_out: Vec<String>,
 }
 
 /// Arguments of `tds ledger`.
@@ -310,6 +469,7 @@ pub(crate) fn run(cmd: &TdsCmd) -> anyhow::Result<ExitCode> {
         TdsCmd::Challans(a) => challans(a),
         TdsCmd::Outstandings(a) => outstandings(a),
         TdsCmd::Return(a) => quarterly_return(a),
+        TdsCmd::Statement(a) => statement(a),
     }
 }
 
@@ -366,7 +526,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         || a.office.is_some()
         || a.name.is_some()
         || a.designation.is_some();
-    if !any_flag && !a.off {
+    if !any_flag && !a.off && !a.contact.any() {
         let api = open_company(&a.file)?;
         match api.deductor_details(kind)? {
             None => println!("{} is not enabled for this company", kind.label()),
@@ -377,6 +537,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
                 println!("office\t{}", office_code(d.office));
                 println!("responsible person\t{}", d.responsible_name);
                 println!("designation\t{}", d.responsible_designation);
+                print_contact(&d.statement);
             }
         }
         return Ok(ExitCode::SUCCESS);
@@ -385,6 +546,21 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     if a.off {
         take!(api.set_deductor_details(kind, None)?);
         println!("{} turned off", kind.label());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let stored = api.deductor_details(kind)?;
+    if !any_flag {
+        let Some(mut details) = stored else {
+            return Ok(refuse(
+                "Deductor details",
+                "the tax is not enabled; give --tan, --status, --office and --name first",
+            ));
+        };
+        if let Err(code) = a.contact.apply(&mut details.statement) {
+            return Ok(code);
+        }
+        take!(api.set_deductor_details(kind, Some(&details))?);
+        println!("{} details saved", kind.label());
         return Ok(ExitCode::SUCCESS);
     }
     let (Some(tan), Some(status), Some(office), Some(name)) =
@@ -398,6 +574,10 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let Some(status) = DeductorStatus::from_code(status) else {
         return Ok(refuse("Deductor status", "not a known status code"));
     };
+    let mut contact = stored.map_or_else(Box::default, |d| d.statement);
+    if let Err(code) = a.contact.apply(&mut contact) {
+        return Ok(code);
+    }
     let details = DeductorDetails {
         tan: tan.clone(),
         status,
@@ -407,6 +587,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         },
         responsible_name: name.clone(),
         responsible_designation: a.designation.clone().unwrap_or_default(),
+        statement: contact,
     };
     take!(api.set_deductor_details(kind, Some(&details))?);
     println!("{} details saved", kind.label());
@@ -874,7 +1055,6 @@ fn print_return(r: &ReturnData) {
     println!("form\t{}", r.form);
     println!("act\t{}", r.regime.label());
     println!("quarter\t{}\t{}", r.from, r.to);
-    println!("note\tdata only: the statement file for the validation utility is not built");
     for d in &r.deductees {
         let challan = d
             .challan
@@ -916,5 +1096,67 @@ fn quarterly_return(a: &ReturnArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&a.file)?;
     let r = take!(api.quarterly_return(a.tax.kind(), a.year, a.quarter)?);
     print_return(&r);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn print_contact(c: &StatementContact) {
+    let lines = [
+        ("branch", c.branch.clone()),
+        ("e-mail", c.email.clone()),
+        (
+            "phone",
+            format!("{} {}", c.phone_country, c.phone).trim().to_owned(),
+        ),
+        ("responsible PAN", c.responsible_pan.clone()),
+        ("responsible address", c.responsible_address.join(", ")),
+        (
+            "responsible state",
+            c.responsible_state
+                .map_or_else(String::new, |s| s.name().to_owned()),
+        ),
+        ("responsible PIN", c.responsible_pin.clone()),
+        ("responsible e-mail", c.responsible_email.clone()),
+        ("responsible country", c.responsible_country.clone()),
+        (
+            "responsible mobile",
+            format!("{} {}", c.responsible_phone_country, c.responsible_mobile)
+                .trim()
+                .to_owned(),
+        ),
+    ];
+    for (label, value) in lines {
+        println!("{label}\t{}", if value.is_empty() { "-" } else { &value });
+    }
+}
+
+fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
+    let mut api = open_company(&a.file)?;
+    if let Some(d) = &a.date {
+        let day = parse_date("--date", d)?;
+        api.set_clock(Clock::Fixed(day.midnight().assume_utc()));
+    }
+    let books = take!(books(&api)?);
+    let mut opted_out = BTreeSet::new();
+    for name in &a.opted_out {
+        let Some(id) = ledger_named(&books, name) else {
+            return Ok(refuse("Opted out", &format!("no ledger named {name}")));
+        };
+        opted_out.insert(id);
+    }
+    let options = StatementOptions {
+        sequence: a.sequence,
+        earlier_regular: a.earlier_regular.yes(),
+        previous_token: a.previous_token.clone(),
+        address_changed: a.address_changed.yes(),
+        responsible_address_changed: a.responsible_address_changed.yes(),
+        collectees_confirmed: a.collectees_confirmed,
+        opted_out,
+    };
+    let f = take!(api.statement_file(a.tax.kind(), a.year, a.quarter, &options)?);
+    std::fs::write(&a.out, f.text.as_bytes())
+        .with_context(|| format!("cannot write {}", a.out.display()))?;
+    println!("form\t{}", f.form);
+    println!("file\t{}", a.out.display());
+    println!("suggested name\t{}", f.file_name);
     Ok(ExitCode::SUCCESS)
 }

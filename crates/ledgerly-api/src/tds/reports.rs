@@ -10,12 +10,11 @@
 //!   and /tally/form-27eq/, read 2026-11-29). From tax year 2026-27 Form 140 and Form 143 take the
 //!   place of Form 26Q and Form 27EQ (the same pages).
 //!
-//! The statement file for the return utility is NOT BUILT: its official layout is published only
-//! as spreadsheets for download (tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html,
-//! read 2026-11-29), which this round could not read.
+//! The statement file the return utility validates is built from this data in
+//! [`super::statement`].
 
-use ledgerly_core::{Date, Month, Outcome, Paise, Rate, VoucherId};
-use ledgerly_tds::{RateBasis, Regime, regime_for};
+use ledgerly_core::{Date, LedgerId, Month, Outcome, Paise, Rate, VoucherId};
+use ledgerly_tds::{DeducteeType, RateBasis, Regime, TcsNature, TdsNature, regime_for};
 use serde::Serialize;
 
 use super::TaxKind;
@@ -62,11 +61,27 @@ pub struct ChallanRef {
     pub challan_date: Option<Date>,
 }
 
+/// The nature of payment (TDS) or of goods (TCS) of a row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RowNature {
+    /// A nature of payment.
+    Tds(TdsNature),
+    /// A nature of goods.
+    Tcs(TcsNature),
+}
+
 /// One deductee (TDS) or collectee (TCS) row of the quarter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DeducteeRow {
     /// The voucher that deducted the tax.
     pub voucher: VoucherId,
+    /// The party ledger, if the line names one.
+    pub party: Option<LedgerId>,
+    /// The deductee or buyer kind the working used.
+    pub party_type: DeducteeType,
+    /// The nature the working used.
+    pub nature: RowNature,
     /// Date of payment or credit (the voucher date).
     pub date: Date,
     /// Deductee's name.
@@ -246,6 +261,7 @@ impl Api {
                         .iter()
                         .try_fold(w.base, |acc, c| acc.checked_add(c.amount));
                     (
+                        (RowNature::Tds(w.nature), w.deductee),
                         w.section,
                         w.rate,
                         w.rate_basis,
@@ -256,6 +272,7 @@ impl Api {
                 }),
                 TaxKind::Tcs => stored_tcs_working(v).and_then(Result::ok).map(|w| {
                     (
+                        (RowNature::Tcs(w.nature), w.buyer),
                         w.section,
                         w.rate,
                         w.rate_basis,
@@ -265,7 +282,16 @@ impl Api {
                     )
                 }),
             };
-            let Some((section, rate, rate_basis, certificate, amount, tax_amount)) = row else {
+            let Some((
+                (nature, party_type),
+                section,
+                rate,
+                rate_basis,
+                certificate,
+                amount,
+                tax_amount,
+            )) = row
+            else {
                 uncertain.push(format!(
                     "Voucher {label}: a {} line without the engine's working; enter it again \
                      with {} applied.",
@@ -313,6 +339,9 @@ impl Api {
                 .map_or_else(|| "PANNOTAVBL".to_owned(), |p| p.as_str().to_owned());
             deductees.push(DeducteeRow {
                 voucher: d.voucher,
+                party: d.party,
+                party_type,
+                nature,
                 date: d.date,
                 party_name: d.party_name.clone(),
                 pan,

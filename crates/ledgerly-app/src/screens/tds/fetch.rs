@@ -10,6 +10,7 @@ use ledgerly_api::tds::masters::{
 use ledgerly_api::tds::payment::{ChallanDetails, PendingDeduction, StatPayment};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
 use ledgerly_api::tds::rules::{DeducteeType, Regime, TcsNature, TdsNature, regime_for};
+use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_model::seed_groups::reserved_groups;
@@ -462,6 +463,24 @@ pub(super) fn post_payment(
 }
 
 /// Saves the deductor details; `Err` holds why they were refused.
+/// The statement file of quarter `quarter` of the year starting in April of `year`, or why the
+/// engine wrote none: its reason, as it gave it.
+pub(super) fn statement(
+    api: &Api,
+    tax: TaxKind,
+    year: i32,
+    quarter: u8,
+    options: &StatementOptions,
+) -> Result<StatementFile, String> {
+    match api
+        .statement_file(tax, year, quarter, options)
+        .map_err(|e| e.to_string())?
+    {
+        Outcome::Value(file) => Ok(file),
+        Outcome::Unsupported(u) => Err(u.reason),
+    }
+}
+
 pub(super) fn save_details(
     api: &mut Api,
     tax: TaxKind,

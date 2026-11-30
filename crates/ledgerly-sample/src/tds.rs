@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::{DeductorDetails, TcsLedgerRole, TdsLedgerRole};
+use ledgerly_api::tds::masters::{DeductorDetails, StatementContact, TcsLedgerRole, TdsLedgerRole};
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, TcsNature, TdsNature,
 };
@@ -201,12 +201,12 @@ fn company() -> Result<Company, SampleError> {
         mailing_name: None,
         address: Address {
             lines: vec!["Chakan, Pune".to_owned()],
-            pincode: None,
+            pincode: Some("410501".to_owned()),
             state: Some(state),
             country: String::new(),
         },
         state,
-        pan: None,
+        pan: Some(Pan::parse("ZZZZZ0001Z").map_err(|e| value("pan", &e.to_string()))?),
         registrations: Vec::new(),
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
@@ -216,15 +216,30 @@ fn company() -> Result<Company, SampleError> {
     })
 }
 
-/// The company as a deductor: the mock's `tds.details`.
-fn deductor() -> DeductorDetails {
-    DeductorDetails {
+/// The company as a deductor: the mock's `tds.details`, with the contact details the statement
+/// file needs. The e-mail domains are the reserved `.example`; the numbers are fictional.
+fn deductor() -> Result<DeductorDetails, SampleError> {
+    Ok(DeductorDetails {
         tan: TAN.to_owned(),
         status: DeductorStatus::NotIndividualHuf,
         office: DeductorOffice::Other,
         responsible_name: "Meera Patwardhan".to_owned(),
         responsible_designation: "Director".to_owned(),
-    }
+        statement: Box::new(StatementContact {
+            branch: "Chakan works".to_owned(),
+            email: "accounts@indrayani.example".to_owned(),
+            phone_country: "91".to_owned(),
+            phone: "2027350000".to_owned(),
+            responsible_pan: "ZZZZZ0002Z".to_owned(),
+            responsible_address: vec!["Chakan, Pune".to_owned()],
+            responsible_state: Some(maharashtra()?),
+            responsible_pin: "410501".to_owned(),
+            responsible_email: "meera@indrayani.example".to_owned(),
+            responsible_country: String::new(),
+            responsible_phone_country: "91".to_owned(),
+            responsible_mobile: "9800000001".to_owned(),
+        }),
+    })
 }
 
 fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
@@ -419,7 +434,7 @@ fn create_tds_as(path: &Path, clock: Clock, company: &Company) -> Result<Api, Sa
     masters(&mut api)?;
     accept(
         "deductor details",
-        api.set_deductor_details(TaxKind::Tds, Some(&deductor()))
+        api.set_deductor_details(TaxKind::Tds, Some(&deductor()?))
             .map_err(api_step("deductor details"))?,
     )?;
     roles(&mut api)?;
@@ -499,7 +514,7 @@ pub fn create_tds_with_tcs(path: &Path, clock: Clock) -> Result<Api, SampleError
     }
     accept(
         "collector details",
-        api.set_deductor_details(TaxKind::Tcs, Some(&deductor()))
+        api.set_deductor_details(TaxKind::Tcs, Some(&deductor()?))
             .map_err(api_step("collector details"))?,
     )?;
     for (id, role) in [

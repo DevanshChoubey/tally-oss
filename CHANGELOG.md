@@ -82,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   provision cited on each rate; the deduction on a purchase or journal and the collection on a sale
   worked out by the engine (single and yearly thresholds with catch-up, the no-PAN rate, lower
   certificates); statutory payment with its challan; TDS/TCS outstandings and the quarter's
-  deductee and challan rows. Commands: `ledgerly tds`. The statement file is not built.
+  deductee and challan rows. Commands: `ledgerly tds`.
   **TDS and TCS** screen (palette): outstandings, stat payment with the challan, the quarterly
   return data, and the company's details and ledger roles. A journal, payment or purchase saved
   from the app gets its TDS, and a sale its TCS. Alt+T on a journal shows the engine's TDS working.
@@ -93,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   saves it. Commands: `ledgerly tds challans`, and `ledgerly tds challan --cheque --cheque-date`.
   Alt+T on a sales invoice shows the engine's TCS working of the sale before it is saved.
   TCS collected under the 1961 Act is due within a week after the month (r.37CA), March included.
+  The quarterly statement file for the file validation utility: Forms 26Q and 27EQ for periods
+  before tax year 2026-27 and Forms 140 and 143 from it, every field from Protean's published
+  file formats. Ctrl+E on the Quarterly return tab asks what the books do not answer and saves
+  the file; it is refused, with the reason, while the quarter needs correction. The TDS details
+  take the contact details the file needs (branch, e-mail, phone, and the responsible person's
+  PAN, address, state, PIN code, e-mail and mobile). Commands: `ledgerly tds statement`, and
+  `ledgerly tds deductor --branch --email --responsible-pan ...`.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.
