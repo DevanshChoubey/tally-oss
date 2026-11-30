@@ -169,7 +169,8 @@ pub enum RowReason {
     Certificate,
     /// The higher rate for want of a PAN (code C).
     NoPan,
-    /// The higher rate for a specified person under 1961 s.206CCA (27EQ code I, to FY 2024-25).
+    /// The higher rate for a specified person under 1961 s.206AB (26Q remark U) or s.206CCA
+    /// (27EQ remark I), to FY 2024-25.
     NonFiler,
 }
 

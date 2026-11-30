@@ -6,7 +6,8 @@
 //! `ledgerly-tds/tests/s27_non_filer.rs`): the higher of twice the rate or five per cent.
 //!
 //! Seen failing: the test failed with a refusal of `--non-filer` on a deductee ("for a TCS
-//! buyer") before the flags were taken for a deductee.
+//! buyer") before the flags were taken for a deductee, and then on `tds working` printing the
+//! basis as "s.206CCA non-filer" for a TDS working.
 
 #![allow(
     clippy::unwrap_used,
@@ -100,7 +101,7 @@ fn a_specified_deductee_is_deducted_at_five_per_cent() {
         "{}",
         String::from_utf8_lossy(&expense.stderr)
     );
-    let api = Api::open(&dir.path().join("company.ledgerly")).unwrap();
+    let mut api = Api::open(&dir.path().join("company.ledgerly")).unwrap();
     let Outcome::Value(Some(w)) = api
         .tds_working(&journal(
             1,
@@ -114,4 +115,13 @@ fn a_specified_deductee_is_deducted_at_five_per_cent() {
         panic!("expected a working");
     };
     assert_eq!((w.rate.0, w.total_tax), (Decimal::from(5), rs(5_000)));
+    // The stored working names s.206AB, not the TCS section.
+    let v = applied(
+        &api,
+        journal(1, date!(2024 - 08 - 01), CONTRACT, BUILDER, 100_000),
+    );
+    post(&mut api, v);
+    drop(api);
+    let text = stdout(&tds(&["working", &file, "--tax", "tds", "--voucher", "1"]));
+    assert!(text.contains("rate basis\ts.206AB non-filer"), "{text}");
 }

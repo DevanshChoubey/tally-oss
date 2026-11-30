@@ -95,8 +95,8 @@ pub enum RateBasis {
     NoPan,
     /// A lower-deduction certificate.
     LowerCertificate,
-    /// The higher rate for a specified person who has not filed returns (1961 s.206CCA, to
-    /// 31-3-2025; collection only).
+    /// The higher rate for a specified person who has not filed returns (1961 s.206AB for
+    /// deduction, s.206CCA for collection; to 31-3-2025).
     NonFiler,
 }
 

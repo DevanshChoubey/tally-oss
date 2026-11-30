@@ -24,6 +24,11 @@
 //! Rs 50,000 or more, not a non-resident without a permanent establishment in India or a notified
 //! person. The `non_filer` tests failed with the answer read by nothing (the receipt taken at the
 //! rule's rate).
+//!
+//! s.206C(9) (same page, read 2026-12-01): sub-section (1H) was added to the certificate
+//! sub-section by Act 15 of 2024 w.e.f. 1-10-2024 (footnotes 79, 80) and taken out by Act 7 of
+//! 2025 w.e.f. 1-4-2025. `before_1_october_2024_a_certificate_does_not_cover_receipts` failed
+//! with the certificate's rate applied on 30-9-2024.
 
 #![allow(
     clippy::unwrap_used,
@@ -116,6 +121,25 @@ fn a_lower_collection_certificate_sets_the_rate() {
     assert_eq!(w.rate_basis, RateBasis::LowerCertificate);
     assert_eq!(w.certificate.as_deref(), Some("CERT123456"));
     assert_eq!(w.tax, rs(500));
+}
+
+#[test]
+fn before_1_october_2024_a_certificate_does_not_cover_receipts() {
+    // s.206C(9) named only sub-sections (1) and (1C) until Act 15 of 2024 substituted "(1), (1C)
+    // or (1H)" w.e.f. 1-10-2024 (footnotes 79 and 80, read 2026-12-01): a certificate cannot
+    // lower TCS on a receipt before that date, and which certificate the buyer holds then is
+    // not worked out, so the receipt is refused rather than taken at the certificate's rate.
+    let mut i = receipt(date!(2024 - 09 - 30), 5_000_000, 1_000_000);
+    i.certificate = Some(LowerCertificate {
+        number: "CERT123456".to_owned(),
+        rate: Rate(Decimal::new(5, 2)),
+        from: date!(2024 - 04 - 01),
+        to: date!(2025 - 03 - 31),
+    });
+    assert!(matches!(
+        collect_tcs_on_receipt(&i),
+        Ok(Outcome::Unsupported(_))
+    ));
 }
 
 #[test]

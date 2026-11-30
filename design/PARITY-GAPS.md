@@ -2562,7 +2562,20 @@ rate.
   ledgers`; the app's role forms do not ask it (an app user meets the refusal), the voucher card
   names s.206AB or s.206CCA beside the rate, and the return's deductee table marks the row
   "Non-filer (s.206AB)" or "(s.206CCA)" (that table label has no test, like its "No PAN" and
-  "Lower certificate" labels).
+  "Lower certificate" labels); `tds working` prints "s.206AB non-filer" or "s.206CCA
+  non-filer". Where twice the rate equals the no-PAN rate (a 10% nature without a PAN: 20% both
+  ways) the tax is the same and the row takes the s.206AB remark U; the 26Q sheet does not say
+  which remark a tie takes (remark C needs only a structurally invalid PAN, which such a row has).
+  The commencement of the Finance Act 2024 (No. 2) amendments to the two sections was not read:
+  the text read is applied from 1-4-2024.
+- Remark C (no PAN, s.206CC) on a 2024-25 Form 27EQ row of code R or a 206C(1) code: the v6.7
+  format (fvu4, Annexure 6) lists C for any collection at the s.206CC rate; v6.9 adds that it
+  applies to codes MA to MJ from FY 2025-26 Q1, which extends it to the new codes.
+- s.206C(9) certificates on receipts: sub-section (1H) was in s.206C(9) only from 1-10-2024 (Act
+  15 of 2024) to 31-3-2025 (Act 7 of 2025; incometaxindia.gov.in/income-tax-act, s.206C
+  footnotes 79 to 81, read 2026-12-01). A receipt dated before 1-10-2024 from a buyer whose
+  certificate covers that date is refused, not taken at the certificate's rate; Form 27EQ v6.9
+  allows remark A on code R from FY 2024-25 Q3, the same date.
 - **DELIBERATE** 206C(1F) (motor vehicle, or notified goods, of a value above Rs 10 lakh, 1% at
   receipt; substituted w.e.f. 1-1-2025 by Act 15 of 2024) is not built: the Rs 10 lakh is the
   value of one vehicle, which neither a receipt nor a sale's ledger line records (a line can hold

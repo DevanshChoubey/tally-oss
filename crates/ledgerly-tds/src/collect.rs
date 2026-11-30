@@ -197,6 +197,10 @@ const SALE_OF_GOODS_LIMIT: Paise = Paise::new(5_000_000 * 100);
 /// The third proviso to s.206C(1H) (Act 7 of 2025): nothing applies from this date.
 const SALE_OF_GOODS_OMITTED: Date = time::macros::date!(2025 - 04 - 01);
 
+/// s.206C(9) named sub-section (1H) from this date (Act 15 of 2024); before it a certificate
+/// could not lower TCS on a receipt.
+const RECEIPT_CERTIFICATES_FROM: Date = time::macros::date!(2024 - 10 - 01);
+
 /// Works out the TCS on one receipt for the sale of goods (1961 s.206C(1H)), or `None` where
 /// the sub-section does not apply: on or after 1 April 2025, or when the company is not a seller.
 ///
@@ -234,6 +238,8 @@ pub fn collect_tcs_on_receipt(
         Some(false) => return Ok(Outcome::Value(None)),
         Some(true) => {}
     }
+    // s.206C(9) named sub-section (1H) only from 1-10-2024: before it a certificate the buyer
+    // holds is refused in `receipt_rate`.
     let certificate = input.certificate.as_ref().filter(|c| c.covers(input.date));
     let Some(non_filer) = input.non_filer else {
         return Ok(Outcome::unsupported(
@@ -243,11 +249,16 @@ pub fn collect_tcs_on_receipt(
              or more) is not recorded; it sets the rate.",
         ));
     };
-    let (rate, rate_basis) =
-        match receipt_rate(rule.rate, certificate, input.pan_furnished, non_filer)? {
-            Outcome::Value(r) => r,
-            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-        };
+    let (rate, rate_basis) = match receipt_rate(
+        input.date,
+        rule.rate,
+        certificate,
+        input.pan_furnished,
+        non_filer,
+    )? {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
     let total = input.earlier.checked_add(input.amount)?;
     let over = |p: Paise| -> Result<Paise, TdsError> {
         let excess = p.checked_sub(SALE_OF_GOODS_LIMIT)?;
@@ -290,13 +301,23 @@ pub fn collect_tcs_on_receipt(
 /// The rate of a receipt: a certificate's (with a PAN), the rule's, or without a PAN the higher
 /// of twice the rate or 1 per cent, at most 20 (s.206CC(1)). From a specified person, the higher
 /// of twice the rate or 5 per cent, at most 20 (s.206CCA(1)), and with no PAN the higher of that
-/// and the s.206CC rate (s.206CCA(2)).
+/// and the s.206CC rate (s.206CCA(2)). A certificate on a receipt dated before 1-10-2024 is
+/// refused: s.206C(9) did not name sub-section (1H) until then.
 fn receipt_rate(
+    date: Date,
     rate: Rate,
     certificate: Option<&LowerCertificate>,
     pan_furnished: bool,
     non_filer: bool,
 ) -> Result<Outcome<(Rate, RateBasis)>, TdsError> {
+    if certificate.is_some() && date < RECEIPT_CERTIFICATES_FROM {
+        return Ok(Outcome::unsupported(
+            "Lower-collection certificate on a receipt before 1-10-2024",
+            "s.206C(9) covered TCS at receipt (s.206C(1H)) only from 1-10-2024; a certificate \
+             recorded for this buyer cannot lower the TCS on an earlier receipt. Correct the \
+             certificate's dates or remove it.",
+        ));
+    }
     let twice = rate
         .0
         .checked_mul(Decimal::TWO)

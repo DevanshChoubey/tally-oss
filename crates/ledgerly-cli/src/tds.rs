@@ -615,11 +615,15 @@ fn percent(r: Rate) -> String {
     r.0.normalize().to_string()
 }
 
-fn basis(b: RateBasis) -> &'static str {
+/// How the rate was chosen; a non-filer's section is s.206AB for TDS and s.206CCA for TCS.
+fn basis(b: RateBasis, tax: TaxKind) -> &'static str {
     match b {
         RateBasis::Normal => "normal",
         RateBasis::NoPan => "no PAN",
-        RateBasis::NonFiler => "s.206CCA non-filer",
+        RateBasis::NonFiler => match tax {
+            TaxKind::Tds => "s.206AB non-filer",
+            TaxKind::Tcs => "s.206CCA non-filer",
+        },
         RateBasis::LowerCertificate => "lower certificate",
     }
 }
@@ -1189,7 +1193,7 @@ fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
                 println!("citation\t{}", w.citation);
                 println!("deductee\t{}", w.deductee.code());
                 println!("rate\t{}", percent(w.rate));
-                println!("rate basis\t{}", basis(w.rate_basis));
+                println!("rate basis\t{}", basis(w.rate_basis, TaxKind::Tds));
                 println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
                 println!("base\t{}", rupees(w.base));
                 println!("year total\t{}", rupees(w.year_total));
@@ -1222,7 +1226,7 @@ fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
                 println!("citation\t{}", w.citation);
                 println!("buyer\t{}", w.buyer.code());
                 println!("rate\t{}", percent(w.rate));
-                println!("rate basis\t{}", basis(w.rate_basis));
+                println!("rate basis\t{}", basis(w.rate_basis, TaxKind::Tcs));
                 println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
                 println!("base\t{}", rupees(w.base));
                 if let Some(taxed) = w.taxed {
@@ -1393,7 +1397,7 @@ fn print_return(r: &ReturnData) {
             d.pan,
             d.section,
             percent(d.rate),
-            basis(d.rate_basis),
+            basis(d.rate_basis, r.tax),
             opt_text(d.certificate.as_deref()),
             rupees(d.amount),
             rupees(d.tax),
