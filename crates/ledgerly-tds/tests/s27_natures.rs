@@ -16,7 +16,11 @@
 //! stub, so it was checked by giving the 2025 version a Rs 50,000 limit for that payer: it
 //! failed, and passes with the refusal restored. The purchase-of-goods tests failed against a
 //! `PurchaseOfGoods` nature with no rule versions, a stub code and a `buyer` input the engine
-//! ignored.
+//! ignored. Three interest tests failed against an `Interest` nature with no rule versions and
+//! a stub code; `interest_outside_the_2026_27_tax_year_is_unsupported` passed against that stub
+//! (no rule is Unsupported), so it was checked by leaving the rule open-ended (`to: None`): the
+//! 1-4-2027 case failed, and passes with the end date restored. Interest's rate is the Finance
+//! Act 2026 First Schedule Part II (incometaxindia.gov.in/finance-acts, read 2026-11-30).
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
 
@@ -392,4 +396,99 @@ fn goods_rows_take_94q_and_1031() {
         code(StatementForm::Form140, n, DeducteeType::Company),
         "1031"
     );
+}
+
+#[test]
+fn interest_crossing_rs_10000_in_the_2026_27_tax_year_is_taxed_at_10_percent() {
+    // provenance: derived — 2025 s.393(1) Table Sl. 5(iii): interest other than interest on
+    // securities, specified person other than Sl. 5(ii) (bank, co-operative bank, post office);
+    // rate "Rates in force", threshold Rs 10,000. Finance Act 2026 First Schedule Part II item
+    // 2(a)(i): domestic company, interest other than "Interest on securities", 10%. Year's
+    // interest 6,000 + 7,000 = 13,000 > 10,000: this credit 7,000 x 10% = 700.00; the earlier
+    // 6,000 x 10% = 600.00; total 1,300.00.
+    let mut i = input(
+        date!(2026 - 09 - 30),
+        TdsNature::Interest,
+        DeducteeType::Company,
+        rs(7_000),
+    );
+    i.earlier.push(earlier(
+        "V1",
+        date!(2026 - 06 - 30),
+        TdsNature::Interest,
+        rs(6_000),
+    ));
+    let w = worked(&i);
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.regime, Regime::Act2025);
+    assert_eq!(w.section, "393(1) Sl. 5(iii)");
+    assert_eq!(w.rate, Rate(Decimal::from(10)));
+    assert_eq!(w.tax_on_bill, rs(700));
+    assert_eq!(w.catch_up.len(), 1);
+    assert_eq!(w.catch_up[0].tax, rs(600));
+    assert_eq!(w.total_tax, rs(1_300));
+}
+
+#[test]
+fn interest_to_an_individual_is_taxed_at_10_percent_and_rs_10000_is_below_the_limit() {
+    // provenance: derived — Finance Act 2026 First Schedule Part II item 1(a)(i): a resident
+    // person other than a company, interest other than "Interest on securities", 10%;
+    // Sl. 5(iii) threshold "Rs. 10,000": a year's interest of exactly 10,000 does not exceed it.
+    let w = worked(&input(
+        date!(2026 - 05 - 01),
+        TdsNature::Interest,
+        DeducteeType::IndividualHuf,
+        rs(10_000),
+    ));
+    assert_eq!(w.status, DeductionStatus::BelowThreshold);
+    let w = worked(&input(
+        date!(2026 - 05 - 01),
+        TdsNature::Interest,
+        DeducteeType::IndividualHuf,
+        rs(10_001),
+    ));
+    assert_eq!(w.status, DeductionStatus::Deducted);
+    assert_eq!(w.total_tax, Paise::new(100_010));
+}
+
+#[test]
+fn interest_outside_the_2026_27_tax_year_is_unsupported() {
+    // provenance: derived — the rate is "Rates in force"; only the Finance Act 2026 Part II
+    // (tax year 2026-27) was read. Before 1-4-2026 the 1961 Act's s.194A rate in force (Finance
+    // Act 2025) was not read; from 1-4-2027 the next Finance Act sets it.
+    for date in [date!(2026 - 03 - 31), date!(2027 - 04 - 01)] {
+        let out = deduct_tds(&input(
+            date,
+            TdsNature::Interest,
+            DeducteeType::Company,
+            rs(50_000),
+        ));
+        assert!(
+            matches!(out, Ok(Outcome::Unsupported(_))),
+            "{date}: {out:?}"
+        );
+    }
+}
+
+#[test]
+fn interest_is_form_140_code_1022_and_has_no_form_26q_code() {
+    // provenance: observed — Form 140 version 1.1 Annexure 2: 1022, "393(1) [Table: Sl. No.
+    // 5(iii)]" interest other than interest on securities by a specified person.
+    assert_eq!(
+        code(
+            StatementForm::Form140,
+            TdsNature::Interest,
+            DeducteeType::Firm
+        ),
+        "1022"
+    );
+    assert!(matches!(
+        tds_section_code(
+            StatementForm::Form26Q,
+            TdsNature::Interest,
+            DeducteeType::Firm,
+            DeductorStatus::NotIndividualHuf
+        ),
+        Outcome::Unsupported(_)
+    ));
 }

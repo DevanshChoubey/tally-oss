@@ -209,12 +209,19 @@ const C393_8II: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(ii): any person
      (s.402(6)); 0.1%; Note 1(b): on the sum exceeding fifty lakh rupees; s.397(2)(b)(i)(C): 5% \
      without PAN for Sl. 8(ii) (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-30).";
 
+const C393_5III: &str = "Income-tax Act 2025 s.393(1) Table Sl. 5(iii): interest other than \
+     interest on securities, specified person other than a bank, co-operative bank or post office \
+     (Sl. 5(ii)); rate: rates in force; threshold Rs 10,000; s.397(2)(b)(i): 20% without PAN \
+     (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-30). Rates in force: Finance Act \
+     2026 First Schedule Part II, items 1(a)(i) and 2(a)(i): 10% for a resident other than a \
+     company and for a domestic company (incometaxindia.gov.in/finance-acts, read 2026-11-30).";
+
 /// Every TDS rule version Ledgerly has, oldest first within each nature.
 #[allow(clippy::too_many_lines, reason = "a table of rule versions")]
 pub fn tds_rules() -> Vec<TdsRule> {
     use Regime::{Act1961, Act2025};
     use TdsNature::{
-        Commission, Contractor, DirectorRemuneration, Perquisite, ProfessionalFees,
+        Commission, Contractor, DirectorRemuneration, Interest, Perquisite, ProfessionalFees,
         PurchaseOfGoods, TechnicalFees, VirtualDigitalAsset,
     };
     let twenty = pct(20, 0);
@@ -527,6 +534,19 @@ pub fn tds_rules() -> Vec<TdsRule> {
                 None,
             )
         },
+        rule(
+            Interest,
+            Act2025,
+            "393(1) Sl. 5(iii)",
+            C393_5III,
+            r2025,
+            Some(date!(2027 - 03 - 31)),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(10_000)),
+            None,
+        ),
     ]
 }
 
