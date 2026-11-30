@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledgerly_core::{Decimal, LedgerId, Outcome, Rate};
 use ledgerly_payroll::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, Calculation, ComputeOn, Employee,
-    EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead, PerDayBasis, SalaryDetails, SalaryOwner,
+    EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead, PayrollUnit, PayrollUnitId, PerDayBasis,
+    SalaryDetails, SalaryOwner,
 };
 use ledgerly_payroll::{check_attendance_type, check_employee, check_pay_head};
 use ledgerly_store::Event;
@@ -30,6 +31,8 @@ pub const GROUP_PREFIX: &str = "payroll.group.";
 pub const EMPLOYEE_PREFIX: &str = "payroll.employee.";
 /// Prefix of an attendance or production type (`payroll.attendance_type.<id>`).
 pub const ATTENDANCE_TYPE_PREFIX: &str = "payroll.attendance_type.";
+/// Prefix of a unit of work (`payroll.unit.<id>`).
+pub const UNIT_PREFIX: &str = "payroll.unit.";
 /// Prefix of a pay head (`payroll.pay_head.<ledger id>`).
 pub const PAY_HEAD_PREFIX: &str = "payroll.pay_head.";
 /// Prefix of an owner's salary details (`payroll.salary.employee.<id>` or
@@ -68,6 +71,8 @@ pub struct PayrollMasters {
     pub employees: BTreeMap<EmployeeId, Employee>,
     /// Attendance and production types.
     pub attendance_types: BTreeMap<AttendanceTypeId, AttendanceType>,
+    /// Units of work.
+    pub units: BTreeMap<PayrollUnitId, PayrollUnit>,
     /// Pay heads by ledger.
     pub pay_heads: BTreeMap<LedgerId, PayHead>,
     /// Salary details, every owner and revision.
@@ -156,6 +161,9 @@ impl Api {
             } else if key.starts_with(ATTENDANCE_TYPE_PREFIX) {
                 let t: AttendanceType = parse(&key, &value)?;
                 m.attendance_types.insert(t.id, t);
+            } else if key.starts_with(UNIT_PREFIX) {
+                let u: PayrollUnit = parse(&key, &value)?;
+                m.units.insert(u.id, u);
             } else if key.starts_with(PAY_HEAD_PREFIX) {
                 let h: PayHead = parse(&key, &value)?;
                 m.pay_heads.insert(h.ledger, h);
@@ -270,10 +278,161 @@ impl Api {
         {
             return refuse(what, format!("a type named {} exists", ty.name.trim()));
         }
+        // The unit is picked from the units of work
+        // (<https://help.tallysolutions.com/create-attendance-or-production-types-payroll/>).
+        if ty.kind == AttendanceKind::Production
+            && !m
+                .units
+                .values()
+                .any(|u| u.compound.is_none() && u.symbol == ty.unit)
+        {
+            return refuse(
+                what,
+                format!(
+                    "there is no unit (work) with the symbol {}; create it under Units (Work) first",
+                    ty.unit
+                ),
+            );
+        }
         let key = format!("{ATTENDANCE_TYPE_PREFIX}{}", ty.id.0);
         let value = to_json(&key, ty)?;
         self.change_setting(&key, &value)?;
         Ok(Outcome::Value(()))
+    }
+
+    /// Creates or alters a unit of work
+    /// (<https://help.tallysolutions.com/create-payroll-units-tally/>, read 2026-11-30). A
+    /// simple unit needs a symbol no other simple unit has. A compound unit names two different
+    /// recorded simple units and a conversion above zero, and has no symbol of its own. A unit's
+    /// symbol cannot change while a production type counts in it, and a unit a compound unit is
+    /// made of cannot become compound.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] or [`ApiError::BadSetting`].
+    pub fn put_payroll_unit(&mut self, unit: &PayrollUnit) -> Result<Outcome<()>, ApiError> {
+        let m = self.payroll_masters()?;
+        let what = "Unit (work)";
+        let before = m.units.get(&unit.id);
+        match &unit.compound {
+            None => {
+                let symbol = unit.symbol.trim();
+                if symbol.is_empty() {
+                    return refuse(what, "enter a symbol");
+                }
+                if m.units.values().any(|u| {
+                    u.id != unit.id
+                        && u.compound.is_none()
+                        && u.symbol.trim().eq_ignore_ascii_case(symbol)
+                }) {
+                    return refuse(what, format!("a unit with the symbol {symbol} exists"));
+                }
+            }
+            Some(c) => {
+                if !unit.symbol.trim().is_empty()
+                    || !unit.formal_name.trim().is_empty()
+                    || unit.decimal_places != 0
+                {
+                    return refuse(
+                        what,
+                        "a compound unit is named by its two units; leave the symbol, formal name and decimal places empty",
+                    );
+                }
+                if c.first == c.second {
+                    return refuse(what, "the first and second units must be different units");
+                }
+                for part in [c.first, c.second] {
+                    match m.units.get(&part) {
+                        None => {
+                            return refuse(what, format!("there is no unit with id {}", part.0));
+                        }
+                        Some(u) if u.compound.is_some() || part == unit.id => {
+                            return refuse(
+                                what,
+                                format!("unit {} is a compound unit; pick simple units", part.0),
+                            );
+                        }
+                        Some(_) => {}
+                    }
+                }
+                if c.conversion <= Decimal::ZERO {
+                    return refuse(what, "the conversion must be more than zero");
+                }
+                let parts_of: Vec<String> = compound_users(&m, unit.id);
+                if !parts_of.is_empty() {
+                    return refuse(
+                        what,
+                        format!(
+                            "the compound units {} are made of this unit",
+                            parts_of.join(", ")
+                        ),
+                    );
+                }
+            }
+        }
+        if let Some(old) = before
+            && old.compound.is_none()
+            && (unit.compound.is_some() || old.symbol != unit.symbol)
+        {
+            let users = type_users(&m, &old.symbol);
+            if !users.is_empty() {
+                return refuse(
+                    what,
+                    format!(
+                        "the symbol {} is used by the attendance/production types {}",
+                        old.symbol,
+                        users.join(", ")
+                    ),
+                );
+            }
+        }
+        let key = format!("{UNIT_PREFIX}{}", unit.id.0);
+        let value = to_json(&key, unit)?;
+        self.change_setting(&key, &value)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// The id the next employee group takes: one more than the largest recorded, 1 with none.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_masters`].
+    pub fn next_employee_group_id(&self) -> Result<Outcome<EmployeeGroupId>, ApiError> {
+        let m = self.payroll_masters()?;
+        Ok(
+            next_id(m.groups.keys().next_back().map(|i| i.0), "employee group")
+                .map(EmployeeGroupId),
+        )
+    }
+
+    /// The id the next employee takes: one more than the largest recorded, 1 with none.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_masters`].
+    pub fn next_employee_id(&self) -> Result<Outcome<EmployeeId>, ApiError> {
+        let m = self.payroll_masters()?;
+        Ok(next_id(m.employees.keys().next_back().map(|i| i.0), "employee").map(EmployeeId))
+    }
+
+    /// The id the next attendance or production type takes: one more than the largest
+    /// recorded, 1 with none.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_masters`].
+    pub fn next_attendance_type_id(&self) -> Result<Outcome<AttendanceTypeId>, ApiError> {
+        let m = self.payroll_masters()?;
+        Ok(next_id(
+            m.attendance_types.keys().next_back().map(|i| i.0),
+            "attendance/production type",
+        )
+        .map(AttendanceTypeId))
+    }
+
+    /// The id the next unit of work takes: one more than the largest recorded, 1 with none.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_masters`].
+    pub fn next_payroll_unit_id(&self) -> Result<Outcome<PayrollUnitId>, ApiError> {
+        let m = self.payroll_masters()?;
+        Ok(next_id(m.units.keys().next_back().map(|i| i.0), "unit (work)").map(PayrollUnitId))
     }
 
     /// Makes a ledger a pay head, or alters its payroll settings. The ledger must exist; the
@@ -430,15 +589,243 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
-    /// Removes a payroll master by its setting key (for example `payroll.employee.3`).
+    /// Removes a payroll master by its setting key (for example `payroll.employee.3`). A master
+    /// the books still use is not removed, and the refusal says what uses it: a group with
+    /// employees, sub-groups or salary details; an attendance or production type used by a pay
+    /// head, a sub-type or an attendance voucher; a unit of work a type counts in or a compound
+    /// unit is made of; an employee with salary details, attendance or payroll vouchers.
     ///
     /// # Errors
-    /// [`ApiError::Store`] when the change cannot be committed.
+    /// [`ApiError::Store`] when the change cannot be committed; [`ApiError::BadSetting`] for a
+    /// master or voucher this build cannot read.
     pub fn remove_payroll_master(&mut self, key: &str) -> Result<Outcome<()>, ApiError> {
         if !key.starts_with("payroll.") || key == CONFIG_KEY {
             return refuse("Payroll master", format!("{key} is not a payroll master"));
         }
+        if let Some((what, name, uses)) = self.uses_of(key)?
+            && !uses.is_empty()
+        {
+            return refuse(what, format!("{name} is in use: {}", uses.join("; ")));
+        }
         self.change_setting(key, "")?;
         Ok(Outcome::Value(()))
     }
+
+    /// What uses the master under `key`: its kind, its name and one line per kind of use.
+    /// `None` for a key this check does not cover (pay heads and salary details).
+    fn uses_of(&self, key: &str) -> Result<Option<Uses>, ApiError> {
+        let m = self.payroll_masters()?;
+        let id = |prefix: &str| key.strip_prefix(prefix).and_then(|r| r.parse::<u64>().ok());
+        let found = if let Some(g) = id(GROUP_PREFIX) {
+            Self::group_uses(&m, EmployeeGroupId(g))
+        } else if let Some(t) = id(ATTENDANCE_TYPE_PREFIX) {
+            self.type_uses(&m, AttendanceTypeId(t))?
+        } else if let Some(u) = id(UNIT_PREFIX) {
+            unit_uses(&m, PayrollUnitId(u))
+        } else if let Some(e) = id(EMPLOYEE_PREFIX) {
+            self.employee_uses(&m, EmployeeId(e))?
+        } else {
+            None
+        };
+        Ok(found)
+    }
+
+    fn group_uses(m: &PayrollMasters, id: EmployeeGroupId) -> Option<Uses> {
+        let group = m.groups.get(&id)?;
+        let mut uses = Vec::new();
+        push_names(
+            &mut uses,
+            "employees",
+            m.employees
+                .values()
+                .filter(|e| e.group == Some(id))
+                .map(|e| e.name.clone()),
+        );
+        push_names(
+            &mut uses,
+            "sub-groups",
+            m.groups
+                .values()
+                .filter(|g| g.under == Some(id))
+                .map(|g| g.name.clone()),
+        );
+        if m.salary.iter().any(|d| d.owner == SalaryOwner::Group(id)) {
+            uses.push("salary details".to_owned());
+        }
+        Some(("Employee group", group.name.clone(), uses))
+    }
+
+    fn type_uses(
+        &self,
+        m: &PayrollMasters,
+        id: AttendanceTypeId,
+    ) -> Result<Option<Uses>, ApiError> {
+        let Some(ty) = m.attendance_types.get(&id) else {
+            return Ok(None);
+        };
+        let books = match self.books()? {
+            Outcome::Value(b) => Some(b),
+            Outcome::Unsupported(_) => None,
+        };
+        let ledger_name = |l: LedgerId| {
+            books
+                .as_ref()
+                .and_then(|b| b.masters.ledgers.get(&l))
+                .map_or_else(|| format!("ledger {}", l.0), |x| x.name.clone())
+        };
+        let mut uses = Vec::new();
+        push_names(
+            &mut uses,
+            "pay heads",
+            m.pay_heads
+                .values()
+                .filter(|h| calculation_uses(&h.calculation, id))
+                .map(|h| ledger_name(h.ledger)),
+        );
+        push_names(
+            &mut uses,
+            "sub-types",
+            m.attendance_types
+                .values()
+                .filter(|t| t.under == Some(id))
+                .map(|t| t.name.clone()),
+        );
+        push_names(
+            &mut uses,
+            "attendance vouchers",
+            self.attendance_vouchers()?
+                .iter()
+                .filter(|v| v.entries.iter().any(|e| e.attendance_type == id))
+                .map(|v| v.number.to_string()),
+        );
+        Ok(Some(("Attendance/Production type", ty.name.clone(), uses)))
+    }
+
+    fn employee_uses(&self, m: &PayrollMasters, id: EmployeeId) -> Result<Option<Uses>, ApiError> {
+        let Some(employee) = m.employees.get(&id) else {
+            return Ok(None);
+        };
+        let mut uses = Vec::new();
+        if m.salary
+            .iter()
+            .any(|d| d.owner == SalaryOwner::Employee(id))
+        {
+            uses.push("salary details".to_owned());
+        }
+        push_names(
+            &mut uses,
+            "attendance vouchers",
+            self.attendance_vouchers()?
+                .iter()
+                .filter(|v| v.entries.iter().any(|e| e.employee == id))
+                .map(|v| v.number.to_string()),
+        );
+        match self.payroll_vouchers()? {
+            Outcome::Value(posted) => push_names(
+                &mut uses,
+                "payroll vouchers",
+                posted
+                    .iter()
+                    .filter(|p| p.record.workings.iter().any(|w| w.employee == id))
+                    .map(|p| p.number.clone().unwrap_or_else(|| p.voucher.0.to_string())),
+            ),
+            // Without the books it cannot be told whether a payroll voucher pays the employee.
+            Outcome::Unsupported(u) => {
+                uses.push(format!("the payroll vouchers cannot be read: {}", u.reason));
+            }
+        }
+        Ok(Some(("Employee", employee.name.clone(), uses)))
+    }
+}
+
+/// What uses a master: its kind, its name and one line per kind of use.
+type Uses = (&'static str, String, Vec<String>);
+
+/// One more than `largest`, 1 when there is none; refused when no id is left.
+fn next_id(largest: Option<u64>, what: &str) -> Outcome<u64> {
+    match largest {
+        None => Outcome::Value(1),
+        Some(last) => match last.checked_add(1) {
+            Some(next) => Outcome::Value(next),
+            None => Outcome::unsupported(
+                format!("{what} id"),
+                format!("the company file has no free {what} id left"),
+            ),
+        },
+    }
+}
+
+/// Adds "`label` a, b" to `uses` when `names` is not empty.
+fn push_names(uses: &mut Vec<String>, label: &str, names: impl Iterator<Item = String>) {
+    let names: Vec<String> = names.collect();
+    if !names.is_empty() {
+        uses.push(format!("{label} {}", names.join(", ")));
+    }
+}
+
+/// Whether a pay head's calculation refers to the attendance or production type `id`.
+fn calculation_uses(calculation: &Calculation, id: AttendanceTypeId) -> bool {
+    match calculation {
+        Calculation::OnAttendance {
+            attendance,
+            per_day,
+            ..
+        } => {
+            *attendance == id
+                || match per_day {
+                    PerDayBasis::UserDefinedCalendar { calendar } => *calendar == id,
+                    PerDayBasis::CalendarPeriod | PerDayBasis::UserDefined { .. } => false,
+                }
+        }
+        Calculation::OnProduction { production } => *production == id,
+        Calculation::FlatRate
+        | Calculation::UserDefined
+        | Calculation::Computed { .. }
+        | Calculation::Statutory { .. }
+        | Calculation::IncomeTaxSlab => false,
+    }
+}
+
+/// The names of the production types that count in the unit with `symbol`.
+fn type_users(m: &PayrollMasters, symbol: &str) -> Vec<String> {
+    m.attendance_types
+        .values()
+        .filter(|t| t.kind == AttendanceKind::Production && t.unit == symbol)
+        .map(|t| t.name.clone())
+        .collect()
+}
+
+/// The ids of the compound units made of the unit `id`.
+fn compound_users(m: &PayrollMasters, id: PayrollUnitId) -> Vec<String> {
+    m.units
+        .values()
+        .filter(|u| {
+            u.compound
+                .as_ref()
+                .is_some_and(|c| c.first == id || c.second == id)
+        })
+        .map(|u| u.id.0.to_string())
+        .collect()
+}
+
+fn unit_uses(m: &PayrollMasters, id: PayrollUnitId) -> Option<Uses> {
+    let unit = m.units.get(&id)?;
+    let mut uses = Vec::new();
+    let name = match &unit.compound {
+        None => {
+            push_names(
+                &mut uses,
+                "attendance/production types",
+                type_users(m, &unit.symbol).into_iter(),
+            );
+            unit.symbol.clone()
+        }
+        Some(_) => format!("compound unit {}", id.0),
+    };
+    push_names(
+        &mut uses,
+        "compound units",
+        compound_users(m, id).into_iter(),
+    );
+    Some(("Unit (work)", name, uses))
 }

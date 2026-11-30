@@ -27,12 +27,12 @@ use crate::ui::icon::{self, Icon};
 use crate::ui::tokens;
 
 /// Columns of the sheet (`.vhead{grid-template-columns:repeat(4,..)}`).
-const COLUMNS: u8 = 4;
+pub(crate) const COLUMNS: u8 = 4;
 /// Gap between columns and between rows (`gap:12px 16px`).
-const GAP_X: f32 = 16.0;
-const GAP_Y: f32 = 12.0;
+pub(crate) const GAP_X: f32 = 16.0;
+pub(crate) const GAP_Y: f32 = 12.0;
 /// Height of a one-line field and of a read-only value (`.ro{height:32px}`).
-const FIELD_HEIGHT: f32 = 32.0;
+pub(crate) const FIELD_HEIGHT: f32 = 32.0;
 /// Gap between a label and its field (`.fld{gap:4px}`).
 const LABEL_GAP: f32 = 4.0;
 /// The least width of one column, so a narrow window still shows something.
@@ -61,7 +61,7 @@ pub fn address_id() -> Id {
 /// the previous one. Runs before the fields draw: egui moves the keyboard when the focused field
 /// says it wants focus, and forgets the direction at the start of each frame. The fields are the
 /// ones the last frame drew; the list is drawn afresh after this.
-fn enter_moves_focus(ui: &Ui) {
+pub(crate) fn enter_moves_focus(ui: &Ui) {
     let ctx = ui.ctx();
     let last = ctx
         .data_mut(|d| d.remove_temp::<Vec<Id>>(lines_key()))
@@ -229,7 +229,7 @@ fn span_width(ui: &Ui, span: u8) -> f32 {
 }
 
 /// One field (`.fld`): `label` in the label style, then `body`, `span` columns wide.
-fn fld(ui: &mut Ui, span: u8, label: &str, body: impl FnOnce(&mut Ui)) {
+pub(crate) fn fld(ui: &mut Ui, span: u8, label: &str, body: impl FnOnce(&mut Ui)) {
     let width = span_width(ui, span);
     ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
         ui.set_width(width);
@@ -241,7 +241,7 @@ fn fld(ui: &mut Ui, span: u8, label: &str, body: impl FnOnce(&mut Ui)) {
 }
 
 /// A one-line input as wide as its field, 32 points tall.
-fn input(ui: &mut Ui, label: &str, value: &mut String) -> egui::Response {
+pub(crate) fn input(ui: &mut Ui, label: &str, value: &mut String) -> egui::Response {
     one_line(
         ui,
         label,

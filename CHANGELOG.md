@@ -67,8 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - income tax on salary under the Income-tax Act 2025, spread over the months left.
   - Reports from the posted payroll vouchers: pay slip, pay sheet, attendance sheet, payroll statement, the PF, ESI and professional tax statements, Form 24Q rows and Form 16 data (for a completed year).
   - Commands: `ledgerly payroll`.
-  - **Payroll** screen (palette) with six tabs: pay sheet, pay slip, attendance, process (Ctrl+A posts the engine's draft of salary or of the PF, ESI or NPS contribution for the month after the last posted salary, or for a group not yet paid in the open month), PF, ESI and PT, and income tax.
-  - Masters and attendance are entered from the command line only; the app has no entry screens for them yet. The Form 24Q statement file is not built.
+  - **Payroll** screen (palette) with seven tabs: pay sheet, pay slip, attendance, process (Ctrl+A posts the engine's draft of salary or of the PF, ESI or NPS contribution for the month after the last posted salary, or for a group not yet paid in the open month), PF, ESI and PT, income tax, and masters.
+  - The masters tab lists, creates (Alt+C), alters (Ctrl+Enter) and deletes (Alt+D, after Y) the units (work), employee groups and attendance/production types; the palette rows "Create employee group", "Create attendance/production type" and "Create unit (work)" open its forms. The API refuses to delete a master in use and says what uses it. Units of work are new masters (`ledgerly payroll put --kind unit`), and a production type's unit must be a recorded unit.
+  - Payroll settings, employees, pay heads, salary details and attendance are entered from the command line only; the app has no entry screens for them yet. The Form 24Q statement file is not built.
 - **Stock journal** (Alt+F7, and the API). A stock journal voucher's lines are on the Source or the Destination
   side: a transfer moves stock between godowns or batches and keeps the item's value; consumption
   and production add the produced item at its amount. Entries the stock engine cannot value (a

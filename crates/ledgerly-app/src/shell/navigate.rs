@@ -345,6 +345,12 @@ pub const EINVOICE_KEY: &str = "einvoice";
 pub const TDS_KEY: &str = "tds";
 /// The palette key of the payroll screen (S26).
 pub const PAYROLL_KEY: &str = "payroll";
+/// The palette key that opens the payroll screen's employee group creation form (S26).
+pub const PAYROLL_GROUP_KEY: &str = "payroll-create-group";
+/// The palette key that opens the payroll screen's attendance/production type creation form.
+pub const PAYROLL_TYPE_KEY: &str = "payroll-create-type";
+/// The palette key that opens the payroll screen's unit (work) creation form.
+pub const PAYROLL_UNIT_KEY: &str = "payroll-create-unit";
 /// The palette key of the cheque books screen (S25).
 pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the import screen.
@@ -441,7 +447,8 @@ fn report_icon(key: &str) -> Icon {
         GST_KEY | EINVOICE_KEY => Icon::Gst,
         TDS_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY => Icon::Bank,
-        MASTERS_KEY | SECURITY_KEY | PAYROLL_KEY => Icon::Users,
+        MASTERS_KEY | SECURITY_KEY | PAYROLL_KEY | PAYROLL_GROUP_KEY | PAYROLL_TYPE_KEY
+        | PAYROLL_UNIT_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
         KEYS_KEY => Icon::Kbd,
         AI_SETTINGS_KEY => Icon::Shield,
@@ -479,6 +486,9 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(EINVOICE_KEY, "e-Invoice"),
         screen(TDS_KEY, "TDS and TCS"),
         screen(PAYROLL_KEY, "Payroll"),
+        screen(PAYROLL_GROUP_KEY, "Create employee group"),
+        screen(PAYROLL_TYPE_KEY, "Create attendance/production type"),
+        screen(PAYROLL_UNIT_KEY, "Create unit (work)"),
         screen(CHEQUES_KEY, "Cheque books"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
@@ -954,6 +964,9 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
             Box::new(crate::screens::payroll::PayrollScreen::new(today())) as Box<dyn Screen>
         }),
+        PAYROLL_GROUP_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Groups),
+        PAYROLL_TYPE_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Types),
+        PAYROLL_UNIT_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Units),
         CHEQUES_KEY => company_open(ctx, "Cheque books")
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")
@@ -1028,6 +1041,19 @@ pub fn report_screen(kind: ReportKind, books: &Books) -> Result<ReportViewScreen
 
 /// Whether a company is open (its worker runs or its books are loaded); the books may still be on
 /// the way.
+/// The payroll screen, opening the Masters tab's create form of `kind` (a palette row).
+fn payroll_creating(
+    ctx: &AppCtx,
+    kind: crate::screens::payroll::PayMasterKind,
+) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Payroll").map(|()| {
+        Box::new(crate::screens::payroll::PayrollScreen::creating(
+            today(),
+            kind,
+        )) as Box<dyn Screen>
+    })
+}
+
 fn company_open(ctx: &AppCtx, screen: &'static str) -> Result<(), NavError> {
     if ctx.api.is_some() || ctx.books.is_some() {
         Ok(())

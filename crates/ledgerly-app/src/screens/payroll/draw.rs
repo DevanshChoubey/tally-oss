@@ -264,6 +264,15 @@ impl PayrollScreen {
                     PayrollTab::Process => self.draw_process(ui, data, &mut clicked),
                     PayrollTab::Statutory => self.draw_statutory(ui, data),
                     PayrollTab::IncomeTax => self.draw_income_tax(ui, data),
+                    PayrollTab::Masters => {
+                        let cmds = super::masters_draw::draw(
+                            ui,
+                            &mut self.masters,
+                            &data.masters,
+                            &self.tr,
+                        );
+                        clicked.extend(cmds.into_iter().map(Cmd::Master));
+                    }
                 },
             });
         self.feed = feed;
@@ -295,11 +304,12 @@ impl PayrollScreen {
             tr.t("payroll.tab.process"),
             tr.t("payroll.tab.statutory"),
             tr.t("payroll.tab.income_tax"),
+            tr.t("payroll.tab.masters"),
         ];
         let items: Vec<(&str, &str)> = labels
             .iter()
             .map(String::as_str)
-            .zip(["1", "2", "3", "4", "5", "6"])
+            .zip(["1", "2", "3", "4", "5", "6", "7"])
             .collect();
         let r = crate::ui::tabs::tabs_with_keys(ui, &items, self.tab.index());
         if let Some(tab) = r.clicked.and_then(|i| PayrollTab::ALL.get(i)) {
