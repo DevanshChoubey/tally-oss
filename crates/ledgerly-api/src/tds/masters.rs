@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{LedgerId, Outcome};
+use ledgerly_core::{LedgerId, Outcome, StateCode};
 use ledgerly_model::TaxLedgerKind;
 use ledgerly_store::Event;
 use ledgerly_tds::{
@@ -45,6 +45,42 @@ pub struct DeductorDetails {
     pub responsible_name: String,
     /// That person's designation.
     pub responsible_designation: String,
+    /// What the quarterly statement file needs beyond the above (empty in details saved before
+    /// it was asked for).
+    #[serde(default)]
+    pub statement: Box<StatementContact>,
+}
+
+/// The deductor's and the responsible person's contact details the statement file asks for
+/// (the batch header of Protean's file formats for Forms 26Q, 27EQ, 140 and 143). The company's
+/// name, address, PIN code, state and PAN come from the company itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatementContact {
+    /// Branch or division (Forms 26Q and 27EQ).
+    pub branch: String,
+    /// The deductor's e-mail.
+    pub email: String,
+    /// The deductor's country calling code, such as 91 (Forms 140 and 143).
+    pub phone_country: String,
+    /// The deductor's contact number (Forms 140 and 143).
+    pub phone: String,
+    /// The responsible person's PAN.
+    pub responsible_pan: String,
+    /// The responsible person's address lines, one to five.
+    pub responsible_address: Vec<String>,
+    /// The responsible person's state.
+    pub responsible_state: Option<StateCode>,
+    /// The responsible person's PIN code.
+    pub responsible_pin: String,
+    /// The responsible person's e-mail.
+    pub responsible_email: String,
+    /// The responsible person's country; empty means India (Forms 140 and 143).
+    pub responsible_country: String,
+    /// The responsible person's country calling code (Forms 140 and 143).
+    pub responsible_phone_country: String,
+    /// The responsible person's mobile number.
+    pub responsible_mobile: String,
 }
 
 /// A lower-deduction certificate for one nature of payment.

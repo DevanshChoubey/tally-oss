@@ -135,14 +135,20 @@ pub fn deductor() -> DeductorDetails {
         office: DeductorOffice::Other,
         responsible_name: "Asha Kulkarni".to_owned(),
         responsible_designation: "Director".to_owned(),
+        statement: Box::default(),
     }
 }
 
 /// A company file with the masters only; TDS and TCS not yet enabled.
 pub fn bare_file() -> (tempfile::TempDir, Api) {
+    bare_file_with(&company())
+}
+
+/// As [`bare_file`], for `company`.
+pub fn bare_file_with(company: &Company) -> (tempfile::TempDir, Api) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("company.ledgerly");
-    let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    let mut api = Api::create(&path, company, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
     for l in [
         party(
             BUILDER,
@@ -187,10 +193,15 @@ pub fn bare_file() -> (tempfile::TempDir, Api) {
 
 /// The company file with TDS and TCS enabled and every ledger's role set.
 pub fn tds_file() -> (tempfile::TempDir, Api) {
-    let (dir, mut api) = bare_file();
+    tds_file_with(&company(), &deductor())
+}
+
+/// As [`tds_file`], for `company` with `details` for both taxes.
+pub fn tds_file_with(company: &Company, details: &DeductorDetails) -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = bare_file_with(company);
     for kind in [TaxKind::Tds, TaxKind::Tcs] {
         assert_eq!(
-            api.set_deductor_details(kind, Some(&deductor())).unwrap(),
+            api.set_deductor_details(kind, Some(details)).unwrap(),
             Outcome::Value(())
         );
     }

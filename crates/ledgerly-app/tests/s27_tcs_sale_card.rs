@@ -274,6 +274,7 @@ fn tcs_on_sales(api: &mut ledgerly_api::Api, books: &ledgerly_model::Books) {
         office: DeductorOffice::Other,
         responsible_name: "Meera Patwardhan".to_owned(),
         responsible_designation: "Director".to_owned(),
+        statement: Box::default(),
     };
     assert_eq!(
         api.set_deductor_details(TaxKind::Tcs, Some(&details))

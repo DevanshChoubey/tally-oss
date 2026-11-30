@@ -224,6 +224,7 @@ fn deductor() -> DeductorDetails {
         office: DeductorOffice::Other,
         responsible_name: "Meera Patwardhan".to_owned(),
         responsible_designation: "Director".to_owned(),
+        statement: Box::default(),
     }
 }
 

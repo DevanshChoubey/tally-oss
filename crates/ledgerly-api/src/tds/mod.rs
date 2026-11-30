@@ -6,6 +6,7 @@
 //!   stored with the voucher.
 //! * [`payment`]: the statutory payment of deducted or collected tax, with the challan.
 //! * [`reports`]: outstandings and the quarterly return data.
+//! * [`statement`]: the quarterly statement as the file the validation utility reads.
 //!
 //! The behaviour follows the accounting product's public help pages on TDS and TCS
 //! (help.tallysolutions.com/tally-prime/india-tds/..., read 2026-11-29); the figures come from the
@@ -19,6 +20,7 @@
 pub mod masters;
 pub mod payment;
 pub mod reports;
+pub mod statement;
 pub mod voucher;
 
 pub use ledgerly_tds as rules;

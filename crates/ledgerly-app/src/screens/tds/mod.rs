@@ -726,6 +726,7 @@ impl TdsScreen {
             office: d.office,
             responsible_name: d.name.trim().to_owned(),
             responsible_designation: d.designation.trim().to_owned(),
+            statement: Box::default(),
         };
         let (tax, saved) = (self.tax, self.tr.t("tds.details.saved"));
         self.action.start(worker, move |api| {

@@ -407,6 +407,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         },
         responsible_name: name.clone(),
         responsible_designation: a.designation.clone().unwrap_or_default(),
+        statement: Box::default(),
     };
     take!(api.set_deductor_details(kind, Some(&details))?);
     println!("{} details saved", kind.label());
