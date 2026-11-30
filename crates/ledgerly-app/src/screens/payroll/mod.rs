@@ -9,13 +9,16 @@
 //! why, and no figure. The first period, group, employee and quarter are picked as
 //! `fetch::resolve` documents.
 //!
-//! The Masters tab (7) lists and edits the units of work, the employee groups and the
-//! attendance/production types (`masters_tab`).
+//! The Masters tab (7) shows and alters the payroll settings (`settings_form`), and lists and
+//! edits the units of work, the employee groups and the attendance/production types
+//! (`masters_tab`). A company with no payroll settings records them with Ctrl+Enter.
 
 mod draw;
 mod fetch;
 mod masters_draw;
 mod masters_tab;
+mod settings_draw;
+mod settings_form;
 
 use egui::Ui;
 use ledgerly_api::payroll::masters::PayrollMasters;
@@ -25,9 +28,10 @@ use ledgerly_core::{Date, Outcome};
 
 pub use fetch::{PayrollData, PayrollFeed, Selection, quarter_dates};
 pub use masters_tab::{
-    GroupDraft, MasterForm, MastersTab, PayMasterDraft, PayMasterKind, PickField, TypeDraft,
-    UnitDraft,
+    GroupDraft, MasterForm, MastersTab, PayMasterDraft, PayMasterKind, PickField, SettingsForm,
+    TypeDraft, UnitDraft,
 };
+pub use settings_form::SettingsDraft;
 
 use crate::i18n::Tr;
 use crate::screens::wire::{Done, Latest};
@@ -103,6 +107,8 @@ enum Cmd {
     Back,
     /// A key or click of the Masters tab.
     Master(masters_tab::MCmd),
+    /// Ctrl+Enter on a company with no payroll settings: the settings form.
+    Settings,
 }
 
 /// What a post came back with.
@@ -362,25 +368,46 @@ impl PayrollScreen {
         }
     }
 
+    /// Acts on `cmd` on a company with no payroll settings: only Esc and the settings form.
+    fn apply_not_set(
+        &mut self,
+        cmd: Cmd,
+        worker: Option<&crate::worker::ApiWorker>,
+    ) -> ScreenAction {
+        match cmd {
+            Cmd::Back => ScreenAction::Pop,
+            Cmd::Settings => {
+                if !self.masters.modal() {
+                    self.masters.open_settings(None);
+                }
+                ScreenAction::Stay
+            }
+            // Only the settings form is open on such a company.
+            Cmd::Master(c) => {
+                self.master(c, worker);
+                ScreenAction::Stay
+            }
+            Cmd::Tab(_)
+            | Cmd::Process
+            | Cmd::Open
+            | Cmd::Down
+            | Cmd::Up
+            | Cmd::Next
+            | Cmd::Period
+            | Cmd::Quarter
+            | Cmd::NextProcess
+            | Cmd::Post => ScreenAction::Stay,
+        }
+    }
+
     fn apply(&mut self, cmd: Cmd, worker: Option<&crate::worker::ApiWorker>) -> ScreenAction {
         if matches!(self.feed, PayrollFeed::NotSet { .. }) {
-            return match cmd {
-                Cmd::Back => ScreenAction::Pop,
-                Cmd::Tab(_)
-                | Cmd::Process
-                | Cmd::Open
-                | Cmd::Down
-                | Cmd::Up
-                | Cmd::Next
-                | Cmd::Period
-                | Cmd::Quarter
-                | Cmd::NextProcess
-                | Cmd::Post
-                | Cmd::Master(_) => ScreenAction::Stay,
-            };
+            return self.apply_not_set(cmd, worker);
         }
         match cmd {
             Cmd::Back => return ScreenAction::Pop,
+            // The Masters tab reads its own Ctrl+Enter; elsewhere it does nothing.
+            Cmd::Settings => {}
             Cmd::Tab(tab) => self.tab = tab,
             Cmd::Process => self.tab = PayrollTab::Process,
             Cmd::Open => {
@@ -499,7 +526,7 @@ impl PayrollScreen {
                     ("esi", &data.config.esi_employer_code),
                 ],
             ),
-            PayrollFeed::NotSet { company } => {
+            PayrollFeed::NotSet { company, .. } => {
                 tr.tf("payroll.subtitle_off", &[("company", company)])
             }
             PayrollFeed::Loading | PayrollFeed::Failed(_) => String::new(),
@@ -516,6 +543,10 @@ fn read_keys(ui: &Ui) -> Vec<Cmd> {
     let typing = ctx.egui_wants_keyboard_input();
     let mut out = Vec::new();
     ctx.input_mut(|i| {
+        // Before Enter, which also matches Ctrl+Enter.
+        if i.consume_key(Modifiers::COMMAND, Key::Enter) {
+            out.push(Cmd::Settings);
+        }
         if i.consume_key(Modifiers::COMMAND, Key::F4) {
             out.push(Cmd::Process);
         }
@@ -577,7 +608,7 @@ fn masters_keys(tab: &MastersTab, tr: &Tr) -> Vec<crate::screen::KeyHint> {
             KeyHint::new("Esc", tr.t("payroll.masters.key.close")),
         ];
     }
-    if tab.form().is_some() {
+    if tab.form().is_some() || tab.settings().is_some() {
         return vec![
             KeyHint::new("Ctrl+A", tr.t("payroll.masters.key.save")),
             KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")),
@@ -587,6 +618,14 @@ fn masters_keys(tab: &MastersTab, tr: &Tr) -> Vec<crate::screen::KeyHint> {
         return vec![
             KeyHint::new("Y", tr.t("payroll.masters.key.delete")),
             KeyHint::new("N", tr.t("payroll.masters.key.keep")),
+        ];
+    }
+    if tab.kind() == PayMasterKind::Settings {
+        return vec![
+            KeyHint::new("Alt+Left/Right", tr.t("payroll.masters.key.kind")),
+            KeyHint::new("Ctrl+Enter", tr.t("payroll.masters.key.alter")),
+            KeyHint::new("1-7", tr.t("payroll.key.tabs")),
+            KeyHint::new("Esc", tr.t("chrome.back")),
         ];
     }
     vec![
@@ -609,6 +648,9 @@ impl Screen for PayrollScreen {
     }
 
     fn key_bar_name(&self, tr: &Tr) -> String {
+        if let Some(heading) = self.masters.settings().and(self.masters.form_title(tr)) {
+            return heading;
+        }
         match self.tab {
             PayrollTab::Process if !matches!(self.feed, PayrollFeed::NotSet { .. }) => {
                 tr.t("payroll.key.process_name")
@@ -633,7 +675,13 @@ impl Screen for PayrollScreen {
     fn keys(&self, tr: &Tr) -> Vec<crate::screen::KeyHint> {
         use crate::screen::KeyHint;
         if matches!(self.feed, PayrollFeed::NotSet { .. }) {
-            return vec![KeyHint::new("Esc", tr.t("chrome.back"))];
+            if self.masters.modal() {
+                return masters_keys(&self.masters, tr);
+            }
+            return vec![
+                KeyHint::new("Ctrl+Enter", tr.t("payroll.settings.title")),
+                KeyHint::new("Esc", tr.t("chrome.back")),
+            ];
         }
         match self.tab {
             PayrollTab::Masters => masters_keys(&self.masters, tr),

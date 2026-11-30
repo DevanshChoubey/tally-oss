@@ -4202,8 +4202,9 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Num6, NONE)])
             .wait(30)
             .expect_in("Payroll", "Income tax", "Meera Shah"),
-        // The Masters tab (key 7, S26 cp1): one kind at a time, Units (Work) first; Alt+Right
-        // goes to the employee groups and the attendance/production types.
+        // The Masters tab (key 7, S26 cp1 and cp2): one kind at a time, the payroll settings first;
+        // Alt+Right goes to the units (work), the employee groups and the attendance/production
+        // types.
         shot("payroll.masters", &[palette])
             .on(Fixture::Payroll)
             .query("Payroll")
@@ -4211,6 +4212,8 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::Num7, NONE)])
             .wait(30)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
             .press(&[(Key::ArrowRight, Modifiers::ALT)])
             .wait(10)
             .expect("Payroll", Some("Factory")),
@@ -4221,6 +4224,8 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::Num7, NONE)])
             .wait(30)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
             .press(&[(Key::C, Modifiers::ALT)])
             .wait(10)
             .type_text("min")
@@ -4238,6 +4243,8 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::ArrowRight, Modifiers::ALT)])
             .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
             .press(&[(Key::C, Modifiers::ALT)])
             .wait(10)
             .type_text("Assembly")
@@ -4253,6 +4260,8 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::Num7, NONE)])
             .wait(30)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
             .press(&[(Key::ArrowRight, Modifiers::ALT)])
             .wait(10)
             .press(&[(Key::ArrowRight, Modifiers::ALT)])
@@ -4282,11 +4291,40 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::ArrowRight, Modifiers::ALT)])
             .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
             .press(&[(Key::D, Modifiers::ALT)])
             .wait(10)
             .press(&[(Key::Y, NONE)])
             .wait(30)
             .expect("Payroll", Some("Factory")),
+        shot("payroll.settings-view", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num7, NONE)])
+            .wait(30)
+            .expect("Payroll", Some("PF rate")),
+        shot("payroll.settings", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num7, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .wait(10)
+            .expect_bar("Payroll", "Payroll settings alteration"),
+        // Ctrl+Enter on the company with no payroll settings: the empty form.
+        shot("payroll.settings-new", &[palette])
+            .on(Fixture::PayrollNotSet)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .wait(10)
+            .expect_bar("Payroll", "Payroll settings"),
         shot("payroll.not-set", &[palette])
             .on(Fixture::PayrollNotSet)
             .query("Payroll")

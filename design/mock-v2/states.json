@@ -893,7 +893,7 @@
    "kind": "empty",
    "hash": "screen=payroll&state=not-set",
    "title": "Payroll not set",
-   "description": "No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs."
+   "description": "No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs, and Ctrl+Enter records the settings."
   },
   {
    "id": "payroll.masters",
@@ -922,6 +922,27 @@
    "hash": "screen=payroll&state=type-create",
    "title": "Payroll, production type creation",
    "description": "A production type, Assembled pumps, whose unit Pcs is picked from the recorded units (work)."
+  },
+  {
+   "id": "payroll.settings-view",
+   "kind": "happy",
+   "hash": "screen=payroll&state=settings-view",
+   "title": "Payroll, payroll settings",
+   "description": "The Masters tab on its first kind, the payroll settings: the PF rate, the PF, ESI, NPS and professional tax numbers, and the income tax details, which are the company's TDS details (none recorded for the sample)."
+  },
+  {
+   "id": "payroll.settings",
+   "kind": "happy",
+   "hash": "screen=payroll&state=settings",
+   "title": "Payroll, payroll settings alteration",
+   "description": "Ctrl+Enter on the payroll settings: the Provident Fund, Employee State Insurance, National Pension Scheme and professional tax sections filled for the sample, and the income tax section read from the company's TDS details."
+  },
+  {
+   "id": "payroll.settings-new",
+   "kind": "empty",
+   "hash": "screen=payroll&state=settings-new",
+   "title": "Payroll, payroll settings creation",
+   "description": "Ctrl+Enter on a company with no payroll settings: the same sections, empty, to record them."
   },
   {
    "id": "payroll.master-in-use",

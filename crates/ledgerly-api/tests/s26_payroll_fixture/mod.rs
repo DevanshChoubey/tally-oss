@@ -11,7 +11,7 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use ledgerly_api::payroll::masters::PayrollConfig;
+use ledgerly_api::payroll::masters::{PayrollConfig, PayrollRegistrations};
 use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn, Employee,
     EmployeeGroup, EmployeeGroupId, EmployeeId, EsiDetails, Gender, IncomeType, PanEntry, PayHead,
@@ -292,6 +292,7 @@ pub fn payroll_file() -> (tempfile::TempDir, Api) {
             pf_establishment: "MHPUN0012345000".to_owned(),
             esi_employer_code: "31000123450001001".to_owned(),
             pt_registration: "27123456789P".to_owned(),
+            registrations: PayrollRegistrations::default(),
         })
         .unwrap());
     for (id, name) in [(FACTORY, "Factory"), (OFFICE, "Office")] {

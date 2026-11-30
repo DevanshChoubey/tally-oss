@@ -256,7 +256,20 @@ impl PayrollScreen {
                 PayrollFeed::Failed(text) => {
                     note(ui, NoteKind::Bad, text);
                 }
-                PayrollFeed::NotSet { .. } => self.draw_not_set(ui),
+                PayrollFeed::NotSet { deductor, .. } => {
+                    if self.masters.settings().is_some() {
+                        let none = ledgerly_api::payroll::masters::PayrollMasters::default();
+                        let cmds = super::masters_draw::draw(
+                            ui,
+                            &mut self.masters,
+                            (&none, deductor.as_ref()),
+                            &self.tr,
+                        );
+                        clicked.extend(cmds.into_iter().map(Cmd::Master));
+                    } else {
+                        self.draw_not_set(ui);
+                    }
+                }
                 PayrollFeed::Ready(data) => match self.tab {
                     PayrollTab::PaySheet => self.draw_sheet(ui, data),
                     PayrollTab::PaySlip => self.draw_slip(ui, data),
@@ -268,7 +281,7 @@ impl PayrollScreen {
                         let cmds = super::masters_draw::draw(
                             ui,
                             &mut self.masters,
-                            &data.masters,
+                            (&data.masters, data.deductor.as_ref()),
                             &self.tr,
                         );
                         clicked.extend(cmds.into_iter().map(Cmd::Master));
