@@ -2485,9 +2485,20 @@ rate.
   interest role. Building an exemption list from the party's name or group would guess; the
   risk is a deduction on interest the Act exempts when the user gives such a ledger the role.
 - **NOT BUILT** non-residents (195 / 393(2), Form 27Q): rates in force with treaty rates; the
-  Form 27Q file format was not fetched. Perquisites and virtual digital assets paid in kind
-  (Form 140 codes 1034 and 1038) are not built: the tax is paid by the payer before release,
-  which no voucher records.
+  Form 27Q file format was not fetched.
+- **DELIBERATE** benefits and virtual digital assets in kind with the tax paid before release
+  (Form 26Q codes 4RP and 4SP, Form 140 codes 1034 and 1038) are not built. The help records a
+  benefit in kind as an ordinary 194R deduction, the TDS recovered from the business associate
+  by journals ("How to Record TDS on Benefits under Section 194R",
+  help.tallysolutions.com/tds-under-section-194r/, last updated 18-11-2026, read 2026-11-30),
+  which Ledgerly does under 94R / 1033. The file formats define the other route: such a row
+  carries tax deducted 0.00 and rate 0.0000 with tax deposited above 0.00, against a challan of
+  minor head 100, advance tax (26Q sheet version 7.8, the rules under DD field 33 and the
+  challan's minor head; Form 140 file format version 1.1, those under DD field 15 and the
+  challan's minor head). The help says
+  nothing of who pays that challan or how it is recorded, and Ledgerly's challans are all minor
+  head 200; reporting such a payment against a minor head 200 challan, or without one, would
+  give a file the utility rejects or a deposit the deductor did not make.
 - **DELIBERATE** a purchase-of-goods row in Form 26Q or 140 carries the bill as the amount paid
   ("Mention the Amount paid to deductee", 26Q sheet version 7.8) while the tax is on the excess
   over Rs 50 lakh: the row's tax is then not the rate times its amount, and the validation
