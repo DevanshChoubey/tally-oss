@@ -838,7 +838,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   goes on line 1 (Dr on a sale, Cr on a purchase) and the ledgers with their amounts follow, as the
   sales page says. With no GST there is no tax ledger to fill, so `Api::plain_invoice` gives the
   party the sum of the typed lines, and each ledger keeps its own amount. The entry is stored as an
-  accounting invoice, as the GST path stores it. The subtitle drops its GST clause.
+  accounting invoice, as the GST path stores it. The subtitle drops its GST clause. A line with no
+  amount is refused, even on a GST ledger left from before GST was turned off: only a GST
+  company's engine fills those. The API also refuses a zero particular, whoever sends it.
 - **DELIBERATE** Ctrl+H opens a list of the modes and a pick changes the mode, as the sales and
   purchase pages say ("Press Ctrl+H (Change Mode) > select" a mode; Item Invoice, Accounting Invoice,
   As Voucher in that order; help.tallysolutions.com/sales-of-goods-services/ and
