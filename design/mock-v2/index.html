@@ -664,6 +664,10 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "budgets.removed", "kind": "happy", "hash": "screen=budgets&state=removed", "title": "Budgets, budget removed", "description": "Alt+D removed the budget on the cursor, as an audited setting change; the screen says which."},
  {"id": "budget-variance.default", "kind": "happy", "hash": "screen=budget-variance&state=default", "title": "Budget variance", "description": "Enter on a budget: each line's Type of Budget, the budget, the actuals from the books and the variance, budget less actuals on the budget's side, for the Period of Budget."},
  {"id": "budget-columns.trial-balance", "kind": "happy", "hash": "screen=budget-columns&state=trial-balance", "title": "Trial balance with budget columns", "description": "T on a budget: the Trial Balance for the Period of Budget with the budget's Budget, Actuals and Budget Variance columns. Actuals is each row's closing balance; Indirect Expenses has its budgets only on ledgers under it, so its Budget and Variance are not shown and a note says why."},
+ {"id": "budget-list.default", "kind": "happy", "hash": "screen=budget-list&state=default", "title": "List of budgets", "description": "F10 on the Trial Balance: the List of Budgets to pick the budget whose Budget, Actuals and Budget Variance columns the Trial Balance shows (help.tallysolutions.com/budgets/)."},
+ {"id": "budget-list.empty", "kind": "empty", "hash": "screen=budget-list&state=empty", "title": "List of budgets, none set", "description": "F10 on the Trial Balance with no budget: the list says there is none and where one is created."},
+ {"id": "budget-columns.as-at", "kind": "happy", "hash": "screen=budget-columns&state=as-at", "title": "Trial balance with budget columns, as at its date", "description": "Enter on a budget in the List of Budgets: the Trial Balance keeps its own period and date and gains the budget's Budget, Actuals and Budget Variance columns."},
+ {"id": "budget-columns.as-at-group", "kind": "happy", "hash": "screen=budget-columns&state=as-at-group", "title": "Group summary with budget columns, as at its date", "description": "Enter on Indirect Expenses in the Trial Balance opened with F10: Rent and Salaries are budgeted on their nett transactions for the whole year, so over 1 April to 20 November their Budget and Variance are not shown, with their nett transactions in Actuals and a note saying why."},
  {"id": "budget-columns.group", "kind": "happy", "hash": "screen=budget-columns&state=group", "title": "Group summary with budget columns", "description": "Enter on Indirect Expenses: its Group Summary with the same budget's columns. Rent and Salaries carry their budget, the nett transactions of the year and the variance; the other ledgers their closing balance."},
  {"id": "audit.default", "kind": "happy", "hash": "screen=audit&state=default", "title": "Audit, edit log", "description": "The engine's edit log for 1 to 20 Nov: one line per posted voucher with Seq, Date, Time, User, Action, Object, Reason, Field, Before, After; read-only."},
  {"id": "audit.integrity", "kind": "happy", "hash": "screen=audit&state=integrity", "title": "Audit, integrity certificate", "description": "Vouchers checked against the log and the count of broken hash links."},
@@ -3898,15 +3902,15 @@ SCREENS['trial-balance'] = {title:'Trial balance',default:'default',
   if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Trial balance']],'Trial balance','As at 20 Nov 2026 · every ledger with a balance · Enter opens a ledger'));
   const rows=tbRows();
   const dr=rows.reduce((s,r)=>s+r[2],0), cr=rows.reduce((s,r)=>s+r[3],0);
-  return `${phead([['Home',hashFor('home')],['Trial balance']],'Trial balance','As at 20 Nov 2026 · every ledger with a balance · Enter opens a ledger',`<button class="btn" data-go="${hashFor('profit-and-loss')}">Profit and loss ${kb('F10')}</button>`)}
+  return `${phead([['Home',hashFor('home')],['Trial balance']],'Trial balance','As at 20 Nov 2026 · every ledger with a balance · Enter opens a ledger',`<button class="btn" data-go="${hashFor('budget-list')}">Budget Variance ${kb('F10')}</button>`)}
    <div class="card"><table class="t" id="tb"><thead><tr><th>Ledger</th><th>Group</th><th class="num" style="width:170px">Debit</th><th class="num" style="width:170px">Credit</th></tr></thead><tbody>
     ${rows.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(r[0])}</td><td class="t2">${esc(r[1])}</td><td class="num">${r[2]?inr(r[2]):''}</td><td class="num">${r[3]?inr(r[3]):''}</td></tr>`).join('')}
     <tr class="total"><td colspan="2">Total</td><td class="num">${inr(dr)}</td><td class="num">${inr(cr)}</td></tr></tbody></table></div>
    <div class="spread" style="padding:10px 0"><span>${dr===cr?badge('Debit equals credit','b-ok','check'):badge('Not equal','b-bad','x')} <span class="meta">checked by the engine on every render</span></span><span class="meta">Closing stock is not a ledger here; it appears on the balance sheet.</span></div>`;
  },
- key(k){return listKeys('#tb',k)},
+ key(k){if(k==='F10'){go(hashFor('budget-list'));return true}return listKeys('#tb',k)},
  back(){return hashFor('home')},
- keys(){return [['','Trial balance'],['J / K','Move'],['Enter','Open ledger'],['Esc','Back']]}
+ keys(){return [['','Trial balance'],['J / K','Move'],['Enter','Open ledger'],['F10','Budget Variance'],['Esc','Back']]}
 };
 
 /* outstanding bills (receivables, payables). Due date = bill date + the party's credit days (Ledgerly rule, the
@@ -4271,15 +4275,36 @@ SCREENS['budget-variance']={title:'Budget variance',default:'default',
  keys(){return [['','Budget Variance'],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period']]}
 };
 
-/* budget columns (s26): T on a budget opens the Trial Balance with the budget's columns
-   (ledgerly-reports/src/budget_columns.rs; help.tallysolutions.com/budgets/, F10 in the Trial Balance, read 2026-11-30),
-   for the Period of Budget, drawn as the generic report table; Enter on a group opens its Group Summary with the same
+/* list of budgets (s26): F10 on the Trial Balance, "Open Trial Balance > F10 (Budget Variance) and select the budget
+   from the List of Budgets" (help.tallysolutions.com/budgets/, last updated 2026-11-19, read 2026-11-30;
+   crates/ledgerly-app/src/screens/budgets/pick.rs). Enter opens the Trial Balance with the budget's columns for the
+   Trial Balance's own period and date, as the help's screenshot keeps its report's date. With no budget the list
+   says so: an older release's page says Budget Variance is active only when a budget exists
+   (help.tallysolutions.com/docs/te9rel64/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm). */
+SCREENS['budget-list']={title:'List of Budgets',default:'default',
+ render(st){
+  const crumbs=[['Home',hashFor('home')],['Trial balance',hashFor('trial-balance')],['List of Budgets']];
+  const head=phead(crumbs,'List of Budgets','Budget Variance of the Trial Balance, 01-Apr-2026 to 20-Nov-2026');
+  if(st==='empty')return head+`<div class="note warn" role="status">${ic('alert')}<span>No budget is set, so the Trial Balance has no budget to compare. Budgets are created on the Budgets screen.</span></div>`;
+  return head+`<div class="card" id="report-body"><table class="t" id="bl"><thead><tr><th>Budget</th><th>From</th><th>To</th></tr></thead><tbody>
+    ${[BUD_PLAN].map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}" data-go="${hashFor('budget-columns','as-at')}"><td>${esc(r.name)}</td><td>${r.from}</td><td>${r.to}</td></tr>`).join('')}</tbody></table></div>`;
+ },
+ key(k,e,st){if(k==='Enter'&&st!=='empty'){go(hashFor('budget-columns','as-at'));return true}return listKeys('#bl',k)},
+ back(){return hashFor('trial-balance')},
+ keys(st){return st==='empty'?[['','List of Budgets'],['Esc','Back']]:[['','List of Budgets'],['J / K','Move'],['Enter','Open'],['Esc','Back']]}
+};
+
+/* budget columns (s26): F10 on the Trial Balance, then a budget in the List of Budgets, opens the Trial Balance with
+   the budget's columns for the Trial Balance's own period and date (state as-at); T on a budget in the Budgets screen
+   opens it for the Period of Budget (state trial-balance)
+   (ledgerly-reports/src/budget_columns.rs; help.tallysolutions.com/budgets/, F10 in the Trial Balance, read 2026-11-30), drawn as the generic report table; Enter on a group opens its Group Summary with the same
    columns. Actuals is a row's closing balance, from balances() summed over the ledgers under each primary group; on a
    budgeted row it is the figure the line's Type of Budget measures (Rent and Salaries: the nett transactions of the
    year, derived in the budgets comment above). A group whose budgets are only on ledgers under it shows neither Budget
    nor Variance, and the note says why. The columns are not totalled. */
 const BC_PRIMARY={capital:'Capital Account',loans:'Loans (Liability)',curliab:'Current Liabilities',fixed:'Fixed Assets',curassets:'Current Assets',
   salesacc:'Sales Accounts',purchacc:'Purchase Accounts',direxp:'Direct Expenses',indexp:'Indirect Expenses',indinc:'Indirect Incomes',openstock:'Stock-in-Hand'};
+const BC_PERIOD_NOTE='Budget and Budget Variance are not shown where the budget\'s Period of Budget is not the report\'s period, because no page says how a budget is apportioned over part of its period; set the report\'s period to the budget\'s.';
 const BC_NOTE='Budget and Budget Variance are not shown on a group whose budgets are only on the groups and ledgers under it, because no page says they are added up, nor on the Profit & Loss A/c and the difference in opening balances, because no page explains the product\'s figures there.';
 /* The opening stock ledger sits under Stock-in-Hand, a sub-group of Current Assets in the engine's chart (TB_GROUP, TB_ORDER). */
 function bcPrimary(g){if(g==='openstock')return 'curassets';let x=GROUPS.find(r=>r.id===g);while(x&&x.parent)x=GROUPS.find(r=>r.id===x.parent);return x?x.id:g}
@@ -4288,34 +4313,39 @@ SCREENS['budget-columns']={title:'Budget columns',default:'trial-balance',
   const b=balances(); const side=v=>v===0?'':`${inr(Math.abs(v))} ${v>0?'Dr':'Cr'}`;
   const unshown='<span class="t2">Not shown; see the note</span>';
   let rows,title,crumbs;
-  if(st==='group'){
+  const group=st==='group'||st==='as-at-group', asAt=st==='as-at'||st==='as-at-group';
+  if(group){
    const budgeted={rent:[30000000,20000000],salaries:[240000000,141000000]};
    const led=LEDGERS.filter(l=>l.group==='indexp'&&b[l.id]!==0);
-   rows=led.map(l=>budgeted[l.id]?[l.name,`${inr(budgeted[l.id][0])} Dr`,`${inr(budgeted[l.id][1])} Dr`,inr(budgeted[l.id][0]-budgeted[l.id][1])]:[l.name,'',side(b[l.id]),'']);
+   rows=led.map(l=>!budgeted[l.id]?[l.name,'',side(b[l.id]),'']
+    :asAt?[l.name,unshown,`${inr(budgeted[l.id][1])} Dr`,unshown]
+    :[l.name,`${inr(budgeted[l.id][0])} Dr`,`${inr(budgeted[l.id][1])} Dr`,inr(budgeted[l.id][0]-budgeted[l.id][1])]);
    const net=led.reduce((t,l)=>t+b[l.id],0);
    rows.push(['Net balance of Indirect Expenses',unshown,side(net),unshown]);
    title='Group Summary: Indirect Expenses: Plan 2026-27';
-   crumbs=[['Home',hashFor('home')],['Budgets',hashFor('budgets')],['Trial Balance (Plan 2026-27)',hashFor('budget-columns')],[title]];
+   crumbs=asAt?[['Home',hashFor('home')],['Trial balance',hashFor('trial-balance')],['Trial Balance (Plan 2026-27)',hashFor('budget-columns','as-at')],[title]]
+    :[['Home',hashFor('home')],['Budgets',hashFor('budgets')],['Trial Balance (Plan 2026-27)',hashFor('budget-columns')],[title]];
   }else{
    const sum={};for(const l of LEDGERS){const p=bcPrimary(l.group);sum[p]=(sum[p]||0)+b[l.id]}
    rows=Object.keys(sum).filter(p=>sum[p]!==0).map(p=>[BC_PRIMARY[p],p==='indexp'?unshown:'',side(sum[p]),p==='indexp'?unshown:''])
     .sort((x,y)=>x[0].localeCompare(y[0]));
    title='Trial Balance (Plan 2026-27)';
-   crumbs=[['Home',hashFor('home')],['Budgets',hashFor('budgets')],[title]];
+   crumbs=st==='as-at'?[['Home',hashFor('home')],['Trial balance',hashFor('trial-balance')],[title]]:[['Home',hashFor('home')],['Budgets',hashFor('budgets')],[title]];
   }
-  return `${phead(crumbs,title,'01-Apr-2026 to 31-Mar-2027 &nbsp;|&nbsp; Condensed',`<button class="btn">${ic('upload')}Export ${kb('Ctrl+E')}</button>`)}
+  return `${phead(crumbs,title,`01-Apr-2026 to ${asAt?'20-Nov-2026':'31-Mar-2027'} &nbsp;|&nbsp; Condensed`,`<button class="btn">${ic('upload')}Export ${kb('Ctrl+E')}</button>`)}
    <div class="card" id="report-body"><table class="t" id="bc"><thead><tr><th>Particulars</th><th class="num">Budget</th><th class="num">Actuals</th><th class="num">Budget Variance</th></tr></thead><tbody>
-    ${rows.map(([l,bu,a,v],i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"${st!=='group'&&l==='Indirect Expenses'?` data-go="${hashFor('budget-columns','group')}"`:''}><td>${esc(l)}</td><td class="num">${bu}</td><td class="num">${a}</td><td class="num">${v}</td></tr>`).join('')}
+    ${rows.map(([l,bu,a,v],i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"${!group&&l==='Indirect Expenses'?` data-go="${hashFor('budget-columns',asAt?'as-at-group':'group')}"`:''}><td>${esc(l)}</td><td class="num">${bu}</td><td class="num">${a}</td><td class="num">${v}</td></tr>`).join('')}
     <tr class="total"><td>Total</td><td></td><td></td><td></td></tr></tbody></table></div>
-   <p class="meta">${st==='group'?'Scenario: Actual. Closing balances as of 2027-03-31.':'Scenario: Actual. Balances as of 2027-03-31.'}</p>
-   <p class="meta">${BC_NOTE}</p>
+   <p class="meta">Scenario: Actual. ${group?'Closing balances':'Balances'} as of ${asAt?'2026-11-20':'2027-03-31'}.</p>
+   <p class="meta">${BC_NOTE}</p>${st==='as-at-group'?`
+   <p class="meta">${BC_PERIOD_NOTE}</p>`:''}
    <p class="meta">Plan 2026-27: 2026-04-01 to 2027-03-31. Budget Variance = Budget - Actuals, on the budget's side; a negative variance means the budget is exceeded.</p>`;
  },
  key(k,e,st){return listKeys('#bc',k)},
- back(st){return st==='group'?hashFor('budget-columns'):hashFor('budgets')},
- keys(st){const t=st==='group'?'Group Summary: Indirect Expenses: Plan 2026-27':'Trial Balance (Plan 2026-27)';
+ back(st){return {group:hashFor('budget-columns'),'as-at-group':hashFor('budget-columns','as-at'),'as-at':hashFor('trial-balance')}[st]||hashFor('budgets')},
+ keys(st){const group=st==='group'||st==='as-at-group';const t=group?'Group Summary: Indirect Expenses: Plan 2026-27':'Trial Balance (Plan 2026-27)';
   const k=[['',t],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export']];
-  return st==='group'?k:[...k,['F2','Period']]}
+  return group?k:[...k,['F2','Period']]}
 };
 
 /* cheque books (s25): the cheque ranges and the cheque layouts of the bank accounts, and cheque printing

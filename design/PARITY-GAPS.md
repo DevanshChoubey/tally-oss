@@ -1602,14 +1602,19 @@ Sources, read 2026-11-30:
   (a cost centre's budget is on Expenses, Income or Closing Balance);
 - help.tallysolutions.com/article/te9rel62/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm
   (the variance is shown from the Trial Balance, the Group Summary and the Monthly Summary);
-- help.tallysolutions.com/budgets/ ("Open Trial Balance > F10 (Budget Variance)", select the
-  budget, and the Trial Balance shows Budget, Actuals and Budget Variance columns), with its
+- help.tallysolutions.com/budgets/ (last updated 2026-11-19, read 2026-11-30: "Open Trial Balance >
+  F10 (Budget Variance) and select the budget from the List of Budgets", and the Trial Balance
+  shows Budget, Actuals and Budget Variance columns), with its
   screenshot `wp-content/uploads/2020/08/trial-balance-budget.gif`, seen in the built-in browser.
   The screenshot shows the budget only on the budgeted row and the closing balance in Actuals on
   every row;
 - help.tallysolutions.com/docs/te9rel61/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm
   (the variance can be viewed from the Trial Balance and the Group Summary; Corporate Budget -
-  Actuals = Corporate Budget Variance).
+  Actuals = Corporate Budget Variance);
+- help.tallysolutions.com/docs/te9rel64/Advanced_Features/Advanced_Accounting_Features/Viewing_Budget_Variance.htm
+  (an older release, where the key is Ctrl+B: Budget Variance "is active if the option Maintain
+  budgets and controls is enabled" and a budget has been created). help.tallysolutions.com/trial-balance-tally/
+  names no F10 key on the Trial Balance; no page gives F10 there any other use.
 
 What is built and where:
 - Built in s26: budget masters kept in the company file as audited setting changes under
@@ -1628,15 +1633,23 @@ What is built and where:
   `ledgerly export budget-variance`.
 - Built in s26: the Trial Balance and the Group Summary with a budget's Budget, Actuals and Budget
   Variance columns (`ledgerly-reports/src/budget_columns.rs`, from help.tallysolutions.com/budgets/
-  and te9rel61 above). The Trial Balance is opened with T on a budget in the Budgets screen, and a
-  group row opens that group's summary with the same budget. `ledgerly export budget-variance`
+  and te9rel61 above). F10 on the Trial Balance (its "Budget Variance" button) opens the List of
+  Budgets (`screens/budgets/pick.rs`); Enter on a budget opens the Trial Balance with its columns
+  for the Trial Balance's own period and date, as the screenshot keeps the report's date. T on a
+  budget in the Budgets screen opens it for the Period of Budget. A group row opens that group's
+  summary with the same budget. Where the report's period is not the budget's, a line the period
+  rules cannot measure has Budget and Variance `Unsupported` and Actuals the report's own figure,
+  with a note. `ledgerly export budget-variance`
   writes them with `--trial-balance` or `--group NAME`. On a budgeted row Actuals is the figure
   the line's Type of Budget measures; on any other row it is the report's closing balance.
 
 **DELIBERATE** choices:
-- The product opens the budget columns with F10 in the Trial Balance. In this app F10 on the Trial
-  Balance already opens the Profit & Loss A/c (the mock's `trial-balance` keys), so the budget
-  columns are opened with T on the budget in the Budgets screen instead.
+- F10 on the Trial Balance no longer opens the Profit & Loss A/c: that binding came from the mock
+  (S12) with no source, and the help gives F10 there to Budget Variance. The Profit & Loss A/c is
+  opened from Home, the sidebar and the palette.
+- With no budget, F10 still opens the List of Budgets, which says there is none and where one is
+  made. The older page above says the option is inactive then; the key stays live so the reason
+  is shown, not a dead key.
 - A line set again on the same group or ledger replaces the earlier one, which follows the help's
   one budget per master per budget. On a cost centre it replaces the earlier one only for the
   same figure.

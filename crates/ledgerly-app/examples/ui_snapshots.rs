@@ -5131,6 +5131,58 @@ fn light_shots() -> Vec<Shot> {
                 "Group Summary: Indirect Expenses: Plan 2026-27",
             )
             .on(Fixture::GodavariBudget),
+        // F10 on the Trial Balance: the List of Budgets (`budget-list.*`), then Enter on the
+        // budget: the Trial Balance with its columns at the Trial Balance's own date.
+        shot("budget-list.default", &[palette])
+            .query("Trial Balance")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::F10, NONE)])
+            .wait(30)
+            .expect_bar("List of Budgets", "List of Budgets")
+            .on(Fixture::GodavariBudget),
+        shot("budget-list.empty", &[palette])
+            .query("Trial Balance")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::F10, NONE)])
+            .wait(30)
+            .expect_bar("List of Budgets", "List of Budgets"),
+        shot("budget-columns.as-at", &[palette])
+            .query("Trial Balance")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::F10, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_bar(
+                "Trial Balance (Plan 2026-27)",
+                "Trial Balance (Plan 2026-27)",
+            )
+            .on(Fixture::GodavariBudget),
+        shot("budget-columns.as-at-group", &[palette])
+            .query("Trial Balance")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::F10, NONE)])
+            .wait(30)
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .press(&[
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::Enter, NONE),
+            ])
+            .wait(60)
+            .expect_bar(
+                "Group Summary: Indirect Expenses: Plan 2026-27",
+                "Group Summary: Indirect Expenses: Plan 2026-27",
+            )
+            .on(Fixture::GodavariBudget),
         // Round s25: the mock's `stock-note.*`. Alt+F8, Alt+F9, Ctrl+F6 and Ctrl+F5 open the four
         // notes from Home with the keyboard on the party.
         note_line(

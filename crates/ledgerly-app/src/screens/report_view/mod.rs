@@ -142,8 +142,9 @@ enum KeyCmd {
     CancelPeriod,
     Export,
     Print,
-    /// F10 on the trial balance.
-    ProfitLoss,
+    /// F10 on the trial balance: Budget Variance, the List of Budgets
+    /// (`help.tallysolutions.com/budgets/`, read 2026-11-30).
+    BudgetVariance,
 }
 
 #[derive(Default)]
@@ -324,9 +325,9 @@ pub struct ReportViewScreen {
     export: Latest<Exported>,
     /// Ctrl+P was pressed; the print starts after the frame is drawn.
     print_wanted: bool,
-    /// A head button opens another report (the trial balance's "Profit and loss"): its palette
-    /// key. The screen opens after the frame.
-    goto: Option<&'static str>,
+    /// F10 or the trial balance's "Budget Variance" button asked for the List of Budgets; it
+    /// opens after the frame.
+    budget_list_wanted: bool,
     /// The banner's "Open stock items" button was pressed; the stock items master opens after the
     /// frame.
     stock_items_wanted: bool,
@@ -367,7 +368,7 @@ impl ReportViewScreen {
             origin: None,
             export: Latest::default(),
             print_wanted: false,
-            goto: None,
+            budget_list_wanted: false,
             stock_items_wanted: false,
             drill_wanted: false,
             lines: None,
@@ -424,7 +425,7 @@ impl ReportViewScreen {
             origin: None,
             export: Latest::default(),
             print_wanted: false,
-            goto: None,
+            budget_list_wanted: false,
             stock_items_wanted: false,
             drill_wanted: false,
             lines: None,
@@ -964,7 +965,7 @@ impl ReportViewScreen {
             KeyCmd::CancelPeriod => self.cancel_period_edit(),
             KeyCmd::Export => self.export_wanted = true,
             KeyCmd::Print => self.print_wanted = true,
-            KeyCmd::ProfitLoss => self.goto = Some("profit-and-loss"),
+            KeyCmd::BudgetVariance => self.budget_list_wanted = true,
         }
         ScreenAction::Stay
     }
@@ -1165,7 +1166,7 @@ impl ReportViewScreen {
                     mock::Mock::Trial => {
                         goto = button(
                             ui,
-                            &crate::i18n::lit("Profit and loss"),
+                            &crate::i18n::lit("Budget Variance"),
                             Some("F10"),
                             ButtonKind::Secondary,
                         )
@@ -1238,7 +1239,7 @@ impl ReportViewScreen {
             }
         }
         if goto {
-            self.goto = Some("profit-and-loss");
+            self.budget_list_wanted = true;
         }
         if drill {
             self.drill_wanted = true;
@@ -1678,7 +1679,7 @@ fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
             (Modifiers::COMMAND, Key::P, KeyCmd::Print),
         ];
         if look == Look::Mock(mock::Mock::Trial) && i.consume_key(Modifiers::NONE, Key::F10) {
-            out.push(KeyCmd::ProfitLoss);
+            out.push(KeyCmd::BudgetVariance);
         }
         for (modifiers, key, cmd) in table {
             if i.consume_key(modifiers, key) {
@@ -1852,13 +1853,21 @@ impl Screen for ReportViewScreen {
                     crate::screens::masters::MasterKind::StockItem,
                 )));
         }
-        if let Some(key) = self.goto.take() {
-            match crate::shell::navigate::open_target(
-                &crate::palette::PaletteTarget::Report(key.to_owned()),
-                ctx,
-            ) {
-                Ok(screen) => action = ScreenAction::Push(screen),
-                Err(e) => self.notice = Some(Notice::Error(e.to_string())),
+        if std::mem::take(&mut self.budget_list_wanted) {
+            // The List of Budgets for the trial balance as it is shown: its period and date.
+            match self
+                .worker
+                .as_ref()
+                .map(|run| with_view(&run.engine, self.report.params, run.engine.as_of))
+            {
+                Some(params) => {
+                    action = ScreenAction::Push(Box::new(
+                        crate::screens::budgets::BudgetPickScreen::new(params),
+                    ));
+                }
+                None => self.fail(crate::i18n::lit(
+                    "This report has no worker to compare a budget with.",
+                )),
             }
         }
         if std::mem::take(&mut self.drill_wanted)

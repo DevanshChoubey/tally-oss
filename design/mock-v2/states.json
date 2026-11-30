@@ -2065,6 +2065,34 @@
    "description": "T on a budget: the Trial Balance for the Period of Budget with the budget's Budget, Actuals and Budget Variance columns. Actuals is each row's closing balance; Indirect Expenses has its budgets only on ledgers under it, so its Budget and Variance are not shown and a note says why."
   },
   {
+   "id": "budget-list.default",
+   "kind": "happy",
+   "hash": "screen=budget-list&state=default",
+   "title": "List of budgets",
+   "description": "F10 on the Trial Balance: the List of Budgets to pick the budget whose Budget, Actuals and Budget Variance columns the Trial Balance shows (help.tallysolutions.com/budgets/)."
+  },
+  {
+   "id": "budget-list.empty",
+   "kind": "empty",
+   "hash": "screen=budget-list&state=empty",
+   "title": "List of budgets, none set",
+   "description": "F10 on the Trial Balance with no budget: the list says there is none and where one is created."
+  },
+  {
+   "id": "budget-columns.as-at",
+   "kind": "happy",
+   "hash": "screen=budget-columns&state=as-at",
+   "title": "Trial balance with budget columns, as at its date",
+   "description": "Enter on a budget in the List of Budgets: the Trial Balance keeps its own period and date and gains the budget's Budget, Actuals and Budget Variance columns."
+  },
+  {
+   "id": "budget-columns.as-at-group",
+   "kind": "happy",
+   "hash": "screen=budget-columns&state=as-at-group",
+   "title": "Group summary with budget columns, as at its date",
+   "description": "Enter on Indirect Expenses in the Trial Balance opened with F10: Rent and Salaries are budgeted on their nett transactions for the whole year, so over 1 April to 20 November their Budget and Variance are not shown, with their nett transactions in Actuals and a note saying why."
+  },
+  {
    "id": "budget-columns.group",
    "kind": "happy",
    "hash": "screen=budget-columns&state=group",
