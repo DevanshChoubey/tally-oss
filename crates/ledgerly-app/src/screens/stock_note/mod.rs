@@ -74,6 +74,10 @@ pub enum NoteField {
     Expiry(usize),
     /// The quantity of a row.
     Qty(usize),
+    /// The Pre-Close Qty of a delivery note row against an order (round s27).
+    Preclose(usize),
+    /// The Reason for Pre-Close of that row (round s27).
+    Reason(usize),
     /// The rate of a row.
     Rate(usize),
     /// The narration.
@@ -252,6 +256,28 @@ impl StockNoteScreen {
         self.orders = Some((date, rows));
     }
 
+    /// `true` when the rows show the Pre-Close Qty and Reason for Pre-Close columns (round s27,
+    /// mock `stock-note.preclose`): a delivery note with a row against an order.
+    #[must_use]
+    pub fn shows_preclose(&self) -> bool {
+        self.draft.kind.takes_preclose()
+            && self
+                .draft
+                .rows
+                .iter()
+                .any(|r| draft::order_of(&r.order_text).is_some())
+    }
+
+    /// `true` when row `i` is against an order on a note that takes a pre-close.
+    fn row_takes_preclose(&self, i: usize) -> bool {
+        self.draft.kind.takes_preclose()
+            && self
+                .draft
+                .rows
+                .get(i)
+                .is_some_and(|r| draft::order_of(&r.order_text).is_some())
+    }
+
     /// `true` when the rows show the Order No. column: always on an order; on a delivery or
     /// receipt note, when the engine lists an order of the note's party still pending.
     #[must_use]
@@ -410,7 +436,15 @@ impl StockNoteScreen {
                 self.after_batch(masters, i, NoteField::Batch(i))
             }
             NoteField::Mfg(i) => self.after_batch(masters, i, NoteField::Mfg(i)),
-            NoteField::Qty(i) => NoteField::Rate(i),
+            NoteField::Qty(i) => {
+                if self.row_takes_preclose(i) {
+                    NoteField::Preclose(i)
+                } else {
+                    NoteField::Rate(i)
+                }
+            }
+            NoteField::Preclose(i) => NoteField::Reason(i),
+            NoteField::Reason(i) => NoteField::Rate(i),
             NoteField::Rate(i) => {
                 self.draft.keep_tail();
                 NoteField::Item(i.saturating_add(1))
@@ -679,6 +713,8 @@ impl StockNoteScreen {
         | NoteField::Mfg(i)
         | NoteField::Expiry(i)
         | NoteField::Qty(i)
+        | NoteField::Preclose(i)
+        | NoteField::Reason(i)
         | NoteField::Rate(i)) = self.focus
         else {
             return;
@@ -802,6 +838,8 @@ impl StockNoteScreen {
             | NoteField::Mfg(..)
             | NoteField::Expiry(..)
             | NoteField::Qty(..)
+            | NoteField::Preclose(..)
+            | NoteField::Reason(..)
             | NoteField::Rate(..)
             | NoteField::Narration => Vec::new(),
         }

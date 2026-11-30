@@ -1,7 +1,7 @@
 //! `ledgerly stock ...`: the bills pending list of delivery and receipt notes, and the stock held
 //! per godown and batch for a physical count, the order outstandings, and the listed price of an
 //! item at a price level, and an item's bill of materials with the manufacturing journal's
-//! amounts (round s25).
+//! amounts (round s25); pre-closing a row of the order outstandings (round s27).
 //!
 //! Every figure comes from the API; this module only formats it. Output is tab-separated text.
 
@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use anyhow::anyhow;
 use clap::{Args, Subcommand, ValueEnum};
-use ledgerly_api::{AdditionalCost, BomLineKind, PriceSource, TrackingSide};
+use ledgerly_api::{AdditionalCost, BomLineKind, PrecloseRequest, PriceSource, TrackingSide};
 use ledgerly_core::{Decimal, Outcome, Paise, Qty, Rate, round_rupees_to_paise};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date};
@@ -30,8 +30,39 @@ pub(crate) enum StockCmd {
     /// An item's bill of materials scaled to a quantity made; with a rate for each component, the
     /// manufacturing journal's Effective Cost and the amount and rate of each item made.
     Bom(BomArgs),
+    /// Pre-close a row of the order outstandings: keep a Pre-Close Quantity and its reason on the
+    /// order's line, closed on a date (round s27).
+    Preclose(PrecloseArgs),
     /// Post a delivery note, receipt note, rejection in or rejection out (round s27).
     Note(crate::stock_note::NoteArgs),
+}
+
+/// Arguments of `stock preclose`.
+#[derive(Debug, Args)]
+pub(crate) struct PrecloseArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The sales or the purchase side.
+    #[arg(long, value_enum)]
+    side: SideFlag,
+    /// The Order No.
+    #[arg(long)]
+    order: String,
+    /// The order's party ledger.
+    #[arg(long)]
+    party: String,
+    /// The stock item.
+    #[arg(long)]
+    item: String,
+    /// The Pre-Close Quantity, in the item's unit.
+    #[arg(long)]
+    qty: String,
+    /// The Reason for Pre-Close.
+    #[arg(long)]
+    reason: String,
+    /// The Closed on date (YYYY-MM-DD).
+    #[arg(long)]
+    on: String,
 }
 
 /// Arguments of `stock bom`.
@@ -118,6 +149,7 @@ pub(crate) fn run(cmd: &StockCmd) -> anyhow::Result<ExitCode> {
         StockCmd::Orders(a) => orders(a),
         StockCmd::Price(a) => price(a),
         StockCmd::Bom(a) => bom(a),
+        StockCmd::Preclose(a) => preclose(a),
         StockCmd::Note(a) => crate::stock_note::run(a),
     }
 }
@@ -265,20 +297,76 @@ fn orders(a: &PendingArgs) -> anyhow::Result<ExitCode> {
             .ok_or_else(|| anyhow!("stock item id {} is not in the masters", r.item.0))?;
         let due = r.due.map_or_else(String::new, |d| d.to_string());
         lines.push(format!(
-            "{}\t{party}\t{item}\t{}\t{due}\t{}\t{}\t{}",
+            "{}\t{party}\t{item}\t{}\t{due}\t{}\t{}\t{}\t{}\t{}",
             r.order,
             r.order_date,
             qty(r.ordered),
             qty(r.fulfilled),
-            qty(r.pending)
+            qty(r.pending),
+            qty(r.preclosed),
+            r.reasons.join("; ")
         ));
     }
     println!("side\t{label}");
     println!("as on\t{on}");
-    println!("order\tparty\titem\tdate\tdue on\tordered\tdone\tpending");
+    println!("order\tparty\titem\tdate\tdue on\tordered\tdone\tpending\tpre-closed\treason");
     for l in &lines {
         println!("{l}");
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn preclose(a: &PrecloseArgs) -> anyhow::Result<ExitCode> {
+    let on = parse_date("--on", &a.on)?;
+    let units: Decimal = a
+        .qty
+        .parse()
+        .map_err(|e| anyhow!("--qty {}: not a number ({e})", a.qty))?;
+    let side = match a.side {
+        SideFlag::Sales => TrackingSide::Sales,
+        SideFlag::Purchase => TrackingSide::Purchase,
+    };
+    let mut api = open_company(&a.file)?;
+    let books = match api.books()? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+        }
+    };
+    let party = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == a.party.trim())
+        .map(|l| l.id)
+        .ok_or_else(|| anyhow!("--party {}: no such ledger", a.party))?;
+    let (item, item_name) = books
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name == a.item.trim())
+        .map(|i| (i.id, i.name.clone()))
+        .ok_or_else(|| anyhow!("--item {}: no such stock item", a.item))?;
+    let pick = PrecloseRequest {
+        order: a.order.trim().to_owned(),
+        party,
+        item,
+        qty: Qty(units),
+        reason: a.reason.clone(),
+    };
+    match api.preclose_orders(side, &[pick], on)? {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => {
+            eprintln!("unsupported: {}: {}", u.what, u.reason);
+            return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+        }
+    }
+    println!(
+        "pre-closed\t{}\t{item_name}\t{}\t{on}",
+        a.order.trim(),
+        qty(Qty(units))
+    );
     Ok(ExitCode::SUCCESS)
 }
 

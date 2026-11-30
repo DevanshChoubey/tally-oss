@@ -204,6 +204,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Purchase Order, each line with its Order No., Due on, quantity and rate; an Order No. column on
   a delivery or receipt note for a party with orders pending; an Order No. box on a sales or
   purchase invoice; and Sales and Purchase order outstandings (palette).
+- **Pre-closing orders** (the API and `ledgerly stock preclose`). An order line can be closed
+  short with a Pre-Close Quantity and a Reason for Pre-Close: pending is the quantity ordered
+  less what moved less what was pre-closed, and the outstandings show the Pre-closed quantity,
+  the Nett Balance and the reasons. In the app: Space and Alt+W on the order outstandings (Alt+W
+  again sets each quantity to its Nett Balance); the Pre-Close Qty and Reason on a delivery note
+  line against an order; and Alt+W on a sales or purchase order opened from a report, with the
+  Reason and the Closed on date, which pre-closes every line's balance.
 - **Price levels and price lists** (the API and `ledgerly stock price`). A stock item carries its
   price lists, each for a price level from an Applicable From date with rates and discounts by
   quantity slab (From, Less Than); a party ledger can hold its default price level. The listed

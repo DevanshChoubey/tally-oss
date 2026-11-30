@@ -61,7 +61,8 @@ in Rust with [egui](https://github.com/emilk/egui).
   Ctrl+F5, `ledgerly stock note`) with invoices against their tracking numbers, the bills
   pending lists (palette, `ledgerly stock pending`), the stock, godown and batch summaries as
   CSV or XLSX (`ledgerly export stock`), physical stock (Ctrl+F7), sales and purchase orders (Ctrl+F8,
-  Ctrl+F9) with notes and invoices against them, the order outstandings (palette), and price
+  Ctrl+F9) with notes and invoices against them, the order outstandings (palette), pre-closing
+  orders (Alt+W on the outstandings or the order, a delivery note's Pre-Close Qty), and price
   levels, price lists and standard rates (the Price List screen from the palette, a party's
   Pricing level applicable, the invoice's Price Level kept on the voucher, an item's Standard Cost
   and Standard Selling Price, `ledgerly stock price`), and bills of materials (the Bill of

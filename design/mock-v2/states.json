@@ -728,6 +728,20 @@
    "description": "Shree Ganesh Traders: opening, vouchers and running balance."
   },
   {
+   "id": "balance-sheet.voucher-preclose",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-preclose&g=debtors&l=ksk&v=SO/0001",
+   "title": "Voucher, pre-close the order completely",
+   "description": "A saved sales order opened from the drill: Alt+W asks the Reason and the Closed on date to pre-close every line's balance."
+  },
+  {
+   "id": "balance-sheet.voucher-preclosed",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-preclosed&g=debtors&l=ksk&v=SO/0001",
+   "title": "Voucher, order pre-closed",
+   "description": "The sales order after Alt+W: its line keeps the pre-closed quantity, the reason and the Closed on date."
+  },
+  {
    "id": "balance-sheet.voucher-price-level",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher-price-level",
@@ -2933,6 +2947,20 @@
    "description": "Sales orders not yet fully delivered or billed: per Order No., party and item, the quantity ordered, cleared and pending, from the stock engine."
   },
   {
+   "id": "order-outstanding.preclose",
+   "kind": "happy",
+   "hash": "screen=order-outstanding&state=preclose",
+   "title": "Sales order outstandings, pre-close",
+   "description": "Alt+W on SO/0001: the Pre-Close Quantity, set to the Nett Balance by Alt+W again, and the Reason for Pre-Close; closed on the report's date."
+  },
+  {
+   "id": "order-outstanding.preclosed",
+   "kind": "happy",
+   "hash": "screen=order-outstanding&state=preclosed",
+   "title": "Sales order outstandings, pre-closed",
+   "description": "SO/0001 after 2 sets were pre-closed: 10 ordered, 4 cleared, 2 pre-closed, Nett Balance 4, with the reason under the table."
+  },
+  {
    "id": "order-outstanding.purchase",
    "kind": "happy",
    "hash": "screen=order-outstanding&state=purchase",
@@ -2952,6 +2980,13 @@
    "hash": "screen=stock-note&state=batch",
    "title": "Delivery note, an item kept in batches",
    "description": "The drip kit is kept in batches: the line asks its batch, and the list offers the item's batches with their Mfg dates."
+  },
+  {
+   "id": "stock-note.preclose",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=preclose",
+   "title": "Delivery note, pre-closing the rest of the order",
+   "description": "4 drip kits delivered against SO/0001, and the 2 not wanted pre-closed on the same line with the Reason for Pre-Close."
   },
   {
    "id": "stock-note.batch-new",

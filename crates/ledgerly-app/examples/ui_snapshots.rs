@@ -3196,6 +3196,43 @@ fn note_line(
         .press(&[enter])
 }
 
+/// The sales order outstandings (palette) with SO/0001's pre-close panel open (its one row, the
+/// cursor's from the start): Alt+W, Alt+W again
+/// (Set Quantity, the Nett Balance 6), the quantity changed to 2 and the reason typed.
+fn preclose_panel(shot: Shot) -> Shot {
+    shot.query("Sales order outstandings")
+        .then(&[(Key::Enter, NONE)])
+        .wait(20)
+        .press(&[(Key::W, Modifiers::ALT)])
+        .wait(5)
+        .press(&[(Key::W, Modifiers::ALT)])
+        .wait(5)
+        .press(&[(Key::End, NONE), (Key::Backspace, NONE)])
+        .type_text("2")
+        .press(&[(Key::Tab, NONE)])
+        .type_text("Season over")
+        .wait(5)
+}
+
+/// SO/0001 opened from the day book of 18 Nov (F2 already pressed), its pre-close form open with
+/// Alt+W and filled: the Reason, then Tab and the Closed on date 21 Nov.
+fn preclose_order(shot: Shot) -> Shot {
+    shot.then(&[SELECT_ALL])
+        .type_text("18-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .seek("Kisan Seva Kendra")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .expect("SO/0001", None)
+        .press(&[(Key::W, Modifiers::ALT)])
+        .wait(5)
+        .type_text("Customer closed the season")
+        .press(&[(Key::Tab, NONE)])
+        .type_text("21-11-2026")
+        .wait(5)
+}
+
 /// One line of a sales or purchase order: the drip kit, Enter on the Order No. (the number the
 /// engine predicts), the Due on date, the quantity and the rate.
 fn order_line(shot: Shot, due: &'static str, qty: &'static str, rate: &'static str) -> Shot {
@@ -6612,6 +6649,58 @@ fn light_shots() -> Vec<Shot> {
             .wait(20)
             .expect_bar("Purchase order outstandings", "Purchase order outstandings")
             .on(Fixture::GodavariOrders),
+        // Round s27, pre-closing (help.tallysolutions.com/pre-close-sales-order/, read
+        // 2026-12-01). Alt+W on SO/0001 opens the panel, Alt+W again sets the Pre-Close Quantity
+        // to the Nett Balance (6); it is changed to 2 and given a reason.
+        preclose_panel(shot("order-outstanding.preclose", &[palette]))
+            .expect_bar("Sales order outstandings", "Pre-close orders")
+            .on(Fixture::GodavariOrders),
+        // Ctrl+A: the engine keeps the 2 on SO/0001, closed on the report's date (21 Nov); the
+        // list reads 10 ordered, 4 cleared, 2 pre-closed, Nett Balance 4.
+        preclose_panel(shot("order-outstanding.preclosed", &[palette]))
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(40)
+            .expect_bar("Sales order outstandings", "Sales order outstandings")
+            .on(Fixture::GodavariOrders),
+        // A second delivery note against SO/0001: 4 delivered, the other 2 pre-closed on the line.
+        shot("stock-note.preclose", &[(Key::F8, Modifiers::ALT)])
+            .wait(20)
+            .type_text("Kisan")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .type_text("SO/0001")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Store")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("4")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("2")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Season over")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("7200")
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .expect("Delivery Note", None)
+            .on(Fixture::GodavariOrders),
+        // The order opened from the day book of 18 Nov: Alt+W asks the Reason and Closed on.
+        preclose_order(shot(
+            "balance-sheet.voucher-preclose",
+            &[(Key::D, NONE), (Key::F2, NONE)],
+        ))
+        .expect_bar("SO/0001", "Pre-close order")
+        .on(Fixture::GodavariOrders),
+        // Ctrl+A: the 6 pending on 21 Nov (10 less 4 delivered) are pre-closed on the line.
+        preclose_order(shot(
+            "balance-sheet.voucher-preclosed",
+            &[(Key::D, NONE), (Key::F2, NONE)],
+        ))
+        .press(&[(Key::A, Modifiers::COMMAND)])
+        .wait(40)
+        .expect_bar("SO/0001", "Voucher SO/0001")
+        .on(Fixture::GodavariOrders),
         // A second delivery note to the party: the Order No. list offers SO/0001, 6 still pending.
         shot("stock-note.against-order", &[(Key::F8, Modifiers::ALT)])
             .wait(20)

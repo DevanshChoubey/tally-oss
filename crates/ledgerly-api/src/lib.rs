@@ -145,6 +145,7 @@ pub use ledgerly_reports::budgets::{Budget, BudgetBasis, BudgetLine, BudgetTarge
 pub use ledgerly_reports::cheque_register::ChequeRange;
 pub use ledgerly_stock::manufacture::{BomFill, Manufactured};
 pub use ledgerly_stock::orders::Outstanding as OrderOutstanding;
+pub use ledgerly_stock::orders::PrecloseRequest;
 pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};

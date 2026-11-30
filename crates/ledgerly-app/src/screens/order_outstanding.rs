@@ -9,25 +9,67 @@
 //! partly open until the rest is billed or closed. Every quantity is the engine's
 //! ([`ledgerly_api::Api::order_outstanding`]); the screen only writes the party's and the item's
 //! names.
+//!
+//! Round s27, pre-close: the pre-close sales order page
+//! (<https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01) and the pre-close
+//! section of the purchase orders page (<https://help.tallysolutions.com/purchase-orders/>): in
+//! Sales or Purchase Orders (Due Only), Space selects orders, Alt+W (Preclose Orders) asks each
+//! one's Pre-Close Quantity and Reason for Pre-Close, and Alt+W again (Set Quantity) fills the
+//! quantity to verify or modify; "The Nett Balance column will display the balance quantity". The
+//! report asks no date, so the pre-close is closed on the list's date. The quantity Set Quantity
+//! fills is the engine's Nett Balance, copied as text; saving goes through
+//! [`ledgerly_api::Api::preclose_orders`] and the list is read again. Mock states
+//! `order-outstanding.preclose` and `.preclosed`.
+
+use std::collections::BTreeSet;
 
 use egui::{Frame, Rect, Sense, Ui, vec2};
-use ledgerly_api::{Api, OrderOutstanding, TrackingSide};
-use ledgerly_core::{Date, Outcome, Qty};
+use ledgerly_api::{Api, OrderOutstanding, PrecloseRequest, TrackingSide};
+use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Qty, StockItemId};
 use ledgerly_model::Books;
 
 use crate::i18n::Tr;
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_META, border_width, shadow_1};
+use crate::ui::button::{ButtonKind, button};
 use crate::ui::note::{NoteKind, note};
 use crate::ui::table::{self, CellPlace, RowState, T_HEAD_HEIGHT, T_ROW_HEIGHT};
 use crate::ui::{bold_font, kind, para, tokens};
 use crate::{AppCtx, Screen, ScreenAction};
 
-/// Widths of the Order No., Item, Date, Due on, Ordered, Cleared and Pending columns; the Party
-/// column takes the rest.
-const WIDTHS: [f32; 7] = [120.0, 200.0, 110.0, 110.0, 100.0, 100.0, 120.0];
+/// Widths of the Order No., Item, Date, Due on, Ordered, Cleared, Pre-closed and Nett Balance
+/// columns; the Party column takes the rest.
+const WIDTHS: [f32; 8] = [110.0, 180.0, 110.0, 110.0, 90.0, 90.0, 100.0, 140.0];
 /// Which columns are figures, set to the right.
-const NUMERIC: [bool; 8] = [false, false, false, false, false, true, true, true];
+const NUMERIC: [bool; 9] = [false, false, false, false, false, true, true, true, true];
+/// Widths of the pre-close panel's Order No., Nett Balance, Pre-Close Quantity and Reason for
+/// Pre-Close columns; the Item column takes the rest.
+const PANEL_WIDTHS: [f32; 4] = [170.0, 140.0, 150.0, 300.0];
+
+/// One row of the pre-close panel: the order line, its Nett Balance from the engine, and what is
+/// typed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrecloseRow {
+    /// The Order No.
+    pub order: String,
+    /// The order's party.
+    pub party: LedgerId,
+    /// The item.
+    pub item: StockItemId,
+    /// The engine's Nett Balance of the row when the panel opened.
+    pub balance: Qty,
+    /// The Pre-Close Quantity typed.
+    pub qty_text: String,
+    /// The Reason for Pre-Close typed.
+    pub reason_text: String,
+}
+
+/// The pre-close panel Alt+W opens: one row per selected order line.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PreclosePanel {
+    /// The rows, in list order.
+    pub rows: Vec<PrecloseRow>,
+}
 
 /// What the screen has from the engine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +100,12 @@ pub struct OrderOutstandingScreen {
     call: Latest<OrderFeed>,
     wanted: bool,
     selected: usize,
+    marked: BTreeSet<usize>,
+    panel: Option<PreclosePanel>,
+    focus_panel: bool,
+    to_save: Option<Vec<PrecloseRequest>>,
+    save: Latest<Result<(), String>>,
+    note: Option<String>,
     tr: Tr,
 }
 
@@ -72,6 +120,12 @@ impl OrderOutstandingScreen {
             call: Latest::default(),
             wanted: true,
             selected: 0,
+            marked: BTreeSet::new(),
+            panel: None,
+            focus_panel: false,
+            to_save: None,
+            save: Latest::default(),
+            note: None,
             tr: crate::i18n::current(),
         }
     }
@@ -94,6 +148,102 @@ impl OrderOutstandingScreen {
         self.selected
     }
 
+    /// The rows marked with Space, from 0, in list order.
+    #[must_use]
+    pub fn marked(&self) -> Vec<usize> {
+        self.marked.iter().copied().collect()
+    }
+
+    /// The pre-close panel, while it is open.
+    #[must_use]
+    pub fn preclose_panel(&self) -> Option<&PreclosePanel> {
+        self.panel.as_ref()
+    }
+
+    /// The pre-close panel to type in, while it is open.
+    pub fn preclose_panel_mut(&mut self) -> Option<&mut PreclosePanel> {
+        self.panel.as_mut()
+    }
+
+    /// Why the last pre-close was not saved.
+    #[must_use]
+    pub fn preclose_note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
+
+    /// Alt+W: opens the pre-close panel on the marked rows, or on the selected row when none is
+    /// marked, each with the engine's Nett Balance and a blank quantity. Nothing opens without
+    /// rows.
+    pub fn open_preclose(&mut self) {
+        let OrderFeed::Rows(rows) = &self.feed else {
+            return;
+        };
+        let picked: Vec<usize> = if self.marked.is_empty() {
+            vec![self.selected]
+        } else {
+            self.marked.iter().copied().collect()
+        };
+        let panel_rows: Vec<PrecloseRow> = picked
+            .into_iter()
+            .filter_map(|i| rows.get(i))
+            .map(|r| PrecloseRow {
+                order: r.order.clone(),
+                party: r.party,
+                item: r.item,
+                balance: r.pending,
+                qty_text: String::new(),
+                reason_text: String::new(),
+            })
+            .collect();
+        if panel_rows.is_empty() {
+            return;
+        }
+        self.panel = Some(PreclosePanel { rows: panel_rows });
+        self.focus_panel = true;
+        self.note = None;
+    }
+
+    /// Alt+W in the panel (Set Quantity): each row's quantity becomes its Nett Balance, as the
+    /// engine gave it.
+    pub fn set_quantities(&mut self) {
+        if let Some(panel) = &mut self.panel {
+            for row in &mut panel.rows {
+                row.qty_text = row.balance.0.normalize().to_string();
+            }
+        }
+    }
+
+    /// Ctrl+A in the panel: sends the typed rows to the engine, closed on the list's date. A
+    /// quantity that does not read is said at once; the engine checks the rest.
+    pub fn save_preclose(&mut self) {
+        let Some(panel) = &self.panel else {
+            return;
+        };
+        let mut picks = Vec::with_capacity(panel.rows.len());
+        for row in &panel.rows {
+            let Ok(qty) = row.qty_text.trim().parse::<Decimal>() else {
+                self.note = Some(format!(
+                    "{}{}",
+                    self.tr.lit("Not saved: "),
+                    self.tr.tf(
+                        "s27.preclose.bad_qty",
+                        &[("order", &row.order), ("text", row.qty_text.trim())]
+                    )
+                ));
+                return;
+            };
+            picks.push(PrecloseRequest {
+                order: row.order.clone(),
+                party: row.party,
+                item: row.item,
+                qty: Qty(qty),
+                reason: row.reason_text.trim().to_owned(),
+            });
+        }
+        self.note = None;
+        self.to_save = Some(picks);
+    }
+
     fn title_text(&self) -> &'static str {
         match self.side {
             TrackingSide::Sales => "Sales order outstandings",
@@ -114,6 +264,40 @@ impl OrderOutstandingScreen {
     }
 
     fn tick(&mut self, worker: Option<&crate::worker::ApiWorker>) {
+        if self.to_save.is_some() && worker.is_none() {
+            self.to_save = None;
+            self.note = Some(self.tr.lit("Not saved: no company is open."));
+        }
+        if let Some(worker) = worker
+            && let Some(picks) = self.to_save.take()
+        {
+            let (side, on) = (self.side, self.on);
+            self.save.start(worker, move |api| {
+                match api.preclose_orders(side, &picks, on) {
+                    Ok(Outcome::Value(_)) => Ok(()),
+                    Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
+                    Err(e) => Err(e.to_string()),
+                }
+            });
+        }
+        match self.save.poll() {
+            Some(Done::Ready(Ok(()))) => {
+                // The orders changed: the shell reads the books again for the other screens.
+                crate::shell::submit::note_changed();
+                self.panel = None;
+                self.marked.clear();
+                self.note = None;
+                self.feed = OrderFeed::Loading;
+                self.wanted = true;
+            }
+            Some(Done::Ready(Err(e))) => {
+                self.note = Some(format!("{}{e}", self.tr.lit("Not saved: ")));
+            }
+            Some(Done::Lost) => {
+                self.note = Some(self.tr.lit("Not saved: the engine did not answer."));
+            }
+            None => {}
+        }
         if let Some(worker) = worker
             && self.wanted
         {
@@ -130,9 +314,37 @@ impl OrderOutstandingScreen {
         }
     }
 
-    /// J or Down, K or Up: moves the selection; Esc goes back.
+    /// With the panel open: Alt+W sets the quantities, Ctrl+A saves, Esc closes the panel; taken
+    /// before the panel's text boxes, so a focused box does not take them.
+    fn read_panel_keys(&mut self, ui: &Ui) {
+        use egui::{Key, Modifiers};
+        let (set, save, close) = ui.ctx().input_mut(|i| {
+            (
+                i.consume_key(Modifiers::ALT, Key::W),
+                i.consume_key(Modifiers::COMMAND, Key::A),
+                i.consume_key(Modifiers::NONE, Key::Escape),
+            )
+        });
+        if set {
+            self.set_quantities();
+        }
+        if save && !self.save.is_pending() {
+            self.save_preclose();
+        }
+        if close {
+            self.panel = None;
+            self.note = None;
+        }
+    }
+
+    /// J or Down, K or Up: moves the selection; Space marks the row; Alt+W opens the pre-close
+    /// panel; Esc goes back.
     fn read_keys(&mut self, ui: &Ui) -> ScreenAction {
         use egui::{Key, Modifiers};
+        if self.panel.is_some() {
+            self.read_panel_keys(ui);
+            return ScreenAction::Stay;
+        }
         let ctx = ui.ctx();
         if ctx.egui_wants_keyboard_input() {
             return ScreenAction::Stay;
@@ -141,14 +353,23 @@ impl OrderOutstandingScreen {
             OrderFeed::Rows(rows) => rows.len(),
             OrderFeed::Loading | OrderFeed::Unsupported(_) | OrderFeed::Failed(_) => 0,
         };
-        let (mut down, mut up, mut back) = (false, false, false);
+        let (mut down, mut up, mut back, mut mark, mut preclose) =
+            (false, false, false, false, false);
         ctx.input_mut(|i| {
             down = i.consume_key(Modifiers::NONE, Key::J)
                 || i.consume_key(Modifiers::NONE, Key::ArrowDown);
             up = i.consume_key(Modifiers::NONE, Key::K)
                 || i.consume_key(Modifiers::NONE, Key::ArrowUp);
             back = i.consume_key(Modifiers::NONE, Key::Escape);
+            mark = i.consume_key(Modifiers::NONE, Key::Space);
+            preclose = i.consume_key(Modifiers::ALT, Key::W);
         });
+        if mark && self.selected < count && !self.marked.remove(&self.selected) {
+            self.marked.insert(self.selected);
+        }
+        if preclose {
+            self.open_preclose();
+        }
         if down {
             self.selected = (self.selected + 1).min(count.saturating_sub(1));
         }
@@ -183,12 +404,53 @@ impl OrderOutstandingScreen {
                     });
                 }
                 OrderFeed::Rows(rows) => {
-                    draw_table(ui, rows, books, self.selected, &self.tr);
+                    draw_table(ui, rows, books, self.selected, &self.marked, &self.tr);
+                    if let Some(r) = rows.get(self.selected)
+                        && !r.reasons.is_empty()
+                    {
+                        ui.add_space(8.0);
+                        para(
+                            ui,
+                            &format!(
+                                "{} \u{b7} {}: {}",
+                                r.order,
+                                self.tr.lit("Reason for Pre-Close"),
+                                r.reasons.join("; ")
+                            ),
+                            TEXT_META,
+                            tokens(ui).text_2,
+                        );
+                    }
+                    if let Some(panel) = &mut self.panel {
+                        ui.add_space(12.0);
+                        let focus = std::mem::take(&mut self.focus_panel);
+                        let clicked = draw_panel(
+                            ui,
+                            panel,
+                            books,
+                            self.on,
+                            self.note.as_deref(),
+                            focus,
+                            &self.tr,
+                        );
+                        match clicked {
+                            Some(PanelClick::Save) => {
+                                if !self.save.is_pending() {
+                                    self.save_preclose();
+                                }
+                            }
+                            Some(PanelClick::Close) => {
+                                self.panel = None;
+                                self.note = None;
+                            }
+                            None => {}
+                        }
+                    }
                     ui.add_space(10.0);
                     para(
                         ui,
                         &self.tr.lit(
-                            "A line leaves the list once its quantity is met. A negative pending quantity is more moved than ordered. The list comes from the stock engine.",
+                            "A line leaves the list once its quantity is met or pre-closed. A negative balance is more moved than ordered. The list comes from the stock engine.",
                         ),
                         TEXT_META,
                         tokens(ui).text_2,
@@ -202,12 +464,12 @@ impl OrderOutstandingScreen {
     }
 }
 
-/// The columns of a line: Order No., Party (the rest), then the six fixed columns.
+/// The columns of a line: Order No., Party (the rest), then the seven fixed columns.
 #[allow(clippy::float_arithmetic, reason = "laying out the columns")]
-fn columns(line: Rect) -> [Rect; 8] {
+fn columns(line: Rect) -> [Rect; 9] {
     let [track, rest @ ..] = WIDTHS;
     let fixed: f32 = rest.iter().sum();
-    let mut out = [line; 8];
+    let mut out = [line; 9];
     out[0] = Rect::from_min_max(line.min, egui::pos2(line.left() + track, line.bottom()));
     let mut x = line.right() - fixed;
     out[1] = Rect::from_min_max(
@@ -239,16 +501,18 @@ fn qty_text(q: Qty, unit: &str) -> String {
     }
 }
 
-/// The table card: headings and one line per Order No. and item.
+/// The table card: headings and one line per Order No. and item. A row marked with Space shows
+/// a dot before its Order No.
 #[allow(
     clippy::too_many_lines,
-    reason = "eight columns, each with its own cell"
+    reason = "nine columns, each with its own cell"
 )]
 fn draw_table(
     ui: &mut Ui,
     rows: &[OrderOutstanding],
     books: Option<&Books>,
     selected: usize,
+    marked: &BTreeSet<usize>,
     tr: &Tr,
 ) {
     let t = tokens(ui);
@@ -273,11 +537,13 @@ fn draw_table(
                 "Due on",
                 "Ordered",
                 "Cleared",
-                "Pending",
+                "Pre-closed",
+                "Nett Balance",
             ];
             let cols = columns(head);
             for (i, ((cell, text), right)) in cols.into_iter().zip(heads).zip(NUMERIC).enumerate() {
-                // The Pending heading carries the engine tag after it, so it starts at the left.
+                // The Nett Balance heading carries the engine tag after it, so it starts at the
+                // left.
                 let last = i + 1 == cols.len();
                 table::paint_cell_text(
                     ui,
@@ -302,8 +568,13 @@ fn draw_table(
                 let unit = item
                     .and_then(|it| masters.and_then(|m| m.units.get(&it.unit)))
                     .map_or_else(String::new, |u| u.symbol.clone());
+                let order = if marked.contains(&i) {
+                    format!("\u{2022} {}", r.order)
+                } else {
+                    r.order.clone()
+                };
                 let cells = [
-                    r.order.clone(),
+                    order,
                     party,
                     item.map_or_else(String::new, |it| it.name.clone()),
                     crate::ui::format::date_in(r.order_date, tr),
@@ -311,6 +582,7 @@ fn draw_table(
                         .map_or_else(String::new, |d| crate::ui::format::date_in(d, tr)),
                     qty_text(r.ordered, &unit),
                     qty_text(r.fulfilled, &unit),
+                    qty_text(r.preclosed, &unit),
                     qty_text(r.pending, &unit),
                 ];
                 let (rect, _) = ui.allocate_exact_size(vec2(width, T_ROW_HEIGHT), Sense::hover());
@@ -337,7 +609,197 @@ fn draw_table(
         });
 }
 
+/// What a click in the pre-close panel asks for.
+enum PanelClick {
+    /// Pre-close (Ctrl+A).
+    Save,
+    /// Close (Esc).
+    Close,
+}
+
+/// The panel's columns: Order No., Item (the rest), Nett Balance, Pre-Close Quantity, Reason.
+#[allow(clippy::float_arithmetic, reason = "laying out the columns")]
+fn panel_columns(line: Rect) -> [Rect; 5] {
+    let [order, rest @ ..] = PANEL_WIDTHS;
+    let fixed: f32 = rest.iter().sum();
+    let mut out = [line; 5];
+    out[0] = Rect::from_min_max(line.min, egui::pos2(line.left() + order, line.bottom()));
+    let mut x = line.right() - fixed;
+    out[1] = Rect::from_min_max(
+        egui::pos2(line.left() + order, line.top()),
+        egui::pos2(x, line.bottom()),
+    );
+    for (slot, w) in out.iter_mut().skip(2).zip(rest) {
+        *slot = Rect::from_min_max(egui::pos2(x, line.top()), egui::pos2(x + w, line.bottom()));
+        x += w;
+    }
+    out
+}
+
+/// The pre-close panel (mock `order-outstanding.preclose`): a card with one line per row, each
+/// with its Nett Balance and two text boxes, the Closed on line, the refusal if any, and the
+/// buttons.
+#[allow(
+    clippy::too_many_lines,
+    clippy::float_arithmetic,
+    reason = "one drawing pass of the panel, laying out its boxes"
+)]
+fn draw_panel(
+    ui: &mut Ui,
+    panel: &mut PreclosePanel,
+    books: Option<&Books>,
+    on: Date,
+    note_text: Option<&str>,
+    focus: bool,
+    tr: &Tr,
+) -> Option<PanelClick> {
+    let t = tokens(ui);
+    let mut click = None;
+    crate::ui::card::card(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        ui.label(
+            egui::RichText::new(tr.lit("Pre-close orders"))
+                .font(bold_font(ui, TEXT_BODY + 1.0))
+                .color(t.text),
+        );
+        ui.add_space(8.0);
+        let width = ui.available_width();
+        let (head, _) = ui.allocate_exact_size(vec2(width, T_HEAD_HEIGHT), Sense::hover());
+        table::paint_head_rule(ui, head);
+        let font = bold_font(ui, TEXT_META);
+        let heads = [
+            ("Order No.", CellPlace::Left(table::CELL_PAD_X)),
+            ("Item", CellPlace::Left(table::CELL_PAD_X)),
+            ("Nett Balance", CellPlace::Left(table::CELL_PAD_X)),
+            ("Pre-Close Quantity", CellPlace::Right),
+            ("Reason for Pre-Close", CellPlace::Left(table::CELL_PAD_X)),
+        ];
+        for (i, (cell, (text, at))) in panel_columns(head).into_iter().zip(heads).enumerate() {
+            table::paint_cell_text(ui, cell, 1.0, &tr.lit(text), font.clone(), t.text_3, at);
+            if i == 2 {
+                table::paint_engine_tag(ui, cell, &tr.lit(text), &font);
+            }
+        }
+        let body = egui::FontId::proportional(TEXT_BODY);
+        let masters = books.map(|b| &b.masters);
+        for (i, row) in panel.rows.iter_mut().enumerate() {
+            let item = masters.and_then(|m| m.stock_items.get(&row.item));
+            let unit = item
+                .and_then(|it| masters.and_then(|m| m.units.get(&it.unit)))
+                .map_or_else(String::new, |u| u.symbol.clone());
+            let (rect, _) = ui.allocate_exact_size(vec2(width, T_ROW_HEIGHT + 6.0), Sense::hover());
+            table::paint_row(
+                ui,
+                rect,
+                RowState {
+                    selected: i == 0,
+                    hovered: false,
+                    sub: false,
+                },
+            );
+            let cols = panel_columns(rect);
+            table::paint_cell_text(
+                ui,
+                cols[0],
+                1.0,
+                &row.order,
+                body.clone(),
+                t.text,
+                CellPlace::Left(table::CELL_PAD_X),
+            );
+            table::paint_cell_text(
+                ui,
+                cols[1],
+                1.0,
+                &item.map_or_else(String::new, |it| it.name.clone()),
+                body.clone(),
+                t.text,
+                CellPlace::Left(table::CELL_PAD_X),
+            );
+            table::paint_cell_text(
+                ui,
+                cols[2],
+                1.0,
+                &qty_text(row.balance, &unit),
+                body.clone(),
+                t.text,
+                CellPlace::Right,
+            );
+            let qty_box = cols[3].shrink2(vec2(6.0, 4.0));
+            let qty = ui.put(
+                qty_box,
+                egui::TextEdit::singleline(&mut row.qty_text)
+                    .align(egui::Align2::RIGHT_CENTER)
+                    .desired_width(qty_box.width()),
+            );
+            crate::ui::a11y::name(
+                ui,
+                &qty,
+                egui::Role::TextInput,
+                &tr.lit("Pre-Close Quantity"),
+            );
+            crate::ui::a11y::focus_ring(ui, &qty, qty_box);
+            if focus && i == 0 {
+                qty.request_focus();
+            }
+            let reason_box = cols[4].shrink2(vec2(6.0, 4.0));
+            let reason = ui.put(
+                reason_box,
+                egui::TextEdit::singleline(&mut row.reason_text).desired_width(reason_box.width()),
+            );
+            crate::ui::a11y::name(
+                ui,
+                &reason,
+                egui::Role::TextInput,
+                &tr.lit("Reason for Pre-Close"),
+            );
+            crate::ui::a11y::focus_ring(ui, &reason, reason_box);
+        }
+        ui.add_space(10.0);
+        para(
+            ui,
+            &tr.tf(
+                "s27.preclose.closed_on",
+                &[("date", &crate::ui::format::date_in(on, tr))],
+            ),
+            TEXT_BODY,
+            t.text_2,
+        );
+        if let Some(text) = note_text {
+            ui.add_space(8.0);
+            note(ui, NoteKind::Bad, text);
+        }
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            if button(
+                ui,
+                &tr.lit("Pre-close"),
+                Some("Ctrl+A"),
+                ButtonKind::Primary,
+            )
+            .clicked()
+            {
+                click = Some(PanelClick::Save);
+            }
+            if button(ui, &tr.lit("Close"), Some("Esc"), ButtonKind::Secondary).clicked() {
+                click = Some(PanelClick::Close);
+            }
+        });
+    });
+    click
+}
+
 impl Screen for OrderOutstandingScreen {
+    fn key_bar_name(&self, tr: &Tr) -> String {
+        if self.panel.is_some() {
+            tr.lit("Pre-close orders")
+        } else {
+            tr.lit(self.title_text())
+        }
+    }
+
     fn title(&self, tr: &Tr) -> String {
         tr.lit(self.title_text())
     }
@@ -348,8 +810,17 @@ impl Screen for OrderOutstandingScreen {
 
     fn keys(&self, tr: &Tr) -> Vec<crate::screen::KeyHint> {
         use crate::screen::KeyHint;
+        if self.panel.is_some() {
+            return vec![
+                KeyHint::new("Alt+W", tr.lit("Set Quantity")),
+                KeyHint::new("Ctrl+A", tr.lit("Pre-close")),
+                KeyHint::new("Esc", tr.lit("Close")),
+            ];
+        }
         vec![
             KeyHint::new("J / K", tr.lit("Move")),
+            KeyHint::new("Space", tr.lit("Select")),
+            KeyHint::new("Alt+W", tr.lit("Pre-close")),
             KeyHint::new("Esc", tr.t("chrome.back")),
         ]
     }
@@ -357,7 +828,8 @@ impl Screen for OrderOutstandingScreen {
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
         self.tick(ctx.api.as_ref());
-        if self.call.is_pending() || self.wanted {
+        if self.call.is_pending() || self.wanted || self.save.is_pending() || self.to_save.is_some()
+        {
             ui.ctx().request_repaint();
         }
         self.draw(ui, ctx.books.as_ref())

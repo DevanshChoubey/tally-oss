@@ -15,6 +15,11 @@
 //! which only shows the stored voucher. This is a deliberate gap, not Tally's behaviour: altering
 //! from the drill is pending the alteration screen.
 //!
+//! One alteration is reachable here: Alt+W on a sales or purchase order pre-closes what is still
+//! pending on each line (round s27; <https://help.tallysolutions.com/pre-close-sales-order/>,
+//! read 2026-12-01: the Reason and the Closed on date). The quantities come from the engine
+//! (`Api::preclose_order_completely`); the screen sends only the typed reason and date.
+//!
 //! # No figures of its own (rule C4)
 //!
 //! The screen shows the lines exactly as stored. It adds nothing up, so it shows no total; a
@@ -130,6 +135,44 @@ pub struct VoucherViewItem {
     pub rate: Rate,
     /// The line amount, as stored (never recomputed from quantity and rate here).
     pub amount: Paise,
+    /// The quantity pre-closed on this line (round s27), when it has one.
+    pub preclosed: Option<ItemPreclose>,
+}
+
+/// A pre-close stored on one stock line (help.tallysolutions.com/pre-close-sales-order/, read
+/// 2026-12-01): the Pre-Close Quantity, the Reason for Pre-Close, and the date it counts from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemPreclose {
+    /// The pre-closed quantity, in the line's unit.
+    pub qty: Qty,
+    /// The reason given.
+    pub reason: String,
+    /// The Closed on date of an order line; a delivery note's line counts from the note's date.
+    pub on: Date,
+}
+
+/// The Reason and Closed on date typed on the order's pre-close form (Alt+W, mock
+/// `balance-sheet.voucher-preclose`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PrecloseForm {
+    /// The Reason, as typed.
+    pub reason: String,
+    /// The Closed on date, as typed (`dd-mm-yyyy`).
+    pub closed_on: String,
+}
+
+/// The meta line under the Item table for a pre-closed line (mock
+/// `balance-sheet.voucher-preclosed`): "Pre-closed: Hand sprayer, 6 nos on 21 Nov 2026 · reason".
+#[must_use]
+pub fn preclose_text(item: &VoucherViewItem, pre: &ItemPreclose) -> String {
+    format!(
+        "Pre-closed: {}, {} {} on {} \u{b7} {}",
+        item.name,
+        pre.qty.0.normalize(),
+        item.unit,
+        crate::ui::format::date(pre.on),
+        pre.reason
+    )
 }
 
 /// The quantity, rate and amount of an item line as the Item table shows them (index.html:1626):
@@ -253,7 +296,7 @@ pub fn voucher_view(books: &Books, id: VoucherId) -> Result<VoucherView, Voucher
     let items = voucher
         .inventory_lines
         .iter()
-        .map(|line| item_of(books, id, line))
+        .map(|line| item_of(books, id, voucher.date, line))
         .collect::<Result<Vec<_>, VoucherViewError>>()?;
     Ok(VoucherView {
         type_name,
@@ -272,6 +315,7 @@ pub fn voucher_view(books: &Books, id: VoucherId) -> Result<VoucherView, Voucher
 fn item_of(
     books: &Books,
     voucher: VoucherId,
+    date: Date,
     line: &InventoryLine,
 ) -> Result<VoucherViewItem, VoucherViewError> {
     let name = books
@@ -292,12 +336,18 @@ fn item_of(
             voucher: voucher.0,
             unit: line.unit.0,
         })?;
+    let preclosed = line.refs.preclose.as_ref().map(|p| ItemPreclose {
+        qty: p.qty,
+        reason: p.reason.clone(),
+        on: p.on.unwrap_or(date),
+    });
     Ok(VoucherViewItem {
         name,
         qty: line.qty,
         unit,
         rate: line.rate,
         amount: line.amount,
+        preclosed,
     })
 }
 
@@ -359,6 +409,15 @@ pub struct VoucherViewScreen {
     asked: bool,
     /// The e-Invoice card of a sales invoice or credit note (S23).
     edoc: super::edoc_card::EDocCard,
+    /// The order's pre-close form (Alt+W, round s27), while it is open.
+    preclose: Option<PrecloseForm>,
+    /// The form wants its first box focused.
+    preclose_focus: bool,
+    /// The pre-close asked of the engine, and what was said about the last one.
+    preclose_call: Latest<Result<(), String>>,
+    preclose_note: Option<Notice>,
+    /// The number and date of the pre-close in flight, for its note.
+    preclose_said: Option<(String, Date)>,
 }
 
 /// What the screen read from the books for its heads.
@@ -573,7 +632,182 @@ impl VoucherViewScreen {
             detail_state: DetailState::Loading,
             asked: false,
             edoc: super::edoc_card::EDocCard::default(),
+            preclose: None,
+            preclose_focus: false,
+            preclose_call: Latest::default(),
+            preclose_note: None,
+            preclose_said: None,
         }
+    }
+
+    /// The order's pre-close form, while it is open (Alt+W on a sales or purchase order).
+    #[must_use]
+    pub fn preclose_form(&self) -> Option<&PrecloseForm> {
+        self.preclose.as_ref()
+    }
+
+    /// The pre-close form, to type into.
+    pub fn preclose_form_mut(&mut self) -> Option<&mut PrecloseForm> {
+        self.preclose.as_mut()
+    }
+
+    /// What was said about the last pre-close: done, or why not.
+    #[must_use]
+    pub fn preclose_note(&self) -> Option<&Notice> {
+        self.preclose_note.as_ref()
+    }
+
+    /// Takes the engine's answer to the pre-close in flight.
+    fn tick_preclose(&mut self) {
+        match self.preclose_call.poll() {
+            Some(Done::Ready(Ok(()))) => {
+                // The order changed: the shell reads the books again, so this view and every
+                // other screen show the pre-closed lines.
+                crate::shell::submit::note_changed();
+                self.preclose = None;
+                self.preclose_note = self.preclose_said.take().map(|(number, on)| {
+                    Notice::Info(crate::i18n::tf(
+                        "s27.preclose.order_done",
+                        &[("number", &number), ("date", &crate::ui::format::date(on))],
+                    ))
+                });
+                // The audit card reads the alteration.
+                self.asked = false;
+            }
+            Some(Done::Ready(Err(e))) => {
+                self.preclose_note = Some(Notice::Error(format!(
+                    "{}{e}",
+                    crate::i18n::lit("Not saved: ")
+                )));
+            }
+            Some(Done::Lost) => {
+                self.preclose_note = Some(Notice::Error(crate::i18n::lit(
+                    "Not saved: the engine did not answer.",
+                )));
+            }
+            None => {}
+        }
+    }
+
+    /// The pre-close form's keys, taken before its text boxes: Ctrl+A pre-closes, Esc closes.
+    /// Alt+W opens the form on a regular sales or purchase order.
+    fn handle_preclose_keys(&mut self, ui: &Ui, ctx: &AppCtx, number: &str) {
+        let Some(books) = ctx.books.as_ref() else {
+            return;
+        };
+        if self.preclose.is_none() {
+            if is_open_order(books, self.id)
+                && ui
+                    .ctx()
+                    .input_mut(|i| i.consume_key(Modifiers::ALT, Key::W))
+            {
+                self.preclose = Some(PrecloseForm::default());
+                self.preclose_focus = true;
+                self.preclose_note = None;
+            }
+            return;
+        }
+        if ui
+            .ctx()
+            .input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            self.preclose = None;
+            return;
+        }
+        if !ui
+            .ctx()
+            .input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A))
+            || self.preclose_call.is_pending()
+        {
+            return;
+        }
+        let Some(form) = &self.preclose else {
+            return;
+        };
+        let fy = match ledgerly_core::FinancialYear::containing(books.company.fy_start) {
+            Ok(fy) => fy,
+            Err(e) => {
+                self.preclose_note = Some(Notice::Error(e.to_string()));
+                return;
+            }
+        };
+        let on = match crate::screens::voucher_entry::parse_entry_date(&form.closed_on, fy) {
+            Ok(on) => on,
+            Err(e) => {
+                self.preclose_note = Some(Notice::Error(format!(
+                    "{}{}",
+                    crate::i18n::lit("Not saved: "),
+                    crate::i18n::tf("s27.preclose.bad_closed_on", &[("reason", &e.to_string())])
+                )));
+                return;
+            }
+        };
+        let Some(worker) = ctx.api.as_ref() else {
+            self.preclose_note = Some(Notice::Error(crate::i18n::lit(
+                "Not saved: no company is open.",
+            )));
+            return;
+        };
+        let (id, reason) = (self.id, form.reason.trim().to_owned());
+        self.preclose_note = None;
+        self.preclose_said = Some((number.to_owned(), on));
+        self.preclose_call.start(worker, move |api| {
+            match api.preclose_order_completely(id, &reason, on) {
+                Ok(Outcome::Value(_)) => Ok(()),
+                Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
+                Err(e) => Err(e.to_string()),
+            }
+        });
+    }
+
+    /// The right-hand Pre-close card of an order (mock `balance-sheet.voucher-preclose` and
+    /// `.voucher-preclosed`): the form while it is open, else the date the order was pre-closed.
+    fn draw_preclose_card(&mut self, ui: &mut Ui, view: &VoucherView) {
+        let dates: std::collections::BTreeSet<Date> = view
+            .items
+            .iter()
+            .filter_map(|i| i.preclosed.as_ref().map(|p| p.on))
+            .collect();
+        if self.preclose.is_none() && dates.is_empty() {
+            return;
+        }
+        let t = tokens(ui);
+        let tr = crate::i18n::current();
+        let focus = std::mem::take(&mut self.preclose_focus);
+        ui.add_space(12.0);
+        Self::card_frame(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            Frame::new()
+                .inner_margin(Margin::symmetric(16, 14))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = vec2(0.0, 6.0);
+                    ui.label(
+                        RichText::new(tr.lit("Pre-close"))
+                            .font(bold_font(ui, TEXT_H2))
+                            .color(t.text),
+                    );
+                    let Some(form) = self.preclose.as_mut() else {
+                        let on = dates
+                            .iter()
+                            .map(|d| crate::ui::format::date(*d))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(tr.tf("s27.preclose.order_closed", &[("date", &on)]))
+                                    .size(TEXT_BODY)
+                                    .color(t.text_2),
+                            )
+                            .wrap(),
+                        );
+                        return;
+                    };
+                    if draw_preclose_form(ui, form, focus) {
+                        self.preclose = None;
+                    }
+                });
+        });
     }
 
     /// The same screen, opened from a drill that started at the screen titled `origin`.
@@ -626,8 +860,9 @@ impl VoucherViewScreen {
     /// Ctrl+P prints the voucher (spec 11 M5) and Ctrl+E exports its e-invoice JSON; both
     /// run on the API worker.
     fn handle_keys(&mut self, ui: &mut Ui, ctx: &mut AppCtx) {
-        if self.edoc.form().is_some() {
-            // The e-Invoice card's form has Ctrl+E (save its JSON) and the keyboard.
+        if self.edoc.form().is_some() || self.preclose.is_some() {
+            // The e-Invoice card's form has Ctrl+E (save its JSON) and the keyboard; the
+            // pre-close form has Ctrl+A and the keyboard.
             return;
         }
         // Ctrl+P prints the voucher (spec 11 M5). The PDF comes from the API worker.
@@ -693,6 +928,7 @@ impl VoucherViewScreen {
             });
             ui.allocate_ui_with_layout(vec2(right, 0.0), down, |ui| {
                 self.draw_audit_card(ui);
+                self.draw_preclose_card(ui, view);
                 if sales {
                     ui.add_space(12.0);
                     self.edoc.draw(ui, Self::card_frame(ui));
@@ -754,6 +990,19 @@ impl VoucherViewScreen {
                 .hline(rule.x_range(), rule.center().y, Stroke::new(1.0, t.border));
             if !view.items.is_empty() {
                 Self::draw_items(ui, view, width - 2.0);
+                for item in &view.items {
+                    if let Some(pre) = &item.preclosed {
+                        Frame::new()
+                            .inner_margin(Margin::symmetric(16, 10))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new(preclose_text(item, pre))
+                                        .size(TEXT_META)
+                                        .color(t.text_2),
+                                );
+                            });
+                    }
+                }
                 ui.add_space(8.0);
             }
             self.draw_postings(ui, view, width - 2.0);
@@ -969,6 +1218,91 @@ impl VoucherViewScreen {
     }
 }
 
+/// The pre-close form's fields and buttons (mock `balance-sheet.voucher-preclose`): the Reason,
+/// the Closed on date and its hint. True when Close was clicked; the Pre-close button sends Ctrl+A,
+/// which the screen's keys take on the next frame.
+fn draw_preclose_form(ui: &mut Ui, form: &mut PrecloseForm, focus: bool) -> bool {
+    let t = tokens(ui);
+    let tr = crate::i18n::current();
+    ui.label(
+        RichText::new(tr.lit("Pre-close the order completely"))
+            .font(bold_font(ui, TEXT_BODY))
+            .color(t.text),
+    );
+    let reason_label = tr.lit("Reason");
+    ui.label(RichText::new(&reason_label).size(TEXT_META).color(t.text_2));
+    let reason = crate::ui::a11y::text_edit(
+        ui,
+        &reason_label,
+        egui::TextEdit::singleline(&mut form.reason).desired_width(ui.available_width()),
+    );
+    if focus {
+        reason.request_focus();
+    }
+    let on_label = tr.lit("Closed on");
+    ui.label(RichText::new(&on_label).size(TEXT_META).color(t.text_2));
+    let _on = crate::ui::a11y::text_edit(
+        ui,
+        &on_label,
+        egui::TextEdit::singleline(&mut form.closed_on).desired_width(ui.available_width()),
+    );
+    ui.label(RichText::new("dd-mm-yyyy").size(TEXT_META).color(t.text_3));
+    ui.add(
+        egui::Label::new(
+            RichText::new(tr.lit(
+                "Pre-closes what is still pending on each line on the Closed on date, as the stock engine counts it.",
+            ))
+            .size(TEXT_BODY)
+            .color(t.text_2),
+        )
+        .wrap(),
+    );
+    let mut close = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if button(
+            ui,
+            &tr.lit("Pre-close"),
+            Some("Ctrl+A"),
+            ButtonKind::Primary,
+        )
+        .clicked()
+        {
+            ui.ctx().input_mut(|i| {
+                i.events.push(egui::Event::Key {
+                    key: Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::COMMAND,
+                });
+            });
+        }
+        if button(ui, &tr.lit("Close"), Some("Esc"), ButtonKind::Secondary).clicked() {
+            close = true;
+        }
+    });
+    close
+}
+
+/// Whether voucher `id` is a sales or purchase order that is not cancelled: the vouchers the
+/// order's Alt+W pre-closes (help.tallysolutions.com/pre-close-sales-order/, read 2026-12-01).
+fn is_open_order(books: &Books, id: VoucherId) -> bool {
+    books.vouchers.get(&id).is_some_and(|v| {
+        v.status == VoucherStatus::Regular
+            && books
+                .masters
+                .voucher_types
+                .get(&v.type_id)
+                .is_some_and(|t| {
+                    matches!(
+                        t.base,
+                        BaseVoucherKind::SalesOrder | BaseVoucherKind::PurchaseOrder
+                    )
+                })
+    })
+}
+
 /// Splits `rect` into the label area and right-aligned columns of `widths` (the last width is the
 /// rightmost column).
 fn split_columns(rect: Rect, widths: &[f32]) -> (Rect, Vec<Rect>) {
@@ -1032,10 +1366,21 @@ impl Screen for VoucherViewScreen {
         if self.print.preview().is_some() {
             return tr.lit("Print preview");
         }
+        if self.preclose.is_some() {
+            return tr.lit("Pre-close order");
+        }
         self.page_title(tr)
     }
 
     fn keys(&self, _tr: &crate::i18n::Tr) -> Vec<KeyHint> {
+        if self.preclose.is_some() {
+            // index.html `SCREENS['balance-sheet'].keys('voucher-preclose')`.
+            return vec![
+                KeyHint::new("Ctrl+A", crate::i18n::lit("Pre-close")),
+                KeyHint::new("Tab", crate::i18n::lit("Next field")),
+                KeyHint::new("Esc", crate::i18n::lit("Close")),
+            ];
+        }
         if let Some(keys) = self.edoc.form_keys() {
             // index.html `SCREENS['balance-sheet'].keys` for the card's form states.
             return keys;
@@ -1071,6 +1416,10 @@ impl Screen for VoucherViewScreen {
         self.tick_export();
         self.tick_detail(ctx.api.as_ref());
         self.edoc.tick(ctx.api.as_ref(), self.id);
+        self.tick_preclose();
+        if self.preclose_call.is_pending() {
+            ui.ctx().request_repaint();
+        }
         if self.edoc.is_pending() {
             ui.ctx().request_repaint();
         }
@@ -1149,6 +1498,14 @@ impl Screen for VoucherViewScreen {
                     if sales {
                         self.edoc
                             .handle_keys(ui, ctx.api.as_ref(), self.id, &number);
+                    }
+                    self.handle_preclose_keys(ui, ctx, &number);
+                    if let Some(note) = &self.preclose_note {
+                        let kind = match note {
+                            Notice::Info(_) => NoteKind::Info,
+                            Notice::Error(_) => NoteKind::Bad,
+                        };
+                        crate::ui::note::note(ui, kind, note.text());
                     }
                     if let Some(note) = self.edoc.note() {
                         let kind = match note {

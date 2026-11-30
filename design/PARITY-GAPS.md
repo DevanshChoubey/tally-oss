@@ -2250,12 +2250,52 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   (<https://help.tallysolutions.com/sales-return-tally/>,
   <https://help.tallysolutions.com/receipt-note/>, checked 2026-12-01) show a rejection only
   against a note's tracking number.
-- **NOT BUILT** pre-closing a sales order. The pre-close page
-  (<https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01) documents it: a
-  Pre-Close Quantity with a Reason, on the order (Alt+W), on a delivery note, or on the Sales Orders
-  (Due Only) report, and the balance quantity left pending. No page read covers a purchase order.
-  Not built yet: the order, the note and the report would each need the pre-close quantity, and
-  pending would need to subtract it.
+- Pre-closing an order (round s27). The pre-close page
+  (<https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01): a Pre-Close
+  Quantity with a Reason for Pre-Close, on the order (Alt+W, the Reason and the Closed on date),
+  on a delivery note's line, or from the Sales Orders (Due Only) report (Space selects several
+  orders, Alt+W opens them, Alt+W again sets each quantity, "Verify or modify"); "The Nett
+  Balance column will display the balance quantity". The purchase orders page
+  (<https://help.tallysolutions.com/purchase-orders/>, read 2026-12-01) closes a purchase order
+  the same way. The engine keeps the quantity, the reason and the date on the line (`Preclose`):
+  pending is ordered less moved less pre-closed, a line with nothing pending leaves the list, and
+  the outstandings show Pre-closed, Nett Balance and the reasons. A pre-close needs a quantity
+  above zero and a reason; on an order it needs a Closed on date on or after the order's date and
+  counts from then, on a delivery note line against an order it counts from the note's date.
+- `Api::preclose_orders` and `ledgerly stock preclose --side --order --party --item --qty
+  --reason --on`: rows from the outstandings, kept on their order voucher (one alteration per
+  order). `Api::preclose_order_completely`: every line's pending on the Closed on date, from the
+  engine. `ledgerly stock orders` prints the pre-closed quantity and reasons.
+- The screens (mock `order-outstanding.preclose`, `.preclosed`, `stock-note.preclose`,
+  `balance-sheet.voucher-preclose`, `.voucher-preclosed`): the outstandings' Space and Alt+W
+  panel (Alt+W sets the quantities, Ctrl+A saves, closed on the report's date); a delivery
+  note's Pre-Close Qty and Reason for Pre-Close cells on a line against an order; Alt+W on a
+  saved sales or purchase order opened from a report, with the Reason and Closed on. The
+  voucher view shows each pre-closed line under the items.
+- **DELIBERATE** a pre-close above what is pending is refused, over both sides and every date.
+  Wrong-number risk if allowed: pending would go below zero and the outstandings would show a
+  negative balance that no goods moved.
+- **DELIBERATE** a pre-close on an order line needs its Closed on date. Wrong-number risk if
+  absent: the pre-closed quantity would count from the order's date and an outstandings report
+  dated between the order and the close would show too little pending.
+- **DELIBERATE** a receipt note, a sales or purchase invoice, a rejection or any other voucher
+  takes no pre-close (the receipt notes page <https://help.tallysolutions.com/receipt-notes/> and
+  the purchase pages <https://help.tallysolutions.com/track-purchases/>,
+  <https://help.tallysolutions.com/purchase-process-in-tallyprime/>, read 2026-12-01, show
+  none; <https://help.tallysolutions.com/pre-close-purchase-order/> is not found). Wrong-number
+  risk if guessed: a pre-close on a voucher the pages do not describe could close pending
+  quantity in a way Tally does not.
+- **DELIBERATE** a second pre-close on an order line from the outstandings or Alt+W is refused
+  ("alter the order to change it"). Wrong-number risk if merged: two reasons and two dates on one
+  quantity would leave the date it counts from undefined.
+- **DELIBERATE** a pre-close from the outstandings is closed on the report's date; the page
+  names no date there. Wrong-number risk if another date were taken: the row would leave a
+  report of that date with its quantity still counted, or the reverse.
+- **DELIBERATE** the delivery note shows the pre-close cells on every line against an order,
+  without an F12 option. No wrong-number risk: the cells only take what is typed.
+- **NOT BUILT** re-opening a pre-closed order from a screen: it is done by removing the
+  Pre-Close Quantity in an alteration, and there is no voucher alteration screen yet
+  (`AlterVoucher` through the API only).
 - **NOT BUILT** the value of a pending order: the outstandings page
   (<https://help.tallysolutions.com/sales-order-outstandings/>, checked 2026-12-01) shows quantity,
   rate and value by stock group, but does not give the rounding of pending quantity at the order

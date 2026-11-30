@@ -36,6 +36,8 @@ enum Cell {
     Mfg,
     Expiry,
     Qty,
+    Preclose,
+    Reason,
     Rate,
     Amount,
 }
@@ -51,8 +53,15 @@ struct BatchCols {
 
 /// The columns of a note of `kind`: an order's item, Order No., Due on, quantity, rate and
 /// amount; a note's item, Order No. (when `order` holds), tracking number, godown (when `godown`
-/// holds), the batch columns `batch` asks for, quantity, rate and amount.
-fn columns(kind: NoteKind, order: bool, godown: bool, batch: BatchCols) -> Vec<(Col, Cell)> {
+/// holds), the batch columns `batch` asks for, quantity, the Pre-Close Qty and Reason for
+/// Pre-Close (when `preclose` holds), rate and amount.
+fn columns(
+    kind: NoteKind,
+    order: bool,
+    godown: bool,
+    batch: BatchCols,
+    preclose: bool,
+) -> Vec<(Col, Cell)> {
     let mut cols = vec![
         (Col::text("#", 36.0), Cell::Number),
         (Col::rest("Item"), Cell::Item),
@@ -62,12 +71,15 @@ fn columns(kind: NoteKind, order: bool, godown: bool, batch: BatchCols) -> Vec<(
         cols.push((Col::text("Due on", 140.0), Cell::Due));
         cols.push((Col::num("Quantity", 100.0), Cell::Qty));
     } else {
+        // With the two pre-close columns, the others narrow so the item keeps its room (mock
+        // `stock-note.preclose`).
+        let w = |wide: f32, narrow: f32| if preclose { narrow } else { wide };
         if order {
-            cols.push((Col::text("Order No.", 130.0), Cell::Order));
+            cols.push((Col::text("Order No.", w(130.0, 100.0)), Cell::Order));
         }
-        cols.push((Col::text("Tracking No.", 150.0), Cell::Tracking));
+        cols.push((Col::text("Tracking No.", w(150.0, 100.0)), Cell::Tracking));
         if godown {
-            cols.push((Col::text("Godown", 140.0), Cell::Godown));
+            cols.push((Col::text("Godown", w(140.0, 110.0)), Cell::Godown));
         }
         if batch.batch {
             cols.push((Col::text("Batch", 205.0), Cell::Batch));
@@ -78,10 +90,21 @@ fn columns(kind: NoteKind, order: bool, godown: bool, batch: BatchCols) -> Vec<(
         if batch.expiry {
             cols.push((Col::text("Expiry date", 130.0), Cell::Expiry));
         }
-        cols.push((Col::num("Quantity", 110.0), Cell::Qty));
+        cols.push((Col::num("Quantity", w(110.0, 80.0)), Cell::Qty));
+        if preclose {
+            cols.push((Col::num("Pre-Close Qty", 110.0), Cell::Preclose));
+            cols.push((Col::text("Reason for Pre-Close", 170.0), Cell::Reason));
+        }
     }
-    cols.push((Col::num("Rate", 120.0), Cell::Rate));
-    cols.push((Col::num("Amount", 140.0), Cell::Amount));
+    let narrow = preclose && !kind.is_order();
+    cols.push((
+        Col::num("Rate", if narrow { 90.0 } else { 120.0 }),
+        Cell::Rate,
+    ));
+    cols.push((
+        Col::num("Amount", if narrow { 110.0 } else { 140.0 }),
+        Cell::Amount,
+    ));
     cols
 }
 
@@ -270,6 +293,8 @@ impl StockNoteScreen {
                 | NoteField::Mfg(..)
                 | NoteField::Expiry(..)
                 | NoteField::Qty(..)
+                | NoteField::Preclose(..)
+                | NoteField::Reason(..)
                 | NoteField::Rate(..)
                 | NoteField::Narration => "Stock items",
             };
@@ -341,6 +366,8 @@ impl StockNoteScreen {
             | NoteField::Mfg(..)
             | NoteField::Expiry(..)
             | NoteField::Qty(..)
+            | NoteField::Preclose(..)
+            | NoteField::Reason(..)
             | NoteField::Rate(..)
             | NoteField::Narration => {}
         }
@@ -477,6 +504,7 @@ impl StockNoteScreen {
             self.shows_order(),
             asks_godown(masters),
             batch_cols,
+            self.shows_preclose(),
         );
         // An existing batch's dates are its master's, shown and not typed here.
         // A new batch number reads "HS-02 · New Number" while its cell is not typed in.
@@ -521,6 +549,8 @@ impl StockNoteScreen {
             | NoteField::Mfg(i)
             | NoteField::Expiry(i)
             | NoteField::Qty(i)
+            | NoteField::Preclose(i)
+            | NoteField::Reason(i)
             | NoteField::Rate(i) => Some(i),
             NoteField::Date | NoteField::Party | NoteField::Narration => None,
         };
@@ -549,6 +579,12 @@ impl StockNoteScreen {
             .collect();
         let count = self.draft.rows.len();
         let is_order = self.draft.kind.is_order();
+        let against: Vec<bool> = self
+            .draft
+            .rows
+            .iter()
+            .map(|r| super::order_of(&r.order_text).is_some())
+            .collect();
         let rows = &mut self.draft.rows;
         let focus = cx.focus;
         sheet::lines(
@@ -726,6 +762,32 @@ impl StockNoteScreen {
                             true,
                         );
                     }
+                    Cell::Preclose | Cell::Reason => {
+                        if !against.get(r).copied().unwrap_or(false) {
+                            return;
+                        }
+                        if matches!(cell, Cell::Preclose) {
+                            field(
+                                ui,
+                                cx,
+                                id("preclose"),
+                                NoteField::Preclose(r),
+                                &mut row.preclose_text,
+                                ("Pre-Close Qty", ""),
+                                true,
+                            );
+                        } else {
+                            field(
+                                ui,
+                                cx,
+                                id("reason"),
+                                NoteField::Reason(r),
+                                &mut row.reason_text,
+                                ("Reason for Pre-Close", ""),
+                                false,
+                            );
+                        }
+                    }
                     Cell::Rate => {
                         field(
                             ui,
@@ -755,6 +817,12 @@ impl StockNoteScreen {
         });
         let new =
             (0..self.draft.rows.len()).any(|i| self.draft.new_number_label(masters, i).is_some());
+        let preclosing = kind.takes_preclose()
+            && self
+                .draft
+                .rows
+                .iter()
+                .any(|r| !r.preclose_text.trim().is_empty());
         let total = self
             .draft
             .lines(masters, self.fy)
@@ -795,6 +863,12 @@ impl StockNoteScreen {
                 Some(NoteNotice::Info(text)) => {
                     note(left, Ink::Info, text);
                 }
+                None if preclosing => sheet::hint(
+                    left,
+                    &crate::i18n::lit(
+                        "The goods leave the godown. The pre-closed quantity leaves the order; it moves no stock.",
+                    ),
+                ),
                 None => sheet::hint(
                     left,
                     &crate::i18n::lit(batch_hint(kind, batches, new).unwrap_or(kind_hint(kind))),
