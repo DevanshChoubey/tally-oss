@@ -1488,7 +1488,7 @@
    "kind": "happy",
    "hash": "screen=sales-invoice&state=print-forex",
    "title": "Sales invoice in dollars, print preview",
-   "description": "Ctrl+P on a saved export invoice whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."
+   "description": "Ctrl+P on a saved export invoice (SI/0418, opened from the Day book) whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."
   },
   {
    "id": "day-book.print-preview",

@@ -735,7 +735,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   2026-11-30: "The Total Invoice Amount appears in both the base currency and the foreign
   currency"). The party's foreign amount prints under the grand total, after the engine has
   checked its rupee value against the total. In the app the switch is in the print card of an
-  invoice whose party owes a foreign amount (mock `sales-invoice.print-forex`), off at first;
+  invoice whose party owes a foreign amount, whether printed from the entry screen or from a
+  report's voucher (the Day Book's drill; mock `sales-invoice.print-forex`), off at first;
   `PrintSetup::base_and_foreign_total` in the API. For it, an invoice that charges no tax (an
   export under LUT or bond) now prints: its taxable value is its items', its GST rate 0%, and a
   party outside India prints "Outside India" for its GSTIN and, when the voucher has none, for the

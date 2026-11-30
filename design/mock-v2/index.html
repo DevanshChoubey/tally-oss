@@ -581,7 +581,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id":"profit-and-loss.print-config","kind":"happy","hash":"screen=profit-and-loss&state=print-config","title":"Profit and loss, print settings","description":"The print preview with the settings changed: A5 paper, 2 copies, Pages to print and First page number set; the page and the facts beside it follow."},
 {"id":"profit-and-loss.print-range-error","kind":"validation-error","hash":"screen=profit-and-loss&state=print-range-error","title":"Profit and loss, pages to print past the end","description":"Pages to print names a page the document does not have; the settings are refused in words, the preview keeps the last good pages and nothing is written."},
 {"id":"sales-invoice.print-preview","kind":"happy","hash":"screen=sales-invoice&state=print-preview","title":"Sales invoice, print preview","description":"Ctrl+P on a saved invoice shows the tax invoice page as it will print, with the print settings and Save as PDF."},
-{"id":"sales-invoice.print-forex","kind":"happy","hash":"screen=sales-invoice&state=print-forex","title":"Sales invoice in dollars, print preview","description":"Ctrl+P on a saved export invoice whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."},
+{"id":"sales-invoice.print-forex","kind":"happy","hash":"screen=sales-invoice&state=print-forex","title":"Sales invoice in dollars, print preview","description":"Ctrl+P on a saved export invoice (SI/0418, opened from the Day book) whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."},
 {"id":"day-book.print-preview","kind":"happy","hash":"screen=day-book&state=print-preview","title":"Day book, print preview","description":"Ctrl+P shows the day book as it will print: date, voucher type, number, particulars and amount, without the audit columns."},
 {"id":"journal.print-preview","kind":"happy","hash":"screen=journal&state=print-preview","title":"Journal, print preview","description":"Ctrl+P on a saved voucher without a tax invoice (journal, and likewise payment, receipt, contra and purchase) shows the voucher page: particulars with debit and credit, total and narration."},
 {"id":"gst.gstr1-failed","kind":"error","hash":"screen=gst&state=gstr1-failed","title":"GSTR-1, sections could not be built","description":"The engine could not build the GSTR-1 sections; the error is said in words and no table is shown."},
@@ -3976,14 +3976,17 @@ function printPaperInvoice(){
 }
 /* An export invoice priced in dollars (s26): "Show Base & Foreign Currency for Total" prints the party's
    foreign amount under the grand total (help.tallysolutions.com/create-and-print-a-sales-invoice-with-
-   foreign-currency/, read 2026-11-30). Ten Widgets at $10 are $100; at 82 that is 8,200.00. */
+   foreign-currency/, read 2026-11-30). Ten PVC ball valves 50 mm at $10 are $100; at 82 that is 8,200.00.
+   An export under LUT charges no tax, so the tax summary has no row. */
 function printPaperForexInvoice(){
-  const items=[{c:[1,'Widget','8481',10,'Nos','820.00','8,200.00','0%','8,200.00']}];
+  const items=[{c:[1,'PVC ball valve 50 mm','8481',10,'nos','820.00','8,200.00','0%','8,200.00']}];
   return `<h2 style="margin:0;color:#1c1b19">${esc(CO.name)}</h2><div style="color:#4a4741">Plot 14, Sample Industrial Estate, Pune, Maharashtra, 411026<br>GSTIN: ${CO.gstin}</div>`
-   +`<h2 style="margin:6px 0 0;color:#1c1b19">Tax Invoice</h2><div style="color:#4a4741">Invoice No: SI/0420<br>Date: 20-11-2026</div>`
-   +`<div style="margin-top:8px;color:#4a4741"><b>Bill to:</b><br>Name: Gulf Agro Imports<br>Address: Dubai, United Arab Emirates<br>GSTIN: Outside India<br>Place of supply: Outside India</div>`
+   +`<h2 style="margin:6px 0 0;color:#1c1b19">Tax Invoice</h2><div style="color:#4a4741">Invoice No: SI/0418<br>Date: 20-11-2026</div>`
+   +`<div style="margin-top:8px;color:#4a4741"><b>Bill to:</b><br>Name: Gulf Agro Imports<br>Address: Dubai<br>GSTIN: Outside India<br>Place of supply: Outside India</div>`
    +ptable(['#','Description','HSN/SAC','Qty','Unit','Rate','Taxable value','GST','Amount'],items,['l','l','l','r','l','r','r','r','r'])
-   +`<div style="margin-top:12px;text-align:right">Taxable value 8,200.00<br>Total tax 0.00<br>Round off 0.00<br><b>Grand total 8,200.00</b><br><b>Grand total in $ &nbsp; $ 100.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees Eight Thousand Two Hundred Only</div><div style="margin-top:10px;color:#4a4741">Supply meant for export under LUT without payment of IGST.</div>`;
+   +'<div style="margin-top:10px;font-weight:600">Tax summary</div>'
+   +ptable(['HSN/SAC','Taxable value','CGST rate','CGST','SGST rate','SGST','IGST rate','IGST','Total tax'],[],['l','r','r','r','r','r','r','r','r'])
+   +`<div style="margin-top:12px;text-align:right">Taxable value 8,200.00<br>Total tax 0.00<br>Round off 0.00<br><b>Grand total 8,200.00</b><br><b>Grand total in $ &nbsp; $ 100.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees Eight Thousand Two Hundred Only</div><div style="margin-top:10px;color:#4a4741">Goods once sold will not be taken back.</div>`;
 }
 function printPaperDayBook(){
   const day=VOUCHERS.filter(v=>v.date==='20-11-2026');
@@ -4012,7 +4015,7 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
 { /* the export invoice in dollars, printed with base and foreign totals (s26) */
   const si=SCREENS['sales-invoice'], render=si.render, key=si.key, keys=si.keys, mount=si.mount;
   si.render=function(st,p){ if(st!=='print-forex')return render.call(this,st,p);
-    return phead([['Home',hashFor('home')],['Sales invoice']],'Sales invoice SI/0420','Saved · Gulf Agro Imports · 20 Nov 2026','')+printLayout(printPaperForexInvoice(),{...PRINT_DEFAULT,forex:true,close:hashFor('sales-invoice')}); };
+    return phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Sales invoice']],'Sales invoice SI/0418','Saved · Gulf Agro Imports · 20 Nov 2026','')+printLayout(printPaperForexInvoice(),{...PRINT_DEFAULT,forex:true,close:hashFor('sales-invoice')}); };
   si.key=function(k,e,st,p){ if(st==='print-forex'){ if(k==='Escape'){go(hashFor('sales-invoice'));return true} if(k==='Ctrl+P'){go(hashFor('sales-invoice'));toast('PDF saved (mock).',true);return true} return false } return key?key.call(this,k,e,st,p):false };
   si.keys=function(st){ return st==='print-forex'?PRINT_KEYS:keys.call(this,st) };
   si.mount=function(st,p){ if(st==='print-forex')return; if(mount)return mount.call(this,st,p) };

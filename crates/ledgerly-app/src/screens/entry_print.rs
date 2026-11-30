@@ -164,7 +164,7 @@ impl EntryPrint {
 /// can show the total in base and foreign currency
 /// (help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/, read
 /// 2026-11-30).
-fn party_owes_foreign(voucher: &Voucher) -> bool {
+pub(crate) fn party_owes_foreign(voucher: &Voucher) -> bool {
     let Some(party) = voucher.party else {
         return false;
     };
