@@ -1092,6 +1092,27 @@
    "description": "Alt+C in the employee creation's Under list: the employee group creation opens on the fly (the help: a new group can be created on the fly while creating an employee). Ctrl+A saves Assembly and goes back to the employee creation with Assembly as its Under; Esc goes back to it untouched."
   },
   {
+   "id": "payroll.group-multi-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=group-multi-create",
+   "title": "Payroll, employee group multi creation",
+   "description": "Alt+H on the employee groups: Multi Create (the help: Under Employee Group is All Items or one group; each row gives the Name of Employee Group and its Under). Assembly typed in the first row, under Primary; a blank row last for the next one. Ctrl+A saves every row in one action, or none."
+  },
+  {
+   "id": "payroll.employee-multi-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=employee-multi-create",
+   "title": "Payroll, employee multi creation",
+   "description": "Alt+H on the employees: Multi Create with Under employee group All Items, the four choices that change a figure (Member of EPS, Person with disability (ESI), Applicable tax regime, Resident in India) picked once for every row and not yet picked, and rows of Employee name, Under, Date of joining and PAN. Sunita Kale typed in the first row."
+  },
+  {
+   "id": "payroll.multi-create-refused",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=multi-create-refused",
+   "title": "Payroll, multi creation refused",
+   "description": "Office typed in the first row of the employee group Multi Create and saved: the engine refuses the row, naming it, and no row is saved; Multi Create stays open to mend it."
+  },
+  {
    "id": "payroll.employee-refused",
    "kind": "validation-error",
    "hash": "screen=payroll&state=employee-refused",

@@ -124,3 +124,21 @@ fn an_empty_batch_is_refused() {
         Outcome::unsupported("Employee", "enter at least one row")
     );
 }
+
+#[test]
+fn two_rows_with_one_name_are_refused_and_save_nothing() {
+    let (_dir, mut api) = payroll_file();
+    let before = api.payroll_masters().unwrap();
+    let rows = [
+        employee(EmployeeId(0), "Sunita Kale", FACTORY),
+        employee(EmployeeId(0), "sunita kale", OFFICE),
+    ];
+    let out = api.create_employees(&rows).unwrap();
+    // provenance: derived: put_employee refuses a name recorded in any case; the second row
+    // meets the first one's name, so it is refused, naming its row.
+    assert_eq!(
+        out,
+        Outcome::unsupported("Employee", "row 2: an employee named sunita kale exists")
+    );
+    assert_eq!(api.payroll_masters().unwrap(), before, "a row was saved");
+}

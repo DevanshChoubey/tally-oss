@@ -25,14 +25,17 @@ use egui::epaint::ClippedShape;
 use egui::{Event, Key, Modifiers, RawInput, Shape};
 use ledgerly_api::Api;
 use ledgerly_api::payroll::masters::PayrollMasters;
-use ledgerly_api::payroll::rules::masters::EmployeeGroupId;
+use ledgerly_api::payroll::rules::masters::{
+    Employee, EmployeeGroupId, EmployeeId, EsiDetails, PanEntry, PfDetails, TaxRegime,
+};
 use ledgerly_app::screens::payroll::{
-    EmpPick, EmployeeDraft, PayMasterDraft, PayMasterKind, PayrollFeed, PayrollScreen, PayrollTab,
+    EmpPick, EmployeeDraft, MultiKind, MultiRow, PayMasterDraft, PayMasterKind, PayrollFeed,
+    PayrollScreen, PayrollTab,
 };
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{Clock, Outcome};
-use ledgerly_sample::payroll::FACTORY;
+use ledgerly_sample::payroll::{FACTORY, OFFICE};
 use time::OffsetDateTime;
 use time::macros::date;
 
@@ -293,4 +296,215 @@ fn a_refused_sub_form_stays_open_with_the_apis_reason() {
         s.masters().employee().is_some(),
         "the employee form did not come back"
     );
+}
+
+// ---- Item 4: Multi Create (Alt+H) ----
+
+fn row(name: &str, under: Option<EmployeeGroupId>) -> MultiRow {
+    MultiRow {
+        name: name.to_owned(),
+        under,
+        ..MultiRow::default()
+    }
+}
+
+fn worker_row(name: &str, under: EmployeeGroupId, joined: &str, pan: &str) -> MultiRow {
+    MultiRow {
+        name: name.to_owned(),
+        under: Some(under),
+        joined: joined.to_owned(),
+        pan: pan.to_owned(),
+    }
+}
+
+/// The Masters tab on `kind` with Multi Create open (Alt+H).
+fn multi(name: &str, kind: PayMasterKind) -> (PayrollScreen, AppCtx, Vec<String>) {
+    let (mut s, mut app) = on_kind(file(name, true), kind);
+    let painted = settle(&mut s, &mut app, &[key(Key::H, Modifiers::ALT)]);
+    assert!(s.multi_create().is_some(), "Alt+H opened no Multi Create");
+    (s, app, painted)
+}
+
+#[test]
+fn alt_h_on_the_groups_creates_several_groups_in_one_save() {
+    let (mut s, mut app, painted) = multi("s26_cp7_multi_groups.ledgerly", PayMasterKind::Groups);
+    assert_eq!(s.multi_create().map(|m| m.kind), Some(MultiKind::Groups));
+    // provenance: derived: the help's Multi Create fields (Under Employee Group, Name of
+    // Employee Group, Under), All Items to start with.
+    assert_all(
+        &painted,
+        &[
+            "Employee group multi creation",
+            "Under employee group",
+            "All Items",
+            "Name of employee group",
+            "Under",
+        ],
+    );
+    s.multi_create_mut().unwrap().rows =
+        vec![row("Assembly", None), row("Night shift", Some(FACTORY))];
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    assert_eq!(s.notice(), Some("Saved: Assembly, Night shift"));
+    assert!(s.multi_create().is_none(), "Multi Create stayed open");
+    let m = masters(&s);
+    // provenance: derived: the sample's groups are 1 and 2, so the rows take 3 and 4.
+    assert_eq!(m.groups[&EmployeeGroupId(3)].name, "Assembly");
+    assert_eq!(m.groups[&EmployeeGroupId(3)].under, None);
+    assert_eq!(m.groups[&EmployeeGroupId(4)].name, "Night shift");
+    assert_eq!(m.groups[&EmployeeGroupId(4)].under, Some(FACTORY));
+}
+
+#[test]
+fn a_refused_group_row_shows_the_apis_reason_and_saves_no_row() {
+    let (mut s, mut app, _) = multi("s26_cp7_multi_refused.ledgerly", PayMasterKind::Groups);
+    let groups = masters(&s).groups;
+    s.multi_create_mut().unwrap().rows = vec![row("Assembly", None), row("Office", None)];
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    // provenance: derived: Api::create_employee_groups names the row of put_employee_group's
+    // refusal of a recorded name.
+    assert_eq!(
+        s.notice(),
+        Some("Not saved: Employee group: row 2: a group named Office exists")
+    );
+    assert!(
+        s.multi_create().is_some(),
+        "the refused Multi Create closed"
+    );
+    assert_eq!(masters(&s).groups, groups, "a row was saved");
+}
+
+#[test]
+fn under_employee_group_puts_every_row_under_that_group() {
+    let (mut s, mut app, _) = multi("s26_cp7_multi_every.ledgerly", PayMasterKind::Groups);
+    let mc = s.multi_create_mut().unwrap();
+    mc.every = Some(Some(OFFICE));
+    mc.rows = vec![row("Accounts", None), row("Stores", Some(FACTORY))];
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    assert_eq!(s.notice(), Some("Saved: Accounts, Stores"));
+    let m = masters(&s);
+    // provenance: derived: the help's "Under Employee Group" set to a group puts each row
+    // under it.
+    assert_eq!(m.groups[&EmployeeGroupId(3)].under, Some(OFFICE));
+    assert_eq!(m.groups[&EmployeeGroupId(4)].under, Some(OFFICE));
+}
+
+#[test]
+fn esc_closes_multi_create_and_saves_nothing() {
+    let (mut s, mut app, _) = multi("s26_cp7_multi_esc.ledgerly", PayMasterKind::Groups);
+    let groups = masters(&s).groups;
+    s.multi_create_mut().unwrap().rows = vec![row("Assembly", None)];
+    let (_, popped) = settle_with(&mut s, &mut app, &[plain(Key::Escape)]);
+    assert!(!popped, "Esc left the screen");
+    assert!(s.multi_create().is_none(), "Esc left Multi Create open");
+    assert_eq!(masters(&s).groups, groups, "a row was saved");
+}
+
+#[test]
+fn employee_multi_create_needs_the_four_choices_then_saves_every_row() {
+    let (mut s, mut app, painted) =
+        multi("s26_cp7_multi_employees.ledgerly", PayMasterKind::Employees);
+    assert_eq!(s.multi_create().map(|m| m.kind), Some(MultiKind::Employees));
+    assert_all(
+        &painted,
+        &[
+            "Employee multi creation",
+            "Under employee group",
+            "Employee name",
+            "Date of joining",
+            "PAN",
+            "Member of EPS",
+            "Person with disability (ESI)",
+            "Applicable tax regime",
+            "Resident in India",
+        ],
+    );
+    let before = masters(&s).employees;
+    s.multi_create_mut().unwrap().rows = vec![
+        worker_row("Sunita Kale", FACTORY, "02-11-2026", "ZZZZZ0104Z"),
+        worker_row("Kiran Joshi", OFFICE, "03-11-2026", "PANNOTAVBL"),
+    ];
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    // provenance: derived: the employee form's own refusal of a choice not made (EmployeeDraft::
+    // build asks for Member of EPS first), naming the row.
+    assert_eq!(
+        s.notice(),
+        Some("Not saved: Employee: row 1: choose Member of EPS")
+    );
+    assert_eq!(masters(&s).employees, before, "a row was saved");
+    let choices = &mut s.multi_create_mut().unwrap().choices.statutory;
+    choices.eps_member = Some(true);
+    choices.esi_disabled = Some(false);
+    choices.tax_regime = Some(TaxRegime::Section202);
+    choices.resident = Some(true);
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    assert_eq!(s.notice(), Some("Saved: Sunita Kale, Kiran Joshi"));
+    assert!(s.multi_create().is_none(), "Multi Create stayed open");
+    let m = masters(&s);
+    // provenance: derived, by hand: the row's fields and the four choices, nothing else
+    // filled; the sample's employees are 1 to 3, so the rows take 4 and 5.
+    let wanted = Employee {
+        id: EmployeeId(4),
+        name: "Sunita Kale".to_owned(),
+        group: Some(FACTORY),
+        joined: date!(2026 - 11 - 02),
+        number: String::new(),
+        designation: String::new(),
+        location: String::new(),
+        gender: None,
+        date_of_birth: None,
+        blood_group: String::new(),
+        address: String::new(),
+        bank: None,
+        pan: PanEntry::Pan("ZZZZZ0104Z".to_owned()),
+        aadhaar: String::new(),
+        pf: PfDetails {
+            eps_member: true,
+            ..PfDetails::default()
+        },
+        esi: EsiDetails::default(),
+        pran: String::new(),
+        pt_state: None,
+        tax_regime: TaxRegime::Section202,
+        resident: true,
+        previous_employment: Vec::new(),
+        resigned: None,
+        leaving_reason: String::new(),
+    };
+    assert_eq!(m.employees.get(&EmployeeId(4)), Some(&wanted));
+    let kiran = m.employees.get(&EmployeeId(5));
+    assert_eq!(kiran.map(|e| e.name.as_str()), Some("Kiran Joshi"));
+    assert_eq!(kiran.map(|e| e.pan.clone()), Some(PanEntry::NotAvailable));
+    assert_eq!(kiran.map(|e| e.group), Some(Some(OFFICE)));
+}
+
+#[test]
+fn a_refused_employee_row_shows_the_apis_reason_and_saves_no_row() {
+    let (mut s, mut app, _) = multi(
+        "s26_cp7_multi_emp_refused.ledgerly",
+        PayMasterKind::Employees,
+    );
+    let before = masters(&s).employees;
+    let mc = s.multi_create_mut().unwrap();
+    let choices = &mut mc.choices.statutory;
+    choices.eps_member = Some(true);
+    choices.esi_disabled = Some(false);
+    choices.tax_regime = Some(TaxRegime::Regular);
+    choices.resident = Some(true);
+    mc.rows = vec![
+        worker_row("Sunita Kale", FACTORY, "02-11-2026", "ZZZZZ0104Z"),
+        worker_row("Kiran Joshi", OFFICE, "03-11-2026", "ABC"),
+    ];
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    // provenance: derived: check_employee's refusal of a PAN that is not one, named by row.
+    assert_eq!(
+        s.notice(),
+        Some(
+            "Not saved: Employee: row 2: 'ABC' is not a PAN (five letters, four digits, a letter); use PANAPPLIED, PANINVALID or PANNOTAVBL when there is none"
+        )
+    );
+    assert!(
+        s.multi_create().is_some(),
+        "the refused Multi Create closed"
+    );
+    assert_eq!(masters(&s).employees, before, "a row was saved");
 }

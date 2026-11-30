@@ -306,6 +306,13 @@ impl PayrollScreen {
                     }
                     PayrollTab::Statutory => self.draw_statutory(ui, data),
                     PayrollTab::IncomeTax => self.draw_income_tax(ui, data),
+                    PayrollTab::Masters if self.multi.is_some() => {
+                        if let Some(mc) = self.multi.as_mut() {
+                            let cmds =
+                                super::multi_create_draw::draw(ui, mc, &data.masters, &self.tr);
+                            clicked.extend(cmds.into_iter().map(Cmd::Multi));
+                        }
+                    }
                     PayrollTab::Masters => {
                         let cmds = super::masters_draw::draw(
                             ui,

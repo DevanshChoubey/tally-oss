@@ -23,6 +23,8 @@ mod employee_form;
 mod fetch;
 mod masters_draw;
 mod masters_tab;
+mod multi_create;
+mod multi_create_draw;
 mod pay_head_draw;
 mod pay_head_form;
 mod process_dates;
@@ -50,6 +52,7 @@ pub use masters_tab::{
     GroupDraft, MasterForm, MastersTab, PayMasterDraft, PayMasterKind, PickField, SettingsForm,
     TypeDraft, UnitDraft,
 };
+pub use multi_create::{MPick, MultiCreate, MultiKind, MultiRow};
 pub use pay_head_form::{
     CalcKind, ComputeKind, HeadPick, PayHeadBooks, PayHeadDraft, PayHeadForm, PerDayKind,
     RevisionDraft, SlabDraft, SlabKind,
@@ -139,6 +142,8 @@ enum Cmd {
     Settings,
     /// A key or click of the attendance tab's vouchers.
     Attend(attendance_tab::ACmd),
+    /// A key or click of the open Multi Create.
+    Multi(multi_create::MuCmd),
 }
 
 /// What a post came back with.
@@ -176,6 +181,8 @@ pub struct PayrollScreen {
     dates: ProcessDates,
     /// The open F4 or Alt+F2 list.
     pick: Option<ScreenPick>,
+    /// The open Multi Create (Alt+H on the employee groups or employees).
+    multi: Option<MultiCreate>,
     /// The strings of the current language.
     tr: Tr,
 }
@@ -200,6 +207,7 @@ impl PayrollScreen {
             pending_attendance: false,
             dates: ProcessDates::default(),
             pick: None,
+            multi: None,
             tr: crate::i18n::current(),
         }
     }
@@ -360,6 +368,7 @@ impl PayrollScreen {
             || self.action.is_pending()
             || self.masters.busy()
             || self.attendance.busy()
+            || self.multi.as_ref().is_some_and(MultiCreate::busy)
             || matches!(self.feed, PayrollFeed::Loading)
     }
 
@@ -460,6 +469,7 @@ impl PayrollScreen {
             Some(Done::Lost) => self.notice = Some((self.tr.t("payroll.lost"), true)),
             None => {}
         }
+        self.poll_multi();
         if let Some((text, bad)) = self.masters.poll(&self.tr) {
             self.wanted |= !bad;
             self.notice = Some((text, bad));
@@ -503,6 +513,7 @@ impl PayrollScreen {
             | Cmd::Quarter
             | Cmd::NextProcess
             | Cmd::ProcessDates
+            | Cmd::Multi(_)
             | Cmd::Post => ScreenAction::Stay,
         }
     }
@@ -528,6 +539,7 @@ impl PayrollScreen {
             }
             Cmd::Master(c) => self.master(c, worker),
             Cmd::Attend(c) => self.attend(c, worker),
+            Cmd::Multi(c) => self.multi_cmd(c, worker),
             Cmd::Down | Cmd::Up if self.tab == PayrollTab::Attendance => {
                 let len = self.data().map_or(0, |d| attendance_context(d).0.len());
                 self.attendance.step(cmd == Cmd::Down, len);
@@ -839,6 +851,9 @@ impl Screen for PayrollScreen {
         if let Some(pick) = &self.pick {
             return tr.t(screen_pick::caption_key(pick.kind));
         }
+        if let Some(mc) = &self.multi {
+            return tr.t(mc.title_key());
+        }
         if let Some(heading) = self.masters.settings().and(self.masters.form_title(tr)) {
             return heading;
         }
@@ -877,6 +892,20 @@ impl Screen for PayrollScreen {
                 KeyHint::new("Ctrl+Enter", tr.t("payroll.settings.title")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ];
+        }
+        if let Some(mc) = &self.multi {
+            return if mc.pick.is_some() {
+                vec![
+                    KeyHint::new("Up/Down", tr.t("payroll.masters.key.move")),
+                    KeyHint::new("Enter", tr.t("payroll.masters.key.choose")),
+                    KeyHint::new("Esc", tr.t("payroll.masters.key.close")),
+                ]
+            } else {
+                vec![
+                    KeyHint::new("Ctrl+A", tr.t("payroll.masters.key.save")),
+                    KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")),
+                ]
+            };
         }
         if self.pick.is_some() {
             return vec![
@@ -972,12 +1001,19 @@ impl Screen for PayrollScreen {
         let worker = ctx.api.as_ref();
         let mut action = ScreenAction::Stay;
         let mut keys: Vec<Cmd> = Vec::new();
-        if self.pick.is_some() {
+        if let Some(mc) = self.multi.as_ref() {
+            // The open Multi Create has the keyboard.
+            keys = multi_create::read_keys(ui, mc.pick.is_some())
+                .into_iter()
+                .map(Cmd::Multi)
+                .collect();
+        } else if self.pick.is_some() {
             // The open F4 or Alt+F2 list has the keyboard.
             for p in screen_pick::read_keys(ui) {
                 self.pick_key(p);
             }
         } else {
+            self.read_multi_open(ui);
             keys = self.read_all_keys(ui);
         }
         for cmd in keys {

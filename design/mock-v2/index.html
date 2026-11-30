@@ -528,6 +528,9 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payroll.employee-list","kind":"happy","hash":"screen=payroll&state=employee-list","title":"Payroll, employees","description":"The Masters tab on the employees, by name: Arjun Rao, Meera Shah and Ravi Patil, with their group, number, designation and date of joining."},
  {"id":"payroll.employee-create","kind":"happy","hash":"screen=payroll&state=employee-create","title":"Payroll, employee creation","description":"Alt+C on the employees: the name Sunita Kale typed and the Under list open on Primary and the recorded groups; the general, bank, statutory and separation sections still empty, the choices that change a figure not yet made."},
  {"id":"payroll.employee-under-create","kind":"happy","hash":"screen=payroll&state=employee-under-create","title":"Payroll, employee group created from the employee form","description":"Alt+C in the employee creation's Under list: the employee group creation opens on the fly (the help: a new group can be created on the fly while creating an employee). Ctrl+A saves Assembly and goes back to the employee creation with Assembly as its Under; Esc goes back to it untouched."},
+ {"id":"payroll.group-multi-create","kind":"happy","hash":"screen=payroll&state=group-multi-create","title":"Payroll, employee group multi creation","description":"Alt+H on the employee groups: Multi Create (the help: Under Employee Group is All Items or one group; each row gives the Name of Employee Group and its Under). Assembly typed in the first row, under Primary; a blank row last for the next one. Ctrl+A saves every row in one action, or none."},
+ {"id":"payroll.employee-multi-create","kind":"happy","hash":"screen=payroll&state=employee-multi-create","title":"Payroll, employee multi creation","description":"Alt+H on the employees: Multi Create with Under employee group All Items, the four choices that change a figure (Member of EPS, Person with disability (ESI), Applicable tax regime, Resident in India) picked once for every row and not yet picked, and rows of Employee name, Under, Date of joining and PAN. Sunita Kale typed in the first row."},
+ {"id":"payroll.multi-create-refused","kind":"validation-error","hash":"screen=payroll&state=multi-create-refused","title":"Payroll, multi creation refused","description":"Office typed in the first row of the employee group Multi Create and saved: the engine refuses the row, naming it, and no row is saved; Multi Create stays open to mend it."},
  {"id":"payroll.employee-refused","kind":"validation-error","hash":"screen=payroll&state=employee-refused","title":"Payroll, employee refused","description":"Arjun Rao altered with the PAN ZZZZZ01Z and saved: the engine refuses it as not a PAN and the form stays open."},
  {"id":"payroll.pay-head-list","kind":"happy","hash":"screen=payroll&state=pay-head-list","title":"Payroll, pay heads","description":"The Masters tab on the pay heads, by name: each with its pay head type, its group and its calculation type, from Basic Pay on attendance to TDS on Salary on the income tax slab."},
  {"id":"payroll.pay-head-attendance","kind":"happy","hash":"screen=payroll&state=pay-head-attendance","title":"Payroll, pay head on attendance","description":"Ctrl+Enter on Basic Pay: an earning under Indirect Expenses worked on attendance, Present over the months' calendar period, rounded normally to the rupee."},
@@ -2578,7 +2581,7 @@ const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/
    end)". The engine processes one calendar month at a time and refuses any other period with its reason
    (Api::payroll_draft); a blank From or To is not built (PARITY-GAPS). */
 const PAY_PROCESS_REFUSED=`<div class="note warn" role="status">${ic('alert')}<span>Not shown: Payroll voucher: Ledgerly processes payroll one calendar month at a time</span></div>`;
-function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'employee-under-create':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7,'attendance-list':3,'attendance-voucher':3,'attendance-autofill':3,'attendance-refused':3,'process-dates':4,'pick-employee':2,'pick-month':3}[st]||1;
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'employee-under-create':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7,'attendance-list':3,'attendance-voucher':3,'attendance-autofill':3,'attendance-refused':3,'process-dates':4,'pick-employee':2,'pick-month':3,'group-multi-create':7,'employee-multi-create':7,'multi-create-refused':7}[st]||1;
   return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','settings-view']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 /* The F4 and Alt+F2 lists (round s26, cp7): a type-ahead under the tabs. F4 lists the employee groups and All
    employees (the employees on the pay slip and Form 16), Alt+F2 the months with a posted salary or an attendance
@@ -2621,6 +2624,13 @@ const PAY_SET_FOOT='Saving the settings posts nothing. Esc goes back.';
    assumed; the separation fields are the employee master's. Previous employment, salary details, contact and
    passport details are not built (PARITY-GAPS). The sample's employees are Ravi Patil (E001, Fitter) and Arjun Rao
    (E002, Welder) in Factory and Meera Shah (E003, Accounts Manager) in Office, all joined 01-04-2026. */
+function payMulti(title,emp,names){const span=emp?'':' span2',gap='<div class="span2"></div>';
+  let f=payPick('Under employee group','All Items',1)+(emp?payPick('Member of EPS','')+payPick('Person with disability (ESI)','')+payPick('Applicable tax regime','')+payPick('Resident in India','')+gap:gap);
+  [...names,''].forEach((n,i)=>{const lab=x=>i?'&nbsp;':x;
+   f+=`<div class="fld${span}"><label>${lab(emp?'Employee name':'Name of employee group')}</label><input aria-label="${emp?'Employee name':'Name of employee group'}" value="${esc(n)}"></div>`
+    +`<div class="fld${span}"><label>${lab('Under')}</label><input aria-label="Under" value="Primary" readonly></div>`
+    +(emp?`<div class="fld"><label>${lab('Date of joining')}</label><input aria-label="Date of joining" value=""></div><div class="fld"><label>${lab('PAN')}</label><input aria-label="PAN" value=""></div>`:'')});
+  return paySheet(title,f,'Every row is saved together, or none is. Esc goes back to the list.')}
 function payEmployee(v,under){return payIn('Name',v.name,1)+(under||payPick('Under',v.under))+payIn('Date of joining',v.joined)+payPick('Define salary details','No')
   +payH('General information')+payIn('Employee number',v.number)+payIn('Designation',v.des)+payIn('Location',v.loc)+payPick('Gender',v.gender)
   +payIn('Blood group','')+payIn('Date of birth',v.dob)+payIn('Address','',1)
@@ -2728,6 +2738,8 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='employee-list')return head+payKinds(4)+payMasterKeys()+`<div class="card"><table class="t"><thead><tr><th>Name</th><th>Under</th><th>Number</th><th>Designation</th><th>Date of joining</th></tr></thead><tbody>
      ${[['Arjun Rao','Factory','E002','Welder'],['Meera Shah','Office','E003','Accounts Manager'],['Ravi Patil','Factory','E001','Fitter']].map(([n,g,no,d],i)=>`<tr${i===0?' class="sel"':''}><td>${n}</td><td>${g}</td><td>${no}</td><td>${d}</td><td>01-04-2026</td></tr>`).join('')}</tbody></table></div>`;
   if(st==='employee-create')return head+paySheet('Employee creation',payEmployee({name:'Sunita Kale',joined:'',number:'',des:'',loc:'',gender:'',dob:'',pan:'',uan:'',pfno:'',eps:'',pfj:'',esi:'',dis:'',pt:'',regime:'',res:''},PAY_UNDER_OPEN),PAY_EMP_FOOT);
+  if(st==='group-multi-create'||st==='multi-create-refused')return head+(st==='multi-create-refused'?`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Employee group: row 1: a group named Office exists</span></div>`:'')+payMulti('Employee group multi creation',false,[st==='multi-create-refused'?'Office':'Assembly']);
+  if(st==='employee-multi-create')return head+payMulti('Employee multi creation',true,['Sunita Kale']);
   if(st==='employee-under-create')return head+paySheet('Employee group creation',`<div class="fld span2"><label>Name</label><input aria-label="Name" value="Assembly"></div>`+payPick('Under','Primary')+payPick('Define salary details','No'));
   if(st==='employee-refused')return head+`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Employee: 'ZZZZZ01Z' is not a PAN (five letters, four digits, a letter); use PANAPPLIED, PANINVALID or PANNOTAVBL when there is none</span></div>`
      +paySheet('Employee alteration',payEmployee({name:'Arjun Rao',under:'Factory',joined:'01-04-2026',number:'E002',des:'Welder',loc:'Satara',gender:'Male',dob:'12-03-1991',pan:'ZZZZZ01Z',uan:'100456780002',pfno:'MH/STA/0045678/000/0000002',eps:'Yes',pfj:'01-04-2026',esi:'3100456702',dis:'No',pt:'Maharashtra',regime:'Tax regime under section 202',res:'Yes'}),PAY_EMP_FOOT);
@@ -2824,6 +2836,12 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(k==='Alt+F2'&&!off(st)){toast('Lists the months to choose from (mock).');return true}
   if(st==='income-tax'&&k==='Q'){toast('Shows the next quarter (mock).');return true}
   if(st==='masters'&&k==='Alt+C'){go(hashFor('payroll','group-create'));return true}
+  if(st==='masters'&&k==='Alt+H'){go(hashFor('payroll','group-multi-create'));return true}
+  if(st==='employee-list'&&k==='Alt+H'){go(hashFor('payroll','employee-multi-create'));return true}
+  if(st==='group-multi-create'&&k==='Ctrl+A'){toast('Saves every row through the engine in one action, or none (mock).',true);return true}
+  if(st==='employee-multi-create'&&k==='Ctrl+A'){toast('Saves every row through the engine in one action, or none (mock).',true);return true}
+  if(['group-multi-create','multi-create-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','masters'));return true}
+  if(st==='employee-multi-create'&&k==='Escape'){go(hashFor('payroll','employee-list'));return true}
   if(st==='employee-list'&&k==='Alt+C'){go(hashFor('payroll','employee-create'));return true}
   if(st==='employee-list'&&k==='Ctrl+Enter'){toast('Opens the alteration of the employee under the cursor (mock).');return true}
   if(st==='employee-list'&&(k==='Alt+Right'||k==='Alt+Left')){toast('Shows the next or the previous kind of master (mock).');return true}
@@ -2864,6 +2882,8 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='settings'||st==='settings-new')return [['',st==='settings'?'Payroll settings alteration':'Payroll settings'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(st==='employee-create')return [['','Employee creation'],['Up/Down','Move'],['Enter','Choose'],['Alt+C','Create'],['Esc','Close']];
   if(st==='employee-under-create')return [['','Employee group creation'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='group-multi-create'||st==='multi-create-refused')return [['','Employee group multi creation'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='employee-multi-create')return [['','Employee multi creation'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(st==='employee-refused')return [['','Employee alteration'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(['pay-head-attendance','pay-head-computed','pay-head-pt','pay-head-refused'].includes(st))return [['','Pay head alteration'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(['salary-edit','salary-copy','salary-refused'].includes(st))return [['',st==='salary-copy'?'Salary details creation':'Salary details alteration'],['Ctrl+A','Save'],['Alt+Up/Down','Move line'],['Esc','Cancel']];
