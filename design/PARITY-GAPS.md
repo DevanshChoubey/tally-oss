@@ -2397,13 +2397,45 @@ outstandings and Form 26Q pages), which say Form 140 and Form 143 replace Form 2
 tax year 2026-27. The rule packs (`crates/ledgerly-tds/src/pack.rs`) cite the provision on every
 rate.
 
-- **NOT BUILT** natures of payment other than contractor (194C / 393(1) Sl. 6(i)), commission
-  (194H / Sl. 1(ii)), professional and technical fees and director's remuneration (194J /
-  Sl. 6(iii)): rent (194-I / Sl. 2(ii)) needs the period of the rent; interest under the 2025 Act
-  needs "rates in force"; purchase of goods (194Q / Sl. 8(ii)) and non-residents (195, Form 27Q)
-  are not modelled.
+- Natures of payment, each rate and threshold read 2026-11-30 in the built-in browser on
+  incometaxindia.gov.in and cited in the rule pack: contractor (194C / 393(1) Sl. 6(i)),
+  commission (194H / Sl. 1(ii)), professional and technical fees and director's remuneration
+  (194J / Sl. 6(iii)); since S27 benefits or perquisites (194R / Sl. 8(iv), 10% over Rs 20,000
+  in the year), virtual digital assets (194S / Sl. 8(vi), 1%; Rs 50,000 or Rs 10,000 by payer
+  under the 1961 Act), purchase of goods (194Q / Sl. 8(ii), 0.1% of the year's purchases from a
+  seller above Rs 50 lakh, by a buyer; 5% without PAN) and interest other than on securities by
+  a payer other than a bank (2025 Sl. 5(iii), 10% over Rs 10,000 in the year, tax year 2026-27
+  only). Whether the company is a buyer is answered per financial year on the details form
+  (`tds deductor --buyer-year Y --buyer yes|no`); an unanswered year is refused.
+- **DELIBERATE** rent (194-I / 2025 Sl. 2(ii)) is not built. The 1961 proviso (as substituted by
+  Act 7 of 2025 from 1-4-2025, footnote 40) excuses rent "credited or paid for a month or part of
+  a month" that does not exceed Rs 50,000, and Sl. 2 has the same monthly limit. A voucher does
+  not carry the month or months its rent is for: one bill of Rs 1,20,000 for a quarter is Rs
+  40,000 a month (no tax), while two bills for one month can cross the limit together, so
+  deducting from voucher amounts or dates risks a wrong figure either way. The rent before
+  1-4-2025 is not sourced (the page shows only the substituted text), and a payer within the
+  turnover limit falls under 194-IB / Sl. 2(i), which Form 140 lists no code for.
+- **NOT BUILT** interest under the 1961 Act (194A) and interest from 1-4-2027: the rate is "the
+  rates in force", and only the Finance Act 2026 First Schedule Part II
+  (incometaxindia.gov.in/finance-acts, read 2026-11-30) was read, which gives 10% for tax year
+  2026-27; the Finance Act 2025 rates for 2025-26 were not read. Interest paid by a bank, a
+  co-operative bank or a post office (Sl. 5(ii), Rs 50,000 or Rs 1,00,000 for a senior citizen)
+  is not built: the deductee's age is not recorded.
+- **NOT BUILT** non-residents (195 / 393(2), Form 27Q): rates in force with treaty rates; the
+  Form 27Q file format was not fetched. Perquisites and virtual digital assets paid in kind
+  (Form 140 codes 1034 and 1038) are not built: the tax is paid by the payer before release,
+  which no voucher records.
+- **DELIBERATE** a purchase-of-goods row in Form 26Q or 140 carries the bill as the amount paid
+  ("Mention the Amount paid to deductee", 26Q sheet version 7.8) while the tax is on the excess
+  over Rs 50 lakh: the row's tax is then not the rate times its amount, and the validation
+  utility may question it. Reporting only the excess would understate the amount paid.
+- **DELIBERATE** a virtual digital asset under the 2025 Act paid by an individual or HUF within
+  the turnover limit is refused: Sl. 12(a) of s.393(4) gives Rs 50,000 for a payer within the
+  limit and with no business income, joining the two by neither "and" nor "or".
 - **NOT BUILT** TDS on an advance or at payment (the party debited), and TCS at receipt
-  (206C(1F)/(1H)): only the deduction at credit on a purchase or journal and the collection at
+  (206C(1F) motor vehicles of a value above Rs 10 lakh and other notified goods, 1%; 206C(1H)
+  goods above Rs 50 lakh, 0.1%, which "shall not apply from the 1st day of April, 2025"; both
+  "at the time of receipt", read 2026-11-30): only the deduction at credit on a purchase or journal and the collection at
   debit on a sale are worked out. Several natures in one voucher, and TDS on an item invoice, are
   refused (`Unsupported`), not split. The product's help shows the advance payment itself
   (help.tallysolutions.com/docs/te9rel65/Tax_India/tds/tds-on-advance-payment.htm and

@@ -100,6 +100,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   take the contact details the file needs (branch, e-mail, phone, and the responsible person's
   PAN, address, state, PIN code, e-mail and mobile). Commands: `ledgerly tds statement`, and
   `ledgerly tds deductor --branch --email --responsible-pan ...`.
+  New natures of payment: benefits or perquisites (194R / 393(1) Sl. 8(iv)), virtual digital
+  assets (194S / Sl. 8(vi)), purchase of goods (194Q / Sl. 8(ii), on the year's purchases above
+  Rs 50 lakh, by a buyer) and interest other than on securities by a payer other than a bank
+  (Sl. 5(iii), tax year 2026-27). The details form asks whether the company is a buyer this
+  financial year; `ledgerly tds deductor --buyer-year 2026 --buyer yes|no`.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.

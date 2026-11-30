@@ -1135,6 +1135,29 @@ impl TdsScreen {
                 &mut d.designation,
                 "",
             );
+            if self.tax == TaxKind::Tds {
+                ui.add_space(8.0);
+                let answers = [None, Some(true), Some(false)];
+                let names = [
+                    tr.t("tds.details.buyer_unanswered"),
+                    tr.t("tds.details.buyer_yes"),
+                    tr.t("tds.details.buyer_no"),
+                ];
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let at = answers.iter().position(|a| *a == d.buyer).unwrap_or(0);
+                if let Some(i) = plist(ui, &tr.t("tds.details.buyer"), &names, at)
+                    && let Some(answer) = answers.get(i)
+                {
+                    clicked.push(Cmd::SetBuyer(*answer));
+                }
+                ui.add_space(4.0);
+                para(
+                    ui,
+                    &tr.t("tds.details.buyer_hint"),
+                    TEXT_META,
+                    tokens(ui).text_3,
+                );
+            }
             ui.add_space(14.0);
             ui.label(
                 RichText::new(tr.t("tds.details.for_statement"))

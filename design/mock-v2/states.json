@@ -879,7 +879,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=details",
    "title": "TDS company details and ledger roles",
-   "description": "The company's TAN, deductor type and person responsible, the contact details the statement file needs (branch, e-mail, phone, and the responsible person's PAN, address, state, PIN code, e-mail and mobile), and each ledger's TDS role: deductee, nature of payment or duty ledger."
+   "description": "The company's TAN, deductor type and person responsible, whether the company is a buyer for purchase of goods this financial year (not answered), the contact details the statement file needs (branch, e-mail, phone, and the responsible person's PAN, address, state, PIN code, e-mail and mobile), and each ledger's TDS role: deductee, nature of payment or duty ledger."
   },
   {
    "id": "tds.not-enabled",
