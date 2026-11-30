@@ -533,6 +533,18 @@ impl Api {
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // A receipt's answer does not depend on its TCS lines: where nothing applies (from
+        // 1-4-2025, or not a seller) the receipt is left as entered, with any TCS line on it.
+        if shape.bank.is_some() {
+            match self.tcs_working(&voucher)? {
+                Outcome::Value(Some(_)) => {}
+                Outcome::Value(None) => {
+                    voucher.extra.remove(TCS_WORKING_KEY);
+                    return Ok(Outcome::Value(voucher));
+                }
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            }
+        }
         let is_duty = |l: LedgerId| matches!(roles.get(&l), Some(TcsLedgerRole::Duty { .. }));
         // On a sale the buyer is debited with the tax; on a receipt, the cash or bank ledger.
         let (raised_index, raised) = shape.bank.unwrap_or((shape.party_index, shape.party));
@@ -668,17 +680,20 @@ fn is_receipt(books: &Books, v: &Voucher) -> bool {
     books.masters.voucher_types.get(&v.type_id).map(|t| t.base) == Some(BaseVoucherKind::Receipt)
 }
 
-/// The amounts received from `party` on receipt vouchers earlier in the financial year.
+/// The amounts received from `party` on receipt vouchers earlier in the financial year: dated
+/// before `current`, or on its date and entered before it (a lower id; a voucher not yet entered,
+/// id 0, comes after every voucher of its date).
 fn earlier_receipts(books: &Books, current: &Voucher, party: LedgerId) -> Result<Paise, ApiError> {
     let year = FinancialYear::containing(current.date)
         .and_then(FinancialYear::period)
         .map_err(ledgerly_tds::TdsError::from)?;
+    let order = |v: &Voucher| (v.date, if v.id.0 == 0 { u64::MAX } else { v.id.0 });
     let mut total = Paise::ZERO;
     for v in books.vouchers.values() {
         if !counts(v)
             || v.id == current.id
             || !year.contains(v.date)
-            || v.date > current.date
+            || order(v) >= order(current)
             || !is_receipt(books, v)
         {
             continue;
@@ -819,7 +834,8 @@ fn tcs_shape(
     if line.amount.side != DrCr::Dr {
         return unsupported(
             "TCS where the buyer is credited",
-            "TCS at receipt (an advance) is not built; collect on the sale that debits the buyer.",
+            "TCS on goods is collected on the sale that debits the buyer; at receipt only for \
+             the sale of goods (s.206C(1H)), on a receipt without goods ledgers.",
         );
     }
     Ok(Outcome::Value(Some(TcsShape {

@@ -218,8 +218,8 @@ fn the_answer_is_set_only_on_a_buyer_and_kept_by_a_new_buyer_type() {
     );
 }
 
-/// Q2 of 2024-25: the July receipt's row takes collection code R, the amount received
-/// 2500000.00 and the tax 1500.00 (DD fields 33, 22 and 17).
+/// Q2 of 2024-25: the July receipt's row takes the tax 1500.00, the amount received
+/// 2500000.00, the rate 0.1000 and collection code R (27EQ v6.9 DD fields 14, 22, 26 and 33).
 #[test]
 fn the_receipts_row_takes_collection_code_r() {
     let (_dir, mut api) = seller_file(ReceiptCollection::Collect);
@@ -264,4 +264,42 @@ fn the_receipts_row_takes_collection_code_r() {
         (dd[13], dd[21], dd[25], dd[32]),
         ("1500.00", "2500000.00", "0.1000", "R")
     );
+}
+
+#[test]
+fn a_hand_entered_tcs_line_on_a_receipt_from_1_april_2025_is_kept() {
+    // Nothing applies from 1-4-2025, so a TCS line the user entered (for another provision) is
+    // left as entered, with the bank's debit.
+    let (_dir, api) = seller_file(ReceiptCollection::Collect);
+    let v = voucher(
+        1,
+        BaseVoucherKind::Receipt,
+        date!(2025 - 04 - 10),
+        vec![
+            line(BANK, SignedAmount::dr(rs(6_006_000))),
+            line(SCRAP_BUYER, SignedAmount::cr(rs(6_000_000))),
+            line(TCS_ANY, SignedAmount::cr(rs(6_000))),
+        ],
+    );
+    assert_eq!(tcs_applied(&api, v.clone()), v);
+}
+
+#[test]
+fn receipts_on_one_day_count_in_the_order_they_were_entered() {
+    // provenance: derived — two receipts of 30,00,000 on 3 June: the first is within Rs 50
+    // lakh; the second takes the year to 60,00,000 and collects on 10,00,000 x 0.1% = 1,000.00.
+    // Applying the first again leaves it as it was; a third on the same day, not yet entered
+    // (id 0), counts both: 5,00,000 x 0.1% = 500.00.
+    let (_dir, mut api) = seller_file(ReceiptCollection::Collect);
+    let first = tcs_applied(&api, receipt(1, date!(2024 - 06 - 03), 3_000_000));
+    post(&mut api, first.clone());
+    let second = tcs_applied(&api, receipt(2, date!(2024 - 06 - 03), 3_000_000));
+    assert_eq!(
+        amount_on(&second, TCS_ANY),
+        Some(SignedAmount::cr(rs(1_000)))
+    );
+    post(&mut api, second);
+    assert_eq!(tcs_applied(&api, first.clone()), first);
+    let third = tcs_applied(&api, receipt(0, date!(2024 - 06 - 03), 500_000));
+    assert_eq!(amount_on(&third, TCS_ANY), Some(SignedAmount::cr(rs(500))));
 }

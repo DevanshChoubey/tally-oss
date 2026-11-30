@@ -2527,7 +2527,8 @@ rate.
   limit". From 1-4-2025 nothing is collected (third proviso, Act 7 of 2025). Form 27EQ code R.
   The TCS details form asks the seller answer for the current financial year and the TCS role
   form asks a buyer's answer (`tds deductor --seller-year --seller`, `tds ledger
-  --sale-of-goods`); the voucher's TCS card shows the receipt and its part above the limit.
+  --sale-of-goods`); the voucher's TCS card shows the receipt and its part above the limit
+  (the sale's card with two receipt rows; no mock state of its own beside `sales-invoice.tcs`).
 - **DELIBERATE** 206C(1H): exported goods and buyers outside the Explanation's "buyer"
   (governments, embassies, local authorities, importers) are not asked: such a party must not
   be given the role. A buyer with the role is refused a sale of 206C(1) goods before 1-4-2025
