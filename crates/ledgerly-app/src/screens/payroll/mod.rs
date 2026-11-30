@@ -25,6 +25,7 @@ mod masters_draw;
 mod masters_tab;
 mod pay_head_draw;
 mod pay_head_form;
+mod process_dates;
 mod salary_draw;
 mod salary_form;
 mod settings_draw;
@@ -52,6 +53,7 @@ pub use pay_head_form::{
     CalcKind, ComputeKind, HeadPick, PayHeadBooks, PayHeadDraft, PayHeadForm, PerDayKind,
     RevisionDraft, SlabDraft, SlabKind,
 };
+pub use process_dates::ProcessDates;
 pub use salary_form::{SalPick, SalaryDraft, SalaryForm, SalaryLineDraft};
 pub use settings_form::SettingsDraft;
 
@@ -125,6 +127,8 @@ enum Cmd {
     NextProcess,
     /// Ctrl+A: post the voucher of the process tab.
     Post,
+    /// Enter in, or leaving, the process tab's From or To: process the typed period.
+    ProcessDates,
     /// Esc: back.
     Back,
     /// A key or click of the Masters tab.
@@ -166,6 +170,8 @@ pub struct PayrollScreen {
     attendance: AttendanceTab,
     /// A new attendance voucher is to open once the vouchers are read (a palette row asked).
     pending_attendance: bool,
+    /// The process tab's From and To, as typed.
+    dates: ProcessDates,
     /// The strings of the current language.
     tr: Tr,
 }
@@ -197,6 +203,7 @@ impl PayrollScreen {
             pending_create: None,
             attendance: AttendanceTab::default(),
             pending_attendance: false,
+            dates: ProcessDates::default(),
             tr: crate::i18n::current(),
         }
     }
@@ -240,6 +247,25 @@ impl PayrollScreen {
             PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_) => &none,
         };
         self.attendance.open_pick(m, field, &self.tr);
+    }
+
+    /// The process tab's From and To, to change (a test types them as typing would).
+    pub fn process_dates_mut(&mut self) -> &mut ProcessDates {
+        &mut self.dates
+    }
+
+    /// Processes the typed From and To, as Enter in either field does: the process tab then
+    /// shows the engine's draft, or its refusal, for that period.
+    pub fn fill_process_dates(&mut self) {
+        match self.dates.read(&self.tr) {
+            Ok(period) => {
+                if let Some(s) = self.selection.as_mut() {
+                    s.process_period = period;
+                    self.dates.shown_for = Some(period);
+                }
+            }
+            Err(text) => self.notice = Some((text, true)),
+        }
     }
 
     /// The Masters tab.
@@ -411,6 +437,9 @@ impl PayrollScreen {
             self.wanted |= !bad;
             self.notice = Some((text, bad));
         }
+        if let Some(s) = &self.selection {
+            self.dates.follow(s.process_period);
+        }
     }
 
     /// F4: the next group (with every employee after the last), or the next employee on the
@@ -502,6 +531,7 @@ impl PayrollScreen {
             | Cmd::Period
             | Cmd::Quarter
             | Cmd::NextProcess
+            | Cmd::ProcessDates
             | Cmd::Post => ScreenAction::Stay,
         }
     }
@@ -572,6 +602,7 @@ impl PayrollScreen {
                     self.post(worker);
                 }
             }
+            Cmd::ProcessDates => self.fill_process_dates(),
         }
         ScreenAction::Stay
     }

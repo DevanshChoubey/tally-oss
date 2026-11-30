@@ -142,6 +142,19 @@ fn field_box(ui: &mut Ui, label: &str, value: &str) -> bool {
     clicked
 }
 
+/// A typed date under `label`, as the mock's `fld`; true when the field gave up the keyboard
+/// (Enter or Tab), so the typed period is processed.
+fn date_input(ui: &mut Ui, label: &str, value: &mut String) -> bool {
+    let mut done = false;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        let t = tokens(ui);
+        ui.label(para_text(label, TEXT_META, t.text_2));
+        done = crate::screens::masters::form_ui::input(ui, label, value).lost_focus();
+    });
+    done
+}
+
 /// Two columns side by side, as the mock's `grid g2`.
 fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
     let width = ui.available_width();
@@ -284,7 +297,11 @@ impl PayrollScreen {
                     PayrollTab::PaySheet => self.draw_sheet(ui, data),
                     PayrollTab::PaySlip => self.draw_slip(ui, data),
                     PayrollTab::Attendance => self.draw_attendance(ui, data, &mut clicked),
-                    PayrollTab::Process => self.draw_process(ui, data, &mut clicked),
+                    PayrollTab::Process => {
+                        let mut dates = std::mem::take(&mut self.dates);
+                        self.draw_process(ui, data, &mut dates, &mut clicked);
+                        self.dates = dates;
+                    }
                     PayrollTab::Statutory => self.draw_statutory(ui, data),
                     PayrollTab::IncomeTax => self.draw_income_tax(ui, data),
                     PayrollTab::Masters => {
@@ -724,7 +741,13 @@ impl PayrollScreen {
         clippy::too_many_lines,
         reason = "the four fields, the working, the journal and the auto-fill card, in the mock's order"
     )]
-    fn draw_process(&self, ui: &mut Ui, data: &PayrollData, clicked: &mut Vec<Cmd>) {
+    fn draw_process(
+        &self,
+        ui: &mut Ui,
+        data: &PayrollData,
+        dates: &mut super::ProcessDates,
+        clicked: &mut Vec<Cmd>,
+    ) {
         let tr = &self.tr;
         let s = &data.selection;
         let process = process_label(s.process, tr);
@@ -759,6 +782,21 @@ impl PayrollScreen {
                     }
                     if by_group {
                         clicked.push(Cmd::Next);
+                    }
+                    ui.add_space(8.0);
+                    let (mut from_done, mut to_done) = (false, false);
+                    pair(
+                        ui,
+                        |ui| {
+                            from_done =
+                                date_input(ui, &tr.t("payroll.process.from"), &mut dates.from);
+                        },
+                        |ui| {
+                            to_done = date_input(ui, &tr.t("payroll.process.to"), &mut dates.to);
+                        },
+                    );
+                    if from_done || to_done {
+                        clicked.push(Cmd::ProcessDates);
                     }
                     ui.add_space(8.0);
                     pair(

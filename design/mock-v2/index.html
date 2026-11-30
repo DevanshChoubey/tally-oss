@@ -512,6 +512,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payroll.attendance-autofill","kind":"happy","hash":"screen=payroll&state=attendance-autofill","title":"Payroll, attendance autofill","description":"Ctrl+F on a new attendance voucher: Attendance Autofill for 31-12-2026, the Factory, Present, 31 as the default value, sorted by employee name."},
  {"id":"payroll.attendance-refused","kind":"validation-error","hash":"screen=payroll&state=attendance-refused","title":"Payroll, attendance voucher deletion refused","description":"Alt+D on November's attendance voucher, answered Y: the engine refuses, since the posted November salary, PF and ESI vouchers 9, 10 and 11 were worked from it."},
  {"id":"payroll.process","kind":"happy","hash":"screen=payroll&state=process","title":"Payroll, process salary","description":"The Office salary for November 2026 filled by the engine: Meera Shah's salary and income tax spread over the months left, and the journal that posting makes."},
+ {"id":"payroll.process-dates","kind":"validation-error","hash":"screen=payroll&state=process-dates","title":"Payroll, process salary for a part month","description":"The process tab's From and To typed as 01-11-2026 to 15-11-2026: the engine processes one calendar month at a time, so it refuses the period and no figure is shown."},
  {"id":"payroll.statutory","kind":"happy","hash":"screen=payroll&state=statutory","title":"Payroll, PF, ESI and professional tax","description":"November 2026's PF statement (employee 12%, EPS and EPF), ESI statement (employee and employer) and the Maharashtra professional tax statement for the Factory."},
  {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted."},
  {"id":"payroll.not-set","kind":"empty","hash":"screen=payroll&state=not-set","title":"Payroll not set","description":"No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs, and Ctrl+Enter records the settings."},
@@ -2569,7 +2570,12 @@ const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/
   basic:R(12000),hra:R(4000),pfee:R(1440),esiee:R(120),pt:R(200),net:R(14240),eps:R(1000),epf:R(440),esier:R(520)},
  {id:'E002',name:'Arjun Rao',des:'Welder',pf:'MH/STA/0045678/000/0000002',esi:'3100456702',days:27,abs:3,
   basic:R(10800),hra:R(4000),pfee:R(1296),esiee:R(111),pt:R(200),net:R(13193),eps:R(900),epf:R(396),esier:R(481)}];
-function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7,'attendance-list':3,'attendance-voucher':3,'attendance-autofill':3,'attendance-refused':3}[st]||1;
+/* The process tab's From and To (round s26, cp7), from the payroll Autofill of
+   help.tallysolutions.com/salary-process-tally/ (read 2026-11-30): "From (blank for beginning)" and "To (blank for
+   end)". The engine processes one calendar month at a time and refuses any other period with its reason
+   (Api::payroll_draft); a blank From or To is not built (PARITY-GAPS). */
+const PAY_PROCESS_REFUSED=`<div class="note warn" role="status">${ic('alert')}<span>Not shown: Payroll voucher: Ledgerly processes payroll one calendar month at a time</span></div>`;
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7,'attendance-list':3,'attendance-voucher':3,'attendance-autofill':3,'attendance-refused':3,'process-dates':4}[st]||1;
   return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','settings-view']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 function payPeriod(group){return `<p class="meta" style="margin:0 0 10px">1 Nov 2026 to 30 Nov 2026 · ${group} ${kb('Alt+F2')} period ${kb('F4')} group</p>`}
 /* The Masters tab (round s26, cp1): Units (Work), Employee groups and Attendance/Production types, from the
@@ -2752,17 +2758,18 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='attendance-refused')return head+payAttendance(`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not deleted: Attendance voucher: voucher 2 of 2026-11-30 is used by the posted payroll vouchers 9 (Salary), 10 (PF Contribution), 11 (ESI Contribution); cancel them first, or the pay they hold would no longer agree with the attendance</span></div>`);
   if(st==='attendance-voucher')return head+paySheet('Attendance voucher creation',payAttVoucher({number:'3',date:'31-12-2026',lines:[['Ravi Patil','Present','31','days'],['Arjun Rao','Present','31','days']],active:1,narration:'Factory, December 2026'}),PAY_ATT_FOOT);
   if(st==='attendance-autofill')return head+paySheet('Attendance autofill',payAttFill({date:'31-12-2026',group:'Factory',type:'Present',value:'31',order:'Employee Name'}),PAY_FILL_FOOT);
-  if(st==='process'){
+  if(st==='process'||st==='process-dates'){const to=st==='process'?'30-11-2026':'15-11-2026';
    return head+`<div class="grid g-main"><div class="card pad"><h2>Salary, Office, November 2026</h2>
     <div class="grid g2" style="margin:8px 0 12px"><div class="fld"><label>Process for</label><input aria-label="Process for" value="Salary"></div><div class="fld"><label>Employee group</label><input aria-label="Employee group" value="Office"></div>
-     <div class="fld"><label>Payroll ledger</label><input aria-label="Payroll ledger" value="Salary Payable"></div><div class="fld"><label>Voucher date</label><input aria-label="Voucher date" value="30-11-2026"></div></div>
-    <table class="t"><thead><tr><th>Employee</th><th>Pay head</th><th>Working</th><th class="num">Amount</th></tr></thead><tbody>
+     <div class="fld"><label>From</label><input aria-label="From" value="01-11-2026"></div><div class="fld"><label>To</label><input aria-label="To" value="${to}"></div>
+     <div class="fld"><label>Payroll ledger</label><input aria-label="Payroll ledger" value="Salary Payable"></div><div class="fld"><label>Voucher date</label><input aria-label="Voucher date" value="${to}"></div></div>
+    ${st==='process'?`    <table class="t"><thead><tr><th>Employee</th><th>Pay head</th><th>Working</th><th class="num">Amount</th></tr></thead><tbody>
      <tr class="sel"><td>Meera Shah</td><td>Staff Salary</td><td class="t2">flat rate 156250.00</td><td class="num">${inr(R(156250))}</td></tr>
      <tr><td></td><td>TDS on Salary</td><td class="t2">estimated salary 1875000.00 less standard deduction 75000.00 = total income 1800000.00; tax 160000.00 less rebate 0.00 plus cess 6400.00 = 166400.00 for the year; less 97069.00 deducted, over 5 months</td><td class="num">${inr(R(13867))}</td></tr>
      <tr class="total"><td colspan="3">Net salary ${prov('eng','engine')}</td><td class="num">${inr(R(142383))}</td></tr></tbody></table>
     <h2 style="margin-top:16px">Journal</h2><table class="t"><thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
      <tr><td>Staff Salary</td><td class="num">${inr(R(156250))}</td><td></td></tr><tr><td>TDS on Salary</td><td></td><td class="num">${inr(R(13867))}</td></tr><tr><td>Salary Payable</td><td></td><td class="num">${inr(R(142383))}</td></tr></tbody></table>
-    <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('save')}Post the salary ${kb('Ctrl+A')}</button></div></div>
+    <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('save')}Post the salary ${kb('Ctrl+A')}</button></div>`:PAY_PROCESS_REFUSED}</div>
     <div class="card pad"><h2>Auto-fill</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Each employee of the group with salary details in force is filled from the attendance and the pay heads.</li><li>Income tax is the year's tax less what was deducted, spread over the months left.</li><li>PF and ESI contributions are processed on their own, from the posted salary.</li></ul></div></div>`}
   if(st==='statutory'){const tot=(k)=>inr(PAY_EMP.reduce((s,e)=>s+e[k],0));
    return head+payPeriod('Factory')+`<div><div class="card" style="margin-bottom:12px"><h2 style="padding:12px 16px 0">PF, monthly statement</h2><table class="t"><thead><tr><th>Employee</th><th>PF number</th><th class="num">Days</th><th class="num">PF wages</th><th class="num">Employee 12%</th><th class="num">EPS 8.33%</th><th class="num">EPF</th></tr></thead><tbody>
@@ -2799,6 +2806,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(k==='Ctrl+F4'&&!off(st)){go(hashFor('payroll','process'));return true}
   if(st==='pay-sheet'&&k==='Enter'){go(hashFor('payroll','pay-slip'));return true}
   if(st==='process'&&k==='Ctrl+A'){toast('Posts the salary through the engine (mock).',true);return true}
+  if(st==='process'&&k==='Enter'){go(hashFor('payroll','process-dates'));return true}
   if(k==='F4'&&!off(st)){toast('Chooses another employee group or employee (mock).');return true}
   if(k==='Alt+F2'&&!off(st)){toast('Changes the period (mock).');return true}
   if(st==='income-tax'&&k==='Q'){toast('Shows the next quarter (mock).');return true}
@@ -2849,7 +2857,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='pay-head-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='employee-list')return [['','Payroll'],['Alt+Left/Right','Kind'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Alt+D','Delete'],['1-7','Tabs'],['Esc','Back']];
   if(st==='settings-view')return [['','Payroll'],['Alt+Left/Right','Kind'],['Ctrl+Enter','Alter'],['1-7','Tabs'],['Esc','Back']];
-  if(st==='process')return [['','Process salary'],['Tab','Next field'],['Ctrl+A','Post'],['1-6','Tabs'],['Esc','Back']];
+  if(st==='process'||st==='process-dates')return [['','Process salary'],['Tab','Next field'],['Ctrl+A','Post'],['1-6','Tabs'],['Esc','Back']];
   if(st==='income-tax')return [['','Income tax'],['Q','Quarter'],['F4','Employee'],['1-6','Tabs'],['Esc','Back']];
   return [['','Payroll'],['1-6','Tabs'],['Alt+F2','Period'],['F4','Group'],['Ctrl+F4','Process'],['Esc','Back']]}
 };

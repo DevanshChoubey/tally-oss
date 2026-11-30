@@ -980,6 +980,13 @@
    "description": "The Office salary for November 2026 filled by the engine: Meera Shah's salary and income tax spread over the months left, and the journal that posting makes."
   },
   {
+   "id": "payroll.process-dates",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=process-dates",
+   "title": "Payroll, process salary for a part month",
+   "description": "The process tab's From and To typed as 01-11-2026 to 15-11-2026: the engine processes one calendar month at a time, so it refuses the period and no figure is shown."
+  },
+  {
    "id": "payroll.statutory",
    "kind": "happy",
    "hash": "screen=payroll&state=statutory",

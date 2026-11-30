@@ -4730,6 +4730,23 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Num4, NONE)])
             .wait(30)
             .expect_in("Payroll", "Process salary", "Meera Shah"),
+        // The process tab's To typed as 15-11-2026 (round s26, cp7): the engine refuses a period
+        // that is not one calendar month.
+        shot("payroll.process-dates", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(30)
+            .click_named("To")
+            .wait(5)
+            .press(&[(Key::End, NONE)])
+            .press(&[(Key::Backspace, NONE); 10])
+            .type_text("15-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect_in("Payroll", "Process salary", "Process salary"),
         shot("payroll.statutory", &[palette])
             .on(Fixture::Payroll)
             .query("Payroll")
