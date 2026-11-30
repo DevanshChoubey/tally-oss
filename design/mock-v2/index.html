@@ -2328,7 +2328,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
     <div class="card pad"><h2>Attendance</h2><table class="t"><thead><tr><th>Type</th><th class="num">This month</th><th class="num">Year to date</th></tr></thead><tbody><tr><td>Present</td><td class="num">30</td><td class="num">61</td></tr></tbody></table>
      <p class="meta" style="margin-top:10px">The slip is read from the posted salary voucher; nothing is worked again. ${kb('F4')} another employee.</p></div></div>`}
   if(st==='attendance'){
-   return head+payPeriod('All employees')+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Employee</th><th class="num">Present</th><th class="num">Absent</th></tr></thead><tbody>
+   return head+payPeriod('Factory')+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Employee</th><th class="num">Present</th><th class="num">Absent</th></tr></thead><tbody>
      ${PAY_EMP.map((e,i)=>`<tr class="${i===0?'sel':''}"><td>${esc(e.name)}</td><td class="num">${e.days}</td><td class="num">${e.abs||''}</td></tr>`).join('')}
      <tr class="total"><td>Total</td><td class="num">57</td><td class="num">3</td></tr></tbody></table></div>
     <div class="card pad"><h2>Attendance vouchers</h2><p class="t2" style="margin:0">Attendance is recorded on attendance vouchers; the salary for Basic Pay is worked from the days present in the calendar month.</p></div></div>`}
