@@ -6,8 +6,8 @@
 //! kind fails to compile until it is shown (rule A2).
 
 use ledgerly_api::{
-    Api, AuditReportKind, Cell, Detail, DrillKey, Report, ReportKind, ReportParams, ReportRow,
-    RowKind,
+    Api, AuditReportKind, Cell, Detail, DrillKey, ForexReport, Report, ReportKind, ReportParams,
+    ReportRow, RowKind,
 };
 use ledgerly_core::{Date, Outcome, StockItemId};
 
@@ -72,7 +72,7 @@ pub(super) fn drill_params(base: &ReportParams, key: &ViewKey) -> Result<ReportP
                 ReportKind::GroupLedgers(*group)
             }
         }
-        ViewKey::Ledger(ledger) => ReportKind::LedgerVouchers(*ledger),
+        ViewKey::Ledger(ledger) => ledger_drill(&base.kind, *ledger),
         ViewKey::CostCentre(centre) => ReportKind::CostCentreBreakup(*centre),
         ViewKey::Voucher(_) => {
             return Err(Notice::Info(
@@ -90,6 +90,41 @@ pub(super) fn drill_params(base: &ReportParams, key: &ViewKey) -> Result<ReportP
         kind,
         ..base.clone()
     })
+}
+
+/// The report Enter on a ledger opens from `from`: in the forex statement of all ledgers, that
+/// ledger's statement; in a ledger's forex statement, its vouchers with their forex details (the
+/// currency FAQ's Ledger Forex Gain/Loss Statement and "Show Forex details"); elsewhere, the
+/// ledger's vouchers.
+fn ledger_drill(from: &ReportKind, ledger: ledgerly_core::LedgerId) -> ReportKind {
+    match from {
+        ReportKind::Forex(ForexReport::Unadjusted) => {
+            ReportKind::Forex(ForexReport::Ledger(ledger))
+        }
+        ReportKind::Forex(
+            ForexReport::Ledger(_)
+            | ForexReport::LedgerVouchers(_)
+            | ForexReport::Outstanding { .. },
+        ) => ReportKind::Forex(ForexReport::LedgerVouchers(ledger)),
+        ReportKind::TrialBalance
+        | ReportKind::BalanceSheet
+        | ReportKind::ProfitAndLoss
+        | ReportKind::GroupSummary(_)
+        | ReportKind::GroupLedgers(_)
+        | ReportKind::LedgerVouchers(_)
+        | ReportKind::DayBook
+        | ReportKind::Register(_)
+        | ReportKind::Outstanding { .. }
+        | ReportKind::StockSummary
+        | ReportKind::GodownSummary
+        | ReportKind::BatchSummary
+        | ReportKind::CostCategorySummary
+        | ReportKind::CostCentreBreakup(_)
+        | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister
+        | ReportKind::Analysis(_)
+        | ReportKind::Audit(_) => ReportKind::LedgerVouchers(ledger),
+    }
 }
 
 /// Runs `params` on the worker's API and shows the result as the screen's model. Runs on the

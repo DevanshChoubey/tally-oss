@@ -535,6 +535,14 @@ fn report_keys_round_trip_and_unopenable_reports_have_no_key() {
         Some(ReportKind::LedgerVouchers(LedgerId(12)))
     );
     assert_eq!(report_from_key("ledger:x"), None);
+    // S26: a ledger's forex statement and its vouchers with forex details have keys of their own.
+    for kind in [
+        ReportKind::Forex(ledgerly_api::ForexReport::Ledger(LedgerId(12))),
+        ReportKind::Forex(ledgerly_api::ForexReport::LedgerVouchers(LedgerId(12))),
+    ] {
+        let key = report_key(&kind).unwrap();
+        assert_eq!(report_from_key(&key), Some(kind));
+    }
 }
 
 // ---- the report menu runs in worker mode ------------------------------------------------------
@@ -931,8 +939,9 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
     // palette row "Cost category summary"), Cheque Register (s25 entry, the mock's
     // cheque-register state), Ratio Analysis (s26, the mock's ratio-analysis state), Cash Flow
     // and Funds Flow (s26, the mock's cash-flow and funds-flow states), Unadjusted Forex
-    // Gain/Loss (s26, the mock's forex state), Receivables and Payables Outstanding, Integrity
-    // Certificate: the menu has sixteen entries). The sidebar names none of the ones that the mock does not show.
+    // Gain/Loss (s26, the mock's forex state), Receivables and Payables Outstanding, Receivables
+    // and Payables in a Foreign Currency (s26, the mock's forex.receivables state), Integrity
+    // Certificate: the menu has eighteen entries). The sidebar names none of the ones that the mock does not show.
     let titles: Vec<String> = menu_entries().into_iter().map(|e| e.title).collect();
     assert_eq!(
         titles,
@@ -952,6 +961,8 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
             "Unadjusted Forex Gain/Loss",
             "Receivables Outstanding",
             "Payables Outstanding",
+            "Receivables in a Foreign Currency",
+            "Payables in a Foreign Currency",
             "Integrity Certificate",
         ]
     );

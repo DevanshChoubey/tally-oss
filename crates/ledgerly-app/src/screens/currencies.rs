@@ -83,6 +83,8 @@ pub struct CurrencyRow {
     pub decimal_places: u8,
     /// The latest Standard Rate entered and the date it applies from; `None` when none is.
     pub standard: Option<(Rate, Date)>,
+    /// Its fields as the alteration form shows them.
+    pub fields: NewForm,
 }
 
 /// One ledger kept in a currency.
@@ -176,6 +178,28 @@ pub enum Form {
     Rates(RatesForm),
     /// Keep a ledger in a currency.
     Ledger(LedgerForm),
+    /// Alter a currency (Enter on the cursor's currency); Alt+D deletes it.
+    Alter(Box<AlterForm>),
+    /// The forex gain or loss adjustment journal (Alt+J).
+    Adjust(AdjustForm),
+}
+
+/// The forex gain or loss adjustment form's typed text.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AdjustForm {
+    /// The date the gain or loss is adjusted on.
+    pub date: String,
+    /// The forex gain/loss ledger, by name.
+    pub ledger: String,
+}
+
+/// The alteration form of one currency: its fields as typed text, filled in from the master.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlterForm {
+    /// The currency being altered.
+    pub id: CurrencyId,
+    /// Its fields.
+    pub fields: NewForm,
 }
 
 /// What a change brought back: `Err` holds the reason it was refused.
@@ -183,6 +207,21 @@ pub enum Form {
 enum Changed {
     /// A currency was created.
     Created {
+        name: String,
+        result: Result<(), String>,
+    },
+    /// The adjustment journal was posted (its number) or refused.
+    Adjusted {
+        date: Date,
+        result: Result<String, String>,
+    },
+    /// A currency was altered.
+    Altered {
+        name: String,
+        result: Result<(), String>,
+    },
+    /// A currency was deleted.
+    Deleted {
         name: String,
         result: Result<(), String>,
     },
@@ -332,6 +371,17 @@ impl CurrenciesScreen {
         self.open(Form::New(Box::default()));
     }
 
+    fn open_alter(&mut self) {
+        let Some(row) = self.currencies().get(self.selected) else {
+            return;
+        };
+        let form = AlterForm {
+            id: row.id,
+            fields: row.fields.clone(),
+        };
+        self.open(Form::Alter(Box::new(form)));
+    }
+
     fn open_rates(&mut self) {
         let currency = self.cursor_symbol();
         self.open(Form::Rates(RatesForm {
@@ -364,6 +414,8 @@ impl CurrenciesScreen {
             Form::New(f) => self.save_new(worker, &f),
             Form::Rates(f) => self.save_rates(worker, &f),
             Form::Ledger(f) => self.save_ledger(worker, &f),
+            Form::Alter(f) => self.save_alter(worker, &f),
+            Form::Adjust(f) => self.save_adjust(worker, &f),
         };
         match started {
             Ok(()) => self.form_error = None,
@@ -379,6 +431,61 @@ impl CurrenciesScreen {
             Changed::Created { name, result }
         });
         Ok(())
+    }
+
+    fn save_adjust(&mut self, worker: &ApiWorker, f: &AdjustForm) -> Result<(), String> {
+        let fy = self.fy().ok_or_else(|| t("currencies.loading"))?;
+        let date = parse_entry_date(&f.date, fy).map_err(|e| e.to_string())?;
+        let name = f.ledger.trim().to_owned();
+        if name.is_empty() {
+            return Err(tf(
+                "currencies.err.empty",
+                &[("field", &t("currencies.adjust.ledger"))],
+            ));
+        }
+        self.job.start(worker, move |api: &mut Api| {
+            let result = post_adjustment(api, date, &name);
+            Changed::Adjusted { date, result }
+        });
+        Ok(())
+    }
+
+    fn save_alter(&mut self, worker: &ApiWorker, f: &AlterForm) -> Result<(), String> {
+        let typed = new_currency(&f.fields)?;
+        let id = f.id;
+        let name = typed.formal_name.clone();
+        self.job.start(worker, move |api: &mut Api| {
+            let result = master(api, id).and_then(|before| {
+                // The form holds the fields; the rates of exchange stay as they are.
+                let after = Currency {
+                    id,
+                    rates: before.rates,
+                    tally: before.tally,
+                    ..typed
+                };
+                refusal(api.execute(Command::Currency(CurrencyCommand::Alter(after))))
+            });
+            Changed::Altered { name, result }
+        });
+        Ok(())
+    }
+
+    /// Alt+D on the alteration form: the engine deletes the currency or says why not.
+    fn delete(&mut self, worker: &ApiWorker) {
+        let Some(Form::Alter(f)) = &self.form else {
+            return;
+        };
+        let id = f.id;
+        let name = self
+            .currencies()
+            .iter()
+            .find(|c| c.id == id)
+            .map_or_else(|| f.fields.formal_name.clone(), |c| c.formal_name.clone());
+        self.form_error = None;
+        self.job.start(worker, move |api: &mut Api| {
+            let result = refusal(api.execute(Command::Currency(CurrencyCommand::Delete(id))));
+            Changed::Deleted { name, result }
+        });
     }
 
     fn save_rates(&mut self, worker: &ApiWorker, f: &RatesForm) -> Result<(), String> {
@@ -449,6 +556,26 @@ impl CurrenciesScreen {
             Changed::Created { name, result } => {
                 self.finish_form(result, || tf("currencies.saved_new", &[("name", &name)]));
             }
+            Changed::Adjusted { date, result } => match result {
+                Ok(number) => self.finish_form(Ok(()), || {
+                    tf(
+                        "currencies.adjusted",
+                        &[("number", &number), ("date", &day(date))],
+                    )
+                }),
+                Err(why) => {
+                    self.form_error = Some(tf("currencies.not_posted", &[("why", &why)]));
+                }
+            },
+            Changed::Altered { name, result } => {
+                self.finish_form(result, || tf("currencies.saved_new", &[("name", &name)]));
+            }
+            Changed::Deleted { name, result } => match result {
+                Ok(()) => self.finish_form(Ok(()), || tf("currencies.deleted", &[("name", &name)])),
+                Err(why) => {
+                    self.form_error = Some(tf("currencies.not_deleted", &[("why", &why)]));
+                }
+            },
             Changed::Rates {
                 symbol,
                 date,
@@ -507,14 +634,18 @@ impl CurrenciesScreen {
     /// Reads this frame's keys; the screen never leaves on a key of its own.
     fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
         if self.form.is_some() {
-            let (save, close) = ui.input_mut(|i| {
+            let altering = matches!(self.form, Some(Form::Alter(_)));
+            let (save, close, delete) = ui.input_mut(|i| {
                 (
                     i.consume_key(Modifiers::COMMAND, Key::A),
                     i.consume_key(Modifiers::NONE, Key::Escape),
+                    altering && i.consume_key(Modifiers::ALT, Key::D),
                 )
             });
             if close {
                 self.close_form();
+            } else if delete && let Some(w) = worker {
+                self.delete(w);
             } else if save && let Some(w) = worker {
                 self.save(w);
             }
@@ -523,7 +654,9 @@ impl CurrenciesScreen {
         if ui.ctx().text_edit_focused() {
             return;
         }
-        let (new, rates, ledger, down, up) = ui.input_mut(|i| {
+        // Alt+J first: the plain J below would take it otherwise.
+        let adjust = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::J));
+        let (new, rates, ledger, down, up, alter) = ui.input_mut(|i| {
             (
                 i.consume_key(Modifiers::ALT, Key::C),
                 i.consume_key(Modifiers::COMMAND, Key::Enter),
@@ -532,9 +665,14 @@ impl CurrenciesScreen {
                     || i.consume_key(Modifiers::NONE, Key::ArrowDown),
                 i.consume_key(Modifiers::NONE, Key::K)
                     || i.consume_key(Modifiers::NONE, Key::ArrowUp),
+                i.consume_key(Modifiers::NONE, Key::Enter),
             )
         });
-        if new {
+        if adjust {
+            self.open(Form::Adjust(AdjustForm::default()));
+        } else if alter {
+            self.open_alter();
+        } else if new {
             self.open_new();
         } else if rates {
             self.open_rates();
@@ -551,12 +689,19 @@ impl CurrenciesScreen {
     }
 
     fn draw_head(&mut self, ui: &mut Ui) {
-        let (mut new, mut rates, mut ledger) = (false, false, false);
+        let (mut new, mut rates, mut ledger, mut adjust) = (false, false, false, false);
         page_head(
             ui,
             &t("currencies.title"),
             Some(&t("currencies.sub")),
             |ui| {
+                adjust = button(
+                    ui,
+                    &t("currencies.btn.adjust"),
+                    Some("Alt+J"),
+                    ButtonKind::Secondary,
+                )
+                .clicked();
                 ledger = button(
                     ui,
                     &t("currencies.btn.ledger"),
@@ -586,6 +731,8 @@ impl CurrenciesScreen {
             self.open_rates();
         } else if ledger {
             self.open_ledger();
+        } else if adjust {
+            self.open(Form::Adjust(AdjustForm::default()));
         }
     }
 
@@ -598,7 +745,7 @@ impl CurrenciesScreen {
         let state = self.state.clone();
         let selected = self.selected;
         let mut clicked = None;
-        let (mut save, mut close) = (false, false);
+        let (mut save, mut close, mut delete) = (false, false, false);
         split(
             ui,
             |ui| clicked = draw_left(ui, &state, selected),
@@ -607,7 +754,9 @@ impl CurrenciesScreen {
                     let focus = std::mem::take(&mut self.focus_first);
                     let error = self.form_error.clone();
                     match self.form.as_mut() {
-                        Some(form) => (save, close) = draw_form(ui, form, error.as_deref(), focus),
+                        Some(form) => {
+                            (save, close, delete) = draw_form(ui, form, error.as_deref(), focus);
+                        }
                         None => draw_kept(ui, &state),
                     }
                 });
@@ -618,6 +767,8 @@ impl CurrenciesScreen {
         }
         if close {
             self.close_form();
+        } else if delete && let Some(w) = worker {
+            self.delete(w);
         } else if save && let Some(w) = worker {
             self.save(w);
         }
@@ -654,6 +805,7 @@ fn read_all(api: &mut Api) -> Result<Read, String> {
                 .iter()
                 .rev()
                 .find_map(|r| r.standard.map(|s| (s, r.date))),
+            fields: form_of(c),
         })
         .collect();
     let kept = books
@@ -740,6 +892,84 @@ pub fn new_currency(f: &NewForm) -> Result<Currency, String> {
         rates: Vec::new(),
         tally: None,
     })
+}
+
+/// Drafts the forex adjustment journal on `date` against the ledger `name` and posts it; its
+/// number, or why nothing was posted.
+fn post_adjustment(api: &mut Api, date: Date, name: &str) -> Result<String, String> {
+    let books = match api.books().map_err(|e| e.to_string())? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Err(u.reason),
+    };
+    let named: Vec<_> = books
+        .masters
+        .ledgers
+        .values()
+        .filter(|l| l.name == name)
+        .collect();
+    let ledger = match named.as_slice() {
+        [one] => one.id,
+        [] => return Err(tf("currencies.err.no_ledger", &[("name", name)])),
+        [_, _, ..] => {
+            return Err(tf(
+                "currencies.err.many_ledgers",
+                &[("count", &named.len().to_string()), ("name", name)],
+            ));
+        }
+    };
+    let draft = match api
+        .forex_adjustment_draft(date, ledger)
+        .map_err(|e| e.to_string())?
+    {
+        Outcome::Value(Some(draft)) => draft,
+        Outcome::Value(None) => {
+            return Err(tf(
+                "currencies.err.nothing_to_adjust",
+                &[("date", &day(date))],
+            ));
+        }
+        Outcome::Unsupported(u) => return Err(u.reason),
+    };
+    match api
+        .execute(Command::PostVoucher(draft))
+        .map_err(|e| e.to_string())?
+    {
+        Outcome::Value(result) => result
+            .posted
+            .map(|p| p.number.unwrap_or_default())
+            .ok_or_else(|| t("currencies.err.not_posted")),
+        Outcome::Unsupported(u) => Err(u.reason),
+    }
+}
+
+/// A currency's fields as the form shows them.
+fn form_of(c: &Currency) -> NewForm {
+    let yes = |b: bool| if b { "Yes" } else { "No" }.to_owned();
+    NewForm {
+        symbol: c.symbol.clone(),
+        formal_name: c.formal_name.clone(),
+        iso_code: c.iso_code.clone(),
+        decimal_places: c.decimal_places.to_string(),
+        millions: yes(c.show_in_millions),
+        suffix: yes(c.suffix_symbol),
+        space: yes(c.space_between),
+        word: c.word_after_decimal.clone(),
+        words_decimal_places: c.words_decimal_places.to_string(),
+    }
+}
+
+/// The currency master `id`, as the books have it now.
+fn master(api: &Api, id: CurrencyId) -> Result<Currency, String> {
+    let books = match api.books().map_err(|e| e.to_string())? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Err(u.reason),
+    };
+    books
+        .masters
+        .currencies
+        .get(&id)
+        .cloned()
+        .ok_or_else(|| tf("currencies.err.gone", &[("id", &id.0.to_string())]))
 }
 
 /// The one currency whose symbol is `symbol`, or why there is none.
@@ -1005,18 +1235,21 @@ fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, focus: bool) {
     ui.add_space(10.0);
 }
 
-/// The open form; returns whether Save and Close were clicked.
-fn draw_form(ui: &mut Ui, form: &mut Form, error: Option<&str>, focus: bool) -> (bool, bool) {
+/// The open form; returns whether Save, Close and Delete were clicked.
+fn draw_form(ui: &mut Ui, form: &mut Form, error: Option<&str>, focus: bool) -> (bool, bool, bool) {
+    let altering = matches!(form, Form::Alter(_));
     match form {
-        Form::New(f) => draw_new_fields(ui, f, focus),
+        Form::New(f) => draw_new_fields(ui, f, "currencies.new.title", focus),
         Form::Rates(f) => draw_rates_fields(ui, f, focus),
         Form::Ledger(f) => draw_ledger_fields(ui, f, focus),
+        Form::Alter(f) => draw_new_fields(ui, &mut f.fields, "currencies.alter.title", focus),
+        Form::Adjust(f) => draw_adjust_fields(ui, f, focus),
     }
     if let Some(error) = error {
         icon_note(ui, NoteKind::Bad, error);
         ui.add_space(8.0);
     }
-    let (mut save, mut close) = (false, false);
+    let (mut save, mut close, mut delete) = (false, false, false);
     ui.horizontal(|ui| {
         save = button(
             ui,
@@ -1032,13 +1265,22 @@ fn draw_form(ui: &mut Ui, form: &mut Form, error: Option<&str>, focus: bool) -> 
             ButtonKind::Secondary,
         )
         .clicked();
+        if altering {
+            delete = button(
+                ui,
+                &t("currencies.btn.delete"),
+                Some("Alt+D"),
+                ButtonKind::Secondary,
+            )
+            .clicked();
+        }
     });
-    (save, close)
+    (save, close, delete)
 }
 
 /// The new currency form's fields, in the help page's order.
-fn draw_new_fields(ui: &mut Ui, f: &mut NewForm, focus: bool) {
-    title(ui, &t("currencies.new.title"));
+fn draw_new_fields(ui: &mut Ui, f: &mut NewForm, heading: &str, focus: bool) {
+    title(ui, &t(heading));
     let fields: [(&mut String, &str, &str); 9] = [
         (
             &mut f.symbol,
@@ -1140,6 +1382,26 @@ fn draw_ledger_fields(ui: &mut Ui, f: &mut LedgerForm, focus: bool) {
     }
 }
 
+/// The forex adjustment form's fields: the date and the forex gain/loss ledger.
+fn draw_adjust_fields(ui: &mut Ui, f: &mut AdjustForm, focus: bool) {
+    title(ui, &t("currencies.adjust.title"));
+    let fields: [(&mut String, &str, &str); 2] = [
+        (
+            &mut f.date,
+            "currencies.rates.date",
+            "currencies.hint.adjust_date",
+        ),
+        (
+            &mut f.ledger,
+            "currencies.adjust.ledger",
+            "currencies.hint.adjust_ledger",
+        ),
+    ];
+    for (at, (text, label, hint)) in fields.into_iter().enumerate() {
+        field(ui, &t(label), text, &t(hint), focus && at == 0);
+    }
+}
+
 impl Screen for CurrenciesScreen {
     fn title(&self, _tr: &crate::i18n::Tr) -> String {
         t("currencies.title")
@@ -1154,22 +1416,32 @@ impl Screen for CurrenciesScreen {
             Some(Form::New(_)) => t("currencies.new.title"),
             Some(Form::Rates(_)) => t("currencies.rates.title"),
             Some(Form::Ledger(_)) => t("currencies.ledger.title"),
+            Some(Form::Alter(_)) => t("currencies.alter.title"),
+            Some(Form::Adjust(_)) => t("currencies.adjust.title"),
             None => t("currencies.title"),
         }
     }
 
     fn keys(&self, _tr: &crate::i18n::Tr) -> Vec<KeyHint> {
         match &self.form {
-            Some(_) => vec![
+            Some(Form::Alter(_)) => vec![
+                KeyHint::new("Ctrl+A", t("currencies.kb.save")),
+                KeyHint::new("Tab", t("currencies.kb.next")),
+                KeyHint::new("Alt+D", t("currencies.kb.delete")),
+                KeyHint::new("Esc", t("currencies.kb.close")),
+            ],
+            Some(Form::New(_) | Form::Rates(_) | Form::Ledger(_) | Form::Adjust(_)) => vec![
                 KeyHint::new("Ctrl+A", t("currencies.kb.save")),
                 KeyHint::new("Tab", t("currencies.kb.next")),
                 KeyHint::new("Esc", t("currencies.kb.close")),
             ],
             None => vec![
                 KeyHint::new("J / K", t("currencies.kb.move")),
+                KeyHint::new("Enter", t("currencies.kb.alter")),
                 KeyHint::new("Alt+C", t("currencies.kb.new")),
                 KeyHint::new("Ctrl+Enter", t("currencies.kb.rates")),
                 KeyHint::new("Alt+L", t("currencies.kb.ledger")),
+                KeyHint::new("Alt+J", t("currencies.kb.adjust")),
             ],
         }
     }

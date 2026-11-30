@@ -25,6 +25,15 @@
 //! The opening note (2026-11-30): `alt_l_keeps_a_ledger_in_a_currency_with_its_opening_in_that_currency`
 //! was changed first to expect the replaced rupee opening in the note, and failed with the old
 //! note "... is now kept in $.".
+//!
+//! Alter and delete (2026-11-30): written before the code (they did not compile without
+//! `Form::Alter`), then seen failing against a mutation that answered `Ok` without sending
+//! `CurrencyCommand::Alter` or `CurrencyCommand::Delete` (both tests fail), then restored.
+//!
+//! The adjustment (2026-11-30): written before `Form::Adjust` existed; it then timed out with no
+//! form open, because the plain J of the list took Alt+J first (fixed: Alt+J is read first);
+//! then seen failing against a mutation that answered a journal number without posting (no
+//! journal on the forex ledger), then restored.
 
 #![allow(
     clippy::unwrap_used,
@@ -355,5 +364,179 @@ fn esc_closes_a_form_and_the_palette_opens_the_screen() {
     assert_eq!(
         opened.title(&ledgerly_app::i18n::Tr::default()),
         "Currencies"
+    );
+}
+
+/// Alter a currency (help.tallysolutions.com/create-alter-or-delete-currencies/, read 2026-11-30):
+/// select the currency, change its details, Ctrl+A saves. Here Enter on the cursor's currency
+/// opens its form with every field as the master has it.
+#[test]
+fn enter_alters_the_currency_on_the_cursor_with_its_fields_filled_in() {
+    let (_dir, mut screen, mut app, ctx) = opened();
+    open_form(&mut screen, &mut app, &ctx, Key::Enter, Modifiers::NONE);
+    let Some(Form::Alter(form)) = screen.form_mut() else {
+        panic!("no alter form: {:?}", screen.form());
+    };
+    // provenance: derived. The sample's USD master (crates/ledgerly-sample/src/forex.rs).
+    assert_eq!(
+        form.fields,
+        NewForm {
+            symbol: "$".to_owned(),
+            formal_name: "USD".to_owned(),
+            iso_code: "USD".to_owned(),
+            decimal_places: "2".to_owned(),
+            millions: "Yes".to_owned(),
+            suffix: "No".to_owned(),
+            space: "Yes".to_owned(),
+            word: "Cent".to_owned(),
+            words_decimal_places: "2".to_owned(),
+        }
+    );
+    form.fields.formal_name = "US Dollar".to_owned();
+    form.fields.words_decimal_places = "1".to_owned();
+    save(&mut screen, &mut app, &ctx, "altered");
+    assert_eq!(screen.form(), None, "{:?}", screen.form_error());
+    assert_eq!(screen.note(), Some("Saved the currency US Dollar."));
+    let b = books(&app);
+    assert_eq!(b.masters.currencies.len(), 1);
+    let usd = b.masters.currencies.values().next().unwrap();
+    assert_eq!(
+        (usd.formal_name.as_str(), usd.words_decimal_places),
+        ("US Dollar", 1)
+    );
+    // The rates of exchange are kept: the Standard Rate of 84 on 20 Nov 2026.
+    assert_eq!(
+        usd.rates_on(date!(2026 - 11 - 20)).and_then(|r| r.standard),
+        Some(rate("84"))
+    );
+}
+
+/// Delete a currency (same page): Alt+D on the currency's alteration screen, with no other step;
+/// it is not allowed while a transaction, a ledger's opening balance or a master uses it.
+#[test]
+fn alt_d_deletes_an_unused_currency_and_refuses_one_in_use_with_the_engines_reason() {
+    let (_dir, mut screen, mut app, ctx) = opened();
+    // USD is used: the Dollar Account is kept in it and vouchers carry it.
+    open_form(&mut screen, &mut app, &ctx, Key::Enter, Modifiers::NONE);
+    frames_until(
+        &mut screen,
+        &mut app,
+        &ctx,
+        Some(press(Key::D, Modifiers::ALT)),
+        "refused",
+        |s| settled(s) && s.form_error().is_some(),
+    );
+    assert!(matches!(screen.form(), Some(Form::Alter(_))));
+    let error = screen.form_error().unwrap();
+    assert!(error.starts_with("Not deleted: "), "{error}");
+    assert_eq!(books(&app).masters.currencies.len(), 1);
+    frames_until(
+        &mut screen,
+        &mut app,
+        &ctx,
+        Some(press(Key::Escape, Modifiers::NONE)),
+        "closed",
+        |s| s.form().is_none(),
+    );
+    // A new currency that nothing uses goes.
+    open_form(&mut screen, &mut app, &ctx, Key::C, Modifiers::ALT);
+    let Some(Form::New(form)) = screen.form_mut() else {
+        panic!("no new currency form");
+    };
+    **form = NewForm {
+        symbol: "\u{20ac}".to_owned(),
+        formal_name: "EUR".to_owned(),
+        iso_code: "EUR".to_owned(),
+        decimal_places: "2".to_owned(),
+        millions: "No".to_owned(),
+        suffix: "No".to_owned(),
+        space: "Yes".to_owned(),
+        word: "Cent".to_owned(),
+        words_decimal_places: "2".to_owned(),
+    };
+    save(&mut screen, &mut app, &ctx, "created");
+    assert_eq!(screen.currencies().len(), 2, "{:?}", screen.form_error());
+    frames_until(
+        &mut screen,
+        &mut app,
+        &ctx,
+        Some(press(Key::J, Modifiers::NONE)),
+        "moved",
+        |_| true,
+    );
+    open_form(&mut screen, &mut app, &ctx, Key::Enter, Modifiers::NONE);
+    frames_until(
+        &mut screen,
+        &mut app,
+        &ctx,
+        Some(press(Key::D, Modifiers::ALT)),
+        "deleted",
+        |s| settled(s) && s.form().is_none(),
+    );
+    assert_eq!(screen.note(), Some("Deleted the currency EUR."));
+    let b = books(&app);
+    assert!(
+        b.masters
+            .currencies
+            .values()
+            .all(|c| c.formal_name != "EUR")
+    );
+    assert_eq!(screen.currencies().len(), 1);
+}
+
+/// The forex gain or loss adjustment (help.tallysolutions.com/account-for-forex-gain-or-loss/,
+/// read 2026-11-30): a journal against the forex gain/loss ledger. Alt+J asks for the date and
+/// that ledger; the engine drafts the journal from the Unadjusted Forex Gain/Loss statement and
+/// posts it.
+#[test]
+fn alt_j_posts_the_forex_adjustment_journal_and_then_has_nothing_to_adjust() {
+    let (_dir, mut screen, mut app, ctx) = opened();
+    open_form(&mut screen, &mut app, &ctx, Key::J, Modifiers::ALT);
+    let Some(Form::Adjust(form)) = screen.form_mut() else {
+        panic!("no adjustment form: {:?}", screen.form());
+    };
+    form.date = "20-11-2026".to_owned();
+    form.ledger = "Forex Gain/Loss".to_owned();
+    save(&mut screen, &mut app, &ctx, "posted");
+    assert_eq!(screen.form(), None, "{:?}", screen.form_error());
+    let note = screen.note().unwrap().to_owned();
+    assert!(
+        note.starts_with("Posted the forex adjustment journal") && note.ends_with("20 Nov 2026."),
+        "{note}"
+    );
+    let b = books(&app);
+    let forex = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Forex Gain/Loss")
+        .unwrap()
+        .id;
+    let journal = b
+        .vouchers
+        .values()
+        .find(|v| v.ledger_lines.iter().any(|l| l.ledger == forex))
+        .unwrap();
+    // provenance: derived. The sample's hand check at 84 on 20 Nov 2026: the Dollar Account's
+    // $500 gains 1,000.00 and GAI/01's $1,000 gains 1,000.00, so the forex ledger takes 2,000.00
+    // Cr.
+    let line = journal
+        .ledger_lines
+        .iter()
+        .find(|l| l.ledger == forex)
+        .unwrap();
+    assert_eq!(line.amount, SignedAmount::cr(Paise::new(200_000)));
+    assert_eq!(journal.date, date!(2026 - 11 - 20));
+    // Adjusted, the statement shows nil, so a second adjustment has nothing to post.
+    open_form(&mut screen, &mut app, &ctx, Key::J, Modifiers::ALT);
+    let Some(Form::Adjust(form)) = screen.form_mut() else {
+        panic!("no adjustment form");
+    };
+    form.date = "20-11-2026".to_owned();
+    form.ledger = "Forex Gain/Loss".to_owned();
+    save(&mut screen, &mut app, &ctx, "nothing");
+    assert_eq!(
+        screen.form_error(),
+        Some("Not posted: nothing has a forex gain or loss to adjust on 20 Nov 2026.")
     );
 }

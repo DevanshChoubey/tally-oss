@@ -152,12 +152,20 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::LedgerVouchers(ledger) => Some(ledger_key(*ledger)),
         ReportKind::DayBook => plain("day-book"),
         ReportKind::Forex(ForexReport::Unadjusted) => plain("forex-gain-loss"),
-        ReportKind::Register(_)
-        | ReportKind::Forex(
-            ForexReport::Ledger(_)
-            | ForexReport::LedgerVouchers(_)
-            | ForexReport::Outstanding { .. },
-        ) => None,
+        ReportKind::Forex(ForexReport::Outstanding { receivable }) => {
+            if *receivable {
+                plain("forex-receivables")
+            } else {
+                plain("forex-payables")
+            }
+        }
+        ReportKind::Forex(ForexReport::Ledger(ledger)) => {
+            Some(format!("forex-ledger:{}", ledger.0))
+        }
+        ReportKind::Forex(ForexReport::LedgerVouchers(ledger)) => {
+            Some(format!("forex-vouchers:{}", ledger.0))
+        }
+        ReportKind::Register(_) => None,
         ReportKind::Outstanding { receivable } => {
             if *receivable {
                 plain("receivables")
@@ -216,6 +224,12 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "funds-flow" => Some(ReportKind::Analysis(AnalysisKind::FundsFlow)),
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
+        "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
+            receivable: true,
+        })),
+        "forex-payables" => Some(ReportKind::Forex(ForexReport::Outstanding {
+            receivable: false,
+        })),
         "integrity-certificate" => Some(ReportKind::Audit(AuditReportKind::IntegrityCertificate)),
         other => {
             if let Some(name) = other.strip_prefix("budget-tb:").filter(|n| !n.is_empty()) {
@@ -243,6 +257,10 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
                 Some(ReportKind::CostCentreBreakup(ledgerly_core::CostCentreId(
                     id,
                 )))
+            } else if let Some(id) = parse_id(other, "forex-ledger:") {
+                Some(ReportKind::Forex(ForexReport::Ledger(LedgerId(id))))
+            } else if let Some(id) = parse_id(other, "forex-vouchers:") {
+                Some(ReportKind::Forex(ForexReport::LedgerVouchers(LedgerId(id))))
             } else if let Some(id) = parse_id(other, "cost-ledger:") {
                 Some(ReportKind::CostLedgerBreakup(LedgerId(id)))
             } else {
@@ -289,6 +307,14 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         (
             "Payables Outstanding",
             ReportKind::Outstanding { receivable: false },
+        ),
+        (
+            "Receivables in a Foreign Currency",
+            ReportKind::Forex(ForexReport::Outstanding { receivable: true }),
+        ),
+        (
+            "Payables in a Foreign Currency",
+            ReportKind::Forex(ForexReport::Outstanding { receivable: false }),
         ),
         (
             "Integrity Certificate",
