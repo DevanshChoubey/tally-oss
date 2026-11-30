@@ -60,11 +60,17 @@ fn pick(
         }
         if let Some((_, at)) = open {
             let lines: Vec<String> = options(m, field, tr).into_iter().map(|(l, _)| l).collect();
+            // The Under list names Alt+C, which creates a group on the fly (cp7).
+            let caption = if field == EmpPick::Under {
+                tr.tf("payroll.employee.under_caption", &[("label", &label)])
+            } else {
+                label.clone()
+            };
             let (_, chosen) = crate::screens::voucher_sheet::type_ahead(
                 ui,
                 ui.scope_id().with(("payroll-emp-pick", key)),
                 rect,
-                &label,
+                &caption,
                 &lines,
                 at,
             );

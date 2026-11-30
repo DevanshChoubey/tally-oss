@@ -49,11 +49,17 @@ struct Saved {
     text: String,
     /// The salary details form to open.
     then: Option<SalaryDraft>,
+    /// The employee group created, which an employee form waiting on it takes as its Under.
+    group: Option<EmployeeGroupId>,
 }
 
 impl From<String> for Saved {
     fn from(text: String) -> Self {
-        Self { text, then: None }
+        Self {
+            text,
+            then: None,
+            group: None,
+        }
     }
 }
 
@@ -344,6 +350,8 @@ pub(super) enum MCmd {
     LineUp,
     /// Alt+Down on the salary details: the cursor line goes down.
     LineDown,
+    /// Alt+C in the employee form's Under list: an employee group is created on the fly.
+    PickCreate,
 }
 
 /// The attendance types, in the order the help page lists them.
@@ -928,6 +936,8 @@ pub struct MastersTab {
     action: Latest<Reply>,
     /// The ledgers and groups the pay heads are named by and put under.
     books: PayHeadBooks,
+    /// The employee form waiting while a group is created from its Under list (Alt+C).
+    waiting: Option<Box<EmployeeForm>>,
 }
 
 /// The kind on show; the first, the payroll settings, until another is picked.
@@ -1314,7 +1324,16 @@ impl MastersTab {
                 }
             }
             MCmd::Yes => return self.delete(worker, tr),
-            MCmd::No | MCmd::Close => self.mode = ModeSlot(Mode::List),
+            MCmd::No | MCmd::Close => {
+                // Esc on a group made from the employee form's Under list goes back to that form.
+                let back = if matches!(self.mode.0, Mode::Form(_)) {
+                    self.waiting.take()
+                } else {
+                    None
+                };
+                self.mode = ModeSlot(back.map_or(Mode::List, Mode::Employee));
+            }
+            MCmd::PickCreate => self.under_create(),
             MCmd::Save => return self.save(m, worker, tr),
             MCmd::Pick(field) => self.open_pick(m, field, tr),
             MCmd::EmpPick(field) => self.open_employee_pick(m, field, tr),
@@ -1446,7 +1465,10 @@ impl MastersTab {
         }
         let form = self.form()?;
         let create = !form.draft.alters();
-        let define = matches!(&form.draft, PayMasterDraft::Group(d) if d.define_salary);
+        // A group made from the employee form's Under list goes back to that form, not on to
+        // its salary details.
+        let define = matches!(&form.draft, PayMasterDraft::Group(d) if d.define_salary)
+            && self.waiting.is_none();
         let built = match build(&form.draft, tr) {
             Ok(b) => b,
             Err(reason) => {
@@ -1467,6 +1489,10 @@ impl MastersTab {
                     crate::shell::submit::note_changed();
                     Ok(Saved {
                         text: tr.tf("payroll.masters.saved", &[("name", &name)]),
+                        group: match owner {
+                            Some(SalaryOwner::Group(g)) => Some(g),
+                            Some(SalaryOwner::Employee(_)) | None => None,
+                        },
                         then: owner
                             .filter(|_| define)
                             .and_then(|o| salary_form::define(api, o)),
@@ -1550,6 +1576,7 @@ impl MastersTab {
                         then: define
                             .then(|| salary_form::define(api, SalaryOwner::Employee(id)))
                             .flatten(),
+                        group: None,
                     })
                 }
                 Ok(Err((what, reason))) => Err(tr.tf(
@@ -1684,10 +1711,45 @@ impl MastersTab {
         None
     }
 
+    /// Alt+C in the employee form's Under list: the employee form waits while the group
+    /// creation opens; its save comes back to the employee form with the new group chosen, and
+    /// Esc comes back to it untouched.
+    fn under_create(&mut self) {
+        let under = self
+            .employee()
+            .and_then(EmployeeForm::pick)
+            .is_some_and(|(f, _)| f == EmpPick::Under);
+        if !under || self.action.is_pending() {
+            return;
+        }
+        let Some(draft) = blank(PayMasterKind::Groups) else {
+            return;
+        };
+        let Mode::Employee(mut employee) = std::mem::replace(
+            &mut self.mode.0,
+            Mode::Form(MasterForm {
+                draft,
+                focus_first: true,
+                pick: None,
+            }),
+        ) else {
+            return;
+        };
+        employee.pick = None;
+        self.waiting = Some(employee);
+    }
+
     /// Looks at the write in flight: a save that went right closes the form.
     pub(super) fn poll(&mut self, tr: &Tr) -> Option<Finished> {
         match self.action.poll()? {
-            Done::Ready(Ok(Saved { text, then })) => {
+            Done::Ready(Ok(Saved { text, then, group })) => {
+                if let Some(mut employee) = self.waiting.take() {
+                    // The group made from the employee form's Under list: back to that form,
+                    // with the new group chosen.
+                    employee.draft.group = group.or(employee.draft.group);
+                    self.mode = ModeSlot(Mode::Employee(employee));
+                    return Some((text, false));
+                }
                 if matches!(
                     self.mode.0,
                     Mode::Form(_)
@@ -1806,6 +1868,10 @@ pub(super) fn read_keys(ui: &egui::Ui, tab: &MastersTab, on_tab: bool) -> Vec<MC
                 if i.consume_key(Modifiers::NONE, key) {
                     out.push(cmd);
                 }
+            }
+            let under = tab.employee().and_then(EmployeeForm::pick);
+            if under.is_some_and(|(f, _)| f == EmpPick::Under) && exact(i, Key::C, Modifiers::ALT) {
+                out.push(MCmd::PickCreate);
             }
         }
         Mode::Form(_)

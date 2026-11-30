@@ -1085,6 +1085,13 @@
    "description": "Alt+C on the employees: the name Sunita Kale typed and the Under list open on Primary and the recorded groups; the general, bank, statutory and separation sections still empty, the choices that change a figure not yet made."
   },
   {
+   "id": "payroll.employee-under-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=employee-under-create",
+   "title": "Payroll, employee group created from the employee form",
+   "description": "Alt+C in the employee creation's Under list: the employee group creation opens on the fly (the help: a new group can be created on the fly while creating an employee). Ctrl+A saves Assembly and goes back to the employee creation with Assembly as its Under; Esc goes back to it untouched."
+  },
+  {
    "id": "payroll.employee-refused",
    "kind": "validation-error",
    "hash": "screen=payroll&state=employee-refused",

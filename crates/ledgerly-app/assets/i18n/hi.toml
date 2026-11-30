@@ -2837,6 +2837,7 @@ name = "हिन्दी"
 "payroll.pick.filtered" = "{list} · {typed}" # unsourced
 "payroll.pick.salary_posted" = "वेतन दर्ज" # unsourced
 "payroll.pick.attendance_only" = "केवल उपस्थिति" # unsourced
+"payroll.employee.under_caption" = "{label} · Alt+C से नया समूह" # unsourced
 "payroll.process.journal" = "जर्नल"  # unsourced
 "payroll.process.post" = "वेतन पोस्ट करें"  # unsourced
 "payroll.process.posted" = "वाउचर {number} इंजन से पोस्ट हुआ।"  # unsourced

@@ -4922,6 +4922,33 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::ArrowDown, NONE)])
             .wait(10)
             .expect_bar("Payroll", "Employee creation"),
+        // Alt+C in the employee form's Under list (round s26, cp7): the group creation opens
+        // on the fly; its save comes back to the employee form with the new group chosen.
+        shot("payroll.employee-under-create", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num7, NONE)])
+            .wait(30)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(10)
+            .type_text("Sunita Kale")
+            .click_named("Under")
+            .wait(10)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(10)
+            .type_text("Assembly")
+            .wait(5)
+            .expect_bar("Payroll", "Employee group creation"),
         // Arjun Rao altered with a PAN that is not one, and saved: the engine's refusal.
         shot("payroll.employee-refused", &[palette])
             .on(Fixture::Payroll)

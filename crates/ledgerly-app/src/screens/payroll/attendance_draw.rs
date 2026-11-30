@@ -77,7 +77,8 @@ fn tab_cmds(cmds: Vec<MCmd>) -> impl Iterator<Item = ACmd> {
         | MCmd::SalPick(_)
         | MCmd::SalLine(_)
         | MCmd::LineUp
-        | MCmd::LineDown => None,
+        | MCmd::LineDown
+        | MCmd::PickCreate => None,
     })
 }
 

@@ -775,11 +775,15 @@ fn read_keys(ui: &Ui) -> Vec<Cmd> {
 fn masters_keys(tab: &MastersTab, tr: &Tr) -> Vec<crate::screen::KeyHint> {
     use crate::screen::KeyHint;
     if tab.picking() {
-        return vec![
+        let mut keys = vec![
             KeyHint::new("Up/Down", tr.t("payroll.masters.key.move")),
             KeyHint::new("Enter", tr.t("payroll.masters.key.choose")),
-            KeyHint::new("Esc", tr.t("payroll.masters.key.close")),
         ];
+        if tab.employee().and_then(EmployeeForm::pick).map(|p| p.0) == Some(EmpPick::Under) {
+            keys.push(KeyHint::new("Alt+C", tr.t("payroll.masters.key.create")));
+        }
+        keys.push(KeyHint::new("Esc", tr.t("payroll.masters.key.close")));
+        return keys;
     }
     if tab.salary().is_some() {
         return vec![
