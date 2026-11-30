@@ -5,17 +5,25 @@
 //! what was typed, as on the item invoice. The totals of the sides come from the model
 //! ([`ledgerly_model::validate::JournalTotals`]), and the engine checks the voucher again when it
 //! posts it (rule C4).
+//!
+//! An item kept in batches takes its batch on the row (round s27; the Stock Journal page,
+//! <https://help.tallysolutions.com/docs/te9rel55/Voucher_Entry/Inventory_Vouchers/Stock_Journal_Voucher.htm>,
+//! read 2026-11-30: each side's item with its godown and batch). The Source names a batch that
+//! exists; the Destination may name a new batch number, created when the journal is saved
+//! ([`crate::screens::batch_line`]).
 
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
-    Date, Decimal, FinancialYear, GodownId, Paise, Qty, Rate, RoundingRule, StockItemId,
+    BatchId, Date, Decimal, FinancialYear, GodownId, Paise, Qty, Rate, RoundingRule, StockItemId,
     VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
-    GodownAllocation, InventoryLine, JournalSide, LineRefs, Masters, StockItem, Voucher,
+    Batch, GodownAllocation, InventoryLine, JournalSide, LineRefs, Masters, StockItem, Voucher,
     VoucherMode, VoucherStatus,
 };
+
+use crate::screens::batch_line;
 use thiserror::Error;
 
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, parse_entry_date};
@@ -35,6 +43,15 @@ pub struct JournalRow {
     pub qty_text: String,
     /// The rate per unit, in rupees.
     pub rate_text: String,
+    /// The existing batch, once picked; `None` with a name in `batch_text` is a new batch
+    /// (round s27).
+    pub batch: Option<BatchId>,
+    /// The text in the batch field.
+    pub batch_text: String,
+    /// A new batch's manufacturing date, `dd-mm-yyyy`; empty for none.
+    pub mfg_text: String,
+    /// A new batch's expiry date, `dd-mm-yyyy`; empty for none.
+    pub expiry_text: String,
 }
 
 impl JournalRow {
@@ -43,11 +60,15 @@ impl JournalRow {
     pub fn is_blank(&self) -> bool {
         self.item.is_none()
             && self.godown.is_none()
+            && self.batch.is_none()
             && [
                 &self.item_text,
                 &self.godown_text,
                 &self.qty_text,
                 &self.rate_text,
+                &self.batch_text,
+                &self.mfg_text,
+                &self.expiry_text,
             ]
             .iter()
             .all(|t| t.trim().is_empty())
@@ -150,21 +171,74 @@ impl JournalDraft {
             && self.narration.trim().is_empty()
     }
 
+    /// What row `i` of `side` reads in its batch cell while it is not being typed in, when the
+    /// row names a new batch number: "HS-02 · New Number" (mock `stock-journal.batch`). `None` for
+    /// an existing batch, an empty batch, a row whose item is not kept in batches, and the Source.
+    #[must_use]
+    pub fn new_number_label(
+        &self,
+        masters: &Masters,
+        side: JournalSide,
+        i: usize,
+    ) -> Option<String> {
+        let row = self.rows(side).get(i)?;
+        let item = batch_item(masters, row)?;
+        let allow_new = match side {
+            JournalSide::Destination => true,
+            JournalSide::Source => false,
+        };
+        batch_line::new_number_label(masters, item, row.batch, &row.batch_text, allow_new)
+    }
+
+    /// The new batch numbers the Destination rows name, in row order, each once per item, with
+    /// ids after the last batch the books hold. Saving creates them before the voucher (round
+    /// s27).
+    ///
+    /// # Errors
+    /// [`JournalError::Line`] when a new batch's date is not a date, or its expiry is before its
+    /// manufacturing date.
+    pub fn planned_batches(&self, masters: &Masters) -> Result<Vec<Batch>, JournalError> {
+        let side = JournalSide::Destination;
+        let mut out: Vec<Batch> = Vec::new();
+        for (i, row) in self.rows(side).iter().enumerate() {
+            let Some(item) = batch_item(masters, row) else {
+                continue;
+            };
+            if !batch_line::is_unplanned(masters, &out, item, row.batch, &row.batch_text) {
+                continue;
+            }
+            let bad = |reason: String| JournalError::Line {
+                side: side_label(side),
+                line: i.saturating_add(1),
+                reason,
+            };
+            let id = batch_line::next_id(masters, &out).map_err(bad)?;
+            let batch =
+                batch_line::new_batch(item, id, &row.batch_text, &row.mfg_text, &row.expiry_text)
+                    .map_err(bad)?;
+            out.push(batch);
+        }
+        Ok(out)
+    }
+
     /// The typed rows of both sides as inventory lines, Source first. Blank rows are skipped.
     ///
     /// # Errors
     /// [`JournalError::Line`] for the first row that does not build.
     pub fn lines(&self, masters: &Masters) -> Result<Vec<InventoryLine>, JournalError> {
+        let planned = self.planned_batches(masters)?;
         let mut out = Vec::new();
         for side in [JournalSide::Source, JournalSide::Destination] {
             for (i, row) in self.rows(side).iter().enumerate() {
                 if row.is_blank() {
                     continue;
                 }
-                let line = row_line(masters, row, side).map_err(|reason| JournalError::Line {
-                    side: side_label(side),
-                    line: i.saturating_add(1),
-                    reason,
+                let line = row_line(masters, &planned, row, side).map_err(|reason| {
+                    JournalError::Line {
+                        side: side_label(side),
+                        line: i.saturating_add(1),
+                        reason,
+                    }
                 })?;
                 out.push(line);
             }
@@ -288,9 +362,18 @@ pub fn row_amount(masters: &Masters, row: &JournalRow) -> Result<Paise, String> 
     round_rupees_to_paise(exact, RoundingRule::HalfUpToPaise).map_err(|e| e.to_string())
 }
 
+/// The row's item when it is kept in batches.
+#[must_use]
+pub(super) fn batch_item<'m>(masters: &'m Masters, row: &JournalRow) -> Option<&'m StockItem> {
+    row.item
+        .and_then(|id| masters.stock_items.get(&id))
+        .filter(|i| i.batches_enabled)
+}
+
 /// One typed row as an inventory line on `side`.
 fn row_line(
     masters: &Masters,
+    planned: &[Batch],
     row: &JournalRow,
     side: JournalSide,
 ) -> Result<InventoryLine, String> {
@@ -314,6 +397,18 @@ fn row_line(
             .next()
             .ok_or_else(|| "the company has no godown".to_owned())?
     };
+    let batch = if item.batches_enabled {
+        Some(batch_line::resolve(
+            masters,
+            planned,
+            item,
+            row.batch,
+            &row.batch_text,
+            side == JournalSide::Destination,
+        )?)
+    } else {
+        None
+    };
     Ok(InventoryLine {
         refs: LineRefs {
             side: Some(side),
@@ -329,7 +424,7 @@ fn row_line(
         ledger: None,
         godowns: vec![GodownAllocation {
             godown,
-            batch: None,
+            batch,
             qty: Qty(qty),
             amount,
         }],

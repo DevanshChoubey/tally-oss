@@ -41,6 +41,8 @@ pub enum CountField {
     Item(usize),
     /// The godown of a row (a company with more than one godown).
     Godown(usize),
+    /// The batch of a row whose item is kept in batches (round s27).
+    Batch(usize),
     /// The quantity counted of a row.
     Counted(usize),
     /// The narration.
@@ -207,6 +209,9 @@ impl PhysicalStockScreen {
             Err(reason) => return row.item.map(|_| Book::Missing(reason)),
         };
         let godown = row.godown_of(masters).ok()?;
+        let Ok(batch) = row.batch_of(masters, item) else {
+            return None;
+        };
         let Ok(date) = parse_entry_date(&self.draft.date_text, self.fy) else {
             return Some(Book::Missing("the date does not read".to_owned()));
         };
@@ -217,7 +222,7 @@ impl PhysicalStockScreen {
             Ok(rows) => {
                 let qty = rows
                     .iter()
-                    .find(|p| p.item == item.id && p.godown == godown && p.batch.is_none())
+                    .find(|p| p.item == item.id && p.godown == godown && p.batch == batch)
                     .map_or(Qty(Decimal::ZERO), |p| p.qty);
                 Some(Book::Held(qty))
             }
@@ -286,7 +291,7 @@ impl PhysicalStockScreen {
                     if asks_godown(masters) {
                         CountField::Godown(i)
                     } else {
-                        CountField::Counted(i)
+                        self.after_godown(masters, i)
                     }
                 } else {
                     let empty = self
@@ -302,6 +307,12 @@ impl PhysicalStockScreen {
             }
             CountField::Godown(i) => {
                 if !self.pick_godown(masters, i) {
+                    return;
+                }
+                self.after_godown(masters, i)
+            }
+            CountField::Batch(i) => {
+                if !self.pick_batch(masters, i) {
                     return;
                 }
                 CountField::Counted(i)
@@ -364,9 +375,79 @@ impl PhysicalStockScreen {
         true
     }
 
+    /// The item of row `i` when it is kept in batches.
+    fn batch_item<'m>(
+        &self,
+        masters: &'m Masters,
+        i: usize,
+    ) -> Option<&'m ledgerly_model::StockItem> {
+        self.draft
+            .rows
+            .get(i)
+            .and_then(|r| r.item)
+            .and_then(|id| masters.stock_items.get(&id))
+            .filter(|it| it.batches_enabled)
+    }
+
+    /// The box after the godown: the batch for an item kept in batches, else the count.
+    fn after_godown(&self, masters: &Masters, i: usize) -> CountField {
+        if self.batch_item(masters, i).is_some() {
+            CountField::Batch(i)
+        } else {
+            CountField::Counted(i)
+        }
+    }
+
+    /// The item's batches whose name contains what is typed in row `i`'s batch box (names
+    /// starting with it first), as (id, name). A count names a batch that exists, so there is no
+    /// New Number.
+    fn batch_hits(&self, masters: &Masters, i: usize) -> Vec<(ledgerly_core::BatchId, String)> {
+        let (Some(item), Some(row)) = (self.batch_item(masters, i), self.draft.rows.get(i)) else {
+            return Vec::new();
+        };
+        crate::screens::item_invoice::search_batches(masters, item, &row.batch_text)
+            .into_iter()
+            .filter_map(|hit| match hit {
+                crate::screens::item_invoice::BatchHit::Existing(id, name) => Some((id, name)),
+                crate::screens::item_invoice::BatchHit::NewNumber => None,
+            })
+            .collect()
+    }
+
+    /// Picks the highlighted batch for row `i`, or keeps the one already picked. `false` (with
+    /// the reason shown) when no batch of the item fits what is typed.
+    fn pick_batch(&mut self, masters: &Masters, i: usize) -> bool {
+        if self.draft.rows.get(i).is_some_and(|r| r.batch.is_some()) {
+            return true;
+        }
+        let hits = self.batch_hits(masters, i);
+        let Some((id, name)) = hits.get(self.pick).or_else(|| hits.first()).cloned() else {
+            let typed = self
+                .draft
+                .rows
+                .get(i)
+                .map_or("", |r| r.batch_text.trim())
+                .to_owned();
+            self.notice = Some(CountNotice::Error(if typed.is_empty() {
+                "The item has no batch to count.".to_owned()
+            } else {
+                format!("No batch named \"{typed}\". Pick one from the list.")
+            }));
+            return false;
+        };
+        if let Some(row) = self.draft.rows.get_mut(i) {
+            row.batch = Some(id);
+            row.batch_text = name;
+        }
+        true
+    }
+
     /// Ctrl+D: removes the row the keyboard is on.
     pub fn delete_line(&mut self) {
-        let (CountField::Item(i) | CountField::Godown(i) | CountField::Counted(i)) = self.focus
+        let (CountField::Item(i)
+        | CountField::Godown(i)
+        | CountField::Batch(i)
+        | CountField::Counted(i)) = self.focus
         else {
             return;
         };
@@ -400,6 +481,14 @@ impl PhysicalStockScreen {
                         .map(|h| h.name)
                         .collect()
                 }
+                Some(_) | None => Vec::new(),
+            },
+            CountField::Batch(i) => match self.draft.rows.get(i) {
+                Some(row) if row.batch.is_none() => self
+                    .batch_hits(masters, i)
+                    .into_iter()
+                    .map(|(_, name)| name)
+                    .collect(),
                 Some(_) | None => Vec::new(),
             },
             CountField::Date | CountField::Counted(..) | CountField::Narration => Vec::new(),

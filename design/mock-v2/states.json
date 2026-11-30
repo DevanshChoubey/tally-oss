@@ -2667,6 +2667,13 @@
    "description": "4 drip kits leave and 3 arrive: the engine refuses the entry, since the difference is a stock discrepancy whose value no page gives."
   },
   {
+   "id": "stock-journal.batch",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=batch",
+   "title": "Stock journal, batch to batch",
+   "description": "3 drip kits leave batch KIT-2610 on the Source side and come into a new batch number KIT-2612 on the Destination side, its Mfg date typed on the row; the batch is created when the journal is saved."
+  },
+  {
    "id": "stock-journal.manufacture",
    "kind": "happy",
    "hash": "screen=stock-journal&state=manufacture",
@@ -2772,6 +2779,13 @@
    "description": "13 drip kits counted against a book quantity of 12: the engine refuses the count, since no page gives the value of an excess."
   },
   {
+   "id": "physical-stock.batch",
+   "kind": "happy",
+   "hash": "screen=physical-stock&state=batch",
+   "title": "Physical stock, counted by batch",
+   "description": "The drip kit counted batch by batch: 4 of a book of 5 in KIT-2610 and 7 of 7 in KIT-2611, each book from the engine."
+  },
+  {
    "id": "order.sales-order",
    "kind": "happy",
    "hash": "screen=order&state=sales-order",
@@ -2812,6 +2826,20 @@
    "hash": "screen=stock-note&state=against-order",
    "title": "Delivery note, against a sales order",
    "description": "A party with a sales order pending: the line's Order No. list offers the party's orders with the item still pending, from the engine, with Not Applicable."
+  },
+  {
+   "id": "stock-note.batch",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=batch",
+   "title": "Delivery note, an item kept in batches",
+   "description": "The drip kit is kept in batches: the line asks its batch, and the list offers the item's batches with their Mfg dates."
+  },
+  {
+   "id": "stock-note.batch-new",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=batch-new",
+   "title": "Receipt note, a new batch number",
+   "description": "A receipt note of 6 drip kits into a new batch KIT-2612 with its Mfg date typed on the line; the batch is created when the note is saved."
   },
   {
    "id": "sales-invoice.against-order",

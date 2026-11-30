@@ -4,10 +4,16 @@
 //! than one) and the quantity counted. The voucher carries the counted quantity and nothing else:
 //! the store values a shortage at the item's costing method and ignores a count's rate and amount
 //! (`ledgerly-store` `stock_load`), so the screen asks for neither and sends zero.
+//!
+//! An item kept in batches is counted batch by batch (round s27; the physical stock page,
+//! <https://help.tallysolutions.com/physical-stock/>, read 2026-11-30: "its godown and batch"):
+//! each row names one batch that exists, since a count is of stock the books hold.
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Date, FinancialYear, GodownId, Paise, Qty, Rate, StockItemId, VoucherTypeId};
+use ledgerly_core::{
+    BatchId, Date, FinancialYear, GodownId, Paise, Qty, Rate, StockItemId, VoucherTypeId,
+};
 use ledgerly_model::{
     GodownAllocation, InventoryLine, LineRefs, Masters, StockItem, Voucher, VoucherMode,
     VoucherStatus,
@@ -30,6 +36,10 @@ pub struct CountRow {
     pub godown_text: String,
     /// The quantity counted, in the item's unit.
     pub counted_text: String,
+    /// The batch, once picked (an item kept in batches; round s27).
+    pub batch: Option<BatchId>,
+    /// The text in the batch field.
+    pub batch_text: String,
 }
 
 impl CountRow {
@@ -38,15 +48,21 @@ impl CountRow {
     pub fn is_blank(&self) -> bool {
         self.item.is_none()
             && self.godown.is_none()
-            && [&self.item_text, &self.godown_text, &self.counted_text]
-                .iter()
-                .all(|t| t.trim().is_empty())
+            && self.batch.is_none()
+            && [
+                &self.item_text,
+                &self.godown_text,
+                &self.counted_text,
+                &self.batch_text,
+            ]
+            .iter()
+            .all(|t| t.trim().is_empty())
     }
 
     /// The item of the row, or what is wrong.
     ///
     /// # Errors
-    /// No item picked, or an item kept in batches (not built for a count yet).
+    /// No item picked.
     pub fn stock_item<'m>(&self, masters: &'m Masters) -> Result<&'m StockItem, String> {
         let Some(item) = self.item.and_then(|id| masters.stock_items.get(&id)) else {
             let typed = self.item_text.trim();
@@ -58,14 +74,34 @@ impl CountRow {
                 )
             });
         };
-        if item.batches_enabled {
-            // Not built: a count by batch (round s25, PARITY-GAPS).
-            return Err(format!(
-                "'{}' is kept in batches, and a count by batch is not built yet",
-                item.name
-            ));
-        }
         Ok(item)
+    }
+
+    /// The batch the row counts: `None` for an item not kept in batches; else the batch picked,
+    /// or the item's batch of the typed name (case-insensitive).
+    ///
+    /// # Errors
+    /// No batch typed, or no batch of the item by that name.
+    pub fn batch_of(&self, masters: &Masters, item: &StockItem) -> Result<Option<BatchId>, String> {
+        if !item.batches_enabled {
+            return Ok(None);
+        }
+        if let Some(id) = self
+            .batch
+            .filter(|id| masters.batches.get(id).is_some_and(|b| b.item == item.id))
+        {
+            return Ok(Some(id));
+        }
+        let name = self.batch_text.trim();
+        if name.is_empty() {
+            return Err("choose a batch".to_owned());
+        }
+        masters
+            .batches
+            .values()
+            .find(|b| b.item == item.id && b.name.eq_ignore_ascii_case(name))
+            .map(|b| Some(b.id))
+            .ok_or_else(|| format!("no batch named \"{name}\" of '{}'", item.name))
     }
 
     /// The godown the row counts: the one picked, or the company's only godown.
@@ -205,6 +241,7 @@ impl CountDraft {
 fn row_line(masters: &Masters, row: &CountRow) -> Result<InventoryLine, String> {
     let item = row.stock_item(masters)?;
     let godown = row.godown_of(masters)?;
+    let batch = row.batch_of(masters, item)?;
     let counted = Qty(number("counted quantity", &row.counted_text)?);
     Ok(InventoryLine {
         refs: LineRefs::default(),
@@ -217,7 +254,7 @@ fn row_line(masters: &Masters, row: &CountRow) -> Result<InventoryLine, String> 
         ledger: None,
         godowns: vec![GodownAllocation {
             godown,
-            batch: None,
+            batch,
             qty: counted,
             amount: Paise::ZERO,
         }],

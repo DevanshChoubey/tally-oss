@@ -91,6 +91,7 @@ fn item_row(books: &Books, name: &str, godown: Option<&str>, qty: &str, rate: &s
         godown_text: godown.map_or_else(String::new, |g| g.name.clone()),
         qty_text: qty.to_owned(),
         rate_text: rate.to_owned(),
+        ..JournalRow::default()
     }
 }
 

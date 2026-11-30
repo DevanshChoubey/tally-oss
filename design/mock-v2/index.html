@@ -753,6 +753,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "stock-journal.transfer", "kind": "happy", "hash": "screen=stock-journal&state=transfer", "title": "Stock journal, transfer between godowns", "description": "4 drip kits leave the Store Room and arrive in Main Location at the same rate: the quantity moves, the item's value stays, and no account changes."},
 {"id": "stock-journal.production", "kind": "happy", "hash": "screen=stock-journal&state=production", "title": "Stock journal, consumption and production", "description": "Laterals and nozzle sets consumed on the Source side make one drip kit on the Destination side at the amount typed."},
 {"id": "stock-journal.validation-error", "kind": "validation-error", "hash": "screen=stock-journal&state=validation-error", "title": "Stock journal, quantities differ", "description": "4 drip kits leave and 3 arrive: the engine refuses the entry, since the difference is a stock discrepancy whose value no page gives."},
+{"id": "stock-journal.batch", "kind": "happy", "hash": "screen=stock-journal&state=batch", "title": "Stock journal, batch to batch", "description": "3 drip kits leave batch KIT-2610 on the Source side and come into a new batch number KIT-2612 on the Destination side, its Mfg date typed on the row; the batch is created when the journal is saved."},
 {"id": "stock-journal.manufacture", "kind": "happy", "hash": "screen=stock-journal&state=manufacture", "title": "Stock journal, used for manufacturing", "description": "Ctrl+H, Use for Manufacturing Journal: 2 drip kits by the BOM Standard; the BOM fills the components, their rates are typed, and the engine works out the Cost of Components, the Effective Cost with the wages, the offcut's 5% and the kit's rest."},
 {"id": "stock-journal.manufacture-unsupported", "kind": "validation-error", "hash": "screen=stock-journal&state=manufacture-unsupported", "title": "Stock journal, manufacturing not worked out", "description": "3 kits with 100.00 of wages: the offcut's 5% of 23,560.00 is 1,178.00 over 3 kg, not an exact rate, so the engine works out nothing rather than round a rate no page gives."},
 {"id": "bom.default", "kind": "happy", "hash": "screen=bom&state=default", "title": "Bill of materials", "description": "The BOM Standard of the drip kit for 1 set: two components, and a scrap line that takes 5% of the cost; Ctrl+A saves it on the item."},
@@ -768,12 +769,15 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id": "physical-stock.default", "kind": "happy", "hash": "screen=physical-stock&state=default", "title": "Physical stock", "description": "Ctrl+F7: a new physical stock voucher with no line, the cursor on the first item."},
 {"id": "physical-stock.counted", "kind": "happy", "hash": "screen=physical-stock&state=counted", "title": "Physical stock, a count below the book", "description": "11 drip kits counted in the Store Room against a book quantity of 12 from the stock engine; the engine takes the shortage out when the count is saved."},
 {"id": "physical-stock.validation-error", "kind": "validation-error", "hash": "screen=physical-stock&state=validation-error", "title": "Physical stock, an excess", "description": "13 drip kits counted against a book quantity of 12: the engine refuses the count, since no page gives the value of an excess."},
+{"id": "physical-stock.batch", "kind": "happy", "hash": "screen=physical-stock&state=batch", "title": "Physical stock, counted by batch", "description": "The drip kit counted batch by batch: 4 of a book of 5 in KIT-2610 and 7 of 7 in KIT-2611, each book from the engine."},
 {"id": "order.sales-order", "kind": "happy", "hash": "screen=order&state=sales-order", "title": "Sales order", "description": "Ctrl+F8: 10 drip kits ordered by Kisan Seva Kendra, due 30 Nov, under the order's own number; no stock or account changes."},
 {"id": "order.purchase-order", "kind": "happy", "hash": "screen=order&state=purchase-order", "title": "Purchase order", "description": "Ctrl+F9: 8 drip kits ordered from Rupa Polymers, due 28 Nov; no stock or account changes."},
 {"id": "order.validation-error", "kind": "validation-error", "hash": "screen=order&state=validation-error", "title": "Sales order, a number already used", "description": "A new sales order numbered SO/0001, the number of an order already posted: the engine refuses it."},
 {"id": "order-outstanding.sales", "kind": "happy", "hash": "screen=order-outstanding&state=sales", "title": "Sales order outstandings", "description": "Sales orders not yet fully delivered or billed: per Order No., party and item, the quantity ordered, cleared and pending, from the stock engine."},
 {"id": "order-outstanding.purchase", "kind": "happy", "hash": "screen=order-outstanding&state=purchase", "title": "Purchase order outstandings", "description": "Purchase orders not yet fully received or billed: PO/0001, 8 drip kits from Rupa Polymers, none received."},
 {"id": "stock-note.against-order", "kind": "happy", "hash": "screen=stock-note&state=against-order", "title": "Delivery note, against a sales order", "description": "A party with a sales order pending: the line's Order No. list offers the party's orders with the item still pending, from the engine, with Not Applicable."},
+{"id": "stock-note.batch", "kind": "happy", "hash": "screen=stock-note&state=batch", "title": "Delivery note, an item kept in batches", "description": "The drip kit is kept in batches: the line asks its batch, and the list offers the item's batches with their Mfg dates."},
+{"id": "stock-note.batch-new", "kind": "happy", "hash": "screen=stock-note&state=batch-new", "title": "Receipt note, a new batch number", "description": "A receipt note of 6 drip kits into a new batch KIT-2612 with its Mfg date typed on the line; the batch is created when the note is saved."},
 {"id": "sales-invoice.against-order", "kind": "happy", "hash": "screen=sales-invoice&state=against-order", "title": "Sales invoice, against a sales order", "description": "A party with a sales order pending: the invoice takes its Order No., and the lines of the order's items carry it."},
 {"id": "masters.party-price-level", "kind": "happy", "hash": "screen=masters&state=party-price-level", "title": "Masters, a party's pricing level", "description": "Kisan Seva Kendra altered: Pricing level applicable offers the price levels the price lists name, or Not Applicable; no level is typed."},
 {"id": "masters.item-standard-price", "kind": "happy", "hash": "screen=masters&state=item-standard-price", "title": "Masters, standard rates", "description": "Brass nozzle set (6 pc) altered: its Standard Cost and Standard Selling Price rows, each an Applicable From date and a rate per set."},
@@ -3816,6 +3820,7 @@ SCREENS.contra = {title:'Contra',default:'default',
 SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
  render(st){
   if(st.startsWith('manufacture')) return mfgRender(st);
+  if(st==='batch') return sjBatchRender();
   const kit=GODOWN_KIT, L=ITEM.lat16, N=ITEM.noz6;
   const rows = st==='transfer'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',4,kit.unit,kit.cost]]}
    : st==='production'?{src:[[L.name,'Main Location',2,L.unit,L.cost],[N.name,'Main Location',4,N.unit,N.cost]],dst:[[kit.name,'Main Location',1,kit.unit,R(7820)]]}
@@ -3837,12 +3842,37 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
     ${bad?errNote([`Drip kit, 1 acre: the Source and Destination quantities of the item differ; the product records the difference as a stock discrepancy, whose value its pages do not give.`]):`<div class="meta">${note}</div>`}</div><div></div></div>
   </div>`;
  },
- mount(st){const i=st==='manufacture'?$('#mj-rate'):st==='manufacture-unsupported'?$('#mj-qty'):($('#sj-first')||$('.lines input'));i&&i.focus()},
+ mount(st){const i=st==='manufacture'?$('#mj-rate'):st==='manufacture-unsupported'?$('#mj-qty'):($('#sj-rate')||$('#sj-first')||$('.lines input'));i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
  keys(){return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
+
+/* Stock journal by batch (round s27): the Stock Journal page
+   (help.tallysolutions.com/docs/te9rel55/Voucher_Entry/Inventory_Vouchers/Stock_Journal_Voucher.htm, read 2026-11-30): each
+   side's item with its godown and batch; purchase with batches (help.tallysolutions.com/purchase-with-batches/): "Select an
+   active Batch or create a New Number". The Source leaves a batch that exists; only the Destination offers New Number, whose
+   Mfg date is typed on the row. The sample with BATCH_KIT has one godown, so no Godown column. An existing batch's Mfg date is
+   its master's. The rates are typed (no rate is filled in). Hand check: 3 sets out of KIT-2610 at 5,400.00 = 16,200.00, and
+   3 sets into the new KIT-2612 at 5,400.00 = 16,200.00; the quantity and value move, no account changes. */
+function sjBatchRender(){
+  const kit=BATCH_KIT, amt=3*kit.cost;
+  const head=`<thead><tr><th class="n">#</th><th>Item</th><th style="width:150px">Batch</th><th style="width:130px">Mfg date</th><th class="num" style="width:130px">Quantity</th><th class="num" style="width:130px">Rate</th><th class="num" style="width:150px">Amount</th></tr></thead>`;
+  const next=n=>`<tr><td class="n">${n}</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+  const card=(side,row,focus)=>`<div class="card" style="margin-bottom:12px"><h3 style="padding:10px 12px 0">${side}</h3><table class="lines">${head}<tbody>
+    ${row}${next(2)}</tbody></table>
+    <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${inr(amt)}</span></div></div>`;
+  const src=`<tr><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td class="t2">KIT-2610</td><td class="t2">${fmtDate(kit.batches[0].mfg)}</td><td class="num">3 ${esc(kit.unit)}</td><td class="num">${inr(kit.cost)}</td><td class="num">${inr(amt)}</td></tr>`;
+  const dst=`<tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td>KIT-2612 <span class="meta">· New Number</span></td><td>21-11-2026</td><td class="num">3 ${esc(kit.unit)}</td><td><input id="sj-rate" class="num" value="5400" aria-label="Rate"></td><td class="num">${inr(amt)}</td></tr>`;
+  return `${phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   ${card('Source (Consumption)',src)}${card('Destination (Production)',dst)}
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
+    <div class="meta">The source names a batch the books hold; a new batch number on the destination is created when the journal is saved.</div></div><div></div></div>
+  </div>`;
+}
 
 /* Manufacturing journal (round s25): the stock journal used for manufacturing (Ctrl+H, Change Mode, Use for Manufacturing
    Journal), help.tallysolutions.com/manufacturing-journal/ (read 2026-11-29): Name of Product, Name of BOM, Godown and
@@ -3945,25 +3975,36 @@ const STOCK_NOTE={
     outstandings (ORDER_OUT below): SO/0001, 10 ordered less 4 delivered on DlvN/0001 = 6 pending. The note's number is
     the engine's next number of the type, 1, as on the other notes (DlvN/0001 carries a number typed by hand). */
  'against-order':{t:'Delivery Note',no:'1',key:'Alt+F8',party:'ksk',track:'1',qty:null,rate:null,orders:true,
-   note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'}};
+   note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'},
+ /* Round s27, batches: an item kept in batches takes its batch on the line (delivery note page and sales with batches,
+    help.tallysolutions.com/sales-with-batches/, read 2026-11-30: "Select an active Batch or create a New Number"). The company
+    is the sample with BATCH_KIT and one godown, so no Godown column. A delivery note offers the item's batches; a receipt
+    note (or a rejection in) also offers New Number, and a new batch's Mfg date is typed on the line, as the item tracks it.
+    Hand check: RN 6 sets of new batch KIT-2612 at 5,400.00 = 32,400.00. The batch list shows each batch's Mfg date from the
+    batch master, no figure. */
+ 'batch':{t:'Delivery Note',no:'1',key:'Alt+F8',party:'ksk',track:'1',qty:null,rate:null,batch:'pick',
+   note:'The goods leave the batch. No account changes until a sales invoice is made against the tracking number.'},
+ 'batch-new':{t:'Receipt Note',no:'1',key:'Alt+F9',party:'rupa',track:'1',qty:6,rate:R(5400),batch:'new',
+   note:'The goods come into the batch. A new batch number is created when the note is saved.'}};
 SCREENS['stock-note'] = {title:'Delivery note',default:'delivery-note',
  render(st){
-  const n=STOCK_NOTE[st]||STOCK_NOTE['delivery-note']; const kit=GODOWN_KIT; const p=LED[n.party];
+  const n=STOCK_NOTE[st]||STOCK_NOTE['delivery-note']; const kit=n.batch?BATCH_KIT:GODOWN_KIT; const p=LED[n.party];
+  const bl=n.batch==='pick'?`<div class="ta open" style="position:absolute;left:8px;top:40px;margin:0" role="listbox"><div class="cap">Batches</div>${BATCH_KIT.batches.map((b,i)=>`<div class="opt ${i===0?'hi':''}" role="option">${esc(b.name)} <span class="meta">· mfg ${fmtDate(b.mfg)}</span></div>`).join('')}</div>`:'';
   const amt=n.qty!=null&&n.rate!=null?n.qty*n.rate:null;
   const list=n.list?`<div class="ta open" style="position:static;margin:4px 0 0;max-width:420px" role="listbox"><div class="opt hi" role="option">DlvN/0001 <span class="meta">· 4 ${esc(kit.unit)} pending · 21 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
   const olist=n.orders?`<div class="ta open" style="position:absolute;left:8px;top:40px;margin:0" role="listbox"><div class="cap">Order numbers</div><div class="opt hi" role="option">SO/0001 <span class="meta">· 6 ${esc(kit.unit)} pending · due 30 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
   return `${phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">${n.no}</span>`,`${n.key} · goods moved under a tracking number · no account changes`,
-   `<button class="btn primary" data-cmd="save" ${n.list||n.orders?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+   `<button class="btn primary" data-cmd="save" ${n.list||n.orders||n.batch==='pick'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="sn-party">Party</label><input id="sn-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
-   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th>${n.orders?'<th style="width:150px">Order No.</th>':''}<th style="width:150px">Tracking No.</th><th style="width:140px">Godown</th><th class="num" style="width:100px">Quantity</th><th class="num" style="width:120px">Rate</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody>
-    <tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td>${n.orders?`<td style="position:relative"><input id="sn-order" value="" placeholder="Pick an Order No." aria-label="Order No.">${olist}</td>`:''}<td>${n.list?`<input id="sn-track" value="" placeholder="Pick a tracking number" aria-label="Tracking No.">${list}`:`<span style="${n.bad?'color:var(--bad)':''}">${esc(n.track)}</span>`}</td><td class="t2">${n.orders?'':'Store Room'}</td><td class="num">${n.qty!=null?`${n.qty} ${esc(kit.unit)}`:''}</td><td class="num">${n.rate!=null?inr(n.rate):''}</td><td class="num">${amt!=null?inr(amt):''}</td></tr>
-    <tr><td class="n">2</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td>${n.orders?'<td></td>':''}<td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th>${n.orders?'<th style="width:150px">Order No.</th>':''}<th style="width:150px">Tracking No.</th>${n.batch?'<th style="width:150px">Batch</th><th style="width:130px">Mfg date</th>':'<th style="width:140px">Godown</th>'}<th class="num" style="width:100px">Quantity</th><th class="num" style="width:120px">Rate</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td>${n.orders?`<td style="position:relative"><input id="sn-order" value="" placeholder="Pick an Order No." aria-label="Order No.">${olist}</td>`:''}<td>${n.list?`<input id="sn-track" value="" placeholder="Pick a tracking number" aria-label="Tracking No.">${list}`:`<span style="${n.bad?'color:var(--bad)':''}">${esc(n.track)}</span>`}</td>${n.batch==='pick'?`<td style="position:relative"><input id="sn-batch" value="" placeholder="Pick a batch" aria-label="Batch">${bl}</td><td class="t2"></td>`:n.batch==='new'?`<td>KIT-2612 <span class="meta">· New Number</span></td><td>18 Nov 2026</td>`:`<td class="t2">${n.orders?'':'Store Room'}</td>`}<td class="num">${n.qty!=null?`${n.qty} ${esc(kit.unit)}`:''}</td><td class="num">${n.rate!=null?inr(n.rate):''}</td><td class="num">${amt!=null?inr(amt):''}</td></tr>
+    <tr><td class="n">2</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td>${n.orders?'<td></td>':''}${n.batch?'<td></td>':''}<td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
     ${n.bad?errNote(['Not saved: inventory_lines: inventory line 1: tracking number DlvN/0001 is another party\'s (DlvN/0001 on 2026-11-21)']):`<div class="meta">${n.note}</div>`}</div>
     <div><div class="taxbox"><div class="taxrow tot"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${amt!=null?inr(amt):''}</span></div></div></div></div>
   </div>`;
  },
- mount(st){const i=$('#sn-order')||$('#sn-track')||$('#sn-party');i&&i.focus()},
+ mount(st){const i=$('#sn-batch')||$('#sn-order')||$('#sn-track')||$('#sn-party');i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
@@ -3997,17 +4038,21 @@ SCREENS['bills-pending'] = {title:'Bills pending',default:'sales',
    (crates/ledgerly-store/src/stock_load.rs, apply_counts). Hand check, the sample with the Store Room (GODOWN_KIT): PB/0146
    put 12 sets of the drip kit into the Store Room on 20 Nov and nothing has moved them since, so the book on 21 Nov is 12;
    a count of 11 is a shortage of 1, and a count of 13 is an excess of 1, refused. The new voucher's number is the engine's
-   next number of its type (1 in the sample, whose types have no prefix). Items kept in batches are not counted here yet. */
-const PHYS={default:{lines:[]},counted:{lines:[[12,11]]},'validation-error':{lines:[[12,13]],bad:true}};
+   next number of its type (1 in the sample, whose types have no prefix). Round s27: an item kept in batches is counted by
+   batch, one line per batch, each with the engine's book for that batch (the page: "its godown and batch"). Hand check, the
+   sample with BATCH_KIT and one godown: PB/0146 put 5 sets into KIT-2610 and 7 into KIT-2611 on 20 Nov, so the books on 21 Nov
+   are 5 and 7; counts of 4 and 7 are a shortage of 1 in KIT-2610 and none in KIT-2611. */
+const PHYS={default:{lines:[]},counted:{lines:[[12,11]]},'validation-error':{lines:[[12,13]],bad:true},
+ batch:{lines:[[5,4,'KIT-2610'],[7,7,'KIT-2611']],batch:true}};
 SCREENS['physical-stock'] = {title:'Physical stock',default:'default',
  render(st){
-  const n=PHYS[st]||PHYS.default; const kit=GODOWN_KIT; const empty=!n.lines.length;
+  const n=PHYS[st]||PHYS.default; const kit=n.batch?BATCH_KIT:GODOWN_KIT; const empty=!n.lines.length;
   return `${phead([['Home',hashFor('home')],['Physical Stock']],`Physical Stock <span class="t2" style="font-weight:500">1</span>`,'Ctrl+F7 · the quantity counted in each godown · the books are adjusted to the count',
    `<button class="btn primary" data-cmd="save" ${empty?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
-   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th><th class="num" style="width:130px">Book ${prov('eng','engine')}</th><th class="num" style="width:130px">Counted</th></tr></thead><tbody>
-    ${n.lines.map(([b,c],i)=>`<tr><td class="n">${i+1}</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td class="t2">Store Room</td><td class="num">${b} ${esc(kit.unit)}</td><td class="num" style="${n.bad?'color:var(--bad)':''}">${c} ${esc(kit.unit)}</td></tr>`).join('')}
-    <tr class="${empty?'active':''}"><td class="n">${n.lines.length+1}</td><td><input ${empty?'id="ps-first"':''} placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td></tr></tbody></table>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th>${n.batch?'<th style="width:150px">Batch</th>':''}<th class="num" style="width:130px">Book ${prov('eng','engine')}</th><th class="num" style="width:130px">Counted</th></tr></thead><tbody>
+    ${n.lines.map(([b,c,bt],i)=>`<tr><td class="n">${i+1}</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td class="t2">${bt?'Main Location':'Store Room'}</td>${bt?`<td class="t2">${esc(bt)}</td>`:''}<td class="num">${b} ${esc(kit.unit)}</td><td class="num" style="${n.bad?'color:var(--bad)':''}">${c} ${esc(kit.unit)}</td></tr>`).join('')}
+    <tr class="${empty?'active':''}"><td class="n">${n.lines.length+1}</td><td><input ${empty?'id="ps-first"':''} placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td>${n.batch?'<td></td>':''}<td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
     ${n.bad?errNote(['Not saved: inventory_lines: the physical stock voucher: the physical count 13 is an excess over the book quantity 12; no page gives the value of an excess']):`<div class="meta">Book is the quantity the stock engine holds on the date. A count below it takes the shortage out at the item's costing method; a count above it is refused, since no page gives the value of an excess.</div>`}</div><div></div></div>
   </div>`;
