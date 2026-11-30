@@ -9,10 +9,19 @@
 //! shows only the value. Godowns with no stock and no movement are left out unless the report is
 //! configured to show them.
 //!
+//! The release 6.5 Godown Summary page
+//! (<https://help.tallysolutions.com/docs/te9rel65/Creating_Masters/Inventory_Info/godown-summary.htm>,
+//! read 2026-11-30) shows the godowns "as per the hierarchy created": a parent godown's line
+//! summarises the stock of the godowns under it, and Shift+Enter shows the next level.
+//!
 //! # What Ledgerly computes
 //!
-//! * One row per godown (depth 0) that has an item with stock or movement up to the period end,
-//!   in godown order, and under it (detailed view) one row per item held there (depth 1), with
+//! * Godowns nest as their masters do (round s27): a godown with no parent is a top row (depth
+//!   0), and each sub-godown is listed under its parent one level down. A godown is shown when it
+//!   or a godown under it has an item with stock or movement up to the period end, in godown
+//!   order. A godown's row sums the items of its whole hierarchy (its own and its sub-godowns').
+//!   Under it (detailed view) come one row per item held in the godown itself, then its
+//!   sub-godowns. A hierarchy that loops is an error. Each item row carries
 //!   the nine stock summary columns. The item rows are the stock summary's godown rows
 //!   ([`super::stock_summary`] with [`Detail::Detailed`]): the same quantities, and the same
 //!   values, which are the item's own when it is held in that one godown and `Unsupported`
@@ -25,7 +34,7 @@
 //!   godowns), so they are the same figures as the stock summary's.
 //! * Parameters as in the stock summary; [`Detail::Condensed`] shows the godown rows alone.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Decimal, GodownId, Outcome, Qty, StockItemId, UnitId};
 use ledgerly_model::Books;
@@ -71,36 +80,10 @@ pub fn godown_summary(
             by_godown.entry(part.godown).or_default().push((item, part));
         }
     }
+    let tree = Hierarchy::new(books, &by_godown)?;
     let mut rows = Vec::new();
-    for (godown, parts) in by_godown {
-        let name = books
-            .masters
-            .godowns
-            .get(&godown)
-            .map(|g| g.name.clone())
-            .ok_or_else(|| ReportError::NotFound {
-                what: format!("godown {}", godown.0),
-            })?;
-        rows.push(ReportRow {
-            key: None,
-            label: name,
-            depth: 0,
-            kind: RowKind::Group,
-            cells: godown_cells(books, &parts)?,
-        });
-        for (item, part) in parts {
-            let label = books
-                .masters
-                .stock_items
-                .get(&item)
-                .map(|i| i.name.clone())
-                .ok_or_else(|| ReportError::NotFound {
-                    what: format!("stock item {}", item.0),
-                })?;
-            if params.detail == Detail::Detailed {
-                rows.push(ReportRow { label, ..part.row });
-            }
-        }
+    for root in tree.roots() {
+        tree.emit(books, params.detail, &by_godown, root, 0, &mut rows)?;
     }
     let mut notes = collected.notes;
     if let Some(first) = notes.first_mut() {
@@ -116,10 +99,130 @@ pub fn godown_summary(
     }))
 }
 
+/// The godowns shown and how they nest: every godown with stock or movement and each godown
+/// above one (a parent heads its sub-godowns even with no stock of its own).
+struct Hierarchy {
+    /// The godowns shown under each shown godown, in godown order.
+    children: BTreeMap<GodownId, Vec<GodownId>>,
+    /// The shown godowns with no shown parent, in godown order.
+    roots: Vec<GodownId>,
+}
+
+impl Hierarchy {
+    fn new(
+        books: &Books,
+        by_godown: &BTreeMap<GodownId, Vec<(StockItemId, GodownPart)>>,
+    ) -> Result<Self, ReportError> {
+        let mut shown: BTreeSet<GodownId> = BTreeSet::new();
+        for godown in by_godown.keys() {
+            let mut at = Some(*godown);
+            let mut seen = BTreeSet::new();
+            while let Some(id) = at {
+                if !seen.insert(id) {
+                    return Err(ReportError::Invalid {
+                        field: "godown".to_owned(),
+                        reason: format!(
+                            "godown {} is under itself, so the hierarchy has no top",
+                            id.0
+                        ),
+                    });
+                }
+                shown.insert(id);
+                at = godown_of(books, id)?.parent;
+            }
+        }
+        let mut children: BTreeMap<GodownId, Vec<GodownId>> = BTreeMap::new();
+        let mut roots = Vec::new();
+        for id in &shown {
+            match godown_of(books, *id)?.parent {
+                Some(parent) => children.entry(parent).or_default().push(*id),
+                None => roots.push(*id),
+            }
+        }
+        Ok(Self { children, roots })
+    }
+
+    fn roots(&self) -> Vec<GodownId> {
+        self.roots.clone()
+    }
+
+    /// The parts held in `godown` and in every godown under it.
+    fn subtree_parts<'a>(
+        &self,
+        by_godown: &'a BTreeMap<GodownId, Vec<(StockItemId, GodownPart)>>,
+        godown: GodownId,
+        out: &mut Vec<&'a (StockItemId, GodownPart)>,
+    ) {
+        if let Some(own) = by_godown.get(&godown) {
+            out.extend(own.iter());
+        }
+        for child in self.children.get(&godown).into_iter().flatten() {
+            self.subtree_parts(by_godown, *child, out);
+        }
+    }
+
+    /// Pushes `godown`'s row at `depth` (its hierarchy summed), its own items under it when the
+    /// report is detailed, then its sub-godowns one level down.
+    fn emit(
+        &self,
+        books: &Books,
+        detail: Detail,
+        by_godown: &BTreeMap<GodownId, Vec<(StockItemId, GodownPart)>>,
+        godown: GodownId,
+        depth: u8,
+        rows: &mut Vec<ReportRow>,
+    ) -> Result<(), ReportError> {
+        let below = depth.checked_add(1).ok_or_else(|| ReportError::Invalid {
+            field: "godown".to_owned(),
+            reason: "the godown hierarchy is deeper than the report can show".to_owned(),
+        })?;
+        let mut parts = Vec::new();
+        self.subtree_parts(by_godown, godown, &mut parts);
+        rows.push(ReportRow {
+            key: None,
+            label: godown_of(books, godown)?.name.clone(),
+            depth,
+            kind: RowKind::Group,
+            cells: godown_cells(books, &parts)?,
+        });
+        if detail == Detail::Detailed {
+            for (item, part) in by_godown.get(&godown).into_iter().flatten() {
+                let label = books
+                    .masters
+                    .stock_items
+                    .get(item)
+                    .map(|i| i.name.clone())
+                    .ok_or_else(|| ReportError::NotFound {
+                        what: format!("stock item {}", item.0),
+                    })?;
+                rows.push(ReportRow {
+                    label,
+                    depth: below,
+                    ..part.row.clone()
+                });
+            }
+        }
+        for child in self.children.get(&godown).into_iter().flatten() {
+            self.emit(books, detail, by_godown, *child, below, rows)?;
+        }
+        Ok(())
+    }
+}
+
+fn godown_of(books: &Books, id: GodownId) -> Result<&ledgerly_model::Godown, ReportError> {
+    books
+        .masters
+        .godowns
+        .get(&id)
+        .ok_or_else(|| ReportError::NotFound {
+            what: format!("godown {}", id.0),
+        })
+}
+
 /// The cells of a godown row: summed quantities when its items share one unit, summed values.
 fn godown_cells(
     books: &Books,
-    parts: &[(StockItemId, GodownPart)],
+    parts: &[&(StockItemId, GodownPart)],
 ) -> Result<Vec<Cell>, ReportError> {
     let units: Vec<Option<UnitId>> = parts
         .iter()
