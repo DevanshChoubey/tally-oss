@@ -668,6 +668,11 @@ const C206C_1: &str = "Income-tax Act 1961 s.206C(1) Table: (i) liquor 1%, (ii) 
 const C206C_1C: &str = "Income-tax Act 1961 s.206C(1C) Table: parking lot, toll plaza, mining \
      and quarrying 2% each; s.206CC: without PAN the higher of twice the rate or 5%, not above \
      20% (incometaxindia.gov.in/income-tax-act, read 2026-11-29).";
+const C206C_1H: &str = "Income-tax Act 1961 s.206C(1H): a seller receiving consideration for \
+     goods above Rs 50 lakh in the year collects at receipt 0.1 per cent of the consideration \
+     exceeding Rs 50 lakh; first proviso, without PAN s.206CC(1)(ii) reads one per cent; second \
+     proviso, not where the buyer has deducted TDS on the goods; third proviso (Act 7 of 2025), \
+     not from 1-4-2025 (incometaxindia.gov.in/income-tax-act, read 2026-11-30).";
 const C394: &str = "Income-tax Act 2025 s.394(1) Table as amended by the Finance Act 2026 \
      (Act No. 4 of 2026) w.e.f. 1-4-2026: Sl. 1 liquor, 2 tendu leaves, 3 timber or forest \
      produce, 4 scrap, 5 coal, lignite or iron ore, 9 parking lot, toll plaza, mine or quarry, \
@@ -679,8 +684,8 @@ const C394: &str = "Income-tax Act 2025 s.394(1) Table as amended by the Finance
 pub fn tcs_rules() -> Vec<TcsRule> {
     use Regime::{Act1961, Act2025};
     use TcsNature::{
-        Liquor, Minerals, MiningQuarrying, OtherForestProduceLease, ParkingLot, Scrap, TenduLeaves,
-        TimberForestLease, TimberOther, TollPlaza,
+        Liquor, Minerals, MiningQuarrying, OtherForestProduceLease, ParkingLot, SaleOfGoods, Scrap,
+        TenduLeaves, TimberForestLease, TimberOther, TollPlaza,
     };
     let r2025 = crate::regime::ACT_2025_START;
     let rule = |nature, regime, section, citation, from, to, rate| TcsRule {
@@ -883,6 +888,15 @@ pub fn tcs_rules() -> Vec<TcsRule> {
             r2025,
             None,
             pct(2, 0),
+        ),
+        rule(
+            SaleOfGoods,
+            Act1961,
+            "206C(1H)",
+            C206C_1H,
+            FY24_START,
+            till_fy25,
+            pct(1, 1),
         ),
     ]
 }

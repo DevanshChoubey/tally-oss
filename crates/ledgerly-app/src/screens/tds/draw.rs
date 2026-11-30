@@ -4,6 +4,7 @@
 
 use egui::{Align, Align2, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::masters::ReceiptCollection;
 use ledgerly_api::tds::payment::PendingDeduction;
 use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
 use ledgerly_api::tds::rules::{DeducteeType, DeductorOffice, DeductorStatus, Regime};
@@ -1075,6 +1076,36 @@ impl TdsScreen {
                 ui.add_space(4.0);
                 para(ui, &tr.t("tds.role.age_hint"), TEXT_META, tokens(ui).text_3);
             }
+            if f.pick.kind == RoleKind::Party && self.tax == TaxKind::Tcs {
+                ui.add_space(10.0);
+                let all = [
+                    ReceiptCollection::NotApplicable,
+                    ReceiptCollection::Collect,
+                    ReceiptCollection::BuyerDeductsTds,
+                ];
+                let names = [
+                    tr.t("tds.role.sale_of_goods_none"),
+                    tr.t("tds.role.sale_of_goods_collect"),
+                    tr.t("tds.role.sale_of_goods_buyer_tds"),
+                ];
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let at = all
+                    .iter()
+                    .position(|c| *c == f.pick.sale_of_goods)
+                    .unwrap_or(0);
+                if let Some(i) = plist(ui, &tr.t("tds.role.sale_of_goods"), &names, at)
+                    && let Some(c) = all.get(i)
+                {
+                    clicked.push(Cmd::SetSaleOfGoods(*c));
+                }
+                ui.add_space(4.0);
+                para(
+                    ui,
+                    &tr.t("tds.role.sale_of_goods_hint"),
+                    TEXT_META,
+                    tokens(ui).text_3,
+                );
+            }
             if f.pick.kind == RoleKind::Party {
                 ui.add_space(8.0);
                 para(ui, &kept, TEXT_META, tokens(ui).text_2);
@@ -1190,6 +1221,28 @@ impl TdsScreen {
                 para(
                     ui,
                     &tr.t("tds.details.bank_hint"),
+                    TEXT_META,
+                    tokens(ui).text_3,
+                );
+            } else {
+                ui.add_space(8.0);
+                let answers = [None, Some(true), Some(false)];
+                let names = [
+                    tr.t("tds.details.buyer_unanswered"),
+                    tr.t("tds.details.buyer_yes"),
+                    tr.t("tds.details.buyer_no"),
+                ];
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let at = answers.iter().position(|a| *a == d.seller).unwrap_or(0);
+                if let Some(i) = plist(ui, &tr.t("tds.details.seller"), &names, at)
+                    && let Some(answer) = answers.get(i)
+                {
+                    clicked.push(Cmd::SetSeller(*answer));
+                }
+                ui.add_space(4.0);
+                para(
+                    ui,
+                    &tr.t("tds.details.seller_hint"),
                     TEXT_META,
                     tokens(ui).text_3,
                 );

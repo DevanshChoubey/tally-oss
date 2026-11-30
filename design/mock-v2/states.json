@@ -896,6 +896,20 @@
    "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
   },
   {
+   "id": "tds.tcs-details",
+   "kind": "happy",
+   "hash": "screen=tds&state=tcs-details",
+   "title": "TCS company details",
+   "description": "T on the Company and ledgers tab of a company with TCS: the collector's TAN, type and person responsible, whether the company is a seller for TCS on the sale of goods this financial year (not answered; it counts for receipts up to 31-3-2025), the statement file's contact details, and each ledger's TCS role: collectee, nature of goods or duty ledger."
+  },
+  {
+   "id": "tds.tcs-role",
+   "kind": "happy",
+   "hash": "screen=tds&state=tcs-role",
+   "title": "TCS role of a ledger",
+   "description": "Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS); Ctrl+A saves it, keeping the declaration and lower-collection certificates."
+  },
+  {
    "id": "tds.challans",
    "kind": "happy",
    "hash": "screen=tds&state=challans",

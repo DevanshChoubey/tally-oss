@@ -2506,16 +2506,40 @@ rate.
 - **DELIBERATE** a virtual digital asset under the 2025 Act paid by an individual or HUF within
   the turnover limit is refused: Sl. 12(a) of s.393(4) gives Rs 50,000 for a payer within the
   limit and with no business income, joining the two by neither "and" nor "or".
-- **NOT BUILT** TDS on an advance or at payment (the party debited), and TCS at receipt
-  (206C(1F) motor vehicles of a value above Rs 10 lakh and other notified goods, 1%; 206C(1H)
-  goods above Rs 50 lakh, 0.1%, which "shall not apply from the 1st day of April, 2025"; both
-  "at the time of receipt", read 2026-11-30): only the deduction at credit on a purchase or journal and the collection at
-  debit on a sale are worked out. Several natures in one voucher, and TDS on an item invoice, are
-  refused (`Unsupported`), not split. The product's help shows the advance payment itself
-  (help.tallysolutions.com/docs/te9rel65/Tax_India/tds/tds-on-advance-payment.htm and
-  /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
+- **NOT BUILT** TDS on an advance or at payment (the party debited): only the deduction at
+  credit on a purchase or journal is worked out. Several natures in one voucher, and TDS on an
+  item invoice, are refused (`Unsupported`), not split. The product's help shows the advance
+  payment itself (help.tallysolutions.com/docs/te9rel65/Tax_India/tds/tds-on-advance-payment.htm
+  and /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
   against that advance is treated; deducting on the advance without that rule would deduct twice
   when the bill is entered.
+- **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
+  incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
+  receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods
+  (second proviso: nothing collected); the TCS details answer, per financial year, whether the
+  company is a seller (turnover above Rs 10 crore in the preceding year, Explanation (b)); an
+  unanswered year is refused. A receipt voucher crediting such a buyer collects 0.1% of the part
+  of the year's receipts from that buyer above Rs 50 lakh (1% without PAN: the first proviso with
+  s.206CC(1)); the TCS duty ledger is credited and the cash or bank line takes the tax, as the
+  help enters the TCS duty ledger among the receipt's particulars (Tally.ERP 9 "TCS Changes in
+  Budget 2020" and help.tallysolutions.com/tally/tcs-on-advance-receipts/, read 2026-11-30). The
+  limit counts amounts received, as the help's "amount received that is over the threshold
+  limit". From 1-4-2025 nothing is collected (third proviso, Act 7 of 2025). Form 27EQ code R.
+  The TCS details form asks the seller answer for the current financial year and the TCS role
+  form asks a buyer's answer (`tds deductor --seller-year --seller`, `tds ledger
+  --sale-of-goods`); the voucher's TCS card shows the receipt and its part above the limit.
+- **DELIBERATE** 206C(1H): exported goods and buyers outside the Explanation's "buyer"
+  (governments, embassies, local authorities, importers) are not asked: such a party must not
+  be given the role. A buyer with the role is refused a sale of 206C(1) goods before 1-4-2025
+  (the sub-section excludes them and a receipt cannot tell what it pays for). Receipts with no
+  TCS (within the limit, or the buyer deducted TDS) write no statement row: the remark G row
+  needs the buyer's TDS challan, which Ledgerly does not record.
+- **DELIBERATE** 206C(1F) (motor vehicle, or notified goods, of a value above Rs 10 lakh, 1% at
+  receipt; substituted w.e.f. 1-1-2025 by Act 15 of 2024) is not built: the Rs 10 lakh is the
+  value of one vehicle, which neither a receipt nor a sale's ledger line records (a line can hold
+  several vehicles, and TCS is not worked on item invoices). Collecting on a line above Rs 10
+  lakh would collect on two vehicles each within the limit. The text before 1-1-2025 and the
+  2025 Act's row were not read.
 - **NOT BUILT** the amount limit of a lower-deduction certificate (its rate and dates are used).
   The product's help does not say how a limit is entered or applied; checked 2026-11-30:
   help.tallysolutions.com/tally-prime/india-tds/tds-faq-tally/, /create-tds-masters/,
@@ -2562,9 +2586,9 @@ rate.
   sheets has no LLP category, and an LLP is a firm under the Act. Risk if built otherwise: a
   category the sheet does not list fails validation.
 - **DELIBERATE** Form 27EQ field 21 (total value of purchase) is the row's amount: the sheet says
-  only "Specifies the Total Amount of Purchase". Risk: where the collection is on part of a
-  larger purchase (206C(1H) above the threshold), the utility may expect the whole purchase; that
-  section is not built, so no such row is written.
+  only "Specifies the Total Amount of Purchase". For 206C(1H) it is the whole receipt, though
+  the tax is on its part above Rs 50 lakh. Risk: the utility may expect only that part, or the
+  year's purchases.
 - **DELIBERATE** tax is rounded half up to the paisa on each bill; no rounding to ten rupees
   (s.288B speaks of the amount payable, not each deduction).
 - **NOT BUILT** a TAN's letter and digit pattern, and the length of a BSR code and a challan

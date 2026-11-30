@@ -30,7 +30,7 @@ pub enum TdsNature {
 }
 
 impl TdsNature {
-    /// Every supported nature, in the order lists show them.
+    /// Every nature collected on a sale (a goods ledger's nature), in the order lists show them.
     pub const ALL: [TdsNature; 9] = [
         TdsNature::Contractor,
         TdsNature::Commission,
@@ -103,10 +103,14 @@ pub enum TcsNature {
     TollPlaza,
     /// Licence or lease of a mine or quarry.
     MiningQuarrying,
+    /// Any goods, collected at receipt from a buyer above Rs 50 lakh in the year (1961
+    /// s.206C(1H), until 31 March 2025). Not in [`TcsNature::ALL`]: it is never on a sales
+    /// ledger, but asked on the buyer's role.
+    SaleOfGoods,
 }
 
 impl TcsNature {
-    /// Every supported nature, in the order lists show them.
+    /// Every nature collected on a sale (a goods ledger's nature), in the order lists show them.
     pub const ALL: [TcsNature; 10] = [
         TcsNature::Liquor,
         TcsNature::TenduLeaves,
@@ -133,6 +137,7 @@ impl TcsNature {
             TcsNature::ParkingLot => "parking_lot",
             TcsNature::TollPlaza => "toll_plaza",
             TcsNature::MiningQuarrying => "mining_quarrying",
+            TcsNature::SaleOfGoods => "sale_of_goods",
         }
     }
 
@@ -154,6 +159,7 @@ impl TcsNature {
             TcsNature::ParkingLot => "Parking lot",
             TcsNature::TollPlaza => "Toll plaza",
             TcsNature::MiningQuarrying => "Mining and quarrying",
+            TcsNature::SaleOfGoods => "Sale of goods (at receipt)",
         }
     }
 
@@ -169,7 +175,10 @@ impl TcsNature {
             | TcsNature::OtherForestProduceLease
             | TcsNature::Scrap
             | TcsNature::Minerals => true,
-            TcsNature::ParkingLot | TcsNature::TollPlaza | TcsNature::MiningQuarrying => false,
+            TcsNature::ParkingLot
+            | TcsNature::TollPlaza
+            | TcsNature::MiningQuarrying
+            | TcsNature::SaleOfGoods => false,
         }
     }
 }

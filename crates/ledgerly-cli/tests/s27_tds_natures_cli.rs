@@ -123,6 +123,7 @@ fn a_buyer_year_is_given_and_purchase_of_goods_is_worked() {
 /// Written after `--bank` and `--age` were built; checked by breaking them (the stored bank
 /// answer not updated, the age not read): it failed, and passes with the code restored.
 #[test]
+#[allow(clippy::too_many_lines, reason = "one walk through the commands")]
 fn a_bank_answer_and_a_date_of_birth_set_the_senior_citizen_limit() {
     // provenance: derived — 1961 s.194A(3)(i)(a) from 1-4-2025: a bank paying a senior citizen
     // deducts above Rs 1,00,000; 80,000 to a payee born 1950 is below it (the API tests cover

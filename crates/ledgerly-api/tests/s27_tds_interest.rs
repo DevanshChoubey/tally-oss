@@ -40,7 +40,7 @@ use time::macros::{date, datetime};
 fn bank_file(age: PayeeAge) -> (tempfile::TempDir, ledgerly_api::Api) {
     let mut details = deductor();
     details.bank = true;
-    details.statement = Box::new(StatementContact {
+    *details.statement = StatementContact {
         branch: "Pune works".to_owned(),
         email: "accounts@fictional.example".to_owned(),
         phone_country: "91".to_owned(),
@@ -53,7 +53,7 @@ fn bank_file(age: PayeeAge) -> (tempfile::TempDir, ledgerly_api::Api) {
         responsible_country: String::new(),
         responsible_phone_country: "91".to_owned(),
         responsible_mobile: "9800000001".to_owned(),
-    });
+    };
     let mut company = company();
     company.pan = Some(ledgerly_core::Pan::parse("AABCF1234E").unwrap());
     company.address = ledgerly_model::Address {
@@ -97,7 +97,8 @@ fn working(
         .unwrap()
     {
         Outcome::Value(Some(w)) => w,
-        other => panic!("expected a working, got {other:?}"),
+        Outcome::Value(None) => panic!("expected a working, got none"),
+        Outcome::Unsupported(u) => panic!("expected a working, got {u:?}"),
     }
 }
 

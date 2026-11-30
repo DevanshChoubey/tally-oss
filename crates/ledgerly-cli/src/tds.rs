@@ -14,8 +14,8 @@ use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
-    DeductorDetails, GoodsCertificate, NatureCertificate, StatementContact, TcsLedgerRole,
-    TdsLedgerRole,
+    DeductorDetails, GoodsCertificate, NatureCertificate, ReceiptCollection, StatementContact,
+    TcsLedgerRole, TdsLedgerRole,
 };
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
@@ -168,8 +168,78 @@ pub(crate) struct DeductorArgs {
     /// its own limits for TDS on interest (TDS only).
     #[arg(long, value_enum)]
     bank: Option<YesNo>,
+    /// The financial year, by its first calendar year (2024 for 2024-25), that `--seller`
+    /// answers for (TCS only).
+    #[arg(long, requires = "seller")]
+    seller_year: Option<i32>,
+    /// Whether the company is a seller for TCS on the sale of goods that year: its turnover
+    /// exceeded ten crore rupees in the year before (s.206C(1H), until 31 March 2025).
+    #[arg(long, value_enum, requires = "seller_year")]
+    seller: Option<YesNo>,
     #[command(flatten)]
     contact: ContactArgs,
+}
+
+/// The yes/no answers of `tds deductor`, checked against the tax they belong to.
+struct DeductorAnswers {
+    bank: Option<bool>,
+    buyer: Option<(i32, bool)>,
+    seller: Option<(i32, bool)>,
+}
+
+impl DeductorAnswers {
+    fn any(&self) -> bool {
+        self.bank.is_some() || self.buyer.is_some() || self.seller.is_some()
+    }
+
+    fn apply(&self, details: &mut DeductorDetails) {
+        if let Some((year, answer)) = self.buyer {
+            details.buyer_years.insert(year, answer);
+        }
+        if let Some((year, answer)) = self.seller {
+            details.seller_years.insert(year, answer);
+        }
+        if let Some(bank) = self.bank {
+            details.bank = bank;
+        }
+    }
+}
+
+/// The answers given to `tds deductor`, or the refusal when one is for the other tax or names
+/// a year the calendar cannot hold.
+fn deductor_answers(a: &DeductorArgs, kind: TaxKind) -> Result<DeductorAnswers, ExitCode> {
+    if a.bank.is_some() && kind == TaxKind::Tcs {
+        return Err(refuse(
+            "Bank",
+            "the bank answer is for TDS (interest); give --tax tds",
+        ));
+    }
+    if a.buyer_year.is_some() && kind == TaxKind::Tcs {
+        return Err(refuse(
+            "Buyer year",
+            "the buyer answer is for TDS (purchase of goods); give --tax tds",
+        ));
+    }
+    if a.seller_year.is_some() && kind == TaxKind::Tds {
+        return Err(refuse(
+            "Seller year",
+            "the seller answer is for TCS (sale of goods); give --tax tcs",
+        ));
+    }
+    let buyer = a.buyer_year.zip(a.buyer.map(YesNo::yes));
+    let seller = a.seller_year.zip(a.seller.map(YesNo::yes));
+    for (what, year) in [("Buyer year", buyer), ("Seller year", seller)] {
+        if let Some((year, _)) = year
+            && FinancialYear::april(year).is_err()
+        {
+            return Err(refuse(what, "not a year the calendar can hold"));
+        }
+    }
+    Ok(DeductorAnswers {
+        bank: a.bank.map(YesNo::yes),
+        buyer,
+        seller,
+    })
 }
 
 /// The statement contact details; each given flag replaces what is stored.
@@ -345,6 +415,31 @@ pub(crate) struct LedgerArgs {
     /// birth (YYYY-MM-DD), `not_individual` or `not_recorded`. Kept as stored when not given.
     #[arg(long)]
     age: Option<String>,
+    /// Whether a TCS buyer's receipts collect TCS on the sale of goods (s.206C(1H), to
+    /// 31-3-2025). Kept as stored when not given.
+    #[arg(long, value_enum)]
+    sale_of_goods: Option<SaleOfGoodsFlag>,
+}
+
+/// A buyer's receipts and TCS on the sale of goods.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum SaleOfGoodsFlag {
+    /// The receipts collect nothing on the sale of goods.
+    NotApplicable,
+    /// The receipts collect TCS above the year's limit.
+    Collect,
+    /// The buyer deducts TDS on its purchases; nothing is collected.
+    BuyerDeductsTds,
+}
+
+impl SaleOfGoodsFlag {
+    fn collection(self) -> ReceiptCollection {
+        match self {
+            Self::NotApplicable => ReceiptCollection::NotApplicable,
+            Self::Collect => ReceiptCollection::Collect,
+            Self::BuyerDeductsTds => ReceiptCollection::BuyerDeductsTds,
+        }
+    }
 }
 
 /// Arguments of `tds working`.
@@ -492,6 +587,15 @@ pub(crate) fn run(cmd: &TdsCmd) -> anyhow::Result<ExitCode> {
 }
 
 /// Rupees with two decimals.
+/// How `--sale-of-goods` names a buyer's receipt collection.
+fn receipt_collection_code(c: ReceiptCollection) -> &'static str {
+    match c {
+        ReceiptCollection::NotApplicable => "not_applicable",
+        ReceiptCollection::Collect => "collect",
+        ReceiptCollection::BuyerDeductsTds => "buyer_deducts_tds",
+    }
+}
+
 fn rupees(p: Paise) -> String {
     format!("{:.2}", p.to_rupees())
 }
@@ -544,26 +648,11 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         || a.office.is_some()
         || a.name.is_some()
         || a.designation.is_some();
-    if a.bank.is_some() && kind == TaxKind::Tcs {
-        return Ok(refuse(
-            "Bank",
-            "the bank answer is for TDS (interest); give --tax tds",
-        ));
-    }
-    let bank = a.bank.map(YesNo::yes);
-    if a.buyer_year.is_some() && kind == TaxKind::Tcs {
-        return Ok(refuse(
-            "Buyer year",
-            "the buyer answer is for TDS (purchase of goods); give --tax tds",
-        ));
-    }
-    let buyer = a.buyer_year.zip(a.buyer.map(YesNo::yes));
-    if let Some((year, _)) = buyer
-        && FinancialYear::april(year).is_err()
-    {
-        return Ok(refuse("Buyer year", "not a year the calendar can hold"));
-    }
-    if !any_flag && !a.off && !a.contact.any() && buyer.is_none() && bank.is_none() {
+    let answers = match deductor_answers(a, kind) {
+        Ok(answers) => answers,
+        Err(code) => return Ok(code),
+    };
+    if !any_flag && !a.off && !a.contact.any() && !answers.any() {
         show_deductor(&open_company(&a.file)?, kind)?;
         return Ok(ExitCode::SUCCESS);
     }
@@ -584,12 +673,7 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         if let Err(code) = a.contact.apply(&mut details.statement) {
             return Ok(code);
         }
-        if let Some((year, answer)) = buyer {
-            details.buyer_years.insert(year, answer);
-        }
-        if let Some(bank) = bank {
-            details.bank = bank;
-        }
+        answers.apply(&mut details);
         take!(api.set_deductor_details(kind, Some(&details))?);
         println!("{} details saved", kind.label());
         return Ok(ExitCode::SUCCESS);
@@ -605,15 +689,10 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let Some(status) = DeductorStatus::from_code(status) else {
         return Ok(refuse("Deductor status", "not a known status code"));
     };
-    let (mut contact, mut buyer_years, stored_bank) =
-        stored.map_or_else(Default::default, |d| (d.statement, d.buyer_years, d.bank));
-    if let Some((year, answer)) = buyer {
-        buyer_years.insert(year, answer);
-    }
-    if let Err(code) = a.contact.apply(&mut contact) {
-        return Ok(code);
-    }
-    let details = DeductorDetails {
+    let (contact, buyer_years, seller_years, bank) = stored.map_or_else(Default::default, |d| {
+        (d.statement, d.buyer_years, d.seller_years, d.bank)
+    });
+    let mut details = DeductorDetails {
         tan: tan.clone(),
         status,
         office: match office {
@@ -623,9 +702,14 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         responsible_name: name.clone(),
         responsible_designation: a.designation.clone().unwrap_or_default(),
         buyer_years,
+        seller_years,
         statement: contact,
-        bank: bank.unwrap_or(stored_bank),
+        bank,
     };
+    if let Err(code) = a.contact.apply(&mut details.statement) {
+        return Ok(code);
+    }
+    answers.apply(&mut details);
     take!(api.set_deductor_details(kind, Some(&details))?);
     println!("{} details saved", kind.label());
     Ok(ExitCode::SUCCESS)
@@ -647,6 +731,11 @@ fn show_deductor(api: &Api, kind: TaxKind) -> anyhow::Result<()> {
                 let label = FinancialYear::april(*year)
                     .map_or_else(|_| year.to_string(), FinancialYear::label);
                 println!("buyer {label}\t{}", if *answer { "yes" } else { "no" });
+            }
+            for (year, answer) in &d.seller_years {
+                let label = FinancialYear::april(*year)
+                    .map_or_else(|_| year.to_string(), FinancialYear::label);
+                println!("seller {label}\t{}", if *answer { "yes" } else { "no" });
             }
             if kind == TaxKind::Tds {
                 println!("bank\t{}", if d.bank { "yes" } else { "no" });
@@ -717,6 +806,12 @@ fn tds_role(
         None => None,
     };
     let cert = certificate(a)?;
+    if a.sale_of_goods.is_some() {
+        return Ok(Err(refuse(
+            "Sale of goods",
+            "--sale-of-goods is for a TCS buyer (--tax tcs --role buyer)",
+        )));
+    }
     if a.age.is_some() && !matches!(a.role, RoleFlag::Deductee) {
         return Ok(Err(refuse(
             "Age",
@@ -789,15 +884,25 @@ fn tcs_role(
         None => None,
     };
     let cert = certificate(a)?;
+    if a.sale_of_goods.is_some() && !matches!(a.role, RoleFlag::Buyer) {
+        return Ok(Err(refuse(
+            "Sale of goods",
+            "--sale-of-goods is for a buyer (--role buyer)",
+        )));
+    }
     Ok(match a.role {
         RoleFlag::None => Ok(None),
         RoleFlag::Buyer => match deductee_type(a) {
             Err(code) => Err(code),
             Ok(buyer) => {
-                let mut certificates = match current {
-                    Some(TcsLedgerRole::Buyer { certificates, .. }) => certificates.clone(),
+                let (mut certificates, sale_of_goods) = match current {
+                    Some(TcsLedgerRole::Buyer {
+                        certificates,
+                        sale_of_goods,
+                        ..
+                    }) => (certificates.clone(), *sale_of_goods),
                     Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
-                        Vec::new()
+                        (Vec::new(), ReceiptCollection::NotApplicable)
                     }
                 };
                 match (cert, nature) {
@@ -820,6 +925,9 @@ fn tcs_role(
                     buyer,
                     manufacturing_declaration: a.manufacturing_declaration,
                     certificates,
+                    sale_of_goods: a
+                        .sale_of_goods
+                        .map_or(sale_of_goods, SaleOfGoodsFlag::collection),
                 }))
             }
         },
@@ -911,41 +1019,50 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
         }
         TaxFlag::Tcs => {
             for (id, role) in api.tcs_ledger_roles()? {
-                let name = ledger_name(&books, id);
-                match role {
-                    TcsLedgerRole::Buyer {
-                        buyer,
-                        manufacturing_declaration,
-                        certificates,
-                    } => {
-                        let decl = if manufacturing_declaration {
-                            "manufacturing declaration"
-                        } else {
-                            "-"
-                        };
-                        println!("{name}\tbuyer\t{}\t{decl}", buyer.code());
-                        for c in certificates {
-                            println!(
-                                "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",
-                                c.nature.code(),
-                                c.certificate.number,
-                                percent(c.certificate.rate),
-                                c.certificate.from,
-                                c.certificate.to
-                            );
-                        }
-                    }
-                    TcsLedgerRole::Goods { nature } => {
-                        println!("{name}\tgoods\t{}", nature.code());
-                    }
-                    TcsLedgerRole::Duty { nature } => {
-                        println!("{name}\tduty\t{}", opt(nature.map(TcsNature::code)));
-                    }
-                }
+                print_tcs_role(&ledger_name(&books, id), role);
             }
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Prints a ledger's TCS role lines for `tds ledgers`.
+fn print_tcs_role(name: &str, role: TcsLedgerRole) {
+    match role {
+        TcsLedgerRole::Buyer {
+            buyer,
+            manufacturing_declaration,
+            certificates,
+            sale_of_goods,
+        } => {
+            let decl = if manufacturing_declaration {
+                "manufacturing declaration"
+            } else {
+                "-"
+            };
+            println!("{name}\tbuyer\t{}\t{decl}", buyer.code());
+            println!(
+                "{name}\tsale of goods\t{}",
+                receipt_collection_code(sale_of_goods)
+            );
+            for c in certificates {
+                println!(
+                    "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",
+                    c.nature.code(),
+                    c.certificate.number,
+                    percent(c.certificate.rate),
+                    c.certificate.from,
+                    c.certificate.to
+                );
+            }
+        }
+        TcsLedgerRole::Goods { nature } => {
+            println!("{name}\tgoods\t{}", nature.code());
+        }
+        TcsLedgerRole::Duty { nature } => {
+            println!("{name}\tduty\t{}", nature.map_or("any", TcsNature::code));
+        }
+    }
 }
 
 fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
@@ -1004,10 +1121,15 @@ fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
                 println!("rate basis\t{}", basis(w.rate_basis));
                 println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
                 println!("base\t{}", rupees(w.base));
+                if let Some(taxed) = w.taxed {
+                    println!("taxed\t{}", rupees(taxed));
+                }
                 println!("tax\t{}", rupees(w.tax));
                 let status = match w.status {
                     TcsStatus::Collected => "collected",
                     TcsStatus::ManufacturingDeclaration => "manufacturing declaration",
+                    TcsStatus::BelowThreshold => "below threshold",
+                    TcsStatus::BuyerDeductedTds => "buyer deducted TDS",
                 };
                 println!("status\t{status}");
             }

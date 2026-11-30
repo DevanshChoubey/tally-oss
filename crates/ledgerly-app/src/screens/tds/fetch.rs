@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
-    DeductorDetails, TcsLedgerRole, TcsRoleChoice, TdsLedgerRole, TdsRoleChoice,
+    DeductorDetails, ReceiptCollection, TcsLedgerRole, TcsRoleChoice, TdsLedgerRole, TdsRoleChoice,
 };
 use ledgerly_api::tds::payment::{ChallanDetails, PendingDeduction, StatPayment};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
@@ -89,6 +89,8 @@ pub struct RolePick {
     pub certificates: usize,
     /// A TDS deductee's recorded age.
     pub age: PayeeAge,
+    /// Whether a TCS buyer's receipts collect TCS on the sale of goods.
+    pub sale_of_goods: ReceiptCollection,
 }
 
 impl RolePick {
@@ -100,6 +102,7 @@ impl RolePick {
             duty: 0,
             certificates: 0,
             age: PayeeAge::NotRecorded,
+            sale_of_goods: ReceiptCollection::NotApplicable,
         }
     }
 }
@@ -269,9 +272,11 @@ fn tcs_role(role: &TcsLedgerRole) -> (&'static str, String, RolePick) {
         TcsLedgerRole::Buyer {
             buyer,
             certificates,
+            sale_of_goods,
             ..
         } => {
             pick.kind = RoleKind::Party;
+            pick.sale_of_goods = *sale_of_goods;
             pick.party = *buyer;
             pick.certificates = certificates.len();
             ("tds.role.buyer", buyer.label().into(), pick)
@@ -584,6 +589,13 @@ pub(super) fn save_role(
             .set_tds_payee_age(ledger, age)
             .map_err(|e| e.to_string())?,
         (out, _) => out,
+    };
+    // A TCS buyer's answer for receipts on the sale of goods.
+    let out = match (out, tax, pick.kind) {
+        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => api
+            .set_tcs_receipt_collection(ledger, pick.sale_of_goods)
+            .map_err(|e| e.to_string())?,
+        (out, _, _) => out,
     };
     match out {
         Outcome::Value(()) => {

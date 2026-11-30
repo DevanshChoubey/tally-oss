@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::{DeductorDetails, StatementContact, TcsLedgerRole, TdsLedgerRole};
+use ledgerly_api::tds::masters::{
+    DeductorDetails, ReceiptCollection, StatementContact, TcsLedgerRole, TdsLedgerRole,
+};
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, PayeeAge, TcsNature, TdsNature,
 };
@@ -227,6 +229,7 @@ fn deductor() -> Result<DeductorDetails, SampleError> {
         responsible_designation: "Director".to_owned(),
         buyer_years: std::collections::BTreeMap::new(),
         bank: false,
+        seller_years: BTreeMap::new(),
         statement: Box::new(StatementContact {
             branch: "Chakan works".to_owned(),
             email: "accounts@indrayani.example".to_owned(),
@@ -527,6 +530,7 @@ pub fn create_tds_with_tcs(path: &Path, clock: Clock) -> Result<Api, SampleError
                 buyer: DeducteeType::Company,
                 manufacturing_declaration: false,
                 certificates: Vec::new(),
+                sale_of_goods: ReceiptCollection::NotApplicable,
             },
         ),
         (

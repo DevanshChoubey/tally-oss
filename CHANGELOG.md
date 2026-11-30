@@ -117,6 +117,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bank, co-operative bank or post office; a deductee's role takes its date of birth.
   `ledgerly tds deductor --buyer-year 2026 --buyer yes|no --bank yes|no`, `ledgerly tds ledger
   --age 1950-06-15|not_individual|not_recorded`.
+  TCS at receipt on the sale of goods (206C(1H)) for receipts from 1-4-2024 to 31-3-2025: a
+  receipt from a buyer whose role collects it takes 0.1% of the year's receipts above Rs 50 lakh
+  (1% without PAN) on the TCS duty ledger, and the bank line takes the tax; the TCS details ask
+  whether the company is a seller that year. Form 27EQ collection code R. `ledgerly tds deductor
+  --tax tcs --seller-year 2024 --seller yes|no`, `ledgerly tds ledger --sale-of-goods
+  collect|buyer_deducts_tds|not_applicable`.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.

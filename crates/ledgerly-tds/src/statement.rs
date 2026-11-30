@@ -861,6 +861,9 @@ pub fn tcs_collection_code(
             TcsNature::MiningQuarrying => "H",
             TcsNature::TenduLeaves => "I",
             TcsNature::Minerals => "J",
+            // "Collection at source on sale of goods", not for FY 2025-26 Q1 onwards; s.206C(1H)
+            // does not apply from 1-4-2025.
+            TcsNature::SaleOfGoods => "R",
         },
         StatementForm::Form143 => match nature {
             TcsNature::Liquor => "1068",
@@ -873,6 +876,12 @@ pub fn tcs_collection_code(
             TcsNature::ParkingLot => "1090",
             TcsNature::TollPlaza => "1091",
             TcsNature::MiningQuarrying => "1092",
+            TcsNature::SaleOfGoods => {
+                return Outcome::unsupported(
+                    "Collection code",
+                    "s.206C(1H) does not apply from 1-4-2025, before Form 143's first tax year",
+                );
+            }
         },
         StatementForm::Form26Q | StatementForm::Form140 => {
             return Outcome::unsupported("Collection code", "a TDS statement has no TCS rows");

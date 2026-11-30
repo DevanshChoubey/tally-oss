@@ -14,7 +14,9 @@
 use std::collections::BTreeMap;
 
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::{DeductorDetails, TcsLedgerRole, TdsLedgerRole};
+use ledgerly_api::tds::masters::{
+    DeductorDetails, ReceiptCollection, TcsLedgerRole, TdsLedgerRole,
+};
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, PayeeAge, TcsNature, TdsNature,
 };
@@ -137,6 +139,7 @@ pub fn deductor() -> DeductorDetails {
         responsible_designation: "Director".to_owned(),
         buyer_years: std::collections::BTreeMap::new(),
         bank: false,
+        seller_years: BTreeMap::new(),
         statement: Box::default(),
     }
 }
@@ -257,6 +260,7 @@ pub fn tds_file_with(company: &Company, details: &DeductorDetails) -> (tempfile:
                 buyer: DeducteeType::Company,
                 manufacturing_declaration: false,
                 certificates: Vec::new(),
+                sale_of_goods: ReceiptCollection::NotApplicable,
             },
         ),
         (

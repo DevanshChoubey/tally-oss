@@ -22,7 +22,9 @@ pub mod pack;
 pub mod regime;
 pub mod statement;
 
-pub use collect::{TcsInput, TcsStatus, TcsWorking, collect_tcs};
+pub use collect::{
+    ReceiptTcsInput, TcsInput, TcsStatus, TcsWorking, collect_tcs, collect_tcs_on_receipt,
+};
 pub use deduct::{
     CatchUp, DeductionStatus, EarlierCredit, LowerCertificate, RateBasis, TdsInput, TdsWorking,
     deduct_tds,

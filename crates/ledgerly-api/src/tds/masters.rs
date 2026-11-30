@@ -60,6 +60,11 @@ pub struct DeductorDetails {
     /// s.393(1) Table Sl. 5(ii)). Absent in details saved before it was asked: not a bank.
     #[serde(default)]
     pub bank: bool,
+    /// For each financial year, by its first calendar year, whether the company is a seller for
+    /// TCS on the sale of goods: its turnover from business exceeded ten crore rupees in the
+    /// preceding year (1961 s.206C(1H) Explanation (b)). A year not listed is not answered.
+    #[serde(default)]
+    pub seller_years: BTreeMap<i32, bool>,
 }
 
 /// The deductor's and the responsible person's contact details the statement file asks for
@@ -151,6 +156,10 @@ pub enum TcsLedgerRole {
         manufacturing_declaration: bool,
         /// Lower-collection certificates.
         certificates: Vec<GoodsCertificate>,
+        /// Whether its receipts for goods sold collect TCS (1961 s.206C(1H)). Absent in roles
+        /// saved before it was asked: not applicable.
+        #[serde(default)]
+        sale_of_goods: ReceiptCollection,
     },
     /// A sales or income ledger TCS applies to ("Is TCS Applicable").
     Goods {
@@ -162,6 +171,21 @@ pub enum TcsLedgerRole {
         /// The nature it is for.
         nature: Option<TcsNature>,
     },
+}
+
+/// Whether a buyer's receipts collect TCS on the sale of goods (1961 s.206C(1H), to
+/// 31-3-2025).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptCollection {
+    /// The buyer's receipts collect nothing on the sale of goods.
+    #[default]
+    NotApplicable,
+    /// The buyer's receipts collect TCS on the consideration above the year's limit.
+    Collect,
+    /// The buyer deducts TDS on its purchases (the second proviso to s.206C(1H)): nothing is
+    /// collected.
+    BuyerDeductsTds,
 }
 
 /// A TDS role as the ledger's role form chooses it. What the form does not show (a deductee's
@@ -490,14 +514,15 @@ impl Api {
         ledger: LedgerId,
         choice: TcsRoleChoice,
     ) -> Result<Outcome<()>, ApiError> {
-        let (declared, kept) = match self.tcs_ledger_roles()?.remove(&ledger) {
+        let (declared, kept, sale_of_goods) = match self.tcs_ledger_roles()?.remove(&ledger) {
             Some(TcsLedgerRole::Buyer {
                 manufacturing_declaration,
                 certificates,
+                sale_of_goods,
                 ..
-            }) => (manufacturing_declaration, certificates),
+            }) => (manufacturing_declaration, certificates, sale_of_goods),
             Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
-                (false, Vec::new())
+                (false, Vec::new(), ReceiptCollection::NotApplicable)
             }
         };
         let role = match choice {
@@ -506,10 +531,45 @@ impl Api {
                 buyer,
                 manufacturing_declaration: declared,
                 certificates: kept,
+                sale_of_goods,
             }),
             TcsRoleChoice::Goods(nature) => Some(TcsLedgerRole::Goods { nature }),
             TcsRoleChoice::Duty(nature) => Some(TcsLedgerRole::Duty { nature }),
         };
         self.set_tcs_ledger_role(ledger, role.as_ref())
+    }
+
+    /// Records whether a buyer's receipts collect TCS on the sale of goods, keeping the rest of
+    /// its role; a ledger that is not a TCS buyer is refused.
+    ///
+    /// # Errors
+    /// As [`Api::set_tcs_ledger_role`].
+    pub fn set_tcs_receipt_collection(
+        &mut self,
+        ledger: LedgerId,
+        collection: ReceiptCollection,
+    ) -> Result<Outcome<()>, ApiError> {
+        match self.tcs_ledger_roles()?.remove(&ledger) {
+            Some(TcsLedgerRole::Buyer {
+                buyer,
+                manufacturing_declaration,
+                certificates,
+                ..
+            }) => self.set_tcs_ledger_role(
+                ledger,
+                Some(&TcsLedgerRole::Buyer {
+                    buyer,
+                    manufacturing_declaration,
+                    certificates,
+                    sale_of_goods: collection,
+                }),
+            ),
+            Some(TcsLedgerRole::Goods { .. } | TcsLedgerRole::Duty { .. }) | None => {
+                Ok(Outcome::unsupported(
+                    "TCS on the sale of goods",
+                    "The ledger is not a TCS buyer; make it one first.",
+                ))
+            }
+        }
     }
 }

@@ -17,7 +17,8 @@
 mod s25_tds_fixture;
 
 use ledgerly_api::tds::masters::{
-    GoodsCertificate, NatureCertificate, TcsLedgerRole, TcsRoleChoice, TdsLedgerRole, TdsRoleChoice,
+    GoodsCertificate, NatureCertificate, ReceiptCollection, TcsLedgerRole, TcsRoleChoice,
+    TdsLedgerRole, TdsRoleChoice,
 };
 use ledgerly_api::tds::rules::{DeducteeType, LowerCertificate, PayeeAge, TcsNature, TdsNature};
 use ledgerly_core::{Decimal, Outcome, Rate};
@@ -73,6 +74,7 @@ fn a_new_buyer_type_keeps_the_declaration_and_the_certificates() {
             nature: TcsNature::Scrap,
             certificate: certificate(),
         }],
+        sale_of_goods: ReceiptCollection::NotApplicable,
     };
     api.set_tcs_ledger_role(SCRAP_BUYER, Some(&buyer)).unwrap();
     assert_eq!(
@@ -89,6 +91,7 @@ fn a_new_buyer_type_keeps_the_declaration_and_the_certificates() {
                 nature: TcsNature::Scrap,
                 certificate: certificate(),
             }],
+            sale_of_goods: ReceiptCollection::NotApplicable,
         })
     );
 }
