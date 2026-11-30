@@ -320,6 +320,8 @@ pub(crate) fn snapshot_name(s: &MasterSnapshot) -> &str {
         MasterSnapshot::CostCategory(c) => &c.name,
         MasterSnapshot::CostCentre(c) => &c.name,
         MasterSnapshot::Currency(c) => &c.formal_name,
-        MasterSnapshot::LedgerCurrency(_) | MasterSnapshot::OpeningBills(_) => "",
+        MasterSnapshot::LedgerCurrency(_)
+        | MasterSnapshot::OpeningBills(_)
+        | MasterSnapshot::VoucherClasses(_) => "",
     }
 }

@@ -2,7 +2,7 @@
 
 use super::allocation::{AllocRow, line_allocations, planned_batches};
 use super::export::{ExportDraft, ZeroRatedParty, zero_rated_party};
-use super::forex::{ForeignLine, RateText, foreign_line, parse_rate};
+use super::forex::{ForeignLine, RateText, bill_forex, foreign_line, parse_rate};
 use super::{InvoiceError, InvoiceKind, InvoiceMode, parse_decimal, parse_place};
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, eval_amount, parse_entry_date};
 use ledgerly_api::PartyBill;
@@ -96,7 +96,8 @@ pub struct BillRow {
     pub kind_text: String,
     /// The bill's name. Empty on a New Ref means the voucher number, given when it is saved.
     pub name: String,
-    /// The amount in rupees; empty takes what the other references leave.
+    /// The amount in rupees, or in a foreign currency with its rate (`$60 @ 82`) on an invoice
+    /// priced in one; empty takes what the other references leave.
     pub amount_text: String,
 }
 
@@ -412,12 +413,13 @@ impl InvoiceDraft {
     }
 
     /// The bill references to hand the engine with the invoice; rows with nothing typed are
-    /// skipped.
+    /// skipped. An amount may be typed in a foreign currency, `$60 @ 82` (round s26), for an
+    /// invoice priced in one: the bill then carries that amount and its value in rupees.
     ///
     /// # Errors
-    /// [`InvoiceError::Bill`] when a type names none of the four or an amount is not a plain
-    /// amount.
-    pub fn party_bills(&self) -> Result<Vec<PartyBill>, InvoiceError> {
+    /// [`InvoiceError::Bill`] when a type names none of the four or an amount is neither a plain
+    /// amount nor a complete one in a currency of `masters`.
+    pub fn party_bills(&self, masters: &Masters) -> Result<Vec<PartyBill>, InvoiceError> {
         let mut out = Vec::with_capacity(self.bills.len());
         for (index, row) in self.bills.iter().enumerate() {
             if row.is_blank() {
@@ -435,15 +437,18 @@ impl InvoiceDraft {
                     ),
                 })?
             };
-            let amount = if row.amount_text.trim().is_empty() {
-                None
+            let (amount, forex) = if row.amount_text.trim().is_empty() {
+                (None, None)
+            } else if let Some(typed) = bill_forex(masters, &row.amount_text, line) {
+                let (rupees, forex) = typed?;
+                (Some(rupees), Some(forex))
             } else {
-                Some(
+                let rupees =
                     typed_amount(&row.amount_text).map_err(|reason| InvoiceError::Bill {
                         line,
                         reason: format!("amount: {reason}"),
-                    })?,
-                )
+                    })?;
+                (Some(rupees), None)
             };
             out.push(PartyBill {
                 kind,
@@ -451,6 +456,7 @@ impl InvoiceDraft {
                 amount,
                 credit_days: None,
                 due_date: None,
+                forex,
             });
         }
         Ok(out)

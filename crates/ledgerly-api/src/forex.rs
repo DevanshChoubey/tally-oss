@@ -5,7 +5,9 @@
 //! Source, read 2026-11-30: <https://help.tallysolutions.com/account-for-forex-gain-or-loss/>
 //! (the gain or loss is adjusted by a journal against the forex gain/loss ledger).
 
-use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
+use std::collections::BTreeSet;
+
+use ledgerly_core::{Date, LedgerId, Outcome, VoucherId, VoucherTypeId};
 use ledgerly_model::{BaseVoucherKind, Voucher};
 
 use crate::error::ApiError;
@@ -45,6 +47,35 @@ impl Api {
             VoucherId(0),
             journal.id,
             forex_ledger,
+        )?)
+    }
+
+    /// Drafts the journal of a class for forex gain/loss adjustments: of voucher type
+    /// `voucher_type`, dated `as_of`, adjusting only the ledgers in `only` against the class's
+    /// `forex_ledger`, each with the gain or loss the engine calculates as of that date (the help's
+    /// "Account for Forex Gain or Loss", read 2026-11-30). `None` when no selected ledger has a
+    /// gain or loss.
+    ///
+    /// # Errors
+    /// [`ApiError::Stale`] when the cached books are stale, and the report engine's errors.
+    pub fn forex_class_draft(
+        &self,
+        voucher_type: VoucherTypeId,
+        as_of: Date,
+        forex_ledger: LedgerId,
+        only: &BTreeSet<LedgerId>,
+    ) -> Result<Outcome<Option<Voucher>>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        Ok(ledgerly_reports::forex::forex_adjustment_of(
+            books,
+            as_of,
+            VoucherId(0),
+            voucher_type,
+            forex_ledger,
+            Some(only),
         )?)
     }
 }

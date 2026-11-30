@@ -44,9 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (the journal that moves the gain or loss to a forex ledger). On the Currencies screen, Enter
   alters a currency and Alt+D deletes one not in use, Alt+J posts the forex adjustment journal
   and Alt+B breaks a bill-wise party's opening balance into bills, each in a currency at its own
-  rate. A ledger's opening in a currency must be at the rate of the day before the books begin.
-  An item invoice takes the item's rate as `$10 @ 82`, and its print can show the total in both
-  rupees and the party's currency ("Show base & foreign currency for total" in the print card).
+  rate. Alt+V gives the Journal voucher type a class for forex gain/loss
+  adjustments; F7 on a Journal type with the class lists the ledgers with a gain or loss on the
+  voucher date, Space selects ledgers and Ctrl+A posts the journal for those only, at the amounts
+  the engine works out. A ledger's opening in a currency must be at the rate of the day before the books begin.
+  An item invoice takes the item's rate as `$10 @ 82`, its bill references in More details
+  (Ctrl+I) as `$60 @ 82` each, and its print can show the total in both rupees and the party's
+  currency ("Show base & foreign currency for total" in the print card, also from the Day Book).
   The forex receivables and payables open from the report menu, and a ledger's forex statement
   and its vouchers by Enter on the statement's rows.
 - **Ratio Analysis** (round s26). The principal groups (working capital, cash, bank, overdraft,

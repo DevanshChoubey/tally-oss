@@ -14,6 +14,7 @@ mod masters;
 mod opening_bills;
 mod records;
 mod voucher;
+mod voucher_class;
 mod voucher_type;
 
 pub mod country;
@@ -51,6 +52,7 @@ pub use voucher::{
     GstLine, InstrumentKind, InventoryLine, JournalSide, LedgerLine, LineRefs, StoredGst, Voucher,
     VoucherMode, VoucherStatus,
 };
+pub use voucher_class::{VoucherClass, VoucherClasses};
 pub use voucher_type::{
     BaseVoucherKind, NumberingConfig, NumberingMethod, RestartPeriod, VoucherType,
 };

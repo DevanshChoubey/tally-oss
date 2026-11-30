@@ -514,6 +514,8 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payroll.pay-head-refused","kind":"validation-error","hash":"screen=payroll&state=pay-head-refused","title":"Payroll, pay head refused","description":"Professional Tax changed to Flat Rate and saved: the engine refuses it, since the law fixes its rates, and the form stays open."},
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
+{"id":"journal.forex-class-pick","kind":"happy","hash":"screen=journal&state=forex-class-pick","title":"Journal, choosing the voucher class","description":"F7 on a Journal type with a class for forex gain/loss adjustments asks for the voucher class first: Not Applicable or Forex Gain Or Loss, the cursor on the class."},
+{"id":"journal.forex-class","kind":"happy","hash":"screen=journal&state=forex-class","title":"Journal in the forex gain/loss class","description":"F7 with the class Forex Gain Or Loss: the ledgers with a forex gain or loss on 21 Nov 2026, each with the engine's amount; the Dollar Account is not selected and Gulf Agro Imports is, so saving posts Gulf Agro Imports Dr 1,000.00 and Forex Gain/Loss Cr 1,000.00."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Voucher SI/0412 read-only, with its audit line."},
  {"id":"balance-sheet.loading","kind":"loading","hash":"screen=balance-sheet&state=loading","title":"Balance sheet, computing","description":"Report is computing; cancellable; the last result is never shown as current."},
  {"id":"balance-sheet.provisional","kind":"error","hash":"screen=balance-sheet&state=provisional","title":"Balance sheet, provisional stock","description":"Negative stock makes closing stock Provisional; the figure is marked and explained, never silently used."},
@@ -581,7 +583,8 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id":"profit-and-loss.print-config","kind":"happy","hash":"screen=profit-and-loss&state=print-config","title":"Profit and loss, print settings","description":"The print preview with the settings changed: A5 paper, 2 copies, Pages to print and First page number set; the page and the facts beside it follow."},
 {"id":"profit-and-loss.print-range-error","kind":"validation-error","hash":"screen=profit-and-loss&state=print-range-error","title":"Profit and loss, pages to print past the end","description":"Pages to print names a page the document does not have; the settings are refused in words, the preview keeps the last good pages and nothing is written."},
 {"id":"sales-invoice.print-preview","kind":"happy","hash":"screen=sales-invoice&state=print-preview","title":"Sales invoice, print preview","description":"Ctrl+P on a saved invoice shows the tax invoice page as it will print, with the print settings and Save as PDF."},
-{"id":"sales-invoice.print-forex","kind":"happy","hash":"screen=sales-invoice&state=print-forex","title":"Sales invoice in dollars, print preview","description":"Ctrl+P on a saved export invoice whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."},
+{"id":"sales-invoice.print-forex","kind":"happy","hash":"screen=sales-invoice&state=print-forex","title":"Sales invoice in dollars, print preview","description":"Ctrl+P on a saved export invoice (SI/0418, opened from the Day book) whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."},
+{"id":"sales-invoice.forex-bills","kind":"happy","hash":"screen=sales-invoice&state=forex-bills","title":"Sales invoice in dollars, two bills","description":"The next export invoice (SI/0419) priced at $10 @ 82 (ten PVC ball valves 50 mm, $100, worth 8,200.00) with More details open (Ctrl+I): the party's bill references are typed in dollars, $60 @ 82 and $40 @ 82, so each bill carries its own foreign amount; their rupee values, 4,920.00 and 3,280.00, add up to the invoice's, as the engine checks."},
 {"id":"day-book.print-preview","kind":"happy","hash":"screen=day-book&state=print-preview","title":"Day book, print preview","description":"Ctrl+P shows the day book as it will print: date, voucher type, number, particulars and amount, without the audit columns."},
 {"id":"journal.print-preview","kind":"happy","hash":"screen=journal&state=print-preview","title":"Journal, print preview","description":"Ctrl+P on a saved voucher without a tax invoice (journal, and likewise payment, receipt, contra and purchase) shows the voucher page: particulars with debit and credit, total and narration."},
 {"id":"gst.gstr1-failed","kind":"error","hash":"screen=gst&state=gstr1-failed","title":"GSTR-1, sections could not be built","description":"The engine could not build the GSTR-1 sections; the error is said in words and no table is shown."},
@@ -673,6 +676,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id": "currencies.alter", "kind": "happy", "hash": "screen=currencies&state=alter", "title": "Currencies, alter a currency", "description": "Enter on USD: its nine fields as the master has them; Ctrl+A saves the change and Alt+D deletes the currency, refused while a transaction, an opening balance or a master uses it."},
  {"id": "currencies.adjust", "kind": "happy", "hash": "screen=currencies&state=adjust", "title": "Currencies, forex gain/loss adjustment", "description": "Alt+J: the date and the forex gain/loss ledger of the journal that moves the unadjusted forex gain or loss; the engine drafts it from the statement."},
  {"id": "currencies.bills", "kind": "happy", "hash": "screen=currencies&state=bills", "title": "Currencies, opening bills of a ledger", "description": "Alt+B: a bill-wise party ledger and its opening bills, one a line, each in a foreign currency at its own rate or in rupees; the opening balance becomes their total."},
+{"id": "currencies.voucher-class", "kind": "happy", "hash": "screen=currencies&state=voucher-class", "title": "Currencies, Journal voucher class", "description": "Alt+V: a voucher class of the Journal voucher type for forex gain/loss adjustments, its name, Class for Forex Gain/Loss Adjustments set to Yes and the forex gain/loss ledger, as the help makes it on the Journal voucher type."},
  {"id": "cheque-book.default", "kind": "happy", "hash": "screen=cheque-book&state=default", "title": "Cheque books", "description": "Each cheque book set on a bank account with its first and last leaf and the engine's count of leaves; beside it, the cheque layout of each bank account."},
  {"id": "cheque-book.empty", "kind": "empty", "hash": "screen=cheque-book&state=empty", "title": "Cheque books, none set", "description": "No cheque book is set for any bank account: the screen says how to set one; no layout is set either."},
  {"id": "cheque-book.range-form", "kind": "happy", "hash": "screen=cheque-book&state=range-form", "title": "Cheque books, new cheque book", "description": "Alt+C opens the form for a new cheque book: the bank account, the first and last leaf number and the name of the book; Ctrl+A saves it as an audited setting change."},
@@ -3438,9 +3442,45 @@ function tdsJournal(){
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
   </div>`;
 }
+/* journal.forex-class: F7 on the forex sample once the Journal voucher type has the class Forex Gain Or Loss
+   (currencies.voucher-class). The help (account-for-forex-gain-or-loss, read 2026-11-30): select the forex voucher
+   class and the ledgers with a forex gain or loss are shown; select the ledger and save. The older Voucher Class for
+   Journals page (docs/te9rel54/Creating_Masters/Accounts_Info/Voucher_Class_for_Journals.htm) adds that only ledgers
+   with a gain or loss as of the voucher date appear and that the amounts are calculated automatically, so the amounts
+   are the engine's and are not typed.
+   Hand check, Standard Rate 84 on 21 Nov 2026: the Dollar Account's $500 was entered at 82, so it gains
+   500 x (84 - 82) = 1,000.00; Gulf Agro Imports' bill GAI/01, $1,000 at 83, gains 1,000 x (84 - 83) = 1,000.00.
+   Gulf Agro Imports alone is selected, so saving posts Gulf Agro Imports Dr 1,000.00 against GAI/01 and
+   Forex Gain/Loss Cr 1,000.00. The forex sample's last journal is JV/0033, so this one is JV/0034. The engine lists the
+   ledgers in the order they were created: the Dollar Account first.
+   journal.forex-class-pick: F7 asks for the voucher class first; Not Applicable enters an ordinary journal. */
+function forexClassPick(){
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0034</span>`,'F7 · debit and credit lines, no cash or bank account set once · the entry must balance before it saves','')}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld"><label>Voucher class</label><div class="ro">Choose the voucher class</div></div>`)}
+   <table class="t" id="fxc"><thead><tr><th>Voucher class</th></tr></thead><tbody>
+    <tr data-row="0" tabindex="0"><td>Not Applicable</td></tr><tr data-row="1" class="sel" tabindex="0"><td>Forex Gain Or Loss</td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><p class="meta" style="margin:0">The Journal voucher type has a class for forex gain/loss adjustments. Choose it to adjust the forex gain or loss, or Not Applicable for an ordinary journal.</p></div><div></div></div>
+  </div>`;
+}
+function forexClassJournal(){
+  const row=(i,on,led,bills,amt)=>`<tr data-row="${i}" class="${i===1?'sel':''}" tabindex="0"><td style="width:1%"><input type="checkbox" ${on?'checked':''} aria-label="Select ${esc(led)}"></td><td>${esc(led)}</td><td class="t2">${bills}</td><td class="t2">Dr</td><td class="num">${inr(amt)}</td></tr>`;
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0034</span>`,'F7 · debit and credit lines, no cash or bank account set once · the entry must balance before it saves',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld"><label>Voucher class</label><div class="ro">Forex Gain Or Loss</div></div>`)}
+   <div style="padding:10px 16px 0"><p class="meta" style="margin:0 0 8px">The ledgers with a forex gain or loss on 21 Nov 2026, each with the amount the engine calculates. Select the ledgers to adjust; the gain or loss goes to Forex Gain/Loss.</p></div>
+   <table class="t" id="fxc"><thead><tr><th></th><th>Ledger</th><th>Bills</th><th style="width:60px">Dr / Cr</th><th class="num" style="width:170px">Gain or loss ${prov('eng','engine')}</th></tr></thead><tbody>
+    ${row(0,false,'Dollar Account','',R(1000))}${row(1,true,'Gulf Agro Imports','GAI/01',R(1000))}</tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><div class="ro">Forex gain/loss adjustment</div></div>
+     <p class="meta" style="margin:0">Saving posts Gulf Agro Imports Dr ${inr(R(1000))} and Forex Gain/Loss Cr ${inr(R(1000))}.</p></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(R(1000))}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(R(1000))}</span></div>
+     <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
+  </div>`;
+}
 SCREENS.journal = {title:'Journal',default:'default',
  render(st){
   if(st==='tds')return tdsJournal();
+  if(st==='forex-class')return forexClassJournal();
+  if(st==='forex-class-pick')return forexClassPick();
   const bad = st==='validation-error', bw = st==='bill-wise';
   const dr = [['freight',R(1840)]]; const cr = [[bw?'vardhaman':'purch', bad?R(1480):R(1840)]];
   const dsum = dr.reduce((a,l)=>a+l[1],0), csum = cr.reduce((a,l)=>a+l[1],0), diff = dsum-csum;
@@ -3458,11 +3498,15 @@ SCREENS.journal = {title:'Journal',default:'default',
   </div>
   ${bw?billPop('vardhaman','journal',openBills().filter(x=>x.led==='vardhaman').map(x=>[x,null]),[['New Ref','VL/902',R(1840)]]):''}`;
  },
- mount(){const i=$('.lines input');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
+ mount(st){if(st==='forex-class'||st==='forex-class-pick'){const r=$('#fxc tr.sel');r&&r.focus();return}const i=$('.lines input');i&&i.focus()},
+ key(k,e,st){if(st==='forex-class-pick'){if(k==='Enter'){go(hashFor('journal','forex-class'));return true}return listKeys('#fxc',k)}
+  if(st==='forex-class'){if(k==='Escape'){go(hashFor('journal','forex-class-pick'));return true}if(k==='Ctrl+A'){toast('JV/0034 saved (mock).',true);return true}if(k===' '){toast('Selects or clears the ledger on the cursor (mock).');return true}return listKeys('#fxc',k)}
+  if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){return st==='tds'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){if(st==='forex-class-pick')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Enter','Choose the class'],['Esc','Back']];
+  if(st==='forex-class')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Space','Select or clear'],['Ctrl+A','Save'],['Esc','Back to the voucher class']];
+  return st==='tds'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* contra, CT/0022: cash paid into the Saptagiri account. Hand check: 30,000.00 both sides.
@@ -3976,14 +4020,17 @@ function printPaperInvoice(){
 }
 /* An export invoice priced in dollars (s26): "Show Base & Foreign Currency for Total" prints the party's
    foreign amount under the grand total (help.tallysolutions.com/create-and-print-a-sales-invoice-with-
-   foreign-currency/, read 2026-11-30). Ten Widgets at $10 are $100; at 82 that is 8,200.00. */
+   foreign-currency/, read 2026-11-30). Ten PVC ball valves 50 mm at $10 are $100; at 82 that is 8,200.00.
+   An export under LUT charges no tax, so the tax summary has no row. */
 function printPaperForexInvoice(){
-  const items=[{c:[1,'Widget','8481',10,'Nos','820.00','8,200.00','0%','8,200.00']}];
+  const items=[{c:[1,'PVC ball valve 50 mm','8481',10,'nos','820.00','8,200.00','0%','8,200.00']}];
   return `<h2 style="margin:0;color:#1c1b19">${esc(CO.name)}</h2><div style="color:#4a4741">Plot 14, Sample Industrial Estate, Pune, Maharashtra, 411026<br>GSTIN: ${CO.gstin}</div>`
-   +`<h2 style="margin:6px 0 0;color:#1c1b19">Tax Invoice</h2><div style="color:#4a4741">Invoice No: SI/0420<br>Date: 20-11-2026</div>`
-   +`<div style="margin-top:8px;color:#4a4741"><b>Bill to:</b><br>Name: Gulf Agro Imports<br>Address: Dubai, United Arab Emirates<br>GSTIN: Outside India<br>Place of supply: Outside India</div>`
+   +`<h2 style="margin:6px 0 0;color:#1c1b19">Tax Invoice</h2><div style="color:#4a4741">Invoice No: SI/0418<br>Date: 20-11-2026</div>`
+   +`<div style="margin-top:8px;color:#4a4741"><b>Bill to:</b><br>Name: Gulf Agro Imports<br>Address: Dubai<br>GSTIN: Outside India<br>Place of supply: Outside India</div>`
    +ptable(['#','Description','HSN/SAC','Qty','Unit','Rate','Taxable value','GST','Amount'],items,['l','l','l','r','l','r','r','r','r'])
-   +`<div style="margin-top:12px;text-align:right">Taxable value 8,200.00<br>Total tax 0.00<br>Round off 0.00<br><b>Grand total 8,200.00</b><br><b>Grand total in $ &nbsp; $ 100.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees Eight Thousand Two Hundred Only</div><div style="margin-top:10px;color:#4a4741">Supply meant for export under LUT without payment of IGST.</div>`;
+   +'<div style="margin-top:10px;font-weight:600">Tax summary</div>'
+   +ptable(['HSN/SAC','Taxable value','CGST rate','CGST','SGST rate','SGST','IGST rate','IGST','Total tax'],[],['l','r','r','r','r','r','r','r','r'])
+   +`<div style="margin-top:12px;text-align:right">Taxable value 8,200.00<br>Total tax 0.00<br>Round off 0.00<br><b>Grand total 8,200.00</b><br><b>Grand total in $ &nbsp; $ 100.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees Eight Thousand Two Hundred Only</div><div style="margin-top:10px;color:#4a4741">Goods once sold will not be taken back.</div>`;
 }
 function printPaperDayBook(){
   const day=VOUCHERS.filter(v=>v.date==='20-11-2026');
@@ -4012,10 +4059,42 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
 { /* the export invoice in dollars, printed with base and foreign totals (s26) */
   const si=SCREENS['sales-invoice'], render=si.render, key=si.key, keys=si.keys, mount=si.mount;
   si.render=function(st,p){ if(st!=='print-forex')return render.call(this,st,p);
-    return phead([['Home',hashFor('home')],['Sales invoice']],'Sales invoice SI/0420','Saved · Gulf Agro Imports · 20 Nov 2026','')+printLayout(printPaperForexInvoice(),{...PRINT_DEFAULT,forex:true,close:hashFor('sales-invoice')}); };
+    return phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Sales invoice']],'Sales invoice SI/0418','Saved · Gulf Agro Imports · 20 Nov 2026','')+printLayout(printPaperForexInvoice(),{...PRINT_DEFAULT,forex:true,close:hashFor('sales-invoice')}); };
   si.key=function(k,e,st,p){ if(st==='print-forex'){ if(k==='Escape'){go(hashFor('sales-invoice'));return true} if(k==='Ctrl+P'){go(hashFor('sales-invoice'));toast('PDF saved (mock).',true);return true} return false } return key?key.call(this,k,e,st,p):false };
   si.keys=function(st){ return st==='print-forex'?PRINT_KEYS:keys.call(this,st) };
   si.mount=function(st,p){ if(st==='print-forex')return; if(mount)return mount.call(this,st,p) };
+}
+{ /* the export invoice in dollars with two bill references in dollars (s26). The currency FAQ
+   (help.tallysolutions.com/currency-in-tallyprime-faq/, read 2026-11-30) settles bills one by one in the currency, each with
+   its own foreign amount, and refuses to set bills off together when their separately rounded rupee values do not add up.
+   Hand check: ten PVC ball valves 50 mm at $10 are $100; at 82 that is 8,200.00; $60 x 82 = 4,920.00 and
+   $40 x 82 = 3,280.00, together 8,200.00 and $100. Under LUT no IGST is charged. */
+  const si=SCREENS['sales-invoice'], render=si.render, key=si.key, keys=si.keys, mount=si.mount;
+  si.render=function(st,p){ if(st!=='forex-bills')return render.call(this,st,p);
+    const fld=(l,v)=>`<div class="fld"><label>${l}</label><div class="ro">${v}</div></div>`;
+    const inp=(l,v)=>`<div class="fld"><label>${l}</label><input class="flow" value="${esc(v)}" aria-label="${l}" autocomplete="off"></div>`;
+    const bill=(n,v)=>`<div class="vhead" style="grid-template-columns:1fr 2fr 1fr;padding-top:0">${inp('Type','New Ref')}${inp('Name',n)}<div class="fld"><label>Amount</label><input class="flow num" value="${esc(v)}" aria-label="Bill amount" autocomplete="off"></div></div>`;
+    return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0419</span>`,'Item invoice · tax is recomputed by the GST engine on every keystroke',
+     `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Item invoice ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+    <div class="card vsheet" id="sheet"><div class="vhead">
+     ${fld(`Date ${kb('F2')}`,'21 Nov 2026')}
+     <div class="fld span2"><label for="v-party">Party</label><input id="v-party" class="flow" value="Gulf Agro Imports" autocomplete="off"></div>
+     ${fld('Place of supply','Outside India')}${fld('Party GSTIN','<span class="t2">Outside India: no GSTIN</span>')}${fld('Sales ledger','Export sales (LUT/Bond)')}${inp("Buyer's order no.",'')}
+     ${fld('e-Invoice',`${badge('Not ready','b-warn','alert')} <span class="meta">the buyer Gulf Agro Imports has one address line; the schema needs a street line and a place (Loc)</span>`)}
+     ${inp('Shipping bill no.','4411207')}${inp('Shipping bill date','18-11-2026')}${inp('Port code','INNSA1')}</div>
+    <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead>
+     <tbody><tr><td class="n">1</td><td><input class="flow" value="PVC ball valve 50 mm" aria-label="Item, line 1"></td><td class="t2">8481</td><td><input class="flow num" value="10" aria-label="Quantity, line 1"></td><td class="t2">nos</td><td><input class="flow num" value="$10 @ 82" aria-label="Rate, line 1"></td><td class="num t2">18%</td><td class="num">8,200.00</td></tr>
+     <tr><td class="n">2</td><td><input class="flow" value="" aria-label="Item, line 2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+    <div style="padding:10px 16px 0"><p class="meta" style="margin:0 0 8px">Bill references. Leave empty for one New Ref named by the voucher number. Types: New Ref, Agst Ref, Advance, On Account.</p>
+     <p class="meta" style="margin:0 0 8px">The invoice is in a foreign currency: type each bill's amount with its symbol and rate, as $60 @ 82. The foreign amounts must add up to the invoice's, and so must their values in rupees.</p></div>
+    ${bill('GA/0419-1','$60 @ 82')}${bill('GA/0419-2','$40 @ 82')}
+    <div class="vfoot"><div class="stack"><div class="fld"><label for="v-narr">Narration ${kb('Alt+R')}</label><input id="v-narr" class="flow" value=""></div></div>
+     <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">8,200.00</span></div>
+      <div class="taxrow"><span class="lab">Round off</span><span class="num">0.00</span></div>
+      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">8,200.00</span></div></div><div class="words">${words(R(8200))}</div></div></div></div>`; };
+  si.key=function(k,e,st,p){ if(st==='forex-bills')return false; return key?key.call(this,k,e,st,p):false };
+  si.keys=function(st){ return keys.call(this,st==='forex-bills'?'default':st) };
+  si.mount=function(st,p){ if(st==='forex-bills'){const b=$$('#sheet input[aria-label="Bill amount"]')[1];b&&b.focus();return} if(mount)return mount.call(this,st,p) };
 }
 addPrintPreview('day-book',[['Home',hashFor('home')],['Day book']],'Day book','20 Nov 2026 · F2 another date · Alt+F2 a period',printPaperDayBook,true);
 addPrintPreview('journal',[['Home',hashFor('home')],['Journal']],'Journal JV/0032','Saved · 20 Nov 2026',printPaperJournal,false);
@@ -4680,6 +4759,13 @@ SCREENS.currencies={title:'Currencies',default:'default',
      ${fld('Show amounts in millions','Yes','Yes or No')}${fld('Suffix symbol to amount','No','Yes or No')}${fld('Add space between amount and symbol','Yes','Yes or No')}
      ${fld('Word representing amount after decimal','Cent','For example Cent')}${fld('No. of decimal places for amounts in words','2','No more than the decimal places')}</div>
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('currencies')}">Close ${kb('Esc')}</button><button class="btn">Delete ${kb('Alt+D')}</button></div></div>`;
+  /* currencies.voucher-class: Alt+V, a voucher class of the Journal voucher type for forex gain/loss adjustments
+     (account-for-forex-gain-or-loss, read 2026-11-30: alter the Journal voucher type, name the class, set "Class for
+     Forex Gain/Loss Adjustments" to Yes and select the forex gain or loss ledger, under Indirect Expenses or Indirect
+     Income). The help's example class is "Forex Gain Or Loss"; the forex sample's ledger is Forex Gain/Loss. */
+  else if(st==='voucher-class')right=`<div class="card pad"><h2>Journal voucher class</h2><div style="display:grid;gap:10px;margin-top:8px">
+     ${fld('Name of class','Forex Gain Or Loss','The class a journal is entered in, for example Forex Gain Or Loss')}${fld('Class for Forex Gain/Loss Adjustments','Yes','Yes or No')}
+     ${fld('Forex gain/loss ledger','Forex Gain/Loss','Under Indirect Expenses or Indirect Incomes, by name')}</div>${actions()}</div>`;
   else if(st==='adjust')right=`<div class="card pad"><h2>Forex gain/loss adjustment</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Date','','The date of the journal; the gain or loss is valued at that day\'s rates')}${fld('Forex gain/loss ledger','','The ledger the gain or loss is moved to, by name')}</div>${actions()}</div>`;
   /* currencies.bills: Alt+B, a party's opening balance broken up bill by bill, each bill in a foreign currency at its
@@ -4701,13 +4787,13 @@ SCREENS.currencies={title:'Currencies',default:'default',
      ${fld('Opening balance in the currency','','For example $100 @ 80; empty for none')}${fld('Dr or Cr','Dr','The side of the opening balance')}</div>${actions()}</div>`;
   else right=`<div class="card pad"><h2>Ledgers kept in a currency</h2><table class="t"><thead><tr><th>Ledger</th><th>Currency</th></tr></thead><tbody>
      ${CUR_LEDGERS.map(([l,c])=>`<tr><td>${esc(l)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table>
-     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Alt+C')}</td><td class="t2">Create a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Give rates of exchange for a date</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+L')}</td><td class="t2">Keep a ledger in a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Alter or delete the currency on the cursor</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+J')}</td><td class="t2">Adjust the forex gain or loss by a journal</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+B')}</td><td class="t2">Break a party's opening balance into bills</td></tr></tbody></table></div>`;
+     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Alt+C')}</td><td class="t2">Create a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Give rates of exchange for a date</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+L')}</td><td class="t2">Keep a ledger in a currency</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Alter or delete the currency on the cursor</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+J')}</td><td class="t2">Adjust the forex gain or loss by a journal</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+B')}</td><td class="t2">Break a party's opening balance into bills</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Alt+V')}</td><td class="t2">Make a Journal voucher class for forex gain/loss adjustments</td></tr></tbody></table></div>`;
   const left=`<div class="card" id="report-body"><table class="t" id="curs"><thead><tr><th>Symbol</th><th>Formal name</th><th>ISO code</th><th class="num">Decimals</th><th class="num">Std Rate</th><th>Rate from</th></tr></thead><tbody>
     ${CUR_ROWS.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(r.sym)}</td><td>${esc(r.name)}</td><td>${esc(r.iso)}</td><td class="num">${r.dp}</td><td class="num">${r.rate}</td><td>${r.on}</td></tr>`).join('')}</tbody></table></div>`;
   return head+`<div class="grid g-main" style="align-items:start">${left}${right}</div>`;
  },
  key(k,e,st){
-  const form=['new','rates','ledger','alter','adjust','bills'].includes(st);
+  const form=['new','rates','ledger','alter','adjust','bills','voucher-class'].includes(st);
   if(form&&k==='Escape'){go(hashFor('currencies'));return true}
   if(st==='alter'&&k==='Alt+D'){toast('Deletes through the engine, or shows why the currency is in use (mock).');return true}
   if(form&&k==='Ctrl+A'){toast('Saves through the engine, as an audited master change (mock).');return true}
@@ -4718,8 +4804,9 @@ SCREENS.currencies={title:'Currencies',default:'default',
   if(k==='Ctrl+Enter'){go(hashFor('currencies','rates'));return true}
   if(k==='Alt+L'){go(hashFor('currencies','ledger'));return true}
   if(k==='Alt+B'){go(hashFor('currencies','bills'));return true}
+  if(k==='Alt+V'){go(hashFor('currencies','voucher-class'));return true}
   return listKeys('#curs',k)},
- back(st){return ['new','rates','ledger','alter','adjust','bills'].includes(st)?hashFor('currencies'):hashFor('home')},
+ back(st){return ['new','rates','ledger','alter','adjust','bills','voucher-class'].includes(st)?hashFor('currencies'):hashFor('home')},
  keys(st){
   if(st==='alter')return [['','Alter currency'],['Ctrl+A','Save'],['Tab','Next field'],['Alt+D','Delete currency'],['Esc','Close']];
   if(st==='adjust')return [['','Forex gain/loss adjustment'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
@@ -4727,7 +4814,8 @@ SCREENS.currencies={title:'Currencies',default:'default',
   if(st==='rates')return [['','Rates of exchange'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
   if(st==='ledger')return [['','Keep a ledger in a currency'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
   if(st==='bills')return [['','Opening bills of a ledger'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
-  return [['','Currencies'],['J / K','Move'],['Enter','Alter currency'],['Alt+C','New currency'],['Ctrl+Enter','Rates of exchange'],['Alt+L','Ledger currency'],['Alt+J','Forex adjustment'],['Alt+B','Opening bills'],['Esc','Back']]}
+  if(st==='voucher-class')return [['','Journal voucher class'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']];
+  return [['','Currencies'],['J / K','Move'],['Enter','Alter currency'],['Alt+C','New currency'],['Ctrl+Enter','Rates of exchange'],['Alt+L','Ledger currency'],['Alt+J','Forex adjustment'],['Alt+B','Opening bills'],['Alt+V','Voucher class'],['Esc','Back']]}
 };
 
 /* audit: the audit trail, read-only, in the shape the engine's reports give (crates/ledgerly-reports/src/audit.rs).

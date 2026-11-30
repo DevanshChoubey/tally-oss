@@ -482,6 +482,7 @@ fn typed_references_split_the_value_and_the_last_blank_takes_the_rest() {
             amount: Some(Paise::new(400_000)),
             credit_days: None,
             due_date: None,
+            forex: None,
         },
         PartyBill {
             kind: BillRefKind::OnAccount,
@@ -489,6 +490,7 @@ fn typed_references_split_the_value_and_the_last_blank_takes_the_rest() {
             amount: Some(Paise::new(280_000)),
             credit_days: None,
             due_date: None,
+            forex: None,
         },
         PartyBill {
             kind: BillRefKind::New,
@@ -496,6 +498,7 @@ fn typed_references_split_the_value_and_the_last_blank_takes_the_rest() {
             amount: None,
             credit_days: None,
             due_date: None,
+            forex: None,
         },
     ];
     let built = ok(api.invoice_gst_with_bills(&item_sale(BILLED, Some(29), 10, 1_000_000), &refs));
@@ -524,6 +527,7 @@ fn references_that_do_not_add_up_are_refused() {
         amount: Some(Paise::new(400_000)),
         credit_days: None,
         due_date: None,
+        forex: None,
     }];
     let (what, reason) = unsupported_what(
         api.invoice_gst_with_bills(&item_sale(BILLED, Some(29), 10, 1_000_000), &refs),
@@ -545,6 +549,7 @@ fn references_on_a_party_that_is_not_bill_wise_are_refused() {
         amount: None,
         credit_days: None,
         due_date: None,
+        forex: None,
     }];
     let (what, _) = unsupported_what(
         api.invoice_gst_with_bills(&item_sale(KA_BUYER, Some(29), 10, 1_000_000), &refs),
@@ -618,6 +623,7 @@ fn an_invoice_settles_an_advance_and_opens_the_rest() {
             amount: Some(Paise::new(400_000)),
             credit_days: None,
             due_date: None,
+            forex: None,
         },
         PartyBill {
             kind: BillRefKind::New,
@@ -625,6 +631,7 @@ fn an_invoice_settles_an_advance_and_opens_the_rest() {
             amount: None,
             credit_days: None,
             due_date: None,
+            forex: None,
         },
     ];
     let mut v = item_sale(BILLED, Some(29), 10, 1_000_000);

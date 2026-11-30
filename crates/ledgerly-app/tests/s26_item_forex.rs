@@ -34,7 +34,9 @@ use ledgerly_api::{
     Api, Cell, ColumnSpec, Command, CommandResult, CreatedId, CurrencyCommand, Detail, ForexReport,
     ReportFilter, ReportKind, ReportParams,
 };
-use ledgerly_app::screens::item_invoice::{ExportField, Field, GstStatus, ItemInvoiceScreen};
+use ledgerly_app::screens::item_invoice::{
+    BillRow, ExportField, Field, GstStatus, ItemInvoiceScreen,
+};
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{
@@ -607,4 +609,216 @@ fn a_dollar_invoice_the_round_off_would_change_is_refused() {
         | GstStatus::Computed(_)
         | GstStatus::Failed(_)) => panic!("refused: {other:?}"),
     }
+}
+
+/// The export invoice of ten Widgets at `$10 @ 82` with the party's bill references typed as
+/// `(name, amount)`, worked out by the engine; returns the screen and the app once the tax block
+/// is answered.
+fn with_bills(
+    name: &str,
+    rate: &str,
+    qty: &str,
+    bills: &[(&str, &str)],
+) -> (ItemInvoiceScreen, AppCtx) {
+    let (worker, books) = setup(name);
+    let mut screen = sales_screen(&books);
+    fill_export(&mut screen, &books.masters, "exports lut", rate);
+    qty.clone_into(&mut screen.draft_mut().rows[0].qty_text);
+    screen.draft_mut().bills = bills
+        .iter()
+        .map(|(name, amount)| BillRow {
+            kind_text: "New Ref".to_owned(),
+            name: (*name).to_owned(),
+            amount_text: (*amount).to_owned(),
+        })
+        .collect();
+    let mut app = app(books, worker);
+    until(&mut screen, &mut app, "tax block", |s, m| {
+        !matches!(
+            s.gst_status(m),
+            GstStatus::NotComputedYet | GstStatus::Incomplete(_)
+        )
+    });
+    (screen, app)
+}
+
+/// The voucher saved from `screen`.
+fn saved(screen: &mut ItemInvoiceScreen, app: &mut AppCtx) -> ledgerly_model::Voucher {
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    screen.save(&masters);
+    until(screen, app, "saved", |s, _| s.info_text() == Some("Saved."));
+    let mut ticket = app.api.as_ref().unwrap().run(|api: &mut Api| {
+        let Outcome::Value(books) = api.books().unwrap() else {
+            panic!("books");
+        };
+        books.vouchers.values().next().unwrap().clone()
+    });
+    loop {
+        if let ledgerly_app::worker::Poll::Ready(v) = ticket.poll() {
+            return v;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Several bills on an invoice priced in a foreign currency. The currency FAQ
+/// (help.tallysolutions.com/currency-in-tallyprime-faq/, read 2026-11-30) settles a party's bills
+/// one by one in the currency, each with its own foreign amount, "in the foreign currency" typed
+/// in the Forex Amount screen; so each bill reference of the invoice is typed as `$60 @ 82`, and
+/// the bills' foreign amounts and their rupee values both make the invoice's.
+///
+/// Seen failing (2026-11-30) before the bill amount took a foreign amount: "timed out: tax
+/// block", the bill amount `$60 @ 82` was refused as text in a foreign currency, so the invoice
+/// stayed incomplete and nothing was asked of the engine.
+// provenance: derived: ten Widgets at $10 are $100, at 82 Rs 8,200.00; $60 x 82 = 4,920.00 and
+// $40 x 82 = 3,280.00, together $100 and 8,200.00.
+#[test]
+fn two_bills_in_dollars_each_carry_their_own_foreign_amount() {
+    let (mut screen, mut app) = with_bills(
+        "two_bills_in_dollars",
+        "$10 @ 82",
+        "10",
+        &[("PI/1", "$60 @ 82"), ("PI/2", "$40 @ 82")],
+    );
+    let currency = *app
+        .books
+        .as_ref()
+        .unwrap()
+        .masters
+        .currencies
+        .keys()
+        .next()
+        .unwrap();
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    let status = screen.gst_status(&masters);
+    assert!(matches!(status, GstStatus::Computed(_)), "{status:?}");
+    let v = saved(&mut screen, &mut app);
+    let party = &v.ledger_lines[0];
+    assert_eq!(party.ledger, OVERSEAS);
+    assert_eq!(party.bills.len(), 2);
+    assert_eq!(party.bills[0].amount.amount, rupees(4_920));
+    assert_eq!(party.bills[1].amount.amount, rupees(3_280));
+    assert_eq!(
+        v.forex_for(ForexTarget::Line(0)),
+        Some(&dollars(100, currency))
+    );
+    assert_eq!(
+        v.forex_for(ForexTarget::Bill(0, 0)),
+        Some(&dollars(60, currency))
+    );
+    assert_eq!(
+        v.forex_for(ForexTarget::Bill(0, 1)),
+        Some(&dollars(40, currency))
+    );
+}
+
+/// A bill left without an amount takes what the others leave, in the currency as in rupees.
+///
+/// Seen failing (2026-11-30) with the first test: "timed out: tax block".
+// provenance: derived: $100 less $60 is $40, worth 3,280.00 at 82 (8,200.00 less 4,920.00).
+#[test]
+fn a_bill_without_an_amount_takes_the_rest_of_the_dollars() {
+    let (mut screen, mut app) = with_bills(
+        "rest_in_dollars",
+        "$10 @ 82",
+        "10",
+        &[("PI/1", "$60 @ 82"), ("PI/2", "")],
+    );
+    let currency = *app
+        .books
+        .as_ref()
+        .unwrap()
+        .masters
+        .currencies
+        .keys()
+        .next()
+        .unwrap();
+    let v = saved(&mut screen, &mut app);
+    assert_eq!(v.ledger_lines[0].bills[1].amount.amount, rupees(3_280));
+    assert_eq!(
+        v.forex_for(ForexTarget::Bill(0, 1)),
+        Some(&dollars(40, currency))
+    );
+}
+
+/// The FAQ's own case: bills whose separately rounded rupee values do not add up to the
+/// invoice's are refused ("does not allow to set off multiple bills").
+///
+/// Seen failing (2026-11-30) with the first test: "timed out: tax block", the bill amounts read
+/// as rupee amounts and refused, so the rounding was never reached.
+// provenance: derived: one line at $1,202.98 @ 74.16 is 89,212.9968, Rs 89,213.00 to the paisa;
+// $600.02 x 74.16 = 44,497.4832 (44,497.48) and $602.96 x 74.16 = 44,715.5136 (44,715.51), which
+// add up to 89,212.99, a paisa short.
+#[test]
+fn bills_in_dollars_whose_rounded_values_do_not_add_up_are_refused() {
+    let (screen, app) = with_bills(
+        "bills_rounding_in_dollars",
+        "$1202.98 @ 74.16",
+        "1",
+        &[("PI/1", "$600.02 @ 74.16"), ("PI/2", "$602.96 @ 74.16")],
+    );
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    match screen.gst_status(&masters) {
+        GstStatus::Unsupported(u) => {
+            assert!(u.reason.contains("89,212.99"), "{}", u.reason);
+            assert!(u.reason.contains("rounded"), "{}", u.reason);
+        }
+        other @ (GstStatus::Incomplete(_)
+        | GstStatus::NotComputedYet
+        | GstStatus::Computed(_)
+        | GstStatus::Failed(_)) => panic!("refused: {other:?}"),
+    }
+}
+
+/// With several bills, a bill typed in rupees has no foreign amount, and none can be worked out
+/// exactly from its rupees: refused.
+///
+/// Seen failing (2026-11-30): "timed out: tax block", the second bill's `$40 @ 82` refused as
+/// text, so the engine never gave its reason.
+// provenance: derived: Rs 4,920.00 is not said to be any amount in dollars; the help gives a
+// bill's foreign amount only as typed.
+#[test]
+fn a_bill_in_rupees_among_several_on_a_dollar_invoice_is_refused() {
+    let (screen, app) = with_bills(
+        "rupee_bill_in_dollars",
+        "$10 @ 82",
+        "10",
+        &[("PI/1", "4920"), ("PI/2", "$40 @ 82")],
+    );
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    match screen.gst_status(&masters) {
+        GstStatus::Unsupported(u) => {
+            assert!(u.reason.contains("bill 1"), "{}", u.reason);
+            assert!(u.reason.contains("symbol"), "{}", u.reason);
+        }
+        other @ (GstStatus::Incomplete(_)
+        | GstStatus::NotComputedYet
+        | GstStatus::Computed(_)
+        | GstStatus::Failed(_)) => panic!("refused: {other:?}"),
+    }
+}
+
+/// Enter on a bill amount typed in dollars moves on and opens the next bill row, as a rupee
+/// amount does; the bill row is not refused for its currency.
+///
+/// Seen failing (2026-11-30) before Enter on the bill amount read a foreign amount: the focus
+/// stayed on `BillAmount(0)` with the error "Amount: '$60 @ 82' is in a foreign currency; type an
+/// item line's amount in rupees".
+// provenance: derived: the help's Forex Amount screen takes a bill's amount "in the foreign
+// currency" (currency FAQ, read 2026-11-30), so the amount cell takes `$60 @ 82`.
+#[test]
+fn enter_on_a_bill_amount_in_dollars_moves_to_the_next_bill() {
+    let (_worker, books) = setup("enter_bill_in_dollars");
+    let m = &books.masters;
+    let mut screen = sales_screen(&books);
+    fill_export(&mut screen, m, "exports lut", "$10 @ 82");
+    screen.toggle_more(m);
+    assert_eq!(screen.focus(), Field::BillKind(0));
+    screen.submit(m);
+    screen.submit(m);
+    assert_eq!(screen.focus(), Field::BillAmount(0));
+    "$60 @ 82".clone_into(&mut screen.draft_mut().bills[0].amount_text);
+    screen.submit(m);
+    assert_eq!(screen.error_text(), None);
+    assert_eq!(screen.focus(), Field::BillKind(1));
 }

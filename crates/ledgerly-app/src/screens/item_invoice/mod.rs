@@ -940,7 +940,7 @@ impl ItemInvoiceScreen {
             .build_voucher(masters, self.fy)
             .or_else(|_| self.draft.build_partial(masters, self.fy))
             .ok()?;
-        let bills = self.draft.party_bills().ok()?;
+        let bills = self.draft.party_bills(masters).ok()?;
         let answered = self
             .answer
             .as_ref()
@@ -983,7 +983,7 @@ impl ItemInvoiceScreen {
             Ok(v) => v,
             Err(e) => return GstStatus::Incomplete(e.to_string()),
         };
-        let bills = match self.draft.party_bills() {
+        let bills = match self.draft.party_bills(masters) {
             Ok(b) => b,
             Err(e) => return GstStatus::Incomplete(e.to_string()),
         };
@@ -1003,7 +1003,7 @@ impl ItemInvoiceScreen {
             .build_voucher(masters, self.fy)
             .or_else(|_| self.draft.build_partial(masters, self.fy))
             .ok()?;
-        let bills = self.draft.party_bills().ok()?;
+        let bills = self.draft.party_bills(masters).ok()?;
         match self.answer_for(&voucher, &bills) {
             Some(GstResult::Computed(block)) => Some(block),
             Some(GstResult::Unsupported(_) | GstResult::Failed(_)) | None => None,
@@ -1139,7 +1139,7 @@ impl ItemInvoiceScreen {
                 format::date(lock)
             ));
         }
-        let bills = self.draft.party_bills().map_err(|e| e.to_string())?;
+        let bills = self.draft.party_bills(masters).map_err(|e| e.to_string())?;
         let block = match self.answer_for(&voucher, &bills) {
             Some(GstResult::Computed(block)) => block,
             Some(GstResult::Unsupported(u)) => {

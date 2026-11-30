@@ -1317,7 +1317,7 @@ fn bill_references_open_with_ctrl_i_for_a_bill_wise_party_and_read_as_typed() {
     s.draft_mut().bills[0].kind_text = "agst".to_owned();
     s.draft_mut().bills[0].name = "INV-1".to_owned();
     s.draft_mut().bills[0].amount_text = "500".to_owned();
-    let bills = s.draft().party_bills().unwrap();
+    let bills = s.draft().party_bills(m).unwrap();
     assert_eq!(bills.len(), 1);
     assert_eq!(bills[0].kind, ledgerly_model::BillRefKind::Against);
     assert_eq!(bills[0].name, "INV-1");
@@ -1341,7 +1341,7 @@ fn a_bill_type_that_is_none_of_the_four_is_refused() {
     s.toggle_more(m);
     s.draft_mut().bills[0].kind_text = "zzz".to_owned();
     assert!(matches!(
-        s.draft().party_bills(),
+        s.draft().party_bills(m),
         Err(InvoiceError::Bill { line: 1, .. })
     ));
     s.submit(m);

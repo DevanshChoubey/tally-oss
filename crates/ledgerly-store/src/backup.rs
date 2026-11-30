@@ -468,6 +468,7 @@ pub(crate) fn master_key(snapshot: &MasterSnapshot) -> MasterKey {
         MasterSnapshot::Currency(v) => ("currency", v.id.0),
         MasterSnapshot::LedgerCurrency(v) => ("ledger currency", v.ledger.0),
         MasterSnapshot::OpeningBills(v) => ("opening bills", v.ledger.0),
+        MasterSnapshot::VoucherClasses(v) => ("voucher classes", v.voucher_type.0),
     }
 }
 
@@ -516,6 +517,9 @@ fn rebuilt_masters(books: &Books) -> BTreeMap<MasterKey, MasterSnapshot> {
     m.opening_bills
         .values()
         .for_each(|v| put(MasterSnapshot::OpeningBills(v.clone())));
+    m.voucher_classes
+        .values()
+        .for_each(|v| put(MasterSnapshot::VoucherClasses(v.clone())));
     out
 }
 

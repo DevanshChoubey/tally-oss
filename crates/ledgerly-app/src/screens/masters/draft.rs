@@ -434,6 +434,10 @@ impl MasterDraft {
                 "currency form",
                 "currencies are altered on the currency screen",
             ),
+            MasterSnapshot::VoucherClasses(_) => Outcome::unsupported(
+                "voucher class form",
+                "voucher classes are made on the currencies screen (Alt+V)",
+            ),
         }
     }
 

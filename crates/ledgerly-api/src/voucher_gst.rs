@@ -51,8 +51,8 @@ use ledgerly_gst::compute::{GstBreakup, LineTax, compute_voucher_tax};
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst::rcm::RcmPayable;
 use ledgerly_model::{
-    BaseVoucherKind, BillAllocation, BillRefKind, Books, GstLine, LedgerLine, NumberingMethod,
-    ReservedLedger, StoredGst, TaxLedgerKind, Voucher, VoucherMode,
+    BaseVoucherKind, BillAllocation, BillRefKind, Books, ForexAmount, GstLine, LedgerLine,
+    NumberingMethod, ReservedLedger, StoredGst, TaxLedgerKind, Voucher, VoucherMode,
 };
 
 use crate::error::ApiError;
@@ -130,6 +130,10 @@ pub struct PartyBill {
     pub credit_days: Option<u32>,
     /// Due date, instead of credit days.
     pub due_date: Option<Date>,
+    /// On an invoice priced in a foreign currency, the bill's amount in that currency with its
+    /// rate of exchange (round s26); `amount` is then its value in rupees. `None` for a bill in
+    /// rupees, or one that takes the remainder.
+    pub forex: Option<ForexAmount>,
 }
 
 /// A tax ledger of the masters or of a voucher.
@@ -649,10 +653,19 @@ fn party_bills(
         rest.is_zero()
     };
     if !fits {
+        // The currency FAQ (help.tallysolutions.com/currency-in-tallyprime-faq/, read
+        // 2026-11-30): bills in a foreign currency whose separately rounded rupee values do not
+        // add up cannot be set off together.
+        let forex_note = if typed.iter().any(|b| b.forex.is_some()) {
+            "; each bill in a foreign currency is rounded to the paisa on its own, and bills whose \
+             rounded values do not add up cannot be set off together: change the amounts or the rate"
+        } else {
+            ""
+        };
         return Ok(Outcome::unsupported(
             "bill references that do not add up to the invoice value",
             format!(
-                "the references total Rs {} but the invoice value is Rs {}; the amounts must add up exactly",
+                "the references total Rs {} but the invoice value is Rs {}; the amounts must add up exactly{forex_note}",
                 format_rupees(typed_sum),
                 format_rupees(total)
             ),
@@ -899,12 +912,21 @@ pub(crate) fn build_invoice(
     }
     let forex = match v.mode {
         VoucherMode::ItemInvoice => {
-            match crate::invoice_forex::party_forex(v, &lines, &account_sums)? {
+            match crate::invoice_forex::party_forex(v, &lines, &account_sums, bills)? {
                 Outcome::Value(f) => f,
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             }
         }
-        VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => Vec::new(),
+        VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => {
+            if bills.iter().any(|b| b.forex.is_some()) {
+                return Ok(Outcome::unsupported(
+                    "a bill in a foreign currency",
+                    "only an item invoice priced in a foreign currency takes bills in that \
+                     currency here; type the bill amounts in rupees",
+                ));
+            }
+            Vec::new()
+        }
     };
     let rate_rows = rate_rows(&breakup)?;
     let with_lines = Voucher {

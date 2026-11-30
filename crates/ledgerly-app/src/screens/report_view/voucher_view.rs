@@ -645,6 +645,17 @@ impl VoucherViewScreen {
                     self.print.start(handle, &title, move |api, setup| {
                         api.print_voucher_document_with(id, setup)
                     });
+                    // As on the entry screen: an invoice whose party owes a foreign amount
+                    // can print its total in both currencies (help.tallysolutions.com/create-
+                    // and-print-a-sales-invoice-with-foreign-currency/, read 2026-11-30).
+                    let foreign = ctx
+                        .books
+                        .as_ref()
+                        .and_then(|b| b.vouchers.get(&id))
+                        .is_some_and(crate::screens::entry_print::party_owes_foreign);
+                    if foreign {
+                        self.print.form_mut().base_and_foreign_total = Some(false);
+                    }
                 }
             }
         }

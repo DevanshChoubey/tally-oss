@@ -127,6 +127,8 @@ pub struct VoucherEntryScreen {
     pub(super) entry_print: crate::screens::entry_print::EntryPrint,
     /// Alt+T: the engine's TDS working for the draft.
     pub(super) tds_card: super::tds_card::TdsCard,
+    /// The class for forex gain/loss adjustments, when the journal's type has one.
+    pub(super) forex_class: super::forex_class::ForexClass,
 }
 
 /// The bill-wise details that are open: the line they belong to and whether the open bills have
@@ -190,6 +192,7 @@ impl VoucherEntryScreen {
             mode_stop: false,
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             tds_card: super::tds_card::TdsCard::default(),
+            forex_class: super::forex_class::ForexClass::default(),
         }))
     }
 

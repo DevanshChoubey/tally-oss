@@ -13,6 +13,7 @@ pub mod numbering;
 pub mod opening_bills;
 pub mod scenario;
 pub mod upgrade;
+pub mod voucher_class;
 pub mod vouchers;
 
 pub use error::EngineError;

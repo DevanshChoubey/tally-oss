@@ -104,3 +104,53 @@ pub(super) fn foreign_line(
         },
     })
 }
+
+/// A bill reference's amount typed in a foreign currency, `$60 @ 82`: its value in rupees and its
+/// amount in the currency. `None` when the text is a rupee amount. The bill's value is the amount
+/// at the rate by the engine's rule; nothing is rounded here.
+///
+/// # Errors
+/// [`InvoiceError::Bill`] for an incomplete text, an unknown symbol, more decimal places than the
+/// currency has, or a value the engine's rule does not give in whole paise.
+pub(super) fn bill_forex(
+    masters: &Masters,
+    text: &str,
+    line: usize,
+) -> Option<Result<(Paise, ForexAmount), InvoiceError>> {
+    let bad = |reason: String| InvoiceError::Bill {
+        line,
+        reason: format!("amount: {reason}"),
+    };
+    let typed = match parse_forex(text)? {
+        Ok(t) => t,
+        Err(e) => return Some(Err(bad(e.to_string()))),
+    };
+    let Some(currency) = masters
+        .currencies
+        .values()
+        .find(|c| c.symbol == typed.symbol)
+    else {
+        return Some(Err(bad(format!(
+            "no currency has the symbol {}; create it under Currencies first",
+            typed.symbol
+        ))));
+    };
+    let amount = typed.amount.normalize();
+    if amount.scale() > u32::from(currency.decimal_places) {
+        return Some(Err(bad(format!(
+            "{} {amount} has more decimal places than {} has ({})",
+            currency.symbol, currency.formal_name, currency.decimal_places
+        ))));
+    }
+    Some(match base_value(amount, typed.rate) {
+        Outcome::Value(rupees) => Ok((
+            rupees,
+            ForexAmount {
+                currency: currency.id,
+                amount,
+                rate: typed.rate,
+            },
+        )),
+        Outcome::Unsupported(u) => Err(bad(u.reason)),
+    })
+}

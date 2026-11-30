@@ -663,3 +663,53 @@ fn an_opening_bill_dated_in_the_books_is_refused_with_the_engines_reason_and_a_b
     let b = books(&app);
     assert!(b.masters.opening_bills.is_empty());
 }
+
+/// The Journal voucher class (`help.tallysolutions.com/account-for-forex-gain-or-loss/`, read
+/// 2026-11-30): a class name, "Class for Forex Gain/Loss Adjustments" Yes and the forex ledger,
+/// saved on the Journal voucher type. A ledger outside Indirect Expenses and Indirect Incomes is
+/// refused with the engine's reason.
+///
+/// Seen failing (2026-11-30): written before `Form::Class` existed (it did not compile), then
+/// against a mutation that saved without sending `CurrencyCommand::SetVoucherClasses`: no refusal
+/// came back for Gulf Agro Imports (`form_error()` was `None`), then restored.
+#[test]
+fn alt_v_makes_a_journal_voucher_class_for_forex_gain_loss_adjustments() {
+    let (_dir, mut screen, mut app, ctx) = opened();
+    open_form(&mut screen, &mut app, &ctx, Key::V, Modifiers::ALT);
+    let Some(Form::Class(form)) = screen.form_mut() else {
+        panic!("no class form: {:?}", screen.form());
+    };
+    form.name = "Forex Gain Or Loss".to_owned();
+    form.forex = "Yes".to_owned();
+    form.ledger = "Gulf Agro Imports".to_owned();
+    save(&mut screen, &mut app, &ctx, "refused");
+    let error = screen.form_error().unwrap().to_owned();
+    assert!(error.contains("Indirect"), "{error}");
+    let Some(Form::Class(form)) = screen.form_mut() else {
+        panic!("the refused form stays open");
+    };
+    form.ledger = "Forex Gain/Loss".to_owned();
+    save(&mut screen, &mut app, &ctx, "saved");
+    assert_eq!(screen.form(), None, "{:?}", screen.form_error());
+    assert_eq!(
+        screen.note(),
+        Some("Saved the voucher class Forex Gain Or Loss of Journal.")
+    );
+    let b = books(&app);
+    let forex = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Forex Gain/Loss")
+        .unwrap()
+        .id;
+    let classes: Vec<_> = b.masters.voucher_classes.values().collect();
+    assert_eq!(classes.len(), 1);
+    assert_eq!(
+        classes[0].classes,
+        vec![ledgerly_model::VoucherClass {
+            name: "Forex Gain Or Loss".to_owned(),
+            forex_gain_loss: Some(forex),
+        }]
+    );
+}

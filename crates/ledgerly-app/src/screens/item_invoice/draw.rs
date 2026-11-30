@@ -1985,7 +1985,7 @@ impl ItemInvoiceScreen {
     /// the balance line asks the engine about.
     pub(super) fn computed_voucher(&self, masters: &Masters) -> Option<Voucher> {
         let voucher = self.draft.build_voucher(masters, self.fy).ok()?;
-        let bills = self.draft.party_bills().ok()?;
+        let bills = self.draft.party_bills(masters).ok()?;
         match self.answer_for(&voucher, &bills) {
             Some(GstResult::Computed(block)) => Some(with_engine_lines(voucher, block)),
             Some(GstResult::Unsupported(_) | GstResult::Failed(_)) | None => None,
@@ -2226,6 +2226,34 @@ impl ItemInvoiceScreen {
         }
     }
 
+    /// The words above the bill references: what to type, or why there are none. An invoice
+    /// priced in a foreign currency takes each bill in that currency (s26).
+    fn draw_more_help(&self, ui: &mut Ui, bill_wise: bool) {
+        let t = tokens(ui);
+        let text = if bill_wise {
+            "invoice.bill_refs_help"
+        } else if self.draft.party.is_some() {
+            "invoice.bill_refs_none"
+        } else {
+            "invoice.bill_refs_choose_party"
+        };
+        let foreign = self
+            .draft
+            .rows
+            .iter()
+            .any(|r| crate::screens::voucher_entry::is_foreign_amount(&r.rate_text));
+        ui.vertical(|ui| {
+            ui.label(para_text(&crate::i18n::t(text), TEXT_BODY, t.text_2));
+            if bill_wise && foreign {
+                ui.label(para_text(
+                    &crate::i18n::t("invoice.bill_refs_forex"),
+                    TEXT_BODY,
+                    t.text_2,
+                ));
+            }
+        });
+    }
+
     /// The More details panel: the bill references of the party line (TallyPrime's Bill-wise
     /// Details, <https://help.tallysolutions.com/advances-received/>, read 2026-11-25). A party
     /// that does not track bills has none to enter.
@@ -2237,17 +2265,7 @@ impl ItemInvoiceScreen {
             .is_some_and(|l| l.bill_wise.is_some());
         let rows = self.draft.bills.len();
         sheet::head(ui, |ui, total| {
-            sheet::head_row(ui, |ui| {
-                let t = tokens(ui);
-                let text = if bill_wise {
-                    "invoice.bill_refs_help"
-                } else if self.draft.party.is_some() {
-                    "invoice.bill_refs_none"
-                } else {
-                    "invoice.bill_refs_choose_party"
-                };
-                ui.label(para_text(&crate::i18n::t(text), TEXT_BODY, t.text_2));
-            });
+            sheet::head_row(ui, |ui| self.draw_more_help(ui, bill_wise));
             if !bill_wise {
                 return;
             }

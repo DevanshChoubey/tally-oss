@@ -12,10 +12,19 @@
 //! round-off to the stock lines, or when the lines are in different currencies or at different
 //! rates, or partly in rupees: each of those is `Unsupported` here, never a guessed figure. Nor
 //! when the rounded values do not add up (the FAQ's own 602.34 and 603.34 at 74.16 case).
+//!
+//! Several bills: the FAQ settles a party's bills one by one, each with its own amount typed "in
+//! the foreign currency", and refuses to set bills off together when their separately rounded
+//! rupee values do not add up. So with more than one bill reference each one carries the amount
+//! typed for it in the invoice's currency at the invoice's rate (one left blank takes the rest),
+//! and the foreign amounts must make the invoice's as the rupee values make its value. A bill
+//! typed in rupees among several has no foreign amount the help gives, and is refused.
 
 use ledgerly_core::{Decimal, LedgerId, Outcome, Paise};
 use ledgerly_gst::GstError;
 use ledgerly_model::{ForexAmount, ForexTarget, LedgerLine, LineForex, Voucher, base_value};
+
+use crate::voucher_gst::PartyBill;
 
 const WHAT: &str = "an invoice priced in a foreign currency";
 
@@ -28,8 +37,9 @@ fn target(i: usize) -> Option<u32> {
 }
 
 /// The amounts in a foreign currency the engine's `lines` of item invoice `v` carry: the party
-/// line (`lines[0]`), its one bill, and each sales or purchase ledger line, from the stock lines'
-/// own amounts in `v.forex`. Empty when no stock line is priced in a foreign currency.
+/// line (`lines[0]`), its bills (from the `typed` references, in order, when there are several),
+/// and each sales or purchase ledger line, from the stock lines' own amounts in `v.forex`. Empty
+/// when no stock line is priced in a foreign currency.
 ///
 /// # Errors
 /// [`GstError`] on overflow.
@@ -37,6 +47,7 @@ pub(crate) fn party_forex(
     v: &Voucher,
     lines: &[LedgerLine],
     accounts: &[(LedgerId, Paise)],
+    typed: &[PartyBill],
 ) -> Result<Outcome<Vec<LineForex>>, GstError> {
     let mut items: Vec<(Option<LedgerId>, ForexAmount)> = Vec::new();
     let mut rupee_lines = 0_usize;
@@ -47,6 +58,12 @@ pub(crate) fn party_forex(
         }
     }
     let Some((_, first)) = items.first().copied() else {
+        if typed.iter().any(|b| b.forex.is_some()) {
+            return Ok(refused(
+                "a bill is typed in a foreign currency but the stock lines are priced in rupees; \
+                 price the lines in the currency or type the bill in rupees",
+            ));
+        }
         return Ok(Outcome::Value(Vec::new()));
     };
     if rupee_lines > 0
@@ -94,25 +111,133 @@ pub(crate) fn party_forex(
         target: ForexTarget::Line(0),
         amount: whole,
     });
-    match party.bills.len() {
-        0 => {}
-        1 => out.push(LineForex {
-            target: ForexTarget::Bill(0, 0),
-            amount: whole,
-        }),
-        _ => {
-            return Ok(refused(
-                "an invoice priced in a foreign currency is one bill in that currency; several \
-                 bill references would need each one's foreign amount, which this screen does \
-                 not ask",
-            ));
-        }
+    match bill_forex(party, typed, whole)? {
+        Outcome::Value(more) => out.extend(more),
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     }
     match ledger_forex(&items, lines, first)? {
         Outcome::Value(more) => out.extend(more),
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     }
     Ok(Outcome::Value(out))
+}
+
+/// The party line's bills in the currency. One bill is the whole invoice; with several, each
+/// takes the foreign amount typed for it (`typed[j]` is `party.bills[j]`), and one typed without
+/// an amount takes what the others leave.
+fn bill_forex(
+    party: &LedgerLine,
+    typed: &[PartyBill],
+    whole: ForexAmount,
+) -> Result<Outcome<Vec<LineForex>>, GstError> {
+    if party.bills.len() <= 1 {
+        if let Some(f) = typed.first().and_then(|b| b.forex)
+            && f != whole
+        {
+            return Ok(refused(format!(
+                "the one bill is typed as {} at {}, but the invoice is {} at {}",
+                f.amount, f.rate.0, whole.amount, whole.rate.0
+            )));
+        }
+        return Ok(Outcome::Value(
+            party
+                .bills
+                .first()
+                .map(|_| LineForex {
+                    target: ForexTarget::Bill(0, 0),
+                    amount: whole,
+                })
+                .into_iter()
+                .collect(),
+        ));
+    }
+    if typed.len() != party.bills.len() {
+        return Ok(refused(
+            "the party line's bills are not the references typed for it",
+        ));
+    }
+    let (amounts, known) = match typed_amounts(typed, whole)? {
+        Outcome::Value(v) => v,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let rest = whole
+        .amount
+        .checked_sub(known)
+        .ok_or(ledgerly_core::MoneyError::Overflow)?;
+    let blanks = amounts.iter().filter(|a| a.is_none()).count();
+    if (blanks == 0 && !rest.is_zero()) || (blanks == 1 && rest <= Decimal::ZERO) {
+        return Ok(refused(format!(
+            "the bills' foreign amounts total {known}, but the invoice is {}; they must add up \
+             exactly",
+            whole.amount
+        )));
+    }
+    let mut out = Vec::with_capacity(amounts.len());
+    for (j, (amount, bill)) in amounts.iter().zip(&party.bills).enumerate() {
+        let f = ForexAmount {
+            amount: amount.unwrap_or(rest),
+            ..whole
+        };
+        if !matches_base(f, bill.amount.amount) {
+            return Ok(refused(format!(
+                "bill {} is {} at {}, which is not worth its Rs {} in whole paise; change the \
+                 amounts",
+                j.saturating_add(1),
+                f.amount,
+                f.rate.0,
+                bill.amount.amount.to_rupees()
+            )));
+        }
+        let (Some(i), Some(j)) = (target(0), target(j)) else {
+            return Ok(refused("the invoice has too many bills"));
+        };
+        out.push(LineForex {
+            target: ForexTarget::Bill(i, j),
+            amount: f,
+        });
+    }
+    Ok(Outcome::Value(out))
+}
+
+/// Each typed bill's foreign amount (`None` for the one that takes the rest), and their total.
+type TypedAmounts = (Vec<Option<Decimal>>, Decimal);
+
+/// Each typed bill's foreign amount (`None` for the one that takes the rest) and their total;
+/// refused for a bill in another currency or rate, or one typed in rupees.
+fn typed_amounts(
+    typed: &[PartyBill],
+    whole: ForexAmount,
+) -> Result<Outcome<TypedAmounts>, GstError> {
+    let mut amounts: Vec<Option<Decimal>> = Vec::with_capacity(typed.len());
+    let mut known = Decimal::ZERO;
+    for (j, b) in typed.iter().enumerate() {
+        let n = j.saturating_add(1);
+        match (b.forex, b.amount) {
+            (Some(f), _) => {
+                if f.currency != whole.currency || f.rate != whole.rate {
+                    return Ok(refused(format!(
+                        "bill {n} is typed in another currency or at another rate than the \
+                         invoice's {} at {}; one invoice's bills are in its own currency and rate",
+                        whole.amount, whole.rate.0
+                    )));
+                }
+                known = known
+                    .checked_add(f.amount)
+                    .ok_or(ledgerly_core::MoneyError::Overflow)?;
+                amounts.push(Some(f.amount));
+            }
+            (None, None) => amounts.push(None),
+            (None, Some(_)) => {
+                return Ok(refused(format!(
+                    "bill {n} is typed in rupees, but with several bills on an invoice priced in a \
+                     foreign currency each bill needs its amount in that currency; type it with \
+                     the currency symbol and the rate {}, as the lines are",
+                    whole.rate.0
+                )));
+            }
+        }
+    }
+    Ok(Outcome::Value((amounts, known)))
 }
 
 /// The sales or purchase ledger lines' amounts in the currency: each the sum of its stock lines'.

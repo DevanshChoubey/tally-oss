@@ -39,6 +39,7 @@ mod display;
 mod draft;
 mod draw;
 mod forex;
+mod forex_class;
 mod keys;
 mod kind;
 mod post;
@@ -57,6 +58,7 @@ pub use draft::{
     VoucherDraft, mode_label, parse_mode,
 };
 pub use forex::{ForexText, is_foreign_amount, parse_forex};
+pub use forex_class::ClassShown;
 pub use kind::EntryKind;
 pub(crate) use post::{created_ledger, new_ledger};
 pub use refs::RefDraft;
@@ -82,6 +84,14 @@ impl Screen for VoucherEntryScreen {
         match self.entry_print.page_title() {
             Some(title) => title.to_owned(),
             None => self.shown_type_name(tr),
+        }
+    }
+
+    fn key_bar_name(&self, tr: &Tr) -> String {
+        if self.forex_class.is_open() {
+            tr.t("voucher.forex_class.bar")
+        } else {
+            self.page_title(tr)
         }
     }
 
@@ -131,6 +141,9 @@ impl Screen for VoucherEntryScreen {
                 KeyHint::new("Esc", tr.lit("Close")),
             ];
         }
+        if let Some(hints) = self.forex_class.key_hints(tr) {
+            return hints;
+        }
         let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
         if self.tds_card.enabled() {
             hints.push(KeyHint::new("Alt+T", tr.t("voucher.tds.key")));
@@ -159,6 +172,13 @@ impl Screen for VoucherEntryScreen {
         // while it waits.
         self.wait_for_post(ui);
         self.drive_extras(ui, ctx);
+        // A journal of a class for forex gain/loss adjustments takes the screen (s26).
+        if let Some(action) = self.forex_class_ui(ui, ctx) {
+            if ctx.api.is_some() {
+                self.send_saves(ctx);
+            }
+            return action;
+        }
         let action = if let Some(books) = ctx.books.as_ref() {
             self.draw(ui, &books.masters)
         } else {
