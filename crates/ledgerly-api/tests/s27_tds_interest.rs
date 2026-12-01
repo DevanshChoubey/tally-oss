@@ -77,6 +77,7 @@ fn bank_file(age: PayeeAge) -> (tempfile::TempDir, ledgerly_api::Api) {
                 certificates: Vec::new(),
                 age,
                 non_filer_years: std::collections::BTreeMap::new(),
+                non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
             },
         ),
     ] {
@@ -157,6 +158,7 @@ fn a_new_deductee_type_keeps_the_age() {
             certificates: Vec::new(),
             age: born,
             non_filer_years: std::collections::BTreeMap::new(),
+            non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
         })
     );
 }
@@ -221,6 +223,7 @@ fn a_deductees_age_is_set_alone_and_only_on_a_deductee() {
             certificates: Vec::new(),
             age: born,
             non_filer_years: std::collections::BTreeMap::new(),
+            non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
         })
     );
     assert!(matches!(

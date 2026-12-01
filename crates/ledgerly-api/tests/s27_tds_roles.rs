@@ -45,6 +45,7 @@ fn a_new_deductee_type_keeps_the_certificates() {
         }],
         age: PayeeAge::NotRecorded,
         non_filer_years: std::collections::BTreeMap::new(),
+        non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
     };
     api.set_tds_ledger_role(BUILDER, Some(&with_cert)).unwrap();
     assert_eq!(
@@ -62,6 +63,7 @@ fn a_new_deductee_type_keeps_the_certificates() {
             }],
             age: PayeeAge::NotRecorded,
             non_filer_years: std::collections::BTreeMap::new(),
+            non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
         })
     );
 }
@@ -116,6 +118,7 @@ fn a_new_deductee_starts_with_no_certificates_and_not_applicable_clears() {
             certificates: Vec::new(),
             age: PayeeAge::NotRecorded,
             non_filer_years: std::collections::BTreeMap::new(),
+            non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
         })
     );
     assert_eq!(

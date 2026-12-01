@@ -9,7 +9,9 @@ use ledgerly_api::tds::masters::{
 };
 use ledgerly_api::tds::payment::{ChallanDetails, PendingDeduction, StatPayment};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
-use ledgerly_api::tds::rules::{DeducteeType, PayeeAge, Regime, TcsNature, TdsNature, regime_for};
+use ledgerly_api::tds::rules::{
+    DeducteeType, NonResidentAnswers, PayeeAge, Regime, TcsNature, TdsNature, regime_for,
+};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, LedgerId, Outcome, Paise, VoucherId};
@@ -94,6 +96,8 @@ pub struct RolePick {
     /// Whether the deductee (s.206AB) or buyer (s.206CCA) was a specified person in 2024-25,
     /// the one year either section applies to; `None` when not answered.
     pub non_filer: Option<bool>,
+    /// A TDS deductee's answers for a sum to a party outside India (s.195).
+    pub non_resident: NonResidentAnswers,
 }
 
 /// The one financial year, by its first calendar year, whose specified-person answer the role
@@ -112,6 +116,7 @@ impl RolePick {
             age: PayeeAge::NotRecorded,
             sale_of_goods: ReceiptCollection::NotApplicable,
             non_filer: None,
+            non_resident: NonResidentAnswers::default(),
         }
     }
 }
@@ -249,9 +254,11 @@ fn tds_role(role: &TdsLedgerRole) -> (&'static str, String, RolePick) {
             certificates,
             age,
             non_filer_years,
+            non_resident,
         } => {
             pick.kind = RoleKind::Party;
             pick.age = *age;
+            pick.non_resident = *non_resident;
             pick.non_filer = non_filer_years.get(&NON_FILER_YEAR).copied();
             pick.party = *deductee;
             pick.certificates = certificates.len();
@@ -617,6 +624,13 @@ pub(super) fn save_role(
             .map_err(|e| e.to_string())?,
         (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => api
             .set_tcs_non_filer(ledger, NON_FILER_YEAR, pick.non_filer)
+            .map_err(|e| e.to_string())?,
+        (out, _, _) => out,
+    };
+    // A deductee's answers for a sum to a party outside India.
+    let out = match (out, tax, pick.kind) {
+        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => api
+            .set_tds_non_resident(ledger, pick.non_resident)
             .map_err(|e| e.to_string())?,
         (out, _, _) => out,
     };

@@ -200,6 +200,7 @@ fn the_answer_is_set_only_on_a_deductee_and_kept_by_a_new_type() {
             certificates: Vec::new(),
             age: PayeeAge::NotAnIndividual,
             non_filer_years: BTreeMap::from([(2024, true)]),
+            non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
         })
     );
 }

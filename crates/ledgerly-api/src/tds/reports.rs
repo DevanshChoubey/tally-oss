@@ -254,6 +254,21 @@ impl Api {
                 continue;
             };
             let label = d.number.clone().unwrap_or_else(|| d.voucher.0.to_string());
+            if matches!(tax, TaxKind::Tds)
+                && stored_tds_working(v)
+                    .and_then(Result::ok)
+                    .is_some_and(|w| w.non_resident.is_some())
+            {
+                return Ok(Outcome::unsupported(
+                    format!("{form}: a sum to a non-resident"),
+                    format!(
+                        "Voucher {label} deducts on a sum to a non-resident (s.195 / s.393(2) \
+                         Sl. 17), which is reported in Form 27Q (Form 144 under the 2025 Act), \
+                         not in {form}; that statement is not built, so this quarter's return is \
+                         refused."
+                    ),
+                ));
+            }
             let row = match tax {
                 TaxKind::Tds => stored_tds_working(v).and_then(Result::ok).map(|w| {
                     let amount = w

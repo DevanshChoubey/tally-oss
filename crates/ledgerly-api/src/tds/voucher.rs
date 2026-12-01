@@ -23,8 +23,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledgerly_core::{DrCr, FinancialYear, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherStatus};
 use ledgerly_tds::{
-    DeductionStatus, EarlierCredit, ReceiptTcsInput, TcsInput, TcsNature, TcsWorking, TdsInput,
-    TdsNature, TdsWorking, collect_tcs, collect_tcs_on_receipt, deduct_tds,
+    DeducteeType, DeductionStatus, EarlierCredit, NonResidentAnswers, NonResidentInput, RateBasis,
+    ReceiptTcsInput, TcsInput, TcsNature, TcsWorking, TdsInput, TdsNature, TdsWorking, collect_tcs,
+    collect_tcs_on_receipt, deduct_non_resident, deduct_tds,
 };
 
 use super::TaxKind;
@@ -34,6 +35,11 @@ use crate::facade::Api;
 
 /// `Voucher::extra` key of the stored TDS working (JSON of [`TdsWorking`]).
 pub const TDS_WORKING_KEY: &str = "tds.working";
+
+/// Where a sum to a non-resident is worked from.
+const NON_RESIDENT_CITATION: &str = "Income-tax Act 1961 s.195 / 2025 s.393(2) Table Sl. 17; \
+     First Schedule Part II and the Health and Education Cess of the Finance (No. 2) Act 2024, \
+     the Finance Act 2025 and the Finance Act 2026";
 /// `Voucher::extra` key of the stored TCS working (JSON of [`TcsWorking`]).
 pub const TCS_WORKING_KEY: &str = "tcs.working";
 
@@ -294,6 +300,65 @@ fn address_outside_india(books: &Books, party: LedgerId) -> bool {
         })
 }
 
+/// The facts of a deductee outside India that the s.195 working reads besides the books.
+#[derive(Clone, Copy)]
+struct NonResidentFacts {
+    deductee: DeducteeType,
+    pan_furnished: bool,
+    answers: NonResidentAnswers,
+    non_filer: Option<bool>,
+}
+
+/// The s.195 (2025 s.393(2) Sl. 17) working for a voucher whose party's address is outside
+/// India. Every nature of payment in the pack (s.194A, 194C, 194H, 194J, 194Q, 194R, 194S)
+/// deducts on a sum paid to a resident, so the nature of the expense ledger does not apply.
+fn non_resident_working(
+    books: &Books,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+    voucher: &Voucher,
+    shape: &TdsShape,
+    year: FinancialYear,
+    facts: NonResidentFacts,
+) -> Result<Outcome<Option<TdsWorking>>, ApiError> {
+    let period = year.period().map_err(ledgerly_tds::TdsError::from)?;
+    let year_so_far = earlier_credits(books, roles, voucher, shape.party)?
+        .iter()
+        .filter(|e| period.contains(e.date) && e.date <= voucher.date)
+        .try_fold(Paise::ZERO, |acc, e| acc.checked_add(e.amount))
+        .map_err(ledgerly_tds::TdsError::from)?;
+    let year_total = year_so_far
+        .checked_add(shape.base)
+        .map_err(ledgerly_tds::TdsError::from)?;
+    let input = NonResidentInput {
+        date: voucher.date,
+        deductee: facts.deductee,
+        amount: shape.base,
+        pan_furnished: facts.pan_furnished,
+        year_so_far,
+        answers: facts.answers,
+        non_filer: facts.non_filer,
+    };
+    Ok(deduct_non_resident(&input)?.map(|w| {
+        Some(TdsWorking {
+            regime: w.regime,
+            nature: shape.nature,
+            section: w.provision.clone(),
+            citation: NON_RESIDENT_CITATION.to_owned(),
+            deductee: facts.deductee,
+            rate: w.rate,
+            rate_basis: RateBasis::Normal,
+            certificate: None,
+            base: shape.base,
+            year_total,
+            tax_on_bill: w.total,
+            catch_up: Vec::new(),
+            total_tax: w.total,
+            status: DeductionStatus::Deducted,
+            non_resident: Some(w),
+        })
+    }))
+}
+
 fn books_or<T>(api: &Api) -> Result<Result<Books, Outcome<T>>, ApiError> {
     Ok(match api.books()? {
         Outcome::Value(b) => Ok(b),
@@ -329,25 +394,28 @@ impl Api {
             certificates,
             age,
             non_filer_years,
+            non_resident,
         }) = roles.get(&shape.party)
         else {
             return unsupported("TDS without one deductee", "The party is not a deductee.");
         };
-        if address_outside_india(&books, shape.party) {
-            return unsupported(
-                "TDS on a payment to a party outside India",
-                "Every nature of payment here (s.194A, 194C, 194H, 194J, 194Q, 194R, 194S) deducts \
-                 on a sum paid to a resident; a sum to a non-resident is taxed under s.195 \
-                 (s.393(2) of the 2025 Act), which is not worked out. Clear the party's country if \
-                 it is resident in India.",
-            );
-        }
         let pan_furnished = books
             .masters
             .ledgers
             .get(&shape.party)
             .and_then(|l| l.party.as_ref())
             .is_some_and(|p| p.pan.is_some());
+        // The buyer answer is kept per financial year, by its first calendar year.
+        let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
+        if address_outside_india(&books, shape.party) {
+            let facts = NonResidentFacts {
+                deductee: *deductee,
+                pan_furnished,
+                answers: *non_resident,
+                non_filer: non_filer_years.get(&year.start.year()).copied(),
+            };
+            return non_resident_working(&books, &roles, voucher, &shape, year, facts);
+        }
         let certificate = certificates
             .iter()
             .find(|c| c.nature == shape.nature && c.certificate.covers(voucher.date))
@@ -363,8 +431,6 @@ impl Api {
                 None
             }
         };
-        // The buyer answer is kept per financial year, by its first calendar year.
-        let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
         let input = TdsInput {
             date: voucher.date,
             nature: shape.nature,

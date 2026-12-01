@@ -20,8 +20,8 @@ use ledgerly_api::tds::masters::{
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
 use ledgerly_api::tds::rules::{
-    DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate, PayeeAge,
-    RateBasis, TcsNature, TcsStatus, TdsNature,
+    DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate,
+    NonResidentAnswers, NonResidentIncome, PayeeAge, RateBasis, TcsNature, TcsStatus, TdsNature,
 };
 use ledgerly_api::tds::statement::StatementOptions;
 use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_working};
@@ -472,6 +472,27 @@ pub(crate) struct LedgerArgs {
     /// or s.206CCA rate.
     #[arg(long, value_enum, requires = "non_filer_year")]
     non_filer: Option<YesNo>,
+    /// For a deductee whose address is outside India (s.195; 2025 s.393(2) Sl. 17): the kind of
+    /// income its sums are. Kept as stored when not given.
+    #[arg(long, value_enum)]
+    non_resident_income: Option<NonResidentIncomeFlag>,
+    /// For a deductee outside India: whether it claims a tax treaty rate (treaty rates are not
+    /// worked out, so `yes` refuses its vouchers). Kept as stored when not given.
+    #[arg(long, value_enum)]
+    treaty_claimed: Option<YesNo>,
+    /// For a deductee outside India: whether the year's sums paid or likely to be paid to it stay
+    /// within the first surcharge threshold (Rs 50 lakh; Rs 1 crore for a firm or company).
+    /// Kept as stored when not given.
+    #[arg(long, value_enum)]
+    within_surcharge_threshold: Option<YesNo>,
+}
+
+/// The kind of income a sum to a non-resident is.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum NonResidentIncomeFlag {
+    /// None of interest, royalty, fees for technical services, dividend, capital gains,
+    /// winnings or investment income.
+    OtherIncome,
 }
 
 /// A buyer's receipts and TCS on the sale of goods.
@@ -893,6 +914,12 @@ fn tds_role(
             "--age is for a deductee (--role deductee)",
         )));
     }
+    if non_resident_flags(a) && !matches!(a.role, RoleFlag::Deductee) {
+        return Ok(Err(refuse(
+            NON_RESIDENT_FLAGS,
+            "they are for a deductee (--role deductee)",
+        )));
+    }
     Ok(match a.role {
         RoleFlag::None => Ok(None),
         RoleFlag::Deductee => match deductee_type(a) {
@@ -924,19 +951,37 @@ fn deductee_role(
     nature: Option<TdsNature>,
     non_filer: Option<(i32, bool)>,
 ) -> Result<Option<TdsLedgerRole>, ExitCode> {
-    let (mut certificates, stored_age, mut non_filer_years) = match current {
+    let (mut certificates, stored_age, mut non_filer_years, mut non_resident) = match current {
         Some(TdsLedgerRole::Deductee {
             certificates,
             age,
             non_filer_years,
+            non_resident,
             ..
-        }) => (certificates.clone(), *age, non_filer_years.clone()),
+        }) => (
+            certificates.clone(),
+            *age,
+            non_filer_years.clone(),
+            *non_resident,
+        ),
         Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => (
             Vec::new(),
             PayeeAge::NotRecorded,
             std::collections::BTreeMap::new(),
+            NonResidentAnswers::default(),
         ),
     };
+    if let Some(kind) = a.non_resident_income {
+        non_resident.income = Some(match kind {
+            NonResidentIncomeFlag::OtherIncome => NonResidentIncome::OtherIncome,
+        });
+    }
+    if let Some(t) = a.treaty_claimed {
+        non_resident.treaty_claimed = Some(t.yes());
+    }
+    if let Some(w) = a.within_surcharge_threshold {
+        non_resident.within_surcharge_threshold = Some(w.yes());
+    }
     let age = match a.age.as_deref().map(payee_age) {
         None => stored_age,
         Some(Ok(age)) => age,
@@ -966,13 +1011,28 @@ fn deductee_role(
         certificates,
         age,
         non_filer_years,
+        non_resident,
     }))
 }
 
 /// The buyer-only answers of `tds ledger --tax tcs`, refused on another role: the s.206CCA
 /// answer for a year, if given.
+/// Whether any answer for a party outside India is given.
+fn non_resident_flags(a: &LedgerArgs) -> bool {
+    a.non_resident_income.is_some()
+        || a.treaty_claimed.is_some()
+        || a.within_surcharge_threshold.is_some()
+}
+
+/// The flags for a party outside India, as a refusal names them.
+const NON_RESIDENT_FLAGS: &str =
+    "--non-resident-income, --treaty-claimed and --within-surcharge-threshold";
+
 fn buyer_answers(a: &LedgerArgs) -> Result<Option<(i32, bool)>, ExitCode> {
     let buyer = matches!(a.role, RoleFlag::Buyer);
+    if non_resident_flags(a) {
+        return Err(refuse(NON_RESIDENT_FLAGS, "they are for a TDS deductee"));
+    }
     if a.sale_of_goods.is_some() && !buyer {
         return Err(refuse(
             "Sale of goods",
@@ -1135,6 +1195,7 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
                         certificates,
                         age,
                         non_filer_years,
+                        non_resident,
                     } => {
                         println!("{name}\tdeductee\t{}", deductee.code());
                         match age {
@@ -1143,6 +1204,7 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
                             PayeeAge::BornOn(born) => println!("{name}\tborn\t{born}"),
                         }
                         print_non_filer(&name, &non_filer_years);
+                        print_non_resident(&name, non_resident);
                         for c in certificates {
                             println!(
                                 "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",
@@ -1170,6 +1232,23 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The answers for a party outside India, one line each, as `tds ledger` takes them.
+fn print_non_resident(name: &str, a: NonResidentAnswers) {
+    let yes_no = |b: bool| if b { "yes" } else { "no" };
+    if let Some(income) = a.income {
+        let code = match income {
+            NonResidentIncome::OtherIncome => "other_income",
+        };
+        println!("{name}\tnon-resident income\t{code}");
+    }
+    if let Some(t) = a.treaty_claimed {
+        println!("{name}\ttreaty claimed\t{}", yes_no(t));
+    }
+    if let Some(w) = a.within_surcharge_threshold {
+        println!("{name}\twithin surcharge threshold\t{}", yes_no(w));
+    }
 }
 
 /// Prints a ledger's TCS role lines for `tds ledgers`.
@@ -1258,6 +1337,11 @@ fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
                         rupees(c.amount),
                         rupees(c.tax)
                     );
+                }
+                if let Some(nr) = &w.non_resident {
+                    println!("income-tax\t{}", rupees(nr.income_tax));
+                    println!("surcharge\t{}", rupees(nr.surcharge));
+                    println!("cess\t{}", rupees(nr.cess));
                 }
                 println!("tax\t{}", rupees(w.total_tax));
                 let status = match w.status {

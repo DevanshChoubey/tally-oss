@@ -64,7 +64,7 @@ pub struct NonResidentWorking {
     /// The Act governing the date.
     pub regime: Regime,
     /// The provision: `195` under the 1961 Act, `393(2) Sl. 17` under the 2025 Act.
-    pub provision: &'static str,
+    pub provision: String,
     /// The Part II rate.
     pub rate: Rate,
     /// Income-tax at that rate.
@@ -128,9 +128,12 @@ pub fn deduct_non_resident(
     let Some(income) = a.income else {
         return Ok(Outcome::unsupported(
             format!("{provision}: the kind of income"),
-            "Answer in the party's TDS details which kind of income the sum is; only other \
-             income (none of interest, royalty, fees for technical services, dividend, capital \
-             gains, winnings or investment income) is worked out.",
+            format!(
+                "A sum to a party outside India is deducted under s.{provision}. Answer in the \
+                 party's TDS details which kind of income the sum is; only other income (none \
+                 of interest, royalty, fees for technical services, dividend, capital gains, \
+                 winnings or investment income) is worked out."
+            ),
         ));
     };
     match a.treaty_claimed {
@@ -223,7 +226,7 @@ pub fn deduct_non_resident(
     let total = income_tax.checked_add(surcharge)?.checked_add(cess)?;
     Ok(Outcome::Value(NonResidentWorking {
         regime,
-        provision,
+        provision: provision.to_owned(),
         rate,
         income_tax,
         surcharge,

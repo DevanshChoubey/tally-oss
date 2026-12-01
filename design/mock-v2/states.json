@@ -893,7 +893,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=role",
    "title": "TDS role of a ledger",
-   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) and whether it was a specified person in 2024-25 under s.206AB (not answered, no or yes); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
+   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) whether it was a specified person in 2024-25 under s.206AB (not answered, no or yes), and the answers read for a party whose address is outside India (s.195): whether a treaty rate is claimed, whether the year's sums stay within the first surcharge threshold and the kind of income (here Other income just chosen, not yet saved); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
   },
   {
    "id": "tds.tcs-details",

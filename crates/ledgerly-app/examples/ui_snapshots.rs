@@ -4565,8 +4565,9 @@ fn light_shots() -> Vec<Shot> {
                 (Key::Enter, NONE),
             ])
             .wait(10)
-            // The 2024-25 specified-person list is below the fold, as the mock scrolls to it.
-            .click_named_scrolling("Not answered", "Not an individual")
+            // The answers for a party outside India are below the fold, as the mock scrolls to
+            // them; "Other income" is the one option no other list of the form has.
+            .click_named_scrolling("Other income", "Not an individual")
             .expect("TDS and TCS", None),
         // S27: T in the TCS variant of the sample shows the TCS details, with the seller answer.
         shot("tds.tcs-details", &[palette])

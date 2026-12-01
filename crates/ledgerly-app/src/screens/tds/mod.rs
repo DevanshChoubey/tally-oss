@@ -17,7 +17,7 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{DeductorDetails, DeductorIncomeTax, ReceiptCollection};
 use ledgerly_api::tds::payment::challan_field_problem;
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, StatPayment};
-use ledgerly_api::tds::rules::{DeducteeType, PayeeAge, TcsNature, TdsNature};
+use ledgerly_api::tds::rules::{DeducteeType, NonResidentAnswers, PayeeAge, TcsNature, TdsNature};
 use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus, Regime};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, StateCode};
@@ -393,6 +393,8 @@ enum Cmd {
     SetSaleOfGoods(ReceiptCollection),
     /// The role form's specified-person answer for 2024-25.
     SetNonFiler(Option<bool>),
+    /// The role form's answers for a party outside India, with one of them changed.
+    SetNonResident(NonResidentAnswers),
     /// An age kind of the role form was clicked.
     SetAge(AgeKind),
     /// Up arrow, this many times.
@@ -718,6 +720,7 @@ impl TdsScreen {
             | Cmd::SetSeller(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetNonResident(_)
             | Cmd::SetAge(_)
             | Cmd::Up(_)
             | Cmd::Down(_)
@@ -847,6 +850,7 @@ impl TdsScreen {
             | Cmd::SetSeller(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetNonResident(_)
             | Cmd::SetAge(_) => self.set_field(cmd),
             Cmd::Save => match self.tab {
                 TdsTab::Payment => self.post(worker),
@@ -893,6 +897,11 @@ impl TdsScreen {
             Cmd::SetNonFiler(answer) => {
                 if let Some(f) = &mut self.role_form {
                     f.pick.non_filer = answer;
+                }
+            }
+            Cmd::SetNonResident(answers) => {
+                if let Some(f) = &mut self.role_form {
+                    f.pick.non_resident = answers;
                 }
             }
             Cmd::SetAge(age) => {

@@ -1,4 +1,5 @@
-//! S27: TDS on a resident nature is refused for a party whose address is outside India.
+//! S27: TDS for a party whose address is outside India: never worked at the resident rate; worked
+//! under s.195 once the party's answers are in, refused until then.
 //!
 //! Provenance: `derived` from the Income-tax Act 1961 on incometaxindia.gov.in/income-tax-act,
 //! as amended by the Finance Act 2024 (No. 2), read 2026-12-01 in the built-in browser: s.194C(1)
@@ -9,7 +10,9 @@
 //! residents; see `design/PARITY-GAPS.md`).
 //!
 //! Seen failing: `a_party_with_an_address_outside_india_is_refused` failed with the working at
-//! s.194C's 2% (2,000.00) for a party in the United States of America.
+//! s.194C's 2% (2,000.00) for a party in the United States of America. Once s.195 was built it
+//! failed again (the unanswered refusal's reason no longer named s.195) and the engine's reason
+//! was made to name the provision; the test is unchanged.
 
 #![allow(
     clippy::unwrap_used,
@@ -76,4 +79,98 @@ fn a_party_in_india_or_with_no_country_is_worked() {
         };
         assert_eq!(w.total_tax, rs(2_000), "{country:?}");
     }
+}
+
+// s.195 for a party outside India. Provenance: derived from Part II of the First Schedule to
+// the Finance Act 2025 (read 2026-12-01; see ledgerly-tds/tests/s27_non_resident.rs): a firm,
+// "the whole of the other income" 30%, surcharge nil within one crore rupees, cess 4%:
+// 1,00,000 x 30% = 30,000; cess 1,200; deducted 31,200.
+//
+// Break-checked (written with the code, so not seen failing first): with the s.195 branch
+// skipped, the first five below and the 26Q test failed; with the stored answers ignored and a
+// non-deductee's answers accepted, the working, posting, 26Q and non-deductee tests failed;
+// with the return's s.195 check off, the 26Q test failed.
+
+use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::rules::{NonResidentAnswers, NonResidentIncome};
+
+fn answered() -> NonResidentAnswers {
+    NonResidentAnswers {
+        income: Some(NonResidentIncome::OtherIncome),
+        treaty_claimed: Some(false),
+        within_surcharge_threshold: Some(true),
+    }
+}
+
+fn abroad_and_answered() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = tds_file();
+    living_in(&mut api, BUILDER, "United States of America");
+    assert_eq!(
+        api.set_tds_non_resident(BUILDER, answered()).unwrap(),
+        Outcome::Value(())
+    );
+    (dir, api)
+}
+
+#[test]
+fn an_answered_party_outside_india_is_worked_under_s195_with_cess() {
+    let (_dir, api) = abroad_and_answered();
+    let Outcome::Value(Some(w)) = working(&api) else {
+        panic!("expected a working, got {:?}", working(&api));
+    };
+    assert_eq!(w.section, "195");
+    assert_eq!(w.total_tax, rs(31_200));
+    let nr = w.non_resident.expect("the s.195 working is kept");
+    assert_eq!(nr.income_tax, rs(30_000));
+    assert_eq!(nr.cess, rs(1_200));
+}
+
+#[test]
+fn an_unanswered_party_outside_india_is_asked_the_kind_of_income() {
+    let (_dir, mut api) = tds_file();
+    living_in(&mut api, BUILDER, "United States of America");
+    let Outcome::Unsupported(u) = working(&api) else {
+        panic!("expected a refusal");
+    };
+    assert!(u.what.contains("195: the kind of income"), "{u:?}");
+}
+
+#[test]
+fn applying_posts_tax_and_cess_to_the_duty_ledger() {
+    let (_dir, api) = abroad_and_answered();
+    let v = applied(
+        &api,
+        journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 100_000),
+    );
+    assert_eq!(
+        amount_on(&v, TDS_CONTRACT),
+        Some(ledgerly_core::SignedAmount::cr(rs(31_200)))
+    );
+    assert_eq!(
+        amount_on(&v, BUILDER),
+        Some(ledgerly_core::SignedAmount::cr(rs(68_800)))
+    );
+}
+
+#[test]
+fn the_26q_return_refuses_a_s195_row() {
+    let (_dir, mut api) = abroad_and_answered();
+    let v = applied(
+        &api,
+        journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 100_000),
+    );
+    post(&mut api, v);
+    let Outcome::Unsupported(u) = api.quarterly_return(TaxKind::Tds, 2025, 2).unwrap() else {
+        panic!("expected a refusal");
+    };
+    assert!(u.reason.contains("27Q"), "{u:?}");
+}
+
+#[test]
+fn answers_on_a_ledger_that_is_not_a_deductee_are_refused() {
+    let (_dir, mut api) = tds_file();
+    assert!(matches!(
+        api.set_tds_non_resident(CONTRACT, answered()).unwrap(),
+        Outcome::Unsupported(_)
+    ));
 }

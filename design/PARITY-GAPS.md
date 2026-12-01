@@ -2484,15 +2484,32 @@ rate.
   by a co-operative society to its member) are not asked: such a ledger must not be given the
   interest role. Building an exemption list from the party's name or group would guess; the
   risk is a deduction on interest the Act exempts when the user gives such a ledger the role.
-- **NOT BUILT** non-residents (195 / 393(2), Form 27Q): rates in force with treaty rates; the
-  Form 27Q file format was not fetched.
-  Until it is built, TDS on a nature of payment is refused for a deductee whose address names a
-  country other than India (or a name not on the country list), for every nature, since every
-  nature in the pack deducts on a sum paid to a resident (s.194A(1), 194C(1), 194H, 194J(1), 194Q(1),
-  194R(1), 194S(1), each opening "to a resident" or "to any resident";
-  incometaxindia.gov.in/income-tax-act, 1961 Act as amended by Finance Act 2024 (No. 2), read
-  2026-12-01), and the sum would be under s.195. Residence (s.6) is not in the books, so a non-resident with an address
-  in India, or none, is still worked at the resident rate: the books carry no sign of it.
+- **BUILT** TDS on a sum to a non-resident (1961 s.195; from 1-4-2026 the 2025 Act
+  s.393(2) Table Sl. 17) for a deductee whose address names a country other than India (or a
+  name not on the country list), whatever the expense ledger's nature: every nature in the pack
+  deducts on a sum paid to a resident (s.194A(1), 194C(1), 194H, 194J(1), 194Q(1), 194R(1),
+  194S(1), each opening "to a resident" or "to any resident"; incometaxindia.gov.in/income-tax-act,
+  1961 Act as amended by Finance Act 2024 (No. 2), read 2026-12-01). Built: other income (Part II
+  of the First Schedule, items 1(b)(i)(O) and 1(b)(ii)(N) "the whole of the other income" 30%,
+  item 2(b)(xiv) "any other income" of a foreign company 35%), with Health and Education Cess 4%
+  of tax and surcharge, for 2024-25, 2025-26 and 2026-27 (Finance (No. 2) Act 2024 s.2(5),
+  s.2(12); Finance Act 2025 s.2(5), s.2(12); Finance Act 2026 s.3(7), s.3(16); all read
+  2026-12-01 on incometaxindia.gov.in). The party's answers the books do not hold are asked
+  (`ledgerly tds ledger --non-resident-income --treaty-claimed --within-surcharge-threshold`, or
+  the app's role form), and the voucher is refused until they are answered.
+  - **NOT BUILT** treaty rates (s.90, s.90A; 2025 Act s.159): a claimed treaty rate is refused;
+    no treaty table was read.
+  - **NOT BUILT** the other Part II lines (interest, royalty, fees for technical services,
+    dividends, capital gains, winnings, investment income): only "other income" is offered.
+  - **NOT BUILT** surcharge above the first threshold (Rs 50 lakh; Rs 1 crore for a firm or a
+    foreign company): refused when answered so, or when the books' sums to the party in the
+    year pass it.
+  - **NOT BUILT** a non-resident without a PAN (s.206AA and its non-resident exceptions), and a
+    2024-25 specified person under s.206AB: each refused.
+  - **NOT BUILT** Form 27Q (Form 144 under the 2025 Act): a quarter whose return holds a s.195
+    deduction is refused, never written into Form 26Q or Form 140.
+  Residence (s.6) is not in the books, so a non-resident with an address in India, or none, is
+  still worked at the resident rate: the books carry no sign of it.
 - **DELIBERATE** benefits and virtual digital assets in kind with the tax paid before release
   (Form 26Q codes 4RP and 4SP, Form 140 codes 1034 and 1038) are not built. The help records a
   benefit in kind as an ordinary 194R deduction, the TDS recovered from the business associate

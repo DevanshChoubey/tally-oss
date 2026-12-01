@@ -7,7 +7,9 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::ReceiptCollection;
 use ledgerly_api::tds::payment::PendingDeduction;
 use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
-use ledgerly_api::tds::rules::{DeducteeType, DeductorOffice, DeductorStatus, Regime};
+use ledgerly_api::tds::rules::{
+    DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, NonResidentIncome, Regime,
+};
 use ledgerly_core::{Date, DrCr, Outcome, Paise};
 
 use super::fetch::{AgeKind, RoleKind, TdsData};
@@ -1144,6 +1146,9 @@ impl TdsScreen {
                     TEXT_META,
                     tokens(ui).text_3,
                 );
+                if self.tax == TaxKind::Tds {
+                    non_resident_lists(ui, tr, f.pick.non_resident, clicked);
+                }
                 ui.add_space(8.0);
                 para(ui, &kept, TEXT_META, tokens(ui).text_2);
             }
@@ -1746,4 +1751,62 @@ impl TdsScreen {
             });
         });
     }
+}
+
+/// The deductee's three answers for a party outside India (s.195), each a list whose first
+/// choice is "Not answered"; a click sends the answers with that one changed. The kind of income
+/// is last, as the mock has it: its "Other income" is the one option no other list of the form
+/// has, so the capture scrolls to it.
+fn non_resident_lists(ui: &mut Ui, tr: &Tr, now: NonResidentAnswers, clicked: &mut Vec<Cmd>) {
+    let answers = [None, Some(false), Some(true)];
+    let names = [
+        tr.t("tds.details.buyer_unanswered"),
+        tr.t("tds.details.buyer_no"),
+        tr.t("tds.details.buyer_yes"),
+    ];
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    ui.add_space(10.0);
+    let at = answers
+        .iter()
+        .position(|a| *a == now.treaty_claimed)
+        .unwrap_or(0);
+    if let Some(i) = plist(ui, &tr.t("tds.role.nr_treaty"), &names, at)
+        && let Some(a) = answers.get(i)
+    {
+        clicked.push(Cmd::SetNonResident(NonResidentAnswers {
+            treaty_claimed: *a,
+            ..now
+        }));
+    }
+    ui.add_space(10.0);
+    let at = answers
+        .iter()
+        .position(|a| *a == now.within_surcharge_threshold)
+        .unwrap_or(0);
+    if let Some(i) = plist(ui, &tr.t("tds.role.nr_within"), &names, at)
+        && let Some(a) = answers.get(i)
+    {
+        clicked.push(Cmd::SetNonResident(NonResidentAnswers {
+            within_surcharge_threshold: *a,
+            ..now
+        }));
+    }
+    ui.add_space(10.0);
+    let incomes = [None, Some(NonResidentIncome::OtherIncome)];
+    let names = [
+        tr.t("tds.details.buyer_unanswered"),
+        tr.t("tds.role.nr_other_income"),
+    ];
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let at = incomes.iter().position(|a| *a == now.income).unwrap_or(0);
+    if let Some(i) = plist(ui, &tr.t("tds.role.nr_income"), &names, at)
+        && let Some(income) = incomes.get(i)
+    {
+        clicked.push(Cmd::SetNonResident(NonResidentAnswers {
+            income: *income,
+            ..now
+        }));
+    }
+    ui.add_space(4.0);
+    para(ui, &tr.t("tds.role.nr_hint"), TEXT_META, tokens(ui).text_3);
 }

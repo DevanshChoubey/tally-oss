@@ -351,6 +351,7 @@ fn roles(api: &mut Api) -> Result<(), SampleError> {
         certificates: Vec::new(),
         age: PayeeAge::NotRecorded,
         non_filer_years: std::collections::BTreeMap::new(),
+        non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
     };
     for (id, role) in [
         (CONTRACTOR, firm()),
