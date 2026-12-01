@@ -630,6 +630,9 @@ enum Fixture {
     /// The TDS sample with Deccan Civil Contractors outside India
     /// ([`ledgerly_sample::tds::create_tds_abroad`]): the mock's `journal.tds-abroad`.
     TdsAbroad,
+    /// The TDS sample with a paid s.393(2) Sl. 17 row to a firm in the United Arab Emirates
+    /// ([`ledgerly_sample::tds::create_tds_abroad_return`]): the mock's `tds.return-abroad`.
+    TdsAbroadReturn,
     /// Krishna Valley Pump Assembly, the payroll sample
     /// ([`ledgerly_sample::payroll::create_payroll`]): the mock's `payroll.*` states.
     Payroll,
@@ -810,6 +813,11 @@ impl Fixture {
                 let _removed = std::fs::remove_file(&path);
                 Some(ledgerly_sample::tds::create_tds_abroad(&path, sample_clock()).unwrap())
             }
+            Fixture::TdsAbroadReturn => {
+                let path = dir.join("snapshot-tds-abroad-return.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                Some(ledgerly_sample::tds::create_tds_abroad_return(&path, sample_clock()).unwrap())
+            }
             Fixture::TdsTcs => {
                 let path = dir.join("snapshot-tds-tcs.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -941,6 +949,7 @@ impl Fixture {
                     | Fixture::TdsNotEnabled
                     | Fixture::TdsTcs
                     | Fixture::TdsAbroad
+                    | Fixture::TdsAbroadReturn
                     | Fixture::Payroll
                     | Fixture::PayrollNotSet
                     | Fixture::PayrollOff
@@ -1085,6 +1094,7 @@ impl Fixture {
             | Fixture::TdsNotEnabled
             | Fixture::TdsTcs
             | Fixture::TdsAbroad
+            | Fixture::TdsAbroadReturn
             | Fixture::Payroll
             | Fixture::PayrollNotSet
             | Fixture::PayrollOff
@@ -4519,6 +4529,30 @@ fn light_shots() -> Vec<Shot> {
             .wait(10)
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(60)
+            .expect("TDS and TCS", None),
+        // S27: N on the return shows the Form 144 rows (sums to a party outside India), and
+        // Ctrl+E there asks the opting-out confirmation and a per-deductee answer.
+        shot("tds.return-abroad", &[palette])
+            .on(Fixture::TdsAbroadReturn)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(10)
+            .press(&[(Key::N, NONE)])
+            .wait(10)
+            .expect("TDS and TCS", None),
+        shot("tds.statement-abroad", &[palette])
+            .on(Fixture::TdsAbroadReturn)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(10)
+            .press(&[(Key::N, NONE)])
+            .wait(10)
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .wait(10)
             .expect("TDS and TCS", None),
         // September's deduction paid, its challan reconciled, then the file written.
         shot("tds.statement-written", &[palette])

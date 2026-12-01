@@ -95,6 +95,14 @@ fn caption(ui: &mut Ui, text: &str) {
     ui.label(para_text(text, TEXT_META, t.text_2));
 }
 
+/// The resident form of a regime: Form 26Q under the 1961 Act, Form 140 under the 2025 Act.
+const fn resident_form(regime: Regime) -> &'static str {
+    match regime {
+        Regime::Act1961 => "Form 26Q",
+        Regime::Act2025 => "Form 140",
+    }
+}
+
 /// A labelled one-line input.
 fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
     ui.vertical(|ui| {
@@ -737,7 +745,7 @@ impl TdsScreen {
     )]
     fn draw_return(&mut self, ui: &mut Ui, data: &TdsData, clicked: &mut Vec<Cmd>) {
         let tr = &self.tr.clone();
-        let r = match &data.ret {
+        let r = match self.shown_ret(data) {
             Outcome::Value(r) => r,
             Outcome::Unsupported(u) => {
                 note(ui, NoteKind::Bad, &unsupported_text(u));
@@ -745,6 +753,10 @@ impl TdsScreen {
             }
         };
         self.deductee_table(ui, data, r);
+        if self.abroad() {
+            ui.add_space(SPACE_3);
+            self.abroad_table(ui, data, r);
+        }
         ui.add_space(SPACE_3);
         card_flush(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -831,6 +843,17 @@ impl TdsScreen {
                 &tr.tf("tds.ret.title", &[("form", r.form), ("quarter", &quarter)]),
             );
             let mut lines = Vec::new();
+            if self.abroad() {
+                let key = match r.regime {
+                    Regime::Act1961 => "tds.ret.abroad_27q",
+                    Regime::Act2025 => "tds.ret.abroad_144",
+                };
+                lines.push(tr.t(key));
+                lines.push(tr.tf("tds.ret.n_residents", &[("form", resident_form(r.regime))]));
+                lines.push(tr.t("tds.ret.ctrl_e"));
+                bullets(ui, &lines);
+                return;
+            }
             match (r.tax, r.regime) {
                 (TaxKind::Tds, Regime::Act2025) => lines.push(tr.t("tds.ret.replaces_26q")),
                 (TaxKind::Tcs, Regime::Act2025) => lines.push(tr.t("tds.ret.replaces_27eq")),
@@ -838,7 +861,65 @@ impl TdsScreen {
             }
             lines.push(tr.t("tds.ret.ctrl_e"));
             lines.push(tr.t("tds.ret.pannotavbl"));
+            match r.tax {
+                TaxKind::Tds => {
+                    let form = match r.regime {
+                        Regime::Act1961 => "Form 27Q",
+                        Regime::Act2025 => "Form 144",
+                    };
+                    lines.push(tr.tf("tds.ret.n_abroad", &[("form", form)]));
+                }
+                TaxKind::Tcs => {}
+            }
             bullets(ui, &lines);
+        });
+    }
+
+    /// Form 27Q or 144 (mock `tds.return-abroad`): each row's income-tax, surcharge and cess, as
+    /// the engine's working held them, and the country of the party's address.
+    fn abroad_table(&self, ui: &mut Ui, data: &TdsData, r: &ReturnData) {
+        let tr = &self.tr;
+        card_flush(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let head = [
+                tr.t("tds.col.voucher"),
+                tr.tf("tds.col.deductee", &[]),
+                tr.t("tds.col.country"),
+                tr.t("tds.col.income_tax"),
+                tr.t("tds.col.surcharge"),
+                tr.t("tds.col.cess"),
+            ];
+            let head: Vec<&str> = head.iter().map(String::as_str).collect();
+            let widths = [
+                Width::Fixed(122.0),
+                Width::Fixed(271.0),
+                Width::Rest,
+                Width::Fixed(130.0),
+                Width::Fixed(130.0),
+                Width::Fixed(108.0),
+            ];
+            let rows = r
+                .deductees
+                .iter()
+                .filter_map(|d| d.abroad.as_ref().map(|a| (d, a)))
+                .map(|(d, a)| {
+                    vec![
+                        mock_table::text_owned(
+                            data.numbers
+                                .get(&d.voucher)
+                                .cloned()
+                                .unwrap_or_else(|| d.voucher.0.to_string()),
+                        ),
+                        mock_table::text(&d.party_name),
+                        mock_table::text(&a.country),
+                        num_text(amount(a.income_tax)),
+                        num_text(amount(a.surcharge)),
+                        num_text(amount(a.cess)),
+                    ]
+                })
+                .collect();
+            mock_table::table_rows(ui, &widths, Some(&head), rows, None);
         });
     }
 
@@ -1489,6 +1570,7 @@ impl TdsScreen {
                     super::Question::Earlier => tr.t("tds.stmt.earlier"),
                     super::Question::Address => tr.t("tds.stmt.address"),
                     super::Question::ResponsibleAddress => tr.t("tds.stmt.responsible_address"),
+                    super::Question::Confirm if f.deductees => tr.t("tds.stmt.confirm_deductees"),
                     super::Question::Confirm => tr.t("tds.stmt.confirm"),
                     super::Question::OptedOut(i) => format!(
                         "{}: {}",
@@ -1516,6 +1598,51 @@ impl TdsScreen {
                         tokens(ui).text_3,
                     );
                 }
+            }
+            for (i, c) in f.splits.iter_mut().enumerate() {
+                ui.add_space(8.0);
+                caption(
+                    ui,
+                    &tr.tf(
+                        "tds.stmt.split",
+                        &[("challan", &c.label), ("date", &day(c.date, &tr))],
+                    ),
+                );
+                ui.add_space(4.0);
+                let gap = 12.0;
+                let third = (ui.available_width() - 2.0 * gap) / 3.0;
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for (n, (value, hint)) in [
+                        (&mut c.income_tax, tr.t("tds.col.income_tax")),
+                        (&mut c.surcharge, tr.t("tds.col.surcharge")),
+                        (&mut c.cess, tr.t("tds.col.cess")),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        ui.allocate_ui_with_layout(
+                            vec2(third, 0.0),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.set_width(third);
+                                input(
+                                    ui,
+                                    value,
+                                    &InputSpec {
+                                        id: egui::Id::unique(("tds-split", i, n)),
+                                        hint: &hint,
+                                        look: Look::Boxed,
+                                        numeric: true,
+                                        invalid: false,
+                                        bad_ink: false,
+                                        width: None,
+                                    },
+                                );
+                            },
+                        );
+                    }
+                });
             }
             ui.add_space(10.0);
             para(

@@ -115,3 +115,46 @@ fn the_not_enabled_variant_has_no_deductor_details() {
         Outcome::Unsupported(_)
     ));
 }
+
+/// The non-resident variant (the mock's `tds.return-abroad`). Provenance: `derived` from Part II
+/// of the First Schedule to the Finance Act 2026 (read 2026-12-01 on incometaxindia.gov.in; cited
+/// in `ledgerly-tds/tests/s27_non_resident.rs`): a firm, the whole of the other income, 30%:
+/// 50,000 x 30% = 15,000.00; surcharge nil within one crore rupees; cess 4% = 600.00; 15,600.00,
+/// paid by PY/0002 on 7 Sep 2026 (challan 00043). The resident rows and challan of the base
+/// sample stay in Form 140. Written with the sample, so break-checked: with the stat payment
+/// left out, the challan assertions failed.
+#[test]
+fn the_non_resident_variant_has_its_form_144_row_paid() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = ledgerly_sample::tds::create_tds_abroad_return(
+        &dir.path().join("indrayani.ledgerly"),
+        Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+    )
+    .unwrap();
+    let Outcome::Value(r) = api.non_resident_return(2026, 2).unwrap() else {
+        panic!("return unsupported")
+    };
+    assert_eq!(r.form, "Form 144");
+    assert_eq!(r.deductees.len(), 1);
+    let d = &r.deductees[0];
+    assert_eq!(
+        (d.party_name.as_str(), d.pan.as_str(), d.section.as_str()),
+        ("Al Noor Fabrication LLC", "ZZZFZ0021Z", "393(2) Sl. 17")
+    );
+    assert_eq!((d.amount, d.tax), (rs(50_000), rs(15_600)));
+    let a = d.abroad.as_ref().unwrap();
+    assert_eq!(
+        (a.income_tax, a.surcharge, a.cess),
+        (rs(15_000), rs(0), rs(600))
+    );
+    assert_eq!(a.country, "United Arab Emirates");
+    assert_eq!(r.challans.len(), 1);
+    assert_eq!(r.challans[0].challan_number.as_deref(), Some("00043"));
+    assert_eq!(r.challans[0].amount, rs(15_600));
+    assert!(r.uncertain.is_empty(), "{:?}", r.uncertain);
+    let Outcome::Value(home) = api.quarterly_return(TaxKind::Tds, 2026, 2).unwrap() else {
+        panic!("return unsupported")
+    };
+    assert_eq!(home.deductees.len(), 2);
+    assert_eq!(home.challans.len(), 1);
+}

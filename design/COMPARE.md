@@ -1,6 +1,6 @@
 # App against mock
 
-1159 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1165 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -184,6 +184,7 @@
 | hc | hi.sales-invoice.default | 0.6115 |
 | hc | masters.items | 0.6116 |
 | dark | gst.gstr3b | 0.6120 |
+| light | tds.statement-abroad | 0.6122 |
 | hc | balance-sheet.default | 0.6125 |
 | hc | sales-invoice.item-list | 0.6125 |
 | hc | ai.quick-entry.accepted | 0.6125 |
@@ -218,6 +219,7 @@
 | light | sales-invoice.godown-allocation | 0.6212 |
 | light | sales-invoice.period-locked | 0.6213 |
 | light | gst.unpaid-bills | 0.6215 |
+| dark | tds.statement-abroad | 0.6215 |
 | hc | profit-and-loss.print-saved | 0.6218 |
 | dark | payroll.salary-copy | 0.6218 |
 | dark | ai.ai-settings.local-ready | 0.6222 |
@@ -390,6 +392,7 @@
 | hc | journal.tds-abroad | 0.6645 |
 | hc | tds.statement-written | 0.6646 |
 | hc | palette.search | 0.6649 |
+| hc | tds.statement-abroad | 0.6650 |
 | light | profit-and-loss.print-range-error | 0.6650 |
 | dark | home.ai-off | 0.6654 |
 | dark | home.default | 0.6654 |
@@ -483,9 +486,11 @@
 | light | stock-journal.transfer | 0.6908 |
 | hc | palette.commands | 0.6911 |
 | hc | stock-note.validation-error | 0.6913 |
+| dark | tds.return | 0.6915 |
 | hc | stock-journal.default | 0.6917 |
 | dark | ai.quick-entry.accepted | 0.6928 |
 | light | backup.backed-up | 0.6941 |
+| light | tds.return | 0.6942 |
 | hc | order.validation-error | 0.6943 |
 | hc | payroll.pick-employee | 0.6943 |
 | dark | balance-sheet.detailed | 0.6945 |
@@ -497,6 +502,7 @@
 | hc | payroll.employee-create | 0.6970 |
 | hc | credit-note.default | 0.6972 |
 | light | hi.home.default | 0.6972 |
+| light | tds.return-abroad | 0.6972 |
 | hc | purchase.reverse-charge-f12-no | 0.6973 |
 | light | outstanding.receivables | 0.6974 |
 | hc | payroll.settings | 0.6974 |
@@ -513,27 +519,26 @@
 | dark | godown-summary.detailed | 0.7003 |
 | dark | balance-sheet.default | 0.7010 |
 | dark | price-list.validation-error | 0.7011 |
+| hc | tds.return | 0.7014 |
 | dark | hi.home.default | 0.7015 |
 | hc | payroll.attendance-refused | 0.7017 |
 | light | payroll.pay-head-pt | 0.7020 |
 | light | masters.no-match | 0.7026 |
-| dark | tds.return | 0.7030 |
 | hc | gst.cmp08-no-category | 0.7031 |
 | dark | einvoice.default | 0.7033 |
 | hc | security.encrypted | 0.7037 |
 | hc | ai.purchase-bill.cloud-send | 0.7039 |
 | dark | purchase.validation-error | 0.7039 |
 | dark | einvoice.settings | 0.7040 |
+| dark | tds.return-abroad | 0.7040 |
 | light | stock-journal.batch | 0.7041 |
 | hc | debit-note.default | 0.7050 |
 | light | payroll.pay-head-computed | 0.7057 |
 | light | profit-and-loss.default | 0.7058 |
-| light | tds.return | 0.7063 |
 | light | payment.cost-centres | 0.7074 |
 | dark | backup.default | 0.7075 |
 | light | purchase.default | 0.7075 |
 | light | masters.item-standard-price | 0.7077 |
-| hc | tds.return | 0.7080 |
 | dark | bom.validation-error | 0.7082 |
 | dark | sales-invoice.print-forex | 0.7088 |
 | hc | security.users | 0.7096 |
@@ -615,7 +620,6 @@
 | dark | receipt.default | 0.7285 |
 | hc | currencies.alter | 0.7287 |
 | light | journal.tds-abroad | 0.7288 |
-| dark | journal.tds | 0.7290 |
 | dark | tds.payment | 0.7292 |
 | hc | setup.new-tab | 0.7294 |
 | hc | cheque-book.printed | 0.7296 |
@@ -630,6 +634,7 @@
 | dark | credit-note.validation-error | 0.7315 |
 | dark | security.off-confirm | 0.7319 |
 | light | bom.default | 0.7321 |
+| dark | journal.tds | 0.7321 |
 | dark | payment.bill-wise | 0.7322 |
 | light | balance-sheet.group | 0.7324 |
 | hc | cheque-book.removed | 0.7325 |
@@ -667,6 +672,7 @@
 | dark | ai.purchase-bill.cloud-send | 0.7381 |
 | dark | payroll.settings-new | 0.7382 |
 | dark | payroll.pay-slip | 0.7383 |
+| hc | tds.return-abroad | 0.7383 |
 | hc | cheque-book.layout-form | 0.7384 |
 | hc | physical-stock.validation-error | 0.7401 |
 | dark | balance-sheet.ledger | 0.7401 |
@@ -3324,6 +3330,18 @@ SSIM 0.6120
 </tr>
 </table>
 
+## light / tds.statement-abroad
+
+SSIM 0.6122
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/tds.statement-abroad.webp" width="480" alt="mock light tds.statement-abroad"></td>
+<td><img src="app-captures/light/tds.statement-abroad.webp" width="480" alt="app light tds.statement-abroad"></td>
+</tr>
+</table>
+
 ## hc / balance-sheet.default
 
 SSIM 0.6125
@@ -3729,6 +3747,18 @@ SSIM 0.6215
 <tr>
 <td><img src="mock-v2/captures/states/light/gst.unpaid-bills.webp" width="480" alt="mock light gst.unpaid-bills"></td>
 <td><img src="app-captures/light/gst.unpaid-bills.webp" width="480" alt="app light gst.unpaid-bills"></td>
+</tr>
+</table>
+
+## dark / tds.statement-abroad
+
+SSIM 0.6215
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/tds.statement-abroad.webp" width="480" alt="mock dark tds.statement-abroad"></td>
+<td><img src="app-captures/dark/tds.statement-abroad.webp" width="480" alt="app dark tds.statement-abroad"></td>
 </tr>
 </table>
 
@@ -5796,6 +5826,18 @@ SSIM 0.6649
 </tr>
 </table>
 
+## hc / tds.statement-abroad
+
+SSIM 0.6650
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/tds.statement-abroad.webp" width="480" alt="mock hc tds.statement-abroad"></td>
+<td><img src="app-captures/hc/tds.statement-abroad.webp" width="480" alt="app hc tds.statement-abroad"></td>
+</tr>
+</table>
+
 ## light / profit-and-loss.print-range-error
 
 SSIM 0.6650
@@ -6912,6 +6954,18 @@ SSIM 0.6913
 </tr>
 </table>
 
+## dark / tds.return
+
+SSIM 0.6915
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/tds.return.webp" width="480" alt="mock dark tds.return"></td>
+<td><img src="app-captures/dark/tds.return.webp" width="480" alt="app dark tds.return"></td>
+</tr>
+</table>
+
 ## hc / stock-journal.default
 
 SSIM 0.6917
@@ -6945,6 +6999,18 @@ SSIM 0.6941
 <tr>
 <td><img src="mock-v2/captures/states/light/backup.backed-up.webp" width="480" alt="mock light backup.backed-up"></td>
 <td><img src="app-captures/light/backup.backed-up.webp" width="480" alt="app light backup.backed-up"></td>
+</tr>
+</table>
+
+## light / tds.return
+
+SSIM 0.6942
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/tds.return.webp" width="480" alt="mock light tds.return"></td>
+<td><img src="app-captures/light/tds.return.webp" width="480" alt="app light tds.return"></td>
 </tr>
 </table>
 
@@ -7077,6 +7143,18 @@ SSIM 0.6972
 <tr>
 <td><img src="mock-v2/captures/states/light/hi.home.default.webp" width="480" alt="mock light hi.home.default"></td>
 <td><img src="app-captures/light/hi.home.default.webp" width="480" alt="app light hi.home.default"></td>
+</tr>
+</table>
+
+## light / tds.return-abroad
+
+SSIM 0.6972
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/tds.return-abroad.webp" width="480" alt="mock light tds.return-abroad"></td>
+<td><img src="app-captures/light/tds.return-abroad.webp" width="480" alt="app light tds.return-abroad"></td>
 </tr>
 </table>
 
@@ -7272,6 +7350,18 @@ SSIM 0.7011
 </tr>
 </table>
 
+## hc / tds.return
+
+SSIM 0.7014
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/tds.return.webp" width="480" alt="mock hc tds.return"></td>
+<td><img src="app-captures/hc/tds.return.webp" width="480" alt="app hc tds.return"></td>
+</tr>
+</table>
+
 ## dark / hi.home.default
 
 SSIM 0.7015
@@ -7317,18 +7407,6 @@ SSIM 0.7026
 <tr>
 <td><img src="mock-v2/captures/states/light/masters.no-match.webp" width="480" alt="mock light masters.no-match"></td>
 <td><img src="app-captures/light/masters.no-match.webp" width="480" alt="app light masters.no-match"></td>
-</tr>
-</table>
-
-## dark / tds.return
-
-SSIM 0.7030
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/tds.return.webp" width="480" alt="mock dark tds.return"></td>
-<td><img src="app-captures/dark/tds.return.webp" width="480" alt="app dark tds.return"></td>
 </tr>
 </table>
 
@@ -7404,6 +7482,18 @@ SSIM 0.7040
 </tr>
 </table>
 
+## dark / tds.return-abroad
+
+SSIM 0.7040
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/tds.return-abroad.webp" width="480" alt="mock dark tds.return-abroad"></td>
+<td><img src="app-captures/dark/tds.return-abroad.webp" width="480" alt="app dark tds.return-abroad"></td>
+</tr>
+</table>
+
 ## light / stock-journal.batch
 
 SSIM 0.7041
@@ -7452,18 +7542,6 @@ SSIM 0.7058
 </tr>
 </table>
 
-## light / tds.return
-
-SSIM 0.7063
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/tds.return.webp" width="480" alt="mock light tds.return"></td>
-<td><img src="app-captures/light/tds.return.webp" width="480" alt="app light tds.return"></td>
-</tr>
-</table>
-
 ## light / payment.cost-centres
 
 SSIM 0.7074
@@ -7509,18 +7587,6 @@ SSIM 0.7077
 <tr>
 <td><img src="mock-v2/captures/states/light/masters.item-standard-price.webp" width="480" alt="mock light masters.item-standard-price"></td>
 <td><img src="app-captures/light/masters.item-standard-price.webp" width="480" alt="app light masters.item-standard-price"></td>
-</tr>
-</table>
-
-## hc / tds.return
-
-SSIM 0.7080
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/tds.return.webp" width="480" alt="mock hc tds.return"></td>
-<td><img src="app-captures/hc/tds.return.webp" width="480" alt="app hc tds.return"></td>
 </tr>
 </table>
 
@@ -8496,18 +8562,6 @@ SSIM 0.7288
 </tr>
 </table>
 
-## dark / journal.tds
-
-SSIM 0.7290
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/journal.tds.webp" width="480" alt="mock dark journal.tds"></td>
-<td><img src="app-captures/dark/journal.tds.webp" width="480" alt="app dark journal.tds"></td>
-</tr>
-</table>
-
 ## dark / tds.payment
 
 SSIM 0.7292
@@ -8673,6 +8727,18 @@ SSIM 0.7321
 <tr>
 <td><img src="mock-v2/captures/states/light/bom.default.webp" width="480" alt="mock light bom.default"></td>
 <td><img src="app-captures/light/bom.default.webp" width="480" alt="app light bom.default"></td>
+</tr>
+</table>
+
+## dark / journal.tds
+
+SSIM 0.7321
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/journal.tds.webp" width="480" alt="mock dark journal.tds"></td>
+<td><img src="app-captures/dark/journal.tds.webp" width="480" alt="app dark journal.tds"></td>
 </tr>
 </table>
 
@@ -9117,6 +9183,18 @@ SSIM 0.7383
 <tr>
 <td><img src="mock-v2/captures/states/dark/payroll.pay-slip.webp" width="480" alt="mock dark payroll.pay-slip"></td>
 <td><img src="app-captures/dark/payroll.pay-slip.webp" width="480" alt="app dark payroll.pay-slip"></td>
+</tr>
+</table>
+
+## hc / tds.return-abroad
+
+SSIM 0.7383
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/tds.return-abroad.webp" width="480" alt="mock hc tds.return-abroad"></td>
+<td><img src="app-captures/hc/tds.return-abroad.webp" width="480" alt="app hc tds.return-abroad"></td>
 </tr>
 </table>
 
@@ -15074,7 +15152,7 @@ SSIM 0.9047
 
 ## Mock states with no app capture yet
 
-### light (38)
+### light (39)
 
 - `ai.ask.loading`
 - `hi.payment.account-list`
@@ -15101,6 +15179,7 @@ SSIM 0.9047
 - `quick-entry.loading`
 - `quick-entry.rejected`
 - `balance-sheet.voucher-einvoice-exported`
+- `tds.statement-27q`
 - `gst.unpaid-bills-due`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
@@ -15115,7 +15194,7 @@ SSIM 0.9047
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### dark (39)
+### dark (40)
 
 - `ai.ask.loading`
 - `hi.payment.account-list`
@@ -15143,6 +15222,7 @@ SSIM 0.9047
 - `quick-entry.rejected`
 - `balance-sheet.voucher-price-level`
 - `balance-sheet.voucher-einvoice-exported`
+- `tds.statement-27q`
 - `gst.unpaid-bills-due`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
@@ -15157,7 +15237,7 @@ SSIM 0.9047
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### hc (39)
+### hc (40)
 
 - `ai.ask.loading`
 - `hi.payment.account-list`
@@ -15185,6 +15265,7 @@ SSIM 0.9047
 - `quick-entry.rejected`
 - `balance-sheet.voucher-price-level`
 - `balance-sheet.voucher-einvoice-exported`
+- `tds.statement-27q`
 - `gst.unpaid-bills-due`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`

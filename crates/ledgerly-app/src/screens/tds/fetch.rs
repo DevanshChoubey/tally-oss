@@ -177,6 +177,8 @@ pub struct TdsData {
     pub outstandings: Outcome<Outstandings>,
     /// The last quarter that ended before the report date.
     pub ret: Outcome<ReturnData>,
+    /// TDS: the same quarter's Form 27Q (Form 144) rows, sums to non-residents; `None` for TCS.
+    pub abroad_ret: Option<Outcome<ReturnData>>,
     /// Every ledger, by name, with its role.
     pub roles: Vec<RoleRow>,
     /// The stat payments of the tax, with their challans, in date order.
@@ -446,6 +448,13 @@ fn gather(
         ret: api
             .quarterly_return(tax, year, quarter)
             .map_err(|e| e.to_string())?,
+        abroad_ret: match tax {
+            TaxKind::Tds => Some(
+                api.non_resident_return(year, quarter)
+                    .map_err(|e| e.to_string())?,
+            ),
+            TaxKind::Tcs => None,
+        },
         roles: roles(api, tax, &names)?,
         payments: api.stat_payments(tax).map_err(|e| e.to_string())?,
         banks,
@@ -523,19 +532,23 @@ pub(super) fn post_payment(
 }
 
 /// Saves the deductor details; `Err` holds why they were refused.
-/// The statement file of quarter `quarter` of the year starting in April of `year`, or why the
-/// engine wrote none: its reason, as it gave it.
+/// The statement file of quarter `quarter` of the year starting in April of `year` (with
+/// `abroad`, the Form 27Q or Form 144 file of sums to non-residents), or why the engine wrote
+/// none: its reason, as it gave it.
 pub(super) fn statement(
     api: &Api,
     tax: TaxKind,
     year: i32,
     quarter: u8,
+    abroad: bool,
     options: &StatementOptions,
 ) -> Result<StatementFile, String> {
-    match api
-        .statement_file(tax, year, quarter, options)
-        .map_err(|e| e.to_string())?
-    {
+    let file = if abroad {
+        api.non_resident_statement_file(year, quarter, options)
+    } else {
+        api.statement_file(tax, year, quarter, options)
+    };
+    match file.map_err(|e| e.to_string())? {
         Outcome::Value(file) => Ok(file),
         Outcome::Unsupported(u) => Err(u.reason),
     }

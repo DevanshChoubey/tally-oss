@@ -2577,7 +2577,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   return false},
  cmd(c){if(c==='tds-tax')toast('T switches between TDS and TCS.')},
  back(){return hashFor('home')},
- mount(st){if(st==='statement-27q'||st==='statement-abroad'){const n=$('#tds-split')||$('.card.pad .actions');n&&n.scrollIntoView({block:'end'})}if(st==='role'||st==='tcs-role'){const n=$(st==='role'?'#tds-nr':'#tds-nf');n&&n.scrollIntoView({block:st==='role'?'end':'center'})}},
+ mount(st){if(st==='statement-27q'){const n=$('#tds-split')||$('.card.pad .actions');n&&n.scrollIntoView({block:'end'})}if(st==='role'||st==='tcs-role'){const n=$(st==='role'?'#tds-nr':'#tds-nf');n&&n.scrollIntoView({block:st==='role'?'end':'center'})}},
  keys(st){if(st==='not-enabled')return [['','TDS and TCS'],['Ctrl+Enter','Record details'],['Esc','Back']];
   if(st==='payment')return [['','Stat payment'],['Tab','Next field'],['Ctrl+A','Post'],['1 2 3 4 5','Tabs'],['Esc','Back']];
   if(st==='details')return [['','TDS details'],['Tab','Next field'],['Enter','Alter role'],['Ctrl+A','Save'],['Esc','Back']];

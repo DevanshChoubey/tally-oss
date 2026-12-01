@@ -134,9 +134,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   foreign company, plus 4% cess, once the party's answers are given (`ledgerly tds ledger
   --non-resident-income other-income --treaty-claimed no --within-surcharge-threshold yes`, or
   the app's role form); a treaty rate, surcharge and a payee without a PAN are refused, and so is
-  a quarterly return holding such a deduction (Form 27Q is not built). The voucher's TDS card
-  shows the kind of income, income-tax, surcharge and cess; a party whose country is not on the
-  country list is refused.
+  so is a 2024-25 specified person under s.206AB. The voucher's TDS card shows the kind of
+  income, income-tax, surcharge and cess; a party whose country is not on the country list is
+  refused. Such deductions go in Form 27Q (Form 144 from tax year 2026-27), never in Form 26Q or
+  Form 140: `ledgerly tds return --non-resident`, `ledgerly tds statement --non-resident
+  --deductees-confirmed --challan-split PAYMENT=TAX,SURCHARGE,CESS`, and N on the TDS screen's
+  quarterly return tab, where Ctrl+E asks that the opting-out answers are given for every
+  deductee and, for Form 27Q, each challan's income-tax, surcharge and cess as the challan shows
+  them. The rate field of the file (DD field 26) is written as the income-tax rate, pending a
+  decision on whether surcharge and cess belong in it.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.

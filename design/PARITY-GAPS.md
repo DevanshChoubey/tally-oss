@@ -2508,8 +2508,35 @@ rate.
     year pass it.
   - **NOT BUILT** a non-resident without a PAN (s.206AA and its non-resident exceptions), and a
     2024-25 specified person under s.206AB: each refused.
-  - **NOT BUILT** Form 27Q (Form 144 under the 2025 Act): a quarter whose return holds a s.195
-    deduction is refused, never written into Form 26Q or Form 140.
+  - **BUILT** Form 27Q (Form 144 under the 2025 Act): the quarter's s.195 rows go in their own
+    return and statement file, never in Form 26Q or Form 140, chosen by the working stored on
+    the voucher. A challan's row counts only that return's deductions. Layout from Protean's
+    `File_Format_27Q_Regular_Q1_to_Q4_Version_7.5` and the Form 144 format version 1.1
+    (tinpan.proteantech.in/downloads/e-tds/, read 2026-12-01): DD section 195 (Form 144 1057),
+    the split of field 14 to 16, grossing up "N", rate "as per the Income-tax Act" (code A),
+    nature of remittance 99 (others), the country code from the party's address (Annexure 9 of
+    27Q, Annexure 10 of 144). Asked, never filled in from the rows: that the opting-out answers
+    are given for every deductee and which opted out, and for Form 27Q each challan's own
+    income-tax, surcharge and cess (CD fields 22 to 24) as the challan shows them; Form 144's
+    challan carries only its total. `ledgerly tds return --non-resident`, `ledgerly tds
+    statement --non-resident --deductees-confirmed --challan-split PAYMENT=TAX,SURCHARGE,CESS`;
+    on the TDS screen N on the quarterly return tab shows these rows, and Ctrl+E there asks the
+    questions. The three lists (the rows, the split, the challans) show for every TDS deductor,
+    empty when the quarter has no such row.
+    - **PENDING** DD field 26 (Form 144 field 28), "Rate at which Tax Deducted": written as the
+      rate income-tax was worked at (30.0000 or 35.0000). The format text does not say whether
+      surcharge and cess are in it (31.2000); the choice is open, and a DELIBERATE refusal of
+      the file is the other option.
+    - **NOT BUILT** a party address whose country is not in the file's country list: the file is
+      refused, never given another country's code. A party whose address now names India is
+      refused too: correct the address, or the voucher if the party is resident.
+    - **NOT BUILT** remitting at a treaty rate (DD field 35 code B) or under a certificate, and
+      any nature of remittance but 99: treaty claims are refused when the voucher is worked, so
+      only code A is written.
+    - **NOT BUILT** a non-resident collectee in Form 27EQ: `--non-resident` with TCS is refused.
+    - The app has no capture of `tds.statement-27q`: the snapshot clock is fixed at
+      21-11-2026, a 2025 Act quarter; the 1961 Act form is covered by the app test
+      `s27_tds_27q_screen`.
   Residence (s.6) is not in the books, so a non-resident with an address in India, or none, is
   still worked at the resident rate: the books carry no sign of it.
 - **DELIBERATE** benefits and virtual digital assets in kind with the tax paid before release
@@ -2643,8 +2670,8 @@ rate.
   The file is not validated here: it is to be checked with the file validation utility before
   filing. Form 16A is not built.
 - **NOT BUILT** the statement file of a government office (its AIN, ministry and book-entry
-  details are not recorded), of a non-resident deductee or collectee (the non-resident fields
-  and Form 27Q, whose file format was not fetched), and a correction statement: each is refused.
+  details are not recorded), of a non-resident collectee (Form 27EQ's non-resident fields), and
+  a correction statement: each is refused. Form 27Q and Form 144 are built (above).
 - **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet
   (version 7.8) lists no section code for 194J(1)(ba), so the row is refused (`Unsupported`), not
   given another section's code. Form 140 has one (1028) and writes it.

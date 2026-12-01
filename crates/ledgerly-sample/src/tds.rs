@@ -44,6 +44,8 @@ pub const TAN: &str = "PNEI04521K";
 pub const CONTRACTOR: LedgerId = LedgerId(10);
 /// The consultant, a firm with no PAN.
 pub const CONSULTANT: LedgerId = LedgerId(11);
+/// A firm in the United Arab Emirates with a PAN, in the non-resident variant.
+pub const ABROAD_FIRM: LedgerId = LedgerId(12);
 /// The expense ledger for contract work.
 pub const CONTRACT_CHARGES: LedgerId = LedgerId(20);
 /// The expense ledger for professional fees.
@@ -526,6 +528,75 @@ pub fn create_tds_abroad(path: &Path, clock: Clock) -> Result<Api, SampleError> 
             },
         )
         .map_err(api_step("answers for a party outside India"))?,
+    )?;
+    Ok(api)
+}
+
+/// The TDS sample with a firm in the United Arab Emirates (Al Noor Fabrication LLC, PAN
+/// ZZZFZ0021Z) answered for a sum to a party outside India: a contract bill of 50,000.00 on 14
+/// August 2026, worked by the engine under s.393(2) Table Sl. 17, and its stat payment on 7
+/// September 2026 with challan 00043. The mock's `tds.return-abroad` and `tds.statement-abroad`.
+///
+/// # Errors
+/// As [`create_tds`].
+pub fn create_tds_abroad_return(path: &Path, clock: Clock) -> Result<Api, SampleError> {
+    let mut api = create_tds(path, clock)?;
+    let mut firm = party(ABROAD_FIRM, "Al Noor Fabrication LLC", Some("ZZZFZ0021Z"))?;
+    if let Some(p) = firm.party.as_mut() {
+        p.state = None;
+        "United Arab Emirates".clone_into(&mut p.address.country);
+    }
+    accept(
+        "ledger Al Noor Fabrication LLC",
+        api.execute(Command::CreateLedger(firm))
+            .map_err(api_step("ledger Al Noor Fabrication LLC"))?,
+    )?;
+    let role = TdsLedgerRole::Deductee {
+        deductee: DeducteeType::Firm,
+        certificates: Vec::new(),
+        age: PayeeAge::NotRecorded,
+        non_filer_years: std::collections::BTreeMap::new(),
+        non_resident: NonResidentAnswers {
+            income: Some(NonResidentIncome::OtherIncome),
+            treaty_claimed: Some(false),
+            within_surcharge_threshold: Some(true),
+        },
+    };
+    accept(
+        "TDS role",
+        api.set_tds_ledger_role(ABROAD_FIRM, Some(&role))
+            .map_err(api_step("TDS role"))?,
+    )?;
+    post_journal(
+        &mut api,
+        6,
+        (
+            14,
+            Month::August,
+            CONTRACT_CHARGES,
+            ABROAD_FIRM,
+            50_000,
+            "Gantry fabrication, Sharjah yard",
+        ),
+    )?;
+    let what = "stat payment, non-resident";
+    let draft = accept(
+        what,
+        api.stat_payment_draft(
+            TaxKind::Tds,
+            date!(2026 - 08 - 01),
+            date!(2026 - 08 - 31),
+            BANK,
+            date!(2026 - 09 - 07),
+            VoucherId(7),
+        )
+        .map_err(api_step(what))?,
+    )?;
+    post(&mut api, what, draft)?;
+    accept(
+        "challan",
+        api.set_challan(VoucherId(7), "0510308", "00043", date!(2026 - 09 - 07))
+            .map_err(api_step("challan"))?,
     )?;
     Ok(api)
 }
