@@ -1061,21 +1061,21 @@
    "kind": "happy",
    "hash": "screen=payroll&state=income-tax",
    "title": "Payroll, income tax",
-   "description": "Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted. Below the rows, the salary tax payments of the quarter with their challans (payments 15 to 17, BSR 0004329) and what is still pending."
+   "description": "Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted. Below the rows, the salary tax payments of the quarter with their challans (payments 4 to 6, BSR 0004329) and what is still pending."
   },
   {
    "id": "payroll.salary-tax-pay",
    "kind": "happy",
    "hash": "screen=payroll&state=salary-tax-pay",
    "title": "Payroll, salary tax payment",
-   "description": "Alt+C on quarter 3: the payment of the salary tax still pending on payroll vouchers dated 1 Oct to 31 Dec 2026 (Meera Shah, 31 Oct, 13,867.00): Dr TDS on Salary, Cr Krishna Sahakari Bank A/c by the engine, paid on 7 Nov 2026."
+   "description": "Alt+C on quarter 3: the payment of the salary tax still pending on payroll vouchers dated 1 Oct to 31 Dec 2026 (Meera Shah, 31 Oct, 13,867.00): Dr TDS on Salary, Cr Krishna Sahakari Bank A/c by the engine, paid today, 21 Nov 2026."
   },
   {
    "id": "payroll.salary-challan",
    "kind": "happy",
    "hash": "screen=payroll&state=salary-challan",
    "title": "Payroll, salary challan",
-   "description": "Enter on payment 18: the challan counterfoil typed in: BSR code, challan number and date, and the interest and fee as the challan shows them."
+   "description": "Enter on payment 7: the challan counterfoil typed in: BSR code, challan number and date, and the interest and fee as the challan shows them."
   },
   {
    "id": "payroll.form138",
@@ -1096,7 +1096,7 @@
    "kind": "error",
    "hash": "screen=payroll&state=form138-refused",
    "title": "Payroll, Form 138 file refused",
-   "description": "Ctrl+A with payment 18 posted but its challan not entered: no file is written, and the payment to complete is named."
+   "description": "Ctrl+A with payment 7 posted but its challan not entered: no file is written, and the payment to complete is named."
   },
   {
    "id": "payroll.not-set",

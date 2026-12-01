@@ -543,12 +543,12 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payroll.pick-month","kind":"happy","hash":"screen=payroll&state=pick-month","title":"Payroll, choosing the month","description":"Alt+F2 on the attendance tab: the months the engine has a posted salary or an attendance voucher for, newest first, the cursor on November 2026. A month with attendance vouchers and no salary is listed as attendance only, so its vouchers can be shown and altered."},
  {"id":"payroll.process-dates","kind":"validation-error","hash":"screen=payroll&state=process-dates","title":"Payroll, process salary for a part month","description":"The process tab's From and To typed as 01-11-2026 to 15-11-2026: the engine processes one calendar month at a time, so it refuses the period and no figure is shown."},
  {"id":"payroll.statutory","kind":"happy","hash":"screen=payroll&state=statutory","title":"Payroll, PF, ESI and professional tax","description":"November 2026's PF statement (employee 12%, EPS and EPF), ESI statement (employee and employer) and the Maharashtra professional tax statement for the Factory."},
- {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted. Below the rows, the salary tax payments of the quarter with their challans (payments 15 to 17, BSR 0004329) and what is still pending."},
-{"id":"payroll.salary-tax-pay","kind":"happy","hash":"screen=payroll&state=salary-tax-pay","title":"Payroll, salary tax payment","description":"Alt+C on quarter 3: the payment of the salary tax still pending on payroll vouchers dated 1 Oct to 31 Dec 2026 (Meera Shah, 31 Oct, 13,867.00): Dr TDS on Salary, Cr Krishna Sahakari Bank A/c by the engine, paid on 7 Nov 2026."},
-{"id":"payroll.salary-challan","kind":"happy","hash":"screen=payroll&state=salary-challan","title":"Payroll, salary challan","description":"Enter on payment 18: the challan counterfoil typed in: BSR code, challan number and date, and the interest and fee as the challan shows them."},
+ {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted. Below the rows, the salary tax payments of the quarter with their challans (payments 4 to 6, BSR 0004329) and what is still pending."},
+{"id":"payroll.salary-tax-pay","kind":"happy","hash":"screen=payroll&state=salary-tax-pay","title":"Payroll, salary tax payment","description":"Alt+C on quarter 3: the payment of the salary tax still pending on payroll vouchers dated 1 Oct to 31 Dec 2026 (Meera Shah, 31 Oct, 13,867.00): Dr TDS on Salary, Cr Krishna Sahakari Bank A/c by the engine, paid today, 21 Nov 2026."},
+{"id":"payroll.salary-challan","kind":"happy","hash":"screen=payroll&state=salary-challan","title":"Payroll, salary challan","description":"Enter on payment 7: the challan counterfoil typed in: BSR code, challan number and date, and the interest and fee as the challan shows them."},
 {"id":"payroll.form138","kind":"happy","hash":"screen=payroll&state=form138","title":"Payroll, Form 138 statement file","description":"Ctrl+E on quarter 3: the questions the file asks that the books do not answer: the file sequence number, whether a regular statement was filed for an earlier quarter, and its token number. Nothing is chosen until answered."},
 {"id":"payroll.form138-written","kind":"happy","hash":"screen=payroll&state=form138-written","title":"Payroll, Form 138 file written","description":"Ctrl+A: the file is saved under the name the format suggests, and the employees paid salary in the quarter with no tax deducted are named as left out of it (Ravi Patil, Arjun Rao)."},
-{"id":"payroll.form138-refused","kind":"error","hash":"screen=payroll&state=form138-refused","title":"Payroll, Form 138 file refused","description":"Ctrl+A with payment 18 posted but its challan not entered: no file is written, and the payment to complete is named."},
+{"id":"payroll.form138-refused","kind":"error","hash":"screen=payroll&state=form138-refused","title":"Payroll, Form 138 file refused","description":"Ctrl+A with payment 7 posted but its challan not entered: no file is written, and the payment to complete is named."},
  {"id":"payroll.not-set","kind":"empty","hash":"screen=payroll&state=not-set","title":"Payroll not set","description":"No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs, and Ctrl+Enter records the settings."},
  {"id":"payroll.not-maintained","kind":"empty","hash":"screen=payroll&state=not-maintained","title":"Payroll not maintained","description":"Maintain Payroll is No in the company features, so nothing is worked out and the screen says so; every payroll master and voucher is kept, and F11 opens the features to turn payroll on."},
  {"id":"payroll.features","kind":"happy","hash":"screen=payroll&state=features","title":"Payroll, company features","description":"F11 on the payroll screen: the company features of payroll, Maintain Payroll and Enable Payroll Statutory, both Yes. Up and Down choose the field, Space sets it Yes or No; Ctrl+A saves; turning a feature off keeps every master and voucher."},
@@ -2928,8 +2928,8 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   /* payroll.income-tax and the Form 138 states. Form 138 replaces Form 24Q from tax year 2026-27; Protean's
      "Form Number 138 (24Q) - Q1 to Q3" format (version 1.1, read 2026-12-01) is written for Q1 to Q3. Salary tax is
      paid by its own payment (Dr TDS on Salary, Cr bank), as the TDS stat payment is, and the challan counterfoil is
-     entered on it. The PayrollFiled sample: April to September paid by payments 12 to 17 on the 7th of the next
-     month (BSR 0004329, challans 00101 to 00106); October's 13,867.00 pending; payment 18 pays it on 07-11-2026.
+     entered on it. The PayrollFiled sample: April to September paid by payment vouchers 12 to 17 (numbered 1 to 6) on the 7th of the next
+     month (BSR 0004329, challans 00101 to 00106); October's 13,867.00 pending; payment 7 (voucher 18) pays it on 21-11-2026, the day the screen opens on.
      The Factory employees had no tax in October to December, so the file leaves them out and names them. */
   if(['income-tax','salary-tax-pay','salary-challan','form138','form138-written','form138-refused'].includes(st)){
    const q3=st!=='income-tax';
@@ -2938,12 +2938,12 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
    const tot=q3?[219050,13867]:[468750,41601];
    const qname=q3?'quarter 3 (October to December 2026)':'quarter 2 (July to September 2026)';
    const challan=st==='form138'||st==='form138-written';
-   const pays=q3?(st==='salary-tax-pay'?[]:[['18','07-11-2026',13867,challan?'0004329':'',challan?'00107':'',challan?'07-11-2026':'']])
-    :[['15','07-08-2026',13867,'0004329','00104','07-08-2026'],['16','07-09-2026',13867,'0004329','00105','07-09-2026'],['17','07-10-2026',13867,'0004329','00106','07-10-2026']];
+   const pays=q3?(st==='salary-tax-pay'?[]:[['7','21-11-2026',13867,challan?'0004329':'',challan?'00107':'',challan?'21-11-2026':'']])
+    :[['4','07-08-2026',13867,'0004329','00104','07-08-2026'],['5','07-09-2026',13867,'0004329','00105','07-09-2026'],['6','07-10-2026',13867,'0004329','00106','07-10-2026']];
    const pending=st==='salary-tax-pay';
    const dash='<span class="t2">—</span>';
    const note=st==='form138-written'?`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span>Statement file written to ~/Documents/${PAYCO.tan}_138_Q3_2026-27.txt. Check it with the file validation utility before filing. Left out (no tax deducted in the quarter): Ravi Patil, Arjun Rao.</span></div>`
-    :st==='form138-refused'?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>Statement file not written: Form 138: salary tax payment 18: enter the BSR code, challan number and challan date</span></div>`:'';
+    :st==='form138-refused'?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>Statement file not written: Form 138: salary tax payment 7: enter the BSR code, challan number and challan date</span></div>`:'';
    const q24=`<div class="card" style="margin-bottom:12px"><h2 style="padding:12px 16px 0">Form 24Q, ${qname}</h2><table class="t"><thead><tr><th>Employee</th><th>PAN</th><th>Date</th><th class="num">Amount paid</th><th class="num">Tax deducted</th></tr></thead><tbody>
      ${rows.map((r,i)=>`<tr class="${i===0&&!q3?'sel':''}"><td>${esc(r[0])}</td><td>${r[1]}</td><td>${fmtDate(r[2])}</td><td class="num">${inr(R(r[3]))}</td><td class="num">${inr(R(r[4]))}</td></tr>`).join('')}
      <tr class="total"><td colspan="3">Total ${prov('eng','engine')}</td><td class="num">${inr(R(tot[0]))}</td><td class="num">${inr(R(tot[1]))}</td></tr></tbody></table>
@@ -2955,15 +2955,15 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
    let side;
    if(st==='salary-tax-pay')side=`<div class="card pad"><h2>Salary tax payment</h2><div class="grid g2" style="margin:8px 0 12px">
      <div class="fld"><label>Deductions from</label><input aria-label="Deductions from" value="01-10-2026"></div><div class="fld"><label>to</label><input aria-label="Deductions to" value="31-12-2026"></div>
-     ${plist('Paid from',['Krishna Sahakari Bank A/c'],'Krishna Sahakari Bank A/c')}<div class="fld"><label>Payment date</label><input aria-label="Payment date" value="07-11-2026"></div></div>
+     ${plist('Paid from',['Krishna Sahakari Bank A/c'],'Krishna Sahakari Bank A/c')}<div class="fld"><label>Payment date</label><input aria-label="Payment date" value="21-11-2026"></div></div>
      <table class="t"><thead><tr><th>Date</th><th>Employee</th><th class="num">Pending</th></tr></thead><tbody>
      <tr class="sel"><td>${fmtDate('31-10-2026')}</td><td>Meera Shah</td><td class="num">${inr(R(13867))}</td></tr>
      <tr class="total"><td colspan="2">Dr TDS on Salary, Cr Krishna Sahakari Bank A/c ${prov('eng','engine')}</td><td class="num">${inr(R(13867))}</td></tr></tbody></table>
      <p class="meta" style="margin-top:10px">Pay on the income-tax portal yourself, then enter the challan on the payment.</p>
      <div class="actions" style="margin-top:10px"><button class="btn primary">${ic('save')}Post the payment ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`;
-   else if(st==='salary-challan')side=`<div class="card pad"><h2>Challan of payment 18</h2><div class="grid g2" style="margin-top:8px">
+   else if(st==='salary-challan')side=`<div class="card pad"><h2>Challan of payment 7</h2><div class="grid g2" style="margin-top:8px">
      <div class="fld"><label>BSR code</label><input aria-label="BSR code" value="0004329"><span class="hint">Seven digits, from the bank's counterfoil</span></div><div class="fld"><label>Challan No.</label><input aria-label="Challan No." value="00107"><span class="hint">Five digits</span></div>
-     <div class="fld"><label>Challan date</label><input aria-label="Challan date" value="07-11-2026"><span class="hint">dd-mm-yyyy</span></div><div></div>
+     <div class="fld"><label>Challan date</label><input aria-label="Challan date" value="21-11-2026"><span class="hint">dd-mm-yyyy</span></div><div></div>
      <div class="fld"><label>Interest</label><input aria-label="Interest" value="0.00"><span class="hint">As the challan shows it</span></div><div class="fld"><label>Fee</label><input aria-label="Fee" value="0.00"><span class="hint">As the challan shows it</span></div></div>
      <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`;
    else if(st==='form138'||st==='form138-refused')side=`<div class="card pad"><h2>Statement file, Form 138, October to December 2026</h2><div style="display:grid;gap:10px;margin-top:8px">
@@ -3003,7 +3003,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='income-tax'&&k==='Enter'){go(hashFor('payroll','salary-challan'));return true}
   if(st==='income-tax'&&k==='Ctrl+E'){go(hashFor('payroll','form138'));return true}
   if(st==='salary-tax-pay'&&k==='Ctrl+A'){toast('Posts the payment through the engine (mock).',true);go(hashFor('payroll','income-tax'));return true}
-  if(st==='salary-challan'&&k==='Ctrl+A'){toast('Saves the challan on payment 18 through the engine (mock).',true);go(hashFor('payroll','income-tax'));return true}
+  if(st==='salary-challan'&&k==='Ctrl+A'){toast('Saves the challan on payment 7 through the engine (mock).',true);go(hashFor('payroll','income-tax'));return true}
   if(st==='form138'&&k==='Ctrl+A'){go(hashFor('payroll','form138-written'));return true}
   if(['salary-tax-pay','salary-challan','form138','form138-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','income-tax'));return true}
   if(st==='masters'&&k==='Alt+C'){go(hashFor('payroll','group-create'));return true}
