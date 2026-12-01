@@ -2122,12 +2122,12 @@ impl Screen for MastersScreen {
             self.follow_bills(books);
             self.bills.tick(ctx.api.as_ref());
             if self.levels.tick(books, ctx.api.as_ref()) {
-                ui.ctx().request_repaint();
+                crate::ui::skeleton::poll_repaint(ui.ctx());
             }
             let loading =
                 self.balances.is_loading() || self.stock.is_loading() || self.bills.is_loading();
             if loading && ctx.api.is_some() {
-                ui.ctx().request_repaint();
+                crate::ui::skeleton::poll_repaint(ui.ctx());
             }
             self.draw(ui, books)
         } else {
@@ -2349,7 +2349,7 @@ impl MastersScreen {
             }
         } else {
             ui.label(crate::i18n::t("voucher.saving"));
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 

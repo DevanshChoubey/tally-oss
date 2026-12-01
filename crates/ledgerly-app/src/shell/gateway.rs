@@ -278,7 +278,7 @@ impl Screen for GatewayScreen {
             // The books are on their way: the home page's shape as a skeleton ("Loading Home"),
             // no figure, until they arrive (s28; mock `home.loading`).
             crate::screens::home::draw::skeleton(ui);
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
             return ScreenAction::Stay;
         };
         self.follow(books);

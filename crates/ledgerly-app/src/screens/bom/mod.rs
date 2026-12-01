@@ -582,7 +582,7 @@ impl BomScreen {
             None => {}
         }
         if self.save.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 }

@@ -2135,7 +2135,7 @@ impl Screen for SecurityScreen {
         }
         self.poll(ctx);
         if self.is_busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let keyed = if self.job.is_some() {
             None

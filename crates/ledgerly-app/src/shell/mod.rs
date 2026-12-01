@@ -349,7 +349,7 @@ impl Shell {
         self.search
             .tick(&mut self.palette, self.app_ctx.api.as_ref());
         if self.search.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let choice = self.palette_panel(ui);
         // Whatever key the palette did not use this frame is not passed to the screen under it.
@@ -614,6 +614,7 @@ impl Shell {
                 self.app_ctx.books = None;
                 self.app_ctx.ai_tier = None;
                 self.app_ctx.lock_date = None;
+                self.app_ctx.opening = None;
             }
         }
         // A worker put into the context without a change note still gets its books.
@@ -665,6 +666,9 @@ impl Shell {
             return;
         };
         self.books_ticket = None;
+        // From here the chip reads the books, or says no company is open when they could not be
+        // read; the name the opener gave is not needed any more.
+        self.app_ctx.opening = None;
         match reply {
             BooksReply::Loaded(books) => {
                 self.app_ctx.books = Some(*books);
@@ -837,7 +841,7 @@ impl Shell {
         }
         self.sync_books_and_motion(ui.ctx());
         if self.books_ticket.is_some() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let t = theme::tokens(self.theme);
         let trail = self

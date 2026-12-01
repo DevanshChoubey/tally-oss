@@ -324,6 +324,7 @@ fn journal_on_prefilled_credit() -> (egui::Context, VoucherEntryScreen, AppCtx, 
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let ctx = egui::Context::default();
     for _ in 0..3 {
@@ -1282,6 +1283,7 @@ fn the_screen_draws_with_and_without_a_company() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     assert!(matches!(
         frame(&ctx, &mut s, &mut app, RawInput::default()),
@@ -1304,6 +1306,7 @@ fn ctrl_a_saves_and_reports_an_empty_voucher() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     frame(&ctx, &mut s, &mut app, key(Key::A, Modifiers::COMMAND));
@@ -1327,6 +1330,7 @@ fn escape_on_a_started_voucher_asks_then_y_closes_the_screen() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     let action = frame(&ctx, &mut s, &mut app, key(Key::Escape, Modifiers::NONE));
@@ -1353,6 +1357,7 @@ fn escape_on_a_blank_voucher_is_left_for_the_shell() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     let action = frame(&ctx, &mut s, &mut app, key(Key::Escape, Modifiers::NONE));
@@ -1387,6 +1392,7 @@ fn alt_s_does_not_switch_the_side() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     frame(&ctx, &mut s, &mut app, key(Key::S, Modifiers::ALT));
@@ -1409,6 +1415,7 @@ fn alt_c_opens_the_create_form_from_the_keyboard() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     assert!(!s.is_creating());
@@ -1432,6 +1439,7 @@ fn ctrl_s_saves_like_ctrl_a() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     frame(&ctx, &mut s, &mut app, key(Key::S, Modifiers::COMMAND));
@@ -1457,6 +1465,7 @@ fn ctrl_enter_does_not_save() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     frame(&ctx, &mut s, &mut app, key(Key::Enter, Modifiers::COMMAND));
@@ -1480,6 +1489,7 @@ fn arrow_down_and_up_move_the_highlight_in_a_frame() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     assert_eq!(s.pick_index(), 0);

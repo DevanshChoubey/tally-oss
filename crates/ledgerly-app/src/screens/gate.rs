@@ -247,9 +247,12 @@ impl GateScreen {
     }
 
     fn finish(&mut self, ctx: &mut AppCtx, api: Api, user: Option<SignedIn>) {
-        crate::recent::note_opened(&api, &self.path, self.recent_dir.as_deref());
+        let named = crate::recent::note_opened(&api, &self.path, self.recent_dir.as_deref());
         match hand_over(ctx, api) {
             Ok(()) => {
+                if named.is_some() {
+                    ctx.opening = named;
+                }
                 ctx.signed_in = user;
                 ctx.company_file = Some(self.path.clone());
                 ctx.reset_to_home = true;
@@ -530,7 +533,7 @@ impl Screen for GateScreen {
             return ScreenAction::Replace(Box::new(GatewayScreen::new()));
         }
         if self.job.is_some() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let entered = self.take_keys(ui);
         let (clicked, back) = self.draw(ui);

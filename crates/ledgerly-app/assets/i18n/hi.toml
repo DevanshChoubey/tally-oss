@@ -50,6 +50,7 @@ name = "हिन्दी"
 "topbar.search_text" = "खोजें, खोलें, पूछें या प्रविष्टि लिखें"  # unsourced
 "topbar.search_text_no_ai" = "खोजें, खोलें या प्रविष्टि लिखें"  # unsourced
 "topbar.no_company" = "कोई कंपनी खुली नहीं है"  # unsourced
+"topbar.company_loading" = "कंपनी का नाम लोड हो रहा है"  # unsourced
 "topbar.fy" = "वि. वर्ष {year}"  # unsourced
 "topbar.weekday.mon" = "सोम"  # unsourced
 "topbar.weekday.tue" = "मंगल"  # unsourced

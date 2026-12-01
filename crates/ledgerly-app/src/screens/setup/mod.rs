@@ -149,6 +149,9 @@ pub struct SetupScreen {
     job: Option<Receiver<Created>>,
     /// The name of the company that was created, for the Done step.
     created_name: Option<String>,
+    /// The company being created as the company chip names it until its books are read: the
+    /// name and financial year of the company written to the file.
+    creating: Option<crate::Opening>,
     /// The card chosen on the Start step.
     start: StartChoice,
     /// The folder the sample company's throwaway file is made under.
@@ -156,7 +159,7 @@ pub struct SetupScreen {
     /// The file dialog of "Open a Ledgerly file": the chosen path, or `None` when cancelled.
     picker: fn() -> Option<PathBuf>,
     /// The company file being opened, if any.
-    open_job: Option<Receiver<Result<Api, String>>>,
+    open_job: Option<Receiver<crate::recent::Opened>>,
     /// Where an opened or created company is recorded for the Start screen. `None` records
     /// nothing (tests, and the harness unless it asks).
     recent_dir: Option<PathBuf>,
@@ -330,6 +333,7 @@ impl SetupScreen {
             notice: None,
             job: None,
             created_name: None,
+            creating: None,
             focus_name: false,
             start: StartChoice::Create,
             sample_base: default_sample_base(),
@@ -453,7 +457,7 @@ impl SetupScreen {
         }
         self.open_path = Some(path.clone());
         let dir = self.recent_dir.clone();
-        match spawn_file_job(move || crate::recent::open_and_record(&path, dir.as_deref())) {
+        match spawn_file_job(move || crate::recent::open_and_name(&path, dir.as_deref())) {
             Ok(rx) => {
                 self.open_job = Some(rx);
                 self.notice = Some(crate::i18n::t("setup.notice.opening_file"));
@@ -473,7 +477,10 @@ impl SetupScreen {
         let tr = crate::i18n::current();
         match spawn_file_job(move || {
             ledgerly_sample::create_under(&base, clock)
-                .map(|(api, _path)| api)
+                .map(|(api, path)| {
+                    let named = crate::recent::opening_from_file(&api, &path);
+                    (api, named)
+                })
                 .map_err(|e| tr.tf("setup.notice.sample_failed", &[("error", &e.to_string())]))
         }) {
             Ok(rx) => {
@@ -498,13 +505,18 @@ impl SetupScreen {
         let path = self.open_path.take();
         let opened = path.clone();
         let dir = self.recent_dir.clone();
-        match answer.and_then(|api| crate::screens::gate::after_open(ctx, api, path, dir)) {
-            Ok(None) => {
+        match answer.and_then(|(api, named)| {
+            crate::screens::gate::after_open(ctx, api, path, dir).map(|gate| (gate, named))
+        }) {
+            Ok((None, named)) => {
+                if named.is_some() {
+                    ctx.opening = named;
+                }
                 ctx.company_file = opened;
                 self.notice = None;
                 self.opened = true;
             }
-            Ok(Some(gate)) => {
+            Ok((Some(gate), _)) => {
                 self.notice = None;
                 self.gate = Some(gate);
             }
@@ -539,6 +551,13 @@ impl SetupScreen {
                 return;
             }
         };
+        self.creating = Some(crate::Opening::Named {
+            name: company.name.clone(),
+            year: ledgerly_core::FinancialYear {
+                start: company.fy_start,
+            }
+            .label(),
+        });
         let (clock, ai, filing) = (self.clock, form::stored_ai_tier(self.ai), self.filing);
         let category = self.category;
         let dir = self.recent_dir.clone();
@@ -554,7 +573,7 @@ impl SetupScreen {
             };
             let note = note.or_else(|| form::store_backup_settings(&mut api, &backup_folder));
             let made = (api, note);
-            crate::recent::note_opened(&made.0, &path, dir.as_deref());
+            let _named = crate::recent::note_opened(&made.0, &path, dir.as_deref());
             Ok(made)
         }) {
             Ok(rx) => {
@@ -602,6 +621,9 @@ impl SetupScreen {
     fn open_created(&mut self, ctx: &mut AppCtx, api: Api, note: Option<String>) {
         match hand_over(ctx, api) {
             Ok(()) => {
+                if let Some(named) = self.creating.take() {
+                    ctx.opening = Some(named);
+                }
                 self.created_name = Some(self.name.trim().to_owned());
                 self.notice = note;
                 self.step = Step::Done;
@@ -1706,7 +1728,7 @@ impl Screen for SetupScreen {
             return ScreenAction::Push(Box::new(gate));
         }
         if self.job.is_some() || self.open_job.is_some() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         if self.open_job.is_some() {
             // A file or the sample opens on another thread: the status, then Home's shape (s28).

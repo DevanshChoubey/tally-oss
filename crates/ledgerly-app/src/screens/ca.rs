@@ -207,7 +207,7 @@ impl Screen for ExportScreen {
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.poll();
         if self.job.is_some() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let (enter, open) = ui.input_mut(|i| {
             (
@@ -1200,7 +1200,7 @@ impl Screen for SheetImportScreen {
         }
         self.poll();
         if self.job.is_some() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let asking = self.confirm_delete.is_some();
         let keyed = ui.input_mut(|i| {

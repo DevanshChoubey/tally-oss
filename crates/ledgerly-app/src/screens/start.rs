@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Key, Modifiers, Rect, RichText, Sense, vec2};
-use ledgerly_api::Api;
 
 use crate::recent::{self, RecentCompany};
 use crate::shell::navigate::{self, IMPORT_KEY};
@@ -39,7 +38,8 @@ pub struct StartScreen {
     entries: Vec<RecentCompany>,
     selected: usize,
     picker: fn() -> Option<PathBuf>,
-    job: Option<Receiver<Result<Api, String>>>,
+    /// The open on the file job's thread: the company and its name as read from the file.
+    job: Option<Receiver<crate::recent::Opened>>,
     notice: Option<String>,
     opened: bool,
     /// The file being opened, for the gate that may follow.
@@ -142,7 +142,7 @@ impl StartScreen {
         }
         self.opening = Some(path.clone());
         let dir = self.dir.clone();
-        match spawn_file_job(move || recent::open_and_record(&path, Some(dir.as_path()))) {
+        match spawn_file_job(move || recent::open_and_name(&path, Some(dir.as_path()))) {
             Ok(rx) => {
                 self.job = Some(rx);
                 self.notice = Some("Opening the company file...".to_owned());
@@ -170,11 +170,15 @@ impl StartScreen {
         self.job = None;
         let path = self.opening.take();
         let opened = path.clone();
-        match answer.and_then(|api| {
+        match answer.and_then(|(api, named)| {
             crate::screens::gate::after_open(ctx, api, path, Some(self.dir.clone()))
+                .map(|gate| (gate, named))
         }) {
-            Ok(Some(gate)) => self.gate = Some(gate),
-            Ok(None) => {
+            Ok((Some(gate), _)) => self.gate = Some(gate),
+            Ok((None, named)) => {
+                if named.is_some() {
+                    ctx.opening = named;
+                }
                 ctx.company_file = opened;
                 ctx.reset_to_home = true;
                 self.opened = true;
@@ -437,7 +441,7 @@ impl Screen for StartScreen {
             return ScreenAction::Push(Box::new(gate));
         }
         if self.job.is_some() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
             // The file opens on another thread: the status, then Home's shape (s28).
             let status = self
                 .notice

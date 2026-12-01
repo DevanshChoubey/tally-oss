@@ -343,6 +343,13 @@
    "description": "Skeleton rows while the company file opens and projections load; no figure is shown until the engine returns it."
   },
   {
+   "id": "home.loading-unnamed",
+   "kind": "loading",
+   "hash": "screen=home&state=loading-unnamed",
+   "title": "Home, company opening, name not known yet",
+   "description": "A company was handed over with no name known yet (opened with no list to read it from, or a file whose books could not be described): the company chip is a skeleton chip with no words until the books are read, and the lock chip is hidden. It never says No company open while one opens."
+  },
+  {
    "id": "home.empty",
    "kind": "empty",
    "hash": "screen=home&state=empty",

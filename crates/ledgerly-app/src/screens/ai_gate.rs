@@ -216,7 +216,7 @@ impl TierGate {
             self.start(worker);
         }
         if self.latest.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
             return Gate::Reading;
         }
         match &self.read {

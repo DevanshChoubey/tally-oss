@@ -498,7 +498,7 @@ impl PriceListScreen {
     fn tick(&mut self, ui: &egui::Ui, ctx: &AppCtx) {
         if let Some(books) = ctx.books.as_ref() {
             if self.levels.tick(books, ctx.api.as_ref()) {
-                ui.ctx().request_repaint();
+                crate::ui::skeleton::poll_repaint(ui.ctx());
             }
             self.follow(books);
         }
@@ -514,7 +514,7 @@ impl PriceListScreen {
             None => {}
         }
         if self.save.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 }

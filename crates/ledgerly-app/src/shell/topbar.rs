@@ -5,8 +5,10 @@
 //! The rule: a chip shows only what is known. The words come from the pure functions below, so
 //! tests can read them without drawing:
 //!
-//! * [`company_chip`] says "No company open" when no books are loaded, and never a name it does not
-//!   have.
+//! * [`company_chip`] names the open company from its books. While a company opens and its books
+//!   are read, it names the company the opener read from the file, or is a skeleton chip when no
+//!   name is known. It says "No company open" only when none is open or opening, and never names
+//!   a company it was not given.
 //! * [`lock_chip`] returns `None` (the chip is hidden) while no lock date is known.
 //! * [`ai_chip`] says "AI: not set up" while no AI tier is stored. It names a tier only when one is
 //!   stored, so it never claims a privacy tier that nothing enforces (parity report, section 6).
@@ -21,7 +23,6 @@ use time::Weekday;
 
 use super::chrome::ChromeCmd;
 use super::navigate::{AI_SETTINGS_KEY, KEYS_KEY};
-use crate::AppCtx;
 use crate::i18n::Tr;
 use crate::palette::PaletteTarget;
 use crate::screen::AiTier;
@@ -29,6 +30,7 @@ use crate::theme::{ThemeKind, Tokens};
 use crate::ui::chip::{self, Chip, SEARCH_MAX_WIDTH};
 use crate::ui::icon::Icon;
 use crate::ui::{bold_font, format};
+use crate::{AppCtx, Opening};
 
 /// The search chip's words (`design/mock-v2/index.html`, `renderShell`).
 /// Side of the brand mark, in points (`.brand svg{width:24px}`).
@@ -38,34 +40,48 @@ const BRAND_SIZE: f32 = 15.0;
 /// Gap between top bar items, in points (`.top{gap:8px}`).
 const GAP: f32 = 8.0;
 
-/// The company chip's words: the open company's name and financial year (`Name FY 2026-27`), or
-/// "No company open" while no books are loaded.
+/// The company chip's words: the open company's name and financial year (`Name FY 2026-27`),
+/// from its books or, while they are read, from what the opener read from the file. With a
+/// company opening and no name known, the skeleton chip's accessible name ("Loading the company
+/// name"); with none open, "No company open".
 #[must_use]
 pub fn company_chip(ctx: &AppCtx) -> String {
-    match company_parts(ctx) {
-        Some((name, fy)) => format!("{name} {fy}"),
-        None => ctx.tr.t("topbar.no_company"),
+    match company_words(ctx) {
+        CompanyWords::Named(name, fy) => format!("{name} {fy}"),
+        CompanyWords::Loading(label) | CompanyWords::NoCompany(label) => label,
     }
 }
 
-/// The company chip's two parts: the name (bold) and `FY 2026-27`, or `None` with no books.
-fn company_parts(ctx: &AppCtx) -> Option<(String, String)> {
-    ctx.books.as_ref().map(|books| {
-        (
-            books.company.name.clone(),
-            ctx.tr.tf(
-                "topbar.fy",
-                &[(
-                    "year",
-                    &FinancialYear {
-                        start: books.company.fy_start,
-                    }
-                    .label(),
-                )],
-            ),
-        )
-    })
+/// What the company chip shows.
+enum CompanyWords {
+    /// The name (bold) and `FY 2026-27`.
+    Named(String, String),
+    /// A company is opening and no name is known: a skeleton chip named by this label.
+    Loading(String),
+    /// No company is open or opening: these words.
+    NoCompany(String),
 }
+
+/// What the company chip shows, from the books first, then the company being opened.
+fn company_words(ctx: &AppCtx) -> CompanyWords {
+    let fy = |year: &str| ctx.tr.tf("topbar.fy", &[("year", year)]);
+    if let Some(books) = ctx.books.as_ref() {
+        let year = FinancialYear {
+            start: books.company.fy_start,
+        }
+        .label();
+        return CompanyWords::Named(books.company.name.clone(), fy(&year));
+    }
+    match &ctx.opening {
+        Some(Opening::Named { name, year }) => CompanyWords::Named(name.clone(), fy(year)),
+        Some(Opening::Unnamed) => CompanyWords::Loading(ctx.tr.t("topbar.company_loading")),
+        None => CompanyWords::NoCompany(ctx.tr.t("topbar.no_company")),
+    }
+}
+
+/// Width of the skeleton block in the company chip, in points (the mock's 140 px in
+/// `home.loading-unnamed`).
+const COMPANY_SKELETON: f32 = 140.0;
 
 /// A theme's name in `tr`.
 #[must_use]
@@ -238,18 +254,25 @@ fn left_chips(
         );
         return cmds;
     }
-    let parts = company_parts(ctx);
-    let company = match &parts {
-        Some((name, fy)) => Chip {
+    let words = company_words(ctx);
+    let company = match &words {
+        CompanyWords::Named(name, fy) => Chip {
             icon: Some(Icon::Building),
             bold: Some(name.as_str()),
             text: fy.as_str(),
             key: Some("F3"),
-            tint: None,
+            ..Chip::default()
         },
-        None => Chip {
+        CompanyWords::Loading(label) => Chip {
             icon: Some(Icon::Building),
-            text: &ctx.tr.t("topbar.no_company"),
+            key: Some("F3"),
+            skeleton: Some(COMPANY_SKELETON),
+            name: Some(label.as_str()),
+            ..Chip::default()
+        },
+        CompanyWords::NoCompany(label) => Chip {
+            icon: Some(Icon::Building),
+            text: label.as_str(),
             key: Some("F3"),
             ..Chip::default()
         },
@@ -273,7 +296,15 @@ fn left_chips(
     let lock_end = lock_parts.map(|l| date_end + GAP + chip::chip_width(ui, l));
     let show_date = date_end <= limit;
     let show_lock = show_date && lock_end.is_some_and(|end| end <= limit);
-    if chip::chip_parts(ui, company)
+    let response = match &words {
+        // The skeleton chip is one progress node named for what loads, and shimmers as the
+        // other skeletons do; it stays the F3 button.
+        CompanyWords::Loading(label) => {
+            crate::ui::skeleton::group(ui, label, |ui| chip::chip_parts(ui, company))
+        }
+        CompanyWords::Named(..) | CompanyWords::NoCompany(_) => chip::chip_parts(ui, company),
+    };
+    if response
         .on_hover_text(ctx.tr.t("topbar.switch_company_hover"))
         .clicked()
     {

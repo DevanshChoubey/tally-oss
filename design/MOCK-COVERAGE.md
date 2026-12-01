@@ -14,7 +14,7 @@ state and the mock does not; the reason is in the last column.
 
 | App screen or state | Mock state | Status |
 |---|---|---|
-| Home (default, empty, loading, AI off, nudge open) | home.default, home.empty, home.loading, home.ai-off, home.nudge-open | covered |
+| Home (default, empty, loading, loading with the name not known, AI off, nudge open) | home.default, home.empty, home.loading, home.loading-unnamed, home.ai-off, home.nudge-open | covered |
 | Command palette (default, search, voucher, ask, entry, commands, no results) | palette.* (7) | covered |
 | Ask your books (result, loading, ambiguous, unsupported, AI off) | ask.* (5) | covered |
 | Item invoice, sales (default, B2C, inter-state, item list, validation, locked, save confirm, saved) | sales-invoice.* (8) | covered |

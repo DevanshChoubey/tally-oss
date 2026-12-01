@@ -350,7 +350,7 @@ impl Screen for BillsPendingScreen {
         self.tr = ctx.tr.clone();
         self.tick(ctx.api.as_ref());
         if self.call.is_pending() || self.wanted {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         self.draw(ui, ctx.books.as_ref())
     }

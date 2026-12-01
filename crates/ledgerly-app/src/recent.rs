@@ -234,16 +234,63 @@ pub fn open_and_record(path: &Path, dir: Option<&Path>) -> Result<ledgerly_api::
     // Upgrades a file made by an older build (after a backup) and takes a due scheduled backup;
     // the home screen shows what happened (`crate::open_company`).
     let api = crate::open_company::open_company_noted(path)?;
-    note_opened(&api, path, dir);
+    let _named = note_opened(&api, path, dir);
     Ok(api)
 }
 
-/// Records the open company in the list in `dir`, if there is one.
-pub fn note_opened(api: &ledgerly_api::Api, path: &Path, dir: Option<&Path>) {
-    let Some(dir) = dir else { return };
-    let Some(entry) = describe(api, path, crate::shell::navigate::today()) else {
-        return;
-    };
+/// What [`open_and_name`] answers: the open company and its name as read from the file, or the
+/// text to show when it could not be opened.
+pub type Opened = Result<(ledgerly_api::Api, Option<crate::Opening>), String>;
+
+/// Opens the company file at `path` as [`open_and_record`] does, and also returns the company
+/// as the company chip names it while its books are read: the name and financial year read
+/// from the file just opened (never from the list, which may be older), or `None` when the
+/// file's company could not be described. Runs on the file job's thread, so reading the name
+/// does not hold up the window.
+///
+/// # Errors
+/// The text to show when the file cannot be opened.
+pub fn open_and_name(path: &Path, dir: Option<&Path>) -> Opened {
+    let api = crate::open_company::open_company_noted(path)?;
+    let entry = describe(&api, path, crate::shell::navigate::today());
+    let named = entry.as_ref().map(opening_of);
+    if let (Some(dir), Some(entry)) = (dir, entry) {
+        // The list is a convenience; a failed write must not stop the company opening.
+        let _unrecorded = record(dir, entry);
+    }
+    Ok((api, named))
+}
+
+/// The company at `path`, open in `api`, as the company chip names it while its books are read
+/// (read from the file), or `None` when it could not be described. It reads the books, so call
+/// it off the window's thread.
+#[must_use]
+pub fn opening_from_file(api: &ledgerly_api::Api, path: &Path) -> Option<crate::Opening> {
+    describe(api, path, crate::shell::navigate::today())
+        .as_ref()
+        .map(opening_of)
+}
+
+/// The company chip's words for a company described from its file.
+fn opening_of(entry: &RecentCompany) -> crate::Opening {
+    crate::Opening::Named {
+        name: entry.name.clone(),
+        year: entry.financial_year.clone(),
+    }
+}
+
+/// Records the open company in the list in `dir`, if there is one. Returns the company as the
+/// chip names it while its books are read (read from the file), or `None` with no list or when
+/// it could not be described.
+pub fn note_opened(
+    api: &ledgerly_api::Api,
+    path: &Path,
+    dir: Option<&Path>,
+) -> Option<crate::Opening> {
+    let dir = dir?;
+    let entry = describe(api, path, crate::shell::navigate::today())?;
+    let named = opening_of(&entry);
     // The list is a convenience; a failed write must not stop the company opening.
     let _unrecorded = record(dir, entry);
+    Some(named)
 }

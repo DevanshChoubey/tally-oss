@@ -295,6 +295,7 @@ fn the_screen_gets_its_tax_block_from_the_worker_and_accept_posts() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
 
     until(&mut screen, &mut app, "tax block", |s, m| {
@@ -368,6 +369,7 @@ fn an_invoice_with_a_round_off_shows_unsupported_and_does_not_save() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     until(&mut screen, &mut app, "answer", |s, m| {
         matches!(s.gst_status(m), GstStatus::Unsupported(_))
@@ -429,6 +431,7 @@ fn the_form_stays_on_screen_while_the_post_is_pending() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     until(&mut screen, &mut app, "tax block", |s, m| {
         matches!(s.gst_status(m), GstStatus::Computed(_))

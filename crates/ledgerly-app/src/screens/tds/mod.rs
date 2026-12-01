@@ -1677,7 +1677,7 @@ impl Screen for TdsScreen {
             }
         }
         if self.busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         action
     }

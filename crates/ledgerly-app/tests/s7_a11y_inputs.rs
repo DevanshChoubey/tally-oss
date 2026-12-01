@@ -244,6 +244,7 @@ fn voucher_entry_fields_read_their_captions() {
             company_file: None,
             recent_dir: None,
             reset_to_home: false,
+            opening: None,
         };
         let update = tree(&ctx, 3, |ui| {
             let _ = screen.ui(ui, &mut app);
@@ -267,6 +268,7 @@ fn masters_ledger_form_fields_read_their_captions() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let mut screen = MastersScreen::creating_ledger("Ramesh Kirana");
     // The create form is the mock's compact one; Alias and Opening balance sit under "More details".
@@ -294,6 +296,7 @@ fn masters_create_ledger_form_is_compact_until_more_details_is_opened() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let mut screen = MastersScreen::creating_ledger("Ramesh Kirana");
     let update = tree(&ctx, 3, |ui| {
@@ -414,6 +417,7 @@ fn tab_in_a_voucher_skips_the_entries_of_the_open_ledger_list() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let mut body = |ui: &mut Ui| {
         let _ = screen.ui(ui, &mut app);

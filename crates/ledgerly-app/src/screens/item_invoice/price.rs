@@ -293,7 +293,7 @@ impl ItemInvoiceScreen {
         }
         self.prices.settled = !busy;
         if busy {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 

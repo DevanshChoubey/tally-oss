@@ -326,7 +326,7 @@ impl VoucherEntryScreen {
         if let Some(worker) = ctx.api.as_ref()
             && self.forex_class.drive(worker, self.draft.type_id, date)
         {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let action = if self.posting.is_some() {
             ScreenAction::Stay

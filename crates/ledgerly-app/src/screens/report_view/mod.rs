@@ -1092,7 +1092,7 @@ impl ReportViewScreen {
             self.set_period(period);
         }
         if self.is_loading() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         match &self.notice {
             Some(Notice::Error(s)) => draw_error(ui, s),
@@ -1945,7 +1945,7 @@ impl Screen for ReportViewScreen {
         self.print.run_update(ctx.api.as_ref());
         self.run_print_request(ctx.api.as_ref());
         if self.is_exporting() || self.print.is_busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         action
     }

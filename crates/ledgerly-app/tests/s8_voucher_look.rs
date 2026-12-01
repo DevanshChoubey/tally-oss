@@ -173,6 +173,7 @@ fn draw(s: &mut VoucherEntryScreen, b: &Books, frames: usize) {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let ctx = egui::Context::default();
     for _ in 0..frames {

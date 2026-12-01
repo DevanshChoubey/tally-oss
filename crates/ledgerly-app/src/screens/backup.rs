@@ -1029,7 +1029,7 @@ impl Screen for BackupScreen {
         }
         self.collect(ctx);
         if self.busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         self.keys_pressed(ui, ctx);
         let title = self.title(&ctx.tr);

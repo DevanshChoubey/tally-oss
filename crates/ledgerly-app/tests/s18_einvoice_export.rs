@@ -319,6 +319,7 @@ fn ctrl_e_on_a_saved_sales_invoice_writes_its_json_and_says_where() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     until(&mut screen, &mut app, "tax block", |s, m| {
         matches!(s.gst_status(m), GstStatus::Computed(_))

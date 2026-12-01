@@ -3457,8 +3457,13 @@ enum Inject {
     HoldWorker,
     /// Takes the books from the shell, as if they were still being read: with the worker held,
     /// the shell's fetch of them never answers, so a form waits for its masters (s28,
-    /// `sales-invoice.loading`).
+    /// `sales-invoice.loading`). The company chip keeps the name and year of the company, as an
+    /// open from the Start list leaves them (read from the file, `recent::open_and_name`).
     DropBooks,
+    /// Takes the books and the lock date from the shell and leaves the company opening with no
+    /// name known, as an open with no list to read the name from leaves it (`hand_over`): the
+    /// skeleton company chip (s28, `home.loading-unnamed`).
+    OpenUnnamed,
     /// Puts the screen this builds (from the capture folder) on top of the active tab: a prepared
     /// state no key reaches the same way twice, such as a recovery key (drawn at random when the
     /// file is encrypted) shown as the mock's fixed one (S23).
@@ -3785,6 +3790,13 @@ impl Shot {
     /// [`Inject::DropBooks`]).
     fn drop_books(mut self) -> Self {
         self.after.push(Inject::DropBooks);
+        self
+    }
+
+    /// The same shot with the company left opening and no name known (see
+    /// [`Inject::OpenUnnamed`]).
+    fn open_unnamed(mut self) -> Self {
+        self.after.push(Inject::OpenUnnamed);
         self
     }
 
@@ -5815,6 +5827,13 @@ fn light_shots() -> Vec<Shot> {
         // The worker is held, so the first refresh of the tiles never answers: the skeleton.
         shot("home.loading", &[])
             .on(Fixture::GodavariHeld)
+            .expect("Home", None),
+        // The company is left opening with no name known and its books behind the hold: the
+        // Home skeleton under a skeleton company chip, with no lock chip.
+        shot("home.loading-unnamed", &[])
+            .on(Fixture::GodavariHeld)
+            .open_unnamed()
+            .wait(30)
             .expect("Home", None),
         // The report's request waits behind the hold: the computing card.
         shot("balance-sheet.loading", &[(Key::B, NONE)])
@@ -8587,6 +8606,7 @@ impl eframe::App for Snapshots {
                 | Inject::WheelToTop(_) => 0,
                 Inject::HoldWorker
                 | Inject::DropBooks
+                | Inject::OpenUnnamed
                 | Inject::PushScreen(_)
                 | Inject::Key(..)
                 | Inject::Text(_)
@@ -8624,7 +8644,22 @@ impl eframe::App for Snapshots {
                 Inject::HoldWorker => {
                     self.held = self.shell.app_ctx_mut().api.as_ref().map(ApiWorker::hold);
                 }
-                Inject::DropBooks => self.shell.app_ctx_mut().books = None,
+                Inject::DropBooks => {
+                    let app = self.shell.app_ctx_mut();
+                    app.opening = app.books.take().map(|books| ledgerly_app::Opening::Named {
+                        name: books.company.name.clone(),
+                        year: ledgerly_core::FinancialYear {
+                            start: books.company.fy_start,
+                        }
+                        .label(),
+                    });
+                }
+                Inject::OpenUnnamed => {
+                    let app = self.shell.app_ctx_mut();
+                    app.books = None;
+                    app.lock_date = None;
+                    app.opening = Some(ledgerly_app::Opening::Unnamed);
+                }
                 Inject::ScriptFile(file) => {
                     ledgerly_app::ui::dialogs::script_open_file(file.write(&self.out));
                 }

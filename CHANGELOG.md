@@ -16,8 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   announced to screen readers as "Loading <screen>", and the colours follow the theme, including
   high contrast.
 - **Reduce motion** (round s28). A switch on Backups and updates, Updates tab (key M), and a
-  "Reduce motion" command in the palette, keep the loading blocks still. The choice is kept in
-  the user's config folder (`reduce-motion.toml`), outside every company file.
+  "Reduce motion" command in the palette, keep the loading blocks still. With it on, a screen
+  that waits checks for its answer four times a second instead of on every frame. The choice is
+  kept in the user's config folder (`reduce-motion.toml`), outside every company file.
+- **The company chip while a company opens** (round s28). While the books of a company just
+  opened are read, the top bar names it, with its financial year, as read from the company file
+  (never from an older entry in the recent list), instead of "No company open". When no name is
+  known yet, the chip shows a loading block until the books arrive.
 - **Stock reports and notes from the command line** (round s27). `ledgerly export stock
   stock-summary | godown-summary | batch-summary` writes the report as CSV or XLSX, with the
   same figures as the screens. `ledgerly stock note` posts a delivery note, receipt note,

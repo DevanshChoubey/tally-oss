@@ -947,7 +947,7 @@ impl Screen for Cmp08Screen {
         self.tr = ctx.tr.clone();
         self.tick(ctx.api.as_ref());
         if self.call.is_pending() || self.wanted.is_some() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         self.draw(ui)
     }

@@ -1608,7 +1608,7 @@ impl Screen for GstScreen {
         self.ai_tier = crate::release::effective_tier(ctx.ai_tier);
         self.tick(ctx.api.as_ref());
         if self.is_loading() || self.explain.is_busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         // Alt+U on GSTR-3B opens the unpaid purchase bills (the 180-day rule) of the registration.
         let unpaid = self.tab == GstTab::Gstr3b

@@ -1225,7 +1225,7 @@ impl Screen for PayrollScreen {
             }
         }
         if self.busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         action
     }

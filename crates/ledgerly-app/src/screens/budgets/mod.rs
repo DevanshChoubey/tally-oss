@@ -561,7 +561,7 @@ impl Screen for BudgetsScreen {
             self.tick(w);
         }
         if self.is_busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let open = self.handle_keys(ui, worker);
         egui::ScrollArea::vertical()

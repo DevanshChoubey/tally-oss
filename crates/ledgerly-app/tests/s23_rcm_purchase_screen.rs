@@ -297,6 +297,7 @@ fn with_the_worker_the_marked_purchase_shows_the_tax_owed_and_saves_without_tax_
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let ctx = egui::Context::default();
     let frame = |s: &mut ItemInvoiceScreen, app: &mut AppCtx| {
@@ -373,6 +374,7 @@ fn with_the_worker_a_marked_purchase_without_a_supply_date_shows_the_engines_ref
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let ctx = egui::Context::default();
     for _ in 0..2000 {
@@ -416,6 +418,7 @@ fn pressing_f12_on_the_purchase_screen_flips_the_mark_and_the_key_bar_says_so() 
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let ctx = egui::Context::default();
     let input = RawInput {

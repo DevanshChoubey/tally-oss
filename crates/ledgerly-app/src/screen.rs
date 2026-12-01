@@ -132,9 +132,27 @@ pub struct AppCtx {
     pub company_file: Option<std::path::PathBuf>,
     /// Where the list of recent companies lives, when the app keeps one (the F3 switch reads it).
     pub recent_dir: Option<std::path::PathBuf>,
+    /// A company was just handed to a worker and its books are not read yet: the company chip
+    /// names it from what the opener read from the file, or is a skeleton chip when no name is
+    /// known. `None` once the books are in (or could not be read) and while no company opens.
+    pub opening: Option<Opening>,
     /// A company was just opened from the Start screen, the switch or the gate: the shell closes
     /// every tab and shows the new company's home, so no screen of the old company stays open.
     pub reset_to_home: bool,
+}
+
+/// The company being opened, as the company chip names it before its books are read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Opening {
+    /// The opener read the name and the financial year from the company file.
+    Named {
+        /// The company's name.
+        name: String,
+        /// The financial year as its label, for example `2026-27`.
+        year: String,
+    },
+    /// No name is known: the chip is a skeleton until the books arrive.
+    Unnamed,
 }
 
 /// Who is signed in to the open company, as `ledgerly_api::UserAccount` names them.

@@ -1213,7 +1213,7 @@ impl Screen for ChequesScreen {
             self.tick(w);
         }
         if self.is_busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         self.handle_keys(ui, worker);
         egui::ScrollArea::vertical()

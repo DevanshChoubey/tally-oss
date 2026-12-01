@@ -53,6 +53,7 @@ fn ctx(books: &Books) -> AppCtx {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     }
 }
 

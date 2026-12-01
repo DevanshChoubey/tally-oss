@@ -523,7 +523,7 @@ impl Screen for ImportScreen {
         self.tick();
         self.check.tick(ctx.api.as_ref());
         if self.busy() || self.check.preview_open() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         // The print preview takes the screen and its keys (Ctrl+P saves, Enter updates, Esc
         // closes), so neither Enter nor Esc reaches the import below it.
