@@ -309,6 +309,30 @@ fn a_row_belongs_to_the_quarter_of_its_voucher_date() {
     assert!(why.contains("2026-07-01"), "{why}");
 }
 
+/// The screen's Form 24Q rows follow the same rule as the file: June's salary posted on 1 July
+/// is a row of quarter 2, not of quarter 1 (Form 138 DD field 19, "Date of payment / credit ...
+/// shall fall within the quarter"). Provenance: `derived` from that field's remark.
+///
+/// Seen failing: `form_24q` placed rows by the salary period, so quarter 1 listed three rows.
+#[test]
+fn the_screen_rows_belong_to_the_quarter_of_their_voucher_date() {
+    let (_dir, mut api) = paid_books();
+    salary_month(&mut api, 2026, 6, date!(2026 - 07 - 01), 9103);
+    let q1 = value(api.form_24q(1));
+    let q2 = value(api.form_24q(2));
+    let dates = |rows: &[ledgerly_api::payroll::reports::TdsRow]| {
+        rows.iter()
+            .filter(|r| !r.tax_deducted.is_zero())
+            .map(|r| r.date)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        dates(&q1),
+        vec![date!(2026 - 04 - 30), date!(2026 - 05 - 31)]
+    );
+    assert_eq!(dates(&q2), vec![date!(2026 - 07 - 01)]);
+}
+
 /// What the books do not settle is refused: a challan without its counterfoil, Q4 (not
 /// published), an earlier regular statement without its token, and (by the payroll engine) a
 /// reimbursement paid with taxed salary.
