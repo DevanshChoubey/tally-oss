@@ -887,7 +887,7 @@ impl ReviewScreen {
                                     .color(t.text),
                             ),
                             None => ui.label(
-                                egui::RichText::new(crate::i18n::lit("none"))
+                                egui::RichText::new(format::EMPTY)
                                     .font(egui::FontId::proportional(crate::theme::TEXT_BODY))
                                     .color(t.text_3),
                             ),

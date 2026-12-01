@@ -365,8 +365,13 @@ pub fn shown_label(label: &str, tr: &Tr) -> String {
         "Plain-words entry" => "sidebar.plain_words",
         "Day book" => "sidebar.day_book",
         "Balance sheet" => "sidebar.balance_sheet",
+        "Trial balance" => "sidebar.trial_balance",
+        "Profit and loss" => "sidebar.profit_loss",
+        "Stock summary" => "sidebar.stock_summary",
         "Masters" => "sidebar.masters",
         "GST returns" => "sidebar.gst_returns",
+        "TDS" => "sidebar.tds",
+        "Payroll" => "sidebar.payroll",
         "Bank reconciliation" => "sidebar.bank_recon",
         "AI and privacy" => "sidebar.ai_privacy",
         "Keyboard map" => "sidebar.keymap",
@@ -399,13 +404,14 @@ pub fn entry_icon(label: &str) -> Option<Icon> {
         "Home" => Icon::Home,
         "Review queue" => Icon::Inbox,
         "Sales" => Icon::Sale,
-        "Purchase" => Icon::Purchase,
+        "Purchase" | "Stock summary" => Icon::Purchase,
         "Payment" => Icon::Pay,
         "Receipt" => Icon::Recv,
         "Plain-words entry" => Icon::Chat,
         "Day book" => Icon::Book,
         "Balance sheet" => Icon::Scale,
-        "Masters" => Icon::Users,
+        "Trial balance" | "Profit and loss" | "TDS" => Icon::File,
+        "Masters" | "Payroll" => Icon::Users,
         "GST returns" => Icon::Gst,
         "Bank reconciliation" => Icon::Bank,
         "AI and privacy" => Icon::Shield,
@@ -431,6 +437,33 @@ pub(super) fn sidebar(
     tr: &Tr,
 ) -> Vec<ChromeCmd> {
     let mut cmds = Vec::new();
+    // The footer keeps the bottom; the rows above it scroll when the window is too short for
+    // them (`nav.side{overflow:auto}`, UX review F-26 added rows).
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        if !rail {
+            footer(ui, !no_company, t, tr);
+        }
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    sidebar_rows(ui, rail, selected, no_company, t, tr, &mut cmds);
+                });
+        });
+    });
+    cmds
+}
+
+/// The groups and their rows of [`sidebar`], inside its scroll area.
+fn sidebar_rows(
+    ui: &mut Ui,
+    rail: bool,
+    selected: Option<&'static str>,
+    no_company: bool,
+    t: &Tokens,
+    tr: &Tr,
+    cmds: &mut Vec<ChromeCmd>,
+) {
     ui.spacing_mut().item_spacing.y = 1.0;
     for group in visible_groups() {
         if !rail {
@@ -445,10 +478,6 @@ pub(super) fn sidebar(
             }
         }
     }
-    if !rail {
-        footer(ui, !no_company, t, tr);
-    }
-    cmds
 }
 
 /// The sidebar rows that open without a company: the keyboard map, AI and privacy, and the

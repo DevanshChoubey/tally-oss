@@ -269,6 +269,11 @@ fn a_purchase_ledger_without_an_hsn_shows_not_computed_and_the_reason() {
     let (s, books) = run(None, None, "s16_itc_line_no_hsn.ledgerly");
     let (label, value) = s.eligible_itc_line(&books.masters).unwrap();
     assert_eq!(label, "Input credit eligible before the 2B match");
-    assert!(value.starts_with("Not computed: "), "{value}");
+    // Round s29 (copy guide): the reason alone, no "Not computed" label, and never a figure.
+    assert!(!value.contains("Not computed"), "{value}");
+    assert!(
+        !value.chars().next().is_some_and(|c| c.is_ascii_digit()),
+        "{value}"
+    );
     assert!(value.contains("HSN/SAC"), "{value}");
 }

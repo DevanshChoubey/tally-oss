@@ -393,7 +393,7 @@ fn draw_foot(ui: &mut Ui, report: &ViewReport, balance: &VerticalBalance) {
     }
     for line in &report.notes {
         ui.label(
-            egui::RichText::new(line.as_str())
+            egui::RichText::new(crate::ui::format::dates_in_text(line))
                 .size(TEXT_META)
                 .color(t.text_2),
         );

@@ -669,8 +669,9 @@ fn draw_rows(
                 a11y::name(ui, &response, Role::Row, &line_name(row));
                 a11y::focus_ring(ui, &response, rect);
                 if is_band(&report.columns, row) {
-                    // `band()`: the whole row on `accent-soft`, selected or not.
-                    ui.painter().rect_filled(rect, 0.0, tokens(ui).accent_soft);
+                    // `band()`: the whole row on the quiet `surface-2`, never the selection's
+                    // tint, so a band never reads as a second selected row (UX review F-22).
+                    ui.painter().rect_filled(rect, 0.0, tokens(ui).surface_2);
                 }
                 paint_line(ui, rect, cols, &report.columns, row, state);
                 if state.selected {
@@ -728,7 +729,7 @@ fn line_is_emphasised(headings: &[String], kind: ViewRowKind) -> bool {
     emphasised(kind) && !(kind == ViewRowKind::Group && is_two_sided(headings))
 }
 
-/// Whether `row` is a band of the two-sided account ("Trading account"), drawn on `accent-soft`.
+/// Whether `row` is a band of the two-sided account ("Trading account"), drawn on `surface-2`.
 fn is_band(headings: &[String], row: &ViewRow) -> bool {
     row.kind == ViewRowKind::Text && is_two_sided(headings)
 }

@@ -629,7 +629,7 @@ impl StockJournalScreen {
                 {
                     String::new()
                 } else {
-                    crate::i18n::lit("Not computed")
+                    crate::ui::format::EMPTY.to_owned()
                 }
             },
             format_inr,

@@ -833,7 +833,7 @@ impl StockNoteScreen {
                 if self.draft.rows.iter().all(super::NoteRow::is_blank) {
                     String::new()
                 } else {
-                    crate::i18n::lit("Not computed")
+                    crate::ui::format::EMPTY.to_owned()
                 }
             },
             format_inr,

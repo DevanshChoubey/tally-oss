@@ -376,18 +376,24 @@ fn right_items(
         ThemeKind::Light => Icon::Sun,
         ThemeKind::Dark | ThemeKind::HighContrast => Icon::Contrast,
     };
-    if chip::icon_button(
+    // A small menu of the themes with the current one checked, not a button that cycles (UX
+    // review F-42).
+    let button = chip::icon_button(
         ui,
         theme_icon,
         &ctx.tr.tf(
             "topbar.theme_hover",
             &[("theme", &theme_name(theme, &ctx.tr))],
         ),
-    )
-    .clicked()
-    {
-        cmds.push(ChromeCmd::CycleTheme);
-    }
+    );
+    let _menu = egui::Popup::menu(&button).show(|ui| {
+        for kind in [ThemeKind::Light, ThemeKind::Dark, ThemeKind::HighContrast] {
+            if ui.radio(kind == theme, theme_name(kind, &ctx.tr)).clicked() {
+                cmds.push(ChromeCmd::SetTheme(kind));
+                ui.close();
+            }
+        }
+    });
     let response = if ai_reading && crate::release::ai_enabled() {
         // The new company's tier is still being read: a skeleton chip, never the tier of the
         // company open before (in a release with no AI the chip is always "AI off").

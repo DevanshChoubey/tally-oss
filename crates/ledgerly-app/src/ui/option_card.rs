@@ -27,6 +27,9 @@ pub const GRID_GAP: f32 = 12.0;
 /// ([`selected_stroke`]).
 pub const SELECTED_INSET: f32 = 1.0;
 
+/// [`SELECTED_INSET`] in whole points, for the padding an unchosen card adds in its place.
+const SELECTED_INSET_PX: i8 = 1;
+
 /// The chosen card's edge in `kind`: the accent border at the theme's width (`var(--bw)`) and
 /// the 1 px inset accent shadow, so 2 px, or 3 px in high contrast.
 #[must_use]
@@ -142,7 +145,10 @@ pub fn option_card(
         clippy::float_arithmetic,
         reason = "the card's padding and edge, both sides"
     )]
-    let frame_extra = 2.0 * (f32::from(PAD_Y) + stroke.width);
+    let frame_extra = 2.0 * (f32::from(PAD_Y) + selected_stroke(k));
+    // An unchosen card pads by the inset the chosen card's edge adds, so choosing a card moves
+    // nothing inside it (UX review F-45).
+    let pad = if card.selected { 0 } else { SELECTED_INSET_PX };
     let mut icon_rect = Rect::NOTHING;
     let mut title_rect = Rect::NOTHING;
     let mut natural = 0.0;
@@ -150,7 +156,7 @@ pub fn option_card(
         .fill(fill)
         .stroke(stroke)
         .corner_radius(RADIUS_M)
-        .inner_margin(Margin::symmetric(PAD_X, PAD_Y))
+        .inner_margin(Margin::symmetric(PAD_X + pad, PAD_Y + pad))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             // Set before the content: egui measures a minimum height from the cursor.

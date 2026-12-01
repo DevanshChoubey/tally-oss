@@ -49,8 +49,8 @@ fn hindi_unsupported_words_come_from_the_hindi_file() {
         "after ITC",
     );
     let v = kpi_view_in(&k, &tr);
-    assert_eq!(v.value_text, tr.t("home.not_supported"));
-    assert_ne!(v.value_text, "Not supported yet");
+    // Round s29 (UX review F-29): a muted em dash in every language, never red words.
+    assert_eq!(v.value_text, "\u{2014}");
     assert!(!v.value_text.chars().any(|c| c.is_ascii_digit()));
 }
 

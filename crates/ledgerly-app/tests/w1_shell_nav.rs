@@ -199,7 +199,8 @@ fn the_sidebar_shows_the_mock_entries() {
     // provenance: derived from the sidebar groups of design/mock-v2/DESIGN.md ("Side bar groups":
     // Enter is Sales F8, Purchase F9, Payment F5, Receipt F6, Plain-words entry). Purchase opens
     // the invoice screen (tests/w2_purchase_invoice.rs), so its row shows, after Sales. Settings
-    // holds Backups and updates since round s23 (the mock's NAV and DESIGN.md).
+    // holds Backups and updates since round s23 (the mock's NAV and DESIGN.md). Round s29 (UX
+    // review F-26) adds Trial balance, Profit and loss, Stock summary, TDS and Payroll.
     let shown = labels();
     assert_eq!(
         shown,
@@ -212,9 +213,14 @@ fn the_sidebar_shows_the_mock_entries() {
             "Receipt",
             "Plain-words entry",
             "Day book",
+            "Trial balance",
             "Balance sheet",
+            "Profit and loss",
+            "Stock summary",
             "Masters",
             "GST returns",
+            "TDS",
+            "Payroll",
             "Bank reconciliation",
             "AI and privacy",
             "Keyboard map",

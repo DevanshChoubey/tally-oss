@@ -279,7 +279,7 @@ fn home_kpis_are_the_four_tiles_derived_by_hand() {
     );
     assert_eq!(
         view(&views, "GST cash payable, Apr").value_text,
-        "Not supported yet"
+        "\u{2014}" // round s29 (UX review F-29): a muted em dash
     );
 }
 
@@ -287,12 +287,13 @@ fn home_kpis_are_the_four_tiles_derived_by_hand() {
 fn a_balance_on_the_unusual_side_is_not_shown_as_a_plain_figure() {
     // provenance: derived. Only V1 and V2: Customer One is the only debtor and stands Cr 5,000,
     // the opposite of the usual debit side for Sundry Debtors. The tile has no side marker, so it
-    // must not show 5,000.00 as if it were owed to us (rule A1): it is "Not supported yet".
+    // must not show 5,000.00 as if it were owed to us (rule A1): it is an em dash with the reason
+    // (round s29, UX review F-29).
     let worker = ApiWorker::spawn(setup("c4_home_opposite.ledgerly", false)).unwrap();
     let views = refreshed(&worker);
 
     let receivables = view(&views, "Receivables");
-    assert_eq!(receivables.value_text, "Not supported yet");
+    assert_eq!(receivables.value_text, "\u{2014}");
     assert!(
         receivables.footnote_text.contains("opposite"),
         "{}",

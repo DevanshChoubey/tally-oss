@@ -298,6 +298,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One way to show numbers, dates and empty values** (round s29, UX review). A zero balance and an
+  empty value show "—"; quantities are grouped like amounts (1,25,000); dates read "1 Dec 2026".
+  Clipped table text ends in "…" with the full text on hover, numeric headers line up with their
+  figures, and wide windows keep content within 1200 points.
+- **Unfinished features are quiet** (round s29). Home shows "—" and "Available in a later version"
+  where a figure is not available yet; AI and privacy is one card; TDS and Payroll explain what to
+  set up first. The sidebar lists Trial balance, Profit and loss, Stock summary, TDS and Payroll.
+  The theme control is a menu. Backups shows when the last backup was taken.
 - **Company setup has five steps** (round s29, UX review). Setup no longer shows a keyboard
   step (keyboard presets are not stored in this release) or an AI step (this release has no AI):
   Start, Company, Features, Backup, Done. The Features step lists only the switches that work; the

@@ -2223,7 +2223,7 @@
    "kind": "validation-error",
    "hash": "screen=credit-note&state=validation-error",
    "title": "Credit note, quantity missing",
-   "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."
+   "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."
   },
   {
    "id": "debit-note.default",
@@ -2237,7 +2237,7 @@
    "kind": "validation-error",
    "hash": "screen=debit-note&state=validation-error",
    "title": "Debit note, quantity missing",
-   "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."
+   "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."
   },
   {
    "id": "journal.default",

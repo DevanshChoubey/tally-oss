@@ -8,7 +8,6 @@ use super::chart::{Bar, Chart};
 use super::draw::title_row;
 use crate::theme::TEXT_CAP;
 use crate::ui::card::card;
-use crate::ui::note::{NoteKind, note};
 use crate::ui::tokens;
 
 /// Height of the bar area (`.bars{height:120px}`).
@@ -37,9 +36,17 @@ pub(super) fn show(ui: &mut Ui, chart: Option<&Chart>) {
             );
             draw_bars(ui, bars);
         }
-        Some(Chart::Unsupported(reason)) => {
+        Some(Chart::Unsupported(_)) => {
+            // A later feature, said plainly in the muted colour, never as a notice (UX review
+            // F-29, F-33).
             title_row(ui, &crate::i18n::lit("Sales by month, before GST"), None);
-            note(ui, NoteKind::Info, &format!("Not supported yet. {reason}"));
+            let color = tokens(ui).text_3;
+            crate::ui::para(
+                ui,
+                &crate::i18n::t("home.later"),
+                crate::theme::TEXT_BODY,
+                color,
+            );
         }
         None => {
             // The months are on their way: one block where the bars will stand, no bar height

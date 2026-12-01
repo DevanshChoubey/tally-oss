@@ -343,29 +343,32 @@ impl TdsScreen {
         }
     }
 
+    /// TDS or TCS not set up: the neutral empty state (an icon, one sentence, the action with its
+    /// key), never a warning (UX review F-21).
     fn draw_not_enabled(&mut self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
         let tax = self.tax.label();
-        let warning = self.tr.tf("tds.off.note", &[("tax", tax)]);
-        let records = self.tr.t("tds.off.records");
+        let empty_title = self.tr.tf("tds.off.empty_title", &[("tax", tax)]);
+        let empty_text = self.tr.t("tds.off.empty_text");
+        let action = self.tr.t("tds.off.empty_action");
+        let mut record = false;
         let left = |ui: &mut Ui| {
-            note_with_icon(
-                ui,
-                NoteKind::Warn,
-                crate::ui::icon::Icon::Alert,
-                |ui, ink| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(para_text(&warning, TEXT_BODY, ink));
-                        keycap(ui, "Ctrl+Enter");
-                        ui.label(para_text(&records, TEXT_BODY, ink));
-                    });
-                },
-            );
+            card(ui, |ui| {
+                record = crate::ui::empty::empty_state_with_icon(
+                    ui,
+                    Some(crate::ui::icon::Icon::Shield),
+                    &empty_title,
+                    &empty_text,
+                    Some((None, &action, "Ctrl+Enter")),
+                );
+            });
         };
         if self.tab == TdsTab::Details {
             let mut form_clicks = Vec::new();
             split(ui, left, |ui| self.details_card(ui, None, &mut form_clicks));
             clicked.extend(form_clicks);
+            if record {
+                clicked.push(Cmd::Alter);
+            }
             return;
         }
         let needs = [
@@ -379,6 +382,9 @@ impl TdsScreen {
                 bullets(ui, &needs);
             });
         });
+        if record {
+            clicked.push(Cmd::Alter);
+        }
     }
 
     #[allow(

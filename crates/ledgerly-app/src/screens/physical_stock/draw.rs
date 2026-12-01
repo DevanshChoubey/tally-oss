@@ -450,7 +450,7 @@ impl PhysicalStockScreen {
                         Some(Book::Asking) => cell_text(ui, "\u{2026}"),
                         Some(Book::Missing(reason)) => {
                             let t = tokens(ui);
-                            let text = crate::i18n::lit("Not computed");
+                            let text = crate::ui::format::EMPTY.to_owned();
                             ui.label(para_text(&text, TEXT_BODY, t.text_2))
                                 .on_hover_text(reason);
                         }

@@ -46,8 +46,9 @@ fn an_amount_on_its_sections_own_side_drops_dr_or_cr() {
     assert_eq!(balance::amount_in(&dr(100_000), lia), "1,000.00 Dr");
     assert_eq!(balance::amount_in(&dr(65_200_000), ast), "6,52,000.00");
     assert_eq!(balance::amount_in(&cr(250_000), ast), "2,500.00 Cr");
-    assert_eq!(balance::amount_in(&dr(0), lia), "0.00");
-    assert_eq!(balance::amount_in(&cr(0), ast), "0.00");
+    // Round s29 (UX review F-36): a zero is an em dash (provenance in tests/s29_numbers.rs).
+    assert_eq!(balance::amount_in(&dr(0), lia), "\u{2014}");
+    assert_eq!(balance::amount_in(&cr(0), ast), "\u{2014}");
     let provisional = ViewCell::Provisional {
         amount: SignedAmount::dr(Paise::new(142_553_900)),
         reason: "negative stock".to_owned(),

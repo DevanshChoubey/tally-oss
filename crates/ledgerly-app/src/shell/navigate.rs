@@ -687,8 +687,13 @@ pub fn sidebar() -> Vec<SidebarGroup> {
         SidebarGroup {
             title: "Books",
             entries: vec![
+                // UX review F-26 (round s29): the statements are one click away, not only in the
+                // palette.
                 row("Day book", None, screen("day-book")),
+                row("Trial balance", None, screen("trial-balance")),
                 row("Balance sheet", None, screen("balance-sheet")),
+                row("Profit and loss", None, screen("profit-and-loss")),
+                row("Stock summary", None, screen("stock-summary")),
                 row("Masters", None, screen(MASTERS_KEY)),
             ],
         },
@@ -696,6 +701,8 @@ pub fn sidebar() -> Vec<SidebarGroup> {
             title: "Compliance",
             entries: vec![
                 row("GST returns", None, screen(GST_KEY)),
+                row("TDS", None, screen(TDS_KEY)),
+                row("Payroll", None, screen(PAYROLL_KEY)),
                 row("Bank reconciliation", None, screen(BANK_RECON_KEY)),
             ],
         },

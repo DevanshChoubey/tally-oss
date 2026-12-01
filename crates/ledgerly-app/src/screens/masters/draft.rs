@@ -836,7 +836,10 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
     let gstin = if gstin_text.is_empty() {
         None
     } else {
-        Some(Gstin::parse(gstin_text).map_err(|e| invalid("GSTIN", e.to_string()))?)
+        Some(
+            Gstin::parse(gstin_text)
+                .map_err(|e| invalid("GSTIN", super::view::gstin_message(&e)))?,
+        )
     };
     match p.registration {
         RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez => {

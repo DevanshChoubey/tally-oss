@@ -451,7 +451,7 @@ impl OrderOutstandingScreen {
                     para(
                         ui,
                         &self.tr.lit(
-                            "A line leaves the list once its quantity is met or pre-closed. A negative balance is more moved than ordered. The list comes from the stock engine.",
+                            "A line leaves the list once its quantity is met or pre-closed. A negative balance is more moved than ordered.",
                         ),
                         TEXT_META,
                         tokens(ui).text_2,

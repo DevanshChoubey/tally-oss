@@ -4,15 +4,13 @@ use ledgerly_core::{Date, DrCr, Month, Period, PeriodError, SignedAmount, format
 use thiserror::Error;
 
 use super::ViewCell;
+use crate::ui::format;
 
-/// An amount as `12,34,567.00 Dr`: Indian grouping, with the side written out.
+/// An amount as `12,34,567.00 Dr`: Indian grouping, with the side written out. A zero has no
+/// side and is shown as [`format::EMPTY`] (UX review F-36; see [`format::balance`]).
 #[must_use]
 pub fn amount_text(amount: SignedAmount) -> String {
-    let side = match amount.side {
-        DrCr::Dr => "Dr",
-        DrCr::Cr => "Cr",
-    };
-    format!("{} {side}", format_inr(amount.amount))
+    format::balance(amount)
 }
 
 fn month_abbrev(month: Month) -> &'static str {
@@ -32,11 +30,12 @@ fn month_abbrev(month: Month) -> &'static str {
     }
 }
 
-/// A date as `01-Apr-2025`.
+/// A date as `1 Apr 2025`, the one display format of every screen (UX review F-40). Typed
+/// dates keep `DD-MM-YYYY` ([`numeric_date_text`]).
 #[must_use]
 pub fn date_text(date: Date) -> String {
     format!(
-        "{:02}-{}-{}",
+        "{} {} {}",
         date.day(),
         month_abbrev(date.month()),
         date.year()
@@ -53,7 +52,7 @@ pub(super) fn numeric_date_text(date: Date) -> String {
     )
 }
 
-/// A period as `01-Apr-2025 to 31-Mar-2026`.
+/// A period as `1 Apr 2025 to 31 Mar 2026`.
 #[must_use]
 pub fn period_text(period: Period) -> String {
     format!("{} to {}", date_text(period.from()), date_text(period.to()))
@@ -66,7 +65,9 @@ pub fn period_text(period: Period) -> String {
 #[must_use]
 pub(super) fn amount_on_side(cell: &ViewCell, usual: DrCr) -> String {
     let bare = |amount: SignedAmount| {
-        if amount.amount.is_zero() || amount.side == usual {
+        if amount.amount.is_zero() {
+            format::EMPTY.to_owned()
+        } else if amount.side == usual {
             format_inr(amount.amount)
         } else {
             amount_text(amount)
@@ -93,7 +94,7 @@ pub fn cell_text(cell: &ViewCell) -> String {
     match cell {
         ViewCell::Amount(a) => amount_text(*a),
         ViewCell::Signed(p) => format_inr(*p),
-        ViewCell::Qty(q) => q.0.to_string(),
+        ViewCell::Qty(q) => format::quantity(*q),
         ViewCell::Text(s) => s.clone(),
         ViewCell::Date(d) => date_text(*d),
         ViewCell::Empty => String::new(),

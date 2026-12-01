@@ -300,7 +300,9 @@ fn apply_sets_the_context_visuals() {
         let t = theme::tokens(kind);
         let style = ctx.global_style();
         assert_eq!(style.visuals.panel_fill, t.bg, "{kind:?} panel");
-        assert_eq!(style.visuals.window_fill, t.surface, "{kind:?} window");
+        // Round s29 (UX review F-44): popovers sit on the raised surface (the mock's `.pop`,
+        // `.palette`, `.dialog` and `.ta` take `background:var(--surface-3)`).
+        assert_eq!(style.visuals.window_fill, t.surface_3, "{kind:?} window");
         assert_eq!(style.visuals.dark_mode, kind.is_dark(), "{kind:?} base");
     }
 }

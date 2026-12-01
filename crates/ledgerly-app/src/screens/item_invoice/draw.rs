@@ -43,10 +43,11 @@ use ledgerly_model::{Masters, RegistrationType, Voucher};
 
 /// The one-line purpose under the page title of an item invoice (index.html:1282). The screen asks
 /// the engine again after every edit that changes the invoice.
-const SUBTITLE: &str = "Item invoice · tax is recomputed by the GST engine on every keystroke";
+const SUBTITLE: &str = "Item invoice · GST is worked out as you type";
 
 /// The purchase screen's line (index.html:1966, `SCREENS.purchase`): the form is typed by hand.
-const PURCHASE_SUBTITLE: &str = "Typed by hand \u{b7} no bill reader \u{b7} tax is recomputed by the GST engine on every keystroke";
+const PURCHASE_SUBTITLE: &str =
+    "Typed by hand \u{b7} no bill reader \u{b7} GST is worked out as you type";
 
 /// The credit note's line (index.html:2006, `noteScreen`); CGST Act s.34(1).
 const CREDIT_NOTE_SUBTITLE: &str =
@@ -61,8 +62,10 @@ const PURCHASE_META: &str =
     "Each line is checked when you leave it. Save waits until every line is complete.";
 
 /// The one-line purpose under the page title of an accounting invoice.
-const AS_VOUCHER_SUBTITLE: &str = "As voucher mode \u{b7} ledger lines \u{b7} tax is recomputed by the GST engine on every keystroke";
-const ACCOUNTING_SUBTITLE: &str = "Accounting invoice · ledgers under Particulars; tax is recomputed by the GST engine on every keystroke";
+const AS_VOUCHER_SUBTITLE: &str =
+    "As voucher mode \u{b7} ledger lines \u{b7} GST is worked out as you type";
+const ACCOUNTING_SUBTITLE: &str =
+    "Accounting invoice · ledgers under Particulars; GST is worked out as you type";
 
 /// The subtitles of a company without GST (round s27, index.html `sales-invoice.no-gst` and
 /// `purchase.no-gst`): the same, with no word of tax.
@@ -598,19 +601,14 @@ fn einvoice_cell(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>, state:
             ui.label(RichText::new("\u{2013}").size(TEXT_BODY).color(t.text_3));
         }
         EInvoiceState::Ready => {
-            ui.horizontal(|ui| {
-                badge_with_icon(
-                    ui,
-                    BadgeKind::Accent,
-                    &crate::i18n::lit("JSON ready (INV-01)"),
-                    Some(Icon::File),
-                );
-                ui.label(
-                    RichText::new(crate::i18n::lit("upload: v1.1"))
-                        .size(TEXT_META)
-                        .color(t.text_3),
-                );
-            });
+            // The badge alone: no version note for an upload this release does not make (UX
+            // review F-33).
+            badge_with_icon(
+                ui,
+                BadgeKind::Accent,
+                &crate::i18n::lit("JSON ready (INV-01)"),
+                Some(Icon::File),
+            );
         }
         EInvoiceState::NotReady(reason) => {
             ui.horizontal_wrapped(|ui| {

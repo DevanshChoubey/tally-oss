@@ -221,11 +221,12 @@ fn a_company_without_tds_says_so_and_shows_no_figure() {
         s.feed()
     );
     assert!(
-        painted
-            .iter()
-            .any(|p| p.contains("TDS is not enabled for the company")),
+        painted.iter().any(|p| p.contains("TDS is not set up yet")),
         "{painted:?}"
     );
+    // UX review F-21 (round s29): an empty state with the one action, not an error note.
+    assert!(painted.iter().any(|p| p == "Record details"), "{painted:?}");
+    assert!(painted.iter().any(|p| p == "Ctrl+Enter"), "{painted:?}");
     assert!(!painted.iter().any(|p| p.contains(".00")), "{painted:?}");
 }
 

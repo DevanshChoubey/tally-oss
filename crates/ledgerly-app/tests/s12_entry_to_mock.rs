@@ -320,7 +320,8 @@ fn saving_an_empty_contra_names_both_problems() {
 // provenance: index.html:2146-2160 (`SCREENS.contra`, validation-error): the refused contra lists
 // both lines with what each still needs ("Pick the account the money goes to" on the Dr line,
 // "Pick the account the money comes from" on the Cr line), the first amount reads "blank", the
-// second "0.00", and the foot box says "Not computed" for the transfer and for the cash after it.
+// second "0.00", and the foot box shows an em dash for the transfer and for the cash after it
+// (round s29, copy guide: "Not computed" was internal wording).
 #[test]
 fn a_refused_empty_contra_lists_both_lines_and_says_what_each_needs() {
     let b = books();
@@ -332,7 +333,7 @@ fn a_refused_empty_contra_lists_both_lines_and_says_what_each_needs() {
         "Pick the account the money comes from",
         "blank",
         "0.00",
-        "Not computed",
+        "\u{2014}",
         "Cash after",
     ] {
         assert!(shown.iter().any(|t| t == want), "no {want:?} in {shown:?}");

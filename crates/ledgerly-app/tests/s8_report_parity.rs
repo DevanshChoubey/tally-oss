@@ -84,7 +84,8 @@ fn figures_in_the_debit_and_credit_columns_drop_the_side_word() {
     );
     assert_eq!(generic::column_cell_text("Credit", &cr(5_000)), "50.00");
     assert_eq!(generic::column_cell_text("Debit", &cr(5_000)), "50.00 Cr");
-    assert_eq!(generic::column_cell_text("Credit", &dr(0)), "0.00");
+    // Round s29 (UX review F-36): a zero is an em dash (provenance in tests/s29_numbers.rs).
+    assert_eq!(generic::column_cell_text("Credit", &dr(0)), "\u{2014}");
     assert_eq!(generic::column_cell_text("Balance", &dr(5_000)), "50.00 Dr");
 }
 

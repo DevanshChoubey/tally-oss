@@ -21,7 +21,6 @@ const KEYS: &[&str] = &[
     "voucher_view.no_company_export",
     "lit.json_ready_inv_01",
     "lit.not_ready",
-    "lit.upload_v1_1",
     "edoc.open_title",
     "edoc.no_company",
     "edoc.not_read",

@@ -297,7 +297,7 @@ impl PayrollScreen {
                             );
                             clicked.extend(cmds.into_iter().map(Cmd::Master));
                         } else {
-                            self.draw_not_set(ui);
+                            self.draw_not_set(ui, &mut clicked);
                         }
                     }
                     PayrollFeed::Ready(data) => match self.tab {
@@ -338,15 +338,26 @@ impl PayrollScreen {
     fn draw_head(&self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
         let tr = &self.tr;
         let subtitle = self.subtitle_text(tr);
+        // With no payroll set up there is nothing to process: the button is disabled and says
+        // why on hover (UX review F-21).
+        let unset = matches!(
+            self.feed,
+            PayrollFeed::NotSet { .. } | PayrollFeed::NotMaintained { .. }
+        );
         crate::ui::page_head::page_head(ui, &tr.t("payroll.title"), Some(&subtitle), |ui| {
-            if button(
-                ui,
-                &tr.t("payroll.tab.process"),
-                Some("Ctrl+F4"),
-                ButtonKind::Secondary,
-            )
-            .clicked()
-            {
+            let response = ui
+                .add_enabled_ui(!unset, |ui| {
+                    button(
+                        ui,
+                        &tr.t("payroll.tab.process"),
+                        Some("Ctrl+F4"),
+                        ButtonKind::Secondary,
+                    )
+                })
+                .inner;
+            if unset {
+                response.on_disabled_hover_text(tr.t("payroll.process.unset_reason"));
+            } else if response.clicked() {
                 clicked.push(Cmd::Process);
             }
         });
@@ -431,9 +442,10 @@ impl PayrollScreen {
         );
     }
 
-    fn draw_not_set(&self, ui: &mut Ui) {
+    /// No payroll settings yet: the neutral empty state (an icon, one sentence, the action with
+    /// its key) and what payroll needs beside it. Nothing here is a warning (UX review F-21).
+    fn draw_not_set(&self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
         let tr = &self.tr;
-        let warning = tr.t("payroll.off.note");
         let needs = [
             tr.t("payroll.off.need1"),
             tr.t("payroll.off.need2"),
@@ -442,14 +454,17 @@ impl PayrollScreen {
         split(
             ui,
             |ui| {
-                note_with_icon(
-                    ui,
-                    NoteKind::Warn,
-                    crate::ui::icon::Icon::Alert,
-                    |ui, ink| {
-                        ui.add(egui::Label::new(para_text(&warning, TEXT_BODY, ink)).wrap());
-                    },
-                );
+                card(ui, |ui| {
+                    if crate::ui::empty::empty_state_with_icon(
+                        ui,
+                        Some(crate::ui::icon::Icon::Users),
+                        &tr.t("payroll.off.empty_title"),
+                        &tr.t("payroll.off.empty_text"),
+                        Some((None, &tr.t("payroll.off.empty_action"), "Ctrl+Enter")),
+                    ) {
+                        clicked.push(Cmd::Settings);
+                    }
+                });
             },
             |ui| {
                 card(ui, |ui| {

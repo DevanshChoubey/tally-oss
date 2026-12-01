@@ -276,7 +276,7 @@ pub(super) fn draw_empty(ui: &mut Ui, report: &ViewReport) -> (Option<Action>, R
                 .chain([NOT_RECORDED])
             {
                 ui.label(
-                    egui::RichText::new(crate::i18n::lit(line))
+                    egui::RichText::new(crate::ui::format::dates_in_text(&crate::i18n::lit(line)))
                         .size(TEXT_META)
                         .color(t.text_3),
                 );
@@ -439,7 +439,7 @@ pub(super) fn draw(
                 .chain([NOT_RECORDED])
             {
                 ui.label(
-                    egui::RichText::new(crate::i18n::lit(line))
+                    egui::RichText::new(crate::ui::format::dates_in_text(&crate::i18n::lit(line)))
                         .size(TEXT_META)
                         .color(t.text_3),
                 );

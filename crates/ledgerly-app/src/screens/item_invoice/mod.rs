@@ -447,7 +447,8 @@ pub(super) fn itc_line_text(block: &GstBlock) -> Option<(String, String)> {
             format::amount(itc.eligible),
             format::amount(itc.not_claimable)
         ),
-        Outcome::Unsupported(u) => format!("Not computed: {}", u.reason),
+        // The engine's reason alone, in place of the figure (copy guide, round s29).
+        Outcome::Unsupported(u) => u.reason.clone(),
     };
     Some((
         "Input credit eligible before the 2B match".to_owned(),
@@ -1035,7 +1036,7 @@ impl ItemInvoiceScreen {
     }
 
     /// The line under a purchase's tax box: its caption and the engine's eligible input credit,
-    /// or "Not computed" with the engine's reason. `None` unless the engine's answer for this
+    /// or the engine's reason. `None` unless the engine's answer for this
     /// exact invoice is on screen and it is a purchase. The figure is the engine's; the screen
     /// only formats it. It is the credit before the 2B match: the s.16(2) conditions cannot be
     /// known on a draft.

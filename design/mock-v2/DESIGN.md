@@ -50,8 +50,8 @@ bar, the palette and direct keys.
 |---|---|
 | Overview | Home, Review queue (count of open proposals) |
 | Enter | Sales `F8`, Purchase `F9`, Payment `F5`, Receipt `F6`, Plain-words entry |
-| Books | Day book, Balance sheet, Masters |
-| Compliance | GST returns (GSTR-1, GSTR-3B, 2B and IMS), Bank reconciliation |
+| Books | Day book, Trial balance, Balance sheet, Profit and loss, Stock summary, Masters (round s29, UX review F-26) |
+| Compliance | GST returns (GSTR-1, GSTR-3B, 2B and IMS), TDS, Payroll, Bank reconciliation |
 | Settings | AI and privacy, Keyboard map `?`, Backups and updates, Company setup |
 
 ### Command palette (`Ctrl+K`, also `Alt+G` and `Ctrl+G`)

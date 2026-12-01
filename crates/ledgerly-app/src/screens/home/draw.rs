@@ -150,6 +150,7 @@ pub(super) fn figures(
     ui.add_space(match lower.ai {
         AiPanel::Off => SPACE_3,
         AiPanel::Placeholder => ENTRY_GAP,
+        AiPanel::NotInRelease => 0.0,
     });
     let per_row = tile_columns(ui.available_width());
     let mut rects = Vec::new();
@@ -351,11 +352,13 @@ fn skeleton_body(ui: &mut Ui) {
     );
 }
 
-/// The one line above the tiles: the AI-off note, or the plain-words entry line. The entry is
-/// drawn in the mock's `.qe` box (strong border, radius 10, the spark icon) but says in words
-/// that nothing runs it in this build; it takes no typing.
+/// The one line above the tiles: the AI-off note, or the plain-words entry line, or nothing in a
+/// release without the assistant. The entry is drawn in the mock's `.qe` box (strong border,
+/// radius 10, the spark icon) but says in words that nothing runs it in this build; it takes no
+/// typing.
 fn entry_bar(ui: &mut Ui, ai: AiPanel, chosen: &mut Option<HomeTarget>) {
     match ai {
+        AiPanel::NotInRelease => {}
         AiPanel::Off => {
             if icon_note(
                 ui,
@@ -550,10 +553,11 @@ fn tile(ui: &mut Ui, index: usize, view: &KpiView) -> egui::Response {
             );
             ui.label(job);
         } else {
+            // A muted dash at the figure's size: a later feature, not an error (UX review F-29).
             ui.label(
                 RichText::new(view.value_text.as_str())
-                    .font(bold_font(ui, TEXT_BODY))
-                    .color(t.bad),
+                    .font(bold_font(ui, TEXT_FIG))
+                    .color(t.text_3),
             );
         }
         ui.add_space(2.0);
@@ -638,10 +642,11 @@ pub(crate) fn title(ui: &mut Ui, text: &str) {
 
 #[cfg(test)]
 mod unsupported_tile {
-    //! An unsupported tile figure is in the error colour, as the mock's `home.gst-unsupported`.
+    //! A tile the engine cannot fill shows a muted em dash, not red words (UX review F-29, round
+    //! s29): red means a problem with the books, and a missing feature is not one.
     //!
-    //! provenance: design/mock-v2/index.html line 1135: the figure of a tile with no value is
-    //! `color:var(--bad)` at the body size.
+    //! provenance: derived from the review's recommendation ("a muted \u{2014}"); the mock's
+    //! `home.gst-unsupported` tile is changed to match.
 
     use super::*;
     use crate::theme::{self, ThemeKind};
@@ -669,8 +674,8 @@ mod unsupported_tile {
         }
         let view = KpiView {
             label: "GST cash payable".to_owned(),
-            value_text: "Not supported yet".to_owned(),
-            footnote_text: "not readable yet".to_owned(),
+            value_text: crate::ui::format::EMPTY.to_owned(),
+            footnote_text: "GSTR-3B liability: not readable yet".to_owned(),
             supported,
         };
         let ctx = egui::Context::default();
@@ -680,15 +685,16 @@ mod unsupported_tile {
         });
         let mut found = None;
         for clipped in &out.shapes {
-            walk(&clipped.shape, "Not supported yet", &mut found);
+            walk(&clipped.shape, crate::ui::format::EMPTY, &mut found);
         }
         out.drop_without_applying_deltas();
         found
     }
 
     #[test]
-    fn the_unsupported_words_are_drawn_in_the_bad_colour() {
-        let bad = theme::tokens(ThemeKind::Light).bad;
-        assert_eq!(figure_colour(false), Some(bad));
+    fn the_missing_figure_is_a_muted_dash_never_the_bad_colour() {
+        let t = theme::tokens(ThemeKind::Light);
+        assert_eq!(figure_colour(false), Some(t.text_3));
+        assert_ne!(figure_colour(false), Some(t.bad));
     }
 }

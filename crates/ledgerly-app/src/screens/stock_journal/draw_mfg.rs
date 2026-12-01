@@ -325,7 +325,7 @@ impl StockJournalScreen {
         self.draw_mfg_source(ui, base, masters, cx, &components, made.as_ref());
         let total = |p: Option<Paise>| match p {
             Some(p) => format_inr(p),
-            None if refused => crate::i18n::lit("Not computed"),
+            None if refused => crate::ui::format::EMPTY.to_owned(),
             None => String::new(),
         };
         totals(

@@ -1528,8 +1528,9 @@ impl ReportViewScreen {
         let t = crate::ui::tokens(ui);
         for line in &self.report.notes {
             // A note the catalogue knows reads in the screen's language; others stay as written.
+            // A date in it reads as every shown date does (UX review F-40).
             ui.label(
-                egui::RichText::new(crate::i18n::lit(line))
+                egui::RichText::new(crate::ui::format::dates_in_text(&crate::i18n::lit(line)))
                     .size(crate::theme::TEXT_META)
                     .color(t.text_3),
             );

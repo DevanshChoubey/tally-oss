@@ -138,6 +138,9 @@ pub fn palette_rows(keymap: &Keymap) -> Vec<PaletteEntry> {
 /// language, and the settings screen will take it over.
 pub const LANGUAGE_SETTING: &str = "language";
 
+/// The window width below which the sidebar shows as the rail (UX review F-18).
+const NARROW_WINDOW_W: f32 = 1024.0;
+
 /// The application: tabs of screen stacks, the active theme and the shared screen context.
 pub struct Shell {
     tabs: Tabs,
@@ -395,7 +398,7 @@ impl Shell {
             .show(&ctx, |ui| {
                 ui.set_max_height(rect.height());
                 egui::Frame::new()
-                    .fill(t.surface)
+                    .fill(t.surface_3)
                     .stroke(egui::Stroke::new(
                         theme::border_width(kind),
                         t.border_strong,
@@ -834,6 +837,48 @@ impl Shell {
             bottom: 0,
         });
         egui::CentralPanel::default().frame(stage).show(ui, |ui| {
+            // A wide window centres the content at its widest (UX review F-19).
+            let full = ui.available_rect_before_wrap();
+            if full.width() > theme::CONTENT_MAX_W {
+                let side = (full.width() - theme::CONTENT_MAX_W) / 2.0;
+                let rect = egui::Rect::from_min_max(
+                    egui::pos2(full.left() + side, full.top()),
+                    egui::pos2(full.right() - side, full.bottom()),
+                );
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                screen_action = self.stage_content(&mut child, trail, t, &mut cmds);
+                ui.allocate_rect(full, egui::Sense::hover());
+            } else {
+                screen_action = self.stage_content(ui, trail, t, &mut cmds);
+            }
+        });
+        if let Some(stack) = self.tabs.active_stack_mut() {
+            stack.apply(screen_action);
+        }
+        if std::mem::take(&mut self.app_ctx.reset_to_home) {
+            self.tabs = Tabs::new_for(Box::new(GatewayScreen::new()), self.app_ctx.company_epoch());
+        }
+        // A company opened during this frame: close every screen of the old one now, before
+        // anything else draws (F-01).
+        self.scope_to_company();
+        cmds
+    }
+
+    /// The stage's content in `ui`: the tab strip, breadcrumbs, the auditor banner and the top
+    /// screen. Returns what the screen asked for.
+    fn stage_content(
+        &mut self,
+        ui: &mut egui::Ui,
+        trail: &[String],
+        t: &Tokens,
+        cmds: &mut Vec<ChromeCmd>,
+    ) -> ScreenAction {
+        let mut screen_action = ScreenAction::Stay;
+        {
             // The mock has one page and no tab strip.
             if self.tabs.len() > 1 {
                 cmds.extend(chrome::tab_strip(ui, &self.tabs, t, &self.tr));
@@ -856,17 +901,8 @@ impl Shell {
                 self.screen_area = Some(ui.available_rect_before_wrap());
                 screen_action = screen.ui(ui, &mut self.app_ctx);
             }
-        });
-        if let Some(stack) = self.tabs.active_stack_mut() {
-            stack.apply(screen_action);
         }
-        if std::mem::take(&mut self.app_ctx.reset_to_home) {
-            self.tabs = Tabs::new_for(Box::new(GatewayScreen::new()), self.app_ctx.company_epoch());
-        }
-        // A company opened during this frame: close every screen of the old one now, before
-        // anything else draws (F-01).
-        self.scope_to_company();
-        cmds
+        screen_action
     }
 
     /// What the top bar waits on this frame; `opening_file` says the top screen is opening a
@@ -962,7 +998,9 @@ impl Shell {
             };
             (name, chrome::key_hints_in(&keys, can_go_back, &self.tr))
         };
-        let rail = self.rail;
+        // Below 1024 points wide the sidebar is the icon rail, whatever Ctrl+\ chose, so the
+        // screen keeps its width (UX review F-18).
+        let rail = self.rail || ui.available_width() < NARROW_WINDOW_W;
         let selected = self.selected_sidebar();
         let waits = self.waits(opening_file);
         let mut cmds = Vec::new();
@@ -1213,6 +1251,7 @@ impl Shell {
                 }
             }
             ChromeCmd::CycleTheme => self.theme = self.theme.next(),
+            ChromeCmd::SetTheme(kind) => self.theme = kind,
             ChromeCmd::Reopen(action) => {
                 if let Some(top) = self.tabs.active_stack_mut().and_then(ScreenStack::top_mut) {
                     let _went = top.reopen(action);

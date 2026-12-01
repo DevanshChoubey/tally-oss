@@ -595,6 +595,12 @@ impl BackupScreen {
             }
             return;
         };
+        // The status line first: when the newest backup in the folder was taken, or "never" in
+        // the colour of things that need action (UX review F-31). The time is the file's own.
+        let (status, status_color) = last_backup_line(&loaded.backups, tr);
+        let status_color = if status_color { t.warn } else { t.text_2 };
+        para(ui, &status, crate::theme::TEXT_BODY, status_color);
+        ui.add_space(10.0);
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
             ui.columns(2, |cols| {
@@ -646,27 +652,35 @@ impl BackupScreen {
                     para(ui, &tr.t("backup.versions_hint"), TEXT_META, t.text_2);
                     ui.add_space(8.0);
                     para(ui, &tr.t("backup.schedule_note"), TEXT_META, t.text_2);
+                    // The command for a system scheduler is for the few who want it: behind
+                    // Advanced, closed by default (UX review F-31).
+                    egui::CollapsingHeader::new(
+                        egui::RichText::new(tr.t("backup.advanced"))
+                            .size(TEXT_META)
+                            .color(t.text_2),
+                    )
+                    .id_salt("backup-advanced")
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        para(ui, &tr.t("backup.advanced_note"), TEXT_META, t.text_2);
+                    });
                     ui.add_space(10.0);
+                    // Back up now is the page's main action; saving the settings is secondary.
                     ui.horizontal(|ui| {
+                        if button(ui, &tr.t("backup.now"), Some("Alt+B"), ButtonKind::Primary)
+                            .clicked()
+                        {
+                            self.back_up_now(ctx);
+                        }
                         if button(
                             ui,
                             &tr.t("backup.save"),
                             Some("Ctrl+A"),
-                            ButtonKind::Primary,
-                        )
-                        .clicked()
-                        {
-                            self.save(ctx);
-                        }
-                        if button(
-                            ui,
-                            &tr.t("backup.now"),
-                            Some("Alt+B"),
                             ButtonKind::Secondary,
                         )
                         .clicked()
                         {
-                            self.back_up_now(ctx);
+                            self.save(ctx);
                         }
                     });
                 });
@@ -948,6 +962,19 @@ fn restore_error(e: &ApiError, tr: &Tr) -> String {
         return tr.tf("backup.notice.refused", &[("seq", &seq.0.to_string())]);
     }
     tr.tf("backup.notice.failed", &[("error", &e.to_string())])
+}
+
+/// The status line over the backup tab and whether it needs action: "Last backup: 21 Nov 2026,
+/// 16:00" from the newest file in the folder (the list is newest first), or "Last backup: never".
+#[must_use]
+pub fn last_backup_line(backups: &[BackupFile], tr: &Tr) -> (String, bool) {
+    match backups.first() {
+        Some(newest) => (
+            tr.tf("backup.status.last", &[("when", &taken_text(newest))]),
+            false,
+        ),
+        None => (tr.t("backup.status.never"), true),
+    }
 }
 
 /// "21 Nov 2026, 16:00", the backup's time in India.

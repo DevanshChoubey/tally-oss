@@ -814,7 +814,9 @@ fn the_sidebar_has_the_mock_groups_and_entries_in_order() {
     // Review queue), Enter (Sales, Purchase, Payment, Receipt, Plain-words entry), Books (Day
     // book, Balance sheet, Masters), Compliance (GST returns, Bank reconciliation), Settings (AI
     // and privacy, Keyboard map, Backups and updates, Company setup; round s23 added Backups and
-    // updates to the mock's NAV). 2 + 5 + 3 + 2 + 4 = 16 rows.
+    // updates to the mock's NAV). Round s29 (UX review F-26) added Trial balance, Profit and loss
+    // and Stock summary to Books, and TDS and Payroll to Compliance, in the mock's NAV and here.
+    // 2 + 5 + 6 + 4 + 4 = 21 rows.
     let groups: Vec<(&str, Vec<&str>)> = navigate::sidebar()
         .iter()
         .map(|g| {
@@ -838,8 +840,21 @@ fn the_sidebar_has_the_mock_groups_and_entries_in_order() {
                     "Plain-words entry"
                 ]
             ),
-            ("Books", vec!["Day book", "Balance sheet", "Masters"]),
-            ("Compliance", vec!["GST returns", "Bank reconciliation"]),
+            (
+                "Books",
+                vec![
+                    "Day book",
+                    "Trial balance",
+                    "Balance sheet",
+                    "Profit and loss",
+                    "Stock summary",
+                    "Masters"
+                ]
+            ),
+            (
+                "Compliance",
+                vec!["GST returns", "TDS", "Payroll", "Bank reconciliation"]
+            ),
             (
                 "Settings",
                 vec![

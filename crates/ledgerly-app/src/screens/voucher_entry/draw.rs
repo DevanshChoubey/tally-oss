@@ -195,7 +195,7 @@ fn amount_field(ui: &mut Ui, cx: &mut Cx<'_>, base: Id, i: usize, row: &mut Draf
         id: base.with(("amount", i)),
         field: Field::Amount(i),
         name: "Amount",
-        hint: "Amount, e.g. 1200*18%",
+        hint: "e.g. 1200*18%",
     };
     let plain = row
         .amount_text
@@ -640,13 +640,13 @@ impl VoucherEntryScreen {
     }
 
     /// The journal's foot box: "Debit total", "Credit total" and the difference. While a line is
-    /// incomplete the lines cannot be totalled, and the box says "Not computed" rather than a
+    /// incomplete the lines cannot be totalled, and the box shows an em dash rather than a
     /// figure.
     fn totals_box(&self, masters: &Masters) -> Option<FootBox> {
         if self.draft.rows.iter().all(DraftRow::is_blank) {
             return None;
         }
-        let not_computed = || "Not computed".to_owned();
+        let not_computed = || crate::ui::format::EMPTY.to_owned();
         let totals = self
             .draft
             .build_lines(masters, self.fy, self.books_begin)
@@ -686,9 +686,9 @@ impl VoucherEntryScreen {
         if self.contra_refused() {
             // Nothing can be transferred yet, so the engine has no figure (index.html:2161).
             return Some(FootBox {
-                rows: vec![("Transfer".to_owned(), "Not computed".to_owned())],
+                rows: vec![("Transfer".to_owned(), crate::ui::format::EMPTY.to_owned())],
                 label: "Cash after".to_owned(),
-                value: "Not computed".to_owned(),
+                value: crate::ui::format::EMPTY.to_owned(),
                 bad: false,
             });
         }

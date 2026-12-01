@@ -101,7 +101,7 @@ pub enum GstinCheck {
     Empty,
     /// Every check passes.
     Valid,
-    /// The first problem found, in the words of `ledgerly_core`.
+    /// The first problem found, as [`gstin_message`] words it.
     Invalid(String),
 }
 
@@ -114,7 +114,22 @@ pub fn check_gstin(text: &str) -> GstinCheck {
     }
     match Gstin::parse(trimmed) {
         Ok(_) => GstinCheck::Valid,
-        Err(e) => GstinCheck::Invalid(e.to_string()),
+        Err(e) => GstinCheck::Invalid(gstin_message(&e)),
+    }
+}
+
+/// What a GSTIN field says when the GSTIN is refused. A wrong check character says what to check,
+/// the registration certificate, and never names the expected character, so a real typo is not
+/// "fixed" by editing the last character until the message goes (UX review F-32, copy guide).
+/// The other refusals keep the words of `ledgerly_core`, which say what is wrong with the shape.
+#[must_use]
+pub fn gstin_message(error: &ledgerly_core::GstinError) -> String {
+    match error {
+        ledgerly_core::GstinError::CheckCharacter { .. } => crate::i18n::t("gstin.check_failed"),
+        ledgerly_core::GstinError::Length(_)
+        | ledgerly_core::GstinError::Charset
+        | ledgerly_core::GstinError::StateCode(_)
+        | ledgerly_core::GstinError::PanShape => error.to_string(),
     }
 }
 

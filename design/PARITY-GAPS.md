@@ -2900,3 +2900,39 @@ Where the review's recommendation touches behaviour, the product's documented be
 - **DELIBERATE (look, F-07)** Esc on a sales or purchase invoice: an open list closes first; Esc on an empty line after the first leaves the line for the narration; "discard?" is asked only when the invoice was changed since it opened or was last saved, so a fresh invoice after a save closes on Esc. The product's own Esc on a voucher asks to quit; no help.tallysolutions.com page describing Esc on an empty line was found (search, 2026-12-01), so DESIGN.md section 4 ("the first Esc leaves the field") decides.
 - **DELIBERATE (look, F-04, keys)** when Enter on setup's last field continues, the field gives up the keyboard at once, so a quick second Enter acts on the next step instead of being lost.
 - **DELIBERATE (look, F-11)** an item line's empty Qty is outlined as an error only after the keyboard leaves the line, never on arrival.
+
+## UX review, content and numbers (round s29)
+
+From `ux-review/REPORT.md`, the content, table and number findings.
+
+- **One number system** (`ui/format.rs`, `report_view/text.rs`; pinned by `tests/s29_numbers.rs`).
+  An empty value is an em dash. A zero balance is an em dash with no Dr or Cr (F-36): the
+  product's help documents no zero display (Balance Sheet and Trial Balance F12 pages, read
+  2026-12-01), so the look is ours and follows the review. Quantities take Indian grouping and
+  keep their own decimals (F-38). A shown date reads "1 Dec 2026" (F-40); entry fields keep
+  DD-MM-YYYY, and ISO dates in engine notes are rewritten to the same form.
+- **Tables** (F-17, F-39, F-20): clipped cell text ends in "…" with the full text on hover;
+  numeric headers are right-aligned; a selected row in high contrast gets a 2 px accent outline.
+- **Layout** (F-19, F-18): content is at most 1200 wide and centred. Below 1024 wide the sidebar
+  is the rail and page-head actions wrap under the title. **NOT BUILT**: the one-line totals
+  footer below 640 tall and the 800x520 mock captures.
+- **Release scope** (F-29, F-30, F-21): a Home tile the engine cannot fill shows a muted "—" with the
+  engine's reason as its footnote (never red words); the chart says "Available in a later version"
+  in muted text. AI and privacy is one
+  card while the release has no assistant. TDS and Payroll with nothing set up show an empty state
+  with one action; Process is disabled until payroll is set up.
+- **Sidebar** (F-26): Books lists Trial balance, Profit and loss and Stock summary; Compliance lists
+  TDS and Payroll. **NOT BUILT**: Outstanding (the mock has no outstanding screen to point at) and
+  hiding a group whose feature is off for the company.
+- **Copy** (F-33, F-32, F-31): "engine" wording is gone from subtitles and notes ("GST is worked out
+  as you type"); the mock invoice's "upload: v1.1" is gone; a GSTIN that fails its check says to
+  re-check it against the registration certificate and never names the expected character.
+  Backups shows the last backup first, Back up now is the primary action, and the scheduler
+  command is under Advanced. Hindi strings for the changed copy are marked unsourced.
+- **Theme** (F-42, F-44): the theme control is a menu (Light, Dark, High contrast) with the current
+  one chosen; popovers sit on `surface-3` and take the strong border in dark. **NOT BUILT**: a
+  Follow system choice (no stored preference for it).
+- **NOT BUILT**: F-41 (GST returns opening on the due period) and F-43 (chart axis and text
+  alternative) need data the engine does not give the screen yet; the true minus sign of F-39 is
+  not adopted (the core formatter and its tests use "-"); F-31's save-on-change (an explicit Save
+  stays, as the secondary action); F-32's empty Type (the picker belongs to the shared typeahead).
