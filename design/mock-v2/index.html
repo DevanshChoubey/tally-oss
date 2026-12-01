@@ -98,9 +98,10 @@ button.chip:hover{background:var(--hover)}
 nav.side{grid-area:nav;background:var(--surface);border-right:var(--bw) solid var(--border);padding:8px;overflow:auto;display:flex;flex-direction:column;gap:1px}
 nav.side .grp{color:var(--text-3);font-size:var(--t-cap);font-weight:600;padding:12px 10px 4px;text-transform:none;letter-spacing:.02em}
 nav.side button{display:flex;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;border-radius:var(--r-s);color:var(--text-2)}
+nav.side button:disabled{color:var(--text-3);cursor:not-allowed}
 nav.side button .lbl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 nav.side button:hover{background:var(--hover);color:var(--text)}
-nav.side button[aria-current="page"]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+nav.side button[aria-current="page"]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
 nav.side button kbd{background:transparent}
 nav.side .count{font-size:var(--t-cap);font-weight:700;background:var(--ai-soft);color:var(--ai-ink);border-radius:9px;padding:0 6px;line-height:18px}
 .app.rail nav.side .lbl,.app.rail nav.side kbd,.app.rail nav.side .grp,.app.rail nav.side .count{display:none}
@@ -619,6 +620,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"keys.standard","kind":"happy","hash":"screen=keys&state=standard","title":"Keyboard map, standard preset","description":"Same map with the standard desktop preset (Ctrl+S, Ctrl+N)."},
  {"id":"setup.welcome","kind":"happy","hash":"screen=setup&state=welcome","title":"First run, welcome","description":"Create a company, import from another app, open a file or try the sample."},
  {"id":"setup.company","kind":"happy","hash":"screen=setup&state=company","title":"Setup, company details","description":"Name, GSTIN (fills state), financial year April to March, books begin date."},
+ {"id":"setup.company-state-list","kind":"happy","hash":"screen=setup&state=company-state-list","title":"Setup, State type-ahead","description":"State takes the keyboard and lists the states as you type: Mah (or the code 27) lists 27 Maharashtra; Enter chooses it and moves on, the first Esc closes the list."},
  {"id":"setup.company-composition","kind":"happy","hash":"screen=setup&state=company-composition","title":"Setup, composition company","description":"Registration type Composition: the CMP-02 category replaces the GST filing choice; the company files CMP-08 every quarter and GSTR-4 every year."},
  {"id":"setup.gstin-error","kind":"validation-error","hash":"screen=setup&state=gstin-error","title":"Setup, GSTIN error","description":"GSTIN state code does not match the chosen state; the fix is named."},
  {"id":"setup.features","kind":"happy","hash":"screen=setup&state=features","title":"Setup, features","description":"Inventory, GST, bank reconciliation, e-invoice JSON: each explained in one line."},
@@ -705,6 +707,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "debit-note.default", "kind": "happy", "hash": "screen=debit-note&state=default", "title": "Debit note against RP/5398", "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."},
  {"id": "debit-note.validation-error", "kind": "validation-error", "hash": "screen=debit-note&state=validation-error", "title": "Debit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."},
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
+ {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
  {"id": "journal.bill-wise", "kind": "happy", "hash": "screen=journal&state=bill-wise", "title": "Journal, bill-wise details", "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."},
  {"id": "contra.default", "kind": "happy", "hash": "screen=contra&state=default", "title": "Contra, cash to bank", "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."},
@@ -1346,9 +1349,14 @@ function renderShell(p,def,state){
    <button class="iconbtn" data-go="${hashFor('keys','classic')}" title="Keyboard map (?)" aria-label="Keyboard map">${ic('kbd')}</button>`;
   const cur=p.screen==='palette'?(p.base||'home'):p.screen==='ask'?'home':p.screen;
   const qcount = p.screen==='review'&&state==='empty'?0:REVIEW_ITEMS().length;
+  const bare = noCompany||setup;
   $('#nav').innerHTML=NAV.filter(([g])=>!(g==='Enter'&&p.screen==='home'&&state==='auditor')) /* a read-only level is not shown voucher entry */.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([id,l,i,k,cnt])=>
-   `<button data-go="${hashFor(id)}" ${cur===id?'aria-current="page"':''} title="${esc(l)}${k?' ('+k+')':''}">${ic(i)}<span class="lbl">${esc(l)}</span>${cnt&&tier!=='off'&&qcount?`<span class="count">${qcount}</span>`:''}${k?kb(k):''}</button>`).join('')).join('')+
-   `<div class="foot">Engine 0.1 mock · rule pack 2026.11 (illustrative)<br>Saved on this computer ${ic('check')}</div>`;
+   /* UX review F-35 (round s29): before a company is open, a row that needs one is drawn disabled and says so,
+      and the footer does not claim anything is saved. */
+   (bare&&!['keys','ai-settings','setup'].includes(id)
+     ?`<button disabled aria-disabled="true" title="Open a company first">${ic(i)}<span class="lbl">${esc(l)}</span>${k?kb(k):''}</button>`
+     :`<button data-go="${hashFor(id)}" ${cur===id?'aria-current="page"':''} title="${esc(l)}${k?' ('+k+')':''}">${ic(i)}<span class="lbl">${esc(l)}</span>${cnt&&tier!=='off'&&qcount?`<span class="count">${qcount}</span>`:''}${k?kb(k):''}</button>`)).join('')).join('')+
+   `<div class="foot">Engine 0.1 mock · rule pack 2026.11 (illustrative)${bare?'':`<br>Saved on this computer ${ic('check')}`}</div>`;
 }
 function renderKeys(list){
   const alt=document.body.dataset.mod;
@@ -3615,7 +3623,7 @@ function updatesPane(st){
 /* S29 (UX review F-05): release 1.0.0 ships no keyboard presets and no AI, so setup has no step for either; the AI
    step comes back with AI_IN_RELEASE. Five steps: Start, Company, Features, Backup, Done. */
 const setupSteps=()=>[['welcome','Start'],['company','Company'],['features','Features'],...(AI_IN_RELEASE?[['ai','AI and privacy']]:[]),['backup','Backup'],['done','Done']];
-const stepIdx=st=>setupSteps().findIndex(s=>s[0]===(st==='gstin-error'||st==='company-composition'?'company':st));
+const stepIdx=st=>setupSteps().findIndex(s=>s[0]===(st==='gstin-error'||st==='company-composition'||st==='company-state-list'?'company':st));
 const optCard=(on,icon,title,text,extra,go)=>`<button class="opt-card" role="radio" aria-checked="${on}" ${go?`data-go="${go}"`:''}>${ic(icon)}<div><b>${title}</b><p>${text}</p>${extra||''}</div></button>`;
 SCREENS.setup={title:'Company setup',default:'welcome',
  render(st){const i=stepIdx(st);
@@ -3624,11 +3632,11 @@ SCREENS.setup={title:'Company setup',default:'welcome',
   let pane='';
   if(st==='welcome')pane=`<h1>Welcome to Ledgerly</h1><p class="t2" style="margin:6px 0 18px">Accounting, GST and bank reconciliation on your own computer. Your books are a file you own.</p>
    <div class="grid g2">${optCard(true,'plus','Create a company','About 3 minutes. Name, GSTIN, financial year.')}${optCard(false,'upload','Import from another accounting app','A whole company from a running app, or masters and vouchers from an XML file. Create the company first; a summary shows what went in.','',hashFor('import'))}${optCard(false,'file','Open a Ledgerly file','From a backup or another computer.')}${optCard(false,'eye','Try the sample company','Godavari Drip & Pump Works, fictional data. Nothing you do there is kept.')}</div>${nav('company','Create a company')}`;
-  if(st==='company'||st==='gstin-error'||st==='company-composition'){const bad=st==='gstin-error';const comp=st==='company-composition';const g=gstinCheck(CO.gstin);
+  if(st==='company'||st==='gstin-error'||st==='company-composition'||st==='company-state-list'){const bad=st==='gstin-error';const comp=st==='company-composition';const ta=st==='company-state-list';const g=gstinCheck(CO.gstin);
    pane=`<h1>Your company</h1><p class="t2" style="margin:6px 0 18px">You can change all of this later except the financial year start.</p><div class="vhead" style="padding:0;border:0">
     <div class="fld span2"><label>Company name</label><input value="${esc(CO.name)}"></div><div class="fld"><label>Type</label><input value="Partnership firm"></div><div class="fld"><label>City</label><input value="Pune"></div>
     <div class="fld span2"><label for="s-gstin">GSTIN</label><input id="s-gstin" value="${CO.gstin}" class="${bad?'invalid':''}" aria-invalid="${bad}">${bad?`<span class="err" role="alert">${ic('x')}This GSTIN starts with 27 (Maharashtra), but the state is set to 24 Gujarat. Change the state to Maharashtra, or check the first two digits.</span>`:`<span class="hint">${badge('Check character OK','b-ok','check')} PAN ZZZZZ0000Z · fills the state</span>`}</div>
-    <div class="fld"><label>State</label><input value="${bad?'24 Gujarat':'27 Maharashtra'}" class="${bad?'invalid':''}"></div><div class="fld"><label>Registration type</label><input value="${comp?'Composition':'Regular'}"></div>
+    ${ta?`<div class="fld" style="position:relative"><label>State</label><input aria-label="State" value="Mah" style="outline:2px solid var(--accent);border-color:var(--accent)"><div class="ta open" style="position:absolute;left:0;top:58px;margin:0;z-index:5" role="listbox"><div class="cap">State</div><div class="opt hi" role="option">27 Maharashtra</div></div></div>`:`<div class="fld"><label>State</label><input value="${bad?'24 Gujarat':'27 Maharashtra'}" class="${bad?'invalid':''}"></div>`}<div class="fld"><label>Registration type</label><input value="${comp?'Composition':'Regular'}"></div>
     ${comp?`<div class="fld span2"><label>Composition category</label><input value="Manufacturer"><span class="hint">As declared in CMP-02. CMP-08 every quarter, GSTR-4 every year; sales are bills of supply with no tax.</span></div><div class="fld span2"></div>`:`<div class="fld"><label>GST filing</label><input value="Monthly"></div><div class="fld span2"></div><div class="fld"></div>`}
     <div class="fld span2"><label>Financial year</label><div class="ro">1 Apr 2026 to 31 Mar 2027 ${prov('rule','April to March')}</div></div><div class="fld span2"><label>Books begin from</label><input value="1 Apr 2026"><span class="hint">Use a later date if you are moving in mid-year; opening balances go on this date.</span></div></div>${nav('features')}`}
   if(st==='features')pane=`<h1>What do you need?</h1><p class="t2" style="margin:6px 0 18px">Turn on only what you use. Each one adds fields and screens. ${kb('F11')} changes this later.</p>
@@ -3989,20 +3997,23 @@ SCREENS.journal = {title:'Journal',default:'default',
     ${dr.map((l,i)=>line(l[0],l[1],'Dr',i)).join('')}${cr.map((l,i)=>line(l[0],l[1],'Cr',i+dr.length)).join('')}
     <tr><td class="n">${dr.length+cr.length+1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${bad||bw?'':'Freight inward on the Nilgiri consignment, moved from Purchases'}"></div>
-     ${bad?errNote([`Debit and credit differ by ${inr(diff)}. Enter ${inr(diff)} more on the credit side to save.`]):''}</div>
+     ${bad?errNote([`Debit and credit differ by ${inr(diff)}. Enter ${inr(diff)} more on the credit side to save.`]):''}
+     ${st==='save-ask'?`<div class="note" role="status">${ic('info')}<span>Save? Enter yes · Esc no</span></div>`:''}</div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(dsum)}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(csum)}</span></div>
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num" style="${diff?'color:var(--bad)':''}">${inr(diff)}</span></div></div></div></div>
   </div>
   ${bw?billPop('vardhaman','journal',openBills().filter(x=>x.led==='vardhaman').map(x=>[x,null]),[['New Ref','VL/902',R(1840)]]):''}`;
  },
- mount(st){if(st==='forex-class'||st==='forex-class-pick'){const r=$('#fxc tr.sel');r&&r.focus();return}const i=$('.lines input');i&&i.focus()},
+ mount(st){if(st==='forex-class'||st==='forex-class-pick'){const r=$('#fxc tr.sel');r&&r.focus();return}if(st==='save-ask'){const n=$('.vfoot input');n&&n.focus();return}const i=$('.lines input');i&&i.focus()},
  key(k,e,st){if(st==='forex-class-pick'){if(k==='Enter'){go(hashFor('journal','forex-class'));return true}return listKeys('#fxc',k)}
   if(st==='forex-class'){if(k==='Escape'){go(hashFor('journal','forex-class-pick'));return true}if(k==='Ctrl+A'){toast('JV/0034 saved (mock).',true);return true}if(k===' '){toast('Selects or clears the ledger on the cursor (mock).');return true}return listKeys('#fxc',k)}
+  if(st==='save-ask'){if(k==='Enter'){toast('JV/0033 saved (mock).',true);return true}if(k==='Escape'){go(hashFor('journal','default'));return true}}
   if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
  keys(st){if(st==='forex-class-pick')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Enter','Choose the class'],['Esc','Back']];
   if(st==='forex-class')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Space','Select or clear'],['Ctrl+A','Save'],['Esc','Back to the voucher class']];
+  if(st==='save-ask')return [['','Journal'],['Enter','Save'],['Esc','Keep editing']];
   return st==='tds'||st==='tds-abroad'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
@@ -4440,7 +4451,7 @@ SCREENS.start = {title:'Start',default:'recent',
   if(st==='switch') return `<div class="card pad" style="max-width:760px;margin:40px auto 0" id="switch"><div class="spread"><h1 style="margin:0">Switch company</h1><span class="meta">F3 from any screen</span></div>
    <p class="meta" style="margin-top:6px">Every company in ~/Documents/Ledgerly, and the ones opened lately from elsewhere, A to Z.</p>
    <table class="t" id="rc" style="margin-top:10px"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
-    <tr data-row="godavari"><td><b>Godavari Drip &amp; Pump Works</b><div class="meta">Partnership firm · Maharashtra · open now</div></td><td class="t2">2026-27</td><td class="t2">21 Nov 2026</td></tr>
+    <tr data-row="godavari"><td><b>Godavari Drip &amp; Pump Works</b><div class="meta">Partnership firm · Maharashtra · open now</div></td><td class="t2">2026-27</td><td class="t2"><span class="row" style="gap:4px;color:var(--ok)">${ic('check')}Open now</span></td></tr>
     <tr class="sel" data-row="kaveri"><td><b>Kaveri Valley Traders</b><div class="meta">Company · Karnataka</div></td><td class="t2">2026-27</td><td class="t2">Not opened yet</td></tr>
     <tr data-row="narmada"><td><b>narmada-agro</b><div class="meta">Encrypted: the name shows once it is unlocked</div></td><td class="t2"></td><td class="t2">Not opened yet</td></tr></tbody></table>
    <div class="actions" style="margin-top:16px"><button class="btn primary">Open selected ${kb('Enter')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div></div>`;

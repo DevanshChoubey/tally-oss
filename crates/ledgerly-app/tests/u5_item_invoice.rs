@@ -1798,3 +1798,63 @@ fn a_new_batch_needs_sensible_dates() {
         Err(InvoiceError::Line { line: 1, .. })
     ));
 }
+
+// ---- round s29: one Esc ladder on an invoice (UX review F-07, repros A and B) -----------------
+// provenance: derived from design/mock-v2/DESIGN.md section 4 ("the first Esc leaves the field")
+// and the review's recommendation: close an open list, then leave the line, and ask "discard?"
+// only for an invoice changed since it opened or was last saved.
+
+fn app_with(b: &Books) -> AppCtx {
+    AppCtx {
+        tr: ledgerly_app::i18n::Tr::default(),
+        books: Some(b.clone()),
+        api: None,
+        lock_date: None,
+        ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
+        opening: None,
+    }
+}
+
+#[test]
+fn esc_on_an_empty_second_line_leaves_the_line_for_the_narration() {
+    // Repro A: one line filled, the keyboard on the empty line 2 with its item list open.
+    let b = books();
+    let ctx = egui::Context::default();
+    let mut app = app_with(&b);
+    let (mut s, _) = answered(&b);
+    assert_eq!(s.focus(), Field::Item(1));
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    let action = frame(&ctx, &mut s, &mut app, key(Key::Escape, Modifiers::NONE));
+    assert!(matches!(action, ScreenAction::Stay));
+    assert!(
+        !s.is_confirming_discard(),
+        "Esc on an empty line asked to discard"
+    );
+    assert_eq!(s.focus(), Field::Narration);
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    assert_eq!(s.picker_rect(), None, "the item list stayed on screen");
+}
+
+#[test]
+fn esc_on_the_fresh_invoice_after_a_save_closes_without_asking() {
+    // Repro B: Ctrl+A saves; the next invoice keeps the party and the place of supply (the
+    // mock's saved state), and Esc on it closes with no "discard?".
+    let b = books();
+    let m = &b.masters;
+    let (mut s, _) = answered(&b);
+    s.save(m);
+    let _ = s.take_save_request().unwrap();
+    s.confirm_saved();
+    assert!(s.draft().party.is_some(), "the party carries over");
+    assert!(s.request_leave(), "the untouched invoice asked to discard");
+    assert!(!s.is_confirming_discard());
+    // A change after the save is worth asking about again.
+    s.draft_mut().narration = "x".to_owned();
+    assert!(!s.request_leave());
+    assert!(s.is_confirming_discard());
+}

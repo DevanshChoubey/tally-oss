@@ -50,6 +50,8 @@ pub struct StartScreen {
     switching: bool,
     /// The data folder the switch lists, for its lead line.
     folder: Option<PathBuf>,
+    /// The row of the company open now, in the switch: drawn with a check.
+    open_now: Option<usize>,
 }
 
 impl std::fmt::Debug for StartScreen {
@@ -78,6 +80,7 @@ impl StartScreen {
             gate: None,
             switching: false,
             folder: None,
+            open_now: None,
         }
     }
 
@@ -87,12 +90,21 @@ impl StartScreen {
     pub fn for_switch(mut self, open_now: Option<&std::path::Path>) -> Self {
         self.switching = true;
         if let Some(open) = open_now {
-            for entry in &mut self.entries {
-                if entry.path == open {
+            // The same file can be named two ways (a link, `..`), so the paths are compared as
+            // the file system resolves them.
+            let same =
+                |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+            let open = same(open);
+            for (i, entry) in self.entries.iter_mut().enumerate() {
+                if same(&entry.path) == open {
                     entry.detail = format!("{} · {}", entry.detail, crate::i18n::lit("open now"));
+                    // UX review F-27: the open company's last-opened column says so, with a check,
+                    // instead of a date or "Not opened yet".
+                    entry.last_opened = crate::i18n::lit("Open now");
+                    self.open_now = Some(i);
                 }
             }
-            if let Some(other) = self.entries.iter().position(|e| e.path != open) {
+            if let Some(other) = self.entries.iter().position(|e| same(&e.path) != open) {
                 self.selected = other;
             }
         }
@@ -117,6 +129,12 @@ impl StartScreen {
     #[must_use]
     pub fn names(&self) -> Vec<String> {
         self.entries.iter().map(|c| c.name.clone()).collect()
+    }
+
+    /// Each row's last-opened column, top first ("Open now" for the open company in the switch).
+    #[must_use]
+    pub fn last_opened(&self) -> Vec<String> {
+        self.entries.iter().map(|c| c.last_opened.clone()).collect()
     }
 
     /// The row the keyboard is on.
@@ -241,13 +259,21 @@ impl StartScreen {
                 egui::FontId::proportional(TEXT_BODY),
                 t.text_2,
             );
-            ui.painter().text(
+            let shown = ui.painter().text(
                 egui::pos2(rect.right() - 10.0, rect.top() + 6.0),
                 egui::Align2::RIGHT_TOP,
                 &c.last_opened,
                 egui::FontId::proportional(TEXT_BODY),
                 t.text_2,
             );
+            if self.open_now == Some(i) {
+                let size = 14.0;
+                let at = egui::Rect::from_min_size(
+                    egui::pos2(shown.left() - size - 4.0, shown.center().y - size / 2.0),
+                    vec2(size, size),
+                );
+                crate::ui::icon::paint(ui.painter(), at, crate::ui::icon::Icon::Check, t.ok);
+            }
             if response.clicked() {
                 self.selected = i;
             }

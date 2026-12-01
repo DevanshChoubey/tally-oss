@@ -655,6 +655,9 @@ pub struct ItemInvoiceScreen {
     focus_pending: bool,
     pick_index: usize,
     confirm_discard: bool,
+    /// The invoice as it stood right after the last save (the party and place carried over), so
+    /// Esc on it closes without asking (UX review F-07, repro B). `None` until a save.
+    saved_start: Option<InvoiceDraft>,
     /// Set by Enter on the narration: the screen asks "Save this invoice?" and waits for a second
     /// Enter (or Yes), so a save is never one stray key away (mock `sales-invoice.save-confirm`).
     confirming_save: bool,
@@ -807,6 +810,7 @@ impl ItemInvoiceScreen {
             focus_pending: true,
             pick_index: 0,
             confirm_discard: false,
+            saved_start: None,
             notice: None,
             new_batches: Vec::new(),
             requested: None,
@@ -1294,6 +1298,7 @@ impl ItemInvoiceScreen {
         self.draft.party = party;
         self.draft.party_text = party_text;
         self.draft.place_text = place_text;
+        self.saved_start = Some(self.draft.clone());
         self.requested = None;
         self.answer = None;
         self.outbox = None;
@@ -1601,12 +1606,18 @@ impl ItemInvoiceScreen {
 
     /// Esc: returns `true` when the screen can close now; otherwise asks "discard?" first.
     pub fn request_leave(&mut self) -> bool {
-        if self.draft.is_blank() {
+        if self.untouched() {
             true
         } else {
             self.confirm_discard = true;
             false
         }
+    }
+
+    /// `true` when nothing was typed since the screen opened or since the last save: Esc then
+    /// closes without asking (UX review F-07).
+    pub(super) fn untouched(&self) -> bool {
+        self.draft.is_blank() || self.saved_start.as_ref() == Some(&self.draft)
     }
 
     /// `true` while the screen asks "discard this invoice?".

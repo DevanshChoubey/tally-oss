@@ -62,7 +62,10 @@ pub use forex_class::ClassShown;
 pub use kind::EntryKind;
 pub(crate) use post::{created_ledger, new_ledger};
 pub use refs::RefDraft;
-pub use search::{LedgerHit, PickerItem, is_cash_or_bank, search_ledgers, search_ledgers_where};
+pub use search::{
+    LedgerHit, PickerItem, is_cash_or_bank, is_under, ledger_row_label, search_ledgers,
+    search_ledgers_preferring, search_ledgers_where,
+};
 pub(crate) use state::CreateForm;
 pub use state::{CreateLedgerRequest, Field, OpenError, VoucherEntryScreen};
 
@@ -144,6 +147,13 @@ impl Screen for VoucherEntryScreen {
         if let Some(hints) = self.forex_class.key_hints(tr) {
             return hints;
         }
+        if self.accepting {
+            // The "Save?" question after Enter on the narration (DESIGN.md section 4).
+            return vec![
+                KeyHint::new("Enter", tr.t("voucher.save")),
+                KeyHint::new("Esc", tr.t("invoice.keep_editing")),
+            ];
+        }
         let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
         if self.tds_card.enabled() {
             hints.push(KeyHint::new("Alt+T", self.tds_card.key_label(tr)));
@@ -152,13 +162,20 @@ impl Screen for VoucherEntryScreen {
             (Action::CreateMaster, tr.t("voucher.key.create_ledger")),
             (Action::DeleteLine, tr.t("voucher.key.delete_line")),
             (Action::Save, tr.t("voucher.save")),
-            (Action::Back, tr.t("voucher.discard")),
         ];
         for (action, label) in bound {
             if let Some(keys) = self.keymap.shortcut_label(action) {
                 hints.push(KeyHint::new(keys, label));
             }
         }
+        // One Esc label, saying what Esc does now (UX review F-07): an untouched voucher closes,
+        // one with entries asks to discard.
+        let esc = if self.draft.is_blank() {
+            tr.t("chrome.back")
+        } else {
+            tr.t("voucher.discard")
+        };
+        hints.push(KeyHint::new("Esc", esc));
         hints
     }
 
@@ -179,6 +196,9 @@ impl Screen for VoucherEntryScreen {
             }
             return action;
         }
+        if let Some(action) = self.voucher_switch(ui, ctx) {
+            return action;
+        }
         let action = if let Some(books) = ctx.books.as_ref() {
             self.draw(ui, &books.masters)
         } else {
@@ -194,11 +214,82 @@ impl Screen for VoucherEntryScreen {
             self.send_saves(ctx);
             self.send_ledger_creates(ctx);
         }
+        // "Discard?" answered yes after a voucher key: the other voucher opens in this one's place.
+        if matches!(action, ScreenAction::Pop)
+            && let Some(other) = self.switch_to.take()
+        {
+            return self.open_other(other, ctx);
+        }
         action
     }
 }
 
+/// The keys that open a voucher, which also switch an open voucher to that type (UX review
+/// F-15). Tally opens a voucher type with its key on the voucher screen itself: "Alt+G (Go To) >
+/// Create Voucher > F5 (Payment)"
+/// (<https://help.tallysolutions.com/tally-prime/accounting/payments-and-receipts-tally/>, read
+/// 2026-12-01).
+const VOUCHER_KEYS: [Action; 16] = [
+    Action::NewContra,
+    Action::NewPayment,
+    Action::NewReceipt,
+    Action::NewJournal,
+    Action::NewSales,
+    Action::NewPurchase,
+    Action::NewCreditNote,
+    Action::NewDebitNote,
+    Action::NewStockJournal,
+    Action::NewDeliveryNote,
+    Action::NewReceiptNote,
+    Action::NewRejectionIn,
+    Action::NewRejectionOut,
+    Action::NewPhysicalStock,
+    Action::NewSalesOrder,
+    Action::NewPurchaseOrder,
+];
+
 impl VoucherEntryScreen {
+    /// A voucher key pressed on this voucher: an untouched voucher gives way to the other type at
+    /// once; one with entries asks "discard?" first, and the other type opens on yes.
+    fn voucher_switch(&mut self, ui: &Ui, ctx: &AppCtx) -> Option<ScreenAction> {
+        let busy = self.posting.is_some()
+            || self.create.is_some()
+            || self.confirm_discard
+            || self.panel.is_some()
+            || self.cost_panel.is_some();
+        if busy {
+            return None;
+        }
+        let text_focused = ui.ctx().text_edit_focused();
+        let pressed = ui.input_mut(|i| {
+            VOUCHER_KEYS.into_iter().find(|action| {
+                !crate::permits::action_hidden(*action)
+                    && self
+                        .keymap
+                        .consume_action_outside_text(i, *action, text_focused)
+            })
+        })?;
+        if self.draft.is_blank() {
+            return Some(self.open_other(pressed, ctx));
+        }
+        self.switch_to = Some(pressed);
+        self.confirm_discard = true;
+        None
+    }
+
+    /// Opens the voucher `action` names in this one's place; when it cannot open, says why and
+    /// stays.
+    fn open_other(&mut self, action: Action, ctx: &AppCtx) -> ScreenAction {
+        let target = crate::palette::PaletteTarget::Command(action);
+        match crate::shell::sidebar::screen_for(&target, ctx) {
+            Ok(screen) => ScreenAction::Replace(screen),
+            Err(e) => {
+                self.notice = Some(Notice::Error(e.to_string()));
+                ScreenAction::Stay
+            }
+        }
+    }
+
     /// The voucher type's name for the title and the sidebar: a type still called by its built-in
     /// English name is shown in the language of `tr`; a name the user chose is shown as typed.
     fn shown_type_name(&self, tr: &Tr) -> String {

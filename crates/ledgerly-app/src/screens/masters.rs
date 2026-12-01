@@ -413,6 +413,11 @@ struct FormState {
     editing: Option<u64>,
     /// The draft as it was when Esc first asked whether to discard it.
     armed: Option<MasterDraft>,
+    /// The form has just opened: its first field takes the keyboard (UX review F-03).
+    fresh: bool,
+    /// The draft as it was when Enter on the last field asked whether to accept it. A second
+    /// Enter there saves it; Esc, or any change, takes the question back.
+    accepting: Option<MasterDraft>,
 }
 
 enum Mode {
@@ -763,6 +768,8 @@ impl MastersScreen {
             draft,
             editing,
             armed: None,
+            fresh: true,
+            accepting: None,
         }));
     }
 
@@ -901,6 +908,23 @@ impl MastersScreen {
         Ok(())
     }
 
+    /// Enter on the form's last field: the first time, asks whether to accept the master; Enter
+    /// again saves it (Ctrl+A saves at once). A change to the draft in between takes the question
+    /// back. The product this follows asks "Accept?" at the end of a master; see
+    /// `design/PARITY-GAPS.md`, "UX review (s29)".
+    fn accept_or_ask(&mut self, books: &Books) {
+        let Mode::Form(f) = &mut self.mode else {
+            return;
+        };
+        if f.accepting.as_ref() == Some(&f.draft) {
+            f.accepting = None;
+            drop(self.save(books));
+        } else {
+            f.accepting = Some(f.draft.clone());
+            self.notice = Some(Notice::Info(self.tr.t("masters.notice.accept")));
+        }
+    }
+
     /// Esc: closes a question, leaves a form (asking once if it holds changes), clears the
     /// search, and finally leaves the screen.
     pub fn escape(&mut self) -> ScreenAction {
@@ -1029,7 +1053,16 @@ impl MastersScreen {
                 let to = view::step_shown(self.kind, true, &books.company.features);
                 self.select_kind(to);
             }
-            KeyCmd::Escape => return self.escape(),
+            KeyCmd::Escape => {
+                if let Mode::Form(f) = &mut self.mode
+                    && f.accepting.take().is_some()
+                {
+                    // Esc answers the accept question with No: back to the form, as it was.
+                    self.notice = None;
+                    return ScreenAction::Stay;
+                }
+                return self.escape();
+            }
         }
         ScreenAction::Stay
     }
@@ -1447,6 +1480,10 @@ impl MastersScreen {
     /// The create or alter form as the mock's sheet (index.html:1802-1812): the fields in a grid
     /// of four columns, then a foot with a note and Cancel and Save. Altering a bill-wise ledger
     /// puts the open bills card beside it (index.html:1806).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the sheet in drawing order: the shared form keys, the fields, the bills card and the foot"
+    )]
     fn draw_form_panel(&mut self, ui: &mut Ui, books: &Books) {
         let gstin_foot = self.tr.t("masters.note.gstin_foot");
         let unit_foot = self.tr.t("masters.note.unit_foot");
@@ -1481,6 +1518,9 @@ impl MastersScreen {
                 text: foot,
                 blocked,
             };
+            if std::mem::take(&mut form.fresh) {
+                crate::ui::form::focus_first(ui.ctx(), form_ui::form_id());
+            }
             let draft = &mut form.draft;
             // A form with every section on is taller than the window, so it scrolls and Save
             // stays in reach.
@@ -1524,6 +1564,9 @@ impl MastersScreen {
                         );
                     }
                 });
+        }
+        if clicks.past_last {
+            self.accept_or_ask(books);
         }
         if clicks.save {
             drop(self.save(books));
@@ -1716,6 +1759,8 @@ impl MastersScreen {
 struct FormClicks {
     save: bool,
     cancel: bool,
+    /// Enter on the form's last field.
+    past_last: bool,
 }
 
 /// The foot of the form sheet: its note, and whether Save is held back.
@@ -1756,7 +1801,9 @@ fn sheet(
                 .inner_margin(egui::Margin::same(16))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
-                    form_ui::draw_form(ui, masters, draft, editing, balance, levels);
+                    clicks.past_last =
+                        form_ui::draw_form(ui, masters, draft, editing, balance, levels)
+                            == crate::ui::form::FormKey::PastLast;
                 });
             let rule = ui.available_rect_before_wrap();
             ui.painter().hline(

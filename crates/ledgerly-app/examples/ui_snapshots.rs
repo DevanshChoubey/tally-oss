@@ -4000,15 +4000,15 @@ fn setup_shot(state: &'static str, after_company: usize) -> Shot {
         .press(&[(Key::Tab, NONE)])
         .type_text(SETUP_GSTIN)
         // State, Registration type, GST filing, Books begin, then the Company file field, which
-        // stays blank: the capture shows the default path under the user's Documents folder.
+        // stays blank: the capture shows the default path under the user's Documents folder. The
+        // file is the last field, so the first Enter after it continues (round s29).
         .press(&[
             (Key::Tab, NONE),
             (Key::Tab, NONE),
             (Key::Tab, NONE),
             (Key::Tab, NONE),
             (Key::Tab, NONE),
-        ])
-        .press(&[(Key::Tab, NONE), (Key::Tab, NONE)]);
+        ]);
     for _ in 0..after_company {
         shot = shot.press(&[(Key::Enter, NONE)]);
     }
@@ -5661,6 +5661,15 @@ fn light_shots() -> Vec<Shot> {
         // The true first launch: the shell as `main` builds it (`Shell::cold_start`), no company.
         shot("setup.welcome", &[]).on(Fixture::Cold),
         setup_shot("setup.company", 0),
+        // Round s29 (UX review F-04): the State pick lists the states as "Mah" is typed.
+        shot("setup.company-state-list", &[])
+            .on(Fixture::Cold)
+            .then(&[(Key::Enter, NONE)])
+            .type_text(SETUP_NAME)
+            .press(&[(Key::Tab, NONE), (Key::Tab, NONE)])
+            .type_text(SETUP_CITY)
+            .press(&[(Key::Tab, NONE), (Key::Tab, NONE)])
+            .type_text("Mah"),
         setup_shot("setup.features", 1),
         // Round s29 (UX review F-05): no keyboard step, and no AI step while the release carries
         // no AI, so Backup is one Enter after Features.
@@ -7526,6 +7535,18 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Purchases")
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
             .type_text("Freight inward on the Nilgiri consignment, moved from Purchases")
+            .expect("Journal", None),
+        // Round s29 (UX review F-09): Enter on the narration asks "Save?" first.
+        shot("journal.save-ask", &[(Key::F7, NONE)])
+            .on(Fixture::Godavari)
+            .type_text("Freight inward")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("1840")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Purchases")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Freight inward on the Nilgiri consignment, moved from Purchases")
+            .press(&[(Key::Enter, NONE)])
             .expect("Journal", None),
         // The mock's `journal.tds`: a contract bill of 20,000.00 to Deccan Civil Contractors in the
         // TDS sample, and Alt+T for the engine's working.

@@ -311,38 +311,54 @@ pub fn command_entries(keymap: &Keymap) -> Vec<PaletteEntry> {
 #[must_use]
 pub fn rank(query: &str, entries: &[PaletteEntry], recents: &[PaletteTarget]) -> Vec<usize> {
     let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    let mut scored: Vec<(Reverse<u32>, usize, usize)> = Vec::new();
+    let mut scored: Vec<(Reverse<u32>, usize, usize, bool)> = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
-        let Some(score) = entry_score(&terms, entry) else {
+        let Some((score, scattered)) = entry_score(&terms, entry) else {
             continue;
         };
         let recent = recents
             .iter()
             .position(|r| *r == entry.target)
             .unwrap_or(usize::MAX);
-        scored.push((Reverse(score), recent, index));
+        scored.push((Reverse(score), recent, index, scattered));
+    }
+    // Letters in order only make a row while no row matches better (UX review F-16): "trial"
+    // lists Trial Balance, not "Bill of materials", whose letters merely come in order.
+    if scored.iter().any(|(_, _, _, scattered)| !scattered) {
+        scored.retain(|(_, _, _, scattered)| !scattered);
     }
     scored.sort_unstable();
-    scored.into_iter().map(|(_, _, index)| index).collect()
+    scored.into_iter().map(|(_, _, index, _)| index).collect()
 }
 
-/// The score of an entry for all terms, or `None` when some term matches nothing.
-fn entry_score(terms: &[String], entry: &PaletteEntry) -> Option<u32> {
+/// The score of an entry for all terms, and whether some term matched only by its letters in
+/// order; `None` when some term matches nothing.
+fn entry_score(terms: &[String], entry: &PaletteEntry) -> Option<(u32, bool)> {
     let title = entry.title.to_lowercase();
     let aliases: Vec<String> = entry.aliases.iter().map(|a| a.to_lowercase()).collect();
     let detail = entry.detail.to_lowercase();
     let mut total: u32 = 0;
+    let mut scattered = false;
     for term in terms {
         let mut best: Option<u32> = term_score(term, &title);
+        let mut real = best.is_some() && !is_scattered(term, &title);
         for alias in &aliases {
             let s = term_score(term, alias).map(|s| s.saturating_sub(50));
+            real |= s.is_some() && !is_scattered(term, alias);
             best = best.max(s);
         }
         let d = term_score(term, &detail).map(|s| s / 2);
+        real |= d.is_some() && !is_scattered(term, &detail);
         best = best.max(d);
         total = total.saturating_add(best?);
+        scattered |= !real;
     }
-    Some(total)
+    Some((total, scattered))
+}
+
+/// Whether `term` is found in `text` only by its letters in order, not as a substring.
+fn is_scattered(term: &str, text: &str) -> bool {
+    !text.contains(term)
 }
 
 /// How well a lower-case `term` matches a lower-case `text`, or `None` for no match.

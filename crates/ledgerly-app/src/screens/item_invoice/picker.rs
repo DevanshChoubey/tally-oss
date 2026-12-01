@@ -1,10 +1,12 @@
 //! Type-ahead for stock items and ledgers, and the labels the lists show.
 
-use super::{Field, ItemInvoiceScreen, PICKER_LIMIT, Pick};
-use crate::screens::voucher_entry::{LedgerHit, PickerItem, search_ledgers};
+use super::{Field, InvoiceKind, ItemInvoiceScreen, PICKER_LIMIT, Pick};
+use crate::screens::voucher_entry::{
+    LedgerHit, PickerItem, is_under, search_ledgers, search_ledgers_preferring,
+};
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{DrCr, LedgerId, SignedAmount, StockItemId};
-use ledgerly_model::Masters;
+use ledgerly_model::{Masters, ReservedGroup};
 use std::collections::BTreeMap;
 
 /// A stock item offered by the type-ahead.
@@ -20,19 +22,10 @@ pub struct ItemHit {
     pub unit: Option<String>,
 }
 
-/// 0 exact, 1 prefix, 2 a word starts with it, 3 contains it; `None` for no match.
+/// 0 exact, 1 prefix, 2 a word starts with it, 3 contains it; `None` for no match. The one
+/// ranking of every type-ahead, without its scattered-letters rung ([`crate::ui::rank`]).
 fn item_rank(candidate: &str, query: &str) -> Option<u8> {
-    if candidate == query {
-        Some(0)
-    } else if candidate.starts_with(query) {
-        Some(1)
-    } else if candidate.split_whitespace().any(|w| w.starts_with(query)) {
-        Some(2)
-    } else if candidate.contains(query) {
-        Some(3)
-    } else {
-        None
-    }
+    crate::ui::rank::match_rank_close(candidate, query).map(crate::ui::rank::MatchRank::number)
 }
 
 /// Stock items whose name or alias matches `query`, best match first then by name, at most 50.
@@ -40,7 +33,7 @@ fn item_rank(candidate: &str, query: &str) -> Option<u8> {
 #[must_use]
 pub fn search_items(masters: &Masters, query: &str) -> Vec<ItemHit> {
     let q = query.trim().to_lowercase();
-    let mut found: Vec<((u8, String, StockItemId), ItemHit)> = Vec::new();
+    let mut found: Vec<((u8, usize, String, StockItemId), ItemHit)> = Vec::new();
     for item in masters.stock_items.values() {
         let name_lower = item.name.to_lowercase();
         let mut best: Option<(u8, Option<String>)> = if q.is_empty() {
@@ -61,7 +54,16 @@ pub fn search_items(masters: &Masters, query: &str) -> Vec<ItemHit> {
         };
         let unit = masters.units.get(&item.unit).map(|u| u.symbol.clone());
         found.push((
-            (rank, name_lower, item.id),
+            (
+                rank,
+                if q.is_empty() {
+                    0
+                } else {
+                    crate::ui::rank::length_key(&name_lower)
+                },
+                name_lower,
+                item.id,
+            ),
             ItemHit {
                 id: item.id,
                 name: item.name.clone(),
@@ -92,21 +94,14 @@ pub(super) fn ledger_hits(
         .collect()
 }
 fn ledger_label(hit: &LedgerHit) -> String {
-    let mut parts = vec![hit.name.clone()];
-    if let Some(alias) = &hit.via_alias {
-        parts.push(format!("(alias {alias})"));
-    }
-    if let Some(balance) = hit.balance {
+    let balance = hit.balance.map(|balance| {
         let side = match balance.side {
             DrCr::Dr => "Dr",
             DrCr::Cr => "Cr",
         };
-        parts.push(format!("{} {side}", format_inr(balance.amount)));
-    }
-    if let Some(gstin) = &hit.gstin {
-        parts.push(gstin.clone());
-    }
-    parts.join("   ")
+        format!("{} {side}", format_inr(balance.amount))
+    });
+    crate::screens::voucher_entry::ledger_row_label(hit, balance)
 }
 
 fn item_label(hit: &ItemHit) -> String {
@@ -121,6 +116,59 @@ fn item_label(hit: &ItemHit) -> String {
 }
 
 impl ItemInvoiceScreen {
+    /// The ledgers the field `pick` lists for `query`, best first ([`search_ledgers_preferring`]).
+    ///
+    /// - Party: cash and bank ledgers and the parties (Sundry Debtors and Sundry Creditors),
+    ///   "Select Cash or Bank for cash sales and the party name for credit sales"
+    ///   (<https://help.tallysolutions.com/sales-of-goods-services/>, read 2026-12-01), and for
+    ///   a purchase "For credit purchases, select the supplier ledger"
+    ///   (<https://help.tallysolutions.com/tally-prime/purchase-process/purchase-goods-and-services-tally/>,
+    ///   read 2026-12-01).
+    /// - Sales or purchase ledger: the ledgers under Sales Accounts for a sale or credit note,
+    ///   Purchase Accounts for a purchase or debit note. The product lists a ledger here when its
+    ///   "Inventory values are affected" option is on
+    ///   (<https://help.tallysolutions.com/tally-prime/accounting-and-inventory/accounting-faq/>,
+    ///   read 2026-12-01), which our masters do not keep; the group is the nearest rule we have
+    ///   (PARITY-GAPS, "UX review (s29)").
+    /// - Particulars: every ledger.
+    ///
+    /// Other ledgers are not hidden: they follow the usual ones once a name is typed, as the
+    /// product shows a ledger it does not list by default when it is typed.
+    pub(super) fn field_choices(
+        &self,
+        masters: &Masters,
+        pick: Pick,
+        query: &str,
+    ) -> Vec<LedgerHit> {
+        let usual: &[ReservedGroup] = match (pick, self.draft.kind) {
+            (Pick::Party, _) => &[
+                ReservedGroup::SundryDebtors,
+                ReservedGroup::SundryCreditors,
+                ReservedGroup::CashInHand,
+                ReservedGroup::BankAccounts,
+                ReservedGroup::BankOd,
+            ],
+            (Pick::Account, InvoiceKind::Sales | InvoiceKind::CreditNote) => {
+                &[ReservedGroup::SalesAccounts]
+            }
+            (Pick::Account, InvoiceKind::Purchase | InvoiceKind::DebitNote) => {
+                &[ReservedGroup::PurchaseAccounts]
+            }
+            (Pick::Particular(_) | Pick::Item(_), _) => {
+                return ledger_hits(masters, query, &self.recents, &self.balances);
+            }
+        };
+        search_ledgers_preferring(masters, query, &self.recents, &self.balances, |l| {
+            is_under(masters, l, usual)
+        })
+        .into_iter()
+        .filter_map(|item| match item {
+            PickerItem::Ledger(hit) => Some(hit),
+            PickerItem::Create { .. } => None,
+        })
+        .collect()
+    }
+
     fn pick_kind(&self) -> Option<Pick> {
         match self.focus {
             Field::Party => self.draft.party.is_none().then_some(Pick::Party),
@@ -164,11 +212,11 @@ impl ItemInvoiceScreen {
         };
         match kind {
             Pick::Party => {
-                let hits = self.ledger_choices(masters, &self.draft.party_text);
+                let hits = self.field_choices(masters, Pick::Party, &self.draft.party_text);
                 hits.iter().map(ledger_label).collect()
             }
             Pick::Account => {
-                let hits = self.ledger_choices(masters, &self.draft.account_text);
+                let hits = self.field_choices(masters, Pick::Account, &self.draft.account_text);
                 hits.iter().map(ledger_label).collect()
             }
             Pick::Item(i) => {
@@ -181,7 +229,7 @@ impl ItemInvoiceScreen {
                     .particulars
                     .get(i)
                     .map_or("", |r| r.ledger_text.as_str());
-                let hits = self.ledger_choices(masters, text);
+                let hits = self.field_choices(masters, Pick::Particular(i), text);
                 hits.iter().map(ledger_label).collect()
             }
         }

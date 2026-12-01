@@ -346,9 +346,27 @@ pub fn menu_entries() -> Vec<PaletteEntry> {
         .into_iter()
         .filter_map(|(title, kind)| {
             let key = report_key(&kind)?;
-            Some(PaletteEntry::new(PaletteTarget::Report(key), title).with_detail(REPORT_OR_SCREEN))
+            Some(
+                PaletteEntry::new(PaletteTarget::Report(key), title)
+                    .with_aliases(short_names(&kind).iter().copied())
+                    .with_detail(REPORT_OR_SCREEN),
+            )
         })
         .collect()
+}
+
+/// The short names a report is commonly written as, which find it in the palette (UX review
+/// F-16, "TB for Trial balance").
+fn short_names(kind: &ReportKind) -> &'static [&'static str] {
+    if *kind == ReportKind::TrialBalance {
+        &["TB"]
+    } else if *kind == ReportKind::BalanceSheet {
+        &["BS"]
+    } else if *kind == ReportKind::ProfitAndLoss {
+        &["P&L", "PL"]
+    } else {
+        &[]
+    }
 }
 
 /// The rows the host feeds the palette: every keymap command (with the commands that are not

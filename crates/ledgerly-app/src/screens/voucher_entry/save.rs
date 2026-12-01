@@ -88,6 +88,9 @@ impl VoucherEntryScreen {
     /// Answers the "discard?" question; `true` means leave.
     pub fn answer_discard(&mut self, discard: bool) -> bool {
         self.confirm_discard = false;
+        if !discard {
+            self.switch_to = None;
+        }
         discard
     }
 }

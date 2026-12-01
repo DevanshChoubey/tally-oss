@@ -1461,6 +1461,7 @@ window.HI={
 "The rate of an invoice with no price level, from the voucher date.": "बिना मूल्य स्तर वाले बीजक की दर, वाउचर की तारीख से।",
 "A blank row is left out. Two rates for one date, or a rate below zero, are refused when saved.": "खाली पंक्ति छोड़ दी जाती है। एक तारीख की दो दरें, या शून्य से कम दर, सहेजते समय अस्वीकार होती हैं।",
 "A unit is needed before the item can be saved.": "मद सहेजने से पहले इकाई चाहिए।",
+"Accept? Press Enter to save, or Esc to keep editing.": "स्वीकार करें? सहेजने के लिए Enter दबाएँ, या बदलाव जारी रखने के लिए Esc।",
 "Delete sent.": "हटाने का अनुरोध भेजा गया।",
 "This form has changes. Press Esc again to discard them.": "इस फ़ॉर्म में बदलाव हैं। बदलाव हटाने के लिए Esc फिर दबाएँ।",
 "Composition": "कंपोज़िशन",

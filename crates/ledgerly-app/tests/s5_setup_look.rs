@@ -254,8 +254,9 @@ fn fresh_path(name: &str) -> PathBuf {
 
 /// The capture harness's company script (`setup_shot` in `examples/ui_snapshots.rs`): Enter to
 /// Company, the name, two Tabs to City (Type is between), the city, a Tab to the GSTIN, five Tabs
-/// to the file (State, Registration type, GST filing and Books begin are between), two Tabs off
-/// the fields. The
+/// to the file (State, Registration type, GST filing and Books begin are between). The file is
+/// the step's last field, so the Enter that follows continues (round s29, UX review F-04: Tab
+/// stays inside the form, and Enter on the last field continues). The
 /// harness leaves the file blank so the capture shows the default path; a test needs a path it
 /// can write to, so it types one.
 fn company_script(file: &str) -> Vec<Event> {
@@ -276,7 +277,6 @@ fn company_script(file: &str) -> Vec<Event> {
         key(Key::Tab),
     ]);
     events.push(Event::Text(file.to_owned()));
-    events.extend([key(Key::Tab), key(Key::Tab)]);
     events
 }
 
@@ -487,7 +487,7 @@ fn the_capture_script_reaches_done_where_launch_cards_and_go_to_home_are_drawn()
     let path = fresh_path("s5_setup_drive.ledgerly");
     let mut w = Wizard::new();
     w.script(company_script(path.to_str().unwrap()));
-    // The capture's two Tabs leave the fields, so Enter continues: Features is step 3.
+    // Enter on the last field (the file) continues: Features is step 3.
     w.script(vec![key(Key::Enter)]);
     assert_eq!(
         w.bar_name(),

@@ -33,6 +33,8 @@ pub const WIDTH: f32 = 208.0;
 pub const RAIL_WIDTH: f32 = 60.0;
 /// Height of one sidebar row, in points.
 const ROW_HEIGHT: f32 = 32.0;
+/// Width of the active row's accent bar (`box-shadow:inset 3px 0 0 var(--accent)`).
+const ACTIVE_BAR: f32 = 3.0;
 /// Side padding inside a row (`padding:0 10px`).
 const ROW_PAD_X: f32 = 10.0;
 /// Gap between a row's icon, label and keys (`gap:10px`).
@@ -417,10 +419,14 @@ pub fn entry_icon(label: &str) -> Option<Icon> {
 
 /// Draws the sidebar and returns the click, if any: the clicked entry replaces the top screen.
 /// The footer (`nav.side .foot`) sits at the bottom.
+/// Before a company is open (`no_company`), a row that needs one is drawn disabled with the
+/// hover text "Open a company first", and the footer leaves out "Saved on this computer" (UX
+/// review F-35).
 pub(super) fn sidebar(
     ui: &mut Ui,
     rail: bool,
     selected: Option<&'static str>,
+    no_company: bool,
     t: &Tokens,
     tr: &Tr,
 ) -> Vec<ChromeCmd> {
@@ -432,15 +438,28 @@ pub(super) fn sidebar(
         }
         for entry in &group.entries {
             let is_selected = selected == Some(entry.label);
-            if let Some(cmd) = entry_row(ui, entry, rail, is_selected, t, tr) {
+            let enabled = !no_company || works_without_company(&entry.target);
+            if let Some(cmd) = entry_row(ui, entry, rail, is_selected && enabled, enabled, t, tr) {
                 cmds.push(cmd);
             }
         }
     }
     if !rail {
-        footer(ui, t, tr);
+        footer(ui, !no_company, t, tr);
     }
     cmds
+}
+
+/// The sidebar rows that open without a company: the keyboard map, AI and privacy, and the
+/// company setup (the mock's welcome keeps these three).
+fn works_without_company(target: &PaletteTarget) -> bool {
+    matches!(
+        target,
+        PaletteTarget::Report(key)
+            if key == navigate::KEYS_KEY
+                || key == navigate::AI_SETTINGS_KEY
+                || key == navigate::SETUP_KEY
+    )
 }
 
 /// A group heading (`nav.side .grp`): caption size, weight 600, `text-3`, padded 12 10 4.
@@ -464,21 +483,24 @@ fn group_heading(ui: &mut Ui, title: &str, t: &Tokens) {
 
 /// The footer at the bottom of the sidebar (`nav.side .foot`): the app's version, and where the
 /// company file is kept.
-fn footer(ui: &mut Ui, t: &Tokens, tr: &Tr) {
+fn footer(ui: &mut Ui, saved: bool, t: &Tokens, tr: &Tr) {
     let version = format!("Ledgerly {}", env!("CARGO_PKG_VERSION"));
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         ui.add_space(8.0);
-        // The mock's `.foot` ends the second line with a check icon.
-        ui.horizontal(|ui| {
-            ui.add_space(ROW_PAD_X);
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.label(
-                egui::RichText::new(tr.t("footer.saved"))
-                    .size(TEXT_CAP)
-                    .color(t.text_3),
-            );
-            icon::icon_sized(ui, Icon::Check, t.text_3, 12.0);
-        });
+        // The mock's `.foot` ends the second line with a check icon; with no company open
+        // nothing is saved, so the line is left out.
+        if saved {
+            ui.horizontal(|ui| {
+                ui.add_space(ROW_PAD_X);
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(
+                    egui::RichText::new(tr.t("footer.saved"))
+                        .size(TEXT_CAP)
+                        .color(t.text_3),
+                );
+                icon::icon_sized(ui, Icon::Check, t.text_3, 12.0);
+            });
+        }
         ui.horizontal(|ui| {
             ui.add_space(ROW_PAD_X);
             ui.label(egui::RichText::new(version).size(TEXT_CAP).color(t.text_3));
@@ -490,22 +512,34 @@ fn footer(ui: &mut Ui, t: &Tokens, tr: &Tr) {
 /// the keycap at the right. The selected row has the accent-soft fill, accent ink and weight
 /// 600; a hovered row the hover fill and text ink.
 #[allow(clippy::float_arithmetic, reason = "laying out the row")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one row: its fill, active bar, icon, label, keycap, count, ring and hover text in paint order"
+)]
 fn entry_row(
     ui: &mut Ui,
     entry: &SidebarEntry,
     rail: bool,
     selected: bool,
+    enabled: bool,
     t: &Tokens,
     tr: &Tr,
 ) -> Option<ChromeCmd> {
     let shown = shown_label(entry.label, tr);
     let (rect, response) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), ROW_HEIGHT),
-        egui::Sense::click(),
+        // A row that needs a company is not a button before one is open: it only explains.
+        if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
     );
     a11y::name_selected(ui, &response, Role::Button, selected, entry.label);
     let hovered = response.hovered();
-    let (ink, fill) = if selected {
+    let (ink, fill) = if !enabled {
+        (t.text_3, Color32::TRANSPARENT)
+    } else if selected {
         (t.accent_ink, t.accent_soft)
     } else if hovered {
         (t.text, t.hover)
@@ -514,6 +548,21 @@ fn entry_row(
     };
     let painter = ui.painter();
     painter.rect_filled(rect, RADIUS_S, fill);
+    if selected {
+        // The active row's 3-point accent bar (`aria-current` `box-shadow:inset 3px 0 0
+        // var(--accent)`, UX review F-34), so it never reads like a focused or hovered row.
+        let bar = Rect::from_min_size(rect.min, Vec2::new(ACTIVE_BAR, rect.height()));
+        painter.rect_filled(
+            bar,
+            egui::CornerRadius {
+                nw: RADIUS_S,
+                sw: RADIUS_S,
+                ne: 0,
+                se: 0,
+            },
+            t.accent,
+        );
+    }
     let mid = rect.center().y;
     let icon_x = if rail {
         rect.center().x - ICON_SIZE / 2.0
@@ -559,13 +608,15 @@ fn entry_row(
         }
     }
     a11y::focus_ring(ui, &response, rect);
-    let response = if rail {
+    let response = if !enabled {
+        response.on_hover_text(tr.t("sidebar.needs_company"))
+    } else if rail {
         response.on_hover_text(shown.as_str())
     } else {
         response
     };
-    if response.clicked() {
-        Some(ChromeCmd::Replace(entry.target.clone()))
+    if enabled && response.clicked() {
+        Some(ChromeCmd::Locate(entry.target.clone()))
     } else {
         None
     }

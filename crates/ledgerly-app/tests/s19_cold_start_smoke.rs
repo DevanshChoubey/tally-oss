@@ -119,10 +119,11 @@ fn a_fresh_install_reaches_the_welcome_and_creates_a_company_with_ai_off() {
     type_text(&ctx, &mut shell, "Pune");
     keys(&ctx, &mut shell, &[Key::Tab]);
     type_text(&ctx, &mut shell, "27ZZZZZ0000Z1ZQ");
-    // State, GST filing, Books begin, Company file (left blank: the default under Documents),
-    // then onto the step's Continue.
-    keys(&ctx, &mut shell, &[Key::Tab; 6]);
-    // Continue through Features, Keyboard, AI, Backup, then Finish.
+    // State, Registration type, GST filing, Books begin, then the Company file (left blank: the
+    // default under Documents), the step's last field.
+    keys(&ctx, &mut shell, &[Key::Tab; 5]);
+    // Enter on the last field continues (round s29, UX review F-04; Tab stays inside the form),
+    // then through Features, Keyboard, AI, Backup, and Finish.
     keys(&ctx, &mut shell, &[Key::Enter; 5]);
 
     let deadline = Instant::now() + Duration::from_secs(120);

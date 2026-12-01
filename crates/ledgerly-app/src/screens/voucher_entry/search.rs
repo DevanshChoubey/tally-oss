@@ -23,6 +23,9 @@ pub struct LedgerHit {
     pub balance: Option<SignedAmount>,
     /// Whether the ledger is among the recently used.
     pub recent: bool,
+    /// The name of the group the ledger is under, which the list shows on the right of the row
+    /// (UX review F-06); `None` when the ledger has no group.
+    pub group: Option<String>,
 }
 
 /// One line of the type-ahead list.
@@ -38,20 +41,10 @@ pub enum PickerItem {
 }
 
 /// How well the lowercase `candidate` matches the lowercase `query`: 0 exact, 1 prefix, 2 a word
-/// starts with it, 3 contains it, 4 its letters appear in order. `None` for no match.
+/// starts with it, 3 contains it, 4 its letters appear in order. `None` for no match. The one
+/// ranking of every type-ahead ([`crate::ui::rank`]).
 fn match_rank(candidate: &str, query: &str) -> Option<u8> {
-    if candidate == query {
-        Some(0)
-    } else if candidate.starts_with(query) {
-        Some(1)
-    } else if candidate.split_whitespace().any(|w| w.starts_with(query)) {
-        Some(2)
-    } else if candidate.contains(query) {
-        Some(3)
-    } else {
-        let mut rest = candidate.chars();
-        query.chars().all(|q| rest.any(|x| x == q)).then_some(4)
-    }
+    crate::ui::rank::match_rank(candidate, query).map(crate::ui::rank::MatchRank::number)
 }
 
 /// The best rank of a ledger's name (given lowercase as `name_lower`) or aliases for the
@@ -88,6 +81,83 @@ pub fn search_ledgers(
     search_ledgers_where(masters, query, recents, balances, |_| true)
 }
 
+/// [`search_ledgers`] for a field whose usual ledgers are the ones `usual` accepts. An empty
+/// query lists only those; a typed query lists the usual ledgers that match first, then the other
+/// ledgers that match. This is how the accounting product treats ledgers a field does not list by
+/// default: "You need to either select Show More or start typing Cash or Bank to see the ledger
+/// options" (<https://help.tallysolutions.com/tally-prime/accounting/payments-and-receipts-tally/>,
+/// read 2026-12-01). Nothing is refused here; the engine decides what may be posted.
+#[must_use]
+pub fn search_ledgers_preferring(
+    masters: &Masters,
+    query: &str,
+    recents: &[LedgerId],
+    balances: &BTreeMap<LedgerId, SignedAmount>,
+    usual: impl Fn(&Ledger) -> bool,
+) -> Vec<PickerItem> {
+    if query.trim().is_empty() {
+        let listed = search_ledgers_where(masters, query, recents, balances, &usual);
+        // A company with none of the usual ledgers gets every ledger, never an empty list.
+        return if listed.is_empty() {
+            search_ledgers(masters, query, recents, balances)
+        } else {
+            listed
+        };
+    }
+    let mut items = search_ledgers_where(masters, query, recents, balances, &usual);
+    let create = match items.last() {
+        Some(PickerItem::Create { .. }) => items.pop(),
+        Some(PickerItem::Ledger(_)) | None => None,
+    };
+    let others = search_ledgers_where(masters, query, recents, balances, |l| !usual(l));
+    items.extend(
+        others
+            .into_iter()
+            .filter(|item| matches!(item, PickerItem::Ledger(_))),
+    );
+    items.truncate(PICKER_LIMIT);
+    items.extend(create);
+    items
+}
+
+/// The type-ahead line for a ledger (UX review F-06): the name, then on the right in the quiet
+/// ink its group, the alias that matched, `balance` (already written by the caller from the
+/// figure the host supplied) and the GSTIN, joined with " · ". The list painter splits the name
+/// from the rest at the first three spaces ([`crate::screens::voucher_sheet::split_entry`]).
+#[must_use]
+pub fn ledger_row_label(hit: &LedgerHit, balance: Option<String>) -> String {
+    let mut rest: Vec<String> = Vec::new();
+    rest.extend(hit.group.clone());
+    if let Some(alias) = &hit.via_alias {
+        rest.push(format!("alias {alias}"));
+    }
+    rest.extend(balance);
+    rest.extend(hit.gstin.clone());
+    if rest.is_empty() {
+        hit.name.clone()
+    } else {
+        format!("{}   {}", hit.name, rest.join(" · "))
+    }
+}
+
+/// Whether `ledger` sits under one of the reserved groups `under` (directly or through
+/// sub-groups).
+#[must_use]
+pub fn is_under(masters: &Masters, ledger: &Ledger, under: &[ReservedGroup]) -> bool {
+    let mut group = ledger.group;
+    // A parent loop cannot hold more groups than there are, so the walk always ends.
+    for _ in 0..=masters.groups.len() {
+        let Some(g) = group.and_then(|id| masters.groups.get(&id)) else {
+            return false;
+        };
+        if g.reserved.is_some_and(|r| under.contains(&r)) {
+            return true;
+        }
+        group = g.parent;
+    }
+    false
+}
+
 /// [`search_ledgers`] over the ledgers `keep` accepts (the Account field of a payment, receipt
 /// or contra lists only cash and bank ledgers, [`is_cash_or_bank`]). The Create item is still
 /// offered only when no ledger at all has the typed name, so a name is never offered twice.
@@ -99,7 +169,7 @@ pub fn search_ledgers_where(
     balances: &BTreeMap<LedgerId, SignedAmount>,
     keep: impl Fn(&Ledger) -> bool,
 ) -> Vec<PickerItem> {
-    type SortKey = (u8, usize, u8, String, LedgerId);
+    type SortKey = (u8, usize, u8, usize, String, LedgerId);
     let typed = query.trim();
     let q = typed.to_lowercase();
     let mut exists = false;
@@ -118,6 +188,13 @@ pub fn search_ledgers_where(
             u8::from(rank != 0),
             recent_pos.unwrap_or(usize::MAX),
             rank,
+            // Within a rank the shorter name first: "sal" lists Sales before Salaries (F-06). An
+            // empty query lists by name alone.
+            if q.is_empty() {
+                0
+            } else {
+                crate::ui::rank::length_key(&name_lower)
+            },
             name_lower,
             ledger.id,
         );
@@ -145,6 +222,10 @@ pub fn search_ledgers_where(
                     .map(|g| g.as_str().to_owned()),
                 balance: balances.get(&ledger.id).copied(),
                 recent: key.1 != usize::MAX,
+                group: ledger
+                    .group
+                    .and_then(|g| masters.groups.get(&g))
+                    .map(|g| g.name.clone()),
             })
         })
         .collect();

@@ -15,7 +15,7 @@ use super::amount::eval_amount;
 use super::date::{format_entry_date, parse_entry_date};
 use super::draft::{Balance, BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label, parse_mode};
 use super::kind::EntryKind;
-use super::search::{PickerItem, is_cash_or_bank, search_ledgers, search_ledgers_where};
+use super::search::{PickerItem, is_cash_or_bank, search_ledgers_preferring, search_ledgers_where};
 
 /// How many recently used ledgers are remembered.
 const RECENTS_LIMIT: usize = 20;
@@ -86,6 +86,10 @@ pub(super) const CONTRA_EMPTY: &str =
     "Pick the cash or bank account first.\nAn amount of zero cannot be posted.";
 
 /// The accounting voucher entry screen (card U4).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent screen modes (focus pending, discard question, save question, create form); a state enum would not model them"
+)]
 pub struct VoucherEntryScreen {
     /// The voucher type's name as the books hold it.
     pub(super) type_name: String,
@@ -103,6 +107,11 @@ pub struct VoucherEntryScreen {
     pub(super) pick_index: usize,
     pub(super) create: Option<CreateForm>,
     pub(super) confirm_discard: bool,
+    /// Enter on the narration asked "Save?"; a second Enter saves, Esc keeps editing (UX review
+    /// F-09, DESIGN.md section 4).
+    pub(super) accepting: bool,
+    /// The voucher key that asked "discard?": on yes that voucher opens here (UX review F-15).
+    pub(super) switch_to: Option<crate::keymap::Action>,
     pub(super) notice: Option<Notice>,
     pub(super) outbox: Option<Voucher>,
     pub(super) master_requests: Vec<CreateLedgerRequest>,
@@ -179,6 +188,8 @@ impl VoucherEntryScreen {
             pick_index: 0,
             create: None,
             confirm_discard: false,
+            accepting: false,
+            switch_to: None,
             notice: None,
             outbox: None,
             master_requests: Vec::new(),
@@ -288,8 +299,11 @@ impl VoucherEntryScreen {
         self.pick_index = 0;
     }
 
+    /// Shows `message` as the error; the keyboard stays in the field that has it (a refusal
+    /// never moves focus, UX review F-02), so that field asks for the keyboard again.
     pub(super) fn fail(&mut self, message: impl Into<String>) {
         self.notice = Some(Notice::Error(message.into()));
+        self.focus_pending = true;
     }
 
     /// The field that follows the ledger of line `i`: the amount, or for the single-entry account
@@ -359,7 +373,20 @@ impl VoucherEntryScreen {
                         |l| is_cash_or_bank(masters, l),
                     )
                 } else {
-                    search_ledgers(masters, &row.ledger_text, &self.recents, &self.balances)
+                    // Particulars and journal lines: cash and bank ledgers are not listed until
+                    // typed for ("Cash or Bank ledger does not appear for selection by default
+                    // under List of Ledger Accounts",
+                    // <https://help.tallysolutions.com/tally-prime/accounting/payments-and-receipts-tally/>;
+                    // for a journal, "click Show More",
+                    // <https://help.tallysolutions.com/tally-prime/accounting-and-inventory/accounting-faq/>;
+                    // both read 2026-12-01).
+                    search_ledgers_preferring(
+                        masters,
+                        &row.ledger_text,
+                        &self.recents,
+                        &self.balances,
+                        |l| !is_cash_or_bank(masters, l),
+                    )
                 }
             }
             Some(_) | None => Vec::new(),

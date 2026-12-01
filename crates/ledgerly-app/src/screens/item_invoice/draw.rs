@@ -2413,7 +2413,8 @@ impl ItemInvoiceScreen {
             || self.create.is_some()
             || self.confirming_save
             || self.searching()
-            || !self.draft.is_blank();
+            || self.on_empty_later_line()
+            || !self.untouched();
         let prompt = Prompt {
             discard: self.confirm_discard,
             save: self.confirming_save,
@@ -2609,8 +2610,11 @@ impl ItemInvoiceScreen {
                 .inner;
             self.shown.sheet = Some(drawn.response.rect);
         });
+        // No list stays drawn under a question (UX review F-07: close every popup before a
+        // modal opens).
         if let Some(anchor) = anchor
             && !labels.is_empty()
+            && !self.confirm_discard
         {
             let (rect, clicked) = sheet::type_ahead(
                 ui,

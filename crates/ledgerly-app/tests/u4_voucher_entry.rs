@@ -1562,3 +1562,169 @@ fn an_unbalanced_journal_is_refused_and_nothing_is_left_for_the_host() {
     assert!(s.take_save_request().is_none(), "{:?}", s.error_text());
     assert!(s.error_text().is_some());
 }
+
+// ---- round s29: Enter on the narration asks "Save?" (UX review F-09) --------------------------
+
+/// A journal of Rent 216.00 Dr and Cash 216.00 Cr, with the keyboard in the narration, drawn
+/// until the narration holds the egui focus.
+fn journal_at_narration(ctx: &egui::Context, app: &mut AppCtx) -> VoucherEntryScreen {
+    let b = books();
+    let m = &b.masters;
+    let mut s = open(&b, T_JOURNAL);
+    s.set_ledger_text(0, "rent");
+    s.submit(m);
+    s.set_amount_text(0, "216");
+    s.submit(m);
+    s.set_ledger_text(1, "cash");
+    s.submit(m);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Narration);
+    for _ in 0..3 {
+        frame(ctx, &mut s, app, RawInput::default());
+    }
+    s
+}
+
+fn no_company_app(b: Books) -> AppCtx {
+    AppCtx {
+        tr: ledgerly_app::i18n::Tr::default(),
+        books: Some(b),
+        api: None,
+        lock_date: None,
+        ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
+        opening: None,
+    }
+}
+
+#[test]
+fn enter_on_the_narration_asks_save_and_the_second_enter_saves() {
+    // provenance: derived from design/mock-v2/DESIGN.md section 4: "`Enter` on narration asks
+    // \"Save?\" (`Enter` yes, `Esc` no)". The prompt's words are en.toml "voucher.accept".
+    let ctx = egui::Context::default();
+    let mut app = no_company_app(books());
+    let mut s = journal_at_narration(&ctx, &mut app);
+    frame(&ctx, &mut s, &mut app, key(Key::Enter, Modifiers::NONE));
+    assert!(s.take_save_request().is_none(), "the first Enter only asks");
+    assert_eq!(s.info_text(), Some("Save? Enter yes \u{b7} Esc no"));
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    frame(&ctx, &mut s, &mut app, key(Key::Enter, Modifiers::NONE));
+    let v = s.take_save_request().expect("the second Enter saves");
+    assert_eq!(v.ledger_lines.len(), 2);
+}
+
+#[test]
+fn esc_on_the_save_question_keeps_editing_in_the_narration() {
+    // provenance: derived, the same DESIGN.md rule: Esc answers no; the voucher stays open, with
+    // the keyboard in the narration, and nothing is saved or discarded.
+    let ctx = egui::Context::default();
+    let mut app = no_company_app(books());
+    let mut s = journal_at_narration(&ctx, &mut app);
+    frame(&ctx, &mut s, &mut app, key(Key::Enter, Modifiers::NONE));
+    let action = frame(&ctx, &mut s, &mut app, key(Key::Escape, Modifiers::NONE));
+    assert!(matches!(action, ScreenAction::Stay));
+    assert!(!s.is_confirming_discard());
+    assert_eq!(s.info_text(), None);
+    assert_eq!(s.focus(), Field::Narration);
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    frame(&ctx, &mut s, &mut app, key(Key::Enter, Modifiers::NONE));
+    assert!(
+        s.take_save_request().is_none(),
+        "after Esc, Enter asks again"
+    );
+}
+
+// ---- round s29: a voucher key on an open voucher switches to that type (UX review F-15) -------
+// provenance: derived. The classic keymap binds F5 to Payment (design/mock-v2/DESIGN.md section 4,
+// "Sales, Purchase, Payment, Receipt | F8, F9, F5, F6"). Tally opens a type with its key on the
+// voucher screen ("Alt+G (Go To) > Create Voucher > F5 (Payment)",
+// https://help.tallysolutions.com/tally-prime/accounting/payments-and-receipts-tally/, read
+// 2026-12-01); the review asks that an untouched voucher switch at once and one with entries ask
+// "discard?" first.
+
+#[test]
+fn f5_on_an_untouched_journal_opens_a_payment_in_its_place() {
+    let ctx = egui::Context::default();
+    let b = books();
+    let mut s = open(&b, T_JOURNAL);
+    let mut app = no_company_app(b);
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    let action = frame(&ctx, &mut s, &mut app, key(Key::F5, Modifiers::NONE));
+    let ScreenAction::Replace(next) = action else {
+        panic!("F5 should replace the journal with a payment");
+    };
+    assert_eq!(next.title(&ledgerly_app::i18n::Tr::default()), "Payment");
+}
+
+#[test]
+fn f5_on_a_journal_with_entries_asks_discard_first() {
+    let ctx = egui::Context::default();
+    let b = books();
+    let mut s = open(&b, T_JOURNAL);
+    s.set_ledger_text(0, "rent");
+    s.submit(&b.masters);
+    let mut app = no_company_app(b);
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    let action = frame(&ctx, &mut s, &mut app, key(Key::F5, Modifiers::NONE));
+    assert!(matches!(action, ScreenAction::Stay));
+    assert!(s.is_confirming_discard());
+    // N keeps the journal.
+    let action = frame(&ctx, &mut s, &mut app, key(Key::N, Modifiers::NONE));
+    assert!(matches!(action, ScreenAction::Stay));
+    assert!(!s.is_confirming_discard());
+    // F5 again and Y: the payment opens in the journal's place.
+    frame(&ctx, &mut s, &mut app, key(Key::F5, Modifiers::NONE));
+    let action = frame(&ctx, &mut s, &mut app, key(Key::Y, Modifiers::NONE));
+    let ScreenAction::Replace(next) = action else {
+        panic!("Y should open the payment in place");
+    };
+    assert_eq!(next.title(&ledgerly_app::i18n::Tr::default()), "Payment");
+}
+
+// ---- round s29: one Esc label on the key bar (UX review F-07, repro C) ------------------------
+
+#[test]
+fn the_key_bar_shows_one_esc_that_says_back_or_discard() {
+    // provenance: derived from the review's F-07: "The key bar shows exactly one Esc label, and
+    // that label changes with state". Untouched, Esc closes the voucher (en.toml "chrome.back"
+    // = "Back"); with an entry it asks to discard ("voucher.discard").
+    let b = books();
+    let tr = ledgerly_app::i18n::Tr::default();
+    let mut s = open(&b, T_JOURNAL);
+    let escs = |s: &VoucherEntryScreen| -> Vec<String> {
+        ledgerly_app::shell::chrome::key_hints(&s.keys(&tr), true)
+            .into_iter()
+            .filter(|(k, _)| k == "Esc" || k == "Escape")
+            .map(|(_, label)| label)
+            .collect()
+    };
+    assert_eq!(escs(&s), ["Back"]);
+    s.set_ledger_text(0, "rent");
+    s.submit(&b.masters);
+    assert_eq!(escs(&s), [tr.t("voucher.discard")]);
+}
+
+// ---- round s29: a voucher opens with its first field holding the keyboard (UX review F-10) ----
+
+#[test]
+fn a_payment_and_a_journal_open_with_the_first_field_focused() {
+    // provenance: derived from the review's F-10: "every voucher focuses its first editable field
+    // when it opens; the date is reached with F2". The first field is the first line's ledger.
+    for t in [T_PAYMENT, T_JOURNAL] {
+        let ctx = egui::Context::default();
+        let b = books();
+        let mut s = open(&b, t);
+        let mut app = no_company_app(b);
+        for _ in 0..2 {
+            frame(&ctx, &mut s, &mut app, RawInput::default());
+        }
+        assert!(
+            ctx.memory(egui::Memory::focused).is_some(),
+            "{t:?}: nothing has the keyboard"
+        );
+        assert_eq!(s.focus(), Field::Ledger(0), "{t:?}");
+    }
+}
