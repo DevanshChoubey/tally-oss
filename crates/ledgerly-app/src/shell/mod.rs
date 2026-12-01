@@ -162,6 +162,9 @@ pub struct Shell {
     /// The stored AI tier fetch in progress, if any. It runs with each books fetch, so the top
     /// bar's AI chip follows the company file (card W4).
     ai_ticket: Option<Ticket<AiTierReply>>,
+    /// The AI tier of a company just opened is being read: the AI chip is a skeleton chip until
+    /// its answer, so the previous company's tier is never shown for the new one.
+    ai_reading: bool,
     /// The lock date fetch in progress, if any. It runs with each books fetch, so a period lock
     /// shows as soon as it is saved.
     lock_ticket: Option<Ticket<Option<ledgerly_core::Date>>>,
@@ -265,6 +268,7 @@ impl Shell {
             pending_motion: None,
             motion_toggle: false,
             ai_ticket: None,
+            ai_reading: false,
             lock_ticket: None,
             permits_ticket: None,
             keymap,
@@ -597,6 +601,19 @@ impl Shell {
         }
     }
 
+    /// Queues the reads of the open company's books, AI tier, lock date and permits. A company
+    /// just handed over (`hand_over` marks it opening) has no known tier until this read
+    /// answers; a save in an open company keeps the tier it shows.
+    fn queue_reads(&mut self) {
+        self.books_ticket = self.app_ctx.api.as_ref().map(submit::fetch_books);
+        self.ai_ticket = self.app_ctx.api.as_ref().map(submit::fetch_ai_tier);
+        self.lock_ticket = self.app_ctx.api.as_ref().map(submit::fetch_lock_date);
+        self.permits_ticket = self.app_ctx.api.as_ref().map(crate::permits::fetch);
+        if self.app_ctx.opening.is_some() {
+            self.ai_reading = self.ai_ticket.is_some();
+        }
+    }
+
     /// Keeps `AppCtx::books` current without blocking the UI thread: when a company was opened
     /// or a command saved a change, a read of the books is queued on the worker, and the copy is
     /// taken from its ticket once it arrives. A change that arrives while a read is running
@@ -606,10 +623,7 @@ impl Shell {
         if count != self.books_seen {
             self.books_seen = count;
             self.books_problem = None;
-            self.books_ticket = self.app_ctx.api.as_ref().map(submit::fetch_books);
-            self.ai_ticket = self.app_ctx.api.as_ref().map(submit::fetch_ai_tier);
-            self.lock_ticket = self.app_ctx.api.as_ref().map(submit::fetch_lock_date);
-            self.permits_ticket = self.app_ctx.api.as_ref().map(crate::permits::fetch);
+            self.queue_reads();
             if self.books_ticket.is_none() {
                 self.app_ctx.books = None;
                 self.app_ctx.ai_tier = None;
@@ -622,10 +636,7 @@ impl Shell {
             && self.app_ctx.books.is_none()
             && self.books_problem.is_none()
         {
-            self.books_ticket = self.app_ctx.api.as_ref().map(submit::fetch_books);
-            self.ai_ticket = self.app_ctx.api.as_ref().map(submit::fetch_ai_tier);
-            self.lock_ticket = self.app_ctx.api.as_ref().map(submit::fetch_lock_date);
-            self.permits_ticket = self.app_ctx.api.as_ref().map(crate::permits::fetch);
+            self.queue_reads();
         }
         self.poll_permits();
         if let Some(ticket) = self.lock_ticket.as_mut() {
@@ -658,6 +669,9 @@ impl Shell {
                     self.app_ctx.ai_tier = None;
                 }
             }
+        }
+        if self.ai_ticket.is_none() {
+            self.ai_reading = false;
         }
         let Some(ticket) = self.books_ticket.as_mut() else {
             return;
@@ -831,6 +845,26 @@ impl Shell {
         cmds
     }
 
+    /// What the top bar waits on this frame; `opening_file` says the top screen is opening a
+    /// company file.
+    fn waits(&self, opening_file: bool) -> topbar::Waits {
+        // The mock's top bar on setup shows one "New company" chip (index.html:893-896). With a
+        // company open or opening the chips are that company's, as they are everywhere else.
+        let setting_up = self.app_ctx.api.is_none()
+            && !opening_file
+            && self
+                .tabs
+                .active_stack()
+                .is_some_and(|stack| stack.top_title(&self.tr) == self.tr.t("setup.title"));
+        topbar::Waits {
+            setting_up,
+            opening_file,
+            // A company opening whose tier is not known yet has no tier to show.
+            ai_reading: self.ai_reading
+                || (self.app_ctx.opening.is_some() && self.app_ctx.ai_tier.is_none()),
+        }
+    }
+
     /// Draws one frame into `ui`: the top bar, the key bar, the sidebar, the tab strip and
     /// breadcrumbs, the palette, the top screen of the active tab, then key handling.
     pub fn show(&mut self, ui: &mut egui::Ui) {
@@ -840,42 +874,38 @@ impl Shell {
             self.applied_theme = Some(self.theme);
         }
         self.sync_books_and_motion(ui.ctx());
-        if self.books_ticket.is_some() {
-            crate::ui::skeleton::poll_repaint(ui.ctx());
-        }
         let t = theme::tokens(self.theme);
         let trail = self
             .tabs
             .active_stack()
             .map_or_default(|stack| stack.breadcrumbs(&self.tr));
         let can_go_back = trail.len() > 1;
-        let keys = self
-            .tabs
-            .active_stack_mut()
-            .and_then(ScreenStack::top_mut)
-            .map_or_default(|screen| screen.keys(&self.tr));
+        let top = self.tabs.active_stack_mut().and_then(ScreenStack::top_mut);
+        // While the top screen opens a company file, its own keys do not work (UX review F-28).
+        let opening_file = top.as_ref().is_some_and(|screen| screen.opening_company());
+        let keys = if opening_file {
+            Vec::new()
+        } else {
+            top.map_or_default(|screen| screen.keys(&self.tr))
+        };
         let held = chrome::Held::of(ui.input(|i| i.modifiers));
         let (context, hints) = if let (Some(held), false) = (held, self.palette.is_open()) {
             (String::new(), chrome::held_hints(&self.keymap, held))
         } else if self.palette.is_open() {
             chrome::palette_key_bar(&self.palette.key_hints())
         } else {
-            let name = self
-                .tabs
-                .active_stack()
-                .map_or_default(|stack| stack.top_key_bar_name(&self.tr));
+            let name = if opening_file {
+                self.tr.t("chrome.opening_company")
+            } else {
+                self.tabs
+                    .active_stack()
+                    .map_or_default(|stack| stack.top_key_bar_name(&self.tr))
+            };
             (name, chrome::key_hints_in(&keys, can_go_back, &self.tr))
         };
         let rail = self.rail;
         let selected = self.selected_sidebar();
-        // The mock's top bar on setup shows one "New company" chip (index.html:893-896). With a
-        // company open the chips name that company, as they do everywhere else.
-        let setting_up = self.app_ctx.api.is_none()
-            && self
-                .tabs
-                .active_stack()
-                .is_some_and(|stack| stack.top_title(&self.tr) == self.tr.t("setup.title"));
-
+        let waits = self.waits(opening_file);
         let mut cmds = Vec::new();
         egui::Panel::top("topbar")
             .exact_size(TOP_BAR_HEIGHT)
@@ -886,7 +916,7 @@ impl Shell {
                     &self.app_ctx,
                     navigate::today(),
                     self.theme,
-                    setting_up,
+                    waits,
                     &t,
                 ));
             });
@@ -926,6 +956,9 @@ impl Shell {
     /// is (the snapshots fix the band's phase).
     fn sync_books_and_motion(&mut self, ctx: &egui::Context) {
         self.sync_books();
+        if self.books_ticket.is_some() {
+            crate::ui::skeleton::poll_repaint(ctx);
+        }
         crate::ui::skeleton::note_books_problem(ctx, self.books_problem.is_some());
         if self.pending_motion.take() == Some(true) {
             crate::motion_pref::apply(ctx, true);

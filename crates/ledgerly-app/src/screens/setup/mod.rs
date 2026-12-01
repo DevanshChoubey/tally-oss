@@ -1674,6 +1674,10 @@ impl Screen for SetupScreen {
         keys
     }
 
+    fn opening_company(&self) -> bool {
+        self.open_job.is_some()
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.collect(ctx);
         if std::mem::take(&mut self.opened) {

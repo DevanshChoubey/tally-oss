@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opened are read, the top bar names it, with its financial year, as read from the company file
   (never from an older entry in the recent list), instead of "No company open". When no name is
   known yet, the chip shows a loading block until the books arrive.
+  The AI chip, too, shows a loading block until the new company's AI setting is read, instead
+  of the previous company's.
+  While a company file opens from the Start list or the setup wizard, the top bar and key bar
+  no longer show the previous screen or company: the key bar says "Opening the company" and
+  shows only the keys that work while it opens.
 - **Stock reports and notes from the command line** (round s27). `ledgerly export stock
   stock-summary | godown-summary | batch-summary` writes the report as CSV or XLSX, with the
   same figures as the screens. `ledgerly stock note` posts a delivery note, receipt note,

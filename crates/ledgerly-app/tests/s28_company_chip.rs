@@ -220,3 +220,172 @@ fn with_reduce_motion_a_wait_polls_every_250_ms_and_without_it_every_frame() {
         drop(hold);
     }
 }
+
+// ---- the AI chip during a switch -------------------------------------------------------------
+//
+// provenance: the mock's AI chip words (index.html `TIER`: "AI cloud, your key") and the rule
+// that a chip shows only what is known (shell::topbar module doc); the skeleton chip's name
+// follows the mock's `aria-label` in `ai.home.loading-unnamed`.
+
+const OLD_TIER_WORDS: &str = "AI cloud, your key";
+const AI_LOADING_NAME: &str = "Loading the AI setting";
+
+#[test]
+fn a_switch_never_shows_the_old_companys_ai_tier_until_the_new_one_is_read() {
+    ledgerly_app::release::set_ai_enabled(true);
+    let mut shell = Shell::cold_start();
+    // The company open before the switch keeps its AI with the user's cloud key.
+    shell.app_ctx_mut().ai_tier = Some(ledgerly_app::AiTier::Cloud);
+    let app = shell.app_ctx_mut();
+    let opened =
+        ledgerly_app::screens::gate::after_open(app, sample("s28_ai_switch.ledgerly"), None, None)
+            .unwrap();
+    assert!(opened.is_none(), "the sample has no security control");
+    let hold = app.api.as_ref().unwrap().hold();
+    app.reset_to_home = true;
+    let ctx = context();
+    skeleton::set_motion(&ctx, Motion::Fixed(skeleton::SETTLED_PHASE));
+    let mut time = 0.0;
+    for _ in 0..4 {
+        let out = ctx.run_ui(input(time), |ui| shell.show(ui));
+        let (words, progress) = (texts(&out), progress_names(&out));
+        out.drop_without_applying_deltas();
+        assert!(
+            !words.iter().any(|w| w == OLD_TIER_WORDS),
+            "the old company's tier was shown after the switch: {words:?}"
+        );
+        assert!(
+            progress.iter().any(|p| p == AI_LOADING_NAME),
+            "no skeleton AI chip named {AI_LOADING_NAME:?}: {progress:?}"
+        );
+        time += 0.1;
+    }
+    // Once the new company's tier is read, the skeleton goes.
+    drop(hold);
+    let started = Instant::now();
+    loop {
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "the tier never came"
+        );
+        let out = ctx.run_ui(input(time), |ui| shell.show(ui));
+        let progress = progress_names(&out);
+        out.drop_without_applying_deltas();
+        if shell.app_ctx_mut().books.is_some() && !progress.iter().any(|p| p == AI_LOADING_NAME) {
+            break;
+        }
+        time += 0.05;
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+// ---- the top bar and key bar while a company file opens (UX review F-28) ---------------------
+//
+// provenance: UX review finding F-28 (round s29): while a company opens, nothing of the previous
+// screen or company stays in the top bar or key bar, and the key bar shows only the keys that
+// work while opening. The key bar's name follows the mock's `start.opening` key bar
+// (`design/mock-v2/index.html`, `SCREENS.start.keys`); the lock chip's words "Locked to" and the
+// skeleton chips' names are the mock's (`renderShell`, `home.loading-unnamed`,
+// `ai.home.loading-unnamed`).
+
+const OPENING_KEY_BAR: &str = "Opening the company";
+const OLD_COMPANY_NAME: &str = "Godavari Drip & Pump Works";
+
+/// A screen that is opening a company file and would offer a key of its own if asked.
+struct OpeningStub;
+
+impl Screen for OpeningStub {
+    fn title(&self, _tr: &ledgerly_app::i18n::Tr) -> String {
+        "Start".to_owned()
+    }
+    fn keys(&self, _tr: &ledgerly_app::i18n::Tr) -> Vec<ledgerly_app::KeyHint> {
+        vec![
+            ledgerly_app::KeyHint::new("", "Start"),
+            ledgerly_app::KeyHint::new("Ctrl+N", "Create"),
+        ]
+    }
+    fn opening_company(&self) -> bool {
+        true
+    }
+    fn ui(&mut self, _ui: &mut egui::Ui, _ctx: &mut AppCtx) -> ledgerly_app::ScreenAction {
+        ledgerly_app::ScreenAction::Stay
+    }
+}
+
+#[test]
+fn the_start_list_says_it_is_opening_from_the_moment_an_open_starts() {
+    let path = sample_path("s28_f28_start.ledgerly");
+    let dir = tempfile::tempdir().unwrap();
+    let entries = vec![RecentCompany {
+        path,
+        name: "Godavari".to_owned(),
+        detail: String::new(),
+        financial_year: "2026-27".to_owned(),
+        last_opened: String::new(),
+    }];
+    let mut screen = StartScreen::new(dir.path().to_path_buf(), entries);
+    assert!(!screen.opening_company());
+    screen.open_selected();
+    assert!(
+        screen.opening_company(),
+        "the open started but the screen did not say so"
+    );
+}
+
+#[test]
+fn while_a_company_file_opens_nothing_of_the_previous_company_or_screen_is_shown() {
+    ledgerly_app::release::set_ai_enabled(true);
+    // A company is open, with its books, a lock date and an AI tier.
+    let (mut shell, hold) = opening_shell("s28_f28_old.ledgerly");
+    drop(hold);
+    let ctx = context();
+    skeleton::set_motion(&ctx, Motion::Fixed(skeleton::SETTLED_PHASE));
+    let started = Instant::now();
+    let mut time = 0.0;
+    while shell.app_ctx_mut().books.is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "the books never came"
+        );
+        ctx.run_ui(input(time), |ui| shell.show(ui))
+            .drop_without_applying_deltas();
+        time += 0.05;
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let app = shell.app_ctx_mut();
+    app.lock_date =
+        Some(ledgerly_core::Date::from_calendar_date(2026, time::Month::October, 31).unwrap());
+    app.ai_tier = Some(ledgerly_app::AiTier::Cloud);
+    // Another company file starts opening from a screen on top.
+    shell
+        .tabs_mut()
+        .active_stack_mut()
+        .unwrap()
+        .push(Box::new(OpeningStub));
+    for _ in 0..4 {
+        let out = ctx.run_ui(input(time), |ui| shell.show(ui));
+        let (words, progress) = (texts(&out), progress_names(&out));
+        out.drop_without_applying_deltas();
+        for old in [OLD_COMPANY_NAME, OLD_TIER_WORDS, "Create"] {
+            assert!(
+                !words.iter().any(|w| w.contains(old)),
+                "{old:?} was shown while another company opened: {words:?}"
+            );
+        }
+        assert!(
+            !words.iter().any(|w| w.starts_with("Locked to")),
+            "the old lock date was shown: {words:?}"
+        );
+        assert!(
+            words.iter().any(|w| w == OPENING_KEY_BAR),
+            "the key bar did not say {OPENING_KEY_BAR:?}: {words:?}"
+        );
+        for name in [LOADING_NAME, AI_LOADING_NAME] {
+            assert!(
+                progress.iter().any(|p| p == name),
+                "no skeleton chip named {name:?}: {progress:?}"
+            );
+        }
+        time += 0.1;
+    }
+}

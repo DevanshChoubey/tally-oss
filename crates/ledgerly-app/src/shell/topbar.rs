@@ -12,6 +12,10 @@
 //! * [`lock_chip`] returns `None` (the chip is hidden) while no lock date is known.
 //! * [`ai_chip`] says "AI: not set up" while no AI tier is stored. It names a tier only when one is
 //!   stored, so it never claims a privacy tier that nothing enforces (parity report, section 6).
+//!   While a company just opened has its tier read, the AI chip is a skeleton chip, so the
+//!   previous company's tier is never shown for it.
+//! * While a screen opens a company file, the company and AI chips are skeleton chips and the
+//!   lock chip is hidden: the company open before is not the one opening.
 //! * [`date_chip`] shows the date it is given; the shell passes today's date.
 //!
 //! F2 (change date) has no screen yet: its chip says so when clicked (through the key bar's
@@ -78,6 +82,20 @@ fn company_words(ctx: &AppCtx) -> CompanyWords {
         None => CompanyWords::NoCompany(ctx.tr.t("topbar.no_company")),
     }
 }
+
+/// What the company chip shows this frame: while a company file opens, a skeleton chip, since
+/// the company open now is not the one opening and nothing of it is shown.
+fn chip_words(ctx: &AppCtx, waits: Waits) -> CompanyWords {
+    if waits.opening_file {
+        CompanyWords::Loading(ctx.tr.t("topbar.company_loading"))
+    } else {
+        company_words(ctx)
+    }
+}
+
+/// Width of the skeleton block in the AI chip, in points (the mock's 110 px in
+/// `ai.home.loading-unnamed`).
+const AI_SKELETON: f32 = 110.0;
 
 /// Width of the skeleton block in the company chip, in points (the mock's 140 px in
 /// `home.loading-unnamed`).
@@ -171,6 +189,18 @@ fn brand_mark(ui: &mut Ui, t: &Tokens) {
     }
 }
 
+/// What the top bar is waiting on, which decides what its chips may show.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Waits {
+    /// The first run's setup wizard is on screen with no company open: one "New company" chip.
+    pub setting_up: bool,
+    /// A screen is opening a company file: the company chip is a skeleton chip, the lock chip
+    /// is hidden and the AI chip is a skeleton chip, so nothing of the company open before shows.
+    pub opening_file: bool,
+    /// The AI tier of a company just handed over is being read: the AI chip is a skeleton chip.
+    pub ai_reading: bool,
+}
+
 /// Draws the top bar and returns what the user asked for in it.
 #[allow(clippy::float_arithmetic, reason = "centring the search chip")]
 pub(super) fn top_bar(
@@ -178,7 +208,7 @@ pub(super) fn top_bar(
     ctx: &AppCtx,
     today: Date,
     theme: ThemeKind,
-    setting_up: bool,
+    waits: Waits,
     t: &Tokens,
 ) -> Vec<ChromeCmd> {
     let mut cmds = Vec::new();
@@ -194,9 +224,10 @@ pub(super) fn top_bar(
         ui.add_space(6.0);
         // The right side first, from the right edge, so the left chips and the search chip can
         // take what is left without running under it.
-        let right = right_items(ui, ctx, theme, t, &mut cmds, full);
+        let ai_reading = waits.ai_reading || waits.opening_file;
+        let right = right_items(ui, ctx, theme, ai_reading, t, &mut cmds, full);
         let limit = right - 2.0 * GAP - chip::SEARCH_MIN_WIDTH;
-        cmds.extend(left_chips(ui, ctx, today, setting_up, limit));
+        cmds.extend(left_chips(ui, ctx, today, waits, limit));
         let left_end = ui.cursor().min.x;
         let room = (right - left_end - 2.0 * GAP).max(0.0);
         let width = room.min(SEARCH_MAX_WIDTH);
@@ -234,15 +265,9 @@ pub(super) fn top_bar(
 /// are left out, the lock chip first and then the date chip, so no chip runs under the search
 /// chip or the right side (S22). The company chip always shows.
 #[allow(clippy::float_arithmetic, reason = "adding chip widths")]
-fn left_chips(
-    ui: &mut Ui,
-    ctx: &AppCtx,
-    today: Date,
-    setting_up: bool,
-    limit: f32,
-) -> Vec<ChromeCmd> {
+fn left_chips(ui: &mut Ui, ctx: &AppCtx, today: Date, waits: Waits, limit: f32) -> Vec<ChromeCmd> {
     let mut cmds = Vec::new();
-    if setting_up {
+    if waits.setting_up {
         // The first run (`index.html:896`): one chip, with no key, no date and no lock.
         chip::chip_parts(
             ui,
@@ -254,7 +279,7 @@ fn left_chips(
         );
         return cmds;
     }
-    let words = company_words(ctx);
+    let words = chip_words(ctx, waits);
     let company = match &words {
         CompanyWords::Named(name, fy) => Chip {
             icon: Some(Icon::Building),
@@ -284,7 +309,7 @@ fn left_chips(
         key: Some("F2"),
         ..Chip::default()
     };
-    let lock = lock_chip(ctx.lock_date, &ctx.tr);
+    let lock = lock_chip(ctx.lock_date.filter(|_| !waits.opening_file), &ctx.tr);
     let lock_parts = lock.as_deref().map(|text| Chip {
         icon: Some(Icon::Lock),
         text,
@@ -329,6 +354,7 @@ fn right_items(
     ui: &mut Ui,
     ctx: &AppCtx,
     theme: ThemeKind,
+    ai_reading: bool,
     t: &Tokens,
     cmds: &mut Vec<ChromeCmd>,
     full: Rect,
@@ -362,20 +388,36 @@ fn right_items(
     {
         cmds.push(ChromeCmd::CycleTheme);
     }
-    let tier = crate::release::effective_tier(ctx.ai_tier);
-    let (icon, tint) = ai_look(tier, t);
-    let words = ai_chip(tier, &ctx.tr);
-    if chip::chip_parts(
-        ui,
-        Chip {
+    let response = if ai_reading && crate::release::ai_enabled() {
+        // The new company's tier is still being read: a skeleton chip, never the tier of the
+        // company open before (in a release with no AI the chip is always "AI off").
+        let label = ctx.tr.t("topbar.ai_loading");
+        let (icon, tint) = ai_look(None, t);
+        let parts = Chip {
             icon: Some(icon),
-            text: words.as_str(),
             tint: Some(tint),
+            skeleton: Some(AI_SKELETON),
+            name: Some(label.as_str()),
             ..Chip::default()
-        },
-    )
-    .on_hover_text(ctx.tr.t("topbar.ai_privacy_hover"))
-    .clicked()
+        };
+        crate::ui::skeleton::group(ui, &label, |ui| chip::chip_parts(ui, parts))
+    } else {
+        let tier = crate::release::effective_tier(ctx.ai_tier);
+        let (icon, tint) = ai_look(tier, t);
+        let words = ai_chip(tier, &ctx.tr);
+        chip::chip_parts(
+            ui,
+            Chip {
+                icon: Some(icon),
+                text: words.as_str(),
+                tint: Some(tint),
+                ..Chip::default()
+            },
+        )
+    };
+    if response
+        .on_hover_text(ctx.tr.t("topbar.ai_privacy_hover"))
+        .clicked()
     {
         cmds.push(ChromeCmd::OpenOnTop(PaletteTarget::Report(
             AI_SETTINGS_KEY.to_owned(),
