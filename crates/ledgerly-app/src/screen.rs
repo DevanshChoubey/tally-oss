@@ -85,6 +85,13 @@ pub trait Screen {
         false
     }
 
+    /// Whether this screen is opening a company file on another thread (the Start list and the
+    /// setup wizard). While it is, the top bar names no company, shows no lock date or AI tier,
+    /// and the key bar shows only the keys that work while opening. Defaults to `false`.
+    fn opening_company(&self) -> bool {
+        false
+    }
+
     /// Draws the screen and returns what the stack should do next.
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction;
 }

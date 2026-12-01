@@ -350,6 +350,13 @@
    "description": "A company was handed over with no name known yet (opened with no list to read it from, or a file whose books could not be described): the company chip is a skeleton chip with no words until the books are read, and the lock chip is hidden. It never says No company open while one opens."
   },
   {
+   "id": "ai.home.loading-unnamed",
+   "kind": "loading",
+   "hash": "screen=home&state=loading-unnamed&ai=on",
+   "title": "Home, company opening, AI tier not read yet (later release)",
+   "description": "A company was just switched to and its AI tier is still being read: the AI chip is a skeleton chip, with no tier named, so the previous company's tier is never shown. The company chip is a skeleton chip too, as in home.loading-unnamed."
+  },
+  {
    "id": "home.empty",
    "kind": "empty",
    "hash": "screen=home&state=empty",
@@ -1887,7 +1894,7 @@
    "kind": "loading",
    "hash": "screen=start&state=opening",
    "title": "Start, company opening",
-   "description": "The company file opens on another thread: a status line, then a skeleton in the shape of Home (header, four tiles, two panels). The welcome and setup hand-over show the same."
+   "description": "The company file opens on another thread: a status line, then a skeleton in the shape of Home (header, four tiles, two panels). The company chip is a skeleton chip with no lock, and the key bar shows only the shell's keys: nothing of the screen or company before stays. The welcome and setup hand-over show the same."
   },
   {
    "id": "ask.gate-reading",

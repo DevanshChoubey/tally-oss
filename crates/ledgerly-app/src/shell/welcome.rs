@@ -137,8 +137,9 @@ pub(crate) fn hand_over(ctx: &mut AppCtx, mut api: Api) -> Result<(), String> {
     ctx.books = None;
     ctx.signed_in = None;
     ctx.company_file = None;
-    // Nor is the lock date the new company's; it comes with the new books.
+    // Nor are the lock date and the AI tier the new company's; they come with the new books.
     ctx.lock_date = None;
+    ctx.ai_tier = None;
     // The chip shows no name until the opener says which one it read from the file.
     ctx.opening = Some(crate::Opening::Unnamed);
     super::submit::note_changed();

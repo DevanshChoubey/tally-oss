@@ -428,6 +428,10 @@ impl Screen for StartScreen {
         ]
     }
 
+    fn opening_company(&self) -> bool {
+        self.job.is_some()
+    }
+
     fn cursor_label(&self, _ctx: &AppCtx) -> Option<String> {
         self.entries.get(self.selected).map(|c| c.name.clone())
     }

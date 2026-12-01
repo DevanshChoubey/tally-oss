@@ -3462,7 +3462,9 @@ enum Inject {
     DropBooks,
     /// Takes the books and the lock date from the shell and leaves the company opening with no
     /// name known, as an open with no list to read the name from leaves it (`hand_over`): the
-    /// skeleton company chip (s28, `home.loading-unnamed`).
+    /// skeleton company chip (s28, `home.loading-unnamed`). The shell then reads the books and
+    /// the AI tier behind the hold, so with the assistant on the AI chip is a skeleton too
+    /// (`ai.home.loading-unnamed`).
     OpenUnnamed,
     /// Puts the screen this builds (from the capture folder) on top of the active tab: a prepared
     /// state no key reaches the same way twice, such as a recovery key (drawn at random when the
@@ -5835,6 +5837,14 @@ fn light_shots() -> Vec<Shot> {
             .open_unnamed()
             .wait(30)
             .expect("Home", None),
+        // The same with the assistant on: the new company's AI tier is read behind the hold too,
+        // so the AI chip is a skeleton chip, not the tier shown before.
+        shot("ai.home.loading-unnamed", &[])
+            .on(Fixture::GodavariHeld)
+            .open_unnamed()
+            .wait(30)
+            .expect("Home", None)
+            .ai_on(),
         // The report's request waits behind the hold: the computing card.
         shot("balance-sheet.loading", &[(Key::B, NONE)])
             .on(Fixture::GodavariHeld)
@@ -8658,6 +8668,7 @@ impl eframe::App for Snapshots {
                     let app = self.shell.app_ctx_mut();
                     app.books = None;
                     app.lock_date = None;
+                    app.ai_tier = None;
                     app.opening = Some(ledgerly_app::Opening::Unnamed);
                 }
                 Inject::ScriptFile(file) => {
