@@ -271,15 +271,17 @@ impl Screen for GatewayScreen {
                 note,
             )));
         }
-        if let Some(books) = ctx.books.as_ref() {
-            self.follow(books);
-        } else {
-            ui.label("Loading the company's books...");
-            ui.ctx().request_repaint();
-        }
         if let Some(notice) = &self.notice {
             ui.colored_label(ui.visuals().error_fg_color, notice.as_str());
         }
+        let Some(books) = ctx.books.as_ref() else {
+            // The books are on their way: the home page's shape as a skeleton ("Loading Home"),
+            // no figure, until they arrive (s28; mock `home.loading`).
+            crate::screens::home::draw::skeleton(ui);
+            ui.ctx().request_repaint();
+            return ScreenAction::Stay;
+        };
+        self.follow(books);
         let _stay = self.home.ui(ui, ctx);
         match self.home.take_request() {
             Some(target) => self

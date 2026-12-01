@@ -1201,7 +1201,17 @@ impl VoucherViewScreen {
                     ui.add_space(4.0);
                     let mut lines = match &self.detail_state {
                         DetailState::Ready(detail) => audit_lines(detail),
-                        DetailState::Loading => vec!["Reading the audit log.".to_owned()],
+                        // The log is on its way: lines to come, never a guessed fact (s28; mock
+                        // `balance-sheet.voucher-audit-loading`).
+                        DetailState::Loading => {
+                            crate::ui::skeleton::lines(
+                                ui,
+                                &crate::ui::skeleton::loading("Audit"),
+                                &[0.88, 0.62, 0.74],
+                            );
+                            ui.add_space(6.0);
+                            Vec::new()
+                        }
                         DetailState::Unavailable(why) => vec![format!(
                             "The audit log could not be read: {why}. Nothing is guessed here."
                         )],

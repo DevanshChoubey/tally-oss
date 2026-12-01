@@ -182,7 +182,12 @@ impl Screen for VoucherEntryScreen {
         let action = if let Some(books) = ctx.books.as_ref() {
             self.draw(ui, &books.masters)
         } else {
-            ui.label(no_books_text(ctx, &ctx.tr));
+            crate::ui::skeleton::waiting_for_books(
+                ui,
+                ctx.api.is_some(),
+                &self.title(&ctx.tr),
+                &no_books_text(ctx, &ctx.tr),
+            );
             ScreenAction::Stay
         };
         if ctx.api.is_some() {
@@ -299,7 +304,7 @@ impl VoucherEntryScreen {
 }
 
 /// What the screen says when it has no books to draw from.
-fn no_books_text(ctx: &AppCtx, tr: &Tr) -> String {
+pub(crate) fn no_books_text(ctx: &AppCtx, tr: &Tr) -> String {
     if ctx.api.is_some() {
         tr.t("voucher.no_masters")
     } else {

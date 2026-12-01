@@ -1541,7 +1541,9 @@ impl SecurityScreen {
         let t = tokens(ui);
         let mut want = None;
         let Some(snapshot) = self.snapshot.clone() else {
-            para(ui, &i18n::lit("Reading the levels..."), TEXT_META, t.text_3);
+            // The levels are on their way: a form skeleton (s28).
+            let name = crate::ui::skeleton::loading(&i18n::lit("Users and security"));
+            crate::ui::skeleton::form(ui, &name, 4, 2);
             return None;
         };
         // Owner and Auditor are fixed; every other level can be opened here.
@@ -2165,11 +2167,16 @@ impl Screen for SecurityScreen {
                     if let Some(error) = &self.error {
                         note(ui, NoteKind::Bad, error);
                     } else {
-                        para(
+                        // The users are on their way: a table skeleton (s28).
+                        crate::ui::skeleton::table(
                             ui,
-                            &i18n::lit("Reading the users..."),
-                            TEXT_META,
-                            tokens(ui).text_3,
+                            &crate::ui::skeleton::loading(&i18n::lit("Users and security")),
+                            &[
+                                crate::ui::skeleton::Col::text(2.0, 0.6),
+                                crate::ui::skeleton::Col::text(1.0, 0.6),
+                                crate::ui::skeleton::Col::text(1.0, 0.5),
+                            ],
+                            5,
                         );
                     }
                     None

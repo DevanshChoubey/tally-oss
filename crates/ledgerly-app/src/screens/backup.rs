@@ -96,6 +96,8 @@ pub struct BackupScreen {
     checker: UpdateChecker,
     update_job: Option<Receiver<UpdateCheck>>,
     update_result: Option<UpdateCheck>,
+    /// Why the Reduce motion choice could not be kept, when it could not (s28).
+    motion_error: Option<String>,
 }
 
 impl Default for BackupScreen {
@@ -147,6 +149,7 @@ impl BackupScreen {
             checker,
             update_job: None,
             update_result: None,
+            motion_error: None,
         }
     }
 
@@ -411,6 +414,14 @@ impl BackupScreen {
         }
     }
 
+    /// Turns Reduce motion to `reduce` in `ctx` and keeps the choice in the config folder.
+    pub fn set_reduce_motion(&mut self, ctx: &egui::Context, reduce: bool) {
+        let tr = crate::i18n::current();
+        self.motion_error = crate::motion_pref::set(ctx, self.pref_dir.as_deref(), reduce)
+            .err()
+            .map(|why| tr.tf("motion.not_kept", &[("why", &why)]));
+    }
+
     /// Runs the update check, when it is on.
     pub fn check_now(&mut self) {
         if !self.update_on || self.update_job.is_some() {
@@ -438,7 +449,7 @@ impl BackupScreen {
 
     fn keys_pressed(&mut self, ui: &mut Ui, ctx: &AppCtx) {
         let typing = ui.ctx().egui_wants_keyboard_input();
-        let (one, two, alt_b, enter, ctrl_a, u, up, down, esc) = ui.input_mut(|i| {
+        let (one, two, alt_b, enter, ctrl_a, u, m, up, down, esc) = ui.input_mut(|i| {
             (
                 !typing && i.consume_key(Modifiers::NONE, Key::Num1),
                 !typing && i.consume_key(Modifiers::NONE, Key::Num2),
@@ -446,6 +457,7 @@ impl BackupScreen {
                 !typing && i.consume_key(Modifiers::NONE, Key::Enter),
                 i.consume_key(Modifiers::COMMAND, Key::A),
                 !typing && i.consume_key(Modifiers::NONE, Key::U),
+                !typing && self.tab == Tab::Updates && i.consume_key(Modifiers::NONE, Key::M),
                 !typing && i.consume_key(Modifiers::NONE, Key::ArrowUp),
                 !typing && i.consume_key(Modifiers::NONE, Key::ArrowDown),
                 self.restoring && i.consume_key(Modifiers::NONE, Key::Escape),
@@ -485,6 +497,10 @@ impl BackupScreen {
             Tab::Updates => {
                 if u {
                     self.check_now();
+                }
+                if m {
+                    let reduce = !crate::ui::skeleton::reduced(ui.ctx());
+                    self.set_reduce_motion(ui.ctx(), reduce);
                 }
             }
         }
@@ -544,7 +560,39 @@ impl BackupScreen {
         let tr = &ctx.tr;
         let t = tokens(ui);
         let Some(loaded) = self.loaded.clone() else {
-            para(ui, &tr.t("backup.loading"), TEXT_META, t.text_2);
+            if self.load.is_some() {
+                // The settings and the list are on their way: their shapes as skeletons (s28;
+                // mock `backup.loading`).
+                // The same two cards and headings as the loaded tab.
+                use crate::ui::skeleton::{Col, form, loading, table};
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing.x = 14.0;
+                    ui.columns(2, |cols| {
+                        let [left, right] = cols else { return };
+                        card(left, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            let title = tr.t("backup.settings");
+                            panel_title(ui, Some(Icon::Save), &title);
+                            ui.add_space(8.0);
+                            form(ui, &loading(&title), 3, 1);
+                        });
+                        card(right, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            let title = tr.t("backup.list");
+                            panel_title(ui, Some(Icon::Clock), &title);
+                            ui.add_space(8.0);
+                            let cols = [
+                                Col::text(1.4, 0.55),
+                                Col::text(1.0, 0.4),
+                                Col::text(2.4, 0.6),
+                            ];
+                            table(ui, &loading(&title), &cols, 4);
+                        });
+                    });
+                });
+            } else {
+                para(ui, &tr.t("backup.loading"), TEXT_META, t.text_2);
+            }
             return;
         };
         ui.scope(|ui| {
@@ -739,6 +787,34 @@ impl BackupScreen {
                 });
             });
         }
+    }
+
+    /// The Reduce motion card on the Updates tab (s28).
+    fn draw_motion(&mut self, ui: &mut Ui, tr: &Tr) {
+        let t = tokens(ui);
+        let reduce = crate::ui::skeleton::reduced(ui.ctx());
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                let label = tr.t("motion.switch");
+                let response = crate::ui::switch::switch(ui, reduce, egui::Sense::click(), &label);
+                if response.clicked() {
+                    self.set_reduce_motion(ui.ctx(), !reduce);
+                }
+                ui.label(
+                    egui::RichText::new(label)
+                        .font(crate::ui::bold_font(ui, crate::theme::TEXT_BODY))
+                        .color(t.text),
+                );
+                crate::ui::keycap::keycap(ui, "M");
+            });
+            let state = tr.t(if reduce { "motion.on" } else { "motion.off" });
+            let line = format!("{state} {}", tr.t("motion.kept"));
+            para(ui, &line, TEXT_META, t.text_2);
+            if let Some(e) = &self.motion_error {
+                ui.add_space(8.0);
+                note(ui, NoteKind::Bad, e);
+            }
+        });
     }
 
     #[allow(
@@ -941,6 +1017,7 @@ impl Screen for BackupScreen {
             ],
             Tab::Updates => vec![
                 KeyHint::new("U", tr.t("updates.check")),
+                KeyHint::new("M", tr.t("motion.switch")),
                 KeyHint::new("1", tr.t("backup.tab.backup")),
             ],
         }
@@ -998,7 +1075,11 @@ impl Screen for BackupScreen {
                 }
                 self.draw_backup(ui, ctx);
             }
-            Tab::Updates => self.draw_updates(ui, &tr),
+            Tab::Updates => {
+                self.draw_updates(ui, &tr);
+                ui.add_space(12.0);
+                self.draw_motion(ui, &tr);
+            }
         }
         ScreenAction::Stay
     }

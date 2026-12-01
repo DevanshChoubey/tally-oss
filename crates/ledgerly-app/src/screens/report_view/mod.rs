@@ -1327,7 +1327,7 @@ impl ReportViewScreen {
         }
         if self.is_loading() && self.report.rows.is_empty() {
             // Nothing has arrived yet: say so, and draw no figure.
-            draw_loading(ui);
+            self.draw_waiting(ui);
             self.footer = None;
             self.selected_line = None;
             return action;
@@ -1386,6 +1386,16 @@ impl ReportViewScreen {
             ui.ctx().request_repaint();
         }
         action
+    }
+
+    /// The skeleton of this report's table while nothing has arrived (s28).
+    fn draw_waiting(&self, ui: &mut Ui) {
+        let title = self.page_title(&crate::i18n::current());
+        draw_loading(
+            ui,
+            &title,
+            loading_cols(self.source.worker_base().map(|p| &p.kind)),
+        );
     }
 
     /// The print preview in place of the report: the page head as on the report, then the
@@ -1584,12 +1594,44 @@ impl ReportViewScreen {
     }
 }
 
-/// Percent widths of the loading skeleton rows (index.html:1579).
-const LOADING_BARS: [u8; 8] = [60, 45, 70, 40, 55, 80, 35, 65];
+/// Body rows of the report skeleton (mock `reportLoading`: ten rows).
+const LOADING_ROWS: usize = 10;
 
-/// The report while it computes (index.html:1579): a card with a line that says so, then
-/// placeholder bars that never look like figures.
-fn draw_loading(ui: &mut Ui) {
+/// The receivables skeleton's columns (mock `receivables.loading`): date, reference, party,
+/// pending, due on, overdue days.
+const OUTSTANDING_COLS: [crate::ui::skeleton::Col; 6] = [
+    crate::ui::skeleton::Col::text(1.0, 0.7),
+    crate::ui::skeleton::Col::text(1.0, 0.6),
+    crate::ui::skeleton::Col::text(3.0, 0.55),
+    crate::ui::skeleton::Col::figure(1.0, 0.7),
+    crate::ui::skeleton::Col::text(1.0, 0.6),
+    crate::ui::skeleton::Col::figure(1.0, 0.4),
+];
+
+/// The stock summary skeleton's columns (mock `stock-summary.loading`): item, quantity, rate,
+/// value.
+const STOCK_COLS: [crate::ui::skeleton::Col; 4] = [
+    crate::ui::skeleton::Col::text(3.0, 0.55),
+    crate::ui::skeleton::Col::figure(1.0, 0.6),
+    crate::ui::skeleton::Col::figure(1.0, 0.6),
+    crate::ui::skeleton::Col::figure(1.0, 0.7),
+];
+
+/// The skeleton columns for a report of `kind`: the shape of its table to come.
+fn loading_cols(kind: Option<&ReportKind>) -> &'static [crate::ui::skeleton::Col] {
+    if matches!(kind, Some(ReportKind::Outstanding { .. })) {
+        &OUTSTANDING_COLS
+    } else if matches!(kind, Some(ReportKind::StockSummary)) {
+        &STOCK_COLS
+    } else {
+        &crate::ui::skeleton::REPORT_COLS
+    }
+}
+
+/// The report while it computes (index.html `balance-sheet.loading`): a card with a line that
+/// says so, then a table skeleton shaped like the report, named "Loading <title>", that never
+/// looks like a figure.
+fn draw_loading(ui: &mut Ui, title: &str, cols: &[crate::ui::skeleton::Col]) {
     let t = crate::ui::tokens(ui);
     let k = crate::ui::kind(ui);
     egui::Frame::new()
@@ -1618,19 +1660,15 @@ fn draw_loading(ui: &mut Ui) {
                     .color(t.text_2),
                 );
             });
-            ui.add_space(14.0);
-            let width = ui.available_width();
-            // index.html:1579: twelve rows, their widths cycling through LOADING_BARS.
-            for i in 0..12_usize {
-                let pct = f32::from(
-                    LOADING_BARS
-                        .get(i % LOADING_BARS.len())
-                        .copied()
-                        .unwrap_or(50),
-                );
-                crate::ui::skeleton::skeleton_bar(ui, width * pct / 100.0);
-                ui.add_space(crate::theme::SPACE_2);
-            }
+            // index.html reportLoading puts the table 12px under the line; the line's Esc keycap
+            // makes it 4px taller here than there, so 8px keeps the table where the mock has it.
+            ui.add_space(8.0);
+            crate::ui::skeleton::table(
+                ui,
+                &crate::ui::skeleton::loading(title),
+                cols,
+                LOADING_ROWS,
+            );
         });
 }
 
@@ -2031,7 +2069,7 @@ mod loading_card {
     //! figure (mock v2 `balance-sheet.loading`).
     //!
     //! provenance: index.html:1579: "Computing from all vouchers… Esc cancels. The previous
-    //! result is not shown as current." over twelve skeleton rows.
+    //! result is not shown as current." over a table skeleton (s28: `reportLoading`).
     #![allow(
         clippy::unwrap_used,
         clippy::expect_used,
@@ -2086,6 +2124,12 @@ mod loading_card {
         assert!(
             drawn.iter().all(|t| !t.contains("Loading the report")),
             "texts drawn: {drawn:?}"
+        );
+        // s28: the placeholder is a table skeleton named for the report (index.html
+        // `reportLoading(head,'Loading Balance sheet')`), drawn with the line above.
+        assert_eq!(
+            crate::ui::skeleton::shown(&ctx),
+            vec!["Loading Balance sheet".to_owned()]
         );
     }
 }

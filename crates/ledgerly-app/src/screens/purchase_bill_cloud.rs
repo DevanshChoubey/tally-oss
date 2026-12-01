@@ -18,7 +18,7 @@ use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::card;
 use crate::ui::icon::{Icon, icon};
 use crate::ui::note::{NoteKind, note};
-use crate::ui::skeleton::skeleton_rows;
+use crate::ui::skeleton::{form, loading};
 use crate::ui::{bold_font, kind, para_text, tokens};
 
 /// The dialog's width (mock `cloudSendDialog`, 640px).
@@ -334,7 +334,12 @@ pub(super) fn cloud_reading_card(ui: &mut Ui, model: &str) {
             );
         });
         ui.add_space(8.0);
-        skeleton_rows(ui, 9, ui.available_width());
+        form(
+            ui,
+            &loading(&lit(crate::screens::purchase_bill::TITLE)),
+            8,
+            2,
+        );
         ui.add_space(10.0);
         ui.label(
             RichText::new(lit(

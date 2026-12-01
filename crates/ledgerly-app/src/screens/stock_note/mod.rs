@@ -1034,7 +1034,12 @@ impl Screen for StockNoteScreen {
         let action = if let Some(books) = ctx.books.as_ref() {
             self.draw(ui, &books.masters)
         } else {
-            ui.label(self.tr.t("voucher.no_company"));
+            crate::ui::skeleton::waiting_for_books(
+                ui,
+                ctx.api.is_some(),
+                &self.title(&self.tr),
+                &crate::screens::voucher_entry::no_books_text(ctx, &self.tr),
+            );
             ScreenAction::Stay
         };
         self.drive_post(ui, ctx);

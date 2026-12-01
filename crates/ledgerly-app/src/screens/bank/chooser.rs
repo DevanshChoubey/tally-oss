@@ -430,15 +430,25 @@ fn paint_line(ui: &Ui, rect: Rect, row: &ChooserRow, state: RowState, tr: &Tr) {
         Balance::Value(_) => t.text,
         Balance::Loading | Balance::Missing(_) => t.text_3,
     };
-    table::paint_cell_text(
-        ui,
-        cols.balance,
-        1.0,
-        &balance_text(row, tr),
-        font,
-        colour,
-        CellPlace::Right,
-    );
+    if matches!(row.balance, Balance::Loading) {
+        // The balance is on its way: a skeleton bar at the right, no digit (s28).
+        let r = cols.balance;
+        let bar = egui::Rect::from_min_max(
+            egui::pos2(r.max.x - table::CELL_PAD_X - 72.0, r.min.y),
+            egui::pos2(r.max.x - table::CELL_PAD_X, r.max.y),
+        );
+        crate::ui::skeleton::cell_bar(ui, bar, 72.0);
+    } else {
+        table::paint_cell_text(
+            ui,
+            cols.balance,
+            1.0,
+            &balance_text(row, tr),
+            font,
+            colour,
+            CellPlace::Right,
+        );
+    }
     let y = rect.center().y;
     let mut x = cols.statement.left();
     let badge = match row.statement {

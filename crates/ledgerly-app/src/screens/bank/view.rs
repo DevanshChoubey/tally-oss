@@ -455,7 +455,16 @@ impl BankScreen {
     fn draw_matching(&self, ui: &mut Ui, events: &mut Vec<UiEvent>) {
         if self.line_count() == 0 {
             if self.is_loading() {
-                ui.weak(self.tr.t("bank.loading"));
+                // The statement is on its way: a table skeleton of its lines (s28).
+                use crate::ui::skeleton::{Col, loading, table};
+                let cols = [
+                    Col::text(1.0, 0.7),
+                    Col::text(3.0, 0.55),
+                    Col::figure(1.0, 0.7),
+                    Col::figure(1.0, 0.7),
+                    Col::text(1.0, 0.6),
+                ];
+                table(ui, &loading(&self.tr.t("bank.page_title")), &cols, 8);
             } else {
                 self.draw_no_statement(ui, events);
             }

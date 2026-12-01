@@ -344,4 +344,10 @@ fn the_review_queue_with_no_company_says_so_without_also_saying_it_is_loading() 
         !painted.iter().any(|t| t.contains("Loading the queue")),
         "{painted:?}"
     );
+    // s28: the loading placeholder is now a skeleton; it must not be drawn beside the note either.
+    assert!(
+        ledgerly_app::ui::skeleton::shown(&ctx).is_empty(),
+        "{:?}",
+        ledgerly_app::ui::skeleton::shown(&ctx)
+    );
 }

@@ -29,7 +29,7 @@ use crate::ui::icon::{Icon, icon};
 use crate::ui::keycap::keycap;
 use crate::ui::note::{NoteKind, note};
 use crate::ui::prop::{Prop, PropAction};
-use crate::ui::skeleton::skeleton_rows;
+use crate::ui::skeleton::{lines, loading};
 use crate::ui::{bold_font, format, kind, tokens};
 use crate::worker::ApiWorker;
 use crate::{AppCtx, ScreenAction};
@@ -386,7 +386,11 @@ fn asking_card(ui: &mut Ui) {
             );
         });
         ui.add_space(8.0);
-        skeleton_rows(ui, 5, ui.available_width());
+        lines(
+            ui,
+            &loading(&crate::i18n::t("ask.title")),
+            &[0.9, 0.7, 0.82, 0.6, 0.76],
+        );
     });
 }
 

@@ -579,7 +579,19 @@ impl AuditScreen {
                 ui.label(crate::i18n::lit("Choose a report and press Run."));
             }
             AuditState::Running => {
-                ui.label(crate::i18n::lit("Reading the audit log..."));
+                // The log is on its way: a table skeleton shaped like the result (s28; mock
+                // `audit.loading`).
+                use crate::ui::skeleton::{Col, loading, table};
+                let cols = [
+                    Col::figure(0.5, 0.6),
+                    Col::text(1.0, 0.7),
+                    Col::text(0.8, 0.6),
+                    Col::text(1.0, 0.6),
+                    Col::text(1.0, 0.6),
+                    Col::text(2.0, 0.6),
+                    Col::text(2.0, 0.55),
+                ];
+                table(ui, &loading("Audit"), &cols, 8);
             }
             AuditState::Unsupported { what, reason } => {
                 ui.colored_label(ui.visuals().warn_fg_color, format!("Unsupported: {what}"));

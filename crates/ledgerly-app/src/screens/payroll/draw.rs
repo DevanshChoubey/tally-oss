@@ -273,13 +273,13 @@ impl PayrollScreen {
                 match &feed {
                     PayrollFeed::NotMaintained { .. } => self.draw_not_maintained(ui),
                     PayrollFeed::Loading => {
+                        let what = self.tr.t("payroll.title");
                         card(ui, |ui| {
-                            ui.set_min_width(ui.available_width());
-                            para(
+                            crate::ui::skeleton::form(
                                 ui,
-                                &self.tr.t("payroll.loading"),
-                                TEXT_BODY,
-                                tokens(ui).text_2,
+                                &crate::ui::skeleton::loading(&what),
+                                6,
+                                2,
                             );
                         });
                     }

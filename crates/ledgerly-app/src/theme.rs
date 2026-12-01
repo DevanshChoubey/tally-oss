@@ -166,8 +166,12 @@ pub struct Tokens {
     pub surface: Color32,
     /// Second surface, for footers and notes (`--surface-2`).
     pub surface_2: Color32,
-    /// Wells and skeletons (`--sunken`).
+    /// Wells (`--sunken`).
     pub sunken: Color32,
+    /// Skeleton blocks while a screen waits (`--skel`).
+    pub skel: Color32,
+    /// The band that sweeps across skeleton blocks (`--skel-hi`).
+    pub skel_hi: Color32,
     /// Hover fill (`--hover`).
     pub hover: Color32,
     /// Hairline borders (`--border`).
@@ -214,6 +218,8 @@ const LIGHT: Tokens = Tokens {
     surface: rgb(0x00FF_FFFF),
     surface_2: rgb(0x00FB_FAF8),
     sunken: rgb(0x00EF_EDE8),
+    skel: rgb(0x00E7_E4DD),
+    skel_hi: rgb(0x00FB_FAF7),
     hover: rgb(0x00F1_EFEA),
     border: rgb(0x00E2_DFD8),
     border_strong: rgb(0x008F_897E),
@@ -241,6 +247,8 @@ const DARK: Tokens = Tokens {
     surface: rgb(0x001C_1B19),
     surface_2: rgb(0x0023_221F),
     sunken: rgb(0x000F_0E0D),
+    skel: rgb(0x002A_2825),
+    skel_hi: rgb(0x003D_3A35),
     hover: rgb(0x002A_2825),
     border: rgb(0x0034_322E),
     border_strong: rgb(0x0077_726A),
@@ -268,6 +276,8 @@ const HIGH_CONTRAST: Tokens = Tokens {
     surface: rgb(0x0000_0000),
     surface_2: rgb(0x0000_0000),
     sunken: rgb(0x0000_0000),
+    skel: rgb(0x005E_5E5E),
+    skel_hi: rgb(0x009A_9A9A),
     hover: rgb(0x001A_1A1A),
     border: rgb(0x00FF_FFFF),
     border_strong: rgb(0x00FF_FFFF),

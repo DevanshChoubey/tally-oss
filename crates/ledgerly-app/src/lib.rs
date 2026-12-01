@@ -10,6 +10,7 @@ mod screen;
 
 pub mod i18n;
 pub mod keymap;
+pub mod motion_pref;
 pub mod ocr_setup;
 pub mod open_company;
 pub mod palette;

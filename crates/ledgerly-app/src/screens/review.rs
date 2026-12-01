@@ -1102,8 +1102,17 @@ impl Screen for ReviewScreen {
         match self.panel.clone() {
             // An error is on screen already; "loading" beside it would say the opposite.
             None if self.error.is_some() => {}
+            // The queue is on its way: a table skeleton shaped like the queue, never a count.
             None => {
-                note(ui, NoteKind::Info, &crate::i18n::t("review.loading"));
+                use crate::ui::skeleton::{Col, loading, table};
+                let name = loading(&crate::i18n::t("sidebar.review_queue"));
+                let cols = [
+                    Col::text(0.6, 0.6),
+                    Col::text(1.0, 0.7),
+                    Col::text(3.0, 0.55),
+                    Col::figure(1.0, 0.7),
+                ];
+                table(ui, &name, &cols, 8);
             }
             Some(panel) => self.draw_panel(ui, &panel),
         }

@@ -190,10 +190,13 @@ fn rows(update: &TreeUpdate) -> Vec<String> {
 
 #[test]
 fn a_masters_ledger_row_reads_its_cells_in_column_order() {
-    // derived: the Cash ledger is in the group "Current Assets" (fixture GROUP) with no opening
-    // balance, so its cells as the list draws them are the name, the group and a dash for the
-    // opening figure (masters/list.rs `ledger_entries`, masters/look.rs `paint_cells`). A row's
-    // name is those cells in column order. Before the row was named, no row had a name at all.
+    // derived: the Cash ledger is in the group "Current Assets" (fixture GROUP). With no worker
+    // the balances are never worked out, so the balance cell is the waiting cell (round s28: a
+    // skeleton bar named "Loading ledger balances", masters.rs `ledger_cells`, en.toml
+    // `skeleton.loading` and `masters.ledger_balances`; before s28 it was a dash). Its cells as
+    // the list draws them are the name, the group and that waiting cell (masters/list.rs
+    // `ledger_entries`, masters/look.rs `paint_cells`). A row's name is those cells in column
+    // order. Before the row was named, no row had a name at all.
     let ctx = context();
     let b = books();
     let mut app = AppCtx {
@@ -212,7 +215,9 @@ fn a_masters_ledger_row_reads_its_cells_in_column_order() {
         let _ = screen.ui(ui, &mut app);
     });
     assert!(
-        rows(&update).iter().any(|r| r == "Cash, Current Assets, —"),
+        rows(&update)
+            .iter()
+            .any(|r| r == "Cash, Current Assets, Loading ledger balances"),
         "the Cash row reads its cells; rows were {:?}",
         rows(&update)
     );

@@ -907,7 +907,12 @@ fn draw_left(ui: &mut Ui, state: &EInvoiceState, selected: usize) -> Option<usiz
     let mut opened = None;
     match state {
         EInvoiceState::Loading => {
-            note(ui, NoteKind::Info, &t("einvoice.loading"));
+            // The list is on its way: lines to come, never a count (s28).
+            crate::ui::skeleton::lines(
+                ui,
+                &crate::ui::skeleton::loading(&t("einvoice.title")),
+                &[0.8, 0.62, 0.72, 0.5],
+            );
         }
         EInvoiceState::Failed(why) => {
             note(ui, NoteKind::Bad, &tf("einvoice.failed", &[("why", why)]));

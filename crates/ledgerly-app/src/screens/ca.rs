@@ -1274,11 +1274,12 @@ impl Screen for SheetImportScreen {
                                         ui.add_space(8.0);
                                     }
                                     if self.job.is_some() {
-                                        para(
+                                        // The file is on its way: lines to come (s28).
+                                        let what = i18n::lit("Import from a spreadsheet");
+                                        crate::ui::skeleton::lines(
                                             ui,
-                                            &i18n::lit("Reading the file..."),
-                                            TEXT_META,
-                                            tokens(ui).text_3,
+                                            &crate::ui::skeleton::loading(&what),
+                                            &[0.8, 0.6, 0.7],
                                         );
                                     }
                                     self.draw_result(ui);

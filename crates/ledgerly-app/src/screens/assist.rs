@@ -700,10 +700,9 @@ impl Screen for AssistScreen {
             self.submit_input_in(&tr);
         }
         if self.waiting {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(tr.t("assist.waiting"));
-            });
+            // The answer is on its way: lines to come, no spinner (s28).
+            let name = crate::ui::skeleton::loading(&tr.t("assist.title"));
+            crate::ui::skeleton::lines(ui, &name, &[0.84, 0.6, 0.72]);
         }
         if let Some(message) = self.error.as_deref() {
             let color = ui.visuals().error_fg_color;

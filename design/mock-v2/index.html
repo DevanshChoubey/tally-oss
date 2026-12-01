@@ -27,7 +27,7 @@
   font-size:var(--t-body); line-height:1.45; font-feature-settings:"tnum" 1,"cv11" 1;
 }
 :root[data-theme="light"]{
-  --bg:#F6F5F2; --surface:#FFFFFF; --surface-2:#FBFAF8; --sunken:#EFEDE8; --hover:#F1EFEA;
+  --bg:#F6F5F2; --surface:#FFFFFF; --surface-2:#FBFAF8; --sunken:#EFEDE8; --hover:#F1EFEA; --skel:#E7E4DD; --skel-hi:#FBFAF7;
   --border:#E2DFD8; --border-strong:#8F897E;
   --text:#1C1B19; --text-2:#4A4741; --text-3:#615D55;
   --accent:#6B2D73; --on-accent:#FFFFFF; --accent-soft:#F3E8F4; --accent-ink:#5A2161;
@@ -37,7 +37,7 @@
   color-scheme:light;
 }
 :root[data-theme="dark"]{
-  --bg:#141312; --surface:#1C1B19; --surface-2:#23221F; --sunken:#0F0E0D; --hover:#2A2825;
+  --bg:#141312; --surface:#1C1B19; --surface-2:#23221F; --sunken:#0F0E0D; --hover:#2A2825; --skel:#2A2825; --skel-hi:#3D3A35;
   --border:#34322E; --border-strong:#77726A;
   --text:#EEEBE5; --text-2:#C9C4BA; --text-3:#A8A296;
   --accent:#D9A6E0; --on-accent:#2A0F2E; --accent-soft:#3A2340; --accent-ink:#EBCBEF;
@@ -47,7 +47,7 @@
   color-scheme:dark;
 }
 :root[data-theme="hc"]{
-  --bg:#000000; --surface:#000000; --surface-2:#000000; --sunken:#000000; --hover:#1A1A1A;
+  --bg:#000000; --surface:#000000; --surface-2:#000000; --sunken:#000000; --hover:#1A1A1A; --skel:#5E5E5E; --skel-hi:#9A9A9A;
   --border:#FFFFFF; --border-strong:#FFFFFF;
   --text:#FFFFFF; --text-2:#FFFFFF; --text-3:#E6E6E6;
   --accent:#F5B8FF; --on-accent:#000000; --accent-soft:#2B0A30; --accent-ink:#F5B8FF;
@@ -169,8 +169,26 @@ table.t td.ind1{padding-left:26px} table.t td.ind2{padding-left:42px}
 .empty .ico{width:36px;height:36px;color:var(--text-3);margin-bottom:10px}
 .empty h2{margin-bottom:6px;color:var(--text)}
 .empty p{max-width:420px;margin:0 auto 14px}
-.skel{background:linear-gradient(90deg,var(--sunken),var(--hover),var(--sunken));background-size:200% 100%;border-radius:var(--r-xs);height:12px;animation:skel 1.4s linear infinite}
-@keyframes skel{to{background-position:-200% 0}}
+/* skeleton: rounded blocks in --skel with one soft --skel-hi band that sweeps left to right across the
+   whole window in 1.4 s. The gradient is fixed to the viewport, so every block on the page shares the one
+   band. Settled (captures, .frozen) it rests at 55%, which puts the band's centre at 40% of the window
+   width; reduced motion shows the blocks with no band. Blocks never hold digits or text. */
+.skel{background-color:var(--skel);background-image:linear-gradient(90deg,var(--skel) 40%,var(--skel-hi) 50%,var(--skel) 60%);background-size:300% 100%;background-attachment:fixed;background-position:55% 0;border-radius:var(--r-xs);height:12px;animation:skel 1.4s linear infinite}
+@keyframes skel{from{background-position:100% 0}to{background-position:0% 0}}
+.skel-group{display:block}
+.skel-head{display:flex;flex-direction:column;gap:10px;margin:2px 0 16px}
+.skel-head .skel.h1{height:22px;width:34%;border-radius:var(--r-s)}
+.skel-head .skel.sub{width:52%}
+.skel-th{display:grid;gap:16px;padding:10px 12px;border-bottom:var(--bw,1px) solid var(--border);background:var(--surface-2)}
+.skel-tr{display:grid;gap:16px;padding:12px;border-bottom:var(--bw,1px) solid var(--border)}
+.skel-tr:last-child{border-bottom:0}
+.skel-th .skel{height:10px}
+.skel-tr .skel.num{justify-self:end}
+.skel-form{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+.skel-fld{display:flex;flex-direction:column;gap:6px}
+.skel-fld .skel.lbl{height:10px;width:38%}
+.skel-fld .skel.box{height:34px;width:100%;border-radius:var(--r-s)}
+.skel-lines .skel{margin:12px 0}
 .row{display:flex;gap:8px;align-items:center}
 .spread{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .stack{display:flex;flex-direction:column;gap:12px}
@@ -359,8 +377,9 @@ table.lines input.num{text-align:right}
 mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;padding:0 1px}
 .theme-veil{position:fixed;inset:0;z-index:200;pointer-events:none}
 .frozen *,.frozen *::before,.frozen *::after{transition:none!important}
-.frozen .skel{animation-play-state:paused}
-@media (prefers-reduced-motion:reduce){.tx{animation-duration:1ms!important}.skel{animation:none}}
+.frozen .skel{animation:none}
+@media (prefers-reduced-motion:reduce){.tx{animation-duration:1ms!important}.skel{animation:none;background-image:none}}
+body.reduce-motion .skel{animation:none;background-image:none}
 </style>
 </head>
 <body>
@@ -641,7 +660,14 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
 {"id":"gst.gstr3b-unsupported","kind":"error","hash":"screen=gst&state=gstr3b-unsupported","title":"GSTR-3B, not supported in this build","description":"The engine refuses the GSTR-3B liability; the reason is said in words, and no cash figure is shown."},
 {"id":"masters.empty","kind":"empty","hash":"screen=masters&state=empty","title":"Masters, no ledgers yet","description":"A new company with no ledgers: the empty state offers Create ledger (Alt+C)."},
 {"id":"masters.items-empty","kind":"empty","hash":"screen=masters&state=items-empty","title":"Masters, no stock items yet","description":"No stock items: the empty state offers Create stock item (Alt+C); that form is not in the mock."},
-{"id":"masters.loading","kind":"loading","hash":"screen=masters&state=loading","title":"Masters, balances loading","description":"Ledger names are listed; the balance column shows dashes until the engine returns the balances."},
+{"id":"masters.loading","kind":"loading","hash":"screen=masters&state=loading","title":"Masters, balances loading","description":"Ledger names are listed; each balance cell is a skeleton bar until the engine returns the balances. Nothing is estimated."},
+{"id":"start.opening","kind":"loading","hash":"screen=start&state=opening","title":"Start, company opening","description":"The company file opens on another thread: a status line, then a skeleton in the shape of Home (header, four tiles, two panels). The welcome and setup hand-over show the same."},
+{"id":"ask.gate-reading","kind":"loading","hash":"screen=ask&state=gate-reading","title":"Ask your books, tier being read","description":"The company's AI tier is still being read: the question box is disabled and a skeleton stands where the tier note will be. Nothing is said about the tier yet."},
+{"id":"sales-invoice.loading","kind":"loading","hash":"screen=sales-invoice&state=loading","title":"Sales invoice, masters loading","description":"The form while the company's masters load: skeleton fields and item lines, no voucher number and no figure."},
+{"id":"balance-sheet.voucher-audit-loading","kind":"loading","hash":"screen=balance-sheet&state=voucher-audit-loading","title":"Balance sheet, voucher, audit loading","description":"Voucher SI/0412 read-only while its audit lines are read: the Audit card shows skeleton lines."},
+{"id":"tds.loading","kind":"loading","hash":"screen=tds&state=loading","title":"TDS and TCS, reading the books","description":"The tax feed is being read: a table skeleton in the outstandings columns, right-aligned where figures will be."},
+{"id":"backup.loading","kind":"loading","hash":"screen=backup&state=loading","title":"Backups, reading the settings","description":"The backup settings and the folder's backups are being read: skeleton fields and a skeleton table."},
+{"id":"backup.updates-reduced-motion","kind":"happy","hash":"screen=backup&state=updates-reduced-motion","title":"Updates, reduce motion on","description":"Reduce motion is on (M or the palette): skeletons stay still and nothing on screen moves on its own. Kept on this computer, not in the company file."},
 {"id":"masters.no-match","kind":"empty","hash":"screen=masters&state=no-match","title":"Masters, filter matches nothing","description":"The filter has no match: the line says No ledgers matches, with the filter text."},
 {"id":"import.default","kind":"happy","hash":"screen=import&state=default","title":"Import from another app","description":"One-step import with host, port and company, the import from an XML file with nothing chosen yet, and the step-by-step panel shown as not connected."},
 {"id":"import.no-company","kind":"empty","hash":"screen=import&state=no-company","title":"Import, no company open","description":"No company is open: says to create one first, offers Back to setup, and both the one-step form and the import from a file are disabled with the reason."},
@@ -1264,6 +1290,23 @@ function phead(crumbs,title,sub,actions){
    <div class="phead"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div><div class="actions">${actions||''}</div></div>`;
 }
 const skelRows = (n,w) => Array.from({length:n},(_,i)=>`<div class="skel" style="width:${w?w[i%w.length]:90}%;margin:12px 0"></div>`).join('');
+/* Skeleton shapes (DESIGN.md "Skeleton"). Each group is one progressbar named "Loading <screen>"; the
+   blocks inside are hidden from screen readers and never hold digits or words. */
+const skelGroup=(label,inner,cls='')=>`<div class="skel-group ${cls}" role="progressbar" aria-busy="true" aria-label="${esc(label)}"><div aria-hidden="true">${inner}</div></div>`;
+const skelHead=()=>`<div class="skel-head"><div class="skel h1"></div><div class="skel sub"></div></div>`;
+/* cols: [fraction, bar width %, 'num' for a right-aligned figure column]. Row bars vary in a fixed pattern. */
+const skelTableInner=(cols,rows)=>{const tpl=cols.map(c=>c[0]+'fr').join(' ');
+  const th=`<div class="skel-th" style="grid-template-columns:${tpl}">${cols.map(c=>`<div class="skel${c[2]==='num'?' num':''}" style="width:${Math.min(60,c[1])}%;${c[2]==='num'?'justify-self:end':''}"></div>`).join('')}</div>`;
+  const trs=Array.from({length:rows},(_,r)=>`<div class="skel-tr" style="grid-template-columns:${tpl}">${cols.map((c,i)=>`<div class="skel${c[2]==='num'?' num':''}" style="width:${Math.max(20,c[1]-((r*3+i*2)%4)*10)}%"></div>`).join('')}</div>`).join('');
+  return th+trs};
+const skelTable=(label,cols,rows=8)=>skelGroup(label,skelTableInner(cols,rows));
+const skelForm=(label,n)=>skelGroup(label,`<div class="skel-form">${Array.from({length:n},()=>`<div class="skel-fld"><div class="skel lbl"></div><div class="skel box"></div></div>`).join('')}</div>`);
+const skelLines=(label,n,w)=>skelGroup(label,`<div class="skel-lines">${skelRows(n,w)}</div>`);
+const skelCards=(label)=>skelGroup(label,`<div class="grid g4">${[1,2,3,4].map(()=>`<div class="card kpi">${skelRows(3,[50,80,40])}</div>`).join('')}</div>
+    <div class="grid g-main" style="margin-top:12px"><div class="card pad">${skelRows(6,[90,70,85,60,75,50])}</div><div class="card pad">${skelRows(5,[80,60,90,70,50])}</div></div>`);
+/* The page while a company opens: a header with no words, then the Home shape. */
+const skelPage=(label)=>skelGroup(label,skelHead()+`<div class="grid g4">${[1,2,3,4].map(()=>`<div class="card kpi">${skelRows(3,[50,80,40])}</div>`).join('')}</div>
+    <div class="grid g-main" style="margin-top:12px"><div class="card pad">${skelRows(6,[90,70,85,60,75,50])}</div><div class="card pad">${skelRows(5,[80,60,90,70,50])}</div></div>`);
 
 /* ---------- params, theme, AI tier ---------- */
 function parseHash(){const h=location.hash.replace(/^#/,'');const p={};for(const kv of h.split('&')){if(!kv)continue;const i=kv.indexOf('=');const k=i<0?kv:kv.slice(0,i);try{p[k]=i<0?'':decodeURIComponent(kv.slice(i+1))}catch(e){p[k]=kv.slice(i+1)}}return p}
@@ -1401,6 +1444,7 @@ function command(cmd,el){
   if(cmd==='company'){toast('One sample company in this mock. F3 lists open companies.');return}
   if(cmd==='date'){toast('F2 sets the voucher date once; every new voucher uses it. Alt+F2 sets the report period.');return}
   if(cmd==='rail'){railOn=!railOn;$('#app').classList.toggle('rail',railOn);return}
+  if(cmd==='motion'){const on=!document.body.classList.contains('reduce-motion');document.body.classList.toggle('reduce-motion',on);store.set('ledgerly.motion',on?'reduced':'full');toast(on?'Reduce motion is on: loading placeholders stay still.':'Reduce motion is off: loading placeholders shimmer.');return}
   if(cmd==='undo'){toast('Undone. The audit trail keeps both events.');return}
   const def=SCREENS[p.screen]; if(def&&def.cmd)def.cmd(cmd,el,p);
 }
@@ -1465,8 +1509,7 @@ SCREENS.home = {title:'Home',default:'default',
     return auditorBanner()+html.replace(/<button data-go="([^"]*)">(.*?)<\/button>/g,(m,g)=>drop.some(d=>g===hashFor(d))?'':m);
   }
   if(st==='loading') return `${phead(null,'Opening Godavari Drip &amp; Pump Works','Loading balances and projections. Figures appear only when the engine returns them.')}
-    <div class="grid g4">${[1,2,3,4].map(()=>`<div class="card kpi">${skelRows(3,[50,80,40])}</div>`).join('')}</div>
-    <div class="grid g-main" style="margin-top:12px"><div class="card pad">${skelRows(6,[90,70,85,60,75,50])}</div><div class="card pad">${skelRows(5,[80,60,90,70,50])}</div></div>`;
+    ${skelCards('Loading Home')}`;
   if(st==='empty') return `${phead(null,'Welcome to your new company','Kaveri Valley Traders · FY 2026-27 (1 Apr 2026 to 31 Mar 2027)')}
     <div class="card"><div class="empty">${ic('book')}<h2>No vouchers yet</h2><p>Your books start on 1 Apr 2026. Enter opening balances, bring data from another app, or start with today's first voucher.</p>
      <div class="actions" style="justify-content:center"><button class="btn primary" data-go="${hashFor('masters','ledgers')}">${ic('users')}Opening balances</button><button class="btn" data-go="${hashFor('setup','welcome')}">${ic('upload')}Import from another app</button><button class="btn" data-go="${hashFor('sales-invoice')}">${ic('sale')}First sales invoice ${kb('F8')}</button></div></div></div>
@@ -1532,7 +1575,7 @@ function nudgeDialog(inOverlay){
 
 /* ---------- palette ---------- */
 const PAL_SCREENS=[['Home','home',null,'home'],['e-Invoice','einvoice',null,'gst'],['Balance sheet','balance-sheet',null,'scale'],['Day book','day-book',null,'book'],['GSTR-1, November','gst','gstr1','gst'],['GSTR-3B working, November','gst','gstr3b','gst'],['2B and IMS reconciliation','gst','recon','gst'],['Bank reconciliation, Saptagiri','bank',null,'bank'],['Bank reconciliation statement','bank','brs','bank'],['Masters: ledgers','masters','ledgers','users'],['Masters: stock items','masters','items','users'],['Review queue','review',null,'inbox'],['Keyboard map','keys','classic','kbd'],['AI and privacy','ai-settings','local','shield'],['Company setup','setup','welcome','building'],['Import masters or vouchers from a file','import',null,'upload'],['Outstanding receivables, ageing','ask','result','clock'],['TDS and TCS','tds',null,'file'],['Payroll','payroll',null,'users'],['Cost category summary','cost-centres',null,'scale'],['Cheque books','cheque-book',null,'bank'],['Unadjusted forex gain/loss','forex',null,'scale'],['Receivables in a foreign currency','forex','receivables','scale'],['Currencies','currencies',null,'bank']];
-const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['Price list','','price-list'],['Bill of materials','','bom'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
+const PAL_CMDS=[['New sales invoice','F8','sales-invoice'],['New purchase','F9','purchase-bill'],['New stock journal','Alt+F7','stock-journal'],['New delivery note','Alt+F8','stock-note:delivery-note'],['New receipt note','Alt+F9','stock-note:receipt-note'],['New rejection in','Ctrl+F6','stock-note:rejection-in'],['New rejection out','Ctrl+F5','stock-note:rejection-out'],['Sales bills pending','','bills-pending:sales'],['Purchase bills pending','','bills-pending:purchase'],['New physical stock','Ctrl+F7','physical-stock'],['New sales order','Ctrl+F8','order:sales-order'],['New purchase order','Ctrl+F9','order:purchase-order'],['Sales order outstandings','','order-outstanding:sales'],['Purchase order outstandings','','order-outstanding:purchase'],['Price list','','price-list'],['Bill of materials','','bom'],['New payment','F5','payment'],['New receipt','F6','receipt'],['Import bank statement','','bank:empty'],['Import 2B / IMS JSON','','gst:recon-empty'],['Export GSTR-1 JSON (offline tool format)','Ctrl+E','!export'],['Switch theme','Ctrl+Shift+L','!theme'],['Reduce motion','','!motion'],['Collapse side bar','Ctrl+\\','!rail'],['Back up now','Alt+B','backup:backed-up'],['Check for updates','','backup:updates-off']];
 function fuzzy(q,s){q=q.toLowerCase();s=s.toLowerCase();if(s.includes(q))return 2;let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return 1}return 0}
 function hl(s,q){const i=s.toLowerCase().indexOf(q.toLowerCase());if(!q||i<0)return esc(s);return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+q.length))+'</mark>'+esc(s.slice(i+q.length))}
 function palResults(q,tierOff){
@@ -1601,7 +1644,7 @@ function askAiRender(st,p){
   const logged=what=>`<p class="meta" style="margin-top:10px">Logged in the AI activity log: the question, the model, and the outcome ${what}. Nothing else was stored.</p>`;
   let left;
   if(st==='idle')left=`<div class="card pad"><p class="t2">Type a question and press ${kb('Enter')}. Nothing is sent or run until then.</p></div>`;
-  else if(st==='loading')left=`<div class="card pad"><div class="row t2">${ic('spark')}Turning your question into a query…</div>${skelRows(5,[60,90,80,70,40])}</div>`;
+  else if(st==='loading')left=`<div class="card pad"><div class="row t2">${ic('spark')}Turning your question into a query…</div>${skelLines('Loading Ask your books',5,[60,90,80,70,40])}</div>`;
   else if(st==='unsupported')left=`<div class="card pad"><div class="note bad">${ic('alert')}<span><b>Unsupported.</b> No report in Ledgerly answers this question, and the assistant does not estimate figures. These reports show what the books hold.</span></div>
     <div class="launch" style="margin-top:12px"><button data-go="${hashFor('balance-sheet')}">${ic('scale')}<span>Profit and loss</span></button><button data-go="${hashFor('balance-sheet')}">${ic('scale')}<span>Balance sheet</span></button><button data-go="${hashFor('balance-sheet','group',{g:'debtors'})}">${ic('clock')}<span>Bills receivable</span></button></div>${logged('Unsupported')}</div>`;
   else if(st==='failed')left=`<div class="card pad"><div class="note bad">${ic('alert')}<span><b>Not read.</b> Model output rejected: the report query states a date or a ledger name that the question does not say. Nothing ran.</span></div>${logged('Not read')}</div>`;
@@ -1626,9 +1669,10 @@ SCREENS.ask = {title:'Ask your books',default:'result',
   const q=p.q||({result:'who owes us for more than 30 days?','low-confidence':'who are my top customers?',unsupported:'what will my profit be next quarter?',loading:'which suppliers did we pay by cheque this month?','offline-ai':'who owes us for more than 30 days?'}[st]);
   const head=phead([['Home',hashFor('home')],['Ask your books']],'Ask your books','The answer is always a report the engine runs. The assistant writes the query, never the figures.');
   const box=`<div class="qe" style="margin-bottom:14px">${ic('spark')}<input id="askq" value="${esc(q)}" aria-label="Question" ${st==='offline-ai'?'disabled':''}>${kb('Enter')}</div>`;
+  if(st==='gate-reading')return head+box.replace('aria-label="Question"','aria-label="Question" disabled')+`<div class="card pad">${skelLines('Loading Ask your books',2,[72,46])}</div>`;
   if(st==='offline-ai')return head+box+`<div class="note">${ic('off')}<span><b>AI is off for this company</b>, so questions cannot be turned into queries. These reports answer most questions directly. <button class="btn ghost" data-go="${hashFor('ai-settings','off')}">AI and privacy</button></span></div>
     <div class="card pad" style="margin-top:12px"><h2>Reports</h2><div class="launch">${[['Outstanding receivables','clock',hashFor('balance-sheet','group',{g:'debtors'})],['Balance sheet','scale',hashFor('balance-sheet')],['Day book','book',hashFor('day-book','month')],['GSTR-3B working','gst',hashFor('gst','gstr3b')],['Bank reconciliation','bank',hashFor('bank')],['Ledgers','users',hashFor('masters')]].map(([l,i,g])=>`<button data-go="${g}">${ic(i)}<span>${l}</span></button>`).join('')}</div></div>`;
-  if(st==='loading')return head+box+`<div class="card pad"><div class="row t2">${ic('cpu')}Reading your question on this computer… ${kb('Esc')} cancels</div>${skelRows(5,[60,90,80,70,40])}</div>`;
+  if(st==='loading')return head+box+`<div class="card pad"><div class="row t2">${ic('cpu')}Reading your question on this computer… ${kb('Esc')} cancels</div>${skelLines('Loading Ask your books',5,[60,90,80,70,40])}</div>`;
   if(st==='unsupported')return head+box+`<div class="card pad"><div class="note bad">${ic('alert')}<span><b>Unsupported: forecasting.</b> No report in Ledgerly predicts future profit, and the assistant does not estimate figures. Here is what the books can show.</span></div>
     <div class="launch" style="margin-top:12px"><button data-go="${hashFor('balance-sheet')}">${ic('scale')}<span>Profit so far, in the balance sheet</span></button><button data-go="${hashFor('home')}">${ic('sale')}<span>Sales by month</span></button><button data-go="${hashFor('ask','result')}">${ic('clock')}<span>Receivables ageing</span></button></div>
     <p class="meta" style="margin-top:10px">Logged as an AI event: question, model, outcome Unsupported. Nothing else was stored.</p></div>`;
@@ -1935,6 +1979,9 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='tcs')return tcsSale();
   if(st==='no-gst')return plainInvoiceSheet('sales');
   if(st==='no-gst-as-voucher')return plainAsVoucherSheet();
+  /* The form while the company's masters load: its fields and item lines as blocks, no number yet. */
+  if(st==='loading')return `${phead([['Home',hashFor('home')],['Sales invoice']],'Sales invoice','Item invoice · tax is recomputed by the GST engine on every keystroke')}
+  <div class="card pad" id="sheet">${skelForm('Loading Sales invoice',4)}<div style="margin-top:16px">${skelTable('Loading Sales invoice lines',[[3,55],[1,50,'num'],[1,50,'num'],[1,60,'num']],4)}</div></div>`;
   const s=INV_SEED[st]||INV_SEED.default; INV={party:s.party,pos:null,date:s.date,no:s.no||'SI/0418',lines:s.lines.map(([item,qty,rate,text,disc])=>({item,qty,rate,text:text||'',disc:disc||null})),st,disc:!!s.disc};
   if(INV.lines.length<4&&st!=='validation-error')INV.lines.push({item:null,qty:null,rate:null,text:''});
   const p=LED[INV.party]; const locked=ddiff(INV.date,CO.lock)<=0;
@@ -1971,6 +2018,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='as-voucher'){const i=$('.lines tbody tr:last-child input');i&&i.focus();return}
   if(st==='tcs'){const i=$('#v-narr');i&&i.focus();return}
   if(st==='no-gst'||st==='no-gst-as-voucher'){const i=$('#plain-next');i&&i.focus();return}
+  if(st==='loading')return;
   buildLines(); recalcInv(false);
   if(st==='saved'&&parseHash().toast!=='none'){const last=window.__lastInv||{party:'Shree Ganesh Traders',total:computeInvoice([{item:'lat16',qty:25,rate:R(3850)},{item:'noz6',qty:67,rate:R(505)},{item:'spr16',qty:40,rate:R(1450)}],'27').total};window.__lastInv=null;toast(`Saved SI/0418 · ${esc(last.party)} · ₹${inr(last.total)}`,true,FREEZE!=null)}
   const sheet=$('#sheet');
@@ -2116,12 +2164,12 @@ SCREENS['purchase-bill']={title:'Purchase from bill photo',default:'proposal',
    : `<div class="billwrap" id="billwrap">${billImage(st)}${st==='reading'?'':''}</div>`;
   let right='';
   if(st==='choose')right=`<div class="card pad"><h2>Read a bill</h2><p class="t2" style="margin:4px 0 10px">Type the path of a bill photo (PNG). It is read on this computer. The image is not kept with the voucher yet.</p><div class="fld"><label>File</label><input id="billpath" placeholder="~/Bills/IMG_2041.jpg" aria-label="Bill file path"></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" data-go="${hashFor('purchase-bill','reading')}">${ic('upload')}Read ${kb('Enter')}</button><button class="btn" data-go="${hashFor('purchase')}">Type the bill instead ${kb('F9')}</button></div></div>`;
-  else if(st==='reading')right=`<div class="card pad"><div class="row t2" style="margin-bottom:8px">${ic('cpu')}<b>Reading on this computer</b> · step 2 of 3: matching items to your masters</div>${skelRows(9,[40,70,55,90,85,60,75,50,30])}<p class="meta" style="margin-top:10px">${kb('Esc')} cancels. The image never leaves this computer in the local tier.</p><button class="btn" style="margin-top:10px" data-go="${hashFor('purchase-bill','proposal')}" data-tx="ai-proposal-arrive">Show the result (mock)</button></div>`;
+  else if(st==='reading')right=`<div class="card pad"><div class="row t2" style="margin-bottom:8px">${ic('cpu')}<b>Reading on this computer</b> · step 2 of 3: matching items to your masters</div><div style="margin-top:4px">${skelForm('Loading Purchase from bill photo',8)}</div><p class="meta" style="margin-top:10px">${kb('Esc')} cancels. The image never leaves this computer in the local tier.</p><button class="btn" style="margin-top:10px" data-go="${hashFor('purchase-bill','proposal')}" data-tx="ai-proposal-arrive">Show the result (mock)</button></div>`;
   else if(st==='error')right=`<div class="note bad" role="alert">${ic('alert')}<div><b>Could not read RP-5521.pdf: a PDF is not read in this build; save the page as a PNG, or type the bill.</b><div>Nothing was stored except the file name in the AI log, when the assistant ran.</div><div class="actions" style="margin-top:8px"><button class="btn" data-go="${hashFor('purchase-bill','reading')}">${ic('upload')}Choose another file</button><button class="btn" data-go="${hashFor('purchase-bill','offline-ai')}">Type the bill instead</button></div></div></div>`;
   else if(st==='ledger-lines')right=billLedgerLines();
   else if(st==='needs-review')right=billNeedsReview();
   else if(st==='cloud-send')right=`<div class="card pad"><h2>Read a bill</h2><p class="t2" style="margin-top:4px">rupa-bill.png is waiting for your answer. Nothing has been sent.</p></div>`;
-  else if(st==='cloud-reading')right=`<div class="card pad"><div class="row t2" style="margin-bottom:8px">${ic('cloud')}<b>Reading with your cloud provider</b> · claude-sonnet-5-5</div>${skelRows(9,[40,70,55,90,85,60,75,50,30])}<p class="meta" style="margin-top:10px">${kb('Esc')} cancels. An answer that arrives after that is not kept.</p></div>`;
+  else if(st==='cloud-reading')right=`<div class="card pad"><div class="row t2" style="margin-bottom:8px">${ic('cloud')}<b>Reading with your cloud provider</b> · claude-sonnet-5-5</div><div style="margin-top:4px">${skelForm('Loading Purchase from bill photo',8)}</div><p class="meta" style="margin-top:10px">${kb('Esc')} cancels. An answer that arrives after that is not kept.</p></div>`;
   else if(st==='cloud-declined')right=`<div class="note" role="status">${ic('x')}<div><b>Not sent. Nothing left this computer.</b><div>Your answer is in the AI activity log.</div><div class="actions" style="margin-top:8px"><button class="btn primary" data-go="${hashFor('purchase-bill','choose')}">${ic('camera')}Read another ${kb('Ctrl+Alt+O')}</button><button class="btn" data-go="${hashFor('purchase')}">Type the bill instead ${kb('F9')}</button></div></div></div>`;
   else if(st==='rejected')right=`<div class="note" role="status">${ic('x')}<div><b>Draft rejected. Nothing was posted.</b><div>The rejection is in the AI activity log.</div><div class="actions" style="margin-top:8px"><button class="btn primary" data-go="${hashFor('purchase-bill','choose')}">${ic('camera')}Read another ${kb('Ctrl+Alt+O')}</button><button class="btn" data-go="${hashFor('purchase')}">Type the bill instead ${kb('F9')}</button></div></div></div>`;
   else if(st==='offline-ai')right=`<div class="note" style="margin-bottom:12px">${ic('off')}<span><b>Bill reading is off for this company.</b> Type the bill below; the image stays attached to the voucher. <button class="btn ghost" data-go="${hashFor('ai-settings','off')}">AI and privacy</button></span></div>${manualPurchase()}`;
@@ -2272,7 +2320,7 @@ SCREENS['quick-entry']={title:'Plain-words entry',default:'proposal',
      <tr><td>Cr</td><td>Saptagiri Commercial Bank A/c ${prov('ai','AI: account')}</td><td class="num">${inr(R(25000))} ${prov('eng','balancing')}</td></tr></tbody></table>
      <p class="meta" style="margin-top:8px">Date: <b>21 Nov 2026</b>, today, as for any new voucher; no date was typed.</p>`,
     checks:[['ok','Dr equals Cr (engine).']]})+`<div class="note ok" style="margin-top:8px">${ic('check')}<span>Payment PY/0319 posted.</span></div>`;
-  else if(st==='loading')card=`<div class="card pad"><div class="row t2">${ic('cpu')}Drafting on this computer… ${kb('Esc')} cancels</div>${skelRows(6,[50,80,70,60,90,40])}</div>`;
+  else if(st==='loading')card=`<div class="card pad"><div class="row t2">${ic('cpu')}Drafting on this computer… ${kb('Esc')} cancels</div><div style="margin-top:12px">${skelForm('Loading Plain-words entry',4)}</div></div>`;
   else if(st==='hinglish'){const bill=openBills().find(x=>x.ref==='SI/0401');
    card=proposal({kind:'Draft receipt',src:[srcChip('chat','Your words'),srcChip('cpu','Local model')],conf:3,editKey:'Enter',
     body:`<table class="t"><thead><tr><th>Dr / Cr</th><th>Ledger</th><th>Bill</th><th class="num">Amount</th></tr></thead><tbody>
@@ -2422,6 +2470,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   const off=st==='not-enabled';
   const head=phead([['Home',hashFor('home')],['TDS and TCS']],'TDS and TCS',off?`${TDSCO.name} · TDS not enabled`:`${TDSCO.name} · TAN ${TDSCO.tan} · Income-tax Act 2025`,
    `<button class="btn" data-cmd="tds-tax">${st.startsWith('tcs-')?'TCS':'TDS'} ${kb('T')}</button><button class="btn" data-go="${hashFor('tds','details')}">Alter details ${kb('Ctrl+Enter')}</button>`)+tdsTabs(st);
+  if(st==='loading')return head+`<div class="card">${skelTable('Loading TDS and TCS',[[1,70],[1,60],[2,55],[1,50],[1,60,'num'],[1,60,'num'],[1,70],[0.7,40,'num']],8)}</div>`;
   if(off)return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: TDS is not enabled for the company. Record its TAN, deductor type and the person responsible first. ${kb('Ctrl+Enter')} records them.</span></div></div>
    <div class="card pad"><h2>What TDS needs</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The company's TAN, deductor type and person responsible.</li><li>Party ledgers marked as deductees, with their type.</li><li>Expense ledgers with a nature of payment, and a duty ledger of type TDS.</li></ul></div></div>`;
   if(st==='payment'){const p=TDS_PENDING[0];
@@ -3032,7 +3081,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   const actions=`<button class="btn" data-go="${hashFor('balance-sheet',st==='detailed'?'default':'detailed')}">${st==='detailed'?'Condensed':'Detailed'} ${kb('Alt+F1')}</button><button class="btn" data-cmd="export">${ic('upload')}Export ${kb('Ctrl+E')}</button>`;
   const head=phead(crumbs.length>2?crumbs:crumbs.slice(0,1).concat([['Balance sheet']]),BS_LEVEL[st]===0?'Balance sheet':st==='group'?groupOf(g).name:st==='ledger'?esc(LED[l].name):`Voucher ${esc(vid)}`,
     `As at 20 Nov 2026 · FY ${CO.fy} · ${BS_LEVEL[st]===0?'Enter opens a row, Esc goes back up':'Enter goes deeper, Esc goes back up'}`,BS_LEVEL[st]===0?actions:'');
-  if(st==='loading')return head+`<div class="card pad" id="report-body"><div class="row t2">${ic('clock')}Computing from all vouchers… ${kb('Esc')} cancels. The previous result is not shown as current.</div>${skelRows(12,[60,45,70,40,55,80,35,65])}</div>`;
+  if(st==='loading')return reportLoading(head,'Loading Balance sheet');
   let body='';
   if(BS_LEVEL[st]===0){
    const bs=balanceSheet(st==='provisional'?{short:true}:{}); const detailed=st==='detailed'; const sel=p.sel;
@@ -3074,6 +3123,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
     ${st==='voucher-price-level'?`<p class="meta" style="padding:10px 16px">Price Level: Dealer</p>`:''}<p class="meta" style="padding:10px 16px">Narration: ${esc(v.narr||'none')}</p></div>
     <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>Read-only here. ${kb('Ctrl+Enter')} alters, ${kb('Alt+X')} cancels with a reason.</li></ul></div>${v.type==='Sales'||v.type==='Credit note'?edocCard(st,v):''}</div></div></div>`;
   }
+  if(st==='voucher-audit-loading')body=body.replace(/(<h2>Audit<\/h2>)<ul class="t2"[^>]*>[\s\S]*?<\/ul>/,(m,h)=>h+skelLines('Loading Audit',3,[88,62,74])+`<p class="t2" style="margin:6px 0 0">Read-only here. Altering a voucher from a report is not available yet.</p>`);
   return head+body;
  },
  mount(){if(!$('#bs tr.sel[data-row]')){const r=$('#bs tr[data-row]');r&&r.classList.add('sel')}},
@@ -3362,7 +3412,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   const b=balances();
   if(st==='empty') return head+`<div class="card"><div class="empty">${ic('users')}<h2>No ledgers yet</h2><p>Create the first ledger with Alt+C.</p><div class="actions" style="justify-content:center;margin-top:12px"><button class="btn primary" data-go="${hashFor('masters','create-ledger')}">${ic('plus')}Create ledger ${kb('Alt+C')}</button></div></div></div>`;
   if(st==='no-match') return head+`<div class="qe" style="margin-bottom:12px">${ic('search')}<input id="mf" value="zzqx" aria-label="Filter ledgers"></div><div class="card pad"><p class="t2" style="margin:0">No ledgers matches 'zzqx'.</p></div>`;
-  if(st==='loading') return head+`<div class="card"><table class="t" id="ml"><thead><tr><th>Ledger</th><th>Group</th><th>GSTIN</th><th class="num" title="The balances have not come from the engine yet. Nothing is estimated here.">Balance</th></tr></thead><tbody>${LEDGERS.map(l=>`<tr><td>${esc(l.name)}</td><td class="t2">${esc(groupOf(l.group).name)}</td><td class="t2">${l.gstin||''}</td><td class="num">—</td></tr>`).join('')}</tbody></table></div>`;
+  if(st==='loading') return head+`<div class="card"><table class="t" id="ml"><thead><tr><th>Ledger</th><th>Group</th><th>GSTIN</th><th class="num" title="The balances have not come from the engine yet. Nothing is estimated here.">Balance</th></tr></thead><tbody>${LEDGERS.map(l=>`<tr><td>${esc(l.name)}</td><td class="t2">${esc(groupOf(l.group).name)}</td><td class="t2">${l.gstin||''}</td><td class="num"><div class="skel" style="width:72px;margin-left:auto"></div></td></tr>`).join('')}</tbody></table><div class="skel-group" role="progressbar" aria-busy="true" aria-label="Loading ledger balances"></div></div>`;
   if(st==='create-item') return phead([['Home',hashFor('home')],['Masters',hashFor('masters','items')],['New stock item']],'New stock item','Creating a stock item posts nothing. Esc goes back to the list.')+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
     <div class="fld span2"><label>Name</label><input value="" placeholder="name of the item"></div><div class="fld"><label>Alias</label><input value=""></div>
     <div class="fld"><label>Under</label><div class="ro">(none)</div></div>
@@ -3514,6 +3564,8 @@ SCREENS.backup={title:'Backups and updates',default:'default',
   const tabs=`<div class="tabs" style="margin:0;border:0"><button aria-selected="${!upd}" data-go="${hashFor('backup','default')}">Backup and restore ${kb('1')}</button><button aria-selected="${upd}" data-go="${hashFor('backup','updates-off')}">Updates ${kb('2')}</button></div>`;
   const head=phead([['Home',hashFor('home')],['Backups and updates']],'Backups and updates',upd?'Ledgerly never updates itself. When you ask, it checks the project\'s GitHub releases and shows what it found.':'A backup is a separate, checked copy of the company file. Restore always writes a new file.',tabs);
   if(upd)return head+updatesPane(st);
+  if(st==='loading')return head+`<div class="grid g2" style="align-items:start"><div class="card pad"><h2>${ic('db')} Backup settings</h2><div style="margin-top:8px">${skelGroup('Loading Backup settings',`<div class="skel-form" style="grid-template-columns:1fr">${[1,2,3].map(()=>`<div class="skel-fld"><div class="skel lbl"></div><div class="skel box"></div></div>`).join('')}</div>`)}</div></div>
+   <div class="card pad"><h2>${ic('history')} Backups in this folder</h2><div style="margin-top:8px">${skelTable('Loading Backups in this folder',[[1.4,70],[1,50],[3,60]],4)}</div></div></div>`;
   let top='';
   if(st==='upgraded')top=`<div class="note warn" role="status" style="margin-bottom:12px">${ic('info')}<div><b>This company file was made by an older Ledgerly (0.9.0) and has been upgraded.</b><br>A backup was taken first: ${esc(BK_DIR+'/'+BK_ROWS[0][2])}<br>Cash: your ledger Cash (Cash-in-Hand) is now the predefined Cash ledger. Its balance and vouchers are unchanged.<br>Profit &amp; Loss A/c: created under Primary.<br>The change is in the audit trail with this reason.</div></div>`;
   if(st==='backed-up')top=`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span><b>Backup taken and checked.</b> ${esc(BK_DIR+'/'+BK_ROWS[0][2])}</span></div>`;
@@ -3535,16 +3587,17 @@ SCREENS.backup={title:'Backups and updates',default:'default',
   if(k==='Enter'&&['default','backed-up'].includes(st)){go(hashFor('backup','restore'));return true}
   if(k==='Ctrl+A'&&st==='restore'){go(hashFor('backup','restored'));return true}
   if(k==='U'&&st.startsWith('updates')){go(hashFor('backup','updates-available'));return true}
+  if(k==='M'&&st.startsWith('updates')){go(hashFor('backup',st==='updates-reduced-motion'?'updates-off':'updates-reduced-motion'));return true}
   return false},
  back(st){return st==='restore'||st==='restore-refused'?hashFor('backup','default'):hashFor('home')},
- keys(st){return st.startsWith('updates')?[['','Updates'],['U','Check now'],['1','Backup and restore'],['Esc','Back']]:[['','Backups and updates'],['Alt+B','Back up now'],['Enter','Restore selected'],['Ctrl+A',st==='restore'?'Restore':'Save settings'],['2','Updates'],['Esc','Back']]}
+ keys(st){return st.startsWith('updates')?[['','Updates'],['U','Check now'],['M','Reduce motion'],['1','Backup and restore'],['Esc','Back']]:[['','Backups and updates'],['Alt+B','Back up now'],['Enter','Restore selected'],['Ctrl+A',st==='restore'?'Restore':'Save settings'],['2','Updates'],['Esc','Back']]}
 };
 function updatesPane(st){
-  const on=st!=='updates-off';
+  const on=st!=='updates-off'&&st!=='updates-reduced-motion';
   const sw=`<div class="row" style="gap:10px;align-items:center"><span class="switch" role="switch" aria-checked="${on}" aria-label="Check for updates when I ask"></span><b>Let Ledgerly check for updates when I ask</b></div>
    <p class="meta" style="margin:6px 0 0">Off by default. A check asks api.github.com for the latest release of DevanshChoubey/tally-oss and reads its SHA256SUMS.txt from GitHub's download hosts. It sends no name, company or file, and it never downloads or installs a new version.</p>`;
   let res='';
-  if(st==='updates-off')res=`<p class="t2" style="margin-top:12px">Turn this on to check. Nothing is sent until then.</p>`;
+  if(st==='updates-off'||st==='updates-reduced-motion')res=`<p class="t2" style="margin-top:12px">Turn this on to check. Nothing is sent until then.</p>`;
   if(st==='updates-none')res=`<div class="note ok" role="status" style="margin-top:12px">${ic('check')}<span><b>Ledgerly 1.0.0 is up to date.</b> The latest release is 1.0.0.</span></div>`;
   if(st==='updates-failed')res=`<div class="note warn" role="status" style="margin-top:12px">${ic('alert')}<span><b>Could not check for updates.</b> The server answered 403 (refused, or the hourly limit of the GitHub API was reached). Nothing else was tried; check again later.</span></div>`;
   if(st==='updates-available')res=`<div class="note ok" role="status" style="margin-top:12px">${ic('info')}<span><b>Ledgerly 1.1.0 is available</b> (this is 1.0.0). Its checksums agree: the SHA256SUMS.txt file and GitHub's record of each file give the same SHA-256.</span></div>
@@ -3553,7 +3606,10 @@ function updatesPane(st){
    <p style="margin-top:8px">Release page: https://github.com/DevanshChoubey/tally-oss/releases/tag/v1.1.0</p>
    <p class="meta" style="margin-top:4px">Download the file for your computer from the release page, then compare its SHA-256 with the line above (or run <span style="font-family:ui-monospace,monospace">ledgerly check-update --compare &lt;file&gt;</span>). Ledgerly does not install it.</p>
 `;
-  return `<div class="card pad" style="max-width:860px">${sw}<div class="actions" style="margin-top:12px"><button class="btn primary" ${on?'':'disabled aria-disabled="true"'} data-go="${hashFor('backup','updates-available')}">Check now ${kb('U')}</button></div>${res}</div>`}
+  const rm=st==='updates-reduced-motion';
+  const motion=`<div class="card pad" style="max-width:860px;margin-top:12px"><div class="row" style="gap:10px;align-items:center"><span class="switch" role="switch" aria-checked="${rm}" aria-label="Reduce motion"></span><b>Reduce motion</b> ${kb('M')}</div>
+   <p class="meta" style="margin:6px 0 0">${rm?'On. Loading placeholders stay still; nothing on screen moves on its own.':'Off. Loading placeholders shimmer while a screen waits for the engine.'} Kept on this computer for you, not in the company file.</p></div>`;
+  return `<div class="card pad" style="max-width:860px">${sw}<div class="actions" style="margin-top:12px"><button class="btn primary" ${on?'':'disabled aria-disabled="true"'} data-go="${hashFor('backup','updates-available')}">Check now ${kb('U')}</button></div>${res}</div>`+motion}
 
 const STEPS=[['welcome','Start'],['company','Company'],['features','Features'],['keyboard','Keyboard'],['ai','AI and privacy'],['backup','Backup'],['done','Done']];
 const stepIdx=st=>STEPS.findIndex(s=>s[0]===(st==='gstin-error'||st==='company-composition'?'company':st));
@@ -4378,6 +4434,9 @@ SCREENS['bank-chooser'] = {title:'Choose bank account',default:'default',
 /* start screen, when the app opens with recent companies. (The no-recent start is setup.welcome.) */
 SCREENS.start = {title:'Start',default:'recent',
  render(st){
+  /* Opening a company (and the welcome and setup hand-over): the file opens on another thread; the page
+     says so and shows the shape of the Home it will land on. No name, figure or date is invented. */
+  if(st==='opening') return `<div class="row t2" role="status" style="margin-bottom:14px">${ic('clock')}Opening the company file…</div>${skelPage('Loading the company')}`;
   if(st==='switch') return `<div class="card pad" style="max-width:760px;margin:40px auto 0" id="switch"><div class="spread"><h1 style="margin:0">Switch company</h1><span class="meta">F3 from any screen</span></div>
    <p class="meta" style="margin-top:6px">Every company in ~/Documents/Ledgerly, and the ones opened lately from elsewhere, A to Z.</p>
    <table class="t" id="rc" style="margin-top:10px"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
@@ -4435,7 +4494,7 @@ function plScreen(){
   const crumbs=[['Home',hashFor('home')],['Profit and loss']];
   const actions=`<button class="btn" data-go="${hashFor('profit-and-loss',detailed?'default':'detailed')}">${detailed?'Condensed':'Detailed'} ${kb('Alt+F1')}</button><button class="btn" data-go="${hashFor('profit-and-loss',st==='print-preview'?'default':'print-preview')}">${ic('upload')}Print preview ${kb('Ctrl+P')}</button><button class="btn" data-cmd="export">${ic('upload')}Export ${kb('Ctrl+E')}</button>`;
   const head=phead(crumbs,'Profit and loss',`From 1 Apr to 20 Nov 2026 · FY ${CO.fy} · ${detailed?'ledgers under each group':'by group'}`,actions);
-  if(st==='loading') return reportLoading(head);
+  if(st==='loading') return reportLoading(head,'Loading Profit and loss');
   const warn = st==='provisional'?`<div class="note warn" style="margin:12px 16px 0" role="alert">${ic('alert')}<div><b>Closing stock is Provisional.</b> Steel pickaxe 2.5 kg first went below zero on 19 Nov 2026 (−30 nos after SI/0416); a purchase on 20 Nov brought it back to 70. The stock engine keeps the figure and marks it Provisional. <button class="btn ghost" data-go="${hashFor('masters','items')}">Open stock items</button></div></div>`:'';
   const side=(items)=>items.flatMap(g=>[{n:g.name,a:g.amt,t:'g',prov:g.provisional},...(detailed?g.children.map(c=>({n:c.name,a:c.amt,t:'l'})):[])]);
   const cells=x=>x?`<td class="${x.t==='l'?'ind1':''}">${esc(x.n)}${x.prov?' '+badge('Provisional','b-warn','alert'):''}</td><td class="num ${x.t==='l'?'t2':''}">${inr(x.a)}</td>`:'<td></td><td></td>';
@@ -4646,7 +4705,7 @@ function tbRows(){
   return out.map((r,i)=>[r,i]).sort((a,b)=>TB_ORDER.indexOf(a[0][1])-TB_ORDER.indexOf(b[0][1])||a[1]-b[1]).map(([[n,g,v]])=>[n,g,v>0?v:0,v<0?-v:0]); }
 SCREENS['trial-balance'] = {title:'Trial balance',default:'default',
  render(st){
-  if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Trial balance']],'Trial balance','As at 20 Nov 2026 · every ledger with a balance · Enter opens a ledger'));
+  if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Trial balance']],'Trial balance','As at 20 Nov 2026 · every ledger with a balance · Enter opens a ledger'),'Loading Trial balance');
   const rows=tbRows();
   const dr=rows.reduce((s,r)=>s+r[2],0), cr=rows.reduce((s,r)=>s+r[3],0);
   return `${phead([['Home',hashFor('home')],['Trial balance']],'Trial balance','As at 20 Nov 2026 · every ledger with a balance · Enter opens a ledger',`<button class="btn" data-go="${hashFor('budget-list')}">Budget Variance ${kb('F10')}</button>`)}
@@ -4666,7 +4725,7 @@ SCREENS['trial-balance'] = {title:'Trial balance',default:'default',
 function outstandingScreen(){
  return {title:'Outstanding bills',default:'receivables',
  render(st){
-  if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Receivables']],'Bills receivable','As at 20 Nov 2026 · bill-wise, with the due date from the party\'s credit days'));
+  if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Receivables']],'Bills receivable','As at 20 Nov 2026 · bill-wise, with the due date from the party\'s credit days'),'Loading Receivables',[[1,70],[1,60],[3,55],[1,70,'num'],[1,60],[1,40,'num']]);
   const rec = st!=='payables';
   const bills = openBills().filter(b=>LED[b.led].group===(rec?'debtors':'creditors')).sort((a,b)=>LED[a.led].name.localeCompare(LED[b.led].name)||ddiff(a.date,b.date)); /* grouped by party, then bill date: the bill-party report's order (help.tallysolutions.com/docs/te9rel53/Reports/MIS_Reports/BillParty_wise_Outstanding_Report.htm, read 2026-11-26) */
   const bucket=b=>!LED[b.led].days?'No due date':b.overdue<0?'Not yet due':b.overdue===0?'Due today':b.overdue<=30?'0-30 days':b.overdue<=60?'31-60 days':b.overdue<=90?'61-90 days':'Over 90 days';
@@ -4691,7 +4750,7 @@ SCREENS.outstanding = outstandingScreen();
    base 14,25,539.00 - 144 x 470.00 (67,680.00) + 32,900.00. */
 SCREENS['stock-summary'] = {title:'Stock summary',default:'default',
  render(st){
-  if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Stock summary']],'Stock summary','As at 20 Nov 2026 · quantity from the stock engine, value at average cost'));
+  if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Stock summary']],'Stock summary','As at 20 Nov 2026 · quantity from the stock engine, value at average cost'),'Loading Stock summary',[[3,55],[1,60,'num'],[1,60,'num'],[1,70,'num']]);
   const s = stockPosition(st==='provisional');
   return `${phead([['Home',hashFor('home')],['Stock summary']],'Stock summary','As at 20 Nov 2026 · quantity from the stock engine, value at average cost',
     `<button class="btn" data-go="${hashFor('masters','items')}">Stock items ${kb('Enter')}</button>`)}
@@ -5352,7 +5411,7 @@ SCREENS.audit = {title:'Audit',default:'default',
   const kinds=[['Edit log','default'],['Integrity certificate','integrity'],['Edits after lock','unsupported']];
   const tabs=`<div class="tabs" style="margin:0;border:0">${kinds.map(([l,s])=>`<button data-go="${hashFor('audit',s)}" aria-selected="${(['default','loading','failed'].includes(st)&&s==='default')||st===s}">${l}</button>`).join('')}</div>`;
   const head=phead([['Home',hashFor('home')],['Audit']],'Audit','Read-only. Nothing here changes a voucher. Period from 1 Nov 2026 to 20 Nov 2026',tabs);
-  if(st==='loading') return head+`<div class="card pad" id="report-body"><div class="row t2">${ic('clock')}Reading the audit log…</div>${skelRows(8,[70,55,80,40,65,50,75,60])}</div>`;
+  if(st==='loading') return head+`<div class="card pad" id="report-body"><div class="row t2">${ic('clock')}Reading the audit log…</div><div style="margin-top:12px">${skelTable('Loading Audit',[[0.5,60,'num'],[1,70],[0.8,60],[1,60],[1,60],[2,60],[2,55]],8)}</div></div>`;
   if(st==='failed') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<div><b>The audit log could not be read.</b> The company file is open in another program, so nothing was read. Nothing is shown from the log. Close the other program, then press Run again.</div></div>`;
   if(st==='unsupported') return head+`<div class="card" id="report-body"><table class="t" id="al"><thead><tr>${[...AUDIT_COLS,'Voucher date','Lock date'].map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>
     <tr class="total"><td>0 events</td><td colspan="8"></td></tr></tbody></table></div>
@@ -5379,7 +5438,10 @@ SCREENS.audit = {title:'Audit',default:'default',
 
 /* the report card while the engine computes (report_view draw_loading, shared by every report).
    The previous result is never shown as current. */
-function reportLoading(head){return head+`<div class="card pad" id="report-body"><div class="row t2">${ic('clock')}Computing from all vouchers… ${kb('Esc')} cancels. The previous result is not shown as current.</div>${skelRows(12,[60,45,70,40,55,80,35,65])}</div>`}
+/* A report while it computes: the status line, then a table skeleton in the report's columns (a wide
+   Particulars column and right-aligned figure columns). */
+const RL_COLS=[[3,55],[1,70,'num'],[1,70,'num']];
+function reportLoading(head,label,cols=RL_COLS){return head+`<div class="card pad" id="report-body"><div class="row t2">${ic('clock')}Computing from all vouchers… ${kb('Esc')} cancels. The previous result is not shown as current.</div><div style="margin-top:12px">${skelTable(label,cols,10)}</div></div>`}
 
 /* GST feed not loaded, or unsupported (gst/draw.rs draw_not_ready; unsupported_message is "Not supported yet: what (reason)") */
 function gstNotReady(st){

@@ -336,8 +336,10 @@ impl Screen for WelcomeScreen {
             ui.label("No company is open.");
         }
         if self.is_busy() {
-            ui.label("Working on the company file...");
             ui.ctx().request_repaint();
+            // The file is worked on another thread: the status, then Home's shape (s28).
+            crate::screens::home::draw::opening(ui, "Working on the company file...");
+            return ScreenAction::Stay;
         }
         let busy = self.is_busy();
         ui.separator();
