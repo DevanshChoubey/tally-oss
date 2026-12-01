@@ -282,6 +282,8 @@ impl Api {
                     // The deposit as per the challan (CD field 12 or 27, BH field 47), the whole
                     // payment even when part of it is for another quarter.
                     amount: paid.amount,
+                    interest: Paise::ZERO,
+                    fee: Paise::ZERO,
                     bsr_code: bsr.clone(),
                     challan_number: number.clone(),
                     date: challan_date,

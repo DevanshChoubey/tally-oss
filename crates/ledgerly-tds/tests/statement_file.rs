@@ -119,6 +119,8 @@ fn row(section: &str, code: &str, d: time::Date) -> StatementRow {
 fn challan(rows: Vec<StatementRow>, d: time::Date) -> StatementChallan {
     StatementChallan {
         amount: Paise::new(200_000),
+        interest: Paise::ZERO,
+        fee: Paise::ZERO,
         bsr_code: "0510308".into(),
         challan_number: "12345".into(),
         date: d,

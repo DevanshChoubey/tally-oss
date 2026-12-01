@@ -14,6 +14,14 @@
 //!   (version 7.5).
 //! * Form 144 (27Q), Income-tax Act 2025: `Form Number 144-27Q - Q1 to Q4_22072026.xlsx`
 //!   (version 1.1, Tax Year 2026-27 onwards).
+//! * Form 138 (24Q, salary), Income-tax Act 2025: `Form Number 138-24Q - Q1 to Q3_22072026.xlsx`
+//!   (version 1.1, Tax Year 2026-27 onwards, Q1 to Q3 only; read 2026-12-01). Its DD record has
+//!   no rate (field 28 is "Remarks 11") and adds the date of deposit (field 29), whose remark
+//!   asks for DDMMYYYY although its type column reads DECIMAL 7; the remark is followed. Its
+//!   Annexure 2 note "A Specific Section Code Value can only be given once for an employee in a
+//!   file" is not read as one row per employee: the legacy Form 24Q sheet (v6.3) carries the same
+//!   note and says, at its PAN reference field, "A deductee may have multiple entries in a
+//!   Statement".
 //!
 //! The file is `^`-delimited, one record per line ending CR LF, with one delimiter fewer than
 //! the record's fields (general notes 2, 9 and 10). Amounts carry two decimals and the rate four
@@ -46,6 +54,8 @@ pub enum StatementForm {
     Form27Q,
     /// TDS other than salary to non-residents, Income-tax Act 2025.
     Form144,
+    /// TDS on salary, Income-tax Act 2025 (the former Form 24Q).
+    Form138,
 }
 
 impl StatementForm {
@@ -59,6 +69,7 @@ impl StatementForm {
             StatementForm::Form143 => "143",
             StatementForm::Form27Q => "27Q",
             StatementForm::Form144 => "144",
+            StatementForm::Form138 => "138",
         }
     }
 
@@ -67,7 +78,8 @@ impl StatementForm {
             StatementForm::Form26Q
             | StatementForm::Form140
             | StatementForm::Form27Q
-            | StatementForm::Form144 => false,
+            | StatementForm::Form144
+            | StatementForm::Form138 => false,
             StatementForm::Form27EQ | StatementForm::Form143 => true,
         }
     }
@@ -80,14 +92,18 @@ impl StatementForm {
             StatementForm::Form26Q
             | StatementForm::Form140
             | StatementForm::Form27EQ
-            | StatementForm::Form143 => false,
+            | StatementForm::Form143
+            | StatementForm::Form138 => false,
         }
     }
 
     const fn is_act_2025(self) -> bool {
         match self {
             StatementForm::Form26Q | StatementForm::Form27EQ | StatementForm::Form27Q => false,
-            StatementForm::Form140 | StatementForm::Form143 | StatementForm::Form144 => true,
+            StatementForm::Form140
+            | StatementForm::Form143
+            | StatementForm::Form144
+            | StatementForm::Form138 => true,
         }
     }
 }
@@ -176,6 +192,10 @@ pub struct StatementHeader {
 pub struct StatementChallan {
     /// Tax deposited by the challan (whole rupees).
     pub amount: Paise,
+    /// Interest deposited by the challan (whole rupees).
+    pub interest: Paise,
+    /// Fee deposited by the challan (whole rupees).
+    pub fee: Paise,
     /// BSR code of the receiving branch.
     pub bsr_code: String,
     /// Challan serial number.
@@ -320,6 +340,9 @@ pub const fn statement_state_code(gst_code: u8) -> Option<u8> {
     }
 }
 
+/// Annexure 2 of Form 138: "Payments made to employees other than Govt. employees" (section 392).
+pub const SALARY_OTHER_THAN_GOVERNMENT: &str = "1002";
+
 /// The kind of business the deductor is, for the Annexure 4 category code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DeductorKind {
@@ -362,6 +385,18 @@ impl Record {
 
     fn line(&self) -> String {
         self.fields.join("^")
+    }
+}
+
+/// FH field 3: "NS1" non-salary TDS, "TC1" TCS, "SL1" for Form 138.
+const fn file_type(form: StatementForm) -> &'static str {
+    match form {
+        StatementForm::Form26Q
+        | StatementForm::Form140
+        | StatementForm::Form27Q
+        | StatementForm::Form144 => "NS1",
+        StatementForm::Form27EQ | StatementForm::Form143 => "TC1",
+        StatementForm::Form138 => "SL1",
     }
 }
 
@@ -459,6 +494,11 @@ fn row_sums(rows: &[StatementRow]) -> Result<RowSums, TdsError> {
     Ok(t)
 }
 
+/// CD field 12 (or 27): tax, interest, fee and penalty deposited by the challan.
+fn deposit(c: &StatementChallan) -> Result<Paise, TdsError> {
+    Ok(c.amount.checked_add(c.interest)?.checked_add(c.fee)?)
+}
+
 fn sum(rows: &[StatementRow]) -> Result<Paise, TdsError> {
     let mut total = Paise::ZERO;
     for r in rows {
@@ -483,7 +523,7 @@ pub fn write_statement(
     let mut lines: Vec<String> = Vec::new();
     let mut fh = Record::new(18);
     fh.set(2, "FH");
-    fh.set(3, if header.form.is_tcs() { "TC1" } else { "NS1" });
+    fh.set(3, file_type(header.form));
     fh.set(4, "R");
     fh.set(5, ddmmyyyy(header.created));
     fh.set(6, header.sequence.to_string());
@@ -495,16 +535,16 @@ pub fn write_statement(
 
     let mut batch_total = Paise::ZERO;
     for c in challans {
-        batch_total = batch_total.checked_add(c.amount)?;
+        batch_total = batch_total.checked_add(deposit(c)?)?;
     }
     lines.push(batch_header(header, challans.len(), batch_total).line());
 
     for (i, c) in challans.iter().enumerate() {
         let serial = i + 1;
         let sums = row_sums(&c.rows)?;
-        lines.push(challan_record(header.form, serial, c, sums).line());
+        lines.push(challan_record(header.form, serial, c, sums, deposit(c)?).line());
         for (j, r) in c.rows.iter().enumerate() {
-            lines.push(row_record(header.form, serial, j + 1, r).line());
+            lines.push(row_record(header.form, serial, j + 1, r, c.date).line());
         }
     }
     let mut out = String::new();
@@ -569,7 +609,80 @@ fn check(h: &StatementHeader, challans: &[StatementChallan]) -> Result<(), Outco
         }
         (false, _) => {}
     }
+    if h.form == StatementForm::Form138 {
+        check_salary(h, challans)?;
+    }
     check_challans(h.form, challans)
+}
+
+/// The first day of quarter `q` (1 to 4) of the tax year starting in April of `year`.
+fn quarter_start(year: i32, q: u8) -> Option<Date> {
+    let (y, m) = match q {
+        1 => (year, time::Month::April),
+        2 => (year, time::Month::July),
+        3 => (year, time::Month::October),
+        4 => (year + 1, time::Month::January),
+        _ => return None,
+    };
+    Date::from_calendar_date(y, m, 1).ok()
+}
+
+/// What Form 138's Q1 to Q3 sheet asks beyond the other forms.
+fn check_salary(h: &StatementHeader, challans: &[StatementChallan]) -> Result<(), Outcome<String>> {
+    if h.quarter == 4 {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            "the Q4 file of Form 138 also carries each employee's salary details, and its \
+             layout is not published (the format read is \"Form Number 138 (24Q) - Q1 to Q3\")",
+        ));
+    }
+    let (Some(start), Some(next)) = (
+        quarter_start(h.year, h.quarter),
+        quarter_start(h.year, h.quarter + 1),
+    ) else {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            "a quarter is 1 to 4",
+        ));
+    };
+    for c in challans {
+        if c.fee.get() != 0 {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                format!(
+                    "challan {} deposits a fee; Form 138's CD field 25 reads both \"fees \
+                     allocation\" and \"value as provided in field no. 11\" (the penalty), so \
+                     the fee cannot be placed",
+                    c.challan_number
+                ),
+            ));
+        }
+        whole_rupees("The challan interest", c.interest)?;
+        for r in &c.rows {
+            // DD field 19: "shall fall within the quarter and financial year".
+            if r.date < start || r.date >= next {
+                return Err(Outcome::unsupported(
+                    "Statement file",
+                    format!(
+                        "the salary of {} paid or credited on {} is not within the quarter \
+                         (DD field 19)",
+                        r.name, r.date
+                    ),
+                ));
+            }
+            // DD field 27: "this date should not be less than the relevant quarter".
+            if r.tax_date < start {
+                return Err(Outcome::unsupported(
+                    "Statement file",
+                    format!(
+                        "the date of deduction {} for {} is before the quarter (DD field 27)",
+                        r.tax_date, r.name
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A row's remark against its form: a certificate needs its number, and the s.206CCA remark
@@ -865,6 +978,7 @@ fn challan_record(
     serial: usize,
     c: &StatementChallan,
     sums: RowSums,
+    total: Paise,
 ) -> Record {
     let zero = amount(Paise::ZERO);
     let rows = sums.tax;
@@ -876,10 +990,10 @@ fn challan_record(
         cd.set(5, c.rows.len().to_string());
         cd.set(6, "N");
         cd.set(8, amount(c.amount));
-        cd.set(9, zero.as_str());
-        cd.set(10, zero.as_str());
+        cd.set(9, amount(c.interest));
+        cd.set(10, amount(c.fee));
         cd.set(11, zero.as_str());
-        cd.set(12, amount(c.amount));
+        cd.set(12, amount(total));
         cd.set(13, "C");
         cd.set(15, c.bsr_code.as_str());
         cd.set(17, c.challan_number.as_str());
@@ -887,7 +1001,8 @@ fn challan_record(
         cd.set(21, amount(rows));
         cd.set(22, amount(rows));
         cd.set(23, "200");
-        cd.set(24, zero.as_str());
+        // Interest allocation: "Mention value as provided in field no. 9".
+        cd.set(24, amount(c.interest));
         cd.set(25, zero.as_str());
         cd
     } else {
@@ -912,7 +1027,8 @@ fn challan_record(
             | StatementForm::Form27EQ
             | StatementForm::Form140
             | StatementForm::Form143
-            | StatementForm::Form144 => all_tax,
+            | StatementForm::Form144
+            | StatementForm::Form138 => all_tax,
         };
         cd.set(22, amount(it));
         cd.set(23, amount(sc));
@@ -950,7 +1066,8 @@ fn reason_code(form: StatementForm, r: &StatementRow) -> &'static str {
             StatementForm::Form27EQ
             | StatementForm::Form140
             | StatementForm::Form143
-            | StatementForm::Form144,
+            | StatementForm::Form144
+            | StatementForm::Form138,
         ) => "I",
     }
 }
@@ -964,13 +1081,53 @@ fn file_rate(r: &StatementRow) -> Rate {
         .unwrap_or(r.rate)
 }
 
-fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementRow) -> Record {
+/// A Form 138 deductee record: no rate (field 28 is "Remarks 11 (for future use)") and the date
+/// of deposit in field 29.
+fn salary_row_record(
+    challan: usize,
+    serial: usize,
+    r: &StatementRow,
+    deposited: Date,
+    certificate: &str,
+) -> Record {
+    let mut dd = Record::new(45);
+    dd.set(2, "DD");
+    dd.set(3, "1");
+    dd.set(4, serial.to_string());
+    dd.set(5, challan.to_string());
+    dd.set(6, "O");
+    dd.set(8, r.pan.as_str());
+    dd.set(9, r.name.as_str());
+    dd.set(15, r.section_code.as_str());
+    dd.set(18, "Y");
+    dd.set(19, ddmmyyyy(r.date));
+    dd.set(20, amount(r.amount));
+    dd.set(24, amount(r.tax));
+    dd.set(25, amount(r.tax));
+    dd.set(27, ddmmyyyy(r.tax_date));
+    // Field 28 is "Remarks 11 (for future use)"; field 29 the date of deposit, "in
+    // DDMMYYYY format" by its remark (its type column reads DECIMAL 7): the challan's
+    // date, CD field 19's "Date of payment of tax to Govt.".
+    dd.set(29, ddmmyyyy(deposited));
+    dd.set(32, reason_code(StatementForm::Form138, r));
+    dd.set(33, certificate);
+    dd
+}
+
+fn row_record(
+    form: StatementForm,
+    challan: usize,
+    serial: usize,
+    r: &StatementRow,
+    deposited: Date,
+) -> Record {
     let certificate = match r.reason {
         RowReason::Certificate => r.certificate.clone().unwrap_or_default(),
         RowReason::None | RowReason::NoPan | RowReason::NonFiler => String::new(),
     };
     let (income_tax, surcharge, cess) = parts(r);
     match form {
+        StatementForm::Form138 => salary_row_record(challan, serial, r, deposited, &certificate),
         StatementForm::Form140 | StatementForm::Form143 | StatementForm::Form144 => {
             let mut dd = Record::new(45);
             dd.set(2, "DD");
@@ -1047,6 +1204,9 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
     }
 }
 
+const SALARY_ONLY: &str = "Form 138 carries salary only; its section codes are in Annexure 2 \
+                           of its own format (see SALARY_OTHER_THAN_GOVERNMENT)";
+
 /// The section code of a TDS row (Annexure 2 of F26Q and F140).
 #[must_use]
 pub fn tds_section_code(
@@ -1121,6 +1281,7 @@ pub fn tds_section_code(
                 );
             }
         },
+        (StatementForm::Form138, _) => return Outcome::unsupported("Section code", SALARY_ONLY),
         (StatementForm::Form27EQ | StatementForm::Form143, _) => {
             return Outcome::unsupported("Section code", "a TCS statement has no TDS rows");
         }
@@ -1150,7 +1311,8 @@ pub fn non_resident_section_code(
             StatementForm::Form26Q
             | StatementForm::Form27EQ
             | StatementForm::Form140
-            | StatementForm::Form143,
+            | StatementForm::Form143
+            | StatementForm::Form138,
             _,
         ) => Outcome::unsupported(
             "Section code",
@@ -1171,7 +1333,8 @@ pub fn remittance_code(form: StatementForm, income: NonResidentIncome) -> Outcom
             StatementForm::Form26Q
             | StatementForm::Form27EQ
             | StatementForm::Form140
-            | StatementForm::Form143,
+            | StatementForm::Form143
+            | StatementForm::Form138,
             _,
         ) => Outcome::unsupported(
             "Nature of remittance",
@@ -1450,7 +1613,8 @@ pub fn tcs_collection_code(
         StatementForm::Form26Q
         | StatementForm::Form140
         | StatementForm::Form27Q
-        | StatementForm::Form144 => {
+        | StatementForm::Form144
+        | StatementForm::Form138 => {
             return Outcome::unsupported("Collection code", "a TDS statement has no TCS rows");
         }
     };
@@ -1511,7 +1675,7 @@ pub fn party_code(
             DeducteeType::Company => "01",
             DeducteeType::IndividualHuf | DeducteeType::Firm | DeducteeType::Other => "02",
         }),
-        StatementForm::Form140 => Outcome::Value(""),
+        StatementForm::Form140 | StatementForm::Form138 => Outcome::Value(""),
         // F27EQ Annexure 8 labels 01 "Company, other than domestic company" but its validation
         // column ties 01 to the PAN's fourth character C, the character of every company's PAN,
         // and lists no other company code.
