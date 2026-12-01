@@ -450,7 +450,7 @@ pub(super) fn current(d: &EmployeeDraft, field: EmpPick) -> EmpValue {
 }
 
 /// Puts `value` into `field` of `d`; a value of another field changes nothing.
-fn set(d: &mut EmployeeDraft, field: EmpPick, value: EmpValue) {
+pub(super) fn set(d: &mut EmployeeDraft, field: EmpPick, value: EmpValue) {
     let s = &mut d.statutory;
     match (field, value) {
         (EmpPick::Under, EmpValue::Group(g)) => d.group = g,

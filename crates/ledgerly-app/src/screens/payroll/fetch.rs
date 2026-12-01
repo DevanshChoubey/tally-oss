@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters};
+use ledgerly_api::payroll::masters::{PayrollConfig, PayrollFeatures, PayrollMasters};
 use ledgerly_api::payroll::reports::{
     AttendanceSheet, EsiRow, EsiTotals, Form16, PaySheet, PaySlip, PfRow, PfTotals, PtRow,
     PtTotals, TdsRow, TdsTotals, esi_totals, pf_totals, pt_totals, tds_totals,
@@ -52,8 +52,10 @@ pub struct Selection {
 pub struct PayrollData {
     /// The company's name.
     pub company: String,
-    /// The payroll settings.
-    pub config: PayrollConfig,
+    /// The payroll settings; `None` while payroll statutory is off and none are recorded.
+    pub config: Option<PayrollConfig>,
+    /// The company features of payroll (F11).
+    pub features: PayrollFeatures,
     /// What the reports below were asked for.
     pub selection: Selection,
     /// The employee groups, in id order.
@@ -72,6 +74,9 @@ pub struct PayrollData {
     pub pay_head_books: PayHeadBooks,
     /// First days of the months with posted salary, oldest first.
     pub salary_months: Vec<Date>,
+    /// The first day of each month with a posted salary voucher or an attendance voucher,
+    /// newest first, and whether salary is posted in it (the Alt+F2 list).
+    pub months: Vec<(Date, bool)>,
     /// The pay sheet.
     pub sheet: Outcome<PaySheet>,
     /// The pay slip of the selected employee for the period (`None` with no employee).
@@ -116,12 +121,20 @@ pub struct PayrollData {
 pub enum PayrollFeed {
     /// The first answer has not come.
     Loading,
-    /// The company has no payroll settings.
+    /// "Maintain Payroll" is off (F11): nothing is worked out; every master is kept.
+    NotMaintained {
+        /// The company's name.
+        company: String,
+        /// The company features, for the F11 form.
+        features: PayrollFeatures,
+    },
+    /// The company has no payroll settings while payroll statutory is on.
     NotSet {
         /// The company's name.
         company: String,
-        /// The company's TDS details, which the settings form shows (income tax).
-        deductor: Option<DeductorDetails>,
+        /// The company's TDS details, which the settings form shows (income tax); boxed, as
+        /// they are far larger than the other variants.
+        deductor: Option<Box<DeductorDetails>>,
     },
     /// The figures.
     Ready(Box<PayrollData>),
@@ -317,13 +330,21 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
     };
     let company = books.company.name.clone();
+    let features = api.payroll_features().map_err(|e| e.to_string())?;
+    if !features.maintain {
+        return Ok(PayrollFeed::NotMaintained { company, features });
+    }
     let m = api.payroll_masters().map_err(|e| e.to_string())?;
     let deductor = api
         .deductor_details(TaxKind::Tds)
         .map_err(|e| e.to_string())?;
-    let Some(config) = m.config.clone() else {
-        return Ok(PayrollFeed::NotSet { company, deductor });
-    };
+    let config = m.config.clone();
+    if config.is_none() && features.statutory_on() {
+        return Ok(PayrollFeed::NotSet {
+            company,
+            deductor: deductor.map(Box::new),
+        });
+    }
     let posted = match api.payroll_vouchers().map_err(|e| e.to_string())? {
         Outcome::Value(p) => p,
         Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
@@ -354,6 +375,7 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
             .filter_map(|l| l.group.map(|g| (l.id, g)))
             .collect(),
         groups,
+        statutory_off: !features.statutory_on(),
     };
     let mut salary_months: Vec<Date> = posted
         .iter()
@@ -362,6 +384,8 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         .collect();
     salary_months.sort();
     salary_months.dedup();
+    let attendance_vouchers = api.attendance_vouchers().map_err(|e| e.to_string())?;
+    let months = months(&salary_months, &attendance_vouchers);
     let (from, to) = s.period;
     let e = |e: ledgerly_api::ApiError| e.to_string();
     let slips = match s.employee {
@@ -412,6 +436,7 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
     Ok(PayrollFeed::Ready(Box::new(PayrollData {
         company,
         config,
+        features,
         groups: m.groups.values().map(|g| (g.id, g.name.clone())).collect(),
         employees: m.employees.clone(),
         attendance_types: m
@@ -424,11 +449,12 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         names,
         pay_head_books,
         salary_months,
+        months,
         sheet: api.pay_sheet(from, to, s.group).map_err(e)?,
         slip: slips.0,
         slip_year: slips.1,
         attendance: api.attendance_sheet(from, to, s.group).map_err(e)?,
-        attendance_vouchers: api.attendance_vouchers().map_err(e)?,
+        attendance_vouchers,
         next_attendance: api.next_attendance_number().map_err(e)?,
         pf,
         pf_totals: provident,
@@ -485,4 +511,16 @@ pub(super) fn post(api: &mut Api, selection: &Selection) -> Result<String, Strin
         .posted
         .ok_or_else(|| "the engine did not return the posted voucher".to_owned())?;
     Ok(posted.number.unwrap_or_else(|| posted.id.0.to_string()))
+}
+
+/// The months of the Alt+F2 list: each month with a posted salary voucher (`salary`, first
+/// days) or an attendance voucher, newest first, and whether salary is posted in it.
+fn months(salary: &[Date], vouchers: &[AttendanceVoucher]) -> Vec<(Date, bool)> {
+    let mut out: BTreeMap<Date, bool> = salary.iter().map(|m| (*m, true)).collect();
+    for v in vouchers {
+        if let Ok(first) = v.date.replace_day(1) {
+            out.entry(first).or_insert(false);
+        }
+    }
+    out.into_iter().rev().collect()
 }

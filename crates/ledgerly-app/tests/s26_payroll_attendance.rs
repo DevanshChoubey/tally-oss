@@ -141,7 +141,10 @@ fn has(painted: &[String], text: &str) -> bool {
 fn vouchers(s: &PayrollScreen) -> Vec<AttendanceVoucher> {
     match s.feed() {
         PayrollFeed::Ready(d) => d.attendance_vouchers.clone(),
-        other @ (PayrollFeed::Loading | PayrollFeed::NotSet { .. } | PayrollFeed::Failed(_)) => {
+        other @ (PayrollFeed::Loading
+        | PayrollFeed::NotSet { .. }
+        | PayrollFeed::NotMaintained { .. }
+        | PayrollFeed::Failed(_)) => {
             panic!("{other:?}")
         }
     }
@@ -350,11 +353,14 @@ fn an_untouched_alter_keeps_every_sample_attendance_voucher() {
     let (mut s, mut app, _) = on_attendance(api);
     let before = vouchers(&s);
     assert_eq!(before.len(), 3);
-    // November lists voucher 2; Alt+F2 goes to October, which lists voucher 1, and again to
-    // September, which lists voucher 3.
+    // November lists voucher 2; Alt+F2 lists the months (cp7), newest first with the cursor on
+    // November: Down and Enter go to October, which lists voucher 1, and again to September,
+    // which lists voucher 3.
     for (number, back) in [(2, false), (1, true), (3, true)] {
         if back {
             settle(&mut s, &mut app, &[key(Key::F2, Modifiers::ALT)]);
+            settle(&mut s, &mut app, &[key(Key::ArrowDown, Modifiers::NONE)]);
+            settle(&mut s, &mut app, &[key(Key::Enter, Modifiers::NONE)]);
         }
         settle(&mut s, &mut app, &[key(Key::Enter, Modifiers::COMMAND)]);
         assert_eq!(

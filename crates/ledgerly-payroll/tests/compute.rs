@@ -116,7 +116,7 @@ impl Case {
             lines: self.lines.clone(),
         };
         let ctx = StatutoryContext {
-            pf_rate: pct(12, 0),
+            pf_rate: Some(pct(12, 0)),
             tax_to_date: TaxToDate::default(),
         };
         compute_pay(&PayInput {

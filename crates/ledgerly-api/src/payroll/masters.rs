@@ -25,6 +25,24 @@ use crate::facade::Api;
 
 /// Setting key of the company's payroll settings.
 pub const CONFIG_KEY: &str = "payroll.config";
+/// Setting key of the company features "Maintain Payroll" and "Enable Payroll Statutory".
+pub const FEATURES_KEY: &str = "payroll.features";
+/// Why a payroll call is refused while "Maintain Payroll" is off.
+pub const NOT_MAINTAINED: &str =
+    "payroll is not maintained for this company; F11 turns on Maintain Payroll";
+/// Why a statutory call is refused while "Enable Payroll Statutory" is off.
+pub const STATUTORY_OFF: &str =
+    "payroll statutory is not enabled for this company; F11 turns on Enable Payroll Statutory";
+
+/// The company feature a payroll call needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Needs {
+    /// "Maintain Payroll".
+    Payroll,
+    /// "Maintain Payroll" and "Enable Payroll Statutory".
+    Statutory,
+}
+
 /// Prefix of an employee group (`payroll.group.<id>`).
 pub const GROUP_PREFIX: &str = "payroll.group.";
 /// Prefix of an employee (`payroll.employee.<id>`).
@@ -77,6 +95,25 @@ pub struct PayrollRegistrations {
     /// National Pension Scheme: "Corporate branch office number".
     #[serde(default)]
     pub nps_branch_office: String,
+}
+
+/// The company features (F11) that turn payroll on: "Maintain Payroll" and "Enable Payroll
+/// Statutory" (<https://help.tallysolutions.com/enabling-payroll-in-tallyprime-tally/>, read
+/// 2026-11-30). A company file stored before the switches existed reads with both on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PayrollFeatures {
+    /// "Maintain Payroll": payroll masters, vouchers and reports.
+    pub maintain: bool,
+    /// "Enable Payroll Statutory": the PF, ESI, NPS, professional tax and income tax features.
+    pub statutory: bool,
+}
+
+impl PayrollFeatures {
+    /// Whether the statutory features are in use: payroll maintained and statutory enabled.
+    #[must_use]
+    pub fn statutory_on(self) -> bool {
+        self.maintain && self.statutory
+    }
 }
 
 impl PayrollConfig {
@@ -201,6 +238,87 @@ impl Api {
         Ok(m)
     }
 
+    /// The company features "Maintain Payroll" and "Enable Payroll Statutory"; both on when the
+    /// company has never stored them.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_masters`].
+    pub fn payroll_features(&self) -> Result<PayrollFeatures, ApiError> {
+        match self.setting(FEATURES_KEY)? {
+            Some(value) if !value.is_empty() => parse(FEATURES_KEY, &value),
+            Some(_) | None => Ok(PayrollFeatures {
+                maintain: true,
+                statutory: true,
+            }),
+        }
+    }
+
+    /// Stores the company features "Maintain Payroll" and "Enable Payroll Statutory". Turning
+    /// either off keeps every master and voucher. Refused: payroll maintained with statutory off
+    /// while a pay head has a statutory pay type (the refusal names them), since that head would
+    /// be worked with the statutory features off.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] or [`ApiError::BadSetting`]; as [`Api::books`].
+    pub fn set_payroll_features(
+        &mut self,
+        features: &PayrollFeatures,
+    ) -> Result<Outcome<()>, ApiError> {
+        if features.maintain && !features.statutory {
+            let m = self.payroll_masters()?;
+            let books = match self.books()? {
+                Outcome::Value(b) => b,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            };
+            let mut names: Vec<String> = m
+                .pay_heads
+                .values()
+                .filter(|h| h.statutory.is_some())
+                .map(|h| {
+                    books
+                        .masters
+                        .ledgers
+                        .get(&h.ledger)
+                        .map_or_else(|| format!("ledger {}", h.ledger.0), |l| l.name.clone())
+                })
+                .collect();
+            if !names.is_empty() {
+                names.sort();
+                return refuse(
+                    "Enable Payroll Statutory",
+                    format!(
+                        "these pay heads have a statutory pay type: {}; alter or delete them first",
+                        names.join(", ")
+                    ),
+                );
+            }
+        }
+        let value = to_json(FEATURES_KEY, features)?;
+        self.change_setting(FEATURES_KEY, &value)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// `Value(())` when the company feature `needs` is on; otherwise the refusal of `what`.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_features`].
+    pub(crate) fn payroll_gate(&self, what: &str, needs: Needs) -> Result<Outcome<()>, ApiError> {
+        let f = self.payroll_features()?;
+        if !f.maintain {
+            return refuse(what, NOT_MAINTAINED);
+        }
+        match needs {
+            Needs::Payroll => Ok(Outcome::Value(())),
+            Needs::Statutory => {
+                if f.statutory {
+                    Ok(Outcome::Value(()))
+                } else {
+                    refuse(what, STATUTORY_OFF)
+                }
+            }
+        }
+    }
+
     /// Sets the company's payroll settings. The PF rate must be 10% or 12% (Code on Social
     /// Security 2020 s.16(1)(a)).
     ///
@@ -226,26 +344,8 @@ impl Api {
     /// [`ApiError::Store`] or [`ApiError::BadSetting`].
     pub fn put_employee_group(&mut self, group: &EmployeeGroup) -> Result<Outcome<()>, ApiError> {
         let m = self.payroll_masters()?;
-        let what = "Employee group";
-        if group.name.trim().is_empty() {
-            return refuse(what, "enter a name");
-        }
-        if m.groups
-            .values()
-            .any(|g| g.id != group.id && g.name.eq_ignore_ascii_case(group.name.trim()))
-        {
-            return refuse(what, format!("a group named {} exists", group.name.trim()));
-        }
-        let mut parent = group.under;
-        let mut seen = BTreeSet::from([group.id]);
-        while let Some(p) = parent {
-            if !seen.insert(p) {
-                return refuse(what, "a group cannot be under itself");
-            }
-            let Some(found) = m.groups.get(&p) else {
-                return refuse(what, format!("there is no employee group with id {}", p.0));
-            };
-            parent = found.under;
+        if let Outcome::Unsupported(u) = group_check(&m, group) {
+            return Ok(Outcome::Unsupported(u));
         }
         let key = format!("{GROUP_PREFIX}{}", group.id.0);
         let value = to_json(&key, group)?;
@@ -262,20 +362,8 @@ impl Api {
             return Ok(Outcome::Unsupported(u));
         }
         let m = self.payroll_masters()?;
-        let what = "Employee";
-        if let Some(g) = employee.group
-            && !m.groups.contains_key(&g)
-        {
-            return refuse(what, format!("there is no employee group with id {}", g.0));
-        }
-        if m.employees
-            .values()
-            .any(|e| e.id != employee.id && e.name.eq_ignore_ascii_case(employee.name.trim()))
-        {
-            return refuse(
-                what,
-                format!("an employee named {} exists", employee.name.trim()),
-            );
+        if let Outcome::Unsupported(u) = employee_check(&m, employee) {
+            return Ok(Outcome::Unsupported(u));
         }
         let key = format!("{EMPLOYEE_PREFIX}{}", employee.id.0);
         let value = to_json(&key, employee)?;
@@ -467,6 +555,11 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] or [`ApiError::BadSetting`].
     pub fn put_pay_head(&mut self, head: &PayHead) -> Result<Outcome<()>, ApiError> {
+        if head.statutory.is_some()
+            && let Outcome::Unsupported(u) = self.payroll_gate("Pay head", Needs::Statutory)?
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
         if let Outcome::Unsupported(u) = check_pay_head(head) {
             return Ok(Outcome::Unsupported(u));
         }
@@ -974,8 +1067,59 @@ impl Api {
 /// What uses a master: its kind, its name and one line per kind of use.
 pub(super) type Uses = (&'static str, String, Vec<String>);
 
+/// Whether `group` can be stored beside the masters `m`: a name, unique in any case, and a
+/// parent that exists without making a loop.
+pub(super) fn group_check(m: &PayrollMasters, group: &EmployeeGroup) -> Outcome<()> {
+    let what = "Employee group";
+    if group.name.trim().is_empty() {
+        return Outcome::unsupported(what, "enter a name");
+    }
+    if m.groups
+        .values()
+        .any(|g| g.id != group.id && g.name.eq_ignore_ascii_case(group.name.trim()))
+    {
+        return Outcome::unsupported(what, format!("a group named {} exists", group.name.trim()));
+    }
+    let mut parent = group.under;
+    let mut seen = BTreeSet::from([group.id]);
+    while let Some(p) = parent {
+        if !seen.insert(p) {
+            return Outcome::unsupported(what, "a group cannot be under itself");
+        }
+        let Some(found) = m.groups.get(&p) else {
+            return Outcome::unsupported(
+                what,
+                format!("there is no employee group with id {}", p.0),
+            );
+        };
+        parent = found.under;
+    }
+    Outcome::Value(())
+}
+
+/// Whether `employee`, already through `check_employee`, can be stored beside the masters `m`:
+/// its group exists and its name is unique in any case.
+pub(super) fn employee_check(m: &PayrollMasters, employee: &Employee) -> Outcome<()> {
+    let what = "Employee";
+    if let Some(g) = employee.group
+        && !m.groups.contains_key(&g)
+    {
+        return Outcome::unsupported(what, format!("there is no employee group with id {}", g.0));
+    }
+    if m.employees
+        .values()
+        .any(|e| e.id != employee.id && e.name.eq_ignore_ascii_case(employee.name.trim()))
+    {
+        return Outcome::unsupported(
+            what,
+            format!("an employee named {} exists", employee.name.trim()),
+        );
+    }
+    Outcome::Value(())
+}
+
 /// One more than `largest`, 1 when there is none; refused when no id is left.
-fn next_id(largest: Option<u64>, what: &str) -> Outcome<u64> {
+pub(super) fn next_id(largest: Option<u64>, what: &str) -> Outcome<u64> {
     match largest {
         None => Outcome::Value(1),
         Some(last) => match last.checked_add(1) {

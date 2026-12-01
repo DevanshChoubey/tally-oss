@@ -633,6 +633,12 @@ enum Fixture {
     /// The payroll sample's company with no payroll settings recorded: the mock's
     /// `payroll.not-set`.
     PayrollNotSet,
+    /// The payroll sample with F11 "Maintain Payroll" stored as No: the mock's
+    /// `payroll.not-maintained`.
+    PayrollOff,
+    /// The payroll sample's masters-only company (no pay heads, no settings) with F11 "Enable
+    /// Payroll Statutory" stored as No: the mock's `payroll.statutory-off`.
+    PayrollStatutoryOff,
     /// The sample company with monthly filing recorded, so the unpaid bills name the return of
     /// each reversal: the mock's `gst.unpaid-bills`.
     GodavariMonthly,
@@ -803,6 +809,8 @@ impl Fixture {
             }
             Fixture::Payroll => Some(payroll_file(dir, true)),
             Fixture::PayrollNotSet => Some(payroll_file(dir, false)),
+            Fixture::PayrollOff => Some(payroll_features_file(dir, true, false, true)),
+            Fixture::PayrollStatutoryOff => Some(payroll_features_file(dir, false, true, false)),
             Fixture::GodavariCost => {
                 let path = dir.join("snapshot-cost-centres.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -926,6 +934,8 @@ impl Fixture {
                     | Fixture::TdsTcs
                     | Fixture::Payroll
                     | Fixture::PayrollNotSet
+                    | Fixture::PayrollOff
+                    | Fixture::PayrollStatutoryOff
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariCost
                     | Fixture::GodavariForex
@@ -1067,6 +1077,8 @@ impl Fixture {
             | Fixture::TdsTcs
             | Fixture::Payroll
             | Fixture::PayrollNotSet
+            | Fixture::PayrollOff
+            | Fixture::PayrollStatutoryOff
             | Fixture::GodavariMonthly
             | Fixture::GodavariCost
             | Fixture::GodavariForex
@@ -1872,6 +1884,20 @@ fn payroll_file(dir: &Path, set: bool) -> Api {
         ledgerly_sample::payroll::create_payroll(&path, sample_clock()).unwrap()
     } else {
         ledgerly_sample::payroll::create_payroll_masters(&path, sample_clock()).unwrap()
+    }
+}
+
+/// `payroll_file(dir, set)` with the F11 switches "Maintain Payroll" (`maintain`) and "Enable
+/// Payroll Statutory" (`statutory`) stored through the engine.
+fn payroll_features_file(dir: &Path, set: bool, maintain: bool, statutory: bool) -> Api {
+    let mut api = payroll_file(dir, set);
+    let features = ledgerly_api::payroll::masters::PayrollFeatures {
+        maintain,
+        statutory,
+    };
+    match api.set_payroll_features(&features).unwrap() {
+        ledgerly_core::Outcome::Value(()) => api,
+        ledgerly_core::Outcome::Unsupported(u) => panic!("{u:?}"),
     }
 }
 
@@ -4730,6 +4756,45 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Num4, NONE)])
             .wait(30)
             .expect_in("Payroll", "Process salary", "Meera Shah"),
+        // The process tab's To typed as 15-11-2026 (round s26, cp7): the engine refuses a period
+        // that is not one calendar month.
+        shot("payroll.process-dates", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(30)
+            .click_named("To")
+            .wait(5)
+            .press(&[(Key::End, NONE)])
+            .press(&[(Key::Backspace, NONE); 10])
+            .type_text("15-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect_in("Payroll", "Process salary", "Process salary"),
+        // F4 on the pay slip lists the employees (round s26, cp7).
+        shot("payroll.pick-employee", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num2, NONE)])
+            .wait(30)
+            .press(&[(Key::F4, NONE)])
+            .wait(10)
+            .expect_in("Payroll", "Employees", "Ravi Patil"),
+        // Alt+F2 on the attendance tab lists the months (round s26, cp7).
+        shot("payroll.pick-month", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(30)
+            .press(&[(Key::F2, Modifiers::ALT)])
+            .wait(10)
+            .expect_in("Payroll", "Months", "Ravi Patil"),
         shot("payroll.statutory", &[palette])
             .on(Fixture::Payroll)
             .query("Payroll")
@@ -4883,6 +4948,96 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::ArrowDown, NONE)])
             .wait(10)
             .expect_bar("Payroll", "Employee creation"),
+        // Alt+C in the employee form's Under list (round s26, cp7): the group creation opens
+        // on the fly; its save comes back to the employee form with the new group chosen.
+        shot("payroll.employee-under-create", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num7, NONE)])
+            .wait(30)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(10)
+            .type_text("Sunita Kale")
+            .click_named("Under")
+            .wait(10)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(10)
+            .type_text("Assembly")
+            .wait(5)
+            .expect_bar("Payroll", "Employee group creation"),
+        // Alt+H on the employee groups (round s26, cp7): Multi Create, one row typed.
+        shot("payroll.group-multi-create", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num7, NONE)])
+            .wait(30)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::H, Modifiers::ALT)])
+            .wait(10)
+            .click_named("Name of employee group")
+            .wait(5)
+            .type_text("Assembly")
+            .wait(5)
+            .expect_bar("Payroll", "Employee group multi creation"),
+        // Alt+H on the employees: the four choices for every row, one row typed.
+        shot("payroll.employee-multi-create", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num7, NONE)])
+            .wait(30)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::H, Modifiers::ALT)])
+            .wait(10)
+            .click_named("Employee name")
+            .wait(5)
+            .type_text("Sunita Kale")
+            .wait(5)
+            .expect_bar("Payroll", "Employee multi creation"),
+        // A recorded group's name in a Multi Create row, saved: the engine's refusal names the
+        // row and no row is saved.
+        shot("payroll.multi-create-refused", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num7, NONE)])
+            .wait(30)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::ArrowRight, Modifiers::ALT)])
+            .wait(10)
+            .press(&[(Key::H, Modifiers::ALT)])
+            .wait(10)
+            .click_named("Name of employee group")
+            .wait(5)
+            .type_text("Office")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(30)
+            .expect_bar("Payroll", "Employee group multi creation"),
         // Arjun Rao altered with a PAN that is not one, and saved: the engine's refusal.
         shot("payroll.employee-refused", &[palette])
             .on(Fixture::Payroll)
@@ -5070,6 +5225,44 @@ fn light_shots() -> Vec<Shot> {
             .query("Payroll")
             .then(&[(Key::Enter, NONE)])
             .wait(30)
+            .expect("Payroll", None),
+        // F11 "Maintain Payroll" is No: the screen says so and offers only F11 and Esc.
+        shot("payroll.not-maintained", &[palette])
+            .on(Fixture::PayrollOff)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Payroll", None),
+        // F11 on the pay sheet: the two switches, both Yes.
+        shot("payroll.features", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::F11, NONE)])
+            .wait(10)
+            .expect_bar("Payroll", "Company features"),
+        // Statutory set to No and saved while the sample's nine statutory pay heads are kept.
+        shot("payroll.features-refused", &[palette])
+            .on(Fixture::Payroll)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::F11, NONE)])
+            .wait(10)
+            .press(&[(Key::ArrowDown, NONE)])
+            .press(&[(Key::Space, NONE)])
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(30)
+            .expect_bar("Payroll", "Company features"),
+        // Statutory off: the settings kind of the Masters tab says the settings are not offered.
+        shot("payroll.statutory-off", &[palette])
+            .on(Fixture::PayrollStatutoryOff)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num7, NONE)])
+            .wait(10)
             .expect("Payroll", None),
         shot("gst.gstr3b", &[(Key::G, NONE), (Key::Num2, NONE)])
             .wait(60)

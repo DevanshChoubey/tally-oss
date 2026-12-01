@@ -14,6 +14,7 @@
 //! Storage: every master is a `SettingChanged` event holding JSON (an empty value removes it).
 
 pub mod masters;
+mod multi_create;
 pub mod pay_heads;
 pub mod reports;
 pub mod vouchers;

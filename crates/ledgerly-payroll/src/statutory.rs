@@ -38,8 +38,9 @@ pub struct TaxToDate {
 /// What the statutory pay types need beyond the employee and the month.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatutoryContext {
-    /// The company's PF rate (10% or 12%).
-    pub pf_rate: Rate,
+    /// The company's PF rate (10% or 12%); `None` when the company has not recorded it (payroll
+    /// statutory off), and a PF pay head is then not worked.
+    pub pf_rate: Option<Rate>,
     /// Income tax already accounted for this tax year.
     pub tax_to_date: TaxToDate,
 }
@@ -125,10 +126,16 @@ fn pf_amount(
     if joined > input.to || e.pf.relieved.is_some_and(|r| r < input.from) {
         return Ok(nil(base, "not a member of the fund this month"));
     }
+    let Some(rate) = input.statutory.pf_rate else {
+        return Ok(Outcome::unsupported(
+            ty.label(),
+            "the company's PF rate is not recorded; record the payroll settings first",
+        ));
+    };
     let shares = match pf_shares(&PfInput {
         wages: base,
         from: input.from,
-        rate: input.statutory.pf_rate,
+        rate,
         eps_member: e.pf.eps_member,
         joined: e.pf.joined,
         relieved: e.pf.relieved,

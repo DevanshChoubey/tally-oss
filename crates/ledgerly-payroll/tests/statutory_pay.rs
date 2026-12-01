@@ -127,6 +127,20 @@ fn run(
     from: Date,
     to: Date,
 ) -> Outcome<PayWorking> {
+    let ctx = StatutoryContext {
+        pf_rate: Some(pct(12, 0)),
+        tax_to_date: TaxToDate::default(),
+    };
+    run_with(employee, list, process, (from, to), &ctx)
+}
+
+fn run_with(
+    employee: &Employee,
+    list: &[(PayHead, Option<Paise>)],
+    process: Process,
+    (from, to): (Date, Date),
+    ctx: &StatutoryContext,
+) -> Outcome<PayWorking> {
     let heads: BTreeMap<LedgerId, PayHead> =
         list.iter().map(|(h, _)| (h.ledger, h.clone())).collect();
     let details = SalaryDetails {
@@ -140,10 +154,6 @@ fn run(
             })
             .collect(),
     };
-    let ctx = StatutoryContext {
-        pf_rate: pct(12, 0),
-        tax_to_date: TaxToDate::default(),
-    };
     compute_pay(&PayInput {
         employee,
         heads: &heads,
@@ -153,7 +163,7 @@ fn run(
         to,
         attendance: &BTreeMap::new(),
         user_values: &BTreeMap::new(),
-        statutory: &ctx,
+        statutory: ctx,
         process,
     })
     .unwrap()
@@ -303,4 +313,29 @@ fn an_earning_after_the_income_tax_head_is_refused() {
         )
         .is_unsupported()
     );
+}
+
+#[test]
+fn a_pf_head_without_the_companys_pf_rate_is_refused() {
+    // provenance: derived — the PF share is the company's rate of the PF wages (EPF Scheme 1952
+    // para 29 as the rule pack cites); with no rate recorded there is no figure to give.
+    // Seen failing (round s26 cp8): with the missing rate read as 12%, the salary was worked
+    // (`$TMPDIR/cp8-fail-5.log`).
+    let ctx = StatutoryContext {
+        pf_rate: None,
+        tax_to_date: TaxToDate::default(),
+    };
+    match run_with(
+        &ravi(),
+        &heads(),
+        Process::Salary,
+        (date!(2026 - 11 - 01), date!(2026 - 11 - 30)),
+        &ctx,
+    ) {
+        Outcome::Unsupported(u) => assert_eq!(
+            u.reason,
+            "the company's PF rate is not recorded; record the payroll settings first"
+        ),
+        Outcome::Value(w) => panic!("worked without a PF rate: {w:?}"),
+    }
 }

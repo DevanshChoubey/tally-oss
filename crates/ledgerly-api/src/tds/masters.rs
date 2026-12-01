@@ -65,6 +65,26 @@ pub struct DeductorDetails {
     /// preceding year (1961 s.206C(1H) Explanation (b)). A year not listed is not answered.
     #[serde(default)]
     pub seller_years: BTreeMap<i32, bool>,
+    /// The deductor's other income tax details (empty in details saved before they were
+    /// asked for).
+    #[serde(default)]
+    pub income_tax: DeductorIncomeTax,
+}
+
+/// The income tax details the help's payroll statutory settings list
+/// (<https://help.tallysolutions.com/enabling-payroll-in-tallyprime-tally/>, read 2026-11-30)
+/// that are neither the fields above nor the statement file's: [`StatementContact`] holds the
+/// deductor branch/division and the person responsible's PAN. None of them changes a figure,
+/// and none is in a statement file Ledgerly writes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeductorIncomeTax {
+    /// "TAN registration number".
+    pub tan_registration: String,
+    /// "Income tax circle/ward".
+    pub circle_ward: String,
+    /// The person responsible's "Son/daughter of".
+    pub responsible_parent: String,
 }
 
 /// The deductor's and the responsible person's contact details the statement file asks for
@@ -280,7 +300,8 @@ impl Api {
     }
 
     /// Enables the tax with `details`, or (with `None`) disables it. A TAN that is not ten
-    /// capital letters and digits, or an empty person responsible, is refused.
+    /// capital letters and digits, an empty person responsible, or a responsible person's PAN
+    /// (when given) that is not shaped like a PAN, is refused.
     ///
     /// # Errors
     /// [`ApiError::Store`] when the change cannot be committed.
@@ -300,6 +321,15 @@ impl Api {
                     return Ok(Outcome::unsupported(
                         "Person responsible",
                         "enter the name of the person responsible for deducting or collecting",
+                    ));
+                }
+                let pan = &d.statement.responsible_pan;
+                if !pan.trim().is_empty()
+                    && let Err(e) = ledgerly_core::Pan::parse(pan)
+                {
+                    return Ok(Outcome::unsupported(
+                        "Responsible person's PAN",
+                        e.to_string(),
                     ));
                 }
                 to_json(key, d)?

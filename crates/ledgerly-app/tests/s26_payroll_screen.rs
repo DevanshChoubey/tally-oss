@@ -400,8 +400,11 @@ fn process_fills_the_office_november_salary_and_posting_puts_it_on_the_pay_sheet
     let mut app = app(file("s26_payroll_process.ledgerly", true));
     let mut s = PayrollScreen::new(date!(2026 - 11 - 21));
     settle(&mut s, &mut app, &[]);
-    // Before posting, the Office has no November pay sheet.
-    let painted = settle(&mut s, &mut app, &[key(Key::F4, Modifiers::NONE)]);
+    // Before posting, the Office has no November pay sheet. F4 lists the groups (cp7): Down
+    // goes from Factory to Office and Enter chooses it.
+    settle(&mut s, &mut app, &[key(Key::F4, Modifiers::NONE)]);
+    settle(&mut s, &mut app, &[key(Key::ArrowDown, Modifiers::NONE)]);
+    let painted = settle(&mut s, &mut app, &[key(Key::Enter, Modifiers::NONE)]);
     assert_eq!(s.selection().unwrap().group, Some(OFFICE));
     assert!(!has(&painted, "Meera Shah"), "{painted:?}");
     // Ctrl+F4 goes to Process.

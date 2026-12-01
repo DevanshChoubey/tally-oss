@@ -879,7 +879,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=details",
    "title": "TDS company details and ledger roles",
-   "description": "The company's TAN, deductor type and person responsible, whether the company is a buyer for purchase of goods this financial year (not answered), whether it is a bank, co-operative bank or post office (no), the contact details the statement file needs (branch, e-mail, phone, and the responsible person's PAN, address, state, PIN code, e-mail and mobile), and each ledger's TDS role: deductee, nature of payment or duty ledger."
+   "description": "The company's TAN, TAN registration number, income tax circle/ward, deductor type and person responsible (with son/daughter of and designation), in the order of the help's income tax details (the sample records no registration number, circle/ward or son/daughter of), whether the company is a buyer for purchase of goods this financial year (not answered), whether it is a bank, co-operative bank or post office (no), the contact details the statement file needs (branch, e-mail, phone, and the responsible person's PAN, address, state, PIN code, e-mail and mobile), and each ledger's TDS role: deductee, nature of payment or duty ledger."
   },
   {
    "id": "tds.not-enabled",
@@ -980,6 +980,27 @@
    "description": "The Office salary for November 2026 filled by the engine: Meera Shah's salary and income tax spread over the months left, and the journal that posting makes."
   },
   {
+   "id": "payroll.pick-employee",
+   "kind": "happy",
+   "hash": "screen=payroll&state=pick-employee",
+   "title": "Payroll, choosing the employee",
+   "description": "F4 on the pay slip: the list of employees with their employee numbers, the cursor on Ravi Patil. Typing filters it by name; Up, Down and Enter choose; Esc closes it. On the pay sheet, attendance and statutory tabs F4 lists the employee groups and All employees."
+  },
+  {
+   "id": "payroll.pick-month",
+   "kind": "happy",
+   "hash": "screen=payroll&state=pick-month",
+   "title": "Payroll, choosing the month",
+   "description": "Alt+F2 on the attendance tab: the months the engine has a posted salary or an attendance voucher for, newest first, the cursor on November 2026. A month with attendance vouchers and no salary is listed as attendance only, so its vouchers can be shown and altered."
+  },
+  {
+   "id": "payroll.process-dates",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=process-dates",
+   "title": "Payroll, process salary for a part month",
+   "description": "The process tab's From and To typed as 01-11-2026 to 15-11-2026: the engine processes one calendar month at a time, so it refuses the period and no figure is shown."
+  },
+  {
    "id": "payroll.statutory",
    "kind": "happy",
    "hash": "screen=payroll&state=statutory",
@@ -999,6 +1020,34 @@
    "hash": "screen=payroll&state=not-set",
    "title": "Payroll not set",
    "description": "No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs, and Ctrl+Enter records the settings."
+  },
+  {
+   "id": "payroll.not-maintained",
+   "kind": "empty",
+   "hash": "screen=payroll&state=not-maintained",
+   "title": "Payroll not maintained",
+   "description": "Maintain Payroll is No in the company features, so nothing is worked out and the screen says so; every payroll master and voucher is kept, and F11 opens the features to turn payroll on."
+  },
+  {
+   "id": "payroll.features",
+   "kind": "happy",
+   "hash": "screen=payroll&state=features",
+   "title": "Payroll, company features",
+   "description": "F11 on the payroll screen: the company features of payroll, Maintain Payroll and Enable Payroll Statutory, both Yes. Up and Down choose the field, Space sets it Yes or No; Ctrl+A saves; turning a feature off keeps every master and voucher."
+  },
+  {
+   "id": "payroll.features-refused",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=features-refused",
+   "title": "Payroll, statutory not turned off",
+   "description": "Enable Payroll Statutory set to No and saved: the engine refuses, since nine pay heads have a statutory pay type, and names them."
+  },
+  {
+   "id": "payroll.statutory-off",
+   "kind": "empty",
+   "hash": "screen=payroll&state=statutory-off",
+   "title": "Payroll, statutory off",
+   "description": "Enable Payroll Statutory is No on a company with no statutory pay heads: the Masters tab's payroll settings say the PF, ESI, NPS, professional tax and income tax settings are not offered, and any recorded are kept."
   },
   {
    "id": "payroll.masters",
@@ -1062,6 +1111,34 @@
    "hash": "screen=payroll&state=employee-create",
    "title": "Payroll, employee creation",
    "description": "Alt+C on the employees: the name Sunita Kale typed and the Under list open on Primary and the recorded groups; the general, bank, statutory and separation sections still empty, the choices that change a figure not yet made."
+  },
+  {
+   "id": "payroll.employee-under-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=employee-under-create",
+   "title": "Payroll, employee group created from the employee form",
+   "description": "Alt+C in the employee creation's Under list: the employee group creation opens on the fly (the help: a new group can be created on the fly while creating an employee). Ctrl+A saves Assembly and goes back to the employee creation with Assembly as its Under; Esc goes back to it untouched."
+  },
+  {
+   "id": "payroll.group-multi-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=group-multi-create",
+   "title": "Payroll, employee group multi creation",
+   "description": "Alt+H on the employee groups: Multi Create (the help: Under Employee Group is All Items or one group; each row gives the Name of Employee Group and its Under). Assembly typed in the first row, under Primary; a blank row last for the next one. Ctrl+A saves every row in one action, or none."
+  },
+  {
+   "id": "payroll.employee-multi-create",
+   "kind": "happy",
+   "hash": "screen=payroll&state=employee-multi-create",
+   "title": "Payroll, employee multi creation",
+   "description": "Alt+H on the employees: Multi Create with Under employee group All Items, the four choices that change a figure (Member of EPS, Person with disability (ESI), Applicable tax regime, Resident in India) picked once for every row and not yet picked, and rows of Employee name, Under, Date of joining and PAN. Sunita Kale typed in the first row."
+  },
+  {
+   "id": "payroll.multi-create-refused",
+   "kind": "validation-error",
+   "hash": "screen=payroll&state=multi-create-refused",
+   "title": "Payroll, multi creation refused",
+   "description": "Office typed in the first row of the employee group Multi Create and saved: the engine refuses the row, naming it, and no row is saved; Multi Create stays open to mend it."
   },
   {
    "id": "payroll.employee-refused",

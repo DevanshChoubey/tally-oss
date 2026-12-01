@@ -76,7 +76,7 @@ fn day(d: Date, tr: &Tr) -> String {
 }
 
 /// "November 2026".
-fn month_year(d: Date, tr: &Tr) -> String {
+pub(super) fn month_year(d: Date, tr: &Tr) -> String {
     format!(
         "{} {}",
         crate::ui::format::month_name_in(d.month(), tr),
@@ -140,6 +140,19 @@ fn field_box(ui: &mut Ui, label: &str, value: &str) -> bool {
         clicked = response.clicked();
     });
     clicked
+}
+
+/// A typed date under `label`, as the mock's `fld`; true when the field gave up the keyboard
+/// (Enter or Tab), so the typed period is processed.
+fn date_input(ui: &mut Ui, label: &str, value: &mut String) -> bool {
+    let mut done = false;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        let t = tokens(ui);
+        ui.label(para_text(label, TEXT_META, t.text_2));
+        done = crate::screens::masters::form_ui::input(ui, label, value).lost_focus();
+    });
+    done
 }
 
 /// Two columns side by side, as the mock's `grid g2`.
@@ -242,6 +255,8 @@ impl PayrollScreen {
     pub(super) fn draw(&mut self, ui: &mut Ui) -> Vec<Cmd> {
         let mut clicked = Vec::new();
         self.draw_head(ui, &mut clicked);
+        // The F4 and Alt+F2 lists open under the tabs.
+        let below_tabs = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(360.0, 0.0));
         if let Some((text, bad)) = &self.notice {
             let kind_of = if *bad { NoteKind::Bad } else { NoteKind::Ok };
             note(ui, kind_of, text);
@@ -251,54 +266,72 @@ impl PayrollScreen {
         egui::ScrollArea::vertical()
             .id_salt("payroll-body")
             .auto_shrink([false, false])
-            .show(ui, |ui| match &feed {
-                PayrollFeed::Loading => {
-                    card(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        para(
-                            ui,
-                            &self.tr.t("payroll.loading"),
-                            TEXT_BODY,
-                            tokens(ui).text_2,
-                        );
-                    });
+            .show(ui, |ui| {
+                if self.draw_features(ui, &mut clicked) {
+                    return;
                 }
-                PayrollFeed::Failed(text) => {
-                    note(ui, NoteKind::Bad, text);
-                }
-                PayrollFeed::NotSet { deductor, .. } => {
-                    if self.masters.settings().is_some() {
-                        let none = ledgerly_api::payroll::masters::PayrollMasters::default();
-                        let cmds = super::masters_draw::draw(
-                            ui,
-                            &mut self.masters,
-                            (&none, deductor.as_ref()),
-                            &self.tr,
-                        );
-                        clicked.extend(cmds.into_iter().map(Cmd::Master));
-                    } else {
-                        self.draw_not_set(ui);
+                match &feed {
+                    PayrollFeed::NotMaintained { .. } => self.draw_not_maintained(ui),
+                    PayrollFeed::Loading => {
+                        card(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            para(
+                                ui,
+                                &self.tr.t("payroll.loading"),
+                                TEXT_BODY,
+                                tokens(ui).text_2,
+                            );
+                        });
                     }
-                }
-                PayrollFeed::Ready(data) => match self.tab {
-                    PayrollTab::PaySheet => self.draw_sheet(ui, data),
-                    PayrollTab::PaySlip => self.draw_slip(ui, data),
-                    PayrollTab::Attendance => self.draw_attendance(ui, data, &mut clicked),
-                    PayrollTab::Process => self.draw_process(ui, data, &mut clicked),
-                    PayrollTab::Statutory => self.draw_statutory(ui, data),
-                    PayrollTab::IncomeTax => self.draw_income_tax(ui, data),
-                    PayrollTab::Masters => {
-                        let cmds = super::masters_draw::draw(
-                            ui,
-                            &mut self.masters,
-                            (&data.masters, data.deductor.as_ref()),
-                            &self.tr,
-                        );
-                        clicked.extend(cmds.into_iter().map(Cmd::Master));
+                    PayrollFeed::Failed(text) => {
+                        note(ui, NoteKind::Bad, text);
                     }
-                },
+                    PayrollFeed::NotSet { deductor, .. } => {
+                        if self.masters.settings().is_some() {
+                            let none = ledgerly_api::payroll::masters::PayrollMasters::default();
+                            let cmds = super::masters_draw::draw(
+                                ui,
+                                &mut self.masters,
+                                (&none, deductor.as_deref()),
+                                &self.tr,
+                            );
+                            clicked.extend(cmds.into_iter().map(Cmd::Master));
+                        } else {
+                            self.draw_not_set(ui);
+                        }
+                    }
+                    PayrollFeed::Ready(data) => match self.tab {
+                        PayrollTab::PaySheet => self.draw_sheet(ui, data),
+                        PayrollTab::PaySlip => self.draw_slip(ui, data),
+                        PayrollTab::Attendance => self.draw_attendance(ui, data, &mut clicked),
+                        PayrollTab::Process => {
+                            let mut dates = std::mem::take(&mut self.dates);
+                            self.draw_process(ui, data, &mut dates, &mut clicked);
+                            self.dates = dates;
+                        }
+                        PayrollTab::Statutory => self.draw_statutory(ui, data),
+                        PayrollTab::IncomeTax => self.draw_income_tax(ui, data),
+                        PayrollTab::Masters if self.multi.is_some() => {
+                            if let Some(mc) = self.multi.as_mut() {
+                                let cmds =
+                                    super::multi_create_draw::draw(ui, mc, &data.masters, &self.tr);
+                                clicked.extend(cmds.into_iter().map(Cmd::Multi));
+                            }
+                        }
+                        PayrollTab::Masters => {
+                            let cmds = super::masters_draw::draw(
+                                ui,
+                                &mut self.masters,
+                                (&data.masters, data.deductor.as_ref()),
+                                &self.tr,
+                            );
+                            clicked.extend(cmds.into_iter().map(Cmd::Master));
+                        }
+                    },
+                }
             });
         self.feed = feed;
+        self.draw_pick(ui, below_tabs);
         clicked
     }
 
@@ -317,7 +350,10 @@ impl PayrollScreen {
                 clicked.push(Cmd::Process);
             }
         });
-        if matches!(self.feed, PayrollFeed::NotSet { .. }) {
+        if matches!(
+            self.feed,
+            PayrollFeed::NotSet { .. } | PayrollFeed::NotMaintained { .. }
+        ) {
             return;
         }
         let labels = [
@@ -352,6 +388,45 @@ impl PayrollScreen {
             crate::ui::icon::Icon::Alert,
             |ui, ink| {
                 ui.add(egui::Label::new(para_text(&text, TEXT_BODY, ink)).wrap());
+            },
+        );
+    }
+
+    /// Draws the open F11 form in place of the tab; whether one is open.
+    fn draw_features(&self, ui: &mut Ui, clicked: &mut Vec<Cmd>) -> bool {
+        let Some(form) = self.features.as_ref() else {
+            return false;
+        };
+        let cmds = super::features::draw(ui, form, &self.tr);
+        clicked.extend(cmds.into_iter().map(Cmd::Feature));
+        true
+    }
+
+    fn draw_not_maintained(&self, ui: &mut Ui) {
+        let tr = &self.tr;
+        let warning = tr.t("payroll.not_maintained.note");
+        let steps = [
+            tr.t("payroll.not_maintained.step1"),
+            tr.t("payroll.not_maintained.step2"),
+            tr.t("payroll.not_maintained.step3"),
+        ];
+        split(
+            ui,
+            |ui| {
+                note_with_icon(
+                    ui,
+                    NoteKind::Warn,
+                    crate::ui::icon::Icon::Alert,
+                    |ui, ink| {
+                        ui.add(egui::Label::new(para_text(&warning, TEXT_BODY, ink)).wrap());
+                    },
+                );
+            },
+            |ui| {
+                card(ui, |ui| {
+                    title(ui, &tr.t("payroll.not_maintained.title"));
+                    bullets(ui, &steps);
+                });
             },
         );
     }
@@ -724,7 +799,13 @@ impl PayrollScreen {
         clippy::too_many_lines,
         reason = "the four fields, the working, the journal and the auto-fill card, in the mock's order"
     )]
-    fn draw_process(&self, ui: &mut Ui, data: &PayrollData, clicked: &mut Vec<Cmd>) {
+    fn draw_process(
+        &self,
+        ui: &mut Ui,
+        data: &PayrollData,
+        dates: &mut super::ProcessDates,
+        clicked: &mut Vec<Cmd>,
+    ) {
         let tr = &self.tr;
         let s = &data.selection;
         let process = process_label(s.process, tr);
@@ -759,6 +840,21 @@ impl PayrollScreen {
                     }
                     if by_group {
                         clicked.push(Cmd::Next);
+                    }
+                    ui.add_space(8.0);
+                    let (mut from_done, mut to_done) = (false, false);
+                    pair(
+                        ui,
+                        |ui| {
+                            from_done =
+                                date_input(ui, &tr.t("payroll.process.from"), &mut dates.from);
+                        },
+                        |ui| {
+                            to_done = date_input(ui, &tr.t("payroll.process.to"), &mut dates.to);
+                        },
+                    );
+                    if from_done || to_done {
+                        clicked.push(Cmd::ProcessDates);
                     }
                     ui.add_space(8.0);
                     pair(
@@ -923,9 +1019,18 @@ impl PayrollScreen {
             ui.set_min_width(ui.available_width());
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             flush_title(ui, &tr.t("payroll.pf.title"));
-            match &data.pf {
-                Outcome::Unsupported(u) => self.refused(ui, u),
-                Outcome::Value(rows) => {
+            match (&data.pf, &data.config) {
+                (Outcome::Unsupported(u), _) => self.refused(ui, u),
+                // A PF statement is given only while the statutory features, and so the payroll
+                // settings, are recorded; without the rate there is no column heading to show.
+                (Outcome::Value(_), None) => self.refused(
+                    ui,
+                    &Unsupported {
+                        what: tr.t("payroll.pf.title"),
+                        reason: tr.t("payroll.pf.no_rate"),
+                    },
+                ),
+                (Outcome::Value(rows), Some(config)) => {
                     let head = [
                         tr.t("payroll.col.employee"),
                         tr.t("payroll.col.pf_number"),
@@ -933,7 +1038,7 @@ impl PayrollScreen {
                         tr.t("payroll.col.pf_wages"),
                         tr.tf(
                             "payroll.col.pf_employee",
-                            &[("rate", &data.config.pf_rate.0.normalize().to_string())],
+                            &[("rate", &config.pf_rate.0.normalize().to_string())],
                         ),
                         tr.t("payroll.col.eps"),
                         tr.t("payroll.col.epf"),
