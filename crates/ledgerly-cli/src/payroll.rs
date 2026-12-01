@@ -13,6 +13,7 @@ use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use std::collections::BTreeMap;
 
+use ledgerly_api::payroll::form138::{Form138Options, SalaryChallanDetails};
 use ledgerly_api::payroll::masters::{PayrollConfig, PayrollMasters, PayrollRegistrations};
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{
@@ -21,9 +22,10 @@ use ledgerly_api::payroll::rules::masters::{
 };
 use ledgerly_api::payroll::vouchers::{AttendanceFill, AttendanceVoucher, FillOrder, PayrollFill};
 use ledgerly_api::{Books, Command};
-use ledgerly_core::{Decimal, Outcome, Rate};
+use ledgerly_core::{Clock, Decimal, Outcome, Rate, RoundingRule, round_rupees_to_paise};
 use ledgerly_core::{DrCr, LedgerId, Paise, VoucherId};
 
+use crate::tds::YesNo;
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
 /// The `payroll` subcommands.
@@ -43,6 +45,90 @@ pub(crate) enum PayrollCmd {
     Process(ProcessArgs),
     /// Print a payroll report as JSON.
     Report(ReportArgs),
+    /// Post a payment depositing the salary tax pending on payroll vouchers of a period.
+    SalaryTaxPay(SalaryTaxPayArgs),
+    /// Enter the challan counterfoil on a salary tax payment.
+    SalaryChallan(SalaryChallanArgs),
+    /// List the salary tax payments with their challans.
+    SalaryChallans(SalaryChallansArgs),
+    /// Write the Form 138 (24Q) statement file for a quarter of 2026-27 (Q1 to Q3).
+    Form138(Form138Args),
+}
+
+/// Arguments of `payroll salary-tax-pay`.
+#[derive(Debug, Args)]
+pub(crate) struct SalaryTaxPayArgs {
+    /// The company file.
+    file: PathBuf,
+    /// First day of the payroll vouchers whose tax is paid (YYYY-MM-DD).
+    #[arg(long)]
+    from: String,
+    /// Last day (YYYY-MM-DD).
+    #[arg(long)]
+    to: String,
+    /// The bank ledger, by name.
+    #[arg(long)]
+    bank: String,
+    /// The payment date (YYYY-MM-DD).
+    #[arg(long)]
+    date: String,
+}
+
+/// Arguments of `payroll salary-challan`.
+#[derive(Debug, Args)]
+pub(crate) struct SalaryChallanArgs {
+    /// The company file.
+    file: PathBuf,
+    /// The salary tax payment's voucher id.
+    #[arg(long)]
+    payment: u64,
+    /// BSR code of the receiving branch (7 digits).
+    #[arg(long)]
+    bsr: String,
+    /// Challan serial number (5 digits).
+    #[arg(long)]
+    challan: String,
+    /// Challan date (YYYY-MM-DD).
+    #[arg(long)]
+    challan_date: String,
+    /// Interest paid by the challan, in rupees, as the counterfoil shows it.
+    #[arg(long)]
+    interest: String,
+    /// Fee paid by the challan, in rupees, as the counterfoil shows it.
+    #[arg(long)]
+    fee: String,
+}
+
+/// Arguments of `payroll salary-challans`.
+#[derive(Debug, Args)]
+pub(crate) struct SalaryChallansArgs {
+    /// The company file.
+    file: PathBuf,
+}
+
+/// Arguments of `payroll form138`.
+#[derive(Debug, Args)]
+pub(crate) struct Form138Args {
+    /// The company file.
+    file: PathBuf,
+    /// The quarter of 2026-27, 1 to 3.
+    #[arg(long)]
+    quarter: u8,
+    /// Where to write the file.
+    #[arg(long)]
+    out: PathBuf,
+    /// Whether a regular Form 138 statement was filed for an earlier period.
+    #[arg(long, value_enum)]
+    earlier_regular: YesNo,
+    /// The 15-digit token number of the immediately previous regular statement.
+    #[arg(long)]
+    previous_token: Option<String>,
+    /// File sequence number.
+    #[arg(long, default_value_t = 1)]
+    sequence: u32,
+    /// The day the file is made (YYYY-MM-DD; today when not given).
+    #[arg(long)]
+    date: Option<String>,
 }
 
 /// What a payroll voucher processes.
@@ -221,7 +307,123 @@ pub(crate) fn run(cmd: &PayrollCmd) -> anyhow::Result<ExitCode> {
         PayrollCmd::Attendance(a) => attendance(a),
         PayrollCmd::Process(a) => process(a),
         PayrollCmd::Report(a) => report(a),
+        PayrollCmd::SalaryTaxPay(a) => salary_tax_pay(a),
+        PayrollCmd::SalaryChallan(a) => salary_challan(a),
+        PayrollCmd::SalaryChallans(a) => salary_challans(a),
+        PayrollCmd::Form138(a) => form138(a),
     }
+}
+
+/// Rupees with at most two places, as paise; never negative.
+fn parse_rupees(flag: &str, text: &str) -> anyhow::Result<Paise> {
+    let value = Decimal::from_str(text.trim())
+        .map_err(|e| anyhow!("{flag} must be a number in rupees ({e})"))?;
+    if value.is_sign_negative() {
+        return Err(anyhow!("{flag} must not be negative"));
+    }
+    if value.round_dp(2) != value {
+        return Err(anyhow!("{flag} has more than two places"));
+    }
+    round_rupees_to_paise(value, RoundingRule::Truncate).map_err(|_| anyhow!("{flag} is too large"))
+}
+
+fn salary_tax_pay(a: &SalaryTaxPayArgs) -> anyhow::Result<ExitCode> {
+    let from = parse_date("--from", &a.from)?;
+    let to = parse_date("--to", &a.to)?;
+    let date = parse_date("--date", &a.date)?;
+    let mut api = open_company_for_changes(&a.file)?;
+    let books = take!(api.books().context("cannot read the company file")?);
+    let Some(bank) = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == a.bank)
+        .map(|l| l.id)
+    else {
+        eprintln!("unsupported: Bank: no ledger is named {}", a.bank);
+        return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+    };
+    // Voucher ids are not assigned by the engine: the next one after the largest in use.
+    let Some(next) = books
+        .vouchers
+        .keys()
+        .map(|id| id.0)
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+    else {
+        eprintln!("unsupported: Salary tax: the company file has no free voucher id left");
+        return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
+    };
+    let draft = take!(api.salary_tax_payment_draft(from, to, bank, date, VoucherId(next))?);
+    let result = take!(api.execute(Command::PostVoucher(draft))?);
+    let Some(posted) = result.posted else {
+        return Err(anyhow!("the payment was not posted"));
+    };
+    match posted.ledger_lines.iter().find(|l| l.ledger == bank) {
+        Some(line) => println!("posted\t{}\t{}", posted.id.0, rupees(line.amount.amount)),
+        None => println!("posted\t{}", posted.id.0),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn salary_challan(a: &SalaryChallanArgs) -> anyhow::Result<ExitCode> {
+    let details = SalaryChallanDetails {
+        bsr_code: a.bsr.clone(),
+        challan_number: a.challan.clone(),
+        challan_date: parse_date("--challan-date", &a.challan_date)?,
+        interest: parse_rupees("--interest", &a.interest)?,
+        fee: parse_rupees("--fee", &a.fee)?,
+    };
+    let mut api = open_company_for_changes(&a.file)?;
+    take!(api.set_salary_challan(VoucherId(a.payment), &details)?);
+    println!("challan details saved on voucher {}", a.payment);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn salary_challans(a: &SalaryChallansArgs) -> anyhow::Result<ExitCode> {
+    let api = open_company(&a.file)?;
+    let payments = take!(api.salary_tax_payments()?);
+    println!("payment\tdate\ttax\tinterest\tfee\tBSR code\tchallan\tchallan date");
+    for p in &payments {
+        let c = &p.challan;
+        println!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            p.payment.0,
+            p.date,
+            rupees(p.amount),
+            rupees(c.interest),
+            rupees(c.fee),
+            c.bsr_code.as_deref().unwrap_or("-"),
+            c.challan_number.as_deref().unwrap_or("-"),
+            c.challan_date
+                .map_or_else(|| "-".to_owned(), |d| d.to_string()),
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn form138(a: &Form138Args) -> anyhow::Result<ExitCode> {
+    let mut api = open_company(&a.file)?;
+    if let Some(d) = &a.date {
+        let day = parse_date("--date", d)?;
+        api.set_clock(Clock::Fixed(day.midnight().assume_utc()));
+    }
+    let options = Form138Options {
+        sequence: a.sequence,
+        earlier_regular: a.earlier_regular.yes(),
+        previous_token: a.previous_token.clone(),
+    };
+    let f = take!(api.form_138_file(a.quarter, &options)?);
+    std::fs::write(&a.out, f.text.as_bytes())
+        .with_context(|| format!("cannot write {}", a.out.display()))?;
+    println!("form\tForm 138");
+    println!("file\t{}", a.out.display());
+    println!("suggested name\t{}", f.file_name);
+    for name in &f.left_out {
+        println!("left out\t{name}");
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Every master as one JSON document.

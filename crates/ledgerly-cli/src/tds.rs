@@ -67,7 +67,7 @@ pub(crate) enum YesNo {
 }
 
 impl YesNo {
-    fn yes(self) -> bool {
+    pub(crate) fn yes(self) -> bool {
         match self {
             YesNo::Yes => true,
             YesNo::No => false,

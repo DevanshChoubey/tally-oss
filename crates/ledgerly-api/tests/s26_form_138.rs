@@ -29,18 +29,12 @@ use ledgerly_api::payroll::form138::{
     Form138File, Form138Options, SALARY_CHALLAN_KEY, SalaryChallanDetails,
 };
 use ledgerly_api::payroll::rules::Process;
-use ledgerly_api::payroll::rules::masters::{
-    Calculation, PayHeadType, Rounding, RoundingMethod, SalaryOwner, StatutoryType,
-};
+use ledgerly_api::payroll::rules::masters::{Calculation, PayHeadType, SalaryOwner};
 use ledgerly_api::payroll::vouchers::PayrollFill;
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::{
-    DeductorDetails, DeductorIncomeTax, StatementContact, TdsLedgerRole,
-};
+use ledgerly_api::tds::masters::TdsLedgerRole;
 use ledgerly_api::{Api, ApiError, Command};
-use ledgerly_core::{Clock, Date, DrCr, Outcome, Pan, StateCode, VoucherId};
-use ledgerly_model::{Address, Company};
-use ledgerly_tds::{DeductorOffice, DeductorStatus};
+use ledgerly_core::{Clock, DrCr, Outcome, VoucherId};
 use s26_payroll_fixture::*;
 use time::macros::{date, datetime};
 
@@ -58,100 +52,6 @@ fn refusal<T: Debug>(out: Result<Outcome<T>, ApiError>) -> String {
     }
 }
 
-fn full_company() -> Company {
-    let mut c = company();
-    c.pan = Some(Pan::parse("AABCF1234E").unwrap());
-    c.address = Address {
-        lines: vec!["Plot 4, MIDC Bhosari".to_owned()],
-        pincode: Some("411026".to_owned()),
-        state: Some(StateCode::new(27).unwrap()),
-        country: String::new(),
-    };
-    c
-}
-
-fn details() -> DeductorDetails {
-    DeductorDetails {
-        tan: "PNEF12345C".to_owned(),
-        status: DeductorStatus::NotIndividualHuf,
-        office: DeductorOffice::Other,
-        responsible_name: "Asha Kulkarni".to_owned(),
-        responsible_designation: "Director".to_owned(),
-        buyer_years: BTreeMap::new(),
-        bank: false,
-        seller_years: BTreeMap::new(),
-        income_tax: DeductorIncomeTax::default(),
-        statement: Box::new(StatementContact {
-            branch: String::new(),
-            email: "accounts@fictional.example".to_owned(),
-            phone_country: "91".to_owned(),
-            phone: "2027120000".to_owned(),
-            responsible_pan: "ABCPK1234D".to_owned(),
-            responsible_address: vec!["7 Lake View".to_owned()],
-            responsible_state: Some(StateCode::new(27).unwrap()),
-            responsible_pin: "411001".to_owned(),
-            responsible_email: "asha@fictional.example".to_owned(),
-            responsible_country: String::new(),
-            responsible_phone_country: "91".to_owned(),
-            responsible_mobile: "9800000001".to_owned(),
-        }),
-    }
-}
-
-/// Meera (Office): HRA 1,56,250 and income tax. Ravi (Factory): HRA 20,000 and income tax.
-/// TDS is enabled with the deductor details; the salary tax ledger has no TDS role.
-fn books() -> (tempfile::TempDir, Api) {
-    let (dir, mut api) = payroll_file_with(&full_company());
-    assert_eq!(
-        api.set_deductor_details(TaxKind::Tds, Some(&details()))
-            .unwrap(),
-        Outcome::Value(())
-    );
-    for (id, name, group) in [(RAVI, "Ravi Patil", FACTORY), (MEERA, "Meera Shah", OFFICE)] {
-        ok(api.put_employee(&employee(id, name, group)).unwrap());
-    }
-    let mut tds = head(
-        TDS,
-        PayHeadType::EmployeeStatutoryDeductions,
-        Calculation::IncomeTaxSlab,
-    );
-    tds.statutory = Some(StatutoryType::IncomeTax);
-    tds.rounding = Rounding {
-        method: RoundingMethod::Upward,
-        limit: rs(1),
-    };
-    ok(api.put_pay_head(&tds).unwrap());
-    for (group, hra) in [(OFFICE, 1_56_250), (FACTORY, 20_000)] {
-        ok(api
-            .put_salary_details(&salary(
-                SalaryOwner::Group(group),
-                date!(2026 - 04 - 01),
-                &[(HRA, Some(hra)), (TDS, None)],
-            ))
-            .unwrap());
-    }
-    api.set_clock(Clock::Fixed(datetime!(2026-07-20 10:00 UTC)));
-    (dir, api)
-}
-
-/// Posts the salary of every employee for `year`-`month`, dated `on`.
-fn salary_month(api: &mut Api, year: i32, month: u8, on: Date, id: u64) {
-    let m = time::Month::try_from(month).unwrap();
-    let from = Date::from_calendar_date(year, m, 1).unwrap();
-    let to = Date::from_calendar_date(year, m, time::util::days_in_month(m, year)).unwrap();
-    let draft = value(api.payroll_draft(&PayrollFill {
-        process: Process::Salary,
-        from,
-        to,
-        group: None,
-        ledger: SALARY_PAYABLE,
-        date: on,
-        id: VoucherId(id),
-        user_values: BTreeMap::new(),
-    }));
-    value(api.execute(Command::PostVoucher(draft.voucher)));
-}
-
 fn counterfoil() -> SalaryChallanDetails {
     SalaryChallanDetails {
         bsr_code: "0510308".to_owned(),
@@ -164,7 +64,7 @@ fn counterfoil() -> SalaryChallanDetails {
 
 /// April and May posted, their tax paid on 7 June 2026 by challan 00417 (voucher 9301).
 fn paid_books() -> (tempfile::TempDir, Api) {
-    let (dir, mut api) = books();
+    let (dir, mut api) = form_138_books();
     salary_month(&mut api, 2026, 4, date!(2026 - 04 - 30), 9101);
     salary_month(&mut api, 2026, 5, date!(2026 - 05 - 31), 9102);
     let draft = value(api.salary_tax_payment_draft(
@@ -202,7 +102,7 @@ fn record(count: usize, set: &[(usize, &str)]) -> String {
 /// (Form 26Q or 140) do not list it, and nothing is left pending.
 #[test]
 fn salary_tax_is_paid_by_its_own_challan_apart_from_the_non_salary_payments() {
-    let (_dir, mut api) = books();
+    let (_dir, mut api) = form_138_books();
     salary_month(&mut api, 2026, 4, date!(2026 - 04 - 30), 9101);
     salary_month(&mut api, 2026, 5, date!(2026 - 05 - 31), 9102);
     let pending: Vec<_> = value(api.pending_salary_tax())
@@ -252,7 +152,7 @@ fn salary_tax_is_paid_by_its_own_challan_apart_from_the_non_salary_payments() {
 /// the same tax: refused.
 #[test]
 fn a_salary_tax_ledger_with_a_tds_duty_role_is_refused() {
-    let (_dir, mut api) = books();
+    let (_dir, mut api) = form_138_books();
     salary_month(&mut api, 2026, 4, date!(2026 - 04 - 30), 9101);
     assert_eq!(
         api.set_tds_ledger_role(TDS, Some(&TdsLedgerRole::Duty { nature: None }))
@@ -425,7 +325,7 @@ fn what_the_file_cannot_settle_is_refused() {
     ));
     assert!(why.contains("token"), "{why}");
 
-    let (_dir2, mut unfilled) = books();
+    let (_dir2, mut unfilled) = form_138_books();
     salary_month(&mut unfilled, 2026, 4, date!(2026 - 04 - 30), 9101);
     let draft = value(unfilled.salary_tax_payment_draft(
         date!(2026 - 04 - 01),
