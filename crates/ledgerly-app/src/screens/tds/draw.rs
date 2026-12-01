@@ -150,7 +150,7 @@ fn area(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
 
 /// A caption over a bordered list of choices with the chosen one marked (the mock's `.plist`).
 /// Returns the place of a clicked choice.
-fn plist(ui: &mut Ui, label: &str, options: &[&str], chosen: usize) -> Option<usize> {
+pub(crate) fn plist(ui: &mut Ui, label: &str, options: &[&str], chosen: usize) -> Option<usize> {
     let mut clicked = None;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
@@ -220,7 +220,7 @@ fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
 
 /// Paints a total line: `label` and the engine tag on the left, `value` right-aligned ending at
 /// `right` points from the line's left edge, between the total rules.
-fn total_line(ui: &mut Ui, label: &str, value: &str, right: f32) {
+pub(crate) fn total_line(ui: &mut Ui, label: &str, value: &str, right: f32) {
     let t = tokens(ui);
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, T_TOTAL_HEIGHT), Sense::hover());

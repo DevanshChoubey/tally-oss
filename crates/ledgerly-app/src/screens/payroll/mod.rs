@@ -13,6 +13,12 @@
 //! edits the units of work, the employee groups, the attendance/production types
 //! (`masters_tab`), the employees (`employee_form`) and the pay heads with their ledgers
 //! (`pay_head_form`). A company with no payroll settings records them with Ctrl+Enter.
+//!
+//! The Income tax tab (6) also lists the quarter's salary tax payments with their challans
+//! (`salary_tax`, `salary_tax_draw`): Alt+C posts the payment of the tax still pending
+//! ([`ledgerly_api::Api::salary_tax_payment_draft`]), Enter types a payment's challan
+//! ([`ledgerly_api::Api::set_salary_challan`]) and Ctrl+E writes the quarter's Form 138 statement
+//! file ([`ledgerly_api::Api::form_138_file`]), or shows the engine's reason for refusing it.
 
 mod attendance_draw;
 mod attendance_form;
@@ -31,6 +37,8 @@ mod pay_head_form;
 mod process_dates;
 mod salary_draw;
 mod salary_form;
+mod salary_tax;
+mod salary_tax_draw;
 mod screen_pick;
 mod settings_draw;
 mod settings_form;
@@ -61,6 +69,7 @@ pub use pay_head_form::{
 };
 pub use process_dates::ProcessDates;
 pub use salary_form::{SalPick, SalaryDraft, SalaryForm, SalaryLineDraft};
+pub use salary_tax::{ChallanForm, PayForm, SalaryTaxTab, StatementForm};
 pub use screen_pick::{ListKind, ScreenPick};
 pub use settings_form::SettingsDraft;
 
@@ -144,6 +153,8 @@ enum Cmd {
     Settings,
     /// A key or click of the attendance tab's vouchers.
     Attend(attendance_tab::ACmd),
+    /// A key or click of the income tax tab's salary tax.
+    Tax(salary_tax::TCmd),
     /// A key or click of the open Multi Create.
     Multi(multi_create::MuCmd),
     /// F11: the company features of payroll.
@@ -183,6 +194,8 @@ pub struct PayrollScreen {
     attendance: AttendanceTab,
     /// A new attendance voucher is to open once the vouchers are read (a palette row asked).
     pending_attendance: bool,
+    /// The income tax tab's salary tax: its payments, challans and statement file.
+    salary_tax: SalaryTaxTab,
     /// The process tab's From and To, as typed.
     dates: ProcessDates,
     /// The open F4 or Alt+F2 list.
@@ -215,6 +228,7 @@ impl PayrollScreen {
             pending_create: None,
             attendance: AttendanceTab::default(),
             pending_attendance: false,
+            salary_tax: SalaryTaxTab::default(),
             dates: ProcessDates::default(),
             pick: None,
             multi: None,
@@ -253,6 +267,17 @@ impl PayrollScreen {
     /// The attendance tab's vouchers, to change (a test fills the form as typing would).
     pub fn attendance_mut(&mut self) -> &mut AttendanceTab {
         &mut self.attendance
+    }
+
+    /// The income tax tab's salary tax.
+    #[must_use]
+    pub fn salary_tax(&self) -> &SalaryTaxTab {
+        &self.salary_tax
+    }
+
+    /// The income tax tab's salary tax, to change (a test types in its forms).
+    pub fn salary_tax_mut(&mut self) -> &mut SalaryTaxTab {
+        &mut self.salary_tax
     }
 
     /// Opens the pick list of `field` on the attendance voucher form, as a click on its box does.
@@ -327,6 +352,7 @@ impl PayrollScreen {
             if self.features.is_none()
                 && !self.masters.modal()
                 && !self.attendance.modal()
+                && !self.salary_tax.modal()
                 && let Some(f) = self.current_features()
             {
                 self.notice = None;
@@ -510,6 +536,7 @@ impl PayrollScreen {
             || self.action.is_pending()
             || self.masters.busy()
             || self.attendance.busy()
+            || self.salary_tax.busy()
             || self.multi.as_ref().is_some_and(MultiCreate::busy)
             || self.features_call.is_pending()
             || matches!(self.feed, PayrollFeed::Loading)
@@ -564,7 +591,16 @@ impl PayrollScreen {
                     .map(Cmd::Attend),
             );
         }
-        if !self.masters.modal() && !self.attendance.modal() {
+        let on_tax =
+            self.tab == PayrollTab::IncomeTax && matches!(self.feed, PayrollFeed::Ready(_));
+        if on_tax || self.salary_tax.modal() {
+            keys.extend(
+                salary_tax::read_keys(ui, &self.salary_tax, on_tax)
+                    .into_iter()
+                    .map(Cmd::Tax),
+            );
+        }
+        if !self.masters.modal() && !self.attendance.modal() && !self.salary_tax.modal() {
             keys.extend(read_keys(ui));
         }
         keys
@@ -640,6 +676,13 @@ impl PayrollScreen {
             self.wanted |= !bad;
             self.notice = Some((text, bad));
         }
+        if let Some((text, bad)) = self.salary_tax.poll(&self.tr) {
+            self.wanted |= !bad;
+            self.notice = Some((text, bad));
+        }
+        if let PayrollFeed::Ready(data) = &self.feed {
+            self.salary_tax.follow(&data.banks, worker, &self.tr);
+        }
         if let Some(s) = &self.selection {
             self.dates.follow(s.process_period);
         }
@@ -666,6 +709,7 @@ impl PayrollScreen {
             }
             Cmd::Tab(_)
             | Cmd::Attend(_)
+            | Cmd::Tax(_)
             | Cmd::Process
             | Cmd::Open
             | Cmd::Down
@@ -707,6 +751,7 @@ impl PayrollScreen {
             }
             Cmd::Master(c) => self.master(c, worker),
             Cmd::Attend(c) => self.attend(c, worker),
+            Cmd::Tax(c) => self.tax(c, worker),
             Cmd::Multi(c) => self.multi_cmd(c, worker),
             Cmd::Down | Cmd::Up if self.tab == PayrollTab::Attendance => {
                 let len = self.data().map_or(0, |d| attendance_context(d).0.len());
@@ -782,6 +827,31 @@ impl PayrollScreen {
         if let Some(notice) =
             self.attendance
                 .apply(cmd, &data.masters, (&listed, next, last), worker, &self.tr)
+        {
+            self.notice = Some(notice);
+        }
+    }
+
+    /// Acts on a key or click of the income tax tab's salary tax.
+    fn tax(&mut self, cmd: salary_tax::TCmd, worker: Option<&crate::worker::ApiWorker>) {
+        let PayrollFeed::Ready(data) = &self.feed else {
+            return;
+        };
+        let cx = salary_tax::Context {
+            quarter: data.selection.quarter,
+            dates: data.quarter_dates,
+            payments: &data.salary_tax_payments,
+            banks: &data.banks,
+        };
+        if matches!(
+            cmd,
+            salary_tax::TCmd::Pay | salary_tax::TCmd::Statement | salary_tax::TCmd::Challan
+        ) {
+            self.notice = None;
+        }
+        if let Some(notice) = self
+            .salary_tax
+            .apply(cmd, &cx, self.today, worker, &self.tr)
         {
             self.notice = Some(notice);
         }
@@ -870,6 +940,25 @@ fn attendance_context(
         .max()
         .unwrap_or(data.selection.period.1);
     (listed, data.next_attendance, last)
+}
+
+/// The key hints of the income tax tab while one of its forms is open.
+fn tax_keys(tab: &SalaryTaxTab, tr: &Tr) -> Option<Vec<crate::screen::KeyHint>> {
+    use crate::screen::KeyHint;
+    let primary = if tab.pay_form().is_some() {
+        tr.t("payroll.tax.key.post")
+    } else if tab.challan_form().is_some() {
+        tr.t("payroll.masters.key.save")
+    } else if tab.statement_form().is_some() {
+        tr.t("payroll.f138.key.write")
+    } else {
+        return None;
+    };
+    Some(vec![
+        KeyHint::new("Tab", tr.t("payroll.tax.key.field")),
+        KeyHint::new("Ctrl+A", primary),
+        KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")),
+    ])
 }
 
 /// The key hints of the attendance tab while its form or question is open.
@@ -1076,6 +1165,10 @@ impl Screen for PayrollScreen {
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one list of hints per tab and open form, as the mock's key bars"
+    )]
     fn keys(&self, tr: &Tr) -> Vec<crate::screen::KeyHint> {
         use crate::screen::KeyHint;
         if let Some(keys) = self.features_keys(tr) {
@@ -1116,6 +1209,11 @@ impl Screen for PayrollScreen {
         {
             return keys;
         }
+        if self.tab == PayrollTab::IncomeTax
+            && let Some(keys) = tax_keys(&self.salary_tax, tr)
+        {
+            return keys;
+        }
         match self.tab {
             PayrollTab::Masters => masters_keys(&self.masters, tr),
             PayrollTab::Attendance => vec![
@@ -1135,6 +1233,9 @@ impl Screen for PayrollScreen {
             ],
             PayrollTab::IncomeTax => vec![
                 KeyHint::new("Q", tr.t("payroll.key.quarter")),
+                KeyHint::new("Alt+C", tr.t("payroll.tax.key.pay")),
+                KeyHint::new("Enter", tr.t("payroll.tax.key.challan")),
+                KeyHint::new("Ctrl+E", tr.t("payroll.tax.key.statement")),
                 KeyHint::new("F4", tr.t("payroll.key.employee")),
                 KeyHint::new("1-7", tr.t("payroll.key.tabs")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
@@ -1161,7 +1262,20 @@ impl Screen for PayrollScreen {
         let named = match self.tab {
             PayrollTab::PaySheet => self.employee_name(self.sheet_employee()),
             PayrollTab::PaySlip => self.employee_name(s.and_then(|s| s.employee)),
-            PayrollTab::IncomeTax => self.employee_name(s.and_then(|s| s.form16)),
+            PayrollTab::IncomeTax => {
+                if self.salary_tax.pay_form().is_some() {
+                    Some(self.tr.t("payroll.tax.pay_title"))
+                } else if let Some(c) = self.salary_tax.challan_form() {
+                    Some(
+                        self.tr
+                            .tf("payroll.tax.challan_title", &[("number", &c.label)]),
+                    )
+                } else if self.salary_tax.statement_form().is_some() {
+                    Some(self.tr.t("payroll.f138.title_bare"))
+                } else {
+                    self.employee_name(s.and_then(|s| s.form16))
+                }
+            }
             PayrollTab::Process => {
                 let first = match self.data().and_then(|d| d.draft.as_ref()) {
                     Some(Outcome::Value(d)) => d.record.workings.first().map(|w| w.employee),
