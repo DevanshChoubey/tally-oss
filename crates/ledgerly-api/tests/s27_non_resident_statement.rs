@@ -7,16 +7,21 @@
 //! `ledgerly-tds/tests/statement_file.rs`, which lays out the same fields). The figures are
 //! those of `s27_non_resident`: a firm outside India, other income, 1,00,000 x 30% = 30,000.00
 //! income-tax, surcharge nil, cess 4% = 1,200.00, deducted 31,200.00 (Part II of the First
-//! Schedule to the Finance Act 2025 and 2026, read 2026-12-01 on incometaxindia.gov.in). DD
-//! field 26 (Form 144 field 28), "Rate at which Tax Deducted", is the rate field 14 (income-tax)
-//! was worked at, 30.0000; surcharge and cess have fields of their own. Deductee code 07 / status
+//! Schedule to the Finance Act 2025 and 2026, read 2026-12-01 on incometaxindia.gov.in).
+//! Pending: DD field 26 (Form 144 field 28), "Rate at which Tax Deducted", is written as the rate
+//! income-tax (field 14) was worked at, 30.0000. The format's rule text says only "Rate at which
+//! Tax is deducted, with decimal precision of 4 point" and does not say whether surcharge and cess
+//! are in it (31.2000); that value awaits the coordinator's decision. Deductee code 07 / status
 //! 7 is a firm (the PAN's fourth character F); country 264 is the United Arab Emirates
 //! (Annexure 9 of 27Q, Annexure 10 of 144).
 //!
 //! Written with the code, so break-checked rather than seen failing first: with the India check
 //! off, `a_party_that_now_lives_in_india_is_refused_in_the_file` failed (country 113 written);
 //! with a challan row counting every voucher it pays, `a_shared_challan_counts_only_each_returns_rows`
-//! failed; with grossing up written "Y", both file layout tests failed.
+//! failed; with grossing up written "Y", both file layout tests failed; with the
+//! deductees-confirmed check off, and with the split not passed from the options,
+//! `the_file_needs_the_deductees_confirmed_and_the_challan_split` failed; with an unmatched
+//! country written as 264, `a_country_the_file_list_does_not_name_is_refused` failed.
 
 #![allow(
     clippy::unwrap_used,

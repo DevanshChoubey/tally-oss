@@ -10,7 +10,8 @@
 //!
 //! Written with the flags, so break-checked rather than seen failing first: with
 //! `--non-resident` ignored by `tds return`, the 27Q listing failed; with `--challan-split` not
-//! passed on, the file was refused and the written-file assertion failed.
+//! passed on, the file was refused and the written-file assertion failed; with the split's
+//! negative and more-than-two-places checks off, the malformed-split test failed.
 
 #![allow(
     clippy::unwrap_used,
