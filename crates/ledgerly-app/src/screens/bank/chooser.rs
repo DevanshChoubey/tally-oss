@@ -509,7 +509,7 @@ impl Screen for BankChooserScreen {
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick(ctx);
         if self.is_loading() {
-            ui.request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let (enter, down, up) = ui.input_mut(|i| {
             let none = egui::Modifiers::NONE;

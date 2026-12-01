@@ -2992,14 +2992,14 @@ impl ItemInvoiceScreen {
             self.computing = Some((voucher, ticket));
         }
         if self.computing.is_some() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         // Alt+T asks about the voucher the engine's tax made, which carries the party line.
         if self
             .tax_card
             .drive(worker, self.computed_voucher(&books.masters))
         {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 
@@ -3037,7 +3037,7 @@ impl ItemInvoiceScreen {
         let balance_busy = self.extras.drive_balance(worker, balance_want);
         let invoiced_busy = self.extras.drive_invoiced(worker, self.invoiced_key());
         if number_busy || balance_busy || invoiced_busy {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 
@@ -3095,7 +3095,7 @@ impl ItemInvoiceScreen {
             self.posting = None;
             self.finish_post(reply);
         } else {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 

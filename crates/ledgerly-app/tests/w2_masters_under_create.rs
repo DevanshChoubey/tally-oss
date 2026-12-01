@@ -79,6 +79,7 @@ fn app(books: Books, api: Option<Api>) -> AppCtx {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     }
 }
 

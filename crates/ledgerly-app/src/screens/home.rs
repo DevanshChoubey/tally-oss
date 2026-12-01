@@ -936,7 +936,7 @@ impl Screen for HomeScreen {
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick(ctx.api.as_ref());
         if self.is_loading() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         self.handle_keys(ui);
         let new_company = ctx

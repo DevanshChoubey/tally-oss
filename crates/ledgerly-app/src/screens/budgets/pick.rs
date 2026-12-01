@@ -200,7 +200,7 @@ impl Screen for BudgetPickScreen {
             self.tick(w);
         }
         if self.load.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let mut open = self.handle_keys(ui);
         let title = self.title(&crate::i18n::Tr::default());

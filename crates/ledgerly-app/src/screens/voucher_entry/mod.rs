@@ -256,7 +256,7 @@ impl VoucherEntryScreen {
         let tds_busy = self.tds_card.drive(worker, draft);
         self.offer_bills();
         if number_busy || balance_busy || open_busy || tds_busy {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 

@@ -1097,7 +1097,7 @@ impl Screen for BankScreen {
         self.tr = ctx.tr.clone();
         self.tick(ctx.api.as_ref());
         if self.is_loading() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         self.can_switch = ctx
             .books

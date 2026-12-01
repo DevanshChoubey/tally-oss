@@ -107,7 +107,7 @@ impl ItemInvoiceScreen {
             match ticket.poll() {
                 Poll::Pending | Poll::Taken => {
                     self.order.ticket = Some((key, ticket));
-                    ui.ctx().request_repaint();
+                    crate::ui::skeleton::poll_repaint(ui.ctx());
                 }
                 Poll::Ready(reply) => {
                     // No list offers no order; nothing is shown as a figure.

@@ -1056,7 +1056,7 @@ impl Screen for ReviewScreen {
         }
         self.tick(ctx.api.as_ref());
         if self.latest.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let (down, up, enter, accept, reject) = ui.input_mut(|i| {
             (

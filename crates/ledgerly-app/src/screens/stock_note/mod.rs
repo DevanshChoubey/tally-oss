@@ -855,7 +855,7 @@ impl StockNoteScreen {
             .extras
             .drive_number(worker, date.map(|d| (self.draft.type_id, d)))
         {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 
@@ -865,7 +865,7 @@ impl StockNoteScreen {
             match ticket.poll() {
                 Poll::Pending | Poll::Taken => {
                     self.pending_ticket = Some((date, ticket));
-                    ui.ctx().request_repaint();
+                    crate::ui::skeleton::poll_repaint(ui.ctx());
                 }
                 Poll::Ready(reply) => {
                     let rows = match reply {
@@ -907,7 +907,7 @@ impl StockNoteScreen {
             match ticket.poll() {
                 Poll::Pending | Poll::Taken => {
                     self.orders_ticket = Some((date, ticket));
-                    ui.ctx().request_repaint();
+                    crate::ui::skeleton::poll_repaint(ui.ctx());
                 }
                 Poll::Ready(reply) => {
                     // No list offers no order; the engine still checks an Order No. typed.
@@ -952,7 +952,7 @@ impl StockNoteScreen {
                 self.posting = None;
                 self.finish_post(reply);
             } else {
-                ui.ctx().request_repaint();
+                crate::ui::skeleton::poll_repaint(ui.ctx());
             }
         }
         let Some(worker) = ctx.api.as_ref() else {

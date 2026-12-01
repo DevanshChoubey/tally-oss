@@ -983,7 +983,7 @@ impl Screen for AiSettingsScreen {
 
         self.read_keys(ui, ctx);
         if self.poll_download(ctx) {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         } else if matches!(self.download, Download::Running(_)) {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(50));

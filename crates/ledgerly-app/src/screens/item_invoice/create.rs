@@ -231,7 +231,7 @@ impl ItemInvoiceScreen {
             return;
         };
         let Some(reply) = submit::settle(ticket) else {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
             return;
         };
         let name = std::mem::take(name);

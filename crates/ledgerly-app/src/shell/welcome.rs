@@ -137,6 +137,10 @@ pub(crate) fn hand_over(ctx: &mut AppCtx, mut api: Api) -> Result<(), String> {
     ctx.books = None;
     ctx.signed_in = None;
     ctx.company_file = None;
+    // Nor is the lock date the new company's; it comes with the new books.
+    ctx.lock_date = None;
+    // The chip shows no name until the opener says which one it read from the file.
+    ctx.opening = Some(crate::Opening::Unnamed);
     super::submit::note_changed();
     if let Some(previous) = ctx.api.replace(worker) {
         let _stopping = std::thread::spawn(move || drop(previous));
@@ -336,7 +340,7 @@ impl Screen for WelcomeScreen {
             ui.label("No company is open.");
         }
         if self.is_busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
             // The file is worked on another thread: the status, then Home's shape (s28).
             crate::screens::home::draw::opening(ui, "Working on the company file...");
             return ScreenAction::Stay;

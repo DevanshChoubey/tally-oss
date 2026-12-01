@@ -38,6 +38,12 @@ pub struct Chip<'a> {
     pub key: Option<&'a str>,
     /// Ink and border colour instead of `text-2` and `border` (the AI tier chip).
     pub tint: Option<Color32>,
+    /// A skeleton block this many points wide after the words, for a part not known yet (the
+    /// company chip while a company opens with no name known). The block holds no text.
+    pub skeleton: Option<f32>,
+    /// The chip's accessible name when it differs from its words (a chip whose part is a
+    /// skeleton is named for what loads).
+    pub name: Option<&'a str>,
 }
 
 /// Draws a chip reading `label` and returns its response. The hover fill appears on hover.
@@ -77,7 +83,10 @@ pub fn chip_parts(ui: &mut Ui, parts: Chip<'_>) -> Response {
         ui,
         &response,
         Role::Button,
-        &a11y::join(&[parts.bold.unwrap_or(""), parts.text]),
+        &parts.name.map_or_else(
+            || a11y::join(&[parts.bold.unwrap_or(""), parts.text]),
+            str::to_owned,
+        ),
     );
     let fill = if response.hovered() {
         t.hover
@@ -99,6 +108,14 @@ pub fn chip_parts(ui: &mut Ui, parts: Chip<'_>) -> Response {
         painter.galley(pos2(x, top), galley, ink);
         x += w + GAP;
     }
+    if let Some(w) = parts.skeleton {
+        let bar = egui::Rect::from_min_size(
+            pos2(x, mid - super::skeleton::BAR_HEIGHT / 2.0),
+            vec2(w, super::skeleton::BAR_HEIGHT),
+        );
+        super::skeleton::paint_block(ui, bar, crate::theme::RADIUS_XS);
+        x += w + GAP;
+    }
     if let (Some(k), Some(w)) = (parts.key, key_w) {
         let r = egui::Rect::from_min_size(
             pos2(x, mid - keycap::KEYCAP_HEIGHT / 2.0),
@@ -115,7 +132,7 @@ pub fn chip_parts(ui: &mut Ui, parts: Chip<'_>) -> Response {
 #[allow(
     clippy::float_arithmetic,
     clippy::cast_precision_loss,
-    reason = "adding at most four widths"
+    reason = "adding at most five widths"
 )]
 pub fn chip_width(ui: &Ui, parts: Chip<'_>) -> f32 {
     let bold_id = bold_font(ui, TEXT_META);
@@ -129,6 +146,7 @@ pub fn chip_width(ui: &Ui, parts: Chip<'_>) -> f32 {
         parts.icon.map(|_| ICON_SIZE),
         parts.bold.map(|b| measure(b, bold_id.clone())),
         (!parts.text.is_empty()).then(|| measure(parts.text, FontId::proportional(TEXT_META))),
+        parts.skeleton,
         parts.key.map(|k| keycap::width(ui, k)),
     ]
     .into_iter()

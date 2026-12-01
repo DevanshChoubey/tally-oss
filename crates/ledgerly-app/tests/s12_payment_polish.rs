@@ -209,6 +209,7 @@ fn frame(s: &mut VoucherEntryScreen, b: &Books) -> Vec<String> {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let ctx = egui::Context::default();
     let mut last = Vec::new();

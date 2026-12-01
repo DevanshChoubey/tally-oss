@@ -2481,6 +2481,7 @@ window.HI={
 "AI on this computer": "AI इसी कंप्यूटर पर",
 "AI: not set up": "AI: सेट नहीं है",
 "AI off": "AI बंद",
+"Loading the company name": "कंपनी का नाम लोड हो रहा है",
 "Change date or period (F2)": "तिथि या अवधि बदलें (F2)",
 "Change date or period (F2) has no screen yet, so it cannot open from here.": "तिथि या अवधि बदलने की स्क्रीन अभी नहीं है, इसलिए यहाँ से नहीं खुल सकती (F2)।",
 "Keyboard map (?)": "कुंजी मानचित्र (?)",

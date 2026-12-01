@@ -195,6 +195,7 @@ fn bills_that_arrive_late_still_take_the_keyboard() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let ctx = egui::Context::default();
     let mut s = open(&b);

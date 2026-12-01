@@ -277,6 +277,7 @@ fn with_the_worker_the_engine_taxes_it_and_it_saves() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let ctx = egui::Context::default();
     let frame = |s: &mut ItemInvoiceScreen, app: &mut AppCtx| {
@@ -441,6 +442,7 @@ fn alt_c_on_a_particular_with_the_worker_creates_the_ledger_in_the_store() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        opening: None,
     };
     let ctx = egui::Context::default();
     for _ in 0..2000 {
@@ -516,6 +518,7 @@ fn the_open_ledger_list_keeps_its_height_and_the_invoice_stays_in_the_window() {
             company_file: None,
             recent_dir: None,
             reset_to_home: false,
+            opening: None,
         };
         let ctx = egui::Context::default();
         for _ in 0..3 {

@@ -679,7 +679,7 @@ impl StockJournalScreen {
             .extras
             .drive_number(worker, date.map(|d| (self.draft.type_id, d)))
         {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 
@@ -690,7 +690,7 @@ impl StockJournalScreen {
                 self.posting = None;
                 self.finish_post(reply);
             } else {
-                ui.ctx().request_repaint();
+                crate::ui::skeleton::poll_repaint(ui.ctx());
             }
         }
         let Some(worker) = ctx.api.as_ref() else {
@@ -752,7 +752,7 @@ impl StockJournalScreen {
             });
         }
         if m.call.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 }

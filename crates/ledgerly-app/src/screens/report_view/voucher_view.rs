@@ -1439,16 +1439,16 @@ impl Screen for VoucherViewScreen {
         self.edoc.tick(ctx.api.as_ref(), self.id);
         self.tick_preclose();
         if self.preclose_call.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         if self.edoc.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         if self.export.is_some() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         if self.detail.is_pending() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         if self.print.preview().is_some() {
             return self.draw_print_preview(ui);

@@ -32,7 +32,7 @@ impl VoucherEntryScreen {
             self.posting = None;
             self.finish_post(reply);
         } else {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
 
@@ -77,7 +77,7 @@ impl VoucherEntryScreen {
             return;
         };
         let Some(reply) = submit::settle(ticket) else {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
             return;
         };
         let name = std::mem::take(name);

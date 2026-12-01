@@ -885,7 +885,7 @@ impl Screen for EInvoiceScreen {
             self.tick(w);
         }
         if self.is_busy() {
-            ui.ctx().request_repaint();
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let keyed = self.handle_keys(ui, worker);
         if !matches!(keyed, ScreenAction::Stay) {

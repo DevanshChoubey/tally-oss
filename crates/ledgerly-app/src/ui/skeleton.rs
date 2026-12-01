@@ -145,6 +145,21 @@ pub fn reduced(ctx: &Context) -> bool {
     motion(ctx) == Motion::Still
 }
 
+/// How long a wait leaves between two polls of its answer while Reduce motion is on.
+pub const STILL_POLL: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Asks for a frame to poll a wait (a worker ticket or a file job): the next frame, or one after
+/// [`STILL_POLL`] with Reduce motion on, so a still screen is not redrawn every frame while it
+/// waits. Use it only for polling; a frame asked for because something just changed on screen
+/// stays [`Context::request_repaint`].
+pub fn poll_repaint(ctx: &Context) {
+    if reduced(ctx) {
+        ctx.request_repaint_after(STILL_POLL);
+    } else {
+        ctx.request_repaint();
+    }
+}
+
 /// The names of the skeleton groups drawn in the current pass, or in the pass that just ended
 /// when none was drawn yet in this one. Empty when the last pass drew none.
 #[must_use]

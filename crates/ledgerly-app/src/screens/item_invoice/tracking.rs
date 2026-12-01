@@ -82,7 +82,7 @@ impl ItemInvoiceScreen {
             match ticket.poll() {
                 Poll::Pending | Poll::Taken => {
                     self.tracking.ticket = Some((key, ticket));
-                    ui.ctx().request_repaint();
+                    crate::ui::skeleton::poll_repaint(ui.ctx());
                 }
                 Poll::Ready(reply) => {
                     let rows = match reply {

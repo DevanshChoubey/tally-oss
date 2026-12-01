@@ -505,9 +505,10 @@ fn with_reduce_motion_a_waiting_screen_draws_the_same_frame_at_any_time() {
     let a = frame(&ctx, 0.3, |ui| {
         let _ = screen.ui(ui, &mut app);
     });
-    // The screen itself polls the worker each frame while it waits (it asks for a frame then,
-    // as before s28); that the skeleton asks for none with Reduce motion on is checked above in
-    // `with_reduce_motion_the_frames_are_identical_and_nothing_repaints`.
+    // The screen itself polls the worker while it waits; with Reduce motion on it asks for a
+    // frame 250 ms later, not at once (`skeleton::poll_repaint`, checked in
+    // tests/s28_company_chip.rs). That the skeleton asks for none with Reduce motion on is
+    // checked above in `with_reduce_motion_the_frames_are_identical_and_nothing_repaints`.
     let a_shapes = format!("{:?}", a.shapes);
     a.drop_without_applying_deltas();
     assert_eq!(
