@@ -217,6 +217,10 @@ pub struct AbroadRow {
     pub remittance: String,
     /// The tax was borne by the payer and the sum grossed up (1961 s.195A; 2025 s.393(10)).
     pub grossed_up: bool,
+    /// "Rate at which Tax Deducted" as the form means it (Form 27Q DD field 26, Form 144 DD
+    /// field 28); `None` while no source settles whether surcharge and cess are in it, and the
+    /// file is then refused.
+    pub file_rate: Option<Rate>,
 }
 
 /// Why the tax on a row is lower or higher than the normal rate.
@@ -652,6 +656,18 @@ fn check_abroad(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<Str
                     ),
                 ));
             }
+            if a.file_rate.is_none() {
+                return Err(Outcome::unsupported(
+                    "Statement file",
+                    format!(
+                        "the row of {}: Form {} asks the \"Rate at which Tax Deducted\", and no \
+                         source read says whether surcharge and cess are in it; the file is not \
+                         written rather than written with a guessed rate",
+                        r.name,
+                        form.number()
+                    ),
+                ));
+            }
             need("Country code of the party", &a.country, 3)?;
             need(
                 "Nature of remittance",
@@ -939,6 +955,15 @@ fn reason_code(form: StatementForm, r: &StatementRow) -> &'static str {
     }
 }
 
+/// The rate the row's record carries: a row to a non-resident carries the rate as its form
+/// means it, which [`check_abroad`] has required; any other row the rate applied.
+fn file_rate(r: &StatementRow) -> Rate {
+    r.abroad
+        .as_ref()
+        .and_then(|a| a.file_rate)
+        .unwrap_or(r.rate)
+}
+
 fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementRow) -> Record {
     let certificate = match r.reason {
         RowReason::Certificate => r.certificate.clone().unwrap_or_default(),
@@ -962,7 +987,7 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
             dd.set(24, amount(r.tax));
             dd.set(25, amount(r.tax));
             dd.set(27, ddmmyyyy(r.tax_date));
-            dd.set(28, rate(r.rate));
+            dd.set(28, rate(file_rate(r)));
             dd.set(32, reason_code(form, r));
             dd.set(33, certificate);
             if form == StatementForm::Form143 {
@@ -1000,7 +1025,7 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
             dd.set(22, amount(r.amount));
             dd.set(23, ddmmyyyy(r.date));
             dd.set(24, ddmmyyyy(r.tax_date));
-            dd.set(26, rate(r.rate));
+            dd.set(26, rate(file_rate(r)));
             dd.set(30, reason_code(form, r));
             dd.set(33, r.section_code.as_str());
             dd.set(34, certificate);

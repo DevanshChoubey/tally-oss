@@ -22,6 +22,11 @@
 //! seen failing: with the challan's split ignored, and with DD field 38 left empty, the F27Q
 //! layout failed; with the F27Q split check off, the split test failed; with remark J written as
 //! I, the remarks test failed.
+//!
+//! The rate of a row to a non-resident (F27Q DD field 26, F144 DD field 28) is laid out as the
+//! test gives it in `AbroadRow::file_rate`; these tests check the layout, not which rate the form
+//! means. With no rate given the file is refused: that test was written first and seen failing
+//! (the file was written with the income-tax rate) before the refusal was added.
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
 
@@ -684,6 +689,9 @@ fn abroad_row(form: StatementForm, d: time::Date) -> StatementRow {
             country: "264".into(),
             remittance: "99".into(),
             grossed_up: false,
+            // The writer lays out the rate it is given; which rate the form means is the
+            // caller's (see `a_row_to_a_non_resident_needs_the_rate_as_the_form_means_it`).
+            file_rate: Some(Rate(Decimal::from(30))),
         }),
         ..row(section, "", d)
     }
@@ -946,6 +954,37 @@ fn refusal(h: &StatementHeader, c: &[StatementChallan]) -> String {
     match write_statement(h, c) {
         Ok(Outcome::Unsupported(u)) => u.reason,
         other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+/// Form 27Q DD field 26 and Form 144 DD field 28, "Rate at which Tax Deducted": the format's
+/// rule text gives only the precision, not whether surcharge and cess are in the rate. With no
+/// rate given for the form, the file is refused rather than written with a guess.
+#[test]
+fn a_row_to_a_non_resident_needs_the_rate_as_the_form_means_it() {
+    for (form, fy, ch, split) in [
+        (
+            StatementForm::Form27Q,
+            2025,
+            date!(2025 - 06 - 05),
+            Some(SPLIT),
+        ),
+        (StatementForm::Form144, 2026, date!(2026 - 06 - 05), None),
+    ] {
+        let d = ch
+            .replace_day(10)
+            .unwrap()
+            .replace_month(time::Month::May)
+            .unwrap();
+        let mut r = abroad_row(form, d);
+        if let Some(a) = r.abroad.as_mut() {
+            a.file_rate = None;
+        }
+        let got = refusal(&header(form, fy), &[abroad_challan(vec![r], ch, split)]);
+        assert!(
+            got.contains("Rate at which Tax Deducted"),
+            "{form:?}: {got}"
+        );
     }
 }
 

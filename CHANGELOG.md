@@ -141,8 +141,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   --deductees-confirmed --challan-split PAYMENT=TAX,SURCHARGE,CESS`, and N on the TDS screen's
   quarterly return tab, where Ctrl+E asks that the opting-out answers are given for every
   deductee and, for Form 27Q, each challan's income-tax, surcharge and cess as the challan shows
-  them. The rate field of the file (DD field 26) is written as the income-tax rate, pending a
-  decision on whether surcharge and cess belong in it.
+  them. The Form 27Q and Form 144 files are then refused for their "Rate at which Tax
+  Deducted" field (DD field 26, Form 144 field 28): no source read says whether surcharge and
+  cess are in it, so no file is written with a guessed rate.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.

@@ -13,7 +13,10 @@
 //! ledgerly-sample/src/tds.rs `create_tds_abroad_return`), whose challan record has no split.
 //!
 //! Written with the screen code, so break-checked rather than seen failing first (each check
-//! listed in the commit message).
+//! listed in the commit message). The engine now refuses the Form 27Q and Form 144 files for DD
+//! field 26, "Rate at which Tax Deducted" (DELIBERATE, see
+//! `ledgerly-api/tests/s27_non_resident_statement.rs`): the Ctrl+E test failed under its old
+//! expectation, a written file, and now asserts the refusal notice.
 
 #![allow(
     clippy::unwrap_used,
@@ -218,16 +221,6 @@ fn answered(s: &mut TdsScreen) -> &mut ledgerly_app::screens::tds::StatementQues
     f
 }
 
-/// The written file's records, each split into its fields.
-fn records(path: &std::path::Path) -> Vec<Vec<String>> {
-    std::fs::read_to_string(path)
-        .unwrap()
-        .split("\r\n")
-        .filter(|l| !l.is_empty())
-        .map(|l| l.split('^').map(str::to_owned).collect())
-        .collect()
-}
-
 #[test]
 fn n_on_the_return_tab_shows_the_form_27q_rows() {
     let (_dir, api) = abroad_2025();
@@ -259,10 +252,9 @@ fn n_on_the_return_tab_shows_the_form_27q_rows() {
     }
 }
 
-/// The one test of this file that answers a save dialog, so no other test takes its answer.
 #[test]
 fn ctrl_e_on_form_27q_asks_the_challan_split() {
-    let (dir, api) = abroad_2025();
+    let (_dir, api) = abroad_2025();
     let mut app = app(api);
     let mut s = TdsScreen::new(date!(2025 - 11 - 21));
     settle(&mut s, &mut app, &[]);
@@ -307,31 +299,19 @@ fn ctrl_e_on_form_27q_asks_the_challan_split() {
         )
     );
 
+    // With every answer given and the split typed, the engine's writer refuses the file for
+    // DD field 26, "Rate at which Tax Deducted" (DELIBERATE: no source read says whether
+    // surcharge and cess are in it). The confirmation and the split got past the engine's own
+    // checks to reach that refusal.
     "0".clone_into(&mut s.statement_form_mut().unwrap().splits[0].surcharge);
-    let target = dir.path().join("s27_27q_screen.txt");
-    ledgerly_app::ui::dialogs::script_save_file(target.clone());
     settle(&mut s, &mut app, &[ctrl(Key::A)]);
-    let shown = ledgerly_app::ui::shown_path::shown_path(&target);
-    assert_eq!(
-        s.notice(),
-        Some(
-            format!(
-                "Statement file written to {shown}. Check it with the file validation utility \
-                 before filing."
-            )
-            .as_str()
-        )
+    let notice = s.notice().unwrap_or_default().to_owned();
+    assert!(
+        notice.starts_with("Statement file not written: ")
+            && notice.contains("Form 27Q asks the \"Rate at which Tax Deducted\""),
+        "{notice}"
     );
-    let records = records(&target);
-    let cd = records.iter().find(|r| r[1] == "CD").unwrap();
-    // CD fields 22 to 24: the split as typed.
-    assert_eq!(
-        (cd[21].as_str(), cd[22].as_str(), cd[23].as_str()),
-        ("30000.00", "0.00", "1200.00")
-    );
-    let dd = records.iter().find(|r| r[1] == "DD").unwrap();
-    // DD field 33: the section, 195; field 38: the country, 264 for the UAE.
-    assert_eq!((dd[32].as_str(), dd[37].as_str()), ("195", "264"));
+    assert!(s.statement_form_mut().is_some(), "the form stays open");
 }
 
 #[test]

@@ -8,12 +8,21 @@
 //! those of `s27_non_resident`: a firm outside India, other income, 1,00,000 x 30% = 30,000.00
 //! income-tax, surcharge nil, cess 4% = 1,200.00, deducted 31,200.00 (Part II of the First
 //! Schedule to the Finance Act 2025 and 2026, read 2026-12-01 on incometaxindia.gov.in).
-//! Pending: DD field 26 (Form 144 field 28), "Rate at which Tax Deducted", is written as the rate
-//! income-tax (field 14) was worked at, 30.0000. The format's rule text says only "Rate at which
-//! Tax is deducted, with decimal precision of 4 point" and does not say whether surcharge and cess
-//! are in it (31.2000); that value awaits the coordinator's decision. Deductee code 07 / status
-//! 7 is a firm (the PAN's fourth character F); country 264 is the United Arab Emirates
-//! (Annexure 9 of 27Q, Annexure 10 of 144).
+//! DELIBERATE: DD field 26 (Form 144 field 28), "Rate at which Tax Deducted", is refused, never
+//! written. The format's rule text gives only the precision ("decimal precision of 4 point").
+//! Read 2026-12-01 in the built-in browser, none says whether surcharge and cess are in the
+//! rate: Form No. 144 as notified (Gazette, Rule 219(1); tinpan.proteantech.in/downloads/e-tds/
+//! "FN 144-27Q.pdf"), whose Note 12 puts surcharge and cess in column (S), total tax deducted,
+//! but gives column (W), the rate, no note; the Form 27Q of the 1962 Rules on the same site
+//! (`download/27Q_04012018.pdf`), whose rate column carries no note either; the Form No. 144 FAQs
+//! and the comprehensive note on Form 27Q/144 (incometaxindia.gov.in/documents/d/guest/
+//! form-144-faqs and fn-144); Protean's e-TDS FAQs (tinpan.proteantech.in/faqs/e-tds/). The
+//! TRACES tutorials page (tdscpc.gov.in) did not render. Protean's sample 27Q file for statements
+//! up to 2009-10 (`download/uat/27QQ1_Sample.zip`) writes 20.0000 beside income-tax 2,000.00 and
+//! cess 40.00 on 10,000.00, but it is an illustration for an old format, not a rule. Writing
+//! 30.0000 or 31.2000 would be a guess, so the file is refused (wrong-number risk).
+//! Deductee code 07 / status 7 is a firm (the PAN's fourth character F); country 264 is the
+//! United Arab Emirates (Annexure 9 of 27Q, Annexure 10 of 144).
 //!
 //! Written with the code, so break-checked rather than seen failing first: with the India check
 //! off, `a_party_that_now_lives_in_india_is_refused_in_the_file` failed (country 113 written);
@@ -21,7 +30,9 @@
 //! failed; with grossing up written "Y", both file layout tests failed; with the
 //! deductees-confirmed check off, and with the split not passed from the options,
 //! `the_file_needs_the_deductees_confirmed_and_the_challan_split` failed; with an unmatched
-//! country written as 264, `a_country_the_file_list_does_not_name_is_refused` failed.
+//! country written as 264, `a_country_the_file_list_does_not_name_is_refused` failed. The two
+//! file layout tests then asserted the full CD and DD records; when the rate field was made a
+//! refusal they failed (a file came back where none may), and they now assert that refusal.
 
 #![allow(
     clippy::unwrap_used,
@@ -37,7 +48,7 @@ use std::collections::BTreeMap;
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{DeductorDetails, StatementContact};
 use ledgerly_api::tds::rules::{NonResidentAnswers, NonResidentIncome};
-use ledgerly_api::tds::statement::{ChallanSplit, StatementFile, StatementOptions};
+use ledgerly_api::tds::statement::{ChallanSplit, StatementOptions};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Clock, LedgerId, Outcome, Pan, StateCode, VoucherId};
 use ledgerly_model::{Address, Company};
@@ -134,13 +145,6 @@ fn options() -> StatementOptions {
     }
 }
 
-fn file(api: &Api, fy: i32, q: u8, o: &StatementOptions) -> StatementFile {
-    match api.non_resident_statement_file(fy, q, o).unwrap() {
-        Outcome::Value(f) => f,
-        Outcome::Unsupported(u) => panic!("{u:?}"),
-    }
-}
-
 fn refusal(api: &Api, fy: i32, q: u8, o: &StatementOptions) -> String {
     match api.non_resident_statement_file(fy, q, o).unwrap() {
         Outcome::Unsupported(u) => u.reason,
@@ -148,119 +152,31 @@ fn refusal(api: &Api, fy: i32, q: u8, o: &StatementOptions) -> String {
     }
 }
 
-fn record(count: usize, set: &[(usize, &str)]) -> String {
-    let mut f = vec![String::new(); count];
-    for (n, v) in set {
-        f[n - 1] = (*v).to_string();
-    }
-    f.join("^")
-}
-
-/// Q2 of 2025-26: the challan's own split in CD 22 to 24 (as answered), the row's in DD 14 to 16
-/// and CD 30 to 32; DD 27 "N", 33 "195", 35 "A", 36 "99", 38 "264", 49 "N".
+/// Q2 of 2025-26 with every question answered and the challan's split given: the file reaches
+/// the writer, which refuses it for DD field 26, "Rate at which Tax Deducted" (DELIBERATE: no
+/// source read says whether surcharge and cess are in it; see the file header). The record
+/// layout itself is checked in `ledgerly-tds/tests/statement_file.rs`, which gives the writer a
+/// rate.
 #[test]
-fn the_27q_file_lays_out_the_s195_row_under_its_challan() {
+fn the_27q_file_is_refused_for_its_rate_field() {
     let (_dir, mut api) = abroad_paid(date!(2025 - 08 - 01), date!(2025 - 09 - 05));
     api.set_clock(Clock::Fixed(datetime!(2025-10-10 10:00 UTC)));
-    let f = file(&api, 2025, 2, &options());
-    assert_eq!(f.form, "Form 27Q");
-    assert_eq!(f.file_name, "PNEF12345C_27Q_Q2_2025-26.txt");
-    let lines: Vec<&str> = f.text.split("\r\n").collect();
-    let bh: Vec<&str> = lines[1].split('^').collect();
-    assert_eq!((bh[4], bh[46]), ("27Q", "31200.00"), "BH fields 5 and 47");
-    let cd = record(
-        41,
-        &[
-            (1, "3"),
-            (2, "CD"),
-            (3, "1"),
-            (4, "1"),
-            (5, "1"),
-            (6, "N"),
-            (12, "00123"),
-            (16, "0510308"),
-            (18, "05092025"),
-            (22, "30000.00"),
-            (23, "0.00"),
-            (24, "1200.00"),
-            (25, "0.00"),
-            (26, "0.00"),
-            (27, "31200.00"),
-            (29, "31200.00"),
-            (30, "30000.00"),
-            (31, "0.00"),
-            (32, "1200.00"),
-            (33, "31200.00"),
-            (34, "0.00"),
-            (35, "0.00"),
-            (37, "N"),
-            (39, "0.00"),
-            (40, "200"),
-        ],
+    let r = refusal(&api, 2025, 2, &options());
+    assert!(
+        r.contains("Form 27Q asks the \"Rate at which Tax Deducted\""),
+        "{r}"
     );
-    let dd = record(
-        54,
-        &[
-            (1, "4"),
-            (2, "DD"),
-            (3, "1"),
-            (4, "1"),
-            (5, "1"),
-            (6, "O"),
-            (8, "07"),
-            (10, "AAAFS1234K"),
-            (12, "10"),
-            (13, "Shah Builders"),
-            (14, "30000.00"),
-            (15, "0.00"),
-            (16, "1200.00"),
-            (17, "31200.00"),
-            (19, "31200.00"),
-            (22, "100000.00"),
-            (23, "01082025"),
-            (24, "01082025"),
-            (26, "30.0000"),
-            (27, "N"),
-            (33, "195"),
-            (35, "A"),
-            (36, "99"),
-            (38, "264"),
-            (49, "N"),
-        ],
-    );
-    assert_eq!((lines[2], lines[3]), (cd.as_str(), dd.as_str()));
 }
 
-/// Q1 of 2026-27 (the 2025 Act): Form 144, section code 1057, status 7, country 264.
+/// Q1 of 2026-27 (the 2025 Act): Form 144, refused the same way for its DD field 28.
 #[test]
-fn tax_year_2026_27_writes_form_144() {
+fn the_form_144_file_is_refused_for_its_rate_field() {
     let (_dir, mut api) = abroad_paid(date!(2026 - 05 - 04), date!(2026 - 06 - 05));
     api.set_clock(Clock::Fixed(datetime!(2026-07-15 10:00 UTC)));
-    let f = file(&api, 2026, 1, &options());
-    assert_eq!(f.form, "Form 144");
-    let lines: Vec<&str> = f.text.split("\r\n").collect();
-    let cd: Vec<&str> = lines[2].split('^').collect();
-    assert_eq!(cd.len(), 30);
-    assert_eq!(cd[7], "31200.00", "CD field 8, the total tax");
-    let dd: Vec<&str> = lines[3].split('^').collect();
-    assert_eq!(dd.len(), 45);
-    assert_eq!(
-        (
-            dd[7], dd[11], dd[13], dd[14], dd[15], dd[16], dd[19], dd[20], dd[23], dd[27], dd[29]
-        ),
-        (
-            "AAAFS1234K",
-            "7",
-            "N",
-            "1057",
-            "99",
-            "264",
-            "100000.00",
-            "N",
-            "31200.00",
-            "30.0000",
-            "A"
-        )
+    let r = refusal(&api, 2026, 1, &options());
+    assert!(
+        r.contains("Form 144 asks the \"Rate at which Tax Deducted\""),
+        "{r}"
     );
 }
 

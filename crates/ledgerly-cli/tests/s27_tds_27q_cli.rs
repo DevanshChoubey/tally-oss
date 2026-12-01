@@ -1,17 +1,20 @@
 //! S27: `ledgerly tds return --non-resident` lists the quarter's s.195 rows with their split and
-//! country, and `ledgerly tds statement --non-resident` writes the Form 27Q file, with the
-//! challan's split given by `--challan-split`.
+//! country, and `ledgerly tds statement --non-resident` takes the challan's split from
+//! `--challan-split`; the Form 27Q file is then refused for its rate field (DD field 26,
+//! DELIBERATE: no source read says whether surcharge and cess are in it).
 //!
 //! Provenance: `derived`, as in `ledgerly-api/tests/s27_non_resident_statement.rs`: a firm in
 //! the United Arab Emirates, other income, 1,00,000 x 30% = 30,000.00, cess 4% = 1,200.00,
 //! deducted 31,200.00 (Part II of the First Schedule to the Finance Act 2025, read 2026-12-01 on
-//! incometaxindia.gov.in). Record layout from Protean's Form 27Q file format version 7.5 (read
-//! 2026-12-01): CD 22 to 24 the challan's split, DD 33 section code 195, DD 38 country 264.
+//! incometaxindia.gov.in). Protean's Form 27Q file format version 7.5 (read
+//! 2026-12-01): CD 22 to 24 are the challan's split.
 //!
 //! Written with the flags, so break-checked rather than seen failing first: with
 //! `--non-resident` ignored by `tds return`, the 27Q listing failed; with `--challan-split` not
 //! passed on, the file was refused and the written-file assertion failed; with the split's
-//! negative and more-than-two-places checks off, the malformed-split test failed.
+//! negative and more-than-two-places checks off, the malformed-split test failed. The listing
+//! test then asserted the written file's CD and DD fields; when the rate field was made a
+//! refusal it failed (exit 2), and it now asserts that refusal.
 
 #![allow(
     clippy::unwrap_used,
@@ -171,7 +174,7 @@ fn statement(file: &str, out: &str, extra: &[&str]) -> Output {
 }
 
 #[test]
-fn the_27q_rows_are_listed_and_the_file_is_written() {
+fn the_27q_rows_are_listed_and_the_file_is_refused_for_its_rate_field() {
     let (dir, file) = paid();
     let quarter = ["--year", "2025", "--quarter", "2"];
     let home = stdout(&ledgerly(
@@ -205,7 +208,9 @@ fn the_27q_rows_are_listed_and_the_file_is_written() {
         String::from_utf8_lossy(&refused.stderr)
     );
     assert!(!std::path::Path::new(out).exists());
-    let printed = stdout(&statement(
+    // With the split given, the file reaches the writer, which refuses it for DD field 26,
+    // "Rate at which Tax Deducted" (DELIBERATE; see the API test's header).
+    let refused = statement(
         &file,
         out,
         &[
@@ -214,17 +219,14 @@ fn the_27q_rows_are_listed_and_the_file_is_written() {
             "--challan-split",
             "2=30000,0,1200",
         ],
-    ));
-    assert!(printed.contains("form\tForm 27Q"), "{printed}");
-    let text = std::fs::read_to_string(out).unwrap();
-    let lines: Vec<&str> = text.split("\r\n").collect();
-    let cd: Vec<&str> = lines[2].split('^').collect();
-    let dd: Vec<&str> = lines[3].split('^').collect();
-    assert_eq!(
-        (cd[21], cd[22], cd[23], cd[26]),
-        ("30000.00", "0.00", "1200.00", "31200.00")
     );
-    assert_eq!((dd[7], dd[32], dd[37]), ("07", "195", "264"));
+    assert_eq!(refused.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        stderr.contains("Form 27Q asks the \"Rate at which Tax Deducted\""),
+        "{stderr}"
+    );
+    assert!(!std::path::Path::new(out).exists());
 }
 
 #[test]

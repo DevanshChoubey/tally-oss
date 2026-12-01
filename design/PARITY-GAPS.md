@@ -2563,10 +2563,17 @@ rate.
     on the TDS screen N on the quarterly return tab shows these rows, and Ctrl+E there asks the
     questions. The three lists (the rows, the split, the challans) show for every TDS deductor,
     empty when the quarter has no such row.
-    - **PENDING** DD field 26 (Form 144 field 28), "Rate at which Tax Deducted": written as the
-      rate income-tax was worked at (30.0000 or 35.0000). The format text does not say whether
-      surcharge and cess are in it (31.2000); the choice is open, and a DELIBERATE refusal of
-      the file is the other option.
+    - **DELIBERATE** DD field 26 (Form 144 field 28), "Rate at which Tax Deducted": the Form
+      27Q and Form 144 files are refused, so neither is written. Risk: a wrong number in a filed
+      statement, 30.0000 against 31.2000 for the same row, on our guess of whether surcharge and
+      cess are in the rate. Read 2026-12-01 and not settling it: Protean's 27Q format 7.5 and
+      Form 144 format 1.1; the Gazette text of Form No. 144 (its notes 4 and 12 put surcharge and
+      cess in the total-tax columns, and the rate column has no note) and Form 27Q of the 1962
+      Rules (tinpan.proteantech.in); the Form 144 FAQs and the note on Form 144
+      (incometaxindia.gov.in); Protean's e-TDS FAQs; Protean's sample files (27QRQ1, for
+      statements up to 2009-10, shows 20.0000 with cess 40 on 2,000 tax, an illustration only).
+      TRACES tutorials (tdscpc.gov.in) did not render. The rows, the split and the challans
+      still show; the statement form still asks its questions.
     - **NOT BUILT** a party address whose country is not in the file's country list: the file is
       refused, never given another country's code. A party whose address now names India is
       refused too: correct the address, or the voucher if the party is resident.

@@ -462,5 +462,8 @@ fn abroad_row(form: StatementForm, a: &AbroadDetail) -> Outcome<AbroadRow> {
         // The voucher credits the party with the sum less the tax, so the tax is deducted from
         // the sum, not borne by the payer and grossed up (1961 s.195A; 2025 s.393(10)).
         grossed_up: false,
+        // No source read says whether the rate includes surcharge and cess (PARITY-GAPS,
+        // DELIBERATE), so no value is given and the writer refuses the file.
+        file_rate: None,
     })
 }
