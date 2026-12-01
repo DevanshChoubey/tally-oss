@@ -2768,7 +2768,7 @@ const PAY_HEADS=[['Basic Pay','Earnings for Employees','Indirect Expenses','On A
  ['Employer ESI @ 3.25%','Employer\'s Statutory Contributions','Indirect Expenses','As Computed Value'],['House Rent Allowance','Earnings for Employees','Indirect Expenses','Flat Rate'],
  ['PF Admin Charges','Employer\'s Other Charges','Indirect Expenses','As Computed Value'],['Professional Tax','Employees\' Statutory Deductions','Duties & Taxes','As Computed Value'],
  ['Staff Salary','Earnings for Employees','Indirect Expenses','Flat Rate'],['TDS on Salary','Employees\' Statutory Deductions','Duties & Taxes','As Per Income Tax Slab']];
-const PAY_PT_RULE='From the rule pack: the slab of the employee\'s professional tax state for the month\'s salary (Maharashtra, Gujarat and West Bengal; other states are refused).';
+const PAY_PT_RULE='From the rule pack: the slab of the employee\'s professional tax state for the month\'s salary (Maharashtra, Gujarat, West Bengal, Karnataka and Telangana; other states are refused).';
 const payGap=()=>`<div style="grid-column:1/-1"></div>`;
 function payHeadTop(v){return payIn('Name',v.name,1)+payPick('Pay head type',v.type,1)
   +(v.stat?payPick('Statutory pay type',v.stat)+payIn('Registration number',''):'')

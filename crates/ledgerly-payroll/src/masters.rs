@@ -426,7 +426,7 @@ impl StatutoryType {
                 "From the rule pack: employer 3.25% and employee 0.75% of the wages within the ESI ceiling, each rounded to the next higher rupee (Social Security (Central) Rules 2026, rule 19).",
             ),
             StatutoryType::ProfessionalTax => Some(
-                "From the rule pack: the slab of the employee's professional tax state for the month's salary (Maharashtra, Gujarat and West Bengal; other states are refused).",
+                "From the rule pack: the slab of the employee's professional tax state for the month's salary (Maharashtra, Gujarat, West Bengal, Karnataka and Telangana; other states are refused).",
             ),
             StatutoryType::IncomeTax => Some(
                 "From the rule pack: the year's tax on the estimated salary under the employee's tax regime, less the tax already deducted, spread over the months left (Income-tax Act 2025 s.392).",
