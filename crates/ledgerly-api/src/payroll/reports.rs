@@ -30,7 +30,7 @@ use super::vouchers::{PostedPayroll, in_group, tax_year_start};
 use crate::error::ApiError;
 use crate::facade::Api;
 
-fn add(a: Paise, b: Paise) -> Result<Paise, ApiError> {
+pub(crate) fn add(a: Paise, b: Paise) -> Result<Paise, ApiError> {
     a.checked_add(b)
         .map_err(|e| ApiError::from(PayrollError::from(e)))
 }
@@ -351,7 +351,7 @@ fn quarter_of(month: Date) -> u8 {
     }
 }
 
-fn taxable_paid(m: &PayrollMasters, w: &PayWorking) -> Result<(Paise, Paise), ApiError> {
+pub(crate) fn taxable_paid(m: &PayrollMasters, w: &PayWorking) -> Result<(Paise, Paise), ApiError> {
     let (mut paid, mut tax) = (Paise::ZERO, Paise::ZERO);
     for l in &w.lines {
         let Some(h) = m.pay_heads.get(&l.pay_head) else {
@@ -367,7 +367,7 @@ fn taxable_paid(m: &PayrollMasters, w: &PayWorking) -> Result<(Paise, Paise), Ap
 }
 
 impl Api {
-    fn payroll_report_data(
+    pub(crate) fn payroll_report_data(
         &self,
     ) -> Result<Outcome<(PayrollMasters, Vec<PostedPayroll>)>, ApiError> {
         let posted = match self.payroll_vouchers()? {

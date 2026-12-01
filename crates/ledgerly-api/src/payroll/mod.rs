@@ -4,6 +4,7 @@
 //!   salary details, and the company's payroll settings.
 //! * [`pay_heads`]: a pay head created, altered and deleted with its ledger.
 //! * [`vouchers`]: attendance vouchers and payroll vouchers, with their auto-fill.
+//! * [`form138`]: the salary tax deposit with its challan and the Form 138 (24Q) statement file.
 //! * [`reports`]: pay slip, pay sheet, attendance sheet, payroll statement, PF, ESI and
 //!   professional tax statements, and Form 24Q and Form 16 data.
 //!
@@ -13,6 +14,7 @@
 //!
 //! Storage: every master is a `SettingChanged` event holding JSON (an empty value removes it).
 
+pub mod form138;
 pub mod masters;
 mod multi_create;
 pub mod pay_heads;

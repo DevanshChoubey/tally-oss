@@ -131,9 +131,14 @@ pub fn company() -> Company {
 
 /// A company file with the payroll ledgers and no payroll masters.
 pub fn bare_file() -> (tempfile::TempDir, Api) {
+    bare_file_with(&company())
+}
+
+/// As [`bare_file`], for `company`.
+pub fn bare_file_with(company: &Company) -> (tempfile::TempDir, Api) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("company.ledgerly");
-    let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    let mut api = Api::create(&path, company, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
     for l in [
         ledger(BASIC, "Basic Pay", ReservedGroup::IndirectExpenses),
         ledger(HRA, "House Rent Allowance", ReservedGroup::IndirectExpenses),
@@ -287,7 +292,12 @@ pub fn twelve() -> Rate {
 /// The bare file with payroll settings, two groups, three attendance types, the pay heads,
 /// three employees and their salary details from 1-4-2026.
 pub fn payroll_file() -> (tempfile::TempDir, Api) {
-    let (dir, mut api) = bare_file();
+    payroll_file_with(&company())
+}
+
+/// As [`payroll_file`], for `company`.
+pub fn payroll_file_with(company: &Company) -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = bare_file_with(company);
     ok(api
         .set_payroll_config(&PayrollConfig {
             pf_rate: twelve(),
