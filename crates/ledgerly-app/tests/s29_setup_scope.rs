@@ -150,7 +150,7 @@ fn every_feature_row_is_a_working_switch_and_the_dead_rows_are_gone() {
 
 /// The capture harness's company script (`setup_shot` in `examples/ui_snapshots.rs`, also
 /// `tests/s5_setup_look.rs`): Enter to Company, the name, two Tabs to City, the city, a Tab to
-/// the GSTIN (whose first two digits fill the state), then Tabs off the fields.
+/// the GSTIN (whose first two digits fill the state), then Tabs to the last field, the file.
 fn company_script() -> Vec<Event> {
     let tab = Event::Key {
         key: Key::Tab,
@@ -167,7 +167,9 @@ fn company_script() -> Vec<Event> {
     events.push(Event::Text("Pune".to_owned()));
     events.push(tab.clone());
     events.push(Event::Text("27ZZZZZ0000Z1ZQ".to_owned()));
-    events.extend(std::iter::repeat_n(tab, 7));
+    // State, Registration type, GST filing, Books begin, then the Company file, the step's last
+    // field: Enter there continues (round s29, UX review F-04; Tab wraps inside the form).
+    events.extend(std::iter::repeat_n(tab, 5));
     events
 }
 

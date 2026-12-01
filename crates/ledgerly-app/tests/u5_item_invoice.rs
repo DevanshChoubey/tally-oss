@@ -1858,3 +1858,66 @@ fn esc_on_the_fresh_invoice_after_a_save_closes_without_asking() {
     assert!(!s.request_leave());
     assert!(s.is_confirming_discard());
 }
+
+// ---- round s29: no error outline on the field the user is about to fill (UX review F-11) -----
+// provenance: derived from the review's recommendation: "show validation on blur, on Enter, or on
+// save, never on focus". The outline colour is the theme's `bad` token (`input.invalid`,
+// voucher_sheet.rs).
+
+/// How many rectangles one frame outlines in the theme's error colour.
+fn error_outlines(ctx: &egui::Context, s: &mut ItemInvoiceScreen, app: &mut AppCtx) -> usize {
+    fn walk(shape: &egui::Shape, bad: egui::Color32, n: &mut usize) {
+        match shape {
+            egui::Shape::Rect(r) if r.stroke.color == bad && r.stroke.width > 0.0 => *n += 1,
+            egui::Shape::Vec(v) => v.iter().for_each(|x| walk(x, bad, n)),
+            egui::Shape::Rect(_)
+            | egui::Shape::Text(_)
+            | egui::Shape::Noop
+            | egui::Shape::Circle(_)
+            | egui::Shape::Ellipse(_)
+            | egui::Shape::LineSegment { .. }
+            | egui::Shape::Path(_)
+            | egui::Shape::Band(_)
+            | egui::Shape::Mesh(_)
+            | egui::Shape::QuadraticBezier(_)
+            | egui::Shape::CubicBezier(_)
+            | egui::Shape::Callback(_) => {}
+        }
+    }
+    let bad = ledgerly_app::theme::tokens(ledgerly_app::theme::ThemeKind::Light).bad;
+    let out = ctx.run_ui(RawInput::default(), |ui| {
+        let _ = s.ui(ui, app);
+    });
+    let mut n = 0;
+    for c in &out.shapes {
+        walk(&c.shape, bad, &mut n);
+    }
+    out.drop_without_applying_deltas();
+    n
+}
+
+#[test]
+fn the_empty_qty_is_not_outlined_while_the_keyboard_is_on_its_line() {
+    let b = books();
+    let m = &b.masters;
+    let ctx = egui::Context::default();
+    ledgerly_app::theme::apply(&ctx, ledgerly_app::theme::ThemeKind::Light);
+    let mut app = app_with(&b);
+    let mut s = open(&b, T_SALES);
+    s.set_party_text("sharma");
+    s.submit(m);
+    s.draft_mut().place_text = "27".to_owned();
+    s.submit(m);
+    s.set_account_text("sales");
+    s.submit(m);
+    s.submit(m);
+    s.set_item_text(0, "widget");
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Qty(0));
+    error_outlines(&ctx, &mut s, &mut app);
+    assert_eq!(
+        error_outlines(&ctx, &mut s, &mut app),
+        0,
+        "the Qty the keyboard just reached is outlined as an error"
+    );
+}

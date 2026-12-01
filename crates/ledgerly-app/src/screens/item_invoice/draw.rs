@@ -1694,7 +1694,9 @@ impl ItemInvoiceScreen {
                 };
                 let item_flag =
                     !line.focused && cells.item.is_none() && !cells.item_text.trim().is_empty();
-                let qty_flag = cells.item.is_some() && cells.qty_text.trim().is_empty();
+                // Flagged once the keyboard leaves the line, never on arrival (UX review F-11).
+                let qty_flag =
+                    !line.focused && cells.item.is_some() && cells.qty_text.trim().is_empty();
                 // Cell numbers below are those of the widest table.
                 let Some(&c) = logical.get(c) else {
                     return;

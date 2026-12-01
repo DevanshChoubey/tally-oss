@@ -438,7 +438,8 @@ pub(super) fn sidebar(
         }
         for entry in &group.entries {
             let is_selected = selected == Some(entry.label);
-            let enabled = !no_company || works_without_company(&entry.target);
+            // The row of the screen on top is live whatever opened it.
+            let enabled = !no_company || is_selected || works_without_company(&entry.target);
             if let Some(cmd) = entry_row(ui, entry, rail, is_selected && enabled, enabled, t, tr) {
                 cmds.push(cmd);
             }

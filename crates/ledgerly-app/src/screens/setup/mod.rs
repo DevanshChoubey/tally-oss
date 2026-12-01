@@ -105,10 +105,6 @@ const LAUNCH_ICON_GAP: f32 = 10.0;
 type Created = Result<(Api, Option<String>), String>;
 
 /// The company setup wizard. Opened from the palette or the sidebar.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent flags of the wizard (focus asks, a notice the block raised, the start keys); no one state enum models them"
-)]
 pub struct SetupScreen {
     /// Clock for the financial year and the audit stamps of the new file.
     clock: Clock,
