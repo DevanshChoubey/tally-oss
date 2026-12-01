@@ -81,15 +81,23 @@ fn joined(lead: &str, rest: &Path) -> String {
 }
 
 /// `path` as a note shows it: under a folder named with [`show_paths_under`], that name; under
-/// the home folder, `~/...`; otherwise the path as it is.
+/// the home folder, `~/...`; otherwise the path as it is. A folder matches as named, or with
+/// links resolved on both sides the way [`show_paths_under`] resolves them, so a path spelled
+/// through a link the folder was not named by (such as macOS's `/var` for `/private/var`)
+/// still shows the name.
 #[must_use]
 pub fn shown_path(path: &Path) -> String {
     {
         let aliases = ALIASES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut resolved_path: Option<PathBuf> = None;
         for (folder, shown) in aliases.iter() {
             if let Ok(rest) = path.strip_prefix(folder) {
+                return joined(shown, rest);
+            }
+            let whole = resolved_path.get_or_insert_with(|| resolved(path));
+            if let Ok(rest) = whole.strip_prefix(resolved(folder)) {
                 return joined(shown, rest);
             }
         }
