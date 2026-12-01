@@ -12,7 +12,7 @@ use super::fetch::PayrollData;
 use super::salary_tax::{SalaryTaxTab, TCmd, in_quarter, payment_label, pending_in};
 use crate::i18n::Tr;
 use crate::screens::home::draw::title;
-use crate::screens::masters::form_ui::input;
+use crate::screens::masters::form_ui::{enter_moves_focus, form_id, input};
 use crate::screens::wire::unsupported_text;
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
@@ -20,6 +20,7 @@ use crate::ui::card::{card, card_flush};
 use crate::ui::keycap::keycap;
 use crate::ui::mock_table::{self, Width};
 use crate::ui::note::{NoteKind, note};
+use crate::ui::pick::{PickOption, pick};
 use crate::ui::{para, para_text, tokens};
 
 /// What a challan field not yet entered shows.
@@ -39,6 +40,42 @@ fn field(ui: &mut Ui, label: &str, value: &mut String, hint: &str) -> egui::Resp
     });
     // The closure always runs.
     out.unwrap_or_else(|| ui.label(""))
+}
+
+/// A labelled pick field of the shared form model ([`crate::ui::pick`]): typing filters
+/// `options`, Down opens the list, Enter chooses and moves on.
+fn pick_field<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    salt: &str,
+    label: &str,
+    current: &mut Option<T>,
+    options: &[PickOption<T>],
+) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        let t = tokens(ui);
+        ui.label(para_text(label, TEXT_META, t.text_2));
+        let width = ui.available_width();
+        pick(
+            ui,
+            form_id(),
+            egui::Id::unique(("payroll-salary-tax", salt)),
+            label,
+            width,
+            current,
+            options,
+            "",
+        );
+    });
+}
+
+/// The shared form keys for the open form (Enter next field, Shift+Enter back, Tab wrapping),
+/// and the first field's keyboard when the form has just opened.
+fn form_keys(ui: &Ui, tab: &mut SalaryTaxTab) {
+    let _ = enter_moves_focus(ui);
+    if tab.take_focus_first() {
+        crate::ui::form::focus_first(ui.ctx(), form_id());
+    }
 }
 
 /// The primary and Cancel buttons under a form.
@@ -201,10 +238,6 @@ fn padded(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 }
 
 /// The open form of the tab in the right column; false when none is open.
-#[allow(
-    clippy::too_many_lines,
-    reason = "the challan and statement forms, in the mock's order"
-)]
 pub(super) fn side(
     ui: &mut Ui,
     tab: &mut SalaryTaxTab,
@@ -212,6 +245,31 @@ pub(super) fn side(
     tr: &Tr,
     clicked: &mut Vec<TCmd>,
 ) -> bool {
+    // Under an id of its own, so the fields keep their ids (and the keyboard) when a notice
+    // appears above the columns.
+    ui.scope_builder(
+        egui::UiBuilder::new().scope_id(egui::Id::unique("payroll-salary-tax-side")),
+        |ui| side_body(ui, tab, data, tr, clicked),
+    )
+    .inner
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "the challan and statement forms, in the mock's order"
+)]
+fn side_body(
+    ui: &mut Ui,
+    tab: &mut SalaryTaxTab,
+    data: &PayrollData,
+    tr: &Tr,
+    clicked: &mut Vec<TCmd>,
+) -> bool {
+    let open =
+        tab.pay_form().is_some() || tab.challan_form().is_some() || tab.statement_form().is_some();
+    if open {
+        form_keys(ui, tab);
+    }
     if tab.pay_form().is_some() {
         pay_form(ui, tab, data, tr, clicked);
         return true;
@@ -226,15 +284,12 @@ pub(super) fn side(
             pair(
                 ui,
                 |ui| {
-                    let r = field(
+                    field(
                         ui,
                         &tr.t("payroll.tax.bsr"),
                         &mut f.bsr,
                         &tr.t("payroll.tax.bsr_hint"),
                     );
-                    if std::mem::take(&mut f.focus) {
-                        r.request_focus();
-                    }
                 },
                 |ui| {
                     field(
@@ -299,18 +354,17 @@ pub(super) fn side(
             ui.add_space(8.0);
             field(ui, &tr.t("payroll.f138.sequence"), &mut f.sequence, "");
             ui.add_space(10.0);
-            let options = [tr.t("payroll.f138.no"), tr.t("payroll.f138.yes")];
-            let refs: Vec<&str> = options.iter().map(String::as_str).collect();
-            let chosen = match f.earlier_regular {
-                Some(false) => 0,
-                Some(true) => 1,
-                None => usize::MAX,
-            };
-            if let Some(i) =
-                crate::screens::tds::plist(ui, &tr.t("payroll.f138.earlier"), &refs, chosen)
-            {
-                clicked.push(TCmd::Earlier(i == 1));
-            }
+            let options = [
+                PickOption::new(false, tr.t("payroll.f138.no")),
+                PickOption::new(true, tr.t("payroll.f138.yes")),
+            ];
+            pick_field(
+                ui,
+                "earlier",
+                &tr.t("payroll.f138.earlier"),
+                &mut f.earlier_regular,
+                &options,
+            );
             ui.add_space(10.0);
             field(
                 ui,
@@ -364,12 +418,6 @@ fn pay_form(
             },
         );
         ui.add_space(8.0);
-        let no_bank = tr.t("payroll.tax.no_bank");
-        let banks: Vec<&str> = if data.banks.is_empty() {
-            vec![no_bank.as_str()]
-        } else {
-            data.banks.iter().map(|(_, n)| n.as_str()).collect()
-        };
         let at = f.bank;
         pair(
             ui,
@@ -379,10 +427,21 @@ fn pay_form(
             |_| {},
         );
         ui.add_space(8.0);
-        // The bank list takes the card's width, so a long ledger name is not cut.
-        let picked = crate::screens::tds::plist(ui, &tr.t("payroll.tax.bank"), &banks, at);
-        if let Some(i) = picked {
-            clicked.push(TCmd::Bank(i));
+        // The bank takes the card's width, so a long ledger name is not cut.
+        if data.banks.is_empty() {
+            note(ui, NoteKind::Warn, &tr.t("payroll.tax.no_bank"));
+        } else {
+            let banks: Vec<PickOption<usize>> = data
+                .banks
+                .iter()
+                .enumerate()
+                .map(|(i, (_, name))| PickOption::new(i, name.clone()))
+                .collect();
+            let mut chosen = Some(at);
+            pick_field(ui, "bank", &tr.t("payroll.tax.bank"), &mut chosen, &banks);
+            if let Some(i) = chosen {
+                f.bank = i;
+            }
         }
         ui.add_space(12.0);
         let head = [

@@ -2957,7 +2957,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
    if(st.startsWith('salary-tax-pay'))side=`<div class="card pad"><h2>Salary tax payment</h2><div class="grid g2" style="margin:8px 0 12px">
      <div class="fld"><label>Deductions from</label><input aria-label="Deductions from" value="01-10-2026"></div><div class="fld"><label>to</label><input aria-label="Deductions to" value="31-12-2026"></div>
      <div class="fld"><label>Payment date</label><input aria-label="Payment date" value="21-11-2026"></div><div></div></div>
-     <div style="margin:0 0 12px">${plist('Paid from',['Krishna Sahakari Bank A/c'],'Krishna Sahakari Bank A/c')}</div>
+     <div class="fld" style="margin:0 0 12px"><label>Paid from</label><input aria-label="Paid from" value="Krishna Sahakari Bank A/c"></div>
      <table class="t"><thead><tr><th>Date</th><th>Employee</th><th class="num">Pending</th></tr></thead><tbody>
      <tr class="sel"><td>${fmtDate('31-10-2026')}</td><td>Meera Shah</td><td class="num">${inr(R(13867))}</td></tr>
      ${st==='salary-tax-pay'?`<tr class="total"><td colspan="2">Total ${prov('eng','engine')}</td><td class="num">${inr(R(13867))}</td></tr>`:''}</tbody></table>${st==='salary-tax-pay-loading'?skelLines('Loading Total',1,[100]):''}
@@ -2971,7 +2971,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
      <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`;
    else if(st==='form138'||st==='form138-refused')side=`<div class="card pad"><h2>Statement file, Form 138, October to December 2026</h2><div style="display:grid;gap:10px;margin-top:8px">
      <div class="fld"><label>File sequence No.</label><input aria-label="File sequence No." value="1"></div>
-     ${plist('Regular statement filed for an earlier quarter',['No','Yes'],st==='form138-refused'?'No':'')}
+     <div class="fld"><label>Regular statement filed for an earlier quarter</label><input aria-label="Regular statement filed for an earlier quarter" value="${st==='form138-refused'?'No':''}"></div>
      <div class="fld"><label>Token No. of that statement</label><input aria-label="Token No. of that statement" value=""><span class="hint">15 digits, when Yes</span></div></div>
      <p class="meta" style="margin-top:10px">The rest of the file comes from the books: the company and deductor details, the rows and the salary challans. Employees with no tax deducted in the quarter are left out and named.</p>
      <div class="actions" style="margin-top:10px"><button class="btn primary">${ic('save')}Write the file ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`;
@@ -3077,9 +3077,9 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='process'||st==='process-dates')return [['','Process salary'],['F4','Group'],['Ctrl+A','Post'],['1-7','Tabs'],['Esc','Back']];
   if(st==='pick-employee'||st==='pick-month')return [['',st==='pick-employee'?'Employees':'Months'],['Up/Down','Move'],['Enter','Choose'],['Esc','Close']];
   if(st==='income-tax'||st==='form138-written')return [['','Income tax'],['Q','Quarter'],['Alt+C','Pay tax'],['Enter','Challan'],['Ctrl+E','Statement file'],['F4','Employee'],['1-7','Tabs'],['Esc','Back']];
-  if(st.startsWith('salary-tax-pay'))return [['','Salary tax payment'],['Tab','Next field'],['Up/Down','Choose'],['Ctrl+A','Post'],['Esc','Cancel']];
-  if(st==='salary-challan')return [['','Challan'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];
-  if(st==='form138'||st==='form138-refused')return [['','Statement file'],['Tab','Next field'],['Ctrl+A','Write'],['Esc','Cancel']];
+  if(st.startsWith('salary-tax-pay'))return [['','Salary tax payment'],['Enter','Next field'],['Ctrl+A','Post'],['Esc','Cancel']];
+  if(st==='salary-challan')return [['','Challan'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='form138'||st==='form138-refused')return [['','Statement file'],['Enter','Next field'],['Ctrl+A','Write'],['Esc','Cancel']];
   if(st==='pay-slip')return [['','Payroll'],['1-7','Tabs'],['Alt+F2','Period'],['F4','Employee'],['Ctrl+F4','Process'],['Esc','Back']];
   return [['','Payroll'],['1-7','Tabs'],['Alt+F2','Period'],['F4','Group'],['Ctrl+F4','Process'],['Esc','Back']]}
 };

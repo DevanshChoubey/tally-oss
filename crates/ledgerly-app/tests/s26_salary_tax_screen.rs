@@ -27,6 +27,14 @@
 //! its card wired into the screen, the test failed on its first assertion: no "Salary tax paid
 //! for the quarter" among the painted texts. The quarter 4 test failed on its unwrap of the
 //! statement form, which Ctrl+E did not yet open.
+//!
+//! Later, each seen failing before its change: before the forms answered from the keyboard,
+//! Down in the statement form left the earlier-quarter answer at None where Some(false) was
+//! expected; held behind a busy worker, the payment's total drew no skeleton
+//! (`skeleton::shown` was empty, not `["Loading Total"]`); before the forms took the shared
+//! form and pick keys (`ui::form`, `ui::pick`), the first Enter on the statement form left the
+//! earlier-quarter answer at None where Some(false) was expected, and the hints read Tab Next
+//! field and Up/Down Choose where Enter Next field was expected.
 
 #![allow(
     clippy::unwrap_used,
@@ -112,10 +120,18 @@ fn plain(k: Key) -> Event {
     key(k, Modifiers::NONE)
 }
 
+thread_local! {
+    /// One context for the whole flow, so the keyboard focus and the pick fields' lists carry
+    /// from one key to the next, as in the window.
+    static CTX: egui::Context = egui::Context::default();
+}
+
 /// Runs frames until the screen has its figures; `events` go in one frame, then frames run
-/// until the screen is settled again. Returns what the last frame painted.
+/// until the screen is settled again, and two more so a focus move lands. Returns what the last
+/// frame painted.
 fn settle(screen: &mut PayrollScreen, app: &mut AppCtx, events: &[Event]) -> Vec<String> {
-    let ctx = egui::Context::default();
+    let ctx = CTX.with(Clone::clone);
+    let mut tail = 2;
     let mut painted = Vec::new();
     let mut delivered = events.is_empty();
     for _ in 0..2000 {
@@ -138,7 +154,11 @@ fn settle(screen: &mut PayrollScreen, app: &mut AppCtx, events: &[Event]) -> Vec
             continue;
         }
         if delivered && !screen.busy() {
-            break;
+            if tail == 0 {
+                break;
+            }
+            tail -= 1;
+            continue;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
@@ -265,6 +285,19 @@ fn salary_tax_is_paid_its_challan_entered_and_the_form_138_file_written() {
 
     // Ctrl+E before the challan is entered: refused, naming the payment.
     settle(&mut s, &mut app, &[key(Key::E, Modifiers::COMMAND)]);
+    // The hints name the shared form keys (mock payroll.form138: "Enter Next field"), and no
+    // Up/Down of its own.
+    let tr = ledgerly_app::i18n::Tr::default();
+    let hints: Vec<(String, String)> = s.keys(&tr).into_iter().map(|h| (h.keys, h.label)).collect();
+    assert_eq!(
+        hints,
+        [
+            ("Enter", "Next field"),
+            ("Ctrl+A", "Write"),
+            ("Esc", "Cancel")
+        ]
+        .map(|(k, l)| (k.to_string(), l.to_string()))
+    );
     let q = s.salary_tax_mut().statement_form_mut().unwrap();
     assert_eq!(q.sequence, "1");
     assert_eq!(q.earlier_regular, None);
@@ -274,14 +307,23 @@ fn salary_tax_is_paid_its_challan_entered_and_the_form_138_file_written() {
         s.notice(),
         Some("Answer every question of the statement file first.")
     );
-    // Down answers the earlier-quarter question from the keyboard: its first choice, No; Down
-    // again, Yes; Up, No.
-    settle(&mut s, &mut app, &[plain(Key::ArrowDown)]);
+    // The shared form keys (ui::form, ui::pick): the sequence field has the keyboard; Enter
+    // moves to the earlier-quarter pick field, which lists No and Yes with No highlighted;
+    // Enter chooses No. Shift+Enter goes back, Down and Enter choose Yes; back again, Up and
+    // Enter, No.
     let answer = |s: &PayrollScreen| s.salary_tax().statement_form().unwrap().earlier_regular;
+    let shift_enter = key(Key::Enter, Modifiers::SHIFT);
+    settle(&mut s, &mut app, &[plain(Key::Enter)]);
+    assert_eq!(answer(&s), None);
+    settle(&mut s, &mut app, &[plain(Key::Enter)]);
     assert_eq!(answer(&s), Some(false));
+    settle(&mut s, &mut app, std::slice::from_ref(&shift_enter));
     settle(&mut s, &mut app, &[plain(Key::ArrowDown)]);
+    settle(&mut s, &mut app, &[plain(Key::Enter)]);
     assert_eq!(answer(&s), Some(true));
+    settle(&mut s, &mut app, &[shift_enter]);
     settle(&mut s, &mut app, &[plain(Key::ArrowUp)]);
+    settle(&mut s, &mut app, &[plain(Key::Enter)]);
     assert_eq!(answer(&s), Some(false));
     settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
     assert_eq!(

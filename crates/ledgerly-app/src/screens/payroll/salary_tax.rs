@@ -49,8 +49,6 @@ pub struct ChallanForm {
     pub interest: String,
     /// Fee paid by the challan, as typed.
     pub fee: String,
-    /// The BSR code takes the keyboard on the next frame.
-    pub focus: bool,
 }
 
 /// The questions the Form 138 file asks that the books do not answer.
@@ -95,10 +93,6 @@ pub(super) enum TCmd {
     Save,
     /// Esc or Cancel: close the form.
     Close,
-    /// A bank of the payment form was clicked.
-    Bank(usize),
-    /// An answer to "a regular statement was filed for an earlier quarter" was clicked.
-    Earlier(bool),
 }
 
 /// A payment's request, once every field reads.
@@ -140,6 +134,9 @@ pub struct SalaryTaxTab {
     preview: Latest<Result<Paise, String>>,
     /// The request the preview was asked for, and its answer once given.
     previewed: Option<(PayRequest, Option<Result<Paise, String>>)>,
+    /// A form just opened: its first field takes the keyboard when it is next drawn
+    /// ([`crate::ui::form::focus_first`]).
+    focus_first: bool,
 }
 
 /// The payments whose deductions end in `dates` (a payment belongs to the quarter of the
@@ -332,6 +329,7 @@ impl SalaryTaxTab {
                         date: date_text(today),
                     });
                     self.previewed = None;
+                    self.focus_first = true;
                 }
             }
             TCmd::Challan => {
@@ -353,8 +351,8 @@ impl SalaryTaxTab {
                         } else {
                             String::new()
                         },
-                        focus: true,
                     });
+                    self.focus_first = true;
                 }
             }
             TCmd::Statement => {
@@ -363,45 +361,22 @@ impl SalaryTaxTab {
                     earlier_regular: None,
                     previous_token: String::new(),
                 });
+                self.focus_first = true;
             }
-            TCmd::Down => self.step(true, listed.len(), cx.banks.len()),
-            TCmd::Up => self.step(false, listed.len(), cx.banks.len()),
+            TCmd::Down => self.row = (self.row + 1).min(listed.len().saturating_sub(1)),
+            TCmd::Up => self.row = self.row.saturating_sub(1),
             TCmd::Close => {
                 self.mode = Mode::List;
                 self.previewed = None;
-            }
-            TCmd::Bank(i) => {
-                if let Mode::Pay(f) = &mut self.mode {
-                    f.bank = i;
-                }
-            }
-            TCmd::Earlier(yes) => {
-                if let Mode::Statement(f) = &mut self.mode {
-                    f.earlier_regular = Some(yes);
-                }
             }
             TCmd::Save => return self.save(cx, worker, tr),
         }
         None
     }
 
-    /// Down (`down`) or Up: the next or previous payment in the list of `rows`, bank of `banks`
-    /// in the payment form, or answer in the statement form.
-    fn step(&mut self, down: bool, rows: usize, banks: usize) {
-        let next = |at: usize, len: usize| {
-            if down {
-                (at + 1).min(len.saturating_sub(1))
-            } else {
-                at.saturating_sub(1)
-            }
-        };
-        match &mut self.mode {
-            Mode::List => self.row = next(self.row, rows),
-            Mode::Pay(f) => f.bank = next(f.bank, banks),
-            // No, then Yes, as the list shows them; the first press picks No.
-            Mode::Statement(f) => f.earlier_regular = Some(f.earlier_regular.is_some() && down),
-            Mode::Challan(_) => {}
-        }
+    /// Whether a form just opened, so its first field is to take the keyboard; asking clears it.
+    pub(super) fn take_focus_first(&mut self) -> bool {
+        std::mem::take(&mut self.focus_first)
     }
 
     /// Ctrl+A: posts the payment, saves the challan or asks for the file, on the worker.
@@ -680,6 +655,7 @@ fn post(api: &mut Api, request: PayRequest) -> Result<(String, Paise), String> {
 pub(super) fn read_keys(ui: &egui::Ui, tab: &SalaryTaxTab, on_tab: bool) -> Vec<TCmd> {
     use egui::{Key, Modifiers};
     let typing = ui.ctx().egui_wants_keyboard_input();
+    let list_open = crate::ui::pick::focused_list_open(ui.ctx());
     let mut out = Vec::new();
     ui.ctx().input_mut(|i| match &tab.mode {
         Mode::Pay(_) | Mode::Challan(_) | Mode::Statement(_) => {
@@ -687,18 +663,9 @@ pub(super) fn read_keys(ui: &egui::Ui, tab: &SalaryTaxTab, on_tab: bool) -> Vec<
             if save | i.consume_key(Modifiers::COMMAND, Key::S) {
                 out.push(TCmd::Save);
             }
-            if i.consume_key(Modifiers::NONE, Key::Escape) {
+            // The first Esc closes an open pick list (ui::pick); the next closes the form.
+            if !list_open && i.consume_key(Modifiers::NONE, Key::Escape) {
                 out.push(TCmd::Close);
-            }
-            // Up and Down choose in the form's list (the bank, or the earlier-quarter answer)
-            // while no field takes the keys.
-            if !typing {
-                if i.consume_key(Modifiers::NONE, Key::ArrowDown) {
-                    out.push(TCmd::Down);
-                }
-                if i.consume_key(Modifiers::NONE, Key::ArrowUp) {
-                    out.push(TCmd::Up);
-                }
             }
         }
         Mode::List if on_tab => {

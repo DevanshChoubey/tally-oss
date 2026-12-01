@@ -5026,7 +5026,8 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::E, Modifiers::COMMAND)])
             .wait(10)
             .expect("Payroll", None),
-        // ... answered No and written through the save dialog.
+        // ... answered No (Enter to the pick field, Enter chooses No) and written through the
+        // save dialog.
         shot("payroll.form138-written", &[palette])
             .on(Fixture::PayrollFiled)
             .query("Payroll")
@@ -5056,14 +5057,16 @@ fn light_shots() -> Vec<Shot> {
             .wait(60)
             .press(&[(Key::E, Modifiers::COMMAND)])
             .wait(10)
-            .press(&[(Key::ArrowDown, NONE)])
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .press(&[(Key::Enter, NONE)])
             .wait(10)
             .script_save(SaveTarget::Form138)
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(60)
             .expect("Payroll", None),
-        // Payment 7 posted, its challan not entered: Ctrl+E answered No, and Ctrl+A is refused,
-        // naming the payment.
+        // Payment 7 posted, its challan not entered: Ctrl+E, Enter and Enter answer No, and
+        // Ctrl+A is refused, naming the payment.
         shot("payroll.form138-refused", &[palette])
             .on(Fixture::PayrollFiled)
             .query("Payroll")
@@ -5079,7 +5082,9 @@ fn light_shots() -> Vec<Shot> {
             .wait(60)
             .press(&[(Key::E, Modifiers::COMMAND)])
             .wait(10)
-            .press(&[(Key::ArrowDown, NONE)])
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .press(&[(Key::Enter, NONE)])
             .wait(5)
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(60)

@@ -150,7 +150,7 @@ fn area(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
 
 /// A caption over a bordered list of choices with the chosen one marked (the mock's `.plist`).
 /// Returns the place of a clicked choice.
-pub(crate) fn plist(ui: &mut Ui, label: &str, options: &[&str], chosen: usize) -> Option<usize> {
+fn plist(ui: &mut Ui, label: &str, options: &[&str], chosen: usize) -> Option<usize> {
     let mut clicked = None;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
