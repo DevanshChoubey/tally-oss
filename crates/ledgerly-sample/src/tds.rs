@@ -15,7 +15,8 @@ use ledgerly_api::tds::masters::{
     TdsLedgerRole,
 };
 use ledgerly_api::tds::rules::{
-    DeducteeType, DeductorOffice, DeductorStatus, PayeeAge, TcsNature, TdsNature,
+    DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, NonResidentIncome, PayeeAge,
+    TcsNature, TdsNature,
 };
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{
@@ -483,6 +484,50 @@ fn sales_ledger(id: LedgerId, name: &str) -> Result<Ledger, SampleError> {
         reverse_charge: false,
     });
     Ok(l)
+}
+
+/// The TDS sample with Deccan Civil Contractors' address in the United Arab Emirates and its
+/// answers for a party outside India given (other income, no treaty rate claimed, within the
+/// first surcharge threshold), so its next bill is worked under s.195 (2025 Act s.393(2) Table
+/// Sl. 17). Its earlier bills keep the workings they were saved with. The mock's
+/// `journal.tds-abroad` enters such a bill.
+///
+/// # Errors
+/// As [`create_tds`].
+pub fn create_tds_abroad(path: &Path, clock: Clock) -> Result<Api, SampleError> {
+    let mut api = create_tds(path, clock)?;
+    let books = accept("books", api.books().map_err(api_step("books"))?)?;
+    let mut ledger = books
+        .masters
+        .ledgers
+        .get(&CONTRACTOR)
+        .cloned()
+        .ok_or_else(|| value("ledger", "Deccan Civil Contractors is missing"))?;
+    let Some(party) = ledger.party.as_mut() else {
+        return Err(value(
+            "ledger",
+            "Deccan Civil Contractors has no party details",
+        ));
+    };
+    "United Arab Emirates".clone_into(&mut party.address.country);
+    accept(
+        "Deccan Civil Contractors abroad",
+        api.execute(Command::AlterLedger(ledger))
+            .map_err(api_step("Deccan Civil Contractors abroad"))?,
+    )?;
+    accept(
+        "answers for a party outside India",
+        api.set_tds_non_resident(
+            CONTRACTOR,
+            NonResidentAnswers {
+                income: Some(NonResidentIncome::OtherIncome),
+                treaty_claimed: Some(false),
+                within_surcharge_threshold: Some(true),
+            },
+        )
+        .map_err(api_step("answers for a party outside India"))?,
+    )?;
+    Ok(api)
 }
 
 /// The TDS sample with TCS enabled as well, on the same company registered for GST in

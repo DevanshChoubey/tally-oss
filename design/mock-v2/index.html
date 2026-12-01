@@ -547,6 +547,7 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"payroll.salary-refused","kind":"validation-error","hash":"screen=payroll&state=salary-refused","title":"Payroll, salary details refused","description":"Employer ESI moved above Professional Tax and saved: the engine refuses the order, since the ESI contribution comes after every earning and employee deduction, and the form stays open."},
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
+ {"id":"journal.tds-abroad","kind":"happy","hash":"screen=journal&state=tds-abroad","title":"Journal with TDS, party outside India","description":"The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."},
 {"id":"journal.forex-class-pick","kind":"happy","hash":"screen=journal&state=forex-class-pick","title":"Journal, choosing the voucher class","description":"F7 on a Journal type with a class for forex gain/loss adjustments asks for the voucher class first: Not Applicable or Forex Gain Or Loss, the cursor on the class."},
 {"id":"journal.forex-class","kind":"happy","hash":"screen=journal&state=forex-class","title":"Journal in the forex gain/loss class","description":"F7 with the class Forex Gain Or Loss: the ledgers with a forex gain or loss on 21 Nov 2026, each with the engine's amount; the Dollar Account is not selected and Gulf Agro Imports is, so saving posts Gulf Agro Imports Dr 1,000.00 and Forex Gain/Loss Cr 1,000.00."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Voucher SI/0412 read-only, with its audit line."},
@@ -3791,8 +3792,13 @@ SCREENS['debit-note'] = noteScreen('debit');
 /* journal. Hand check, default: freight paid recorded as Purchases, moved to Freight inward: 1,840.00 both sides.
    Validation: credit 1,480.00 against debit 1,840.00: the difference 360.00 is what the entry is short. */
 /* journal.tds: a contract bill of 21 Nov 2026 in the TDS company (worked out with SCREENS.tds above):
-   Alt+T shows the engine's working; saving posts these lines. */
-function tdsJournal(){
+   Alt+T shows the engine's working; saving posts these lines.
+   journal.tds-abroad: the same bill with Deccan Civil Contractors' address in the United Arab Emirates and its
+   answers given. Hand check (Income-tax Act 2025 s.393(2) Table Sl. 17; Finance Act 2026 First Schedule Part II
+   1(b)(ii)(N) "the whole of the other income" 30%, surcharge nil within one crore rupees for a firm, cess 4%,
+   read 2026-12-01): 20,000.00 x 30% = 6,000.00; cess 4% of 6,000.00 = 240.00; tax 6,240.00; the party is
+   credited 20,000.00 - 6,240.00 = 13,760.00. */
+function tdsJournal(abroad){
   const line=(n,led,side,grp,amt,act)=>`<tr class="${act?'active':''}"><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
   return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0005</span>`,'F7 · debit and credit lines, no cash or bank account set once · the entry must balance before it saves',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
@@ -3802,13 +3808,18 @@ function tdsJournal(){
     <tr><td class="n">3</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Shed repairs, November bill"></div>
      <div class="card pad" style="margin:0"><h2>TDS ${prov('eng','engine')}</h2><table class="t"><tbody>
-      <tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr>
+      ${abroad?`<tr><td class="t2">Provision</td><td>393(2) Sl. 17</td></tr>
+      <tr><td class="t2">Kind of income</td><td>Other income</td></tr>
+      <tr><td class="t2">Deductee</td><td>Firm, outside India: 30%</td></tr>`:`<tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr>
       <tr><td class="t2">Nature of payment</td><td>Payments to contractors</td></tr>
-      <tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr>
+      <tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr>`}
       <tr><td class="t2">This bill</td><td class="num">${inr(R(20000))}</td></tr>
       <tr><td class="t2">Year to date</td><td class="num">${inr(R(130000))}</td></tr>
-      <tr class="total"><td>Tax</td><td class="num">${inr(R(400))}</td></tr></tbody></table>
-      <p class="meta" style="margin:8px 0 0">Saving posts TDS on contracts Cr ${inr(R(400))} and Deccan Civil Contractors Cr ${inr(R(19600))}.</p></div></div>
+      ${abroad?`<tr><td class="t2">Income-tax</td><td class="num">${inr(R(6000))}</td></tr>
+      <tr><td class="t2">Surcharge</td><td class="num">${inr(0)}</td></tr>
+      <tr><td class="t2">Health and Education Cess</td><td class="num">${inr(R(240))}</td></tr>`:''}
+      <tr class="total"><td>Tax</td><td class="num">${inr(R(abroad?6240:400))}</td></tr></tbody></table>
+      <p class="meta" style="margin:8px 0 0">Saving posts TDS on contracts Cr ${inr(R(abroad?6240:400))} and Deccan Civil Contractors Cr ${inr(R(abroad?13760:19600))}.</p></div></div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(R(20000))}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(R(20000))}</span></div>
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
   </div>`;
@@ -3849,7 +3860,7 @@ function forexClassJournal(){
 }
 SCREENS.journal = {title:'Journal',default:'default',
  render(st){
-  if(st==='tds')return tdsJournal();
+  if(st==='tds'||st==='tds-abroad')return tdsJournal(st==='tds-abroad');
   if(st==='forex-class')return forexClassJournal();
   if(st==='forex-class-pick')return forexClassPick();
   const bad = st==='validation-error', bw = st==='bill-wise';
@@ -3877,7 +3888,7 @@ SCREENS.journal = {title:'Journal',default:'default',
  back(){return hashFor('home')},
  keys(st){if(st==='forex-class-pick')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Enter','Choose the class'],['Esc','Back']];
   if(st==='forex-class')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Space','Select or clear'],['Ctrl+A','Save'],['Esc','Back to the voucher class']];
-  return st==='tds'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
+  return st==='tds'||st==='tds-abroad'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* contra, CT/0022: cash paid into the Saptagiri account. Hand check: 30,000.00 both sides.

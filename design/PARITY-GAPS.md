@@ -2485,8 +2485,8 @@ rate.
   interest role. Building an exemption list from the party's name or group would guess; the
   risk is a deduction on interest the Act exempts when the user gives such a ledger the role.
 - **BUILT** TDS on a sum to a non-resident (1961 s.195; from 1-4-2026 the 2025 Act
-  s.393(2) Table Sl. 17) for a deductee whose address names a country other than India (or a
-  name not on the country list), whatever the expense ledger's nature: every nature in the pack
+  s.393(2) Table Sl. 17) for a deductee whose address names a country on the list other than
+  India, whatever the expense ledger's nature: every nature in the pack
   deducts on a sum paid to a resident (s.194A(1), 194C(1), 194H, 194J(1), 194Q(1), 194R(1),
   194S(1), each opening "to a resident" or "to any resident"; incometaxindia.gov.in/income-tax-act,
   1961 Act as amended by Finance Act 2024 (No. 2), read 2026-12-01). Built: other income (Part II
@@ -2496,7 +2496,9 @@ rate.
   s.2(12); Finance Act 2025 s.2(5), s.2(12); Finance Act 2026 s.3(7), s.3(16); all read
   2026-12-01 on incometaxindia.gov.in). The party's answers the books do not hold are asked
   (`ledgerly tds ledger --non-resident-income --treaty-claimed --within-surcharge-threshold`, or
-  the app's role form), and the voucher is refused until they are answered.
+  the app's role form), and the voucher is refused until they are answered. The voucher's TDS
+  card shows the kind of income, the income-tax, surcharge and cess. A country name not on the
+  list is refused outright: it cannot be told from a misspelt "India".
   - **NOT BUILT** treaty rates (s.90, s.90A; 2025 Act s.159): a claimed treaty rate is refused;
     no treaty table was read.
   - **NOT BUILT** the other Part II lines (interest, royalty, fees for technical services,

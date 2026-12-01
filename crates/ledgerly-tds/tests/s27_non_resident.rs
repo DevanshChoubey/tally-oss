@@ -86,6 +86,7 @@ fn other_income_to_a_non_resident_person_is_30_per_cent_plus_4_per_cent_cess_in_
             let w = worked(&input(day, kind, rupees(100_000)));
             assert_eq!(w.regime, regime, "{day}");
             assert_eq!(w.provision, provision, "{day}");
+            assert_eq!(w.income, NonResidentIncome::OtherIncome, "{day}");
             assert_eq!(w.rate, Rate(Decimal::from(30)), "{day} {kind:?}");
             assert_eq!(w.income_tax, rupees(30_000), "{day} {kind:?}");
             assert_eq!(w.surcharge, Paise::new(0), "{day} {kind:?}");

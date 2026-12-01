@@ -627,6 +627,9 @@ enum Fixture {
     /// The TDS sample registered for GST with TCS enabled
     /// ([`ledgerly_sample::tds::create_tds_with_tcs`]): the mock's `sales-invoice.tcs`.
     TdsTcs,
+    /// The TDS sample with Deccan Civil Contractors outside India
+    /// ([`ledgerly_sample::tds::create_tds_abroad`]): the mock's `journal.tds-abroad`.
+    TdsAbroad,
     /// Krishna Valley Pump Assembly, the payroll sample
     /// ([`ledgerly_sample::payroll::create_payroll`]): the mock's `payroll.*` states.
     Payroll,
@@ -802,6 +805,11 @@ impl Fixture {
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
             Fixture::Tds => Some(tds_file(dir, true)),
             Fixture::TdsNotEnabled => Some(tds_file(dir, false)),
+            Fixture::TdsAbroad => {
+                let path = dir.join("snapshot-tds-abroad.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                Some(ledgerly_sample::tds::create_tds_abroad(&path, sample_clock()).unwrap())
+            }
             Fixture::TdsTcs => {
                 let path = dir.join("snapshot-tds-tcs.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -932,6 +940,7 @@ impl Fixture {
                     | Fixture::Tds
                     | Fixture::TdsNotEnabled
                     | Fixture::TdsTcs
+                    | Fixture::TdsAbroad
                     | Fixture::Payroll
                     | Fixture::PayrollNotSet
                     | Fixture::PayrollOff
@@ -1075,6 +1084,7 @@ impl Fixture {
             | Fixture::Tds
             | Fixture::TdsNotEnabled
             | Fixture::TdsTcs
+            | Fixture::TdsAbroad
             | Fixture::Payroll
             | Fixture::PayrollNotSet
             | Fixture::PayrollOff
@@ -7358,6 +7368,20 @@ fn light_shots() -> Vec<Shot> {
         // TDS sample, and Alt+T for the engine's working.
         shot("journal.tds", &[(Key::F7, NONE)])
             .on(Fixture::Tds)
+            .type_text("Contract charges")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("20000")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Deccan Civil")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Shed repairs, November bill")
+            .press(&[(Key::T, Modifiers::ALT)])
+            .wait(60)
+            .expect("Journal", None),
+        // S27: the same bill with Deccan Civil Contractors' address in the United Arab Emirates
+        // and its answers given: Alt+T shows the s.195 (2025 s.393(2) Sl. 17) working.
+        shot("journal.tds-abroad", &[(Key::F7, NONE)])
+            .on(Fixture::TdsAbroad)
             .type_text("Contract charges")
             .press(&[(Key::Enter, NONE)])
             .type_text("20000")

@@ -1,6 +1,6 @@
 # App against mock
 
-1156 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1159 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -387,6 +387,7 @@
 | dark | import.pulled-again | 0.6636 |
 | light | balance-sheet.voucher-irn-cancel | 0.6637 |
 | light | ai.ai-settings.cloud-edit | 0.6640 |
+| hc | journal.tds-abroad | 0.6645 |
 | hc | tds.statement-written | 0.6646 |
 | hc | palette.search | 0.6649 |
 | light | profit-and-loss.print-range-error | 0.6650 |
@@ -613,6 +614,8 @@
 | hc | payment.account-list | 0.7280 |
 | dark | receipt.default | 0.7285 |
 | hc | currencies.alter | 0.7287 |
+| light | journal.tds-abroad | 0.7288 |
+| dark | journal.tds | 0.7290 |
 | dark | tds.payment | 0.7292 |
 | hc | setup.new-tab | 0.7294 |
 | hc | cheque-book.printed | 0.7296 |
@@ -627,7 +630,6 @@
 | dark | credit-note.validation-error | 0.7315 |
 | dark | security.off-confirm | 0.7319 |
 | light | bom.default | 0.7321 |
-| dark | journal.tds | 0.7321 |
 | dark | payment.bill-wise | 0.7322 |
 | light | balance-sheet.group | 0.7324 |
 | hc | cheque-book.removed | 0.7325 |
@@ -671,6 +673,7 @@
 | dark | tds.role | 0.7404 |
 | hc | payroll.features-refused | 0.7405 |
 | light | payroll.attendance-voucher | 0.7405 |
+| dark | journal.tds-abroad | 0.7408 |
 | light | balance-sheet.ledger | 0.7410 |
 | dark | balance-sheet.group | 0.7413 |
 | dark | payroll.pick-employee | 0.7416 |
@@ -5757,6 +5760,18 @@ SSIM 0.6640
 </tr>
 </table>
 
+## hc / journal.tds-abroad
+
+SSIM 0.6645
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/journal.tds-abroad.webp" width="480" alt="mock hc journal.tds-abroad"></td>
+<td><img src="app-captures/hc/journal.tds-abroad.webp" width="480" alt="app hc journal.tds-abroad"></td>
+</tr>
+</table>
+
 ## hc / tds.statement-written
 
 SSIM 0.6646
@@ -8469,6 +8484,30 @@ SSIM 0.7287
 </tr>
 </table>
 
+## light / journal.tds-abroad
+
+SSIM 0.7288
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/journal.tds-abroad.webp" width="480" alt="mock light journal.tds-abroad"></td>
+<td><img src="app-captures/light/journal.tds-abroad.webp" width="480" alt="app light journal.tds-abroad"></td>
+</tr>
+</table>
+
+## dark / journal.tds
+
+SSIM 0.7290
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/journal.tds.webp" width="480" alt="mock dark journal.tds"></td>
+<td><img src="app-captures/dark/journal.tds.webp" width="480" alt="app dark journal.tds"></td>
+</tr>
+</table>
+
 ## dark / tds.payment
 
 SSIM 0.7292
@@ -8634,18 +8673,6 @@ SSIM 0.7321
 <tr>
 <td><img src="mock-v2/captures/states/light/bom.default.webp" width="480" alt="mock light bom.default"></td>
 <td><img src="app-captures/light/bom.default.webp" width="480" alt="app light bom.default"></td>
-</tr>
-</table>
-
-## dark / journal.tds
-
-SSIM 0.7321
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/journal.tds.webp" width="480" alt="mock dark journal.tds"></td>
-<td><img src="app-captures/dark/journal.tds.webp" width="480" alt="app dark journal.tds"></td>
 </tr>
 </table>
 
@@ -9162,6 +9189,18 @@ SSIM 0.7405
 <tr>
 <td><img src="mock-v2/captures/states/light/payroll.attendance-voucher.webp" width="480" alt="mock light payroll.attendance-voucher"></td>
 <td><img src="app-captures/light/payroll.attendance-voucher.webp" width="480" alt="app light payroll.attendance-voucher"></td>
+</tr>
+</table>
+
+## dark / journal.tds-abroad
+
+SSIM 0.7408
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/journal.tds-abroad.webp" width="480" alt="mock dark journal.tds-abroad"></td>
+<td><img src="app-captures/dark/journal.tds-abroad.webp" width="480" alt="app dark journal.tds-abroad"></td>
 </tr>
 </table>
 

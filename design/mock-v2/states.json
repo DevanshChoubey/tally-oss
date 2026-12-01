@@ -1225,6 +1225,13 @@
    "description": "A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."
   },
   {
+   "id": "journal.tds-abroad",
+   "kind": "happy",
+   "hash": "screen=journal&state=tds-abroad",
+   "title": "Journal with TDS, party outside India",
+   "description": "The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."
+  },
+  {
    "id": "journal.forex-class-pick",
    "kind": "happy",
    "hash": "screen=journal&state=forex-class-pick",

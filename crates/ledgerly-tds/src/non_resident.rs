@@ -65,6 +65,8 @@ pub struct NonResidentWorking {
     pub regime: Regime,
     /// The provision: `195` under the 1961 Act, `393(2) Sl. 17` under the 2025 Act.
     pub provision: String,
+    /// The Part II line the sum was worked under, as the party answered it.
+    pub income: NonResidentIncome,
     /// The Part II rate.
     pub rate: Rate,
     /// Income-tax at that rate.
@@ -227,6 +229,7 @@ pub fn deduct_non_resident(
     Ok(Outcome::Value(NonResidentWorking {
         regime,
         provision: provision.to_owned(),
+        income,
         rate,
         income_tax,
         surcharge,

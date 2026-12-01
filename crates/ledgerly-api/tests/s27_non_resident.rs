@@ -13,6 +13,8 @@
 //! s.194C's 2% (2,000.00) for a party in the United States of America. Once s.195 was built it
 //! failed again (the unanswered refusal's reason no longer named s.195) and the engine's reason
 //! was made to name the provision; the test is unchanged.
+//! `an_unlisted_country_is_refused_even_with_the_answers_given` failed with a s.195 working at
+//! 30% for a party in "Indea" once answered; an unlisted name is now refused outright.
 
 #![allow(
     clippy::unwrap_used,
@@ -65,6 +67,22 @@ fn a_country_name_not_on_the_list_is_not_taken_as_india() {
     let (_dir, mut api) = tds_file();
     living_in(&mut api, BUILDER, "Indea");
     assert!(matches!(working(&api), Outcome::Unsupported(_)));
+}
+
+#[test]
+fn an_unlisted_country_is_refused_even_with_the_answers_given() {
+    // A misspelt "India" must not be worked at the s.195 rate: the books cannot tell a typo from
+    // a country outside India, so only a country on the list is taken as outside India.
+    let (_dir, mut api) = tds_file();
+    living_in(&mut api, BUILDER, "Indea");
+    assert_eq!(
+        api.set_tds_non_resident(BUILDER, answered()).unwrap(),
+        Outcome::Value(())
+    );
+    let Outcome::Unsupported(u) = working(&api) else {
+        panic!("expected a refusal, got {:?}", working(&api));
+    };
+    assert!(u.what.contains("country"), "{u:?}");
 }
 
 #[test]

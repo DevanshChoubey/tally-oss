@@ -286,18 +286,45 @@ pub fn voucher_ref(id: VoucherId) -> String {
     id.0.to_string()
 }
 
-/// `true` when `party`'s address names a country other than India (an empty country is India). A
-/// name not on the country list is not taken as India either.
-fn address_outside_india(books: &Books, party: LedgerId) -> bool {
-    books
+/// Where a party's address puts it, for TDS.
+enum Residence {
+    /// India, or no country given.
+    India,
+    /// A country on the list other than India.
+    Outside,
+    /// A name not on the country list: neither taken as India nor as outside it.
+    Unlisted(String),
+}
+
+/// Where `party`'s address puts it (an empty country is India).
+fn residence(books: &Books, party: LedgerId) -> Residence {
+    let Some(country) = books
         .masters
         .ledgers
         .get(&party)
         .and_then(|l| l.party.as_ref())
-        .is_some_and(|p| {
-            let country = p.address.country.trim();
-            !country.is_empty() && ledgerly_model::country::country_code(country) != Some("IN")
-        })
+        .map(|p| p.address.country.trim())
+        .filter(|c| !c.is_empty())
+    else {
+        return Residence::India;
+    };
+    match ledgerly_model::country::country_code(country) {
+        Some("IN") => Residence::India,
+        Some(_) => Residence::Outside,
+        None => Residence::Unlisted(country.to_owned()),
+    }
+}
+
+/// The refusal for a party whose country name is not on the list.
+fn unlisted_country<T>(name: &str) -> Result<Outcome<T>, ApiError> {
+    unsupported(
+        "TDS for a party whose country is not on the list",
+        format!(
+            "The party's country \"{name}\" is not on the country list, so it cannot be told \
+             whether the sum goes to a resident or to a party outside India (s.195). Choose the \
+             country from the list in the party's address."
+        ),
+    )
 }
 
 /// The facts of a deductee outside India that the s.195 working reads besides the books.
@@ -407,14 +434,18 @@ impl Api {
             .is_some_and(|p| p.pan.is_some());
         // The buyer answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
-        if address_outside_india(&books, shape.party) {
-            let facts = NonResidentFacts {
-                deductee: *deductee,
-                pan_furnished,
-                answers: *non_resident,
-                non_filer: non_filer_years.get(&year.start.year()).copied(),
-            };
-            return non_resident_working(&books, &roles, voucher, &shape, year, facts);
+        match residence(&books, shape.party) {
+            Residence::India => {}
+            Residence::Outside => {
+                let facts = NonResidentFacts {
+                    deductee: *deductee,
+                    pan_furnished,
+                    answers: *non_resident,
+                    non_filer: non_filer_years.get(&year.start.year()).copied(),
+                };
+                return non_resident_working(&books, &roles, voucher, &shape, year, facts);
+            }
+            Residence::Unlisted(name) => return unlisted_country(&name),
         }
         let certificate = certificates
             .iter()
