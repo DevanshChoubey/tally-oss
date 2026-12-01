@@ -103,6 +103,9 @@ pub(super) struct Col {
     pub tag: Option<&'static str>,
 }
 
+/// The width of a waiting figure's skeleton bar (mock `masters.loading`: 72px).
+const WAITING_BAR: f32 = 72.0;
+
 /// One cell of a list.
 #[derive(Debug, Clone)]
 pub(super) enum Cell {
@@ -127,6 +130,9 @@ pub(super) enum Cell {
         /// The reason, shown on hover.
         why: String,
     },
+    /// A figure on its way: a skeleton bar at the right, no digit (s28; mock `masters.loading`).
+    /// The text is what a screen reader says ("Loading ledger balances").
+    Waiting(String),
 }
 
 impl Cell {
@@ -349,6 +355,7 @@ fn row_name(row: &[Cell]) -> String {
             Cell::Text(text)
             | Cell::Quiet(text)
             | Cell::Explained { text, .. }
+            | Cell::Waiting(text)
             | Cell::BadgeIcon(_, _, text) => text.clone(),
             Cell::Named { name, alias } if alias.is_empty() => name.clone(),
             Cell::Named { name, alias } => {
@@ -381,6 +388,13 @@ fn paint_cells(ui: &mut Ui, cols: &[Col], rect: Rect, row: &[Cell], response: &e
             }
             Cell::Quiet(text) => {
                 table::paint_cell_text(ui, r, 1.0, text, font.clone(), t.text_2, place);
+            }
+            Cell::Waiting(_) => {
+                let bar = egui::Rect::from_min_max(
+                    egui::pos2(r.max.x - table::CELL_PAD_X - WAITING_BAR, r.min.y),
+                    egui::pos2(r.max.x - table::CELL_PAD_X, r.max.y),
+                );
+                crate::ui::skeleton::cell_bar(ui, bar, WAITING_BAR);
             }
             Cell::Named { name, alias } => {
                 table::paint_cell_text(ui, r, 1.0, name, font.clone(), t.text, place);

@@ -1887,7 +1887,56 @@
    "kind": "loading",
    "hash": "screen=masters&state=loading",
    "title": "Masters, balances loading",
-   "description": "Ledger names are listed; the balance column shows dashes until the engine returns the balances."
+   "description": "Ledger names are listed; each balance cell is a skeleton bar until the engine returns the balances. Nothing is estimated."
+  },
+  {
+   "id": "start.opening",
+   "kind": "loading",
+   "hash": "screen=start&state=opening",
+   "title": "Start, company opening",
+   "description": "The company file opens on another thread: a status line, then a skeleton in the shape of Home (header, four tiles, two panels). The welcome and setup hand-over show the same."
+  },
+  {
+   "id": "ask.gate-reading",
+   "kind": "loading",
+   "hash": "screen=ask&state=gate-reading",
+   "title": "Ask your books, tier being read",
+   "description": "The company's AI tier is still being read: the question box is disabled and a skeleton stands where the tier note will be. Nothing is said about the tier yet."
+  },
+  {
+   "id": "sales-invoice.loading",
+   "kind": "loading",
+   "hash": "screen=sales-invoice&state=loading",
+   "title": "Sales invoice, masters loading",
+   "description": "The form while the company's masters load: skeleton fields and item lines, no voucher number and no figure."
+  },
+  {
+   "id": "balance-sheet.voucher-audit-loading",
+   "kind": "loading",
+   "hash": "screen=balance-sheet&state=voucher-audit-loading",
+   "title": "Balance sheet, voucher, audit loading",
+   "description": "Voucher SI/0412 read-only while its audit lines are read: the Audit card shows skeleton lines."
+  },
+  {
+   "id": "tds.loading",
+   "kind": "loading",
+   "hash": "screen=tds&state=loading",
+   "title": "TDS and TCS, reading the books",
+   "description": "The tax feed is being read: a table skeleton in the outstandings columns, right-aligned where figures will be."
+  },
+  {
+   "id": "backup.loading",
+   "kind": "loading",
+   "hash": "screen=backup&state=loading",
+   "title": "Backups, reading the settings",
+   "description": "The backup settings and the folder's backups are being read: skeleton fields and a skeleton table."
+  },
+  {
+   "id": "backup.updates-reduced-motion",
+   "kind": "happy",
+   "hash": "screen=backup&state=updates-reduced-motion",
+   "title": "Updates, reduce motion on",
+   "description": "Reduce motion is on (M or the palette): skeletons stay still and nothing on screen moves on its own. Kept on this computer, not in the company file."
   },
   {
    "id": "masters.no-match",

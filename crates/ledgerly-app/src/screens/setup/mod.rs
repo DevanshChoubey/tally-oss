@@ -1708,6 +1708,15 @@ impl Screen for SetupScreen {
         if self.job.is_some() || self.open_job.is_some() {
             ui.ctx().request_repaint();
         }
+        if self.open_job.is_some() {
+            // A file or the sample opens on another thread: the status, then Home's shape (s28).
+            let status = self
+                .notice
+                .clone()
+                .unwrap_or_else(|| crate::i18n::t("setup.notice.opening_file"));
+            crate::screens::home::draw::opening(ui, &status);
+            return ScreenAction::Stay;
+        }
         self.take_start_keys(ui);
         match self.take_keys(ui) {
             KeyOutcome::Continue => {

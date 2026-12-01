@@ -37,7 +37,7 @@ use crate::ui::icon::{Icon, icon, icon_sized};
 use crate::ui::note::{NoteKind, note};
 use crate::ui::prop::{Prop, PropAction, PropState};
 use crate::ui::prov::{ProvKind, prov};
-use crate::ui::skeleton::skeleton_rows;
+use crate::ui::skeleton::{form, lines, loading};
 use crate::ui::{bold_font, format, kind, para_text, tokens};
 use crate::worker::ApiWorker;
 use crate::{AppCtx, ScreenAction};
@@ -752,7 +752,7 @@ impl AiBill {
             (None, _) => {
                 card(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    skeleton_rows(ui, 3, ui.available_width());
+                    lines(ui, &bill_loading(), &[0.72, 0.46, 0.6]);
                 });
             }
             (Some(Err(reason)), _) => {
@@ -874,6 +874,11 @@ impl AiBill {
     }
 }
 
+/// The accessible name of this screen's skeletons: "Loading Purchase bill" (s28).
+fn bill_loading() -> String {
+    loading(&lit(crate::screens::purchase_bill::TITLE))
+}
+
 /// The loading card (mock `purchase-bill.reading`).
 fn reading_card(ui: &mut Ui) {
     card(ui, |ui| {
@@ -888,7 +893,7 @@ fn reading_card(ui: &mut Ui) {
             );
         });
         ui.add_space(8.0);
-        skeleton_rows(ui, 9, ui.available_width());
+        form(ui, &bill_loading(), 8, 2);
         ui.add_space(10.0);
         ui.label(
             RichText::new(lit(

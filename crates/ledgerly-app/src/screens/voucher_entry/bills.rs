@@ -67,7 +67,12 @@ impl VoucherEntryScreen {
                         ));
                         ui.add_space(6.0);
                         if !answered {
-                            ui.label(para_text("Reading the open bills.", TEXT_BODY, t.text_2));
+                            // The open bills are on their way: lines to come (s28).
+                            crate::ui::skeleton::lines(
+                                ui,
+                                &crate::ui::skeleton::loading("Bill-wise details"),
+                                &[0.86, 0.64, 0.74],
+                            );
                         } else if open.is_empty() {
                             ui.label(para_text(
                                 "No bill is open for this party. Enter leaves the amount On Account.",

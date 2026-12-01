@@ -155,6 +155,10 @@ pub struct Shell {
     books_ticket: Option<Ticket<BooksReply>>,
     /// Why the books could not be read, when the last fetch failed.
     books_problem: Option<String>,
+    /// The kept Reduce motion choice, applied to the context on the next frame (s28).
+    pending_motion: Option<bool>,
+    /// The palette asked to turn Reduce motion over; done on the next frame, with the context.
+    motion_toggle: bool,
     /// The stored AI tier fetch in progress, if any. It runs with each books fetch, so the top
     /// bar's AI chip follows the company file (card W4).
     ai_ticket: Option<Ticket<AiTierReply>>,
@@ -258,6 +262,8 @@ impl Shell {
             books_seen: submit::change_count(),
             books_ticket: None,
             books_problem: None,
+            pending_motion: None,
+            motion_toggle: false,
             ai_ticket: None,
             lock_ticket: None,
             permits_ticket: None,
@@ -432,6 +438,7 @@ impl Shell {
         match &choice.target {
             PaletteTarget::Command(action) => self.pick_command(*action, choice),
             PaletteTarget::Run(RunCommand::SwitchTheme) => self.run_shell_cmd(ChromeCmd::CycleTheme),
+            PaletteTarget::Run(RunCommand::ReduceMotion) => self.toggle_reduce_motion(),
             PaletteTarget::Run(RunCommand::CollapseSideBar) => {
                 self.run_shell_cmd(ChromeCmd::ToggleRail);
             }
@@ -509,6 +516,12 @@ impl Shell {
     }
 
     /// Runs a shell command that the palette picked, clearing the notice first.
+    /// Turns Reduce motion over on the next frame, where the context is (s28).
+    fn toggle_reduce_motion(&mut self) {
+        self.notice = None;
+        self.motion_toggle = true;
+    }
+
     fn run_shell_cmd(&mut self, cmd: ChromeCmd) {
         self.notice = None;
         self.run_cmd(cmd);
@@ -696,6 +709,11 @@ impl Shell {
                 SetupScreen::default().with_recent_dir(dir.clone()),
             )),
         };
+        // The kept Reduce motion choice; a file that cannot be read leaves it off and says so.
+        match crate::motion_pref::load(&dir) {
+            Ok(reduce) => shell.pending_motion = Some(reduce),
+            Err(why) => shell.notice = Some(why),
+        }
         shell.app_ctx.recent_dir = Some(dir);
         shell
     }
@@ -817,7 +835,7 @@ impl Shell {
             theme::apply(ui.ctx(), self.theme);
             self.applied_theme = Some(self.theme);
         }
-        self.sync_books();
+        self.sync_books_and_motion(ui.ctx());
         if self.books_ticket.is_some() {
             ui.ctx().request_repaint();
         }
@@ -895,6 +913,27 @@ impl Shell {
         cmds.extend(self.toast_frame(ui.ctx()));
         for cmd in cmds {
             self.run_cmd(cmd);
+        }
+    }
+
+    /// Takes the books' answer, tells the skeletons whether reading them failed (so none waits
+    /// for ever), then applies a kept Reduce motion choice once and a toggle asked for from the
+    /// palette (s28). A kept "on" stills the skeletons; "off" leaves the context's motion as it
+    /// is (the snapshots fix the band's phase).
+    fn sync_books_and_motion(&mut self, ctx: &egui::Context) {
+        self.sync_books();
+        crate::ui::skeleton::note_books_problem(ctx, self.books_problem.is_some());
+        if self.pending_motion.take() == Some(true) {
+            crate::motion_pref::apply(ctx, true);
+        }
+        if std::mem::take(&mut self.motion_toggle) {
+            let reduce = !crate::ui::skeleton::reduced(ctx);
+            let kept = crate::motion_pref::set(ctx, self.app_ctx.recent_dir.as_deref(), reduce);
+            self.notice = Some(match kept {
+                Ok(()) if reduce => crate::i18n::t("motion.toast_on"),
+                Ok(()) => crate::i18n::t("motion.toast_off"),
+                Err(why) => crate::i18n::tf("motion.not_kept", &[("why", &why)]),
+            });
         }
     }
 
@@ -1250,7 +1289,9 @@ fn asked_name(target: &PaletteTarget) -> &str {
         }
         PaletteTarget::Run(RunCommand::ImportBankStatement) => "Bank reconciliation",
         PaletteTarget::Run(RunCommand::ReadBillPhoto) => "Purchase bill",
-        PaletteTarget::Run(RunCommand::SwitchTheme | RunCommand::CollapseSideBar)
+        PaletteTarget::Run(
+            RunCommand::SwitchTheme | RunCommand::ReduceMotion | RunCommand::CollapseSideBar,
+        )
         | PaletteTarget::Master(_)
         | PaletteTarget::Voucher(_)
         | PaletteTarget::Setting(_)

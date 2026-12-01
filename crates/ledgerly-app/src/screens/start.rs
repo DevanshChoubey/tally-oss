@@ -438,6 +438,13 @@ impl Screen for StartScreen {
         }
         if self.job.is_some() {
             ui.ctx().request_repaint();
+            // The file opens on another thread: the status, then Home's shape (s28).
+            let status = self
+                .notice
+                .clone()
+                .unwrap_or_else(|| crate::i18n::lit("Opening the company file..."));
+            crate::screens::home::draw::opening(ui, &status);
+            return ScreenAction::Stay;
         }
         let keyed = self.take_keys(ui);
         let drawn = self.draw(ui);

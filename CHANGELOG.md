@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Skeleton loading** (round s28). Every screen that waits on the books, a report, a list or the
+  AI tier now draws grey blocks in the shape of what is coming (a table's header and rows, a
+  form's fields, the Home cards) with a soft band sweeping across them every 1.4 seconds, in
+  place of the "Reading..." lines and spinners. The blocks hold no figures or words. Each one is
+  announced to screen readers as "Loading <screen>", and the colours follow the theme, including
+  high contrast.
+- **Reduce motion** (round s28). A switch on Backups and updates, Updates tab (key M), and a
+  "Reduce motion" command in the palette, keep the loading blocks still. The choice is kept in
+  the user's config folder (`reduce-motion.toml`), outside every company file.
 - **Stock reports and notes from the command line** (round s27). `ledgerly export stock
   stock-summary | godown-summary | batch-summary` writes the report as CSV or XLSX, with the
   same figures as the screens. `ledgerly stock note` posts a delivery note, receipt note,

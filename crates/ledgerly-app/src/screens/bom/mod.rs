@@ -638,7 +638,12 @@ impl Screen for BomScreen {
             self.delete_line();
         }
         let Some(books) = ctx.books.as_ref() else {
-            ui.label(self.tr.t("voucher.no_company"));
+            crate::ui::skeleton::waiting_for_books(
+                ui,
+                ctx.api.is_some(),
+                &self.title(&self.tr),
+                &crate::screens::voucher_entry::no_books_text(ctx, &self.tr),
+            );
             return ScreenAction::Stay;
         };
         let masters = books.masters.clone();

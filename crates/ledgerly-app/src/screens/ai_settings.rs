@@ -1854,7 +1854,19 @@ fn draw_log(ui: &mut Ui, log: &[AiLogEntry], reading: bool, tr: &Tr) {
             });
         });
         ui.add_space(6.0);
-        if reading || log.is_empty() {
+        if reading {
+            // The log is on its way: lines to come, never a count (s28).
+            ui.horizontal(|ui| {
+                ui.add_space(16.0);
+                ui.vertical(|ui| {
+                    let name = crate::ui::skeleton::loading(&tr.t("ai.settings.title"));
+                    crate::ui::skeleton::lines(ui, &name, &[0.8, 0.6, 0.7]);
+                });
+            });
+            ui.add_space(12.0);
+            return;
+        }
+        if log.is_empty() {
             let line = tr.t(if reading {
                 "ai.settings.log.reading"
             } else {

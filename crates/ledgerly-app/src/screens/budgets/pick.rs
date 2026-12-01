@@ -110,7 +110,12 @@ impl BudgetPickScreen {
     fn draw_list(&self, ui: &mut Ui) -> Option<usize> {
         let rows = match &self.state {
             BudgetsState::Loading => {
-                icon_note(ui, NoteKind::Info, &t("budgets.loading"));
+                // The list is on its way: lines to come, never a count (s28).
+                crate::ui::skeleton::lines(
+                    ui,
+                    &crate::ui::skeleton::loading(&t("budgets.pick.title")),
+                    &[0.8, 0.62, 0.72, 0.5],
+                );
                 return None;
             }
             BudgetsState::Failed(why) => {

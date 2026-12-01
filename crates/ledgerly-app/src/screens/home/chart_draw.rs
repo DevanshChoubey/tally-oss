@@ -42,12 +42,18 @@ pub(super) fn show(ui: &mut Ui, chart: Option<&Chart>) {
             note(ui, NoteKind::Info, &format!("Not supported yet. {reason}"));
         }
         None => {
-            title_row(ui, &crate::i18n::lit("Sales by month, before GST"), None);
-            note(
-                ui,
-                NoteKind::Info,
-                "Loading the monthly sales from the engine.",
-            );
+            // The months are on their way: one block where the bars will stand, no bar height
+            // that could be read as a figure (s28).
+            let title = crate::i18n::lit("Sales by month, before GST");
+            title_row(ui, &title, None);
+            crate::ui::skeleton::group(ui, &crate::ui::skeleton::loading(&title), |ui| {
+                let width = ui.available_width();
+                let _ = crate::ui::skeleton::block(
+                    ui,
+                    egui::Vec2::new(width, 120.0),
+                    crate::theme::RADIUS_S,
+                );
+            });
         }
     });
 }

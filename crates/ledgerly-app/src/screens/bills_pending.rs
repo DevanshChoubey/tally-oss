@@ -170,13 +170,14 @@ impl BillsPendingScreen {
             .auto_shrink([false, false])
             .show(ui, |ui| match &self.feed {
                 PendingFeed::Loading => {
-                    crate::ui::card::card(ui, |ui| {
+                    // The rows are on their way: a table skeleton, never a figure (s28).
+                    crate::ui::card::card_flush(ui, |ui| {
                         ui.set_min_width(ui.available_width());
-                        para(
+                        crate::ui::skeleton::table(
                             ui,
-                            &self.tr.lit("Asking the stock engine..."),
-                            TEXT_BODY,
-                            tokens(ui).text_2,
+                            &crate::ui::skeleton::loading(&title),
+                            &[crate::ui::skeleton::Col::text(1.0, 0.7), crate::ui::skeleton::Col::text(1.0, 0.6), crate::ui::skeleton::Col::text(3.0, 0.55), crate::ui::skeleton::Col::figure(1.0, 0.6), crate::ui::skeleton::Col::figure(1.0, 0.6)],
+                            8,
                         );
                     });
                 }

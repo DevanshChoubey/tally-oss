@@ -3455,6 +3455,10 @@ enum Inject {
     /// ends. A flow takes it after its screen has loaded, so the next request (Ctrl+P on a
     /// report) stays "preparing" for the photograph (`profit-and-loss.print-busy`).
     HoldWorker,
+    /// Takes the books from the shell, as if they were still being read: with the worker held,
+    /// the shell's fetch of them never answers, so a form waits for its masters (s28,
+    /// `sales-invoice.loading`).
+    DropBooks,
     /// Puts the screen this builds (from the capture folder) on top of the active tab: a prepared
     /// state no key reaches the same way twice, such as a recovery key (drawn at random when the
     /// file is encrypted) shown as the mock's fixed one (S23).
@@ -3774,6 +3778,13 @@ impl Shot {
     /// [`Inject::HoldWorker`]).
     fn hold_worker(mut self) -> Self {
         self.after.push(Inject::HoldWorker);
+        self
+    }
+
+    /// The same shot with the books taken from the shell after what came before it (see
+    /// [`Inject::DropBooks`]).
+    fn drop_books(mut self) -> Self {
+        self.after.push(Inject::DropBooks);
         self
     }
 
@@ -8150,6 +8161,60 @@ fn s13_shots() -> Vec<Shot> {
             .wait(60)
             .expect_bar("Audit", "Audit"),
         shot("masters.loading", &[(Key::M, NONE)]).on(Fixture::GodavariHeld),
+        // s28 skeletons. The TDS screen's request waits behind the hold.
+        shot("tds.loading", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[])
+            .hold_worker()
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("TDS and TCS", None),
+        // The backup settings and list wait behind the hold.
+        shot("backup.loading", &[palette])
+            .query("Backups and updates")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::GodavariHeld)
+            .wait(30)
+            .expect("Backups and updates", None),
+        // Reduce motion from the palette (the capture shell keeps no config folder, so nothing
+        // is written), then the Updates tab shows it on.
+        shot("backup.updates-reduced-motion", &[palette])
+            .query("Reduce motion")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[palette])
+            .type_text("Backups and updates")
+            .wait(10)
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num2, NONE)])
+            .wait(300)
+            .expect("Backups and updates", None),
+        // The sales invoice is opened, then its masters are taken away and asked for again
+        // behind the hold: the form waits for them.
+        shot("sales-invoice.loading", &[(Key::F8, NONE)])
+            .wait(30)
+            .hold_worker()
+            .drop_books()
+            .wait(30),
+        // The voucher opens with the hold on, so its audit log is not read yet.
+        debtors_ledger("balance-sheet.voucher-audit-loading")
+            .seek(DEBTORS_VOUCHER_ROW)
+            .hold_worker()
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("SI/0412", None),
+        // The tier is read behind the hold: the gate's skeleton where its note will be.
+        shot("ask.gate-reading", &[palette])
+            .query("Ask your books")
+            .then(&[])
+            .hold_worker()
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect_bar("Ask your books", "Ask your books")
+            .on(Fixture::GodavariWords)
+            .ai_on(),
         shot("masters.no-match", &[(Key::M, NONE)]).type_text("zzqx"),
         shot("masters.empty", &[(Key::M, NONE)])
             .on(Fixture::Blank)
@@ -8397,6 +8462,11 @@ impl Snapshots {
             m.reset_areas();
             m.stop_text_input();
         });
+        // The clear took the skeletons' resting phase with it.
+        ledgerly_app::ui::skeleton::set_motion(
+            ctx,
+            ledgerly_app::ui::skeleton::Motion::Fixed(ledgerly_app::ui::skeleton::SETTLED_PHASE),
+        );
         // The hold goes first: the old shell's worker thread ends only once it is released.
         self.held = None;
         let (shell, stage, held) = company.shell(&self.out);
@@ -8516,6 +8586,7 @@ impl eframe::App for Snapshots {
                 | Inject::ClickNamedScrolling(..)
                 | Inject::WheelToTop(_) => 0,
                 Inject::HoldWorker
+                | Inject::DropBooks
                 | Inject::PushScreen(_)
                 | Inject::Key(..)
                 | Inject::Text(_)
@@ -8553,6 +8624,7 @@ impl eframe::App for Snapshots {
                 Inject::HoldWorker => {
                     self.held = self.shell.app_ctx_mut().api.as_ref().map(ApiWorker::hold);
                 }
+                Inject::DropBooks => self.shell.app_ctx_mut().books = None,
                 Inject::ScriptFile(file) => {
                     ledgerly_app::ui::dialogs::script_open_file(file.write(&self.out));
                 }
@@ -8660,6 +8732,13 @@ impl eframe::App for Snapshots {
                     // Restore the default theme; the next entry sets its own.
                     self.shell.set_theme(ThemeKind::Light);
                     self.shell.set_language("en");
+                    // And the skeletons' resting band: a shot may have turned Reduce motion on.
+                    ledgerly_app::ui::skeleton::set_motion(
+                        ui.ctx(),
+                        ledgerly_app::ui::skeleton::Motion::Fixed(
+                            ledgerly_app::ui::skeleton::SETTLED_PHASE,
+                        ),
+                    );
                     self.index += 1;
                     if self.index == self.shots.len() {
                         assert!(
@@ -8773,6 +8852,14 @@ fn main() -> eframe::Result<()> {
         Box::new(|cc| {
             // Names the widgets, so a flow can click one by the name a screen reader is told.
             cc.egui_ctx.enable_accesskit();
+            // Skeletons rest the band where the mock's frozen capture does (s28), so a capture
+            // taken at any moment is the same.
+            ledgerly_app::ui::skeleton::set_motion(
+                &cc.egui_ctx,
+                ledgerly_app::ui::skeleton::Motion::Fixed(
+                    ledgerly_app::ui::skeleton::SETTLED_PHASE,
+                ),
+            );
             Ok(Box::new(app))
         }),
     )

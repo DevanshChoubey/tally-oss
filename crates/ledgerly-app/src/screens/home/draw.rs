@@ -295,8 +295,36 @@ pub(super) fn welcome(ui: &mut Ui, begins: Date, chosen: &mut Option<HomeTarget>
 }
 
 /// Draws the loading body (the mock's `home.loading`): four skeleton KPI cards and two skeleton
-/// panels. No figure is drawn.
-pub(super) fn skeleton(ui: &mut Ui) {
+/// panels, one skeleton named "Loading Home". No figure is drawn. The company load (Start,
+/// setup) draws the same shape while the books are read.
+pub(crate) fn skeleton(ui: &mut Ui) {
+    let name = crate::ui::skeleton::loading(&crate::i18n::t("home.title"));
+    crate::ui::skeleton::group(ui, &name, skeleton_body);
+}
+
+/// A company is opening (mock `start.opening`): `status` with a clock, then Home's shape as a
+/// skeleton under a page head, named "Loading the company". Start, the welcome screen and setup
+/// draw it while the file opens on another thread.
+pub(crate) fn opening(ui: &mut Ui, status: &str) {
+    let t = tokens(ui);
+    ui.add_space(SPACE_3);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = crate::theme::SPACE_2;
+        crate::ui::icon::icon(ui, Icon::Clock, t.text_2);
+        ui.label(
+            egui::RichText::new(status)
+                .size(crate::theme::TEXT_BODY)
+                .color(t.text_2),
+        );
+    });
+    ui.add_space(14.0);
+    crate::ui::skeleton::group(ui, &crate::i18n::t("skeleton.company"), |ui| {
+        crate::ui::skeleton::head(ui);
+        skeleton_body(ui);
+    });
+}
+
+fn skeleton_body(ui: &mut Ui) {
     let per_row = tile_columns(ui.available_width());
     let placeholders = [(); 4];
     grid(

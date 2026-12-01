@@ -93,7 +93,9 @@ trade dress. Ratios were computed with the WCAG 2.x formula by script.
 |---|---|---|---|---|
 | `--bg` | #F6F5F2 | #141312 | #000000 | Page |
 | `--surface` | #FFFFFF | #1C1B19 | #000000 | Cards, tables |
-| `--sunken` | #EFEDE8 | #0F0E0D | #000000 | Wells, skeletons |
+| `--sunken` | #EFEDE8 | #0F0E0D | #000000 | Wells |
+| `--skel` | #E7E4DD | #2A2825 | #5E5E5E | Skeleton blocks (high contrast keeps them 3.2:1 on black, where `--sunken` would vanish) |
+| `--skel-hi` | #FBFAF7 | #3D3A35 | #9A9A9A | The skeleton's moving highlight band |
 | `--text` | #1C1B19 | #EEEBE5 | #FFFFFF | Body |
 | `--text-2` | #4A4741 | #C9C4BA | #FFFFFF | Secondary |
 | `--text-3` | #615D55 | #A8A296 | #E6E6E6 | Meta, captions |
@@ -167,8 +169,32 @@ The UI font is Inter. Noto Sans Devanagari is the fallback for Hindi names. Numb
 | Typeahead | Lists masters only, with a "Create … `Alt+C`" row. It never accepts free text as a ledger |
 | Note | info, ok, warn, bad. Used for lock bars, offline cues and errors |
 | Empty state | Icon, one sentence on what goes here, the action with its key |
-| Skeleton | Loading rows. A stale result is never shown as current |
+| Skeleton | Rounded blocks in the shape of what will appear, with one highlight band sweeping left to right. See "Skeleton" below |
 | Palette, dialog, popover, toast | Overlays. A toast offers Undo `Ctrl+Z` |
+
+### Skeleton
+
+Every place that waits for the engine or a file shows a skeleton shaped like the screen that will
+appear, never a spinner or a bare "Loading" line. A status line that carries information stays above
+it ("Computing from all vouchers… `Esc` cancels. The previous result is not shown as current.").
+
+- **Shapes** (`skelTable`, `skelCards`, `skelForm`, `skelLines`, `skelPage` in index.html):
+  - table: a header strip and rows in the real table's column widths, with bars right-aligned in
+    figure columns;
+  - cards: the four Home tiles and the two panels;
+  - form: label and field blocks, two to a row;
+  - lines: paragraph or list lines inside a card (audit card, AI reading, tier note);
+  - page: a header block, then the Home shape, while a company opens.
+- **Never a figure.** Blocks hold no digits, amounts, dates or words. Bar widths follow a fixed
+  pattern, so they cannot be read as data.
+- **Shimmer.** Blocks are `--skel`. One soft `--skel-hi` band sweeps left to right in 1.4 s,
+  linear. The band is fixed to the window, not to each block, so all blocks share it. Settled, in
+  captures and in the app's snapshot mode, the band's centre rests at 40% of the window width.
+- **Reduced motion.** With the system setting, or the app's **Reduce motion** switch (Backups and
+  updates, Updates tab, `M`; also the palette's "Reduce motion"), the blocks show with no band and
+  nothing repaints.
+- **Accessibility.** Each group is one progress node named "Loading <screen>", for example
+  "Loading Balance sheet". The blocks inside are hidden from screen readers.
 
 ## 4. Keyboard model
 
@@ -309,12 +335,15 @@ Nudges are deterministic rules, not AI. They use the same card, tagged "Rule".
 - **Motion.** Use `ctx.animate_value_with_time` with the mock's tokens. 120, 180, 240 and 600 ms
   map to `emath::easing::cubic_out`, `cubic_in` and `cubic_in_out`. Only fade (alpha), slide (offset),
   scale (palette only) and highlight (fill alpha) are used. Reduced motion means a duration of 0.
+- **Skeleton shimmer.** Paint each block as an `epaint::Mesh` of vertical strips whose vertex
+  colours sample the band at their x (window coordinates), over a plain rounded rect. Take the phase
+  from `ui.input(|i| i.time)`. Request a repaint only while an animated skeleton is visible.
 - **Typeahead.** An `Area` anchored under the field, `Order::Foreground`, with arrow keys handled
   before the text edit consumes them.
 - **Bill image boxes.** Paint rects over the `Image` in image coordinates from the reader's output.
   Focus on a field sets the highlighted box.
 - **Key bar.** Read `ctx.input(|i| i.modifiers)` every frame to swap the Alt and Ctrl layers.
-- **Not used:** blur (the unreadable bill field is faded ink, not blurred), backdrop filter, gradients, CSS grid tricks or hover-only actions. `color-mix`
+- **Not used:** blur (the unreadable bill field is faded ink, not blurred), backdrop filter, gradients (except the skeleton band), CSS grid tricks or hover-only actions. `color-mix`
   in the mock is a lerp between two tokens in egui.
 
 ## 8. Capture contract

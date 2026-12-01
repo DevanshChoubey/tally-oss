@@ -1237,7 +1237,12 @@ fn side_label(side: ledgerly_core::DrCr) -> String {
 fn draw_left(ui: &mut Ui, state: &CurrenciesState, selected: usize) -> Option<usize> {
     let read = match state {
         CurrenciesState::Loading => {
-            icon_note(ui, NoteKind::Info, &t("currencies.loading"));
+            // The list is on its way: lines to come, never a count (s28).
+            crate::ui::skeleton::lines(
+                ui,
+                &crate::ui::skeleton::loading(&t("currencies.title")),
+                &[0.8, 0.62, 0.72, 0.5],
+            );
             return None;
         }
         CurrenciesState::Failed(why) => {

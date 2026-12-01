@@ -102,6 +102,15 @@ fn instead_in(feature: Feature, tr: &Tr) -> String {
     })
 }
 
+/// The screen's title, for the name of its skeleton while the tier is read.
+fn screen_title_in(feature: Feature, tr: &Tr) -> String {
+    match feature {
+        Feature::Ask => tr.t("ask.title"),
+        Feature::PlainWords => tr.lit(crate::screens::quick_entry::TITLE),
+        Feature::BillReading => tr.lit(crate::screens::purchase_bill::TITLE),
+    }
+}
+
 /// The screen's name, for the line shown when no company is open.
 fn screen_name_in(feature: Feature, tr: &Tr) -> String {
     tr.t(match feature {
@@ -265,9 +274,21 @@ pub fn gate_note(ui: &mut Ui, feature: Feature, gate: &Gate) -> bool {
 
 /// Draws the note for `gate` across the width (`.note`, index.html:1169 and 1430) in the words of
 /// `tr`: its icon, the reason and, when a tier was read, the AI and privacy button after the text.
-/// Draws nothing while the tier is being read. Returns `true` in the frame the button is clicked.
+/// While the tier is being read it says nothing about the tier: a skeleton named for the screen
+/// stands where the note will be (s28; mock `ask.gate-reading`). Returns `true` in the frame the
+/// button is clicked.
 pub fn gate_note_in(ui: &mut Ui, feature: Feature, gate: &Gate, tr: &Tr) -> bool {
     let Some(text) = reason_in(feature, gate, tr) else {
+        if matches!(gate, Gate::Reading) {
+            let _ = crate::ui::card::card(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                crate::ui::skeleton::lines(
+                    ui,
+                    &crate::ui::skeleton::loading(&screen_title_in(feature, tr)),
+                    &[0.72, 0.46],
+                );
+            });
+        }
         return false;
     };
     let kind_of = match gate {

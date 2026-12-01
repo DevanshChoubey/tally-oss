@@ -877,7 +877,12 @@ pub fn layout_toml(form: &LayoutForm) -> Result<Option<String>, String> {
 fn draw_left(ui: &mut Ui, state: &ChequesState, selected: usize) -> Option<usize> {
     let read = match state {
         ChequesState::Loading => {
-            icon_note(ui, NoteKind::Info, &t("cheques.loading"));
+            // The list is on its way: lines to come, never a count (s28).
+            crate::ui::skeleton::lines(
+                ui,
+                &crate::ui::skeleton::loading(&t("cheques.title")),
+                &[0.8, 0.62, 0.72, 0.5],
+            );
             return None;
         }
         ChequesState::Failed(why) => {

@@ -2000,10 +2000,16 @@ fn ledger_cells(
                 },
                 look::Cell::Quiet(r.group.clone()),
                 look::Cell::Quiet(r.gstin.clone()),
-                look::Cell::text_why(
-                    balances.text(LedgerId(r.master.id)),
-                    balances.why(LedgerId(r.master.id)).map(str::to_owned),
-                ),
+                if balances.is_loading() {
+                    look::Cell::Waiting(crate::ui::skeleton::loading(&crate::i18n::t(
+                        "masters.ledger_balances",
+                    )))
+                } else {
+                    look::Cell::text_why(
+                        balances.text(LedgerId(r.master.id)),
+                        balances.why(LedgerId(r.master.id)).map(str::to_owned),
+                    )
+                },
             ]
         })
         .collect()
@@ -2125,7 +2131,17 @@ impl Screen for MastersScreen {
             }
             self.draw(ui, books)
         } else {
-            ui.label(no_books_text(ctx, &self.tr));
+            crate::ui::skeleton::waiting_for_books_list(
+                ui,
+                ctx.api.is_some(),
+                &self.title(&self.tr),
+                &no_books_text(ctx, &self.tr),
+                &[
+                    crate::ui::skeleton::Col::text(3.0, 0.55),
+                    crate::ui::skeleton::Col::text(2.0, 0.6),
+                    crate::ui::skeleton::Col::figure(1.0, 0.7),
+                ],
+            );
             ScreenAction::Stay
         };
         // Without a worker the requests stay with the screen for the host to take.

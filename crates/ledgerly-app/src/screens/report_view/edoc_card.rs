@@ -800,7 +800,12 @@ impl EDocCard {
                     };
                     let view = match &self.read {
                         Read::Loading => {
-                            body(ui, &t("edoc.loading"));
+                            // The records are on their way: lines to come (s28).
+                            crate::ui::skeleton::lines(
+                                ui,
+                                &crate::ui::skeleton::loading(&t("einvoice.title")),
+                                &[0.8, 0.56, 0.68],
+                            );
                             return;
                         }
                         Read::Unavailable(why) => {

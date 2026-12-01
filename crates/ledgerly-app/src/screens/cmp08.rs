@@ -383,13 +383,19 @@ impl Cmp08Screen {
             .auto_shrink([false, false])
             .show(ui, |ui| match &self.feed {
                 Cmp08Feed::Loading => {
-                    crate::ui::card::card(ui, |ui| {
+                    // The rows are on their way: a table skeleton, never a figure (s28).
+                    crate::ui::card::card_flush(ui, |ui| {
                         ui.set_min_width(ui.available_width());
-                        para(
+                        crate::ui::skeleton::table(
                             ui,
-                            &self.tr.t("cmp08.loading"),
-                            TEXT_BODY,
-                            tokens(ui).text_2,
+                            &crate::ui::skeleton::loading(&crate::Screen::title(self, &self.tr)),
+                            &[
+                                crate::ui::skeleton::Col::text(3.0, 0.55),
+                                crate::ui::skeleton::Col::figure(1.0, 0.7),
+                                crate::ui::skeleton::Col::figure(1.0, 0.7),
+                                crate::ui::skeleton::Col::figure(1.0, 0.7),
+                            ],
+                            8,
                         );
                     });
                 }

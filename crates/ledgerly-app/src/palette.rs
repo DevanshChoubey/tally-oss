@@ -138,16 +138,19 @@ pub enum RunCommand {
     ImportBankStatement,
     /// Move to the next theme (light, dark, high contrast).
     SwitchTheme,
+    /// Turn Reduce motion on or off: loading skeletons drawn still (s28).
+    ReduceMotion,
     /// Fold the sidebar to its rail, or open it again.
     CollapseSideBar,
 }
 
 impl RunCommand {
     /// Every command, in the order the palette lists them (the mock's order).
-    pub const ALL: [RunCommand; 4] = [
+    pub const ALL: [RunCommand; 5] = [
         RunCommand::ReadBillPhoto,
         RunCommand::ImportBankStatement,
         RunCommand::SwitchTheme,
+        RunCommand::ReduceMotion,
         RunCommand::CollapseSideBar,
     ];
 
@@ -158,6 +161,7 @@ impl RunCommand {
             RunCommand::ReadBillPhoto => "Read a bill photo",
             RunCommand::ImportBankStatement => "Import bank statement",
             RunCommand::SwitchTheme => "Switch theme",
+            RunCommand::ReduceMotion => "Reduce motion",
             RunCommand::CollapseSideBar => "Collapse side bar",
         }
     }
@@ -169,7 +173,8 @@ impl RunCommand {
             RunCommand::CollapseSideBar => "Ctrl+\\",
             RunCommand::ReadBillPhoto
             | RunCommand::ImportBankStatement
-            | RunCommand::SwitchTheme => "",
+            | RunCommand::SwitchTheme
+            | RunCommand::ReduceMotion => "",
         }
     }
 

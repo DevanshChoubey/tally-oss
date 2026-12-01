@@ -37,13 +37,16 @@ pub(super) fn show(
         let Some(panel) = review.panel else {
             title_row(ui, &crate::i18n::t("home.waiting_review"), None);
             match review.error {
-                Some(error) => note(ui, NoteKind::Bad, error),
-                None => note(
+                Some(error) => {
+                    let _ = note(ui, NoteKind::Bad, error);
+                }
+                // The proposals are on their way: lines to come, never a count (s28).
+                None => crate::ui::skeleton::lines(
                     ui,
-                    NoteKind::Info,
-                    &crate::i18n::t("home.loading_proposals"),
+                    &crate::ui::skeleton::loading(&crate::i18n::t("home.waiting_review")),
+                    &[0.9, 0.62, 0.78],
                 ),
-            };
+            }
             return;
         };
         let count = panel

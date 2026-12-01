@@ -31,7 +31,7 @@ use crate::ui::icon::{Icon, icon};
 use crate::ui::note::{NoteKind, note};
 use crate::ui::prop::{Prop, PropAction, PropState};
 use crate::ui::prov::{ProvKind, prov};
-use crate::ui::skeleton::skeleton_rows;
+use crate::ui::skeleton::{form, lines, loading};
 use crate::ui::{bold_font, format, kind, para_text, tokens};
 use crate::worker::ApiWorker;
 use crate::{AppCtx, ScreenAction};
@@ -497,7 +497,11 @@ impl AiEntry {
             (None, _) => {
                 card(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    skeleton_rows(ui, 3, ui.available_width());
+                    lines(
+                        ui,
+                        &loading(&lit(crate::screens::quick_entry::TITLE)),
+                        &[0.72, 0.46, 0.6],
+                    );
                 });
             }
             (Some(Err(reason)), _) => {
@@ -599,7 +603,7 @@ fn reading_card(ui: &mut Ui) {
             );
         });
         ui.add_space(8.0);
-        skeleton_rows(ui, 6, ui.available_width());
+        form(ui, &loading(&lit(crate::screens::quick_entry::TITLE)), 4, 2);
     });
 }
 

@@ -2900,7 +2900,12 @@ impl Screen for ItemInvoiceScreen {
         let action = if let Some(books) = ctx.books.as_ref() {
             self.draw(ui, &books.masters)
         } else {
-            ui.label(no_books_text(ctx, &ctx.tr));
+            crate::ui::skeleton::waiting_for_books(
+                ui,
+                ctx.api.is_some(),
+                &self.title(&ctx.tr),
+                &no_books_text(ctx, &ctx.tr),
+            );
             ScreenAction::Stay
         };
         if ctx.api.is_some() {

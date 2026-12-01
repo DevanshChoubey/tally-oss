@@ -270,9 +270,25 @@ impl TdsScreen {
             .auto_shrink([false, false])
             .show(ui, |ui| match &feed {
                 TdsFeed::Loading => {
-                    card(ui, |ui| {
+                    // The rows are on their way: a table skeleton in the outstandings' card,
+                    // never a figure (s28, mock `tds.loading`).
+                    card_flush(ui, |ui| {
                         ui.set_min_width(ui.available_width());
-                        para(ui, &self.tr.t("tds.loading"), TEXT_BODY, tokens(ui).text_2);
+                        crate::ui::skeleton::table(
+                            ui,
+                            &crate::ui::skeleton::loading(&self.tr.t("tds.title")),
+                            &[
+                                crate::ui::skeleton::Col::text(1.0, 0.7),
+                                crate::ui::skeleton::Col::text(1.0, 0.6),
+                                crate::ui::skeleton::Col::text(2.0, 0.55),
+                                crate::ui::skeleton::Col::text(1.0, 0.6),
+                                crate::ui::skeleton::Col::figure(1.0, 0.7),
+                                crate::ui::skeleton::Col::figure(0.6, 0.5),
+                                crate::ui::skeleton::Col::figure(1.0, 0.7),
+                                crate::ui::skeleton::Col::text(1.0, 0.6),
+                            ],
+                            8,
+                        );
                     });
                 }
                 TdsFeed::Failed(text) => {
