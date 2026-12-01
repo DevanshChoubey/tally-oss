@@ -2250,12 +2250,52 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   (<https://help.tallysolutions.com/sales-return-tally/>,
   <https://help.tallysolutions.com/receipt-note/>, checked 2026-12-01) show a rejection only
   against a note's tracking number.
-- **NOT BUILT** pre-closing a sales order. The pre-close page
-  (<https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01) documents it: a
-  Pre-Close Quantity with a Reason, on the order (Alt+W), on a delivery note, or on the Sales Orders
-  (Due Only) report, and the balance quantity left pending. No page read covers a purchase order.
-  Not built yet: the order, the note and the report would each need the pre-close quantity, and
-  pending would need to subtract it.
+- Pre-closing an order (round s27). The pre-close page
+  (<https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01): a Pre-Close
+  Quantity with a Reason for Pre-Close, on the order (Alt+W, the Reason and the Closed on date),
+  on a delivery note's line, or from the Sales Orders (Due Only) report (Space selects several
+  orders, Alt+W opens them, Alt+W again sets each quantity, "Verify or modify"); "The Nett
+  Balance column will display the balance quantity". The purchase orders page
+  (<https://help.tallysolutions.com/purchase-orders/>, read 2026-12-01) closes a purchase order
+  the same way. The engine keeps the quantity, the reason and the date on the line (`Preclose`):
+  pending is ordered less moved less pre-closed, a line with nothing pending leaves the list, and
+  the outstandings show Pre-closed, Nett Balance and the reasons. A pre-close needs a quantity
+  above zero and a reason; on an order it needs a Closed on date on or after the order's date and
+  counts from then, on a delivery note line against an order it counts from the note's date.
+- `Api::preclose_orders` and `ledgerly stock preclose --side --order --party --item --qty
+  --reason --on`: rows from the outstandings, kept on their order voucher (one alteration per
+  order). `Api::preclose_order_completely`: every line's pending on the Closed on date, from the
+  engine. `ledgerly stock orders` prints the pre-closed quantity and reasons.
+- The screens (mock `order-outstanding.preclose`, `.preclosed`, `stock-note.preclose`,
+  `balance-sheet.voucher-preclose`, `.voucher-preclosed`): the outstandings' Space and Alt+W
+  panel (Alt+W sets the quantities, Ctrl+A saves, closed on the report's date); a delivery
+  note's Pre-Close Qty and Reason for Pre-Close cells on a line against an order; Alt+W on a
+  saved sales or purchase order opened from a report, with the Reason and Closed on. The
+  voucher view shows each pre-closed line under the items.
+- **DELIBERATE** a pre-close above what is pending is refused, over both sides and every date.
+  Wrong-number risk if allowed: pending would go below zero and the outstandings would show a
+  negative balance that no goods moved.
+- **DELIBERATE** a pre-close on an order line needs its Closed on date. Wrong-number risk if
+  absent: the pre-closed quantity would count from the order's date and an outstandings report
+  dated between the order and the close would show too little pending.
+- **DELIBERATE** a receipt note, a sales or purchase invoice, a rejection or any other voucher
+  takes no pre-close (the receipt notes page <https://help.tallysolutions.com/receipt-notes/> and
+  the purchase pages <https://help.tallysolutions.com/track-purchases/>,
+  <https://help.tallysolutions.com/purchase-process-in-tallyprime/>, read 2026-12-01, show
+  none; <https://help.tallysolutions.com/pre-close-purchase-order/> is not found). Wrong-number
+  risk if guessed: a pre-close on a voucher the pages do not describe could close pending
+  quantity in a way Tally does not.
+- **DELIBERATE** a second pre-close on an order line from the outstandings or Alt+W is refused
+  ("alter the order to change it"). Wrong-number risk if merged: two reasons and two dates on one
+  quantity would leave the date it counts from undefined.
+- **DELIBERATE** a pre-close from the outstandings is closed on the report's date; the page
+  names no date there. Wrong-number risk if another date were taken: the row would leave a
+  report of that date with its quantity still counted, or the reverse.
+- **DELIBERATE** the delivery note shows the pre-close cells on every line against an order,
+  without an F12 option. No wrong-number risk: the cells only take what is typed.
+- **NOT BUILT** re-opening a pre-closed order from a screen: it is done by removing the
+  Pre-Close Quantity in an alteration, and there is no voucher alteration screen yet
+  (`AlterVoucher` through the API only).
 - **NOT BUILT** the value of a pending order: the outstandings page
   (<https://help.tallysolutions.com/sales-order-outstandings/>, checked 2026-12-01) shows quantity,
   rate and value by stock group, but does not give the rounding of pending quantity at the order
@@ -2484,8 +2524,68 @@ rate.
   by a co-operative society to its member) are not asked: such a ledger must not be given the
   interest role. Building an exemption list from the party's name or group would guess; the
   risk is a deduction on interest the Act exempts when the user gives such a ledger the role.
-- **NOT BUILT** non-residents (195 / 393(2), Form 27Q): rates in force with treaty rates; the
-  Form 27Q file format was not fetched.
+- **BUILT** TDS on a sum to a non-resident (1961 s.195; from 1-4-2026 the 2025 Act
+  s.393(2) Table Sl. 17) for a deductee whose address names a country on the list other than
+  India, whatever the expense ledger's nature: every nature in the pack
+  deducts on a sum paid to a resident (s.194A(1), 194C(1), 194H, 194J(1), 194Q(1), 194R(1),
+  194S(1), each opening "to a resident" or "to any resident"; incometaxindia.gov.in/income-tax-act,
+  1961 Act as amended by Finance Act 2024 (No. 2), read 2026-12-01). Built: other income (Part II
+  of the First Schedule, items 1(b)(i)(O) and 1(b)(ii)(N) "the whole of the other income" 30%,
+  item 2(b)(xiv) "any other income" of a foreign company 35%), with Health and Education Cess 4%
+  of tax and surcharge, for 2024-25, 2025-26 and 2026-27 (Finance (No. 2) Act 2024 s.2(5),
+  s.2(12); Finance Act 2025 s.2(5), s.2(12); Finance Act 2026 s.3(7), s.3(16); all read
+  2026-12-01 on incometaxindia.gov.in). The party's answers the books do not hold are asked
+  (`ledgerly tds ledger --non-resident-income --treaty-claimed --within-surcharge-threshold`, or
+  the app's role form), and the voucher is refused until they are answered. The voucher's TDS
+  card shows the kind of income, the income-tax, surcharge and cess. A country name not on the
+  list is refused outright: it cannot be told from a misspelt "India".
+  - **NOT BUILT** treaty rates (s.90, s.90A; 2025 Act s.159): a claimed treaty rate is refused;
+    no treaty table was read.
+  - **NOT BUILT** the other Part II lines (interest, royalty, fees for technical services,
+    dividends, capital gains, winnings, investment income): only "other income" is offered.
+  - **NOT BUILT** surcharge above the first threshold (Rs 50 lakh; Rs 1 crore for a firm or a
+    foreign company): refused when answered so, or when the books' sums to the party in the
+    year pass it.
+  - **NOT BUILT** a non-resident without a PAN (s.206AA and its non-resident exceptions), and a
+    2024-25 specified person under s.206AB: each refused.
+  - **BUILT** Form 27Q (Form 144 under the 2025 Act): the quarter's s.195 rows go in their own
+    return and statement file, never in Form 26Q or Form 140, chosen by the working stored on
+    the voucher. A challan's row counts only that return's deductions. Layout from Protean's
+    `File_Format_27Q_Regular_Q1_to_Q4_Version_7.5` and the Form 144 format version 1.1
+    (tinpan.proteantech.in/downloads/e-tds/, read 2026-12-01): DD section 195 (Form 144 1057),
+    the split of field 14 to 16, grossing up "N", rate "as per the Income-tax Act" (code A),
+    nature of remittance 99 (others), the country code from the party's address (Annexure 9 of
+    27Q, Annexure 10 of 144). Asked, never filled in from the rows: that the opting-out answers
+    are given for every deductee and which opted out, and for Form 27Q each challan's own
+    income-tax, surcharge and cess (CD fields 22 to 24) as the challan shows them; Form 144's
+    challan carries only its total. `ledgerly tds return --non-resident`, `ledgerly tds
+    statement --non-resident --deductees-confirmed --challan-split PAYMENT=TAX,SURCHARGE,CESS`;
+    on the TDS screen N on the quarterly return tab shows these rows, and Ctrl+E there asks the
+    questions. The three lists (the rows, the split, the challans) show for every TDS deductor,
+    empty when the quarter has no such row.
+    - **DELIBERATE** DD field 26 (Form 144 field 28), "Rate at which Tax Deducted": the Form
+      27Q and Form 144 files are refused, so neither is written. Risk: a wrong number in a filed
+      statement, 30.0000 against 31.2000 for the same row, on our guess of whether surcharge and
+      cess are in the rate. Read 2026-12-01 and not settling it: Protean's 27Q format 7.5 and
+      Form 144 format 1.1; the Gazette text of Form No. 144 (its notes 4 and 12 put surcharge and
+      cess in the total-tax columns, and the rate column has no note) and Form 27Q of the 1962
+      Rules (tinpan.proteantech.in); the Form 144 FAQs and the note on Form 144
+      (incometaxindia.gov.in); Protean's e-TDS FAQs; Protean's sample files (27QRQ1, for
+      statements up to 2009-10, shows 20.0000 with cess 40 on 2,000 tax, an illustration only).
+      TRACES tutorials (tdscpc.gov.in) did not render. The rows, the split and the challans
+      still show; the statement form still asks its questions.
+    - **NOT BUILT** a party address whose country is not in the file's country list: the file is
+      refused, never given another country's code. A party whose address now names India is
+      refused too: correct the address, or the voucher if the party is resident.
+    - **NOT BUILT** remitting at a treaty rate (DD field 35 code B) or under a certificate, and
+      any nature of remittance but 99: treaty claims are refused when the voucher is worked, so
+      only code A is written.
+    - **NOT BUILT** a non-resident collectee in Form 27EQ: `--non-resident` with TCS is refused.
+    - The app has no capture of `tds.statement-27q`: the snapshot clock is fixed at
+      21-11-2026, a 2025 Act quarter; the 1961 Act form is covered by the app test
+      `s27_tds_27q_screen`.
+  Residence (s.6) is not in the books, so a non-resident with an address in India, or none, is
+  still worked at the resident rate: the books carry no sign of it.
 - **DELIBERATE** benefits and virtual digital assets in kind with the tax paid before release
   (Form 26Q codes 4RP and 4SP, Form 140 codes 1034 and 1038) are not built. The help records a
   benefit in kind as an ordinary 194R deduction, the TDS recovered from the business associate
@@ -2617,8 +2717,8 @@ rate.
   The file is not validated here: it is to be checked with the file validation utility before
   filing. Form 16A is not built.
 - **NOT BUILT** the statement file of a government office (its AIN, ministry and book-entry
-  details are not recorded), of a non-resident deductee or collectee (the non-resident fields
-  and Form 27Q, whose file format was not fetched), and a correction statement: each is refused.
+  details are not recorded), of a non-resident collectee (Form 27EQ's non-resident fields), and
+  a correction statement: each is refused. Form 27Q and Form 144 are built (above).
 - **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet
   (version 7.8) lists no section code for 194J(1)(ba), so the row is refused (`Unsupported`), not
   given another section's code. Form 140 has one (1028) and writes it.

@@ -129,7 +129,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   specified person under s.206AB (the higher of twice the rate or 5%, remark U on the 26Q row):
   both before 1-4-2025, with the deductee's answer given the same way. A lower-collection
   certificate no longer lowers TCS on a receipt before 1-10-2024, when s.206C(9) first covered
-  s.206C(1H): such a receipt is refused.
+  s.206C(1H): such a receipt is refused. TDS for a deductee whose address is outside India is
+  worked under s.195 (s.393(2) Table Sl. 17 from 1-4-2026) for other income: 30%, or 35% for a
+  foreign company, plus 4% cess, once the party's answers are given (`ledgerly tds ledger
+  --non-resident-income other-income --treaty-claimed no --within-surcharge-threshold yes`, or
+  the app's role form); a treaty rate, surcharge and a payee without a PAN are refused, and so is
+  so is a 2024-25 specified person under s.206AB. The voucher's TDS card shows the kind of
+  income, income-tax, surcharge and cess; a party whose country is not on the country list is
+  refused. Such deductions go in Form 27Q (Form 144 from tax year 2026-27), never in Form 26Q or
+  Form 140: `ledgerly tds return --non-resident`, `ledgerly tds statement --non-resident
+  --deductees-confirmed --challan-split PAYMENT=TAX,SURCHARGE,CESS`, and N on the TDS screen's
+  quarterly return tab, where Ctrl+E asks that the opting-out answers are given for every
+  deductee and, for Form 27Q, each challan's income-tax, surcharge and cess as the challan shows
+  them. The Form 27Q and Form 144 files are then refused for their "Rate at which Tax
+  Deducted" field (DD field 26, Form 144 field 28): no source read says whether surcharge and
+  cess are in it, so no file is written with a guessed rate.
 - **Payroll** (card s26).
   - New crate `ledgerly-payroll` with these masters: employee groups, employees, attendance and production types, pay heads (flat rate, on attendance, on production, computed with slabs, user defined, statutory) and salary details.
   - Attendance vouchers, and payroll vouchers filled by auto-fill for salary and for the PF, ESI and NPS contributions.
@@ -191,6 +205,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Purchase Order, each line with its Order No., Due on, quantity and rate; an Order No. column on
   a delivery or receipt note for a party with orders pending; an Order No. box on a sales or
   purchase invoice; and Sales and Purchase order outstandings (palette).
+- **Pre-closing orders** (the API and `ledgerly stock preclose`). An order line can be closed
+  short with a Pre-Close Quantity and a Reason for Pre-Close: pending is the quantity ordered
+  less what moved less what was pre-closed, and the outstandings show the Pre-closed quantity,
+  the Nett Balance and the reasons. In the app: Space and Alt+W on the order outstandings (Alt+W
+  again sets each quantity to its Nett Balance); the Pre-Close Qty and Reason on a delivery note
+  line against an order; and Alt+W on a sales or purchase order opened from a report, with the
+  Reason and the Closed on date, which pre-closes every line's balance.
 - **Price levels and price lists** (the API and `ledgerly stock price`). A stock item carries its
   price lists, each for a price level from an Applicable From date with rates and discounts by
   quantity slab (From, Less Than); a party ledger can hold its default price level. The listed

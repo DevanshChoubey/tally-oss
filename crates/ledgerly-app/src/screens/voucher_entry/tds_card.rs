@@ -6,7 +6,9 @@
 
 use egui::Ui;
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::rules::{DeductionStatus, RateBasis, TcsStatus, TcsWorking, TdsWorking};
+use ledgerly_api::tds::rules::{
+    DeductionStatus, NonResidentIncome, RateBasis, TcsStatus, TcsWorking, TdsWorking,
+};
 use ledgerly_core::{DrCr, Outcome, SignedAmount};
 use ledgerly_model::Voucher;
 
@@ -343,26 +345,47 @@ fn draw_tcs(ui: &mut Ui, tr: &Tr, w: &TcsWorking, posted: &[Posted]) {
 
 fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
     let t = tokens(ui);
+    // A sum to a party outside India (s.195) has no nature of payment: the kind of income takes
+    // its row, and income-tax, surcharge and cess follow the year's total.
+    let (kind, basis_text) = match &w.non_resident {
+        Some(nr) => (
+            (
+                tr.t("voucher.tds.kind_of_income"),
+                match nr.income {
+                    NonResidentIncome::OtherIncome => tr.t("voucher.tds.other_income"),
+                },
+            ),
+            tr.t("voucher.tds.outside_india"),
+        ),
+        None => (
+            (tr.t("voucher.tds.nature"), w.nature.label().to_owned()),
+            basis(
+                tr,
+                w.rate_basis,
+                w.certificate.as_deref(),
+                "voucher.tds.non_filer",
+            ),
+        ),
+    };
     let mut rows: Vec<(String, String)> = vec![
         (tr.t("voucher.tds.provision"), w.section.clone()),
-        (tr.t("voucher.tds.nature"), w.nature.label().to_owned()),
+        kind,
         (
             tr.t("voucher.tds.deductee"),
             format!(
-                "{}, {}: {}%",
+                "{}, {basis_text}: {}%",
                 w.deductee.label(),
-                basis(
-                    tr,
-                    w.rate_basis,
-                    w.certificate.as_deref(),
-                    "voucher.tds.non_filer"
-                ),
                 w.rate.0.normalize()
             ),
         ),
         (tr.t("voucher.tds.this_bill"), amount(w.base)),
         (tr.t("voucher.tds.year"), amount(w.year_total)),
     ];
+    if let Some(nr) = &w.non_resident {
+        rows.push((tr.t("voucher.tds.income_tax"), amount(nr.income_tax)));
+        rows.push((tr.t("voucher.tds.surcharge"), amount(nr.surcharge)));
+        rows.push((tr.t("voucher.tds.cess"), amount(nr.cess)));
+    }
     for c in &w.catch_up {
         rows.push((
             tr.tf("voucher.tds.caught_up", &[("voucher", &c.id)]),

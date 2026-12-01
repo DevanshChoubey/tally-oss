@@ -221,6 +221,7 @@ pub fn tds_file_with(company: &Company, details: &DeductorDetails) -> (tempfile:
                 // Setup: answered "not a specified person" for 2024-25, so books from that year
                 // are worked at the provision rate (s.206AB applies to 31-3-2025).
                 non_filer_years: BTreeMap::from([(2024, false)]),
+                non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
             },
         ),
         (
@@ -232,6 +233,7 @@ pub fn tds_file_with(company: &Company, details: &DeductorDetails) -> (tempfile:
                 // Setup: answered "not a specified person" for 2024-25, so books from that year
                 // are worked at the provision rate (s.206AB applies to 31-3-2025).
                 non_filer_years: BTreeMap::from([(2024, false)]),
+                non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
             },
         ),
         (

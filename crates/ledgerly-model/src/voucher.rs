@@ -269,6 +269,11 @@ pub struct LineRefs {
     /// item's line has none and takes the rest of the cost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_allocation: Option<Rate>,
+    /// The quantity of a sales order line pre-closed, with its reason (round s27): on the order
+    /// line itself, or on a delivery note line against the order. The pending quantity of the
+    /// order no longer counts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preclose: Option<Preclose>,
 }
 
 impl LineRefs {
@@ -280,7 +285,24 @@ impl LineRefs {
             && self.order.is_none()
             && self.due.is_none()
             && self.cost_allocation.is_none()
+            && self.preclose.is_none()
     }
+}
+
+/// A pre-closed quantity of a sales order line (round s27; the pre-close page,
+/// <https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01: a Pre-Close Quantity
+/// and a Reason for Pre-Close, entered on the order, on a delivery note against it, or from the
+/// Sales Orders report; the Nett Balance then shows the balance quantity).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Preclose {
+    /// The quantity no longer pending, in the item's unit.
+    pub qty: Qty,
+    /// The Reason for Pre-Close.
+    pub reason: String,
+    /// The Closed on date of a pre-close kept on the order line: the order outstandings count it
+    /// from that date. A delivery note's pre-close has none and counts from the note's date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<Date>,
 }
 
 /// The side of a stock journal line, as the product's stock journal names them

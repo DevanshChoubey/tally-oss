@@ -21,13 +21,25 @@
 //! - **NOT BUILT** an invoice line with both a tracking number and an Order No.: the note under
 //!   the number moved the goods, and no page read says whether the invoice counts them against
 //!   the order again. It is refused.
-//! - **NOT BUILT** a rejection against an order (no page read says whether it reopens it), and
-//!   pre-closing an order (the outstandings page's Alt+W).
+//! - **NOT BUILT** a rejection against an order: the rejection pages show one only against a
+//!   note's tracking number.
+//! - Pre-closing (round s27; <https://help.tallysolutions.com/pre-close-sales-order/> and the
+//!   pre-close section of <https://help.tallysolutions.com/purchase-orders/>, read 2026-12-01): a
+//!   sales or purchase order line, or a delivery note line against a sales order, may carry a
+//!   Pre-Close Quantity with its Reason ([`ledgerly_model::Preclose`]). The order's balance no
+//!   longer counts it: `pending = ordered - fulfilled - preclosed`. A pre-close kept on the order
+//!   counts from its Closed on date, one on a delivery note from the note's date. A pre-close the
+//!   balance cannot hold (more than is still pending, counting every date) is refused, and so is
+//!   a later delivery or receipt that would take the balance below nothing. No page read shows a
+//!   pre-close on a receipt note (<https://help.tallysolutions.com/receipt-notes/>) or on an
+//!   invoice: both are refused.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, Decimal, LedgerId, Qty, StockItemId, VoucherId};
-use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, Masters, Voucher, VoucherStatus};
+use ledgerly_model::{
+    BaseVoucherKind, Books, InventoryLine, Masters, Preclose, Voucher, VoucherStatus,
+};
 
 use crate::StockError;
 use crate::tracking::TrackingSide;
@@ -86,7 +98,12 @@ pub struct Outstanding {
     pub ordered: Qty,
     /// Moved by the notes and invoices against the order, in the item's unit.
     pub fulfilled: Qty,
-    /// `ordered - fulfilled`; negative when more moved than was ordered.
+    /// Pre-closed on the order line or on delivery notes against it (round s27), in the item's
+    /// unit.
+    pub preclosed: Qty,
+    /// The Reasons for Pre-Close, in the order they were recorded.
+    pub reasons: Vec<String>,
+    /// The balance: `ordered - fulfilled - preclosed`; negative when more moved than was ordered.
     pub pending: Qty,
 }
 
@@ -171,9 +188,15 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
     let any_ref = v
         .inventory_lines
         .iter()
-        .any(|l| l.refs.order.is_some() || l.refs.due.is_some());
+        .any(|l| l.refs.order.is_some() || l.refs.due.is_some() || l.refs.preclose.is_some());
     if !any_ref && !matches!(role, Some((_, Role::Order))) {
         return Ok(());
+    }
+    for (index, line) in v.inventory_lines.iter().enumerate() {
+        if let Some(p) = &line.refs.preclose {
+            let field = format!("inventory line {}", index.saturating_add(1));
+            check_preclose(v, kind, line, p, &field)?;
+        }
     }
     let Some((side, role)) = role else {
         return Err(invalid(
@@ -228,6 +251,104 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
                 }
             }
             Role::Fulfil => check_against(v, kind, line, side, number, &orders, &field)?,
+        }
+    }
+    check_balance(books, Some(v))
+}
+
+/// Refuses a pre-close that is not on an order line or on a delivery note line against a sales
+/// order, or that lacks its quantity, reason or (on the order) Closed on date.
+fn check_preclose(
+    v: &Voucher,
+    kind: BaseVoucherKind,
+    line: &InventoryLine,
+    p: &Preclose,
+    field: &str,
+) -> Result<(), StockError> {
+    let on_order = match kind {
+        BaseVoucherKind::SalesOrder | BaseVoucherKind::PurchaseOrder => true,
+        BaseVoucherKind::DeliveryNote if line.refs.order.is_some() => false,
+        BaseVoucherKind::DeliveryNote => {
+            return Err(invalid(
+                field,
+                "a delivery note line can pre-close only an order it is against; pick its Order No.".to_owned(),
+            ));
+        }
+        BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Journal
+        | BaseVoucherKind::Sales
+        | BaseVoucherKind::Purchase
+        | BaseVoucherKind::CreditNote
+        | BaseVoucherKind::DebitNote
+        | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::ReversingJournal
+        | BaseVoucherKind::ReceiptNote
+        | BaseVoucherKind::RejectionIn
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::StockJournal
+        | BaseVoucherKind::PhysicalStock => {
+            return Err(invalid(
+                field,
+                "only an order line, or a delivery note line against a sales order, takes a pre-close quantity: no page read covers a pre-close on any other voucher".to_owned(),
+            ));
+        }
+    };
+    if p.qty.0 <= Decimal::ZERO {
+        return Err(invalid(
+            field,
+            "the pre-close quantity must be more than zero".to_owned(),
+        ));
+    }
+    if p.reason.trim().is_empty() {
+        return Err(invalid(field, "a pre-close needs its reason".to_owned()));
+    }
+    match (on_order, p.on) {
+        (true, None) => Err(invalid(
+            field,
+            "a pre-close kept on the order needs its Closed on date".to_owned(),
+        )),
+        (true, Some(on)) if on < v.date => Err(invalid(
+            field,
+            format!(
+                "the pre-close's Closed on date {on} is before the order's date {}",
+                v.date
+            ),
+        )),
+        (false, Some(_)) => Err(invalid(
+            field,
+            "a delivery note's pre-close counts from the note's date and takes no Closed on date"
+                .to_owned(),
+        )),
+        (true, Some(_)) | (false, None) => Ok(()),
+    }
+}
+
+/// Refuses books (with `v` in place of the stored voucher with its id, when given) in which an
+/// order with a pre-close has more pre-closed than ordered less delivered, counting every
+/// date.
+fn check_balance(books: &Books, v: Option<&Voucher>) -> Result<(), StockError> {
+    let rows = totals(books, TrackingSide::Sales, None, v)?
+        .into_values()
+        .chain(totals(books, TrackingSide::Purchase, None, v)?.into_values());
+    for row in rows {
+        if row.preclosed.0.is_zero() {
+            continue;
+        }
+        let open = row
+            .ordered
+            .0
+            .checked_sub(row.fulfilled.0)
+            .ok_or_else(|| invalid("inventory_lines", "quantity overflow".to_owned()))?;
+        if row.preclosed.0 > open {
+            return Err(invalid(
+                "inventory_lines",
+                format!(
+                    "Order No. {}: {} pre-closed is more than the {} ordered and not delivered; lower the pre-close quantity",
+                    row.order, row.preclosed.0, open
+                ),
+            ));
         }
     }
     Ok(())
@@ -309,7 +430,7 @@ pub fn check_books(books: &Books) -> Result<(), StockError> {
             })?;
         }
     }
-    Ok(())
+    check_balance(books, None)
 }
 
 fn side_name(side: TrackingSide) -> &'static str {
@@ -321,8 +442,9 @@ fn side_name(side: TrackingSide) -> &'static str {
 
 /// The order outstandings of `side` on `as_of`: per order number, party and item, the quantity
 /// ordered on regular orders dated on or before `as_of`, less the quantity moved by regular notes
-/// and invoices against the order dated on or before `as_of`. Rows with nothing pending are left
-/// out; the rows are in order number, then item order.
+/// and invoices against the order dated on or before `as_of`, less the quantity pre-closed by then
+/// (round s27). Rows with nothing pending are left out; the rows are in order number, then item
+/// order.
 ///
 /// # Errors
 /// [`StockError::Invalid`] when a voucher names a voucher type that does not exist, or on
@@ -332,12 +454,33 @@ pub fn outstanding(
     side: TrackingSide,
     as_of: Date,
 ) -> Result<Vec<Outstanding>, StockError> {
-    type Key = (String, LedgerId, StockItemId);
+    Ok(totals(books, side, Some(as_of), None)?
+        .into_values()
+        .filter(|row| !row.pending.0.is_zero())
+        .collect())
+}
+
+type Key = (String, LedgerId, StockItemId);
+
+/// Every order line of `side` with its totals, counting what is dated on or before `as_of` (every
+/// date when `None`), with `replace` in place of the stored voucher with its id.
+fn totals(
+    books: &Books,
+    side: TrackingSide,
+    as_of: Option<Date>,
+    replace: Option<&Voucher>,
+) -> Result<BTreeMap<Key, Outstanding>, StockError> {
     let overflow = || invalid("inventory_lines", "quantity overflow".to_owned());
+    let counts = |d: Date| as_of.is_none_or(|a| d <= a);
     let mut rows: BTreeMap<Key, Outstanding> = BTreeMap::new();
     let mut moved: BTreeMap<Key, Decimal> = BTreeMap::new();
-    for v in books.vouchers.values() {
-        if v.status != VoucherStatus::Regular || v.date > as_of || v.inventory_lines.is_empty() {
+    let mut closed: BTreeMap<Key, (Decimal, Vec<String>)> = BTreeMap::new();
+    let stored = books
+        .vouchers
+        .values()
+        .filter(|v| replace.is_none_or(|r| r.id != v.id));
+    for v in stored.chain(replace) {
+        if v.status != VoucherStatus::Regular || !counts(v.date) || v.inventory_lines.is_empty() {
             continue;
         }
         let kind = kind_of(&books.masters, v)?;
@@ -355,6 +498,13 @@ pub fn outstanding(
                 continue;
             };
             let key = (number.clone(), party, line.item);
+            if let Some(p) = &line.refs.preclose
+                && counts(p.on.unwrap_or(v.date))
+            {
+                let entry = closed.entry(key.clone()).or_default();
+                entry.0 = entry.0.checked_add(p.qty.0).ok_or_else(overflow)?;
+                entry.1.push(p.reason.clone());
+            }
             match role {
                 Role::Order => {
                     let row = rows.entry(key).or_insert_with(|| Outstanding {
@@ -365,6 +515,8 @@ pub fn outstanding(
                         due: line.refs.due,
                         ordered: Qty(Decimal::ZERO),
                         fulfilled: Qty(Decimal::ZERO),
+                        preclosed: Qty(Decimal::ZERO),
+                        reasons: Vec::new(),
                         pending: Qty(Decimal::ZERO),
                     });
                     row.ordered =
@@ -384,14 +536,164 @@ pub fn outstanding(
             }
         }
     }
-    let mut out = Vec::new();
-    for (key, mut row) in rows {
-        let done = moved.get(&key).copied().unwrap_or(Decimal::ZERO);
+    for (key, row) in &mut rows {
+        let done = moved.get(key).copied().unwrap_or(Decimal::ZERO);
+        let (pre, reasons) = closed.remove(key).unwrap_or_default();
         row.fulfilled = Qty(done);
-        row.pending = Qty(row.ordered.0.checked_sub(done).ok_or_else(overflow)?);
-        if !row.pending.0.is_zero() {
-            out.push(row);
+        row.preclosed = Qty(pre);
+        row.reasons = reasons;
+        let open = row.ordered.0.checked_sub(done).ok_or_else(overflow)?;
+        row.pending = Qty(open.checked_sub(pre).ok_or_else(overflow)?);
+    }
+    Ok(rows)
+}
+
+/// One row of the order outstandings to pre-close from the report (Alt+W): the row's Order No.,
+/// party and item, with the Pre-Close Quantity and the Reason for Pre-Close.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrecloseRequest {
+    /// The Order No.
+    pub order: String,
+    /// The order's party.
+    pub party: LedgerId,
+    /// The item.
+    pub item: StockItemId,
+    /// The Pre-Close Quantity, in the item's unit.
+    pub qty: Qty,
+    /// The Reason for Pre-Close.
+    pub reason: String,
+}
+
+/// The order vouchers of `side` altered to carry the pre-closes of `picks`, closed on `on`: one
+/// voucher per order touched, in voucher id order, each already checked against `books` as an
+/// alteration would be.
+///
+/// The pre-close is kept on the order's own line, as the order voucher's Stock Item Allocations
+/// keep it (<https://help.tallysolutions.com/pre-close-sales-order/>, read 2026-12-01).
+///
+/// # Errors
+/// [`StockError::Invalid`] when a row names no regular order line of `side` with that number,
+/// party and item; when its line already carries a pre-close (one line keeps one pre-close with
+/// its own date: alter the order to change it); or when the altered order would be refused.
+pub fn preclose_vouchers(
+    books: &Books,
+    side: TrackingSide,
+    picks: &[PrecloseRequest],
+    on: Date,
+) -> Result<Vec<Voucher>, StockError> {
+    let mut altered: BTreeMap<VoucherId, Voucher> = BTreeMap::new();
+    for pick in picks {
+        let found = books.vouchers.values().find_map(|v| {
+            if v.status != VoucherStatus::Regular || v.party != Some(pick.party) {
+                return None;
+            }
+            let Ok(kind) = kind_of(&books.masters, v) else {
+                return None;
+            };
+            if role_of(kind) != Some((side, Role::Order)) {
+                return None;
+            }
+            v.inventory_lines
+                .iter()
+                .position(|l| l.item == pick.item && l.refs.order.as_ref() == Some(&pick.order))
+                .map(|index| (v.id, index))
+        });
+        let Some((id, index)) = found else {
+            return Err(invalid(
+                "order",
+                format!(
+                    "Order No. {} has no open order line of that party and item to pre-close",
+                    pick.order
+                ),
+            ));
+        };
+        let voucher = match altered.entry(id) {
+            std::collections::btree_map::Entry::Occupied(held) => held.into_mut(),
+            std::collections::btree_map::Entry::Vacant(slot) => {
+                let Some(stored) = books.vouchers.get(&id) else {
+                    return Err(invalid("order", format!("voucher {} is gone", id.0)));
+                };
+                slot.insert(stored.clone())
+            }
+        };
+        let Some(line) = voucher.inventory_lines.get_mut(index) else {
+            return Err(invalid("order", format!("voucher {} lost a line", id.0)));
+        };
+        if line.refs.preclose.is_some() {
+            return Err(invalid(
+                "order",
+                format!(
+                    "Order No. {} is already pre-closed on this line; alter the order to change its pre-close",
+                    pick.order
+                ),
+            ));
+        }
+        line.refs.preclose = Some(Preclose {
+            qty: pick.qty,
+            reason: pick.reason.clone(),
+            on: Some(on),
+        });
+    }
+    for v in altered.values() {
+        check_voucher(v, books)?;
+    }
+    Ok(altered.into_values().collect())
+}
+
+/// The rows that pre-close order voucher `id` completely on `on` (the order's Alt+W): each of its
+/// lines still pending on `on`, for the whole of that balance, with `reason`; and the order's
+/// side.
+///
+/// # Errors
+/// [`StockError::Invalid`] when `id` is not a regular sales or purchase order, or nothing of it is
+/// pending on `on`.
+pub fn complete_preclose(
+    books: &Books,
+    id: VoucherId,
+    reason: &str,
+    on: Date,
+) -> Result<(TrackingSide, Vec<PrecloseRequest>), StockError> {
+    let v = books
+        .vouchers
+        .get(&id)
+        .ok_or_else(|| invalid("order", format!("voucher {} is not in the books", id.0)))?;
+    let side = match role_of(kind_of(&books.masters, v)?) {
+        Some((side, Role::Order)) if v.status == VoucherStatus::Regular => side,
+        Some((_, Role::Order | Role::Fulfil)) | None => {
+            return Err(invalid(
+                "order",
+                "only a sales or purchase order that is not cancelled is pre-closed with Alt+W"
+                    .to_owned(),
+            ));
+        }
+    };
+    let Some(party) = v.party else {
+        return Err(invalid("party", "an order needs its party".to_owned()));
+    };
+    let open = totals(books, side, Some(on), None)?;
+    let mut picks = Vec::new();
+    for line in &v.inventory_lines {
+        let Some(number) = &line.refs.order else {
+            continue;
+        };
+        let Some(row) = open.get(&(number.clone(), party, line.item)) else {
+            continue;
+        };
+        if row.pending.0 > Decimal::ZERO {
+            picks.push(PrecloseRequest {
+                order: number.clone(),
+                party,
+                item: line.item,
+                qty: row.pending,
+                reason: reason.to_owned(),
+            });
         }
     }
-    Ok(out)
+    if picks.is_empty() {
+        return Err(invalid(
+            "order",
+            format!("nothing of this order is pending on {on} to pre-close"),
+        ));
+    }
+    Ok((side, picks))
 }

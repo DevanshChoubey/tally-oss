@@ -7,6 +7,8 @@
 //! * [`pack`]: effective-dated rule versions with the section, rates, thresholds and the no-PAN
 //!   rate, each citing its source.
 //! * [`deduct`] and [`collect`]: the deduction (TDS) and collection (TCS) on one voucher.
+//! * [`non_resident`]: the deduction on a sum paid to a non-resident (1961 s.195; 2025
+//!   s.393(2) Table Sl. 17).
 //! * [`due`]: the date the deducted or collected tax is due for deposit.
 //! * [`statement`]: the quarterly statement as the text file the validation utility reads.
 //!
@@ -18,6 +20,7 @@ pub mod deduct;
 pub mod due;
 mod error;
 pub mod nature;
+pub mod non_resident;
 pub mod pack;
 pub mod regime;
 pub mod statement;
@@ -32,6 +35,10 @@ pub use deduct::{
 pub use due::{DeductorOffice, deposit_due_date};
 pub use error::TdsError;
 pub use nature::{DeducteeType, DeductorStatus, PayeeAge, TcsNature, TdsNature};
+pub use non_resident::{
+    NonResidentAnswers, NonResidentIncome, NonResidentInput, NonResidentWorking,
+    deduct_non_resident,
+};
 pub use pack::{
     BankInterest, PayerRule, TaxBase, TcsRule, TdsRule, WithinLimit, tcs_rule, tcs_rules, tds_rule,
     tds_rules,

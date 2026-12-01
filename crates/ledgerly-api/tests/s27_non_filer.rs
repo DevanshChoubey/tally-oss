@@ -109,6 +109,7 @@ fn a_specified_contractor_is_deducted_at_five_per_cent_and_its_row_takes_remark_
         responsible_address_changed: false,
         collectees_confirmed: false,
         opted_out: BTreeSet::new(),
+        ..StatementOptions::default()
     };
     let f = match api.statement_file(TaxKind::Tds, 2024, 2, &options).unwrap() {
         Outcome::Value(f) => f,
@@ -200,6 +201,7 @@ fn the_answer_is_set_only_on_a_deductee_and_kept_by_a_new_type() {
             certificates: Vec::new(),
             age: PayeeAge::NotAnIndividual,
             non_filer_years: BTreeMap::from([(2024, true)]),
+            non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
         })
     );
 }

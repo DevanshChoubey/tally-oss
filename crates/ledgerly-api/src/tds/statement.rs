@@ -6,19 +6,21 @@
 //! a mandatory field needs (the deductor's PAN, a collectee's kind, whether a collectee opted out
 //! of the new tax regime) rather than filled in with a guess.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_model::EntityKind;
+pub use ledgerly_tds::statement::ChallanSplit;
 use ledgerly_tds::statement::{
-    DeductorKind, ResponsiblePerson, RowReason, StatementChallan, StatementForm, StatementHeader,
-    StatementRow, deductor_category, party_code, statement_state_code, tcs_collection_code,
+    AbroadRow, DeductorKind, ResponsiblePerson, RowReason, StatementChallan, StatementForm,
+    StatementHeader, StatementRow, deductor_category, non_resident_section_code, party_code,
+    remittance_code, statement_country_code, statement_state_code, tcs_collection_code,
     tds_section_code, write_statement,
 };
 use ledgerly_tds::{DeductorOffice, DeductorStatus, RateBasis, Regime};
 
 use super::TaxKind;
-use super::reports::{DeducteeRow, RowNature};
+use super::reports::{AbroadDetail, DeducteeRow, RowNature};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -26,7 +28,7 @@ use crate::facade::Api;
 pub const UTILITY_NAME: &str = "Ledgerly";
 
 /// What the statement file asks that the books do not hold, given when the file is made.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "each is a separate yes/no answer the file format asks for"
@@ -45,9 +47,16 @@ pub struct StatementOptions {
     /// TCS: every collectee of the quarter is resident in India, and has not opted out of the
     /// new tax regime unless listed in `opted_out`. Without it a TCS file is refused.
     pub collectees_confirmed: bool,
-    /// TCS: the collectees who opted out of the new tax regime (115BAC(1A) of the 1961 Act,
-    /// 202(1) of the 2025 Act).
+    /// The collectees (TCS) or deductees (Form 27Q, Form 144) who opted out of the new tax
+    /// regime (115BAC(1A) of the 1961 Act, 202(1) of the 2025 Act).
     pub opted_out: BTreeSet<LedgerId>,
+    /// Form 27Q and Form 144: whether each deductee of the quarter opted out of the new tax
+    /// regime is confirmed, those who did being listed in `opted_out` (27Q DD field 49, 144 DD
+    /// field 14). Without it the file is refused.
+    pub deductees_confirmed: bool,
+    /// Form 27Q: each challan's income-tax, surcharge and cess as the challan shows them (CD
+    /// fields 22 to 24), by its payment voucher.
+    pub challan_splits: BTreeMap<VoucherId, ChallanSplit>,
 }
 
 /// A statement file ready to be validated.
@@ -75,10 +84,6 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::quarterly_return`].
-    #[allow(
-        clippy::too_many_lines,
-        reason = "the header, then each challan with its rows, in the order of the file"
-    )]
     pub fn statement_file(
         &self,
         tax: TaxKind,
@@ -86,7 +91,36 @@ impl Api {
         quarter: u8,
         options: &StatementOptions,
     ) -> Result<Outcome<StatementFile>, ApiError> {
-        let data = match self.quarterly_return(tax, fy_start_year, quarter)? {
+        self.statement_for(tax, fy_start_year, quarter, options, false)
+    }
+
+    /// The Form 27Q (Form 144 under the 2025 Act) statement file for a quarter: TDS on sums to
+    /// non-residents.
+    ///
+    /// # Errors
+    /// As [`Api::non_resident_return`].
+    pub fn non_resident_statement_file(
+        &self,
+        fy_start_year: i32,
+        quarter: u8,
+        options: &StatementOptions,
+    ) -> Result<Outcome<StatementFile>, ApiError> {
+        self.statement_for(TaxKind::Tds, fy_start_year, quarter, options, true)
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the header, then each challan with its rows, in the order of the file"
+    )]
+    fn statement_for(
+        &self,
+        tax: TaxKind,
+        fy_start_year: i32,
+        quarter: u8,
+        options: &StatementOptions,
+        abroad: bool,
+    ) -> Result<Outcome<StatementFile>, ApiError> {
+        let data = match self.return_for(tax, fy_start_year, quarter, abroad)? {
             Outcome::Value(d) => d,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -96,12 +130,20 @@ impl Api {
                 data.uncertain.join(" ")
             )));
         }
-        let form = match (tax, data.regime) {
-            (TaxKind::Tds, Regime::Act1961) => StatementForm::Form26Q,
-            (TaxKind::Tds, Regime::Act2025) => StatementForm::Form140,
-            (TaxKind::Tcs, Regime::Act1961) => StatementForm::Form27EQ,
-            (TaxKind::Tcs, Regime::Act2025) => StatementForm::Form143,
+        let form = match (tax, data.regime, abroad) {
+            (TaxKind::Tds, Regime::Act1961, false) => StatementForm::Form26Q,
+            (TaxKind::Tds, Regime::Act2025, false) => StatementForm::Form140,
+            (TaxKind::Tds, Regime::Act1961, true) => StatementForm::Form27Q,
+            (TaxKind::Tds, Regime::Act2025, true) => StatementForm::Form144,
+            (TaxKind::Tcs, Regime::Act1961, _) => StatementForm::Form27EQ,
+            (TaxKind::Tcs, Regime::Act2025, _) => StatementForm::Form143,
         };
+        if abroad && !options.deductees_confirmed {
+            return Ok(refused(
+                "the file asks, for each deductee, whether it opted out of the new tax regime; \
+                 confirm it for the quarter's deductees",
+            ));
+        }
         if tax == TaxKind::Tcs && !options.collectees_confirmed {
             return Ok(refused(
                 "the file asks, for each collectee, whether it is resident and whether it opted \
@@ -244,6 +286,7 @@ impl Api {
                     challan_number: number.clone(),
                     date: challan_date,
                     rows: Vec::new(),
+                    split: options.challan_splits.get(&ch.payment).copied(),
                 },
             ));
         }
@@ -332,15 +375,25 @@ fn statement_row(
             return Outcome::unsupported(u.what, format!("{}: {}", r.party_name, u.reason));
         }
     };
-    let section = match r.nature {
-        RowNature::Tds(n) => tds_section_code(form, n, r.party_type, deductor, &r.section),
-        RowNature::Tcs(n) => tcs_collection_code(form, n, r.date),
+    let section = match (&r.abroad, r.nature) {
+        (Some(a), RowNature::Tds(_)) => non_resident_section_code(form, a.income),
+        (None, RowNature::Tds(n)) => tds_section_code(form, n, r.party_type, deductor, &r.section),
+        (_, RowNature::Tcs(n)) => tcs_collection_code(form, n, r.date),
     };
     let section_code = match section {
         Outcome::Value(c) => c,
         Outcome::Unsupported(u) => {
             return Outcome::unsupported(u.what, format!("{}: {}", r.party_name, u.reason));
         }
+    };
+    let abroad = match &r.abroad {
+        None => None,
+        Some(a) => match abroad_row(form, a) {
+            Outcome::Value(row) => Some(row),
+            Outcome::Unsupported(u) => {
+                return Outcome::unsupported(u.what, format!("{}: {}", r.party_name, u.reason));
+            }
+        },
     };
     let reason = match r.rate_basis {
         RateBasis::Normal => RowReason::None,
@@ -364,5 +417,53 @@ fn statement_row(
         certificate: r.certificate.clone(),
         non_resident: false,
         opted_out: r.party.is_some_and(|p| options.opted_out.contains(&p)),
+        abroad,
+    })
+}
+
+/// The Form 27Q or Form 144 part of a row to a non-resident.
+fn abroad_row(form: StatementForm, a: &AbroadDetail) -> Outcome<AbroadRow> {
+    let remittance = match remittance_code(form, a.income) {
+        Outcome::Value(c) => c,
+        Outcome::Unsupported(u) => return Outcome::Unsupported(u),
+    };
+    let Some(iso) = ledgerly_model::country::country_code(&a.country) else {
+        return Outcome::unsupported(
+            "Country of residence",
+            format!(
+                "the address names \"{}\", which is not on the country list; choose the \
+                 country from the list",
+                a.country
+            ),
+        );
+    };
+    if iso == "IN" {
+        return Outcome::unsupported(
+            "Country of residence",
+            "the sum was deducted under s.195 for a party outside India, but the party's address \
+             now names India; correct the address, or the voucher if the party is resident",
+        );
+    }
+    let Some(country) = statement_country_code(iso) else {
+        return Outcome::unsupported(
+            "Country of residence",
+            format!(
+                "the file's country list has no country named \"{}\"; enter this row by hand",
+                a.country
+            ),
+        );
+    };
+    Outcome::Value(AbroadRow {
+        income_tax: a.income_tax,
+        surcharge: a.surcharge,
+        cess: a.cess,
+        country: country.to_owned(),
+        remittance: remittance.to_owned(),
+        // The voucher credits the party with the sum less the tax, so the tax is deducted from
+        // the sum, not borne by the payer and grossed up (1961 s.195A; 2025 s.393(10)).
+        grossed_up: false,
+        // No source read says whether the rate includes surcharge and cess (PARITY-GAPS,
+        // DELIBERATE), so no value is given and the writer refuses the file.
+        file_rate: None,
     })
 }

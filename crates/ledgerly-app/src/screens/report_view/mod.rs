@@ -82,8 +82,9 @@ pub use text::{
     period_text,
 };
 pub use voucher_view::{
-    VoucherView, VoucherViewError, VoucherViewItem, VoucherViewLine, VoucherViewScreen,
-    audit_lines, item_texts, posting_columns, voucher_title, voucher_view,
+    ItemPreclose, PrecloseForm, VoucherView, VoucherViewError, VoucherViewItem, VoucherViewLine,
+    VoucherViewScreen, audit_lines, item_texts, posting_columns, preclose_text, voucher_title,
+    voucher_view,
 };
 
 /// Rows moved by Page Up and Page Down.

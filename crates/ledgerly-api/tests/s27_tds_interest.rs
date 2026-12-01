@@ -77,6 +77,7 @@ fn bank_file(age: PayeeAge) -> (tempfile::TempDir, ledgerly_api::Api) {
                 certificates: Vec::new(),
                 age,
                 non_filer_years: std::collections::BTreeMap::new(),
+                non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
             },
         ),
     ] {
@@ -157,6 +158,7 @@ fn a_new_deductee_type_keeps_the_age() {
             certificates: Vec::new(),
             age: born,
             non_filer_years: std::collections::BTreeMap::new(),
+            non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
         })
     );
 }
@@ -196,6 +198,7 @@ fn a_senior_citizens_bank_interest_row_takes_code_1020() {
         responsible_address_changed: false,
         collectees_confirmed: false,
         opted_out: BTreeSet::new(),
+        ..StatementOptions::default()
     };
     let f = match api.statement_file(TaxKind::Tds, 2026, 1, &options).unwrap() {
         Outcome::Value(f) => f,
@@ -221,6 +224,7 @@ fn a_deductees_age_is_set_alone_and_only_on_a_deductee() {
             certificates: Vec::new(),
             age: born,
             non_filer_years: std::collections::BTreeMap::new(),
+            non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
         })
     );
     assert!(matches!(

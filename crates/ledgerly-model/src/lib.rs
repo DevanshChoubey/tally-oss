@@ -49,8 +49,8 @@ pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
 pub use voucher::{
     AdditionalCost, BankAllocation, BillAllocation, BillRefKind, CostAllocation, GodownAllocation,
-    GstLine, InstrumentKind, InventoryLine, JournalSide, LedgerLine, LineRefs, StoredGst, Voucher,
-    VoucherMode, VoucherStatus,
+    GstLine, InstrumentKind, InventoryLine, JournalSide, LedgerLine, LineRefs, Preclose, StoredGst,
+    Voucher, VoucherMode, VoucherStatus,
 };
 pub use voucher_class::{VoucherClass, VoucherClasses};
 pub use voucher_type::{

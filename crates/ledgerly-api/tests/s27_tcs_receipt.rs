@@ -264,6 +264,7 @@ fn the_receipts_row_takes_collection_code_r() {
         responsible_address_changed: false,
         collectees_confirmed: true,
         opted_out: BTreeSet::new(),
+        ..StatementOptions::default()
     };
     let f = match api.statement_file(TaxKind::Tcs, 2024, 2, &options).unwrap() {
         Outcome::Value(f) => f,
@@ -348,6 +349,7 @@ fn july_row(api: &mut Api) -> Vec<String> {
         responsible_address_changed: false,
         collectees_confirmed: true,
         opted_out: BTreeSet::new(),
+        ..StatementOptions::default()
     };
     let f = match api.statement_file(TaxKind::Tcs, 2024, 2, &options).unwrap() {
         Outcome::Value(f) => f,

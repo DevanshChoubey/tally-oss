@@ -15,7 +15,8 @@ use ledgerly_api::tds::masters::{
     TdsLedgerRole,
 };
 use ledgerly_api::tds::rules::{
-    DeducteeType, DeductorOffice, DeductorStatus, PayeeAge, TcsNature, TdsNature,
+    DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, NonResidentIncome, PayeeAge,
+    TcsNature, TdsNature,
 };
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{
@@ -43,6 +44,8 @@ pub const TAN: &str = "PNEI04521K";
 pub const CONTRACTOR: LedgerId = LedgerId(10);
 /// The consultant, a firm with no PAN.
 pub const CONSULTANT: LedgerId = LedgerId(11);
+/// A firm in the United Arab Emirates with a PAN, in the non-resident variant.
+pub const ABROAD_FIRM: LedgerId = LedgerId(12);
 /// The expense ledger for contract work.
 pub const CONTRACT_CHARGES: LedgerId = LedgerId(20);
 /// The expense ledger for professional fees.
@@ -351,6 +354,7 @@ fn roles(api: &mut Api) -> Result<(), SampleError> {
         certificates: Vec::new(),
         age: PayeeAge::NotRecorded,
         non_filer_years: std::collections::BTreeMap::new(),
+        non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
     };
     for (id, role) in [
         (CONTRACTOR, firm()),
@@ -482,6 +486,119 @@ fn sales_ledger(id: LedgerId, name: &str) -> Result<Ledger, SampleError> {
         reverse_charge: false,
     });
     Ok(l)
+}
+
+/// The TDS sample with Deccan Civil Contractors' address in the United Arab Emirates and its
+/// answers for a party outside India given (other income, no treaty rate claimed, within the
+/// first surcharge threshold), so its next bill is worked under s.195 (2025 Act s.393(2) Table
+/// Sl. 17). Its earlier bills keep the workings they were saved with. The mock's
+/// `journal.tds-abroad` enters such a bill.
+///
+/// # Errors
+/// As [`create_tds`].
+pub fn create_tds_abroad(path: &Path, clock: Clock) -> Result<Api, SampleError> {
+    let mut api = create_tds(path, clock)?;
+    let books = accept("books", api.books().map_err(api_step("books"))?)?;
+    let mut ledger = books
+        .masters
+        .ledgers
+        .get(&CONTRACTOR)
+        .cloned()
+        .ok_or_else(|| value("ledger", "Deccan Civil Contractors is missing"))?;
+    let Some(party) = ledger.party.as_mut() else {
+        return Err(value(
+            "ledger",
+            "Deccan Civil Contractors has no party details",
+        ));
+    };
+    "United Arab Emirates".clone_into(&mut party.address.country);
+    accept(
+        "Deccan Civil Contractors abroad",
+        api.execute(Command::AlterLedger(ledger))
+            .map_err(api_step("Deccan Civil Contractors abroad"))?,
+    )?;
+    accept(
+        "answers for a party outside India",
+        api.set_tds_non_resident(
+            CONTRACTOR,
+            NonResidentAnswers {
+                income: Some(NonResidentIncome::OtherIncome),
+                treaty_claimed: Some(false),
+                within_surcharge_threshold: Some(true),
+            },
+        )
+        .map_err(api_step("answers for a party outside India"))?,
+    )?;
+    Ok(api)
+}
+
+/// The TDS sample with a firm in the United Arab Emirates (Al Noor Fabrication LLC, PAN
+/// ZZZFZ0021Z) answered for a sum to a party outside India: a contract bill of 50,000.00 on 14
+/// August 2026, worked by the engine under s.393(2) Table Sl. 17, and its stat payment on 7
+/// September 2026 with challan 00043. The mock's `tds.return-abroad` and `tds.statement-abroad`.
+///
+/// # Errors
+/// As [`create_tds`].
+pub fn create_tds_abroad_return(path: &Path, clock: Clock) -> Result<Api, SampleError> {
+    let mut api = create_tds(path, clock)?;
+    let mut firm = party(ABROAD_FIRM, "Al Noor Fabrication LLC", Some("ZZZFZ0021Z"))?;
+    if let Some(p) = firm.party.as_mut() {
+        p.state = None;
+        "United Arab Emirates".clone_into(&mut p.address.country);
+    }
+    accept(
+        "ledger Al Noor Fabrication LLC",
+        api.execute(Command::CreateLedger(firm))
+            .map_err(api_step("ledger Al Noor Fabrication LLC"))?,
+    )?;
+    let role = TdsLedgerRole::Deductee {
+        deductee: DeducteeType::Firm,
+        certificates: Vec::new(),
+        age: PayeeAge::NotRecorded,
+        non_filer_years: std::collections::BTreeMap::new(),
+        non_resident: NonResidentAnswers {
+            income: Some(NonResidentIncome::OtherIncome),
+            treaty_claimed: Some(false),
+            within_surcharge_threshold: Some(true),
+        },
+    };
+    accept(
+        "TDS role",
+        api.set_tds_ledger_role(ABROAD_FIRM, Some(&role))
+            .map_err(api_step("TDS role"))?,
+    )?;
+    post_journal(
+        &mut api,
+        6,
+        (
+            14,
+            Month::August,
+            CONTRACT_CHARGES,
+            ABROAD_FIRM,
+            50_000,
+            "Gantry fabrication, Sharjah yard",
+        ),
+    )?;
+    let what = "stat payment, non-resident";
+    let draft = accept(
+        what,
+        api.stat_payment_draft(
+            TaxKind::Tds,
+            date!(2026 - 08 - 01),
+            date!(2026 - 08 - 31),
+            BANK,
+            date!(2026 - 09 - 07),
+            VoucherId(7),
+        )
+        .map_err(api_step(what))?,
+    )?;
+    post(&mut api, what, draft)?;
+    accept(
+        "challan",
+        api.set_challan(VoucherId(7), "0510308", "00043", date!(2026 - 09 - 07))
+            .map_err(api_step("challan"))?,
+    )?;
+    Ok(api)
 }
 
 /// The TDS sample with TCS enabled as well, on the same company registered for GST in

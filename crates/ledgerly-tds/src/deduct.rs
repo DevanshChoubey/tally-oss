@@ -156,6 +156,11 @@ pub struct TdsWorking {
     pub total_tax: Paise,
     /// Whether tax is deducted.
     pub status: DeductionStatus,
+    /// For a sum to a non-resident (1961 s.195; 2025 s.393(2) Sl. 17), the Part II working:
+    /// income-tax, surcharge and cess, whose sum is [`TdsWorking::total_tax`]. `None` for a
+    /// resident nature, and in workings stored before it was kept.
+    #[serde(default)]
+    pub non_resident: Option<crate::non_resident::NonResidentWorking>,
 }
 
 /// s.206AB and s.206CCA were omitted by the Finance Act 2025 from this date.
@@ -342,6 +347,7 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             catch_up,
             total_tax,
             status,
+            non_resident: None,
         })
     };
 

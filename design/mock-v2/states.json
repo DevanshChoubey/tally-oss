@@ -728,6 +728,20 @@
    "description": "Shree Ganesh Traders: opening, vouchers and running balance."
   },
   {
+   "id": "balance-sheet.voucher-preclose",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-preclose&g=debtors&l=ksk&v=SO/0001",
+   "title": "Voucher, pre-close the order completely",
+   "description": "A saved sales order opened from the drill: Alt+W asks the Reason and the Closed on date to pre-close every line's balance."
+  },
+  {
+   "id": "balance-sheet.voucher-preclosed",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-preclosed&g=debtors&l=ksk&v=SO/0001",
+   "title": "Voucher, order pre-closed",
+   "description": "The sales order after Alt+W: its line keeps the pre-closed quantity, the reason and the Closed on date."
+  },
+  {
    "id": "balance-sheet.voucher-price-level",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher-price-level",
@@ -875,6 +889,27 @@
    "description": "The September deduction paid with its challan, then Ctrl+A: the Form 140 file for the validation utility is written to the file chosen; a note says where."
   },
   {
+   "id": "tds.return-abroad",
+   "kind": "happy",
+   "hash": "screen=tds&state=return-abroad",
+   "title": "TDS quarterly return, non-residents",
+   "description": "N on the quarterly return: the Form 144 rows for July to September 2026, the sums to parties outside India deducted under s.393(2) Table Sl. 17 (Form 27Q, s.195, before 1-4-2026): the deductee row, then each row's income-tax, surcharge and cess and the country of its address, and the challan that paid it. The resident rows stay in Form 140; N goes back."
+  },
+  {
+   "id": "tds.statement-abroad",
+   "kind": "happy",
+   "hash": "screen=tds&state=statement-abroad",
+   "title": "TDS statement file, non-residents",
+   "description": "Ctrl+E on the Form 144 rows: the sequence number and earlier-statement questions, then a confirmation that the opting-out answers are given for the quarter's deductees and, for each deductee, whether it opted out of the new tax regime. Nothing is chosen until answered."
+  },
+  {
+   "id": "tds.statement-27q",
+   "kind": "happy",
+   "hash": "screen=tds&state=statement-27q",
+   "title": "TDS statement file, Form 27Q",
+   "description": "Ctrl+E on Form 27Q rows of a 1961 Act quarter (January to March 2026): besides the questions of Form 144 and the two address questions, each challan's income-tax, surcharge and cess as the challan shows them, typed in whole rupees; none is filled in from the rows, and the file is refused until they add up to the deposit."
+  },
+  {
    "id": "tds.details",
    "kind": "happy",
    "hash": "screen=tds&state=details",
@@ -893,7 +928,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=role",
    "title": "TDS role of a ledger",
-   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) and whether it was a specified person in 2024-25 under s.206AB (not answered, no or yes); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
+   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) whether it was a specified person in 2024-25 under s.206AB (not answered, no or yes), and the answers read for a party whose address is outside India (s.195): whether a treaty rate is claimed, whether the year's sums stay within the first surcharge threshold and the kind of income (here Other income just chosen, not yet saved); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
   },
   {
    "id": "tds.tcs-details",
@@ -1223,6 +1258,13 @@
    "hash": "screen=journal&state=tds",
    "title": "Journal with TDS",
    "description": "A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."
+  },
+  {
+   "id": "journal.tds-abroad",
+   "kind": "happy",
+   "hash": "screen=journal&state=tds-abroad",
+   "title": "Journal with TDS, party outside India",
+   "description": "The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."
   },
   {
    "id": "journal.forex-class-pick",
@@ -2905,6 +2947,20 @@
    "description": "Sales orders not yet fully delivered or billed: per Order No., party and item, the quantity ordered, cleared and pending, from the stock engine."
   },
   {
+   "id": "order-outstanding.preclose",
+   "kind": "happy",
+   "hash": "screen=order-outstanding&state=preclose",
+   "title": "Sales order outstandings, pre-close",
+   "description": "Alt+W on SO/0001: the Pre-Close Quantity, set to the Nett Balance (6) by Alt+W again and changed to 2, and the Reason for Pre-Close; closed on the report's date."
+  },
+  {
+   "id": "order-outstanding.preclosed",
+   "kind": "happy",
+   "hash": "screen=order-outstanding&state=preclosed",
+   "title": "Sales order outstandings, pre-closed",
+   "description": "SO/0001 after 2 sets were pre-closed: 10 ordered, 4 cleared, 2 pre-closed, Nett Balance 4, with the reason under the table."
+  },
+  {
    "id": "order-outstanding.purchase",
    "kind": "happy",
    "hash": "screen=order-outstanding&state=purchase",
@@ -2924,6 +2980,13 @@
    "hash": "screen=stock-note&state=batch",
    "title": "Delivery note, an item kept in batches",
    "description": "The drip kit is kept in batches: the line asks its batch, and the list offers the item's batches with their Mfg dates."
+  },
+  {
+   "id": "stock-note.preclose",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=preclose",
+   "title": "Delivery note, pre-closing the rest of the order",
+   "description": "4 drip kits delivered against SO/0001, and the 2 not wanted pre-closed on the same line with the Reason for Pre-Close."
   },
   {
    "id": "stock-note.batch-new",

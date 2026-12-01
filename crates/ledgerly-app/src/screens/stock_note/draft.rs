@@ -25,8 +25,8 @@ use ledgerly_core::{
     BatchId, Date, FinancialYear, GodownId, LedgerId, Paise, Qty, Rate, StockItemId, VoucherTypeId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, Batch, GodownAllocation, InventoryLine, LineRefs, Masters, StockItem, Voucher,
-    VoucherMode, VoucherStatus,
+    BaseVoucherKind, Batch, GodownAllocation, InventoryLine, LineRefs, Masters, Preclose,
+    StockItem, Voucher, VoucherMode, VoucherStatus,
 };
 use thiserror::Error;
 
@@ -116,6 +116,22 @@ impl NoteKind {
         }
     }
 
+    /// `true` when a line against a sales order may pre-close the rest of it (round s27): the
+    /// pre-close sales order page (<https://help.tallysolutions.com/pre-close-sales-order/>, read
+    /// 2026-12-01) shows a Pre-Close Quantity on a delivery note; no page read shows one on a
+    /// receipt note or a rejection.
+    #[must_use]
+    pub fn takes_preclose(self) -> bool {
+        match self {
+            NoteKind::DeliveryNote => true,
+            NoteKind::ReceiptNote
+            | NoteKind::RejectionIn
+            | NoteKind::RejectionOut
+            | NoteKind::SalesOrder
+            | NoteKind::PurchaseOrder => false,
+        }
+    }
+
     /// `true` for goods coming in (a receipt note, a rejection in), whose rows may name a new
     /// batch number (round s27).
     #[must_use]
@@ -173,6 +189,11 @@ pub struct NoteRow {
     pub mfg_text: String,
     /// A new batch's expiry date, `dd-mm-yyyy`; empty for none.
     pub expiry_text: String,
+    /// The Pre-Close Quantity of a delivery note line against an order (round s27); empty for
+    /// none.
+    pub preclose_text: String,
+    /// The Reason for Pre-Close of that line.
+    pub reason_text: String,
 }
 
 impl NoteRow {
@@ -193,6 +214,8 @@ impl NoteRow {
                 &self.batch_text,
                 &self.mfg_text,
                 &self.expiry_text,
+                &self.preclose_text,
+                &self.reason_text,
             ]
             .iter()
             .all(|t| t.trim().is_empty())
@@ -472,6 +495,31 @@ fn order_line(
     })
 }
 
+/// The pre-close a delivery note row names (round s27): `None` when its Pre-Close Qty and reason
+/// are blank. It counts from the note's date, so it has no Closed on date.
+///
+/// # Errors
+/// A reason without a quantity, a quantity that does not read, or a quantity on a row against no
+/// order (`against` false).
+fn preclose_of(row: &NoteRow, against: bool) -> Result<Option<Preclose>, String> {
+    let qty = row.preclose_text.trim();
+    let reason = row.reason_text.trim();
+    if qty.is_empty() {
+        if reason.is_empty() {
+            return Ok(None);
+        }
+        return Err("enter the Pre-Close Qty, or clear the Reason for Pre-Close".to_owned());
+    }
+    if !against {
+        return Err("a Pre-Close Qty needs the Order No. the line is against".to_owned());
+    }
+    Ok(Some(Preclose {
+        qty: Qty(number("Pre-Close Qty", qty)?),
+        reason: reason.to_owned(),
+        on: None,
+    }))
+}
+
 /// The row's item when it is kept in batches.
 fn batch_item<'m>(masters: &'m Masters, row: &NoteRow) -> Option<&'m StockItem> {
     row.item
@@ -521,6 +569,16 @@ fn row_line(
     let tracking = tracking_of(&row.tracking_text)?;
     let qty = number("quantity", &row.qty_text)?;
     let rate = number("rate", &row.rate_text)?;
+    let order = if kind.fulfils_orders() {
+        order_of(&row.order_text)
+    } else {
+        None
+    };
+    let preclose = if kind.takes_preclose() {
+        preclose_of(row, order.is_some())?
+    } else {
+        None
+    };
     let godown = if asks_godown(masters) {
         row.godown.ok_or_else(|| {
             let typed = row.godown_text.trim();
@@ -541,11 +599,8 @@ fn row_line(
         refs: LineRefs {
             side: None,
             tracking,
-            order: if kind.fulfils_orders() {
-                order_of(&row.order_text)
-            } else {
-                None
-            },
+            order,
+            preclose,
             ..LineRefs::default()
         },
         item: item.id,

@@ -180,6 +180,7 @@ fn a_lower_certificate_is_named_beside_the_rate() {
         age: PayeeAge::NotRecorded,
         // Setup: not a specified person in 2024-25, so the certificate governs.
         non_filer_years: std::collections::BTreeMap::from([(2024, false)]),
+        non_resident: ledgerly_api::tds::rules::NonResidentAnswers::default(),
     };
     api.set_tds_ledger_role(BUILDER, Some(&role)).unwrap();
     let v = applied(

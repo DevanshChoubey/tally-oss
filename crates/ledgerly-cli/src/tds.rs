@@ -5,7 +5,7 @@
 //! with amounts in rupees. `tds statement` writes the quarterly statement file the validation
 //! utility reads.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::str::FromStr;
@@ -20,10 +20,10 @@ use ledgerly_api::tds::masters::{
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
 use ledgerly_api::tds::rules::{
-    DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate, PayeeAge,
-    RateBasis, TcsNature, TcsStatus, TdsNature,
+    DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate,
+    NonResidentAnswers, NonResidentIncome, PayeeAge, RateBasis, TcsNature, TcsStatus, TdsNature,
 };
-use ledgerly_api::tds::statement::StatementOptions;
+use ledgerly_api::tds::statement::{ChallanSplit, StatementOptions};
 use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_working};
 use ledgerly_api::{Api, Books, Command};
 use ledgerly_core::{
@@ -414,9 +414,22 @@ pub(crate) struct StatementArgs {
     /// of the new tax regime.
     #[arg(long)]
     collectees_confirmed: bool,
-    /// TCS: a collectee ledger that opted out of the new tax regime (repeat for each).
+    /// A collectee (TCS) or non-resident deductee (`--non-resident`) ledger that opted out of
+    /// the new tax regime (repeat for each).
     #[arg(long)]
     opted_out: Vec<String>,
+    /// TDS: the Form 27Q (Form 144) file of sums to non-residents, not Form 26Q (Form 140).
+    #[arg(long)]
+    non_resident: bool,
+    /// With `--non-resident`: no deductee, unless named with --opted-out, opted out of the new
+    /// tax regime.
+    #[arg(long)]
+    deductees_confirmed: bool,
+    /// With `--non-resident` under the 1961 Act: a challan's income-tax, surcharge and cess in
+    /// whole rupees as the challan shows them, as `PAYMENT=TAX,SURCHARGE,CESS` with the payment
+    /// voucher's id (repeat for each challan).
+    #[arg(long)]
+    challan_split: Vec<String>,
 }
 
 /// Arguments of `tds ledger`.
@@ -472,6 +485,27 @@ pub(crate) struct LedgerArgs {
     /// or s.206CCA rate.
     #[arg(long, value_enum, requires = "non_filer_year")]
     non_filer: Option<YesNo>,
+    /// For a deductee whose address is outside India (s.195; 2025 s.393(2) Sl. 17): the kind of
+    /// income its sums are. Kept as stored when not given.
+    #[arg(long, value_enum)]
+    non_resident_income: Option<NonResidentIncomeFlag>,
+    /// For a deductee outside India: whether it claims a tax treaty rate (treaty rates are not
+    /// worked out, so `yes` refuses its vouchers). Kept as stored when not given.
+    #[arg(long, value_enum)]
+    treaty_claimed: Option<YesNo>,
+    /// For a deductee outside India: whether the year's sums paid or likely to be paid to it stay
+    /// within the first surcharge threshold (Rs 50 lakh; Rs 1 crore for a firm or company).
+    /// Kept as stored when not given.
+    #[arg(long, value_enum)]
+    within_surcharge_threshold: Option<YesNo>,
+}
+
+/// The kind of income a sum to a non-resident is.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum NonResidentIncomeFlag {
+    /// None of interest, royalty, fees for technical services, dividend, capital gains,
+    /// winnings or investment income.
+    OtherIncome,
 }
 
 /// A buyer's receipts and TCS on the sale of goods.
@@ -595,6 +629,9 @@ pub(crate) struct ReturnArgs {
     /// The quarter, 1 to 4 (1 is April to June).
     #[arg(long)]
     quarter: u8,
+    /// TDS: the Form 27Q (Form 144) rows of sums to non-residents, not Form 26Q (Form 140).
+    #[arg(long)]
+    non_resident: bool,
 }
 
 /// Prints an unsupported outcome and returns exit code 2, or passes the value on.
@@ -893,6 +930,12 @@ fn tds_role(
             "--age is for a deductee (--role deductee)",
         )));
     }
+    if non_resident_flags(a) && !matches!(a.role, RoleFlag::Deductee) {
+        return Ok(Err(refuse(
+            NON_RESIDENT_FLAGS,
+            "they are for a deductee (--role deductee)",
+        )));
+    }
     Ok(match a.role {
         RoleFlag::None => Ok(None),
         RoleFlag::Deductee => match deductee_type(a) {
@@ -924,19 +967,37 @@ fn deductee_role(
     nature: Option<TdsNature>,
     non_filer: Option<(i32, bool)>,
 ) -> Result<Option<TdsLedgerRole>, ExitCode> {
-    let (mut certificates, stored_age, mut non_filer_years) = match current {
+    let (mut certificates, stored_age, mut non_filer_years, mut non_resident) = match current {
         Some(TdsLedgerRole::Deductee {
             certificates,
             age,
             non_filer_years,
+            non_resident,
             ..
-        }) => (certificates.clone(), *age, non_filer_years.clone()),
+        }) => (
+            certificates.clone(),
+            *age,
+            non_filer_years.clone(),
+            *non_resident,
+        ),
         Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => (
             Vec::new(),
             PayeeAge::NotRecorded,
             std::collections::BTreeMap::new(),
+            NonResidentAnswers::default(),
         ),
     };
+    if let Some(kind) = a.non_resident_income {
+        non_resident.income = Some(match kind {
+            NonResidentIncomeFlag::OtherIncome => NonResidentIncome::OtherIncome,
+        });
+    }
+    if let Some(t) = a.treaty_claimed {
+        non_resident.treaty_claimed = Some(t.yes());
+    }
+    if let Some(w) = a.within_surcharge_threshold {
+        non_resident.within_surcharge_threshold = Some(w.yes());
+    }
     let age = match a.age.as_deref().map(payee_age) {
         None => stored_age,
         Some(Ok(age)) => age,
@@ -966,13 +1027,28 @@ fn deductee_role(
         certificates,
         age,
         non_filer_years,
+        non_resident,
     }))
 }
 
 /// The buyer-only answers of `tds ledger --tax tcs`, refused on another role: the s.206CCA
 /// answer for a year, if given.
+/// Whether any answer for a party outside India is given.
+fn non_resident_flags(a: &LedgerArgs) -> bool {
+    a.non_resident_income.is_some()
+        || a.treaty_claimed.is_some()
+        || a.within_surcharge_threshold.is_some()
+}
+
+/// The flags for a party outside India, as a refusal names them.
+const NON_RESIDENT_FLAGS: &str =
+    "--non-resident-income, --treaty-claimed and --within-surcharge-threshold";
+
 fn buyer_answers(a: &LedgerArgs) -> Result<Option<(i32, bool)>, ExitCode> {
     let buyer = matches!(a.role, RoleFlag::Buyer);
+    if non_resident_flags(a) {
+        return Err(refuse(NON_RESIDENT_FLAGS, "they are for a TDS deductee"));
+    }
     if a.sale_of_goods.is_some() && !buyer {
         return Err(refuse(
             "Sale of goods",
@@ -1135,6 +1211,7 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
                         certificates,
                         age,
                         non_filer_years,
+                        non_resident,
                     } => {
                         println!("{name}\tdeductee\t{}", deductee.code());
                         match age {
@@ -1143,6 +1220,7 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
                             PayeeAge::BornOn(born) => println!("{name}\tborn\t{born}"),
                         }
                         print_non_filer(&name, &non_filer_years);
+                        print_non_resident(&name, non_resident);
                         for c in certificates {
                             println!(
                                 "{name}\tcertificate\t{}\t{}\t{}\t{}\t{}",
@@ -1170,6 +1248,27 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The kind of income a sum to a non-resident is, as `tds ledgers` prints it.
+const fn income_code(income: NonResidentIncome) -> &'static str {
+    match income {
+        NonResidentIncome::OtherIncome => "other_income",
+    }
+}
+
+/// The answers for a party outside India, one line each, as `tds ledger` takes them.
+fn print_non_resident(name: &str, a: NonResidentAnswers) {
+    let yes_no = |b: bool| if b { "yes" } else { "no" };
+    if let Some(income) = a.income {
+        println!("{name}\tnon-resident income\t{}", income_code(income));
+    }
+    if let Some(t) = a.treaty_claimed {
+        println!("{name}\ttreaty claimed\t{}", yes_no(t));
+    }
+    if let Some(w) = a.within_surcharge_threshold {
+        println!("{name}\twithin surcharge threshold\t{}", yes_no(w));
+    }
 }
 
 /// Prints a ledger's TCS role lines for `tds ledgers`.
@@ -1258,6 +1357,11 @@ fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
                         rupees(c.amount),
                         rupees(c.tax)
                     );
+                }
+                if let Some(nr) = &w.non_resident {
+                    println!("income-tax\t{}", rupees(nr.income_tax));
+                    println!("surcharge\t{}", rupees(nr.surcharge));
+                    println!("cess\t{}", rupees(nr.cess));
                 }
                 println!("tax\t{}", rupees(w.total_tax));
                 let status = match w.status {
@@ -1454,6 +1558,21 @@ fn print_return(r: &ReturnData) {
             rupees(d.amount),
             rupees(d.tax),
         );
+        if let Some(x) = &d.abroad {
+            println!(
+                "abroad\t{}\t{}\t{}\t{}\t{}\t{}",
+                d.voucher.0,
+                income_code(x.income),
+                rupees(x.income_tax),
+                rupees(x.surcharge),
+                rupees(x.cess),
+                if x.country.is_empty() {
+                    "-"
+                } else {
+                    x.country.as_str()
+                }
+            );
+        }
     }
     for c in &r.challans {
         println!(
@@ -1474,7 +1593,13 @@ fn print_return(r: &ReturnData) {
 
 fn quarterly_return(a: &ReturnArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&a.file)?;
-    let r = take!(api.quarterly_return(a.tax.kind(), a.year, a.quarter)?);
+    let r = match (a.non_resident, a.tax.kind()) {
+        (false, tax) => take!(api.quarterly_return(tax, a.year, a.quarter)?),
+        (true, TaxKind::Tds) => take!(api.non_resident_return(a.year, a.quarter)?),
+        (true, TaxKind::Tcs) => {
+            return Ok(refuse("--non-resident", "is for TDS (Form 27Q or 144)"));
+        }
+    };
     print_return(&r);
     Ok(ExitCode::SUCCESS)
 }
@@ -1526,6 +1651,37 @@ fn print_contact(c: &StatementContact) {
     }
 }
 
+/// `PAYMENT=TAX,SURCHARGE,CESS`, the amounts in rupees with at most two places.
+fn parse_split(text: &str) -> Result<(VoucherId, ChallanSplit), String> {
+    let usage = || format!("{text:?} is not PAYMENT=TAX,SURCHARGE,CESS");
+    let (payment, amounts) = text.split_once('=').ok_or_else(usage)?;
+    let payment = payment.trim().parse::<u64>().map_err(|_| usage())?;
+    let parts: Vec<&str> = amounts.split(',').collect();
+    let [tax, surcharge, cess] = parts.as_slice() else {
+        return Err(usage());
+    };
+    let amount = |t: &str| -> Result<Paise, String> {
+        let d = Decimal::from_str(t.trim()).map_err(|_| usage())?;
+        if d.is_sign_negative() || d.round_dp(2) != d {
+            return Err(format!(
+                "{t:?} must be rupees, not negative, at most two places"
+            ));
+        }
+        d.checked_mul(Decimal::from(100))
+            .and_then(|p| i64::try_from(p).ok())
+            .map(Paise::new)
+            .ok_or_else(|| format!("{t:?} is too large"))
+    };
+    Ok((
+        VoucherId(payment),
+        ChallanSplit {
+            income_tax: amount(tax)?,
+            surcharge: amount(surcharge)?,
+            cess: amount(cess)?,
+        },
+    ))
+}
+
 fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
     let mut api = open_company(&a.file)?;
     if let Some(d) = &a.date {
@@ -1540,6 +1696,15 @@ fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
         };
         opted_out.insert(id);
     }
+    let mut challan_splits = BTreeMap::new();
+    for text in &a.challan_split {
+        match parse_split(text) {
+            Ok((payment, split)) => {
+                challan_splits.insert(payment, split);
+            }
+            Err(reason) => return Ok(refuse("--challan-split", &reason)),
+        }
+    }
     let options = StatementOptions {
         sequence: a.sequence,
         earlier_regular: a.earlier_regular.yes(),
@@ -1548,8 +1713,18 @@ fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
         responsible_address_changed: a.responsible_address_changed.yes(),
         collectees_confirmed: a.collectees_confirmed,
         opted_out,
+        deductees_confirmed: a.deductees_confirmed,
+        challan_splits,
     };
-    let f = take!(api.statement_file(a.tax.kind(), a.year, a.quarter, &options)?);
+    let f = match (a.non_resident, a.tax.kind()) {
+        (false, tax) => take!(api.statement_file(tax, a.year, a.quarter, &options)?),
+        (true, TaxKind::Tds) => {
+            take!(api.non_resident_statement_file(a.year, a.quarter, &options)?)
+        }
+        (true, TaxKind::Tcs) => {
+            return Ok(refuse("--non-resident", "is for TDS (Form 27Q or 144)"));
+        }
+    };
     std::fs::write(&a.out, f.text.as_bytes())
         .with_context(|| format!("cannot write {}", a.out.display()))?;
     println!("form\t{}", f.form);

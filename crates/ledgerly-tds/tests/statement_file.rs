@@ -8,21 +8,36 @@
 //! * F143: `Form Number 143-27EQ - Q1 to Q4_22072026.xlsx`.
 //! * F26Q: `File_Format_26Q_Regular_Q1_to_Q4_Version_7.8_27052025_201011.xls` (version 7.8).
 //! * F27EQ: `File_Format_27EQ_Regular_Q1_to_Q4_Version_6.9_ 27052025_201011.xls` (version 6.9).
+//! * F27Q: `File_Format_27Q_Regular_Q1_to_Q4_Version_7.5_27052025_201011.xls` (version 7.5),
+//!   downloaded from the same page and read 2026-12-01.
+//! * F144: `Form Number 144-27Q - Q1 to Q4_22072026.xlsx`, "Version 1.1 for Tax Year 2026-27
+//!   and onwards", read 2026-12-01.
 //!
 //! Each expected record lists its fields by the format's "Sr. No."; the general notes say the
 //! file is `^`-delimited with one delimiter fewer than the fields (note 10), each record ends CR
 //! LF (note 2), amounts have two decimals and integer amounts end ".00" (note 4), the rate has
 //! four decimals (note 5) and dates are ddmmyyyy (note 8). Our engine's output is never copied.
+//!
+//! The F27Q and F144 tests were written after the writer, so they were break-checked instead of
+//! seen failing: with the challan's split ignored, and with DD field 38 left empty, the F27Q
+//! layout failed; with the F27Q split check off, the split test failed; with remark J written as
+//! I, the remarks test failed.
+//!
+//! The rate of a row to a non-resident (F27Q DD field 26, F144 DD field 28) is laid out as the
+//! test gives it in `AbroadRow::file_rate`; these tests check the layout, not which rate the form
+//! means. With no rate given the file is refused: that test was written first and seen failing
+//! (the file was written with the income-tax rate) before the refusal was added.
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
 
 use ledgerly_core::{Decimal, Outcome, Paise, Rate};
 use ledgerly_tds::statement::{
-    DeductorKind, ResponsiblePerson, RowReason, StatementChallan, StatementForm, StatementHeader,
-    StatementRow, deductor_category, party_code, statement_state_code, tcs_collection_code,
+    AbroadRow, ChallanSplit, DeductorKind, ResponsiblePerson, RowReason, StatementChallan,
+    StatementForm, StatementHeader, StatementRow, deductor_category, non_resident_section_code,
+    party_code, remittance_code, statement_country_code, statement_state_code, tcs_collection_code,
     tds_section_code, write_statement,
 };
-use ledgerly_tds::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
+use ledgerly_tds::{DeducteeType, DeductorStatus, NonResidentIncome, TcsNature, TdsNature};
 use time::macros::date;
 
 /// A record of `count` fields with the given (Sr. No., value) pairs and the rest empty.
@@ -97,6 +112,7 @@ fn row(section: &str, code: &str, d: time::Date) -> StatementRow {
         certificate: None,
         non_resident: false,
         opted_out: false,
+        abroad: None,
     }
 }
 
@@ -107,6 +123,7 @@ fn challan(rows: Vec<StatementRow>, d: time::Date) -> StatementChallan {
         challan_number: "12345".into(),
         date: d,
         rows,
+        split: None,
     }
 }
 
@@ -647,4 +664,467 @@ fn party_codes_follow_the_formats() {
     assert!(refused(Form143, IndividualHuf, Some("AAACB5678K")));
     assert!(refused(Form27EQ, Other, Some("AAAAB5678K")));
     assert!(refused(Form143, Other, None));
+}
+
+/// A sum of 1,00,000.00 to a firm in the United Arab Emirates (PAN fourth character F) at the
+/// Part II rate for "the whole of the other income", 30%: income-tax 30,000.00, surcharge nil
+/// within the first threshold, cess 4% of 30,000.00 = 1,200.00, tax 31,200.00 (derived in
+/// `s27_non_resident.rs`). The writer lays out the rate it is given.
+fn abroad_row(form: StatementForm, d: time::Date) -> StatementRow {
+    // Form 27Q: section 195, deductee code 07; Form 144: section 1057, status 7.
+    let (section, code) = if form == StatementForm::Form27Q {
+        ("195", "07")
+    } else {
+        ("1057", "7")
+    };
+    StatementRow {
+        pan: "AAAFB5678K".into(),
+        party_code: code.into(),
+        tax: Paise::new(3_120_000),
+        rate: Rate(Decimal::from(30)),
+        abroad: Some(AbroadRow {
+            income_tax: Paise::new(3_000_000),
+            surcharge: Paise::ZERO,
+            cess: Paise::new(120_000),
+            country: "264".into(),
+            remittance: "99".into(),
+            grossed_up: false,
+            // The writer lays out the rate it is given; which rate the form means is the
+            // caller's (see `a_row_to_a_non_resident_needs_the_rate_as_the_form_means_it`).
+            file_rate: Some(Rate(Decimal::from(30))),
+        }),
+        ..row(section, "", d)
+    }
+}
+
+fn abroad_challan(
+    rows: Vec<StatementRow>,
+    d: time::Date,
+    split: Option<ChallanSplit>,
+) -> StatementChallan {
+    StatementChallan {
+        amount: Paise::new(3_120_000),
+        split,
+        ..challan(rows, d)
+    }
+}
+
+const SPLIT: ChallanSplit = ChallanSplit {
+    income_tax: Paise::new(3_000_000),
+    surcharge: Paise::ZERO,
+    cess: Paise::new(120_000),
+};
+
+/// F27Q: the batch header as F26Q's but form "27Q" (BH 5 "Value should be 27Q"); the challan's
+/// own split in CD 22 to 24 and the rows' in 30 to 32; DD 14 to 16 the row's split, 27 grossing
+/// up "N", 33 section code "195" (Annexure 2), 35 "A" rate as per the Act (Annexure 10), 36 "99"
+/// other income (Annexure 8), 38 "264" UNITED ARAB EMIRATES (Annexure 9), 49 opting out "N", 8
+/// "07" firm (Annexure 11).
+#[test]
+#[allow(clippy::too_many_lines, reason = "one record per field list")]
+fn form_27q_lays_out_the_split_country_and_nature_of_remittance() {
+    let d = date!(2025 - 05 - 10);
+    let h = header(StatementForm::Form27Q, 2025);
+    let c = [abroad_challan(
+        vec![abroad_row(StatementForm::Form27Q, d)],
+        date!(2025 - 06 - 05),
+        Some(SPLIT),
+    )];
+    let got = lines(StatementForm::Form27Q, &h, &c);
+    let fh = record(
+        18,
+        &[
+            (1, "1"),
+            (2, "FH"),
+            (3, "NS1"),
+            (4, "R"),
+            (5, "20072026"),
+            (6, "1"),
+            (7, "D"),
+            (8, "MUMA12345B"),
+            (9, "1"),
+            (10, "Ledgerly"),
+        ],
+    );
+    let bh = record(
+        72,
+        &[
+            (1, "2"),
+            (2, "BH"),
+            (3, "1"),
+            (4, "1"),
+            (5, "27Q"),
+            (13, "MUMA12345B"),
+            (15, "AAACA1234F"),
+            (16, "202627"),
+            (17, "202526"),
+            (18, "Q1"),
+            (19, "Asha Traders Pvt Ltd"),
+            (20, "Head office"),
+            (21, "12 Market Road"),
+            (26, "19"),
+            (27, "400001"),
+            (28, "accounts@example.com"),
+            (31, "N"),
+            (32, "K"),
+            (33, "Ravi Kumar"),
+            (34, "Director"),
+            (35, "4 Hill Lane"),
+            (40, "19"),
+            (41, "400002"),
+            (42, "ravi@example.com"),
+            (43, "9876543210"),
+            (46, "N"),
+            (47, "31200.00"),
+            (51, "N"),
+            (52, "N"),
+            (59, "ABCPK1234D"),
+        ],
+    );
+    let cd = record(
+        41,
+        &[
+            (1, "3"),
+            (2, "CD"),
+            (3, "1"),
+            (4, "1"),
+            (5, "1"),
+            (6, "N"),
+            (12, "12345"),
+            (16, "0510308"),
+            (18, "05062025"),
+            (22, "30000.00"), // Oltas income tax, as the challan shows
+            (23, "0.00"),     // Oltas surcharge
+            (24, "1200.00"),  // Oltas cess
+            (25, "0.00"),
+            (26, "0.00"),
+            (27, "31200.00"), // 22 + 23 + 24 + 25 + 39 + 26
+            (29, "31200.00"), // sum of DD field 19
+            (30, "30000.00"), // sum of DD field 14
+            (31, "0.00"),     // sum of DD field 15
+            (32, "1200.00"),  // sum of DD field 16
+            (33, "31200.00"), // sum of DD field 17
+            (34, "0.00"),
+            (35, "0.00"),
+            (37, "N"),
+            (39, "0.00"),
+            (40, "200"),
+        ],
+    );
+    let dd = record(
+        54,
+        &[
+            (1, "4"),
+            (2, "DD"),
+            (3, "1"),
+            (4, "1"),
+            (5, "1"),
+            (6, "O"),
+            (8, "07"),
+            (10, "AAAFB5678K"),
+            (12, "L17"),
+            (13, "Build Co"),
+            (14, "30000.00"),
+            (15, "0.00"),
+            (16, "1200.00"),
+            (17, "31200.00"),
+            (19, "31200.00"),
+            (22, "100000.00"),
+            (23, "10052025"),
+            (24, "10052025"),
+            (26, "30.0000"),
+            (27, "N"),
+            (33, "195"),
+            (35, "A"),
+            (36, "99"),
+            (38, "264"),
+            (49, "N"),
+        ],
+    );
+    assert_eq!(got, vec![fh, bh, cd, dd]);
+}
+
+/// F144: laid out as F140 with form "144" (BH 5 "Value must be 144"); DD 12 status "7" firm
+/// (Annexure 8), 14 opting out "N", 15 section code "1057" (Annexure 2, s.393(2) Sl. No. 17),
+/// 16 "99" other income (Annexure 9 under 1057), 17 "264" (Annexure 10), 21 grossed up "N", 30
+/// "A" (rate as per the Act). The challan carries no split (CD 8 is the total tax deducted).
+#[test]
+#[allow(clippy::too_many_lines, reason = "one record per field list")]
+fn form_144_lays_out_status_country_and_nature_of_remittance() {
+    let d = date!(2026 - 05 - 10);
+    let h = header(StatementForm::Form144, 2026);
+    let c = [abroad_challan(
+        vec![abroad_row(StatementForm::Form144, d)],
+        date!(2026 - 06 - 05),
+        None,
+    )];
+    let got = lines(StatementForm::Form144, &h, &c);
+    let bh = record(
+        72,
+        &[
+            (1, "2"),
+            (2, "BH"),
+            (3, "1"),
+            (4, "1"),
+            (5, "144"),
+            (13, "MUMA12345B"),
+            (15, "AAACA1234F"),
+            (16, "202728"),
+            (17, "202627"),
+            (18, "Q1"),
+            (19, "Asha Traders Pvt Ltd"),
+            (20, "India"),
+            (21, "12 Market Road"),
+            (26, "19"),
+            (27, "400001"),
+            (28, "accounts@example.com"),
+            (29, "91"),
+            (30, "2222222222"),
+            (32, "K"),
+            (33, "Ravi Kumar"),
+            (34, "Director"),
+            (35, "4 Hill Lane"),
+            (40, "19"),
+            (41, "400002"),
+            (42, "ravi@example.com"),
+            (43, "India"),
+            (44, "91"),
+            (45, "9876543210"),
+            (47, "31200.00"),
+            (52, "N"),
+            (59, "ABCPK1234D"),
+        ],
+    );
+    let cd = record(
+        30,
+        &[
+            (1, "3"),
+            (2, "CD"),
+            (3, "1"),
+            (4, "1"),
+            (5, "1"),
+            (6, "N"),
+            (8, "31200.00"),
+            (9, "0.00"),
+            (10, "0.00"),
+            (11, "0.00"),
+            (12, "31200.00"),
+            (13, "C"),
+            (15, "0510308"),
+            (17, "12345"),
+            (19, "05062026"),
+            (21, "31200.00"),
+            (22, "31200.00"),
+            (23, "200"),
+            (24, "0.00"),
+            (25, "0.00"),
+        ],
+    );
+    let dd = record(
+        45,
+        &[
+            (1, "4"),
+            (2, "DD"),
+            (3, "1"),
+            (4, "1"),
+            (5, "1"),
+            (6, "O"),
+            (8, "AAAFB5678K"),
+            (9, "Build Co"),
+            (12, "7"),
+            (14, "N"),
+            (15, "1057"),
+            (16, "99"),
+            (17, "264"),
+            (18, "Y"),
+            (19, "10052026"),
+            (20, "100000.00"),
+            (21, "N"),
+            (24, "31200.00"),
+            (25, "31200.00"),
+            (27, "10052026"),
+            (28, "30.0000"),
+            (30, "A"),
+        ],
+    );
+    assert_eq!(got.get(1..), Some(&[bh, cd, dd][..]));
+}
+
+fn refusal(h: &StatementHeader, c: &[StatementChallan]) -> String {
+    match write_statement(h, c) {
+        Ok(Outcome::Unsupported(u)) => u.reason,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+/// Form 27Q DD field 26 and Form 144 DD field 28, "Rate at which Tax Deducted": the format's
+/// rule text gives only the precision, not whether surcharge and cess are in the rate. With no
+/// rate given for the form, the file is refused rather than written with a guess.
+#[test]
+fn a_row_to_a_non_resident_needs_the_rate_as_the_form_means_it() {
+    for (form, fy, ch, split) in [
+        (
+            StatementForm::Form27Q,
+            2025,
+            date!(2025 - 06 - 05),
+            Some(SPLIT),
+        ),
+        (StatementForm::Form144, 2026, date!(2026 - 06 - 05), None),
+    ] {
+        let d = ch
+            .replace_day(10)
+            .unwrap()
+            .replace_month(time::Month::May)
+            .unwrap();
+        let mut r = abroad_row(form, d);
+        if let Some(a) = r.abroad.as_mut() {
+            a.file_rate = None;
+        }
+        let got = refusal(&header(form, fy), &[abroad_challan(vec![r], ch, split)]);
+        assert!(
+            got.contains("Rate at which Tax Deducted"),
+            "{form:?}: {got}"
+        );
+    }
+}
+
+#[test]
+fn rows_to_non_residents_go_only_in_27q_or_144_and_must_add_up() {
+    let d = date!(2025 - 05 - 10);
+    let ch = date!(2025 - 06 - 05);
+    // A s.195 row in Form 26Q.
+    let c = [abroad_challan(
+        vec![abroad_row(StatementForm::Form27Q, d)],
+        ch,
+        Some(SPLIT),
+    )];
+    let r = refusal(&header(StatementForm::Form26Q, 2025), &c);
+    assert!(r.contains("Form 27Q or Form 144"), "{r}");
+    // A resident's row in Form 27Q.
+    let c = [StatementChallan {
+        split: Some(ChallanSplit {
+            income_tax: Paise::new(200_000),
+            surcharge: Paise::ZERO,
+            cess: Paise::ZERO,
+        }),
+        ..challan(vec![row("94C", "01", d)], ch)
+    }];
+    let r = refusal(&header(StatementForm::Form27Q, 2025), &c);
+    assert!(r.contains("not a sum to a non-resident"), "{r}");
+    // A split that does not add up to the row's tax.
+    let mut bad = abroad_row(StatementForm::Form27Q, d);
+    if let Some(a) = bad.abroad.as_mut() {
+        a.cess = Paise::new(119_900);
+    }
+    let r = refusal(
+        &header(StatementForm::Form27Q, 2025),
+        &[abroad_challan(vec![bad], ch, Some(SPLIT))],
+    );
+    assert!(r.contains("do not add up to its tax"), "{r}");
+}
+
+#[test]
+fn a_27q_challan_needs_its_split_in_whole_rupees_adding_up_to_the_deposit() {
+    let d = date!(2025 - 05 - 10);
+    let ch = date!(2025 - 06 - 05);
+    let h = header(StatementForm::Form27Q, 2025);
+    let rows = || vec![abroad_row(StatementForm::Form27Q, d)];
+    let r = refusal(&h, &[abroad_challan(rows(), ch, None)]);
+    assert!(r.contains("CD fields 22 to 24"), "{r}");
+    let off = ChallanSplit {
+        cess: Paise::new(110_000),
+        ..SPLIT
+    };
+    let r = refusal(&h, &[abroad_challan(rows(), ch, Some(off))]);
+    assert!(r.contains("do not add up to the deposit"), "{r}");
+    let paise = ChallanSplit {
+        income_tax: Paise::new(3_000_050),
+        cess: Paise::new(119_950),
+        ..SPLIT
+    };
+    let r = refusal(&h, &[abroad_challan(rows(), ch, Some(paise))]);
+    assert!(r.contains("whole rupees"), "{r}");
+}
+
+#[test]
+fn remarks_on_rows_to_non_residents() {
+    let d = date!(2025 - 05 - 10);
+    let ch = date!(2025 - 06 - 05);
+    // Annexure 6 remark J: s.206AB on a non-resident with a permanent establishment in India.
+    let mut j = abroad_row(StatementForm::Form27Q, d);
+    j.reason = RowReason::NonFiler;
+    let got = lines(
+        StatementForm::Form27Q,
+        &header(StatementForm::Form27Q, 2025),
+        &[abroad_challan(vec![j], ch, Some(SPLIT))],
+    );
+    let dd = got.get(3).cloned().unwrap_or_default();
+    assert_eq!(dd.split('^').nth(29), Some("J"), "{dd}");
+    // Remark C needs the payee's details abroad, which are not recorded.
+    let mut c = abroad_row(StatementForm::Form27Q, d);
+    c.reason = RowReason::NoPan;
+    let r = refusal(
+        &header(StatementForm::Form27Q, 2025),
+        &[abroad_challan(vec![c], ch, Some(SPLIT))],
+    );
+    assert!(r.contains("missing PAN"), "{r}");
+}
+
+#[test]
+fn non_resident_codes_follow_the_annexures() {
+    let other = NonResidentIncome::OtherIncome;
+    assert_eq!(
+        non_resident_section_code(StatementForm::Form27Q, other),
+        Outcome::Value("195")
+    );
+    assert_eq!(
+        non_resident_section_code(StatementForm::Form144, other),
+        Outcome::Value("1057")
+    );
+    assert!(matches!(
+        non_resident_section_code(StatementForm::Form26Q, other),
+        Outcome::Unsupported(_)
+    ));
+    assert_eq!(
+        remittance_code(StatementForm::Form27Q, other),
+        Outcome::Value("99")
+    );
+    assert_eq!(
+        remittance_code(StatementForm::Form144, other),
+        Outcome::Value("99")
+    );
+    assert!(matches!(
+        tds_section_code(
+            StatementForm::Form27Q,
+            TdsNature::Contractor,
+            DeducteeType::Firm,
+            DeductorStatus::NotIndividualHuf,
+            "195"
+        ),
+        Outcome::Unsupported(_)
+    ));
+    // Annexure 9 / 10: AFGHANISTAN 01, UNITED ARAB EMIRATES 264, UNITED STATES OF AMERICA 267.
+    assert_eq!(statement_country_code("AF"), Some("01"));
+    assert_eq!(statement_country_code("AE"), Some("264"));
+    assert_eq!(statement_country_code("US"), Some("267"));
+    // The list's "United Kingdom of Great Britain and Northern Ireland" is not the annexure's
+    // "UNITED KINGDOM": not matched by judgement.
+    assert_eq!(statement_country_code("GB"), None);
+    // Annexure 11 (27Q) and Annexure 8 (144): a firm 07 and 7, a company 01 and 1.
+    assert_eq!(
+        party_code(
+            StatementForm::Form27Q,
+            DeducteeType::Firm,
+            Some("AAAFB5678K")
+        ),
+        Outcome::Value("07")
+    );
+    assert_eq!(
+        party_code(
+            StatementForm::Form144,
+            DeducteeType::Company,
+            Some("AAACB5678K")
+        ),
+        Outcome::Value("1")
+    );
 }

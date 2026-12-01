@@ -274,9 +274,96 @@ fn stock_orders_lists_the_order_outstanding() {
         text,
         "side\tsales\n\
          as on\t2026-06-30\n\
-         order\tparty\titem\tdate\tdue on\tordered\tdone\tpending\n\
-         SO/1\tKa Buyer\tWidget\t2026-06-03\t2026-06-20\t8\t0\t8\n"
+         order\tparty\titem\tdate\tdue on\tordered\tdone\tpending\tpre-closed\treason\n\
+         SO/1\tKa Buyer\tWidget\t2026-06-03\t2026-06-20\t8\t0\t8\t0\t\n"
     );
+    drop(dir);
+}
+
+/// `stock preclose` sources: <https://help.tallysolutions.com/pre-close-sales-order/> (read
+/// 2026-12-01): in Sales Orders (Due Only), Alt+W pre-closes the selected order with a Pre-Close
+/// Quantity and a Reason for Pre-Close; "The Nett Balance column will display the balance
+/// quantity". Seen failing before `stock preclose` existed (unrecognized subcommand).
+#[test]
+fn stock_preclose_keeps_the_quantity_and_reason_on_the_order() {
+    let (dir, file) = company();
+    let mut api = ledgerly_api::Api::open(std::path::Path::new(&file)).unwrap();
+    let mut order = note(
+        4,
+        BaseVoucherKind::SalesOrder,
+        date!(2026 - 06 - 03),
+        8,
+        1_200,
+        "-",
+    );
+    order.party = Some(KA_BUYER);
+    order.inventory_lines[0].refs = LineRefs {
+        order: Some("SO/1".to_owned()),
+        due: Some(date!(2026 - 06 - 20)),
+        ..LineRefs::default()
+    };
+    ok(api.execute(Command::PostVoucher(order)));
+    drop(api);
+    let out = stdout(&ledgerly(&[
+        "stock",
+        "preclose",
+        &file,
+        "--side",
+        "sales",
+        "--order",
+        "SO/1",
+        "--party",
+        "Ka Buyer",
+        "--item",
+        "Widget",
+        "--qty",
+        "3",
+        "--reason",
+        "Customer cut the order",
+        "--on",
+        "2026-06-10",
+    ]));
+    assert_eq!(out, "pre-closed\tSO/1\tWidget\t3\t2026-06-10\n");
+    let text = stdout(&ledgerly(&[
+        "stock",
+        "orders",
+        &file,
+        "--side",
+        "sales",
+        "--on",
+        "2026-06-30",
+    ]));
+    // provenance: derived. 8 ordered, none delivered, 3 pre-closed on 10 June: 8 - 0 - 3 = 5.
+    assert_eq!(
+        text,
+        "side\tsales\n\
+         as on\t2026-06-30\n\
+         order\tparty\titem\tdate\tdue on\tordered\tdone\tpending\tpre-closed\treason\n\
+         SO/1\tKa Buyer\tWidget\t2026-06-03\t2026-06-20\t8\t0\t5\t3\tCustomer cut the order\n"
+    );
+    // A second pre-close on the same line is refused, and says why.
+    let again = ledgerly(&[
+        "stock",
+        "preclose",
+        &file,
+        "--side",
+        "sales",
+        "--order",
+        "SO/1",
+        "--party",
+        "Ka Buyer",
+        "--item",
+        "Widget",
+        "--qty",
+        "1",
+        "--reason",
+        "More",
+        "--on",
+        "2026-06-11",
+    ]);
+    assert_ne!(again.status.code(), Some(0));
+    let err = String::from_utf8_lossy(&again.stderr);
+    assert!(err.contains("already"), "{err}");
     drop(dir);
 }
 

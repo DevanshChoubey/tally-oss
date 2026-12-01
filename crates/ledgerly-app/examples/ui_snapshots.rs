@@ -627,6 +627,12 @@ enum Fixture {
     /// The TDS sample registered for GST with TCS enabled
     /// ([`ledgerly_sample::tds::create_tds_with_tcs`]): the mock's `sales-invoice.tcs`.
     TdsTcs,
+    /// The TDS sample with Deccan Civil Contractors outside India
+    /// ([`ledgerly_sample::tds::create_tds_abroad`]): the mock's `journal.tds-abroad`.
+    TdsAbroad,
+    /// The TDS sample with a paid s.393(2) Sl. 17 row to a firm in the United Arab Emirates
+    /// ([`ledgerly_sample::tds::create_tds_abroad_return`]): the mock's `tds.return-abroad`.
+    TdsAbroadReturn,
     /// Krishna Valley Pump Assembly, the payroll sample
     /// ([`ledgerly_sample::payroll::create_payroll`]): the mock's `payroll.*` states.
     Payroll,
@@ -802,6 +808,16 @@ impl Fixture {
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
             Fixture::Tds => Some(tds_file(dir, true)),
             Fixture::TdsNotEnabled => Some(tds_file(dir, false)),
+            Fixture::TdsAbroad => {
+                let path = dir.join("snapshot-tds-abroad.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                Some(ledgerly_sample::tds::create_tds_abroad(&path, sample_clock()).unwrap())
+            }
+            Fixture::TdsAbroadReturn => {
+                let path = dir.join("snapshot-tds-abroad-return.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                Some(ledgerly_sample::tds::create_tds_abroad_return(&path, sample_clock()).unwrap())
+            }
             Fixture::TdsTcs => {
                 let path = dir.join("snapshot-tds-tcs.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -932,6 +948,8 @@ impl Fixture {
                     | Fixture::Tds
                     | Fixture::TdsNotEnabled
                     | Fixture::TdsTcs
+                    | Fixture::TdsAbroad
+                    | Fixture::TdsAbroadReturn
                     | Fixture::Payroll
                     | Fixture::PayrollNotSet
                     | Fixture::PayrollOff
@@ -1075,6 +1093,8 @@ impl Fixture {
             | Fixture::Tds
             | Fixture::TdsNotEnabled
             | Fixture::TdsTcs
+            | Fixture::TdsAbroad
+            | Fixture::TdsAbroadReturn
             | Fixture::Payroll
             | Fixture::PayrollNotSet
             | Fixture::PayrollOff
@@ -3176,6 +3196,43 @@ fn note_line(
         .press(&[enter])
 }
 
+/// The sales order outstandings (palette) with SO/0001's pre-close panel open (its one row, the
+/// cursor's from the start): Alt+W, Alt+W again
+/// (Set Quantity, the Nett Balance 6), the quantity changed to 2 and the reason typed.
+fn preclose_panel(shot: Shot) -> Shot {
+    shot.query("Sales order outstandings")
+        .then(&[(Key::Enter, NONE)])
+        .wait(20)
+        .press(&[(Key::W, Modifiers::ALT)])
+        .wait(5)
+        .press(&[(Key::W, Modifiers::ALT)])
+        .wait(5)
+        .press(&[(Key::End, NONE), (Key::Backspace, NONE)])
+        .type_text("2")
+        .press(&[(Key::Tab, NONE)])
+        .type_text("Season over")
+        .wait(5)
+}
+
+/// SO/0001 opened from the day book of 18 Nov (F2 already pressed), its pre-close form open with
+/// Alt+W and filled: the Reason, then Tab and the Closed on date 21 Nov.
+fn preclose_order(shot: Shot) -> Shot {
+    shot.then(&[SELECT_ALL])
+        .type_text("18-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .seek("Kisan Seva Kendra")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .expect("SO/0001", None)
+        .press(&[(Key::W, Modifiers::ALT)])
+        .wait(5)
+        .type_text("Customer closed the season")
+        .press(&[(Key::Tab, NONE)])
+        .type_text("21-11-2026")
+        .wait(5)
+}
+
 /// One line of a sales or purchase order: the drip kit, Enter on the Order No. (the number the
 /// engine predicts), the Due on date, the quantity and the rate.
 fn order_line(shot: Shot, due: &'static str, qty: &'static str, rate: &'static str) -> Shot {
@@ -4510,6 +4567,30 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(60)
             .expect("TDS and TCS", None),
+        // S27: N on the return shows the Form 144 rows (sums to a party outside India), and
+        // Ctrl+E there asks the opting-out confirmation and a per-deductee answer.
+        shot("tds.return-abroad", &[palette])
+            .on(Fixture::TdsAbroadReturn)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(10)
+            .press(&[(Key::N, NONE)])
+            .wait(10)
+            .expect("TDS and TCS", None),
+        shot("tds.statement-abroad", &[palette])
+            .on(Fixture::TdsAbroadReturn)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(10)
+            .press(&[(Key::N, NONE)])
+            .wait(10)
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .wait(10)
+            .expect("TDS and TCS", None),
         // September's deduction paid, its challan reconciled, then the file written.
         shot("tds.statement-written", &[palette])
             .on(Fixture::Tds)
@@ -4565,8 +4646,9 @@ fn light_shots() -> Vec<Shot> {
                 (Key::Enter, NONE),
             ])
             .wait(10)
-            // The 2024-25 specified-person list is below the fold, as the mock scrolls to it.
-            .click_named_scrolling("Not answered", "Not an individual")
+            // The answers for a party outside India are below the fold, as the mock scrolls to
+            // them; "Other income" is the one option no other list of the form has.
+            .click_named_scrolling("Other income", "Not an individual")
             .expect("TDS and TCS", None),
         // S27: T in the TCS variant of the sample shows the TCS details, with the seller answer.
         shot("tds.tcs-details", &[palette])
@@ -6567,6 +6649,58 @@ fn light_shots() -> Vec<Shot> {
             .wait(20)
             .expect_bar("Purchase order outstandings", "Purchase order outstandings")
             .on(Fixture::GodavariOrders),
+        // Round s27, pre-closing (help.tallysolutions.com/pre-close-sales-order/, read
+        // 2026-12-01). Alt+W on SO/0001 opens the panel, Alt+W again sets the Pre-Close Quantity
+        // to the Nett Balance (6); it is changed to 2 and given a reason.
+        preclose_panel(shot("order-outstanding.preclose", &[palette]))
+            .expect_bar("Sales order outstandings", "Pre-close orders")
+            .on(Fixture::GodavariOrders),
+        // Ctrl+A: the engine keeps the 2 on SO/0001, closed on the report's date (21 Nov); the
+        // list reads 10 ordered, 4 cleared, 2 pre-closed, Nett Balance 4.
+        preclose_panel(shot("order-outstanding.preclosed", &[palette]))
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(40)
+            .expect_bar("Sales order outstandings", "Sales order outstandings")
+            .on(Fixture::GodavariOrders),
+        // A second delivery note against SO/0001: 4 delivered, the other 2 pre-closed on the line.
+        shot("stock-note.preclose", &[(Key::F8, Modifiers::ALT)])
+            .wait(20)
+            .type_text("Kisan")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .type_text("SO/0001")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Store")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("4")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("2")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Season over")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("7200")
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .expect("Delivery Note", None)
+            .on(Fixture::GodavariOrders),
+        // The order opened from the day book of 18 Nov: Alt+W asks the Reason and Closed on.
+        preclose_order(shot(
+            "balance-sheet.voucher-preclose",
+            &[(Key::D, NONE), (Key::F2, NONE)],
+        ))
+        .expect_bar("SO/0001", "Pre-close order")
+        .on(Fixture::GodavariOrders),
+        // Ctrl+A: the 6 pending on 21 Nov (10 less 4 delivered) are pre-closed on the line.
+        preclose_order(shot(
+            "balance-sheet.voucher-preclosed",
+            &[(Key::D, NONE), (Key::F2, NONE)],
+        ))
+        .press(&[(Key::A, Modifiers::COMMAND)])
+        .wait(40)
+        .expect_bar("SO/0001", "Voucher SO/0001")
+        .on(Fixture::GodavariOrders),
         // A second delivery note to the party: the Order No. list offers SO/0001, 6 still pending.
         shot("stock-note.against-order", &[(Key::F8, Modifiers::ALT)])
             .wait(20)
@@ -7357,6 +7491,20 @@ fn light_shots() -> Vec<Shot> {
         // TDS sample, and Alt+T for the engine's working.
         shot("journal.tds", &[(Key::F7, NONE)])
             .on(Fixture::Tds)
+            .type_text("Contract charges")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("20000")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Deccan Civil")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Shed repairs, November bill")
+            .press(&[(Key::T, Modifiers::ALT)])
+            .wait(60)
+            .expect("Journal", None),
+        // S27: the same bill with Deccan Civil Contractors' address in the United Arab Emirates
+        // and its answers given: Alt+T shows the s.195 (2025 s.393(2) Sl. 17) working.
+        shot("journal.tds-abroad", &[(Key::F7, NONE)])
+            .on(Fixture::TdsAbroad)
             .type_text("Contract charges")
             .press(&[(Key::Enter, NONE)])
             .type_text("20000")

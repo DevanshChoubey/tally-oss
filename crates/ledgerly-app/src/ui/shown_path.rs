@@ -14,15 +14,51 @@ static ALIASES: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 
 /// Makes every path under `real` show as `shown` followed by the rest of the path, for example
 /// `<capture dir>/scripted-saves/a.pdf` as `~/Documents/Ledgerly/a.pdf`. For the capture tool
-/// and tests; the app never calls it. A later call for the same folder replaces the earlier one.
+/// and tests; the app never calls it. A later call for the same folder replaces the earlier one,
+/// and so does a later call giving the same shown name to another folder: a field's text read
+/// back by [`typed_path`] names one folder. Two spellings of one folder (a path and its
+/// canonical form) may share a name.
 pub fn show_paths_under(real: PathBuf, shown: &str) {
+    let shown = shown.trim_end_matches('/').to_owned();
+    let resolved_real = resolved(&real);
     let mut aliases = ALIASES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    aliases.retain(|(folder, _)| *folder != real);
-    aliases.push((real, shown.trim_end_matches('/').to_owned()));
+    aliases.retain(|(folder, name)| {
+        *folder != real && (*name != shown || resolved(folder) == resolved_real)
+    });
+    aliases.push((real, shown));
     // The deepest folder is tried first, so a folder inside another keeps its own name.
     aliases.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.components().count()));
+}
+
+/// `path` with links resolved as far as it exists: its deepest existing folder made canonical,
+/// then the parts not made yet, so a folder through a link and its target agree before either
+/// is created.
+fn resolved(path: &Path) -> PathBuf {
+    let mut tail = Vec::new();
+    let mut at = path;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(at) {
+            return tail.iter().rev().fold(real, |p, part| p.join(part));
+        }
+        match (at.parent(), at.file_name()) {
+            (Some(parent), Some(name)) => {
+                tail.push(name.to_owned());
+                at = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
+}
+
+/// Forgets every folder named with [`show_paths_under`]. For tests, which share one process: a
+/// test that names folders starts from none, so another test's names cannot read its fields.
+pub fn clear_shown_paths() {
+    ALIASES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
 }
 
 /// The user's home folder as [`crate::paths::home`] names it (so a test's or capture's override
@@ -45,15 +81,23 @@ fn joined(lead: &str, rest: &Path) -> String {
 }
 
 /// `path` as a note shows it: under a folder named with [`show_paths_under`], that name; under
-/// the home folder, `~/...`; otherwise the path as it is.
+/// the home folder, `~/...`; otherwise the path as it is. A folder matches as named, or with
+/// links resolved on both sides the way [`show_paths_under`] resolves them, so a path spelled
+/// through a link the folder was not named by (such as macOS's `/var` for `/private/var`)
+/// still shows the name.
 #[must_use]
 pub fn shown_path(path: &Path) -> String {
     {
         let aliases = ALIASES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut resolved_path: Option<PathBuf> = None;
         for (folder, shown) in aliases.iter() {
             if let Ok(rest) = path.strip_prefix(folder) {
+                return joined(shown, rest);
+            }
+            let whole = resolved_path.get_or_insert_with(|| resolved(path));
+            if let Ok(rest) = whole.strip_prefix(resolved(folder)) {
                 return joined(shown, rest);
             }
         }

@@ -14,7 +14,8 @@ use ledgerly_core::{LedgerId, Outcome, StateCode};
 use ledgerly_model::TaxLedgerKind;
 use ledgerly_store::Event;
 use ledgerly_tds::{
-    DeducteeType, DeductorOffice, DeductorStatus, LowerCertificate, PayeeAge, TcsNature, TdsNature,
+    DeducteeType, DeductorOffice, DeductorStatus, LowerCertificate, NonResidentAnswers, PayeeAge,
+    TcsNature, TdsNature,
 };
 use serde::{Deserialize, Serialize};
 
@@ -156,6 +157,11 @@ pub enum TdsLedgerRole {
         /// roles saved before it was asked: no year answered. Stored as `[year, answer]` pairs.
         #[serde(default, with = "year_pairs")]
         non_filer_years: BTreeMap<i32, bool>,
+        /// Answers for a party outside India, whose sums are taxed under 1961 s.195 (2025
+        /// s.393(2) Sl. 17): the kind of income, a treaty claim, and the surcharge threshold.
+        /// Absent in roles saved before they were asked: nothing answered.
+        #[serde(default)]
+        non_resident: NonResidentAnswers,
     },
     /// An expense ledger TDS applies to ("Is TDS Applicable").
     Expense {
@@ -492,17 +498,22 @@ impl Api {
         ledger: LedgerId,
         choice: TdsRoleChoice,
     ) -> Result<Outcome<()>, ApiError> {
-        let (kept, age, non_filer_years) = match self.tds_ledger_roles()?.remove(&ledger) {
-            Some(TdsLedgerRole::Deductee {
-                certificates,
-                age,
-                non_filer_years,
-                ..
-            }) => (certificates, age, non_filer_years),
-            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
-                (Vec::new(), PayeeAge::NotRecorded, BTreeMap::new())
-            }
-        };
+        let (kept, age, non_filer_years, non_resident) =
+            match self.tds_ledger_roles()?.remove(&ledger) {
+                Some(TdsLedgerRole::Deductee {
+                    certificates,
+                    age,
+                    non_filer_years,
+                    non_resident,
+                    ..
+                }) => (certificates, age, non_filer_years, non_resident),
+                Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => (
+                    Vec::new(),
+                    PayeeAge::NotRecorded,
+                    BTreeMap::new(),
+                    NonResidentAnswers::default(),
+                ),
+            };
         let role = match choice {
             TdsRoleChoice::NotApplicable => None,
             TdsRoleChoice::Deductee(deductee) => Some(TdsLedgerRole::Deductee {
@@ -510,6 +521,7 @@ impl Api {
                 certificates: kept,
                 age,
                 non_filer_years,
+                non_resident,
             }),
             TdsRoleChoice::Expense(nature) => Some(TdsLedgerRole::Expense { nature }),
             TdsRoleChoice::Duty(nature) => Some(TdsLedgerRole::Duty { nature }),
@@ -532,6 +544,7 @@ impl Api {
                 deductee,
                 certificates,
                 non_filer_years,
+                non_resident,
                 ..
             }) => self.set_tds_ledger_role(
                 ledger,
@@ -540,6 +553,7 @@ impl Api {
                     certificates,
                     age,
                     non_filer_years,
+                    non_resident,
                 }),
             ),
             Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
@@ -569,6 +583,7 @@ impl Api {
                 certificates,
                 age,
                 mut non_filer_years,
+                non_resident,
             }) => {
                 match answer {
                     Some(a) => non_filer_years.insert(year, a),
@@ -581,12 +596,49 @@ impl Api {
                         certificates,
                         age,
                         non_filer_years,
+                        non_resident,
                     }),
                 )
             }
             Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
                 Ok(Outcome::unsupported(
                     "Specified person (s.206AB)",
+                    "The ledger is not a TDS deductee; make it one first.",
+                ))
+            }
+        }
+    }
+
+    /// Records the answers for a deductee outside India (1961 s.195; 2025 s.393(2) Sl. 17),
+    /// keeping the rest of its role; a ledger that is not a deductee is refused.
+    ///
+    /// # Errors
+    /// As [`Api::set_tds_ledger_role`].
+    pub fn set_tds_non_resident(
+        &mut self,
+        ledger: LedgerId,
+        answers: NonResidentAnswers,
+    ) -> Result<Outcome<()>, ApiError> {
+        match self.tds_ledger_roles()?.remove(&ledger) {
+            Some(TdsLedgerRole::Deductee {
+                deductee,
+                certificates,
+                age,
+                non_filer_years,
+                ..
+            }) => self.set_tds_ledger_role(
+                ledger,
+                Some(&TdsLedgerRole::Deductee {
+                    deductee,
+                    certificates,
+                    age,
+                    non_filer_years,
+                    non_resident: answers,
+                }),
+            ),
+            Some(TdsLedgerRole::Expense { .. } | TdsLedgerRole::Duty { .. }) | None => {
+                Ok(Outcome::unsupported(
+                    "Answers for a party outside India",
                     "The ledger is not a TDS deductee; make it one first.",
                 ))
             }

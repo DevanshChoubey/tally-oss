@@ -138,6 +138,8 @@ fn outstanding(order: &str, party: LedgerId, item: StockItemId, pending: i64) ->
         due: Some(date!(2026 - 11 - 30)),
         ordered: Qty(Decimal::from(10)),
         fulfilled: Qty(Decimal::from(10 - pending)),
+        preclosed: Qty(Decimal::ZERO),
+        reasons: Vec::new(),
         pending: Qty(Decimal::from(pending)),
     }
 }

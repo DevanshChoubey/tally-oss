@@ -17,7 +17,7 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{DeductorDetails, DeductorIncomeTax, ReceiptCollection};
 use ledgerly_api::tds::payment::challan_field_problem;
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, StatPayment};
-use ledgerly_api::tds::rules::{DeducteeType, PayeeAge, TcsNature, TdsNature};
+use ledgerly_api::tds::rules::{DeducteeType, NonResidentAnswers, PayeeAge, TcsNature, TdsNature};
 use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus, Regime};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, StateCode};
@@ -266,11 +266,59 @@ enum Question {
     Address,
     /// The responsible person's address changed (Forms 26Q and 27EQ).
     ResponsibleAddress,
-    /// TCS: every collectee is resident, the opted-out ones marked.
+    /// TCS: every collectee is resident, the opted-out ones marked; Form 27Q or 144: the
+    /// opting-out answers are given for every deductee.
     Confirm,
-    /// TCS: the collectee at this place of [`StatementQuestions::opted_out`] opted out of the
-    /// new tax regime.
+    /// TCS or Form 27Q / 144: the party at this place of [`StatementQuestions::opted_out`]
+    /// opted out of the new tax regime.
     OptedOut(usize),
+}
+
+/// One challan's income-tax, surcharge and cess as the challan shows them, typed in rupees: the
+/// Form 27Q file asks them (CD fields 22 to 24) and the books do not hold them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitInput {
+    /// The payment voucher.
+    pub payment: ledgerly_core::VoucherId,
+    /// The challan number, or the payment's number when none is entered.
+    pub label: String,
+    /// The payment date.
+    pub date: Date,
+    /// Income-tax, as typed.
+    pub income_tax: String,
+    /// Surcharge, as typed.
+    pub surcharge: String,
+    /// Health and Education Cess, as typed.
+    pub cess: String,
+}
+
+/// Rupees typed with at most two places, as paise; `None` for anything else, a negative included.
+fn typed_rupees(text: &str) -> Option<ledgerly_core::Paise> {
+    let d: ledgerly_core::Decimal = text.trim().replace(',', "").parse().ok()?;
+    if d.is_sign_negative() || d.round_dp(2) != d {
+        return None;
+    }
+    let paise = d.checked_mul(ledgerly_core::Decimal::from(100))?;
+    i64::try_from(paise).ok().map(ledgerly_core::Paise::new)
+}
+
+/// Which rows the TDS quarterly return tab shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReturnView {
+    /// Form 26Q (Form 140): sums to residents.
+    Residents,
+    /// Form 27Q (Form 144): sums to parties outside India.
+    Abroad,
+}
+
+impl ReturnView {
+    /// The other list, for N.
+    const fn other(self) -> Self {
+        match self {
+            Self::Residents => Self::Abroad,
+            Self::Abroad => Self::Residents,
+        }
+    }
 }
 
 /// The answers to the questions the statement file asks that the books do not answer, as
@@ -292,10 +340,14 @@ pub struct StatementQuestions {
     /// TCS: each collectee of the quarter, by name, and whether it opted out of the new tax
     /// regime.
     pub opted_out: Vec<(LedgerId, String, Option<bool>)>,
+    /// Form 27Q: each challan's split, typed.
+    pub splits: Vec<SplitInput>,
     /// The form asks the address questions (the 1961 Act's forms).
     ask_addresses: bool,
     /// The form is for TCS.
     tcs: bool,
+    /// The form is Form 27Q or Form 144 (sums to non-residents).
+    deductees: bool,
     /// The question the arrow keys answer, by its place in [`StatementQuestions::questions`].
     at: usize,
 }
@@ -307,7 +359,7 @@ impl StatementQuestions {
         if self.ask_addresses {
             out.extend([Question::Address, Question::ResponsibleAddress]);
         }
-        if self.tcs {
+        if self.tcs || self.deductees {
             out.push(Question::Confirm);
             out.extend((0..self.opted_out.len()).map(Question::OptedOut));
         }
@@ -351,13 +403,34 @@ impl StatementQuestions {
             Ok(_) | Err(_) => return Err("tds.stmt.bad_sequence"),
         };
         let token = self.previous_token.trim();
+        let mut challan_splits = std::collections::BTreeMap::new();
+        for c in &self.splits {
+            let (Some(income_tax), Some(surcharge), Some(cess)) = (
+                typed_rupees(&c.income_tax),
+                typed_rupees(&c.surcharge),
+                typed_rupees(&c.cess),
+            ) else {
+                return Err("tds.stmt.bad_split");
+            };
+            challan_splits.insert(
+                c.payment,
+                ledgerly_api::tds::statement::ChallanSplit {
+                    income_tax,
+                    surcharge,
+                    cess,
+                },
+            );
+        }
+        let confirmed = self.collectees_confirmed == Some(true);
         Ok(StatementOptions {
             sequence,
             earlier_regular: self.earlier_regular == Some(true),
             previous_token: (!token.is_empty()).then(|| token.to_owned()),
             address_changed: self.address_changed == Some(true),
             responsible_address_changed: self.responsible_address_changed == Some(true),
-            collectees_confirmed: self.collectees_confirmed == Some(true),
+            collectees_confirmed: self.tcs && confirmed,
+            deductees_confirmed: self.deductees && confirmed,
+            challan_splits,
             opted_out: self
                 .opted_out
                 .iter()
@@ -393,6 +466,8 @@ enum Cmd {
     SetSaleOfGoods(ReceiptCollection),
     /// The role form's specified-person answer for 2024-25.
     SetNonFiler(Option<bool>),
+    /// The role form's answers for a party outside India, with one of them changed.
+    SetNonResident(NonResidentAnswers),
     /// An age kind of the role form was clicked.
     SetAge(AgeKind),
     /// Up arrow, this many times.
@@ -411,6 +486,8 @@ enum Cmd {
     Reconcile,
     /// Ctrl+E on the quarterly return: the statement form.
     Statement,
+    /// N on the TDS quarterly return: the Form 27Q (144) rows, or back to Form 26Q (140).
+    Abroad,
     /// A choice of the statement form was clicked: the question's place and yes or no.
     Answer(usize, bool),
     /// Esc: close the open form, or back.
@@ -458,6 +535,8 @@ pub struct TdsScreen {
     notice: Option<(String, bool)>,
     /// The statement form open on the quarterly return.
     statement_form: Option<StatementQuestions>,
+    /// Which rows the TDS quarterly return shows.
+    view: ReturnView,
     /// The statement file in the making: the file, or why it was refused.
     statement: Latest<Result<StatementFile, String>>,
     /// The strings of the current language.
@@ -487,6 +566,7 @@ impl TdsScreen {
             listed: Listed::Pending,
             notice: None,
             statement_form: None,
+            view: ReturnView::Residents,
             statement: Latest::default(),
             tr: crate::i18n::current(),
         }
@@ -665,6 +745,24 @@ impl TdsScreen {
         }
     }
 
+    /// The return the Return tab shows: Form 27Q (144) rows when N chose them, else the
+    /// quarter's return.
+    fn shown_ret<'a>(
+        &self,
+        data: &'a TdsData,
+    ) -> &'a Outcome<ledgerly_api::tds::reports::ReturnData> {
+        match (&data.abroad_ret, self.abroad()) {
+            (Some(r), true) => r,
+            (Some(_) | None, _) => &data.ret,
+        }
+    }
+
+    /// Whether the Return tab shows the Form 27Q (144) rows.
+    #[must_use]
+    pub fn abroad(&self) -> bool {
+        self.view == ReturnView::Abroad
+    }
+
     /// Asks where to save the engine's statement file and writes it there. Nothing is filed.
     fn save_statement(&mut self, file: &StatementFile) {
         let Some(path) = crate::ui::dialogs::save_file(
@@ -718,6 +816,7 @@ impl TdsScreen {
             | Cmd::SetSeller(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetNonResident(_)
             | Cmd::SetAge(_)
             | Cmd::Up(_)
             | Cmd::Down(_)
@@ -726,6 +825,7 @@ impl TdsScreen {
             | Cmd::Pick(..)
             | Cmd::ShowAll
             | Cmd::Reconcile
+            | Cmd::Abroad
             | Cmd::Back => {}
         }
     }
@@ -735,11 +835,12 @@ impl TdsScreen {
         let TdsFeed::Ready(data) = &self.feed else {
             return;
         };
-        let Outcome::Value(r) = &data.ret else {
+        let Outcome::Value(r) = self.shown_ret(data) else {
             return;
         };
+        let deductees = self.abroad() && r.tax == TaxKind::Tds;
         let mut opted_out: Vec<(LedgerId, String, Option<bool>)> = Vec::new();
-        if r.tax == TaxKind::Tcs {
+        if r.tax == TaxKind::Tcs || deductees {
             for row in &r.deductees {
                 if let Some(id) = row.party
                     && !opted_out.iter().any(|c| c.0 == id)
@@ -748,6 +849,28 @@ impl TdsScreen {
                 }
             }
         }
+        // Form 27Q asks each challan's own split; Form 144 does not (its challan field is the
+        // total). Nothing is filled in from the rows: the split is what the challan shows.
+        let splits = match (deductees, r.regime) {
+            (true, Regime::Act1961) => r
+                .challans
+                .iter()
+                .map(|c| SplitInput {
+                    payment: c.payment,
+                    label: c.challan_number.clone().unwrap_or_else(|| {
+                        data.numbers
+                            .get(&c.payment)
+                            .cloned()
+                            .unwrap_or_else(|| c.payment.0.to_string())
+                    }),
+                    date: c.challan_date.unwrap_or(c.date),
+                    income_tax: String::new(),
+                    surcharge: String::new(),
+                    cess: String::new(),
+                })
+                .collect(),
+            (true, Regime::Act2025) | (false, Regime::Act1961 | Regime::Act2025) => Vec::new(),
+        };
         self.statement_form = Some(StatementQuestions {
             sequence: "1".to_owned(),
             earlier_regular: None,
@@ -756,8 +879,10 @@ impl TdsScreen {
             responsible_address_changed: None,
             collectees_confirmed: None,
             opted_out,
+            splits,
             ask_addresses: r.regime == Regime::Act1961,
             tcs: r.tax == TaxKind::Tcs,
+            deductees,
             at: 0,
         });
         self.notice = None;
@@ -782,8 +907,9 @@ impl TdsScreen {
             }
         };
         let (tax, (year, quarter), tr) = (self.tax, last_quarter(self.today), self.tr.clone());
+        let abroad = self.abroad() && tax == TaxKind::Tds;
         self.statement.start(worker, move |api| {
-            fetch::statement(api, tax, year, quarter, &options)
+            fetch::statement(api, tax, year, quarter, abroad, &options)
                 .map_err(|reason| tr.tf("tds.stmt.refused", &[("reason", &reason)]))
         });
     }
@@ -805,6 +931,15 @@ impl TdsScreen {
                 self.statement_form = None;
             }
             Cmd::Statement | Cmd::Answer(..) => self.apply_statement(cmd),
+            Cmd::Abroad => {
+                if self.tab == TdsTab::Return
+                    && self.tax == TaxKind::Tds
+                    && self.statement_form.is_none()
+                {
+                    self.view = self.view.other();
+                    self.notice = None;
+                }
+            }
             Cmd::Up(n) => self.step(n, false),
             Cmd::Down(n) => self.step(n, true),
             Cmd::Open => self.open(),
@@ -847,6 +982,7 @@ impl TdsScreen {
             | Cmd::SetSeller(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetNonResident(_)
             | Cmd::SetAge(_) => self.set_field(cmd),
             Cmd::Save => match self.tab {
                 TdsTab::Payment => self.post(worker),
@@ -871,6 +1007,7 @@ impl TdsScreen {
         self.role_form = None;
         self.challan_form = None;
         self.statement_form = None;
+        self.view = ReturnView::Residents;
         self.role_row = 0;
         self.challan_row = 0;
         self.notice = None;
@@ -895,6 +1032,11 @@ impl TdsScreen {
                     f.pick.non_filer = answer;
                 }
             }
+            Cmd::SetNonResident(answers) => {
+                if let Some(f) = &mut self.role_form {
+                    f.pick.non_resident = answers;
+                }
+            }
             Cmd::SetAge(age) => {
                 if let Some(f) = &mut self.role_form {
                     f.age = age;
@@ -911,6 +1053,7 @@ impl TdsScreen {
             | Cmd::Pick(..)
             | Cmd::ShowAll
             | Cmd::Reconcile
+            | Cmd::Abroad
             | Cmd::Alter
             | Cmd::Toggle
             | Cmd::Save => {}
@@ -1402,6 +1545,10 @@ fn read_keys(ui: &Ui, tab: TdsTab, list_open: bool) -> Vec<Cmd> {
         if tab == TdsTab::Return && i.consume_key(Modifiers::COMMAND, Key::E) {
             out.push(Cmd::Statement);
         }
+        if tab == TdsTab::Return && !typing && !list_open && i.consume_key(Modifiers::NONE, Key::N)
+        {
+            out.push(Cmd::Abroad);
+        }
         if i.consume_key(Modifiers::COMMAND, Key::Enter) {
             out.push(Cmd::Alter);
         }
@@ -1480,6 +1627,19 @@ impl Screen for TdsScreen {
                 KeyHint::new("Tab", tr.t("tds.key.next_field")),
                 KeyHint::new("Ctrl+A", tr.t("tds.key.write")),
                 KeyHint::new("Esc", tr.t("tds.key.cancel")),
+            ],
+            TdsTab::Return if self.abroad() => vec![
+                KeyHint::new(TABS, tr.t("tds.key.tabs")),
+                KeyHint::new("Ctrl+E", tr.t("tds.key.statement")),
+                KeyHint::new("N", tr.t("tds.key.residents")),
+                KeyHint::new("Esc", tr.t("chrome.back")),
+            ],
+            TdsTab::Return if self.tax == TaxKind::Tds => vec![
+                KeyHint::new(TABS, tr.t("tds.key.tabs")),
+                KeyHint::new("Ctrl+E", tr.t("tds.key.statement")),
+                KeyHint::new("N", tr.t("tds.key.non_residents")),
+                KeyHint::new("T", tr.t("tds.key.toggle")),
+                KeyHint::new("Esc", tr.t("chrome.back")),
             ],
             TdsTab::Return => vec![
                 KeyHint::new(TABS, tr.t("tds.key.tabs")),
