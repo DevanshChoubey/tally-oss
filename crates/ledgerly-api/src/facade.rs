@@ -276,25 +276,10 @@ impl Api {
         cmd: Command,
         extra: impl FnOnce(&[Event]) -> Vec<Event>,
     ) -> Result<Outcome<CommandResult>, ApiError> {
-        if let Command::PostVoucher(v) | Command::AlterVoucher(v) = &cmd
-            && v.extra.contains_key(crate::payroll::vouchers::PAYROLL_KEY)
-            && let Outcome::Unsupported(u) =
-                self.payroll_gate("Payroll voucher", crate::payroll::masters::Needs::Payroll)?
-        {
-            return Ok(Outcome::Unsupported(u));
-        }
         if matches!(self.cache, Cache::Stale) {
             self.reload()?;
         }
-        let books = match &self.cache {
-            Cache::Ready(books) => books,
-            Cache::Blocked(unsupported) => return Ok(Outcome::Unsupported(unsupported.clone())),
-            Cache::Stale => return Err(ApiError::Stale),
-        };
-        let cmd = command::assign_ids(cmd, books)?;
-        let run = command::run(cmd, books, self.lock)
-            .map_err(|e| deleted_names::name_deleted_ledger(&self.store, ApiError::from(e)));
-        let mut events = match run? {
+        let mut events = match self.plan(cmd)? {
             Outcome::Value(events) => events,
             Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
         };
@@ -309,6 +294,32 @@ impl Api {
         let result = CommandResult::committed(&events, receipt);
         self.reload()?;
         Ok(Outcome::Value(result))
+    }
+
+    /// The events `cmd` would commit, worked out on the cached books with nothing written: the
+    /// payroll gate, id assignment and the engine, exactly as [`Api::execute`] runs them. The
+    /// save checks of round s29 ([`Api::check_voucher`], [`Api::saved_voucher`]) ask here, so a
+    /// command they call saveable is one `execute` takes.
+    ///
+    /// # Errors
+    /// [`ApiError::Engine`] when the engine refuses the command; [`ApiError::Stale`] after a
+    /// saved change whose reload failed.
+    pub(crate) fn plan(&self, cmd: Command) -> Result<Outcome<Vec<Event>>, ApiError> {
+        if let Command::PostVoucher(v) | Command::AlterVoucher(v) = &cmd
+            && v.extra.contains_key(crate::payroll::vouchers::PAYROLL_KEY)
+            && let Outcome::Unsupported(u) =
+                self.payroll_gate("Payroll voucher", crate::payroll::masters::Needs::Payroll)?
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
+        let books = match &self.cache {
+            Cache::Ready(books) => books,
+            Cache::Blocked(unsupported) => return Ok(Outcome::Unsupported(unsupported.clone())),
+            Cache::Stale => return Err(ApiError::Stale),
+        };
+        let cmd = command::assign_ids(cmd, books)?;
+        command::run(cmd, books, self.lock)
+            .map_err(|e| deleted_names::name_deleted_ledger(&self.store, ApiError::from(e)))
     }
 
     /// Runs a report over the cached books.

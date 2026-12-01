@@ -355,6 +355,32 @@ fn invalid_voucher(voucher: &Voucher, reason: &str) -> ReportError {
     }
 }
 
+/// The amount the day book lists for `voucher`: the sum of its debit lines, zero for a cancelled
+/// voucher, and `Unsupported` for a kind with no accounting lines (notes, orders, stock journals,
+/// physical stock). The save notice of round s29 (UX review F-08) shows this figure, so the
+/// notice and the day book never disagree.
+///
+/// # Errors
+/// [`ReportError::NotFound`] when the voucher's type does not exist; [`ReportError::Invalid`]
+/// when the voucher is unbalanced, has no lines, or is cancelled and still has lines.
+pub fn voucher_amount(books: &Books, voucher: &Voucher) -> Result<Outcome<Paise>, ReportError> {
+    let base = books
+        .masters
+        .voucher_types
+        .get(&voucher.type_id)
+        .ok_or_else(|| ReportError::NotFound {
+            what: format!(
+                "voucher type {} of voucher {}",
+                voucher.type_id.0, voucher.id.0
+            ),
+        })?
+        .base;
+    Ok(match amount_of(voucher, base)? {
+        Amount::Value(paise) => Outcome::Value(paise),
+        Amount::Unsupported(u) => Outcome::Unsupported(u),
+    })
+}
+
 /// The voucher total: the debit sum, which must equal the credit sum.
 fn amount_of(voucher: &Voucher, base: BaseVoucherKind) -> Result<Amount, ReportError> {
     match voucher.status {

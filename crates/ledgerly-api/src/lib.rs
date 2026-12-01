@@ -56,6 +56,7 @@ mod recon;
 mod report;
 mod return_against;
 mod review;
+mod save_feedback;
 mod search;
 pub mod security;
 mod sheet_import;
@@ -206,6 +207,7 @@ pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
 pub fn peek_company(path: &std::path::Path) -> Result<Company, StoreError> {
     ledgerly_store::SqliteStore::peek_company(path)
 }
+pub use ledgerly_engine::vouchers::DraftTotals;
 pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
 pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};
@@ -214,6 +216,7 @@ pub use nudges::{DuplicatePayment, Gstr1Due, HomeNudges, PaymentRef, gstr1_next_
 pub use plain_invoice::PlainInvoice;
 pub use report::ExportFormat;
 pub use return_against::{InvoicedAgainst, InvoicedLine};
+pub use save_feedback::{SaveCheck, SaveVerdict, SavedVoucher, VoucherAction};
 pub use search::{MatchedOn, SearchHit};
 pub use sheet_import::{
     GroupColumns, InventoryColumns, MappingTemplate, MasterColumns, PlannedGroup, SheetColumn,
