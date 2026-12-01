@@ -33,8 +33,8 @@ pub enum CommandReply {
 /// thread that started the worker (the UI thread) and by the worker's own thread, so a change
 /// saved through one worker is seen by the screens over that worker and by no other. Before,
 /// one process-wide count was shared: under threaded `cargo test`, a change noted by one test's
-/// company sent another test's screens back to reading (s5_ai_screens failed about one run in
-/// three). A change noted on a thread that has entered no domain goes in [`SHARED`], which every
+/// company sent another test's screens back to reading (`s5_ai_screens` failed about one run
+/// in three). A change noted on a thread that has entered no domain goes in [`SHARED`], which every
 /// thread sees, as every change did before.
 static SHARED: AtomicU64 = AtomicU64::new(0);
 
@@ -64,8 +64,8 @@ impl ChangeDomain {
         Self(Arc::new(AtomicU64::new(base)))
     }
 
-    /// Makes this the calling thread's domain: [`note_changed`] and [`change_count`] on this
-    /// thread use it from now on.
+    /// Makes this the calling thread's domain: [`note_changed`] and the shell's change count on
+    /// this thread use it from now on.
     pub fn enter(&self) {
         let domain = self.clone();
         DOMAIN.with(|d| *d.borrow_mut() = Some(domain));
