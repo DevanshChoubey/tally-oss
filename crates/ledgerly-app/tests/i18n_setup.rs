@@ -64,7 +64,9 @@ fn every_step_name_on_the_rail_comes_from_the_hindi_file() {
         let label = step_label_in(step, &hi);
         assert_eq!(label, hi.t(&format!("setup.step.{}", step.key())));
         assert!(
-            label.chars().any(|c| ('\u{0900}'..='\u{097F}').contains(&c)),
+            label
+                .chars()
+                .any(|c| ('\u{0900}'..='\u{097F}').contains(&c)),
             "{step:?} is not in Hindi: {label}"
         );
     }

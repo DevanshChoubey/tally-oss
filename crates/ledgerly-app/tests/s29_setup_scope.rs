@@ -127,7 +127,10 @@ fn the_ai_step_comes_back_with_the_release_switch() {
     // returns between Features and Backup, as the mock draws it with AI_IN_RELEASE.
     set_ai_enabled(true);
     let keys: Vec<&str> = Step::flow().into_iter().map(Step::key).collect();
-    assert_eq!(keys, ["welcome", "company", "features", "ai", "backup", "done"]);
+    assert_eq!(
+        keys,
+        ["welcome", "company", "features", "ai", "backup", "done"]
+    );
 }
 
 #[test]
@@ -156,7 +159,10 @@ fn company_script() -> Vec<Event> {
         repeat: false,
         modifiers: Modifiers::NONE,
     };
-    let mut events = vec![enter(), Event::Text("Godavari Drip & Pump Works".to_owned())];
+    let mut events = vec![
+        enter(),
+        Event::Text("Godavari Drip & Pump Works".to_owned()),
+    ];
     events.extend([tab.clone(), tab.clone()]);
     events.push(Event::Text("Pune".to_owned()));
     events.push(tab.clone());

@@ -53,10 +53,7 @@ fn the_steps_come_in_the_mocks_order_and_navigate_both_ways() {
         ids.push(s.key());
         step = s.next();
     }
-    assert_eq!(
-        ids,
-        ["welcome", "company", "features", "backup", "done"]
-    );
+    assert_eq!(ids, ["welcome", "company", "features", "backup", "done"]);
     // derived: walking Back from Done visits the same steps in reverse.
     let mut back = Vec::new();
     let mut step = Some(Step::Done);
