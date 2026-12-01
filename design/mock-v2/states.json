@@ -875,6 +875,27 @@
    "description": "The September deduction paid with its challan, then Ctrl+A: the Form 140 file for the validation utility is written to the file chosen; a note says where."
   },
   {
+   "id": "tds.return-abroad",
+   "kind": "happy",
+   "hash": "screen=tds&state=return-abroad",
+   "title": "TDS quarterly return, non-residents",
+   "description": "N on the quarterly return: the Form 144 rows for July to September 2026, the sums to parties outside India deducted under s.393(2) Table Sl. 17 (Form 27Q, s.195, before 1-4-2026): the deductee row, then each row's income-tax, surcharge and cess and the country of its address, and the challan that paid it. The resident rows stay in Form 140; N goes back."
+  },
+  {
+   "id": "tds.statement-abroad",
+   "kind": "happy",
+   "hash": "screen=tds&state=statement-abroad",
+   "title": "TDS statement file, non-residents",
+   "description": "Ctrl+E on the Form 144 rows: the sequence number and earlier-statement questions, then a confirmation that the opting-out answers are given for the quarter's deductees and, for each deductee, whether it opted out of the new tax regime. Nothing is chosen until answered."
+  },
+  {
+   "id": "tds.statement-27q",
+   "kind": "happy",
+   "hash": "screen=tds&state=statement-27q",
+   "title": "TDS statement file, Form 27Q",
+   "description": "Ctrl+E on Form 27Q rows of a 1961 Act quarter (January to March 2026): besides the questions of Form 144 and the two address questions, each challan's income-tax, surcharge and cess as the challan shows them, typed in whole rupees; none is filled in from the rows, and the file is refused until they add up to the deposit."
+  },
+  {
    "id": "tds.details",
    "kind": "happy",
    "hash": "screen=tds&state=details",

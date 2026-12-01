@@ -497,6 +497,9 @@ mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:2px;pad
  {"id":"tds.statement","kind":"happy","hash":"screen=tds&state=statement","title":"TDS statement file, questions","description":"Ctrl+E on the quarterly return: the questions the file asks that the books do not answer: the file sequence number and whether a regular statement was filed for an earlier quarter, with its token number. Nothing is chosen until answered. Forms 26Q and 27EQ also ask whether the deductor's and the responsible person's addresses changed; TCS asks to confirm that every collectee is resident and which opted out of the new tax regime."},
  {"id":"tds.statement-refused","kind":"error","hash":"screen=tds&state=statement-refused","title":"TDS statement file refused","description":"Ctrl+A with the September deduction unpaid: no file is written and no save dialog opens; the note says what to correct first."},
  {"id":"tds.statement-written","kind":"happy","hash":"screen=tds&state=statement-written","title":"TDS statement file written","description":"The September deduction paid with its challan, then Ctrl+A: the Form 140 file for the validation utility is written to the file chosen; a note says where."},
+ {"id":"tds.return-abroad","kind":"happy","hash":"screen=tds&state=return-abroad","title":"TDS quarterly return, non-residents","description":"N on the quarterly return: the Form 144 rows for July to September 2026, the sums to parties outside India deducted under s.393(2) Table Sl. 17 (Form 27Q, s.195, before 1-4-2026): the deductee row, then each row's income-tax, surcharge and cess and the country of its address, and the challan that paid it. The resident rows stay in Form 140; N goes back."},
+ {"id":"tds.statement-abroad","kind":"happy","hash":"screen=tds&state=statement-abroad","title":"TDS statement file, non-residents","description":"Ctrl+E on the Form 144 rows: the sequence number and earlier-statement questions, then a confirmation that the opting-out answers are given for the quarter's deductees and, for each deductee, whether it opted out of the new tax regime. Nothing is chosen until answered."},
+ {"id":"tds.statement-27q","kind":"happy","hash":"screen=tds&state=statement-27q","title":"TDS statement file, Form 27Q","description":"Ctrl+E on Form 27Q rows of a 1961 Act quarter (January to March 2026): besides the questions of Form 144 and the two address questions, each challan's income-tax, surcharge and cess as the challan shows them, typed in whole rupees; none is filled in from the rows, and the file is refused until they add up to the deposit."},
  {"id":"tds.details","kind":"happy","hash":"screen=tds&state=details","title":"TDS company details and ledger roles","description":"The company's TAN, TAN registration number, income tax circle/ward, deductor type and person responsible (with son/daughter of and designation), in the order of the help's income tax details (the sample records no registration number, circle/ward or son/daughter of), whether the company is a buyer for purchase of goods this financial year (not answered), whether it is a bank, co-operative bank or post office (no), the contact details the statement file needs (branch, e-mail, phone, and the responsible person's PAN, address, state, PIN code, e-mail and mobile), and each ledger's TDS role: deductee, nature of payment or duty ledger."},
  {"id":"tds.not-enabled","kind":"empty","hash":"screen=tds&state=not-enabled","title":"TDS not enabled","description":"No TDS details are recorded for the company, so nothing is worked out; Ctrl+Enter records them."},
 {"id":"tds.role","kind":"happy","hash":"screen=tds&state=role","title":"TDS role of a ledger","description":"Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) whether it was a specified person in 2024-25 under s.206AB (not answered, no or yes), and the answers read for a party whose address is outside India (s.195): whether a treaty rate is claimed, whether the year's sums stay within the first surcharge threshold and the kind of income (here Other income just chosen, not yet saved); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."},
@@ -2407,7 +2410,7 @@ const plist=(label,opts,hi)=>`<div class="fld"><label>${label}</label><div class
    Challan Date, Cheque/DD No. and Cheque/DD Date; "Press Alt+R (Reconcile)". */
 const TDS_PAYMENTS=[['PY/0001','05-09-2026','01-08-2026','31-08-2026',R(900),'0510308','00042','05-09-2026'],
  ['PY/0002','21-11-2026','01-09-2026','30-09-2026',R(12000),'','','']];
-function tdsTabs(st){const t=st==='payment'?2:st==='return'||st.startsWith('statement')?3:st==='details'||st==='role'||st.startsWith('tcs-')?4:st==='challans'||st==='challan-reconcile'?5:1;
+function tdsTabs(st){const t=st==='payment'?2:st==='return'||st==='return-abroad'||st.startsWith('statement')?3:st==='details'||st==='role'||st.startsWith('tcs-')?4:st==='challans'||st==='challan-reconcile'?5:1;
   return `<div class="tabs" role="tablist">${[['Outstandings','outstandings'],['Stat payment','payment'],['Quarterly return','return'],['Company and ledgers','details'],['Challans','challans']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('tds',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 SCREENS.tds={title:'TDS and TCS',default:'outstandings',
  render(st){
@@ -2426,6 +2429,32 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
     <h2 style="margin-top:16px">Challan</h2><div class="grid g3" style="margin-top:8px"><div class="fld"><label>BSR code</label><input aria-label="BSR code" value=""><span class="hint">Seven digits, from the bank's counterfoil</span></div><div class="fld"><label>Challan No.</label><input aria-label="Challan No." value=""></div><div class="fld"><label>Challan date</label><input aria-label="Challan date" value=""><span class="hint">dd-mm-yyyy</span></div></div>
     <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('save')}Post the payment ${kb('Ctrl+A')}</button></div></div>
     <div class="card pad"><h2>Paying TDS</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payment debits each duty ledger with what is still pending for deductions dated in the period.</li><li>Pay on the income-tax portal yourself, then enter the challan details here.</li><li>Due by the 7th of the next month; deductions of March by 30 April (Rules 2026 r.218).</li></ul></div></div>`}
+  /* tds.return-abroad / statement-abroad / statement-27q: the rows deducted under s.195 (2025 s.393(2) Table Sl. 17)
+     go in Form 27Q (Form 144 from tax year 2026-27), not 26Q / 140. Protean's file formats (27Q version 7.5, 144
+     version 1.1, read 2026-12-01) ask each row's income-tax, surcharge and cess and its country, and for Form 27Q
+     each challan's own income-tax, surcharge and cess (CD fields 22 to 24), which the books do not hold. */
+  if(st==='return-abroad'||st==='statement-abroad'||st==='statement-27q'){const q27=st==='statement-27q';
+   const form=q27?'Form 27Q':'Form 144',quarter=q27?'January to March 2026':'July to September 2026';
+   const r=q27?['10-02-2026','JV/0031','Al Noor Fabrication LLC','ZZZFZ0021Z','195','30',R(50000),R(15600),'00031']:['14-08-2026','JV/0005','Al Noor Fabrication LLC','ZZZFZ0021Z','393(2) Sl. 17','30',R(50000),R(15600),'00043'];
+   const pay=q27?['PY/0009','5 Mar 2026','00031']:['PY/0002','7 Sep 2026','00043'];
+   const side=st==='return-abroad'?`<div class="card pad" style="margin-top:12px"><h2>${form}, ${quarter}</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Form 144 holds TDS on sums to parties outside India; Form 140 holds the rest.</li><li>N shows Form 140.</li><li>Ctrl+E writes the statement file for the file validation utility.</li></ul></div>`
+    :`<div class="card pad" style="margin-top:12px"><h2>Statement file, ${form}, ${quarter}</h2><div style="display:grid;gap:10px;margin-top:8px">
+     <div class="fld"><label>File sequence No.</label><input aria-label="File sequence No." value="1"></div>
+     ${plist('Regular statement filed for an earlier quarter',['No','Yes'],'')}
+     <div class="fld"><label>Token No. of that statement</label><input aria-label="Token No. of that statement" value=""><span class="hint">15 digits, when Yes</span></div>
+     ${q27?plist("Deductor's address changed since the last return",['No','Yes'],'')+plist("Responsible person's address changed since the last return",['No','Yes'],''):''}
+     ${plist('The opting-out answers below are given for every deductee of the quarter',['No','Yes'],'')}
+     ${plist('Al Noor Fabrication LLC: Opted out of the new tax regime',['No','Yes'],'')}
+     ${q27?`<div class="fld" id="tds-split"><label>Challan ${pay[2]} of ${pay[1]}: as the challan shows it, in whole rupees</label><div class="grid g3"><input aria-label="Income-tax" placeholder="Income-tax" value=""><input aria-label="Surcharge" placeholder="Surcharge" value=""><input aria-label="Cess" placeholder="Cess" value=""></div></div>`:''}</div>
+     <p class="meta" style="margin-top:10px">The rest of the file comes from the books: the company and deductor details, the rows and the challans.</p>
+     <div class="actions" style="margin-top:10px"><button class="btn primary">${ic('save')}Write the file ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`;
+   return head+`<div><div><div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Date</th><th>Voucher</th><th>Deductee</th><th>PAN</th><th>Provision</th><th class="num">Rate %</th><th class="num">Amount paid or credited</th><th class="num">Tax</th><th>Challan</th></tr></thead><tbody>
+     <tr class="sel"><td>${fmtDate(r[0])}</td><td>${r[1]}</td><td>${esc(r[2])}</td><td>${r[3]}</td><td>${r[4]}</td><td class="num">${r[5]}</td><td class="num">${inr(r[6])}</td><td class="num">${inr(r[7])}</td><td>${r[8]}</td></tr></tbody></table></div>
+    <div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Voucher</th><th>Deductee</th><th>Country</th><th class="num">Income-tax</th><th class="num">Surcharge</th><th class="num">Cess</th></tr></thead><tbody>
+     <tr><td>${r[1]}</td><td>${esc(r[2])}</td><td>United Arab Emirates</td><td class="num">${inr(R(15000))}</td><td class="num">${inr(0)}</td><td class="num">${inr(R(600))}</td></tr></tbody></table></div>
+    <div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Payment</th><th>Date</th><th>BSR code</th><th>Challan No.</th><th>Challan date</th><th class="num">Tax paid</th><th class="num">Deductions</th></tr></thead><tbody>
+     <tr><td>${pay[0]}</td><td>${pay[1]}</td><td>0510308</td><td>${pay[2]}</td><td>${pay[1]}</td><td class="num">${inr(R(15600))}</td><td class="num">1</td></tr></tbody></table></div></div>
+    ${side}</div>`}
   if(st==='return'||st.startsWith('statement')){const paid=st==='statement-written';
    const d=[['12-08-2026','JV/0001','Deccan Civil Contractors','ZZZZZ0011Z','393(1) Sl. 6(i)','2','',R(45000),R(900),'00042'],['18-09-2026','JV/0002','Sahil Joshi & Associates','PANNOTAVBL','393(1) Sl. 6(iii)','20','No PAN',R(60000),R(12000),paid?'00061':'']];
    const chl=[['PY/0001','5 Sep 2026','00042',R(900)]].concat(paid?[['PY/0002','21 Nov 2026','00061',R(12000)]]:[]);
@@ -2437,7 +2466,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      <div class="fld"><label>Token No. of that statement</label><input aria-label="Token No. of that statement" value=""><span class="hint">15 digits, when Yes</span></div></div>
      <p class="meta" style="margin-top:10px">The rest of the file comes from the books: the company and deductor details, the rows and the challans.</p>
      <div class="actions" style="margin-top:10px"><button class="btn primary">${ic('save')}Write the file ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`
-    :`<div class="card pad" style="margin-top:12px"><h2>Form 140, July to September 2026</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Form 140 replaces Form 26Q from tax year 2026-27.</li><li>Ctrl+E writes the statement file for the file validation utility.</li><li>A deductee with no PAN is shown as PANNOTAVBL.</li></ul></div>`;
+    :`<div class="card pad" style="margin-top:12px"><h2>Form 140, July to September 2026</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Form 140 replaces Form 26Q from tax year 2026-27.</li><li>Ctrl+E writes the statement file for the file validation utility.</li><li>A deductee with no PAN is shown as PANNOTAVBL.</li><li>N shows Form 144: TDS on sums to parties outside India.</li></ul></div>`;
    return head+note+`<div><div><div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Date</th><th>Voucher</th><th>Deductee</th><th>PAN</th><th>Provision</th><th class="num">Rate %</th><th class="num">Amount paid or credited</th><th class="num">Tax</th><th>Challan</th></tr></thead><tbody>
      ${d.map((r,i)=>`<tr class="${i===0?'sel':''}"><td>${fmtDate(r[0])}</td><td>${r[1]}</td><td>${esc(r[2])}</td><td>${r[3]}</td><td>${r[4]}</td><td class="num">${r[5]}${r[6]?` <span class="t2">${r[6]}</span>`:''}</td><td class="num">${inr(r[7])}</td><td class="num">${inr(r[8])}</td><td>${r[9]||'<span class="t2">Not paid</span>'}</td></tr>`).join('')}</tbody></table></div>
     <div class="card" style="margin-bottom:12px"><table class="t"><thead><tr><th>Payment</th><th>Date</th><th>BSR code</th><th>Challan No.</th><th>Challan date</th><th class="num">Tax paid</th><th class="num">Deductions</th></tr></thead><tbody>
@@ -2529,6 +2558,10 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='role'&&k==='Escape'){go(hashFor('tds','details'));return true}
   if(st==='role'&&k==='Ctrl+A'){toast('Saves the ledger\'s TDS role as an audited setting change (mock).',true);go(hashFor('tds','details'));return true}
   if(st==='return'&&k==='Ctrl+E'){go(hashFor('tds','statement'));return true}
+  if(st==='return'&&k==='N'){go(hashFor('tds','return-abroad'));return true}
+  if(st==='return-abroad'&&k==='N'){go(hashFor('tds','return'));return true}
+  if(st==='return-abroad'&&k==='Ctrl+E'){go(hashFor('tds','statement-abroad'));return true}
+  if((st==='statement-abroad'||st==='statement-27q')&&k==='Escape'){go(hashFor('tds','return-abroad'));return true}
   if((st==='statement'||st==='statement-refused')&&k==='Escape'){go(hashFor('tds','return'));return true}
   if(st==='statement'&&k==='Ctrl+A'){go(hashFor('tds','statement-refused'));return true}
   if(st==='challans'&&k==='Enter'){go(hashFor('tds','challan-reconcile'));return true}
@@ -2544,15 +2577,16 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   return false},
  cmd(c){if(c==='tds-tax')toast('T switches between TDS and TCS.')},
  back(){return hashFor('home')},
- mount(st){if(st==='role'||st==='tcs-role'){const n=$(st==='role'?'#tds-nr':'#tds-nf');n&&n.scrollIntoView({block:st==='role'?'end':'center'})}},
+ mount(st){if(st==='statement-27q'||st==='statement-abroad'){const n=$('#tds-split')||$('.card.pad .actions');n&&n.scrollIntoView({block:'end'})}if(st==='role'||st==='tcs-role'){const n=$(st==='role'?'#tds-nr':'#tds-nf');n&&n.scrollIntoView({block:st==='role'?'end':'center'})}},
  keys(st){if(st==='not-enabled')return [['','TDS and TCS'],['Ctrl+Enter','Record details'],['Esc','Back']];
   if(st==='payment')return [['','Stat payment'],['Tab','Next field'],['Ctrl+A','Post'],['1 2 3 4 5','Tabs'],['Esc','Back']];
   if(st==='details')return [['','TDS details'],['Tab','Next field'],['Enter','Alter role'],['Ctrl+A','Save'],['Esc','Back']];
   if(st==='tcs-details')return [['','TCS details'],['Tab','Next field'],['Enter','Alter role'],['Ctrl+A','Save'],['Esc','Back']];
   if(st==='tcs-role')return [['','TCS role'],['Tab','Next list'],['↑ ↓','Choose'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(st==='role')return [['','TDS role'],['Tab','Next list'],['↑ ↓','Choose'],['Ctrl+A','Save'],['Esc','Cancel']];
-  if(st==='statement'||st==='statement-refused')return [['','Statement file'],['Tab','Next field'],['Ctrl+A','Write the file'],['Esc','Cancel']];
-  if(st==='return'||st==='statement-written')return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['Ctrl+E','Statement file'],['T','TDS or TCS'],['Esc','Back']];
+  if(st==='statement'||st==='statement-refused'||st==='statement-abroad'||st==='statement-27q')return [['','Statement file'],['Tab','Next field'],['Ctrl+A','Write the file'],['Esc','Cancel']];
+  if(st==='return'||st==='statement-written')return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['Ctrl+E','Statement file'],['N','Non-residents'],['T','TDS or TCS'],['Esc','Back']];
+  if(st==='return-abroad')return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['Ctrl+E','Statement file'],['N','Residents'],['Esc','Back']];
   if(st==='challans')return [['','Challans'],['Enter','Enter challan'],['F8','Show all'],['1 2 3 4 5','Tabs'],['Esc','Back']];
   if(st==='challan-reconcile')return [['','Challan'],['Tab','Next field'],['Alt+R','Reconcile'],['Esc','Cancel']];
   return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['T','TDS or TCS'],['Ctrl+Enter','Alter details'],['Esc','Back']]}
