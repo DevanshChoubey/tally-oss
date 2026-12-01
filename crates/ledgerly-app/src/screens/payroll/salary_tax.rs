@@ -359,8 +359,8 @@ impl SalaryTaxTab {
                     previous_token: String::new(),
                 });
             }
-            TCmd::Down => self.row = (self.row + 1).min(listed.len().saturating_sub(1)),
-            TCmd::Up => self.row = self.row.saturating_sub(1),
+            TCmd::Down => self.step(true, listed.len(), cx.banks.len()),
+            TCmd::Up => self.step(false, listed.len(), cx.banks.len()),
             TCmd::Close => {
                 self.mode = Mode::List;
                 self.previewed = None;
@@ -378,6 +378,25 @@ impl SalaryTaxTab {
             TCmd::Save => return self.save(cx, worker, tr),
         }
         None
+    }
+
+    /// Down (`down`) or Up: the next or previous payment in the list of `rows`, bank of `banks`
+    /// in the payment form, or answer in the statement form.
+    fn step(&mut self, down: bool, rows: usize, banks: usize) {
+        let next = |at: usize, len: usize| {
+            if down {
+                (at + 1).min(len.saturating_sub(1))
+            } else {
+                at.saturating_sub(1)
+            }
+        };
+        match &mut self.mode {
+            Mode::List => self.row = next(self.row, rows),
+            Mode::Pay(f) => f.bank = next(f.bank, banks),
+            // No, then Yes, as the list shows them; the first press picks No.
+            Mode::Statement(f) => f.earlier_regular = Some(f.earlier_regular.is_some() && down),
+            Mode::Challan(_) => {}
+        }
     }
 
     /// Ctrl+A: posts the payment, saves the challan or asks for the file, on the worker.
@@ -665,6 +684,16 @@ pub(super) fn read_keys(ui: &egui::Ui, tab: &SalaryTaxTab, on_tab: bool) -> Vec<
             }
             if i.consume_key(Modifiers::NONE, Key::Escape) {
                 out.push(TCmd::Close);
+            }
+            // Up and Down choose in the form's list (the bank, or the earlier-quarter answer)
+            // while no field takes the keys.
+            if !typing {
+                if i.consume_key(Modifiers::NONE, Key::ArrowDown) {
+                    out.push(TCmd::Down);
+                }
+                if i.consume_key(Modifiers::NONE, Key::ArrowUp) {
+                    out.push(TCmd::Up);
+                }
             }
         }
         Mode::List if on_tab => {

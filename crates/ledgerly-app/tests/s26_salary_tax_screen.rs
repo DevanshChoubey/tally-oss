@@ -244,10 +244,15 @@ fn salary_tax_is_paid_its_challan_entered_and_the_form_138_file_written() {
         s.notice(),
         Some("Answer every question of the statement file first.")
     );
-    s.salary_tax_mut()
-        .statement_form_mut()
-        .unwrap()
-        .earlier_regular = Some(false);
+    // Down answers the earlier-quarter question from the keyboard: its first choice, No; Down
+    // again, Yes; Up, No.
+    settle(&mut s, &mut app, &[plain(Key::ArrowDown)]);
+    let answer = |s: &PayrollScreen| s.salary_tax().statement_form().unwrap().earlier_regular;
+    assert_eq!(answer(&s), Some(false));
+    settle(&mut s, &mut app, &[plain(Key::ArrowDown)]);
+    assert_eq!(answer(&s), Some(true));
+    settle(&mut s, &mut app, &[plain(Key::ArrowUp)]);
+    assert_eq!(answer(&s), Some(false));
     settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
     assert_eq!(
         s.notice(),

@@ -370,14 +370,16 @@ fn pay_form(
             data.banks.iter().map(|(_, n)| n.as_str()).collect()
         };
         let at = f.bank;
-        let mut picked = None;
         pair(
             ui,
-            |ui| picked = crate::screens::tds::plist(ui, &tr.t("payroll.tax.bank"), &banks, at),
             |ui| {
                 field(ui, &tr.t("payroll.tax.date"), &mut f.date, "");
             },
+            |_| {},
         );
+        ui.add_space(8.0);
+        // The bank list takes the card's width, so a long ledger name is not cut.
+        let picked = crate::screens::tds::plist(ui, &tr.t("payroll.tax.bank"), &banks, at);
         if let Some(i) = picked {
             clicked.push(TCmd::Bank(i));
         }
@@ -431,7 +433,10 @@ fn pay_form(
             None => (String::new(), None),
         };
         let right = ui.available_width();
-        crate::screens::tds::total_line(ui, &label, &total, right);
+        crate::screens::tds::total_line(ui, &tr.t("payroll.total"), &total, right);
+        // The entry on its own line: the ledger names are too long to share the total's row.
+        ui.add_space(6.0);
+        para(ui, &label, TEXT_META, tokens(ui).text_2);
         if let Some(why) = reason {
             ui.add_space(8.0);
             note(ui, NoteKind::Warn, &why);

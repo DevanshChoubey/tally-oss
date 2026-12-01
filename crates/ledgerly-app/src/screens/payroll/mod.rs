@@ -954,11 +954,14 @@ fn tax_keys(tab: &SalaryTaxTab, tr: &Tr) -> Option<Vec<crate::screen::KeyHint>> 
     } else {
         return None;
     };
-    Some(vec![
-        KeyHint::new("Tab", tr.t("payroll.tax.key.field")),
-        KeyHint::new("Ctrl+A", primary),
-        KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")),
-    ])
+    let mut keys = vec![KeyHint::new("Tab", tr.t("payroll.tax.key.field"))];
+    // The bank and the earlier-quarter answer are chosen with Up and Down.
+    if tab.challan_form().is_none() {
+        keys.push(KeyHint::new("Up/Down", tr.t("payroll.masters.key.choose")));
+    }
+    keys.push(KeyHint::new("Ctrl+A", primary));
+    keys.push(KeyHint::new("Esc", tr.t("payroll.masters.key.cancel")));
+    Some(keys)
 }
 
 /// The key hints of the attendance tab while its form or question is open.
