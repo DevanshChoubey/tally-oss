@@ -261,6 +261,11 @@ impl SalaryTaxTab {
         self.previewed.as_ref().and_then(|(_, a)| a.as_ref())
     }
 
+    /// Whether the engine's total of the payment form is being asked.
+    pub(super) fn previewing(&self) -> bool {
+        self.preview.is_pending()
+    }
+
     /// The payment form's request, when every field reads.
     fn request(&self, banks: &[(LedgerId, String)], tr: &Tr) -> Option<PayRequest> {
         let f = self.pay_form()?;

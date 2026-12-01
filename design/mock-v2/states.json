@@ -1071,6 +1071,13 @@
    "description": "Alt+C on quarter 3: the payment of the salary tax still pending on payroll vouchers dated 1 Oct to 31 Dec 2026 (Meera Shah, 31 Oct, 13,867.00): Dr TDS on Salary, Cr Krishna Sahakari Bank A/c by the engine, paid today, 21 Nov 2026."
   },
   {
+   "id": "payroll.salary-tax-pay-loading",
+   "kind": "loading",
+   "hash": "screen=payroll&state=salary-tax-pay-loading",
+   "title": "Payroll, salary tax payment loading",
+   "description": "Alt+C on quarter 3 while the engine works out the payment's total: the total is a skeleton bar named Loading Total, and no figure stands in for it."
+  },
+  {
    "id": "payroll.salary-challan",
    "kind": "happy",
    "hash": "screen=payroll&state=salary-challan",

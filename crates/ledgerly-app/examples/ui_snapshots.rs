@@ -4954,6 +4954,20 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::C, Modifiers::ALT)])
             .wait(60)
             .expect("Payroll", None),
+        // The same with the worker held: the engine's total is a skeleton (round s28).
+        shot("payroll.salary-tax-pay-loading", &[palette])
+            .on(Fixture::PayrollFiled)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num6, NONE)])
+            .wait(30)
+            .press(&[(Key::Q, NONE)])
+            .wait(30)
+            .hold_worker()
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(10)
+            .expect("Payroll", None),
         // Posted with Ctrl+A, then Enter on payment 7 and its counterfoil typed.
         shot("payroll.salary-challan", &[palette])
             .on(Fixture::PayrollFiled)

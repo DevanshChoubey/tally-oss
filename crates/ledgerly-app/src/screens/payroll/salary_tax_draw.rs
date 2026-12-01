@@ -347,6 +347,7 @@ fn pay_form(
 ) {
     let period = tab.typed_period(tr);
     let preview = tab.preview().cloned();
+    let previewing = tab.previewing();
     let Some(f) = tab.pay_form_mut() else {
         return;
     };
@@ -433,7 +434,18 @@ fn pay_form(
             None => (String::new(), None),
         };
         let right = ui.available_width();
-        crate::screens::tds::total_line(ui, &tr.t("payroll.total"), &total, right);
+        if previewing && preview.is_none() {
+            // The engine's total is on its way: a skeleton bar, never a figure.
+            ui.add_space(8.0);
+            crate::ui::skeleton::lines(
+                ui,
+                &crate::ui::skeleton::loading(&tr.t("payroll.total")),
+                &[1.0],
+            );
+            ui.add_space(8.0);
+        } else {
+            crate::screens::tds::total_line(ui, &tr.t("payroll.total"), &total, right);
+        }
         // The entry on its own line: the ledger names are too long to share the total's row.
         ui.add_space(6.0);
         para(ui, &label, TEXT_META, tokens(ui).text_2);

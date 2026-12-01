@@ -197,8 +197,38 @@ fn salary_tax_is_paid_its_challan_entered_and_the_form_138_file_written() {
         "{painted:?}"
     );
 
-    // Alt+C: the payment of the quarter's pending tax, from the bank, dated today.
-    let painted = settle(&mut s, &mut app, &[key(Key::C, Modifiers::ALT)]);
+    // Alt+C: the payment of the quarter's pending tax, from the bank, dated today. While the
+    // engine's total is asked (the worker held), the total is a skeleton named for it, and no
+    // figure stands in for it (round s28: loading states use the skeleton module).
+    let hold = app.api.as_ref().unwrap().hold();
+    let ctx = egui::Context::default();
+    for i in 0..3 {
+        let events = if i == 0 {
+            vec![key(Key::C, Modifiers::ALT)]
+        } else {
+            Vec::new()
+        };
+        let out = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 1400.0),
+                )),
+                events,
+                ..RawInput::default()
+            },
+            |ui| {
+                let _action = s.ui(ui, &mut app);
+            },
+        );
+        out.drop_without_applying_deltas();
+    }
+    assert_eq!(
+        ledgerly_app::ui::skeleton::shown(&ctx),
+        vec!["Loading Total".to_owned()]
+    );
+    drop(hold);
+    let painted = settle(&mut s, &mut app, &[]);
     let f = s.salary_tax().pay_form().unwrap();
     assert_eq!(
         (f.from.as_str(), f.to.as_str(), f.date.as_str()),
