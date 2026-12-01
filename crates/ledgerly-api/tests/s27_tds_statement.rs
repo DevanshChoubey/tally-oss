@@ -75,6 +75,7 @@ fn options() -> StatementOptions {
         responsible_address_changed: false,
         collectees_confirmed: false,
         opted_out: BTreeSet::new(),
+        ..StatementOptions::default()
     }
 }
 

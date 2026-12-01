@@ -15,6 +15,10 @@
 //! was made to name the provision; the test is unchanged.
 //! `an_unlisted_country_is_refused_even_with_the_answers_given` failed with a s.195 working at
 //! 30% for a party in "Indea" once answered; an unlisted name is now refused outright.
+//! `a_s195_row_goes_in_27q_not_26q_and_stays_there` replaces `the_26q_return_refuses_a_s195_row`,
+//! which asserted the 26Q return refused while Form 27Q was not built; the row is still kept out
+//! of 26Q, and the test now also checks 27Q holds it. Break-checked: with the return's split
+//! between 26Q and 27Q rows off, it failed.
 
 #![allow(
     clippy::unwrap_used,
@@ -170,18 +174,35 @@ fn applying_posts_tax_and_cess_to_the_duty_ledger() {
     );
 }
 
+/// Replaces `the_26q_return_refuses_a_s195_row` now that Form 27Q is built: the s.195 row is
+/// left out of Form 26Q (as before, it never reaches it) and held by Form 27Q, and a later
+/// change of the party's address does not move it, since the voucher keeps its working.
 #[test]
-fn the_26q_return_refuses_a_s195_row() {
+fn a_s195_row_goes_in_27q_not_26q_and_stays_there() {
     let (_dir, mut api) = abroad_and_answered();
     let v = applied(
         &api,
         journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 100_000),
     );
     post(&mut api, v);
-    let Outcome::Unsupported(u) = api.quarterly_return(TaxKind::Tds, 2025, 2).unwrap() else {
-        panic!("expected a refusal");
-    };
-    assert!(u.reason.contains("27Q"), "{u:?}");
+    for country in ["United States of America", "India"] {
+        living_in(&mut api, BUILDER, country);
+        let Outcome::Value(home) = api.quarterly_return(TaxKind::Tds, 2025, 2).unwrap() else {
+            panic!("expected the 26Q return");
+        };
+        assert!(home.deductees.is_empty(), "{country}: {:?}", home.deductees);
+        assert_eq!(home.form, "Form 26Q");
+        let Outcome::Value(abroad) = api.non_resident_return(2025, 2).unwrap() else {
+            panic!("expected the 27Q return");
+        };
+        assert_eq!(abroad.form, "Form 27Q");
+        assert_eq!(abroad.deductees.len(), 1, "{country}");
+        let row = &abroad.deductees[0];
+        assert_eq!((row.section.as_str(), row.tax), ("195", rs(31_200)));
+        let a = row.abroad.as_ref().unwrap();
+        assert_eq!((a.income_tax, a.cess), (rs(30_000), rs(1_200)));
+        assert_eq!(a.country, country);
+    }
 }
 
 #[test]

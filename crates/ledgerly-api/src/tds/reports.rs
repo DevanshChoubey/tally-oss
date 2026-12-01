@@ -14,7 +14,9 @@
 //! [`super::statement`].
 
 use ledgerly_core::{Date, LedgerId, Month, Outcome, Paise, Rate, VoucherId};
-use ledgerly_tds::{DeducteeType, RateBasis, Regime, TcsNature, TdsNature, regime_for};
+use ledgerly_tds::{
+    DeducteeType, NonResidentIncome, RateBasis, Regime, TcsNature, TdsNature, regime_for,
+};
 use serde::Serialize;
 
 use super::TaxKind;
@@ -102,6 +104,23 @@ pub struct DeducteeRow {
     pub tax: Paise,
     /// The challan it was paid with, if paid.
     pub challan: Option<ChallanRef>,
+    /// For a sum to a non-resident (Form 27Q or Form 144): what its s.195 working held.
+    pub abroad: Option<AbroadDetail>,
+}
+
+/// What a row to a non-resident carries besides a resident's row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AbroadDetail {
+    /// The kind of income the working used.
+    pub income: NonResidentIncome,
+    /// Income-tax out of the tax.
+    pub income_tax: Paise,
+    /// Surcharge out of the tax.
+    pub surcharge: Paise,
+    /// Health and Education Cess out of the tax.
+    pub cess: Paise,
+    /// The country the party's address names now.
+    pub country: String,
 }
 
 /// One challan row of the quarter.
@@ -128,7 +147,8 @@ pub struct ChallanRow {
 pub struct ReturnData {
     /// TDS or TCS.
     pub tax: TaxKind,
-    /// The form: Form 26Q / 27EQ under the 1961 Act, Form 140 / 143 under the 2025 Act.
+    /// The form: Form 26Q / 27EQ / 27Q under the 1961 Act, Form 140 / 143 / 144 under the 2025
+    /// Act.
     pub form: &'static str,
     /// The Act.
     pub regime: Regime,
@@ -187,19 +207,43 @@ impl Api {
     }
 
     /// The statement data for quarter `quarter` (1 to 4) of the financial year starting in April
-    /// of `fy_start_year`.
+    /// of `fy_start_year`: Form 26Q or 140 for TDS on residents, Form 27EQ or 143 for TCS. A sum
+    /// to a non-resident is left out; it is in [`Api::non_resident_return`].
     ///
     /// # Errors
     /// As [`Api::pending_deductions`].
-    #[allow(
-        clippy::too_many_lines,
-        reason = "the statement's deductee and challan rows, read in the order of the return"
-    )]
     pub fn quarterly_return(
         &self,
         tax: TaxKind,
         fy_start_year: i32,
         quarter: u8,
+    ) -> Result<Outcome<ReturnData>, ApiError> {
+        self.return_for(tax, fy_start_year, quarter, false)
+    }
+
+    /// The Form 27Q (Form 144 under the 2025 Act) statement data for a quarter: TDS on sums to
+    /// non-residents (1961 s.195; 2025 s.393(2) Table Sl. 17).
+    ///
+    /// # Errors
+    /// As [`Api::pending_deductions`].
+    pub fn non_resident_return(
+        &self,
+        fy_start_year: i32,
+        quarter: u8,
+    ) -> Result<Outcome<ReturnData>, ApiError> {
+        self.return_for(TaxKind::Tds, fy_start_year, quarter, true)
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the statement's deductee and challan rows, read in the order of the return"
+    )]
+    pub(crate) fn return_for(
+        &self,
+        tax: TaxKind,
+        fy_start_year: i32,
+        quarter: u8,
+        abroad: bool,
     ) -> Result<Outcome<ReturnData>, ApiError> {
         let Some((from, to)) = quarter_dates(fy_start_year, quarter) else {
             return Ok(Outcome::unsupported(
@@ -211,11 +255,13 @@ impl Api {
             Outcome::Value(r) => r,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let form = match (tax, regime) {
-            (TaxKind::Tds, Regime::Act1961) => "Form 26Q",
-            (TaxKind::Tds, Regime::Act2025) => "Form 140",
-            (TaxKind::Tcs, Regime::Act1961) => "Form 27EQ",
-            (TaxKind::Tcs, Regime::Act2025) => "Form 143",
+        let form = match (tax, regime, abroad) {
+            (TaxKind::Tds, Regime::Act1961, false) => "Form 26Q",
+            (TaxKind::Tds, Regime::Act2025, false) => "Form 140",
+            (TaxKind::Tds, Regime::Act1961, true) => "Form 27Q",
+            (TaxKind::Tds, Regime::Act2025, true) => "Form 144",
+            (TaxKind::Tcs, Regime::Act1961, _) => "Form 27EQ",
+            (TaxKind::Tcs, Regime::Act2025, _) => "Form 143",
         };
         let Some(details) = self.deductor_details(tax)? else {
             return Ok(Outcome::unsupported(
@@ -246,6 +292,8 @@ impl Api {
         let mut uncertain = Vec::new();
         let mut deductees = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
+        // The vouchers this return holds, for its challan rows.
+        let mut included = std::collections::BTreeSet::new();
         for d in all.iter().filter(|d| in_quarter(d.date)) {
             if !seen.insert(d.voucher) {
                 continue;
@@ -254,21 +302,29 @@ impl Api {
                 continue;
             };
             let label = d.number.clone().unwrap_or_else(|| d.voucher.0.to_string());
-            if matches!(tax, TaxKind::Tds)
-                && stored_tds_working(v)
+            // The working saved with the voucher says whether the sum went to a non-resident;
+            // a later change to the party's address does not move it between returns.
+            let non_resident = match tax {
+                TaxKind::Tds => stored_tds_working(v)
                     .and_then(Result::ok)
-                    .is_some_and(|w| w.non_resident.is_some())
-            {
-                return Ok(Outcome::unsupported(
-                    format!("{form}: a sum to a non-resident"),
-                    format!(
-                        "Voucher {label} deducts on a sum to a non-resident (s.195 / s.393(2) \
-                         Sl. 17), which is reported in Form 27Q (Form 144 under the 2025 Act), \
-                         not in {form}; that statement is not built, so this quarter's return is \
-                         refused."
-                    ),
-                ));
+                    .and_then(|w| w.non_resident),
+                TaxKind::Tcs => None,
+            };
+            if non_resident.is_some() != abroad {
+                continue;
             }
+            included.insert(d.voucher);
+            let abroad_detail = non_resident.map(|nr| AbroadDetail {
+                income: nr.income,
+                income_tax: nr.income_tax,
+                surcharge: nr.surcharge,
+                cess: nr.cess,
+                country: d
+                    .party
+                    .and_then(|p| books.masters.ledgers.get(&p))
+                    .and_then(|l| l.party.as_ref())
+                    .map_or_default(|p| p.address.country.trim().to_owned()),
+            });
             let row = match tax {
                 TaxKind::Tds => stored_tds_working(v).and_then(Result::ok).map(|w| {
                     let amount = w
@@ -367,6 +423,7 @@ impl Api {
                 amount,
                 tax: tax_amount,
                 challan,
+                abroad: abroad_detail,
             });
         }
 
@@ -378,7 +435,7 @@ impl Api {
                 let Some(v) = books.vouchers.get(&cov.voucher) else {
                     continue;
                 };
-                if in_quarter(v.date) {
+                if in_quarter(v.date) && included.contains(&cov.voucher) {
                     amount = add(amount, cov.amount)?;
                     count += 1;
                 }

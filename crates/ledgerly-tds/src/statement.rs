@@ -10,6 +10,10 @@
 //! * Form 140 (26Q), Income-tax Act 2025: `Form Number 140 - 26Q - Q1 to Q4_22072026.xlsx`
 //!   (version 1.1, Tax Year 2026-27 onwards).
 //! * Form 143 (27EQ), Income-tax Act 2025: `Form Number 143-27EQ - Q1 to Q4_22072026.xlsx`.
+//! * Form 27Q, Income-tax Act 1961: `File_Format_27Q_Regular_Q1_to_Q4_Version_7.5_27052025_201011.xls`
+//!   (version 7.5).
+//! * Form 144 (27Q), Income-tax Act 2025: `Form Number 144-27Q - Q1 to Q4_22072026.xlsx`
+//!   (version 1.1, Tax Year 2026-27 onwards).
 //!
 //! The file is `^`-delimited, one record per line ending CR LF, with one delimiter fewer than
 //! the record's fields (general notes 2, 9 and 10). Amounts carry two decimals and the rate four
@@ -24,6 +28,7 @@ use ledgerly_core::{Date, Outcome, Paise, Rate};
 
 use crate::error::TdsError;
 use crate::nature::{DeducteeType, DeductorStatus, TcsNature, TdsNature};
+use crate::non_resident::NonResidentIncome;
 use crate::pack::{S194A, S393_5II_OTHER, S393_5II_SENIOR, S393_5III};
 
 /// Which statement, and so which file format.
@@ -37,6 +42,10 @@ pub enum StatementForm {
     Form140,
     /// TCS, Income-tax Act 2025.
     Form143,
+    /// TDS other than salary to non-residents, Income-tax Act 1961.
+    Form27Q,
+    /// TDS other than salary to non-residents, Income-tax Act 2025.
+    Form144,
 }
 
 impl StatementForm {
@@ -48,20 +57,37 @@ impl StatementForm {
             StatementForm::Form27EQ => "27EQ",
             StatementForm::Form140 => "140",
             StatementForm::Form143 => "143",
+            StatementForm::Form27Q => "27Q",
+            StatementForm::Form144 => "144",
         }
     }
 
     const fn is_tcs(self) -> bool {
         match self {
-            StatementForm::Form26Q | StatementForm::Form140 => false,
+            StatementForm::Form26Q
+            | StatementForm::Form140
+            | StatementForm::Form27Q
+            | StatementForm::Form144 => false,
             StatementForm::Form27EQ | StatementForm::Form143 => true,
+        }
+    }
+
+    /// Whether the form reports sums to non-residents (Form 27Q, Form 144).
+    #[must_use]
+    pub const fn is_non_resident(self) -> bool {
+        match self {
+            StatementForm::Form27Q | StatementForm::Form144 => true,
+            StatementForm::Form26Q
+            | StatementForm::Form140
+            | StatementForm::Form27EQ
+            | StatementForm::Form143 => false,
         }
     }
 
     const fn is_act_2025(self) -> bool {
         match self {
-            StatementForm::Form26Q | StatementForm::Form27EQ => false,
-            StatementForm::Form140 | StatementForm::Form143 => true,
+            StatementForm::Form26Q | StatementForm::Form27EQ | StatementForm::Form27Q => false,
+            StatementForm::Form140 | StatementForm::Form143 | StatementForm::Form144 => true,
         }
     }
 }
@@ -158,6 +184,39 @@ pub struct StatementChallan {
     pub date: Date,
     /// The rows paid by it.
     pub rows: Vec<StatementRow>,
+    /// How the deposit splits into income-tax, surcharge and cess as the challan shows it
+    /// (Form 27Q CD fields 22 to 24); needed for Form 27Q, not read for the other forms.
+    pub split: Option<ChallanSplit>,
+}
+
+/// The income-tax, surcharge and cess out of a challan's deposit, whole rupees each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChallanSplit {
+    /// Income-tax.
+    pub income_tax: Paise,
+    /// Surcharge.
+    pub surcharge: Paise,
+    /// Health and Education Cess.
+    pub cess: Paise,
+}
+
+/// What a row to a non-resident adds (Form 27Q and Form 144).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AbroadRow {
+    /// Income-tax out of the row's tax.
+    pub income_tax: Paise,
+    /// Surcharge out of the row's tax.
+    pub surcharge: Paise,
+    /// Health and Education Cess out of the row's tax.
+    pub cess: Paise,
+    /// Country code (Form 27Q Annexure 9, Form 144 Annexure 10; see
+    /// [`statement_country_code`]).
+    pub country: String,
+    /// Nature of remittance code (Form 27Q Annexure 8, Form 144 Annexure 9; see
+    /// [`remittance_code`]).
+    pub remittance: String,
+    /// The tax was borne by the payer and the sum grossed up (1961 s.195A; 2025 s.393(10)).
+    pub grossed_up: bool,
 }
 
 /// Why the tax on a row is lower or higher than the normal rate.
@@ -203,8 +262,11 @@ pub struct StatementRow {
     pub certificate: Option<String>,
     /// The collectee is not resident (TCS).
     pub non_resident: bool,
-    /// The collectee opted out of the new tax regime (TCS: 27EQ field 49, 143 field 14).
+    /// The collectee or deductee opted out of the new tax regime (27EQ and 27Q field 49, 143
+    /// and 144 field 14).
     pub opted_out: bool,
+    /// For a row to a non-resident: its tax split, country and nature of remittance.
+    pub abroad: Option<AbroadRow>,
 }
 
 /// The Annexure 1 state code (all four formats list the same codes) for a GST state code.
@@ -359,6 +421,40 @@ fn whole_rupees(what: &str, p: Paise) -> Result<(), Outcome<String>> {
     Ok(())
 }
 
+/// A row's income-tax, surcharge and cess: a row to a resident is all income-tax.
+fn parts(r: &StatementRow) -> (Paise, Paise, Paise) {
+    match &r.abroad {
+        Some(a) => (a.income_tax, a.surcharge, a.cess),
+        None => (r.tax, Paise::ZERO, Paise::ZERO),
+    }
+}
+
+/// The sums of a challan's rows: tax, income-tax, surcharge, cess.
+#[derive(Clone, Copy)]
+struct RowSums {
+    tax: Paise,
+    income_tax: Paise,
+    surcharge: Paise,
+    cess: Paise,
+}
+
+fn row_sums(rows: &[StatementRow]) -> Result<RowSums, TdsError> {
+    let mut t = RowSums {
+        tax: Paise::ZERO,
+        income_tax: Paise::ZERO,
+        surcharge: Paise::ZERO,
+        cess: Paise::ZERO,
+    };
+    for r in rows {
+        let (i, s, c) = parts(r);
+        t.tax = t.tax.checked_add(r.tax)?;
+        t.income_tax = t.income_tax.checked_add(i)?;
+        t.surcharge = t.surcharge.checked_add(s)?;
+        t.cess = t.cess.checked_add(c)?;
+    }
+    Ok(t)
+}
+
 fn sum(rows: &[StatementRow]) -> Result<Paise, TdsError> {
     let mut total = Paise::ZERO;
     for r in rows {
@@ -401,8 +497,8 @@ pub fn write_statement(
 
     for (i, c) in challans.iter().enumerate() {
         let serial = i + 1;
-        let rows_tax = sum(&c.rows)?;
-        lines.push(challan_record(header.form, serial, c, rows_tax).line());
+        let sums = row_sums(&c.rows)?;
+        lines.push(challan_record(header.form, serial, c, sums).line());
         for (j, r) in c.rows.iter().enumerate() {
             lines.push(row_record(header.form, serial, j + 1, r).line());
         }
@@ -496,7 +592,111 @@ fn check_reason(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<Str
                 ),
             ));
         }
+        (RowReason::NoPan, _) if form.is_non_resident() => {
+            // Form 27Q fields 39 to 42 and Form 144 fields 37 to 41 (the payee's address,
+            // e-mail, phone and tax identification number abroad) become mandatory with remark
+            // C; they are not recorded.
+            return Err(Outcome::unsupported(
+                "Statement file",
+                format!(
+                    "the row of {} takes the rate for a missing PAN, for which the file needs \
+                     the payee's address, e-mail, phone and tax number abroad; they are not \
+                     recorded",
+                    r.name
+                ),
+            ));
+        }
         (RowReason::None | RowReason::NoPan | RowReason::NonFiler, _) => {}
+    }
+    Ok(())
+}
+
+/// A row against its form: a row to a non-resident goes only in Form 27Q or Form 144, with its
+/// tax split adding up to its tax.
+fn check_abroad(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<String>> {
+    match (&r.abroad, form.is_non_resident()) {
+        (None, false) => Ok(()),
+        (Some(_), false) => Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "the row of {} is a sum to a non-resident, reported in Form 27Q or Form 144, \
+                 not in Form {}",
+                r.name,
+                form.number()
+            ),
+        )),
+        (None, true) => Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "the row of {} is not a sum to a non-resident; Form {} holds only those",
+                r.name,
+                form.number()
+            ),
+        )),
+        (Some(a), true) => {
+            let split = a
+                .income_tax
+                .checked_add(a.surcharge)
+                .and_then(|t| t.checked_add(a.cess));
+            if split.ok() != Some(r.tax) {
+                return Err(Outcome::unsupported(
+                    "Statement file",
+                    format!(
+                        "the row of {}: income-tax {}, surcharge {} and cess {} do not add up \
+                         to its tax {}",
+                        r.name,
+                        amount(a.income_tax),
+                        amount(a.surcharge),
+                        amount(a.cess),
+                        amount(r.tax)
+                    ),
+                ));
+            }
+            need("Country code of the party", &a.country, 3)?;
+            need(
+                "Nature of remittance",
+                &a.remittance,
+                if form.is_act_2025() { 2 } else { 3 },
+            )
+        }
+    }
+}
+
+/// A Form 27Q challan's split of its deposit: whole rupees each, adding up to the deposit.
+fn check_split(form: StatementForm, c: &StatementChallan) -> Result<(), Outcome<String>> {
+    if form != StatementForm::Form27Q {
+        return Ok(());
+    }
+    let Some(sp) = c.split else {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "challan {}: Form 27Q needs the income-tax, surcharge and cess out of the \
+                 deposit as the challan shows them (CD fields 22 to 24)",
+                c.challan_number
+            ),
+        ));
+    };
+    whole_rupees("The challan's income-tax", sp.income_tax)?;
+    whole_rupees("The challan's surcharge", sp.surcharge)?;
+    whole_rupees("The challan's cess", sp.cess)?;
+    let total = sp
+        .income_tax
+        .checked_add(sp.surcharge)
+        .and_then(|t| t.checked_add(sp.cess));
+    if total.ok() != Some(c.amount) {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "challan {}: income-tax {}, surcharge {} and cess {} do not add up to the \
+                 deposit {} (CD field 27)",
+                c.challan_number,
+                amount(sp.income_tax),
+                amount(sp.surcharge),
+                amount(sp.cess),
+                amount(c.amount)
+            ),
+        ));
     }
     Ok(())
 }
@@ -515,6 +715,7 @@ fn check_challans(
     }
     for c in challans {
         whole_rupees("The challan amount", c.amount)?;
+        check_split(form, c)?;
         need("BSR code", &c.bsr_code, 7)?;
         need("Challan number", &c.challan_number, 5)?;
         let rows_tax = sum(&c.rows).map_err(|e| {
@@ -553,6 +754,7 @@ fn check_challans(
                 fits("Party reference", &r.reference, 10)?;
             }
             check_reason(form, r)?;
+            check_abroad(form, r)?;
             if r.non_resident {
                 return Err(Outcome::unsupported(
                     "Statement file",
@@ -642,8 +844,14 @@ fn batch_header(h: &StatementHeader, challans: usize, total: Paise) -> Record {
     bh
 }
 
-fn challan_record(form: StatementForm, serial: usize, c: &StatementChallan, rows: Paise) -> Record {
+fn challan_record(
+    form: StatementForm,
+    serial: usize,
+    c: &StatementChallan,
+    sums: RowSums,
+) -> Record {
     let zero = amount(Paise::ZERO);
+    let rows = sums.tax;
     if form.is_act_2025() {
         let mut cd = Record::new(30);
         cd.set(2, "CD");
@@ -676,16 +884,30 @@ fn challan_record(form: StatementForm, serial: usize, c: &StatementChallan, rows
         cd.set(12, c.challan_number.as_str());
         cd.set(16, c.bsr_code.as_str());
         cd.set(18, ddmmyyyy(c.date));
-        cd.set(22, amount(c.amount));
-        cd.set(23, zero.as_str());
-        cd.set(24, zero.as_str());
+        // Form 27Q: the challan's own split (CD 22 to 24); the other forms deposit TDS on
+        // residents, which carries no surcharge or cess.
+        // A Form 27Q challan without its split is refused by `check_challans`.
+        let all_tax = (c.amount, Paise::ZERO, Paise::ZERO);
+        let (it, sc, ce) = match form {
+            StatementForm::Form27Q => c
+                .split
+                .map_or(all_tax, |sp| (sp.income_tax, sp.surcharge, sp.cess)),
+            StatementForm::Form26Q
+            | StatementForm::Form27EQ
+            | StatementForm::Form140
+            | StatementForm::Form143
+            | StatementForm::Form144 => all_tax,
+        };
+        cd.set(22, amount(it));
+        cd.set(23, amount(sc));
+        cd.set(24, amount(ce));
         cd.set(25, zero.as_str());
         cd.set(26, zero.as_str());
         cd.set(27, amount(c.amount));
         cd.set(29, amount(rows));
-        cd.set(30, amount(rows));
-        cd.set(31, zero.as_str());
-        cd.set(32, zero.as_str());
+        cd.set(30, amount(sums.income_tax));
+        cd.set(31, amount(sums.surcharge));
+        cd.set(32, amount(sums.cess));
         cd.set(33, amount(rows));
         cd.set(34, zero.as_str());
         cd.set(35, zero.as_str());
@@ -697,29 +919,34 @@ fn challan_record(form: StatementForm, serial: usize, c: &StatementChallan, rows
     }
 }
 
-/// The row's remark: a non-filer's higher rate is remark U on Form 26Q (s.206AB) and remark I
-/// on Form 27EQ (s.206CCA); [`check_reason`] refuses it on the Act 2025 forms.
+/// The row's remark: a non-filer's higher rate is remark U on Form 26Q (s.206AB), remark J on
+/// Form 27Q (s.206AB, a non-resident with a permanent establishment in India; Annexure 6) and
+/// remark I on Form 27EQ (s.206CCA); [`check_reason`] refuses it on the Act 2025 forms.
 fn reason_code(form: StatementForm, r: &StatementRow) -> &'static str {
     match (r.reason, form) {
         (RowReason::None, _) => "",
         (RowReason::Certificate, _) => "A",
         (RowReason::NoPan, _) => "C",
         (RowReason::NonFiler, StatementForm::Form26Q) => "U",
+        (RowReason::NonFiler, StatementForm::Form27Q) => "J",
         (
             RowReason::NonFiler,
-            StatementForm::Form27EQ | StatementForm::Form140 | StatementForm::Form143,
+            StatementForm::Form27EQ
+            | StatementForm::Form140
+            | StatementForm::Form143
+            | StatementForm::Form144,
         ) => "I",
     }
 }
 
 fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementRow) -> Record {
-    let zero = amount(Paise::ZERO);
     let certificate = match r.reason {
         RowReason::Certificate => r.certificate.clone().unwrap_or_default(),
         RowReason::None | RowReason::NoPan | RowReason::NonFiler => String::new(),
     };
+    let (income_tax, surcharge, cess) = parts(r);
     match form {
-        StatementForm::Form140 | StatementForm::Form143 => {
+        StatementForm::Form140 | StatementForm::Form143 | StatementForm::Form144 => {
             let mut dd = Record::new(45);
             dd.set(2, "DD");
             dd.set(3, "1");
@@ -743,9 +970,18 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
                 dd.set(12, r.party_code.as_str());
                 dd.set(14, yn(r.opted_out));
             }
+            if let (StatementForm::Form144, Some(a)) = (form, &r.abroad) {
+                dd.set(12, r.party_code.as_str());
+                dd.set(14, yn(r.opted_out));
+                dd.set(16, a.remittance.as_str());
+                dd.set(17, a.country.as_str());
+                dd.set(21, yn(a.grossed_up));
+                // Rates are those of the Act: the engine refuses a treaty rate (Annexure 10 "A").
+                dd.set(30, "A");
+            }
             dd
         }
-        StatementForm::Form26Q | StatementForm::Form27EQ => {
+        StatementForm::Form26Q | StatementForm::Form27EQ | StatementForm::Form27Q => {
             let mut dd = Record::new(54);
             dd.set(2, "DD");
             dd.set(3, "1");
@@ -756,9 +992,9 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
             dd.set(10, r.pan.as_str());
             dd.set(12, r.reference.as_str());
             dd.set(13, r.name.as_str());
-            dd.set(14, amount(r.tax));
-            dd.set(15, zero.as_str());
-            dd.set(16, zero.as_str());
+            dd.set(14, amount(income_tax));
+            dd.set(15, amount(surcharge));
+            dd.set(16, amount(cess));
             dd.set(17, amount(r.tax));
             dd.set(19, amount(r.tax));
             dd.set(22, amount(r.amount));
@@ -771,6 +1007,14 @@ fn row_record(form: StatementForm, challan: usize, serial: usize, r: &StatementR
             if form == StatementForm::Form27EQ {
                 dd.set(21, amount(r.amount));
                 dd.set(31, yn(r.non_resident));
+                dd.set(49, yn(r.opted_out));
+            }
+            if let (StatementForm::Form27Q, Some(a)) = (form, &r.abroad) {
+                dd.set(27, yn(a.grossed_up));
+                // Rates are those of the Act: the engine refuses a treaty rate (Annexure 10 "A").
+                dd.set(35, "A");
+                dd.set(36, a.remittance.as_str());
+                dd.set(38, a.country.as_str());
                 dd.set(49, yn(r.opted_out));
             }
             dd
@@ -855,8 +1099,275 @@ pub fn tds_section_code(
         (StatementForm::Form27EQ | StatementForm::Form143, _) => {
             return Outcome::unsupported("Section code", "a TCS statement has no TDS rows");
         }
+        (StatementForm::Form27Q | StatementForm::Form144, _) => {
+            return Outcome::unsupported(
+                "Section code",
+                "a sum to a non-resident is coded by its kind of income, not by the nature of \
+                 the expense",
+            );
+        }
     };
     Outcome::Value(code)
+}
+
+/// The section code of a row to a non-resident: Form 27Q Annexure 2 "195" for s.195, Form 144
+/// Annexure 2 "1057" for s.393(2) [Table: Sl. No. 17] ("any interest ... or any other sum
+/// chargeable ... not being income chargeable under the head Salaries").
+#[must_use]
+pub fn non_resident_section_code(
+    form: StatementForm,
+    income: NonResidentIncome,
+) -> Outcome<&'static str> {
+    match (form, income) {
+        (StatementForm::Form27Q, NonResidentIncome::OtherIncome) => Outcome::Value("195"),
+        (StatementForm::Form144, NonResidentIncome::OtherIncome) => Outcome::Value("1057"),
+        (
+            StatementForm::Form26Q
+            | StatementForm::Form27EQ
+            | StatementForm::Form140
+            | StatementForm::Form143,
+            _,
+        ) => Outcome::unsupported(
+            "Section code",
+            "a sum to a non-resident is reported in Form 27Q or Form 144",
+        ),
+    }
+}
+
+/// The nature of remittance code of a row to a non-resident: Form 27Q Annexure 8 and Form 144
+/// Annexure 9 (under section code 1057) both give "99", "Other income".
+#[must_use]
+pub fn remittance_code(form: StatementForm, income: NonResidentIncome) -> Outcome<&'static str> {
+    match (form, income) {
+        (StatementForm::Form27Q | StatementForm::Form144, NonResidentIncome::OtherIncome) => {
+            Outcome::Value("99")
+        }
+        (
+            StatementForm::Form26Q
+            | StatementForm::Form27EQ
+            | StatementForm::Form140
+            | StatementForm::Form143,
+            _,
+        ) => Outcome::unsupported(
+            "Nature of remittance",
+            "only Form 27Q and Form 144 carry a nature of remittance",
+        ),
+    }
+}
+
+/// Form 27Q Annexure 9 and Form 144 Annexure 10 country codes (the two lists are the same), by
+/// the two-letter code of the e-invoice country list a party's address names. A country is
+/// listed only where its name on that list is the annexure's name, ignoring case; the other 53
+/// names (for instance "United Kingdom of Great Britain and Northern Ireland", which the
+/// annexure spells "UNITED KINGDOM") are left out rather than matched by judgement.
+const STATEMENT_COUNTRIES: [(&str, &str); 197] = [
+    ("AD", "06"),  // Andorra
+    ("AE", "264"), // United Arab Emirates
+    ("AF", "01"),  // Afghanistan
+    ("AG", "10"),  // Antigua and Barbuda
+    ("AI", "08"),  // Anguilla
+    ("AL", "03"),  // Albania
+    ("AM", "12"),  // Armenia
+    ("AO", "07"),  // Angola
+    ("AQ", "09"),  // Antarctica
+    ("AR", "11"),  // Argentina
+    ("AS", "05"),  // American Samoa
+    ("AT", "16"),  // Austria
+    ("AU", "15"),  // Australia
+    ("AW", "13"),  // Aruba
+    ("AZ", "17"),  // Azerbaijan
+    ("BB", "23"),  // Barbados
+    ("BD", "22"),  // Bangladesh
+    ("BE", "25"),  // Belgium
+    ("BF", "38"),  // Burkina Faso
+    ("BG", "37"),  // Bulgaria
+    ("BH", "18"),  // Bahrain
+    ("BI", "39"),  // Burundi
+    ("BM", "28"),  // Bermuda
+    ("BR", "34"),  // Brazil
+    ("BT", "29"),  // Bhutan
+    ("BV", "33"),  // Bouvet Island
+    ("BW", "32"),  // Botswana
+    ("BY", "24"),  // Belarus
+    ("BZ", "26"),  // Belize
+    ("CA", "42"),  // Canada
+    ("CC", "51"),  // Cocos (Keeling) Islands
+    ("CF", "45"),  // Central African Republic
+    ("CG", "283"), // Congo
+    ("CH", "237"), // Switzerland
+    ("CK", "58"),  // Cook Islands
+    ("CL", "47"),  // Chile
+    ("CM", "41"),  // Cameroon
+    ("CN", "48"),  // China
+    ("CO", "52"),  // Colombia
+    ("CR", "61"),  // Costa Rica
+    ("CU", "64"),  // Cuba
+    ("CX", "49"),  // Christmas Island
+    ("CY", "65"),  // Cyprus
+    ("DE", "91"),  // Germany
+    ("DJ", "70"),  // Djibouti
+    ("DK", "67"),  // Denmark
+    ("DM", "71"),  // Dominica
+    ("DO", "72"),  // Dominican Republic
+    ("DZ", "04"),  // Algeria
+    ("EC", "74"),  // Ecuador
+    ("EE", "79"),  // Estonia
+    ("EG", "75"),  // Egypt
+    ("EH", "278"), // Western Sahara
+    ("ER", "78"),  // Eritrea
+    ("ES", "229"), // Spain
+    ("ET", "80"),  // Ethiopia
+    ("FI", "84"),  // Finland
+    ("FJ", "83"),  // Fiji
+    ("FO", "82"),  // Faroe Islands
+    ("FR", "85"),  // France
+    ("GA", "89"),  // Gabon
+    ("GD", "97"),  // Grenada
+    ("GE", "90"),  // Georgia
+    ("GF", "86"),  // French Guiana
+    ("GG", "102"), // Guernsey
+    ("GH", "93"),  // Ghana
+    ("GI", "94"),  // Gibraltar
+    ("GL", "96"),  // Greenland
+    ("GN", "103"), // Guinea
+    ("GP", "98"),  // Guadeloupe
+    ("GQ", "77"),  // Equatorial Guinea
+    ("GR", "95"),  // Greece
+    ("GT", "101"), // Guatemala
+    ("GU", "100"), // Guam
+    ("GY", "105"), // Guyana
+    ("HK", "109"), // Hong Kong
+    ("HM", "107"), // Heard Island and McDonald Islands
+    ("HN", "108"), // Honduras
+    ("HR", "63"),  // Croatia
+    ("HT", "106"), // Haiti
+    ("HU", "111"), // Hungary
+    ("ID", "114"), // Indonesia
+    ("IE", "117"), // Ireland
+    ("IL", "119"), // Israel
+    ("IM", "118"), // Isle of Man
+    ("IN", "113"), // India
+    ("IO", "35"),  // British Indian Ocean Territory
+    ("IQ", "116"), // Iraq
+    ("IS", "112"), // Iceland
+    ("IT", "120"), // Italy
+    ("JE", "125"), // Jersey
+    ("JM", "121"), // Jamaica
+    ("JO", "127"), // Jordan
+    ("JP", "123"), // Japan
+    ("KE", "129"), // Kenya
+    ("KG", "136"), // Kyrgyzstan
+    ("KH", "40"),  // Cambodia
+    ("KI", "131"), // Kiribati
+    ("KM", "55"),  // Comoros
+    ("KN", "208"), // Saint Kitts and Nevis
+    ("KW", "135"), // Kuwait
+    ("KY", "44"),  // Cayman Islands
+    ("KZ", "128"), // Kazakhstan
+    ("LB", "139"), // Lebanon
+    ("LC", "209"), // Saint Lucia
+    ("LI", "143"), // Liechtenstein
+    ("LK", "230"), // Sri Lanka
+    ("LR", "141"), // Liberia
+    ("LS", "140"), // Lesotho
+    ("LT", "144"), // Lithuania
+    ("LU", "145"), // Luxembourg
+    ("LV", "138"), // Latvia
+    ("LY", "142"), // Libya
+    ("MA", "168"), // Morocco
+    ("MC", "164"), // Monaco
+    ("ME", "166"), // Montenegro
+    ("MG", "148"), // Madagascar
+    ("ML", "153"), // Mali
+    ("MN", "165"), // Mongolia
+    ("MP", "184"), // Northern Mariana Islands
+    ("MQ", "156"), // Martinique
+    ("MR", "157"), // Mauritania
+    ("MS", "167"), // Montserrat
+    ("MT", "154"), // Malta
+    ("MU", "158"), // Mauritius
+    ("MV", "152"), // Maldives
+    ("MW", "149"), // Malawi
+    ("MY", "150"), // Malaysia
+    ("MZ", "169"), // Mozambique
+    ("NA", "171"), // Namibia
+    ("NC", "177"), // New Caledonia
+    ("NE", "180"), // Niger
+    ("NF", "183"), // Norfolk Island
+    ("NG", "181"), // Nigeria
+    ("NI", "179"), // Nicaragua
+    ("NL", "175"), // Netherlands
+    ("NO", "185"), // Norway
+    ("NP", "174"), // Nepal
+    ("NR", "172"), // Nauru
+    ("NU", "182"), // Niue
+    ("OM", "186"), // Oman
+    ("PA", "190"), // Panama
+    ("PE", "194"), // Peru
+    ("PF", "87"),  // French Polynesia
+    ("PG", "191"), // Papua New Guinea
+    ("PH", "195"), // Philippines
+    ("PK", "187"), // Pakistan
+    ("PL", "198"), // Poland
+    ("PM", "211"), // Saint Pierre and Miquelon
+    ("PR", "200"), // Puerto Rico
+    ("PT", "199"), // Portugal
+    ("PW", "188"), // Palau
+    ("PY", "193"), // Paraguay
+    ("QA", "201"), // Qatar
+    ("RO", "203"), // Romania
+    ("RS", "218"), // Serbia
+    ("RW", "205"), // Rwanda
+    ("SA", "216"), // Saudi Arabia
+    ("SB", "224"), // Solomon Islands
+    ("SC", "219"), // Seychelles
+    ("SD", "232"), // Sudan
+    ("SE", "236"), // Sweden
+    ("SG", "221"), // Singapore
+    ("SI", "223"), // Slovenia
+    ("SK", "222"), // Slovakia
+    ("SL", "220"), // Sierra Leone
+    ("SN", "217"), // Senegal
+    ("SO", "225"), // Somalia
+    ("SR", "233"), // Suriname
+    ("ST", "215"), // Sao Tome and Principe
+    ("TC", "260"), // Turks and Caicos Islands
+    ("TD", "46"),  // Chad
+    ("TG", "253"), // Togo
+    ("TH", "250"), // Thailand
+    ("TJ", "240"), // Tajikistan
+    ("TK", "254"), // Tokelau
+    ("TM", "259"), // Turkmenistan
+    ("TN", "257"), // Tunisia
+    ("TO", "255"), // Tonga
+    ("TR", "258"), // Turkey
+    ("TT", "256"), // Trinidad and Tobago
+    ("TV", "261"), // Tuvalu
+    ("UA", "263"), // Ukraine
+    ("UG", "262"), // Uganda
+    ("US", "267"), // United States of America
+    ("UY", "268"), // Uruguay
+    ("UZ", "269"), // Uzbekistan
+    ("VC", "212"), // Saint Vincent and the Grenadines
+    ("VU", "270"), // Vanuatu
+    ("WF", "277"), // Wallis and Futuna
+    ("WS", "213"), // Samoa
+    ("YE", "279"), // Yemen
+    ("YT", "159"), // Mayotte
+    ("ZA", "226"), // South Africa
+    ("ZM", "280"), // Zambia
+    ("ZW", "281"), // Zimbabwe
+    ("XK", "134"), // KOSOVO
+];
+
+/// The Form 27Q or Form 144 country code for a party in the country with two-letter code `iso`;
+/// `None` where the annexure's list has no country of the same name.
+#[must_use]
+pub fn statement_country_code(iso: &str) -> Option<&'static str> {
+    STATEMENT_COUNTRIES
+        .iter()
+        .find(|(c, _)| *c == iso)
+        .map(|(_, code)| *code)
 }
 
 /// The first day F27EQ no longer takes collection code D ("not ... applicable for statements
@@ -911,15 +1422,25 @@ pub fn tcs_collection_code(
                 );
             }
         },
-        StatementForm::Form26Q | StatementForm::Form140 => {
+        StatementForm::Form26Q
+        | StatementForm::Form140
+        | StatementForm::Form27Q
+        | StatementForm::Form144 => {
             return Outcome::unsupported("Collection code", "a TDS statement has no TCS rows");
         }
     };
     Outcome::Value(code)
 }
 
-/// The deductee code (F26Q field 8) or collectee code (F27EQ field 8, F143 field 12) of a
-/// party; empty for F140, which has no such field.
+/// `word` with its first letter in capitals.
+fn capital(word: &str) -> String {
+    let mut c = word.chars();
+    c.next()
+        .map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+}
+
+/// The deductee code (F26Q and F27Q field 8), status (F144 field 12) or collectee code (F27EQ
+/// field 8, F143 field 12) of a party; empty for F140, which has no such field.
 ///
 /// An individual and a Hindu undivided family share one deductee kind; the PAN's fourth
 /// character (P or H, the validation column of F27EQ Annexure 8) tells them apart. "Other"
@@ -932,6 +1453,12 @@ pub fn party_code(
     pan: Option<&str>,
 ) -> Outcome<&'static str> {
     let fourth = pan.and_then(|p| p.chars().nth(3));
+    // The party is a collectee on the TCS forms and a deductee on Forms 27Q and 144.
+    let who = if form.is_tcs() {
+        "collectee"
+    } else {
+        "deductee"
+    };
     let tcs = |company, individual, huf, firm| -> Outcome<&'static str> {
         match (kind, fourth) {
             (DeducteeType::Company, _) => Outcome::Value(company),
@@ -939,14 +1466,18 @@ pub fn party_code(
             (DeducteeType::IndividualHuf, Some('P')) => Outcome::Value(individual),
             (DeducteeType::IndividualHuf, Some('H')) => Outcome::Value(huf),
             (DeducteeType::IndividualHuf, _) => Outcome::unsupported(
-                "Collectee code",
-                "the collectee is an individual or HUF without a PAN that says which; enter \
-                 the PAN",
+                format!("{} code", capital(who)),
+                format!(
+                    "the {who} is an individual or HUF without a PAN that says which; enter the \
+                     PAN"
+                ),
             ),
             (DeducteeType::Other, _) => Outcome::unsupported(
-                "Collectee code",
-                "the collectee's kind is Other, which could be any of six collectee codes; the \
-                 books do not record which",
+                format!("{} code", capital(who)),
+                format!(
+                    "the {who}'s kind is Other, which could be any of six {who} codes; the books \
+                     do not record which"
+                ),
             ),
         }
     };
@@ -959,7 +1490,9 @@ pub fn party_code(
         // F27EQ Annexure 8 labels 01 "Company, other than domestic company" but its validation
         // column ties 01 to the PAN's fourth character C, the character of every company's PAN,
         // and lists no other company code.
-        StatementForm::Form27EQ => tcs("01", "02", "03", "07"),
-        StatementForm::Form143 => tcs("1", "2", "3", "7"),
+        // F27Q Annexure 11 lists the same codes and PAN characters as F27EQ Annexure 8, and
+        // F144 Annexure 8 ("Status") the same as F143.
+        StatementForm::Form27EQ | StatementForm::Form27Q => tcs("01", "02", "03", "07"),
+        StatementForm::Form143 | StatementForm::Form144 => tcs("1", "2", "3", "7"),
     }
 }

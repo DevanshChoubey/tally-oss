@@ -364,6 +364,7 @@ impl StatementQuestions {
                 .filter(|c| c.2 == Some(true))
                 .map(|c| c.0)
                 .collect(),
+            ..StatementOptions::default()
         })
     }
 }

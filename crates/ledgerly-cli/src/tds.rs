@@ -1632,6 +1632,7 @@ fn statement(a: &StatementArgs) -> anyhow::Result<ExitCode> {
         responsible_address_changed: a.responsible_address_changed.yes(),
         collectees_confirmed: a.collectees_confirmed,
         opted_out,
+        ..StatementOptions::default()
     };
     let f = take!(api.statement_file(a.tax.kind(), a.year, a.quarter, &options)?);
     std::fs::write(&a.out, f.text.as_bytes())

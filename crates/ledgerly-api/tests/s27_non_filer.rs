@@ -109,6 +109,7 @@ fn a_specified_contractor_is_deducted_at_five_per_cent_and_its_row_takes_remark_
         responsible_address_changed: false,
         collectees_confirmed: false,
         opted_out: BTreeSet::new(),
+        ..StatementOptions::default()
     };
     let f = match api.statement_file(TaxKind::Tds, 2024, 2, &options).unwrap() {
         Outcome::Value(f) => f,

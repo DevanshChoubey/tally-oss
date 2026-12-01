@@ -198,6 +198,7 @@ fn a_senior_citizens_bank_interest_row_takes_code_1020() {
         responsible_address_changed: false,
         collectees_confirmed: false,
         opted_out: BTreeSet::new(),
+        ..StatementOptions::default()
     };
     let f = match api.statement_file(TaxKind::Tds, 2026, 1, &options).unwrap() {
         Outcome::Value(f) => f,
