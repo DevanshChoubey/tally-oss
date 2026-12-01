@@ -1610,20 +1610,6 @@
    "description": "Inventory, GST, bank reconciliation, e-invoice JSON: each explained in one line."
   },
   {
-   "id": "setup.keyboard",
-   "kind": "happy",
-   "hash": "screen=setup&state=keyboard",
-   "title": "Setup, keyboard preset",
-   "description": "Classic accountant keys (default) or standard desktop keys, with a preview."
-  },
-  {
-   "id": "setup.ai",
-   "kind": "happy",
-   "hash": "screen=setup&state=ai",
-   "title": "Setup, AI and privacy",
-   "description": "Off is selected. On this computer and Cloud are shown disabled, tagged Not in this release; AI arrives in a later version."
-  },
-  {
    "id": "setup.backup",
    "kind": "happy",
    "hash": "screen=setup&state=backup",

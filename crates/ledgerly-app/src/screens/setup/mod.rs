@@ -4,7 +4,8 @@
 //! This file draws the steps and runs them. Creating the company file runs on a background
 //! thread, as the welcome screen does, and the new company then replaces the open one.
 //!
-//! The keyboard preset has no store yet, so its step says so and saves nothing. The backup step's
+//! Release 1.0.0 has no keyboard presets and no AI, so the wizard has no keyboard step and shows
+//! the AI step only when the release switch carries the assistant (UX review F-05). The backup step's
 //! folder, daily schedule and 7 restorable versions are stored with the new company (round s23).
 //! The AI tier is stored with the new company, except the cloud tier, which the engine refuses
 //! (see `design/PARITY-GAPS.md`).
@@ -26,7 +27,7 @@ use ledgerly_model::{EntityKind, Features};
 use self::form::{
     CompanyForm, GstinCheck, KeyInput, KeyOutcome, Step, ai_notice, build_company, check_gstin,
     default_features, feature_rows, financial_year_end, financial_year_start, parse_books_begin,
-    state_from_gstin, step_outcome, unsaved_notice,
+    state_from_gstin, step_outcome,
 };
 use crate::shell::navigate::{self, MASTERS_KEY};
 use crate::shell::{GatewayScreen, hand_over, spawn_file_job};
@@ -128,8 +129,6 @@ pub struct SetupScreen {
     books_begin: String,
     /// The features switched on.
     features: Features,
-    /// The keyboard preset the user picked. Not stored yet.
-    keyboard_classic: bool,
     /// The AI tier the user picked, stored with the new company ([`form::create_company`]).
     ai: AiTier,
     /// How often GST returns are filed, stored with the new company.
@@ -324,7 +323,6 @@ impl SetupScreen {
             file: String::new(),
             books_begin: long_date(fy_start),
             features: default_features(),
-            keyboard_classic: true,
             ai: AiTier::Off,
             filing: GstFiling::Monthly,
             registration: form::Registration::Regular,
@@ -434,9 +432,11 @@ impl SetupScreen {
                 self.notice = None;
                 self.step = Step::Features;
             }
-            Step::Features => self.step = Step::Keyboard,
-            Step::Keyboard => self.step = Step::Ai,
-            Step::Ai => self.step = Step::Backup,
+            Step::Features | Step::Ai => {
+                if let Some(next) = self.step.next() {
+                    self.step = next;
+                }
+            }
             Step::Backup => self.create(),
             Step::Done => {}
         }
@@ -637,10 +637,11 @@ impl SetupScreen {
     /// a second.
     fn rail(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        for step in Step::ALL {
-            let marker = rail_marker(step, self.step);
+        let on = self.step.position();
+        for (n, step) in Step::flow().into_iter().enumerate() {
+            let marker = rail_marker(n, on);
             let clickable = marker == Marker::Passed && self.step != Step::Done;
-            if rail_row(ui, step, marker, clickable).clicked() {
+            if rail_row(ui, step, n, marker, clickable).clicked() {
                 self.step = step;
                 self.notice = None;
             }
@@ -700,9 +701,7 @@ impl SetupScreen {
                 crate::i18n::t("setup.key.continue"),
                 self.company_block().is_none(),
             ),
-            Step::Features | Step::Keyboard | Step::Ai => {
-                (crate::i18n::t("setup.key.continue"), true)
-            }
+            Step::Features | Step::Ai => (crate::i18n::t("setup.key.continue"), true),
             Step::Backup => (crate::i18n::t("setup.nav.finish"), self.job.is_none()),
             Step::Done => (crate::i18n::t("setup.nav.go_home"), true),
         }
@@ -1118,7 +1117,7 @@ impl SetupScreen {
     }
 
     /// The Features step (index.html:1871-1878): a row per feature with its switch, bold title
-    /// and muted line. Only the switches the model has work; the others say why.
+    /// and muted line. Every row is a working switch (UX review F-05: no disabled switches).
     fn draw_features(&mut self, ui: &mut egui::Ui) {
         pane_head(
             ui,
@@ -1132,13 +1131,9 @@ impl SetupScreen {
                 ui.add_space(FEATURE_PAD);
                 ui.vertical(|ui| {
                     ui.add_space(FEATURE_PAD);
-                    if let Some(flip) = row.switch {
-                        let flag = flip(&mut self.features);
-                        if switch(ui, *flag, egui::Sense::click(), &row.label).clicked() {
-                            *flag = !*flag;
-                        }
-                    } else {
-                        switch(ui, false, egui::Sense::hover(), &row.label);
+                    let flag = (row.switch)(&mut self.features);
+                    if switch(ui, *flag, egui::Sense::click(), &row.label).clicked() {
+                        *flag = !*flag;
                     }
                 });
                 ui.add_space(FEATURE_SWITCH_GAP);
@@ -1150,63 +1145,13 @@ impl SetupScreen {
                             .font(bold_font(ui, TEXT_BODY))
                             .color(t.text),
                     );
-                    let line = match (row.switch, row.unavailable.clone()) {
-                        (Some(_), _) => row.hint.clone(),
-                        (None, reason) => crate::i18n::tf(
-                            "setup.features.unavailable",
-                            &[
-                                ("hint", &row.hint),
-                                (
-                                    "reason",
-                                    &reason.unwrap_or_else(|| {
-                                        crate::i18n::t("setup.features.not_built")
-                                    }),
-                                ),
-                            ],
-                        ),
-                    };
-                    para(ui, &line, TEXT_BODY, t.text_2);
+                    para(ui, &row.hint, TEXT_BODY, t.text_2);
                     ui.add_space(FEATURE_PAD);
                 });
             });
             let r = drawn.response.rect;
             ui.painter()
                 .hline(r.left()..=ui.max_rect().right(), r.bottom(), rule);
-        }
-    }
-
-    /// The Keyboard step (index.html:1883-1886). The preset is not stored yet.
-    fn draw_keyboard(&mut self, ui: &mut egui::Ui) {
-        pane_head(
-            ui,
-            &crate::i18n::t("setup.keyboard.title"),
-            &crate::i18n::t("setup.keyboard.note"),
-        );
-        let cards = [
-            OptionCard::new(
-                Icon::Kbd,
-                crate::i18n::t("setup.keyboard.classic"),
-                crate::i18n::t("setup.keyboard.classic_hint"),
-            )
-            .selected(self.keyboard_classic)
-            .keys(&["F8", "F5", "Ctrl+A", "Enter", "Esc"]),
-            OptionCard::new(
-                Icon::Kbd,
-                crate::i18n::t("setup.keyboard.standard"),
-                crate::i18n::t("setup.keyboard.standard_hint"),
-            )
-            .selected(!self.keyboard_classic)
-            .keys(&["Ctrl+S", "Ctrl+N", "Tab"]),
-        ];
-        let drawn = option_grid(ui, egui::Id::unique("setup-keyboard"), 2, &cards);
-        for (n, card) in drawn.iter().enumerate() {
-            record_probe(ui, &format!("setup.option.{n}"), card.card);
-            if card.response.clicked() {
-                self.keyboard_classic = n == 0;
-            }
-        }
-        if let Some(notice) = unsaved_notice(Step::Keyboard) {
-            step_text(ui, &notice);
         }
     }
 
@@ -1492,9 +1437,13 @@ enum Marker {
     Ahead,
 }
 
-/// The marker of `step` while `on` is the step on screen.
-fn rail_marker(step: Step, on: Step) -> Marker {
-    match step.index().cmp(&on.index()) {
+/// The marker of the rail's row `n` while `on` is the place of the step on screen (`None` only
+/// for a step outside this build's flow, which leaves every row ahead).
+fn rail_marker(n: usize, on: Option<usize>) -> Marker {
+    let Some(on) = on else {
+        return Marker::Ahead;
+    };
+    match n.cmp(&on) {
         std::cmp::Ordering::Less => Marker::Passed,
         std::cmp::Ordering::Equal => Marker::Current,
         std::cmp::Ordering::Greater => Marker::Ahead,
@@ -1504,7 +1453,13 @@ fn rail_marker(step: Step, on: Step) -> Marker {
 /// Draws one rail row (`.steps button`, index.html:313-317): the round marker, then the step's
 /// name. The current row is accent-soft with the accent-ink name in bold.
 #[expect(clippy::float_arithmetic, reason = "laying out the marker in its row")]
-fn rail_row(ui: &mut egui::Ui, step: Step, marker: Marker, clickable: bool) -> egui::Response {
+fn rail_row(
+    ui: &mut egui::Ui,
+    step: Step,
+    n: usize,
+    marker: Marker,
+    clickable: bool,
+) -> egui::Response {
     let t = tokens(ui);
     let sense = if clickable {
         egui::Sense::click()
@@ -1513,7 +1468,6 @@ fn rail_row(ui: &mut egui::Ui, step: Step, marker: Marker, clickable: bool) -> e
     };
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), RAIL_ROW_HEIGHT), sense);
-    let n = step.index();
     record_probe(ui, &format!("setup.rail.row.{n}"), rect);
     let painter = ui.painter();
     if marker == Marker::Current {
@@ -1701,13 +1655,14 @@ impl Screen for SetupScreen {
         false
     }
 
-    /// The key bar's name (index.html:1891): the step's place among the seven.
+    /// The key bar's name (index.html:1891): the step's place among the steps of this build's
+    /// flow (five while the release carries no AI).
     fn key_bar_name(&self, tr: &Tr) -> String {
         tr.tf(
             "setup.key_bar",
             &[
-                ("n", &(self.step.index() + 1).to_string()),
-                ("total", &Step::ALL.len().to_string()),
+                ("n", &self.step.position().map_or(0, |i| i + 1).to_string()),
+                ("total", &Step::flow().len().to_string()),
             ],
         )
     }
@@ -1853,7 +1808,6 @@ impl SetupScreen {
             Step::Welcome => self.draw_welcome(ui),
             Step::Company => self.draw_company(ui),
             Step::Features => self.draw_features(ui),
-            Step::Keyboard => self.draw_keyboard(ui),
             Step::Ai => self.draw_ai(ui),
             Step::Backup => self.draw_backup(ui),
             Step::Done => {

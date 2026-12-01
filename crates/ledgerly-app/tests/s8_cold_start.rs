@@ -8,7 +8,7 @@
 //! Provenance: the mock, `design/mock-v2/index.html`: line 448 (`setup.welcome`, "First run,
 //! welcome"), 1863 (the Start pane: "Welcome to Ledgerly", Create a company, Import, Open a
 //! Ledgerly file, Try the sample company), 893-896 (the top bar on setup shows one "New company"
-//! chip and no date chip), 1891 (key bar "Setup, step 1 of 7").
+//! chip and no date chip), 1891 (key bar "Setup, step 1 of 5": five `setupSteps()` since round s29, UX review F-05).
 
 #![allow(
     clippy::unwrap_used,
@@ -97,7 +97,7 @@ fn the_cold_start_shows_the_setup_welcome_not_the_raw_form() {
             .active_stack()
             .unwrap()
             .top_key_bar_name(&ledgerly_app::i18n::Tr::default()),
-        "Setup, step 1 of 7"
+        "Setup, step 1 of 5"
     );
     for wanted in [
         "Welcome to Ledgerly",
@@ -207,7 +207,7 @@ fn opening_a_file_from_the_welcome_opens_the_company_without_typing_a_path() {
             .active_stack()
             .unwrap()
             .top_key_bar_name(&ledgerly_app::i18n::Tr::default()),
-        "Setup, step 1 of 7",
+        "Setup, step 1 of 5",
         "Home should have replaced the wizard"
     );
 }
@@ -227,7 +227,7 @@ fn cancelling_the_file_dialog_leaves_the_welcome_as_it_was() {
             .active_stack()
             .unwrap()
             .top_key_bar_name(&ledgerly_app::i18n::Tr::default()),
-        "Setup, step 1 of 7"
+        "Setup, step 1 of 5"
     );
 }
 
@@ -255,7 +255,7 @@ fn a_file_that_is_not_a_company_says_so_and_stays_on_the_welcome() {
             .active_stack()
             .unwrap()
             .top_key_bar_name(&ledgerly_app::i18n::Tr::default()),
-        "Setup, step 1 of 7"
+        "Setup, step 1 of 5"
     );
 }
 
@@ -282,7 +282,7 @@ fn a_new_tab_with_no_company_opens_the_setup_welcome_too() {
             .active_stack()
             .unwrap()
             .top_key_bar_name(&ledgerly_app::i18n::Tr::default()),
-        "Setup, step 1 of 7"
+        "Setup, step 1 of 5"
     );
 }
 

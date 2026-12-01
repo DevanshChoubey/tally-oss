@@ -1,8 +1,8 @@
 //! The rules of the company setup wizard (mock `SCREENS.setup`, `design/mock-v2/index.html`
 //! 1855-1895), with no drawing in them, so the tests can check them.
 //!
-//! What the wizard may save is decided here: a feature switch is offered only where the model has
-//! one ([`feature_rows`]); a GSTIN must agree with the state ([`check_gstin`]); books may begin
+//! What the wizard may save is decided here: a feature row is offered only where the company has
+//! a switch for it ([`feature_rows`]); a GSTIN must agree with the state ([`check_gstin`]); books may begin
 //! on any day of the financial year ([`parse_books_begin`]).
 
 use std::path::Path;
@@ -17,6 +17,11 @@ use ledgerly_model::{
 use time::Month;
 
 /// One step of the wizard, in the order the mock's step rail draws them (index.html:1855).
+///
+/// Release 1.0.0 has no keyboard presets and no AI assistant, so the wizard has no keyboard step,
+/// and the AI step is part of the flow only while [`crate::release::ai_enabled`] says so (UX
+/// review F-05, round s29). With the release switch off the flow is Start, Company, Features,
+/// Backup, Done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     /// Welcome: create, import, open or try the sample.
@@ -25,9 +30,7 @@ pub enum Step {
     Company,
     /// The features the company uses.
     Features,
-    /// The keyboard preset.
-    Keyboard,
-    /// AI and privacy.
+    /// AI and privacy; in the flow only when the release carries the assistant.
     Ai,
     /// Backups.
     Backup,
@@ -36,29 +39,23 @@ pub enum Step {
 }
 
 impl Step {
-    /// Every step, in rail order.
-    pub const ALL: [Step; 7] = [
-        Step::Welcome,
-        Step::Company,
-        Step::Features,
-        Step::Keyboard,
-        Step::Ai,
-        Step::Backup,
-        Step::Done,
-    ];
-
-    /// The step's place on the rail, from 0.
+    /// The steps the wizard walks through in this build, in rail order: the AI step is left out
+    /// while the release switch is off ([`crate::release::ai_enabled`]).
     #[must_use]
-    pub fn index(self) -> usize {
-        match self {
-            Step::Welcome => 0,
-            Step::Company => 1,
-            Step::Features => 2,
-            Step::Keyboard => 3,
-            Step::Ai => 4,
-            Step::Backup => 5,
-            Step::Done => 6,
+    pub fn flow() -> Vec<Step> {
+        let mut steps = vec![Step::Welcome, Step::Company, Step::Features];
+        if crate::release::ai_enabled() {
+            steps.push(Step::Ai);
         }
+        steps.extend([Step::Backup, Step::Done]);
+        steps
+    }
+
+    /// The step's place on the rail of [`Step::flow`], from 0, or `None` for a step that is not
+    /// in this build's flow.
+    #[must_use]
+    pub fn position(self) -> Option<usize> {
+        Self::flow().iter().position(|s| *s == self)
     }
 
     /// The mock's id for the step (`setup.<key>`).
@@ -68,7 +65,6 @@ impl Step {
             Step::Welcome => "welcome",
             Step::Company => "company",
             Step::Features => "features",
-            Step::Keyboard => "keyboard",
             Step::Ai => "ai",
             Step::Backup => "backup",
             Step::Done => "done",
@@ -81,18 +77,20 @@ impl Step {
         step_label_in(self, &crate::i18n::current())
     }
 
-    /// The step after this one, or `None` on the last.
+    /// The step after this one in [`Step::flow`], or `None` on the last.
     #[must_use]
     pub fn next(self) -> Option<Step> {
-        Self::ALL.get(self.index() + 1).copied()
+        let flow = Self::flow();
+        self.position().and_then(|i| flow.get(i + 1).copied())
     }
 
-    /// The step before this one, or `None` on the first.
+    /// The step before this one in [`Step::flow`], or `None` on the first.
     #[must_use]
     pub fn back(self) -> Option<Step> {
-        self.index()
-            .checked_sub(1)
-            .and_then(|i| Self::ALL.get(i).copied())
+        let flow = Self::flow();
+        self.position()
+            .and_then(|i| i.checked_sub(1))
+            .and_then(|i| flow.get(i).copied())
     }
 }
 
@@ -120,26 +118,6 @@ pub enum KeyOutcome {
     Back,
     /// Not the wizard's key here; the shell or the focused field keeps it.
     Pass,
-}
-
-/// What a step says when its choice cannot be stored yet, or `None` when the step saves what it
-/// asks, in the current language. The keyboard preset has no store (design/PARITY-GAPS.md); the
-/// backup step stores its choices ([`store_backup_settings`]); the AI tier is stored, and [`ai_notice`] covers the one AI choice the
-/// engine refuses.
-#[must_use]
-pub fn unsaved_notice(step: Step) -> Option<String> {
-    unsaved_notice_in(step, &crate::i18n::current())
-}
-
-/// [`unsaved_notice`] in the words of `tr`.
-#[must_use]
-pub fn unsaved_notice_in(step: Step, tr: &Tr) -> Option<String> {
-    match step {
-        Step::Keyboard => Some(tr.t("setup.notice.keyboard_unsaved")),
-        Step::Welcome | Step::Company | Step::Ai | Step::Features | Step::Backup | Step::Done => {
-            None
-        }
-    }
 }
 
 /// What the AI step says under the cards for `choice`, or `None` when the choice is stored with
@@ -515,14 +493,16 @@ pub struct FeatureRow {
     pub hint: String,
     /// On by default in the mock (index.html:1872).
     pub default_on: bool,
-    /// The model switch this row turns on, when the model has one.
-    pub switch: Option<fn(&mut Features) -> &mut bool>,
-    /// Why the row cannot be turned on, when the model has no switch for it.
-    pub unavailable: Option<String>,
+    /// The company feature switch this row turns on.
+    pub switch: fn(&mut Features) -> &mut bool,
 }
 
-/// The feature rows of the wizard. A row is a working switch only when the model has the switch
-/// (`ledgerly_model::Features`); the rest say why they are not available.
+/// The feature rows of the wizard, each a working switch on `ledgerly_model::Features`.
+///
+/// The mock's e-Invoice JSON and Multiple currencies rows are not here (UX review F-05, round
+/// s29): neither has a company switch (e-invoice JSON is made from its own screen, and foreign
+/// currencies are always available under Currencies), and a switch that cannot be turned on
+/// reads the same as one turned off.
 #[must_use]
 pub fn feature_rows() -> Vec<FeatureRow> {
     vec![
@@ -530,50 +510,31 @@ pub fn feature_rows() -> Vec<FeatureRow> {
             label: crate::i18n::t("setup.feature.inventory.label"),
             hint: crate::i18n::t("setup.feature.inventory.hint"),
             default_on: true,
-            switch: Some(|f| &mut f.inventory),
-            unavailable: None,
+            switch: |f| &mut f.inventory,
         },
         FeatureRow {
             label: crate::i18n::t("invoice.col.gst"),
             hint: crate::i18n::t("setup.feature.gst.hint"),
             default_on: true,
-            switch: Some(|f| &mut f.gst),
-            unavailable: None,
+            switch: |f| &mut f.gst,
         },
         FeatureRow {
             label: crate::i18n::t("sidebar.bank_recon"),
             hint: crate::i18n::t("setup.feature.bank.hint"),
             default_on: true,
-            switch: Some(|f| &mut f.bank_reconciliation),
-            unavailable: None,
+            switch: |f| &mut f.bank_reconciliation,
         },
         FeatureRow {
             label: crate::i18n::t("setup.feature.bill_wise.label"),
             hint: crate::i18n::t("setup.feature.bill_wise.hint"),
             default_on: true,
-            switch: Some(|f| &mut f.bill_wise),
-            unavailable: None,
-        },
-        FeatureRow {
-            label: crate::i18n::t("setup.feature.e_invoice.label"),
-            hint: crate::i18n::t("setup.feature.e_invoice.hint"),
-            default_on: true,
-            switch: None,
-            unavailable: Some(crate::i18n::t("setup.feature.e_invoice.reason")),
-        },
-        FeatureRow {
-            label: crate::i18n::t("setup.feature.currencies.label"),
-            hint: crate::i18n::t("setup.feature.currencies.hint"),
-            default_on: false,
-            switch: None,
-            unavailable: Some(crate::i18n::t("setup.feature.currencies.reason")),
+            switch: |f| &mut f.bill_wise,
         },
         FeatureRow {
             label: crate::i18n::t("masters.kind_plural.cost_centre"),
             hint: crate::i18n::t("setup.feature.cost_centres.hint"),
             default_on: false,
-            switch: Some(|f| &mut f.cost_centres),
-            unavailable: None,
+            switch: |f| &mut f.cost_centres,
         },
     ]
 }
@@ -583,8 +544,8 @@ pub fn feature_rows() -> Vec<FeatureRow> {
 pub fn default_features() -> Features {
     let mut features = Features::default();
     for row in feature_rows() {
-        if let (true, Some(switch)) = (row.default_on, row.switch) {
-            *switch(&mut features) = true;
+        if row.default_on {
+            *(row.switch)(&mut features) = true;
         }
     }
     features

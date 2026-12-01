@@ -1162,14 +1162,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 ## Setup (`setup.*`)
 
-- **NOT BUILT** the Keyboard step's preset is shown but not stored.
+- **NOT BUILT** keyboard presets: nothing stores a preset per company, so every company uses the
+  classic keys. Since round s29 (UX review F-05) setup has no Keyboard step at all, in the mock and
+  the app; the step comes back when a preset can be stored (docs/interface-requests.md, S4).
 - Fixed in s23: the Backup step stores its folder (empty means `Backups` beside the file) with a
   Daily schedule and 7 restorable versions, the defaults of help.tallysolutions.com/local-backup/
   (read 2026-11-27); the other choices are on Backups and updates.
-- **DELIBERATE** release 1.0.0 ships without the AI assistant (owner decision of 2026-11-26). The AI
-  step selects Off; On this computer and Cloud are shown disabled with a "Not in this release" tag
-  and the line "AI arrives in a later version. This company stays Off.", as the mock does with
-  `AI_IN_RELEASE=false`. Nothing but Off is stored by the wizard. One switch, `release::AI_IN_THIS_RELEASE`,
+- **DELIBERATE** release 1.0.0 ships without the AI assistant (owner decision of 2026-11-26). Since
+  round s29 (UX review F-05) setup has no AI step while `release::ai_enabled()` is false, in the
+  app and in the mock (`setupSteps()` with `AI_IN_RELEASE=false`): five steps, Start, Company,
+  Features, Backup, Done. Every company the wizard creates is Off. One switch, `release::AI_IN_THIS_RELEASE`,
   brings the AI screens back; the sidebar's Plain-words entry, the palette routes and the purchase
   form's Bill photo button and Ctrl+Alt+O are hidden until then.
 - **DELIBERATE** the import card on Start opens the Import screen with no company open; that screen
@@ -1178,7 +1180,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Its hint says so: create the company first, then import a whole company from a running app or
   masters and vouchers from an XML file.
 - **NOT BUILT** the import screen's step-by-step path (the five-step wizard) is not connected.
-- **NOT BUILT** F11 on the Features step: no feature screen exists; rows with no model switch say so.
+- **NOT BUILT** F11 on the Features step: no feature screen exists.
+- Round s29 (UX review F-05): the Features step lists only rows that are a working switch
+  (Inventory, GST, Bank reconciliation, Bill-wise tracking, Cost centres). The mock's e-Invoice JSON
+  row (e-invoice JSON is made from its own screen, with no company switch) and Multiple currencies
+  row (always on, under Currencies) were disabled switches and are gone from the mock and the app.
 - **DELIBERATE** the "Company file" field is ours (the wizard writes a file); City is kept as the
   first address line because `Address` has no city field.
 - **DELIBERATE** the mock's sample is prefilled and the wizard starts blank; refusals are a toast.

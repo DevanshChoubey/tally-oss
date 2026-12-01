@@ -19,7 +19,7 @@ use ledgerly_api::Api;
 use ledgerly_app::screens::setup::form::{
     CompanyForm, GstinCheck, KeyInput, KeyOutcome, Step, ai_notice, build_company, check_gstin,
     create_company, default_features, feature_rows, financial_year_start, gstin_allows_continue,
-    parse_books_begin, state_from_gstin, step_outcome, store_backup_settings, unsaved_notice,
+    parse_books_begin, state_from_gstin, step_outcome, store_backup_settings,
 };
 use ledgerly_core::{Clock, OffsetDateTime, Outcome, StateCode};
 use ledgerly_model::EntityKind;
@@ -43,7 +43,10 @@ fn godavari_form() -> CompanyForm {
 
 #[test]
 fn the_steps_come_in_the_mocks_order_and_navigate_both_ways() {
-    // index.html:1855 STEPS: welcome, company, features, keyboard, ai, backup, done.
+    // index.html setupSteps() after round s29 (UX review F-05): welcome, company, features,
+    // backup, done while the release carries no AI (AI_IN_RELEASE false); the keyboard step is
+    // gone, since no keyboard preset is stored.
+    ledgerly_app::release::set_ai_enabled(false);
     let mut ids = Vec::new();
     let mut step = Some(Step::Welcome);
     while let Some(s) = step {
@@ -52,10 +55,17 @@ fn the_steps_come_in_the_mocks_order_and_navigate_both_ways() {
     }
     assert_eq!(
         ids,
-        [
-            "welcome", "company", "features", "keyboard", "ai", "backup", "done"
-        ]
+        ["welcome", "company", "features", "backup", "done"]
     );
+    // derived: walking Back from Done visits the same steps in reverse.
+    let mut back = Vec::new();
+    let mut step = Some(Step::Done);
+    while let Some(s) = step {
+        back.push(s.key());
+        step = s.back();
+    }
+    back.reverse();
+    assert_eq!(back, ids);
     // derived: the step labels the rail draws are the mock's (index.html:1855).
     assert_eq!(Step::Ai.label(), "AI and privacy");
     // derived: Back from the first step has nowhere to go; Back from the last returns one step.
@@ -168,17 +178,18 @@ fn the_financial_year_starts_on_1_april_and_books_may_begin_later() {
 }
 
 #[test]
-fn every_feature_row_is_either_a_working_switch_or_says_why_it_is_not_available() {
+fn every_feature_row_is_a_working_switch() {
     let rows = feature_rows();
-    assert_eq!(rows.len(), 7, "index.html:1872 lists seven features");
+    // index.html (round s29, UX review F-05): five features, each a working switch; the
+    // e-Invoice JSON and Multiple currencies rows had no switch and were drawn as disabled
+    // switches, so they were removed. The type now makes every row a switch; each must flip
+    // its own flag.
+    assert_eq!(rows.len(), 5, "the mock lists five features");
     for row in &rows {
-        match (row.switch.is_some(), row.unavailable.as_deref()) {
-            (true, None) => {}
-            (false, Some(reason)) => assert_ne!(reason, ""),
-            (true, Some(_)) | (false, None) => {
-                panic!("'{}' must be a switch or name its gap", row.label)
-            }
-        }
+        let mut f = ledgerly_model::Features::default();
+        let before = f;
+        *(row.switch)(&mut f) = true;
+        assert_ne!(f, before, "'{}' switches nothing", row.label);
     }
     // index.html:1872 default-on rows that the model has a switch for: inventory, GST, bank, bill-wise.
     let f = default_features();
@@ -234,28 +245,24 @@ fn a_company_with_a_mismatched_gstin_is_not_built() {
 }
 
 #[test]
-fn the_steps_that_cannot_save_their_choice_say_so_on_that_step() {
-    // The keyboard preset has no store yet (design/PARITY-GAPS.md): that step must say the choice
-    // is not saved; the other steps must not claim a gap. The AI step saves its tier through
-    // `Api::set_ai_tier` (the AI and privacy screen's store); only the cloud choice is refused, and
-    // `ai_notice` says so for that choice alone. Round s23: the backup step stores its folder,
-    // frequency and versions (`Api::set_backup_settings`), so it moved from the first list to the
-    // second and must no longer say "not saved".
-    let notice = unsaved_notice(Step::Keyboard);
-    assert!(
-        notice.as_deref().is_some_and(|n| n.contains("not saved")),
-        "Keyboard must say its choice is not saved, got {notice:?}"
+fn no_step_of_the_flow_asks_for_a_choice_it_cannot_save() {
+    // UX review F-05 (round s29): the keyboard step, whose choice was never stored, is no longer
+    // a step, and the AI step is out of the flow while the release has no AI. Before round s29
+    // this test pinned the keyboard step's "not saved" notice; with the step gone it pins the
+    // stronger rule that no step in the flow is one that cannot save. The AI step, when the
+    // release carries it, saves its tier through `Api::set_ai_tier`; `ai_notice` covers the one
+    // choice the engine refuses (tested below).
+    ledgerly_app::release::set_ai_enabled(false);
+    assert_eq!(
+        Step::flow(),
+        vec![
+            Step::Welcome,
+            Step::Company,
+            Step::Features,
+            Step::Backup,
+            Step::Done
+        ]
     );
-    for step in [
-        Step::Welcome,
-        Step::Company,
-        Step::Ai,
-        Step::Features,
-        Step::Backup,
-        Step::Done,
-    ] {
-        assert_eq!(unsaved_notice(step), None, "{step:?} saves what it asks");
-    }
 }
 
 /// A fresh company file path under the test's temporary folder.
