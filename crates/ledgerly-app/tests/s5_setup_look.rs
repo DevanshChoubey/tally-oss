@@ -216,7 +216,7 @@ impl Wizard {
         read_probe::<T>(&self.ctx, name).unwrap_or_else(|| panic!("no layout probe named {name}"))
     }
 
-    /// Frames until the background create has finished and Done (step 7 of 7) is on screen.
+    /// Frames until the background create has finished and Done (step 5 of 5) is on screen.
     ///
     /// The wait is bounded by wall-clock time, not by a count of frames: creating the company file
     /// is real disk work (a sqlite file, with fsync) that takes 0.15 s alone but more than the old
@@ -224,13 +224,13 @@ impl Wizard {
     /// share the disk and the cores. That run failed at 8.975 s with the wizard still on step 6.
     fn wait_for_done(&mut self) {
         let deadline = Instant::now() + CREATE_DEADLINE;
-        while self.bar_name() != "Setup, step 7 of 7" && Instant::now() < deadline {
+        while self.bar_name() != "Setup, step 5 of 5" && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(2));
             self.frame(vec![]);
         }
         assert_eq!(
             self.bar_name(),
-            "Setup, step 7 of 7",
+            "Setup, step 5 of 5",
             "the company was not created"
         );
     }
@@ -283,10 +283,11 @@ fn company_script(file: &str) -> Vec<Event> {
 #[test]
 fn the_key_bar_names_the_step_and_lists_enter_esc_and_tab() {
     let mut w = Wizard::new();
-    // index.html:1891: [['','Setup, step N of 7'],['Enter','Continue'],['Esc','Back'],
-    // ['Tab','Next field']]. Start is step 1 of the 7 STEPS (index.html:1855).
+    // index.html:1891: [['','Setup, step N of M'],['Enter','Continue'],['Esc','Back'],
+    // ['Tab','Next field']]. Start is step 1 of the 5 setupSteps() while the release carries no
+    // AI (round s29, UX review F-05: no keyboard step, no AI step).
     let expected = vec![
-        KeyHint::new("", "Setup, step 1 of 7"),
+        KeyHint::new("", "Setup, step 1 of 5"),
         KeyHint::new("Enter", "Continue"),
         KeyHint::new("Esc", "Back"),
         KeyHint::new("Tab", "Next field"),
@@ -296,11 +297,11 @@ fn the_key_bar_names_the_step_and_lists_enter_esc_and_tab() {
     // (index.html:913, renderKeys), so the name must come from there too.
     assert_eq!(
         w.screen.key_bar_name(&ledgerly_app::i18n::Tr::default()),
-        "Setup, step 1 of 7"
+        "Setup, step 1 of 5"
     );
     w.script(vec![key(Key::Enter)]);
     // Company is the second of the STEPS (index.html:1855).
-    assert_eq!(w.bar_name(), "Setup, step 2 of 7");
+    assert_eq!(w.bar_name(), "Setup, step 2 of 5");
 }
 
 #[test]
@@ -377,8 +378,9 @@ fn rail_markers_are_a_check_for_passed_steps_the_accent_for_the_current_and_numb
         painted.filled(row, t.accent_soft),
         "the current row is not accent-soft"
     );
-    // index.html:314: steps ahead are numbers in a circle with the strong border.
-    for i in 2..7 {
+    // index.html:314: steps ahead are numbers in a circle with the strong border; five steps
+    // (round s29).
+    for i in 2..5 {
         let (fill, stroke) = painted
             .marker(marker(i))
             .unwrap_or_else(|| panic!("no marker circle on step {i}"));
@@ -489,22 +491,17 @@ fn the_capture_script_reaches_done_where_launch_cards_and_go_to_home_are_drawn()
     w.script(vec![key(Key::Enter)]);
     assert_eq!(
         w.bar_name(),
-        "Setup, step 3 of 7",
+        "Setup, step 3 of 5",
         "the capture script stops short"
     );
-    // Features, Keyboard, AI, then Backup's Finish creates the company.
-    w.script(vec![
-        key(Key::Enter),
-        key(Key::Enter),
-        key(Key::Enter),
-        key(Key::Enter),
-    ]);
+    // Features, then Backup's Finish creates the company (round s29: no keyboard or AI step).
+    w.script(vec![key(Key::Enter), key(Key::Enter)]);
     w.wait_for_done();
     let painted = w.script(vec![]);
     let t = light();
 
     // index.html:1860: on Done every earlier step is passed.
-    for i in 0..6 {
+    for i in 0..4 {
         let marker: Rect = w.probe(&format!("setup.rail.marker.{i}"));
         let (fill, _) = painted.marker(marker).expect("no marker");
         assert_eq!(fill, t.ok, "step {i} is not drawn as passed on Done");
@@ -555,11 +552,12 @@ fn the_capture_script_reaches_done_where_launch_cards_and_go_to_home_are_drawn()
         "Go to Home is {gap} below the launch cards"
     );
     // The card is as tall as its taller column. On Done that is the rail (derived from
-    // index.html:312-314: 18 + 7 rows of 8 + 22 + 8 + 18 = 302, plus the two border points),
-    // not the page.
+    // index.html:334-336: 18 + 5 rows of 8 + 22 + 8 + 18 = 226, plus the two border points;
+    // five rows since round s29 removed the keyboard and AI steps; the mock's light capture of
+    // setup.done measures the card from y 79 to y 308), not the page.
     let card: Rect = w.probe("setup.card");
     assert!(
-        (card.height() - 304.0).abs() < 4.0,
+        (card.height() - 228.0).abs() < 4.0,
         "the card is {} tall",
         card.height()
     );
@@ -578,13 +576,8 @@ fn on_done_m_opens_masters_as_its_launch_card_says() {
     let path = fresh_path("s5_setup_keys.ledgerly");
     let mut w = Wizard::new();
     w.script(company_script(path.to_str().unwrap()));
-    w.script(vec![
-        key(Key::Enter),
-        key(Key::Enter),
-        key(Key::Enter),
-        key(Key::Enter),
-        key(Key::Enter),
-    ]);
+    // Company, Features, then Backup's Finish (round s29: no keyboard or AI step).
+    w.script(vec![key(Key::Enter), key(Key::Enter), key(Key::Enter)]);
     w.wait_for_done();
     // index.html:1889: on Done, M opens the masters (`m={M:hashFor('masters','ledgers'),..}`).
     let (_, action) = w.frame(vec![key(Key::M)]);

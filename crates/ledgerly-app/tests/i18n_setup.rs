@@ -7,7 +7,7 @@
 )]
 
 use ledgerly_app::i18n::Catalog;
-use ledgerly_app::screens::setup::form::{Step, step_label_in, unsaved_notice_in};
+use ledgerly_app::screens::setup::form::{Step, step_label_in};
 use ledgerly_app::screens::setup::{key_hints_in, kind_label_in};
 use ledgerly_model::EntityKind;
 
@@ -49,11 +49,25 @@ fn setup_key_bar_comes_from_the_hindi_file() {
 }
 
 #[test]
-fn setup_unsaved_notice_comes_from_the_hindi_file() {
+fn every_step_name_on_the_rail_comes_from_the_hindi_file() {
+    // Round s29 (UX review F-05) removed the keyboard step and its "not saved" notice, which this
+    // test used to check in Hindi. It now checks every step the rail can draw, AI included.
     let hi = Catalog::builtin().unwrap().tr("hi");
-    assert_eq!(
-        unsaved_notice_in(Step::Keyboard, &hi).as_deref(),
-        Some(hi.t("setup.notice.keyboard_unsaved").as_str())
-    );
-    assert_eq!(unsaved_notice_in(Step::Company, &hi), None);
+    for step in [
+        Step::Welcome,
+        Step::Company,
+        Step::Features,
+        Step::Ai,
+        Step::Backup,
+        Step::Done,
+    ] {
+        let label = step_label_in(step, &hi);
+        assert_eq!(label, hi.t(&format!("setup.step.{}", step.key())));
+        assert!(
+            label
+                .chars()
+                .any(|c| ('\u{0900}'..='\u{097F}').contains(&c)),
+            "{step:?} is not in Hindi: {label}"
+        );
+    }
 }

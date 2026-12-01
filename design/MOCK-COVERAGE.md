@@ -28,7 +28,7 @@ state and the mock does not; the reason is in the last column.
 | Masters (ledgers, party detail, items, create ledger, GSTIN error, suggested ledger) | masters.* (7) | covered |
 | Review queue (default, empty) | review.* (2) | covered |
 | Keyboard map (classic, standard) | keys.* (2) | covered |
-| Company setup (welcome, company, GSTIN error, features, keyboard, AI, backup, done). Also the first-run start with no recent companies | setup.* (8) | covered. setup.welcome is the no-recent start |
+| Company setup (welcome, company, GSTIN error, features, backup, done; the keyboard and AI steps were removed in round s29, UX review F-05). Also the first-run start with no recent companies | setup.* (6) | covered. setup.welcome is the no-recent start |
 | AI and privacy (local, cloud, off) | ai-settings.* (3) | covered |
 | Balance sheet loading, provisional | balance-sheet.loading, balance-sheet.provisional | covered |
 

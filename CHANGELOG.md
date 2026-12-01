@@ -293,6 +293,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Company setup has five steps** (round s29, UX review). Setup no longer shows a keyboard
+  step (keyboard presets are not stored in this release) or an AI step (this release has no AI):
+  Start, Company, Features, Backup, Done. The Features step lists only the switches that work; the
+  e-Invoice JSON and Multiple currencies rows, which could not be turned on, are gone.
 - The setup wizard's backup step now stores its folder with a Daily schedule and 7 versions.
 
 ### Fixed
