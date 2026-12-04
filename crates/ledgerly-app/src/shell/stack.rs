@@ -25,17 +25,87 @@ pub enum StackChange {
 /// A stack of screens. "Open on top" pushes (Esc returns to the screen below, still as it was);
 /// "replace" swaps the top screen. The bottom screen (the root) is never removed, so a stack is
 /// never empty.
+///
+/// Every entry carries the company it was opened under ([`AppCtx::company_epoch`]): screens are
+/// stamped with the stack's current company when they open, and [`ScreenStack::rescope`] drops
+/// every entry of another company (UX review F-01).
 pub struct ScreenStack {
     screens: Vec<Box<dyn Screen>>,
+    /// The company each entry of `screens` was opened under, index for index.
+    stamps: Vec<u64>,
+    /// The company screens opened from now on are stamped with.
+    epoch: u64,
 }
 
 impl ScreenStack {
-    /// A stack holding only `root`.
+    /// A stack holding only `root`, stamped for company `0` (before any company is open).
     #[must_use]
     pub fn new(root: Box<dyn Screen>) -> Self {
+        Self::new_for(root, 0)
+    }
+
+    /// A stack holding only `root`, stamped for company `epoch`.
+    #[must_use]
+    pub fn new_for(root: Box<dyn Screen>, epoch: u64) -> Self {
         Self {
             screens: vec![root],
+            stamps: vec![epoch],
+            epoch,
         }
+    }
+
+    /// The company every entry was opened under, from the root to the top.
+    #[must_use]
+    pub fn stamps(&self) -> &[u64] {
+        &self.stamps
+    }
+
+    /// The company the top screen was opened under.
+    #[must_use]
+    pub fn top_stamp(&self) -> Option<u64> {
+        self.stamps.last().copied()
+    }
+
+    /// Makes `epoch` the stack's company: every entry opened under another company is closed,
+    /// and screens opened from now on are stamped `epoch`. When the top screen asks to stay
+    /// ([`Screen::keeps_across_company_change`]) it is kept, stamped `epoch`, on top of `root`;
+    /// `root` (the new company's Home) becomes the bottom of the stack whenever any entry was
+    /// closed. Returns whether anything changed.
+    pub fn rescope(&mut self, epoch: u64, root: impl FnOnce() -> Box<dyn Screen>) -> bool {
+        self.epoch = epoch;
+        // Screens opened while no company was open (epoch 0: the welcome, setup) belong to no
+        // company, so the first company to open adopts them; screens of another company never.
+        if epoch != 0 {
+            for stamp in &mut self.stamps {
+                if *stamp == 0 {
+                    *stamp = epoch;
+                }
+            }
+        }
+        if self.stamps.iter().all(|s| *s == epoch) {
+            return false;
+        }
+        let keep_top = self
+            .screens
+            .last()
+            .is_some_and(|top| top.keeps_across_company_change());
+        let kept = if keep_top { self.screens.pop() } else { None };
+        let mut screens = vec![root()];
+        let mut stamps = vec![epoch];
+        // Entries of this company that sit above the closed ones stay, in order.
+        for (screen, stamp) in self.screens.drain(..).zip(self.stamps.drain(..)) {
+            if stamp == epoch {
+                screens.push(screen);
+                stamps.push(stamp);
+            }
+        }
+        if let Some(top) = kept {
+            screens.push(top);
+            stamps.push(epoch);
+        }
+        self.screens = screens;
+        self.stamps = stamps;
+        true
     }
 
     /// Number of screens, at least 1.
@@ -47,21 +117,36 @@ impl ScreenStack {
     /// Opens `screen` on top of the current one.
     pub fn push(&mut self, screen: Box<dyn Screen>) {
         self.screens.push(screen);
+        self.stamps.push(self.epoch);
     }
 
     /// Replaces the top screen with `screen`. The root can be replaced too.
     pub fn replace(&mut self, screen: Box<dyn Screen>) {
         self.screens.pop();
-        self.screens.push(screen);
+        self.stamps.pop();
+        self.push(screen);
     }
 
     /// Closes the top screen. Returns `false` and changes nothing when only the root is left.
     pub fn pop(&mut self) -> bool {
         if self.screens.len() > 1 {
             self.screens.pop();
+            self.stamps.pop();
             true
         } else {
             false
+        }
+    }
+
+    /// Goes to `screen`'s place (UX review F-12, a sidebar click): the screens above the root
+    /// close and `screen` opens on the root, so the breadcrumb reads root › screen. When `is_root`
+    /// (the screen is the root's own, Home), it takes the root's place instead.
+    pub fn locate(&mut self, screen: Box<dyn Screen>, is_root: bool) {
+        self.truncate_to(1);
+        if is_root {
+            self.replace(screen);
+        } else {
+            self.push(screen);
         }
     }
 
@@ -70,6 +155,7 @@ impl ScreenStack {
         let keep = depth.max(1);
         let before = self.screens.len();
         self.screens.truncate(keep);
+        self.stamps.truncate(keep);
         before.saturating_sub(self.screens.len())
     }
 
@@ -186,6 +272,8 @@ impl ScreenStack {
 pub struct Tabs {
     stacks: Vec<ScreenStack>,
     active: usize,
+    /// The company new tabs are stamped with.
+    epoch: u64,
 }
 
 impl Tabs {
@@ -195,7 +283,53 @@ impl Tabs {
         Self {
             stacks: vec![ScreenStack::new(root)],
             active: 0,
+            epoch: 0,
         }
+    }
+
+    /// One tab whose root is `root`, stamped for company `epoch`.
+    #[must_use]
+    pub fn new_for(root: Box<dyn Screen>, epoch: u64) -> Self {
+        Self {
+            stacks: vec![ScreenStack::new_for(root, epoch)],
+            active: 0,
+            epoch,
+        }
+    }
+
+    /// The company new tabs and screens are stamped with.
+    #[must_use]
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    /// Makes `epoch` the company of every tab (UX review F-01): a tab holding only screens of
+    /// another company is closed, and in the others every screen of another company is closed
+    /// ([`ScreenStack::rescope`]). The active tab, rescoped first, is always kept, with `root`
+    /// (the new company's Home) at its bottom, so at least one tab stays. Returns whether
+    /// anything changed.
+    pub fn rescope(&mut self, epoch: u64, mut root: impl FnMut() -> Box<dyn Screen>) -> bool {
+        self.epoch = epoch;
+        let active = self.active.min(self.stacks.len().saturating_sub(1));
+        let mut changed = false;
+        let mut kept = Vec::new();
+        for (i, mut stack) in self.stacks.drain(..).enumerate() {
+            let foreign = stack
+                .stamps()
+                .iter()
+                .all(|s| *s != epoch && (epoch == 0 || *s != 0));
+            if i != active && foreign {
+                changed = true;
+                continue;
+            }
+            changed |= stack.rescope(epoch, &mut root);
+            if i == active {
+                self.active = kept.len();
+            }
+            kept.push(stack);
+        }
+        self.stacks = kept;
+        changed
     }
 
     /// Number of tabs, at least 1.
@@ -218,7 +352,7 @@ impl Tabs {
 
     /// Opens a new tab with `root` and makes it active.
     pub fn open(&mut self, root: Box<dyn Screen>) {
-        self.stacks.push(ScreenStack::new(root));
+        self.stacks.push(ScreenStack::new_for(root, self.epoch));
         self.active = self.stacks.len().saturating_sub(1);
     }
 

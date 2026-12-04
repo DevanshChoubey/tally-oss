@@ -35,8 +35,9 @@ pub(super) enum ChromeCmd {
     ToggleRail,
     /// Open this target on top of the active stack (the top bar's AI and keyboard map chips).
     OpenOnTop(crate::palette::PaletteTarget),
-    /// Replace the top screen of the active stack with this target (a sidebar click).
-    Replace(crate::palette::PaletteTarget),
+    /// Go to this target's place (a sidebar click): the stack becomes the root and the target,
+    /// so the breadcrumb says where the screen is, not how the user got there (UX review F-12).
+    Locate(crate::palette::PaletteTarget),
     /// Show this line in the key bar: why a chip or a row cannot do its job yet.
     Say(String),
     /// Show this text as a toast offering "Create a company".

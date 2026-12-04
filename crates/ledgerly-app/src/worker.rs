@@ -7,6 +7,7 @@
 //! earlier change.
 
 use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
 
@@ -21,7 +22,12 @@ pub struct ApiWorker {
     jobs: Option<Sender<Job>>,
     /// The thread, joined on drop.
     thread: Option<JoinHandle<()>>,
+    /// This worker's number, unique in the process ([`ApiWorker::serial`]).
+    serial: u64,
 }
+
+/// The number the next worker takes. Starts at 1, so 0 can stand for "no worker".
+static NEXT_SERIAL: AtomicU64 = AtomicU64::new(1);
 
 impl fmt::Debug for ApiWorker {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -49,7 +55,16 @@ impl ApiWorker {
         Ok(Self {
             jobs: Some(tx),
             thread: Some(thread),
+            serial: NEXT_SERIAL.fetch_add(1, Ordering::Relaxed),
         })
+    }
+
+    /// This worker's number: unique among the workers this process started, never 0. Every
+    /// company opened gets a new worker, so the number tells two open companies apart even when
+    /// their files carry the same company id (UX review F-01).
+    #[must_use]
+    pub fn serial(&self) -> u64 {
+        self.serial
     }
 
     /// Makes the worker wait: every job queued after this call stays queued until the returned

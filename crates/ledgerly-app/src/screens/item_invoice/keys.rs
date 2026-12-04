@@ -170,12 +170,29 @@ impl ItemInvoiceScreen {
                     self.confirming_save = false;
                 } else if self.searching() {
                     self.clear_search();
+                } else if self.on_empty_later_line() {
+                    // The first Esc leaves the line (DESIGN.md section 4), taking its list with
+                    // it; the next Esc is the screen's (UX review F-07, repro A).
+                    self.move_to(Field::Narration);
                 } else if self.request_leave() {
                     return ScreenAction::Pop;
                 }
             }
         }
         ScreenAction::Stay
+    }
+
+    /// `true` while the keyboard is on the item of an empty line after the first.
+    pub(super) fn on_empty_later_line(&self) -> bool {
+        let Field::Item(i) = self.focus else {
+            return false;
+        };
+        i > 0
+            && self
+                .draft
+                .rows
+                .get(i)
+                .is_some_and(super::draft::InvoiceRow::is_blank)
     }
 
     pub(super) fn apply_events(&mut self, masters: &Masters, events: Vec<UiEvent>) {

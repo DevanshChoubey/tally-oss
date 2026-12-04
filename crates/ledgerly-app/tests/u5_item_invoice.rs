@@ -1798,3 +1798,126 @@ fn a_new_batch_needs_sensible_dates() {
         Err(InvoiceError::Line { line: 1, .. })
     ));
 }
+
+// ---- round s29: one Esc ladder on an invoice (UX review F-07, repros A and B) -----------------
+// provenance: derived from design/mock-v2/DESIGN.md section 4 ("the first Esc leaves the field")
+// and the review's recommendation: close an open list, then leave the line, and ask "discard?"
+// only for an invoice changed since it opened or was last saved.
+
+fn app_with(b: &Books) -> AppCtx {
+    AppCtx {
+        tr: ledgerly_app::i18n::Tr::default(),
+        books: Some(b.clone()),
+        api: None,
+        lock_date: None,
+        ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
+        opening: None,
+    }
+}
+
+#[test]
+fn esc_on_an_empty_second_line_leaves_the_line_for_the_narration() {
+    // Repro A: one line filled, the keyboard on the empty line 2 with its item list open.
+    let b = books();
+    let ctx = egui::Context::default();
+    let mut app = app_with(&b);
+    let (mut s, _) = answered(&b);
+    assert_eq!(s.focus(), Field::Item(1));
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    let action = frame(&ctx, &mut s, &mut app, key(Key::Escape, Modifiers::NONE));
+    assert!(matches!(action, ScreenAction::Stay));
+    assert!(
+        !s.is_confirming_discard(),
+        "Esc on an empty line asked to discard"
+    );
+    assert_eq!(s.focus(), Field::Narration);
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    assert_eq!(s.picker_rect(), None, "the item list stayed on screen");
+}
+
+#[test]
+fn esc_on_the_fresh_invoice_after_a_save_closes_without_asking() {
+    // Repro B: Ctrl+A saves; the next invoice keeps the party and the place of supply (the
+    // mock's saved state), and Esc on it closes with no "discard?".
+    let b = books();
+    let m = &b.masters;
+    let (mut s, _) = answered(&b);
+    s.save(m);
+    let _ = s.take_save_request().unwrap();
+    s.confirm_saved();
+    assert!(s.draft().party.is_some(), "the party carries over");
+    assert!(s.request_leave(), "the untouched invoice asked to discard");
+    assert!(!s.is_confirming_discard());
+    // A change after the save is worth asking about again.
+    s.draft_mut().narration = "x".to_owned();
+    assert!(!s.request_leave());
+    assert!(s.is_confirming_discard());
+}
+
+// ---- round s29: no error outline on the field the user is about to fill (UX review F-11) -----
+// provenance: derived from the review's recommendation: "show validation on blur, on Enter, or on
+// save, never on focus". The outline colour is the theme's `bad` token (`input.invalid`,
+// voucher_sheet.rs).
+
+/// How many rectangles one frame outlines in the theme's error colour.
+fn error_outlines(ctx: &egui::Context, s: &mut ItemInvoiceScreen, app: &mut AppCtx) -> usize {
+    fn walk(shape: &egui::Shape, bad: egui::Color32, n: &mut usize) {
+        match shape {
+            egui::Shape::Rect(r) if r.stroke.color == bad && r.stroke.width > 0.0 => *n += 1,
+            egui::Shape::Vec(v) => v.iter().for_each(|x| walk(x, bad, n)),
+            egui::Shape::Rect(_)
+            | egui::Shape::Text(_)
+            | egui::Shape::Noop
+            | egui::Shape::Circle(_)
+            | egui::Shape::Ellipse(_)
+            | egui::Shape::LineSegment { .. }
+            | egui::Shape::Path(_)
+            | egui::Shape::Band(_)
+            | egui::Shape::Mesh(_)
+            | egui::Shape::QuadraticBezier(_)
+            | egui::Shape::CubicBezier(_)
+            | egui::Shape::Callback(_) => {}
+        }
+    }
+    let bad = ledgerly_app::theme::tokens(ledgerly_app::theme::ThemeKind::Light).bad;
+    let out = ctx.run_ui(RawInput::default(), |ui| {
+        let _ = s.ui(ui, app);
+    });
+    let mut n = 0;
+    for c in &out.shapes {
+        walk(&c.shape, bad, &mut n);
+    }
+    out.drop_without_applying_deltas();
+    n
+}
+
+#[test]
+fn the_empty_qty_is_not_outlined_while_the_keyboard_is_on_its_line() {
+    let b = books();
+    let m = &b.masters;
+    let ctx = egui::Context::default();
+    ledgerly_app::theme::apply(&ctx, ledgerly_app::theme::ThemeKind::Light);
+    let mut app = app_with(&b);
+    let mut s = open(&b, T_SALES);
+    s.set_party_text("sharma");
+    s.submit(m);
+    s.draft_mut().place_text = "27".to_owned();
+    s.submit(m);
+    s.set_account_text("sales");
+    s.submit(m);
+    s.submit(m);
+    s.set_item_text(0, "widget");
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Qty(0));
+    error_outlines(&ctx, &mut s, &mut app);
+    assert_eq!(
+        error_outlines(&ctx, &mut s, &mut app),
+        0,
+        "the Qty the keyboard just reached is outlined as an error"
+    );
+}

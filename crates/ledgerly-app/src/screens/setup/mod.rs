@@ -40,6 +40,7 @@ use crate::ui::icon::{self, ICON_SIZE, Icon, icon};
 use crate::ui::keycap;
 use crate::ui::note::NoteKind;
 use crate::ui::option_card::{OptionCard, option_grid};
+use crate::ui::pick::PickOption;
 use crate::ui::probe::record_probe;
 use crate::ui::step_marker::{self, StepMarker};
 use crate::ui::switch::switch;
@@ -144,6 +145,9 @@ pub struct SetupScreen {
     notice: Option<String>,
     /// The name field takes focus when the company step opens, so typing goes there.
     focus_name: bool,
+    /// The notice is the reason the company step could not continue: it goes the moment that
+    /// reason no longer holds (UX review F-04).
+    block_notice: bool,
     /// The company file being created, if any.
     job: Option<Receiver<Created>>,
     /// The name of the company that was created, for the Done step.
@@ -333,6 +337,7 @@ impl SetupScreen {
             created_name: None,
             creating: None,
             focus_name: false,
+            block_notice: false,
             start: StartChoice::Create,
             sample_base: default_sample_base(),
             picker: default_file_dialog,
@@ -427,9 +432,11 @@ impl SetupScreen {
             Step::Company => {
                 if let Some(reason) = self.company_block() {
                     self.notice = Some(reason);
+                    self.block_notice = true;
                     return;
                 }
                 self.notice = None;
+                self.block_notice = false;
                 self.step = Step::Features;
             }
             Step::Features | Step::Ai => {
@@ -729,7 +736,14 @@ impl SetupScreen {
 
     /// Enter and Escape for this step (index.html:1887-1888), consuming the ones the wizard uses.
     fn take_keys(&self, ui: &mut egui::Ui) -> KeyOutcome {
-        let typing = ui.ctx().text_edit_focused();
+        // A field of the company step (a pick field included) keeps Enter and Esc: the shared
+        // form keys and the pick list act on them (`ui::form`, `ui::pick`).
+        let in_form = ui.ctx().memory(egui::Memory::focused).is_some_and(|id| {
+            crate::ui::form::stops(ui.ctx(), company_form())
+                .iter()
+                .any(|(s, _)| *s == id)
+        });
+        let typing = ui.ctx().text_edit_focused() || in_form;
         let enter =
             pressed_key(ui, Key::Enter).then(|| step_outcome(self.step, typing, KeyInput::Enter));
         let escape =
@@ -820,6 +834,22 @@ impl SetupScreen {
     /// above its field. The widgets are made in the order name, type, city, GSTIN, state, books
     /// date, file, so Tab walks them in that order.
     fn draw_company(&mut self, ui: &mut egui::Ui) {
+        // The shared form keys (`ui::form`): Enter walks the fields, Enter on the last one
+        // continues, as the review's F-04 asks; Tab stays in the form.
+        if crate::ui::form::keys(ui, company_form()) == crate::ui::form::FormKey::PastLast {
+            // The file field still holds the keyboard for a frame after its step is gone, and
+            // the next step would read a quick second Enter as typing: give the keyboard up now.
+            ui.ctx().memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+            self.continue_step();
+        }
+        if self.block_notice && self.company_block() != self.notice {
+            self.notice = None;
+            self.block_notice = false;
+        }
         pane_head(
             ui,
             &crate::i18n::t("setup.company.title"),
@@ -838,6 +868,7 @@ impl SetupScreen {
                         &crate::i18n::t("setup.field.name"),
                         input(&mut self.name).id_salt("setup-name").desired_width(w),
                     );
+                    line(ui, &name);
                     if std::mem::take(&mut self.focus_name) {
                         name.request_focus();
                     }
@@ -847,11 +878,12 @@ impl SetupScreen {
                 self.draw_kind_box(ui, w);
             });
             field(ui, col, &crate::i18n::t("setup.field.city"), |ui, w| {
-                crate::ui::a11y::text_edit(
+                let city = crate::ui::a11y::text_edit(
                     ui,
                     &crate::i18n::t("setup.field.city"),
                     input(&mut self.city).desired_width(w),
                 );
+                line(ui, &city);
             });
         });
         ui.add_space(FIELD_GAP_Y);
@@ -892,6 +924,7 @@ impl SetupScreen {
                         .hint_text(crate::i18n::t("setup.field.gstin_hint"))
                         .desired_width(w),
                 );
+                line(ui, &gstin_box);
                 self.fill_state_from_gstin();
                 let check = self.state.map(|s| check_gstin(&self.gstin, s));
                 if matches!(
@@ -914,112 +947,104 @@ impl SetupScreen {
         });
     }
 
-    /// The entity type list of the company step.
+    /// The entity type of the company step, a pick field (UX review F-04).
     fn draw_kind_box(&mut self, ui: &mut egui::Ui, w: f32) {
-        let kind_box = egui::ComboBox::from_id_salt("setup-kind")
-            .width(w)
-            .selected_text(kind_label(self.kind))
-            .show_ui(ui, |ui| {
-                for kind in [
-                    EntityKind::Company,
-                    EntityKind::Llp,
-                    EntityKind::Partnership,
-                    EntityKind::Proprietorship,
-                    EntityKind::Other,
-                ] {
-                    ui.selectable_value(&mut self.kind, kind, kind_label(kind));
-                }
-            });
-        crate::ui::a11y::name(
-            ui,
-            &kind_box.response,
-            egui::accesskit::Role::ComboBox,
-            &crate::i18n::t("setup.field.type"),
-        );
+        let options: Vec<PickOption<EntityKind>> = [
+            EntityKind::Company,
+            EntityKind::Llp,
+            EntityKind::Partnership,
+            EntityKind::Proprietorship,
+            EntityKind::Other,
+        ]
+        .into_iter()
+        .map(|kind| PickOption::new(kind, kind_label(kind)))
+        .collect();
+        let mut kind = Some(self.kind);
+        pick_in_form(ui, "setup-kind", "setup.field.type", w, &mut kind, &options);
+        if let Some(kind) = kind {
+            self.kind = kind;
+        }
     }
 
-    /// The registration type list of the company step: Regular or Composition.
+    /// The registration type of the company step: Regular or Composition.
     fn draw_registration_box(&mut self, ui: &mut egui::Ui, w: f32) {
-        let registration_box = egui::ComboBox::from_id_salt("setup-registration")
-            .width(w)
-            .selected_text(self.registration.label())
-            .show_ui(ui, |ui| {
-                for registration in form::REGISTRATIONS {
-                    ui.selectable_value(&mut self.registration, registration, registration.label());
-                }
-            });
-        crate::ui::a11y::name(
+        let options: Vec<PickOption<form::Registration>> = form::REGISTRATIONS
+            .into_iter()
+            .map(|r| PickOption::new(r, r.label()))
+            .collect();
+        let mut registration = Some(self.registration);
+        pick_in_form(
             ui,
-            &registration_box.response,
-            egui::accesskit::Role::ComboBox,
-            &crate::i18n::t("setup.field.registration"),
+            "setup-registration",
+            "setup.field.registration",
+            w,
+            &mut registration,
+            &options,
         );
+        if let Some(registration) = registration {
+            self.registration = registration;
+        }
     }
 
-    /// The CMP-02 category list of a composition company.
+    /// The CMP-02 category of a composition company.
     fn draw_category_box(&mut self, ui: &mut egui::Ui, w: f32) {
-        let category_box = egui::ComboBox::from_id_salt("setup-category")
-            .width(w)
-            .selected_text(form::category_label(self.category))
-            .show_ui(ui, |ui| {
-                for category in form::COMPOSITION_CATEGORIES {
-                    ui.selectable_value(
-                        &mut self.category,
-                        category,
-                        form::category_label(category),
-                    );
-                }
-            });
-        crate::ui::a11y::name(
+        let options: Vec<PickOption<_>> = form::COMPOSITION_CATEGORIES
+            .into_iter()
+            .map(|c| PickOption::new(c, form::category_label(c)))
+            .collect();
+        let mut category = Some(self.category);
+        pick_in_form(
             ui,
-            &category_box.response,
-            egui::accesskit::Role::ComboBox,
-            &crate::i18n::t("setup.field.composition_category"),
+            "setup-category",
+            "setup.field.composition_category",
+            w,
+            &mut category,
+            &options,
         );
+        if let Some(category) = category {
+            self.category = category;
+        }
     }
 
-    /// The GST filing list of the company step.
+    /// The GST filing of the company step.
     fn draw_filing_box(&mut self, ui: &mut egui::Ui, w: f32) {
-        let filing_box = egui::ComboBox::from_id_salt("setup-filing")
-            .width(w)
-            .selected_text(self.filing.label())
-            .show_ui(ui, |ui| {
-                for filing in [GstFiling::Monthly, GstFiling::Quarterly] {
-                    ui.selectable_value(&mut self.filing, filing, filing.label());
-                }
-            });
-        crate::ui::a11y::name(
+        let options: Vec<PickOption<GstFiling>> = [GstFiling::Monthly, GstFiling::Quarterly]
+            .into_iter()
+            .map(|f| PickOption::new(f, f.label()))
+            .collect();
+        let mut filing = Some(self.filing);
+        pick_in_form(
             ui,
-            &filing_box.response,
-            egui::accesskit::Role::ComboBox,
-            &crate::i18n::t("setup.field.gst_filing"),
+            "setup-filing",
+            "setup.field.gst_filing",
+            w,
+            &mut filing,
+            &options,
         );
+        if let Some(filing) = filing {
+            self.filing = filing;
+        }
     }
 
-    /// The State list of the company step, outlined in red when it disagrees with the GSTIN.
+    /// The State of the company step, outlined in red when it disagrees with the GSTIN. Typing
+    /// matches the name and the two-digit GST state code ("27 Maharashtra", UX review F-04).
     fn draw_state_box(&mut self, ui: &mut egui::Ui, w: f32) {
-        let selected = self.state.map_or_else(
-            || crate::i18n::t("setup.field.state_pick"),
-            |s| format!("{:02} {}", s.get(), s.name()),
-        );
-        let state_box = egui::ComboBox::from_id_salt("setup-state")
-            .width(w)
-            .selected_text(selected)
-            .show_ui(ui, |ui| {
-                for state in StateCode::all() {
-                    let label = format!("{:02} {}", state.get(), state.name());
-                    ui.selectable_value(&mut self.state, Some(state), label);
-                }
-            });
-        crate::ui::a11y::name(
+        let options: Vec<PickOption<StateCode>> = StateCode::all()
+            .map(|state| PickOption::new(state, format!("{:02} {}", state.get(), state.name())))
+            .collect();
+        let picked = crate::ui::pick::pick(
             ui,
-            &state_box.response,
-            egui::accesskit::Role::ComboBox,
+            company_form(),
+            egui::Id::unique("setup-state"),
             &crate::i18n::t("masters.field.state"),
+            w,
+            &mut self.state,
+            &options,
+            &crate::i18n::t("setup.field.state_pick"),
         );
         let mismatch = self.state.map(|s| check_gstin(&self.gstin, s));
         if matches!(mismatch, Some(GstinCheck::Mismatch { .. })) {
-            outline_bad(ui, state_box.response.rect);
+            outline_bad(ui, picked.response.rect);
         }
     }
 
@@ -1052,13 +1077,14 @@ impl SetupScreen {
                 span(col, 2),
                 &crate::i18n::t("setup.field.books_begin"),
                 |ui, w| {
-                    crate::ui::a11y::text_edit(
+                    let books = crate::ui::a11y::text_edit(
                         ui,
                         &crate::i18n::t("setup.field.books_begin"),
                         input(&mut self.books_begin)
                             .hint_text(crate::i18n::t("setup.placeholder.books_begin"))
                             .desired_width(w),
                     );
+                    line(ui, &books);
                     hint(ui, &crate::i18n::t("setup.hint.books_begin"));
                 },
             );
@@ -1069,13 +1095,14 @@ impl SetupScreen {
             span(col, 4),
             &crate::i18n::t("setup.field.file"),
             |ui, w| {
-                crate::ui::a11y::text_edit(
+                let file = crate::ui::a11y::text_edit(
                     ui,
                     &crate::i18n::t("setup.field.file"),
                     input(&mut self.file)
                         .hint_text(default_file_label(&self.name))
                         .desired_width(w),
                 );
+                line(ui, &file);
             },
         );
     }
@@ -1579,6 +1606,42 @@ fn outline_bad(ui: &egui::Ui, rect: egui::Rect) {
 
 /// A single-line text box as the mock draws its inputs (`.fld input`, index.html:236): a 32 point
 /// box with 10 points of padding and the input size of text.
+/// The company step's form in the shared form model ([`crate::ui::form`]).
+fn company_form() -> egui::Id {
+    egui::Id::unique("setup-company-form")
+}
+
+/// Notes a one-line field of the company step for the form's Enter and Tab walk.
+fn line(ui: &egui::Ui, response: &egui::Response) {
+    crate::ui::form::register(
+        ui.ctx(),
+        company_form(),
+        response.id,
+        crate::ui::form::Stop::Line,
+    );
+}
+
+/// A pick field of the company step named by the text at `label_key`, one option always chosen.
+fn pick_in_form<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    salt: &str,
+    label_key: &str,
+    w: f32,
+    current: &mut Option<T>,
+    options: &[PickOption<T>],
+) {
+    crate::ui::pick::pick(
+        ui,
+        company_form(),
+        egui::Id::unique(salt),
+        &crate::i18n::t(label_key),
+        w,
+        current,
+        options,
+        "",
+    );
+}
+
 fn input(text: &mut String) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(text)
         .margin(egui::Margin::symmetric(10, 7))
@@ -1653,6 +1716,13 @@ impl Screen for SetupScreen {
 
     fn shows_breadcrumbs(&self) -> bool {
         false
+    }
+
+    /// The Done step belongs to the company the wizard just created, so it stays on top of that
+    /// company's Home when the shell closes the old company's screens (F-01). Esc then goes to
+    /// the new Home.
+    fn keeps_across_company_change(&self) -> bool {
+        self.step == Step::Done
     }
 
     /// The key bar's name (index.html:1891): the step's place among the steps of this build's

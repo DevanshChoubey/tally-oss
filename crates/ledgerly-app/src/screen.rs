@@ -92,6 +92,14 @@ pub trait Screen {
         false
     }
 
+    /// Whether this screen stays open when the company it was opened under is replaced by
+    /// another one while it is on top. Defaults to `false`: on a company change the shell closes
+    /// every screen of the old company and shows the new company's Home (UX review F-01). The
+    /// setup wizard's Done step, which belongs to the company it just created, says `true`.
+    fn keeps_across_company_change(&self) -> bool {
+        false
+    }
+
     /// Draws the screen and returns what the stack should do next.
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction;
 }
@@ -146,6 +154,20 @@ pub struct AppCtx {
     /// A company was just opened from the Start screen, the switch or the gate: the shell closes
     /// every tab and shows the new company's home, so no screen of the old company stays open.
     pub reset_to_home: bool,
+}
+
+impl AppCtx {
+    /// Which open company this context belongs to: the number of the worker that holds it
+    /// ([`crate::worker::ApiWorker::serial`]), `0` when no company is open. Every company opened gets a
+    /// new worker, so the number changes on every open, create or switch. The shell stamps every
+    /// screen with it when the screen opens and never draws a screen stamped for another company
+    /// (UX review F-01). Not the company id: two company files can carry the same id.
+    #[must_use]
+    pub fn company_epoch(&self) -> u64 {
+        self.api
+            .as_ref()
+            .map_or(0, crate::worker::ApiWorker::serial)
+    }
 }
 
 /// The company being opened, as the company chip names it before its books are read.

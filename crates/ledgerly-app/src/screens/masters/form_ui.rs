@@ -9,7 +9,7 @@
 //! (index.html:1831 "Enter Next field"; 1344 "Shift+Enter Previous"), as Tab and Shift+Tab do. A
 //! multi-line field keeps Enter for a new line.
 
-use egui::{Align, Align2, FocusDirection, FontId, Id, Key, Layout, Modifiers, RichText, Ui, vec2};
+use egui::{Align, Align2, FontId, Id, Layout, RichText, Ui, vec2};
 use ledgerly_core::{DrCr, StateCode};
 use ledgerly_model::{
     Masters, Nature, NatureOfTransaction, RegistrationType, TaxLedgerKind, Taxability,
@@ -23,7 +23,9 @@ use super::draft::{
 use super::view::{GstinCheck, check_gstin, gstin_hint};
 use crate::theme::{TEXT_INPUT, TEXT_META};
 use crate::ui::badge::{BadgeKind, badge};
+use crate::ui::form::{FormKey, Stop};
 use crate::ui::icon::{self, Icon};
+use crate::ui::pick::{PickOption, pick};
 use crate::ui::tokens;
 
 /// Columns of the sheet (`.vhead{grid-template-columns:repeat(4,..)}`).
@@ -38,17 +40,16 @@ const LABEL_GAP: f32 = 4.0;
 /// The least width of one column, so a narrow window still shows something.
 const COLUMN_MIN: f32 = 60.0;
 
-/// Where the form keeps the ids of the one-line fields it drew, in order.
-fn lines_key() -> Id {
-    Id::unique("masters-form-lines")
+/// The id of the master form in the shared form model ([`crate::ui::form`]).
+pub(crate) fn form_id() -> Id {
+    Id::unique("masters-form")
 }
 
 /// The ids of the form's one-line fields, in the order the last frame drew them. A test gives
 /// one the keyboard with these.
 #[must_use]
 pub fn line_ids(ctx: &egui::Context) -> Vec<Id> {
-    ctx.data(|d| d.get_temp::<Vec<Id>>(lines_key()))
-        .unwrap_or_default()
+    crate::ui::form::lines(ctx, form_id())
 }
 
 /// The id of the party's address, the form's multi-line field.
@@ -61,29 +62,8 @@ pub fn address_id() -> Id {
 /// the previous one. Runs before the fields draw: egui moves the keyboard when the focused field
 /// says it wants focus, and forgets the direction at the start of each frame. The fields are the
 /// ones the last frame drew; the list is drawn afresh after this.
-pub(crate) fn enter_moves_focus(ui: &Ui) {
-    let ctx = ui.ctx();
-    let last = ctx
-        .data_mut(|d| d.remove_temp::<Vec<Id>>(lines_key()))
-        .unwrap_or_default();
-    let Some(focused) = ctx.memory(egui::Memory::focused) else {
-        return;
-    };
-    if !last.contains(&focused) {
-        return;
-    }
-    let direction = ctx.input_mut(|i| {
-        if i.consume_key(Modifiers::SHIFT, Key::Enter) {
-            FocusDirection::Previous
-        } else if i.consume_key(Modifiers::NONE, Key::Enter) {
-            FocusDirection::Next
-        } else {
-            FocusDirection::None
-        }
-    });
-    if direction != FocusDirection::None {
-        ctx.memory_mut(|m| m.move_focus(direction));
-    }
+pub(crate) fn enter_moves_focus(ui: &Ui) -> FormKey {
+    crate::ui::form::keys(ui, form_id())
 }
 
 /// Adds a one-line field named `label` (its visible caption) and notes its id for
@@ -91,10 +71,7 @@ pub(crate) fn enter_moves_focus(ui: &Ui) {
 fn one_line(ui: &mut Ui, label: &str, edit: egui::TextEdit<'_>) -> egui::Response {
     let response = ui.add(edit);
     crate::ui::a11y::name(ui, &response, egui::accesskit::Role::TextInput, label);
-    ui.data_mut(|d| {
-        d.get_temp_mut_or_default::<Vec<Id>>(lines_key())
-            .push(response.id);
-    });
+    crate::ui::form::register(ui.ctx(), form_id(), response.id, Stop::Line);
     response
 }
 
@@ -294,15 +271,16 @@ fn area_row(ui: &mut Ui, span: u8, id: Id, label: &str, value: &mut String) {
     });
 }
 
-/// A switch: the label above, then a check box reading "On".
+/// A switch: a check box that names what it switches (UX review F-03: "Maintain bill-wise", not
+/// "On"), on the line where a field's label would be, so it lines up with its neighbours.
 fn switch_row(ui: &mut Ui, span: u8, label: &str, value: &mut bool) {
-    fld(ui, span, label, |ui| {
+    fld(ui, span, "", |ui| {
         ui.allocate_ui_with_layout(
             vec2(ui.available_width(), FIELD_HEIGHT),
             Layout::left_to_right(Align::Center),
             |ui| {
-                // The box reads "On"; a screen reader is told which field it switches.
-                let response = ui.checkbox(value, crate::i18n::t("masters.field.on"));
+                let response = ui.checkbox(value, label);
+                crate::ui::form::register(ui.ctx(), form_id(), response.id, Stop::Switch);
                 crate::ui::a11y::name_selected(
                     ui,
                     &response,
@@ -337,7 +315,8 @@ fn sheet_note(ui: &mut Ui, text: &str) {
     });
 }
 
-/// A drop-down over `options` as wide as its field, with a first entry that clears the choice.
+/// A pick field over `options` as wide as its field, with a first option that clears the
+/// choice ([`crate::ui::pick`]: the type-ahead every list uses).
 fn choose_opt<T: Copy + PartialEq>(
     ui: &mut Ui,
     span: u8,
@@ -347,25 +326,32 @@ fn choose_opt<T: Copy + PartialEq>(
     none_label: &str,
     options: &[(T, String)],
 ) {
-    let shown = (*current)
-        .and_then(|c| options.iter().find(|(v, _)| *v == c))
-        .map_or(none_label, |(_, name)| name.as_str());
+    let mut offer = vec![PickOption::new(None, none_label)];
+    offer.extend(
+        options
+            .iter()
+            .map(|(value, name)| PickOption::new(Some(*value), name.clone())),
+    );
+    let mut chosen = Some(*current);
     fld(ui, span, label, |ui| {
-        let combo = egui::ComboBox::from_id_salt(salt)
-            .selected_text(shown)
-            .width(ui.available_width())
-            .height(FIELD_HEIGHT * 8.0)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut *current, None, none_label);
-                for (value, name) in options {
-                    ui.selectable_value(&mut *current, Some(*value), name.as_str());
-                }
-            });
-        crate::ui::a11y::name(ui, &combo.response, egui::accesskit::Role::ComboBox, label);
+        let width = ui.available_width();
+        pick(
+            ui,
+            form_id(),
+            Id::unique(("masters-pick", salt)),
+            label,
+            width,
+            &mut chosen,
+            &offer,
+            none_label,
+        );
     });
+    if let Some(value) = chosen {
+        *current = value;
+    }
 }
 
-/// A drop-down over a fixed list of choices, one of which is always selected.
+/// A pick field over a fixed list of choices, one of which is always chosen.
 fn choose_one<T: Copy + PartialEq>(
     ui: &mut Ui,
     span: u8,
@@ -374,21 +360,27 @@ fn choose_one<T: Copy + PartialEq>(
     current: &mut T,
     options: &[(T, String)],
 ) {
-    let shown = options
+    let offer: Vec<PickOption<T>> = options
         .iter()
-        .find(|(v, _)| *v == *current)
-        .map_or("", |(_, name)| name.as_str());
+        .map(|(value, name)| PickOption::new(*value, name.clone()))
+        .collect();
+    let mut chosen = Some(*current);
     fld(ui, span, label, |ui| {
-        let combo = egui::ComboBox::from_id_salt(salt)
-            .selected_text(shown)
-            .width(ui.available_width())
-            .show_ui(ui, |ui| {
-                for (value, name) in options {
-                    ui.selectable_value(&mut *current, *value, name.as_str());
-                }
-            });
-        crate::ui::a11y::name(ui, &combo.response, egui::accesskit::Role::ComboBox, label);
+        let width = ui.available_width();
+        pick(
+            ui,
+            form_id(),
+            Id::unique(("masters-pick", salt)),
+            label,
+            width,
+            &mut chosen,
+            &offer,
+            "",
+        );
     });
+    if let Some(value) = chosen {
+        *current = value;
+    }
 }
 
 /// What a party's "Pricing level applicable" offers: the engine's `levels` (the names the price
@@ -500,8 +492,8 @@ pub(crate) fn draw_form(
     editing: Option<u64>,
     balance: Option<&str>,
     levels: &[String],
-) {
-    enter_moves_focus(ui);
+) -> FormKey {
+    let key = enter_moves_focus(ui);
     let width = ui.available_width();
     ui.allocate_ui_with_layout(
         vec2(width, 0.0),
@@ -512,6 +504,7 @@ pub(crate) fn draw_form(
             draw_fields(ui, masters, draft, editing, balance, levels);
         },
     );
+    key
 }
 
 /// The fields of each kind, in sheet order.

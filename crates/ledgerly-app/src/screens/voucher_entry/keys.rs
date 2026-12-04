@@ -111,6 +111,11 @@ impl VoucherEntryScreen {
             self.close_cost();
         } else if self.confirm_discard {
             self.confirm_discard = false;
+            self.switch_to = None;
+        } else if self.accepting {
+            self.accepting = false;
+            self.notice = None;
+            self.focus_pending = true;
         } else if self.searching() {
             if let Field::Ledger(i) = self.focus {
                 self.set_ledger_text(i, "");
@@ -137,6 +142,7 @@ impl VoucherEntryScreen {
             match event {
                 UiEvent::Focus(field) => {
                     if self.focus != field {
+                        self.accepting = false;
                         self.focus = field;
                         self.pick_index = 0;
                     }
@@ -144,8 +150,17 @@ impl VoucherEntryScreen {
                 UiEvent::LedgerTyped => self.pick_index = 0,
                 UiEvent::Submit { field, back } => {
                     self.focus = field;
+                    let asked = std::mem::take(&mut self.accepting);
                     if back {
                         self.step_back();
+                    } else if field == Field::Narration && !asked {
+                        // Enter on the narration asks first; the second Enter saves (DESIGN.md
+                        // section 4: "Enter on narration asks \"Save?\""). Ctrl+A saves at once.
+                        self.accepting = true;
+                        // A one-line field gives up the keyboard on Enter; the answer is typed
+                        // in the narration, so it takes the keyboard back.
+                        self.focus_pending = true;
+                        self.notice = Some(super::state::Notice::Info(self.tr.t("voucher.accept")));
                     } else {
                         self.submit(masters);
                     }

@@ -98,17 +98,7 @@ pub(super) struct Cx<'a> {
 fn item_label(item: &PickerItem, tr: &Tr) -> String {
     match item {
         PickerItem::Ledger(hit) => {
-            let mut parts = vec![hit.name.clone()];
-            if let Some(alias) = &hit.via_alias {
-                parts.push(format!("(alias {alias})"));
-            }
-            if let Some(balance) = hit.balance {
-                parts.push(format_signed(balance));
-            }
-            if let Some(gstin) = &hit.gstin {
-                parts.push(gstin.clone());
-            }
-            parts.join("   ")
+            super::search::ledger_row_label(hit, hit.balance.map(format_signed))
         }
         PickerItem::Create { name } => tr.tf("voucher.create_ledger_row", &[("name", name)]),
     }
@@ -813,6 +803,7 @@ impl VoucherEntryScreen {
             || self.panel.is_some()
             || self.cost_panel.is_some()
             || self.confirm_discard
+            || self.accepting
             || self.searching()
             || !self.draft.is_blank();
         // The type-ahead list is computed once per frame (twice when a key changed the state it

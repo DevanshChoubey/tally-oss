@@ -2,9 +2,9 @@
 
 use super::draft::{BillRow, InvoiceRow, ParticularRow, typed_amount};
 use super::export::{ExportField, ZeroRatedParty, export_fields, zero_rated_party};
-use super::picker::{ledger_hits, search_items};
+use super::picker::search_items;
 use super::{
-    Field, InvoiceKind, InvoiceMode, ItemInvoiceScreen, Step, parse_decimal, parse_place,
+    Field, InvoiceKind, InvoiceMode, ItemInvoiceScreen, Pick, Step, parse_decimal, parse_place,
     place_label,
 };
 use crate::screens::voucher_entry::{LedgerHit, format_entry_date, parse_entry_date};
@@ -318,8 +318,12 @@ impl ItemInvoiceScreen {
         self.refuse("No ledger matches; press Alt+C to create one.".to_owned())
     }
 
+    /// Refuses Enter on the field with the keyboard: the message shows and the keyboard stays in
+    /// that field (a refusal never moves focus, UX review F-02). The field's text edit gave up
+    /// focus on Enter, so it is asked for again.
     fn refuse(&mut self, message: String) -> Step {
         self.fail(message);
+        self.focus_pending = true;
         Step::Stay
     }
 
@@ -361,15 +365,15 @@ impl ItemInvoiceScreen {
         }
     }
 
-    fn picked_ledger(&self, masters: &Masters, query: &str) -> Option<LedgerHit> {
-        ledger_hits(masters, query, &self.recents, &self.balances)
+    fn picked_ledger(&self, masters: &Masters, pick: Pick, query: &str) -> Option<LedgerHit> {
+        self.field_choices(masters, pick, query)
             .into_iter()
             .nth(self.pick_index)
     }
 
     fn submit_party(&mut self, masters: &Masters) -> Step {
         if self.draft.party.is_none() {
-            match self.picked_ledger(masters, &self.draft.party_text) {
+            match self.picked_ledger(masters, Pick::Party, &self.draft.party_text) {
                 Some(hit) => {
                     self.draft.party = Some(hit.id);
                     self.draft.party_text = hit.name;
@@ -412,7 +416,7 @@ impl ItemInvoiceScreen {
         if self.draft.account.is_some() {
             return Step::Next;
         }
-        match self.picked_ledger(masters, &self.draft.account_text) {
+        match self.picked_ledger(masters, Pick::Account, &self.draft.account_text) {
             Some(hit) => {
                 self.draft.account = Some(hit.id);
                 self.draft.account_text = hit.name;
@@ -560,7 +564,7 @@ impl ItemInvoiceScreen {
             return Step::Goto(self.after_lines());
         }
         let query = row.ledger_text.clone();
-        match self.picked_ledger(masters, &query) {
+        match self.picked_ledger(masters, Pick::Particular(i), &query) {
             Some(hit) => {
                 if let Some(row) = self.draft.particulars.get_mut(i) {
                     row.ledger = Some(hit.id);

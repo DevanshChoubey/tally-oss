@@ -147,6 +147,9 @@ pub struct Shell {
     catalog: Catalog,
     tr: Tr,
     applied_theme: Option<ThemeKind>,
+    /// Where the top screen was drawn last frame (below the tab strip and breadcrumbs): Tab and
+    /// Shift+Tab never move the keyboard out of it into the chrome (UX review F-02).
+    screen_area: Option<egui::Rect>,
     /// Whether the sidebar is the 60 px rail (Ctrl+\) rather than the full 208 px.
     rail: bool,
     /// The change count the books on screen were requested for.
@@ -261,6 +264,7 @@ impl Shell {
             catalog,
             tr,
             applied_theme: None,
+            screen_area: None,
             rail: false,
             books_seen: submit::change_count(),
             books_ticket: None,
@@ -539,6 +543,22 @@ impl Shell {
             Ok(screen) => {
                 if let Some(stack) = self.tabs.active_stack_mut() {
                     stack.open_screen(screen, mode);
+                }
+                self.notice = None;
+            }
+            Err(e) => self.refuse(&e, asked_name(target)),
+        }
+    }
+
+    /// Opens `target` at its place in the active tab: the screens above the root close, and the
+    /// target opens on the root (or takes its place when it is Home, the root's own screen).
+    /// Nothing changes when it cannot open; the reason goes to the notice.
+    fn locate(&mut self, target: &PaletteTarget) {
+        match sidebar::screen_for(target, &self.app_ctx) {
+            Ok(screen) => {
+                let home = *target == PaletteTarget::Report(navigate::HOME_KEY.to_owned());
+                if let Some(stack) = self.tabs.active_stack_mut() {
+                    stack.locate(screen, home);
                 }
                 self.notice = None;
             }
@@ -833,6 +853,7 @@ impl Shell {
             }
             if let Some(screen) = top {
                 crate::i18n::set_current(&self.app_ctx.tr);
+                self.screen_area = Some(ui.available_rect_before_wrap());
                 screen_action = screen.ui(ui, &mut self.app_ctx);
             }
         });
@@ -840,8 +861,11 @@ impl Shell {
             stack.apply(screen_action);
         }
         if std::mem::take(&mut self.app_ctx.reset_to_home) {
-            self.tabs = Tabs::new(Box::new(GatewayScreen::new()));
+            self.tabs = Tabs::new_for(Box::new(GatewayScreen::new()), self.app_ctx.company_epoch());
         }
+        // A company opened during this frame: close every screen of the old one now, before
+        // anything else draws (F-01).
+        self.scope_to_company();
         cmds
     }
 
@@ -865,8 +889,40 @@ impl Shell {
         }
     }
 
+    /// The company boundary (UX review F-01): every screen is stamped with the company it was
+    /// opened under, and none stamped for another company stays open or is drawn. When the open
+    /// company changed, every tab is cut to the new company's screens, with its Home at the root
+    /// of the active tab ([`Tabs::rescope`]). Runs before each frame draws, and again right
+    /// after the screen that opened a company has drawn.
+    fn scope_to_company(&mut self) {
+        let epoch = self.app_ctx.company_epoch();
+        if self.tabs.epoch() == epoch
+            && self
+                .tabs
+                .active_stack()
+                .is_some_and(|stack| stack.stamps().iter().all(|s| *s == epoch))
+        {
+            return;
+        }
+        let has_company = self.app_ctx.api.is_some();
+        let changed = self.tabs.rescope(epoch, || -> Box<dyn Screen> {
+            if has_company {
+                Box::new(GatewayScreen::new())
+            } else {
+                Box::new(SetupScreen::default())
+            }
+        });
+        if changed {
+            self.palette.close();
+        }
+    }
+
     /// Draws one frame into `ui`: the top bar, the key bar, the sidebar, the tab strip and
     /// breadcrumbs, the palette, the top screen of the active tab, then key handling.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one frame in drawing order: the company boundary, the chrome, the screen and the keys"
+    )]
     pub fn show(&mut self, ui: &mut egui::Ui) {
         crate::i18n::set_current(&self.tr);
         if self.applied_theme != Some(self.theme) {
@@ -874,6 +930,9 @@ impl Shell {
             self.applied_theme = Some(self.theme);
         }
         self.sync_books_and_motion(ui.ctx());
+        // Never draw a screen of another company, whatever opened it (F-01).
+        self.scope_to_company();
+        let tab_from = self.tab_from_screen(ui.ctx());
         let t = theme::tokens(self.theme);
         let trail = self
             .tabs
@@ -937,7 +996,14 @@ impl Shell {
             .exact_size(width)
             .frame(panel_frame(&t, egui::Margin::same(8)))
             .show(ui, |ui| {
-                cmds.extend(sidebar::sidebar(ui, rail, selected, &t, &self.tr));
+                cmds.extend(sidebar::sidebar(
+                    ui,
+                    rail,
+                    selected,
+                    self.app_ctx.api.is_none(),
+                    &t,
+                    &self.tr,
+                ));
             });
         self.palette_frame(ui);
 
@@ -945,8 +1011,38 @@ impl Shell {
         cmds.extend(Self::key_cmds(ui, can_go_back, self.app_ctx.api.is_none()));
         cmds.extend(self.voucher_key_cmds(ui));
         cmds.extend(self.toast_frame(ui.ctx()));
+        self.keep_tab_in_screen(ui.ctx(), tab_from);
         for cmd in cmds {
             self.run_cmd(cmd);
+        }
+    }
+
+    /// The field Tab or Shift+Tab is leaving this frame, when it is a field of the top screen.
+    fn tab_from_screen(&self, ctx: &egui::Context) -> Option<egui::Id> {
+        if self.palette.is_open() || !ctx.input(|i| i.key_pressed(egui::Key::Tab)) {
+            return None;
+        }
+        let area = self.screen_area?;
+        let id = ctx.memory(egui::Memory::focused)?;
+        ctx.read_response(id)
+            .filter(|r| in_area(area, r))
+            .map(|_| id)
+    }
+
+    /// The shell's Tab rule (UX review F-02): Tab moves between the fields of the screen and never
+    /// falls out of it into the top bar, the sidebar or the tab strip, which are reached with the
+    /// mouse or their own keys. A Tab that left the screen gives the keyboard back to the field it
+    /// left; a form wraps on its own first ([`crate::ui::form`]).
+    fn keep_tab_in_screen(&self, ctx: &egui::Context, from: Option<egui::Id>) {
+        let (Some(from), Some(area)) = (from, self.screen_area) else {
+            return;
+        };
+        let left = ctx
+            .memory(egui::Memory::focused)
+            .and_then(|now| ctx.read_response(now))
+            .is_some_and(|r| !in_area(area, &r));
+        if left {
+            ctx.memory_mut(|m| m.request_focus(from));
         }
     }
 
@@ -1125,7 +1221,7 @@ impl Shell {
             ChromeCmd::OpenPalette => self.open_palette(Action::OpenPalette),
             ChromeCmd::ToggleRail => self.rail = !self.rail,
             ChromeCmd::OpenOnTop(target) => self.open_in_tab(&target, PaletteMode::OnTop),
-            ChromeCmd::Replace(target) => self.open_in_tab(&target, PaletteMode::Replace),
+            ChromeCmd::Locate(target) => self.locate(&target),
             ChromeCmd::Say(text) => self.notice = Some(text),
             ChromeCmd::NeedCompany(text) => self.say_need_company(text),
             ChromeCmd::ToSetup => self.go_to_setup(),
@@ -1335,4 +1431,10 @@ fn asked_name(target: &PaletteTarget) -> &str {
         | PaletteTarget::AiIntent(_)
         | PaletteTarget::Fill(_) => "That screen",
     }
+}
+
+/// Whether a widget lies in the screen's area. The clipped rect is used, so a field scrolled out
+/// of view inside the screen still counts as the screen's.
+fn in_area(area: egui::Rect, r: &egui::Response) -> bool {
+    area.expand(1.0).contains_rect(r.interact_rect)
 }

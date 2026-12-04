@@ -1596,6 +1596,13 @@
    "description": "Name, GSTIN (fills state), financial year April to March, books begin date."
   },
   {
+   "id": "setup.company-state-list",
+   "kind": "happy",
+   "hash": "screen=setup&state=company-state-list",
+   "title": "Setup, State type-ahead",
+   "description": "State takes the keyboard and lists the states as you type: Mah (or the code 27) lists 27 Maharashtra; Enter chooses it and moves on, the first Esc closes the list."
+  },
+  {
    "id": "setup.company-composition",
    "kind": "happy",
    "hash": "screen=setup&state=company-composition",
@@ -2196,6 +2203,13 @@
    "hash": "screen=journal&state=default",
    "title": "Journal, reclassify freight",
    "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."
+  },
+  {
+   "id": "journal.save-ask",
+   "kind": "happy",
+   "hash": "screen=journal&state=save-ask",
+   "title": "Journal, Save? after the narration",
+   "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."
   },
   {
    "id": "journal.validation-error",
