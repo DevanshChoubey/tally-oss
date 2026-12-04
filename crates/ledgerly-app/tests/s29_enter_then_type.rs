@@ -88,6 +88,10 @@ fn reserve(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one company's masters, written out field by field"
+)]
 fn books() -> Books {
     let mut masters = Masters::default();
     masters.groups.insert(

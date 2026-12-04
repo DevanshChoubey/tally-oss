@@ -2,7 +2,7 @@
 //! after a save says.
 //!
 //! Provenance: every expected value is `derived` from the amounts written in each test (a payment
-//! of Rs 1,000 debits Rent and credits Cash: 100_000 paise each side) and from the rules the
+//! of Rs 1,000 debits Rent and credits Cash: `100_000` paise each side) and from the rules the
 //! module notes cite: an empty or unbalanced voucher is refused (spec section 5, invariant 1), a
 //! date on or before the lock is refused (invariant 8), a cancelled voucher keeps its number and
 //! has amount zero ("the voucher number gets retained", help.tallysolutions.com day book page,
@@ -155,7 +155,9 @@ fn setup() -> (tempfile::TempDir, PathBuf, Api) {
 fn value(out: Result<Outcome<CommandResult>, ApiError>) -> CommandResult {
     match out {
         Ok(Outcome::Value(result)) => result,
-        other => panic!("expected a committed value, got {other:?}"),
+        other => {
+            panic!("expected a committed value, got {other:?}")
+        }
     }
 }
 
@@ -168,7 +170,9 @@ fn event_count(path: &Path) -> usize {
 fn refused(verdict: &SaveVerdict) -> &str {
     match verdict {
         SaveVerdict::Refused(reason) => reason,
-        other => panic!("expected a refusal, got {other:?}"),
+        other @ (SaveVerdict::Saveable | SaveVerdict::Unsupported(_)) => {
+            panic!("expected a refusal, got {other:?}")
+        }
     }
 }
 
@@ -181,7 +185,7 @@ fn an_empty_payment_cannot_be_saved_and_totals_nothing() {
     assert_eq!(check.totals.debit, Paise::ZERO);
     assert_eq!(check.totals.credit, Paise::ZERO);
     assert_eq!(check.totals.difference, None);
-    assert!(!refused(&check.verdict).is_empty());
+    assert_ne!(refused(&check.verdict), "");
 }
 
 #[test]

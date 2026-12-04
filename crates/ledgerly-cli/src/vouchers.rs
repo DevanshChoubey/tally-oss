@@ -113,7 +113,7 @@ fn find(api: &Api, which: &Which) -> anyhow::Result<VoucherId> {
                 )),
             }
         }
-        (None, None, None) | (None, Some(_), None) | (None, None, Some(_)) => {
+        (None, None | Some(_), None) | (None, None, Some(_)) => {
             Err(anyhow!("give --id, or --type with --number"))
         }
     }

@@ -163,7 +163,7 @@ fn check_totals_a_voucher_and_says_whether_it_can_be_saved() {
     let out = stdout(&run);
     assert_eq!(run.status.code(), Some(1), "{out}");
     assert_eq!(field(&out, "difference"), "600.00 Dr");
-    assert!(!field(&out, "refused").is_empty());
+    assert_ne!(field(&out, "refused"), "");
 }
 
 #[test]

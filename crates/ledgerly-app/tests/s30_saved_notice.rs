@@ -12,6 +12,7 @@
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
+    clippy::indexing_slicing,
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
@@ -140,7 +141,7 @@ fn every_voucher_type_gives_the_same_notice() {
     let (ctx, mut shell) = open("same_notice");
     for (kind, rupees, amount) in [
         (BaseVoucherKind::Payment, 1_234, "\u{20b9}1,234.00"),
-        (BaseVoucherKind::Journal, 1_23_456, "\u{20b9}1,23,456.00"),
+        (BaseVoucherKind::Journal, 123_456, "\u{20b9}1,23,456.00"),
     ] {
         let v = plain(&books(&mut shell), kind, rupees);
         let saved = save(&ctx, &mut shell, v);
