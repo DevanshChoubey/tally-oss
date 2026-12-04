@@ -116,6 +116,10 @@ pub struct StockNoteScreen {
     pub draft: NoteDraft,
     focus: NoteField,
     focus_pending: bool,
+    /// Keys typed while the keyboard moves to the next field (UX review F-23).
+    type_ahead: crate::ui::form::TypeAhead,
+    /// The field that had the keyboard when the last frame drew it.
+    keyboard_on: Option<NoteField>,
     pick: usize,
     notice: Option<NoteNotice>,
     confirm_discard: bool,
@@ -202,6 +206,8 @@ impl StockNoteScreen {
             draft: NoteDraft::new(kind, type_id, format_entry_date(today)),
             focus: NoteField::Party,
             focus_pending: true,
+            type_ahead: crate::ui::form::TypeAhead::default(),
+            keyboard_on: None,
             pick: 0,
             notice: None,
             confirm_discard: false,
@@ -1052,6 +1058,9 @@ impl Screen for StockNoteScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
+        let settled =
+            self.confirm_discard || (!self.focus_pending && self.keyboard_on == Some(self.focus));
+        self.type_ahead.begin(ui.ctx(), settled);
         self.drive_post(ui, ctx);
         self.drive_number(ui, ctx);
         self.drive_pending(ui, ctx);

@@ -1424,8 +1424,8 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   2026-09-24): every Alt+letter is bound on some screen there (Alt+O is the Import menu), and the
   documented Ctrl+Alt letters are B, F, I, N, R, T, U and W, so Ctrl+Alt+O clashes with none.
   Ctrl+Alt+O is also fixed in the purchase form, not in the keymap.
-- **NOT BUILT** Telugu names draw in Noto Sans Telugu, but egui does not shape Indic conjuncts, so a
-  name such as a ledger in Telugu can show unjoined letters.
+- Names in Indian languages are drawn with their letters joined, on screen (s30, checked by
+  `s22_telugu_font.rs`) and on paper.
 - Fixed in s23: the file import and the live pull bring in units (simple and compound), stock
   groups, stock items with their openings by godown and batch, godowns under their parents, cost
   categories and centres, party GST and address details, and the stock and cost-centre parts of
@@ -1844,8 +1844,10 @@ Seen in the release binary under a nested X server with an empty config and data
   crate (`PrintError::Unsupported`), never a blank page.
 - **by design: the UPI QR prints only when the company has a UPI address** (set on the e-Invoice
   screen's settings or with `ledgerly edoc upi-address`); with none, the invoice prints without it.
-- **by design: printed text is plain ASCII.** The print crate refuses other characters (built-in
-  Helvetica); the refusal is shown as "not supported", not replaced.
+- **Printed text** is Helvetica for plain ASCII. A line with any other character (a name in Hindi,
+  Marathi or Telugu, an accented letter, the rupee sign) is shaped and drawn with the app's Noto
+  fonts, embedded in the PDF (round s30). A character none of them has is refused by name, never
+  replaced.
 - **by design: Ctrl+P is not on the key bars.** The mock's report key bars (index.html:1634)
   and the voucher screen have no Print key, so neither shows Ctrl+P. The key map lists
   "Print" under Reports (index.html:1839; `keymap_map::layout`), and Ctrl+P prints the open
@@ -2919,16 +2921,17 @@ From `ux-review/REPORT.md`, the content, table and number findings.
 - **Tables** (F-17, F-39, F-20): clipped cell text ends in "…" with the full text on hover;
   numeric headers are right-aligned; a selected row in high contrast gets a 2 px accent outline.
 - **Layout** (F-19, F-18): content is at most 1200 wide and centred. Below 1024 wide the sidebar
-  is the rail and page-head actions wrap under the title. **NOT BUILT**: the one-line totals
-  footer below 640 tall and the 800x520 mock captures.
+  is the rail and page-head actions wrap under the title. Below 640 tall the line under the balance
+  sheet is one 32 point line, its notes cut with "…" and whole on hover.
+  Home, the sales invoice and the balance sheet have mock captures at 800 x 520 (`small.*`).
 - **Release scope** (F-29, F-30, F-21): a Home tile the engine cannot fill shows a muted "—" with the
   engine's reason as its footnote (never red words); the chart says "Available in a later version"
   in muted text. AI and privacy is one
   card while the release has no assistant. TDS and Payroll with nothing set up show an empty state
   with one action; Process is disabled until payroll is set up.
 - **Sidebar** (F-26): Books lists Trial balance, Profit and loss and Stock summary; Compliance lists
-  TDS and Payroll. **NOT BUILT**: Outstanding (the mock has no outstanding screen to point at) and
-  hiding a group whose feature is off for the company.
+  TDS and Payroll. Since round s30 Books also lists Outstanding, and a row whose feature is off for
+  the company is not shown.
 - **Copy** (F-33, F-32, F-31): "engine" wording is gone from subtitles and notes ("GST is worked out
   as you type"); the mock invoice's "upload: v1.1" is gone; a GSTIN that fails its check says to
   re-check it against the registration certificate and never names the expected character.
@@ -2942,15 +2945,20 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   holds one voucher type, as the product does ("Day Book > F4 (Voucher Type), and select the Debit
   Note voucher type. You can also see the Total amount from your debit notes.",
   <https://help.tallysolutions.com/day-book-tally/>, read 2026-12-05), and no amount over mixed
-  types, which the help does not describe. The AI badge sentence under the table only shows in a
+  types, which the help does not describe. Since round s30 F4 lists one type, and print and export
+  leave the mixed total out too. The AI badge sentence under the table only shows in a
   release with the assistant.
-- **Theme** (F-42, F-44): the theme control is a menu (Light, Dark, High contrast) with the current
-  one chosen; popovers sit on `surface-3` and take the strong border in dark. **NOT BUILT**: a
-  Follow system choice (no stored preference for it).
-- **NOT BUILT**: F-41 (GST returns opening on the due period) and F-43 (chart axis and text
-  alternative) need data the engine does not give the screen yet; the true minus sign of F-39 is
-  not adopted (the core formatter and its tests use "-"); F-31's save-on-change (an explicit Save
-  stays, as the secondary action); F-32's empty Type (the picker belongs to the shared typeahead).
+- **Theme** (F-42, F-44): the theme control is a menu (Light, Dark, High contrast, Follow
+  system) with the current one chosen, kept for the next start; popovers sit on `surface-3` and take
+  the strong border in dark.
+- **GST returns** (F-41) opens the month whose GSTR-1 is next due and names the date; the screen has
+  no filing status to go by, so a return filed early still opens until its due date.
+- **Home chart** (F-43): an axis with round figures and a text alternative naming each month's figure.
+- **Setup** (F-32): Type starts empty; Continue asks for it.
+- **DELIBERATE (product over review, F-31)** Backups keeps an explicit Save: "Press Ctrl+A to save the
+  backup schedule" (<https://help.tallysolutions.com/local-backup/>, read 2026-12-05).
+- **DELIBERATE (F-39)** a negative figure keeps the hyphen-minus: a figure copied or exported with a
+  true minus sign is read as text by spreadsheets.
 
 ## Round s30: one save notice, cancel and delete
 
@@ -2965,3 +2973,21 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   said with its reason and offers no way to confirm.
 - **DELIBERATE** the TDS, payroll and challan screens keep the note in their own page: they post from
   a working, not from a voucher form.
+
+## Round s30: save, regions, company details
+
+- **MATCHES** (F-10) Save is enabled by the engine's own check of the draft, and says its reason when
+  it is not.
+- **MATCHES** (F-23) a voucher's totals are the engine's, over the lines entered so far.
+- **DELIBERATE (look, F-13)** Ctrl+Shift+F6 moves the keyboard between the content, the sidebar and
+  the top bar; Tab stays inside the one it is in. The product has no such regions and its key list
+  gives none (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-05). No
+  control takes the keyboard by itself when a screen opens, except where its form says so.
+- **MATCHES** (F-25) F11 and Alt+K open the open company's details, which can be altered. **DELIBERATE**
+  "sources silent" on what a change may not do; ours refuses what would make a saved figure wrong:
+  another financial year, another books date once there are vouchers or opening balances, another
+  state or registration type (regular or composition) once vouchers carry GST, and switching off a feature in use.
+- **NOT BUILT** changing between regular and composition in the middle of the books: every return is
+  worked out from the company's one registration type, for every period. The product's own page for it
+  found so far is of its earlier release
+  (<https://help.tallysolutions.com/article/Tally.ERP9/Tax_India/gst_composition/gst_registration_change.htm>).

@@ -71,6 +71,8 @@ fn what_the_books_rest_on_does_not_change() {
     assert!(why.contains("opening balance"), "{why}");
     let why = refused(&mut api, |c| c.state = StateCode::new(24).unwrap());
     assert!(why.contains("GST"), "{why}");
+    let why = refused(&mut api, |c| c.registrations[0].composition = true);
+    assert!(why.contains("registration type"), "{why}");
     let why = refused(&mut api, |c| c.features.inventory = false);
     assert!(why.contains("stock items"), "{why}");
     let why = refused(&mut api, |c| c.features.gst = false);

@@ -228,7 +228,7 @@ impl TypeAhead {
 
 /// A key or typed text, also from an input method (Hindi and other Indic keyboards commit their
 /// text that way): what a field takes.
-fn is_typing(event: &egui::Event) -> bool {
+pub(crate) fn is_typing(event: &egui::Event) -> bool {
     matches!(
         event,
         egui::Event::Text(_)

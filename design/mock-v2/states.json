@@ -238,6 +238,39 @@
    "description": "The default Home with every word the app translates shown in Hindi; figures, dates and digit grouping unchanged."
   },
   {
+   "id": "small.balance-sheet.default",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=default",
+   "title": "Balance sheet, smallest window",
+   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.",
+   "viewport": {
+    "width": 800,
+    "height": 520
+   }
+  },
+  {
+   "id": "small.home.default",
+   "kind": "happy",
+   "hash": "screen=home&state=default",
+   "title": "Home, smallest window",
+   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.",
+   "viewport": {
+    "width": 800,
+    "height": 520
+   }
+  },
+  {
+   "id": "small.sales-invoice.default",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=default",
+   "title": "Sales invoice, smallest window",
+   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.",
+   "viewport": {
+    "width": 800,
+    "height": 520
+   }
+  },
+  {
    "id": "hi.sales-invoice.default",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=default&lang=hi",
@@ -1678,6 +1711,13 @@
    "hash": "screen=setup&state=company",
    "title": "Setup, company details",
    "description": "Name, GSTIN (fills state), financial year April to March, books begin date."
+  },
+  {
+   "id": "setup.company-new",
+   "kind": "happy",
+   "hash": "screen=setup&state=company-new",
+   "title": "Setup, company details to fill in",
+   "description": "The company step as it opens: nothing is filled in or chosen; Type and State say Choose."
   },
   {
    "id": "setup.company-state-list",

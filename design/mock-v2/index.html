@@ -123,6 +123,14 @@ main{grid-area:main;overflow:auto;min-width:0;position:relative}
 .crumbs{display:flex;gap:6px;align-items:center;color:var(--text-3);font-size:var(--t-meta);margin-bottom:6px}
 .crumbs button{color:var(--text-2)} .crumbs button:hover{color:var(--accent);text-decoration:underline}
 .phead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
+/* A small window (UX review F-18): the actions go under the title, and the line under the balance sheet stays one line. */
+@media(max-width:1023px){.phead{flex-direction:column;align-items:flex-start;gap:8px}.phead .actions{align-self:flex-end}
+ .g4{grid-template-columns:1fr 1fr!important}.g2{grid-template-columns:1fr!important}
+ nav.side button{flex-shrink:0}nav.side .foot{display:none}nav.side{scrollbar-width:none}
+ .top .chip[data-cmd="date"],.top .chip.lock{display:none}.search{min-width:0;flex:0 1 178px;margin:0 0 0 auto}.search span:first-child{min-width:0;overflow:hidden}
+ #stage:has(>.vsheet){overflow-x:auto}.vsheet{min-width:860px}
+ .keys>span:not(.right):nth-child(n+5){display:none}.keys .right{flex-shrink:0}}
+@media(max-height:639px){#report-body>.spread{position:sticky;bottom:0;background:var(--surface);height:32px;padding:0 16px!important;overflow:hidden;white-space:nowrap}#report-body>.spread>.meta{overflow:hidden;text-overflow:ellipsis}}
 .phead p{color:var(--text-2);margin-top:3px}
 .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:var(--r-s);border:var(--bw) solid var(--border-strong);background:var(--surface);color:var(--text);font-weight:500;white-space:nowrap}
@@ -431,6 +439,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"ai.purchase-bill.cloud-reading","kind":"loading","hash":"screen=purchase-bill&state=cloud-reading&ai=on","title":"Bill photo, read by your cloud provider (later release)","description":"After Send: the request is with the user's cloud provider. Esc cancels; an answer that arrives after it is not kept. Every value read back needs review."},
  {"id":"ai.purchase-bill.cloud-declined","kind":"empty","hash":"screen=purchase-bill&state=cloud-declined&ai=on","title":"Bill photo, not sent (later release)","description":"Esc on the confirmation: nothing left this computer and the refusal is in the AI activity log. Another bill can be read, or the bill typed."},
  {"id":"hi.home.default","kind":"happy","hash":"screen=home&state=default&lang=hi","title":"Home, Hindi","description":"The default Home with every word the app translates shown in Hindi; figures, dates and digit grouping unchanged."},
+ {"id":"small.balance-sheet.default","kind":"happy","hash":"screen=balance-sheet&state=default","title":"Balance sheet, smallest window","description":"The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.","viewport":{"width":800,"height":520}},
+ {"id":"small.home.default","kind":"happy","hash":"screen=home&state=default","title":"Home, smallest window","description":"The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.","viewport":{"width":800,"height":520}},
+ {"id":"small.sales-invoice.default","kind":"happy","hash":"screen=sales-invoice&state=default","title":"Sales invoice, smallest window","description":"The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.","viewport":{"width":800,"height":520}},
  {"id":"hi.sales-invoice.default","kind":"happy","hash":"screen=sales-invoice&state=default&lang=hi","title":"Sales invoice, Hindi","description":"The intra-state item invoice in Hindi."},
  {"id":"hi.sales-invoice.print-preview","kind":"happy","hash":"screen=sales-invoice&state=print-preview&lang=hi","title":"Sales invoice, print preview, Hindi","description":"The print preview chrome in Hindi; the printed page stays English (the PDF font is Latin-only)."},
  {"id":"hi.masters.ledgers","kind":"happy","hash":"screen=masters&state=ledgers&lang=hi","title":"Masters, ledgers, Hindi","description":"The ledger list in Hindi."},
@@ -637,6 +648,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"keys.standard","kind":"happy","hash":"screen=keys&state=standard","title":"Keyboard map, standard preset","description":"Same map with the standard desktop preset (Ctrl+S, Ctrl+N)."},
  {"id":"setup.welcome","kind":"happy","hash":"screen=setup&state=welcome","title":"First run, welcome","description":"Create a company, import from another app, open a file or try the sample."},
  {"id":"setup.company","kind":"happy","hash":"screen=setup&state=company","title":"Setup, company details","description":"Name, GSTIN (fills state), financial year April to March, books begin date."},
+ {"id":"setup.company-new","kind":"happy","hash":"screen=setup&state=company-new","title":"Setup, company details to fill in","description":"The company step as it opens: nothing is filled in or chosen; Type and State say Choose."},
  {"id":"setup.company-state-list","kind":"happy","hash":"screen=setup&state=company-state-list","title":"Setup, State type-ahead","description":"State takes the keyboard and lists the states as you type: Mah (or the code 27) lists 27 Maharashtra; Enter chooses it and moves on, the first Esc closes the list."},
  {"id":"setup.company-composition","kind":"happy","hash":"screen=setup&state=company-composition","title":"Setup, composition company","description":"Registration type Composition: the CMP-02 category replaces the GST filing choice; the company files CMP-08 every quarter and GSTR-4 every year."},
  {"id":"setup.gstin-error","kind":"validation-error","hash":"screen=setup&state=gstin-error","title":"Setup, GSTIN error","description":"GSTIN state code does not match the chosen state; the fix is named."},
@@ -1447,7 +1459,7 @@ function render(){
   let scr=def, st=state;
   if(p.screen==='palette'){scr=SCREENS[p.base]||SCREENS.home;st=scr.default}
   renderShell(p,scr,st);
-  railOn=p.rail==='1'; $('#app').classList.toggle('rail',railOn);
+  railOn=p.rail==='1'||innerWidth<1024; $('#app').classList.toggle('rail',railOn);
   $('#stage').innerHTML=tabStripFor(p)+scr.render(st,p); $('#main').scrollTop=0;
   if(scr.mount)scr.mount(st,p);
   if(p.screen==='palette')SCREENS.palette.mount(null,p);
@@ -3726,7 +3738,7 @@ SCREENS.company={title:'Company details',default:'details',
   return head+note+`<div class="card pad"><div class="vhead" style="padding:0;border:0">
    <div class="fld span2"><label>Company name</label><input value="${esc(st==='changed'?'Godavari Pumps':CO.name)}"></div><div class="fld span2"><label>Mailing name</label><input value="" placeholder="The company name"></div>
    <div class="fld span2"><label>Address</label><textarea rows="2">${esc(CO.city)}</textarea></div><div class="fld"><label>PIN code</label><input value="" inputmode="numeric"></div><div class="fld"><label>Type</label><input value="Partnership firm"></div>
-   <div class="fld span2"><label>GSTIN</label><input value="${CO.gstin}"><span class="hint">${badge('Check character OK','b-ok','check')} PAN ${CO.gstin.slice(2,12)} · the state comes from the GSTIN</span></div><div class="fld"><label>State</label><input value="27 Maharashtra"></div><div class="fld"></div>
+   <div class="fld span2"><label>GSTIN</label><input value="${CO.gstin}"><span class="hint">${badge('Check character OK','b-ok','check')} PAN ${CO.gstin.slice(2,12)} · the state comes from the GSTIN</span></div><div class="fld"><label>State</label><input value="27 Maharashtra"></div><div class="fld"><label>Registration type</label><input value="Regular"></div>
    <div class="fld span2"><label>Financial year</label><div class="ro">1 Apr 2026 to 31 Mar 2027 ${prov('rule','April to March')}</div></div><div class="fld span2"><label>Books begin from</label><input value="1 Apr 2026"></div></div></div>
    <div class="card pad" style="margin-top:14px"><h2>Features ${kb('F11')}</h2><table class="t" style="margin-top:6px"><tbody>${[['Inventory','Stock items, quantities and stock value in the balance sheet.',!off],['GST','Tax on invoices, GSTR-1 and GSTR-3B data, 2B matching.',1],['Bank reconciliation','Import statements and match lines to vouchers.',1],['Bill-wise tracking','Track each invoice until it is paid; ageing and reminders.',1],['Cost centres','Split expenses by branch or project.',0]].map(([t,d,on])=>`<tr><td style="width:44px"><span class="switch" role="switch" aria-checked="${!!on}" aria-label="${t}"></span></td><td><b>${t}</b><div class="t2">${d}</div></td></tr>`).join('')}</tbody></table></div>`},
  cmd(c){if(c==='co-save')toast('Company details saved.')},
@@ -3737,7 +3749,7 @@ SCREENS.company={title:'Company details',default:'details',
 /* S29 (UX review F-05): release 1.0.0 ships no keyboard presets and no AI, so setup has no step for either; the AI
    step comes back with AI_IN_RELEASE. Five steps: Start, Company, Features, Backup, Done. */
 const setupSteps=()=>[['welcome','Start'],['company','Company'],['features','Features'],...(AI_IN_RELEASE?[['ai','AI and privacy']]:[]),['backup','Backup'],['done','Done']];
-const stepIdx=st=>setupSteps().findIndex(s=>s[0]===(st==='gstin-error'||st==='company-composition'||st==='company-state-list'?'company':st));
+const stepIdx=st=>setupSteps().findIndex(s=>s[0]===(st==='gstin-error'||st==='company-composition'||st==='company-state-list'||st==='company-new'?'company':st));
 const optCard=(on,icon,title,text,extra,go)=>`<button class="opt-card" role="radio" aria-checked="${on}" ${go?`data-go="${go}"`:''}>${ic(icon)}<div><b>${title}</b><p>${text}</p>${extra||''}</div></button>`;
 SCREENS.setup={title:'Company setup',default:'welcome',
  render(st){const i=stepIdx(st);
@@ -3746,11 +3758,11 @@ SCREENS.setup={title:'Company setup',default:'welcome',
   let pane='';
   if(st==='welcome')pane=`<h1>Welcome to Ledgerly</h1><p class="t2" style="margin:6px 0 18px">Accounting, GST and bank reconciliation on your own computer. Your books are a file you own.</p>
    <div class="grid g2">${optCard(true,'plus','Create a company','About 3 minutes. Name, GSTIN, financial year.')}${optCard(false,'upload','Import from another accounting app','A whole company from a running app, or masters and vouchers from an XML file. Create the company first; a summary shows what went in.','',hashFor('import'))}${optCard(false,'file','Open a Ledgerly file','From a backup or another computer.')}${optCard(false,'eye','Try the sample company','Godavari Drip & Pump Works, fictional data. Nothing you do there is kept.')}</div>${nav('company','Create a company')}`;
-  if(st==='company'||st==='gstin-error'||st==='company-composition'||st==='company-state-list'){const bad=st==='gstin-error';const comp=st==='company-composition';const ta=st==='company-state-list';const g=gstinCheck(CO.gstin);
+  if(st==='company'||st==='gstin-error'||st==='company-composition'||st==='company-state-list'||st==='company-new'){const neu=st==='company-new';const bad=st==='gstin-error';const comp=st==='company-composition';const ta=st==='company-state-list';const g=gstinCheck(CO.gstin);
    pane=`<h1>Your company</h1><p class="t2" style="margin:6px 0 18px">You can change all of this later except the financial year start.</p><div class="vhead" style="padding:0;border:0">
-    <div class="fld span2"><label>Company name</label><input value="${esc(CO.name)}"></div><div class="fld"><label>Type</label><input value="Partnership firm"></div><div class="fld"><label>City</label><input value="Pune"></div>
-    <div class="fld span2"><label for="s-gstin">GSTIN</label><input id="s-gstin" value="${CO.gstin}" class="${bad?'invalid':''}" aria-invalid="${bad}">${bad?`<span class="err" role="alert">${ic('x')}This GSTIN starts with 27 (Maharashtra), but the state is set to 24 Gujarat. Change the state to Maharashtra, or check the first two digits.</span>`:`<span class="hint">${badge('Check character OK','b-ok','check')} PAN ZZZZZ0000Z · the state comes from the GSTIN</span>`}</div>
-    ${ta?`<div class="fld" style="position:relative"><label>State</label><input aria-label="State" value="Mah" style="outline:2px solid var(--accent);border-color:var(--accent)"><div class="ta open" style="position:absolute;left:0;top:58px;margin:0;z-index:5" role="listbox"><div class="cap">State</div><div class="opt hi" role="option">27 Maharashtra</div></div></div>`:`<div class="fld"><label>State</label><input value="${bad?'24 Gujarat':'27 Maharashtra'}" class="${bad?'invalid':''}"></div>`}<div class="fld"><label>Registration type</label><input value="${comp?'Composition':'Regular'}"></div>
+    <div class="fld span2"><label>Company name</label><input value="${neu?'':esc(CO.name)}"></div><div class="fld"><label>Type</label><input value="${neu?'':'Partnership firm'}" placeholder="Choose…"></div><div class="fld"><label>City</label><input value="${neu?'':'Pune'}"></div>
+    <div class="fld span2"><label for="s-gstin">GSTIN</label><input id="s-gstin" value="${neu?'':CO.gstin}" class="${bad?'invalid':''}" aria-invalid="${bad}">${bad?`<span class="err" role="alert">${ic('x')}This GSTIN starts with 27 (Maharashtra), but the state is set to 24 Gujarat. Change the state to Maharashtra, or check the first two digits.</span>`:`<span class="hint">${neu?'Leave blank if the business is not registered for GST yet.':badge('Check character OK','b-ok','check')+' PAN ZZZZZ0000Z · the state comes from the GSTIN'}</span>`}</div>
+    ${ta?`<div class="fld" style="position:relative"><label>State</label><input aria-label="State" value="Mah" style="outline:2px solid var(--accent);border-color:var(--accent)"><div class="ta open" style="position:absolute;left:0;top:58px;margin:0;z-index:5" role="listbox"><div class="cap">State</div><div class="opt hi" role="option">27 Maharashtra</div></div></div>`:`<div class="fld"><label>State</label><input value="${neu?'':bad?'24 Gujarat':'27 Maharashtra'}" placeholder="Choose…" class="${bad?'invalid':''}"></div>`}<div class="fld"><label>Registration type</label><input value="${comp?'Composition':'Regular'}"></div>
     ${comp?`<div class="fld span2"><label>Composition category</label><input value="Manufacturer"><span class="hint">As declared in CMP-02. CMP-08 every quarter, GSTR-4 every year; sales are bills of supply with no tax.</span></div><div class="fld span2"></div>`:`<div class="fld"><label>GST filing</label><input value="Monthly"></div><div class="fld span2"></div><div class="fld"></div>`}
     <div class="fld span2"><label>Financial year</label><div class="ro">1 Apr 2026 to 31 Mar 2027 ${prov('rule','April to March')}</div></div><div class="fld span2"><label>Books begin from</label><input value="1 Apr 2026"><span class="hint">Use a later date if you are moving in mid-year; opening balances go on this date.</span></div></div>${nav('features')}`}
   if(st==='features')pane=`<h1>What do you need?</h1><p class="t2" style="margin:6px 0 18px">Turn on only what you use. Each one adds fields and screens. ${kb('F11')} changes this later.</p>

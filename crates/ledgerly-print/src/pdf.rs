@@ -12,7 +12,7 @@
 //! party ledger before they are shown (rule A1). What it cannot print it refuses with
 //! [`PrintError::Unsupported`], never a blank or a guess:
 //!
-//! * characters outside plain ASCII (the built-in Helvetica font covers nothing else);
+//! * a character no built-in font has;
 //! * a voucher that is not a sales invoice, credit note or debit note, or is optional or
 //!   cancelled;
 //! * a company with several GSTINs or a composition registration;
@@ -953,13 +953,18 @@ mod page {
     //!
     //! All layout is whole points in `i32`, measured from the top-left of the page. Floats appear
     //! only at the `pdf-writer` boundary, converted from integers with `f32::from` (rule A3: no float
-    //! arithmetic). Text uses the built-in Helvetica and Helvetica-Bold fonts with `WinAnsiEncoding`;
-    //! only plain ASCII (code points 32 to 126) can be printed. Any other character is reported as
-    //! [`PrintError::Unsupported`] instead of being replaced (rule A1).
+    //! arithmetic). Plain ASCII uses the built-in Helvetica and Helvetica-Bold fonts with
+    //! `WinAnsiEncoding`; a line with any other character is drawn with embedded fonts
+    //! ([`crate::shaped`]). A character no font has is reported as [`PrintError::Unsupported`]
+    //! instead of being replaced (rule A1).
+
+    use std::collections::BTreeSet;
 
     use pdf_writer::{Content, Name, Pdf, Rect, Ref, Str};
+    use unicode_segmentation::UnicodeSegmentation;
 
     use crate::setup::{PrintSetup, setup_error};
+    use crate::shaped;
     use crate::template::PrintError;
 
     /// Page margin in points.
@@ -1005,6 +1010,12 @@ mod page {
 
     /// Width of `text` in points at `size`. Bold text is estimated 10 percent wider.
     pub(super) fn text_width(text: &str, size: i32, bold: bool) -> i32 {
+        if let Some(units) = shaped::needed(text)
+            .then(|| shaped::width(text, bold))
+            .flatten()
+        {
+            return units.saturating_mul(size) / 1000;
+        }
         let mut units: i32 = 0;
         for ch in text.chars() {
             let width = u8::try_from(ch)
@@ -1052,12 +1063,13 @@ mod page {
                 word.clone_into(&mut current);
                 continue;
             }
-            for ch in word.chars() {
+            // A letter is kept with its vowel signs and joined letters.
+            for ch in word.graphemes(true) {
                 let mut next = current.clone();
-                next.push(ch);
+                next.push_str(ch);
                 if text_width(&next, size, bold) > max_width && !current.is_empty() {
                     lines.push(std::mem::take(&mut current));
-                    current.push(ch);
+                    current.push_str(ch);
                 } else {
                     current = next;
                 }
@@ -1096,7 +1108,7 @@ mod page {
     /// One thing drawn on a page, as written into the PDF.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum PageItem {
-        /// A line of text in Helvetica (bold or regular).
+        /// A line of text (bold or regular).
         Text {
             /// Left edge.
             x: i32,
@@ -1203,14 +1215,6 @@ mod page {
         pub(super) align: Align,
     }
 
-    fn refuse_char(ch: char) -> PrintError {
-        PrintError::Unsupported {
-            reason: format!(
-                "the character {ch:?} cannot be printed: the built-in font covers plain ASCII only"
-            ),
-        }
-    }
-
     fn push_text(
         ops: &mut Vec<Op>,
         x: i32,
@@ -1219,8 +1223,8 @@ mod page {
         bold: bool,
         text: &str,
     ) -> Result<(), PrintError> {
-        if let Some(bad) = text.chars().find(|c| !matches!(c, ' '..='~')) {
-            return Err(refuse_char(bad));
+        if shaped::needed(text) {
+            shaped::check(text, bold)?;
         }
         ops.push(Op::Text {
             x,
@@ -1565,7 +1569,11 @@ mod page {
         Ok((Ref::new(page), Ref::new(page + 1)))
     }
 
-    fn content_stream(height: i32, ops: &[Op]) -> Vec<u8> {
+    fn content_stream(
+        height: i32,
+        ops: &[Op],
+        used: &mut BTreeSet<usize>,
+    ) -> Result<Vec<u8>, PrintError> {
         let mut content = Content::new();
         for op in ops {
             match op {
@@ -1580,7 +1588,11 @@ mod page {
                     content.begin_text();
                     content.set_font(Name(font), pt(*size));
                     content.next_line(pt(*x), pt(height.saturating_sub(*baseline)));
-                    content.show(Str(text.as_bytes()));
+                    if shaped::needed(text) {
+                        shaped::draw(&mut content, *size, *bold, text, used)?;
+                    } else {
+                        content.show(Str(text.as_bytes()));
+                    }
                     content.end_text();
                 }
                 Op::Rule { x1, x2, y } => {
@@ -1601,8 +1613,7 @@ mod page {
                 }
             }
         }
-        let buf = content.finish();
-        buf.to_vec()
+        Ok(content.finish().to_vec())
     }
 
     fn write_pdf(width: i32, height: i32, pages: &[Vec<Op>]) -> Result<Vec<u8>, PrintError> {
@@ -1619,7 +1630,14 @@ mod page {
             .base_font(Name(b"Helvetica-Bold"))
             .encoding_predefined(Name(b"WinAnsiEncoding"));
         let mut kids = Vec::with_capacity(pages.len());
-        for (index, ops) in pages.iter().enumerate() {
+        let mut used = BTreeSet::new();
+        let streams = pages
+            .iter()
+            .map(|ops| content_stream(height, ops, &mut used))
+            .collect::<Result<Vec<_>, _>>()?;
+        // The embedded fonts are numbered after the last page's objects.
+        let embedded = page_refs(pages.len())?.0.get();
+        for (index, data) in streams.iter().enumerate() {
             let (page_ref, content_ref) = page_refs(index)?;
             kids.push(page_ref);
             {
@@ -1627,14 +1645,16 @@ mod page {
                 page.parent(tree)
                     .media_box(Rect::new(0.0, 0.0, pt(width), pt(height)))
                     .contents(content_ref);
-                page.resources()
-                    .fonts()
-                    .pair(Name(b"F1"), regular)
-                    .pair(Name(b"F2"), bold);
+                let mut resources = page.resources();
+                let mut fonts = resources.fonts();
+                fonts.pair(Name(b"F1"), regular).pair(Name(b"F2"), bold);
+                for (name, font) in shaped::resources(&used, embedded) {
+                    fonts.pair(Name(name.as_bytes()), font);
+                }
             }
-            let data = content_stream(height, ops);
-            pdf.stream(content_ref, &data);
+            pdf.stream(content_ref, data);
         }
+        shaped::embed(&mut pdf, &used, embedded)?;
         let count = i32::try_from(kids.len()).map_err(|_| too_large())?;
         pdf.pages(tree).kids(kids).count(count);
         Ok(pdf.finish())
@@ -2138,8 +2158,7 @@ fn report_weights(page: &ReportPage, width: i32) -> Vec<i32> {
 /// heading repeated on each page and "Page n of N" at the foot.
 ///
 /// # Errors
-/// [`PrintError::Unsupported`] for a character outside plain ASCII (the built-in font covers
-/// nothing else), and [`PrintError::Render`] when a row does not have one cell per heading, so a
+/// [`PrintError::Unsupported`] for a character no built-in font has, and [`PrintError::Render`] when a row does not have one cell per heading, so a
 /// figure is never printed under the wrong heading.
 pub fn render_report(page: &ReportPage) -> Result<Vec<u8>, PrintError> {
     render_report_pages(page).map(|doc| doc.pdf)

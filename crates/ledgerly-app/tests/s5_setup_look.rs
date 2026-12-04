@@ -264,7 +264,10 @@ fn company_script(file: &str) -> Vec<Event> {
         key(Key::Enter),
         Event::Text("Godavari Drip & Pump Works".to_owned()),
     ];
-    events.extend([key(Key::Tab), key(Key::Tab)]);
+    // Type starts empty; Enter chooses it and moves to City.
+    events.push(key(Key::Tab));
+    events.push(Event::Text("Partnership".to_owned()));
+    events.push(key(Key::Enter));
     events.push(Event::Text("Pune".to_owned()));
     events.push(key(Key::Tab));
     // index.html:1868, the mock's GSTIN; its first two digits fill the state.

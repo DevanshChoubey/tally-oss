@@ -582,6 +582,9 @@ fn grid<T>(ui: &mut Ui, items: &[T], per_row: usize, draw: &mut impl FnMut(&mut 
     let per_row = per_row.max(1);
     for (row_no, row) in items.chunks(per_row).enumerate() {
         let first = row_no * per_row;
+        if row_no > 0 {
+            ui.add_space(SPACE_3 - ui.spacing().item_spacing.y);
+        }
         ui.columns(per_row, |cols| {
             for (col, (offset, item)) in cols.iter_mut().zip(row.iter().enumerate()) {
                 draw(col, first + offset, item);

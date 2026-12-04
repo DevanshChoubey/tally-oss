@@ -173,26 +173,24 @@ impl StockJournalScreen {
             };
             // The sheet scrolls when it is taller than the window (the mock scrolls its page), so
             // the narration and the note at its foot are never cut off.
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    sheet::sheet(ui, |ui| {
-                        if self.mfg.is_some() {
-                            self.draw_mfg(ui, base, masters, &mut cx);
-                        } else {
-                            self.draw_date(ui, base, &mut cx);
-                            for side in [JournalSide::Source, JournalSide::Destination] {
-                                self.draw_side(ui, base, masters, side, &mut cx);
-                            }
+            sheet::scroll(ui, sheet::ITEMS_MIN_WIDTH, |ui| {
+                sheet::sheet(ui, |ui| {
+                    if self.mfg.is_some() {
+                        self.draw_mfg(ui, base, masters, &mut cx);
+                    } else {
+                        self.draw_date(ui, base, &mut cx);
+                        for side in [JournalSide::Source, JournalSide::Destination] {
+                            self.draw_side(ui, base, masters, side, &mut cx);
                         }
-                        let note = self.mfg_note(masters);
-                        let batches = [JournalSide::Source, JournalSide::Destination]
-                            .iter()
-                            .flat_map(|&side| self.draft.rows(side))
-                            .any(|r| super::draft::batch_item(masters, r).is_some());
-                        self.draw_foot(ui, base, &mut cx, (note.as_ref(), batches));
-                    });
+                    }
+                    let note = self.mfg_note(masters);
+                    let batches = [JournalSide::Source, JournalSide::Destination]
+                        .iter()
+                        .flat_map(|&side| self.draft.rows(side))
+                        .any(|r| super::draft::batch_item(masters, r).is_some());
+                    self.draw_foot(ui, base, &mut cx, (note.as_ref(), batches));
                 });
+            });
         });
         if let Some(anchor) = anchor
             && !labels.is_empty()
@@ -234,6 +232,10 @@ impl StockJournalScreen {
         }
         let before = self.focus;
         let had_events = !events.is_empty();
+        self.keyboard_on = events.iter().find_map(|e| match e {
+            Event::Focus(at) => Some(*at),
+            Event::Typed | Event::Submit(_) | Event::Pick(_) => None,
+        });
         for event in events {
             match event {
                 Event::Focus(at) => {

@@ -380,10 +380,9 @@ impl Shell {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let choice = self.palette_panel(ui);
-        // Whatever key the palette did not use this frame is not passed to the screen under it.
-        ui.input_mut(|i| {
-            i.events.retain(|e| !matches!(e, egui::Event::Key { .. }));
-        });
+        // Nothing typed into the palette is passed to the screen under it, which may be holding
+        // keys for its next field.
+        ui.input_mut(|i| i.events.retain(|e| !crate::ui::form::is_typing(e)));
         if let Some(choice) = choice {
             self.pick(&choice);
         }

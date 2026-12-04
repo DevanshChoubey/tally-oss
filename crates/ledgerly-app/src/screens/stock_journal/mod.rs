@@ -79,6 +79,10 @@ pub struct StockJournalScreen {
     pub draft: JournalDraft,
     focus: JournalField,
     focus_pending: bool,
+    /// Keys typed while the keyboard moves to the next field (UX review F-23).
+    type_ahead: crate::ui::form::TypeAhead,
+    /// The field that had the keyboard when the last frame drew it.
+    keyboard_on: Option<JournalField>,
     pick: usize,
     notice: Option<JournalNotice>,
     confirm_discard: bool,
@@ -218,6 +222,8 @@ impl StockJournalScreen {
             draft: JournalDraft::new(type_id, format_entry_date(today)),
             focus: JournalField::Item(JournalSide::Source, 0),
             focus_pending: true,
+            type_ahead: crate::ui::form::TypeAhead::default(),
+            keyboard_on: None,
             pick: 0,
             notice: None,
             confirm_discard: false,
@@ -821,6 +827,9 @@ impl Screen for StockJournalScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
+        let settled =
+            self.confirm_discard || (!self.focus_pending && self.keyboard_on == Some(self.focus));
+        self.type_ahead.begin(ui.ctx(), settled);
         self.drive_post(ui, ctx);
         self.drive_mfg(ui, ctx);
         self.drive_number(ui, ctx);

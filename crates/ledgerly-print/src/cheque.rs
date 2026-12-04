@@ -22,7 +22,7 @@
 //! the cheque; text wraps inside `width_mm`, each further line one line lower. The date prints as
 //! `DD-MM-YYYY`, the figures as Indian digit grouping with two decimals, and the words as
 //! `ledgerly_core::format::amount_in_words` writes them, all at 10 points in Helvetica. Text that
-//! would run past the cheque's edge, and characters outside plain ASCII, are refused.
+//! would run past the cheque's edge, and characters no built-in font has, are refused.
 
 use ledgerly_core::format::{amount_in_words, format_inr};
 use ledgerly_core::{Date, Paise};
@@ -123,7 +123,7 @@ fn points(mm: u16) -> i32 {
 /// Prints the cheque on one page the size of the cheque.
 ///
 /// # Errors
-/// [`PrintError::Unsupported`] for a character outside plain ASCII, and
+/// [`PrintError::Unsupported`] for a character no built-in font has, and
 /// [`PrintError::Render`] when wrapped text would run past the bottom of the cheque.
 pub fn render_cheque(
     layout: &ChequeLayout,

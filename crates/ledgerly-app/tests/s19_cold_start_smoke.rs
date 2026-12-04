@@ -86,6 +86,13 @@ fn keys(ctx: &Context, shell: &mut Shell, ks: &[Key]) {
     }
 }
 
+/// Type starts empty; Enter chooses it and moves to City.
+fn choose_partnership(ctx: &Context, shell: &mut Shell) {
+    keys(ctx, shell, &[Key::Tab]);
+    type_text(ctx, shell, "Partnership");
+    keys(ctx, shell, &[Key::Enter]);
+}
+
 #[test]
 fn a_fresh_install_reaches_the_welcome_and_creates_a_company_with_ai_off() {
     let home = std::env::var_os("LEDGERLY_SMOKE_HOME").map_or_else(
@@ -106,7 +113,7 @@ fn a_fresh_install_reaches_the_welcome_and_creates_a_company_with_ai_off() {
         "the first screen is not the welcome: {first:?}"
     );
 
-    // The sidebar names the release (it reads the crate version). A release bump updates this.
+    // The sidebar names the release (the crate version). A release bump updates this.
     assert!(
         first.iter().any(|t| t == "Ledgerly 1.0.0"),
         "the sidebar does not say Ledgerly 1.0.0: {first:?}"
@@ -115,7 +122,7 @@ fn a_fresh_install_reaches_the_welcome_and_creates_a_company_with_ai_off() {
     // Welcome: Enter takes the default card (Create a company). Then the company step.
     keys(&ctx, &mut shell, &[Key::Enter]);
     type_text(&ctx, &mut shell, "Smoke Test Traders");
-    keys(&ctx, &mut shell, &[Key::Tab, Key::Tab]);
+    choose_partnership(&ctx, &mut shell);
     type_text(&ctx, &mut shell, "Pune");
     keys(&ctx, &mut shell, &[Key::Tab]);
     type_text(&ctx, &mut shell, "27ZZZZZ0000Z1ZQ");

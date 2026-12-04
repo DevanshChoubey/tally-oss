@@ -13,9 +13,11 @@
     reason = "layout arithmetic in points; no figure of the books is computed here"
 )]
 
+use egui::scroll_area::ScrollAreaOutput;
 use egui::{
     Align, Align2, Area, Color32, CornerRadius, FontId, Frame, Id, InnerResponse, Layout, Margin,
-    Order, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
+    Order, Rect, Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2,
+    vec2,
 };
 
 use crate::theme::{
@@ -72,6 +74,27 @@ pub fn sheet<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R>
         .shadow(shadow_1(k))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            add(ui)
+        })
+}
+
+/// The narrowest an item table is drawn: it needs this much to show every figure.
+pub const ITEMS_MIN_WIDTH: f32 = 860.0;
+
+/// The room a voucher's sheet scrolls in (the mock scrolls its page): down when it is taller than
+/// the window, so its foot is never cut off, and across when the window is narrower than
+/// `min_width` (UX review F-18). The field typed in is scrolled into view.
+pub fn scroll<R>(
+    ui: &mut Ui,
+    min_width: f32,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> ScrollAreaOutput<R> {
+    let width = ui.available_width().max(min_width);
+    let narrow = ui.available_width() < min_width;
+    ScrollArea::new([narrow, true])
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.set_max_width(width);
             add(ui)
         })
 }

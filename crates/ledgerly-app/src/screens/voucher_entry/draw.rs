@@ -856,13 +856,15 @@ impl VoucherEntryScreen {
                 events: &mut events,
                 anchor: &mut anchor,
             };
-            sheet::sheet(ui, |ui| {
-                self.draw_head(ui, base, masters, &mut cx);
-                self.draw_table(ui, base, masters, &mut cx);
-                self.draw_foot(ui, base, masters, &mut cx);
+            sheet::scroll(ui, 0.0, |ui| {
+                sheet::sheet(ui, |ui| {
+                    self.draw_head(ui, base, masters, &mut cx);
+                    self.draw_table(ui, base, masters, &mut cx);
+                    self.draw_foot(ui, base, masters, &mut cx);
+                });
+                self.draw_bill_panel(ui, base, &mut cx);
+                self.draw_cost_panel(ui, base, masters, &mut cx);
             });
-            self.draw_bill_panel(ui, base, &mut cx);
-            self.draw_cost_panel(ui, base, masters, &mut cx);
         });
         if let Some(anchor) = anchor
             && !items.is_empty()

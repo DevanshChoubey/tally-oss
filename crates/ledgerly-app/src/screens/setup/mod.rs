@@ -116,7 +116,8 @@ pub struct SetupScreen {
     /// Company name.
     name: String,
     /// Company type.
-    kind: EntityKind,
+    /// `None` until the user chooses one: a pre-filled guess gets accepted unread (F-32).
+    kind: Option<EntityKind>,
     /// City, kept as the first address line.
     city: String,
     /// GSTIN text; may be blank.
@@ -320,7 +321,7 @@ impl SetupScreen {
             step: Step::Welcome,
             fy_start,
             name: String::new(),
-            kind: EntityKind::Partnership,
+            kind: None,
             city: String::new(),
             gstin: String::new(),
             gstin_seen: String::new(),
@@ -380,9 +381,12 @@ impl SetupScreen {
             .ok_or_else(|| crate::i18n::t("setup.notice.choose_state"))?;
         let fy_end = financial_year_end(self.fy_start)?;
         let books_begin = parse_books_begin(&self.books_begin, self.fy_start, fy_end)?;
+        let kind = self
+            .kind
+            .ok_or_else(|| crate::i18n::t("setup.notice.choose_type"))?;
         Ok(CompanyForm {
             name: self.name.clone(),
-            kind: self.kind,
+            kind,
             city: self.city.clone(),
             gstin: self.gstin.clone(),
             state,
@@ -992,11 +996,8 @@ impl SetupScreen {
     /// The entity type of the company step, a pick field (UX review F-04).
     fn draw_kind_box(&mut self, ui: &mut egui::Ui, w: f32) {
         let options = kind_options();
-        let mut kind = Some(self.kind);
-        pick_in_form(ui, "setup-kind", "setup.field.type", w, &mut kind, &options);
-        if let Some(kind) = kind {
-            self.kind = kind;
-        }
+        let kind = &mut self.kind;
+        pick_in_form(ui, "setup-kind", "setup.field.type", w, kind, &options);
     }
 
     /// The registration type of the company step: Regular or Composition.
@@ -1702,7 +1703,7 @@ fn pick_in_form<T: Copy + PartialEq>(
         w,
         current,
         options,
-        "",
+        &crate::i18n::t("setup.field.choose"),
     );
 }
 

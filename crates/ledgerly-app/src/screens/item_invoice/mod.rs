@@ -646,6 +646,10 @@ pub struct ItemInvoiceScreen {
     recents: Vec<LedgerId>,
     focus: Field,
     focus_pending: bool,
+    /// Keys typed while the keyboard moves to the next field (UX review F-23).
+    type_ahead: crate::ui::form::TypeAhead,
+    /// The field that had the keyboard when the last frame drew it.
+    keyboard_on: Option<Field>,
     pick_index: usize,
     confirm_discard: bool,
     /// The invoice as it stood right after the last save (the party and place carried over), so
@@ -797,6 +801,8 @@ impl ItemInvoiceScreen {
             recents: Vec::new(),
             focus: Field::Party,
             focus_pending: true,
+            type_ahead: crate::ui::form::TypeAhead::default(),
+            keyboard_on: None,
             pick_index: 0,
             confirm_discard: false,
             saved_start: None,

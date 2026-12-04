@@ -42,8 +42,8 @@ fn split_hash(h: &[u8; 32]) -> String {
 /// `verified_on`, as an A4 PDF with its pages.
 ///
 /// # Errors
-/// [`ApiError::Print`] when the page cannot be laid out, for example a file name outside plain
-/// ASCII (the built-in font covers nothing else).
+/// [`ApiError::Print`] when the page cannot be laid out, for example a file name with a
+/// character no built-in font has.
 pub fn print_integrity_certificate(
     report: &VerifyReport,
     file_label: &str,

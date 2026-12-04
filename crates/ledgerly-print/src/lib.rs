@@ -3,6 +3,7 @@
 pub mod cheque;
 pub mod pdf;
 pub mod setup;
+mod shaped;
 pub mod template;
 
 /// The built-in tax invoice template (A4): the header, bill-to details, item and tax tables,

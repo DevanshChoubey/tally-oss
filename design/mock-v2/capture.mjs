@@ -6,7 +6,7 @@
 //
 // Follows the capture contract in DESIGN.md, section 8. It reads states.json and transitions.json,
 // loads each URL fresh in headless Chrome, waits for the page's ready flag, and screenshots the
-// 1280x800 viewport.
+// 1280x800 viewport (a state with a `viewport` of its own is captured at that size).
 // Needs a Chrome and an ffmpeg built with libwebp. GIFs are built with ffmpeg from the transition's frames.
 //
 // It needs google-chrome and ffmpeg on PATH, and no npm packages: Node's built-in WebSocket talks
@@ -109,8 +109,10 @@ const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: t
 const cdp = (method, params) => send(method, params, sessionId);
 await cdp('Page.enable');
 await cdp('Runtime.enable');
-const { width, height } = states.viewport;
-await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+/** Sets the window: a state may have its own size (`viewport`), the rest share the registry's. */
+const size = ({ width, height }) =>
+  cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+await size(states.viewport);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -162,6 +164,7 @@ let count = 0;
 if (!only) rmSync(out, { recursive: true, force: true });
 
 for (const s of states.states.filter((x) => wanted(x.id))) {
+  await size(s.viewport ?? states.viewport);
   for (const theme of states.themes) {
     try {
       await shoot(urlOf(states.url, { hash: s.hash, theme }), join(out, 'states', theme, `${s.id}.webp`));
@@ -172,6 +175,7 @@ for (const s of states.states.filter((x) => wanted(x.id))) {
 }
 console.log();
 
+await size(states.viewport);
 for (const t of transitions.transitions.filter((x) => wanted(x.id))) {
   const hash = t.render === 'start' ? t.start : t.end;
   for (const theme of transitions.themes) {

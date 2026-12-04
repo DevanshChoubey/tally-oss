@@ -9,6 +9,8 @@
 //!   stated on it;
 //! - the state changes only while no voucher carries GST: it decides between central plus state
 //!   tax and integrated tax, and every return is worked out from it;
+//! - the registration type (regular or composition) changes only while no voucher carries GST:
+//!   every return is worked out from it, for every period;
 //! - a feature in use cannot be switched off, so no screen hides what the books hold.
 //!
 //! Only the administrator alters a company when users are on ("Company Alteration which are
@@ -93,6 +95,18 @@ fn refusal(books: &Books, new: &Company) -> Option<String> {
         return Some(
             "the state cannot change once vouchers carry GST: it decides which taxes they and the \
              returns have"
+                .to_owned(),
+        );
+    }
+    let composition = |c: &Company| c.registrations.first().map(|r| r.composition);
+    if composition(new) != composition(old)
+        && composition(new).is_some()
+        && composition(old).is_some()
+        && books.vouchers.values().any(|v| v.gst.is_some())
+    {
+        return Some(
+            "the registration type cannot change once vouchers carry GST: every return is worked \
+             out from it"
                 .to_owned(),
         );
     }

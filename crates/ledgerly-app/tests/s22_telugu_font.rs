@@ -32,3 +32,28 @@ fn telugu_names_have_glyphs_in_regular_and_bold() {
         assert!(missing.is_empty(), "{font:?} lacks {missing:?}");
     }
 }
+
+/// Round s30: letters that join are drawn joined. Provenance: `derived`: ka, virama and ssa are
+/// written as the one letter ksha in Devanagari, which the font draws as one glyph; drawn letter by
+/// letter there would be three.
+#[test]
+fn joined_letters_draw_joined() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx, ThemeKind::Light);
+    let mut drawn = 0;
+    ctx.run_ui(RawInput::default(), |ui| {
+        let galley = ui.painter().layout_no_wrap(
+            "\u{0915}\u{094D}\u{0937}".to_owned(),
+            FontId::proportional(13.0),
+            egui::Color32::BLACK,
+        );
+        drawn = galley
+            .rows
+            .iter()
+            .flat_map(|row| &row.glyphs)
+            .filter(|g| !g.uv_rect.is_nothing())
+            .count();
+    })
+    .drop_without_applying_deltas();
+    assert_eq!(drawn, 1);
+}

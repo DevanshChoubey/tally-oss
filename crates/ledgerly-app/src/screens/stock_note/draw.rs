@@ -261,10 +261,12 @@ impl StockNoteScreen {
                 events: &mut events,
                 anchor: &mut anchor,
             };
-            sheet::sheet(ui, |ui| {
-                self.draw_head(ui, base, &mut cx);
-                self.draw_lines(ui, base, masters, &mut cx);
-                self.draw_foot(ui, base, masters, &mut cx);
+            sheet::scroll(ui, sheet::ITEMS_MIN_WIDTH, |ui| {
+                sheet::sheet(ui, |ui| {
+                    self.draw_head(ui, base, &mut cx);
+                    self.draw_lines(ui, base, masters, &mut cx);
+                    self.draw_foot(ui, base, masters, &mut cx);
+                })
             });
         });
         if let Some(anchor) = anchor
@@ -305,6 +307,10 @@ impl StockNoteScreen {
         }
         let before = self.focus;
         let had_events = !events.is_empty();
+        self.keyboard_on = events.iter().find_map(|e| match e {
+            Event::Focus(at) => Some(*at),
+            Event::Typed | Event::Submit(_) | Event::Pick(_) => None,
+        });
         for event in events {
             match event {
                 Event::Focus(at) => {

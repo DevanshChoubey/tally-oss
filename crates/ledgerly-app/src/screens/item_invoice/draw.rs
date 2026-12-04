@@ -2527,41 +2527,39 @@ impl ItemInvoiceScreen {
             };
             // The sheet scrolls when it is taller than the window (the mock scrolls its page), so
             // the save bar at its foot is never cut off.
-            let drawn = egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    sheet::sheet(ui, |ui| {
-                        if let Some((date, lock)) = locked {
-                            let (left, top, width) =
-                                (ui.cursor().min.x, ui.cursor().min.y, ui.available_width());
-                            sheet::lock_bar(
-                                ui,
-                                &tr.t("invoice.lock_bar_title"),
-                                &tr.tf(
-                                    "invoice.locked_before",
-                                    &[("date", &format::date(date)), ("lock", &format::date(lock))],
-                                ),
-                                "F2",
-                                &tr.t("invoice.locked_change_date"),
-                            );
-                            let bottom = ui.cursor().min.y;
-                            self.shown.lock_bar = Some(Rect::from_min_max(
-                                egui::pos2(left, top),
-                                egui::pos2(left + width, bottom),
-                            ));
-                        }
-                        self.draw_head(ui, base, masters, &mut cx);
-                        self.draw_tracking(ui, masters);
-                        self.draw_order(ui, masters);
-                        self.draw_price_level(ui, masters);
-                        self.draw_lines(ui, base, masters, &mut cx);
-                        if self.more_open {
-                            self.draw_more(ui, base, masters, &mut cx);
-                        }
-                        self.draw_foot(ui, base, masters, &mut cx, &mut clicks);
-                    })
+            let drawn = sheet::scroll(ui, sheet::ITEMS_MIN_WIDTH, |ui| {
+                sheet::sheet(ui, |ui| {
+                    if let Some((date, lock)) = locked {
+                        let (left, top, width) =
+                            (ui.cursor().min.x, ui.cursor().min.y, ui.available_width());
+                        sheet::lock_bar(
+                            ui,
+                            &tr.t("invoice.lock_bar_title"),
+                            &tr.tf(
+                                "invoice.locked_before",
+                                &[("date", &format::date(date)), ("lock", &format::date(lock))],
+                            ),
+                            "F2",
+                            &tr.t("invoice.locked_change_date"),
+                        );
+                        let bottom = ui.cursor().min.y;
+                        self.shown.lock_bar = Some(Rect::from_min_max(
+                            egui::pos2(left, top),
+                            egui::pos2(left + width, bottom),
+                        ));
+                    }
+                    self.draw_head(ui, base, masters, &mut cx);
+                    self.draw_tracking(ui, masters);
+                    self.draw_order(ui, masters);
+                    self.draw_price_level(ui, masters);
+                    self.draw_lines(ui, base, masters, &mut cx);
+                    if self.more_open {
+                        self.draw_more(ui, base, masters, &mut cx);
+                    }
+                    self.draw_foot(ui, base, masters, &mut cx, &mut clicks);
                 })
-                .inner;
+            })
+            .inner;
             self.shown.sheet = Some(drawn.response.rect);
         });
         // No list stays drawn under a question (UX review F-07: close every popup before a
@@ -2584,6 +2582,10 @@ impl ItemInvoiceScreen {
             }
         }
         self.focus_pending &= self.alloc.is_some();
+        self.keyboard_on = events.iter().find_map(|e| match e {
+            UiEvent::Focus(field) => Some(*field),
+            UiEvent::Typed(_) | UiEvent::Submit { .. } | UiEvent::Pick(_) => None,
+        });
         let listed = self.draw_mode_list(ui, base, mode_anchor);
         if let Some(mode) = listed {
             self.choose_mode(mode);
@@ -2846,6 +2848,15 @@ impl Screen for ItemInvoiceScreen {
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        // A question or a panel on top of the sheet takes the keys itself: nothing to wait for.
+        let on_top = self.confirm_discard
+            || self.confirming_save
+            || self.mode_list.is_some()
+            || self.create.is_some()
+            || self.alloc.is_some()
+            || self.entry_print.preview().is_some();
+        let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
+        self.type_ahead.begin(ui.ctx(), settled);
         // A save that is out is polled first; the form is drawn either way, taking no input while
         // it waits.
         self.wait_for_post(ui);

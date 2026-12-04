@@ -148,22 +148,29 @@ fn every_feature_row_is_a_working_switch_and_the_dead_rows_are_gone() {
     );
 }
 
-/// The capture harness's company script (`setup_shot` in `examples/ui_snapshots.rs`, also
-/// `tests/s5_setup_look.rs`): Enter to Company, the name, two Tabs to City, the city, a Tab to
-/// the GSTIN (whose first two digits fill the state), then Tabs to the last field, the file.
-fn company_script() -> Vec<Event> {
-    let tab = Event::Key {
+fn tab() -> Event {
+    Event::Key {
         key: Key::Tab,
         physical_key: None,
         pressed: true,
         repeat: false,
         modifiers: Modifiers::NONE,
-    };
+    }
+}
+
+/// The capture harness's company script (`setup_shot` in `examples/ui_snapshots.rs`, also
+/// `tests/s5_setup_look.rs`): Enter to Company, the name, the type, the city, a Tab to
+/// the GSTIN (whose first two digits fill the state), then Tabs to the last field, the file.
+fn company_script() -> Vec<Event> {
+    let tab = tab();
     let mut events = vec![
         enter(),
         Event::Text("Godavari Drip & Pump Works".to_owned()),
     ];
-    events.extend([tab.clone(), tab.clone()]);
+    // Type starts empty; Enter chooses it and moves to City.
+    events.push(tab.clone());
+    events.push(Event::Text("Partnership".to_owned()));
+    events.push(enter());
     events.push(Event::Text("Pune".to_owned()));
     events.push(tab.clone());
     events.push(Event::Text("27ZZZZZ0000Z1ZQ".to_owned()));
@@ -217,4 +224,34 @@ fn the_key_bar_counts_five_steps_and_no_step_shows_internal_words() {
     for word in INTERNAL {
         assert!(!all.contains(word), "setup shows {word:?}:\n{all}");
     }
+}
+
+/// UX review F-32: a company type nobody chose is never stored. Seen failing (2026-12-05) with the
+/// type starting as Partnership firm.
+#[test]
+fn the_company_step_waits_for_a_type() {
+    let mut w = Wizard::new();
+    w.frame(vec![]);
+    // As the capture script, with Tab past the type.
+    for e in company_script() {
+        let enter = matches!(
+            &e,
+            Event::Key {
+                key: Key::Enter,
+                ..
+            }
+        );
+        let events = if matches!(&e, Event::Text(t) if t == "Partnership") {
+            vec![]
+        } else if enter && w.bar_name() == "Setup, step 2 of 5" {
+            vec![tab()]
+        } else {
+            vec![e]
+        };
+        w.frame(events);
+    }
+    w.frame(vec![enter()]);
+    let shown = w.frame(vec![]).join("\n");
+    assert_eq!(w.bar_name(), "Setup, step 2 of 5");
+    assert!(shown.contains("Choose\u{2026}"), "Type is empty: {shown}");
 }

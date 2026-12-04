@@ -98,13 +98,19 @@ impl BomScreen {
                 want,
                 events: &mut events,
             };
-            sheet::sheet(ui, |ui| {
-                self.draw_head(ui, base, masters, with_boms, &mut cx);
-                self.draw_lines(ui, base, masters, &mut cx);
-                self.draw_foot(ui, masters);
+            sheet::scroll(ui, sheet::ITEMS_MIN_WIDTH, |ui| {
+                sheet::sheet(ui, |ui| {
+                    self.draw_head(ui, base, masters, with_boms, &mut cx);
+                    self.draw_lines(ui, base, masters, &mut cx);
+                    self.draw_foot(ui, masters);
+                })
             });
         });
         let had = !events.is_empty();
+        self.keyboard_on = events.iter().find_map(|e| match e {
+            Event::Focus(at) => Some(*at),
+            Event::Typed(_) | Event::Submit(_) => None,
+        });
         for e in events {
             match e {
                 Event::Focus(at) => self.focus = at,

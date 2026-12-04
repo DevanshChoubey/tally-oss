@@ -2595,16 +2595,20 @@ dependencies = [
 name = "ledgerly-print"
 version = "1.0.0"
 dependencies = [
+ "harfrust",
  "insta",
  "ledgerly-bank",
  "ledgerly-core",
  "ledgerly-model",
+ "miniz_oxide 0.9.1",
  "pdf-writer",
  "qrcode",
  "serde",
+ "skrifa",
  "thiserror 2.0.21",
  "time",
  "toml",
+ "unicode-segmentation",
 ]
 
 [[package]]

@@ -348,7 +348,11 @@ pub(super) fn draw(
         events = draw_lines(ui, report, balance, selected, scroll_to_selected, room);
         events.open_stock = open_stock;
         foot = Frame::NONE
-            .inner_margin(FOOT_PAD)
+            .inner_margin(if is_short(ui) {
+                SHORT_FOOT_PAD
+            } else {
+                FOOT_PAD
+            })
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
@@ -379,9 +383,47 @@ fn f32_from_len(n: usize) -> f32 {
     f32::from(u16::try_from(n).unwrap_or(u16::MAX))
 }
 
-/// The line under the statement: whether the two sides agree, then the report's notes.
+/// Below this window height the line under the statement is one line (UX review F-18).
+const SHORT_WINDOW: f32 = 640.0;
+/// The padding that makes that one line 32 points with a badge in it.
+const SHORT_FOOT_PAD: Margin = Margin::symmetric(16, 5);
+
+fn is_short(ui: &Ui) -> bool {
+    ui.ctx().content_rect().height() < SHORT_WINDOW
+}
+
+/// The line under the statement: whether the two sides agree, then the report's notes. In a short
+/// window they share one line, the notes cut with "…" and whole on hover, so the statement keeps
+/// the room.
 fn draw_foot(ui: &mut Ui, report: &ViewReport, balance: &VerticalBalance) {
-    let t = tokens(ui);
+    let notes = report
+        .notes
+        .iter()
+        .map(|line| crate::ui::format::dates_in_text(line));
+    if is_short(ui) {
+        ui.horizontal(|ui| {
+            draw_sides_badge(ui, balance);
+            let notes = notes.collect::<Vec<_>>().join(" ");
+            if !notes.is_empty() {
+                ui.add(egui::Label::new(note_text(ui, &notes)).truncate())
+                    .on_hover_text(notes);
+            }
+        });
+        return;
+    }
+    draw_sides_badge(ui, balance);
+    for line in notes {
+        ui.label(note_text(ui, &line));
+    }
+}
+
+fn note_text(ui: &Ui, line: &str) -> egui::RichText {
+    egui::RichText::new(line)
+        .size(TEXT_META)
+        .color(tokens(ui).text_2)
+}
+
+fn draw_sides_badge(ui: &mut Ui, balance: &VerticalBalance) {
     match sides_agree(balance) {
         Some(true) => {
             badge(ui, BadgeKind::Ok, &crate::i18n::lit("Both sides agree"));
@@ -390,13 +432,6 @@ fn draw_foot(ui: &mut Ui, report: &ViewReport, balance: &VerticalBalance) {
             badge(ui, BadgeKind::Bad, &crate::i18n::lit("Sides differ"));
         }
         None => {}
-    }
-    for line in &report.notes {
-        ui.label(
-            egui::RichText::new(crate::ui::format::dates_in_text(line))
-                .size(TEXT_META)
-                .color(t.text_2),
-        );
     }
 }
 

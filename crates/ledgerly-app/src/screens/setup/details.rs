@@ -6,7 +6,9 @@ use egui::{Key, Modifiers};
 use ledgerly_core::{Outcome, Pan, StateCode};
 use ledgerly_model::{Company, EntityKind, GstRegistration};
 
-use super::form::{GstinCheck, check_gstin, financial_year_end, parse_books_begin};
+use super::form::{
+    GstinCheck, REGISTRATIONS, Registration, check_gstin, financial_year_end, parse_books_begin,
+};
 use super::{
     FIELD_GAP_X, FIELD_GAP_Y, company_form, feature_table, field, field_column, gstin_hint, input,
     kind_options, line, long_date, outline_bad, pick_in_form, read_only, rule_pill, span,
@@ -21,6 +23,7 @@ use crate::ui::card::card;
 use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind, note};
 use crate::ui::page_head::page_head;
+use crate::ui::pick::PickOption;
 use crate::ui::{bold_font, skeleton, tokens};
 use crate::worker::{Poll, Ticket};
 use crate::{AppCtx, Screen, ScreenAction};
@@ -35,6 +38,7 @@ struct Draft {
     kind: EntityKind,
     gstin: String,
     state: Option<StateCode>,
+    registration: Registration,
     books_begin: String,
     company: Company,
 }
@@ -52,6 +56,10 @@ impl Draft {
                 .first()
                 .map_or_default(|r| r.gstin.as_str().to_owned()),
             state: Some(company.state),
+            registration: match company.registrations.first() {
+                Some(r) if r.composition => Registration::Composition,
+                Some(_) | None => Registration::Regular,
+            },
             books_begin: long_date(company.books_begin),
             company: company.clone(),
         }
@@ -113,6 +121,9 @@ impl Draft {
                     composition: false,
                 });
             }
+        }
+        if let Some(r) = new.registrations.first_mut() {
+            r.composition = self.registration == Registration::Composition;
         }
         Ok(())
     }
@@ -264,6 +275,19 @@ fn draw_registration(ui: &mut egui::Ui, d: &mut Draft, col: f32) {
                 &state_options(),
                 &crate::i18n::t("setup.field.state_pick"),
             );
+        });
+        let name = crate::i18n::t("setup.field.registration");
+        field(ui, col, &name, |ui, w| {
+            let mut chosen = Some(d.registration);
+            pick_in_form(
+                ui,
+                "company-registration",
+                "setup.field.registration",
+                w,
+                &mut chosen,
+                &REGISTRATIONS.map(|r| PickOption::new(r, r.label())),
+            );
+            d.registration = chosen.unwrap_or(d.registration);
         });
     });
     ui.add_space(FIELD_GAP_Y);
