@@ -306,6 +306,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where a figure is not available yet; AI and privacy is one card; TDS and Payroll explain what to
   set up first. The sidebar lists Trial balance, Profit and loss, Stock summary, TDS and Payroll.
   The theme control is a menu. Backups shows when the last backup was taken.
+- **Day book shows no mixed total** (round s29, UX review). The total row counts the vouchers and
+  shows an amount only when they are all of one voucher type; it no longer adds receipts,
+  payments, sales and journals into one figure.
+- **Setup says why Continue is disabled** (round s29, UX review). A muted line beside Continue
+  names what is missing, and "Choose the state." sits under State.
 - **Company setup has five steps** (round s29, UX review). Setup no longer shows a keyboard
   step (keyboard presets are not stored in this release) or an AI step (this release has no AI):
   Start, Company, Features, Backup, Done. The Features step lists only the switches that work; the

@@ -2929,6 +2929,16 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   re-check it against the registration certificate and never names the expected character.
   Backups shows the last backup first, Back up now is the primary action, and the scheduler
   command is under Advanced. Hindi strings for the changed copy are marked unsourced.
+- **Setup** (F-11, setup parts): "Choose the state." sits under State, and a blank GSTIN keeps
+  its own hint. A disabled Continue says why in one 12 pt muted line beside it: the step's first
+  missing field, or "Fix the GSTIN first." when the GSTIN fails its check (its own message is
+  under the GSTIN). Not repeated while the notice above already says it.
+- **Day book** (F-24): the total row counts the vouchers. It shows the engine's total when the list
+  holds one voucher type, as the product does ("Day Book > F4 (Voucher Type), and select the Debit
+  Note voucher type. You can also see the Total amount from your debit notes.",
+  <https://help.tallysolutions.com/day-book-tally/>, read 2026-12-05), and no amount over mixed
+  types, which the help does not describe. The AI badge sentence under the table only shows in a
+  release with the assistant.
 - **Theme** (F-42, F-44): the theme control is a menu (Light, Dark, High contrast) with the current
   one chosen; popovers sit on `surface-3` and take the strong border in dark. **NOT BUILT**: a
   Follow system choice (no stored preference for it).

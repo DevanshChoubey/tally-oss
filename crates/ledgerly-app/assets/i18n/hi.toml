@@ -783,6 +783,7 @@ name = "हिन्दी"
 "setup.hint.filing_unsaved" = "अभी सहेजा नहीं गया: फ़ाइलिंग की आवृत्ति नहीं रखी जाती।"  # unsourced
 "setup.hint.books_begin" = "यदि बीच वर्ष में आ रहे हैं तो बाद की तारीख़ लें; आरंभिक शेष इसी तारीख़ पर जाएँगे।"  # unsourced
 "setup.hint.choose_state" = "राज्य चुनें।"  # unsourced
+"setup.continue_reason.gstin" = "पहले GSTIN ठीक करें।"  # unsourced
 "setup.hint.gstin_blank" = "यदि कारोबार अभी GST में पंजीकृत नहीं है तो खाली छोड़ें।"  # unsourced
 "setup.hint.pan" = "PAN {pan} · राज्य GSTIN से आता है"  # unsourced
 "setup.badge.check_ok" = "जाँच अक्षर ठीक है"  # unsourced

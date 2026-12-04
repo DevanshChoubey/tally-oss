@@ -270,10 +270,9 @@ fn a_purchase_ledger_without_an_hsn_shows_not_computed_and_the_reason() {
     let (label, value) = s.eligible_itc_line(&books.masters).unwrap();
     assert_eq!(label, "Input credit eligible before the 2B match");
     // Round s29 (copy guide): the reason alone, no "Not computed" label, and never a figure.
-    assert!(!value.contains("Not computed"), "{value}");
-    assert!(
-        !value.chars().next().is_some_and(|c| c.is_ascii_digit()),
-        "{value}"
+    // The whole line is the reason, naming the ledger to fix: no figure before or after it.
+    assert_eq!(
+        value,
+        "neither ledger `Maintenance Charges` nor an inventory line posted to it has an HSN/SAC"
     );
-    assert!(value.contains("HSN/SAC"), "{value}");
 }

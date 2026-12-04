@@ -40,6 +40,15 @@ use crate::ui::{bold_font, kind, tokens};
 /// proposal is not shown from the day book yet).
 pub const NOT_RECORDED: &str = "An AI badge means a person accepted an AI draft; the voucher itself is ordinary and the engine computed its figures.";
 
+/// The lines under the table: the engine's notes, then [`NOT_RECORDED`] when the release has the
+/// assistant. With no AI in the release no voucher carries an AI badge, so the sentence about
+/// the badge is left out (UX review F-24).
+#[must_use]
+pub fn foot_lines(notes: &[String]) -> Vec<&str> {
+    let ai = crate::release::ai_enabled().then_some(NOT_RECORDED);
+    notes.iter().map(String::as_str).chain(ai).collect()
+}
+
 /// Index of the `Day` tab.
 pub const DAY_TAB: usize = 0;
 /// Index of the month tab.
@@ -269,12 +278,7 @@ pub(super) fn draw_empty(ui: &mut Ui, report: &ViewReport) -> (Option<Action>, R
     let foot = ui
         .scope(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 2.0);
-            for line in report
-                .notes
-                .iter()
-                .map(String::as_str)
-                .chain([NOT_RECORDED])
-            {
+            for line in foot_lines(&report.notes) {
                 ui.label(
                     egui::RichText::new(crate::ui::format::dates_in_text(&crate::i18n::lit(line)))
                         .size(TEXT_META)
@@ -432,12 +436,7 @@ pub(super) fn draw(
     let foot = ui
         .scope(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 2.0);
-            for line in report
-                .notes
-                .iter()
-                .map(String::as_str)
-                .chain([NOT_RECORDED])
-            {
+            for line in foot_lines(&report.notes) {
                 ui.label(
                     egui::RichText::new(crate::ui::format::dates_in_text(&crate::i18n::lit(line)))
                         .size(TEXT_META)
@@ -663,7 +662,23 @@ fn paint_origin(ui: &Ui, rect: Rect, origin: &str, status: &str) {
     }
 }
 
-/// The total: the number of vouchers and the engine's total, semibold between the total rules.
+/// Whether every listed voucher is of one voucher type, so the engine's total is that type's.
+///
+/// The product's Day Book shows a total once it lists one voucher type ("Day Book > F4 (Voucher
+/// Type), and select the Debit Note voucher type. You can also see the Total amount from your
+/// debit notes.", <https://help.tallysolutions.com/day-book-tally/>, read 2026-12-05). Its help
+/// names no total over types mixed together.
+fn one_voucher_type(report: &ViewReport, columns: DayColumns) -> bool {
+    let mut kinds = report.rows.iter().map(|r| r.cells.get(columns.kind));
+    let Some(first) = kinds.next() else {
+        return false;
+    };
+    first.is_some() && kinds.all(|kind| kind == first)
+}
+
+/// The total row: the number of vouchers, semibold between the total rules, and the engine's total
+/// when every voucher is of one type ([`one_voucher_type`]). A mixed list shows no amount: one
+/// figure adding receipts, payments, sales and journals together means nothing (UX review F-24).
 fn paint_total(ui: &Ui, rect: Rect, report: &ViewReport, columns: DayColumns) {
     let t = tokens(ui);
     table::paint_total_rules(ui, rect);
@@ -679,11 +694,13 @@ fn paint_total(ui: &Ui, rect: Rect, report: &ViewReport, columns: DayColumns) {
         t.text,
         CellPlace::Left(table::CELL_PAD_X),
     );
-    let figure = report
-        .totals
-        .get(columns.amount)
-        .map_or_default(amount_text);
-    table::paint_cell_text(ui, amount, 3.0, &figure, font, t.text, CellPlace::Right);
+    if one_voucher_type(report, columns) {
+        let figure = report
+            .totals
+            .get(columns.amount)
+            .map_or_default(amount_text);
+        table::paint_cell_text(ui, amount, 3.0, &figure, font, t.text, CellPlace::Right);
+    }
 }
 
 #[cfg(test)]
@@ -786,5 +803,122 @@ mod a11y_names {
             Some((BadgeKind::Neutral, "Imported".to_owned()))
         );
         assert_eq!(origin_badge("Typed"), None);
+    }
+}
+
+#[cfg(test)]
+mod total_and_footnote {
+    //! UX review F-24: the day book's total row adds receipts, payments, sales and journals into
+    //! one figure that means nothing, and its footnote explains AI badges in a release with no AI.
+    //!
+    //! derived: a sale of 1,200.00 and a payment of 800.00, with the engine's total 2,000.00. The
+    //! total row reads "2 vouchers" and shows no 2,000.00. Two sales of the same amounts show it
+    //! ("You can also see the Total amount from your debit notes",
+    //! <https://help.tallysolutions.com/day-book-tally/>, read 2026-12-05). The badge sentence is
+    //! there only when the release has the assistant.
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "test code: the fixture is known to build"
+    )]
+
+    use super::*;
+    use crate::release::set_ai_enabled;
+    use crate::screens::report_view::{
+        ReportToken, ViewDetail, ViewParams, ViewReport, ViewRow, ViewRowKind,
+    };
+    use egui::RawInput;
+    use ledgerly_core::{Paise, Period, SignedAmount};
+    use time::macros::date;
+
+    fn voucher(kind: &str, party: &str, number: &str, paise: i64) -> ViewRow {
+        ViewRow {
+            key: None,
+            label: party.to_owned(),
+            depth: 0,
+            kind: ViewRowKind::Voucher,
+            cells: vec![
+                ViewCell::Date(date!(2026 - 11 - 20)),
+                ViewCell::Text(kind.to_owned()),
+                ViewCell::Text(number.to_owned()),
+                ViewCell::Amount(SignedAmount::dr(Paise::new(paise))),
+                ViewCell::Text(String::new()),
+            ],
+        }
+    }
+
+    fn report(second_kind: &str) -> ViewReport {
+        ViewReport {
+            token: ReportToken("day book".to_owned()),
+            title: "Day Book".to_owned(),
+            params: ViewParams {
+                period: Period::new(date!(2026 - 11 - 20), date!(2026 - 11 - 20)).unwrap(),
+                detail: ViewDetail::Condensed,
+            },
+            columns: ["Date", "Voucher type", "Voucher no.", "Amount", "Status"]
+                .map(str::to_owned)
+                .to_vec(),
+            rows: vec![
+                voucher("Sales", "Sharma Traders", "12", 120_000),
+                voucher(second_kind, "Patil Agencies", "13", 80_000),
+            ],
+            totals: vec![
+                ViewCell::Empty,
+                ViewCell::Empty,
+                ViewCell::Empty,
+                ViewCell::Amount(SignedAmount::dr(Paise::new(200_000))),
+                ViewCell::Empty,
+            ],
+            notes: Vec::new(),
+        }
+    }
+
+    fn painted(second_kind: &str) -> Vec<String> {
+        let report = report(second_kind);
+        let columns = day_columns(&report.columns).expect("the day book headings");
+        let ctx = egui::Context::default();
+        let out = ctx.run_ui(RawInput::default(), |ui| {
+            let _drawn = draw(ui, &report, columns, 0, false);
+        });
+        let texts = out
+            .shapes
+            .iter()
+            .filter_map(|clipped| {
+                if let egui::epaint::Shape::Text(t) = &clipped.shape {
+                    Some(t.galley.text().to_owned())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        out.drop_without_applying_deltas();
+        texts
+    }
+
+    #[test]
+    fn the_total_row_counts_the_vouchers_and_adds_no_amounts() {
+        set_ai_enabled(false);
+        let texts = painted("Payment");
+        assert!(texts.iter().any(|t| t == "2 vouchers"), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "1,200.00"), "{texts:?}");
+        assert!(!texts.iter().any(|t| t.contains("2,000")), "{texts:?}");
+    }
+
+    #[test]
+    fn a_list_of_one_voucher_type_shows_its_total() {
+        set_ai_enabled(false);
+        let texts = painted("Sales");
+        assert!(texts.iter().any(|t| t == "2 vouchers"), "{texts:?}");
+        assert!(texts.iter().any(|t| t.contains("2,000.00")), "{texts:?}");
+    }
+
+    #[test]
+    fn the_ai_badge_sentence_is_only_in_a_release_with_the_assistant() {
+        set_ai_enabled(false);
+        assert!(!painted("Payment").iter().any(|t| t == NOT_RECORDED));
+        assert_eq!(foot_lines(&[]), Vec::<&str>::new());
+        set_ai_enabled(true);
+        assert!(painted("Payment").iter().any(|t| t == NOT_RECORDED));
+        assert_eq!(foot_lines(&["n".to_owned()]), ["n", NOT_RECORDED]);
     }
 }

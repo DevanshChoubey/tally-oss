@@ -684,8 +684,45 @@ impl SetupScreen {
                 if pressed.clicked() {
                     self.continue_step();
                 }
+                // A disabled Continue says why, in one muted line beside it (UX review F-11).
+                // The notice above already says it after a refused Enter, so not twice.
+                if let Some(reason) = self.disabled_reason(enabled) {
+                    let t = tokens(ui);
+                    // Laid out by hand: a label in this right-to-left row paints its text
+                    // right-aligned past its own rectangle, over the button.
+                    let galley = ui.painter().layout_no_wrap(
+                        reason,
+                        egui::FontId::proportional(TEXT_META),
+                        t.text_3,
+                    );
+                    let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+                    ui.painter().galley(rect.min, galley, t.text_3);
+                    record_probe(ui, "setup.continue_reason", rect);
+                }
             });
         });
+    }
+
+    /// Why Continue is disabled, when it is (`enabled` is false) and the step can say why: the
+    /// company step's first missing or wrong field, in a few words. A GSTIN that fails its check
+    /// already says how under the GSTIN, so the line only points there (the mock's "Fix the
+    /// GSTIN first", index.html `nav`). `None` while the notice above already says it.
+    fn disabled_reason(&self, enabled: bool) -> Option<String> {
+        if enabled || self.step != Step::Company {
+            return None;
+        }
+        let gstin_bad = self.state.is_some_and(|state| {
+            matches!(
+                check_gstin(&self.gstin, state),
+                GstinCheck::Invalid(_) | GstinCheck::Mismatch { .. }
+            )
+        });
+        let reason = if !self.name.trim().is_empty() && gstin_bad {
+            crate::i18n::t("setup.continue_reason.gstin")
+        } else {
+            self.company_block()?
+        };
+        (self.notice.as_ref() != Some(&reason)).then_some(reason)
     }
 
     /// The Continue button's label and whether it is enabled on this step. On Company, a GSTIN
@@ -937,6 +974,10 @@ impl SetupScreen {
             });
             field(ui, col, &crate::i18n::t("masters.field.state"), |ui, w| {
                 self.draw_state_box(ui, w);
+                // The State's own hint sits under State, not under the GSTIN (UX review F-11).
+                if self.state.is_none() {
+                    hint(ui, &crate::i18n::t("setup.hint.choose_state"));
+                }
             });
             field(
                 ui,
@@ -1112,7 +1153,12 @@ impl SetupScreen {
     fn gstin_hint(&self, ui: &mut egui::Ui) {
         let t = tokens(ui);
         match self.state.map(|state| check_gstin(&self.gstin, state)) {
-            None => hint(ui, &crate::i18n::t("setup.hint.choose_state")),
+            // No state yet: the GSTIN cannot be checked. A blank one keeps its own hint; the
+            // State field asks for the state under itself.
+            None if self.gstin.trim().is_empty() => {
+                hint(ui, &crate::i18n::t("setup.hint.gstin_blank"));
+            }
+            None => {}
             Some(GstinCheck::Blank) => {
                 hint(ui, &crate::i18n::t("setup.hint.gstin_blank"));
             }
@@ -1128,7 +1174,9 @@ impl SetupScreen {
                             .size(TEXT_META)
                             .color(t.text_3),
                         )
-                        .wrap_mode(egui::TextWrapMode::Extend),
+                        // Wrapped inside the GSTIN's column: a line wider than the column pushed
+                        // State and Registration type right, out of the Tab order.
+                        .wrap_mode(egui::TextWrapMode::Wrap),
                     );
                 });
             }

@@ -1535,7 +1535,8 @@ impl ReportViewScreen {
                     .color(t.text_3),
             );
         }
-        if look == Look::DayBook {
+        // The AI badge sentence only in a release with the assistant (UX review F-24).
+        if look == Look::DayBook && crate::release::ai_enabled() {
             note(
                 ui,
                 NoteKind::Info,
