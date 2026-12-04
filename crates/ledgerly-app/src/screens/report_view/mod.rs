@@ -1745,6 +1745,16 @@ fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
 }
 
 impl Screen for ReportViewScreen {
+    fn voucher_under_cursor(&self) -> Option<ledgerly_core::VoucherId> {
+        if self.period_edit.is_some() || self.print.preview().is_some() {
+            return None;
+        }
+        match self.shown().rows.get(self.selected)?.key {
+            Some(ViewKey::Voucher(id)) => Some(id),
+            Some(_) | None => None,
+        }
+    }
+
     fn cursor_label(&self, _ctx: &AppCtx) -> Option<String> {
         let row = self.selected_row()?;
         // A voucher line is named by its voucher number (its label is the other ledger's name,
@@ -1859,6 +1869,8 @@ impl Screen for ReportViewScreen {
             Look::DayBook => vec![
                 KeyHint::new("J / K", crate::i18n::lit("Move")),
                 KeyHint::new("Enter", crate::i18n::lit("Open voucher")),
+                KeyHint::new("Alt+X", crate::i18n::lit("Cancel")),
+                KeyHint::new("Alt+D", crate::i18n::lit("Delete")),
                 KeyHint::new("F2", crate::i18n::lit("Date")),
                 KeyHint::new("Esc", crate::i18n::lit("Back")),
             ],

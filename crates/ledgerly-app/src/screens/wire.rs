@@ -26,6 +26,14 @@ pub fn unsupported_text(u: &Unsupported) -> String {
     unsupported_message(&u.what, &u.reason)
 }
 
+/// Whether `text` is an entry screen's word that its voucher was saved. The screen does not paint
+/// it: the shell's notice says the save with the voucher's number and amount, the same for every
+/// voucher type (UX review F-08).
+#[must_use]
+pub(crate) fn said_by_the_notice(text: &str) -> bool {
+    text.starts_with("Saved.")
+}
+
 /// A finished call the screen should look at.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Done<R> {

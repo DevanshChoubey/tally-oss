@@ -1379,6 +1379,27 @@
    "description": "21 Nov 2026 has no vouchers yet; offers voucher keys."
   },
   {
+   "id": "day-book.cancel-question",
+   "kind": "happy",
+   "hash": "screen=day-book&state=cancel-question",
+   "title": "Day book, cancel a voucher?",
+   "description": "Alt+X on a voucher asks before cancelling it: PB/0144 would stay in the books with its number and no amounts. Enter does it, Esc keeps it."
+  },
+  {
+   "id": "day-book.delete-refused",
+   "kind": "error",
+   "hash": "screen=day-book&state=delete-refused",
+   "title": "Day book, a sale is not deleted",
+   "description": "Alt+D on a sales voucher: the engine refuses, so the question gives its reason and offers no Delete."
+  },
+  {
+   "id": "day-book.cancelled",
+   "kind": "happy",
+   "hash": "screen=day-book&state=cancelled",
+   "title": "Day book, voucher cancelled",
+   "description": "After Enter: PB/0144 keeps its number and has no amounts, and the notice says so and offers to open it."
+  },
+  {
    "id": "gst.gstr1",
    "kind": "happy",
    "hash": "screen=gst&state=gstr1",

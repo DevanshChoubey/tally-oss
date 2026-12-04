@@ -1354,6 +1354,16 @@ fn field(ui: &mut Ui, label: &str, value: impl FnOnce(&mut Ui)) {
 }
 
 impl Screen for VoucherViewScreen {
+    fn voucher_under_cursor(&self) -> Option<VoucherId> {
+        let free =
+            self.print.preview().is_none() && self.preclose.is_none() && self.edoc.form().is_none();
+        free.then_some(self.id)
+    }
+
+    fn shows_only(&self, id: VoucherId) -> bool {
+        self.id == id
+    }
+
     fn title(&self, tr: &crate::i18n::Tr) -> String {
         match self.shown.borrow().as_ref() {
             Some(s) if self.print.preview().is_some() => s.type_label.clone(),
@@ -1413,7 +1423,13 @@ impl Screen for VoucherViewScreen {
                 KeyHint::new("Esc", crate::i18n::lit("Close")),
             ];
         }
-        Vec::new()
+        // index.html `SCREENS['balance-sheet'].keys` at the voucher level.
+        vec![
+            KeyHint::new("Alt+X", crate::i18n::lit("Cancel")),
+            KeyHint::new("Alt+D", crate::i18n::lit("Delete")),
+            KeyHint::new("Ctrl+P", crate::i18n::lit("Print")),
+            KeyHint::new("Esc", crate::i18n::lit("Back up")),
+        ]
     }
 
     fn sidebar_title(&self, tr: &crate::i18n::Tr) -> String {

@@ -768,10 +768,10 @@ impl VoucherEntryScreen {
                     }
                 });
             }
-            Some(Notice::Info(s)) => {
+            Some(Notice::Info(s)) if !crate::screens::wire::said_by_the_notice(s) => {
                 note(ui, NoteKind::Info, s);
             }
-            None => {}
+            Some(Notice::Info(_)) | None => {}
         }
     }
 

@@ -163,12 +163,13 @@ fn pairs(hints: &[KeyHint]) -> Vec<(String, String)> {
 
 #[test]
 fn the_key_bar_reads_like_the_mocks() {
-    // provenance: index.html:1659: "J / K" Move, Enter Open voucher, Ctrl+I Origin, F2 Date,
-    // Esc Back. Ctrl+I needs who entered a voucher and how (engine item E-4), so it is not
-    // offered (design/PARITY-GAPS.md). Catches "F2 Period".
+    // provenance: index.html `SCREENS['day-book'].keys`: "J / K" Move, Enter Open voucher, Alt+X
+    // Cancel and Alt+D Delete (round s30), F2 Date, Esc Back. Catches "F2 Period".
     let expected: Vec<(String, String)> = [
         ("J / K", "Move"),
         ("Enter", "Open voucher"),
+        ("Alt+X", "Cancel"),
+        ("Alt+D", "Delete"),
         ("F2", "Date"),
         ("Esc", "Back"),
     ]

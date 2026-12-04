@@ -50,6 +50,8 @@ pub mod sidebar;
 mod stack;
 pub mod submit;
 pub mod topbar;
+mod voucher_note;
+mod voucher_question;
 mod welcome;
 pub use welcome::{KeyVaultMaker, use_key_vault, use_system_keychain, use_system_transport};
 
@@ -187,6 +189,10 @@ pub struct Shell {
     notice: Option<String>,
     /// The toast's action button: its label and what it does.
     notice_action: Option<(String, ChromeCmd)>,
+    /// The open question about cancelling or deleting a voucher.
+    voucher_question: Option<voucher_question::VoucherQuestion>,
+    /// The voucher saved last, with the company it was saved in ([`AppCtx::company_epoch`]).
+    last_voucher: Option<(u64, ledgerly_core::VoucherId)>,
     /// The notice on screen and the time it first showed, for the toast's timeout.
     notice_born: Option<(String, f64)>,
 }
@@ -283,6 +289,8 @@ impl Shell {
             search: PaletteSearch::new(),
             notice,
             notice_action: None,
+            last_voucher: None,
+            voucher_question: None,
             notice_born: None,
         }
     }
@@ -950,6 +958,8 @@ impl Shell {
         });
         if changed {
             self.palette.close();
+            self.forget_voucher_note();
+            self.voucher_question = None;
         }
     }
 
@@ -1044,10 +1054,15 @@ impl Shell {
                 ));
             });
         self.palette_frame(ui);
+        if !self.palette.is_open() {
+            self.voucher_question_frame(ui);
+        }
 
         cmds.extend(self.stage(ui, &trail, &t));
         cmds.extend(Self::key_cmds(ui, can_go_back, self.app_ctx.api.is_none()));
         cmds.extend(self.voucher_key_cmds(ui));
+        cmds.extend(self.last_voucher_cmd(ui));
+        self.take_voucher_note();
         cmds.extend(self.toast_frame(ui.ctx()));
         self.keep_tab_in_screen(ui.ctx(), tab_from);
         for cmd in cmds {
@@ -1265,6 +1280,7 @@ impl Shell {
             ChromeCmd::NeedCompany(text) => self.say_need_company(text),
             ChromeCmd::ToSetup => self.go_to_setup(),
             ChromeCmd::SwitchCompany => self.open_switch(),
+            ChromeCmd::OpenVoucher(id) => self.open_voucher(id),
         }
     }
 
@@ -1349,6 +1365,11 @@ impl Shell {
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
         let label = self.notice_action.as_ref().map(|(label, _)| label.clone());
         let outcome = crate::ui::toast::toast(ctx, &text, label.as_deref());
+        if outcome.hovered {
+            // Reading or reaching for the toast keeps it: its time starts again when the pointer
+            // leaves (UX review F-08).
+            self.notice_born = Some((text, now));
+        }
         if outcome.action {
             self.notice_action.take().map(|(_, cmd)| cmd)
         } else {

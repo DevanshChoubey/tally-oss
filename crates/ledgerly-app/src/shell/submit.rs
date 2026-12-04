@@ -5,11 +5,12 @@
 //! own [`CommandResult`]. The draft on screen is never shown as saved.
 
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use ledgerly_api::{Books, Command, CommandResult};
-use ledgerly_core::{Outcome, Unsupported};
+use ledgerly_api::{Api, Books, Command, CommandResult, SavedVoucher};
+use ledgerly_core::{Outcome, Unsupported, VoucherId};
 
 use crate::worker::{ApiWorker, Poll, Ticket};
 
@@ -50,9 +51,28 @@ thread_local! {
     static DOMAIN: RefCell<Option<ChangeDomain>> = const { RefCell::new(None) };
 }
 
-/// One company worker's change count, shared by the threads that entered it.
+/// One company worker's change count and its notes about vouchers, shared by the threads that
+/// entered it.
 #[derive(Debug, Clone)]
-pub struct ChangeDomain(Arc<AtomicU64>);
+pub struct ChangeDomain {
+    count: Arc<AtomicU64>,
+    notes: Arc<Mutex<VecDeque<VoucherNote>>>,
+}
+
+/// What the shell's notice says about a voucher (UX review F-08): the same notice whichever
+/// screen saved it, because the worker notes it, not the screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VoucherNote {
+    /// A voucher was saved; the engine's facts about it.
+    Saved(Box<SavedVoucher>),
+    /// A voucher was saved, and its facts could not be read back. The reason is not shown as a
+    /// figure.
+    SavedUnread(VoucherId),
+    /// A saved voucher was cancelled; the engine's facts as they were before.
+    Cancelled(Box<SavedVoucher>),
+    /// A saved voucher was deleted; the engine's facts as they were before.
+    Deleted(Box<SavedVoucher>),
+}
 
 impl ChangeDomain {
     /// A new domain, starting where no other domain's count can be.
@@ -61,7 +81,10 @@ impl ChangeDomain {
         let base = NEXT_DOMAIN
             .fetch_add(1, Ordering::SeqCst)
             .wrapping_mul(DOMAIN_SPAN);
-        Self(Arc::new(AtomicU64::new(base)))
+        Self {
+            count: Arc::new(AtomicU64::new(base)),
+            notes: Arc::default(),
+        }
     }
 
     /// Makes this the calling thread's domain: [`note_changed`] and the shell's change count on
@@ -85,7 +108,7 @@ impl Default for ChangeDomain {
 pub fn note_changed() {
     DOMAIN.with(|d| match d.borrow().as_ref() {
         Some(domain) => {
-            domain.0.fetch_add(1, Ordering::SeqCst);
+            domain.count.fetch_add(1, Ordering::SeqCst);
         }
         None => {
             SHARED.fetch_add(1, Ordering::SeqCst);
@@ -93,12 +116,51 @@ pub fn note_changed() {
     });
 }
 
+/// Notes that voucher `id` was saved, for the shell's notice. Call it on the worker, after the post;
+/// [`send_voucher`] does. On a thread that has entered no domain there is no shell to tell.
+pub fn note_saved(api: &Api, id: VoucherId) {
+    let note = match api.saved_voucher(id) {
+        Ok(Outcome::Value(saved)) => VoucherNote::Saved(Box::new(saved)),
+        Ok(Outcome::Unsupported(_)) | Err(_) => VoucherNote::SavedUnread(id),
+    };
+    note_voucher(note);
+}
+
+/// Queues `note` in the calling thread's domain.
+pub(crate) fn note_voucher(note: VoucherNote) {
+    DOMAIN.with(|d| {
+        if let Some(domain) = d.borrow().as_ref() {
+            domain
+                .notes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push_back(note);
+        }
+    });
+}
+
+/// Takes the newest note of the calling thread's domain, dropping older ones: the notice has room
+/// for one voucher, and the newest save is the one the person is looking at.
+pub(crate) fn take_voucher_note() -> Option<VoucherNote> {
+    DOMAIN.with(|d| {
+        let binding = d.borrow();
+        let mut notes = binding
+            .as_ref()?
+            .notes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let newest = notes.pop_back();
+        notes.clear();
+        newest
+    })
+}
+
 /// The current change count as the calling thread sees it: the shared count plus its domain's.
 pub(crate) fn change_count() -> u64 {
     let own = DOMAIN.with(|d| {
         d.borrow()
             .as_ref()
-            .map_or(0, |domain| domain.0.load(Ordering::SeqCst))
+            .map_or(0, |domain| domain.count.load(Ordering::SeqCst))
     });
     SHARED.load(Ordering::SeqCst).wrapping_add(own)
 }
@@ -195,6 +257,9 @@ pub fn send_voucher(
                 Ok(Outcome::Value(result)) => {
                     if result.receipt.is_some() {
                         note_changed();
+                    }
+                    if let Some(voucher) = &result.posted {
+                        note_saved(api, voucher.id);
                     }
                     CommandReply::Booked(Box::new(result))
                 }

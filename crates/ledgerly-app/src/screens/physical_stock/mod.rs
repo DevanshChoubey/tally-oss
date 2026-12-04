@@ -577,6 +577,10 @@ impl PhysicalStockScreen {
 }
 
 impl Screen for PhysicalStockScreen {
+    fn enters_vouchers(&self) -> bool {
+        true
+    }
+
     fn title(&self, _tr: &Tr) -> String {
         self.type_name.clone()
     }

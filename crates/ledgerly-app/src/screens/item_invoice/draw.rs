@@ -163,9 +163,6 @@ const BOXED_NUM: Style = Style {
     invalid: false,
 };
 
-/// How long the toast after a save stays, in seconds.
-const TOAST_SECONDS: f64 = 6.0;
-
 /// A text cell of the line table.
 const CELL: Style = Style {
     look: Look::Cell,
@@ -2162,7 +2159,7 @@ impl ItemInvoiceScreen {
             self.lock_note(left);
             match &self.notice {
                 Some(Notice::Error(s)) => error_box(left, s),
-                Some(Notice::Info(s)) if !(*s == tr.t("invoice.saved") && self.toast.is_some()) => {
+                Some(Notice::Info(s)) if !crate::screens::wire::said_by_the_notice(s) => {
                     note(left, NoteKind::Info, s);
                 }
                 Some(Notice::Info(_)) | None => {}
@@ -2363,46 +2360,6 @@ impl ItemInvoiceScreen {
                 });
             }
         });
-    }
-
-    /// The toast after a save, at the foot of the screen: dark pill, a check, the saved number,
-    /// the party and the total. It stays for a few seconds.
-    fn draw_toast(&mut self, ui: &mut Ui) {
-        let Some(toast) = self.toast.as_mut() else {
-            return;
-        };
-        let now = ui.input(|i| i.time);
-        let started = *toast.shown_at.get_or_insert(now);
-        if now - started > TOAST_SECONDS {
-            self.toast = None;
-            return;
-        }
-        let t = tokens(ui);
-        let text = toast.text.clone();
-        let screen = ui.ctx().content_rect();
-        egui::Area::new(egui::Id::unique("invoice-toast"))
-            .order(egui::Order::Foreground)
-            .fade_in(false)
-            .fixed_pos(egui::pos2(
-                screen.center().x - 240.0,
-                screen.bottom() - 84.0,
-            ))
-            .show(ui.ctx(), |ui| {
-                Frame::new()
-                    .fill(t.text)
-                    .corner_radius(crate::theme::RADIUS_S)
-                    .inner_margin(Margin::symmetric(16, 10))
-                    .show(ui, |ui| {
-                        ui.set_width(448.0);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 10.0;
-                            crate::ui::icon::icon(ui, crate::ui::icon::Icon::Check, t.surface);
-                            ui.label(para_text(&text, TEXT_BODY, t.surface));
-                        });
-                    });
-            });
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(500));
     }
 
     /// Reads this frame's keys and runs them. Returns whether any key came in, and whether one
@@ -2644,7 +2601,6 @@ impl ItemInvoiceScreen {
             Some(Click::BillPhoto) => bill_photo = true,
             None => {}
         }
-        self.draw_toast(ui);
         self.draw_allocation(ui, masters);
         if any_key || self.focus_pending {
             ui.ctx().request_repaint();
@@ -2758,6 +2714,10 @@ impl ItemInvoiceScreen {
 }
 
 impl Screen for ItemInvoiceScreen {
+    fn enters_vouchers(&self) -> bool {
+        true
+    }
+
     fn title(&self, tr: &Tr) -> String {
         match self.draft.kind {
             InvoiceKind::Sales => {
@@ -3108,9 +3068,8 @@ impl ItemInvoiceScreen {
     fn finish_post(&mut self, reply: CommandReply) {
         match reply {
             CommandReply::Booked(result) => {
-                let number = result.posted.as_ref().and_then(|v| v.number.clone());
                 self.entry_print.remember(result.posted);
-                self.confirm_saved_as(number.as_deref());
+                self.confirm_saved();
             }
             CommandReply::Unsupported(u) => {
                 self.save_failed(&format!("not supported yet: {} ({})", u.what, u.reason));

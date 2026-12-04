@@ -79,6 +79,10 @@ use crate::{AppCtx, Screen, ScreenAction};
 use state::Notice;
 
 impl Screen for VoucherEntryScreen {
+    fn enters_vouchers(&self) -> bool {
+        true
+    }
+
     fn title(&self, tr: &Tr) -> String {
         self.shown_type_name(tr)
     }

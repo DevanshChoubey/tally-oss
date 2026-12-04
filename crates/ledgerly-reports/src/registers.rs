@@ -33,8 +33,9 @@
 //!
 //! Single column layout: one row per voucher, label = party (else the first ledger line's
 //! ledger), key = [`DrillKey::Voucher`], columns `Date`, `Voucher type`, `Voucher no.`, `Amount`,
-//! `Status`. The amount is the voucher total: the sum of its debit lines, which must equal the sum
-//! of its credit lines. The total row sums the amounts of the listed vouchers.
+//! `Status`. The amount of a sales or purchase invoice or of a credit or debit note is what its party
+//! is debited or credited; of any other voucher, the sum of its debit lines, which must equal the
+//! sum of its credit lines. The total row sums the amounts of the listed vouchers.
 //!
 //! Monthly column layout (registers only): one row per calendar month of the period (months with
 //! no voucher show zero), columns `Vouchers` (not cancelled), `Cancelled`, `Amount`, and a total
@@ -355,7 +356,7 @@ fn invalid_voucher(voucher: &Voucher, reason: &str) -> ReportError {
     }
 }
 
-/// The amount the day book lists for `voucher`: the sum of its debit lines, zero for a cancelled
+/// The amount the day book lists for `voucher` (see the module docs), zero for a cancelled
 /// voucher, and `Unsupported` for a kind with no accounting lines (notes, orders, stock journals,
 /// physical stock). The save notice of round s29 (UX review F-08) shows this figure, so the
 /// notice and the day book never disagree.
@@ -412,7 +413,55 @@ fn amount_of(voucher: &Voucher, base: BaseVoucherKind) -> Result<Amount, ReportE
             "debit and credit lines do not add up to the same amount",
         ));
     }
-    Ok(Amount::Value(signed.debit))
+    Ok(Amount::Value(
+        invoice_value(voucher, base)?.unwrap_or(signed.debit),
+    ))
+}
+
+/// The value of a sales or purchase invoice or of a credit or debit note: what its party is debited
+/// or credited. `None` for other kinds, and when the party is not on the voucher's lines.
+///
+/// The debit sum would be wrong for these: a round-off down or tax under reverse charge adds debit
+/// lines that are no part of what the party owes. The product's day book lists a voucher as its
+/// amount "against" the party (<https://help.tallysolutions.com/day-book-tally/>, read 2026-12-05).
+fn invoice_value(voucher: &Voucher, base: BaseVoucherKind) -> Result<Option<Paise>, ReportError> {
+    let party = match base {
+        BaseVoucherKind::Sales
+        | BaseVoucherKind::Purchase
+        | BaseVoucherKind::CreditNote
+        | BaseVoucherKind::DebitNote => voucher.party,
+        BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Journal
+        | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::ReversingJournal
+        | BaseVoucherKind::ReceiptNote
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionIn
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::StockJournal
+        | BaseVoucherKind::PhysicalStock
+        | BaseVoucherKind::SalesOrder
+        | BaseVoucherKind::PurchaseOrder => None,
+    };
+    let Some(party) = party else {
+        return Ok(None);
+    };
+    let mut net = Paise::ZERO;
+    let mut named = false;
+    for line in voucher.ledger_lines.iter().filter(|l| l.ledger == party) {
+        named = true;
+        net = match line.amount.side {
+            DrCr::Dr => net.checked_add(line.amount.amount)?,
+            DrCr::Cr => net.checked_sub(line.amount.amount)?,
+        };
+    }
+    Ok(if named {
+        Some(net.checked_abs()?)
+    } else {
+        None
+    })
 }
 
 struct SideTotals {

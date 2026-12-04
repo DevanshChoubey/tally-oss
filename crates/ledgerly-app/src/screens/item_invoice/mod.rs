@@ -629,14 +629,6 @@ enum Stock {
     NotKept,
 }
 
-/// The toast shown after a save.
-struct Toast {
-    /// "Saved SI/0418 · Shree Ganesh Traders · ₹2,14,400.00".
-    text: String,
-    /// The time the first frame with it was drawn, in egui seconds.
-    shown_at: Option<f64>,
-}
-
 /// The item invoice entry screen (card U5).
 #[expect(
     clippy::struct_excessive_bools,
@@ -692,10 +684,6 @@ pub struct ItemInvoiceScreen {
     extras: extras::Extras,
     /// The company's own state, for the note under the head.
     home_state: StateCode,
-    /// The toast after a save, until it times out.
-    toast: Option<Toast>,
-    /// The party's name and the invoice total of the voucher queued to be saved, for the toast.
-    save_info: Option<(String, Paise)>,
     /// The narration of the party's last voucher of this type, for Alt+R.
     last_narration: Option<(Option<LedgerId>, Option<String>)>,
     /// The create-ledger form Alt+C opened, with the field it is for.
@@ -825,8 +813,6 @@ impl ItemInvoiceScreen {
             extras: extras::Extras::default(),
             home_state: books.company.state,
             last_narration: None,
-            toast: None,
-            save_info: None,
             outbox: None,
             posting: None,
             computing: None,
@@ -1177,7 +1163,6 @@ impl ItemInvoiceScreen {
         self.confirming_save = false;
         match self.saveable(masters) {
             Ok(voucher) => {
-                self.save_info = Self::save_summary(masters, &voucher);
                 self.new_batches = match self.draft.planned_batches(masters) {
                     Ok(batches) => batches,
                     Err(e) => return self.fail(e.to_string()),
@@ -1187,19 +1172,6 @@ impl ItemInvoiceScreen {
             }
             Err(message) => self.fail(message),
         }
-    }
-
-    /// The party's name and the engine's invoice total for the voucher about to be saved.
-    fn save_summary(masters: &Masters, voucher: &Voucher) -> Option<(String, Paise)> {
-        let party = voucher.party?;
-        let name = masters.ledgers.get(&party)?.name.clone();
-        let total = voucher
-            .ledger_lines
-            .iter()
-            .find(|l| l.ledger == party)?
-            .amount
-            .amount;
-        Some((name, total))
     }
 
     /// Enter on the narration: when the invoice could be saved, asks "Save this invoice?" and
@@ -1262,21 +1234,6 @@ impl ItemInvoiceScreen {
 
     /// The host posted the voucher: a fresh invoice of the same type starts, with the same date.
     pub fn confirm_saved(&mut self) {
-        self.confirm_saved_as(None);
-    }
-
-    /// [`Self::confirm_saved`] with the number the engine gave the posted voucher, for the toast.
-    pub fn confirm_saved_as(&mut self, number: Option<&str>) {
-        self.toast = match (number, self.save_info.take()) {
-            (Some(number), Some((party, total))) => Some(Toast {
-                text: format!(
-                    "Saved {number} \u{b7} {party} \u{b7} \u{20b9}{}",
-                    format::amount(total)
-                ),
-                shown_at: None,
-            }),
-            (Some(_) | None, Some(_) | None) => None,
-        };
         self.extras.forget_number();
         // A posted invoice changes what is still pending on the party's orders: ask again.
         self.order = order::OrderState::default();
@@ -1308,12 +1265,6 @@ impl ItemInvoiceScreen {
         self.pick_index = 0;
         self.confirming_save = false;
         self.notice = Some(Notice::Info("Saved.".to_owned()));
-    }
-
-    /// The toast the last save left: "Saved SI/0418 · party · amount", until it times out.
-    #[must_use]
-    pub fn toast_text(&self) -> Option<&str> {
-        self.toast.as_ref().map(|t| t.text.as_str())
     }
 
     /// Whether the discount and typed-amount columns show: Alt+D turned them on, or a line has a

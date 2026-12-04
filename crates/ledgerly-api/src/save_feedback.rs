@@ -67,6 +67,8 @@ pub struct SavedVoucher {
     pub type_name: String,
     /// The number the engine gave it; `None` for a type that numbers nothing.
     pub number: Option<String>,
+    /// The party ledger's name, for a voucher that has one.
+    pub party: Option<String>,
     /// The day book's amount of it.
     pub amount: Outcome<Paise>,
     /// Cancel (Alt+X): it keeps its number and loses its amounts.
@@ -132,6 +134,10 @@ impl Api {
                 || format!("voucher type {}", voucher.type_id.0),
                 |t| t.name.clone(),
             );
+        let party = voucher
+            .party
+            .and_then(|id| books.masters.ledgers.get(&id))
+            .map(|ledger| ledger.name.clone());
         let amount = ledgerly_reports::registers::voucher_amount(books, voucher)?;
         let cancel = self.action(Command::CancelVoucher(id))?;
         let delete = self.action(Command::DeleteVoucher(id))?;
@@ -139,6 +145,7 @@ impl Api {
             id,
             type_name,
             number: voucher.number.clone(),
+            party,
             amount,
             cancel,
             delete,

@@ -995,6 +995,10 @@ fn party_hits(masters: &Masters, query: &str) -> Vec<(ledgerly_core::LedgerId, S
 }
 
 impl Screen for StockNoteScreen {
+    fn enters_vouchers(&self) -> bool {
+        true
+    }
+
     fn title(&self, _tr: &Tr) -> String {
         self.type_name.clone()
     }

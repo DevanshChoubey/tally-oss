@@ -500,7 +500,7 @@ impl PhysicalStockScreen {
                     );
                 },
             );
-            match &notice {
+            match &notice.filter(|n| !matches!(n, CountNotice::Info(s) if crate::screens::wire::said_by_the_notice(s))) {
                 Some(CountNotice::Error(text)) => {
                     note(left, Ink::Bad, text);
                 }

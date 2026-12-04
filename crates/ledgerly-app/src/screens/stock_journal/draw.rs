@@ -685,7 +685,7 @@ impl StockJournalScreen {
                     );
                 },
             );
-            match &notice {
+            match &notice.filter(|n| !matches!(n, JournalNotice::Info(s) if crate::screens::wire::said_by_the_notice(s))) {
                 Some(JournalNotice::Error(text)) => {
                     note(left, NoteKind::Bad, text);
                 }

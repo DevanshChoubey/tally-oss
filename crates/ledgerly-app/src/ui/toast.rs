@@ -16,6 +16,8 @@ const MAX_WIDTH: f32 = 560.0;
 pub struct ToastOutcome {
     /// The action button was clicked.
     pub action: bool,
+    /// The pointer is over the toast.
+    pub hovered: bool,
 }
 
 /// Draws the toast with `text` and, when given, an action button labelled `action`.
@@ -23,7 +25,7 @@ pub fn toast(ctx: &Context, text: &str, action: Option<&str>) -> ToastOutcome {
     let kind = theme::current(ctx);
     let t = theme::tokens(kind);
     let mut outcome = ToastOutcome::default();
-    Area::new(Id::unique("ledgerly-toast"))
+    let shown = Area::new(Id::unique("ledgerly-toast"))
         .order(Order::Tooltip)
         .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -BOTTOM_OFFSET))
         .show(ctx, |ui| {
@@ -57,5 +59,6 @@ pub fn toast(ctx: &Context, text: &str, action: Option<&str>) -> ToastOutcome {
                     });
                 });
         });
+    outcome.hovered = shown.response.contains_pointer();
     outcome
 }

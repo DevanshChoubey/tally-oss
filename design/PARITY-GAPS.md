@@ -104,7 +104,12 @@ Classes:
   AI badge where the mock has two (PY/0315, PB/0141); the badge is tested in
   `s21_ai_drafts::an_accepted_draft_shows_its_reader_as_the_day_book_origin` and the
   `day_book::origin_badge` unit test.
-- **NOT BUILT** Ctrl+I Origin: the original proposal is not opened from the day book.
+- **NOT BUILT** Ctrl+I Origin: the original proposal is not opened from the day book (the mock's key
+  bar no longer offers it; there is no assistant in the release).
+- **MATCHES** (round s30) an invoice is listed at what its party owes (SI/0412: 1,53,500.00), as the
+  mock's `vTotal` and the product's help do ("the entry for Rs 80,000 against" the party,
+  <https://help.tallysolutions.com/day-book-tally/>, read 2026-12-05). It was the sum of the debit
+  lines before, 1,53,500.30 with the round-off's 0.30.
 - **DELIBERATE** a non-regular status is a badge in the Origin cell; the mock has no Status column.
 - **DELIBERATE** the month view keeps the cursor on the voucher it was on (`replace_report`).
 - **DELIBERATE** F2 offers the shown day and Alt+F2 changes the period: the TallyPrime page
@@ -2946,3 +2951,17 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   alternative) need data the engine does not give the screen yet; the true minus sign of F-39 is
   not adopted (the core formatter and its tests use "-"); F-31's save-on-change (an explicit Save
   stays, as the secondary action); F-32's empty Type (the picker belongs to the shared typeahead).
+
+## Round s30: one save notice, cancel and delete
+
+- **MATCHES** (F-08) every voucher type gives one notice when the worker has saved it, with the
+  engine's number, party and amount. It offers Open (Page Up), not Undo: the product keeps no undo of
+  a saved voucher; it lists Page Up for "the previously saved master or voucher", Alt+X to cancel and
+  Alt+D to delete (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read
+  2026-12-05). The notice stays 6 seconds and waits while the pointer is on it.
+- **DELIBERATE** "sources silent" Alt+X and Alt+D work on the voucher's own screen and on any report's
+  voucher row, after a question. The help says only "Press Alt+D, and press Enter to confirm", so the
+  question's words are ours. What the engine refuses (a sale is never deleted, a settled bill) is
+  said with its reason and offers no way to confirm.
+- **DELIBERATE** the TDS, payroll and challan screens keep the note in their own page: they post from
+  a working, not from a voucher form.

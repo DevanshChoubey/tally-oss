@@ -856,7 +856,7 @@ impl StockNoteScreen {
                     );
                 },
             );
-            match &notice {
+            match &notice.filter(|n| !matches!(n, NoteNotice::Info(s) if crate::screens::wire::said_by_the_notice(s))) {
                 Some(NoteNotice::Error(text)) => {
                     note(left, Ink::Bad, text);
                 }
