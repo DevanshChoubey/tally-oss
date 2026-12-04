@@ -13,7 +13,7 @@
 
 use egui::{Color32, Pos2, Rect, Role, Ui, Vec2};
 use ledgerly_core::{FinancialYear, Outcome};
-use ledgerly_model::{BaseVoucherKind, Books};
+use ledgerly_model::{BaseVoucherKind, Books, Features, Flag};
 
 use super::chrome::ChromeCmd;
 use super::navigate::{self, NavError, SidebarEntry, SidebarGroup};
@@ -104,7 +104,8 @@ pub fn command_route(action: Action) -> CommandRoute {
         | Action::Email
         // The palette's "Import masters or vouchers from a file" row is a screen target
         // (`navigate::IMPORT_FILE_KEY`), so the action itself is not listed twice.
-        | Action::ImportFile => CommandRoute::Hidden,
+        | Action::ImportFile
+        | Action::NextRegion => CommandRoute::Hidden,
     }
 }
 
@@ -220,7 +221,8 @@ fn command_screen(action: Action, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavEr
         | Action::Print
         | Action::Export
         | Action::Email
-        | Action::ImportFile => Err(NavError::NotNavigation),
+        | Action::ImportFile
+        | Action::NextRegion => Err(NavError::NotNavigation),
     }
 }
 
@@ -368,6 +370,7 @@ pub fn shown_label(label: &str, tr: &Tr) -> String {
         "Trial balance" => "sidebar.trial_balance",
         "Profit and loss" => "sidebar.profit_loss",
         "Stock summary" => "sidebar.stock_summary",
+        "Outstanding" => "sidebar.outstanding",
         "Masters" => "sidebar.masters",
         "GST returns" => "sidebar.gst_returns",
         "TDS" => "sidebar.tds",
@@ -376,6 +379,7 @@ pub fn shown_label(label: &str, tr: &Tr) -> String {
         "AI and privacy" => "sidebar.ai_privacy",
         "Keyboard map" => "sidebar.keymap",
         "Backups and updates" => "sidebar.backup",
+        "Company details" => "sidebar.company_details",
         "Company setup" => "sidebar.company_setup",
         other => return other.to_owned(),
     };
@@ -410,29 +414,38 @@ pub fn entry_icon(label: &str) -> Option<Icon> {
         "Plain-words entry" => Icon::Chat,
         "Day book" => Icon::Book,
         "Balance sheet" => Icon::Scale,
-        "Trial balance" | "Profit and loss" | "TDS" => Icon::File,
+        "Trial balance" | "Profit and loss" | "Outstanding" | "TDS" => Icon::File,
         "Masters" | "Payroll" => Icon::Users,
         "GST returns" => Icon::Gst,
         "Bank reconciliation" => Icon::Bank,
         "AI and privacy" => Icon::Shield,
         "Keyboard map" => Icon::Kbd,
         "Backups and updates" => Icon::Db,
-        "Company setup" => Icon::Building,
+        "Company details" | "Company setup" => Icon::Building,
         _ => return None,
     };
     Some(icon)
 }
 
+/// What the sidebar knows of the open company.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct OpenCompany {
+    /// No company is open.
+    pub(super) none: bool,
+    /// Its features, once the books are read.
+    pub(super) features: Option<Features>,
+}
+
 /// Draws the sidebar and returns the click, if any: the clicked entry replaces the top screen.
 /// The footer (`nav.side .foot`) sits at the bottom.
-/// Before a company is open (`no_company`), a row that needs one is drawn disabled with the
+/// Before a company is open (`company.none`), a row that needs one is drawn disabled with the
 /// hover text "Open a company first", and the footer leaves out "Saved on this computer" (UX
 /// review F-35).
 pub(super) fn sidebar(
     ui: &mut Ui,
     rail: bool,
     selected: Option<&'static str>,
-    no_company: bool,
+    company: OpenCompany,
     t: &Tokens,
     tr: &Tr,
 ) -> Vec<ChromeCmd> {
@@ -441,17 +454,29 @@ pub(super) fn sidebar(
     // them (`nav.side{overflow:auto}`, UX review F-26 added rows).
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         if !rail {
-            footer(ui, !no_company, t, tr);
+            footer(ui, !company.none, t, tr);
         }
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    sidebar_rows(ui, rail, selected, no_company, t, tr, &mut cmds);
+                    sidebar_rows(ui, rail, selected, company, t, tr, &mut cmds);
                 });
         });
     });
     cmds
+}
+
+/// Whether the row `label` is for a feature the open company has off (UX review F-26).
+fn switched_off(label: &str, features: Features) -> bool {
+    let flag = match label {
+        "Stock summary" => Flag::Inventory,
+        "Outstanding" => Flag::BillWise,
+        "GST returns" => Flag::Gst,
+        "Bank reconciliation" => Flag::BankReconciliation,
+        _ => return false,
+    };
+    !features.is_enabled(flag)
 }
 
 /// The groups and their rows of [`sidebar`], inside its scroll area.
@@ -459,7 +484,7 @@ fn sidebar_rows(
     ui: &mut Ui,
     rail: bool,
     selected: Option<&'static str>,
-    no_company: bool,
+    company: OpenCompany,
     t: &Tokens,
     tr: &Tr,
     cmds: &mut Vec<ChromeCmd>,
@@ -470,9 +495,24 @@ fn sidebar_rows(
             group_heading(ui, &shown_group_title(group.title, tr), t);
         }
         for entry in &group.entries {
+            if company
+                .features
+                .is_some_and(|f| switched_off(entry.label, f))
+            {
+                continue;
+            }
+            // One row for the company: its details, or the setup while none is open (F-25).
+            let other = if company.none {
+                navigate::COMPANY_KEY
+            } else {
+                navigate::SETUP_KEY
+            };
+            if matches!(&entry.target, PaletteTarget::Report(key) if key == other) {
+                continue;
+            }
             let is_selected = selected == Some(entry.label);
             // The row of the screen on top is live whatever opened it.
-            let enabled = !no_company || is_selected || works_without_company(&entry.target);
+            let enabled = !company.none || is_selected || works_without_company(&entry.target);
             if let Some(cmd) = entry_row(ui, entry, rail, is_selected && enabled, enabled, t, tr) {
                 cmds.push(cmd);
             }

@@ -816,7 +816,8 @@ fn the_sidebar_has_the_mock_groups_and_entries_in_order() {
     // and privacy, Keyboard map, Backups and updates, Company setup; round s23 added Backups and
     // updates to the mock's NAV). Round s29 (UX review F-26) added Trial balance, Profit and loss
     // and Stock summary to Books, and TDS and Payroll to Compliance, in the mock's NAV and here.
-    // 2 + 5 + 6 + 4 + 4 = 21 rows.
+    // Round s30 adds Outstanding (F-26) and Company details (F-25; only one company row is drawn).
+    // 2 + 5 + 7 + 4 + 5 = 23 rows.
     let groups: Vec<(&str, Vec<&str>)> = navigate::sidebar()
         .iter()
         .map(|g| {
@@ -848,6 +849,7 @@ fn the_sidebar_has_the_mock_groups_and_entries_in_order() {
                     "Balance sheet",
                     "Profit and loss",
                     "Stock summary",
+                    "Outstanding",
                     "Masters"
                 ]
             ),
@@ -861,6 +863,7 @@ fn the_sidebar_has_the_mock_groups_and_entries_in_order() {
                     "AI and privacy",
                     "Keyboard map",
                     "Backups and updates",
+                    "Company details",
                     "Company setup"
                 ]
             ),

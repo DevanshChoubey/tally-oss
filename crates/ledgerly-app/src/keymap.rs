@@ -137,6 +137,8 @@ pub enum Action {
     /// Open the import of masters or vouchers from a file ("Alt+O (Import)",
     /// <https://help.tallysolutions.com/import-data-from-xml-or-json/>, read 2026-11-27).
     ImportFile,
+    /// Move the keyboard to the next region of the window (UX review F-13).
+    NextRegion,
 }
 
 impl Action {
@@ -184,6 +186,7 @@ impl Action {
         Action::Export,
         Action::Email,
         Action::ImportFile,
+        Action::NextRegion,
     ];
 
     /// The stable id used as the key in the keymap file.
@@ -232,6 +235,7 @@ impl Action {
             Action::Export => "export",
             Action::Email => "email",
             Action::ImportFile => "import-file",
+            Action::NextRegion => "next-region",
         }
     }
 
@@ -287,6 +291,7 @@ impl Action {
             Action::Export => "Export",
             Action::Email => "Email",
             Action::ImportFile => "Import masters or vouchers from a file",
+            Action::NextRegion => "Next part of the window",
         }
     }
 }

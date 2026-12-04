@@ -188,6 +188,16 @@ pub fn subtitle_parts(period: Period) -> Vec<SubPart> {
     ))]
 }
 
+/// [`subtitle_parts`] with the one voucher type listed first, once F4 has chosen it.
+#[must_use]
+pub fn subtitle_of_type(period: Period, voucher_type: Option<&str>) -> Vec<SubPart> {
+    let mut parts = subtitle_parts(period);
+    if let Some(name) = voucher_type {
+        parts.insert(0, SubPart::Text(format!("{name} \u{00B7} ")));
+    }
+    parts
+}
+
 /// The page subtitle as plain text (keys by name).
 #[must_use]
 pub fn subtitle(period: Period) -> String {
@@ -214,6 +224,16 @@ pub fn empty_title(period: Period) -> String {
     }
 }
 
+/// [`empty_title`], which names the one voucher type listed once F4 has chosen it.
+#[must_use]
+pub fn empty_title_of_type(period: Period, voucher_type: Option<&str>) -> String {
+    let title = empty_title(period);
+    match voucher_type {
+        Some(name) => format!("{name}: {title}"),
+        None => title,
+    }
+}
+
 /// The sentence under the empty title: what to do next, with the voucher keys.
 pub const EMPTY_SENTENCE: &str =
     "Start with a voucher key. Every voucher you save lands here, with who entered it.";
@@ -230,7 +250,11 @@ pub const EMPTY_ACTIONS: [(&str, &str, Action); 4] = [
 /// Draws the empty day book in a card (index.html:1646): the book icon, the title, the sentence
 /// and the four voucher buttons, then the footnote under it. Returns the voucher the user chose
 /// to start, and the footnote's rectangle.
-pub(super) fn draw_empty(ui: &mut Ui, report: &ViewReport) -> (Option<Action>, Rect) {
+pub(super) fn draw_empty(
+    ui: &mut Ui,
+    report: &ViewReport,
+    voucher_type: Option<&str>,
+) -> (Option<Action>, Rect) {
     let t = tokens(ui);
     let k = kind(ui);
     let mut chosen = None;
@@ -247,7 +271,7 @@ pub(super) fn draw_empty(ui: &mut Ui, report: &ViewReport) -> (Option<Action>, R
                 crate::ui::icon::paint(ui.painter(), icon_rect, Icon::Book, t.text_3);
                 ui.add_space(10.0);
                 ui.label(
-                    egui::RichText::new(empty_title(report.params.period))
+                    egui::RichText::new(empty_title_of_type(report.params.period, voucher_type))
                         .font(bold_font(ui, TEXT_H2))
                         .color(t.text),
                 );

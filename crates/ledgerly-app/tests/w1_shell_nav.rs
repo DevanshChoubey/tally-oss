@@ -201,6 +201,7 @@ fn the_sidebar_shows_the_mock_entries() {
     // the invoice screen (tests/w2_purchase_invoice.rs), so its row shows, after Sales. Settings
     // holds Backups and updates since round s23 (the mock's NAV and DESIGN.md). Round s29 (UX
     // review F-26) adds Trial balance, Profit and loss, Stock summary, TDS and Payroll.
+    // Round s30 adds Outstanding (F-26) and Company details (F-25); only one company row is drawn.
     let shown = labels();
     assert_eq!(
         shown,
@@ -217,6 +218,7 @@ fn the_sidebar_shows_the_mock_entries() {
             "Balance sheet",
             "Profit and loss",
             "Stock summary",
+            "Outstanding",
             "Masters",
             "GST returns",
             "TDS",
@@ -225,6 +227,7 @@ fn the_sidebar_shows_the_mock_entries() {
             "AI and privacy",
             "Keyboard map",
             "Backups and updates",
+            "Company details",
             "Company setup",
         ]
     );

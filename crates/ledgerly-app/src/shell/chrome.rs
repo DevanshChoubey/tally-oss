@@ -30,7 +30,7 @@ pub(super) enum ChromeCmd {
     /// Switch to the next theme.
     CycleTheme,
     /// Use this theme (a choice in the top bar's theme menu).
-    SetTheme(crate::theme::ThemeKind),
+    SetTheme(crate::theme_pref::ThemeChoice),
     /// Open the command palette on top of the current screen (Ctrl+K, or the search chip).
     OpenPalette,
     /// Show or hide the sidebar's labels (Ctrl+\).

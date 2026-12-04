@@ -338,6 +338,21 @@ impl VoucherEntryScreen {
     /// Asks the engine for the number the voucher will get and, for a single-entry voucher, the
     /// account's balance now and after it. The screen shows the answers and adds nothing to them.
     fn drive_extras(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if let Some(books) = ctx.books.as_ref() {
+            let draft = match self
+                .draft
+                .build_voucher(&books.masters, self.fy, self.books_begin)
+            {
+                Ok(ledgerly_core::Outcome::Value(v)) => Ok(v),
+                Ok(ledgerly_core::Outcome::Unsupported(u)) => {
+                    Err(crate::screens::wire::unsupported_text(&u))
+                }
+                Err(e) => Err(e.to_string()),
+            };
+            if self.extras.gate.drive(ctx.api.as_ref(), draft) {
+                crate::ui::skeleton::poll_repaint(ui.ctx());
+            }
+        }
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;
         };

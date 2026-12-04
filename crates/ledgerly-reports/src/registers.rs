@@ -572,7 +572,15 @@ fn list_report(
             ],
         });
     }
-    let total = total_amount(entries)?;
+    // A day book adds up one voucher type only: a figure over receipts, payments, sales and
+    // journals together means nothing (UX review F-24).
+    let one_type = entries
+        .windows(2)
+        .all(|pair| matches!(pair, [a, b] if a.voucher.type_id == b.voucher.type_id));
+    let total = match total_amount(entries)? {
+        Amount::Value(_) if !one_type && params.kind == ReportKind::DayBook => Cell::Empty,
+        total @ (Amount::Value(_) | Amount::Unsupported(_)) => amount_cell(&total),
+    };
     Ok(Report {
         title,
         params: params.clone(),
@@ -584,13 +592,7 @@ fn list_report(
             header("Status"),
         ],
         rows,
-        totals: vec![
-            Cell::Empty,
-            Cell::Empty,
-            Cell::Empty,
-            amount_cell(&total),
-            Cell::Empty,
-        ],
+        totals: vec![Cell::Empty, Cell::Empty, Cell::Empty, total, Cell::Empty],
         notes: Vec::new(),
     })
 }

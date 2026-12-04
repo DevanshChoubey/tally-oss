@@ -10,6 +10,7 @@
 //! The AI tier is stored with the new company, except the cloud tier, which the engine refuses
 //! (see `design/PARITY-GAPS.md`).
 
+pub mod details;
 pub mod form;
 
 #[cfg(test)]
@@ -970,7 +971,7 @@ impl SetupScreen {
                 ) {
                     outline_bad(ui, gstin_box.rect);
                 }
-                self.gstin_hint(ui);
+                gstin_hint(ui, self.state, &self.gstin);
             });
             field(ui, col, &crate::i18n::t("masters.field.state"), |ui, w| {
                 self.draw_state_box(ui, w);
@@ -990,16 +991,7 @@ impl SetupScreen {
 
     /// The entity type of the company step, a pick field (UX review F-04).
     fn draw_kind_box(&mut self, ui: &mut egui::Ui, w: f32) {
-        let options: Vec<PickOption<EntityKind>> = [
-            EntityKind::Company,
-            EntityKind::Llp,
-            EntityKind::Partnership,
-            EntityKind::Proprietorship,
-            EntityKind::Other,
-        ]
-        .into_iter()
-        .map(|kind| PickOption::new(kind, kind_label(kind)))
-        .collect();
+        let options = kind_options();
         let mut kind = Some(self.kind);
         pick_in_form(ui, "setup-kind", "setup.field.type", w, &mut kind, &options);
         if let Some(kind) = kind {
@@ -1070,9 +1062,7 @@ impl SetupScreen {
     /// The State of the company step, outlined in red when it disagrees with the GSTIN. Typing
     /// matches the name and the two-digit GST state code ("27 Maharashtra", UX review F-04).
     fn draw_state_box(&mut self, ui: &mut egui::Ui, w: f32) {
-        let options: Vec<PickOption<StateCode>> = StateCode::all()
-            .map(|state| PickOption::new(state, format!("{:02} {}", state.get(), state.name())))
-            .collect();
+        let options = state_options();
         let picked = crate::ui::pick::pick(
             ui,
             company_form(),
@@ -1148,49 +1138,6 @@ impl SetupScreen {
         );
     }
 
-    /// The line under the GSTIN: the check result, or why the GSTIN cannot be used
-    /// (index.html:1868).
-    fn gstin_hint(&self, ui: &mut egui::Ui) {
-        let t = tokens(ui);
-        match self.state.map(|state| check_gstin(&self.gstin, state)) {
-            // No state yet: the GSTIN cannot be checked. A blank one keeps its own hint; the
-            // State field asks for the state under itself.
-            None if self.gstin.trim().is_empty() => {
-                hint(ui, &crate::i18n::t("setup.hint.gstin_blank"));
-            }
-            None => {}
-            Some(GstinCheck::Blank) => {
-                hint(ui, &crate::i18n::t("setup.hint.gstin_blank"));
-            }
-            Some(GstinCheck::Valid(gstin)) => {
-                ui.horizontal(|ui| {
-                    badge(ui, BadgeKind::Ok, &crate::i18n::t("masters.check_ok"));
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(crate::i18n::tf(
-                                "setup.gstin.pan_fills",
-                                &[("pan", gstin.pan_str())],
-                            ))
-                            .size(TEXT_META)
-                            .color(t.text_3),
-                        )
-                        // Wrapped inside the GSTIN's column: a line wider than the column pushed
-                        // State and Registration type right, out of the Tab order.
-                        .wrap_mode(egui::TextWrapMode::Wrap),
-                    );
-                });
-            }
-            Some(
-                GstinCheck::Invalid(reason)
-                | GstinCheck::Mismatch {
-                    message: reason, ..
-                },
-            ) => {
-                para(ui, &reason, TEXT_META, t.bad);
-            }
-        }
-    }
-
     /// The Features step (index.html:1871-1878): a row per feature with its switch, bold title
     /// and muted line. Every row is a working switch (UX review F-05: no disabled switches).
     fn draw_features(&mut self, ui: &mut egui::Ui) {
@@ -1199,35 +1146,7 @@ impl SetupScreen {
             &crate::i18n::t("setup.features.title"),
             &crate::i18n::t("setup.features.lead"),
         );
-        let t = tokens(ui);
-        let rule = egui::Stroke::new(border_width(kind(ui)), t.border);
-        for row in feature_rows() {
-            let drawn = ui.horizontal_top(|ui| {
-                ui.add_space(FEATURE_PAD);
-                ui.vertical(|ui| {
-                    ui.add_space(FEATURE_PAD);
-                    let flag = (row.switch)(&mut self.features);
-                    if switch(ui, *flag, egui::Sense::click(), &row.label).clicked() {
-                        *flag = !*flag;
-                    }
-                });
-                ui.add_space(FEATURE_SWITCH_GAP);
-                ui.vertical(|ui| {
-                    ui.add_space(FEATURE_PAD);
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(
-                        egui::RichText::new(&row.label)
-                            .font(bold_font(ui, TEXT_BODY))
-                            .color(t.text),
-                    );
-                    para(ui, &row.hint, TEXT_BODY, t.text_2);
-                    ui.add_space(FEATURE_PAD);
-                });
-            });
-            let r = drawn.response.rect;
-            ui.painter()
-                .hline(r.left()..=ui.max_rect().right(), r.bottom(), rule);
-        }
+        feature_table(ui, &mut self.features);
     }
 
     /// The AI step (index.html:1879-1884). The tier is stored when the company is created; the
@@ -1639,6 +1558,103 @@ fn field(ui: &mut egui::Ui, width: f32, label: &str, add: impl FnOnce(&mut egui:
         ui.label(egui::RichText::new(label).size(TEXT_META).color(t.text_2));
         add(ui, width);
     });
+}
+
+/// The company types a Type field offers.
+fn kind_options() -> Vec<PickOption<EntityKind>> {
+    [
+        EntityKind::Company,
+        EntityKind::Llp,
+        EntityKind::Partnership,
+        EntityKind::Proprietorship,
+        EntityKind::Other,
+    ]
+    .into_iter()
+    .map(|kind| PickOption::new(kind, kind_label(kind)))
+    .collect()
+}
+
+/// The states a State field offers, by GST state code and name.
+fn state_options() -> Vec<PickOption<StateCode>> {
+    StateCode::all()
+        .map(|state| PickOption::new(state, format!("{:02} {}", state.get(), state.name())))
+        .collect()
+}
+
+/// The feature rows, each with its switch.
+fn feature_table(ui: &mut egui::Ui, features: &mut Features) {
+    let t = tokens(ui);
+    let rule = egui::Stroke::new(border_width(kind(ui)), t.border);
+    for row in feature_rows() {
+        let drawn = ui.horizontal_top(|ui| {
+            ui.add_space(FEATURE_PAD);
+            ui.vertical(|ui| {
+                ui.add_space(FEATURE_PAD);
+                let flag = (row.switch)(features);
+                if switch(ui, *flag, egui::Sense::click(), &row.label).clicked() {
+                    *flag = !*flag;
+                }
+            });
+            ui.add_space(FEATURE_SWITCH_GAP);
+            ui.vertical(|ui| {
+                ui.add_space(FEATURE_PAD);
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.label(
+                    egui::RichText::new(&row.label)
+                        .font(bold_font(ui, TEXT_BODY))
+                        .color(t.text),
+                );
+                para(ui, &row.hint, TEXT_BODY, t.text_2);
+                ui.add_space(FEATURE_PAD);
+            });
+        });
+        let r = drawn.response.rect;
+        ui.painter()
+            .hline(r.left()..=ui.max_rect().right(), r.bottom(), rule);
+    }
+}
+
+/// The line under the GSTIN: the check result, or why the GSTIN cannot be used
+/// (index.html:1868).
+fn gstin_hint(ui: &mut egui::Ui, state: Option<StateCode>, text: &str) {
+    let t = tokens(ui);
+    match state.map(|state| check_gstin(text, state)) {
+        // No state yet: the GSTIN cannot be checked. A blank one keeps its own hint; the
+        // State field asks for the state under itself.
+        None if text.trim().is_empty() => {
+            hint(ui, &crate::i18n::t("setup.hint.gstin_blank"));
+        }
+        None => {}
+        Some(GstinCheck::Blank) => {
+            hint(ui, &crate::i18n::t("setup.hint.gstin_blank"));
+        }
+        Some(GstinCheck::Valid(gstin)) => {
+            ui.horizontal(|ui| {
+                badge(ui, BadgeKind::Ok, &crate::i18n::t("masters.check_ok"));
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(crate::i18n::tf(
+                            "setup.gstin.pan_fills",
+                            &[("pan", gstin.pan_str())],
+                        ))
+                        .size(TEXT_META)
+                        .color(t.text_3),
+                    )
+                    // Wrapped inside the GSTIN's column: a line wider than the column pushed
+                    // State and Registration type right, out of the Tab order.
+                    .wrap_mode(egui::TextWrapMode::Wrap),
+                );
+            });
+        }
+        Some(
+            GstinCheck::Invalid(reason)
+            | GstinCheck::Mismatch {
+                message: reason, ..
+            },
+        ) => {
+            para(ui, &reason, TEXT_META, t.bad);
+        }
+    }
 }
 
 /// The red outline of a field that fails its check (`.invalid`, index.html:236).

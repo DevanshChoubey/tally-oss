@@ -31,6 +31,7 @@ use crate::i18n::Tr;
 use crate::palette::PaletteTarget;
 use crate::screen::AiTier;
 use crate::theme::{ThemeKind, Tokens};
+use crate::theme_pref::ThemeChoice;
 use crate::ui::chip::{self, Chip, SEARCH_MAX_WIDTH};
 use crate::ui::icon::Icon;
 use crate::ui::{bold_font, format};
@@ -108,6 +109,16 @@ pub fn theme_name(theme: ThemeKind, tr: &Tr) -> String {
         ThemeKind::Light => tr.t("theme.light"),
         ThemeKind::Dark => tr.t("theme.dark"),
         ThemeKind::HighContrast => tr.t("theme.high_contrast"),
+    }
+}
+
+/// A theme choice's name in `tr`.
+fn choice_name(choice: ThemeChoice, tr: &Tr) -> String {
+    match choice {
+        ThemeChoice::System => tr.t("theme.system"),
+        ThemeChoice::Light | ThemeChoice::Dark | ThemeChoice::HighContrast => {
+            theme_name(choice.drawn(None), tr)
+        }
     }
 }
 
@@ -207,7 +218,7 @@ pub(super) fn top_bar(
     ui: &mut Ui,
     ctx: &AppCtx,
     today: Date,
-    theme: ThemeKind,
+    theme: (ThemeKind, ThemeChoice),
     waits: Waits,
     t: &Tokens,
 ) -> Vec<ChromeCmd> {
@@ -222,10 +233,10 @@ pub(super) fn top_bar(
                 .color(t.text),
         );
         ui.add_space(6.0);
-        // The right side first, from the right edge, so the left chips and the search chip can
-        // take what is left without running under it.
-        let ai_reading = waits.ai_reading || waits.opening_file;
-        let right = right_items(ui, ctx, theme, ai_reading, t, &mut cmds, full);
+        // The right side's width first, so the left chips and the search chip can take what is
+        // left. It is drawn last: the keyboard goes left to right (UX review F-13).
+        let ai = AiWords::of(ctx, waits.ai_reading || waits.opening_file, t);
+        let right = full.right() - right_width(ui, &ai);
         let limit = right - 2.0 * GAP - chip::SEARCH_MIN_WIDTH;
         cmds.extend(left_chips(ui, ctx, today, waits, limit));
         let left_end = ui.cursor().min.x;
@@ -257,6 +268,8 @@ pub(super) fn top_bar(
         {
             cmds.push(ChromeCmd::OpenPalette);
         }
+        let place = Rect::from_min_max(pos2(right, full.top()), full.max);
+        right_items(ui, ctx, theme, &ai, &mut cmds, place);
     });
     cmds
 }
@@ -348,28 +361,92 @@ fn left_chips(ui: &mut Ui, ctx: &AppCtx, today: Date, waits: Waits, limit: f32) 
     cmds
 }
 
-/// The AI chip, the theme switch and the keyboard map, drawn from the right edge of `full`.
-/// Returns the left edge of what was drawn.
+/// The AI chip's words and look: the stored tier, or a skeleton while the new company's is read
+/// (never the tier of the company open before; in a release with no AI it is always "AI off").
+struct AiWords {
+    reading: bool,
+    words: String,
+    icon: Icon,
+    tint: egui::Color32,
+}
+
+impl AiWords {
+    fn of(ctx: &AppCtx, ai_reading: bool, t: &Tokens) -> Self {
+        let reading = ai_reading && crate::release::ai_enabled();
+        let tier = if reading {
+            None
+        } else {
+            crate::release::effective_tier(ctx.ai_tier)
+        };
+        let (icon, tint) = ai_look(tier, t);
+        let words = if reading {
+            ctx.tr.t("topbar.ai_loading")
+        } else {
+            ai_chip(tier, &ctx.tr)
+        };
+        Self {
+            reading,
+            words,
+            icon,
+            tint,
+        }
+    }
+
+    fn chip(&self) -> Chip<'_> {
+        let base = Chip {
+            icon: Some(self.icon),
+            tint: Some(self.tint),
+            ..Chip::default()
+        };
+        if self.reading {
+            Chip {
+                skeleton: Some(AI_SKELETON),
+                name: Some(self.words.as_str()),
+                ..base
+            }
+        } else {
+            Chip {
+                text: self.words.as_str(),
+                ..base
+            }
+        }
+    }
+}
+
+/// How wide [`right_items`] draws: the AI chip and the two icon buttons.
+#[allow(clippy::float_arithmetic, reason = "adding three widths")]
+fn right_width(ui: &Ui, ai: &AiWords) -> f32 {
+    chip::chip_width(ui, ai.chip()) + 2.0 * (GAP + chip::SEARCH_HEIGHT)
+}
+
+/// The AI chip, the theme switch and the keyboard map, left to right in `place`.
 fn right_items(
     ui: &mut Ui,
     ctx: &AppCtx,
-    theme: ThemeKind,
-    ai_reading: bool,
-    t: &Tokens,
+    (theme, choice): (ThemeKind, ThemeChoice),
+    ai: &AiWords,
     cmds: &mut Vec<ChromeCmd>,
-    full: Rect,
-) -> f32 {
-    // A child that does not move the bar's cursor: the left chips are drawn after it.
+    place: Rect,
+) {
+    // A child that does not move the bar's cursor.
     let mut child = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(full)
-            .layout(Layout::right_to_left(Align::Center)),
+            .max_rect(place)
+            .layout(Layout::left_to_right(Align::Center)),
     );
     let ui = &mut child;
     ui.spacing_mut().item_spacing.x = GAP;
-    if chip::icon_button(ui, Icon::Kbd, &ctx.tr.t("topbar.keymap_hover")).clicked() {
+    let response = if ai.reading {
+        crate::ui::skeleton::group(ui, &ai.words, |ui| chip::chip_parts(ui, ai.chip()))
+    } else {
+        chip::chip_parts(ui, ai.chip())
+    };
+    if response
+        .on_hover_text(ctx.tr.t("topbar.ai_privacy_hover"))
+        .clicked()
+    {
         cmds.push(ChromeCmd::OpenOnTop(PaletteTarget::Report(
-            KEYS_KEY.to_owned(),
+            AI_SETTINGS_KEY.to_owned(),
         )));
     }
     let theme_icon = match theme {
@@ -383,51 +460,20 @@ fn right_items(
         theme_icon,
         &ctx.tr.tf(
             "topbar.theme_hover",
-            &[("theme", &theme_name(theme, &ctx.tr))],
+            &[("theme", &choice_name(choice, &ctx.tr))],
         ),
     );
     let _menu = egui::Popup::menu(&button).show(|ui| {
-        for kind in [ThemeKind::Light, ThemeKind::Dark, ThemeKind::HighContrast] {
-            if ui.radio(kind == theme, theme_name(kind, &ctx.tr)).clicked() {
-                cmds.push(ChromeCmd::SetTheme(kind));
+        for one in ThemeChoice::ALL {
+            if ui.radio(one == choice, choice_name(one, &ctx.tr)).clicked() {
+                cmds.push(ChromeCmd::SetTheme(one));
                 ui.close();
             }
         }
     });
-    let response = if ai_reading && crate::release::ai_enabled() {
-        // The new company's tier is still being read: a skeleton chip, never the tier of the
-        // company open before (in a release with no AI the chip is always "AI off").
-        let label = ctx.tr.t("topbar.ai_loading");
-        let (icon, tint) = ai_look(None, t);
-        let parts = Chip {
-            icon: Some(icon),
-            tint: Some(tint),
-            skeleton: Some(AI_SKELETON),
-            name: Some(label.as_str()),
-            ..Chip::default()
-        };
-        crate::ui::skeleton::group(ui, &label, |ui| chip::chip_parts(ui, parts))
-    } else {
-        let tier = crate::release::effective_tier(ctx.ai_tier);
-        let (icon, tint) = ai_look(tier, t);
-        let words = ai_chip(tier, &ctx.tr);
-        chip::chip_parts(
-            ui,
-            Chip {
-                icon: Some(icon),
-                text: words.as_str(),
-                tint: Some(tint),
-                ..Chip::default()
-            },
-        )
-    };
-    if response
-        .on_hover_text(ctx.tr.t("topbar.ai_privacy_hover"))
-        .clicked()
-    {
+    if chip::icon_button(ui, Icon::Kbd, &ctx.tr.t("topbar.keymap_hover")).clicked() {
         cmds.push(ChromeCmd::OpenOnTop(PaletteTarget::Report(
-            AI_SETTINGS_KEY.to_owned(),
+            KEYS_KEY.to_owned(),
         )));
     }
-    ui.min_rect().min.x
 }

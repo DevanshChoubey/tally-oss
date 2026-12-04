@@ -21,6 +21,13 @@
    "description": "Dashboard: engine KPIs, plain-words entry bar, review queue and rule-based nudges."
   },
   {
+   "id": "home.theme-menu",
+   "kind": "happy",
+   "hash": "screen=home&state=theme-menu",
+   "title": "Home, choosing the theme",
+   "description": "The theme button's menu: Light, Dark, High contrast and System, which follows the computer. The choice is kept for the next start."
+  },
+  {
    "id": "ai.review.default",
    "kind": "happy",
    "hash": "screen=review&state=default&ai=on",
@@ -1393,6 +1400,20 @@
    "description": "Alt+D on a sales voucher: the engine refuses, so the question gives its reason and offers no Delete."
   },
   {
+   "id": "day-book.type-list",
+   "kind": "happy",
+   "hash": "screen=day-book&state=type-list",
+   "title": "Day book, choosing a voucher type",
+   "description": "F4: the company's voucher types with All voucher types first. Typing filters the list, Enter chooses, Esc closes it."
+  },
+  {
+   "id": "day-book.type",
+   "kind": "happy",
+   "hash": "screen=day-book&state=type",
+   "title": "Day book, one voucher type",
+   "description": "After F4 and Sales: only sales vouchers, and their total, which a list of mixed types does not have."
+  },
+  {
    "id": "day-book.cancelled",
    "kind": "happy",
    "hash": "screen=day-book&state=cancelled",
@@ -1692,6 +1713,34 @@
    "hash": "screen=setup&state=backup",
    "title": "Setup, backup",
    "description": "Backup folder (empty: Backups beside the company file), 7 restorable versions, daily; stored with the company. The note on keeping a copy on storage in India."
+  },
+  {
+   "id": "company.details",
+   "kind": "happy",
+   "hash": "screen=company&state=details",
+   "title": "Company details",
+   "description": "The open company's name, address, GSTIN, state, dates and features, as the file holds them. Save is off until something changes."
+  },
+  {
+   "id": "company.changed",
+   "kind": "happy",
+   "hash": "screen=company&state=changed",
+   "title": "Company details, changed",
+   "description": "The name was changed; Ctrl+A or Save keeps it as one change in the audit trail."
+  },
+  {
+   "id": "company.refused",
+   "kind": "validation-error",
+   "hash": "screen=company&state=refused",
+   "title": "A feature in use",
+   "description": "Inventory was switched off and Save pressed: the books hold stock items, so nothing is saved and the reason is shown."
+  },
+  {
+   "id": "company.loading",
+   "kind": "loading",
+   "hash": "screen=company&state=loading",
+   "title": "Company details, loading",
+   "description": "The books are still being read."
   },
   {
    "id": "backup.default",

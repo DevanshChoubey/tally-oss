@@ -45,6 +45,13 @@ impl VoucherEntryScreen {
         }
     }
 
+    /// Why the Save button is shut (UX review F-10): the draft is not a whole voucher yet, or the
+    /// engine's reason. `None` while the engine would take the voucher.
+    #[must_use]
+    pub fn save_blocked(&self) -> Option<&str> {
+        self.extras.gate.shown().blocked()
+    }
+
     /// The voucher the user asked to save, once.
     pub fn take_save_request(&mut self) -> Option<Voucher> {
         self.outbox.take()

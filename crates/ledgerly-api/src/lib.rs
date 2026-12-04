@@ -23,6 +23,7 @@ mod certificate;
 mod cheque_print;
 mod cheque_ranges;
 mod command;
+mod company_details;
 mod company_vault;
 mod composition;
 mod day_book_meta;

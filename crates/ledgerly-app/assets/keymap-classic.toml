@@ -55,7 +55,7 @@ new-purchase-order = ["Ctrl+F9"]
 # Context and screens.
 change-period = ["F2"]
 switch-company = ["F3"]
-company-features = ["F11"]
+company-features = ["F11", "Alt+K"]
 configure = ["F12"]
 help = ["F1"]
 back = ["Escape"]
@@ -86,3 +86,6 @@ email = ["Ctrl+M"]
 # Import. Alt+O (Import): https://help.tallysolutions.com/import-data-from-xml-or-json/, read
 # 2026-11-27. Alt+O is Import on every screen; the purchase's bill photo is Ctrl+Alt+O.
 import-file = ["Alt+O"]
+
+# The next part of the window: content, sidebar, top bar (UX review F-13). Ctrl+F6 is Rejection in.
+next-region = ["Ctrl+Shift+F6"]

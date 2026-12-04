@@ -39,6 +39,7 @@ pub mod quick_entry;
 mod quick_entry_ai;
 pub mod report_view;
 pub mod review;
+pub(crate) mod save_gate;
 pub mod security;
 pub mod setup;
 pub mod start;

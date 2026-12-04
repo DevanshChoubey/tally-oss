@@ -376,8 +376,8 @@ impl ReconRow {
     }
 }
 
-/// A date as every screen shows one (`1 Apr 2026`, UX review F-40), or [`format::EMPTY`] when
-/// there is no date.
+/// A date as every screen shows one (`1 Apr 2026`, UX review F-40), or
+/// [`crate::ui::format::EMPTY`] when there is no date.
 #[must_use]
 pub fn date_cell(date: Option<Date>) -> String {
     match date {
@@ -555,6 +555,8 @@ pub struct GstScreen {
     agreement: Option<String>,
     /// The financial year whose twelve months the period picker lists.
     year: Option<Period>,
+    /// The GSTR-1 next due: the label of its period and the date.
+    due: Option<(String, Date)>,
     /// The month highlighted in the open period picker, as an index into [`Self::months`].
     picker: Option<usize>,
     /// Figures of the GSTR-3B tab, from the worker.
@@ -641,6 +643,7 @@ impl GstScreen {
             fix_request: None,
             agreement: None,
             year: None,
+            due: None,
             picker: None,
             figures3b: Figures::default(),
             lines3b: Vec::new(),
@@ -660,6 +663,13 @@ impl GstScreen {
     #[must_use]
     pub fn with_year(mut self, year: Period) -> Self {
         self.year = Some(year);
+        self
+    }
+
+    /// The same screen saying when the GSTR-1 of the period it opens with is due (UX review F-41).
+    #[must_use]
+    pub fn with_due(mut self, due: Date) -> Self {
+        self.due = Some((self.period_label.clone(), due));
         self
     }
 
@@ -695,6 +705,16 @@ impl GstScreen {
         }
         parts.push(self.period_label.clone());
         parts.push(monthly.to_owned());
+        if let Some((_, due)) = self
+            .due
+            .as_ref()
+            .filter(|(label, _)| *label == self.period_label && self.tab == GstTab::Gstr1)
+        {
+            parts.push(
+                self.tr
+                    .tf("gst.due", &[("date", &crate::ui::format::date(*due))]),
+            );
+        }
         parts.join(" \u{00B7} ")
     }
 

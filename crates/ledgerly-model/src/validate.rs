@@ -230,12 +230,23 @@ impl LineTotals {
     /// # Errors
     /// [`VoucherError::Money`] when a total overflows; never a wrapped figure.
     pub fn of(lines: &[LedgerLine]) -> Result<LineTotals, VoucherError> {
+        Self::of_amounts(lines.iter().map(|line| line.amount))
+    }
+
+    /// Totals `amounts` per side: the lines of a voucher still being typed, which are not ledger
+    /// lines yet.
+    ///
+    /// # Errors
+    /// [`VoucherError::Money`] when a total overflows; never a wrapped figure.
+    pub fn of_amounts(
+        amounts: impl IntoIterator<Item = SignedAmount>,
+    ) -> Result<LineTotals, VoucherError> {
         let mut debit = Paise::ZERO;
         let mut credit = Paise::ZERO;
-        for line in lines {
-            match line.amount.side {
-                ledgerly_core::DrCr::Dr => debit = debit.checked_add(line.amount.amount)?,
-                ledgerly_core::DrCr::Cr => credit = credit.checked_add(line.amount.amount)?,
+        for SignedAmount { amount, side } in amounts {
+            match side {
+                ledgerly_core::DrCr::Dr => debit = debit.checked_add(amount)?,
+                ledgerly_core::DrCr::Cr => credit = credit.checked_add(amount)?,
             }
         }
         Ok(LineTotals { debit, credit })

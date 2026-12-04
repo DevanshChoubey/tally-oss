@@ -57,7 +57,8 @@ pub enum FeatureError {
 
 impl Features {
     /// Whether `flag` is switched on.
-    fn is_enabled(&self, flag: Flag) -> bool {
+    #[must_use]
+    pub fn is_enabled(&self, flag: Flag) -> bool {
         match flag {
             Flag::Inventory => self.inventory,
             Flag::Godowns => self.godowns,

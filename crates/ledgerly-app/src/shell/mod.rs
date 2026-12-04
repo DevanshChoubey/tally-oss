@@ -46,6 +46,7 @@
 pub mod chrome;
 pub mod gateway;
 pub mod navigate;
+mod region;
 pub mod sidebar;
 mod stack;
 pub mod submit;
@@ -66,9 +67,11 @@ use crate::palette::{
 };
 use crate::screens::setup::SetupScreen;
 use crate::theme::{self, ThemeKind, Tokens};
+use crate::theme_pref::ThemeChoice;
 use crate::worker::{Poll, Ticket};
 use crate::{AppCtx, Screen, ScreenAction};
 use chrome::ChromeCmd;
+use region::{Region, Regions};
 use sidebar::CommandRoute;
 use submit::{AiTierReply, BooksReply};
 
@@ -148,6 +151,8 @@ pub struct Shell {
     tabs: Tabs,
     app_ctx: AppCtx,
     theme: ThemeKind,
+    /// What the theme menu has chosen; `theme` is what it draws as.
+    theme_choice: ThemeChoice,
     /// Every loaded translation file (`i18n`), and the language the screens draw in.
     catalog: Catalog,
     tr: Tr,
@@ -155,6 +160,8 @@ pub struct Shell {
     /// Where the top screen was drawn last frame (below the tab strip and breadcrumbs): Tab and
     /// Shift+Tab never move the keyboard out of it into the chrome (UX review F-02).
     screen_area: Option<egui::Rect>,
+    /// The regions of the window and the region key's state (UX review F-13).
+    regions: Regions,
     /// Whether the sidebar is the 60 px rail (Ctrl+\) rather than the full 208 px.
     rail: bool,
     /// The change count the books on screen were requested for.
@@ -270,10 +277,12 @@ impl Shell {
             tabs: Tabs::new(root),
             app_ctx,
             theme: ThemeKind::default(),
+            theme_choice: ThemeChoice::default(),
             catalog,
             tr,
             applied_theme: None,
             screen_area: None,
+            regions: Regions::default(),
             rail: false,
             books_seen: submit::change_count(),
             books_ticket: None,
@@ -522,7 +531,8 @@ impl Shell {
             | Action::Print
             | Action::Export
             | Action::Email
-            | Action::ImportFile) => match sidebar::command_route(other) {
+            | Action::ImportFile
+            | Action::NextRegion) => match sidebar::command_route(other) {
                 CommandRoute::Screen => self.open_in_tab(&choice.target, choice.mode),
                 CommandRoute::Shell | CommandRoute::Hidden => {
                     self.notice = Some(format!(
@@ -763,6 +773,13 @@ impl Shell {
             Ok(reduce) => shell.pending_motion = Some(reduce),
             Err(why) => shell.notice = Some(why),
         }
+        match crate::theme_pref::load(&dir) {
+            Ok(choice) => {
+                shell.theme_choice = choice;
+                shell.theme = choice.drawn(None);
+            }
+            Err(why) => shell.notice = Some(why),
+        }
         shell.app_ctx.recent_dir = Some(dir);
         shell
     }
@@ -791,6 +808,20 @@ impl Shell {
     /// Chooses the theme; it is applied on the next frame.
     pub fn set_theme(&mut self, theme: ThemeKind) {
         self.theme = theme;
+        self.theme_choice = theme.into();
+    }
+
+    /// Chooses what the theme menu offers and keeps it for this person.
+    pub fn choose_theme(&mut self, choice: ThemeChoice) {
+        self.theme_choice = choice;
+        if choice != ThemeChoice::System {
+            self.theme = choice.drawn(None);
+        }
+        if let Some(dir) = self.app_ctx.recent_dir.as_deref()
+            && let Err(why) = crate::theme_pref::save(dir, choice)
+        {
+            self.notice = Some(why);
+        }
     }
 
     /// The theme in use.
@@ -907,6 +938,7 @@ impl Shell {
             if let Some(screen) = top {
                 crate::i18n::set_current(&self.app_ctx.tr);
                 self.screen_area = Some(ui.available_rect_before_wrap());
+                self.regions.enter(ui.ctx(), Region::Content);
                 screen_action = screen.ui(ui, &mut self.app_ctx);
             }
         }
@@ -971,6 +1003,10 @@ impl Shell {
     )]
     pub fn show(&mut self, ui: &mut egui::Ui) {
         crate::i18n::set_current(&self.tr);
+        if self.theme_choice == ThemeChoice::System {
+            let dark = ui.ctx().system_theme().map(|t| t == egui::Theme::Dark);
+            self.theme = self.theme_choice.drawn(dark);
+        }
         if self.applied_theme != Some(self.theme) {
             theme::apply(ui.ctx(), self.theme);
             self.applied_theme = Some(self.theme);
@@ -978,6 +1014,7 @@ impl Shell {
         self.sync_books_and_motion(ui.ctx());
         // Never draw a screen of another company, whatever opened it (F-01).
         self.scope_to_company();
+        self.region_keys(ui.ctx());
         let tab_from = self.tab_from_screen(ui.ctx());
         let t = theme::tokens(self.theme);
         let trail = self
@@ -1014,7 +1051,8 @@ impl Shell {
         let selected = self.selected_sidebar();
         let waits = self.waits(opening_file);
         let mut cmds = Vec::new();
-        egui::Panel::top("topbar")
+        self.regions.enter(ui.ctx(), Region::TopBar);
+        let top_bar = egui::Panel::top("topbar")
             .exact_size(TOP_BAR_HEIGHT)
             .frame(panel_frame(&t, egui::Margin::symmetric(12, 0)))
             .show(ui, |ui| {
@@ -1022,7 +1060,7 @@ impl Shell {
                     ui,
                     &self.app_ctx,
                     navigate::today(),
-                    self.theme,
+                    (self.theme, self.theme_choice),
                     waits,
                     &t,
                 ));
@@ -1040,7 +1078,9 @@ impl Shell {
         } else {
             sidebar::WIDTH
         };
-        egui::Panel::left("sidebar")
+        self.regions.top_bar = Some(top_bar.response.rect);
+        self.regions.enter(ui.ctx(), Region::Sidebar);
+        let side = egui::Panel::left("sidebar")
             .exact_size(width)
             .frame(panel_frame(&t, egui::Margin::same(8)))
             .show(ui, |ui| {
@@ -1048,16 +1088,21 @@ impl Shell {
                     ui,
                     rail,
                     selected,
-                    self.app_ctx.api.is_none(),
+                    sidebar::OpenCompany {
+                        none: self.app_ctx.api.is_none(),
+                        features: self.app_ctx.books.as_ref().map(|b| b.company.features),
+                    },
                     &t,
                     &self.tr,
                 ));
             });
+        self.regions.sidebar = Some(side.response.rect);
         self.palette_frame(ui);
         if !self.palette.is_open() {
             self.voucher_question_frame(ui);
         }
 
+        self.regions.keep_keys(ui.ctx());
         cmds.extend(self.stage(ui, &trail, &t));
         cmds.extend(Self::key_cmds(ui, can_go_back, self.app_ctx.api.is_none()));
         cmds.extend(self.voucher_key_cmds(ui));
@@ -1201,6 +1246,15 @@ impl Shell {
         {
             cmds.push(ChromeCmd::SwitchCompany);
         }
+        // F11 (Features) and Alt+K (Company) open the company's details.
+        if ui.input_mut(|i| {
+            self.keymap
+                .consume_action_outside_text(i, Action::CompanyFeatures, text_focused)
+        }) {
+            cmds.push(ChromeCmd::OpenOnTop(PaletteTarget::Report(
+                navigate::COMPANY_KEY.to_owned(),
+            )));
+        }
         ui.input_mut(|i| {
             for action in OPENERS {
                 if !crate::permits::action_hidden(action)
@@ -1265,8 +1319,8 @@ impl Shell {
                     stack.pop();
                 }
             }
-            ChromeCmd::CycleTheme => self.theme = self.theme.next(),
-            ChromeCmd::SetTheme(kind) => self.theme = kind,
+            ChromeCmd::CycleTheme => self.choose_theme(self.theme.next().into()),
+            ChromeCmd::SetTheme(choice) => self.choose_theme(choice),
             ChromeCmd::Reopen(action) => {
                 if let Some(top) = self.tabs.active_stack_mut().and_then(ScreenStack::top_mut) {
                     let _went = top.reopen(action);
@@ -1471,7 +1525,8 @@ fn asked_name(target: &PaletteTarget) -> &str {
             | Action::Print
             | Action::Export
             | Action::Email
-            | Action::ImportFile) => other.label(),
+            | Action::ImportFile
+            | Action::NextRegion) => other.label(),
         },
         PaletteTarget::Report(key) => {
             if key == navigate::BANK_RECON_KEY || key.starts_with("bank:") {

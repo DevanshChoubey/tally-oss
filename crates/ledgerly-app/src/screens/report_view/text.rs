@@ -31,7 +31,7 @@ fn month_abbrev(month: Month) -> &'static str {
 }
 
 /// A date as `1 Apr 2025`, the one display format of every screen (UX review F-40). Typed
-/// dates keep `DD-MM-YYYY` ([`numeric_date_text`]).
+/// dates keep `DD-MM-YYYY` (`numeric_date_text`).
 #[must_use]
 pub fn date_text(date: Date) -> String {
     format!(

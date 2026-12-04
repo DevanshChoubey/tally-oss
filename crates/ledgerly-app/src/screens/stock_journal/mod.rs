@@ -669,8 +669,29 @@ impl StockJournalScreen {
         }
     }
 
+    /// Asks the engine whether the voucher as it stands could be saved.
+    fn drive_gate(&mut self, ui: &Ui, ctx: &AppCtx) {
+        let Some(books) = ctx.books.as_ref() else {
+            return;
+        };
+        let draft = self
+            .draft
+            .build(&books.masters, self.fy)
+            .map_err(|e| e.to_string());
+        // The engine cannot know a batch this voucher is about to create.
+        let new_batches = self
+            .draft
+            .planned_batches(&books.masters)
+            .is_ok_and(|batches| !batches.is_empty());
+        let worker = ctx.api.as_ref().filter(|_| !new_batches);
+        if self.extras.gate.drive(worker, draft) {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+    }
+
     /// Asks the engine for the number the journal will get.
     fn drive_number(&mut self, ui: &Ui, ctx: &AppCtx) {
+        self.drive_gate(ui, ctx);
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };

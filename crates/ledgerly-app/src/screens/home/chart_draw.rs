@@ -4,7 +4,7 @@
 
 use egui::{Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 
-use super::chart::{Bar, Chart};
+use super::chart::{Bar, Chart, in_words, ticks};
 use super::draw::title_row;
 use crate::theme::TEXT_CAP;
 use crate::ui::card::card;
@@ -78,15 +78,20 @@ fn draw_bars(ui: &mut Ui, bars: &[Bar]) {
         Sense::hover(),
     );
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Image, true, "Sales by month, before GST")
+        egui::WidgetInfo::labeled(
+            egui::Role::Image,
+            true,
+            in_words(bars, &crate::i18n::current()),
+        )
     });
     if bars.is_empty() {
         return;
     }
-    let count = bars.len() as f32;
-    let column = ((area.width() - GAP * (count - 1.0)) / count).max(1.0);
     let base = area.bottom() - LABEL_ROW;
     let room = (AREA_HEIGHT - LABEL_ROW) * TALLEST;
+    let area = area.with_min_x(area.left() + scale(ui, bars, area, base, room));
+    let count = bars.len() as f32;
+    let column = ((area.width() - GAP * (count - 1.0)) / count).max(1.0);
     for (i, bar) in bars.iter().enumerate() {
         let left = area.left() + i as f32 * (column + GAP);
         let width = column.min(BAR_MAX_WIDTH);
@@ -119,6 +124,39 @@ fn draw_bars(ui: &mut Ui, bars: &[Bar]) {
         ui.interact(hit, response.id.with(i), Sense::hover())
             .on_hover_text(tip);
     }
+}
+
+/// Draws the scale's lines and amounts across `area` and returns the width of its column of
+/// amounts (UX review F-43).
+#[allow(clippy::float_arithmetic, reason = "placing lines")]
+fn scale(ui: &Ui, bars: &[Bar], area: Rect, base: f32, room: f32) -> f32 {
+    let t = tokens(ui);
+    let words: Vec<_> = ticks(bars)
+        .into_iter()
+        .map(|tick| {
+            let galley = ui.painter().layout_no_wrap(
+                tick.label,
+                egui::FontId::proportional(TEXT_CAP),
+                t.text_3,
+            );
+            (galley, base - tick.share * room)
+        })
+        .collect();
+    let widest = words.iter().map(|(g, _)| g.size().x).fold(0.0, f32::max);
+    let column = if words.is_empty() { 0.0 } else { widest + GAP };
+    for (galley, y) in words {
+        ui.painter().hline(
+            (area.left() + column)..=area.right(),
+            y,
+            Stroke::new(crate::theme::border_width(crate::ui::kind(ui)), t.border),
+        );
+        let at = pos2(
+            area.left() + widest - galley.size().x,
+            y - galley.size().y / 2.0,
+        );
+        ui.painter().galley(at, galley, t.text_3);
+    }
+    column
 }
 
 /// Diagonal stripes of `color` across `rect` (the mock's 135 degree repeating gradient).

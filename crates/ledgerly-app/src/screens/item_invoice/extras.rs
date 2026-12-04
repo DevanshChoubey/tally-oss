@@ -36,6 +36,8 @@ pub(crate) enum BalanceShown {
 /// The answers held, and the requests in flight.
 #[derive(Default)]
 pub(crate) struct Extras {
+    /// Whether Save can be pressed (UX review F-10).
+    pub(crate) gate: crate::screens::save_gate::SaveGate,
     /// What the number answer is for.
     number_for: Option<(VoucherTypeId, Date)>,
     /// The number the engine will give, when it gives one.

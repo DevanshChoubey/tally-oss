@@ -206,6 +206,8 @@ table.t td.ind1{padding-left:26px} table.t td.ind2{padding-left:42px}
 .kpi .fig small{font-size:16px;font-weight:500;color:var(--text-3);margin-right:2px}
 .kpi .foot{font-size:var(--t-meta);color:var(--text-3)}
 .bars{display:flex;align-items:flex-end;gap:10px;height:120px;padding-top:8px}
+.bars .tick{position:absolute;right:0;height:0;border-bottom:var(--bw) solid var(--border);pointer-events:none}
+.bars .tick b{position:absolute;font:400 var(--t-cap)/1 Inter,system-ui,sans-serif;color:var(--text-3);transform:translateY(-50%)}
 .bars .b{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;font-size:var(--t-cap);color:var(--text-3)}
 .bars .b i{display:block;width:100%;max-width:34px;background:var(--accent);border-radius:4px 4px 0 0;opacity:.85}
 .bars .b.cur i{background:repeating-linear-gradient(135deg,var(--accent) 0 4px,var(--accent-soft) 4px 7px)}
@@ -398,6 +400,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 "ready": "document.documentElement.dataset.ready === '1'",
 "states": [
  {"id":"home.default","kind":"happy","hash":"screen=home&state=default","title":"Home","description":"Dashboard: engine KPIs, plain-words entry bar, review queue and rule-based nudges."},
+ {"id":"home.theme-menu","kind":"happy","hash":"screen=home&state=theme-menu","title":"Home, choosing the theme","description":"The theme button's menu: Light, Dark, High contrast and System, which follows the computer. The choice is kept for the next start."},
  {"id":"ai.review.default","kind":"happy","hash":"screen=review&state=default&ai=on","title":"Review queue, AI on (later release)","description":"The queue with the assistant on: a bill-photo draft beside the bank matches. Its amount is the engine's total of the draft; a draft the engine blocks shows none."},
  {"id":"ai.ai-settings.local","kind":"happy","hash":"screen=ai-settings&state=local&ai=on","title":"AI and privacy, local (later release)","description":"On this computer: the model file the user chose (none yet), the OCR reader not installed with its download button (nothing is fetched until it is pressed), what each feature sees, and the AI activity log."},
  {"id":"ai.ai-settings.local-downloading","kind":"loading","hash":"screen=ai-settings&state=local-downloading&ai=on","title":"AI and privacy, OCR models downloading (later release)","description":"After the person presses Download the OCR models: the two ocrs model files come from the fixed URLs, off the screen's thread. Nothing else is sent, and bills cannot be read until both files are here."},
@@ -594,6 +597,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"day-book.empty","kind":"empty","hash":"screen=day-book&state=empty","title":"Day book, no vouchers","description":"21 Nov 2026 has no vouchers yet; offers voucher keys."},
  {"id":"day-book.cancel-question","kind":"happy","hash":"screen=day-book&state=cancel-question","title":"Day book, cancel a voucher?","description":"Alt+X on a voucher asks before cancelling it: PB/0144 would stay in the books with its number and no amounts. Enter does it, Esc keeps it."},
  {"id":"day-book.delete-refused","kind":"error","hash":"screen=day-book&state=delete-refused","title":"Day book, a sale is not deleted","description":"Alt+D on a sales voucher: the engine refuses, so the question gives its reason and offers no Delete."},
+ {"id":"day-book.type-list","kind":"happy","hash":"screen=day-book&state=type-list","title":"Day book, choosing a voucher type","description":"F4: the company's voucher types with All voucher types first. Typing filters the list, Enter chooses, Esc closes it."},
+ {"id":"day-book.type","kind":"happy","hash":"screen=day-book&state=type","title":"Day book, one voucher type","description":"After F4 and Sales: only sales vouchers, and their total, which a list of mixed types does not have."},
  {"id":"day-book.cancelled","kind":"happy","hash":"screen=day-book&state=cancelled","title":"Day book, voucher cancelled","description":"After Enter: PB/0144 keeps its number and has no amounts, and the notice says so and offers to open it."},
  {"id":"gst.gstr1","kind":"happy","hash":"screen=gst&state=gstr1","title":"GSTR-1, November","description":"Sections built from sales vouchers with exception buckets: Ready, Not relevant, Mismatch, Needs correction."},
  {"id":"gst.gstr1-correction","kind":"validation-error","hash":"screen=gst&state=gstr1-correction","title":"GSTR-1, needs correction","description":"An item with no HSN code holds back the HSN summary; drill to the master to fix."},
@@ -637,6 +642,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"setup.gstin-error","kind":"validation-error","hash":"screen=setup&state=gstin-error","title":"Setup, GSTIN error","description":"GSTIN state code does not match the chosen state; the fix is named."},
  {"id":"setup.features","kind":"happy","hash":"screen=setup&state=features","title":"Setup, features","description":"Inventory, GST, bank reconciliation, e-invoice JSON: each explained in one line."},
  {"id":"setup.backup","kind":"happy","hash":"screen=setup&state=backup","title":"Setup, backup","description":"Backup folder (empty: Backups beside the company file), 7 restorable versions, daily; stored with the company. The note on keeping a copy on storage in India."},
+ {"id": "company.details", "kind": "happy", "hash": "screen=company&state=details", "title": "Company details", "description": "The open company's name, address, GSTIN, state, dates and features, as the file holds them. Save is off until something changes."},
+ {"id": "company.changed", "kind": "happy", "hash": "screen=company&state=changed", "title": "Company details, changed", "description": "The name was changed; Ctrl+A or Save keeps it as one change in the audit trail."},
+ {"id": "company.refused", "kind": "validation-error", "hash": "screen=company&state=refused", "title": "A feature in use", "description": "Inventory was switched off and Save pressed: the books hold stock items, so nothing is saved and the reason is shown."},
+ {"id": "company.loading", "kind": "loading", "hash": "screen=company&state=loading", "title": "Company details, loading", "description": "The books are still being read."},
  {"id":"backup.default","kind":"happy","hash":"screen=backup&state=default","title":"Backups and updates","description":"Backup folder, scheduled backup (Daily) and restorable versions (7), stored with the company; Back up now (Alt+B); the backups in the folder, newest first."},
  {"id":"backup.backed-up","kind":"happy","hash":"screen=backup&state=backed-up","title":"Backup taken","description":"Alt+B or the palette took a backup; its audit chain was checked and the file path is shown. Nothing was overwritten."},
  {"id":"backup.restore","kind":"happy","hash":"screen=backup&state=restore","title":"Restore a backup","description":"A backup is picked; restore writes a new company file at the path shown and never replaces a file that exists."},
@@ -991,6 +1000,8 @@ const ddiff = (a,b) => dnum(a)-dnum(b);
 const half = (num,den) => { // integer half-up division for non-negative num
   const q=Math.floor(num/den), r=num-q*den; return (2*r>=den)?q+1:q; };
 const NF = new Intl.NumberFormat('en-IN');
+/* the chart's scale (UX review F-43): zero and up to three round amounts in rupees that the tallest bar reaches */
+function barTicks(mx){const top=Math.floor(mx/100);let p=1,step=1,i=0;while(top/step>=4){const f=[2,5,10][i++%3];step=p*f;if(f===10)p=step}const t=[];for(let v=0;v<=top;v+=step)t.push(v);t.wide=10+7*t[t.length-1].toLocaleString('en-IN').length;return t}
 function inr(p){ // paise -> "1,23,456.78" (Indian grouping), integer arithmetic only
   const neg=p<0; const a=Math.abs(p); const rs=Math.floor(a/100), ps=a%100;
   return (neg?'-':'')+NF.format(rs)+'.'+String(ps).padStart(2,'0'); }
@@ -1344,9 +1355,9 @@ const TIER = {local:{icon:'cpu',label:'AI on this computer',tip:'Local model. No
 const NAV = [
  ['Overview',[['home','Home','home',''],['review','Review queue','inbox','',true]]],
  ['Enter',[['sales-invoice','Sales','sale','F8'],['purchase-bill','Purchase','purchase','F9'],['payment','Payment','pay','F5'],['receipt','Receipt','recv','F6']]],
- ['Books',[['day-book','Day book','book',''],['trial-balance','Trial balance','file',''],['balance-sheet','Balance sheet','scale',''],['profit-and-loss','Profit and loss','file',''],['stock-summary','Stock summary','purchase',''],['masters','Masters','users','']]],
+ ['Books',[['day-book','Day book','book',''],['trial-balance','Trial balance','file',''],['balance-sheet','Balance sheet','scale',''],['profit-and-loss','Profit and loss','file',''],['stock-summary','Stock summary','purchase',''],['outstanding','Outstanding','file',''],['masters','Masters','users','']]],
  ['Compliance',[['gst','GST returns','gst',''],['tds','TDS','file',''],['payroll','Payroll','users',''],['bank','Bank reconciliation','bank','']]],
- ['Settings',[['ai-settings','AI and privacy','shield',''],['keys','Keyboard map','kbd','?'],['backup','Backups and updates','db',''],['setup','Company setup','building','']]]];
+ ['Settings',[['ai-settings','AI and privacy','shield',''],['keys','Keyboard map','kbd','?'],['backup','Backups and updates','db',''],['company','Company details','building','']]]];
 function renderShell(p,def,state){
   const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&state!=='switch')||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
   $('#top').innerHTML=`
@@ -1362,7 +1373,9 @@ function renderShell(p,def,state){
   const cur=p.screen==='palette'?(p.base||'home'):p.screen==='ask'?'home':p.screen;
   const qcount = p.screen==='review'&&state==='empty'?0:REVIEW_ITEMS().length;
   const bare = noCompany||setup;
-  $('#nav').innerHTML=NAV.filter(([g])=>!(g==='Enter'&&p.screen==='home'&&state==='auditor')) /* a read-only level is not shown voucher entry */.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([id,l,i,k,cnt])=>
+  /* s30 F-25: the open company's details; before one is open the row makes a new company. */
+  const navRow=r=>r[0]==='company'&&bare?['setup','Company setup','building','']:r;
+  $('#nav').innerHTML=NAV.filter(([g])=>!(g==='Enter'&&p.screen==='home'&&state==='auditor')) /* a read-only level is not shown voucher entry */.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(navRow).map(([id,l,i,k,cnt])=>
    /* UX review F-35 (round s29): before a company is open, a row that needs one is drawn disabled and says so,
       and the footer does not claim anything is saved. */
    (bare&&!['keys','ai-settings','setup'].includes(id)
@@ -1525,6 +1538,9 @@ function NUDGES(){
 
 SCREENS = {};
 SCREENS.home = {title:'Home',default:'default',
+ /* s30 F-42: the theme button opens a menu with the current choice checked; System follows the computer. */
+ themeMenu(){ const b=$('[data-cmd="theme"]').getBoundingClientRect();
+  $('#overlay').innerHTML=`<div class="ta open" role="menu" aria-label="Theme" style="min-width:170px;right:12px;top:${Math.round(b.bottom+4)}px">${['Light','Dark','High contrast','Follow system'].map((n,i)=>`<label class="opt" role="menuitemradio" aria-checked="${i===0}" style="justify-content:flex-start;align-items:center"><input type="radio" name="theme" style="width:16px;height:16px;margin:0;min-height:0"${i===0?' checked':''}>${n}</label>`).join('')}</div>`},
  render(st,p){
   if(st==='auditor'){ /* what the level disallows is left out: no voucher entry buttons or keys, no New sale */
     const html=SCREENS.home.render('default',p).replace(/<button class="btn primary" data-go="[^"]*">.{0,200}?New sale.*?<\/button>/,'');
@@ -1559,7 +1575,7 @@ SCREENS.home = {title:'Home',default:'default',
       <table class="t" id="homeq"><tbody>${items.map((q,i)=>`<tr data-row="${q.id}" data-href="${q.go}" class="${i===0?'sel':''}"><td style="width:28px">${ic(q.icon)}</td><td><b>${esc(q.kind)}</b> <span class="t2">${esc(q.what)}</span><div class="meta">${esc(q.src)} · ${q.age} ago</div></td><td>${conf(q.conf)}</td><td class="num">${q.amt==null?'':inr(q.amt)}</td></tr>`).join('')}</tbody></table>
       <p class="meta" style="margin-top:8px">Every row is a proposal. Nothing posts until you accept it. Amounts are worked out again from the books when you accept.</p></div>`}
      <div class="card pad"><div class="spread"><h2>Sales by month, before GST</h2><span class="meta">From posted vouchers · November to date (hatched)</span></div>
-      <div class="bars" role="img" aria-label="Sales by month">${months.map((m,i)=>`<div class="b ${i===7?'cur':''}" title="${m[0]}: ₹${inr(m[1])}"><i style="height:${Math.round(m[1]/mx*92)}%"></i>${m[0]}</div>`).join('')}</div></div>
+      <div class="bars" role="img" aria-label="Sales by month, before GST, ${months[0][0]} to ${months[months.length-1][0]}. Highest: ${months.find(m=>m[1]===mx)[0]}, ₹${inr(mx)}." style="position:relative;padding-left:${barTicks(mx).wide}px">${barTicks(mx).map(v=>`<span class="tick" style="left:${barTicks(mx).wide}px;bottom:${17+v*100/mx*94.8}px"><b style="right:calc(100% + 10px)">${v.toLocaleString('en-IN')}</b></span>`).join('')}${months.map((m,i)=>`<div class="b ${i===7?'cur':''}" title="${m[0]}: ₹${inr(m[1])}"><i style="height:${Math.round(m[1]/mx*94.8)}px"></i>${m[0]}</div>`).join('')}</div></div>
     </div>
     <div class="stack">
      <div class="card pad"><h2>Nudges</h2><div class="stack" style="gap:8px">${nud.map(n=>`<div class="note ${n.tone==='n'?'':n.tone}" style="align-items:flex-start">${ic(n.icon)}<div style="flex:1"><b>${esc(n.title)}</b><div>${esc(n.body)}</div><div class="spread" style="margin-top:6px"><span class="meta" style="color:inherit">${ic('check')} ${esc(n.src)}</span><button class="btn" data-go="${n.go}">${esc(n.act)}</button></div></div></div>`).join('')}</div>
@@ -1568,7 +1584,7 @@ SCREENS.home = {title:'Home',default:'default',
     </div></div>
    ${st==='nudge-open'?nudgeDialog():''}`;
  },
- mount(st){const q=$('#qe');if(q)q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim()){e.preventDefault();e.stopPropagation();go(hashFor('quick-entry',/ se | ko | aaya|diya/i.test(' '+q.value+' ')?'hinglish':/ramesh/i.test(q.value)?'unknown-ledger':'proposal',{text:q.value}),'screen-push')}});
+ mount(st){if(st==='theme-menu')SCREENS.home.themeMenu();const q=$('#qe');if(q)q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim()){e.preventDefault();e.stopPropagation();go(hashFor('quick-entry',/ se | ko | aaya|diya/i.test(' '+q.value+' ')?'hinglish':/ramesh/i.test(q.value)?'unknown-ledger':'proposal',{text:q.value}),'screen-push')}});
   if(st==='nudge-open'){const b=$('#overlay');b.innerHTML=`<div class="scrim">${nudgeDialog(true)}</div>`;$('#stage .nudge-holder')&&$('#stage .nudge-holder').remove()}},
  key(k,e,st){ if(isTyping())return false;
   const L={S:'sales-invoice',P:'payment',B:'balance-sheet',G:'gst',D:'day-book',K:'bank',M:'masters',R:'review'};
@@ -3257,14 +3273,16 @@ function vParticulars(v){if(v.type==='Sales')return LED[v.party].name;const mone
 SCREENS['day-book']={title:'Day book',default:'default',
  render(st){
   const day=st==='empty'?'21-11-2026':'20-11-2026', gone=st==='cancelled'?'PB/0144':null;
-  const list=st==='month'?VOUCHERS:VOUCHERS.filter(v=>v.date===day);
-  const head=phead([['Home',hashFor('home')],['Day book']],'Day book',st==='month'?'1 to 20 Nov 2026 · every voucher, in order':`${fmtDate(day)} · ${kb('F2')} another date · ${kb('Alt+F2')} a period`,
-   `<div class="tabs" style="margin:0;border:0"><button data-go="${hashFor('day-book','default')}" aria-selected="${st!=='month'}">Day</button><button data-go="${hashFor('day-book','month')}" aria-selected="${st==='month'}">November</button></div>`);
+  /* s30 F-24: F4 lists one voucher type, with its total (help.tallysolutions.com/day-book-tally/, read 2026-12-05). */
+  const one=st==='type'?'Sales':null, month=st==='month'||st==='type'||st==='type-list';
+  const list=month?VOUCHERS.filter(v=>!one||v.type===one):VOUCHERS.filter(v=>v.date===day);
+  const head=phead([['Home',hashFor('home')],['Day book']],'Day book',month?`${one?one+' · ':''}1 to 20 Nov 2026 · every voucher, in order`:`${fmtDate(day)} · ${kb('F2')} another date · ${kb('Alt+F2')} a period`,
+   `<div class="tabs" style="margin:0;border:0"><button data-go="${hashFor('day-book','default')}" aria-selected="${!month}">Day</button><button data-go="${hashFor('day-book','month')}" aria-selected="${month}">November</button></div>`)+(st==='type-list'?`<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Voucher type<div><input type="text" aria-label="Voucher type" placeholder="All voucher types" style="width:260px">${payList('Voucher type',[['All voucher types'],['Contra'],['Credit Note'],['Debit Note'],['Journal'],['Payment'],['Purchase'],['Receipt'],['Sales']],0)}</div></div>`:'');
   if(!list.length)return head+`<div class="card"><div class="empty">${ic('book')}<h2>No vouchers on ${fmtDate(day)} yet</h2><p>Start with a voucher key. Every voucher you save lands here, with who entered it.</p><div class="actions"><button class="btn" data-go="${hashFor('sales-invoice')}">Sales ${kb('F8')}</button><button class="btn" data-go="${hashFor('purchase-bill')}">Purchase ${kb('F9')}</button><button class="btn" data-go="${hashFor('payment')}">Payment ${kb('F5')}</button><button class="btn" data-go="${hashFor('receipt')}">Receipt ${kb('F6')}</button></div></div></div>`;
   return head+`<div class="card"><table class="t" id="db"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Particulars</th><th class="num">Amount</th><th>Entered by</th><th>Origin</th></tr></thead><tbody>
    ${list.map((v,i)=>`<tr data-row="${v.id}" data-go="${hashFor('balance-sheet','voucher',{v:v.id,l:v.party||v.dr[0][0],g:LED[v.party||v.dr[0][0]].group})}" class="${(st==='cancel-question'||st==='cancelled'?v.id==='PB/0144':i===0)?'sel':''}"><td>${fmtDate(v.date)}</td><td class="t2">${v.type}</td><td>${v.id}</td><td>${esc(vParticulars(v))}<div class="meta">${esc(v.narr||'')}</div></td><td class="num">${inr(v.id===gone?0:vTotal(v))}</td><td class="t2">${esc(v.by)}</td>
     <td>${v.id===gone?'<span class="meta">Typed</span> '+badge('Cancelled','b-n'):v.ai?(v.ai==='Bank rule'?badge('Bank rule','b-n','check'):badge(v.ai+', accepted','b-ai','spark')):v.attach?badge('Image attached','b-n','file'):'<span class="meta">Typed</span>'}</td></tr>`).join('')}
-   <tr class="total"><td colspan="4">${list.length} vouchers</td><td colspan="3"></td></tr></tbody></table></div>
+   <tr class="total"><td colspan="4">${list.length} vouchers</td>${one?`<td class="num">${inr(list.reduce((n,v)=>n+vTotal(v),0))}</td><td colspan="2"></td>`:'<td colspan="3"></td>'}</tr></tbody></table></div>
    ${AI_IN_RELEASE?`<p class="meta">An AI badge means a person accepted an AI draft; the voucher itself is ordinary and the engine computed its figures. ${kb('Ctrl+I')} on a row shows the original proposal.</p>`:''}`;
  },
  key(k,e,st){if(k==='Ctrl+I'){const r=selRow('#db');const v=r&&VCH[r.dataset.row];toast(v&&v.ai?`${v.id}: ${v.ai}, accepted by ${v.by}. The original proposal and its source are kept in the AI log.`:'Typed by hand: no AI proposal.');return true}return listKeys('#db',k)},
@@ -3277,7 +3295,7 @@ SCREENS['day-book']={title:'Day book',default:'default',
   if(st==='delete-refused')ask('Delete this voucher?','Vouchers in a sales or GST document series cannot be deleted; cancel the voucher instead.');
   if(st==='cancelled')toast('Cancelled Purchase PB/0144 · Nilgiri Steel Traders · ₹1,18,000.00. It keeps its number.',true,FREEZE!=null)},
  back(st){return hashFor(st==='cancel-question'||st==='delete-refused'?'day-book':'home')},
- keys(){return [['','Day book'],['J / K','Move'],['Enter','Open voucher'],['Alt+X','Cancel'],['Alt+D','Delete'],['F2','Date'],['Esc','Back']]}
+ keys(){return [['','Day book'],['J / K','Move'],['Enter','Open voucher'],['Alt+X','Cancel'],['Alt+D','Delete'],['F2','Date'],['F4','Voucher type'],['Esc','Back']]}
 };
 
 /* ---------- GST returns ---------- */
@@ -3339,7 +3357,7 @@ function unpaidScreen(st){
 SCREENS.gst={title:'GST returns',default:'gstr1',
  render(st){if(st.startsWith('cmp08'))return cmp08Screen(st);if(st.startsWith('unpaid'))return unpaidScreen(st);
   const per=st==='recon-locked'?'October 2026':'November 2026';
-  const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · monthly`,
+  const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · monthly${st.startsWith('gstr1')?' · due 11 Dec 2026':''}`,
    `<button class="btn" data-cmd="period">${ic('cal')}${per} ${kb('Alt+F2')}</button><button class="btn" data-cmd="export">${ic('upload')}Export JSON ${kb('Ctrl+E')}</button>`)+gstTabs(st);
   if(st.endsWith('not-loaded')||st.endsWith('unsupported')||st.endsWith('failed')) return head+gstNotReady(st);
   if(st==='gstr1'||st==='gstr1-correction'){const g=gstr1();const short=g.sections.find(s=>s.id.startsWith('hsn')&&s.bucket==='Needs correction')||{id:'',name:'',needs:[]};
@@ -3612,7 +3630,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
 
 /* ---------- keyboard map ---------- */
 const KEYMAP=[
- ['Go anywhere',[['Ctrl+K','Ctrl+K','Command palette: jump, search, type an entry'],['Alt+G','Ctrl+K','Go to (palette)'],['Ctrl+G','Ctrl+K','Switch to, replacing this screen'],['Esc','Esc','Back one level, never loses a saved voucher'],['?','?','This map'],['F3','Ctrl+Shift+O','Switch company'],['Alt+O','Alt+O','Import masters or vouchers from a file'],['Ctrl+\\','Ctrl+\\','Collapse the side bar']]],
+ ['Go anywhere',[['Ctrl+K','Ctrl+K','Command palette: jump, search, type an entry'],['Alt+G','Ctrl+K','Go to (palette)'],['Ctrl+G','Ctrl+K','Switch to, replacing this screen'],['Esc','Esc','Back one level, never loses a saved voucher'],['?','?','This map'],['F3','Ctrl+Shift+O','Switch company'],['Alt+O','Alt+O','Import masters or vouchers from a file'],['Ctrl+Shift+F6','Ctrl+Shift+F6','Next part of the window'],['Ctrl+\\','Ctrl+\\','Collapse the side bar']]],
  ['Vouchers',[['F8','Ctrl+Shift+S','Sales'],['F9','Ctrl+Shift+P','Purchase'],['F5','Ctrl+Shift+Y','Payment'],['F6','Ctrl+Shift+R','Receipt'],['F4','Ctrl+Shift+C','Contra'],['F7','Ctrl+Shift+J','Journal'],['Alt+F7','Alt+F7','Stock journal'],...(AI_IN_RELEASE?[['Ctrl+Alt+O','Ctrl+Alt+O','Read a bill photo or PDF']]:[])]],
  ['Inside a voucher',[['Enter','Enter','Next field (Tab works too)'],['Shift+Enter','Shift+Tab','Previous field'],['Ctrl+A','Ctrl+S','Save'],['Alt+C','Alt+C','Create a master from the field'],['Ctrl+Enter','Ctrl+Enter','Alter the master in the field'],['Ctrl+D','Ctrl+D','Delete line'],['Alt+R','Alt+R','Recall last narration'],['F2','F2','Voucher date'],['Ctrl+H','Ctrl+H','Change mode'],['F12','F12','Reverse charge on a purchase']]],
  ['Reports',[['Enter','Enter','Drill in'],['Esc','Esc','Back up'],['Alt+F1','Alt+F1','Detailed or condensed'],['Alt+F2','Alt+F2','Period'],['Ctrl+E','Ctrl+E','Export'],['Ctrl+J','Ctrl+J','Exceptions only'],['Ctrl+P','Ctrl+P','Print']]],
@@ -3697,6 +3715,25 @@ function updatesPane(st){
    <p class="meta" style="margin:6px 0 0">${rm?'On. Loading placeholders stay still; nothing on screen moves on its own.':'Off. Loading placeholders shimmer while a screen waits for the engine.'} Kept on this computer for you, not in the company file.</p></div>`;
   return `<div class="card pad" style="max-width:860px">${sw}<div class="actions" style="margin-top:12px"><button class="btn primary" ${on?'':'disabled aria-disabled="true"'} data-go="${hashFor('backup','updates-available')}">Check now ${kb('U')}</button></div>${res}</div>`+motion}
 
+/* ---------- company details (s30, UX review F-25) ----------
+   Alters the open company, as the product's Company menu does (Alt+K). The financial year never changes; the date
+   the books begin, the state and a feature in use change only while the books allow it, and the engine says why not. */
+SCREENS.company={title:'Company details',default:'details',
+ render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
+  if(st==='loading')return head+`<div class="card pad">${skelGroup('Loading the company details',`<div class="skel-form">${[1,2,3,4,5,6].map(()=>`<div class="skel-fld"><div class="skel lbl"></div><div class="skel box"></div></div>`).join('')}</div>`)}</div>`;
+  const bad=st==='refused';const off=bad;
+  const note=bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('x')}<span>Inventory cannot be switched off: the books hold stock items.</span></div>`:'';
+  return head+note+`<div class="card pad"><div class="vhead" style="padding:0;border:0">
+   <div class="fld span2"><label>Company name</label><input value="${esc(st==='changed'?'Godavari Pumps':CO.name)}"></div><div class="fld span2"><label>Mailing name</label><input value="" placeholder="The company name"></div>
+   <div class="fld span2"><label>Address</label><textarea rows="2">${esc(CO.city)}</textarea></div><div class="fld"><label>PIN code</label><input value="" inputmode="numeric"></div><div class="fld"><label>Type</label><input value="Partnership firm"></div>
+   <div class="fld span2"><label>GSTIN</label><input value="${CO.gstin}"><span class="hint">${badge('Check character OK','b-ok','check')} PAN ${CO.gstin.slice(2,12)} · the state comes from the GSTIN</span></div><div class="fld"><label>State</label><input value="27 Maharashtra"></div><div class="fld"></div>
+   <div class="fld span2"><label>Financial year</label><div class="ro">1 Apr 2026 to 31 Mar 2027 ${prov('rule','April to March')}</div></div><div class="fld span2"><label>Books begin from</label><input value="1 Apr 2026"></div></div></div>
+   <div class="card pad" style="margin-top:14px"><h2>Features ${kb('F11')}</h2><table class="t" style="margin-top:6px"><tbody>${[['Inventory','Stock items, quantities and stock value in the balance sheet.',!off],['GST','Tax on invoices, GSTR-1 and GSTR-3B data, 2B matching.',1],['Bank reconciliation','Import statements and match lines to vouchers.',1],['Bill-wise tracking','Track each invoice until it is paid; ageing and reminders.',1],['Cost centres','Split expenses by branch or project.',0]].map(([t,d,on])=>`<tr><td style="width:44px"><span class="switch" role="switch" aria-checked="${!!on}" aria-label="${t}"></span></td><td><b>${t}</b><div class="t2">${d}</div></td></tr>`).join('')}</tbody></table></div>`},
+ cmd(c){if(c==='co-save')toast('Company details saved.')},
+ key(k,e,st){if(k==='Ctrl+A'&&st==='changed'){toast('Company details saved.');return true}return false},
+ back(){return hashFor('home')},
+ keys(st){return [['','Company details'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]}
+};
 /* S29 (UX review F-05): release 1.0.0 ships no keyboard presets and no AI, so setup has no step for either; the AI
    step comes back with AI_IN_RELEASE. Five steps: Start, Company, Features, Backup, Done. */
 const setupSteps=()=>[['welcome','Start'],['company','Company'],['features','Features'],...(AI_IN_RELEASE?[['ai','AI and privacy']]:[]),['backup','Backup'],['done','Done']];

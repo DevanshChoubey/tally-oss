@@ -1,0 +1,387 @@
+//! Company details (mock `SCREENS.company`, UX review F-25): the open company's own record and
+//! features, altered as one change ([`ledgerly_api::Api::alter_company`]). The engine decides what
+//! the books allow to change; its reason is shown and nothing is saved.
+
+use egui::{Key, Modifiers};
+use ledgerly_core::{Outcome, Pan, StateCode};
+use ledgerly_model::{Company, EntityKind, GstRegistration};
+
+use super::form::{GstinCheck, check_gstin, financial_year_end, parse_books_begin};
+use super::{
+    FIELD_GAP_X, FIELD_GAP_Y, company_form, feature_table, field, field_column, gstin_hint, input,
+    kind_options, line, long_date, outline_bad, pick_in_form, read_only, rule_pill, span,
+    state_options,
+};
+use crate::i18n::Tr;
+use crate::screens::wire::unsupported_text;
+use crate::shell::{KeyHint, submit};
+use crate::theme::TEXT_INPUT;
+use crate::ui::button::{ButtonKind, button_icon};
+use crate::ui::card::card;
+use crate::ui::icon::Icon;
+use crate::ui::note::{NoteKind, note};
+use crate::ui::page_head::page_head;
+use crate::ui::{bold_font, skeleton, tokens};
+use crate::worker::{Poll, Ticket};
+use crate::{AppCtx, Screen, ScreenAction};
+
+/// The company as the fields hold it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Draft {
+    name: String,
+    mailing: String,
+    address: String,
+    pincode: String,
+    kind: EntityKind,
+    gstin: String,
+    state: Option<StateCode>,
+    books_begin: String,
+    company: Company,
+}
+
+impl Draft {
+    fn of(company: &Company) -> Self {
+        Self {
+            name: company.name.clone(),
+            mailing: company.mailing_name.clone().unwrap_or_default(),
+            address: company.address.lines.join("\n"),
+            pincode: company.address.pincode.clone().unwrap_or_default(),
+            kind: company.entity_kind,
+            gstin: company
+                .registrations
+                .first()
+                .map_or_default(|r| r.gstin.as_str().to_owned()),
+            state: Some(company.state),
+            books_begin: long_date(company.books_begin),
+            company: company.clone(),
+        }
+    }
+
+    /// The company the fields describe.
+    fn read(&self) -> Result<Company, String> {
+        let state = self
+            .state
+            .ok_or_else(|| crate::i18n::t("setup.notice.choose_state"))?;
+        let mut new = self.company.clone();
+        let typed = |text: &str| Some(text.trim().to_owned()).filter(|t| !t.is_empty());
+        new.name = typed(&self.name).ok_or_else(|| crate::i18n::t("setup.notice.type_name"))?;
+        new.mailing_name = typed(&self.mailing);
+        new.address.lines = self.address.lines().filter_map(typed).collect();
+        new.address.pincode = typed(&self.pincode);
+        new.entity_kind = self.kind;
+        // A company whose address names no state keeps it so.
+        if new.state != state {
+            new.address.state = Some(state);
+        }
+        new.state = state;
+        if self.books_begin != long_date(new.books_begin) {
+            let end = financial_year_end(new.fy_start)?;
+            new.books_begin = parse_books_begin(&self.books_begin, new.fy_start, end)?;
+        }
+        self.read_gstin(&mut new, state)?;
+        Ok(new)
+    }
+
+    /// Puts the GSTIN typed in the company's first registration, and its PAN with it.
+    fn read_gstin(&self, new: &mut Company, state: StateCode) -> Result<(), String> {
+        let gstin = match check_gstin(&self.gstin, state) {
+            GstinCheck::Blank => {
+                if !new.registrations.is_empty() {
+                    new.registrations.remove(0);
+                }
+                return Ok(());
+            }
+            GstinCheck::Valid(gstin) => gstin,
+            GstinCheck::Invalid(reason)
+            | GstinCheck::Mismatch {
+                message: reason, ..
+            } => return Err(reason),
+        };
+        match new.registrations.first_mut() {
+            Some(r) if r.gstin == gstin => {}
+            Some(r) => {
+                new.pan = Some(Pan::parse(gstin.pan_str()).map_err(|e| e.to_string())?);
+                r.gstin = gstin;
+                r.state = state;
+            }
+            None => {
+                new.pan = Some(Pan::parse(gstin.pan_str()).map_err(|e| e.to_string())?);
+                new.registrations.push(GstRegistration {
+                    gstin,
+                    state,
+                    effective_from: new.books_begin,
+                    composition: false,
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The Company details screen.
+#[derive(Debug, Default)]
+pub struct CompanyDetailsScreen {
+    draft: Option<Draft>,
+    save: Option<Ticket<Result<(), String>>>,
+    notice: Option<(NoteKind, String)>,
+}
+
+impl CompanyDetailsScreen {
+    /// What the last save said, if anything.
+    #[must_use]
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_ref().map(|(_, text)| text.as_str())
+    }
+
+    /// The Company name field, to change as typing does.
+    pub fn name_mut(&mut self) -> Option<&mut String> {
+        self.draft.as_mut().map(|d| &mut d.name)
+    }
+
+    /// The feature switches, to change as clicking them does.
+    pub fn features_mut(&mut self) -> Option<&mut ledgerly_model::Features> {
+        self.draft.as_mut().map(|d| &mut d.company.features)
+    }
+
+    /// Whether the fields differ from `company` (a field that cannot be read does).
+    fn changed(&self, company: &Company) -> bool {
+        self.draft
+            .as_ref()
+            .is_some_and(|d| d.read().map_or(true, |new| new != *company))
+    }
+
+    /// Sends the fields to the engine, or says which one cannot be read.
+    pub fn save(&mut self, ctx: &AppCtx) {
+        let (Some(draft), Some(worker), None) = (&self.draft, &ctx.api, &self.save) else {
+            return;
+        };
+        let new = match draft.read() {
+            Ok(new) => new,
+            Err(why) => {
+                self.notice = Some((NoteKind::Bad, why));
+                return;
+            }
+        };
+        self.save = Some(worker.run(move |api| match api.alter_company(&new) {
+            Ok(Outcome::Value(())) => {
+                submit::note_changed();
+                Ok(())
+            }
+            Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
+            Err(e) => Err(e.to_string()),
+        }));
+    }
+
+    fn collect(&mut self) {
+        let Some(ticket) = self.save.as_mut() else {
+            return;
+        };
+        self.notice = Some(match ticket.poll() {
+            Poll::Pending => return,
+            Poll::Ready(Ok(())) => (NoteKind::Ok, crate::i18n::t("company.saved")),
+            Poll::Ready(Err(why)) => (NoteKind::Bad, why),
+            Poll::Taken | Poll::Lost => (NoteKind::Bad, crate::i18n::t("company.save_lost")),
+        });
+        self.save = None;
+    }
+}
+
+/// The name, mailing name, address, PIN code and type.
+fn draw_names(ui: &mut egui::Ui, d: &mut Draft, col: f32) {
+    let text = |ui: &mut egui::Ui, w: f32, key: &str, value: &mut String| {
+        let name = crate::i18n::t(key);
+        field(ui, w, &name, |ui, w| {
+            let r = crate::ui::a11y::text_edit(ui, &name, input(value).desired_width(w));
+            line(ui, &r);
+        });
+    };
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = FIELD_GAP_X;
+        text(ui, span(col, 2), "setup.field.name", &mut d.name);
+        text(ui, span(col, 2), "company.mailing", &mut d.mailing);
+    });
+    ui.add_space(FIELD_GAP_Y);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = FIELD_GAP_X;
+        let name = crate::i18n::t("masters.field.address");
+        field(ui, span(col, 2), &name, |ui, w| {
+            // Enter starts a new line here; Tab moves on.
+            let r = ui.add(
+                egui::TextEdit::multiline(&mut d.address)
+                    .margin(egui::Margin::symmetric(10, 7))
+                    .font(egui::FontId::proportional(TEXT_INPUT))
+                    .desired_rows(2)
+                    .desired_width(w),
+            );
+            crate::ui::a11y::name(ui, &r, egui::accesskit::Role::MultilineTextInput, &name);
+        });
+        text(ui, col, "company.pincode", &mut d.pincode);
+        field(ui, col, &crate::i18n::t("setup.field.type"), |ui, w| {
+            let mut kind = Some(d.kind);
+            pick_in_form(
+                ui,
+                "company-kind",
+                "setup.field.type",
+                w,
+                &mut kind,
+                &kind_options(),
+            );
+            d.kind = kind.unwrap_or(d.kind);
+        });
+    });
+}
+
+/// The GSTIN, the state and the two dates.
+fn draw_registration(ui: &mut egui::Ui, d: &mut Draft, col: f32) {
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = FIELD_GAP_X;
+        field(ui, span(col, 2), "GSTIN", |ui, w| {
+            let r = crate::ui::a11y::text_edit(
+                ui,
+                "GSTIN",
+                input(&mut d.gstin)
+                    .hint_text(crate::i18n::t("setup.field.gstin_hint"))
+                    .desired_width(w),
+            );
+            line(ui, &r);
+            if matches!(
+                d.state.map(|s| check_gstin(&d.gstin, s)),
+                Some(GstinCheck::Invalid(_) | GstinCheck::Mismatch { .. })
+            ) {
+                outline_bad(ui, r.rect);
+            }
+            gstin_hint(ui, d.state, &d.gstin);
+        });
+        let name = crate::i18n::t("masters.field.state");
+        field(ui, col, &name, |ui, w| {
+            crate::ui::pick::pick(
+                ui,
+                company_form(),
+                egui::Id::unique("company-state"),
+                &name,
+                w,
+                &mut d.state,
+                &state_options(),
+                &crate::i18n::t("setup.field.state_pick"),
+            );
+        });
+    });
+    ui.add_space(FIELD_GAP_Y);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = FIELD_GAP_X;
+        field(
+            ui,
+            span(col, 2),
+            &crate::i18n::t("setup.field.fy"),
+            |ui, _| {
+                let from = d.company.fy_start;
+                let to = financial_year_end(from)
+                    .map_or_else(|_| crate::i18n::t("setup.value.fy_end"), long_date);
+                ui.horizontal(|ui| {
+                    read_only(
+                        ui,
+                        &crate::i18n::tf(
+                            "setup.fy_range",
+                            &[("from", &long_date(from)), ("to", &to)],
+                        ),
+                    );
+                    rule_pill(ui, &crate::i18n::t("setup.rule.april_march"));
+                });
+            },
+        );
+        let name = crate::i18n::t("setup.field.books_begin");
+        field(ui, span(col, 2), &name, |ui, w| {
+            let r =
+                crate::ui::a11y::text_edit(ui, &name, input(&mut d.books_begin).desired_width(w));
+            line(ui, &r);
+        });
+    });
+}
+
+impl Screen for CompanyDetailsScreen {
+    fn title(&self, tr: &Tr) -> String {
+        tr.t("sidebar.company_details")
+    }
+
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        vec![
+            KeyHint::new("Enter", tr.t("setup.key.next_field")),
+            KeyHint::new("Ctrl+A", tr.lit("Save")),
+        ]
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
+        let saved = self.save.is_some();
+        self.collect();
+        let Some(company) = ctx.books.as_ref().map(|b| b.company.clone()) else {
+            let title = crate::i18n::t("sidebar.company_details");
+            if ctx.api.is_some() {
+                page_head(ui, &title, None, |_| {});
+                skeleton::form(ui, &skeleton::loading(&title), 6, 2);
+            } else {
+                ui.label(crate::i18n::t("company.none"));
+            }
+            return ScreenAction::Stay;
+        };
+        if self.draft.is_none() {
+            self.draft = Some(Draft::of(&company));
+        }
+        let changed = self.changed(&company);
+        let press = ui.input_mut(|i| {
+            i.consume_key(Modifiers::COMMAND, Key::A) || i.consume_key(Modifiers::COMMAND, Key::S)
+        });
+        let mut save = press && changed;
+        // Enter past the last field stays there: Ctrl+A saves.
+        let _last = crate::ui::form::keys(ui, company_form());
+        page_head(
+            ui,
+            &crate::i18n::t("sidebar.company_details"),
+            Some(&crate::i18n::t("company.lead")),
+            |ui| {
+                let button = ui.add_enabled_ui(changed && !saved, |ui| {
+                    button_icon(
+                        ui,
+                        Some(Icon::Save),
+                        &crate::i18n::lit("Save"),
+                        Some("Ctrl+A"),
+                        ButtonKind::Primary,
+                    )
+                });
+                save |= button.inner.clicked();
+            },
+        );
+        if let Some((kind, text)) = &self.notice {
+            note(ui, *kind, text);
+            ui.add_space(FIELD_GAP_Y);
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let Some(d) = self.draft.as_mut() else {
+                return;
+            };
+            card(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                let col = field_column(ui);
+                draw_names(ui, d, col);
+                ui.add_space(FIELD_GAP_Y);
+                draw_registration(ui, d, col);
+            });
+            ui.add_space(FIELD_GAP_Y);
+            card(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(crate::i18n::t("setup.step.features"))
+                            .font(bold_font(ui, TEXT_INPUT))
+                            .color(tokens(ui).text),
+                    );
+                    crate::ui::keycap::keycap(ui, "F11");
+                });
+                feature_table(ui, &mut d.company.features);
+            });
+        });
+        if save {
+            self.save(ctx);
+        }
+        ScreenAction::Stay
+    }
+}

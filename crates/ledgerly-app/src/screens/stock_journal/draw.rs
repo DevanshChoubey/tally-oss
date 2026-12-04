@@ -12,10 +12,9 @@ use super::manufacture::MfgField;
 use super::{JournalField, JournalNotice, StockJournalScreen};
 use crate::ScreenAction;
 use crate::keymap::Action;
+use crate::screens::save_gate::{Gate, save_button};
 use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look, Total};
 use crate::theme::{TEXT_BODY, TEXT_H2};
-use crate::ui::button::{ButtonKind, button_icon};
-use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind, note};
 use crate::ui::page_head::page_head_numbered;
 use crate::ui::prov::ProvKind;
@@ -152,29 +151,19 @@ impl StockJournalScreen {
         let mut events = Vec::new();
         let mut anchor = None;
         let mut save_clicked = false;
+        let gate = match self.manufacture() {
+            Some(_) if self.mfg_refused(masters) => Gate::Shut(String::new()),
+            Some(_) => Gate::Open,
+            None => self.extras.gate.shown().clone(),
+        };
         let want = self.focus_pending.then_some(self.focus);
         let focus = self.focus;
-        let can_save = match self.manufacture() {
-            Some(_) => !self.mfg_refused(masters),
-            None => !self.draft.is_blank(),
-        };
         if self.confirm_discard {
             note(ui, NoteKind::Warn, &tr.t("voucher.confirm_discard"));
         }
         ui.add_enabled_ui(!busy && !self.confirm_discard, |ui| {
             page_head_numbered(ui, &title, number.as_deref(), subtitle.as_deref(), |ui| {
-                save_clicked = ui
-                    .add_enabled_ui(can_save, |ui| {
-                        button_icon(
-                            ui,
-                            Some(Icon::Save),
-                            &crate::i18n::lit("Save"),
-                            save_key.as_deref(),
-                            ButtonKind::Primary,
-                        )
-                        .clicked()
-                    })
-                    .inner;
+                save_clicked = save_button(ui, &gate, save_key.as_deref());
             });
             let mut cx = Cx {
                 want,

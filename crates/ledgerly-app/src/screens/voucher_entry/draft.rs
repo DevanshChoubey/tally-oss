@@ -350,6 +350,26 @@ impl VoucherDraft {
         })
     }
 
+    /// The debit and credit totals of the lines that have a ledger and an amount, while the rest
+    /// are still being typed (UX review F-23): the model's own sums ([`LineTotals`]), which the
+    /// voucher is checked with when it is saved. The amount offered on the next, still empty line
+    /// is not part of the entry.
+    ///
+    /// # Errors
+    /// The first line whose amount is invalid, or an overflow.
+    pub fn running_totals(&self) -> Result<LineTotals, DraftError> {
+        let mut amounts = Vec::with_capacity(self.rows.len());
+        for (i, row) in self.rows.iter().enumerate() {
+            if let (Some(_), Some(amount)) = (&row.ledger, self.line_amount(i)?) {
+                amounts.push(SignedAmount {
+                    amount,
+                    side: row.side,
+                });
+            }
+        }
+        LineTotals::of_amounts(amounts).map_err(DraftError::Voucher)
+    }
+
     /// Appends a line. When the lines are out of balance it is on the side that balances and its
     /// amount is prefilled with the difference; otherwise it is empty, on the last line's side.
     ///

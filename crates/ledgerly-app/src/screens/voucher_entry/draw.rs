@@ -5,6 +5,7 @@
 //! Dr / Cr switch. The type-ahead list floats under the field it belongs to.
 
 use crate::i18n::Tr;
+use crate::screens::save_gate::{Gate, save_button};
 use egui::{Id, Key, Rect, Response, Ui};
 use ledgerly_core::SignedAmount;
 use ledgerly_model::Masters;
@@ -21,7 +22,6 @@ use crate::keymap::Action;
 use crate::screens::item_invoice::extras::BalanceShown;
 use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look, Total};
 use crate::theme::TEXT_BODY;
-use crate::ui::button::{ButtonKind, button_icon};
 use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind, note};
 use crate::ui::page_head::page_head_numbered;
@@ -634,29 +634,19 @@ impl VoucherEntryScreen {
             EntryKind::Payment | EntryKind::Receipt => self.balance_box(masters),
             EntryKind::Contra => self.contra_box(masters),
             EntryKind::Journal | EntryKind::Memorandum | EntryKind::ReversingJournal => {
-                self.totals_box(masters)
+                self.totals_box()
             }
         }
     }
 
-    /// The journal's foot box: "Debit total", "Credit total" and the difference. While a line is
-    /// incomplete the lines cannot be totalled, and the box shows an em dash rather than a
-    /// figure.
-    fn totals_box(&self, masters: &Masters) -> Option<FootBox> {
+    /// The journal's foot box: "Debit total", "Credit total" and the difference, over the lines
+    /// entered so far. While an amount cannot be read the box shows an em dash, not a figure.
+    fn totals_box(&self) -> Option<FootBox> {
         if self.draft.rows.iter().all(DraftRow::is_blank) {
             return None;
         }
         let not_computed = || crate::ui::format::EMPTY.to_owned();
-        let totals = self
-            .draft
-            .build_lines(masters, self.fy, self.books_begin)
-            .ok()
-            .and_then(|built| match built {
-                ledgerly_core::Outcome::Value((_, lines)) => {
-                    ledgerly_model::validate::LineTotals::of(&lines).ok()
-                }
-                ledgerly_core::Outcome::Unsupported(_) => None,
-            });
+        let totals = self.draft.running_totals().ok();
         let Some(totals) = totals else {
             return Some(FootBox {
                 rows: vec![
@@ -842,28 +832,23 @@ impl VoucherEntryScreen {
         let differ = matches!(
             self.draft.kind,
             EntryKind::Journal | EntryKind::Memorandum | EntryKind::ReversingJournal
-        ) && self.totals_box(masters).is_some_and(|b| b.bad);
+        ) && self.totals_box().is_some_and(|b| b.bad);
         let mut events = Vec::new();
         let mut anchor = None;
         let mut save_clicked = false;
+        let gate =
+            if save_disabled(differ, self.contra_refused()) && self.extras.gate.shown().is_open() {
+                Gate::Shut(String::new())
+            } else {
+                self.extras.gate.shown().clone()
+            };
         let enabled = !self.confirm_discard && self.create.is_none() && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
         let want = self.focus_pending.then_some(self.focus);
         ui.add_enabled_ui(enabled, |ui| {
             page_head_numbered(ui, &title, number.as_deref(), subtitle.as_deref(), |ui| {
                 // The mock draws Save disabled while the debits and credits differ.
-                save_clicked = ui
-                    .add_enabled_ui(!save_disabled(differ, self.contra_refused()), |ui| {
-                        button_icon(
-                            ui,
-                            Some(Icon::Save),
-                            &crate::i18n::lit("Save"),
-                            save_key.as_deref(),
-                            ButtonKind::Primary,
-                        )
-                        .clicked()
-                    })
-                    .inner;
+                save_clicked = save_button(ui, &gate, save_key.as_deref());
             });
             let mut cx = Cx {
                 want,

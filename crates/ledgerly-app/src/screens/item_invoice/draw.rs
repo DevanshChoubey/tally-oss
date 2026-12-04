@@ -21,13 +21,14 @@ use super::{
 use crate::i18n::Tr;
 use crate::screen::KeyHint;
 use crate::screens::entry_print::PrintKey;
+use crate::screens::save_gate::Gate;
 use crate::screens::voucher_entry::parse_entry_date;
 use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look, Total};
 use crate::shell::submit::{self, CommandReply};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::a11y;
 use crate::ui::badge::{BadgeKind, badge, badge_with_icon};
-use crate::ui::button::{ButtonKind, button, button_icon};
+use crate::ui::button::{ButtonKind, button};
 use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind, note};
 use crate::ui::page_head::page_head_numbered;
@@ -2449,25 +2450,21 @@ impl ItemInvoiceScreen {
             (_, InvoiceMode::AsVoucher) => tr.lit("As voucher"),
         };
         let number = self.extras.number.clone();
-        let save_ok = self.save_enabled(masters);
+        let gate = if locked.is_none() && !busy && self.save_enabled(masters) {
+            self.extras.gate.shown().clone()
+        } else {
+            match self.extras.gate.shown() {
+                shut @ Gate::Shut(_) => shut.clone(),
+                Gate::Open => Gate::Shut(String::new()),
+            }
+        };
         page_head_numbered(
             ui,
             &self.page_title(tr),
             number.as_deref(),
             Some(subtitle.as_str()),
             |ui| {
-                let saved = ui
-                    .add_enabled_ui(locked.is_none() && !busy && save_ok, |ui| {
-                        button_icon(
-                            ui,
-                            Some(Icon::Save),
-                            &tr.lit("Save"),
-                            Some("Ctrl+A"),
-                            ButtonKind::Primary,
-                        )
-                        .clicked()
-                    })
-                    .inner;
+                let saved = crate::screens::save_gate::save_button(ui, &gate, Some("Ctrl+A"));
                 if saved {
                     clicks = Some(Click::Save);
                 }
@@ -2990,6 +2987,18 @@ impl ItemInvoiceScreen {
     fn drive_extras(&mut self, ui: &Ui, ctx: &AppCtx) {
         if let Some(books) = ctx.books.as_ref() {
             self.find_last_narration(books);
+        }
+        if let Some(books) = ctx.books.as_ref() {
+            // The engine cannot know a batch this invoice is about to create.
+            let new_batches = self
+                .draft
+                .planned_batches(&books.masters)
+                .is_ok_and(|batches| !batches.is_empty());
+            let worker = ctx.api.as_ref().filter(|_| !new_batches);
+            let draft = self.saveable(&books.masters);
+            if self.extras.gate.drive(worker, draft) {
+                crate::ui::skeleton::poll_repaint(ui.ctx());
+            }
         }
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;

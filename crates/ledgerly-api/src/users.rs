@@ -291,6 +291,13 @@ fn is_security_key(event: &Event) -> bool {
         if key.starts_with("security.") || key.starts_with("user."))
 }
 
+/// A change to the company's own record, which only the administrator makes ("Company Alteration
+/// which are reserved for the Administrator", [`crate::security`]).
+fn is_company_record(event: &Event) -> bool {
+    matches!(event, Event::SettingChanged { key, .. }
+        if key == ledgerly_store::commit::COMPANY_RECORD_KEY)
+}
+
 fn last_entry(books: Option<&Books>) -> Option<Date> {
     books?.vouchers.values().map(|v| v.date).max()
 }
@@ -755,6 +762,9 @@ impl Api {
                 && !matches!(e, Event::SettingChanged { key, .. } if *key == own_password)
         }) {
             return Err(denied(user, "manage users, passwords or security levels"));
+        }
+        if events.iter().any(is_company_record) {
+            return Err(denied(user, "change the company's details"));
         }
         let levels = self.security_levels();
         let Some(level) = levels.iter().find(|l| l.name == user.level) else {
