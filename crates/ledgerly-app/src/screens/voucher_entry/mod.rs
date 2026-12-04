@@ -181,7 +181,13 @@ impl Screen for VoucherEntryScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
-        let settled = !self.focus_pending && self.keyboard_on == Some(self.focus);
+        // A question or a form on top of the sheet takes the keys itself: nothing to wait for.
+        let on_top = self.accepting
+            || self.confirm_discard
+            || self.create.is_some()
+            || self.forex_class.is_open()
+            || self.entry_print.preview().is_some();
+        let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
         self.type_ahead.begin(ui.ctx(), settled);
         if self.draw_print(ui, ctx) {
             return ScreenAction::Stay;
