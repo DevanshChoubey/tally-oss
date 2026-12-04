@@ -138,6 +138,10 @@ pub struct VoucherEntryScreen {
     pub(super) tds_card: super::tds_card::TdsCard,
     /// The class for forex gain/loss adjustments, when the journal's type has one.
     pub(super) forex_class: super::forex_class::ForexClass,
+    /// Keys typed while the keyboard moves to the next field (UX review F-23).
+    pub(super) type_ahead: crate::ui::form::TypeAhead,
+    /// The field that had the keyboard when the last frame drew it.
+    pub(super) keyboard_on: Option<Field>,
 }
 
 /// The bill-wise details that are open: the line they belong to and whether the open bills have
@@ -185,6 +189,8 @@ impl VoucherEntryScreen {
             recents: Vec::new(),
             focus: Field::Ledger(0),
             focus_pending: true,
+            type_ahead: crate::ui::form::TypeAhead::default(),
+            keyboard_on: None,
             pick_index: 0,
             create: None,
             confirm_discard: false,

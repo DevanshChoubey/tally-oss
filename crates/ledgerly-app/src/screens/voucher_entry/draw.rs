@@ -907,6 +907,12 @@ impl VoucherEntryScreen {
             self.save(masters);
         }
         let before = self.focus;
+        self.keyboard_on = events.iter().find_map(|e| match e {
+            UiEvent::Focus(field) => Some(*field),
+            UiEvent::LedgerTyped | UiEvent::Submit { .. } | UiEvent::Pick(_) | UiEvent::Side(_) => {
+                None
+            }
+        });
         self.apply_events(masters, events);
         // A click that moved the keyboard changes what the list under the field shows; the frame
         // that saw the click has already drawn the old list.
