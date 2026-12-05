@@ -122,6 +122,8 @@ fn note_for_default_invoice(strip_buyer_pin: bool) -> Option<String> {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let start = Instant::now();
     loop {

@@ -48,11 +48,16 @@ pub enum Done<R> {
 pub struct Latest<R> {
     /// The ticket of the current call, when one is running.
     ticket: Option<Ticket<R>>,
+    /// The change count when the newest call started.
+    started_at: Option<u64>,
 }
 
 impl<R> Default for Latest<R> {
     fn default() -> Self {
-        Self { ticket: None }
+        Self {
+            ticket: None,
+            started_at: None,
+        }
     }
 }
 
@@ -63,7 +68,18 @@ impl<R: Send + 'static> Latest<R> {
     where
         F: FnOnce(&mut ledgerly_api::Api) -> R + Send + 'static,
     {
+        self.started_at = Some(crate::shell::submit::change_count());
         self.ticket = Some(worker.run(job));
+    }
+
+    /// Whether the books changed after the newest call started, so its answer may be older than
+    /// the last save: the screen asks again. `false` while a call runs, and before the first one.
+    #[must_use]
+    pub fn is_stale(&self) -> bool {
+        !self.is_pending()
+            && self
+                .started_at
+                .is_some_and(|count| count != crate::shell::submit::change_count())
     }
 
     /// Whether a call is running whose result is still wanted.

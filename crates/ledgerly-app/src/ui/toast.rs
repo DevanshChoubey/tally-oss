@@ -3,7 +3,7 @@
 
 use egui::{Align2, Area, Context, Frame, Id, Margin, Order, RichText, Role, Sense, Stroke, vec2};
 
-use super::{a11y, bold_font};
+use super::{a11y, bold_font, keycap::keycap};
 use crate::theme::{self, RADIUS_M, TEXT_BODY, border_width};
 
 /// How far the pill sits above the window's bottom edge (`bottom:48px`).
@@ -44,9 +44,13 @@ pub fn toast(ctx: &Context, text: &str, action: Option<&str>) -> ToastOutcome {
                                 .wrap(),
                         );
                         if let Some(label) = action {
+                            // A key at the end of the label is drawn as a key cap.
+                            let (words, key) = label
+                                .strip_suffix("Page Up")
+                                .map_or((label, None), |w| (w.trim_end(), Some("Page Up")));
                             let button = ui.add(
                                 egui::Label::new(
-                                    RichText::new(label)
+                                    RichText::new(words)
                                         .font(bold_font(ui, TEXT_BODY))
                                         .color(t.surface)
                                         .underline(),
@@ -55,6 +59,10 @@ pub fn toast(ctx: &Context, text: &str, action: Option<&str>) -> ToastOutcome {
                             );
                             a11y::name(ui, &button, Role::Button, label);
                             outcome.action = button.clicked();
+                            if let Some(key) = key {
+                                let cap = keycap(ui, key).interact(Sense::click());
+                                outcome.action |= cap.clicked();
+                            }
                         }
                     });
                 });

@@ -95,6 +95,8 @@ pub enum Icon {
     Camera,
     /// `db` (backups).
     Db,
+    /// `link` (a company shared between computers).
+    Link,
 }
 
 impl Icon {
@@ -159,6 +161,9 @@ impl Icon {
             Icon::Save => "M5 4h11l3 3v13H5z M8 4v5h7V4 M8 20v-6h8v6",
             Icon::X => "M6 6l12 12 M18 6L6 18",
             Icon::Info => "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 11v5 M12 8h.01",
+            Icon::Link => {
+                "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+            }
             Icon::Clock => "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3 2",
             Icon::Camera => "M4 8h3l2-3h6l2 3h3v11H4z M12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7z",
             // The mock's `db` uses the smooth command `s`; written out as the cubics it stands for.

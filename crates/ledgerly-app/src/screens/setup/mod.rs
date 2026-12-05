@@ -183,6 +183,8 @@ pub struct SetupScreen {
 enum OpenScreen {
     /// The import screen.
     Import,
+    /// "Open a shared company".
+    Join,
 }
 
 /// What the Start step's Continue button does: the cards that can be chosen (index.html:1863).
@@ -857,6 +859,10 @@ impl SetupScreen {
             .selected(self.start == StartChoice::Sample),
         ];
         let drawn = option_grid(ui, egui::Id::unique("setup-welcome"), 2, &cards);
+        ui.add_space(12.0);
+        if crate::screens::lan::join_line(ui) {
+            self.open_screen = Some(OpenScreen::Join);
+        }
         for (n, card) in drawn.iter().enumerate() {
             record_probe(ui, &format!("setup.option.{n}"), card.card);
         }
@@ -1849,7 +1855,16 @@ impl Screen for SetupScreen {
             }
             KeyOutcome::Pass => {}
         }
-        if self.open_screen.take() == Some(OpenScreen::Import) {
+        if self.step == Step::Welcome
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::J))
+        {
+            self.open_screen = Some(OpenScreen::Join);
+        }
+        let asked = self.open_screen.take();
+        if asked == Some(OpenScreen::Join) {
+            return ScreenAction::Push(Box::new(crate::screens::lan::JoinScreen::default()));
+        }
+        if asked == Some(OpenScreen::Import) {
             match navigate::screen_for_key(navigate::IMPORT_KEY, ctx) {
                 Some(Ok(screen)) => return ScreenAction::Push(screen),
                 Some(Err(e)) => self.notice = Some(e.to_string()),

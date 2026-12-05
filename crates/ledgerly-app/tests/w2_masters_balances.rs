@@ -368,6 +368,8 @@ fn the_screen_asks_on_open_and_again_after_a_save() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let ctx = egui::Context::default();
     let mut screen = MastersScreen::new();
@@ -423,6 +425,8 @@ fn moving_the_last_voucher_later_asks_again() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let ctx = egui::Context::default();
     let mut screen = MastersScreen::new();

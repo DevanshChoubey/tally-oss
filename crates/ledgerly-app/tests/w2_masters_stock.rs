@@ -408,6 +408,8 @@ fn the_screen_asks_on_open_and_shows_the_engines_figures() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let mut screen = MastersScreen::new();
     let ctx = egui::Context::default();

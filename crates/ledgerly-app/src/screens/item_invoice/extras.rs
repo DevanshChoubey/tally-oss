@@ -67,6 +67,14 @@ impl Extras {
         self.number = None;
     }
 
+    /// The number on screen for `voucher`; `None` while it is still for another type or date.
+    pub(crate) fn number_shown(&self, voucher: &Voucher) -> Option<String> {
+        self.number_for
+            .filter(|_| self.number_ticket.is_none())
+            .filter(|key| *key == (voucher.type_id, voucher.date))
+            .and(self.number.clone())
+    }
+
     /// Hands in finished answers and asks for the number of a voucher of `want` when the held
     /// answer is for another. Returns whether a request is in flight.
     pub(crate) fn drive_number(

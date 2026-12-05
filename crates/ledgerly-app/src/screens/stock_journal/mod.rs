@@ -393,6 +393,8 @@ impl StockJournalScreen {
                 )));
             }
             CommandReply::Failed(reason) => {
+                // The number may be taken: the screen asks for the next one again.
+                self.extras.forget_number();
                 self.notice = Some(JournalNotice::Error(format!("Not saved: {reason}")));
             }
         }
@@ -734,7 +736,8 @@ impl StockJournalScreen {
                 .into_iter()
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
-            self.posting = Some(submit::send_voucher(worker, batches, v));
+            let shown = self.extras.number_shown(&v);
+            self.posting = Some(submit::send_shown_voucher(worker, batches, v, shown));
             ui.ctx().request_repaint();
         }
         if let Some(inputs) = self.mfg_outbox.take() {

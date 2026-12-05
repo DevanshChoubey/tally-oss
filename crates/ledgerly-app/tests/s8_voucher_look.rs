@@ -174,6 +174,8 @@ fn draw(s: &mut VoucherEntryScreen, b: &Books, frames: usize) {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let ctx = egui::Context::default();
     for _ in 0..frames {

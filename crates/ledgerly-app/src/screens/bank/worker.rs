@@ -624,6 +624,9 @@ impl BankScreen {
         let Some(run) = self.run.as_mut() else {
             return;
         };
+        if run.load.is_stale() {
+            run.want_load = true;
+        }
         if !run.want_load
             || run.in_flight
             || !run.queue.is_empty()

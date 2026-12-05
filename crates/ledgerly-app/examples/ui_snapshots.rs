@@ -27,6 +27,8 @@
     reason = "developer tool, not product code: it stops on any setup failure"
 )]
 
+mod s30;
+
 use std::collections::{BTreeMap, VecDeque};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -3479,6 +3481,8 @@ enum Inject {
     /// the AI tier behind the hold, so with the assistant on the AI chip is a skeleton too
     /// (`ai.home.loading-unnamed`).
     OpenUnnamed,
+    /// Changes the app's own state: what another computer does, as this one sees it (s30).
+    App(fn(&mut ledgerly_app::AppCtx)),
     /// Puts the screen this builds (from the capture folder) on top of the active tab: a prepared
     /// state no key reaches the same way twice, such as a recovery key (drawn at random when the
     /// file is encrypted) shown as the mock's fixed one (S23).
@@ -3800,6 +3804,13 @@ impl Shot {
     /// [`Inject::PushScreen`]).
     fn push_screen(mut self, build: fn(&Path) -> Box<dyn ledgerly_app::Screen>) -> Self {
         self.after.push(Inject::PushScreen(build));
+        self
+    }
+
+    /// The same shot with the app's state changed after what came before it (see
+    /// [`Inject::App`]).
+    fn app(mut self, change: fn(&mut ledgerly_app::AppCtx)) -> Self {
+        self.after.push(Inject::App(change));
         self
     }
 
@@ -4286,8 +4297,9 @@ const ENGINE_SETTLED: [&str; 6] = [
 /// `design/mock-v2/states.json`). Flows that pick rows by their English name keep working because
 /// the names they pick are data (party and ledger names), not translated words.
 fn hindi_shots(english: &[Shot]) -> Vec<Shot> {
-    const COPIES: [(&str, &str); 8] = [
+    const COPIES: [(&str, &str); 9] = [
         ("home.default", "hi.home.default"),
+        ("payment.account-list", "hi.payment.account-list"),
         ("sales-invoice.default", "hi.sales-invoice.default"),
         (
             "sales-invoice.print-preview",
@@ -4504,6 +4516,7 @@ fn file_import_shots(w: &FileImportWords) -> Vec<Shot> {
 fn shots() -> Vec<Shot> {
     let mut light = light_shots();
     light.extend(s13_shots());
+    light.extend(s30::shots());
     light.extend(hindi_shots(&light));
     light.extend(small_shots(&light));
     light.extend(file_import_shots(&FILE_IMPORT_EN));
@@ -8803,6 +8816,9 @@ fn push_click(raw_input: &mut egui::RawInput, pos: egui::Pos2) {
 
 impl eframe::App for Snapshots {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // A window under a server with no window manager may not get the keyboard, and a field of
+        // an unfocused window draws as if it did not have it.
+        raw_input.focused = true;
         // No hover from the real pointer or an earlier click may reach a capture.
         ledgerly_app::ui::capture::park_pointer(raw_input);
         if self.modifiers_held {
@@ -8861,6 +8877,7 @@ impl eframe::App for Snapshots {
                 Inject::HoldWorker
                 | Inject::DropBooks
                 | Inject::OpenUnnamed
+                | Inject::App(_)
                 | Inject::PushScreen(_)
                 | Inject::Key(..)
                 | Inject::Text(_)
@@ -8894,6 +8911,7 @@ impl eframe::App for Snapshots {
                 | Inject::ClickNamedStart(_)
                 | Inject::ClickNamedScrolling(..)
                 | Inject::WheelToTop(_) => {}
+                Inject::App(change) => change(self.shell.app_ctx_mut()),
                 Inject::PushScreen(build) => push(&mut self.shell, build(&self.out)),
                 Inject::HoldWorker => {
                     self.held = self.shell.app_ctx_mut().api.as_ref().map(ApiWorker::hold);

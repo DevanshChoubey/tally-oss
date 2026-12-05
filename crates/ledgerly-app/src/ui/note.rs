@@ -41,25 +41,18 @@ const PAD_X: i8 = 12;
 /// Vertical padding inside a note.
 const PAD_Y: i8 = 10;
 
-/// Draws a note of `kind_of` saying `text`.
+/// Draws a note of `kind_of` saying `text`, over the whole width and with the kind's icon, as the
+/// mock's notes are.
 pub fn note(ui: &mut Ui, kind_of: NoteKind, text: &str) -> Response {
-    let t = tokens(ui);
-    let k = kind(ui);
-    let (bg, fg, edge) = colors(kind_of, &t);
-    let outline = if k == ThemeKind::HighContrast {
-        Stroke::new(border_width(k), fg)
-    } else {
-        Stroke::new(border_width(k), edge)
+    let icon = match kind_of {
+        NoteKind::Info => Icon::Info,
+        NoteKind::Ok => Icon::Check,
+        NoteKind::Warn | NoteKind::Bad => Icon::Alert,
+        NoteKind::Ai => Icon::Spark,
     };
-    Frame::new()
-        .fill(bg)
-        .stroke(outline)
-        .corner_radius(RADIUS_S)
-        .inner_margin(Margin::symmetric(PAD_X, PAD_Y))
-        .show(ui, |ui| {
-            para(ui, text, TEXT_META, fg);
-        })
-        .response
+    note_with_icon(ui, kind_of, icon, |ui, ink| {
+        para(ui, text, TEXT_META, ink);
+    })
 }
 
 /// Size of the icon at the left of an alert note, in points.

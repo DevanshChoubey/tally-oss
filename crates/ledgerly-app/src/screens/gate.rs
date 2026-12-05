@@ -254,7 +254,8 @@ impl GateScreen {
                     ctx.opening = named;
                 }
                 ctx.signed_in = user;
-                ctx.company_file = Some(self.path.clone());
+                // A company another computer keeps has no file here.
+                ctx.company_file = ctx.joined.is_none().then(|| self.path.clone());
                 ctx.reset_to_home = true;
                 self.done = true;
             }

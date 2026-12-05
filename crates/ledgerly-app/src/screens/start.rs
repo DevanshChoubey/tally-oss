@@ -28,6 +28,8 @@ enum Want {
     Import,
     /// Pick a file.
     PickFile,
+    /// Open a company another computer shares.
+    Join,
     /// Go back to the open company (the F3 switch).
     Back,
 }
@@ -209,6 +211,9 @@ impl StartScreen {
         ui.input_mut(|i| {
             if i.consume_key(Modifiers::COMMAND, Key::N) {
                 return Some(Want::Create);
+            }
+            if i.consume_key(Modifiers::COMMAND, Key::J) {
+                return Some(Want::Join);
             }
             if i.consume_key(Modifiers::NONE, Key::Enter) {
                 return Some(Want::Open);
@@ -396,6 +401,10 @@ impl StartScreen {
                     if let Some(w) = self.draw_buttons(ui) {
                         want = Some(w);
                     }
+                    ui.add_space(12.0);
+                    if crate::screens::lan::join_line(ui) {
+                        want = Some(Want::Join);
+                    }
                     if let Some(text) = &self.notice {
                         ui.add_space(8.0);
                         para(ui, text, TEXT_META, t.text_3);
@@ -456,6 +465,7 @@ impl Screen for StartScreen {
             return vec![
                 KeyHint::new("", tr.lit("Switch company")),
                 KeyHint::new("Ctrl+N", tr.lit("Create company")),
+                KeyHint::new("Ctrl+J", tr.t("lan.join.key")),
                 KeyHint::new("Esc", tr.lit("Back")),
             ];
         }
@@ -465,6 +475,7 @@ impl Screen for StartScreen {
                 KeyHint::new("J / K", tr.lit("Move")),
                 KeyHint::new("Enter", tr.lit("Open")),
                 KeyHint::new("Ctrl+N", tr.lit("Create company")),
+                KeyHint::new("Ctrl+J", tr.t("lan.join.key")),
                 KeyHint::new("Esc", tr.lit("Back")),
             ];
         }
@@ -473,6 +484,7 @@ impl Screen for StartScreen {
             KeyHint::new("J / K", "Move"),
             KeyHint::new("Enter", "Open"),
             KeyHint::new("Ctrl+N", "Create"),
+            KeyHint::new("Ctrl+J", tr.t("lan.join.key")),
             KeyHint::new("Esc", "Quit"),
         ]
     }
@@ -533,6 +545,9 @@ impl Screen for StartScreen {
                     ScreenAction::Stay
                 }
             },
+            Some(Want::Join) => {
+                ScreenAction::Push(Box::new(crate::screens::lan::JoinScreen::default()))
+            }
             Some(Want::Back) => ScreenAction::Pop,
             Some(Want::PickFile) => {
                 if let Some(path) = (self.picker)() {

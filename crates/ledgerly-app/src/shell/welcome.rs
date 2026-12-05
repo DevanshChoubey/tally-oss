@@ -131,12 +131,18 @@ pub(crate) fn hand_over(ctx: &mut AppCtx, mut api: Api) -> Result<(), String> {
         // model file and opens no connection.
         api.attach_bill_ocr(setup.make_reader());
     }
+    let joined = api
+        .is_shared_copy()
+        .then(|| crate::screens::lan::Joined::at(&api));
     let worker = ApiWorker::spawn(api).map_err(|e| format!("Could not start the worker: {e}"))?;
     // The books on screen belong to the previous company; the shell fetches the new ones from
     // the new worker.
     ctx.books = None;
     ctx.signed_in = None;
     ctx.company_file = None;
+    // Sharing is of the company that was open: it stops with it.
+    ctx.shared = None;
+    ctx.joined = joined;
     // Nor are the lock date and the AI tier the new company's; they come with the new books.
     ctx.lock_date = None;
     ctx.ai_tier = None;

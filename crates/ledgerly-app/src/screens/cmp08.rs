@@ -260,6 +260,9 @@ impl Cmp08Screen {
     }
 
     fn tick(&mut self, worker: Option<&crate::worker::ApiWorker>) {
+        if self.wanted.is_none() && self.call.is_stale() {
+            self.wanted = Some(Call::Read);
+        }
         if let Some(worker) = worker
             && let Some(record) = self.wanted.take()
         {

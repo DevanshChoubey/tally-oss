@@ -25,6 +25,7 @@ pub mod home;
 pub mod import;
 pub mod item_invoice;
 pub mod keymap_map;
+pub mod lan;
 pub mod masters;
 pub mod order_outstanding;
 pub mod payroll;

@@ -180,6 +180,10 @@ pub struct AppCtx {
     /// A company was just opened from the Start screen, the switch or the gate: the shell closes
     /// every tab and shows the new company's home, so no screen of the old company stays open.
     pub reset_to_home: bool,
+    /// How this computer shares the open company with others (round s30); `None` when it does not.
+    pub shared: Option<crate::screens::lan::Shared>,
+    /// Where the open company is kept, when another computer keeps it.
+    pub joined: Option<crate::screens::lan::Joined>,
 }
 
 impl AppCtx {

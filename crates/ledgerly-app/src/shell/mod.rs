@@ -46,6 +46,7 @@
 mod burst;
 pub mod chrome;
 pub mod gateway;
+mod keeper;
 pub mod navigate;
 mod region;
 pub mod sidebar;
@@ -169,6 +170,8 @@ pub struct Shell {
     rail: bool,
     /// The change count the books on screen were requested for.
     books_seen: u64,
+    /// Asks the computer that keeps the open company, when that is another one.
+    keeper: keeper::Watch,
     /// The books fetch in progress, if any.
     books_ticket: Option<Ticket<BooksReply>>,
     /// Why the books could not be read, when the last fetch failed.
@@ -290,6 +293,7 @@ impl Shell {
             regions: Regions::default(),
             rail: false,
             books_seen: submit::change_count(),
+            keeper: keeper::Watch::default(),
             books_ticket: None,
             books_problem: None,
             pending_motion: None,
@@ -947,11 +951,18 @@ impl Shell {
             {
                 auditor_banner(ui, &user.name);
             }
+            let lost = self.app_ctx.joined.as_ref().and_then(|j| j.lost.clone());
+            if lost.as_deref().is_some_and(|time| keeper::banner(ui, time)) {
+                self.keeper.now();
+            }
             if let Some(screen) = top {
                 crate::i18n::set_current(&self.app_ctx.tr);
                 self.screen_area = Some(ui.available_rect_before_wrap());
                 self.regions.enter(ui.ctx(), Region::Content);
                 screen_action = screen.ui(ui, &mut self.app_ctx);
+            }
+            if lost.is_some() && keeper::again_key(ui) {
+                self.keeper.now();
             }
         }
         screen_action
@@ -1101,6 +1112,11 @@ impl Shell {
                     selected,
                     sidebar::OpenCompany {
                         none: self.app_ctx.api.is_none(),
+                        kept: match &self.app_ctx.joined {
+                            None => sidebar::Kept::Here,
+                            Some(j) if j.lost.is_none() => sidebar::Kept::Elsewhere,
+                            Some(_) => sidebar::Kept::Lost,
+                        },
                         features: self.app_ctx.books.as_ref().map(|b| b.company.features),
                     },
                     &t,
@@ -1160,6 +1176,7 @@ impl Shell {
     /// palette (s28). A kept "on" stills the skeletons; "off" leaves the context's motion as it
     /// is (the snapshots fix the band's phase).
     fn sync_books_and_motion(&mut self, ctx: &egui::Context) {
+        self.keeper.tick(ctx, &mut self.app_ctx);
         self.sync_books();
         if self.books_ticket.is_some() {
             crate::ui::skeleton::poll_repaint(ctx);

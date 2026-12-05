@@ -615,7 +615,7 @@ impl PayrollScreen {
             {
                 self.wanted = true;
             }
-            if self.wanted {
+            if self.wanted || self.call.is_stale() {
                 self.wanted = false;
                 let (today, selection) = (self.today, self.selection.clone());
                 self.call

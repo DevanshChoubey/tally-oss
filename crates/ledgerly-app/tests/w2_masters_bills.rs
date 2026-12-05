@@ -516,6 +516,8 @@ fn altering_a_bill_wise_party_asks_for_its_bills() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let ctx = egui::Context::default();
     let mut screen = MastersScreen::new();

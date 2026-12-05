@@ -87,6 +87,8 @@ fn open_form() -> (egui::Context, MastersScreen, AppCtx) {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let mut s = MastersScreen::new();
     s.begin_create(app.books.as_ref().unwrap()).unwrap();

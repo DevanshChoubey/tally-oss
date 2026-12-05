@@ -221,6 +221,8 @@ struct WorkerRun {
     want: Option<ViewParams>,
     /// The request in flight. A newer request drops the older one's ticket.
     latest: Latest<Answer>,
+    /// The period and detail last asked for.
+    asked: Option<ViewParams>,
 }
 
 /// The layout a report is drawn in. It is read from the engine's report kind, which a worker-mode
@@ -446,6 +448,7 @@ impl ReportViewScreen {
                 engine,
                 want: Some(want),
                 latest: Latest::default(),
+                asked: None,
             }),
             footer: None,
             selected_line: None,
@@ -493,6 +496,13 @@ impl ReportViewScreen {
             ),
             None => {}
         }
+        let shown = self.report.params;
+        if let Some(run) = self.worker.as_mut()
+            && run.latest.is_stale()
+            && run.want.is_none()
+        {
+            run.want = Some(run.asked.unwrap_or(shown));
+        }
         let Some(view) = self.worker.as_mut().and_then(|run| run.want.take()) else {
             return;
         };
@@ -511,6 +521,7 @@ impl ReportViewScreen {
             view.period.to()
         };
         let params = with_view(&run.engine, view, as_of);
+        run.asked = Some(view);
         run.latest.start(handle, move |api| {
             let answer = run_report(api, &params);
             let lines = match &answer {

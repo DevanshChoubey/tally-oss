@@ -186,6 +186,8 @@ fn frame(s: &mut VoucherEntryScreen, b: &Books) -> Vec<String> {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let ctx = egui::Context::default();
     let mut last = Vec::new();
@@ -378,6 +380,8 @@ fn coloured(s: &mut VoucherEntryScreen, b: &Books) -> Vec<(String, egui::Color32
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let ctx = egui::Context::default();
     let mut last = Vec::new();

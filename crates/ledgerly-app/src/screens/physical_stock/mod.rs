@@ -285,6 +285,8 @@ impl PhysicalStockScreen {
                 )));
             }
             CommandReply::Failed(reason) => {
+                // The number may be taken: the screen asks for the next one again.
+                self.extras.forget_number();
                 self.notice = Some(CountNotice::Error(format!("Not saved: {reason}")));
             }
         }
@@ -596,7 +598,8 @@ impl PhysicalStockScreen {
             return;
         };
         if let Some(v) = self.take_save_request() {
-            self.posting = Some(submit::send_voucher(worker, Vec::new(), v));
+            let shown = self.extras.number_shown(&v);
+            self.posting = Some(submit::send_shown_voucher(worker, Vec::new(), v, shown));
             ui.ctx().request_repaint();
         }
     }

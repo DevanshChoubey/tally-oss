@@ -129,6 +129,12 @@ impl PartyBills {
         self.want.is_some() || self.latest.is_pending()
     }
 
+    /// Whether the books changed since the bills were asked for.
+    #[must_use]
+    pub(crate) fn is_stale(&self) -> bool {
+        self.latest.is_stale()
+    }
+
     /// Takes a finished answer, then sends a waiting request to `worker`. With no worker the
     /// request waits.
     pub fn tick(&mut self, worker: Option<&ApiWorker>) {

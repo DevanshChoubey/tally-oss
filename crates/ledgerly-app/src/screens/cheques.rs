@@ -324,7 +324,7 @@ impl ChequesScreen {
     }
 
     fn tick(&mut self, worker: &ApiWorker) {
-        if !self.started {
+        if !self.started || (self.load.is_stale() && !self.job.is_pending()) {
             self.started = true;
             self.start_load(worker);
         }

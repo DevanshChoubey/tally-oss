@@ -293,6 +293,8 @@ fn screen_with_a_bad_second_line(name: &str) -> (ItemInvoiceScreen, AppCtx) {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     (screen, app)
 }

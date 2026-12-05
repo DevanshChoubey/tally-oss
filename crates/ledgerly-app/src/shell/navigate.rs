@@ -447,6 +447,10 @@ pub const KEYS_KEY: &str = "keys";
 pub const AI_SETTINGS_KEY: &str = "ai-settings";
 /// The palette key of the Company details screen.
 pub const COMPANY_KEY: &str = "company";
+/// Sharing the open company with other computers (round s30).
+pub const LAN_KEY: &str = "several-computers";
+/// Opening a company another computer shares.
+pub const JOIN_KEY: &str = "open-shared-company";
 /// The palette key of the Company setup screen.
 pub const SETUP_KEY: &str = "setup";
 /// The palette key of the Backups and updates screen (round s23).
@@ -521,6 +525,7 @@ fn report_icon(key: &str) -> Icon {
         BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
         MASTERS_KEY
         | SECURITY_KEY
+        | LAN_KEY
         | PAYROLL_KEY
         | PAYROLL_GROUP_KEY
         | PAYROLL_TYPE_KEY
@@ -534,6 +539,7 @@ fn report_icon(key: &str) -> Icon {
         ASK_KEY => Icon::Spark,
         QUICK_ENTRY_KEY => Icon::Chat,
         PURCHASE_BILL_KEY => Icon::Purchase,
+        JOIN_KEY => Icon::Link,
         IMPORT_KEY | SHEET_IMPORT_KEY => Icon::Recv,
         EXPORT_XML_KEY => Icon::Upload,
         other if other.starts_with("bank:") => Icon::Bank,
@@ -581,6 +587,8 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(MASTERS_KEY, "Masters"),
         screen(BANK_RECON_KEY, "Bank reconciliation"),
         screen(SECURITY_KEY, "Users and security"),
+        screen(LAN_KEY, "Several computers"),
+        screen(JOIN_KEY, "Open a shared company"),
         screen(EXPORT_XML_KEY, "Export to XML"),
         screen(SHEET_IMPORT_KEY, "Import from a spreadsheet"),
         screen(KEYS_KEY, "Keyboard map"),
@@ -1105,6 +1113,9 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             Box::new(crate::screens::setup::details::CompanyDetailsScreen::default())
                 as Box<dyn Screen>
         }),
+        LAN_KEY => company_open(ctx, "Several computers")
+            .map(|()| Box::new(crate::screens::lan::LanScreen::default()) as Box<dyn Screen>),
+        JOIN_KEY => Ok(Box::new(crate::screens::lan::JoinScreen::default())),
         SETUP_KEY => Ok(Box::new(SetupScreen::default())),
         BACKUP_KEY => Ok(Box::new(BackupScreen::default())),
         other => {

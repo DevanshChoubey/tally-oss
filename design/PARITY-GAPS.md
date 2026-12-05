@@ -3007,3 +3007,24 @@ From `ux-review/REPORT.md`, the content, table and number findings.
 - **MATCHES** (F-37, F-45) an empty code is an em dash; the amount placeholder fits its box.
 - **MATCHES** (F-29) a release without the assistant names none of the assistant's sources in the
   review queue or on Home.
+
+## Round s30: several computers on one company
+
+- **MATCHES** several users work on one company at once, each on the books as they were read; what one
+  saves reaches the others in about two seconds
+  (<https://help.tallysolutions.com/tally-prime-server/tally-prime-server-faq/>, read 2026-12-05).
+- **MATCHES** two users see the same next voucher number; the first to save gets it, the other is told the
+  new number and saves again
+  (<https://help.tallysolutions.com/use-voucher-numbering-methods/>, read 2026-12-05).
+- **DELIBERATE** "sources silent" on two users who change the same saved voucher: the second change is
+  worked out again on the newest books and is refused when the engine refuses it there.
+- **DELIBERATE** the company file stays on one computer, which shares it (Several computers, from the
+  palette or Company details) under an address and a code of 100 random bits; the product reads the files
+  over a shared folder, which the file's write-ahead log does not allow. What passes is encrypted with a
+  key made from the code (ChaCha20-Poly1305). Nothing is opened to the network before the user shares.
+- **DELIBERATE** the other computers hold the books in memory, not in a file, and need the same version of
+  Ledgerly. The books arrive before the sign-in, and nothing is shown until a user signs in.
+- **DELIBERATE** users and passwords, encryption, backups and the live import are done on the computer that
+  keeps the file. The product asks for exclusive access for restore and rewrite (the same FAQ).
+- **DELIBERATE** when that computer does not answer, every screen says so, the books stay readable as they
+  were, and nothing can be saved.

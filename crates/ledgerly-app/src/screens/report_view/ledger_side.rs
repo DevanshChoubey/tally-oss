@@ -80,6 +80,11 @@ impl LedgerSide {
 
     /// Takes a finished answer and sends a waiting request.
     pub(super) fn tick(&mut self, worker: Option<&ApiWorker>) {
+        if self.bills.is_stale()
+            && let Some((ledger, period)) = self.asked
+        {
+            self.bills.request(ledger, period);
+        }
         self.bills.tick(worker);
     }
 

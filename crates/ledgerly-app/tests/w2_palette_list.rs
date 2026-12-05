@@ -226,6 +226,8 @@ fn a_fill_is_not_something_the_host_opens() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     assert!(open_target(&fill("#"), &ctx).is_err());
 }

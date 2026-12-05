@@ -113,7 +113,7 @@ impl BillsPendingScreen {
 
     fn tick(&mut self, worker: Option<&crate::worker::ApiWorker>) {
         if let Some(worker) = worker
-            && self.wanted
+            && (self.wanted || self.call.is_stale())
         {
             self.wanted = false;
             let (side, on) = (self.side, self.on);

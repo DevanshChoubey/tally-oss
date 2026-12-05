@@ -76,6 +76,8 @@ fn settle(s: &mut ItemInvoiceScreen, books: &Books, api: Api) {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let ctx = egui::Context::default();
     for _ in 0..2000 {

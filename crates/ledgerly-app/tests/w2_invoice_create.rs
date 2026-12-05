@@ -135,6 +135,8 @@ fn app(books: Books, api: Option<Api>) -> AppCtx {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     }
 }
 

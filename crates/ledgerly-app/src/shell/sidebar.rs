@@ -33,6 +33,9 @@ pub const WIDTH: f32 = 208.0;
 pub const RAIL_WIDTH: f32 = 60.0;
 /// Height of one sidebar row, in points.
 const ROW_HEIGHT: f32 = 32.0;
+/// The least height a row takes to show every row in a short window (the mock's rows shrink to
+/// their text before the list scrolls).
+const LEAST_ROW: f32 = 22.0;
 /// Width of the active row's accent bar (`box-shadow:inset 3px 0 0 var(--accent)`).
 const ACTIVE_BAR: f32 = 3.0;
 /// Side padding inside a row (`padding:0 10px`).
@@ -427,11 +430,24 @@ pub fn entry_icon(label: &str) -> Option<Icon> {
     Some(icon)
 }
 
+/// Where the open company is kept, as the footer says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kept {
+    /// In a file on this computer.
+    Here,
+    /// On another computer, which answers.
+    Elsewhere,
+    /// On another computer, which does not answer.
+    Lost,
+}
+
 /// What the sidebar knows of the open company.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct OpenCompany {
     /// No company is open.
     pub(super) none: bool,
+    /// Where it is kept.
+    pub(super) kept: Kept,
     /// Its features, once the books are read.
     pub(super) features: Option<Features>,
 }
@@ -469,7 +485,7 @@ pub(super) fn sidebar(
     // them (`nav.side{overflow:auto}`, UX review F-26 added rows).
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         if !rail {
-            footer(ui, !company.none, t, tr);
+            footer(ui, company, t, tr);
         }
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             egui::ScrollArea::vertical()
@@ -494,6 +510,37 @@ fn switched_off(label: &str, features: Features) -> bool {
     !features.is_enabled(flag)
 }
 
+/// Whether `company` has the row `entry`.
+fn listed(entry: &SidebarEntry, company: OpenCompany) -> bool {
+    // One row for the company: its details, or the setup while none is open (F-25).
+    let other = if company.none {
+        navigate::COMPANY_KEY
+    } else {
+        navigate::SETUP_KEY
+    };
+    !matches!(&entry.target, PaletteTarget::Report(key) if key == other)
+        && !company
+            .features
+            .is_some_and(|f| switched_off(entry.label, f))
+}
+
+/// How high each row is, so that all of them show when the window allows it.
+#[allow(
+    clippy::float_arithmetic,
+    clippy::cast_precision_loss,
+    reason = "laying out a few dozen rows"
+)]
+fn row_height(ui: &Ui, groups: &[SidebarGroup], rail: bool) -> f32 {
+    let rows: usize = groups.iter().map(|g| g.entries.len()).sum();
+    let font = bold_font(ui, TEXT_CAP);
+    let text = ui.ctx().fonts_mut(|f| f.row_height(&font));
+    let heading = if rail { 0.0 } else { text + 17.0 };
+    let left = ui.available_height() - heading * groups.len() as f32;
+    (left / rows.max(1) as f32 - 1.0)
+        .floor()
+        .clamp(LEAST_ROW, ROW_HEIGHT)
+}
+
 /// The groups and their rows of [`sidebar`], inside its scroll area.
 fn sidebar_rows(
     ui: &mut Ui,
@@ -505,26 +552,19 @@ fn sidebar_rows(
     cmds: &mut Vec<ChromeCmd>,
 ) {
     ui.spacing_mut().item_spacing.y = 1.0;
-    for group in visible_groups() {
+    let groups: Vec<_> = visible_groups()
+        .into_iter()
+        .map(|mut group| {
+            group.entries.retain(|entry| listed(entry, company));
+            group
+        })
+        .collect();
+    ui.spacing_mut().interact_size.y = row_height(ui, &groups, rail);
+    for group in groups {
         if !rail {
             group_heading(ui, &shown_group_title(group.title, tr), t);
         }
         for entry in &group.entries {
-            if company
-                .features
-                .is_some_and(|f| switched_off(entry.label, f))
-            {
-                continue;
-            }
-            // One row for the company: its details, or the setup while none is open (F-25).
-            let other = if company.none {
-                navigate::COMPANY_KEY
-            } else {
-                navigate::SETUP_KEY
-            };
-            if matches!(&entry.target, PaletteTarget::Report(key) if key == other) {
-                continue;
-            }
             let is_selected = selected == Some(entry.label);
             // The row of the screen on top is live whatever opened it.
             let enabled = !company.none || is_selected || works_without_company(&entry.target);
@@ -568,22 +608,27 @@ fn group_heading(ui: &mut Ui, title: &str, t: &Tokens) {
 
 /// The footer at the bottom of the sidebar (`nav.side .foot`): the app's version, and where the
 /// company file is kept.
-fn footer(ui: &mut Ui, saved: bool, t: &Tokens, tr: &Tr) {
+fn footer(ui: &mut Ui, company: OpenCompany, t: &Tokens, tr: &Tr) {
     let version = format!("Ledgerly {}", env!("CARGO_PKG_VERSION"));
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         ui.add_space(8.0);
         // The mock's `.foot` ends the second line with a check icon; with no company open
         // nothing is saved, so the line is left out.
-        if saved {
+        if !company.none {
             ui.horizontal(|ui| {
                 ui.add_space(ROW_PAD_X);
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.label(
-                    egui::RichText::new(tr.t("footer.saved"))
-                        .size(TEXT_CAP)
-                        .color(t.text_3),
+                    egui::RichText::new(tr.t(match company.kept {
+                        Kept::Here => "footer.saved",
+                        Kept::Elsewhere | Kept::Lost => "footer.saved_elsewhere",
+                    }))
+                    .size(TEXT_CAP)
+                    .color(t.text_3),
                 );
-                icon::icon_sized(ui, Icon::Check, t.text_3, 12.0);
+                if company.kept != Kept::Lost {
+                    icon::icon_sized(ui, Icon::Check, t.text_3, 12.0);
+                }
             });
         }
         ui.horizontal(|ui| {
@@ -616,7 +661,7 @@ fn entry_row(
 ) -> Option<ChromeCmd> {
     let shown = shown_label(entry.label, tr);
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), ROW_HEIGHT),
+        Vec2::new(ui.available_width(), ui.spacing().interact_size.y),
         // A row that needs a company is not a button before one is open: it only explains.
         if enabled {
             egui::Sense::click()

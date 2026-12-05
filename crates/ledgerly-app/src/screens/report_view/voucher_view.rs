@@ -847,7 +847,7 @@ impl VoucherViewScreen {
             }
             None => {}
         }
-        if self.asked {
+        if self.asked && !self.detail.is_stale() {
             return;
         }
         let Some(handle) = worker else {

@@ -371,6 +371,9 @@ impl GstScreen {
         if let Some(said) = self.explain.take_said() {
             self.notice = Some(said);
         }
+        if self.run.want.is_none() && self.run.latest.is_stale() {
+            self.run.want = self.run.scope.clone();
+        }
         let Some((gstin, period)) = self.run.want.take() else {
             return;
         };

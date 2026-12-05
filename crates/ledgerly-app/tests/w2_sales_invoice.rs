@@ -346,6 +346,8 @@ fn a_locked_period_refuses_the_save_with_the_lock_message() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     frame(&ctx, &mut s, &mut app, RawInput::default());
     // provenance: derived from the lock rule in the screen: a voucher dated on or before the lock
@@ -390,6 +392,8 @@ fn escape_while_asking_keeps_the_draft_and_does_not_leave() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let action = frame(&ctx, &mut s, &mut app, key(Key::Escape));
     assert!(matches!(action, ScreenAction::Stay));
@@ -426,6 +430,8 @@ fn the_screen_draws_with_a_filled_invoice_and_a_lock() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let action = frame(&ctx, &mut s, &mut app, RawInput::default());
     assert!(matches!(action, ScreenAction::Stay));
