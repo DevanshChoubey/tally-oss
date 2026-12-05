@@ -60,13 +60,13 @@ fn sample(dir: &std::path::Path, tier: AiTier) -> (Api, LedgerId) {
     // matches a voucher only through its bank details, so the NEFT receipt gets them here.
     for line in &mut receipt.ledger_lines {
         if line.ledger == bank {
-            line.bank = Some(BankAllocation {
+            line.bank = Some(Box::new(BankAllocation {
                 instrument: InstrumentKind::Neft,
                 instrument_number: None,
                 instrument_date: None,
                 bank_date: None,
                 favouring: None,
-            });
+            }));
         }
     }
     let rc: VoucherId = receipt.id;

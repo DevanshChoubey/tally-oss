@@ -298,6 +298,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Less memory for large companies** (round s32). A voucher's GST record, its identity from the
+  other program and a line's bank details are held only when present: a company of 1,000,000
+  vouchers takes 815 MB at its peak, down from about 1 GB. The target, 500 MB, is not met yet.
+
 - **One way to show numbers, dates and empty values** (round s29, UX review). A zero balance and an
   empty value show "—"; quantities are grouped like amounts (1,25,000); dates read "1 Dec 2026".
   Clipped table text ends in "…" with the full text on hover, numeric headers line up with their

@@ -103,13 +103,13 @@ fn receipt() -> Voucher {
         amount: SignedAmount::dr(Paise::new(50_000)),
         bills: Vec::new(),
         cost: Vec::new(),
-        bank: Some(BankAllocation {
+        bank: Some(Box::new(BankAllocation {
             instrument: InstrumentKind::Neft,
             instrument_number: None,
             instrument_date: None,
             bank_date: None,
             favouring: None,
-        }),
+        })),
     };
     let party_line = LedgerLine {
         ineligible_itc: None,

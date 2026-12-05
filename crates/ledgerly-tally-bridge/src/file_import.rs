@@ -1017,7 +1017,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
             ledger_lines,
             inventory_lines: stock.inventory,
             gst: None,
-            tally: tally_ref(v.guid.as_deref(), v.alter_id),
+            tally: (tally_ref(v.guid.as_deref(), v.alter_id)).map(Box::new),
             extra,
             price_level: None,
             forex: Vec::new(),

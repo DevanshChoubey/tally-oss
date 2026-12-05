@@ -127,7 +127,7 @@ fn export_invoice() -> (Api, VoucherId) {
     v.ledger_lines = gst.ledger_lines;
     v.forex.retain(|f| matches!(f.target, ForexTarget::Item(_)));
     v.forex.extend(gst.forex);
-    v.gst = Some(gst.stored);
+    v.gst = Some(Box::new(gst.stored));
     let Ok(Outcome::Value(done)) = api.execute(Command::PostVoucher(v)) else {
         panic!("the export invoice is saved");
     };

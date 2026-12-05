@@ -156,7 +156,7 @@ fn purchase(id: u64, party: LedgerId, reference: &str, igst: i64) -> Voucher {
         narration: String::new(),
         ledger_lines: vec![],
         inventory_lines: vec![],
-        gst: Some(StoredGst {
+        gst: Some(Box::new(StoredGst {
             pack_version: "test".to_owned(),
             lines: vec![GstLine {
                 ledger: IGST_LEDGER,
@@ -166,7 +166,7 @@ fn purchase(id: u64, party: LedgerId, reference: &str, igst: i64) -> Voucher {
                 tax: Paise::new(igst),
             }],
             round_off: Paise::ZERO,
-        }),
+        })),
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
@@ -598,7 +598,7 @@ fn missing_tax_split_is_never_matched() {
 #[test]
 fn split_heads_are_summed() {
     let mut v = purchase(1, PARTY_A, "INV-001", 0);
-    v.gst = Some(StoredGst {
+    v.gst = Some(Box::new(StoredGst {
         pack_version: "test".to_owned(),
         lines: vec![
             GstLine {
@@ -617,7 +617,7 @@ fn split_heads_are_summed() {
             },
         ],
         round_off: Paise::ZERO,
-    });
+    }));
     let b = books(vec![v]);
     let mut portal = doc(InwardDocKind::Invoice, "INV-001", 0);
     portal.items = vec![InwardItem {

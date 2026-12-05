@@ -328,7 +328,7 @@ fn save_note(api: &mut Api, number: &str, draft: Voucher) -> VoucherId {
     let built = ok(api.invoice_gst(&draft));
     let mut v = draft;
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     v.number = Some(number.to_owned());
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     posted.id

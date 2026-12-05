@@ -103,7 +103,7 @@ fn invoice_on(
     )];
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
-    draft.gst = Some(built.stored);
+    draft.gst = Some(Box::new(built.stored));
     draft.number = Some(format!("V/{id}"));
     draft.date = on;
     draft.id = VoucherId(id);

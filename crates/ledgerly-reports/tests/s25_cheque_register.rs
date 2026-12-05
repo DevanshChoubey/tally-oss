@@ -140,13 +140,13 @@ fn voucher(c: &Chq) -> Voucher {
                 amount: bank_amt,
                 bills: vec![],
                 cost: vec![],
-                bank: Some(BankAllocation {
+                bank: Some(Box::new(BankAllocation {
                     instrument: c.instrument,
                     instrument_number: Some(c.number.to_owned()),
                     instrument_date: Some(c.on),
                     bank_date: c.cleared,
                     favouring: None,
-                }),
+                })),
             },
         ],
         inventory_lines: vec![],

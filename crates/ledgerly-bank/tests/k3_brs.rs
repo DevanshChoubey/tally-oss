@@ -73,13 +73,14 @@ fn bank_line(
         amount,
         bills: Vec::new(),
         cost: Vec::new(),
-        bank: with_allocation.then(|| BankAllocation {
+        bank: (with_allocation.then(|| BankAllocation {
             instrument: InstrumentKind::Cheque,
             instrument_number: number.map(str::to_owned),
             instrument_date: None,
             bank_date,
             favouring: None,
-        }),
+        }))
+        .map(Box::new),
     }
 }
 

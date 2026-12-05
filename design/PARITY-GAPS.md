@@ -3095,7 +3095,8 @@ and was not run again.
 
 - **BUILT** a save no longer copies every voucher to check physical counts unless the change has
   stock lines, before or after; numbering goes over the books once, not three times.
-- **NOT MET** at 1,000,000 vouchers. The books are held whole in memory and every save still makes
+- **MET in round s31** (open, save and the hand-off; memory is in the round s32 section) at
+  1,000,000 vouchers. As written in round s30: the books are held whole in memory and every save still makes
   one pass over the vouchers (numbering) and applies the change to the whole set; opening reads
   every voucher. Meeting the targets needs indexes kept beside the books (next number per type,
   series and period; bills per ledger) and screens that read the books without a copy. Each index
@@ -3133,7 +3134,7 @@ fifth from run to run; earlier runs in this round gave open 1.16 to 1.29 s and s
   after every save, and a property test compares the indexed and reading engine paths.
 - **BUILT** opening decodes the log on several threads and applies it in log order on one; the
   postings are worked out on several threads and sorted as one pass would.
-- **NOT MET** memory at 1,000,000 vouchers: every voucher, posting and stock movement is held in
+- **MEASURED AGAIN in round s32** (see that section) memory at 1,000,000 vouchers: every voucher, posting and stock movement is held in
   memory as decoded values (about 1 KB a voucher). Meeting 500 MB needs a smaller form for the
   vouchers held (for example, ledgers and narrations interned) or vouchers read from the file on
   demand; neither was started in this round.
@@ -3249,3 +3250,38 @@ These are the 20 lowest-SSIM pairs at the start of the round, all in the high-co
   deductions table behind the refusal. It now scrolls only when the card's title and first field
   are out of view (`tds::draw::reveal_tests`, failed first, by compile error), so the deductions
   stay in view (0.54) and the Form 27Q card still shows its form.
+
+## Round s32: memory at 1,000,000 vouchers
+
+Measured 2026-12-06 on the development machine (Linux, release build of
+`ledgerly-conformance/benches/company_file.rs`, one clean run per column; load average 12). The
+company files were written by an earlier run (`LEDGERLY_BENCH_FILE`), so the measuring process only
+copies and opens one; the bench now prints the resident memory before open, after open and at the
+end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as in round s31.
+
+| Target (spec section 8) | 100,000 vouchers | 1,000,000 vouchers |
+|---|---|---|
+| Open, cold start < 1.5 s | 0.12 s | 1.25 s |
+| Voucher save p95 < 30 ms (slowest but one of 20) | 7.4 ms | 7.5 ms |
+| Save while a screen holds the books < 30 ms | 5.8 ms | 10.1 ms |
+| Trial balance, BS, P&L < 300 ms | 2.6 to 5.4 ms | 58 to 73 ms |
+| Memory < 500 MB, peak | 113 MB | **815 MB, NOT MET** (1,003 MB at the start of the round, 991 MB in s31) |
+| Memory after open | 112 MB | 770 MB (958 MB at the start of the round) |
+| Books handed to the screens (our own 16 ms frame) | 0.01 ms | 0.30 ms |
+
+- The peak is within 50 MB of the memory held after open, so what is held, not the work of
+  opening, decides it. Running the start-of-round build with `MALLOC_ARENA_MAX=1` gave 896 MB after
+  open and with `MALLOC_TRIM_THRESHOLD_=0` 885 MB: the allocator's own share is about 70 MB.
+- **BUILT** a voucher's GST record and its identity from the other program, and a line's bank
+  details, are held behind a pointer (`Option<Box<_>>`), so a voucher without them pays one pointer
+  each: a voucher takes 312 bytes in line (392 before) and a ledger line 88 (144). The stored form
+  is unchanged (serde writes a boxed value as the value), so every file opens as before and the
+  books are still compared with a full replay after every save in a debug build.
+  `ledgerly-model/tests/s32_voucher_size.rs` holds the bounds, worked out from the types.
+- **NOT MET** memory at 1,000,000 vouchers, 815 MB against 500 MB. What a two-line voucher of the
+  bench holds after this round: the voucher itself (320 bytes with its key), its two lines (about
+  190 bytes with the allocator's header), its number (32), two postings (96) and its share of the
+  number index and the trail (about 60 bytes). Reaching 500 MB needs about 300 bytes less per
+  voucher, which only a smaller form for the vouchers held (lines, numbers and the rarely used
+  fields packed together) or vouchers read from the file on demand can give. Either changes how
+  some 270 places outside the tests read the vouchers; it was not started in this round.

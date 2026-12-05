@@ -403,7 +403,7 @@ fn base_guids(base: &Books) -> Vec<(String, String)> {
     all.extend(
         base.vouchers
             .values()
-            .map(|v| (v.tally.as_ref(), describe_voucher(m, v))),
+            .map(|v| (v.tally.as_deref(), describe_voucher(m, v))),
     );
     all.into_iter()
         .filter_map(|(t, what)| t.map(|t| (t.guid.clone(), what)))
@@ -446,7 +446,7 @@ fn check_same_company(fresh: &Fresh, base: &Books) -> Result<(), Unsupported> {
         .chain(m.stock_groups.values().filter_map(|x| x.tally.as_ref()))
         .chain(m.godowns.values().filter_map(|x| x.tally.as_ref()))
         .chain(m.stock_items.values().filter_map(|x| x.tally.as_ref()))
-        .chain(fresh.vouchers.values().filter_map(|x| x.tally.as_ref()));
+        .chain(fresh.vouchers.values().filter_map(|x| x.tally.as_deref()));
     if guids.any(|t| held.contains(&t.guid)) {
         return Ok(());
     }

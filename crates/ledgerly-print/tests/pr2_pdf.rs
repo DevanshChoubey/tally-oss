@@ -293,7 +293,7 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
             bank: None,
         }],
         inventory_lines: items,
-        gst: Some(gst.clone()),
+        gst: Some(Box::new(gst.clone())),
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,

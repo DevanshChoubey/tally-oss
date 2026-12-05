@@ -623,13 +623,13 @@ fn a_payment_matched_to_a_statement_carries_its_bank_date() {
     );
     for l in &mut first.ledger_lines {
         if l.amount.side == ledgerly_core::DrCr::Cr {
-            l.bank = Some(ledgerly_model::BankAllocation {
+            l.bank = Some(Box::new(ledgerly_model::BankAllocation {
                 instrument: ledgerly_model::InstrumentKind::Neft,
                 instrument_number: None,
                 instrument_date: None,
                 bank_date: Some(date!(2026 - 11 - 02)),
                 favouring: None,
-            });
+            }));
         }
     }
     let second = payment(

@@ -76,13 +76,13 @@ fn bank_line(
         amount,
         bills: Vec::new(),
         cost: Vec::new(),
-        bank: Some(BankAllocation {
+        bank: Some(Box::new(BankAllocation {
             instrument: InstrumentKind::Neft,
             instrument_number: instrument_number.map(str::to_string),
             instrument_date: None,
             bank_date: cleared,
             favouring: None,
-        }),
+        })),
     }
 }
 

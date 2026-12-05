@@ -553,7 +553,7 @@ fn a_ledger_used_only_as_party_or_tax_ledger_is_in_use() {
         VoucherStatus::Regular,
         vec![line(1, SignedAmount::dr(Paise::new(500)))],
     );
-    by_gst.gst = Some(StoredGst {
+    by_gst.gst = Some(Box::new(StoredGst {
         pack_version: "fixture".to_owned(),
         lines: vec![GstLine {
             ledger: LedgerId(3),
@@ -563,7 +563,7 @@ fn a_ledger_used_only_as_party_or_tax_ledger_is_in_use() {
             tax: Paise::ZERO,
         }],
         round_off: Paise::ZERO,
-    });
+    }));
     let b = with_vouchers(books(), vec![by_party, by_gst]);
     assert_eq!(
         delete_ledger(LedgerId(2), &b),

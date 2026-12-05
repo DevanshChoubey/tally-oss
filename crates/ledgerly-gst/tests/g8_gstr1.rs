@@ -686,7 +686,7 @@ fn stored_tax_that_disagrees_with_the_masters_is_a_mismatch() {
     // provenance: derived. The masters give IGST 180,000 paise on 1,000,000 at 18 percent. A
     // voucher that stores IGST of 170,000 disagrees with its own books: Mismatch, left out.
     let mut v = sale(1, "INV-1", REGISTERED, GUJARAT, &[1_000_000]);
-    v.gst = Some(StoredGst {
+    v.gst = Some(Box::new(StoredGst {
         pack_version: "2026.1-slabs".to_owned(),
         lines: vec![GstLine {
             ledger: IGST_LEDGER,
@@ -696,7 +696,7 @@ fn stored_tax_that_disagrees_with_the_masters_is_a_mismatch() {
             tax: paise(170_000),
         }],
         round_off: Paise::ZERO,
-    });
+    }));
     let (r, buckets) = build(&books(vec![v]), &full_pack());
     let b = bucket_of(&buckets, 1);
     assert_eq!(b.bucket, Bucket::Mismatch);

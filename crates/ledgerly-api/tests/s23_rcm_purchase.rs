@@ -506,7 +506,7 @@ fn the_posted_purchase_is_in_table_3_1_d() {
     let mut v = rcm_purchase(GTA, 1_000_000);
     let gst = ok(api.invoice_gst(&v));
     v.ledger_lines = gst.ledger_lines;
-    v.gst = Some(gst.stored);
+    v.gst = Some(Box::new(gst.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap().id;
     let period = Period::new(date!(2026 - 10 - 01), date!(2026 - 10 - 31)).unwrap();
     let w = ok(api.gstr3b(&gstin_of(COMPANY), period));

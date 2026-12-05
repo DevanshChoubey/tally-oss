@@ -139,7 +139,7 @@ fn company() -> (tempfile::TempDir, String) {
     draft.inventory_lines = vec![bought];
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
-    draft.gst = Some(built.stored);
+    draft.gst = Some(Box::new(built.stored));
     draft.number = Some("V/1".to_owned());
     draft.date = date!(2026 - 05 - 01);
     draft.id = VoucherId(1);

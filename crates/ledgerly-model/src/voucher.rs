@@ -45,10 +45,12 @@ pub struct Voucher {
     pub ledger_lines: Vec<LedgerLine>,
     /// Inventory lines.
     pub inventory_lines: Vec<InventoryLine>,
-    /// GST computed by the engine, with the rule pack version used.
-    pub gst: Option<StoredGst>,
-    /// Identity in Tally, when imported.
-    pub tally: Option<TallyRef>,
+    /// GST computed by the engine, with the rule pack version used. Held behind a pointer, so a
+    /// voucher without one takes a pointer's room (round s32, memory at 1,000,000 vouchers); the
+    /// stored form is the same as a value held in line.
+    pub gst: Option<Box<StoredGst>>,
+    /// Identity in Tally, when imported. Held behind a pointer, as `gst` is.
+    pub tally: Option<Box<TallyRef>>,
     /// Unknown imported fields, kept unchanged (rule A9).
     pub extra: BTreeMap<String, String>,
     /// The Price Level selected on a sales voucher (round s25; the sales with price list page,
@@ -121,8 +123,9 @@ pub struct LedgerLine {
     pub bills: Vec<BillAllocation>,
     /// Cost centre allocations.
     pub cost: Vec<CostAllocation>,
-    /// Bank instrument details on bank lines.
-    pub bank: Option<BankAllocation>,
+    /// Bank instrument details on bank lines. Held behind a pointer, so a line without them takes
+    /// a pointer's room (round s32); the stored form is the same as a value held in line.
+    pub bank: Option<Box<BankAllocation>>,
     /// Invoice-level "ineligible for input credit" for this line, as the user set it on the
     /// invoice. `None` means the master value applies. Only purchase lines use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
