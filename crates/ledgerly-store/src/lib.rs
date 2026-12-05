@@ -12,6 +12,7 @@ mod credentials;
 pub mod follow;
 pub mod load;
 pub mod schema;
+pub mod shared;
 pub mod stock_load;
 mod vault;
 pub mod verify;
@@ -85,6 +86,10 @@ pub enum StoreError {
     /// The file is not a Ledgerly company file.
     #[error("{0} is not a Ledgerly company file")]
     NotACompanyFile(String),
+    /// Another writer saved first, so nothing was written: what was to be saved was worked out on
+    /// books that are not the newest any more.
+    #[error("the books changed while this was being saved; nothing was saved")]
+    Moved,
     /// The audit chain is broken at this sequence number.
     #[error("audit chain broken at event {0:?}")]
     ChainBroken(EventSeq),

@@ -295,7 +295,7 @@ fn params_bytes() -> Vec<u8> {
 /// The database image of `conn`, copied through SQLite's backup API into a private in-memory
 /// database (so `conn` is only read), with the header marked as a rollback-journal database so
 /// the image opens writable in memory.
-fn image_of(conn: &Connection) -> Result<Zeroizing<Vec<u8>>, StoreError> {
+pub(crate) fn image_of(conn: &Connection) -> Result<Zeroizing<Vec<u8>>, StoreError> {
     let mut copy = Connection::open_in_memory()?;
     {
         let backup = rusqlite::backup::Backup::new(conn, &mut copy)?;
@@ -375,7 +375,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
 }
 
 /// Settings of an in-memory company database.
-fn configure_memory(conn: &Connection) -> Result<(), StoreError> {
+pub(crate) fn configure_memory(conn: &Connection) -> Result<(), StoreError> {
     conn.pragma_update(None, "foreign_keys", true)?;
     conn.pragma_update(None, "temp_store", "MEMORY")?;
     Ok(())
