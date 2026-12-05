@@ -32,9 +32,9 @@ fn books(fy_start: time::Date, books_begin: time::Date) -> Books {
             negative_stock: NegativeStockPolicy::Block,
         },
         masters: Masters::default(),
-        vouchers: BTreeMap::new(),
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        vouchers: BTreeMap::new().into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     }
 }
 

@@ -69,6 +69,7 @@ use ledgerly_core::{
 };
 use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
+use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{
     BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Group, Ledger, LedgerLine,
     MasterSnapshot, Masters, NumberingConfig, NumberingMethod, ReservedLedger, RestartPeriod,
@@ -314,7 +315,7 @@ pub fn map_onto(
     masters: &[TallyMaster],
     vouchers: &[TVoucher],
     base: &Masters,
-    base_vouchers: &BTreeMap<VoucherId, Voucher>,
+    base_vouchers: &SharedMap<VoucherId, Voucher>,
 ) -> Result<Mapped, MapError> {
     let mut state = State::new(Reuse::of(base, base_vouchers))?;
     state.map_all(masters, vouchers)?;
@@ -351,7 +352,7 @@ struct Reuse {
 }
 
 impl Reuse {
-    fn of(base: &Masters, vouchers: &BTreeMap<VoucherId, Voucher>) -> Self {
+    fn of(base: &Masters, vouchers: &SharedMap<VoucherId, Voucher>) -> Self {
         let mut by_guid = BTreeMap::new();
         let mut put = |kind: Kind, tally: Option<&TallyRef>, id: u64| {
             if let Some(t) = tally {
@@ -478,7 +479,7 @@ struct State {
     /// the stock check.
     masters: Masters,
     /// The vouchers mapped so far, for the stock check.
-    vouchers: BTreeMap<VoucherId, Voucher>,
+    vouchers: SharedMap<VoucherId, Voucher>,
     next_unit: Counter,
     next_stock_group: Counter,
     next_godown: Counter,
@@ -532,7 +533,7 @@ impl State {
                 godowns: godowns.iter().map(|g| (g.id, g.clone())).collect(),
                 ..Masters::default()
             },
-            vouchers: BTreeMap::new(),
+            vouchers: SharedMap::new(),
             reverse_charge_unsaid: BTreeSet::new(),
         })
     }
@@ -1441,7 +1442,7 @@ impl State {
 /// effect they refuse is [`MapError::Unsupported`], named by type, number and date.
 pub(crate) fn check_stock(
     masters: &Masters,
-    vouchers: &BTreeMap<VoucherId, Voucher>,
+    vouchers: &SharedMap<VoucherId, Voucher>,
 ) -> Result<(), MapError> {
     match ledgerly_store::stock_load::moves_from_vouchers(masters, vouchers) {
         Ok(_) => Ok(()),

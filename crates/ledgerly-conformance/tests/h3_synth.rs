@@ -169,6 +169,7 @@ fn generation_is_deterministic_and_postings_are_sorted() {
     assert_eq!(a, b);
     assert!(
         a.postings
+            .to_vec()
             .windows(2)
             .all(|w| (w[0].date, w[0].voucher) <= (w[1].date, w[1].voucher))
     );

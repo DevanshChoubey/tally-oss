@@ -189,9 +189,9 @@ fn books_with(postings: Vec<Posting>) -> Books {
     Books {
         company: company(),
         masters: masters(),
-        vouchers: BTreeMap::new(),
-        postings,
-        stock_moves: vec![],
+        vouchers: BTreeMap::new().into(),
+        postings: postings.into(),
+        stock_moves: vec![].into(),
     }
 }
 
@@ -1065,7 +1065,7 @@ fn a_posting_to_a_stock_in_hand_ledger_is_unsupported() {
         .get_mut(&LedgerId(29))
         .unwrap()
         .opening = SignedAmount::dr(rs(1_000));
-    books.postings = pair(1, june(), 29, CASH, rs(500));
+    books.postings = (pair(1, june(), 29, CASH, rs(500))).into();
     let out = balance_sheet(&books, &params(Detail::Condensed), &stock(rs(1_000))).unwrap();
     assert!(out.is_unsupported());
 }
@@ -1086,7 +1086,7 @@ fn books_with_opening_stock_ledger(stock_opening: SignedAmount, cash_opening: Pa
     let mut l = ledger(29, "Opening Stock", 12);
     l.opening = stock_opening;
     books.masters.ledgers.insert(l.id, l);
-    books.postings = pair(1, june(), CASH, SALES, rs(1_500));
+    books.postings = (pair(1, june(), CASH, SALES, rs(1_500))).into();
     books
 }
 

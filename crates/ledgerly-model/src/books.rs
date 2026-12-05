@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     BatchId, Date, GodownId, LedgerId, Paise, Qty, SignedAmount, StockItemId, VoucherId,
     VoucherTypeId,
@@ -8,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::company::Company;
 use crate::masters::Masters;
+use crate::shared_rows::{Rows, SharedMap};
 use crate::voucher::{Voucher, VoucherStatus};
 
 /// One ledger posting derived from a voucher line.
@@ -55,6 +54,10 @@ pub struct StockMove {
 /// The read model every pure domain function consumes.
 ///
 /// `postings` and `stock_moves` are sorted by `(date, voucher)`.
+///
+/// The vouchers, postings and stock movements are held in [`crate::shared_rows`]: a copy of the
+/// books shares them with the original, so the books of a large company are handed to a screen
+/// without copying them (round s31).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Books {
     /// The company.
@@ -62,11 +65,11 @@ pub struct Books {
     /// All masters.
     pub masters: Masters,
     /// All vouchers, including cancelled ones.
-    pub vouchers: BTreeMap<VoucherId, Voucher>,
+    pub vouchers: SharedMap<VoucherId, Voucher>,
     /// Ledger postings.
-    pub postings: Vec<Posting>,
+    pub postings: Rows<Posting>,
     /// Stock movements.
-    pub stock_moves: Vec<StockMove>,
+    pub stock_moves: Rows<StockMove>,
 }
 
 /// Which vouchers a computation includes (spec invariant 3).

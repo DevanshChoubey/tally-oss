@@ -394,7 +394,7 @@ fn adjusted(books: &Books, as_of: Date) -> Books {
 fn the_adjustment_journal_moves_the_realised_gain_to_the_forex_ledger() {
     let as_of = date!(2021 - 05 - 31);
     let b = adjusted(&export_books(), as_of);
-    let journal = &b.vouchers[&VoucherId(99)];
+    let journal = &b.vouchers.get(&VoucherId(99)).unwrap();
     let forex_line = journal
         .ledger_lines
         .iter()
@@ -411,7 +411,10 @@ fn the_adjustment_journal_moves_the_realised_gain_to_the_forex_ledger() {
 fn the_adjustment_journal_revalues_open_bills_and_dollar_ledgers() {
     let as_of = date!(2021 - 07 - 31);
     let b = adjusted(&unrealised_books(), as_of);
-    let forex_line = b.vouchers[&VoucherId(99)]
+    let forex_line = b
+        .vouchers
+        .get(&VoucherId(99))
+        .unwrap()
         .ledger_lines
         .iter()
         .find(|l| l.ledger == FOREX)

@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use ledgerly_core::{Date, VoucherId};
+use ledgerly_model::shared_rows::Rows;
 use ledgerly_model::{BaseVoucherKind, Books, StockMove, Voucher, VoucherStatus};
 
 use crate::commit::COMPANY_RECORD_KEY;
@@ -151,7 +152,7 @@ fn has_counts(books: &Books) -> bool {
 
 /// Where the rows of voucher `id` dated `date` are in a list sorted by `(date, voucher)`.
 fn rows_of<T>(
-    rows: &[T],
+    rows: &Rows<T>,
     key: (Date, VoucherId),
     of: impl Fn(&T) -> (Date, VoucherId),
 ) -> std::ops::Range<usize> {
@@ -165,9 +166,9 @@ fn drop_rows(books: &mut Books, id: VoucherId) {
         return;
     };
     let range = rows_of(&books.postings, (date, id), |p| (p.date, p.voucher));
-    books.postings.drain(range);
+    books.postings.take_range(range);
     let range = rows_of(&books.stock_moves, (date, id), |m| (m.date, m.voucher));
-    books.stock_moves.drain(range);
+    books.stock_moves.take_range(range);
 }
 
 /// Adds the postings and stock movements of voucher `id`, when it still exists. `false` when its
@@ -183,9 +184,9 @@ fn add_rows(books: &mut Books, id: VoucherId) -> Result<bool, StoreError> {
     postings_of(voucher, &mut postings).map_err(StoreError::Encoding)?;
     let key = (voucher.date, id);
     let at = rows_of(&books.postings, key, |p| (p.date, p.voucher)).start;
-    books.postings.splice(at..at, postings);
+    books.postings.insert_at(at, postings);
     let at = rows_of(&books.stock_moves, key, |m| (m.date, m.voucher)).start;
-    books.stock_moves.splice(at..at, moves);
+    books.stock_moves.insert_at(at, moves);
     Ok(true)
 }
 

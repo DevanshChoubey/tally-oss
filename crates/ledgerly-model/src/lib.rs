@@ -24,6 +24,7 @@ pub mod seed_godowns;
 pub mod seed_groups;
 pub mod seed_ledgers;
 pub mod seed_voucher_types;
+pub mod shared_rows;
 pub mod validate;
 
 pub use books::{Books, Posting, Scenario, StockMove};

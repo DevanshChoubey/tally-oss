@@ -216,8 +216,14 @@ fn postings_come_back_sorted_by_date_then_voucher() {
             .all(|p| p.status == VoucherStatus::Regular)
     );
     // Dates are copied from the vouchers.
-    assert_eq!(books.postings[0].date, date(2026, Month::April, 5));
-    assert_eq!(books.postings[4].date, date(2026, Month::April, 12));
+    assert_eq!(
+        books.postings.get(0).unwrap().date,
+        date(2026, Month::April, 5)
+    );
+    assert_eq!(
+        books.postings.get(4).unwrap().date,
+        date(2026, Month::April, 12)
+    );
 }
 
 #[test]
@@ -529,8 +535,8 @@ fn more_events_than_one_read_page_all_load() {
     assert_eq!(books.vouchers.len(), 2_005);
     assert_eq!(books.postings.len(), 2_005);
     // Same date, so voucher id order.
-    assert_eq!(books.postings[0].voucher, VoucherId(1));
-    assert_eq!(books.postings[2_004].voucher, VoucherId(2_005));
+    assert_eq!(books.postings.get(0).unwrap().voucher, VoucherId(1));
+    assert_eq!(books.postings.get(2_004).unwrap().voucher, VoucherId(2_005));
 }
 
 // Error paths. Derived from the `Event`, `SignedAmount` and `BankMatch` doc comments: an event

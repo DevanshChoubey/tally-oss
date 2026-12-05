@@ -390,7 +390,10 @@ fn accepting_records_an_ai_suggested_match_and_the_accept() {
     let Outcome::Value(books) = api.books().unwrap() else {
         panic!()
     };
-    let cleared = books.vouchers[&VoucherId(1)]
+    let cleared = books
+        .vouchers
+        .get(&VoucherId(1))
+        .unwrap()
         .ledger_lines
         .iter()
         .find(|l| l.ledger == BANK)
@@ -438,7 +441,10 @@ fn a_rejected_suggestion_is_not_asked_again() {
     let Outcome::Value(books) = api.books().unwrap() else {
         panic!()
     };
-    let cleared = books.vouchers[&VoucherId(1)]
+    let cleared = books
+        .vouchers
+        .get(&VoucherId(1))
+        .unwrap()
         .ledger_lines
         .iter()
         .find(|l| l.ledger == BANK)
@@ -458,7 +464,7 @@ fn accepting_after_the_voucher_changed_is_refused_by_the_engine() {
     let Outcome::Value(books) = api.books().unwrap() else {
         panic!()
     };
-    let mut altered = books.vouchers[&VoucherId(1)].clone();
+    let mut altered = books.vouchers.get(&VoucherId(1)).unwrap().clone();
     altered.ledger_lines = vec![
         line(BANK, SignedAmount::dr(Paise::new(49_900))),
         line(CUSTOMER, SignedAmount::cr(Paise::new(49_900))),

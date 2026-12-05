@@ -53,6 +53,7 @@ use std::collections::BTreeMap;
 use ledgerly_core::{
     BatchId, Date, Decimal, GodownId, Paise, Period, Qty, StockItemId, UnitId, VoucherId,
 };
+use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{
     BaseVoucherKind, InventoryLine, JournalSide, Masters, StockItem, StockMove, UnitKind, Voucher,
     VoucherStatus,
@@ -92,7 +93,7 @@ pub fn stock_moves(
 /// [`StoreError::Unsupported`] and [`StoreError::Encoding`] as in the module documentation.
 pub fn moves_from_vouchers(
     masters: &Masters,
-    vouchers: &BTreeMap<VoucherId, Voucher>,
+    vouchers: &SharedMap<VoucherId, Voucher>,
 ) -> Result<Vec<StockMove>, StoreError> {
     let mut carried = Vec::new();
     let mut counts = Vec::new();

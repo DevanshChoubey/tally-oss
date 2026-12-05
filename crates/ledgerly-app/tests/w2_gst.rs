@@ -65,9 +65,9 @@ fn books_with_vouchers(dates: &[time::Date]) -> Books {
     Books {
         company,
         masters: Masters::default(),
-        vouchers,
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        vouchers: vouchers.into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     }
 }
 

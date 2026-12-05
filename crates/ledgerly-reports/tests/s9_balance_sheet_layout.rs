@@ -209,9 +209,9 @@ fn books() -> Books {
             negative_stock: NegativeStockPolicy::Warn,
         },
         masters: m,
-        vouchers: BTreeMap::new(),
-        postings,
-        stock_moves: vec![],
+        vouchers: BTreeMap::new().into(),
+        postings: postings.into(),
+        stock_moves: vec![].into(),
     }
 }
 

@@ -40,6 +40,7 @@ use std::path::Path;
 
 use ledgerly_assist::provider::AiProvider;
 use ledgerly_core::{Clock, Date, EventSeq, Outcome, Unsupported, UserId, VoucherId};
+use ledgerly_engine::numbering::NumberIndex;
 use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_ledgers::predefined_ledgers;
@@ -76,6 +77,10 @@ pub struct Api {
     actor: Actor,
     /// The loaded books, or why they cannot be loaded.
     pub(crate) cache: Cache,
+    /// The voucher numbers the cached books use, kept beside them (round s31): built at every
+    /// load, kept current at every save, and compared with one built from a full replay after
+    /// every save in a debug build.
+    numbers: NumberIndex,
     /// The lock date in force, from the audit log.
     lock: Option<Date>,
     /// The records [`Api::journal`] gives.
@@ -142,6 +147,7 @@ impl Api {
             clock,
             actor,
             cache: Cache::Stale,
+            numbers: NumberIndex::default(),
             lock: None,
             journal: Vec::new(),
             at: Head {
@@ -201,6 +207,7 @@ impl Api {
             clock: Clock::System,
             actor: default_actor(),
             cache: Cache::Stale,
+            numbers: NumberIndex::default(),
             lock: None,
             journal: Vec::new(),
             at: Head {
@@ -374,7 +381,7 @@ impl Api {
             Cache::Stale => return Err(ApiError::Stale),
         };
         let cmd = command::assign_ids(cmd, books)?;
-        command::run(cmd, books, self.lock)
+        command::run(cmd, books, self.lock, Some(&self.numbers))
             .map_err(|e| deleted_names::name_deleted_ledger(&self.store, ApiError::from(e)))
     }
 
@@ -615,7 +622,10 @@ impl Api {
             }
         };
         self.cache = match opened.books {
-            Ok(books) => Cache::Ready(Box::new(books)),
+            Ok(books) => {
+                self.numbers = NumberIndex::build(&books);
+                Cache::Ready(Box::new(books))
+            }
             Err(StoreError::Unsupported { voucher, reason }) => {
                 Cache::Blocked(blocked(voucher, &reason))
             }
@@ -651,7 +661,23 @@ impl Api {
         let alone = receipt.seqs.first().copied() == next;
         let followed = match &mut self.cache {
             Cache::Ready(books) if alone => {
-                matches!(follow(books, events), Ok(Followed::Current))
+                // The numbers of each voucher the events change are taken out as the books hold
+                // it, and put back as the books hold it after.
+                let changed = changed_vouchers(events);
+                for id in &changed {
+                    if let Some(v) = books.vouchers.get(id) {
+                        self.numbers.forget(v, books);
+                    }
+                }
+                let current = matches!(follow(books, events), Ok(Followed::Current));
+                if current {
+                    for id in &changed {
+                        if let Some(v) = books.vouchers.get(id) {
+                            self.numbers.note(v, books);
+                        }
+                    }
+                }
+                current
             }
             Cache::Ready(_) | Cache::Blocked(_) | Cache::Stale => false,
         };
@@ -686,7 +712,9 @@ impl Api {
     fn compare_with_the_log(&mut self) -> Result<(), ApiError> {
         let opened = ledgerly_store::load::open_books(&self.store)?;
         let same = match (&self.cache, &opened.books) {
-            (Cache::Ready(held), Ok(books)) => **held == *books,
+            (Cache::Ready(held), Ok(books)) => {
+                **held == *books && self.numbers == NumberIndex::build(books)
+            }
             (Cache::Ready(_) | Cache::Blocked(_) | Cache::Stale, Ok(_) | Err(_)) => false,
         };
         if same && self.journal == opened.journal && self.at.seq == opened.last {
@@ -713,6 +741,40 @@ impl Api {
                 Ok(Cow::Owned(records))
             }
         }
+    }
+}
+
+/// The vouchers `events` post, alter, cancel or delete, each once.
+fn changed_vouchers(events: &[Event]) -> std::collections::BTreeSet<VoucherId> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::VoucherPosted(v)
+            | Event::VoucherAltered { after: v, .. }
+            | Event::VoucherCancelled { before: v }
+            | Event::VoucherDeleted { before: v } => Some(v.id),
+            Event::MatchConfirmed(_)
+            | Event::MasterCreated(_)
+            | Event::MasterAltered { .. }
+            | Event::MasterDeleted(_)
+            | Event::SettingChanged { .. }
+            | Event::PeriodLocked { .. }
+            | Event::StatementImported(_)
+            | Event::BankStatementStored { .. }
+            | Event::Gstr2bImported { .. }
+            | Event::ImsActionRecorded { .. }
+            | Event::Gstr3bFiled { .. }
+            | Event::AiActivityRecorded(_)
+            | Event::EDocRecorded(_)
+            | Event::AiProposalRecorded(_) => None,
+        })
+        .collect()
+}
+
+impl Api {
+    /// The voucher numbers the cached books use, for the save checks that work on them.
+    pub(crate) fn numbers(&self) -> &NumberIndex {
+        &self.numbers
     }
 }
 

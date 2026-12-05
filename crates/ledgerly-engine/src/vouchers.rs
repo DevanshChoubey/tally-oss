@@ -23,7 +23,7 @@
 //! - **post**: the id is new; the date is unlocked; model validation (invariants 1, 2 and 6, see
 //!   `ledgerly_model::validate`); the voucher type is active; bill references against the bills
 //!   already in the books (invariant 2, via [`validate_bill_refs`]); the number (automatic types
-//!   get one allocated by [`next_number`], manual types must bring one, both must be unique within
+//!   get one allocated by [`crate::numbering::next_number`], manual types must bring one, both must be unique within
 //!   their type, series and numbering period; GST sales invoices obey CGST Rules 2017, rule 46(b)).
 //! - **alter**: the voucher exists, is not cancelled and keeps its type; both the stored date and
 //!   the new date are unlocked; the same validation as post; a number or series change is refused
@@ -45,9 +45,10 @@
 //! Not checked here, because other cards own them: GST tax recomputation (invariant 9), negative
 //! stock and godown quantity sums, bank-reconciled instruments.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use ledgerly_core::{Date, FinancialYear, LedgerId, Month, Outcome, VoucherId};
+use ledgerly_model::shared_rows::Rows;
 use ledgerly_model::validate::validate_voucher;
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, NumberingMethod, RestartPeriod, Voucher, VoucherStatus,
@@ -58,7 +59,7 @@ use ledgerly_store::Event;
 use crate::EngineError;
 use crate::bills::validate_bill_refs;
 use crate::locks::check_unlocked;
-use crate::numbering::next_number;
+use crate::numbering::{NumberIndex, next_number_with};
 
 /// Maximum length of a GST invoice serial number (CGST Rules 2017, rule 46(b)).
 const GST_NUMBER_MAX: usize = 16;
@@ -198,19 +199,37 @@ fn check_unique(
     number: &str,
     vt: &VoucherType,
     books: &Books,
+    numbers: Option<&NumberIndex>,
 ) -> Result<(), EngineError> {
-    for other in books.vouchers.values() {
+    let check = |other: &Voucher| -> Result<(), EngineError> {
         if other.id == v.id
             || other.type_id != v.type_id
             || other.series != v.series
             || other.number.as_deref() != Some(number)
         {
-            continue;
+            return Ok(());
         }
         if same_period(vt.numbering.restart, other.date, v.date, books)? {
             return Err(EngineError::Duplicate {
                 what: format!("voucher number '{number}' of '{}'", vt.name),
             });
+        }
+        Ok(())
+    };
+    match numbers {
+        // Every voucher holding `number` in the type and series is among the holders; each is
+        // checked against the books as the scan below would.
+        Some(index) => {
+            for id in index.holders(v.type_id, v.series.as_deref(), number) {
+                if let Some(other) = books.vouchers.get(&id) {
+                    check(other)?;
+                }
+            }
+        }
+        None => {
+            for other in books.vouchers.values() {
+                check(other)?;
+            }
         }
     }
     Ok(())
@@ -222,6 +241,7 @@ fn check_given_number(
     vt: &VoucherType,
     books: &Books,
     allocated: bool,
+    numbers: Option<&NumberIndex>,
 ) -> Result<(), EngineError> {
     let Some(number) = v.number.as_deref() else {
         return Ok(());
@@ -253,14 +273,25 @@ fn check_given_number(
         // so no voucher there holds it; a second pass over the books would find nothing.
         return Ok(());
     }
-    check_unique(v, number, vt, books)
+    check_unique(v, number, vt, books, numbers)
 }
 
 /// Gives a new voucher its number: allocated for automatic types, required for manual ones.
-fn assign_number(mut v: Voucher, vt: &VoucherType, books: &Books) -> Result<Voucher, EngineError> {
+fn assign_number(
+    mut v: Voucher,
+    vt: &VoucherType,
+    books: &Books,
+    numbers: Option<&NumberIndex>,
+) -> Result<Voucher, EngineError> {
     let allocated = match (vt.numbering.method, v.number.is_some()) {
         (NumberingMethod::Automatic, false) => {
-            v.number = Some(next_number(vt, v.series.as_deref(), v.date, books)?);
+            v.number = Some(next_number_with(
+                vt,
+                v.series.as_deref(),
+                v.date,
+                books,
+                numbers,
+            )?);
             true
         }
         (NumberingMethod::Manual, false) => {
@@ -274,7 +305,7 @@ fn assign_number(mut v: Voucher, vt: &VoucherType, books: &Books) -> Result<Vouc
             false
         }
     };
-    check_given_number(&v, vt, books, allocated)?;
+    check_given_number(&v, vt, books, allocated, numbers)?;
     Ok(v)
 }
 
@@ -366,7 +397,7 @@ fn hypothetical(
     after: Option<&Voucher>,
     omit: &[VoucherId],
 ) -> Books {
-    let mut vouchers: BTreeMap<VoucherId, Voucher> = books.vouchers.clone();
+    let mut vouchers = books.vouchers.clone();
     match after {
         Some(a) => {
             vouchers.insert(a.id, a.clone());
@@ -382,8 +413,8 @@ fn hypothetical(
         company: books.company.clone(),
         masters: books.masters.clone(),
         vouchers,
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        postings: Rows::new(),
+        stock_moves: Rows::new(),
     }
 }
 
@@ -477,6 +508,29 @@ pub fn post_voucher_with_lock(
     books: &Books,
     lock: Option<Date>,
 ) -> Result<Outcome<Vec<Event>>, EngineError> {
+    post_voucher_with(v, books, lock, None)
+}
+
+/// [`post_voucher_with_lock`], with the numbers in use read from `numbers`, which must be built
+/// from and kept current with `books` ([`NumberIndex`]). The outcome is the same.
+///
+/// # Errors
+/// As [`post_voucher_with_lock`].
+pub fn post_voucher_indexed(
+    v: Voucher,
+    books: &Books,
+    lock: Option<Date>,
+    numbers: &NumberIndex,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    post_voucher_with(v, books, lock, Some(numbers))
+}
+
+fn post_voucher_with(
+    v: Voucher,
+    books: &Books,
+    lock: Option<Date>,
+    numbers: Option<&NumberIndex>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
     if books.vouchers.contains_key(&v.id) {
         return Err(EngineError::Duplicate {
             what: format!("voucher {}", v.id.0),
@@ -506,7 +560,7 @@ pub fn post_voucher_with_lock(
             ),
         ));
     }
-    let v = name_default_bills(assign_number(v, vt, books)?)?;
+    let v = name_default_bills(assign_number(v, vt, books, numbers)?)?;
     validate_bill_refs(&v, books)?;
     Ok(Outcome::Value(vec![Event::VoucherPosted(v)]))
 }
@@ -526,6 +580,7 @@ fn check_renumbering(
     v: &Voucher,
     vt: &VoucherType,
     books: &Books,
+    numbers: Option<&NumberIndex>,
 ) -> Result<(), EngineError> {
     if before.number == v.number && before.series == v.series {
         // Same number, but a new date can move the voucher into a numbering period (Monthly or
@@ -534,7 +589,7 @@ fn check_renumbering(
         if before.date != v.date
             && let Some(number) = v.number.as_deref()
         {
-            return check_unique(v, number, vt, books);
+            return check_unique(v, number, vt, books, numbers);
         }
         return Ok(());
     }
@@ -553,7 +608,7 @@ fn check_renumbering(
             "a numbered voucher cannot lose its number",
         ));
     }
-    check_given_number(v, vt, books, false)
+    check_given_number(v, vt, books, false, numbers)
 }
 
 /// The status rules of an alteration: a cancelled voucher stays as it is, and cancelling goes
@@ -591,6 +646,29 @@ pub fn alter_voucher_with_lock(
     books: &Books,
     lock: Option<Date>,
 ) -> Result<Outcome<Vec<Event>>, EngineError> {
+    alter_voucher_with(v, books, lock, None)
+}
+
+/// [`alter_voucher_with_lock`], with the numbers in use read from `numbers`, which must be built
+/// from and kept current with `books` ([`NumberIndex`]). The outcome is the same.
+///
+/// # Errors
+/// As [`alter_voucher_with_lock`].
+pub fn alter_voucher_indexed(
+    v: Voucher,
+    books: &Books,
+    lock: Option<Date>,
+    numbers: &NumberIndex,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    alter_voucher_with(v, books, lock, Some(numbers))
+}
+
+fn alter_voucher_with(
+    v: Voucher,
+    books: &Books,
+    lock: Option<Date>,
+    numbers: Option<&NumberIndex>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
     let before = books.vouchers.get(&v.id).ok_or_else(|| not_found(v.id))?;
     check_dates(&[before.date, v.date], lock)?;
     check_alter_status(before.status, v.status)?;
@@ -605,7 +683,7 @@ pub fn alter_voucher_with_lock(
         return Ok(Outcome::Unsupported(u));
     }
     let vt = type_of(books, &v)?;
-    check_renumbering(before, &v, vt, books)?;
+    check_renumbering(before, &v, vt, books, numbers)?;
     validate_altered_bills(books, before, &v)?;
     recheck_settlements(books, before, Some(&v))?;
     if *before == v {

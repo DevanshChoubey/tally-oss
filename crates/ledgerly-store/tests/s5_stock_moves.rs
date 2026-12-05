@@ -739,8 +739,8 @@ fn optional_sale_is_carried_but_is_not_actual_stock() {
 
     let actual = store.load_books(None).unwrap().stock_moves;
     assert_eq!(actual.len(), 1);
-    assert_eq!(actual[0].voucher, VoucherId(1));
-    assert_eq!(actual[0].status, VoucherStatus::Regular);
+    assert_eq!(actual.get(0).unwrap().voucher, VoucherId(1));
+    assert_eq!(actual.get(0).unwrap().status, VoucherStatus::Regular);
 }
 
 // provenance: derived. The memorandum page (https://help.tallysolutions.com/?p=193988, read

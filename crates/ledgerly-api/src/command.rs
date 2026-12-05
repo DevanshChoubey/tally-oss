@@ -12,6 +12,7 @@ use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Date, GodownId, GroupId, LedgerId, Outcome,
     StockGroupId, StockItemId, UnitId, VoucherId,
 };
+use ledgerly_engine::numbering::NumberIndex;
 use ledgerly_engine::{EngineError, currency, locks, masters_accounts, masters_stock, vouchers};
 use ledgerly_model::{
     BankMatch, Batch, Books, CostCategory, CostCentre, Godown, Group, Ledger, MasterSnapshot,
@@ -164,10 +165,14 @@ pub enum CurrencyCommand {
 ///
 /// # Errors
 /// [`EngineError`] when the engine refuses the command.
+///
+/// `numbers`, when given, must be built from and kept current with `books`: voucher numbers are
+/// then read from it rather than from every voucher, with the same outcome.
 pub(crate) fn run(
     cmd: Command,
     books: &Books,
     lock: Option<Date>,
+    numbers: Option<&NumberIndex>,
 ) -> Result<Outcome<Vec<Event>>, EngineError> {
     match cmd {
         Command::CreateGroup(g) => masters_accounts::create_group(g, books),
@@ -229,14 +234,14 @@ pub(crate) fn run(
         Command::Currency(c) => run_currency(c, books),
         Command::PostVoucher(v) => {
             check_post(&v, books)?;
-            vouchers::post_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
+            post_voucher(voucher_gst::with_gst(v, books)?, books, lock, numbers)
         }
         Command::AlterVoucherType(vt) => {
             ledgerly_engine::masters_voucher_type::alter_voucher_type(vt, books)
         }
         Command::AlterVoucher(v) => {
             check_alter(&v, books)?;
-            vouchers::alter_voucher_with_lock(voucher_gst::with_gst(v, books)?, books, lock)
+            alter_voucher(voucher_gst::with_gst(v, books)?, books, lock, numbers)
         }
         Command::CancelVoucher(id) => {
             check_cancel(id, books)?;
@@ -248,6 +253,32 @@ pub(crate) fn run(
         }
         Command::LockPeriod(until) => locks::lock_period(until, books),
         Command::ConfirmBankMatch(matched) => confirm_bank_match(matched, books, lock),
+    }
+}
+
+/// Posts `v`, its number read from `numbers` when given.
+fn post_voucher(
+    v: Voucher,
+    books: &Books,
+    lock: Option<Date>,
+    numbers: Option<&NumberIndex>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    match numbers {
+        Some(numbers) => vouchers::post_voucher_indexed(v, books, lock, numbers),
+        None => vouchers::post_voucher_with_lock(v, books, lock),
+    }
+}
+
+/// Alters `v`, its number checked against `numbers` when given.
+fn alter_voucher(
+    v: Voucher,
+    books: &Books,
+    lock: Option<Date>,
+    numbers: Option<&NumberIndex>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    match numbers {
+        Some(numbers) => vouchers::alter_voucher_indexed(v, books, lock, numbers),
+        None => vouchers::alter_voucher_with_lock(v, books, lock),
     }
 }
 
@@ -403,7 +434,7 @@ fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
 fn check_counts_with(
     books: &Books,
     stock: bool,
-    change: impl FnOnce(&mut std::collections::BTreeMap<ledgerly_core::VoucherId, Voucher>),
+    change: impl FnOnce(&mut ledgerly_model::shared_rows::SharedMap<ledgerly_core::VoucherId, Voucher>),
 ) -> Result<(), EngineError> {
     if !stock {
         return Ok(());
@@ -512,7 +543,7 @@ fn check_prices(it: &ledgerly_model::StockItem) -> Result<(), EngineError> {
 /// business of the checks that own it.
 fn check_counts(
     masters: &ledgerly_model::Masters,
-    vouchers: &std::collections::BTreeMap<ledgerly_core::VoucherId, Voucher>,
+    vouchers: &ledgerly_model::shared_rows::SharedMap<ledgerly_core::VoucherId, Voucher>,
 ) -> Result<(), EngineError> {
     let is_count = |v: &Voucher| {
         !v.inventory_lines.is_empty()
@@ -577,7 +608,7 @@ fn check_orders(v: &Voucher, books: &Books) -> Result<(), EngineError> {
 /// books' vouchers.
 fn check_orders_with(
     books: &Books,
-    change: impl FnOnce(&mut std::collections::BTreeMap<ledgerly_core::VoucherId, Voucher>),
+    change: impl FnOnce(&mut ledgerly_model::shared_rows::SharedMap<ledgerly_core::VoucherId, Voucher>),
 ) -> Result<(), EngineError> {
     let referenced = books
         .vouchers

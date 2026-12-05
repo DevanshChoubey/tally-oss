@@ -344,9 +344,9 @@ fn books() -> Books {
             negative_stock: NegativeStockPolicy::Block,
         },
         masters: m,
-        vouchers,
-        postings: vec![],
-        stock_moves: vec![],
+        vouchers: vouchers.into(),
+        postings: vec![].into(),
+        stock_moves: vec![].into(),
     }
 }
 

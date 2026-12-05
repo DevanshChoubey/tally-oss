@@ -119,9 +119,9 @@ fn empty_books() -> Books {
             negative_stock: NegativeStockPolicy::Block,
         },
         masters,
-        vouchers: BTreeMap::new(),
-        postings: vec![],
-        stock_moves: vec![],
+        vouchers: BTreeMap::new().into(),
+        postings: vec![].into(),
+        stock_moves: vec![].into(),
     }
 }
 

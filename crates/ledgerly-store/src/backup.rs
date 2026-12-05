@@ -252,7 +252,7 @@ pub fn rebuild_projections_and_compare(store: &SqliteStore) -> Result<RebuildRep
         );
         diff_maps(
             "vouchers",
-            &books.vouchers,
+            &books.vouchers.to_btree(),
             &stored_vouchers,
             &mut differences,
         );

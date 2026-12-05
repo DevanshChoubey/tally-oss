@@ -143,9 +143,9 @@ fn books_with(masters: Masters) -> Books {
             negative_stock: NegativeStockPolicy::Block,
         },
         masters,
-        vouchers: BTreeMap::new(),
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        vouchers: BTreeMap::new().into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     }
 }
 

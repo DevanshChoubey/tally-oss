@@ -223,9 +223,9 @@ fn setup(name: &str, pin: bool) -> (ApiWorker, Books) {
     let books = Books {
         company: company(pin),
         masters,
-        vouchers: std::collections::BTreeMap::new(),
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        vouchers: std::collections::BTreeMap::new().into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     };
     (ApiWorker::spawn(api).unwrap(), books)
 }

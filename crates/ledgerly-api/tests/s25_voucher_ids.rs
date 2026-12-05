@@ -256,5 +256,8 @@ fn a_voucher_posted_after_the_highest_one_was_deleted_is_saved_and_survives_a_re
         b.vouchers.keys().copied().collect::<Vec<_>>(),
         vec![VoucherId(1), VoucherId(2)]
     );
-    assert_eq!(b.vouchers[&VoucherId(2)].narration, "after the delete");
+    assert_eq!(
+        b.vouchers.get(&VoucherId(2)).unwrap().narration,
+        "after the delete"
+    );
 }

@@ -40,6 +40,7 @@ use std::collections::btree_map::Entry;
 use std::fmt::Debug;
 
 use ledgerly_core::{Date, EventSeq, Period, VoucherId};
+use ledgerly_model::shared_rows::{Rows, SharedMap};
 use ledgerly_model::{BankMatch, Books, MasterSnapshot, Masters, Posting, Voucher, VoucherStatus};
 
 use std::sync::{Arc, Mutex, mpsc};
@@ -261,7 +262,7 @@ fn apply_in_order(
 #[derive(Default)]
 pub(crate) struct Replay {
     pub(crate) masters: Masters,
-    pub(crate) vouchers: BTreeMap<VoucherId, Voucher>,
+    pub(crate) vouchers: SharedMap<VoucherId, Voucher>,
 }
 
 impl Replay {
@@ -288,7 +289,7 @@ impl Replay {
             Event::MasterDeleted(snapshot) => apply_master(&mut self.masters, snapshot, Op::Remove),
             Event::VoucherPosted(voucher) => {
                 let id = voucher.id;
-                Op::Insert.apply(&mut self.vouchers, id, voucher, "voucher")
+                Op::Insert.apply_voucher(&mut self.vouchers, id, voucher)
             }
             Event::VoucherAltered { before, after } => {
                 if before.id != after.id {
@@ -298,12 +299,12 @@ impl Replay {
                     ));
                 }
                 let id = after.id;
-                Op::Replace.apply(&mut self.vouchers, id, after, "voucher")
+                Op::Replace.apply_voucher(&mut self.vouchers, id, after)
             }
             Event::VoucherCancelled { before } => self.cancel(before.id),
             Event::VoucherDeleted { before } => {
                 let id = before.id;
-                Op::Remove.apply(&mut self.vouchers, id, before, "voucher")
+                Op::Remove.apply_voucher(&mut self.vouchers, id, before)
             }
             Event::MatchConfirmed(matched) => self.confirm_match(&matched),
             Event::SettingChanged { .. }
@@ -371,14 +372,9 @@ impl Replay {
         if let Some(p) = period {
             vouchers.retain(|_, v| p.contains(v.date));
         }
-        let mut postings = Vec::new();
-        for voucher in vouchers.values() {
-            postings_of(voucher, &mut postings).map_err(StoreError::Encoding)?;
-        }
-        // Stable sort: the lines of one voucher keep their line order.
-        postings.sort_by_key(|p| (p.date, p.voucher));
+        let postings = Rows::from(sorted_postings(&vouchers)?);
         // Actual stock only: optional movements are carried for scenarios, not counted here.
-        let stock_moves = carried
+        let stock_moves: Rows<_> = carried
             .into_iter()
             .filter(|m| m.status == VoucherStatus::Regular && in_period(m.date, period))
             .collect();
@@ -390,6 +386,49 @@ impl Replay {
             stock_moves,
         })
     }
+}
+
+/// The postings of `vouchers`, sorted by `(date, voucher)`, the lines of one voucher in line order.
+///
+/// Worked out on several threads for a large company: each sorts the postings of its share of the
+/// vouchers (taken in id order), and the shares are joined in order and sorted again. Both sorts
+/// keep the order of equal keys, so the list is the one a single pass and one sort give, and the
+/// first voucher in id order whose postings cannot be made is the one named.
+fn sorted_postings(vouchers: &SharedMap<VoucherId, Voucher>) -> Result<Vec<Posting>, StoreError> {
+    let all: Vec<&Voucher> = vouchers.values().collect();
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .clamp(1, 8);
+    let size = all.len().div_ceil(threads).max(1);
+    let runs: Vec<Result<Vec<Posting>, String>> = std::thread::scope(|scope| {
+        let running: Vec<_> = all
+            .chunks(size)
+            .map(|share| {
+                scope.spawn(move || {
+                    let mut out = Vec::with_capacity(share.len().saturating_mul(2));
+                    for voucher in share {
+                        postings_of(voucher, &mut out)?;
+                    }
+                    out.sort_by_key(|p| (p.date, p.voucher));
+                    Ok(out)
+                })
+            })
+            .collect();
+        running
+            .into_iter()
+            .map(|t| {
+                t.join()
+                    .unwrap_or_else(|_| Err("the postings could not be worked out".to_owned()))
+            })
+            .collect()
+    });
+    let mut postings = Vec::new();
+    for run in runs {
+        postings.extend(run.map_err(StoreError::Encoding)?);
+    }
+    // Stable sort: the lines of one voucher keep their line order.
+    postings.sort_by_key(|p| (p.date, p.voucher));
+    Ok(postings)
 }
 
 /// Appends the postings of `voucher`: none when it is cancelled, otherwise one per ledger line.
@@ -429,6 +468,35 @@ enum Op {
 }
 
 impl Op {
+    /// [`Op::apply`] on the vouchers.
+    fn apply_voucher(
+        self,
+        map: &mut SharedMap<VoucherId, Voucher>,
+        id: VoucherId,
+        value: Voucher,
+    ) -> Result<(), String> {
+        match self {
+            Op::Insert => {
+                if map.contains_key(&id) {
+                    return Err(format!("voucher {id:?} is created twice"));
+                }
+                map.insert(id, value);
+                Ok(())
+            }
+            Op::Replace => match map.get_mut(&id) {
+                Some(slot) => {
+                    *slot = value;
+                    Ok(())
+                }
+                None => Err(format!("alter of voucher {id:?} which does not exist")),
+            },
+            Op::Remove => map
+                .remove(&id)
+                .map(|_| ())
+                .ok_or_else(|| format!("delete of voucher {id:?} which does not exist")),
+        }
+    }
+
     fn apply<K: Ord + Copy + Debug, V>(
         self,
         map: &mut BTreeMap<K, V>,

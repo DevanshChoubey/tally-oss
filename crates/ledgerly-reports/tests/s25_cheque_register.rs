@@ -196,8 +196,8 @@ fn books(cheques: &[Chq]) -> Books {
             .iter()
             .map(|c| (VoucherId(c.id), voucher(c)))
             .collect(),
-        postings: vec![],
-        stock_moves: vec![],
+        postings: vec![].into(),
+        stock_moves: vec![].into(),
     }
 }
 

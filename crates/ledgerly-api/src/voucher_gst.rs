@@ -277,7 +277,8 @@ impl Api {
                 "choose the series first; the screen has no series choice yet",
             ));
         }
-        let number = ledgerly_engine::numbering::next_number(vt, None, date, books)?;
+        let number =
+            ledgerly_engine::numbering::next_number_indexed(vt, None, date, books, self.numbers())?;
         Ok(Outcome::Value(Some(number)))
     }
 }

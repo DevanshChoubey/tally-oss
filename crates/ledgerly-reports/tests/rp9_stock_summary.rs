@@ -170,9 +170,9 @@ fn books(items: Vec<StockItem>, moves: Vec<StockMove>) -> Books {
     Books {
         company: company(),
         masters,
-        vouchers,
-        postings: vec![],
-        stock_moves: moves,
+        vouchers: vouchers.into(),
+        postings: vec![].into(),
+        stock_moves: moves.into(),
     }
 }
 
@@ -368,7 +368,7 @@ fn r3_with_the_real_valuation_method_as_input() {
     let b = r3_books(ValuationMethod::AverageCost);
     let p = r3_period();
     let item = b.masters.stock_items.get(&StockItemId(1)).unwrap();
-    let v = value_item(item, &b.stock_moves, p.period).unwrap();
+    let v = value_item(item, &b.stock_moves.to_vec(), p.period).unwrap();
     let r = run(&b, &p, vec![v]);
     assert_eq!(r.rows[0].cells.get(5), Some(&amount(Paise::new(177_632))));
     assert_eq!(r.rows[0].cells.get(7), Some(&amount(Paise::new(47_368))));

@@ -137,7 +137,7 @@ fn challan_details_are_saved_on_the_payment() {
     let Outcome::Value(books) = api.books().unwrap() else {
         panic!()
     };
-    let c = stored_challan(&books.vouchers[&VoucherId(3)])
+    let c = stored_challan(books.vouchers.get(&VoucherId(3)).unwrap())
         .unwrap()
         .unwrap();
     assert_eq!(c.bsr_code.as_deref(), Some("0510308"));

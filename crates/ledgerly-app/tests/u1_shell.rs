@@ -374,9 +374,9 @@ fn books_named(name: &str) -> Books {
             negative_stock: NegativeStockPolicy::Block,
         },
         masters: Masters::default(),
-        vouchers: std::collections::BTreeMap::new(),
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        vouchers: std::collections::BTreeMap::new().into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     }
 }
 
