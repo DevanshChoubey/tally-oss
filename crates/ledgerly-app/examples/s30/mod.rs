@@ -56,6 +56,14 @@ fn company() -> Vec<Shot> {
     let open = |id| shot(id, &[(Key::K, Modifiers::ALT)]).wait(30);
     vec![
         open("company.details").expect("Company details", None),
+        // Round s31: the books are taken away and asked for again behind the held worker, then
+        // Alt+K opens the screen: the form waits for the company (its skeleton).
+        shot("company.loading", &[])
+            .on(Fixture::GodavariHeld)
+            .drop_books()
+            .press(&[(Key::K, Modifiers::ALT)])
+            .wait(30)
+            .expect("Company details", None),
         open("company.changed")
             .click_named("Company name")
             .press(&[(Key::End, NONE), (Key::Home, Modifiers::SHIFT)])

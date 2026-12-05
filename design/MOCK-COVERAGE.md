@@ -166,7 +166,7 @@ Mock states with no app capture (32 per theme):
 | Mock states | Why there is no app capture |
 |---|---|
 | `ask.*`, `ai.ask.loading`, `purchase-bill.*`, `quick-entry.*`, `bank.suggested-ledger`, `masters.suggested-ledger` (25) | The assistant's screens. Release 1.0.0 ships without AI (decision of 2026-11-26), so the app never reaches them; the `ai.*` states that show the AI-off cards are captured. |
-| `start.opening`, `company.loading` | The few frames while a company file opens; the capture tool cannot hold the open at that point without a file job it can pause. NOT CAPTURED. |
+| `start.opening`, `company.loading` | Captured since round s31: the capture tool holds file jobs (`ledgerly_app::shell::hold_file_jobs`) so the Start list stays opening, and takes the books away behind the held worker for the company details. |
 | `tds.statement-27q`, `gst.gstr1-failed`, `gst.gstr1-unsupported`, `audit.failed`, `profit-and-loss.print-error` | Failure and one-form states with no fixture in the capture tool yet. NOT CAPTURED. |
 
 Differences found by looking at the pairs and fixed this round: the restore-refused capture opened

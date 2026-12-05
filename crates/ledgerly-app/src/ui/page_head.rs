@@ -155,9 +155,13 @@ fn head_titled(
             );
         })
     } else {
+        // The actions are laid out first, from the right, so the title and its subtitle wrap in
+        // the width left of them and never run under them (round s31, the audit head's tabs).
         ui.horizontal(|ui| {
-            words(ui);
-            ui.with_layout(Layout::right_to_left(Align::Center), actions);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                actions(ui);
+                ui.with_layout(Layout::left_to_right(Align::Min), words);
+            });
         })
     };
     // index.html:121: `.phead` has a 16 px bottom margin, so what follows starts 16 points below.

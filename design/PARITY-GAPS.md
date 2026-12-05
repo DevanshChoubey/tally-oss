@@ -1808,7 +1808,20 @@ What is built and where:
 
 - **DELIBERATE** `gst.gstr1-unsupported`, `gst.gstr1-failed`, `audit.failed`, `profit-and-loss.print-error`
   are not captured: the sample books never make the engine refuse; inventing a failure would be a
-  wrong picture.
+  wrong picture. Round s31 looked for a real cause of each:
+  - `gst.gstr1-unsupported`: the engine refuses GSTR-1 for a period that is not a month or a
+    quarter, a company without GST, a composition registration and several registrations. The
+    screen asks only for a month, opens only with GST on, and for several registrations the GST
+    screen itself is refused before the engine is asked (`shell::navigate::gst_screen`); a capture
+    with a second registration showed Home with that refusal. No path reaches the engine's refusal.
+  - `gst.gstr1-failed`: the engine fails only on a voucher naming a master that is not in the
+    books or a malformed rule pack, which the books and the shipped pack cannot hold.
+  - `audit.failed`: the mock's cause, the file open elsewhere, cannot stop a read: company files
+    are in WAL mode, where another program cannot take the lock while this one has the file open
+    (tried 2026-12-05 with a second connection asking for an exclusive lock: refused, "database is
+    locked"), and readers are never blocked by a writer.
+  - `profit-and-loss.print-error`: the PDF is made from the engine's report in memory; no input
+    the sample can give makes it fail.
 - **DELIBERATE** the open-company busy line ("Working on the company file...", `shell/welcome.rs`) has
   no mock state; the masters balance hint is hover text because the mock shows dashes.
 
@@ -2593,9 +2606,10 @@ rate.
       any nature of remittance but 99: treaty claims are refused when the voucher is worked, so
       only code A is written.
     - **NOT BUILT** a non-resident collectee in Form 27EQ: `--non-resident` with TCS is refused.
-    - The app has no capture of `tds.statement-27q`: the snapshot clock is fixed at
-      21-11-2026, a 2025 Act quarter; the 1961 Act form is covered by the app test
-      `s27_tds_27q_screen`.
+    - `tds.statement-27q` is captured since round s31 on the TDS sample's 27Q variant
+      (`ledgerly_sample::tds::create_tds_abroad_27q`, books from 1 Apr 2025, a paid Form 27Q row
+      in January 2026), with the TDS screen opened as on 15 Apr 2026 so its last quarter is
+      January to March 2026; the capture's own date stays 21-11-2026.
   Residence (s.6) is not in the books, so a non-resident with an address in India, or none, is
   still worked at the resident rate: the books carry no sign of it.
 - **DELIBERATE** benefits and virtual digital assets in kind with the tax paid before release
@@ -2871,7 +2885,7 @@ The screen's figures are the engine's: the reports read the workings stored on t
 ## Skeleton loading (`*.loading`, `home.loading-unnamed`, `ai.home.loading-unnamed`, `ask.gate-reading`, `backup.updates-reduced-motion`, round s28)
 
 - Every wait on the books, a report, a list or the AI tier draws a skeleton shaped like the screen (a table's header and rows, a form's fields, the Home cards, a card's lines) with a band that sweeps across it every 1.4 s, as the mock's `.skel` gradient does. The blocks carry no digits, amounts or words; each skeleton is one accessible node named "Loading <screen>". Captures rest the band at the mock's settled phase (centre at 40% of the window).
-- **NOT BUILT** a capture of `start.opening` (the company file opening from the start screen): the open runs as a file job on its own thread, which the capture harness cannot hold, so the frame passes before a shot can be taken. The skeleton is the Home skeleton under a clock status line (`home::draw::opening`), the same one `home.loading` captures.
+- **BUILT (round s31)** a capture of `start.opening` (the company file opening from the start screen): the capture tool holds file jobs (`ledgerly_app::shell::hold_file_jobs`; the job does its work but keeps its answer until the shot ends), so the Start screen stays on its opening state. UX review F-28 confirmed on it: nothing of the Start list stays, the company chip is a skeleton chip and the key bar is "Opening the company". The skeleton is the Home skeleton under a clock status line (`home::draw::opening`), the same one `home.loading` captures.
 - **DELIBERATE** Reduce motion stops the skeleton's own repaints, and a screen waiting on the worker or a file job polls its answer every 250 ms instead of every frame (`skeleton::poll_repaint`): the worker does not wake the window, so a wait still has to look. The blocks are drawn still on those frames, so nothing moves. A frame asked for because something just changed (a key, a focus move, a reply that just arrived, a layout that settled) still comes at once.
 - **DELIBERATE** the Reduce motion switch is on Backups and updates, Updates tab (key M), and in the palette: the app has no appearance settings page; the theme is switched from the title bar and the palette.
 - **FIX** the app's `audit.loading` capture opens the Integrity certificate tab (the shot predates round s28), so it shows that report's table skeleton, while the mock's state is the Edit log tab's. The Edit log's own wait (`AuditState::Running`) draws the mock's table skeleton; it has no capture.
@@ -2927,6 +2941,8 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   is the rail and page-head actions wrap under the title. Below 640 tall the line under the balance
   sheet is one 32 point line, its notes cut with "…" and whole on hover.
   Home, the sales invoice and the balance sheet have mock captures at 800 x 520 (`small.*`).
+  Round s31 added app captures of the same three at 1920 x 1080 (`wide.*`, light theme, no mock
+  state): the content stops at 1200 points and is centred (F-19 confirmed).
 - **Release scope** (F-29, F-30, F-21): a Home tile the engine cannot fill shows a muted "—" with the
   engine's reason as its footnote (never red words); the chart says "Available in a later version"
   in muted text. AI and privacy is one
