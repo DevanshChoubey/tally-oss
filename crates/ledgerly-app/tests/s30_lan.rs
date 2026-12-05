@@ -2,6 +2,9 @@
 //!
 //! Provenance: `derived` from the mock (`SCREENS.lan`, `home.host-lost`, `journal.number-taken`)
 //! and from <https://help.tallysolutions.com/use-voucher-numbering-methods/> (read 2026-12-05).
+//! A remote user signs in before the company opens ("Enter your Tally.NET ID and Password to login
+//! for remote access", <https://help.tallysolutions.com/tally-prime/connected-services/remote-access-tally/>,
+//! read 2026-12-05); mock states `lan.join-sign-in` and `lan.join-sign-in-wrong`.
 
 #![allow(
     clippy::unwrap_used,
@@ -15,22 +18,31 @@ use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::time::{Duration, Instant};
 
 use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, Vec2};
+use ledgerly_api::password::Password;
 use ledgerly_api::{Api, Command};
 use ledgerly_app::screens::lan::{JoinScreen, Shared, share_on};
 use ledgerly_app::screens::voucher_entry::UNASSIGNED_VOUCHER_ID;
 use ledgerly_app::shell::Shell;
 use ledgerly_app::shell::submit::{CommandReply, send_shown_voucher, settle};
 use ledgerly_app::worker::ApiWorker;
+use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{Clock, Outcome};
 use ledgerly_model::{BaseVoucherKind, Voucher};
 use time::OffsetDateTime;
 
 /// The sample company, open on the computer that keeps it and shared on this one's loopback.
 fn kept(dir: &tempfile::TempDir) -> (ApiWorker, Shared) {
+    kept_with(dir, |_| {})
+}
+
+/// As [`kept`], with `then` done on the company before it is shared.
+fn kept_with(dir: &tempfile::TempDir, then: impl FnOnce(&mut Api)) -> (ApiWorker, Shared) {
     let path = dir.path().join("kept.ledgerly");
     let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
     drop(ledgerly_sample::create(&path, clock).unwrap());
-    let worker = ApiWorker::spawn(Api::open(&path).unwrap()).unwrap();
+    let mut api = Api::open(&path).unwrap();
+    then(&mut api);
+    let worker = ApiWorker::spawn(api).unwrap();
     let own = IpAddr::V4(Ipv4Addr::LOCALHOST);
     let listener = TcpListener::bind((own, 0)).unwrap();
     let shared = share_on(&worker, listener, own).unwrap();
@@ -169,4 +181,135 @@ fn the_second_to_save_a_number_is_told_the_new_one() {
     // With the new number on screen it saves.
     let reply = save(copy, voucher, None);
     assert!(matches!(reply, CommandReply::Booked(_)), "{reply:?}");
+}
+
+/// Draws `screen` alone, with `events`, and gives the keys its bar shows.
+fn draw(
+    ctx: &egui::Context,
+    screen: &mut JoinScreen,
+    app: &mut AppCtx,
+    time: f64,
+    events: Vec<Event>,
+) -> Vec<String> {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+        time: Some(time),
+        focused: true,
+        events,
+        ..RawInput::default()
+    };
+    ctx.run_ui(input, |ui| {
+        let _stays = screen.ui(ui, app);
+    })
+    .drop_without_applying_deltas();
+    let tr = ledgerly_app::i18n::current();
+    screen.keys(&tr).into_iter().map(|k| k.label).collect()
+}
+
+fn enter() -> Event {
+    Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// Draws until the key bar offers `label`, or the company is open when `label` is empty.
+fn until_offers(
+    ctx: &egui::Context,
+    screen: &mut JoinScreen,
+    app: &mut AppCtx,
+    time: &mut f64,
+    label: &str,
+) {
+    let start = Instant::now();
+    loop {
+        *time += 1.0;
+        let keys = draw(ctx, screen, app, *time, Vec::new());
+        let done = if label.is_empty() {
+            app.api.is_some()
+        } else {
+            keys.iter().any(|k| k == label)
+        };
+        if done {
+            return;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "never: {label} ({keys:?})"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_secured_company_asks_for_a_sign_in_before_it_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let right = Password::new("godavari-1");
+    let (_keeper, shared) = kept_with(&dir, |api| {
+        api.enable_security("Ravi", &right).unwrap();
+    });
+    let ctx = egui::Context::default();
+    let mut app = AppCtx::default();
+    let mut screen = JoinScreen::typed(&shared.address, &shared.code, None);
+    let mut time = 0.0;
+    draw(&ctx, &mut screen, &mut app, time, Vec::new());
+    time += 0.1;
+    let keys = draw(&ctx, &mut screen, &mut app, time, vec![enter()]);
+    assert!(keys.iter().any(|k| k == "Open"), "{keys:?}");
+    until_offers(&ctx, &mut screen, &mut app, &mut time, "Sign in");
+    assert!(app.api.is_none(), "nothing is open before the sign-in");
+
+    // A wrong password: still asked, and nothing opens.
+    time += 0.1;
+    draw(
+        &ctx,
+        &mut screen,
+        &mut app,
+        time,
+        vec![Event::Text("Ravi".to_owned())],
+    );
+    time += 0.1;
+    draw(&ctx, &mut screen, &mut app, time, vec![enter()]);
+    time += 0.1;
+    draw(
+        &ctx,
+        &mut screen,
+        &mut app,
+        time,
+        vec![Event::Text("wrong".to_owned())],
+    );
+    time += 0.1;
+    draw(&ctx, &mut screen, &mut app, time, vec![enter()]);
+    for _ in 0..200 {
+        time += 1.0;
+        draw(&ctx, &mut screen, &mut app, time, Vec::new());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.api.is_none(), "a wrong password opens nothing");
+    let keys = draw(&ctx, &mut screen, &mut app, time, Vec::new());
+    assert!(keys.iter().any(|k| k == "Sign in"), "{keys:?}");
+
+    // The password is asked again; the right one opens the company signed in.
+    time += 0.1;
+    draw(
+        &ctx,
+        &mut screen,
+        &mut app,
+        time,
+        vec![Event::Text("godavari-1".to_owned())],
+    );
+    time += 0.1;
+    draw(&ctx, &mut screen, &mut app, time, vec![enter()]);
+    until_offers(&ctx, &mut screen, &mut app, &mut time, "");
+    let user = app
+        .api
+        .as_ref()
+        .unwrap()
+        .door()
+        .run(|api| api.signed_in())
+        .unwrap();
+    assert_eq!(user.map(|u| u.name), Some("Ravi".to_owned()));
 }

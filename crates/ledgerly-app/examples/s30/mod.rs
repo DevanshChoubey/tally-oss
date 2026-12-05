@@ -221,6 +221,17 @@ fn several_computers() -> Vec<Shot> {
             let refused = ledgerly_app::i18n::tf("lan.join.no_answer", &[("address", ADDRESS)]);
             Box::new(JoinScreen::typed(ADDRESS, CODE, Some(refused)))
         }),
+        join("lan.join-sign-in", |_| {
+            Box::new(JoinScreen::typed(ADDRESS, CODE, None).signing_in("", ""))
+        }),
+        join("lan.join-sign-in-wrong", |_| {
+            // The keeper's words for a wrong name or password (`Api::check_password`).
+            let refused = "The user name or the password is wrong; check both and try again.";
+            Box::new(
+                JoinScreen::typed(ADDRESS, CODE, Some(refused.to_owned()))
+                    .signing_in("Ravi", "secret"),
+            )
+        }),
         shot("home.host-lost", &[])
             .wait(60)
             .hold_worker()

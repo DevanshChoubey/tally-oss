@@ -78,6 +78,12 @@ impl fmt::Debug for Secret {
 /// The keeper's answer.
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Reply {
+    /// The hello is taken. `sign_in`: the company uses security control, so a user signs in
+    /// before anything of it is given.
+    Welcome {
+        /// Whether a user must sign in first.
+        sign_in: bool,
+    },
     /// The company, whole.
     Company(Vec<u8>),
     /// The password is right; the user's number.
@@ -88,6 +94,9 @@ pub enum Reply {
     Moved,
     /// The copy is of other books (a backup was restored): it must be opened again.
     Replaced,
+    /// Not done: the company uses security control and nobody has signed in on that computer.
+    /// Nothing of the company is given.
+    SignInFirst,
     /// Not done, and why.
     Refused(String),
 }
@@ -127,6 +136,7 @@ impl Upstream {
         self.lost = answer.is_err();
         match answer {
             Ok(Reply::Refused(why)) | Err(why) => Err(ApiError::Shared(why)),
+            Ok(Reply::SignInFirst) => Err(ApiError::SignInRequired),
             Ok(Reply::Replaced) => Err(ApiError::Shared(
                 "the books of this company were replaced on the computer that keeps it; open it \
                  again"
@@ -147,10 +157,48 @@ impl Api {
     /// # Errors
     /// [`ApiError::Shared`] when the keeper does not answer or refuses; as [`Api::open`] otherwise.
     pub fn open_shared(name: &str, keeper: Box<dyn Keeper>) -> Result<Self, ApiError> {
+        let upstream = Upstream {
+            keeper,
+            lost: false,
+        };
+        Self::open_upstream(name, upstream)
+    }
+
+    /// Opens the company another computer keeps, signing `user` in with `password` first: a company
+    /// with security control gives nothing of itself before a user signs in.
+    ///
+    /// # Errors
+    /// [`ApiError::SignInRefused`] for a wrong name or password; as [`Api::open_shared`] otherwise.
+    pub fn open_shared_signed_in(
+        name: &str,
+        keeper: Box<dyn Keeper>,
+        user: &str,
+        password: &Password,
+    ) -> Result<Self, ApiError> {
         let mut upstream = Upstream {
             keeper,
             lost: false,
         };
+        let request = Request::SignIn {
+            name: user.to_owned(),
+            password: Secret(password.expose().to_owned()),
+        };
+        let id = match upstream.ask(&request) {
+            Ok(Reply::SignedIn(id)) => id,
+            Ok(_) => return Err(unexpected()),
+            Err(ApiError::Shared(why)) if !upstream.lost => {
+                return Err(ApiError::SignInRefused(why));
+            }
+            Err(e) => return Err(e),
+        };
+        let mut api = Self::open_upstream(name, upstream)?;
+        let account = api.known_user(id)?;
+        api.session.signed_in = Some(account.id);
+        api.set_actor(Actor::User(account.id));
+        Ok(api)
+    }
+
+    fn open_upstream(name: &str, mut upstream: Upstream) -> Result<Self, ApiError> {
         let Reply::Company(image) = upstream.ask(&Request::Open)? else {
             return Err(unexpected());
         };
@@ -242,9 +290,12 @@ impl Api {
         match upstream.ask(&request)? {
             Reply::Records(records) => self.take_records(&records),
             Reply::Moved => Err(StoreError::Moved.into()),
-            Reply::Company(_) | Reply::SignedIn(_) | Reply::Replaced | Reply::Refused(_) => {
-                Err(unexpected())
-            }
+            Reply::Welcome { .. }
+            | Reply::Company(_)
+            | Reply::SignedIn(_)
+            | Reply::Replaced
+            | Reply::SignInFirst
+            | Reply::Refused(_) => Err(unexpected()),
         }
     }
 
@@ -303,7 +354,45 @@ impl Api {
         reply.unwrap_or_else(|e| Reply::Refused(e.to_string()))
     }
 
+    /// What a guest may not ask yet: anything before a hello this build took, and the company's
+    /// data before a user signs in on a company with security control. The product's remote user
+    /// signs in before the company opens ("Enter your Tally.NET ID and Password to login for remote
+    /// access", <https://help.tallysolutions.com/tally-prime/connected-services/remote-access-tally/>,
+    /// read 2026-12-05).
+    fn may_ask(&self, guest: &Guest, request: &Request) -> Option<Reply> {
+        if guest.since.is_none() {
+            return match request {
+                Request::Hello { .. } => None,
+                Request::Open
+                | Request::SignIn { .. }
+                | Request::SignOut
+                | Request::Since(_)
+                | Request::Save { .. } => Some(Reply::Refused(
+                    "this computer has not said which version of Ledgerly it runs; join the \
+                     company again"
+                        .to_owned(),
+                )),
+            };
+        }
+        match request {
+            Request::Open | Request::Since(_)
+                if self.security_enabled() && guest.user.is_none() =>
+            {
+                Some(Reply::SignInFirst)
+            }
+            Request::Hello { .. }
+            | Request::Open
+            | Request::SignIn { .. }
+            | Request::SignOut
+            | Request::Since(_)
+            | Request::Save { .. } => None,
+        }
+    }
+
     fn answer_as(&mut self, guest: &mut Guest, request: Request) -> Result<Reply, ApiError> {
+        if let Some(refused) = self.may_ask(guest, &request) {
+            return Ok(refused);
+        }
         match request {
             Request::Hello { version, computer } => {
                 let own = env!("CARGO_PKG_VERSION");
@@ -315,7 +404,9 @@ impl Api {
                 }
                 guest.computer = computer;
                 guest.since = Some(self.clock().now());
-                Ok(Reply::Records(Vec::new()))
+                Ok(Reply::Welcome {
+                    sign_in: self.security_enabled(),
+                })
             }
             Request::Open => Ok(Reply::Company(self.store().snapshot()?)),
             Request::SignIn { name, password } => {

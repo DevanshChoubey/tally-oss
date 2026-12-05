@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use egui::{Key, Modifiers, RichText};
 use ledgerly_api::lan::{self, Code, JoinError, Line, Sharing};
+use ledgerly_api::password::Password;
 use ledgerly_api::shared::{Guest, Reply, Request};
 use ledgerly_api::{Api, ApiError};
 
@@ -513,36 +514,99 @@ fn computer_name() -> String {
         .unwrap_or_else(|| t("lan.a_computer"))
 }
 
-/// Opens the company shared at `address`, in words for the user when it cannot.
-fn join(address: &str, code: &str, computer: &str) -> Result<Api, String> {
+/// What a first try to open a shared company came to.
+enum Reached {
+    /// The company, open.
+    Company(Box<Api>),
+    /// The company uses security control: a user signs in before anything of it comes over.
+    SignIn,
+}
+
+/// Reaches the computer at `address`, in words for the user when it cannot.
+fn reach(address: &str, code: &str, computer: &str) -> Result<Line, String> {
     let wrong = || t("lan.join.wrong_code");
     let code = Code::read(code).ok_or_else(wrong)?;
-    let line = Line::connect(address, code, computer).map_err(|e| match e {
+    Line::connect(address, code, computer).map_err(|e| match e {
         JoinError::NoAnswer => tf("lan.join.no_answer", &[("address", address)]),
         JoinError::WrongCode => wrong(),
         JoinError::Refused(why) => why,
-    })?;
-    Api::open_shared(address, Box::new(line)).map_err(|e: ApiError| e.to_string())
+    })
 }
 
-/// "Open a shared company": the address and the code, then the company.
+/// The API's words as a sentence: a capital first, a full stop last (as the gate's refusals).
+fn sentence(e: &ApiError) -> String {
+    let words = e.to_string();
+    let mut chars = words.chars();
+    let mut out = chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect::<String>()
+    });
+    if !out.ends_with(['.', '!', '?']) {
+        out.push('.');
+    }
+    out
+}
+
+/// Opens the company shared at `address`, or says that a user signs in first.
+fn join(address: &str, code: &str, computer: &str) -> Result<Reached, String> {
+    let line = reach(address, code, computer)?;
+    if line.sign_in_needed() {
+        return Ok(Reached::SignIn);
+    }
+    Api::open_shared(address, Box::new(line))
+        .map(|api| Reached::Company(Box::new(api)))
+        .map_err(|e: ApiError| sentence(&e))
+}
+
+/// Opens the company shared at `address` with `user` signed in.
+fn join_signed_in(
+    address: &str,
+    code: &str,
+    computer: &str,
+    user: &str,
+    password: &Password,
+) -> Result<Reached, String> {
+    let line = reach(address, code, computer)?;
+    Api::open_shared_signed_in(address, Box::new(line), user, password)
+        .map(|api| Reached::Company(Box::new(api)))
+        .map_err(|e: ApiError| sentence(&e))
+}
+
+/// What [`JoinScreen`] asks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Step {
+    /// The address and the code.
+    #[default]
+    Address,
+    /// A user name and password: the company uses security control.
+    SignIn,
+}
+
+/// "Open a shared company": the address and the code, a sign-in when the company uses security
+/// control, then the company.
 #[derive(Default)]
 pub struct JoinScreen {
     address: String,
     code: String,
-    job: Option<Receiver<Result<Api, String>>>,
+    job: Option<Receiver<Result<Reached, String>>>,
     /// Keeps the job of [`Self::connecting`] waiting.
-    never: Option<Sender<Result<Api, String>>>,
+    never: Option<Sender<Result<Reached, String>>>,
     error: Option<String>,
     opened: bool,
-    /// The address field has had the keyboard once.
+    /// The first field has had the keyboard once.
     focused: bool,
+    /// What is asked: the address and the code, or (the other computer asked) a sign-in.
+    step: Step,
+    user: String,
+    password: String,
+    /// A sign-in was refused: the keyboard goes back to the password.
+    again: bool,
 }
 
 impl std::fmt::Debug for JoinScreen {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("JoinScreen")
             .field("address", &self.address)
+            .field("step", &self.step)
             .finish_non_exhaustive()
     }
 }
@@ -559,6 +623,16 @@ impl JoinScreen {
         }
     }
 
+    /// The same screen asking for a user name and password, with `user` typed (the capture
+    /// tool). A password is shown as typed only as its dots.
+    #[must_use]
+    pub fn signing_in(mut self, user: &str, password: &str) -> Self {
+        self.step = Step::SignIn;
+        user.clone_into(&mut self.user);
+        password.clone_into(&mut self.password);
+        self
+    }
+
     /// The same screen waiting for the other computer (the capture tool).
     #[must_use]
     pub fn connecting(mut self) -> Self {
@@ -568,8 +642,17 @@ impl JoinScreen {
         self
     }
 
+    fn signs_in(&self) -> bool {
+        self.step == Step::SignIn
+    }
+
     fn ready(&self) -> bool {
-        self.job.is_none() && !self.address.trim().is_empty() && !self.code.trim().is_empty()
+        let typed = if self.signs_in() {
+            !self.user.trim().is_empty() && !self.password.is_empty()
+        } else {
+            !self.address.trim().is_empty() && !self.code.trim().is_empty()
+        };
+        self.job.is_none() && typed
     }
 
     fn open(&mut self) {
@@ -577,16 +660,27 @@ impl JoinScreen {
         let (address, code) = (self.address.trim().to_owned(), self.code.clone());
         let computer = computer_name();
         let tr = crate::i18n::current();
+        let signed = self.signs_in().then(|| {
+            (
+                self.user.trim().to_owned(),
+                Password::new(std::mem::take(&mut self.password)),
+            )
+        });
         match spawn_file_job(move || {
             crate::i18n::set_current(&tr);
-            join(&address, &code, &computer)
+            match signed {
+                Some((user, password)) => {
+                    join_signed_in(&address, &code, &computer, &user, &password)
+                }
+                None => join(&address, &code, &computer),
+            }
         }) {
             Ok(rx) => self.job = Some(rx),
             Err(why) => self.error = Some(why),
         }
     }
 
-    /// Takes a finished try: the company opens, or its sign-in does.
+    /// Takes a finished try: the company opens, or its sign-in is asked.
     fn collect(&mut self, ctx: &mut AppCtx) -> Option<ScreenAction> {
         let answer = match self.job.as_ref()?.try_recv() {
             Ok(answer) => answer,
@@ -594,18 +688,72 @@ impl JoinScreen {
             Err(TryRecvError::Disconnected) => Err(t("lan.join.stopped")),
         };
         self.job = None;
-        match answer.and_then(|api| {
-            let path = api.company_file().to_path_buf();
-            gate::after_open(ctx, api, Some(path), None)
-        }) {
+        let opened = match answer {
+            Ok(Reached::SignIn) => {
+                self.step = Step::SignIn;
+                self.focused = false;
+                return None;
+            }
+            Ok(Reached::Company(api)) => {
+                let path = api.company_file().to_path_buf();
+                gate::after_open(ctx, *api, Some(path), None)
+            }
+            Err(why) => Err(why),
+        };
+        match opened {
             Ok(Some(gate)) => return Some(ScreenAction::Push(Box::new(gate))),
             Ok(None) => {
                 ctx.reset_to_home = true;
                 self.opened = true;
             }
-            Err(why) => self.error = Some(why),
+            Err(why) => {
+                self.again = self.signs_in();
+                self.error = Some(why);
+            }
         }
         None
+    }
+
+    /// The address and the code, or the user name and the password.
+    fn fields(&mut self, ui: &mut egui::Ui) {
+        let first = !std::mem::replace(&mut self.focused, true);
+        let signing_in = self.signs_in();
+        ui.columns(2, |halves| {
+            let [left, right] = halves else { return };
+            let (one, two) = if signing_in {
+                let user = field(
+                    left,
+                    &crate::i18n::lit("User name"),
+                    &mut self.user,
+                    "",
+                    false,
+                );
+                let label = crate::i18n::lit("Password");
+                (user, field(right, &label, &mut self.password, "", true))
+            } else {
+                let label = t("lan.address");
+                let address = field(left, &label, &mut self.address, "192.168.1.20:47115", false);
+                (
+                    address,
+                    field(right, &t("lan.code"), &mut self.code, "", false),
+                )
+            };
+            if first {
+                one.request_focus();
+            }
+            if std::mem::take(&mut self.again) {
+                two.request_focus();
+            }
+            // Enter on the first field goes on to the second while it is empty.
+            let empty = if signing_in {
+                self.password.is_empty()
+            } else {
+                self.code.trim().is_empty()
+            };
+            if one.lost_focus() && left.input(|i| i.key_pressed(Key::Enter)) && empty {
+                two.request_focus();
+            }
+        });
     }
 
     fn draw(&mut self, ui: &mut egui::Ui) -> (bool, bool) {
@@ -620,34 +768,29 @@ impl JoinScreen {
                     .color(tokens(ui).text),
             );
             ui.add_space(6.0);
-            meta(ui, &t("lan.join.text"));
+            if self.signs_in() {
+                let address = self.address.trim();
+                meta(ui, &tf("lan.join.sign_in_text", &[("address", address)]));
+            } else {
+                meta(ui, &t("lan.join.text"));
+            }
             ui.add_space(14.0);
             if let Some(error) = &self.error {
                 said(ui, NoteKind::Bad, Icon::Alert, error);
                 ui.add_space(12.0);
             }
-            let first = !std::mem::replace(&mut self.focused, true);
-            ui.columns(2, |halves| {
-                let [left, right] = halves else { return };
-                let label = t("lan.address");
-                let address = field(left, &label, &mut self.address, "192.168.1.20:47115");
-                let code = field(right, &t("lan.code"), &mut self.code, "");
-                if first {
-                    address.request_focus();
-                }
-                // Enter on the address goes on to the code.
-                if address.lost_focus()
-                    && left.input(|i| i.key_pressed(Key::Enter))
-                    && self.code.trim().is_empty()
-                {
-                    code.request_focus();
-                }
-            });
+            self.fields(ui);
             ui.add_space(14.0);
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(self.ready(), |ui| {
-                    let label = crate::i18n::lit("Open");
-                    open = button(ui, &label, Some("Enter"), ButtonKind::Primary).clicked();
+                    open = if self.signs_in() {
+                        let label = crate::i18n::lit("Sign in");
+                        let kind = ButtonKind::Primary;
+                        button_icon(ui, Some(Icon::Users), &label, Some("Enter"), kind).clicked()
+                    } else {
+                        let label = crate::i18n::lit("Open");
+                        button(ui, &label, Some("Enter"), ButtonKind::Primary).clicked()
+                    };
                 });
                 let label = crate::i18n::lit("Back");
                 back = button(ui, &label, Some("Esc"), ButtonKind::Secondary).clicked();
@@ -667,8 +810,14 @@ impl JoinScreen {
     }
 }
 
-/// A labelled one-line field.
-fn field(ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str) -> egui::Response {
+/// A labelled one-line field; `secret` shows dots for what is typed.
+fn field(
+    ui: &mut egui::Ui,
+    label: &str,
+    text: &mut String,
+    hint: &str,
+    secret: bool,
+) -> egui::Response {
     let ink = tokens(ui).text_2;
     ui.label(RichText::new(label).size(TEXT_META).color(ink));
     a11y::text_edit(
@@ -676,6 +825,7 @@ fn field(ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str) -> egui:
         label,
         crate::ui::form::line(text)
             .hint_text(hint)
+            .password(secret)
             .desired_width(ui.available_width()),
     )
 }
@@ -686,9 +836,10 @@ impl Screen for JoinScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        let enter = if self.signs_in() { "Sign in" } else { "Open" };
         vec![
             KeyHint::new("", tr.t("lan.join.title")),
-            KeyHint::new("Enter", tr.lit("Open")),
+            KeyHint::new("Enter", tr.lit(enter)),
         ]
     }
 
@@ -707,6 +858,8 @@ impl Screen for JoinScreen {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let entered = self.ready() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+        // Esc on the sign-in goes back to the address and the code, not off the screen.
+        let esc = self.signs_in() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         ui.add_space(40.0);
         let side = ((ui.available_width() - 620.0) / 2.0).max(0.0);
         let (open, back) = ui
@@ -718,7 +871,13 @@ impl Screen for JoinScreen {
         if entered || (open && self.ready()) {
             self.open();
         }
-        if back {
+        if (back || esc) && self.signs_in() {
+            // Back from the sign-in is back to the address and the code.
+            self.step = Step::Address;
+            self.password.clear();
+            self.error = None;
+            self.focused = false;
+        } else if back {
             return ScreenAction::Pop;
         }
         ScreenAction::Stay

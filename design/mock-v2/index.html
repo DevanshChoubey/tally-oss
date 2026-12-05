@@ -760,6 +760,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"lan.join-connecting","kind":"loading","hash":"screen=lan&state=join-connecting","title":"Open a shared company, connecting","description":"The other computer is asked for the company."},
  {"id":"lan.join-wrong-code","kind":"validation-error","hash":"screen=lan&state=join-wrong-code","title":"Open a shared company, wrong code","description":"The code was not accepted."},
  {"id":"lan.join-unreachable","kind":"error","hash":"screen=lan&state=join-unreachable","title":"Open a shared company, no answer","description":"Nothing answers at the address."},
+ {"id":"lan.join-sign-in","kind":"happy","hash":"screen=lan&state=join-sign-in","title":"Open a shared company, sign in","description":"The company uses security control: a user signs in before anything of it comes over."},
+ {"id":"lan.join-sign-in-wrong","kind":"validation-error","hash":"screen=lan&state=join-sign-in-wrong","title":"Open a shared company, wrong password","description":"The same words for an unknown user and a wrong password; nothing was opened."},
  {"id":"lan.joined","kind":"happy","hash":"screen=lan&state=joined","title":"A company on another computer","description":"What a computer that opened a shared company sees under Several computers."},
  {"id": "profit-and-loss.default", "kind": "happy", "hash": "screen=profit-and-loss&state=default", "title": "Profit and loss", "description": "Trading account (opening stock, purchases, direct expenses, gross profit against sales and closing stock) then profit and loss, by group; net profit equals the balance sheet's profit to date."},
  {"id": "profit-and-loss.provisional", "kind": "error", "hash": "screen=profit-and-loss&state=provisional", "title": "Profit and loss, provisional stock", "description": "A quantity below zero makes the closing stock Provisional; the figure is kept and marked, with the reason and a way to fix it."},
@@ -3793,6 +3795,16 @@ SCREENS.lan={title:'Several computers',default:'off',
     <div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>Address</label><input value="${typed?LAN.addr:''}" placeholder="192.168.1.20:47115" ${st==='join'?'style="outline:2px solid var(--accent);border-color:var(--accent)"':''}></div><div class="fld span2"><label>Code</label><input value="${typed?(st==='join-wrong-code'?LAN.code.replace('E','F'):LAN.code):''}" autocomplete="off"></div></div>
     <div class="actions" style="margin-top:14px"><button class="btn primary" ${typed&&st!=='join-connecting'?'':'disabled'}>Open ${kb('Enter')}</button><button class="btn">Back ${kb('Esc')}</button></div>
     ${st==='join-connecting'?`<div class="row t2" role="status" style="margin-top:12px">${ic('clock')}Connecting to ${LAN.addr}…</div>`:''}</div>`}
+  if(st==='join-sign-in'||st==='join-sign-in-wrong'){
+   /* A company with security control gives nothing of itself before a user signs in; the product's remote user
+      signs in before the company opens ("Enter your Tally.NET ID and Password to login for remote access",
+      remote-access-tally, read 2026-12-05). */
+   const wrong=st==='join-sign-in-wrong';
+   return `<div class="card pad" style="max-width:620px;margin:40px auto 0" id="lan-join"><h1 style="margin:0">Open a shared company</h1>
+    <p class="meta" style="margin:6px 0 14px">The company at ${LAN.addr} uses security control. Sign in to open it; nothing of it comes to this computer before you do.</p>
+    ${wrong?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>The user name or the password is wrong; check both and try again.</span></div>`:''}
+    <div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>User name</label><input value="${wrong?'Ravi':''}" ${wrong?'':'style="outline:2px solid var(--accent);border-color:var(--accent)"'}></div><div class="fld span2"><label>Password</label><input type="password" value="${wrong?'••••••':''}" autocomplete="off"></div></div>
+    <div class="actions" style="margin-top:14px"><button class="btn primary" ${wrong?'':'disabled'}>${ic('users')}Sign in ${kb('Enter')}</button><button class="btn">Back ${kb('Esc')}</button></div></div>`}
   if(st==='joined') return head+`<div class="card pad" style="max-width:720px"><h2>${CO.name} is on another computer</h2>
     <p class="meta">This computer works on the company kept at ${LAN.addr}. What you save is saved there, and every figure here comes from those books.</p>
     <div class="actions" style="margin-top:12px"><button class="btn">Close the shared company ${kb('Alt+X')}</button></div></div>`;
@@ -3810,7 +3822,7 @@ SCREENS.lan={title:'Several computers',default:'off',
  },
  key(){return false},
  back(st){return st.startsWith('join')&&st!=='joined'?hashFor('start'):hashFor('home')},
- keys(st){return st==='joined'?[['','Several computers'],['Alt+X','Close company'],['Esc','Back']]:st.startsWith('join')?[['','Open a shared company'],['Enter','Open'],['Esc','Back']]:st==='off'?[['','Several computers'],['Enter','Share'],['Esc','Back']]:st==='stop-ask'?[['','Several computers'],['Enter','Stop sharing'],['Esc','Keep sharing']]:[['','Several computers'],['Alt+X','Stop sharing'],['Esc','Back']]}
+ keys(st){return st==='joined'?[['','Several computers'],['Alt+X','Close company'],['Esc','Back']]:st.startsWith('join-sign-in')?[['','Open a shared company'],['Enter','Sign in'],['Esc','Back']]:st.startsWith('join')?[['','Open a shared company'],['Enter','Open'],['Esc','Back']]:st==='off'?[['','Several computers'],['Enter','Share'],['Esc','Back']]:st==='stop-ask'?[['','Several computers'],['Enter','Stop sharing'],['Esc','Keep sharing']]:[['','Several computers'],['Alt+X','Stop sharing'],['Esc','Back']]}
 };
 /* S29 (UX review F-05): release 1.0.0 ships no keyboard presets and no AI, so setup has no step for either; the AI
    step comes back with AI_IN_RELEASE. Five steps: Start, Company, Features, Backup, Done. */

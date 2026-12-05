@@ -2497,6 +2497,20 @@
    "description": "Nothing answers at the address."
   },
   {
+   "id": "lan.join-sign-in",
+   "kind": "happy",
+   "hash": "screen=lan&state=join-sign-in",
+   "title": "Open a shared company, sign in",
+   "description": "The company uses security control: a user signs in before anything of it comes over."
+  },
+  {
+   "id": "lan.join-sign-in-wrong",
+   "kind": "validation-error",
+   "hash": "screen=lan&state=join-sign-in-wrong",
+   "title": "Open a shared company, wrong password",
+   "description": "The same words for an unknown user and a wrong password; nothing was opened."
+  },
+  {
    "id": "lan.joined",
    "kind": "happy",
    "hash": "screen=lan&state=joined",

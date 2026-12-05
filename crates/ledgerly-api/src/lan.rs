@@ -423,6 +423,8 @@ pub struct Line {
     /// What is said first on every connection: which computer this is, then who signed in on it,
     /// so a lost connection does not ask them again. Kept in memory only.
     first: Vec<Vec<u8>>,
+    /// The keeper said a user signs in before the company is given.
+    sign_in: bool,
 }
 
 impl std::fmt::Debug for Line {
@@ -452,6 +454,7 @@ impl Line {
             code,
             open: None,
             first: Vec::new(),
+            sign_in: false,
         };
         let stream = line.reach().map_err(|_| JoinError::NoAnswer)?;
         let mut sealed =
@@ -475,12 +478,30 @@ impl Line {
                     JoinError::WrongCode
                 }
             })?;
-        if let Reply::Refused(why) = answer {
-            return Err(JoinError::Refused(why));
-        }
+        line.sign_in = match answer {
+            Reply::Welcome { sign_in } => sign_in,
+            Reply::Refused(why) => return Err(JoinError::Refused(why)),
+            Reply::Company(_)
+            | Reply::SignedIn(_)
+            | Reply::Records(_)
+            | Reply::Moved
+            | Reply::SignInFirst
+            | Reply::Replaced => {
+                return Err(JoinError::Refused(
+                    "the other computer gave an answer this one does not know".to_owned(),
+                ));
+            }
+        };
         line.first = vec![hello];
         line.open = Some(sealed);
         Ok(line)
+    }
+
+    /// Whether a user must sign in before the company is given
+    /// ([`crate::Api::open_shared_signed_in`]): the company uses security control.
+    #[must_use]
+    pub fn sign_in_needed(&self) -> bool {
+        self.sign_in
     }
 
     fn reach(&self) -> io::Result<TcpStream> {

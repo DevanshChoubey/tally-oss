@@ -41,6 +41,8 @@ fn ask(api: &mut Api) -> bool {
             }
             true
         }
+        // Nobody is signed in here: the keeper gives nothing until someone does, and it answered.
+        Err(ApiError::SignInRequired) => true,
         Err(e) => {
             if !matches!(e, ApiError::Shared(_)) {
                 tracing::warn!(error = %e, "the newest books could not be read");

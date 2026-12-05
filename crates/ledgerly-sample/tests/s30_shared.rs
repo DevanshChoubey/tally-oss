@@ -5,6 +5,11 @@
 //! number is used and what the new one is, and accepts again
 //! (<https://help.tallysolutions.com/use-voucher-numbering-methods/>); each user works on an
 //! isolated snapshot (<https://help.tallysolutions.com/tally-prime-server/tally-prime-server-faq/>).
+//! A remote user signs in before the company opens: "Enter your Tally.NET ID and Password to login
+//! for remote access" (<https://help.tallysolutions.com/tally-prime/connected-services/remote-access-tally/>),
+//! and the company opens after the password is entered ("The company opens",
+//! <https://help.tallysolutions.com/docs/te9rel65/Banking/login_to_comp_with_tssid.htm>), both read
+//! 2026-12-05.
 
 #![allow(
     clippy::unwrap_used,
@@ -19,8 +24,9 @@ use std::sync::{Arc, Mutex};
 use ledgerly_api::password::Password;
 use ledgerly_api::shared::{Guest, Keeper, Reply, Request};
 use ledgerly_api::{Api, ApiError, Command};
-use ledgerly_core::{Clock, Outcome, UserId, VoucherId};
+use ledgerly_core::{Clock, EventSeq, Outcome, UserId, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, Voucher};
+use ledgerly_store::shared::Head;
 use ledgerly_store::{Actor, Event, SqliteStore};
 use time::OffsetDateTime;
 
@@ -53,14 +59,66 @@ fn kept(stem: &str) -> Arc<Mutex<Api>> {
     Arc::new(Mutex::new(api))
 }
 
-fn join(api: &Arc<Mutex<Api>>) -> (Api, Cable) {
-    let cable = Cable {
+/// A cable to `api` on which nothing was said yet.
+fn cable(api: &Arc<Mutex<Api>>) -> Cable {
+    Cable {
         api: Arc::clone(api),
         guest: Arc::default(),
         cut: Arc::default(),
-    };
+    }
+}
+
+fn hello(version: &str) -> Request {
+    Request::Hello {
+        version: version.to_owned(),
+        computer: "Godown".to_owned(),
+    }
+}
+
+/// A cable that said hello as this build.
+fn greeted(api: &Arc<Mutex<Api>>) -> Cable {
+    let mut cable = cable(api);
+    let welcome = cable.ask(&hello(env!("CARGO_PKG_VERSION"))).unwrap();
+    assert!(matches!(welcome, Reply::Welcome { .. }), "{welcome:?}");
+    cable
+}
+
+fn join(api: &Arc<Mutex<Api>>) -> (Api, Cable) {
+    let cable = greeted(api);
     let copy = Api::open_shared("the counter", Box::new(cable.clone())).unwrap();
     (copy, cable)
+}
+
+const START: Head = Head {
+    seq: EventSeq(0),
+    hash: [0; 32],
+};
+
+/// Whether `reply` refuses, with a reason, and carries no data.
+fn refused(reply: &Reply) -> bool {
+    matches!(reply, Reply::Refused(why) if !why.is_empty())
+}
+
+/// Whether `reply` refuses until a user signs in, and carries no data.
+fn sign_in_first(reply: &Reply) -> bool {
+    matches!(reply, Reply::SignInFirst)
+}
+
+fn secured(stem: &str) -> Arc<Mutex<Api>> {
+    let host = kept(stem);
+    host.lock()
+        .unwrap()
+        .enable_security("Ravi", &Password::new("godavari-1"))
+        .unwrap();
+    host
+}
+
+fn sign_in(password: &str) -> Request {
+    // Through bytes, as the app sends it: a Secret is made only by serde.
+    serde_json::from_value(serde_json::json!({
+        "SignIn": { "name": "Ravi", "password": password }
+    }))
+    .unwrap()
 }
 
 fn books(api: &Api) -> Books {
@@ -173,13 +231,18 @@ fn a_password_is_checked_where_the_company_is_kept() {
         .unwrap()
         .enable_security("Ravi", &right)
         .unwrap();
-    let (mut copy, _) = join(&host);
-    assert!(matches!(copy.books(), Err(ApiError::SignInRequired)));
     assert!(matches!(
-        copy.sign_in("Ravi", &Password::new("wrong")),
+        Api::open_shared_signed_in(
+            "the counter",
+            Box::new(greeted(&host)),
+            "Ravi",
+            &Password::new("wrong")
+        ),
         Err(ApiError::SignInRefused(_))
     ));
-    copy.sign_in("Ravi", &right).unwrap();
+    let mut copy =
+        Api::open_shared_signed_in("the counter", Box::new(greeted(&host)), "Ravi", &right)
+            .unwrap();
     let (id, _) = post(&mut copy, None).unwrap();
     // The computer that keeps the company has its own user signed in, and keeps them.
     assert!(books(&host.lock().unwrap()).vouchers.contains_key(&id));
@@ -234,4 +297,109 @@ fn backups_and_encryption_are_made_where_the_company_is_kept() {
         copy.encrypt_company("x"),
         Err(ApiError::Shared(_))
     ));
+}
+
+#[test]
+fn a_secured_company_gives_nothing_before_a_user_signs_in() {
+    let host = secured("reads");
+    let mut cable = cable(&host);
+    let welcome = cable.ask(&hello(env!("CARGO_PKG_VERSION"))).unwrap();
+    assert!(
+        matches!(welcome, Reply::Welcome { sign_in: true }),
+        "{welcome:?}"
+    );
+    for request in [Request::Open, Request::Since(START)] {
+        let reply = cable.ask(&request).unwrap();
+        assert!(
+            sign_in_first(&reply),
+            "{request:?} before sign-in: {reply:?}"
+        );
+    }
+    let wrong = cable.ask(&sign_in("wrong")).unwrap();
+    assert!(refused(&wrong), "{wrong:?}");
+    assert!(sign_in_first(&cable.ask(&Request::Open).unwrap()));
+
+    let ok = cable.ask(&sign_in("godavari-1")).unwrap();
+    assert!(matches!(ok, Reply::SignedIn(_)), "{ok:?}");
+    assert!(matches!(cable.ask(&Request::Open), Ok(Reply::Company(_))));
+    assert!(matches!(
+        cable.ask(&Request::Since(START)),
+        Ok(Reply::Records(r)) if !r.is_empty()
+    ));
+
+    cable.ask(&Request::SignOut).unwrap();
+    for request in [Request::Open, Request::Since(START)] {
+        let reply = cable.ask(&request).unwrap();
+        assert!(
+            sign_in_first(&reply),
+            "{request:?} after sign-out: {reply:?}"
+        );
+    }
+}
+
+#[test]
+fn nothing_is_answered_before_hello() {
+    let host = kept("unhello");
+    let mut cable = cable(&host);
+    for request in [Request::Open, Request::Since(START), Request::SignOut] {
+        let reply = cable.ask(&request).unwrap();
+        assert!(refused(&reply), "{request:?} before hello: {reply:?}");
+    }
+    let secured = secured("unhello-secured");
+    let mut cable = self::cable(&secured);
+    let reply = cable.ask(&sign_in("godavari-1")).unwrap();
+    assert!(refused(&reply), "sign-in before hello: {reply:?}");
+}
+
+#[test]
+fn nothing_is_answered_after_a_refused_hello() {
+    let host = kept("old");
+    let mut cable = cable(&host);
+    let reply = cable.ask(&hello("0.0.1")).unwrap();
+    assert!(refused(&reply), "{reply:?}");
+    for request in [Request::Open, Request::Since(START)] {
+        let reply = cable.ask(&request).unwrap();
+        assert!(
+            refused(&reply),
+            "{request:?} after a refused hello: {reply:?}"
+        );
+    }
+}
+
+#[test]
+fn without_security_a_greeted_computer_reads_as_before() {
+    let host = kept("open");
+    let mut cable = cable(&host);
+    let welcome = cable.ask(&hello(env!("CARGO_PKG_VERSION"))).unwrap();
+    assert!(
+        matches!(welcome, Reply::Welcome { sign_in: false }),
+        "{welcome:?}"
+    );
+    assert!(matches!(cable.ask(&Request::Open), Ok(Reply::Company(_))));
+    assert!(matches!(
+        cable.ask(&Request::Since(START)),
+        Ok(Reply::Records(_))
+    ));
+    let copy = Api::open_shared("the counter", Box::new(cable)).unwrap();
+    assert_eq!(books(&copy), books(&host.lock().unwrap()));
+}
+
+#[test]
+fn a_secured_company_opens_only_signed_in() {
+    let host = secured("open-signed");
+    let refused = Api::open_shared("the counter", Box::new(greeted(&host)));
+    assert!(
+        matches!(refused, Err(ApiError::SignInRequired)),
+        "{refused:?}"
+    );
+    let copy = Api::open_shared_signed_in(
+        "the counter",
+        Box::new(greeted(&host)),
+        "Ravi",
+        &Password::new("godavari-1"),
+    )
+    .unwrap();
+    // Signed in already: the copy reads without asking again.
+    assert_eq!(books(&copy), books(&host.lock().unwrap()));
+    assert_eq!(copy.signed_in().map(|u| u.name), Some("Ravi".to_owned()));
 }

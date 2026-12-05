@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use ledgerly_api::lan::{Code, JoinError, Line, Sharing, share};
+use ledgerly_api::password::Password;
 use ledgerly_api::{Api, ApiError};
 use ledgerly_core::Clock;
 use time::OffsetDateTime;
@@ -167,4 +168,43 @@ fn what_passes_over_the_network_is_sealed() {
             "{word}"
         );
     }
+}
+
+/// With security control on, the sign-in is said again on every new connection, after the hello.
+#[test]
+fn a_signed_in_computer_stays_signed_in_when_the_connection_is_made_again() {
+    let host = kept("again-secured");
+    let right = Password::new("godavari-1");
+    host.lock()
+        .unwrap()
+        .enable_security("Ravi", &right)
+        .unwrap();
+    let first = shared(&host, listener(), Code::new());
+    let (port, code) = (first.port(), first.code().clone());
+    let line = Line::connect(&at(&first), code.clone(), "Godown").unwrap();
+    assert!(line.sign_in_needed());
+    let mut copy =
+        Api::open_shared_signed_in("the counter", Box::new(line), "Ravi", &right).unwrap();
+    drop(first);
+    assert!(matches!(copy.catch_up(), Err(ApiError::Shared(_))));
+
+    rename(&mut host.lock().unwrap());
+    let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let second = shared(&host, listener, code);
+    assert!(copy.catch_up().unwrap());
+    assert_eq!(name(&copy), "Godavari Pumps");
+    let users: Vec<Option<String>> = second
+        .guests()
+        .into_iter()
+        .map(|(_, g)| g.user_name)
+        .collect();
+    assert_eq!(users, [Some("Ravi".to_owned())]);
+}
+
+#[test]
+fn a_company_without_security_needs_no_sign_in() {
+    let host = kept("no-sign-in");
+    let sharing = shared(&host, listener(), Code::new());
+    let line = Line::connect(&at(&sharing), sharing.code().clone(), "Godown").unwrap();
+    assert!(!line.sign_in_needed());
 }

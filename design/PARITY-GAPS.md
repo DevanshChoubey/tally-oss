@@ -3028,6 +3028,15 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   keeps the file. The product asks for exclusive access for restore and rewrite (the same FAQ).
 - **DELIBERATE** when that computer does not answer, every screen says so, the books stay readable as they
   were, and nothing can be saved.
+- **MATCHES** with security control on, a user signs in before anything of the company goes to another
+  computer: the computer that keeps it answers nothing but the hello and the sign-in until then, and nothing
+  again after a sign-out. The product's remote user enters an ID and password to log in for remote access
+  (<https://help.tallysolutions.com/tally-prime/connected-services/remote-access-tally/>), and the company
+  opens after the password is entered
+  (<https://help.tallysolutions.com/docs/te9rel65/Banking/login_to_comp_with_tssid.htm>), both read
+  2026-12-05. Open a shared company asks for the user name and password after the code (mock
+  `lan.join-sign-in`, `lan.join-sign-in-wrong`). A computer that has not said hello, or whose hello was
+  refused, is answered nothing.
 
 ## Round s30: performance on large companies (spec section 8)
 

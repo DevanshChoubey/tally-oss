@@ -711,7 +711,7 @@ impl Api {
         Ok(())
     }
 
-    fn known_user(&self, id: UserId) -> Result<UserAccount, ApiError> {
+    pub(crate) fn known_user(&self, id: UserId) -> Result<UserAccount, ApiError> {
         self.session
             .config
             .users
