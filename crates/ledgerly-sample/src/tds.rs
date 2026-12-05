@@ -541,32 +541,7 @@ pub fn create_tds_abroad(path: &Path, clock: Clock) -> Result<Api, SampleError> 
 /// As [`create_tds`].
 pub fn create_tds_abroad_return(path: &Path, clock: Clock) -> Result<Api, SampleError> {
     let mut api = create_tds(path, clock)?;
-    let mut firm = party(ABROAD_FIRM, "Al Noor Fabrication LLC", Some("ZZZFZ0021Z"))?;
-    if let Some(p) = firm.party.as_mut() {
-        p.state = None;
-        "United Arab Emirates".clone_into(&mut p.address.country);
-    }
-    accept(
-        "ledger Al Noor Fabrication LLC",
-        api.execute(Command::CreateLedger(firm))
-            .map_err(api_step("ledger Al Noor Fabrication LLC"))?,
-    )?;
-    let role = TdsLedgerRole::Deductee {
-        deductee: DeducteeType::Firm,
-        certificates: Vec::new(),
-        age: PayeeAge::NotRecorded,
-        non_filer_years: std::collections::BTreeMap::new(),
-        non_resident: NonResidentAnswers {
-            income: Some(NonResidentIncome::OtherIncome),
-            treaty_claimed: Some(false),
-            within_surcharge_threshold: Some(true),
-        },
-    };
-    accept(
-        "TDS role",
-        api.set_tds_ledger_role(ABROAD_FIRM, Some(&role))
-            .map_err(api_step("TDS role"))?,
-    )?;
+    abroad_firm(&mut api)?;
     post_journal(
         &mut api,
         6,
@@ -596,6 +571,97 @@ pub fn create_tds_abroad_return(path: &Path, clock: Clock) -> Result<Api, Sample
     accept(
         "challan",
         api.set_challan(VoucherId(7), "0510308", "00043", date!(2026 - 09 - 07))
+            .map_err(api_step("challan"))?,
+    )?;
+    Ok(api)
+}
+
+/// Al Noor Fabrication LLC (PAN ZZZFZ0021Z), a firm in the United Arab Emirates, with its
+/// deductee role answered for a sum to a party outside India (other income, no treaty claimed,
+/// within the surcharge threshold).
+fn abroad_firm(api: &mut Api) -> Result<(), SampleError> {
+    let mut firm = party(ABROAD_FIRM, "Al Noor Fabrication LLC", Some("ZZZFZ0021Z"))?;
+    if let Some(p) = firm.party.as_mut() {
+        p.state = None;
+        "United Arab Emirates".clone_into(&mut p.address.country);
+    }
+    accept(
+        "ledger Al Noor Fabrication LLC",
+        api.execute(Command::CreateLedger(firm))
+            .map_err(api_step("ledger Al Noor Fabrication LLC"))?,
+    )?;
+    let role = TdsLedgerRole::Deductee {
+        deductee: DeducteeType::Firm,
+        certificates: Vec::new(),
+        age: PayeeAge::NotRecorded,
+        non_filer_years: std::collections::BTreeMap::new(),
+        non_resident: NonResidentAnswers {
+            income: Some(NonResidentIncome::OtherIncome),
+            treaty_claimed: Some(false),
+            within_surcharge_threshold: Some(true),
+        },
+    };
+    accept(
+        "TDS role",
+        api.set_tds_ledger_role(ABROAD_FIRM, Some(&role))
+            .map_err(api_step("TDS role"))?,
+    )?;
+    Ok(())
+}
+
+/// The TDS sample's company with its books from 1 April 2025, its masters, deductor details and
+/// roles, and Al Noor Fabrication LLC in the United Arab Emirates: a contract bill of 50,000.00
+/// on 14 January 2026 (quarter 4 of 2025-26, under the Income-tax Act 1961, so Form 27Q), worked
+/// by the engine, and its stat payment on 6 February 2026 with challan 00043. The mock's
+/// `tds.statement-27q` (round s31).
+///
+/// # Errors
+/// As [`create_tds`].
+pub fn create_tds_abroad_27q(path: &Path, clock: Clock) -> Result<Api, SampleError> {
+    let mut company = company()?;
+    company.fy_start = date!(2025 - 04 - 01);
+    company.books_begin = date!(2025 - 04 - 01);
+    let mut api = accept(
+        "company",
+        Api::create_company(path, &company, clock).map_err(api_step("company"))?,
+    )?;
+    masters(&mut api)?;
+    accept(
+        "deductor details",
+        api.set_deductor_details(TaxKind::Tds, Some(&deductor()?))
+            .map_err(api_step("deductor details"))?,
+    )?;
+    roles(&mut api)?;
+    abroad_firm(&mut api)?;
+    post_journal(
+        &mut api,
+        1,
+        (
+            14,
+            Month::January,
+            CONTRACT_CHARGES,
+            ABROAD_FIRM,
+            50_000,
+            "Gantry fabrication, Sharjah yard",
+        ),
+    )?;
+    let what = "stat payment, Form 27Q";
+    let draft = accept(
+        what,
+        api.stat_payment_draft(
+            TaxKind::Tds,
+            date!(2026 - 01 - 01),
+            date!(2026 - 01 - 31),
+            BANK,
+            date!(2026 - 02 - 06),
+            VoucherId(2),
+        )
+        .map_err(api_step(what))?,
+    )?;
+    post(&mut api, what, draft)?;
+    accept(
+        "challan",
+        api.set_challan(VoucherId(2), "0510308", "00043", date!(2026 - 02 - 06))
             .map_err(api_step("challan"))?,
     )?;
     Ok(api)

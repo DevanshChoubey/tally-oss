@@ -1568,10 +1568,15 @@ impl TdsScreen {
     )]
     fn statement_card(&mut self, ui: &mut Ui, form: &str, quarter: &str, clicked: &mut Vec<Cmd>) {
         let tr = self.tr.clone();
+        let scroll = std::mem::replace(&mut self.statement_scroll, super::Reveal::Shown)
+            == super::Reveal::Pending;
         let Some(f) = &mut self.statement_form else {
             return;
         };
         card(ui, |ui| {
+            if scroll {
+                ui.scroll_to_cursor(Some(egui::Align::Min));
+            }
             title(
                 ui,
                 &tr.tf("tds.stmt.title", &[("form", form), ("quarter", quarter)]),

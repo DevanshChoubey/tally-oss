@@ -635,6 +635,10 @@ enum Fixture {
     /// The TDS sample with a paid s.393(2) Sl. 17 row to a firm in the United Arab Emirates
     /// ([`ledgerly_sample::tds::create_tds_abroad_return`]): the mock's `tds.return-abroad`.
     TdsAbroadReturn,
+    /// The TDS sample's company from 1 April 2025 with a paid Form 27Q row to the firm in the
+    /// United Arab Emirates in January 2026 ([`ledgerly_sample::tds::create_tds_abroad_27q`]): the
+    /// mock's `tds.statement-27q` (round s31).
+    TdsAbroad27q,
     /// Krishna Valley Pump Assembly, the payroll sample
     /// ([`ledgerly_sample::payroll::create_payroll`]): the mock's `payroll.*` states.
     Payroll,
@@ -819,6 +823,11 @@ impl Fixture {
                 let _removed = std::fs::remove_file(&path);
                 Some(ledgerly_sample::tds::create_tds_abroad(&path, sample_clock()).unwrap())
             }
+            Fixture::TdsAbroad27q => {
+                let path = dir.join("snapshot-tds-abroad-27q.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                Some(ledgerly_sample::tds::create_tds_abroad_27q(&path, sample_clock()).unwrap())
+            }
             Fixture::TdsAbroadReturn => {
                 let path = dir.join("snapshot-tds-abroad-return.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -957,6 +966,7 @@ impl Fixture {
                     | Fixture::TdsTcs
                     | Fixture::TdsAbroad
                     | Fixture::TdsAbroadReturn
+                    | Fixture::TdsAbroad27q
                     | Fixture::Payroll
                     | Fixture::PayrollFiled
                     | Fixture::PayrollNotSet
@@ -1103,6 +1113,7 @@ impl Fixture {
             | Fixture::TdsTcs
             | Fixture::TdsAbroad
             | Fixture::TdsAbroadReturn
+            | Fixture::TdsAbroad27q
             | Fixture::Payroll
             | Fixture::PayrollFiled
             | Fixture::PayrollNotSet
@@ -1731,6 +1742,13 @@ fn godavari_buyer_no_pin_file(dir: &Path) -> Api {
         other => panic!("the ledger was not altered: {other:?}"),
     }
     api
+}
+
+/// The TDS screen reporting on 15 Apr 2026 (round s31, `tds.statement-27q`).
+fn tds_on_15_april_2026(_dir: &Path) -> Box<dyn ledgerly_app::Screen> {
+    Box::new(ledgerly_app::screens::tds::TdsScreen::new(
+        ledgerly_core::Date::from_calendar_date(2026, time::Month::April, 15).unwrap(),
+    ))
 }
 
 /// `bytes` in base64url without padding, as a JWT writes its parts.
@@ -3470,6 +3488,9 @@ enum Inject {
     /// ends. A flow takes it after its screen has loaded, so the next request (Ctrl+P on a
     /// report) stays "preparing" for the photograph (`profit-and-loss.print-busy`).
     HoldWorker,
+    /// Holds every file job from now on ([`ledgerly_app::shell::hold_file_jobs`]): a company file
+    /// opened after this stays opening until the shot ends (round s31, `start.opening`).
+    HoldFiles,
     /// Takes the books from the shell, as if they were still being read: with the worker held,
     /// the shell's fetch of them never answers, so a form waits for its masters (s28,
     /// `sales-invoice.loading`). The company chip keeps the name and year of the company, as an
@@ -3835,6 +3856,12 @@ impl Shot {
 
     /// The same shot with the books taken from the shell after what came before it (see
     /// [`Inject::DropBooks`]).
+    /// Holds file jobs from here on (see [`Inject::HoldFiles`]).
+    fn hold_files(mut self) -> Self {
+        self.after.push(Inject::HoldFiles);
+        self
+    }
+
     fn drop_books(mut self) -> Self {
         self.after.push(Inject::DropBooks);
         self
@@ -4360,6 +4387,32 @@ fn small_shots(english: &[Shot]) -> Vec<Shot> {
         .collect()
 }
 
+/// What a state photographed in a wide window is named with (UX review F-19, round s31). The mock
+/// has no such states: the shots check that content stops at 1200 points and is centred.
+const WIDE: &str = "wide.";
+
+/// A wide window, in points: a full HD screen.
+const WIDE_SIZE: [f32; 2] = [1920.0, 1080.0];
+
+/// The shots taken again in a wide window (light theme only, as no mock state pairs with them).
+fn wide_shots(english: &[Shot]) -> Vec<Shot> {
+    const COPIES: [(&str, &str); 3] = [
+        ("home.default", "wide.home.default"),
+        ("sales-invoice.default", "wide.sales-invoice.default"),
+        ("balance-sheet.default", "wide.balance-sheet.default"),
+    ];
+    COPIES
+        .iter()
+        .filter_map(|(from, to)| {
+            english.iter().find(|s| s.state == *from).map(|s| {
+                let mut copy = s.clone();
+                copy.state = to;
+                copy
+            })
+        })
+        .collect()
+}
+
 /// The window a shot is taken in. `CAPTURE_SIZE=<width>x<height>` (points) takes every shot at
 /// another size, to check that nothing is cut off on wide or small windows.
 fn window_size(state: &str) -> [f32; 2] {
@@ -4369,6 +4422,8 @@ fn window_size(state: &str) -> [f32; 2] {
     });
     let own = if state.starts_with(SMALL) {
         SMALL_SIZE
+    } else if state.starts_with(WIDE) {
+        WIDE_SIZE
     } else {
         [1280.0, 800.0]
     };
@@ -4531,6 +4586,7 @@ fn shots() -> Vec<Shot> {
     light.extend(s30::shots());
     light.extend(hindi_shots(&light));
     light.extend(small_shots(&light));
+    light.extend(wide_shots(&light));
     light.extend(file_import_shots(&FILE_IMPORT_EN));
     light.extend(file_import_shots(&FILE_IMPORT_HI));
     let mock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design/mock-v2/captures/states");
@@ -4710,6 +4766,20 @@ fn light_shots() -> Vec<Shot> {
             .wait(10)
             .expect("TDS and TCS", None),
         // September's deduction paid, its challan reconciled, then the file written.
+        // Round s31: the TDS screen as on 15 Apr 2026, so the last quarter is January to March
+        // 2026, a 1961 Act quarter: N shows its Form 27Q rows and Ctrl+E asks the questions with
+        // each challan's split (the capture's own date is 21 Nov 2026, a 2025 Act quarter).
+        shot("tds.statement-27q", &[])
+            .on(Fixture::TdsAbroad27q)
+            .push_screen(tds_on_15_april_2026)
+            .wait(30)
+            .press(&[(Key::Num3, NONE)])
+            .wait(10)
+            .press(&[(Key::N, NONE)])
+            .wait(10)
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .wait(10)
+            .expect("TDS and TCS", None),
         shot("tds.statement-written", &[palette])
             .on(Fixture::Tds)
             .query("TDS and TCS")
@@ -8138,6 +8208,14 @@ fn s13_shots() -> Vec<Shot> {
         shot("start.recent", &[])
             .on(Fixture::ColdRecent)
             .expect("Start", Some("Godavari Drip & Pump Works")),
+        // Round s31: file jobs are held, then Enter opens the sample company from the list: its
+        // file is read on another thread, but the answer waits, so the Start screen stays on the
+        // opening state (the status, Home's shape, skeleton chips; UX review F-28).
+        shot("start.opening", &[])
+            .on(Fixture::ColdRecent)
+            .hold_files()
+            .press(&[(Key::Enter, NONE)])
+            .wait(30),
         // S23: users and security. The administrator's users and levels, then the same screen
         // before security control is on, then its encrypt view.
         shot("security.users", &[palette])
@@ -8564,6 +8642,8 @@ struct Snapshots {
     /// The hold on the worker of a [`Fixture::GodavariHeld`] shot. Declared first so that it is
     /// dropped before the shell it belongs to, or the worker thread would never end.
     held: Option<Hold>,
+    /// The hold on file jobs of a `start.opening` shot, released before the next shot opens.
+    files_held: Option<ledgerly_app::shell::FileJobsHold>,
     shell: Shell,
     out: PathBuf,
     shots: Vec<Shot>,
@@ -8767,6 +8847,7 @@ impl Snapshots {
         );
         // The hold goes first: the old shell's worker thread ends only once it is released.
         self.held = None;
+        self.files_held = None;
         let (shell, stage, held) = company.shell(&self.out);
         self.shell = shell;
         self.held = held;
@@ -8887,6 +8968,7 @@ impl eframe::App for Snapshots {
                 | Inject::ClickNamedScrolling(..)
                 | Inject::WheelToTop(_) => 0,
                 Inject::HoldWorker
+                | Inject::HoldFiles
                 | Inject::DropBooks
                 | Inject::OpenUnnamed
                 | Inject::App(_)
@@ -8927,6 +9009,9 @@ impl eframe::App for Snapshots {
                 Inject::PushScreen(build) => push(&mut self.shell, build(&self.out)),
                 Inject::HoldWorker => {
                     self.held = self.shell.app_ctx_mut().api.as_ref().map(ApiWorker::hold);
+                }
+                Inject::HoldFiles => {
+                    self.files_held = Some(ledgerly_app::shell::hold_file_jobs());
                 }
                 Inject::DropBooks => {
                     let app = self.shell.app_ctx_mut();
@@ -9013,6 +9098,7 @@ impl eframe::App for Snapshots {
                 // setup steps draw at once and settle like any shot.
                 let state = self.shots[self.index].state;
                 let state = state.strip_prefix(SMALL).unwrap_or(state);
+                let state = state.strip_prefix(WIDE).unwrap_or(state);
                 let settle = if state == "setup.done" {
                     SETUP_SETTLE_FRAMES
                 } else if state == "sales-invoice.saved" {
@@ -9149,6 +9235,7 @@ fn main() -> eframe::Result<()> {
         reach_frames: 0,
         seek_presses: 0,
         held,
+        files_held: None,
         named: Vec::new(),
         modifiers_held: false,
         scroll_at: None,

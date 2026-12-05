@@ -364,8 +364,15 @@ impl Screen for CompanyDetailsScreen {
         let Some(company) = ctx.books.as_ref().map(|b| b.company.clone()) else {
             let title = crate::i18n::t("sidebar.company_details");
             if ctx.api.is_some() {
-                page_head(ui, &title, None, |_| {});
-                skeleton::form(ui, &skeleton::loading(&title), 6, 2);
+                // The mock's `company.loading`: the head as when loaded, Save off, and the form's
+                // card holding its skeleton.
+                if head(ui, false).computers {
+                    return ScreenAction::Push(Box::new(crate::screens::lan::LanScreen::default()));
+                }
+                card(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    skeleton::form(ui, &skeleton::loading(&title), 6, 2);
+                });
             } else {
                 ui.label(crate::i18n::t("company.none"));
             }
@@ -381,27 +388,9 @@ impl Screen for CompanyDetailsScreen {
         let mut save = press && changed;
         // Enter past the last field stays there: Ctrl+A saves.
         let _last = crate::ui::form::keys(ui, company_form());
-        let mut computers = false;
-        page_head(
-            ui,
-            &crate::i18n::t("sidebar.company_details"),
-            Some(&crate::i18n::t("company.lead")),
-            |ui| {
-                let button = ui.add_enabled_ui(changed && !saved, |ui| {
-                    button_icon(
-                        ui,
-                        Some(Icon::Save),
-                        &crate::i18n::lit("Save"),
-                        Some("Ctrl+A"),
-                        ButtonKind::Primary,
-                    )
-                });
-                save |= button.inner.clicked();
-                let label = crate::i18n::t("lan.title");
-                let link = Some(Icon::Link);
-                computers = button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked();
-            },
-        );
+        let clicks = head(ui, changed && !saved);
+        save |= clicks.save;
+        let computers = clicks.computers;
         if computers {
             return ScreenAction::Push(Box::new(crate::screens::lan::LanScreen::default()));
         }
@@ -439,4 +428,42 @@ impl Screen for CompanyDetailsScreen {
         }
         ScreenAction::Stay
     }
+}
+
+/// What was clicked in the head of the company details.
+struct HeadClicks {
+    /// Save.
+    save: bool,
+    /// Several computers.
+    computers: bool,
+}
+
+/// The head of the company details: title, lead, Save (on only when `save_on`) and Several
+/// computers. Drawn the same while the company is still being read (`company.loading`).
+fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
+    let mut clicks = HeadClicks {
+        save: false,
+        computers: false,
+    };
+    page_head(
+        ui,
+        &crate::i18n::t("sidebar.company_details"),
+        Some(&crate::i18n::t("company.lead")),
+        |ui| {
+            let button = ui.add_enabled_ui(save_on, |ui| {
+                button_icon(
+                    ui,
+                    Some(Icon::Save),
+                    &crate::i18n::lit("Save"),
+                    Some("Ctrl+A"),
+                    ButtonKind::Primary,
+                )
+            });
+            clicks.save = button.inner.clicked();
+            let label = crate::i18n::t("lan.title");
+            let link = Some(Icon::Link);
+            clicks.computers = button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked();
+        },
+    );
+    clicks
 }

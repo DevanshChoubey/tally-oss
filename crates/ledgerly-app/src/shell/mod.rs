@@ -95,6 +95,7 @@ pub(crate) fn books_print(books: &ledgerly_api::Books) -> BooksPrint {
 pub use chrome::unique_tab_labels;
 pub use gateway::GatewayScreen;
 pub use stack::{ScreenStack, StackChange, Tabs};
+pub use welcome::{FileJobsHold, hold_file_jobs};
 pub use welcome::{WelcomeScreen, company_from_form};
 pub(crate) use welcome::{hand_over, spawn_file_job};
 

@@ -7,8 +7,8 @@
 
 use crate::i18n::Tr;
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{Mutex, RwLock, RwLockWriteGuard};
 
 use ledgerly_api::{Api, KeyVault, KeyringStore};
 use ledgerly_core::{Clock, CompanyId, Outcome, StateCode};
@@ -36,11 +36,38 @@ where
     std::thread::Builder::new()
         .name("ledgerly-file".to_owned())
         .spawn(move || {
+            let answer = job();
+            // Waits while the capture tool holds file jobs ([`hold_file_jobs`]); never otherwise.
+            let _gate = FILE_JOBS
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             // The screen may have gone; then the answer is not wanted.
-            let _unwanted = tx.send(job());
+            let _unwanted = tx.send(answer);
         })
         .map(|_handle| rx)
         .map_err(|e| format!("Could not start the file work: {e}"))
+}
+
+/// Held for writing by the capture tool while a company file is shown opening; every file job
+/// reads it before it answers.
+static FILE_JOBS: RwLock<()> = RwLock::new(());
+
+/// While held, file jobs (opening or creating a company file) do their work but keep their
+/// answer, so the screen stays on its opening state. For the capture tool (mock `start.opening`);
+/// the app itself never holds them.
+#[must_use = "file jobs answer again once the hold is dropped"]
+pub struct FileJobsHold {
+    /// Released when dropped.
+    _gate: RwLockWriteGuard<'static, ()>,
+}
+
+/// Holds every file job's answer until the returned hold is dropped. See [`FileJobsHold`].
+pub fn hold_file_jobs() -> FileJobsHold {
+    FileJobsHold {
+        _gate: FILE_JOBS
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    }
 }
 
 /// Makes the key vault each opened company gets while the release carries AI.
@@ -496,5 +523,28 @@ mod key_vault_tests {
         );
         crate::release::set_ai_enabled(true);
         assert_eq!(key_state_after_open("s21-vault-on.ledgerly"), KeyState::Set);
+    }
+}
+
+#[cfg(test)]
+mod file_hold_tests {
+    //! Round s31: the capture tool holds a company file open on its way (mock `start.opening`):
+    //! while held, a file job's answer does not arrive; released, it does, unchanged.
+    //! Provenance (derived): the answer is the value the job returns, written here.
+    #![allow(clippy::unwrap_used, clippy::panic, reason = "test code: rule B2")]
+
+    use std::sync::mpsc::TryRecvError;
+    use std::time::Duration;
+
+    use super::{hold_file_jobs, spawn_file_job};
+
+    #[test]
+    fn a_held_file_job_keeps_its_answer_until_the_hold_ends() {
+        let hold = hold_file_jobs();
+        let answer = spawn_file_job(|| Ok::<u32, String>(7)).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
+        drop(hold);
+        assert_eq!(answer.recv_timeout(Duration::from_secs(10)).unwrap(), Ok(7));
     }
 }

@@ -322,6 +322,15 @@ impl ReturnView {
     }
 }
 
+/// Whether a form just opened still has to be scrolled into view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reveal {
+    /// Its next frame scrolls it into view.
+    Pending,
+    /// It was scrolled into view, or there is none.
+    Shown,
+}
+
 /// The answers to the questions the statement file asks that the books do not answer, as
 /// typed and chosen. A yes or no is `None` until answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -536,6 +545,9 @@ pub struct TdsScreen {
     notice: Option<(String, bool)>,
     /// The statement form open on the quarterly return.
     statement_form: Option<StatementQuestions>,
+    /// The statement form was just opened: its first frame scrolls it into view, as the mock's
+    /// `tds.statement*` states show it (round s31).
+    statement_scroll: Reveal,
     /// Which rows the TDS quarterly return shows.
     view: ReturnView,
     /// The statement file in the making: the file, or why it was refused.
@@ -567,6 +579,7 @@ impl TdsScreen {
             listed: Listed::Pending,
             notice: None,
             statement_form: None,
+            statement_scroll: Reveal::Shown,
             view: ReturnView::Residents,
             statement: Latest::default(),
             tr: crate::i18n::current(),
@@ -872,6 +885,7 @@ impl TdsScreen {
                 .collect(),
             (true, Regime::Act2025) | (false, Regime::Act1961 | Regime::Act2025) => Vec::new(),
         };
+        self.statement_scroll = Reveal::Pending;
         self.statement_form = Some(StatementQuestions {
             sequence: "1".to_owned(),
             earlier_regular: None,
