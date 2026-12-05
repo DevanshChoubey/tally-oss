@@ -62,8 +62,18 @@ pub(super) fn read_keys(
             // The answer is taken here, not from the narration: the narration gave up the
             // keyboard with the first Enter and takes it back a frame later, and an Enter that
             // comes in that frame would be lost.
+            // Only a bare Enter: `consume_key` with no modifiers would also take Shift+Enter,
+            // which goes back a field.
             Asking::Save => {
-                if i.consume_key(Modifiers::NONE, Key::Enter) {
+                let bare = i.events.iter().position(|e| {
+                    matches!(
+                        e,
+                        egui::Event::Key { key: Key::Enter, pressed: true, modifiers, .. }
+                            if modifiers.is_none()
+                    )
+                });
+                if let Some(at) = bare {
+                    i.events.remove(at);
                     out.push(KeyCmd::SaveYes);
                 }
             }

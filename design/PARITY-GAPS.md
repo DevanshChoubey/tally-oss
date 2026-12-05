@@ -3008,7 +3008,10 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   narration. An Enter that came in the frame before the narration took the keyboard back was lost
   (`u4_voucher_entry::the_second_enter_saves_when_it_comes_in_the_very_next_frame` failed before the
   fix). This is the likely cause of a quick second Enter lost on the first save of a session in the
-  running app; the running app was not walked again after the fix.
+  running app; the running app was not walked again after the fix. Only a bare Enter answers;
+  Shift+Enter on the question goes back to the last amount and saves nothing
+  (`u4_voucher_entry::shift_enter_on_the_save_question_goes_back_and_saves_nothing`, which failed
+  at 9863edad, which brought the fault in, and passes on its parent).
 - **MATCHES** (F-25) F3 opens the company switch also when there is no other company, and offers to
   create one (mock `start.switch-empty`).
 - **MATCHES** (F-27) the open company is marked "Open now" in the company switch.
