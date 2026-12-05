@@ -3060,15 +3060,19 @@ performance (<https://help.tallysolutions.com/checklist-for-troubleshooting-perf
 slows loading (data size, users) but give no timings. A tallysolutions.com marketing article
 ("can your accounting software handle high transaction volumes") has a table of report times by
 voucher count, with no test conditions; it is not used. So the targets are the spec's own.
+The 100,000 column is one run without instrumentation at commit 3579a56b (open, the slowest save
+but one of 20, the three reports, peak resident memory from `time -v`), on a machine that was not
+otherwise idle; the 1,000,000 column is from earlier runs in this round with timing lines added,
+and was not run again.
 
 | Target (spec section 8) | 100,000 vouchers | 1,000,000 vouchers |
 |---|---|---|
-| Open, cold start < 1.5 s | 0.32 s | **4.4 s, NOT MET** |
-| Voucher save p95 < 30 ms | 18 ms (104 ms before this round) | **99 ms, NOT MET** |
-| Trial balance, BS, P&L < 300 ms | 3 to 24 ms | 104 to 149 ms |
+| Open, cold start < 1.5 s | 0.31 s | **4.4 s, NOT MET** |
+| Voucher save p95 < 30 ms | 10 ms (104 ms before this round) | **99 ms, NOT MET** |
+| Trial balance, BS, P&L < 300 ms | 2 to 8 ms | 104 to 149 ms |
 | Type-ahead over 50k ledgers < 16 ms | 7.5 ms, slowest keystroke of 37 | (does not depend on vouchers) |
 | Memory < 500 MB | 240 MB | **2.3 GB peak, NOT MET** |
-| Books handed to the screens (our own 16 ms frame) | 43 ms | **457 ms, NOT MET** |
+| Books handed to the screens (our own 16 ms frame) | **39 ms, NOT MET** | **457 ms, NOT MET** |
 
 - **BUILT** a save no longer copies every voucher to check physical counts unless the change has
   stock lines, before or after; numbering goes over the books once, not three times.
