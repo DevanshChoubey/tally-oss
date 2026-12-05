@@ -216,8 +216,13 @@ fn check_unique(
     Ok(())
 }
 
-/// Checks a number that is already on the voucher.
-fn check_given_number(v: &Voucher, vt: &VoucherType, books: &Books) -> Result<(), EngineError> {
+/// Checks a number that is already on the voucher; `allocated` when `next_number` just gave it.
+fn check_given_number(
+    v: &Voucher,
+    vt: &VoucherType,
+    books: &Books,
+    allocated: bool,
+) -> Result<(), EngineError> {
     let Some(number) = v.number.as_deref() else {
         return Ok(());
     };
@@ -243,14 +248,20 @@ fn check_given_number(v: &Voucher, vt: &VoucherType, books: &Books) -> Result<()
     if books.company.features.gst && vt.base == BaseVoucherKind::Sales {
         check_gst_number(number)?;
     }
+    if allocated {
+        // `next_number` gave one more than the highest counter of this type, series and period,
+        // so no voucher there holds it; a second pass over the books would find nothing.
+        return Ok(());
+    }
     check_unique(v, number, vt, books)
 }
 
 /// Gives a new voucher its number: allocated for automatic types, required for manual ones.
 fn assign_number(mut v: Voucher, vt: &VoucherType, books: &Books) -> Result<Voucher, EngineError> {
-    match (vt.numbering.method, v.number.is_some()) {
+    let allocated = match (vt.numbering.method, v.number.is_some()) {
         (NumberingMethod::Automatic, false) => {
             v.number = Some(next_number(vt, v.series.as_deref(), v.date, books)?);
+            true
         }
         (NumberingMethod::Manual, false) => {
             return Err(invalid(
@@ -259,9 +270,11 @@ fn assign_number(mut v: Voucher, vt: &VoucherType, books: &Books) -> Result<Vouc
             ));
         }
         (NumberingMethod::None, false)
-        | (NumberingMethod::Automatic | NumberingMethod::Manual | NumberingMethod::None, true) => {}
-    }
-    check_given_number(&v, vt, books)?;
+        | (NumberingMethod::Automatic | NumberingMethod::Manual | NumberingMethod::None, true) => {
+            false
+        }
+    };
+    check_given_number(&v, vt, books, allocated)?;
     Ok(v)
 }
 
@@ -540,7 +553,7 @@ fn check_renumbering(
             "a numbered voucher cannot lose its number",
         ));
     }
-    check_given_number(v, vt, books)
+    check_given_number(v, vt, books, false)
 }
 
 /// The status rules of an alteration: a cancelled voucher stays as it is, and cancelling goes

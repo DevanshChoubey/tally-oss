@@ -321,6 +321,34 @@ fn deleting_a_purchase_before_a_count_that_would_leave_an_excess_is_refused() {
 }
 
 #[test]
+fn cancelling_a_purchase_before_a_count_that_would_leave_an_excess_is_refused() {
+    // provenance: derived. s30: a change that touches no stock lines skips the count check;
+    // cancelling a voucher that has them must still be checked. Cancelled, purchase 2 no longer
+    // brings in its 40, so the count of 65 on 1 August is an excess over the book (60 - 30 = 30).
+    let (_dir, mut api) = trading(ValuationMethod::AverageCost);
+    ok(api.execute(Command::PostVoucher(count(4, date!(2026 - 08 - 01), 65))));
+    let text = refusal(api.execute(Command::CancelVoucher(VoucherId(2))));
+    assert!(text.contains("excess over the book quantity 30"), "{text}");
+    assert!(api.books().is_ok());
+    assert_eq!(closing_qty(&api), Some(qty(65)));
+}
+
+#[test]
+fn altering_a_purchase_to_drop_its_items_before_a_count_is_refused() {
+    // provenance: derived. s30: the altered voucher has no stock lines, but the saved one has, so
+    // the count check runs. Without its 40 Widgets, purchase 2 leaves the book at 30 (60 - 30) on
+    // 1 August, under the count of 65.
+    let (_dir, mut api) = trading(ValuationMethod::AverageCost);
+    ok(api.execute(Command::PostVoucher(count(4, date!(2026 - 08 - 01), 65))));
+    let mut altered = ok(api.books()).vouchers[&VoucherId(2)].clone();
+    altered.inventory_lines.clear();
+    let text = refusal(api.execute(Command::AlterVoucher(altered)));
+    assert!(text.contains("excess over the book quantity 30"), "{text}");
+    assert!(api.books().is_ok());
+    assert_eq!(closing_qty(&api), Some(qty(65)));
+}
+
+#[test]
 fn the_book_quantities_for_a_count_come_from_the_engine() {
     // provenance: derived. Before any count, on 1 August the Widget holds 60 + 40 - 30 = 70 in
     // Main Location and nothing in the Store Room (a held quantity of zero is not listed).

@@ -11,7 +11,8 @@
 //! because a cancelled voucher keeps its number) of the same voucher type, series and numbering
 //! period (spec section 5, invariant 7). A voucher number that does not fit the type's current
 //! `prefix`/`suffix` format (typed by hand, or from before the format changed) is not counted,
-//! and the allocator refuses to return a number already present in the same scope.
+//! and the allocator never returns a number already present in the same scope: such a number
+//! would carry a counter above the highest one counted, which cannot be.
 //!
 //! Sales invoices of a GST company are checked against CGST Rules 2017, rule 46(b): at most 16
 //! characters, made of letters, digits, hyphen and slash.
@@ -130,7 +131,6 @@ fn in_scope(
 ///   has an unrepresentable counter, the counter overflows, or a GST number contains a character rule 46(b) forbids.
 /// - [`EngineError::NotFound`] when `series` is not configured on the type.
 /// - [`EngineError::NumberTooLong`] when a GST sales invoice number exceeds 16 characters.
-/// - [`EngineError::Duplicate`] when the allocated number is already in use in the same scope.
 pub fn next_number(
     vt: &VoucherType,
     series: Option<&str>,
@@ -200,12 +200,9 @@ pub fn next_number(
         check_gst_number(&number)?;
     }
 
-    for v in books.vouchers.values() {
-        if in_scope(v, vt, series, key, books)? && v.number.as_deref() == Some(number.as_str()) {
-            return Err(EngineError::Duplicate {
-                what: format!("voucher number '{number}'"),
-            });
-        }
-    }
+    // No second pass over the books looks for `number` already in scope: a voucher holding
+    // exactly `number` would have counter `counter` (prefix, digits, suffix read back), and every
+    // counter in scope is at most `highest`, one less. One pass keeps a save on a large company
+    // within spec section 8's 30 ms.
     Ok(number)
 }
