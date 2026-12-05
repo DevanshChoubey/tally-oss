@@ -1574,7 +1574,7 @@ impl TdsScreen {
             return;
         };
         card(ui, |ui| {
-            if scroll {
+            if scroll && statement_needs_reveal(ui.cursor().top(), ui.clip_rect().bottom()) {
                 ui.scroll_to_cursor(Some(egui::Align::Min));
             }
             title(
@@ -1963,4 +1963,31 @@ fn non_resident_lists(ui: &mut Ui, tr: &Tr, now: NonResidentAnswers, clicked: &m
     }
     ui.add_space(4.0);
     para(ui, &tr.t("tds.role.nr_hint"), TEXT_META, tokens(ui).text_3);
+}
+
+/// Room the statement card's title and first field take, in points.
+const STATEMENT_HEAD: f32 = 100.0;
+
+/// Whether a statement card that starts at `card_top` must be scrolled up to be seen: its title
+/// and first field do not show above `view_bottom`. A card already in view leaves the page where
+/// it is, so what sits above it (the deductions behind a refusal) stays in view.
+fn statement_needs_reveal(card_top: f32, view_bottom: f32) -> bool {
+    card_top + STATEMENT_HEAD > view_bottom
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::statement_needs_reveal;
+
+    #[test]
+    fn the_statement_card_is_scrolled_to_only_when_its_head_is_out_of_view() {
+        // s31 recapture: scrolling to the card on every open hid the deductions table above the
+        // refusal (`tds.statement-refused`), which the mock keeps in view. derived: the card's
+        // title and first field take about 100 points; while they show above the bottom of the
+        // view the page is left where it is, and only a card further down is brought up (the
+        // Form 27Q statement in `tds.statement-27q`).
+        assert!(!statement_needs_reveal(340.0, 480.0));
+        assert!(statement_needs_reveal(420.0, 480.0));
+        assert!(statement_needs_reveal(900.0, 480.0));
+    }
 }

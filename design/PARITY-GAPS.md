@@ -3244,3 +3244,8 @@ These are the 20 lowest-SSIM pairs at the start of the round, all in the high-co
   (round s30, F-26). That company has no lock, so no "Locked to" chip. The table rows are the same.
 - `profit-and-loss.provisional`: the mock's "Net profit ... checked by the engine" line is not
   drawn (DELIBERATE, see the profit and loss section). The engine's notes sit under the statement.
+- **FIXED** found in the s31 recapture: `tds.statement-refused` had joined the worst 20 (SSIM 0.47).
+  Since ff64e15c the TDS screen scrolled to the statement card on every open, which hid the
+  deductions table behind the refusal. It now scrolls only when the card's title and first field
+  are out of view (`tds::draw::reveal_tests`, failed first, by compile error), so the deductions
+  stay in view (0.54) and the Form 27Q card still shows its form.
