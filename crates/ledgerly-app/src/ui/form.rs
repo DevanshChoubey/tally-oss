@@ -243,7 +243,7 @@ impl TypeAhead {
     }
 
     /// The next field is drawn only once the engine has answered: the keys stay held for it, for
-    /// up to [`MOST_FRAMES_FOR_ENGINE`] frames. Call each frame the answer is out.
+    /// up to `MOST_FRAMES_FOR_ENGINE` frames. Call each frame the answer is out.
     pub fn wait_for_engine(&mut self) {
         if self.for_engine < MOST_FRAMES_FOR_ENGINE {
             self.for_engine = self.for_engine.saturating_add(1);
