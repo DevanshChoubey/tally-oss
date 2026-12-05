@@ -7,7 +7,9 @@ Remove an entry only in the commit that closes it. History lives in git, not her
 Classes:
 
 - **FIX**: still true, the app is wrong or missing something it can do; waits for a round.
-- **NOT BUILT**: waits on a feature that does not exist (the reason says which).
+- **NOT BUILT**: waits on a public source that is missing (the reason names it and the pages checked).
+- **LATER (AI)**: an assistant feature. Release 1.0 ships without AI (owner decision of 2026-11-26),
+  so nothing is built for it in 1.0; the line says what the later release still lacks (round s32).
 - **DELIBERATE**: we differ on purpose; the citation is the help page (`help.tallysolutions.com`,
   read date), the mock line or the rule that decides it. Kept so nobody "fixes" it back.
 
@@ -20,7 +22,12 @@ Classes:
   83/2020-Central Tax); QRMP dates are not modelled and no filing record exists.
 - **NOT BUILT** compare dialog has no "Adjust rule" or "Not a duplicate": the engine cannot record a
   pair as not a duplicate; it adds a "Bank date" row in place of the mock's statement line number.
-- **NOT BUILT** review rows have no age ("2 min ago"): `ReviewItem` carries no created time.
+- **FIXED (round s32)** a bank match in the queue says how long it has waited ("1 h ago" after its
+  source, on Home and in the Review queue): the Api counts from the record that stored its
+  statement to its own clock, in whole minutes under an hour, hours under a day, then days
+  (`ReviewItem::waiting`; `ledgerly-api/tests/w4_review.rs`, `ledgerly-app/tests/w4_review.rs`). A
+  possible duplicate (rule D-02) has no age: it is worked out from the books each time, not
+  stored.
 - **DELIBERATE** review decisions: Y and Ctrl+A accept the row, N and Alt+D hide it for the session
   only, because the engine stores no rejection; feedback is a note, not a toast.
 - **DELIBERATE** the entry bar says "not connected in this build" where the mock says "runs on this
@@ -39,18 +46,29 @@ Classes:
 
 ## Palette
 
-- **NOT BUILT** the mock's Read a bill photo, Import bank statement and Import 2B / IMS JSON
-  commands (no bill reader, no palette route to the importers).
-- **NOT BUILT** the mock's Back up now and Check for updates commands: the palette opens Backups and
-  updates, where Alt+B backs up and U checks; the palette runs no screen's action by itself.
+- **FIXED (round s32)** the mock's Import bank statement and Import 2B / IMS JSON commands: the
+  first opens bank reconciliation, the second the GST returns, which open on the 2B and IMS tab
+  (the mock's `gst:recon-empty`). `ledgerly-app/tests/s32_palette_commands.rs`.
+- **LATER (AI)** the mock's Read a bill photo command: the bill reader is an assistant feature.
+- **FIXED (round s32)** the mock's Back up now and Check for updates commands, listed where the
+  mock's `PAL_CMDS` lists them. Back up now opens Backups and updates and takes the backup as
+  Alt+B does, once the screen has read its settings (the mock's `backup.backed-up`: "Alt+B or the
+  palette took a backup"); Check for updates opens the Updates tab (`backup.updates-off`), where U
+  checks: the palette itself sends nothing. The rows show no key, because Alt+B is bound on that
+  screen only.
 - **DELIBERATE** Ctrl+E exports any open report, as the help page "How to Export Data"
   (help.tallysolutions.com/export-data-in-tally/, read 2026-11-23) says, though the mock's day book
   key bar has no Ctrl+E; the key bar leaves it out as the mock does.
 
 ## Balance sheet and drills (`balance-sheet.*`)
 
-- **NOT BUILT** Export has no PDF (the mock offers "PDF, XLSX or CSV", index.html:1624); the print
-  preview's Save as PDF writes it, the export dialog does not offer it.
+- **FIXED (round s32)** Export offers PDF beside CSV and XLSX (the mock's "PDF, XLSX or CSV",
+  index.html:1624; PDF is among the export formats of "How to Export Data",
+  help.tallysolutions.com/export-data-in-tally/, read 2026-12-06): a `.pdf` name writes the report
+  as printing lays it out, the same bytes as Ctrl+P's PDF, the balance sheet's group view included.
+  A report with no print layout yet (stock summary, outstandings, registers and the other
+  analysis reports) and the reconciliation statement say so and name CSV and XLSX instead
+  (`ledgerly-api/tests/p1_print.rs`, `ledgerly-app/tests/w7_report_worker.rs`).
 - **DELIBERATE** `screens/audit.rs` (the old auditor window with `TableBuilder`) is not routed by the
   shell: the Audit screen people see is `report_view` with the mock's 34-point rows, so no capture
   uses it. It stays for its own tests.
@@ -104,7 +122,7 @@ Classes:
   AI badge where the mock has two (PY/0315, PB/0141); the badge is tested in
   `s21_ai_drafts::an_accepted_draft_shows_its_reader_as_the_day_book_origin` and the
   `day_book::origin_badge` unit test.
-- **NOT BUILT** Ctrl+I Origin: the original proposal is not opened from the day book (the mock's key
+- **LATER (AI)** Ctrl+I Origin: the original proposal is not opened from the day book (the mock's key
   bar no longer offers it; there is no assistant in the release).
 - **MATCHES** (round s30) an invoice is listed at what its party owes (SI/0412: 1,53,500.00), as the
   mock's `vTotal` and the product's help do ("the entry for Rs 80,000 against" the party,
@@ -461,7 +479,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   "No due date" badge; a credit or provisional stock value is marked.
 - **DELIBERATE** `masters.empty` and `masters.items-empty` keep the filter box and More master kinds
   above the empty card; hiding them would strand a user on an empty kind.
-- **NOT BUILT** `masters.suggested-ledger` (needs the assistant); the "Not supported yet" notice has no
+- **LATER (AI)** `masters.suggested-ledger` (needs the assistant); the "Not supported yet" notice has no
   mock state because the sample engine never refuses a masters action.
 - **DELIBERATE** `masters.create-item` is captured from the sample company: a company without
   inventory is not offered stock items (help page "Inventory Information",
@@ -514,8 +532,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   a cheque, and the engine confirms a match only through bank details, so the sample's uncleared
   NEFT receipts (RC/0219 among them) cannot be confirmed on the bank screen. The capture and the
   test give RC/0219 its NEFT details; the seed is not changed in this round.
-- **NOT BUILT** `bank.suggested-ledger` (a new ledger for unexplained lines).
-- **NOT BUILT** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
+- **LATER (AI)** `bank.suggested-ledger` (a new ledger for unexplained lines).
+- **LATER (AI)** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
   default). A line whose read failed is not asked again with the same provider and model
   version, so the refusal is logged once per line, not on every load (round G, tested; a read
   cancelled or failed on the network or the key is asked again).
@@ -930,32 +948,32 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 ## Review queue, AI and privacy, Ask, quick entry, bill photo
 
-- **NOT BUILT** with AI out of the release (1.0.x) the queue lists bank matches and Rule D-02
+- **LATER (AI)** with AI out of the release (1.0.x) the queue lists bank matches and Rule D-02
   duplicates only; the sidebar count stays withheld. The later-release queue (`ai.review.default`,
   round s21, `release::set_ai_enabled(true)`) lists stored assistant drafts first, with Y accepting
   through the engine and N storing the rejection in the AI activity log; new-ledger suggestions and
   2B explanations are still not listed (no assistant produces them yet).
-- **NOT BUILT** `ai.review.default`: the Rupa Polymers draft shows Amount "none" where the mock shows
+- **LATER (AI)** `ai.review.default`: the Rupa Polymers draft shows Amount "none" where the mock shows
   80,240.00. The engine blocks it: Rupa Polymers is bill-wise and the draft carries no bill
   reference ("the assistant does not propose bill references"). Settled with the bill photo round
   (a New Ref named by the supplier bill number, as the voucher form offers), not by the queue.
-- **NOT BUILT** `ai.review.default`: Enter on a draft row says the draft's own screen is not built
+- **LATER (AI)** `ai.review.default`: Enter on a draft row says the draft's own screen is not built
   yet. Plain-words entry (round C) takes a new sentence, not a stored draft, so it is not opened
   from the queue; the bill photo screen is round D.
-- **NOT BUILT** `ai.review.default`: the title bar's AI chip reads "AI: not set up" (the fixture
+- **LATER (AI)** `ai.review.default`: the title bar's AI chip reads "AI: not set up" (the fixture
   company stores no tier); the mock's reads "AI on this computer" (AI settings round).
-- **NOT BUILT** Home rows do not open their proposal; the empty state's "Read a bill" (Ctrl+Alt+O).
+- **LATER (AI)** Home rows do not open their proposal; the empty state's "Read a bill" (Ctrl+Alt+O).
 - **DELIBERATE** no optional-voucher list (help page "Display Optional Vouchers",
   help.tallysolutions.com/docs/te9rel66/Reports/MIS_Reports/Display_Optional_Vouchers.htm).
 - **DELIBERATE** the mock's `ai-settings.local` and `ai-settings.cloud` states are removed for 1.0.0;
   the screen is `ai-settings.off` only, with the two cards disabled. Their layout returns with the AI.
-- **NOT BUILT** (1.0.x) the cloud panel, the local model rows, per-feature switches and AI event
+- **LATER (AI)** (1.0.x) the cloud panel, the local model rows, per-feature switches and AI event
   rows are later-release only. With AI on (round s21 B, `ai.ai-settings.local`, `.cloud`,
   `s21-b-sheet-1.png`): the Model file row (Ctrl+O chooses a file; only its path and size are
   read), the provider rows from the company's audited settings with the key state read from the
   key vault (the OS keychain in the real window), clickable per-feature switches stored as
   settings, and the log's When/Feature/Input/Output/Your decision rows from `AiActivityRecorded`.
-- **NOT BUILT** `ai.ai-settings.local`: the log holds the fixture's one draft where the mock shows
+- **LATER (AI)** `ai.ai-settings.local`: the log holds the fixture's one draft where the mock shows
   five rows (one per feature); the others appear as rounds C-F record them. The Output column says
   "Draft purchase" without the mock's line count, and the Input column shows "(hash 9f3c…)" where
   the mock says "(image hash 9f3c…e1)".
@@ -984,7 +1002,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the download with the owner's permission and the two checksums, relayed by the coordinator).
 - **DELIBERATE** the language row stays "Not installed": no local language model is linked; only
   bill reading has a local reader.
-- **NOT BUILT** `.local-ready` and `.local-downloading` are captured with the capture tool's
+- **LATER (AI)** `.local-ready` and `.local-downloading` are captured with the capture tool's
   reader and held fetcher; no capture shows real model files loading, and the real fetcher
   (`UreqModelFetch`) and `OcrsReader` over real files are wired in the real window only, unrun in
   tests. The models folder is `ocr-models` under the app's config folder.
@@ -1002,28 +1020,28 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   or an extra field is refused. Tests use recording transports and a loopback HTTP server, never
   the network. The app attaches the system transport when a company opens and follows the tier
   and settings.
-- **NOT BUILT** the cloud reading state is captured with the worker held, so no capture shows a
+- **LATER (AI)** the cloud reading state is captured with the worker held, so no capture shows a
   real provider's answer; `UreqTransport` is unrun in tests. The image path's draft depends on
   what the provider returns: its lines carry no box on the photo (`bbox` zero), so the review
   screen cannot outline them. The not-sent note has no cross icon and its buttons sit under it
   rather than inside it (mock `cloud-declined`); the bill screens' header lacks the mock's Read
   another button and subtitle (all `purchase-bill.*` states, older than s21).
-- **NOT BUILT** the form's text fields are egui's single-line edits, shorter than the mock's
+- **LATER (AI)** the form's text fields are egui's single-line edits, shorter than the mock's
   `.fld input` boxes.
-- **NOT BUILT** `ai.ai-settings.cloud`: the Removed before sending card keeps the 1.0 app's wording
+- **LATER (AI)** `ai.ai-settings.cloud`: the Removed before sending card keeps the 1.0 app's wording
   ("Bank account numbers and IFSC codes", "PAN, GSTIN and Aadhaar numbers"), which names what the
   redaction module removes; the mock's shorter rows omit IFSC and GSTIN. The mock's table switches
   have no width (a mock CSS gap: `.switch` is an inline span), so its On columns look empty.
 - **DELIBERATE** no tier is chosen by default; the log headers are the company file's columns; the
   "Current" badge is a border only; the report list shows for every tier.
-- **NOT BUILT** (1.0.x) plain-words entry drafts nothing. With AI on (round s21 C,
+- **LATER (AI)** (1.0.x) plain-words entry drafts nothing. With AI on (round s21 C,
   `ai.quick-entry.proposal`, `.unknown-ledger`, `.loading`, `.rejected`, `.not-installed`,
   `s21-c-sheet-1..3.png`): the sentence goes through the API's one gate (tier, feature switch,
   provider status) to the provider and the real `nl_entry` reader; the draft is stored (it also waits
   in the review queue), checked by the engine with today offered as the date, and drawn from the
   engine's voucher. Ctrl+A posts through the engine, Alt+D records the rejection; both are in the AI
   activity log. With no provider (this build) the box is off and "No local model can run." offers F5/F6.
-- **NOT BUILT** `ai.quick-entry.hinglish`: the reader drafts no account from "NEFT", no bill reference
+- **LATER (AI)** `ai.quick-entry.hinglish`: the reader drafts no account from "NEFT", no bill reference
   ("SI/0401 ke against") and no date from a bank line, so the state is not captured.
 - **FIX** (s21 follow-up, `s21-qe-sheet-1.png`) `ai.quick-entry.proposal`: the account's balance box
   ("<ledger> now" and "After (engine)", both from the trial balance through `Api::balance_change`;
@@ -1036,26 +1054,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   provider that answered. The balance box names the whole ledger ("Saptagiri Commercial Bank A/c
   now"); the mock's "Saptagiri" is a short form no master stores. The narration field is read-only:
   edits go through Enter (the voucher form), so the draft and what was accepted stay one thing.
-- **NOT BUILT** `ai.quick-entry.proposal`: no PY/0315 duplicate warning (no engine check finds an
+- **LATER (AI)** `ai.quick-entry.proposal`: no PY/0315 duplicate warning (no engine check finds an
   earlier voucher for the same rent; the assistant may not assert one) and no "Why Rent and not
   Sharma Properties?" line (the reader explains nothing); "Sharma Properties" is not marked in
   "Read as:" (the reader reports source ranges for the amount and ledger names only); the Prop
   footer keeps the kit's Edit, Reject, Accept order (Accept last keeps the disabled state of a
   blocked draft from greying the other two in a wrapping row).
-- **NOT BUILT** `ai.quick-entry.unknown-ledger`: the Dr ledger is red text, not a picker; no Alt+C to
+- **LATER (AI)** `ai.quick-entry.unknown-ledger`: the Dr ledger is red text, not a picker; no Alt+C to
   create it; the check line is the engine's ("create these ledgers first: Ramesh") where the mock
   says "Dr ledger is missing, so the voucher cannot balance yet."; no "Cash balance after paying"
   line (DELIBERATE: the engine computes a balance only for a voucher it can check, and a draft with
   a missing ledger is none); the narration and the lock line show here as on the proposal, where the
   mock leaves them out; the confidence reads Medium (the recorded answer's 800 per mille) where the mock shows Low;
   the Cr amount is tagged "your words" since the engine made no voucher to balance.
-- **NOT BUILT** `ai.quick-entry.rejected`: no reason buttons (Wrong ledger, amount, account); the
+- **LATER (AI)** `ai.quick-entry.rejected`: no reason buttons (Wrong ledger, amount, account); the
   rejection is stored without a reason. Accept stays on the screen with "Payment <number> posted."
   where the mock goes to the day book. Enter "Edit in the voucher form" says it is not built yet.
 - **DELIBERATE** `ai.quick-entry.accepted` stays on the screen with the card marked Accepted and
   "Payment PY/0319 posted." (the mock was changed to match in round C); `.idle` and `.read-failed`
   were added to the mock in round C, the failure text being the reader's own words.
-- **NOT BUILT** `ai.quick-entry.loading`: Esc does not cancel the read; the key bar lists the idle
+- **LATER (AI)** `ai.quick-entry.loading`: Esc does not cancel the read; the key bar lists the idle
   keys. The "Try" sentences of the `ai=on` mock are the two the reader drafts (the Mehta Agro one
   needs a bill reference, which the assistant never proposes; the mock was changed first). Hindi words for the new lines are unsourced.
 - **FIX** (round E) `ai.ask.idle`, `.result`, `.unsupported` and `.failed` are built on Ask your
@@ -1070,12 +1088,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   days, sorted by days overdue) needs a filter and a sort a `ReportQuery` does not carry; the
   `ai=on` result is Bills receivable as the engine opens it, and a report wider than four columns
   shows its last column and says how many more the full report has.
-- **NOT BUILT** `ai.ask.result` Ctrl+A "Save as report" (shown blocked with the reason), a drill
+- **LATER (AI)** `ai.ask.result` Ctrl+A "Save as report" (shown blocked with the reason), a drill
   from a row of the card, and an Alt+D that logs the reading as wrong (Alt+D only dismisses; no
   AI event kind records it). `ai.ask.loading` is not captured (it lasts one frame with the test
   provider) and Esc does not cancel a question in flight.
-- **NOT BUILT** `ask.low-confidence`: a `ReportQuery` has no confidence and no second reading.
-- **NOT BUILT** the lead words "Unsupported." and "Not read." are not bold in the app's note, and
+- **LATER (AI)** `ask.low-confidence`: a `ReportQuery` has no confidence and no second reading.
+- **LATER (AI)** the lead words "Unsupported." and "Not read." are not bold in the app's note, and
   the provider chips in the card head are plain text, as on the plain-words card.
 - **FIX** (round G, coordinator 2026-11-27) an ask the engine cannot run is logged as its own AI
   event kind, `NotRun` (log text "Not run: ..."), and a report engine error after the provider
@@ -1098,9 +1116,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** (coordinator, 2026-11-27) the mock's card also offers a draft fix (the freight
   line added to PB/0144). It is not built: the provider returns only a cause with no payload, so
   there is no amount to draft from, and a fix stays the user's own alteration of the voucher.
-- **NOT BUILT** the Review queue does not list open 2B explanations; its unlisted reason says
+- **LATER (AI)** the Review queue does not list open 2B explanations; its unlisted reason says
   they are decided on GST returns.
-- **NOT BUILT** the card's document chip names the 2B document number (`2B record NST/1145`),
+- **LATER (AI)** the card's document chip names the 2B document number (`2B record NST/1145`),
   not the mock's row label `G2`, which the app's table does not show.
 - **DELIBERATE** (owner, 2026-11-27) OCR is `ocrs` (MIT OR Apache-2.0; `default-features = false`
   with `onnx`, and `rten` with `onnx_format`; `cargo deny check` passes). `ledgerly_assist::ocr_models`
@@ -1127,7 +1145,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the mock). The card now always shows the supplier GSTIN and the printed tax, as read or "Not
   read" (mock `ledger-lines` and `needs-review` updated): before, a read GSTIN or tax that needed
   review had no Confirm anywhere on screen, so the draft could never be accepted.
-- **NOT BUILT** a bill whose amounts are printed right-aligned, apart from their labels: ocrs
+- **LATER (AI)** a bill whose amounts are printed right-aligned, apart from their labels: ocrs
   returns the labels and the amounts as separate lines (fixture `bill-right.*`, observed), and the
   reader reads `Label value` on one line only, so it reads no amount from such a bill.
 - **FIX** (round D) `ai.purchase-bill.choose`, `.reading`, `.ledger-lines`, `.rejected` and
@@ -1136,32 +1154,32 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   taxable line has a ledger list the person chooses from (`DraftEdits::line_ledgers`, logged as a
   human edit); the engine total is the engine voucher's party line, shown only when the engine
   makes the voucher, never a sum on screen.
-- **NOT BUILT** `purchase-bill.proposal`, `.low-confidence`, `.mismatch`: the mock drafts item rows
+- **LATER (AI)** `purchase-bill.proposal`, `.low-confidence`, `.mismatch`: the mock drafts item rows
   (qty, rate, items matched to masters); the bill reader reads no item rows yet, so the app drafts
   ledger lines (`ai.purchase-bill.ledger-lines`, added to the mock for this). Ctrl+I "Show source"
   and Enter "Next field" are not built.
-- **NOT BUILT** `ai.purchase-bill.accepted` capture: Accept is reached only after choosing a ledger
+- **LATER (AI)** `ai.purchase-bill.accepted` capture: Accept is reached only after choosing a ledger
   in a list, which the capture tool cannot drive; it is covered by the app test
   `choosing_the_purchase_ledger_lets_the_engine_balance_and_accept_post_it`. On the sample company
   the Rupa Polymers bill would then stop at the engine's Unsupported verdict (a supplier outside
   the company's registration state, `validate::check_supplier_state`) and Rupa is bill-wise (a
   draft proposes no bill allocations), so Accept stays off there; recorded, not hidden.
-- **NOT BUILT** the place of supply is not asked on the bill screen, so a GST purchase draft in a
+- **LATER (AI)** the place of supply is not asked on the bill screen, so a GST purchase draft in a
   registered company stays Unsupported ("the place of supply is never guessed"); an owner/design
   decision whether to take it from the supplier master.
-- **NOT BUILT** `purchase-bill.duplicate` (no engine check finds an earlier read of the same image or
+- **LATER (AI)** `purchase-bill.duplicate` (no engine check finds an earlier read of the same image or
   bill number), `.cloud-consent` (superseded by the built `.cloud-send`), JPEG
   and PDF reading (PNG only: JPEG needs the `image` crate's jpeg feature and a cargo deny check;
   PDF needs a renderer; both refused with a typed reason, mock error state changed to say so), and
   keeping the image with the voucher (no image store; the choose text says so, mock changed first).
-- **NOT BUILT** Esc while reading is honoured only before the provider runs (`BillRead::Cancelled`);
+- **LATER (AI)** Esc while reading is honoured only before the provider runs (`BillRead::Cancelled`);
   a read already past the provider stores its draft, and the screen says it waits in the review
   queue. No app test drives Esc mid-read (it races the worker).
-- **NOT BUILT** the AI-off note's AI and privacy button is a secondary button; the mock's is a ghost
+- **LATER (AI)** the AI-off note's AI and privacy button is a secondary button; the mock's is a ghost
   (the kit has no ghost `ButtonKind`).
 - **DELIBERATE** Ask's box holds a hint and is disabled and the key bar lists only the name, because
   nothing would answer a typed question.
-- **NOT BUILT** `purchase-bill.offline-ai` has no form or image beside it and its head lacks "Read
+- **LATER (AI)** `purchase-bill.offline-ai` has no form or image beside it and its head lacks "Read
   another" (Ctrl+Alt+O); the key bar is named "Bill photo".
 
 ## Setup (`setup.*`)

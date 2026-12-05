@@ -163,12 +163,16 @@ struct TableEvents {
 /// the user cancelled. [`ReportViewScreen::set_export_picker`] replaces it (tests do).
 pub type ExportPicker = Box<dyn FnMut(&str) -> Option<PathBuf>>;
 
-/// The system save dialog, offering CSV and XLSX (index.html:1624).
+/// The system save dialog, offering CSV, XLSX and PDF (index.html:1624, "PDF, XLSX or CSV").
 fn save_dialog(suggested: &str) -> Option<PathBuf> {
     crate::ui::dialogs::save_file(
         "Export report",
         Some(suggested),
-        &[("CSV", &["csv"]), ("Excel workbook", &["xlsx"])],
+        &[
+            ("CSV", &["csv"]),
+            ("Excel workbook", &["xlsx"]),
+            ("PDF", &["pdf"]),
+        ],
     )
 }
 
@@ -619,14 +623,15 @@ impl ReportViewScreen {
         self.export.is_pending()
     }
 
-    /// Writes the report on screen to `path` on `worker`, as CSV or XLSX by the file's extension
-    /// (index.html:1624). The engine runs the same parameters again, so the file holds exactly the
-    /// report shown. The screen says where the file went, or why it was not written: a name that
-    /// is neither `.csv` nor `.xlsx`, a report still loading, a host-mode screen or no company.
+    /// Writes the report on screen to `path` on `worker`, as CSV, XLSX or PDF by the file's
+    /// extension (index.html:1624). The engine runs the same parameters again, so the file holds
+    /// exactly the report shown; a PDF is the report as printing lays it out. The screen says where
+    /// the file went, or why it was not written: a name that is none of `.csv`, `.xlsx` and
+    /// `.pdf`, a report still loading, a host-mode screen or no company.
     pub fn export_to(&mut self, path: PathBuf, worker: Option<&ApiWorker>) {
         let Some(format) = ExportFormat::from_path(&path) else {
             self.fail(format!(
-                "\"{}\" was not written: choose a file name ending in .csv or .xlsx.",
+                "\"{}\" was not written: choose a file name ending in .csv, .xlsx or .pdf.",
                 crate::ui::shown_path::shown_path(&path)
             ));
             return;

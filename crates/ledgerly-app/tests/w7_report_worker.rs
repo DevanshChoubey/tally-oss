@@ -417,9 +417,11 @@ fn ctrl_e_writes_the_report_on_screen_to_the_file_chosen() {
 #[test]
 fn an_export_to_a_name_that_is_not_csv_or_xlsx_writes_nothing_and_says_why() {
     // provenance: derived: the format follows the extension (`ExportFormat::from_path`); a name
-    // with neither has no format, so nothing is written and the screen names the two that work.
+    // with none of them has no format, so nothing is written and the screen names the ones that
+    // work. Round s32: PDF is one of them now, so the name used here is a `.txt` and the notice
+    // must name `.pdf` as well.
     let dir = export_dir("w7_export_bad_name");
-    let out = dir.join("tb.pdf");
+    let out = dir.join("tb.txt");
     let worker = ApiWorker::spawn(setup("w7_export_bad_name.ledgerly")).unwrap();
     let mut screen =
         ReportViewScreen::worker(ReportSource::worker(trial_balance(april()))).unwrap();
@@ -428,10 +430,41 @@ fn an_export_to_a_name_that_is_not_csv_or_xlsx_writes_nothing_and_says_why() {
     assert!(!screen.is_exporting());
     let notice = screen.notice().unwrap().text().to_owned();
     assert!(
-        notice.contains(".csv") && notice.contains(".xlsx"),
+        notice.contains(".csv") && notice.contains(".xlsx") && notice.contains(".pdf"),
         "{notice}"
     );
     assert!(!out.exists());
+}
+
+#[test]
+fn ctrl_e_to_a_pdf_name_writes_the_printed_report() {
+    // provenance: derived. The mock's export offers "PDF, XLSX or CSV" (index.html, the report
+    // key handler); a `.pdf` name writes the report as printing lays it out, so the file is the
+    // engine's printed trial balance, byte for byte.
+    let dir = export_dir("w7_export_pdf");
+    let out = dir.join("tb.pdf");
+    let api = setup("w7_export_pdf.ledgerly");
+    let Ok(Outcome::Value(printed)) = api.print_report(&trial_balance(april())) else {
+        panic!("the trial balance prints");
+    };
+    let mut app = AppCtx {
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let mut screen =
+        ReportViewScreen::worker(ReportSource::worker(trial_balance(april()))).unwrap();
+    frames_until(&mut screen, &mut app, None, |s| !s.is_loading());
+    let chosen = out.clone();
+    screen.set_export_picker(Box::new(move |_: &str| Some(chosen.clone())));
+    frames_until(
+        &mut screen,
+        &mut app,
+        Some((Key::E, Modifiers::COMMAND)),
+        |s| s.notice().is_some() && !s.is_exporting(),
+    );
+    let notice = screen.notice().unwrap().text().to_owned();
+    assert!(notice.contains("tb.pdf"), "{notice}");
+    assert_eq!(std::fs::read(&out).unwrap(), printed);
 }
 
 #[test]

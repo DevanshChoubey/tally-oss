@@ -70,6 +70,40 @@ pub struct ReviewItem {
     /// The number of each of the candidate's vouchers, in the same order; `None` for a voucher
     /// without one.
     pub numbers: Vec<Option<String>>,
+    /// How long the suggestion has waited: since its statement was stored, by the company's
+    /// clock (round s32; the mock's "2 min ago"). `None` when the clock reads earlier than the
+    /// statement's record.
+    pub waiting: Option<Waiting>,
+}
+
+/// How long a queue item has waited, rounded down to the largest whole unit that fits: minutes
+/// under an hour, hours under a day, then days.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Waiting {
+    /// Whole minutes, 0 to 59.
+    Minutes(i64),
+    /// Whole hours, 1 to 23.
+    Hours(i64),
+    /// Whole days, 1 or more.
+    Days(i64),
+}
+
+impl Waiting {
+    /// `elapsed`, rounded down to its largest whole unit; `None` when it is negative.
+    #[must_use]
+    pub fn of(elapsed: time::Duration) -> Option<Self> {
+        if elapsed.is_negative() {
+            return None;
+        }
+        let minutes = elapsed.whole_minutes();
+        Some(if minutes < 60 {
+            Waiting::Minutes(minutes)
+        } else if minutes < 24 * 60 {
+            Waiting::Hours(elapsed.whole_hours())
+        } else {
+            Waiting::Days(elapsed.whole_days())
+        })
+    }
 }
 
 /// The number (`None` when the voucher has none) and date of vouchers, by id.
@@ -193,7 +227,10 @@ impl Api {
             })
             .collect();
         let mut bank_unlisted = false;
+        let now = self.clock_now();
+        let stored_at = self.statements_stored_at()?;
         for (ledger, (id, statement)) in &newest {
+            let waiting = stored_at.get(id).and_then(|at| Waiting::of(now - *at));
             match self.bank_suggestions(*id, &[])? {
                 Outcome::Value(candidates) => {
                     for candidate in candidates {
@@ -205,6 +242,7 @@ impl Api {
                             .collect();
                         items.push(ReviewItem {
                             numbers,
+                            waiting,
                             ..item_of(*id, *ledger, statement.lines(), candidate)
                         });
                     }
@@ -286,6 +324,25 @@ impl Api {
     }
 }
 
+impl Api {
+    /// When each stored statement was stored, from its record in the journal.
+    fn statements_stored_at(
+        &self,
+    ) -> Result<BTreeMap<BankStatementId, time::OffsetDateTime>, ApiError> {
+        Ok(self
+            .journal()?
+            .iter()
+            .filter_map(|record| {
+                if let ledgerly_store::Event::BankStatementStored { id, .. } = &record.event {
+                    Some((*id, record.meta.at))
+                } else {
+                    None
+                }
+            })
+            .collect())
+    }
+}
+
 /// One queue row for a matcher suggestion, with the text and amount of the lines it covers.
 fn item_of(
     statement: BankStatementId,
@@ -319,6 +376,7 @@ fn item_of(
         amount,
         money_in,
         numbers: Vec::new(),
+        waiting: None,
     }
 }
 

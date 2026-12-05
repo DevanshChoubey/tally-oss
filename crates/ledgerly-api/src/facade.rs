@@ -285,6 +285,11 @@ impl Api {
         self.clock = clock;
     }
 
+    /// The time by the company's clock.
+    pub(crate) fn clock_now(&self) -> time::OffsetDateTime {
+        self.clock.now()
+    }
+
     /// Today's date by the company's clock (UTC), for calls that need a day and were not given one.
     pub(crate) fn clock_date(&self) -> Date {
         self.clock.now().date()

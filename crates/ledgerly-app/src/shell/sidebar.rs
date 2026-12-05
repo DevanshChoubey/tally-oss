@@ -171,6 +171,9 @@ fn run_screen(command: RunCommand, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavE
     let key = match command {
         RunCommand::ReadBillPhoto => navigate::PURCHASE_BILL_KEY,
         RunCommand::ImportBankStatement => navigate::BANK_RECON_KEY,
+        RunCommand::ImportGstr2b => navigate::GST_KEY,
+        RunCommand::BackUpNow => navigate::BACKUP_NOW_KEY,
+        RunCommand::CheckForUpdates => navigate::UPDATES_KEY,
         RunCommand::SwitchTheme | RunCommand::ReduceMotion | RunCommand::CollapseSideBar => {
             return Err(NavError::NotNavigation);
         }

@@ -645,7 +645,7 @@ fn sales_voucher_maps_with_lines_bills_and_identity() {
     assert_eq!(v.narration, "Bolts & nuts");
     assert_eq!(v.status, VoucherStatus::Regular);
     assert_eq!(v.mode, VoucherMode::AsVoucher);
-    assert_eq!(v.tally, (Some(tref("guid-v1", 42))).map(Box::new));
+    assert_eq!(v.tally, Some(Box::new(tref("guid-v1", 42))));
     // derived: ledger ids 1, 2, 3 in document order; the party is the first.
     assert_eq!(v.party, Some(LedgerId(1)));
     assert_eq!(v.ledger_lines.len(), 3);

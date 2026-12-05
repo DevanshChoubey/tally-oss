@@ -492,7 +492,13 @@ impl Shell {
                      connected to the app yet)."
                 ));
             }
-            PaletteTarget::Run(RunCommand::ReadBillPhoto | RunCommand::ImportBankStatement)
+            PaletteTarget::Run(
+                RunCommand::ReadBillPhoto
+                | RunCommand::ImportBankStatement
+                | RunCommand::ImportGstr2b
+                | RunCommand::BackUpNow
+                | RunCommand::CheckForUpdates,
+            )
             | PaletteTarget::Report(_)
             | PaletteTarget::Master(_)
             | PaletteTarget::Voucher(_)
@@ -1586,6 +1592,10 @@ fn asked_name(target: &PaletteTarget) -> &str {
         }
         PaletteTarget::Run(RunCommand::ImportBankStatement) => "Bank reconciliation",
         PaletteTarget::Run(RunCommand::ReadBillPhoto) => "Purchase bill",
+        PaletteTarget::Run(RunCommand::ImportGstr2b) => "GST returns",
+        PaletteTarget::Run(RunCommand::BackUpNow | RunCommand::CheckForUpdates) => {
+            "Backups and updates"
+        }
         PaletteTarget::Run(
             RunCommand::SwitchTheme | RunCommand::ReduceMotion | RunCommand::CollapseSideBar,
         )

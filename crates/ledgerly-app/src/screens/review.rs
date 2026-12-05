@@ -192,15 +192,18 @@ pub fn row_of(item: &ReviewItem) -> QueueRow {
     QueueRow {
         kind,
         what: format!("{} {}", item.description, target).trim().to_owned(),
-        source: crate::i18n::tf(
-            "review.source_line",
-            &[
-                ("lines", &lines),
-                (
-                    "date",
-                    &format::date_in(candidate.proposed_bank_date, &crate::i18n::current()),
-                ),
-            ],
+        source: with_waiting(
+            crate::i18n::tf(
+                "review.source_line",
+                &[
+                    ("lines", &lines),
+                    (
+                        "date",
+                        &format::date_in(candidate.proposed_bank_date, &crate::i18n::current()),
+                    ),
+                ],
+            ),
+            item.waiting,
         ),
         confidence: level,
         amount: item.amount,
@@ -214,6 +217,21 @@ pub fn row_of(item: &ReviewItem) -> QueueRow {
             item.statement.0, candidate.statement_lines, candidate.vouchers
         ),
     }
+}
+
+/// `source` followed by how long the proposal has waited, as the engine counted it (the mock's
+/// "· 1 h ago"); `source` alone when the engine gave no time.
+fn with_waiting(source: String, waiting: Option<ledgerly_api::Waiting>) -> String {
+    let (key, n) = match waiting {
+        None => return source,
+        Some(ledgerly_api::Waiting::Minutes(n)) => ("review.waiting.minutes", n),
+        Some(ledgerly_api::Waiting::Hours(n)) => ("review.waiting.hours", n),
+        Some(ledgerly_api::Waiting::Days(n)) => ("review.waiting.days", n),
+    };
+    format!(
+        "{source} · {}",
+        crate::i18n::tf(key, &[("n", &n.to_string())])
+    )
 }
 
 /// The name of a payment in the queue's words: its number, or "Voucher N" ("voucher N" inside a

@@ -18,7 +18,7 @@ use ledgerly_print::pdf::{
 use ledgerly_print::setup::PrintSetup;
 use ledgerly_print::template::{PrintError, load_template};
 use ledgerly_reports::print_text::{PrintAlign, PrintRowStyle, print_text};
-use ledgerly_reports::{ReportKind, ReportParams};
+use ledgerly_reports::{Report, ReportKind, ReportParams};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -160,42 +160,33 @@ impl Api {
             crate::users::report_facility(&p.kind),
             crate::security::Action::Print,
         )?;
-        let printable = match &p.kind {
-            ReportKind::TrialBalance
-            | ReportKind::BalanceSheet
-            | ReportKind::ProfitAndLoss
-            | ReportKind::DayBook
-            | ReportKind::LedgerVouchers(_) => true,
-            ReportKind::GroupSummary(_)
-            | ReportKind::GroupLedgers(_)
-            | ReportKind::Register(_)
-            | ReportKind::Outstanding { .. }
-            | ReportKind::StockSummary
-            | ReportKind::GodownSummary
-            | ReportKind::BatchSummary
-            | ReportKind::CostCategorySummary
-            | ReportKind::CostCentreBreakup(_)
-            | ReportKind::CostLedgerBreakup(_)
-            | ReportKind::ChequeRegister
-            | ReportKind::Analysis(_)
-            | ReportKind::Forex(_)
-            | ReportKind::Audit(_) => false,
-        };
-        if !printable {
-            return Ok(Outcome::unsupported(
-                "print report",
-                "reports have no print layout yet; export the report to CSV or XLSX (Ctrl+E) instead",
-            ));
+        if let Some(refused) = without_print_layout(&p.kind) {
+            return Ok(Outcome::Unsupported(refused));
         }
         let report = match self.report(p)? {
             Outcome::Value(report) => report,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        self.printed_report(&report, p, setup)
+    }
+
+    /// `report`, the answer to `p`, laid out as a printed document on `setup` (round s32: shared by
+    /// printing and Export as PDF, so both write the same bytes). The caller checks that the
+    /// report's kind has a print layout.
+    ///
+    /// # Errors
+    /// As [`Api::print_report_document_with`].
+    pub(crate) fn printed_report(
+        &self,
+        report: &Report,
+        p: &ReportParams,
+        setup: &PrintSetup,
+    ) -> Result<Outcome<PrintedDocument>, ApiError> {
         let company = match self.cached_books()? {
             Outcome::Value(books) => books.company.name.clone(),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let text = print_text(&report)?;
+        let text = print_text(report)?;
         let page = ReportPage {
             company,
             title: report.title.clone(),
@@ -634,4 +625,36 @@ fn print_time(at: time::OffsetDateTime) -> String {
         at.hour(),
         at.minute()
     )
+}
+
+/// Why a report of `kind` cannot be printed, or exported as PDF, when it has no print layout;
+/// `None` for the kinds that have one.
+pub(crate) fn without_print_layout(kind: &ReportKind) -> Option<ledgerly_core::Unsupported> {
+    let printable = match kind {
+        ReportKind::TrialBalance
+        | ReportKind::BalanceSheet
+        | ReportKind::ProfitAndLoss
+        | ReportKind::DayBook
+        | ReportKind::LedgerVouchers(_) => true,
+        ReportKind::GroupSummary(_)
+        | ReportKind::GroupLedgers(_)
+        | ReportKind::Register(_)
+        | ReportKind::Outstanding { .. }
+        | ReportKind::StockSummary
+        | ReportKind::GodownSummary
+        | ReportKind::BatchSummary
+        | ReportKind::CostCategorySummary
+        | ReportKind::CostCentreBreakup(_)
+        | ReportKind::CostLedgerBreakup(_)
+        | ReportKind::ChequeRegister
+        | ReportKind::Analysis(_)
+        | ReportKind::Forex(_)
+        | ReportKind::Audit(_) => false,
+    };
+    (!printable).then(|| ledgerly_core::Unsupported {
+        what: "print report".to_owned(),
+        reason: "reports have no print layout yet; export the report to CSV or XLSX (Ctrl+E) \
+                 instead"
+            .to_owned(),
+    })
 }

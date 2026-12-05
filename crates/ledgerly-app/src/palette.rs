@@ -136,22 +136,32 @@ pub enum RunCommand {
     ReadBillPhoto,
     /// Open the bank screen, where a statement file is imported.
     ImportBankStatement,
+    /// Open the GST returns on the 2B and IMS tab, where a 2B or IMS file is imported (s32).
+    ImportGstr2b,
     /// Move to the next theme (light, dark, high contrast).
     SwitchTheme,
     /// Turn Reduce motion on or off: loading skeletons drawn still (s28).
     ReduceMotion,
     /// Fold the sidebar to its rail, or open it again.
     CollapseSideBar,
+    /// Open Backups and updates and take a backup now, as its Alt+B does (s32).
+    BackUpNow,
+    /// Open Backups and updates on its Updates tab, where U checks (s32). The palette itself
+    /// sends nothing.
+    CheckForUpdates,
 }
 
 impl RunCommand {
     /// Every command, in the order the palette lists them (the mock's order).
-    pub const ALL: [RunCommand; 5] = [
+    pub const ALL: [RunCommand; 8] = [
         RunCommand::ReadBillPhoto,
         RunCommand::ImportBankStatement,
+        RunCommand::ImportGstr2b,
         RunCommand::SwitchTheme,
         RunCommand::ReduceMotion,
         RunCommand::CollapseSideBar,
+        RunCommand::BackUpNow,
+        RunCommand::CheckForUpdates,
     ];
 
     /// The title the palette shows.
@@ -160,9 +170,12 @@ impl RunCommand {
         match self {
             RunCommand::ReadBillPhoto => "Read a bill photo",
             RunCommand::ImportBankStatement => "Import bank statement",
+            RunCommand::ImportGstr2b => "Import 2B / IMS JSON",
             RunCommand::SwitchTheme => "Switch theme",
             RunCommand::ReduceMotion => "Reduce motion",
             RunCommand::CollapseSideBar => "Collapse side bar",
+            RunCommand::BackUpNow => "Back up now",
+            RunCommand::CheckForUpdates => "Check for updates",
         }
     }
 
@@ -171,10 +184,14 @@ impl RunCommand {
     pub fn shortcut(self) -> &'static str {
         match self {
             RunCommand::CollapseSideBar => "Ctrl+\\",
+            // Alt+B takes a backup on Backups and updates only, so the row shows no key.
             RunCommand::ReadBillPhoto
             | RunCommand::ImportBankStatement
+            | RunCommand::ImportGstr2b
             | RunCommand::SwitchTheme
-            | RunCommand::ReduceMotion => "",
+            | RunCommand::ReduceMotion
+            | RunCommand::BackUpNow
+            | RunCommand::CheckForUpdates => "",
         }
     }
 

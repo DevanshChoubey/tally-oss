@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 /// One change to a company. Every create, alter, cancel and delete of masters, vouchers and
 /// settings is an event (spec 6.6).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "an event lives only while it is committed or replayed; the books hold the vouchers \
+              themselves, which round s32 made smaller (so the master variants now stand out)"
+)]
 pub enum Event {
     /// A master was created.
     MasterCreated(MasterSnapshot),

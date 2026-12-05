@@ -263,6 +263,12 @@ impl Api {
         match format {
             ExportFormat::Csv => ledgerly_reports::export::to_csv_file(&report, path)?,
             ExportFormat::Xlsx => ledgerly_reports::export::to_xlsx(&report, path)?,
+            ExportFormat::Pdf => {
+                return Ok(Outcome::unsupported(
+                    "export the reconciliation statement as PDF",
+                    "the reconciliation statement has no print layout; export it to CSV or XLSX",
+                ));
+            }
         }
         Ok(Outcome::Value(()))
     }

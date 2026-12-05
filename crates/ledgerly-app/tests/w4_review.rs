@@ -455,3 +455,25 @@ fn rejecting_hides_the_row_for_the_session_and_says_so() {
     }
     assert_eq!(screen.panel().unwrap().rows.len(), 0);
 }
+
+/// Round s32: the row says how long the proposal has waited, after its source (the mock's
+/// "Statement line 20 Nov · 1 h ago", `design/mock-v2/index.html`, Home and Review queues).
+///
+/// provenance: derived. The statement is stored at the Unix epoch (the fixture's fixed clock) and
+/// the queue is read 90 minutes later: 1 whole hour.
+#[test]
+fn a_row_says_how_long_its_proposal_has_waited() {
+    let mut api = setup("w4_app_waiting.ledgerly", true);
+    api.set_clock(Clock::Fixed(
+        OffsetDateTime::UNIX_EPOCH + time::Duration::minutes(90),
+    ));
+    let worker = ApiWorker::spawn(api).unwrap();
+    let mut screen = ReviewScreen::default();
+    load_queue(&mut screen, &worker);
+    let row = &screen.panel().unwrap().rows[0];
+    assert!(
+        row.source.ends_with(" · 1 h ago"),
+        "source = {}",
+        row.source
+    );
+}
