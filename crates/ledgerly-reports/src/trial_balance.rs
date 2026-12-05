@@ -41,15 +41,11 @@ const DIFFERENCE_LABEL: &str = "Difference in opening balances";
 /// Deepest group nesting the report follows. `ReportRow::depth` is a `u8`.
 const MAX_DEPTH: u8 = 200;
 
-/// Builds the trial balance as of `params.as_of` (spec 6.2).
-///
-/// # Errors
-/// [`ReportError::Invalid`] when `params.kind` is not a trial balance, `as_of` precedes the
-/// company's `books_begin`, a stored amount is negative, a posting precedes `books_begin`, the
-/// included postings do not balance, or a ledger cannot be reached from a primary group;
-/// [`ReportError::NotFound`] when a posting names a ledger or voucher type that does not exist;
-/// [`ReportError::Money`] on overflow.
-pub fn trial_balance(books: &Books, params: &ReportParams) -> Result<Outcome<Report>, ReportError> {
+/// The trial balance and the closing balance (debit positive) of every ledger it was built from.
+type Run = (Report, BTreeMap<LedgerId, Paise>);
+
+/// The checks and the computation behind [`trial_balance`] and [`ledger_closing`].
+fn run(books: &Books, params: &ReportParams) -> Result<Outcome<Run>, ReportError> {
     if params.kind != ReportKind::TrialBalance {
         return Err(ReportError::Invalid {
             field: "kind".to_string(),
@@ -73,11 +69,69 @@ pub fn trial_balance(books: &Books, params: &ReportParams) -> Result<Outcome<Rep
         Movement::Unsupported(what, reason) => return Ok(Outcome::unsupported(what, reason)),
     };
     let (balances, opening_net) = closing_balances(books, &movement)?;
-    build_report(books, params, &balances, opening_net).map(Outcome::Value)
+    let report = build_report(books, params, &balances, opening_net)?;
+    Ok(Outcome::Value((report, balances)))
+}
+
+/// Builds the trial balance as of `params.as_of` (spec 6.2).
+///
+/// # Errors
+/// [`ReportError::Invalid`] when `params.kind` is not a trial balance, `as_of` precedes the
+/// company's `books_begin`, a stored amount is negative, a posting precedes `books_begin`, the
+/// included postings do not balance, or a ledger cannot be reached from a primary group;
+/// [`ReportError::NotFound`] when a posting names a ledger or voucher type that does not exist;
+/// [`ReportError::Money`] on overflow.
+pub fn trial_balance(books: &Books, params: &ReportParams) -> Result<Outcome<Report>, ReportError> {
+    Ok(match run(books, params)? {
+        Outcome::Value((report, _)) => Outcome::Value(report),
+        Outcome::Unsupported(u) => Outcome::Unsupported(u),
+    })
+}
+
+/// One ledger's closing balance, as the trial balance works it out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LedgerClosing {
+    /// The balance is nil (zero), so the trial balance shows no row for the ledger. TallyPrime's
+    /// word for a zero balance is "Nil" ("Setting the Opening Balances of Ledgers to Nil",
+    /// <https://help.tallysolutions.com/docs/te9rel66/Reports/Display_Registers_Ledgers/Set_Opbalances_to_Zero.htm>,
+    /// read 2026-12-05).
+    Nil,
+    /// A debit or credit balance: the amount on the ledger's row.
+    Balance(SignedAmount),
+}
+
+/// `ledger`'s closing balance as of `params.as_of`, from the same computation as
+/// [`trial_balance`]: every check that report makes is made, so a balance is given only when the
+/// trial balance itself would be. A ledger that is not in the books is `Unsupported`.
+///
+/// # Errors
+/// As [`trial_balance`].
+pub fn ledger_closing(
+    books: &Books,
+    params: &ReportParams,
+    ledger: LedgerId,
+) -> Result<Outcome<LedgerClosing>, ReportError> {
+    let balances = match run(books, params)? {
+        Outcome::Value((_, balances)) => balances,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let Some(balance) = balances.get(&ledger).copied() else {
+        return Ok(Outcome::unsupported(
+            "ledger balance",
+            "the ledger is not in the books",
+        ));
+    };
+    Ok(Outcome::Value(if balance.is_zero() {
+        LedgerClosing::Nil
+    } else if balance.is_negative() {
+        LedgerClosing::Balance(SignedAmount::cr(balance.checked_neg()?))
+    } else {
+        LedgerClosing::Balance(SignedAmount::dr(balance))
+    }))
 }
 
 /// Parameters this card does not compute.
-fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
+fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
         ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
