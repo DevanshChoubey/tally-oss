@@ -2378,6 +2378,13 @@
    "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."
   },
   {
+   "id": "journal.number-taken",
+   "kind": "validation-error",
+   "hash": "screen=journal&state=number-taken",
+   "title": "Journal, the number was taken",
+   "description": "Another computer saved JV/0033 first: the voucher says its new number and is saved again."
+  },
+  {
    "id": "journal.discard-ask",
    "kind": "happy",
    "hash": "screen=journal&state=discard-ask",
@@ -2432,6 +2439,69 @@
    "hash": "screen=start&state=recent",
    "title": "Start, recent companies",
    "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."
+  },
+  {
+   "id": "lan.off",
+   "kind": "happy",
+   "hash": "screen=lan&state=off",
+   "title": "Several computers, not shared",
+   "description": "Share the open company with other computers on the network; a warning while security control is off."
+  },
+  {
+   "id": "lan.on-empty",
+   "kind": "empty",
+   "hash": "screen=lan&state=on-empty",
+   "title": "Several computers, shared",
+   "description": "The address and the code to type on the other computer; none has connected yet."
+  },
+  {
+   "id": "lan.on",
+   "kind": "happy",
+   "hash": "screen=lan&state=on",
+   "title": "Several computers, two connected",
+   "description": "The computers that work on the company, their users and since when."
+  },
+  {
+   "id": "lan.stop-ask",
+   "kind": "happy",
+   "hash": "screen=lan&state=stop-ask",
+   "title": "Stop sharing?",
+   "description": "Asked while other computers are connected."
+  },
+  {
+   "id": "lan.join",
+   "kind": "happy",
+   "hash": "screen=lan&state=join",
+   "title": "Open a shared company",
+   "description": "The address and the code the other computer shows."
+  },
+  {
+   "id": "lan.join-connecting",
+   "kind": "loading",
+   "hash": "screen=lan&state=join-connecting",
+   "title": "Open a shared company, connecting",
+   "description": "The other computer is asked for the company."
+  },
+  {
+   "id": "lan.join-wrong-code",
+   "kind": "validation-error",
+   "hash": "screen=lan&state=join-wrong-code",
+   "title": "Open a shared company, wrong code",
+   "description": "The code was not accepted."
+  },
+  {
+   "id": "lan.join-unreachable",
+   "kind": "error",
+   "hash": "screen=lan&state=join-unreachable",
+   "title": "Open a shared company, no answer",
+   "description": "Nothing answers at the address."
+  },
+  {
+   "id": "lan.joined",
+   "kind": "happy",
+   "hash": "screen=lan&state=joined",
+   "title": "A company on another computer",
+   "description": "What a computer that opened a shared company sees under Several computers."
   },
   {
    "id": "profit-and-loss.default",
@@ -2880,6 +2950,13 @@
    "hash": "screen=home&state=auditor",
    "title": "Home, signed in as the auditor",
    "description": "The read-only banner above Home for the Auditor level; what the level disallows (voucher entry, New sale) is not shown."
+  },
+  {
+   "id": "home.host-lost",
+   "kind": "error",
+   "hash": "screen=home&state=host-lost",
+   "title": "Home, the sharing computer does not answer",
+   "description": "A shared company whose computer is gone: the books can be read as they were, nothing can be saved."
   },
   {
    "id": "ca.export",
