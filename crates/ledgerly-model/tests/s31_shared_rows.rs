@@ -149,8 +149,12 @@ proptest! {
             prop_assert!(rows.iter().rev().eq(vec.iter().rev()));
             prop_assert_eq!(rows.first(), vec.first());
             prop_assert_eq!(rows.last(), vec.last());
-            for probe in [0, vec.len() / 2, vec.len().saturating_sub(1), vec.len()] {
+            for probe in [0, vec.len() / 2, vec.len().saturating_sub(1), vec.len(), vec.len() + 1] {
                 prop_assert_eq!(rows.get(probe), vec.get(probe));
+                let rest = vec.get(probe..).unwrap_or_default();
+                prop_assert!(rows.iter_from(probe).eq(rest.iter()));
+                prop_assert!(rows.iter_from(probe).rev().eq(rest.iter().rev()));
+                prop_assert_eq!(rows.iter_from(probe).len(), rest.len());
             }
         }
         // A copy taken along the way still holds what it held then.

@@ -50,6 +50,7 @@ use ledgerly_reports::{Report, ReportParams};
 use ledgerly_store::follow::{Followed, follow};
 use ledgerly_store::load::is_journal;
 use ledgerly_store::shared::Head;
+use ledgerly_store::trail::Trail;
 use ledgerly_store::{
     Actor, AuditMeta, AuditRecord, CommitReceipt, Event, SqliteStore, Store, StoreError,
 };
@@ -85,6 +86,10 @@ pub struct Api {
     lock: Option<Date>,
     /// The records [`Api::journal`] gives.
     journal: Vec<AuditRecord>,
+    /// Where each voucher's records are in the log, and the names of deleted ledgers (round
+    /// s31): read at every load, kept current at every save, and compared with one read from the
+    /// whole log after every save in a debug build.
+    trail: Trail,
     /// The newest record the books hold.
     pub(crate) at: Head,
     /// How this copy reaches the computer that keeps the company; `None` when the file is here.
@@ -150,6 +155,7 @@ impl Api {
             numbers: NumberIndex::default(),
             lock: None,
             journal: Vec::new(),
+            trail: Trail::default(),
             at: Head {
                 seq: EventSeq(0),
                 hash: ledgerly_store::commit::GENESIS_HASH,
@@ -210,6 +216,7 @@ impl Api {
             numbers: NumberIndex::default(),
             lock: None,
             journal: Vec::new(),
+            trail: Trail::default(),
             at: Head {
                 seq: EventSeq(0),
                 hash: ledgerly_store::commit::GENESIS_HASH,
@@ -382,7 +389,7 @@ impl Api {
         };
         let cmd = command::assign_ids(cmd, books)?;
         command::run(cmd, books, self.lock, Some(&self.numbers))
-            .map_err(|e| deleted_names::name_deleted_ledger(&self.store, ApiError::from(e)))
+            .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)))
     }
 
     /// Runs a report over the cached books.
@@ -394,7 +401,7 @@ impl Api {
     pub fn report(&self, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
         self.guard_report(crate::users::report_facility(&p.kind), Action::Display)?;
         match &self.cache {
-            Cache::Ready(books) => report::run(&self.store, books, p),
+            Cache::Ready(books) => report::run(self, books, p),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
             Cache::Stale => Err(ApiError::Stale),
         }
@@ -414,7 +421,7 @@ impl Api {
     ) -> Result<Outcome<()>, ApiError> {
         self.guard_report(crate::users::report_facility(&p.kind), Action::Print)?;
         match &self.cache {
-            Cache::Ready(books) => report::export(&self.store, books, p, format, path),
+            Cache::Ready(books) => report::export(self, books, p, format, path),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
             Cache::Stale => Err(ApiError::Stale),
         }
@@ -433,7 +440,7 @@ impl Api {
     ) -> Result<Outcome<()>, ApiError> {
         self.guard_report(crate::users::report_facility(&p.kind), Action::Print)?;
         match &self.cache {
-            Cache::Ready(books) => report::export_by_group(&self.store, books, p, format, path),
+            Cache::Ready(books) => report::export_by_group(self, books, p, format, path),
             Cache::Blocked(unsupported) => Ok(Outcome::Unsupported(unsupported.clone())),
             Cache::Stale => Err(ApiError::Stale),
         }
@@ -635,6 +642,7 @@ impl Api {
             }
         };
         self.journal = opened.journal;
+        self.trail = opened.trail;
         self.at = at;
         self.read_journal();
         Ok(())
@@ -684,6 +692,9 @@ impl Api {
         if !followed {
             return self.reload();
         }
+        for (seq, event) in receipt.seqs.iter().zip(events) {
+            self.trail.note(*seq, event);
+        }
         if let (Some(first), Some(last)) = (receipt.seqs.first(), receipt.seqs.last()) {
             if events.iter().any(is_journal) {
                 let records = match self.store.events(*first, events.len()) {
@@ -717,7 +728,11 @@ impl Api {
             }
             (Cache::Ready(_) | Cache::Blocked(_) | Cache::Stale, Ok(_) | Err(_)) => false,
         };
-        if same && self.journal == opened.journal && self.at.seq == opened.last {
+        if same
+            && self.journal == opened.journal
+            && self.trail == opened.trail
+            && self.at.seq == opened.last
+        {
             return Ok(());
         }
         self.cache = Cache::Stale;
@@ -725,6 +740,27 @@ impl Api {
             StoreError::Encoding("the books held differ from the log after a commit".to_owned())
                 .into(),
         )
+    }
+
+    /// The journal and every record about `vouchers`, in sequence order: what the voucher view
+    /// and the day book read from the log (round s31). Only those records are read from the
+    /// file, where the trail kept beside the books says they are; a copy whose books are stale
+    /// reads the whole log.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the log cannot be read.
+    pub(crate) fn records_about(
+        &self,
+        vouchers: impl IntoIterator<Item = VoucherId>,
+    ) -> Result<Vec<AuditRecord>, ApiError> {
+        match &self.cache {
+            Cache::Ready(_) | Cache::Blocked(_) => {
+                crate::records_about::records_about(&self.journal, &self.trail, vouchers, |seq| {
+                    crate::records_about::record_at(&self.store, seq)
+                })
+            }
+            Cache::Stale => Ok(read_all(&self.store)?),
+        }
     }
 
     /// The records that are not about a master or a voucher (settings, locks, statements,

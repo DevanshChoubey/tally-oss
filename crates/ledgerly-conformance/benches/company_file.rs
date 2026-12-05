@@ -21,7 +21,7 @@ mod synth;
 use std::time::{Duration, Instant};
 
 use ledgerly_api::{Api, Command};
-use ledgerly_core::{Clock, Outcome, UserId, VoucherId};
+use ledgerly_core::{Clock, Outcome, Period, UserId, VoucherId};
 use ledgerly_model::MasterSnapshot;
 use ledgerly_reports::{Detail, ReportKind};
 use ledgerly_store::{Actor, AuditMeta, Event, SqliteStore, Store};
@@ -139,6 +139,7 @@ fn main() {
             api.report(&params).unwrap()
         });
     }
+    log_reads(&api, count);
     let held = timed(
         "books handed to the screens",
         Duration::from_millis(16),
@@ -152,4 +153,26 @@ fn main() {
         took,
     );
     drop(held);
+}
+
+/// Round s31: the voucher view and the day book read the records about their own vouchers, not
+/// the whole log.
+fn log_reads(api: &Api, count: u64) {
+    timed(
+        "voucher view (its audit card from the log)",
+        Duration::from_millis(300),
+        || api.voucher_detail(VoucherId(count / 2)).unwrap(),
+    );
+    let mut day = report_params(ReportKind::DayBook, Detail::Detailed).unwrap();
+    let first = day.period.from();
+    day.period = Period::new(first, first).unwrap();
+    day.as_of = first;
+    let book = timed(
+        "day book of one day (who entered each voucher, from the log)",
+        Duration::from_millis(300),
+        || api.report(&day).unwrap(),
+    );
+    if let Outcome::Value(book) = &book {
+        eprintln!("  ({} rows)", book.rows.len());
+    }
 }

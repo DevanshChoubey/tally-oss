@@ -19,10 +19,9 @@ use ledgerly_reports::funds_flow::{self, funds_flow, funds_flow_summary, sheet_d
 use ledgerly_reports::profit_loss::profit_loss;
 use ledgerly_reports::ratios::{ratio_analysis, refused};
 use ledgerly_reports::{ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
-use ledgerly_store::SqliteStore;
 
 use crate::ApiError;
-use crate::events::read_all;
+use crate::facade::Api;
 use crate::report::{opening_valuations, valuations_at};
 
 /// Runs the analysis report `kind` with `p`.
@@ -30,7 +29,7 @@ use crate::report::{opening_valuations, valuations_at};
 /// # Errors
 /// [`ApiError::Report`] when an engine rejects the parameters or a sum overflows.
 pub(crate) fn run(
-    store: &SqliteStore,
+    api: &Api,
     books: &Books,
     p: &ReportParams,
     kind: &AnalysisKind,
@@ -41,9 +40,9 @@ pub(crate) fn run(
         AnalysisKind::CashFlowSummary => Ok(cash_flow_summary(books, p)?),
         AnalysisKind::FundsFlow => funds(books, p, false),
         AnalysisKind::FundsFlowSummary => funds(books, p, true),
-        AnalysisKind::BudgetVariance(name) => variance(store, books, p, name),
+        AnalysisKind::BudgetVariance(name) => variance(api, books, p, name),
         AnalysisKind::TrialBalanceBudget(name) | AnalysisKind::GroupSummaryBudget(_, name) => {
-            with_budget_columns(store, books, p, name)
+            with_budget_columns(api, books, p, name)
         }
     }
 }
@@ -51,12 +50,12 @@ pub(crate) fn run(
 /// The Trial Balance or a Group Summary with the columns of the stored budget `name` (case does
 /// not matter); `Unsupported` when no budget has that name, or the base report is unsupported.
 fn with_budget_columns(
-    store: &SqliteStore,
+    api: &Api,
     books: &Books,
     p: &ReportParams,
     name: &str,
 ) -> Result<Outcome<Report>, ApiError> {
-    let budgets = crate::budgets::budgets_in(&read_all(store)?)?;
+    let budgets = crate::budgets::budgets_in(&api.journal()?)?;
     let Some(budget) = budgets.iter().find(|b| b.name.eq_ignore_ascii_case(name)) else {
         return Ok(Outcome::unsupported(
             "budget columns",
@@ -82,7 +81,7 @@ fn with_budget_columns(
             "the report has no budget columns",
         ));
     };
-    match crate::report::run(store, books, &base_p)? {
+    match crate::report::run(api, books, &base_p)? {
         Outcome::Value(base) => Ok(budget_columns(books, &params, budget, &base)?),
         Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
     }
@@ -91,12 +90,12 @@ fn with_budget_columns(
 /// The Budget Variance of the stored budget `name` (case does not matter); `Unsupported` when
 /// no budget has that name.
 fn variance(
-    store: &SqliteStore,
+    api: &Api,
     books: &Books,
     p: &ReportParams,
     name: &str,
 ) -> Result<Outcome<Report>, ApiError> {
-    let budgets = crate::budgets::budgets_in(&read_all(store)?)?;
+    let budgets = crate::budgets::budgets_in(&api.journal()?)?;
     let Some(budget) = budgets.iter().find(|b| b.name.eq_ignore_ascii_case(name)) else {
         return Ok(Outcome::unsupported(
             "budget variance",

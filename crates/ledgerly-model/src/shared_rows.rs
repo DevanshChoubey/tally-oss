@@ -168,6 +168,30 @@ impl<T> Rows<T> {
         Iter::new(&self.parts, self.len)
     }
 
+    /// The items from `index` on, in order, found without walking the items before it. Empty when
+    /// `index` is past the end.
+    #[must_use]
+    pub fn iter_from(&self, index: usize) -> Iter<'_, T> {
+        let Some((part, at)) = self.locate(index) else {
+            return Iter::new(&[], 0);
+        };
+        Iter {
+            parts: self
+                .parts
+                .get(part.saturating_add(1)..)
+                .unwrap_or_default()
+                .iter(),
+            front: self
+                .parts
+                .get(part)
+                .and_then(|p| p.get(at..))
+                .unwrap_or_default()
+                .iter(),
+            back: [].iter(),
+            left: self.len.saturating_sub(index),
+        }
+    }
+
     /// The part holding item `index`, and where in it.
     fn locate(&self, index: usize) -> Option<(usize, usize)> {
         if index >= self.len {

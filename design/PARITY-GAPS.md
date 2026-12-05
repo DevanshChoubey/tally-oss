@@ -3123,3 +3123,26 @@ fifth from run to run; earlier runs in this round gave open 1.16 to 1.29 s and s
   demand; neither was started in this round.
 - Bills per ledger are still worked out from the postings on each report; the reports are within
   their target at 1,000,000, so no index was added for them.
+
+## Round s31: what reads the whole log
+
+Before this round several screens read every record of the log each time they were drawn. Each
+now reads only what it shows, and is compared with the whole-log read in tests
+(`ledgerly-api` `records_about` tests, `ledgerly-store` `s31_trail`). The Api checks the trail
+against one read from the whole log after every save in a debug build, as it does the books.
+
+- **BUILT** the voucher view's audit card and the day book's Entered by and Origin columns read the
+  journal (kept in memory) and the records about their own vouchers, which a trail kept beside the
+  books finds (`ledgerly-store` `trail`: the records of each voucher, read at open and kept current
+  at every save). At 1,000,000 vouchers (release, `company_file` bench, 2026-12-05) the voucher
+  view takes 0.1 to 0.4 ms and the day book of one day (2,740 rows) 44 to 116 ms.
+- **BUILT** the upgrade on open reads only the newest record (which build wrote the file last).
+- **BUILT** the cheque register, the budget reports and the bank statements read the journal,
+  which holds every record they look at (settings and stored statements); the budget and cheque
+  range setters already read it.
+- **BUILT** a refusal that names a deleted ledger reads the name from the trail.
+- **DELIBERATE** the audit reports (object history, edit log, deleted and altered, back-dated, edits
+  after the lock) and the integrity certificate still read the whole log: what they report is the
+  whole log, and the certificate is the check of every record's hash. They run only when asked for.
+- A copy whose books could not be read again after a save (stale) reads the whole log for these
+  screens until its next load, as before.

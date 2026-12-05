@@ -52,7 +52,6 @@ use ledgerly_store::{AuditRecord, Event, StoredStatementLine};
 
 use crate::command::{Command, CommandResult};
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The bank statements of the open company file, by id, read from the audit log on first use.
@@ -343,10 +342,9 @@ impl Api {
         Ok(ledgerly_bank::brs::brs(books, ledger, as_of, &statements)?)
     }
 
-    /// The statements in the company file, read from the audit log on first use.
+    /// The statements in the company file, read from the journal on first use.
     pub(crate) fn held(&self) -> Result<&BTreeMap<BankStatementId, BankStatement>, ApiError> {
-        self.bank
-            .all(|| read_all(self.store()).map_err(ApiError::from))
+        self.bank.all(|| Ok(self.journal()?.into_owned()))
     }
 
     /// The stored statement `id`.

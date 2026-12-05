@@ -14,6 +14,7 @@ pub mod load;
 pub mod schema;
 pub mod shared;
 pub mod stock_load;
+pub mod trail;
 mod vault;
 pub mod verify;
 

@@ -76,6 +76,8 @@ pub struct Opened {
     pub journal: Vec<AuditRecord>,
     /// The newest record read, 0 for an empty log.
     pub last: EventSeq,
+    /// Where each voucher's records are, and the names of deleted ledgers (round s31).
+    pub trail: crate::trail::Trail,
 }
 
 /// Loads the books and the journal.
@@ -86,8 +88,10 @@ pub fn open_books(store: &SqliteStore) -> Result<Opened, StoreError> {
     let company = store.company()?;
     let mut journal = Vec::new();
     let mut last = EventSeq(0);
+    let mut trail = crate::trail::TrailBuilder::default();
     let state = replay(store, |record| {
         last = record.seq;
+        trail.see(record.seq, &record.event);
         if is_journal(&record.event) {
             journal.push(record.clone());
         }
@@ -100,6 +104,7 @@ pub fn open_books(store: &SqliteStore) -> Result<Opened, StoreError> {
         books,
         journal,
         last,
+        trail: trail.finish(),
     })
 }
 
