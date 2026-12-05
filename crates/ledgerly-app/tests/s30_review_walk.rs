@@ -13,12 +13,12 @@ use std::time::{Duration, Instant};
 
 use egui::accesskit::{Toggled, TreeUpdate};
 use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, Vec2};
-use ledgerly_app::Screen;
 use ledgerly_app::i18n::Tr;
 use ledgerly_app::screens::start::StartScreen;
 use ledgerly_app::screens::tds::TdsScreen;
 use ledgerly_app::screens::voucher_entry::is_foreign_amount;
-use ledgerly_app::shell::{Shell, WelcomeScreen, sidebar};
+use ledgerly_app::shell::{GatewayScreen, ScreenStack, Shell, WelcomeScreen, sidebar};
+use ledgerly_app::{Screen, ScreenAction};
 use ledgerly_core::Clock;
 use time::OffsetDateTime;
 use time::macros::date;
@@ -143,4 +143,13 @@ fn a_blank_journal_says_nothing_of_debit_and_credit() {
     };
     assert!(says("Narration"), "the journal is open");
     assert!(!says("Debit and credit agree."));
+}
+
+#[test]
+fn home_opened_from_a_screen_on_top_of_home_is_not_a_second_home() {
+    // The setup wizard opened from the company switch ends on the new company's Home.
+    let mut stack = ScreenStack::new(Box::new(GatewayScreen::new()));
+    stack.push(Box::new(TdsScreen::new(date!(2026 - 11 - 21))));
+    stack.apply(ScreenAction::Replace(Box::new(GatewayScreen::new())));
+    assert_eq!(stack.depth(), 1);
 }

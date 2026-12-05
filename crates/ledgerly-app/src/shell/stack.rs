@@ -168,6 +168,9 @@ impl ScreenStack {
                 StackChange::Pushed
             }
             ScreenAction::Replace(screen) => {
+                if screen.is_home() {
+                    self.truncate_to(1);
+                }
                 self.replace(screen);
                 StackChange::Replaced
             }

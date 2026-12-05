@@ -4,14 +4,19 @@
 //! fast, or while a frame was slow, can arrive in one frame as "Rent", Enter, Ctrl+K: the palette
 //! would open first and the ledger's name would be lost. So a frame's keys end where typing turns
 //! into a chord, or a Ctrl chord turns back into typing; the rest wait for the next frame.
+//!
+//! Enter and Tab act alone in a frame for the same reason: a form moves the keyboard on before the
+//! field has drawn, so "Pune" and Enter in one frame put the end of the name in the next field.
 
 use egui::{Context, Event, Key};
 
 /// What a key event is to this rule.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sort {
-    /// Text, or a key that edits or moves between fields.
+    /// Text, or a key that edits it.
     Typed,
+    /// Enter or Tab: the keyboard may move to another field.
+    MovesOn,
     /// A Ctrl chord, which types nothing itself.
     Chord,
     /// An Alt chord or a function key. Alt with a letter also sends the letter as text, which must
@@ -38,6 +43,8 @@ fn sort(event: &Event) -> Sort {
         Sort::ChordWithText
     } else if modifiers.command || modifiers.ctrl {
         Sort::Chord
+    } else if matches!(key, Key::Enter | Key::Tab) {
+        Sort::MovesOn
     } else {
         Sort::Typed
     }
@@ -120,11 +127,11 @@ fn cut(events: &[Event]) -> usize {
     for (at, event) in events.iter().enumerate() {
         let this = sort(event);
         match (last, this) {
-            (Sort::Typed, Sort::Chord | Sort::ChordWithText) | (Sort::Chord, Sort::Typed) => {
-                return at;
-            }
             (_, Sort::Other) => {}
-            (_, Sort::Typed | Sort::Chord | Sort::ChordWithText) => last = this,
+            (Sort::Typed, Sort::MovesOn | Sort::Chord | Sort::ChordWithText)
+            | (Sort::Chord, Sort::MovesOn | Sort::Typed)
+            | (Sort::MovesOn, _) => return at,
+            (_, Sort::Typed | Sort::MovesOn | Sort::Chord | Sort::ChordWithText) => last = this,
         }
     }
     events.len()

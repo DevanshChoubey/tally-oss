@@ -120,6 +120,12 @@ pub trait Screen {
         false
     }
 
+    /// Whether this is a company's Home, which is only ever the bottom of the stack: opening it
+    /// closes the screens above. Defaults to no.
+    fn is_home(&self) -> bool {
+        false
+    }
+
     /// Draws the screen and returns what the stack should do next.
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction;
 }
