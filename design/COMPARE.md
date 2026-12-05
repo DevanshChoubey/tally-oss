@@ -1,6 +1,6 @@
 # App against mock
 
-1341 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1344 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -152,6 +152,7 @@
 | light | import.file-missing-choice | 0.5924 |
 | dark | hi.import.file-backed-up | 0.5924 |
 | light | payroll.salary-copy | 0.5925 |
+| hc | home.host-sign-in | 0.5926 |
 | hc | stock-journal.manufacture-unsupported | 0.5926 |
 | dark | payroll.form138-refused | 0.5928 |
 | hc | payroll.salary-tax-pay-loading | 0.5929 |
@@ -460,6 +461,7 @@
 | dark | tds.tcs-details | 0.6632 |
 | hc | payroll.pay-head-refused | 0.6635 |
 | hc | palette.no-results | 0.6639 |
+| light | home.host-sign-in | 0.6640 |
 | light | sales-invoice.print-preview | 0.6648 |
 | hc | price-list.default | 0.6649 |
 | light | gst.recon-explain | 0.6651 |
@@ -467,6 +469,7 @@
 | hc | receipt.default | 0.6651 |
 | light | hi.balance-sheet.default | 0.6652 |
 | dark | sales-invoice.tcs | 0.6653 |
+| dark | home.host-sign-in | 0.6653 |
 | light | hi.sales-invoice.print-preview | 0.6654 |
 | hc | payment.bill-wise | 0.6655 |
 | dark | home.ai-off | 0.6657 |
@@ -3119,6 +3122,18 @@ SSIM 0.5925
 <tr>
 <td><img src="mock-v2/captures/states/light/payroll.salary-copy.webp" width="480" alt="mock light payroll.salary-copy"></td>
 <td><img src="app-captures/light/payroll.salary-copy.webp" width="480" alt="app light payroll.salary-copy"></td>
+</tr>
+</table>
+
+## hc / home.host-sign-in
+
+SSIM 0.5926
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/home.host-sign-in.webp" width="480" alt="mock hc home.host-sign-in"></td>
+<td><img src="app-captures/hc/home.host-sign-in.webp" width="480" alt="app hc home.host-sign-in"></td>
 </tr>
 </table>
 
@@ -6818,6 +6833,18 @@ SSIM 0.6639
 </tr>
 </table>
 
+## light / home.host-sign-in
+
+SSIM 0.6640
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/home.host-sign-in.webp" width="480" alt="mock light home.host-sign-in"></td>
+<td><img src="app-captures/light/home.host-sign-in.webp" width="480" alt="app light home.host-sign-in"></td>
+</tr>
+</table>
+
 ## light / sales-invoice.print-preview
 
 SSIM 0.6648
@@ -6899,6 +6926,18 @@ SSIM 0.6653
 <tr>
 <td><img src="mock-v2/captures/states/dark/sales-invoice.tcs.webp" width="480" alt="mock dark sales-invoice.tcs"></td>
 <td><img src="app-captures/dark/sales-invoice.tcs.webp" width="480" alt="app dark sales-invoice.tcs"></td>
+</tr>
+</table>
+
+## dark / home.host-sign-in
+
+SSIM 0.6653
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/home.host-sign-in.webp" width="480" alt="mock dark home.host-sign-in"></td>
+<td><img src="app-captures/dark/home.host-sign-in.webp" width="480" alt="app dark home.host-sign-in"></td>
 </tr>
 </table>
 

@@ -403,3 +403,22 @@ fn a_secured_company_opens_only_signed_in() {
     assert_eq!(books(&copy), books(&host.lock().unwrap()));
     assert_eq!(copy.signed_in().map(|u| u.name), Some("Ravi".to_owned()));
 }
+
+#[test]
+fn a_joined_computer_signs_in_when_the_keeper_switches_security_on() {
+    let host = kept("secured-later");
+    let (mut copy, _) = join(&host);
+    let right = Password::new("godavari-1");
+    host.lock()
+        .unwrap()
+        .enable_security("Ravi", &right)
+        .unwrap();
+    // The copy never saw security switched on: the keeper gives it nothing more until a user
+    // signs in, and the copy says so.
+    assert!(matches!(copy.catch_up(), Err(ApiError::SignInRequired)));
+    let user = copy.sign_in("Ravi", &right).unwrap();
+    assert_eq!(user.name, "Ravi");
+    assert!(copy.security_enabled(), "the copy has the newest books");
+    let (id, _) = post(&mut copy, None).unwrap();
+    assert!(books(&host.lock().unwrap()).vouchers.contains_key(&id));
+}

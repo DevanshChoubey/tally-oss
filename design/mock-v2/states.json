@@ -2966,6 +2966,13 @@
    "description": "The read-only banner above Home for the Auditor level; what the level disallows (voucher entry, New sale) is not shown."
   },
   {
+   "id": "home.host-sign-in",
+   "kind": "error",
+   "hash": "screen=home&state=host-sign-in",
+   "title": "Home, the sharing computer asks for a sign-in",
+   "description": "Security control was switched on where the company is kept: nothing more comes over until the company is opened again with a user name and password."
+  },
+  {
    "id": "home.host-lost",
    "kind": "error",
    "hash": "screen=home&state=host-lost",

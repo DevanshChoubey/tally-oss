@@ -1,7 +1,8 @@
 //! Round s30: a company open on two computers, as the screens show it.
 //!
-//! Provenance: `derived` from the mock (`SCREENS.lan`, `home.host-lost`, `journal.number-taken`)
-//! and from <https://help.tallysolutions.com/use-voucher-numbering-methods/> (read 2026-12-05).
+//! Provenance: `derived` from the mock (`SCREENS.lan`, `home.host-lost`, `journal.number-taken`,
+//! `home.host-sign-in`) and from <https://help.tallysolutions.com/use-voucher-numbering-methods/>
+//! (read 2026-12-05).
 //! A remote user signs in before the company opens ("Enter your Tally.NET ID and Password to login
 //! for remote access", <https://help.tallysolutions.com/tally-prime/connected-services/remote-access-tally/>,
 //! read 2026-12-05); mock states `lan.join-sign-in` and `lan.join-sign-in-wrong`.
@@ -146,6 +147,26 @@ fn another_computer_sees_what_is_saved_and_says_when_the_keeper_is_gone() {
     drop(shared);
     until(&ctx, &mut shell, "the lost keeper is said", |s| {
         s.app_ctx_mut().joined.as_ref().unwrap().lost.is_some()
+    });
+}
+
+/// Security control switched on where the company is kept: nothing more comes over until a user
+/// signs in, and every screen says so (mock `home.host-sign-in`) instead of counting it as an
+/// answer.
+#[test]
+fn another_computer_is_told_to_sign_in_when_the_keeper_switches_security_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (keeper, shared) = kept(&dir);
+    let (ctx, mut shell) = joined(&shared);
+    let right = Password::new("godavari-1");
+    keeper
+        .door()
+        .run(move |api| api.enable_security("Ravi", &right))
+        .unwrap()
+        .unwrap();
+    until(&ctx, &mut shell, "the sign-in is asked for", |s| {
+        let joined = s.app_ctx_mut().joined.as_ref().unwrap();
+        joined.sign_in.is_some() && joined.lost.is_none()
     });
 }
 

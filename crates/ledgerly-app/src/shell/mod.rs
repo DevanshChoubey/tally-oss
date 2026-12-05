@@ -955,6 +955,14 @@ impl Shell {
             if lost.as_deref().is_some_and(|time| keeper::banner(ui, time)) {
                 self.keeper.now();
             }
+            let sign_in = self
+                .app_ctx
+                .joined
+                .as_ref()
+                .and_then(|j| j.sign_in.as_deref());
+            if let Some(time) = sign_in {
+                keeper::sign_in_banner(ui, time);
+            }
             if let Some(screen) = top {
                 crate::i18n::set_current(&self.app_ctx.tr);
                 self.screen_area = Some(ui.available_rect_before_wrap());
@@ -1114,7 +1122,11 @@ impl Shell {
                         none: self.app_ctx.api.is_none(),
                         kept: match &self.app_ctx.joined {
                             None => sidebar::Kept::Here,
-                            Some(j) if j.lost.is_none() => sidebar::Kept::Elsewhere,
+                            // The mock's footer has no check while the keeper is lost or asks
+                            // for a sign-in (`home.host-lost`, `home.host-sign-in`).
+                            Some(j) if j.lost.is_none() && j.sign_in.is_none() => {
+                                sidebar::Kept::Elsewhere
+                            }
                             Some(_) => sidebar::Kept::Lost,
                         },
                         features: self.app_ctx.books.as_ref().map(|b| b.company.features),

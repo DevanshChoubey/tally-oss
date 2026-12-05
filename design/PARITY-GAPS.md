@@ -2907,6 +2907,9 @@ Where the review's recommendation touches behaviour, the product's documented be
 - **DELIBERATE (look, F-07)** Esc on a sales or purchase invoice: an open list closes first; Esc on an empty line after the first leaves the line for the narration; "discard?" is asked only when the invoice was changed since it opened or was last saved, so a fresh invoice after a save closes on Esc. The product's own Esc on a voucher asks to quit; no help.tallysolutions.com page describing Esc on an empty line was found (search, 2026-12-01), so DESIGN.md section 4 ("the first Esc leaves the field") decides.
 - **DELIBERATE (look, F-04, keys)** when Enter on setup's last field continues, the field gives up the keyboard at once, so a quick second Enter acts on the next step instead of being lost.
 - **DELIBERATE (look, F-11)** an item line's empty Qty is outlined as an error only after the keyboard leaves the line, never on arrival.
+- **DELIBERATE (look, s30)** every badge carries a glyph before its word, a neutral one a ring
+  (DESIGN.md: "Status with an icon and a word"). The mock's `badge()` leaves the glyph out when it is
+  given no icon ("Not imported" on the bank account chooser, "Manual" on Backups).
 
 ## UX review, content and numbers (round s29)
 
@@ -3001,6 +3004,11 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   balance", "Bills receivable"); every report's head ends with Print preview and Export. The sidebar
   keeps "Outstanding", which opens both bill reports.
 - **MATCHES** (F-23) keys that arrive together act in the order they were pressed (`shell::burst`).
+- **MATCHES** (F-23, s30) the Enter that answers "Save?" is taken by the voucher itself, not by the
+  narration. An Enter that came in the frame before the narration took the keyboard back was lost
+  (`u4_voucher_entry::the_second_enter_saves_when_it_comes_in_the_very_next_frame` failed before the
+  fix). This is the likely cause of a quick second Enter lost on the first save of a session in the
+  running app; the running app was not walked again after the fix.
 - **MATCHES** (F-25) F3 opens the company switch also when there is no other company, and offers to
   create one (mock `start.switch-empty`).
 - **MATCHES** (F-27) the open company is marked "Open now" in the company switch.
@@ -3037,13 +3045,21 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   2026-12-05. Open a shared company asks for the user name and password after the code (mock
   `lan.join-sign-in`, `lan.join-sign-in-wrong`). A computer that has not said hello, or whose hello was
   refused, is answered nothing.
+- **MATCHES** when security control is switched on while another computer has the company open, that
+  computer is given nothing more until a user signs in, and every screen says to close the company and
+  open it again with a user name and password (mock `home.host-sign-in`); the books stay readable as
+  they were.
 
 ## Round s30: performance on large companies (spec section 8)
 
 Measured 2026-12-05 on the development machine (Linux, release build), with
 `ledgerly-conformance/benches/company_file.rs` (`LEDGERLY_BENCH_VOUCHERS`) and
-`ledgerly-app/benches/type_ahead.rs`. No help.tallysolutions.com page gives the product's timings,
-so the targets are the spec's own.
+`ledgerly-app/benches/type_ahead.rs`. A web search on 2026-12-05 found help pages on troubleshooting
+performance (<https://help.tallysolutions.com/checklist-for-troubleshooting-performance-issues-of-tallyprime/>,
+<https://help.tallysolutions.com/tallyprime-server-guide-for-optimised-performance/>) that name what
+slows loading (data size, users) but give no timings. A tallysolutions.com marketing article
+("can your accounting software handle high transaction volumes") has a table of report times by
+voucher count, with no test conditions; it is not used. So the targets are the spec's own.
 
 | Target (spec section 8) | 100,000 vouchers | 1,000,000 vouchers |
 |---|---|---|

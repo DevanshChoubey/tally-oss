@@ -3,6 +3,7 @@
 
 use egui::{Align2, Area, Context, Frame, Id, Margin, Order, RichText, Role, Sense, Stroke, vec2};
 
+use super::icon::{Icon, icon_sized};
 use super::{a11y, bold_font, keycap::keycap};
 use crate::theme::{self, RADIUS_M, TEXT_BODY, border_width};
 
@@ -39,6 +40,8 @@ pub fn toast(ctx: &Context, text: &str, action: Option<&str>) -> ToastOutcome {
                     ui.set_max_width(MAX_WIDTH);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 10.0;
+                        // The mock's toast opens with a check (`toast()`, index.html:1442).
+                        icon_sized(ui, Icon::Check, t.surface, 16.0);
                         ui.add(
                             egui::Label::new(RichText::new(text).size(TEXT_BODY).color(t.surface))
                                 .wrap(),

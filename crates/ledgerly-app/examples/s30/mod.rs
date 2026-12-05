@@ -241,6 +241,17 @@ fn several_computers() -> Vec<Shot> {
             .app(|app| keep_elsewhere(app, Some("11:32")))
             .wait(10)
             .expect("Home", None),
+        shot("home.host-sign-in", &[])
+            .wait(60)
+            .hold_worker()
+            .app(|app| {
+                keep_elsewhere(app, None);
+                if let Some(joined) = app.joined.as_mut() {
+                    joined.sign_in = Some("11:32".to_owned());
+                }
+            })
+            .wait(10)
+            .expect("Home", None),
         // Another computer saves the next journal while this one is typed.
         shot("journal.number-taken", &[(Key::F7, NONE)])
             .wait(30)
@@ -280,6 +291,7 @@ fn keep_elsewhere(app: &mut AppCtx, lost: Option<&str>) {
     app.joined = Some(Joined {
         address: ADDRESS.to_owned(),
         lost: lost.map(str::to_owned),
+        sign_in: None,
     });
 }
 

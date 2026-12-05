@@ -91,6 +91,8 @@ pub struct BackupScreen {
     restore_to: String,
     job: Option<Ticket<Done>>,
     notice: Option<(NoteKind, String)>,
+    /// The notice is a restore's outcome, whose first sentence is bold (index.html:3720-3721).
+    notice_lead: bool,
     pref_dir: Option<PathBuf>,
     update_on: bool,
     pref_error: Option<String>,
@@ -144,6 +146,7 @@ impl BackupScreen {
             restore_to: String::new(),
             job: None,
             notice: None,
+            notice_lead: false,
             pref_dir,
             update_on,
             pref_error,
@@ -263,6 +266,7 @@ impl BackupScreen {
             };
             self.job = None;
             let tr = crate::i18n::current();
+            self.notice_lead = matches!(done, Some(Done::Restored(_)));
             self.notice = match done {
                 Some(Done::Saved(Ok(()))) => Some((NoteKind::Ok, tr.t("backup.notice.saved"))),
                 Some(Done::Taken(Ok(path))) => Some((
@@ -1109,7 +1113,11 @@ impl Screen for BackupScreen {
                     return ScreenAction::Stay;
                 }
                 if let Some((kind, text)) = &self.notice {
-                    note(ui, *kind, text);
+                    if self.notice_lead {
+                        crate::ui::note::note_lead(ui, *kind, text);
+                    } else {
+                        note(ui, *kind, text);
+                    }
                     ui.add_space(12.0);
                 }
                 self.draw_backup(ui, ctx);

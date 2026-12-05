@@ -153,12 +153,12 @@ loaded and unsupported, masters empty and loading variants.
 
 ## Round s30 recapture (2026-12-05)
 
-Every registered app state was captured again in light, dark and high contrast (448 each, 1344 in
+Every registered app state was captured again in light, dark and high contrast (449 each, 1347 in
 all) with `design/app-captures/capture.sh` under Xephyr, and the cold-start audit set with
-`--audit`. `design/COMPARE.md` pairs 1341 of them with the mock. New since S12b, each with a mock
+`--audit`. `design/COMPARE.md` pairs 1344 of them with the mock. New since S12b, each with a mock
 state captured in three themes: `lan.off`, `lan.on-empty`, `lan.on`, `lan.stop-ask`, `lan.join`,
 `lan.join-connecting`, `lan.join-wrong-code`, `lan.join-unreachable`, `lan.join-sign-in`,
-`lan.join-sign-in-wrong`, `lan.joined`, `home.host-lost`, `journal.number-taken`,
+`lan.join-sign-in-wrong`, `lan.joined`, `home.host-lost`, `home.host-sign-in`, `journal.number-taken`,
 `payment.create-ledger`, `sales-invoice.create-item`.
 
 Mock states with no app capture (32 per theme):

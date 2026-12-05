@@ -827,6 +827,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "security.encrypt", "kind": "happy", "hash": "screen=security&state=encrypt", "title": "Encrypt the company file", "description": "The vault password, typed twice."},
 {"id": "security.recovery-key", "kind": "happy", "hash": "screen=security&state=recovery-key", "title": "Recovery key, shown once", "description": "The file is encrypted; the recovery key is shown once and saved nowhere."},
 {"id": "home.auditor", "kind": "happy", "hash": "screen=home&state=auditor", "title": "Home, signed in as the auditor", "description": "The read-only banner above Home for the Auditor level; what the level disallows (voucher entry, New sale) is not shown."},
+ {"id":"home.host-sign-in","kind":"error","hash":"screen=home&state=host-sign-in","title":"Home, the sharing computer asks for a sign-in","description":"Security control was switched on where the company is kept: nothing more comes over until the company is opened again with a user name and password."},
  {"id":"home.host-lost","kind":"error","hash":"screen=home&state=host-lost","title":"Home, the sharing computer does not answer","description":"A shared company whose computer is gone: the books can be read as they were, nothing can be saved."},
 {"id": "ca.export", "kind": "happy", "hash": "screen=ca&state=export", "title": "Export to XML", "description": "Masters and vouchers written for another program's import, with everything left out listed."},
 {"id": "ca.sheet-import", "kind": "happy", "hash": "screen=ca&state=sheet-import", "title": "Import from a spreadsheet", "description": "Column mapping, a saved template and the preview with each exception beside its row."},
@@ -1420,7 +1421,7 @@ function renderShell(p,def,state){
    (bare&&!['keys','ai-settings','setup'].includes(id)
      ?`<button disabled aria-disabled="true" title="Open a company first">${ic(i)}<span class="lbl">${esc(l)}</span>${k?kb(k):''}</button>`
      :`<button data-go="${hashFor(id)}" ${cur===id?'aria-current="page"':''} title="${esc(l)}${k?' ('+k+')':''}">${ic(i)}<span class="lbl">${esc(l)}</span>${cnt&&tier!=='off'&&qcount?`<span class="count">${qcount}</span>`:''}${k?kb(k):''}</button>`)).join('')).join('')+
-   `<div class="foot">Engine 0.1 mock · rule pack 2026.11 (illustrative)${bare?'':`<br>Saved on ${(p.screen==='lan'&&state==='joined')||state==='host-lost'?'another':'this'} computer ${state==='host-lost'?'':ic('check')}`}</div>`;
+   `<div class="foot">Engine 0.1 mock · rule pack 2026.11 (illustrative)${bare?'':`<br>Saved on ${(p.screen==='lan'&&state==='joined')||state==='host-lost'||state==='host-sign-in'?'another':'this'} computer ${state==='host-lost'||state==='host-sign-in'?'':ic('check')}`}</div>`;
 }
 function renderKeys(list){
   const alt=document.body.dataset.mod;
@@ -1588,6 +1589,9 @@ SCREENS.home = {title:'Home',default:'default',
   }
   /* s30: a company shared by another computer, and that computer does not answer. */
   if(st==='host-lost') return `<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span style="flex:1"><b>The computer that keeps this company does not answer.</b> You can read the books as they were at 11:32; nothing can be saved until it is back.</span><button class="btn">Connect again ${kb('Alt+R')}</button></div>`+SCREENS.home.render('default',p);
+  /* s30: security control switched on where the company is kept: a user signs in before anything more of it
+     comes over (remote-access-tally, read 2026-12-05), so the company is opened again with the sign-in. */
+  if(st==='host-sign-in') return `<div class="note warn" role="alert" style="margin-bottom:12px">${ic('alert')}<span style="flex:1"><b>The computer that keeps this company now asks for a sign-in.</b> You can read the books as they were at 11:32; nothing more comes over until you close the company and open it again with your user name and password.</span></div>`+SCREENS.home.render('default',p);
   if(st==='loading-unnamed') return skelCards('Loading Home'); /* no name is known, so no head names the company */
   if(st==='loading') return `${phead(null,'Opening Godavari Drip &amp; Pump Works','Loading balances and projections. Figures appear once they are worked out from the books.')}
     ${skelCards('Loading Home')}`;
