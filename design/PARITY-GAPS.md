@@ -3028,3 +3028,30 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   keeps the file. The product asks for exclusive access for restore and rewrite (the same FAQ).
 - **DELIBERATE** when that computer does not answer, every screen says so, the books stay readable as they
   were, and nothing can be saved.
+
+## Round s30: performance on large companies (spec section 8)
+
+Measured 2026-12-05 on the development machine (Linux, release build), with
+`ledgerly-conformance/benches/company_file.rs` (`LEDGERLY_BENCH_VOUCHERS`) and
+`ledgerly-app/benches/type_ahead.rs`. No help.tallysolutions.com page gives the product's timings,
+so the targets are the spec's own.
+
+| Target (spec section 8) | 100,000 vouchers | 1,000,000 vouchers |
+|---|---|---|
+| Open, cold start < 1.5 s | 0.32 s | **4.4 s, NOT MET** |
+| Voucher save p95 < 30 ms | 18 ms (104 ms before this round) | **99 ms, NOT MET** |
+| Trial balance, BS, P&L < 300 ms | 3 to 24 ms | 104 to 149 ms |
+| Type-ahead over 50k ledgers < 16 ms | 7.5 ms, slowest keystroke of 37 | (does not depend on vouchers) |
+| Memory < 500 MB | 240 MB | **2.3 GB peak, NOT MET** |
+| Books handed to the screens (our own 16 ms frame) | 43 ms | **457 ms, NOT MET** |
+
+- **BUILT** a save no longer copies every voucher to check physical counts unless the change has
+  stock lines, before or after; numbering goes over the books once, not three times.
+- **NOT MET** at 1,000,000 vouchers. The books are held whole in memory and every save still makes
+  one pass over the vouchers (numbering) and applies the change to the whole set; opening reads
+  every voucher. Meeting the targets needs indexes kept beside the books (next number per type,
+  series and period; bills per ledger) and screens that read the books without a copy. Each index
+  must change at every place a voucher changes (commands, the store's follow and replay, the live
+  import), so a missed place would show a wrong number; it was not started in this round.
+- The 2.3 GB peak includes building and writing the synthetic company in the same process, so the
+  app's own footprint is lower; it was not measured apart.
