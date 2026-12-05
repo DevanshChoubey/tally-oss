@@ -224,8 +224,8 @@ fn books() -> Books {
         company: company(),
         masters,
         vouchers: vouchers().into_iter().map(|v| (v.id, v)).collect(),
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     }
 }
 

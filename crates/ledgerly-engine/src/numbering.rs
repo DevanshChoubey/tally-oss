@@ -17,7 +17,9 @@
 //! Sales invoices of a GST company are checked against CGST Rules 2017, rule 46(b): at most 16
 //! characters, made of letters, digits, hyphen and slash.
 
-use ledgerly_core::{Date, FinancialYear, Month};
+use std::collections::{BTreeMap, BTreeSet};
+
+use ledgerly_core::{Date, FinancialYear, Month, VoucherId, VoucherTypeId};
 use ledgerly_model::{
     BaseVoucherKind, Books, NumberingMethod, RestartPeriod, Voucher, VoucherType,
 };
@@ -46,11 +48,19 @@ fn invalid(field: &str, reason: impl Into<String>) -> EngineError {
 }
 
 fn period_key(restart: RestartPeriod, date: Date, books: &Books) -> Result<PeriodKey, EngineError> {
+    period_key_at(restart, date, books.company.fy_start)
+}
+
+/// [`period_key`] for a company whose financial year starts on `fy_start`.
+fn period_key_at(
+    restart: RestartPeriod,
+    date: Date,
+    fy_start: Date,
+) -> Result<PeriodKey, EngineError> {
     match restart {
         RestartPeriod::Never => Ok(PeriodKey::Always),
         RestartPeriod::Monthly => Ok(PeriodKey::Month(date.year(), date.month())),
         RestartPeriod::Yearly => {
-            let fy_start = books.company.fy_start;
             if fy_start.month() != Month::April || fy_start.day() != 1 {
                 return Err(invalid(
                     "numbering",
@@ -137,6 +147,31 @@ pub fn next_number(
     date: Date,
     books: &Books,
 ) -> Result<String, EngineError> {
+    next_number_with(vt, series, date, books, None)
+}
+
+/// [`next_number`], with the highest counter in use read from `numbers` when it can tell: the
+/// number is the same as [`next_number`] gives, refusals included (round s31).
+///
+/// # Errors
+/// As [`next_number`].
+pub fn next_number_indexed(
+    vt: &VoucherType,
+    series: Option<&str>,
+    date: Date,
+    books: &Books,
+    numbers: &NumberIndex,
+) -> Result<String, EngineError> {
+    next_number_with(vt, series, date, books, Some(numbers))
+}
+
+pub(crate) fn next_number_with(
+    vt: &VoucherType,
+    series: Option<&str>,
+    date: Date,
+    books: &Books,
+    numbers: Option<&NumberIndex>,
+) -> Result<String, EngineError> {
     let cfg = &vt.numbering;
     match cfg.method {
         NumberingMethod::Automatic => {}
@@ -170,19 +205,10 @@ pub fn next_number(
     }
 
     let key = period_key(cfg.restart, date, books)?;
-    let mut highest: u64 = 0;
-    for v in books.vouchers.values() {
-        if !in_scope(v, vt, series, key, books)? {
-            continue;
-        }
-        let counter = match &v.number {
-            Some(n) => counter_of(n, &cfg.prefix, &cfg.suffix)?,
-            None => None,
-        };
-        if let Some(c) = counter {
-            highest = highest.max(c);
-        }
-    }
+    let highest = match numbers.and_then(|n| n.highest(vt, series, key, books)) {
+        Some(highest) => highest,
+        None => highest_by_scan(vt, series, key, books)?,
+    };
     let counter = highest
         .checked_add(1)
         .ok_or_else(|| invalid("number", "the counter cannot go higher"))?;
@@ -205,4 +231,397 @@ pub fn next_number(
     // counter in scope is at most `highest`, one less. One pass keeps a save on a large company
     // within spec section 8's 30 ms.
     Ok(number)
+}
+
+/// The highest counter in use in the scope, over every voucher of the books.
+fn highest_by_scan(
+    vt: &VoucherType,
+    series: Option<&str>,
+    key: PeriodKey,
+    books: &Books,
+) -> Result<u64, EngineError> {
+    let cfg = &vt.numbering;
+    let mut highest: u64 = 0;
+    for v in books.vouchers.values() {
+        if !in_scope(v, vt, series, key, books)? {
+            continue;
+        }
+        let counter = match &v.number {
+            Some(n) => counter_of(n, &cfg.prefix, &cfg.suffix)?,
+            None => None,
+        };
+        if let Some(c) = counter {
+            highest = highest.max(c);
+        }
+    }
+    Ok(highest)
+}
+
+/// The numbers the vouchers of the books use, kept beside the books so that a new number and a
+/// check that a number is free do not read every voucher (round s31; spec section 8, a save within
+/// 30 ms on a company of 1,000,000 vouchers).
+///
+/// It is built from the books with [`NumberIndex::build`] and kept current with
+/// [`NumberIndex::forget`] and [`NumberIndex::note`] at every voucher the books change. It only
+/// ever shortens the work, never changes an answer:
+/// - the highest counter of a scope is read from it only when every voucher of the type was read
+///   with the type's current prefix, suffix and restart and the company's current financial year,
+///   and no number of the scope has a counter too long to read; otherwise the books are read as
+///   before, which also gives the refusal;
+/// - a number found in it is checked against the voucher in the books before it is called taken.
+///
+/// The API compares it with one built from a full replay of the log after every save in a debug
+/// build, as it does the books.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NumberIndex {
+    /// The start of the financial year the periods were worked out with.
+    fy_start: Option<Date>,
+    /// The format each type's counters were read with, and how many numbered vouchers of the
+    /// type were read with it.
+    formats: BTreeMap<VoucherTypeId, (Format, u64)>,
+    /// Types whose vouchers could not all be read the same way: the books are read for them.
+    unread: BTreeSet<VoucherTypeId>,
+    /// How many vouchers use each counter, per type, series and period.
+    counters: BTreeMap<ScopeKey, BTreeMap<u64, u32>>,
+    /// How many numbers of each scope have a counter too long to read.
+    too_long: BTreeMap<ScopeKey, u32>,
+    /// Every numbered voucher, under a hash of its type, series and number.
+    numbers: BTreeSet<(u64, VoucherId)>,
+}
+
+/// What a counter is read with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Format {
+    prefix: String,
+    suffix: String,
+    restart: RestartPeriod,
+}
+
+impl Format {
+    fn of(vt: &VoucherType) -> Self {
+        Format {
+            prefix: vt.numbering.prefix.clone(),
+            suffix: vt.numbering.suffix.clone(),
+            restart: vt.numbering.restart,
+        }
+    }
+}
+
+/// A type, series and numbering period.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct ScopeKey {
+    type_id: VoucherTypeId,
+    series: Option<String>,
+    period: (i32, u8),
+}
+
+impl ScopeKey {
+    fn new(type_id: VoucherTypeId, series: Option<&str>, key: PeriodKey) -> Self {
+        ScopeKey {
+            type_id,
+            series: series.map(str::to_owned),
+            period: period_of(key),
+        }
+    }
+}
+
+/// A numbering period as a comparable pair.
+fn period_of(key: PeriodKey) -> (i32, u8) {
+    match key {
+        PeriodKey::Always => (i32::MIN, 0),
+        PeriodKey::Year(y) => (y, 0),
+        PeriodKey::Month(y, m) => (y, u8::from(m)),
+    }
+}
+
+/// A voucher's type, series, period, and its counter (`None`: too long to read).
+type Scoped<'a> = (VoucherTypeId, Option<&'a str>, (i32, u8), Option<u64>);
+
+/// What one thread of [`NumberIndex::build`] read from its share of the vouchers.
+struct Read<'a> {
+    hashes: Vec<(u64, VoucherId)>,
+    /// How many numbered vouchers of each known type were read.
+    formats: BTreeMap<VoucherTypeId, u64>,
+    unread: Vec<VoucherTypeId>,
+    scoped: Vec<Scoped<'a>>,
+    failed: bool,
+}
+
+impl Read<'_> {
+    fn failed() -> Self {
+        Read {
+            hashes: Vec::new(),
+            formats: BTreeMap::new(),
+            unread: Vec::new(),
+            scoped: Vec::new(),
+            failed: true,
+        }
+    }
+}
+
+/// [`NumberIndex::note`] of each of `vouchers`, in the form [`NumberIndex::build`] merges.
+fn read_numbers<'a>(vouchers: &[&'a Voucher], books: &Books, fy_start: Date) -> Read<'a> {
+    let mut read = Read {
+        hashes: Vec::with_capacity(vouchers.len()),
+        formats: BTreeMap::new(),
+        unread: Vec::new(),
+        scoped: Vec::with_capacity(vouchers.len()),
+        failed: false,
+    };
+    for v in vouchers {
+        let Some(number) = v.number.as_deref() else {
+            continue;
+        };
+        read.hashes
+            .push((number_hash(v.type_id, v.series.as_deref(), number), v.id));
+        let Some(vt) = books.masters.voucher_types.get(&v.type_id) else {
+            read.unread.push(v.type_id);
+            continue;
+        };
+        let count = read.formats.entry(v.type_id).or_insert(0);
+        *count = count.saturating_add(1);
+        let cfg = &vt.numbering;
+        let Ok(key) = period_key_at(cfg.restart, v.date, fy_start) else {
+            read.unread.push(v.type_id);
+            continue;
+        };
+        let counter = match counter_of(number, &cfg.prefix, &cfg.suffix) {
+            Ok(None) => continue,
+            Ok(Some(c)) => Some(c),
+            Err(_) => None,
+        };
+        read.scoped
+            .push((v.type_id, v.series.as_deref(), period_of(key), counter));
+    }
+    read
+}
+
+/// The hash a number is kept under: of its type, series and text.
+fn number_hash(type_id: VoucherTypeId, series: Option<&str>, number: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    type_id.0.hash(&mut h);
+    series.hash(&mut h);
+    number.hash(&mut h);
+    h.finish()
+}
+
+impl NumberIndex {
+    /// The numbers of every voucher of `books`: what [`NumberIndex::note`] of each voucher in turn
+    /// gives, worked out on several threads for a large company.
+    #[must_use]
+    pub fn build(books: &Books) -> Self {
+        let fy_start = books.company.fy_start;
+        let vouchers: Vec<&Voucher> = books.vouchers.values().collect();
+        let threads = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZeroUsize::get)
+            .clamp(1, 8);
+        let size = vouchers.len().div_ceil(threads).max(1);
+        let parts: Vec<Read<'_>> = std::thread::scope(|scope| {
+            let running: Vec<_> = vouchers
+                .chunks(size)
+                .map(|chunk| scope.spawn(move || read_numbers(chunk, books, fy_start)))
+                .collect();
+            running
+                .into_iter()
+                .map(|t| t.join().unwrap_or_else(|_| Read::failed()))
+                .collect()
+        });
+        let mut index = NumberIndex {
+            fy_start: Some(fy_start),
+            ..NumberIndex::default()
+        };
+        let mut hashes = Vec::with_capacity(vouchers.len());
+        let mut scoped = Vec::with_capacity(vouchers.len());
+        for part in parts {
+            if part.failed {
+                // A thread stopped: every type is read from the books.
+                index
+                    .unread
+                    .extend(books.masters.voucher_types.keys().copied());
+                index.unread.extend(vouchers.iter().map(|v| v.type_id));
+            }
+            hashes.extend(part.hashes);
+            scoped.extend(part.scoped);
+            index.unread.extend(part.unread);
+            for (type_id, count) in part.formats {
+                let Some(vt) = books.masters.voucher_types.get(&type_id) else {
+                    continue;
+                };
+                let entry = index
+                    .formats
+                    .entry(type_id)
+                    .or_insert_with(|| (Format::of(vt), 0));
+                entry.1 = entry.1.saturating_add(count);
+            }
+        }
+        hashes.sort_unstable();
+        index.numbers = hashes.into_iter().collect();
+        scoped.sort_unstable();
+        // Sorted, the entries of one scope are together, and its counters in order.
+        let mut rest = scoped.as_slice();
+        while let Some(&(type_id, series, period, _)) = rest.first() {
+            let end = rest
+                .iter()
+                .position(|e| (e.0, e.1, e.2) != (type_id, series, period))
+                .unwrap_or(rest.len());
+            let (same, after) = rest.split_at(end);
+            rest = after;
+            let scope = ScopeKey {
+                type_id,
+                series: series.map(str::to_owned),
+                period,
+            };
+            let too_long = same.iter().take_while(|e| e.3.is_none()).count();
+            if too_long > 0 {
+                index
+                    .too_long
+                    .insert(scope.clone(), u32::try_from(too_long).unwrap_or(u32::MAX));
+            }
+            let mut counts: Vec<(u64, u32)> = Vec::new();
+            for counter in same.iter().filter_map(|e| e.3) {
+                match counts.last_mut() {
+                    Some((last, n)) if *last == counter => *n = n.saturating_add(1),
+                    Some(_) | None => counts.push((counter, 1)),
+                }
+            }
+            if !counts.is_empty() {
+                index.counters.insert(scope, counts.into_iter().collect());
+            }
+        }
+        index
+    }
+
+    /// Adds voucher `v`, as it is now in `books`.
+    pub fn note(&mut self, v: &Voucher, books: &Books) {
+        if self.fy_start != Some(books.company.fy_start) {
+            // The periods were worked out for another year start: read the books for this type.
+            self.unread.insert(v.type_id);
+        }
+        self.change(v, books.masters.voucher_types.get(&v.type_id), true);
+    }
+
+    /// Takes voucher `v` out, as it was when it was added; `books` are the books it was in.
+    pub fn forget(&mut self, v: &Voucher, books: &Books) {
+        self.change(v, books.masters.voucher_types.get(&v.type_id), false);
+    }
+
+    fn change(&mut self, v: &Voucher, vt: Option<&VoucherType>, add: bool) {
+        let Some(number) = v.number.as_deref() else {
+            return;
+        };
+        let hashed = (number_hash(v.type_id, v.series.as_deref(), number), v.id);
+        if add {
+            self.numbers.insert(hashed);
+        } else if !self.numbers.remove(&hashed) {
+            self.unread.insert(v.type_id);
+        }
+        let (Some(vt), Some(fy_start)) = (vt, self.fy_start) else {
+            self.unread.insert(v.type_id);
+            return;
+        };
+        let format = Format::of(vt);
+        match self.formats.get_mut(&v.type_id) {
+            Some((held, _)) if *held != format => {
+                self.unread.insert(v.type_id);
+                return;
+            }
+            Some((_, count)) if add => *count = count.saturating_add(1),
+            Some((_, count)) => {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    self.formats.remove(&v.type_id);
+                }
+            }
+            None if add => {
+                self.formats.insert(v.type_id, (format.clone(), 1));
+            }
+            None => {
+                self.unread.insert(v.type_id);
+                return;
+            }
+        }
+        let Ok(key) = period_key_at(format.restart, v.date, fy_start) else {
+            self.unread.insert(v.type_id);
+            return;
+        };
+        let scope = ScopeKey::new(v.type_id, v.series.as_deref(), key);
+        match counter_of(number, &format.prefix, &format.suffix) {
+            Ok(None) => {}
+            Ok(Some(counter)) => {
+                let counts = self.counters.entry(scope.clone()).or_default();
+                let count = counts.entry(counter).or_insert(0);
+                if add {
+                    *count = count.saturating_add(1);
+                } else if *count == 0 {
+                    self.unread.insert(v.type_id);
+                } else {
+                    *count -= 1;
+                }
+                if *count == 0 {
+                    counts.remove(&counter);
+                }
+                if counts.is_empty() {
+                    self.counters.remove(&scope);
+                }
+            }
+            Err(_) => {
+                let count = self.too_long.entry(scope.clone()).or_insert(0);
+                if add {
+                    *count = count.saturating_add(1);
+                } else if *count == 0 {
+                    self.unread.insert(v.type_id);
+                } else {
+                    *count -= 1;
+                }
+                if *count == 0 {
+                    self.too_long.remove(&scope);
+                }
+            }
+        }
+    }
+
+    /// The highest counter in use in the scope, when the index can tell it exactly.
+    fn highest(
+        &self,
+        vt: &VoucherType,
+        series: Option<&str>,
+        key: PeriodKey,
+        books: &Books,
+    ) -> Option<u64> {
+        if self.fy_start != Some(books.company.fy_start) || self.unread.contains(&vt.id) {
+            return None;
+        }
+        if self
+            .formats
+            .get(&vt.id)
+            .is_some_and(|(held, _)| *held != Format::of(vt))
+        {
+            return None;
+        }
+        let scope = ScopeKey::new(vt.id, series, key);
+        if self.too_long.contains_key(&scope) {
+            return None;
+        }
+        Some(
+            self.counters
+                .get(&scope)
+                .and_then(|counts| counts.keys().next_back().copied())
+                .unwrap_or(0),
+        )
+    }
+
+    /// The vouchers that may hold `number` in the type and series: every voucher that does is
+    /// among them; the caller checks each against the books.
+    pub(crate) fn holders(
+        &self,
+        type_id: VoucherTypeId,
+        series: Option<&str>,
+        number: &str,
+    ) -> impl Iterator<Item = VoucherId> + '_ {
+        let h = number_hash(type_id, series, number);
+        self.numbers
+            .range((h, VoucherId(0))..=(h, VoucherId(u64::MAX)))
+            .map(|(_, id)| *id)
+    }
 }

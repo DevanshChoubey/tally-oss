@@ -221,7 +221,7 @@ fn a_cancelled_dollar_voucher_keeps_no_dollar_amounts_after_reopening() {
     let Outcome::Value(books) = api.books().unwrap() else {
         panic!("books unsupported");
     };
-    assert_eq!(books.vouchers[&vid].forex, Vec::new());
+    assert_eq!(books.vouchers.get(&vid).unwrap().forex, Vec::new());
     assert!(api.rebuild_check().unwrap().is_match());
     // No voucher uses the dollar now; only the ledger kept in it blocks the delete.
     let refused = api.execute(Command::Currency(CurrencyCommand::Delete(id)));

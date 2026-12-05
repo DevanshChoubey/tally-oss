@@ -121,9 +121,10 @@ fn books_with(vouchers: Vec<Voucher>) -> Books {
         vouchers: vouchers
             .into_iter()
             .map(|v| (v.id, v))
-            .collect::<BTreeMap<_, _>>(),
-        postings: vec![],
-        stock_moves: vec![],
+            .collect::<BTreeMap<_, _>>()
+            .into(),
+        postings: vec![].into(),
+        stock_moves: vec![].into(),
     }
 }
 

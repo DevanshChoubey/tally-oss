@@ -27,7 +27,7 @@ use ledgerly_engine::upgrade::{PredefinedStep, predefined_ledgers_upgrade};
 use ledgerly_store::Event;
 
 use crate::error::ApiError;
-use crate::events::read_all;
+use crate::events::newest;
 use crate::facade::Api;
 
 /// The version of this build.
@@ -105,8 +105,8 @@ impl Api {
     /// engine refuses a predefined ledger; [`ApiError::BackupSetting`] as for
     /// [`Api::backup_settings`].
     pub fn upgrade(&mut self) -> Result<Option<UpgradeReport>, ApiError> {
-        let records = read_all(self.store())?;
-        let Some(newest) = records.last() else {
+        // Only the newest record says which build wrote the file last.
+        let Some(newest) = newest(self.store())? else {
             return Ok(None);
         };
         let from_version = newest.meta.app_version.clone();

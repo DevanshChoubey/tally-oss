@@ -216,7 +216,7 @@ fn intra_and_inter_state_sales_of_10000_at_18_percent() {
     assert_eq!(net_of(&b, ids::LEDGER_IGST, 8), -180_000);
     assert_eq!(net_of(&b, ids::LEDGER_SALES_INTERSTATE, 8), -1_000_000);
     assert_eq!(net_of(&b, ids::LEDGER_SHREE_GANESH, 8), 1_180_000);
-    let inter = &b.vouchers[&VoucherId(8)];
+    let inter = &b.vouchers.get(&VoucherId(8)).unwrap();
     assert_eq!(inter.place_of_supply.map(StateCode::get), Some(29));
 }
 
@@ -226,10 +226,10 @@ fn rate_change_vouchers_straddle_22_september_2025() {
     // one with both on 23 Sep 2025. Tax lines are deliberately absent: the rate depends on the
     // rule pack (G12) and Q1 cannot derive it.
     let b = books_small();
-    let a = &b.vouchers[&VoucherId(17)];
+    let a = &b.vouchers.get(&VoucherId(17)).unwrap();
     assert_eq!(a.date, date(Month::September, 23));
     assert_eq!(a.supply_date, Some(date(Month::September, 21)));
-    let c = &b.vouchers[&VoucherId(18)];
+    let c = &b.vouchers.get(&VoucherId(18)).unwrap();
     assert_eq!(c.date, date(Month::September, 23));
     assert!(c.supply_date.is_none() || c.supply_date == Some(date(Month::September, 23)));
     for v in [a, c] {
@@ -242,8 +242,8 @@ fn rate_change_vouchers_straddle_22_september_2025() {
 fn receipt_settles_a_bill_that_an_earlier_sale_opened() {
     // provenance: derived. V7 opens bill INV/25-26/0003 for 11,800; V9 receipt settles it Against.
     let b = books_small();
-    let sale = &b.vouchers[&VoucherId(7)];
-    let receipt = &b.vouchers[&VoucherId(9)];
+    let sale = &b.vouchers.get(&VoucherId(7)).unwrap();
+    let receipt = &b.vouchers.get(&VoucherId(9)).unwrap();
     let opened: Vec<_> = sale
         .ledger_lines
         .iter()

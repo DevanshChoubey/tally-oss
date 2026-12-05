@@ -490,9 +490,9 @@ pub(crate) fn synth_books(shape: Shape) -> Result<Books, SynthError> {
     Ok(Books {
         company: company()?,
         masters,
-        vouchers,
-        postings,
-        stock_moves: Vec::new(),
+        vouchers: vouchers.into(),
+        postings: postings.into(),
+        stock_moves: Vec::new().into(),
     })
 }
 

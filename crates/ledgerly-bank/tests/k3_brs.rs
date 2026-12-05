@@ -169,8 +169,8 @@ fn books_with(opening: SignedAmount, bank: bool, vouchers: Vec<Voucher>) -> Book
         company,
         masters,
         vouchers: vouchers.into_iter().map(|v| (v.id, v)).collect(),
-        postings,
-        stock_moves: Vec::new(),
+        postings: postings.into(),
+        stock_moves: Vec::new().into(),
     }
 }
 

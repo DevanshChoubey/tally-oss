@@ -31,6 +31,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{BatchId, Date, StockItemId, TallyRef, Unsupported, VoucherId};
+use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{Books, MasterSnapshot, Masters, Voucher};
 use ledgerly_store::Event;
 
@@ -50,7 +51,7 @@ pub struct Rebased {
 #[derive(Default)]
 struct Fresh {
     masters: Masters,
-    vouchers: BTreeMap<VoucherId, Voucher>,
+    vouchers: SharedMap<VoucherId, Voucher>,
 }
 
 /// Compares the mapped export `events` (from [`crate::mapping::map_onto`] over `base`, with the
@@ -176,7 +177,7 @@ fn diff_vouchers(
     fin: &Masters,
     lock: Option<Date>,
     out: &mut Vec<Event>,
-) -> Result<BTreeMap<VoucherId, Voucher>, Unsupported> {
+) -> Result<SharedMap<VoucherId, Voucher>, Unsupported> {
     let mut vouchers = base.vouchers.clone();
     for (id, v) in &fresh.vouchers {
         if let Some(before) = base.vouchers.get(id) {
@@ -585,13 +586,16 @@ fn missing(fresh: &Fresh, base: &Books) -> Vec<ImportWarning> {
         |x| format!("voucher type '{}'", x.name),
         &mut out,
     );
-    gone(
-        &fresh.vouchers,
-        &base.vouchers,
-        |x| x.tally.as_ref(),
-        |x| describe_voucher(b, x),
-        &mut out,
-    );
+    for (id, v) in &base.vouchers {
+        if v.tally.is_some() && !fresh.vouchers.contains_key(id) {
+            out.push(ImportWarning {
+                place: describe_voucher(b, v),
+                message: "it is no longer in the other program's export; it was kept in these \
+                          books"
+                    .to_owned(),
+            });
+        }
+    }
     out
 }
 

@@ -97,9 +97,9 @@ fn books(postings: Vec<Posting>) -> Books {
             negative_stock: NegativeStockPolicy::Block,
         },
         masters,
-        vouchers: BTreeMap::new(),
-        postings,
-        stock_moves: Vec::new(),
+        vouchers: BTreeMap::new().into(),
+        postings: postings.into(),
+        stock_moves: Vec::new().into(),
     }
 }
 

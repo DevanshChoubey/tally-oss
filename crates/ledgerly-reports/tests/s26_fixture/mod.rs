@@ -270,9 +270,9 @@ pub(crate) fn books() -> Books {
             negative_stock: NegativeStockPolicy::Block,
         },
         masters: masters(),
-        vouchers: BTreeMap::new(),
-        postings: postings(),
-        stock_moves: vec![],
+        vouchers: BTreeMap::new().into(),
+        postings: postings().into(),
+        stock_moves: vec![].into(),
     }
 }
 

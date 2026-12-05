@@ -746,7 +746,7 @@ fn rows_preclosed_from_the_outstandings_are_kept_on_their_order() {
         ]
     );
     let stored = ok(api.books());
-    let line = &stored.vouchers[&VoucherId(2)].inventory_lines[0];
+    let line = &stored.vouchers.get(&VoucherId(2)).unwrap().inventory_lines[0];
     assert_eq!(
         line.refs.preclose,
         Some(preclose(4, "Season over", Some(on)))
@@ -824,7 +824,7 @@ fn alt_w_on_the_order_precloses_every_line_s_balance() {
     // provenance: derived. SO/1: 10 - 4 = 6 pre-closed; SO/2: 3 pre-closed; both leave the list.
     assert_eq!(balance(&api, date!(2026 - 06 - 30)), Vec::new());
     let stored = ok(api.books());
-    let lines = &stored.vouchers[&VoucherId(2)].inventory_lines;
+    let lines = &stored.vouchers.get(&VoucherId(2)).unwrap().inventory_lines;
     assert_eq!(
         lines[0].refs.preclose,
         Some(preclose(6, "Customer closed", Some(date!(2026 - 06 - 12))))

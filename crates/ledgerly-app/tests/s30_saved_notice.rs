@@ -129,7 +129,7 @@ fn save(ctx: &egui::Context, shell: &mut Shell, v: Voucher) -> Voucher {
     until(ctx, shell, "the books hold the voucher", |s| {
         books(s).vouchers.contains_key(&id)
     });
-    books(shell).vouchers[&id].clone()
+    books(shell).vouchers.get(&id).unwrap().clone()
 }
 
 fn type_name(shell: &mut Shell, v: &Voucher) -> String {
@@ -224,7 +224,7 @@ fn alt_x_cancels_the_voucher_after_a_question_and_it_keeps_its_number() {
             .contains(saved.number.as_ref().unwrap())
     );
     assert_eq!(
-        books(&mut shell).vouchers[&saved.id].status,
+        books(&mut shell).vouchers.get(&saved.id).unwrap().status,
         VoucherStatus::Regular
     );
 
@@ -235,9 +235,12 @@ fn alt_x_cancels_the_voucher_after_a_question_and_it_keeps_its_number() {
     });
     frame(&ctx, &mut shell, press(Key::Enter, Modifiers::NONE));
     until(&ctx, &mut shell, "the voucher is cancelled", |s| {
-        books(s).vouchers[&saved.id].status == VoucherStatus::Cancelled
+        books(s).vouchers.get(&saved.id).unwrap().status == VoucherStatus::Cancelled
     });
-    assert_eq!(books(&mut shell).vouchers[&saved.id].number, saved.number);
+    assert_eq!(
+        books(&mut shell).vouchers.get(&saved.id).unwrap().number,
+        saved.number
+    );
     assert!(shell.notice().unwrap().starts_with("Cancelled "));
 }
 

@@ -122,8 +122,8 @@ fn books(vouchers: Vec<Voucher>) -> Books {
         },
         masters,
         vouchers: vouchers.into_iter().map(|v| (v.id, v)).collect(),
-        postings: vec![],
-        stock_moves: vec![],
+        postings: vec![].into(),
+        stock_moves: vec![].into(),
     }
 }
 

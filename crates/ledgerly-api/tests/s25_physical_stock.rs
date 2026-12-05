@@ -340,7 +340,7 @@ fn altering_a_purchase_to_drop_its_items_before_a_count_is_refused() {
     // 1 August, under the count of 65.
     let (_dir, mut api) = trading(ValuationMethod::AverageCost);
     ok(api.execute(Command::PostVoucher(count(4, date!(2026 - 08 - 01), 65))));
-    let mut altered = ok(api.books()).vouchers[&VoucherId(2)].clone();
+    let mut altered = ok(api.books()).vouchers.get(&VoucherId(2)).unwrap().clone();
     altered.inventory_lines.clear();
     let text = refusal(api.execute(Command::AlterVoucher(altered)));
     assert!(text.contains("excess over the book quantity 30"), "{text}");

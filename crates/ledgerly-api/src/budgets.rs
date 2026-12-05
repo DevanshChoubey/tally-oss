@@ -15,7 +15,7 @@ use crate::error::ApiError;
 use crate::facade::Api;
 
 /// The setting key of the budgets.
-const BUDGETS_KEY: &str = "budget.masters";
+pub(crate) const BUDGETS_KEY: &str = "budget.masters";
 
 /// The stored text of the last `SettingChanged` under [`BUDGETS_KEY`], if any.
 fn last_text(records: &[AuditRecord]) -> Option<String> {

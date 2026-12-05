@@ -916,11 +916,14 @@ fn the_invoice_s_price_level_is_saved_shown_and_kept() {
     });
     let books = books_now(&app);
     // provenance: derived. The posted voucher keeps the level it was saved with.
-    assert_eq!(books.vouchers[&id].price_level.as_deref(), Some("Retail"));
+    assert_eq!(
+        books.vouchers.get(&id).unwrap().price_level.as_deref(),
+        Some("Retail")
+    );
     let view = ledgerly_app::screens::report_view::voucher_view(&books, id).unwrap();
     assert_eq!(view.price_level.as_deref(), Some("Retail"));
     // An alteration of something else (the narration) keeps the level.
-    let mut altered = books.vouchers[&id].clone();
+    let mut altered = books.vouchers.get(&id).unwrap().clone();
     "Altered".clone_into(&mut altered.narration);
     on_worker(&app, move |api| {
         match api.execute(Command::AlterVoucher(altered)).unwrap() {
@@ -930,8 +933,11 @@ fn the_invoice_s_price_level_is_saved_shown_and_kept() {
     });
     let books = books_now(&app);
     // provenance: derived. Nothing in the alteration names a level, so it is kept.
-    assert_eq!(books.vouchers[&id].price_level.as_deref(), Some("Retail"));
-    assert_eq!(books.vouchers[&id].narration, "Altered");
+    assert_eq!(
+        books.vouchers.get(&id).unwrap().price_level.as_deref(),
+        Some("Retail")
+    );
+    assert_eq!(books.vouchers.get(&id).unwrap().narration, "Altered");
 }
 
 /// A purchase invoice has no Price Level, so its voucher saves none. Checked by mutation: with

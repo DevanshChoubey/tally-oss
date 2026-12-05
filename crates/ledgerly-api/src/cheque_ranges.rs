@@ -15,7 +15,7 @@ use crate::error::ApiError;
 use crate::facade::Api;
 
 /// The setting key of the cheque ranges.
-const CHEQUE_RANGES_KEY: &str = "cheque.ranges";
+pub(crate) const CHEQUE_RANGES_KEY: &str = "cheque.ranges";
 
 /// The ranges the last `SettingChanged` under [`CHEQUE_RANGES_KEY`] holds; none when there is no
 /// such event.

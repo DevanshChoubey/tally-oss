@@ -23,7 +23,6 @@ use ledgerly_reports::{Cell, ColumnHeader, DrillKey, Report};
 use ledgerly_store::{Actor, AuditRecord, Event};
 
 use crate::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The setting key that holds the name of `user`.
@@ -198,19 +197,15 @@ pub(crate) fn accepted_drafts(records: &[AuditRecord]) -> BTreeMap<VoucherId, Ai
         .collect()
 }
 
-/// `report` (the day book) with the narration, entered-by and origin columns added.
-pub(crate) fn annotate(
-    store: &ledgerly_store::SqliteStore,
-    books: &Books,
-    mut report: Report,
-) -> Result<Report, ApiError> {
-    let records = read_all(store)?;
-    let accepted = accepted_drafts(&records);
+/// Who entered each voucher whose `VoucherPosted` record is in `records`, and how: from its first
+/// such record, with an accepted assistant draft named.
+pub(crate) fn entered(records: &[AuditRecord]) -> BTreeMap<VoucherId, Entry> {
+    let accepted = accepted_drafts(records);
     let mut posted: BTreeMap<VoucherId, Entry> = BTreeMap::new();
-    for record in &records {
+    for record in records {
         if let Event::VoucherPosted(v) = &record.event {
             posted.entry(v.id).or_insert_with(|| {
-                let mut e = entry(&records, &record.meta.actor);
+                let mut e = entry(records, &record.meta.actor);
                 if let Some(feature) = accepted.get(&v.id) {
                     e.origin = EntryOrigin::AcceptedDraft(*feature);
                 }
@@ -218,6 +213,29 @@ pub(crate) fn annotate(
             });
         }
     }
+    posted
+}
+
+/// The vouchers the rows of `report` drill to.
+pub(crate) fn row_vouchers(report: &Report) -> Vec<VoucherId> {
+    report
+        .rows
+        .iter()
+        .filter_map(|row| {
+            if let Some(DrillKey::Voucher(id)) = &row.key {
+                Some(*id)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// `report` (the day book) with the narration, entered-by and origin columns added. `records`
+/// holds the journal and the records about the vouchers of its rows, in sequence order
+/// ([`Api::records_about`]).
+pub(crate) fn annotate(records: &[AuditRecord], books: &Books, mut report: Report) -> Report {
+    let posted = entered(records);
     for label in ["Narration", "Entered by", "Origin"] {
         report.columns.push(ColumnHeader {
             label: label.to_owned(),
@@ -243,5 +261,5 @@ pub(crate) fn annotate(
         };
         row.cells.extend([narration, by, origin]);
     }
-    Ok(report)
+    report
 }

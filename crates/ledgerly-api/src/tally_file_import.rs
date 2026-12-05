@@ -600,7 +600,7 @@ impl Api {
         let mut events = Vec::new();
         let mut applied = Vec::new();
         for (step, counted) in steps {
-            match command::run(step.command(), &staged, self.lock()) {
+            match command::run(step.command(), &staged, self.lock(), None) {
                 Ok(Outcome::Value(mut more)) => events.append(&mut more),
                 Ok(Outcome::Unsupported(u)) => {
                     summary.exception(

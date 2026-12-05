@@ -102,7 +102,12 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
         };
-        let events = match command::run(Command::PostVoucher(voucher), books, self.lock())? {
+        let events = match command::run(
+            Command::PostVoucher(voucher),
+            books,
+            self.lock(),
+            Some(self.numbers()),
+        )? {
             Outcome::Value(events) => events,
             Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
         };

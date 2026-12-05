@@ -179,6 +179,36 @@ pub fn read_events(
     Ok(records)
 }
 
+/// Up to `limit` records with `seq >= from`, in ascending sequence order, not yet decoded: the
+/// load decodes them on other threads while this one reads on ([`crate::load`]).
+///
+/// # Errors
+/// [`StoreError`] on a read failure.
+pub(crate) fn read_raw(
+    store: &SqliteStore,
+    from: EventSeq,
+    limit: usize,
+) -> Result<Vec<RawRecord>, StoreError> {
+    let Ok(from_sql) = i64::try_from(from.0) else {
+        return Ok(Vec::new());
+    };
+    let limit_sql = i64::try_from(limit).unwrap_or(i64::MAX);
+    let mut stmt = store.conn.prepare_cached(
+        "SELECT seq, prev_hash, hash, meta, event FROM events \
+         WHERE seq >= ?1 ORDER BY seq ASC LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![from_sql, limit_sql], |r| {
+        Ok(RawRecord {
+            seq: r.get(0)?,
+            prev_hash: r.get(1)?,
+            hash: r.get(2)?,
+            meta: r.get(3)?,
+            event: r.get(4)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// The hash of record `seq`: SHA-256 over the canonical CBOR of `(seq, prev_hash, meta, event)`.
 ///
 /// Public so the chain verifier (card S3) and external auditors recompute with the same bytes.
@@ -196,15 +226,16 @@ pub fn record_hash(
 }
 
 /// A row of `events` before decoding.
-struct RawRecord {
-    seq: i64,
+pub(crate) struct RawRecord {
+    /// The sequence number as stored.
+    pub(crate) seq: i64,
     prev_hash: [u8; 32],
     hash: [u8; 32],
     meta: Vec<u8>,
     event: Vec<u8>,
 }
 
-fn decode_record(raw: &RawRecord) -> Result<AuditRecord, StoreError> {
+pub(crate) fn decode_record(raw: &RawRecord) -> Result<AuditRecord, StoreError> {
     let seq = u64::try_from(raw.seq)
         .map_err(|_| StoreError::Encoding(format!("negative event sequence {}", raw.seq)))?;
     Ok(AuditRecord {

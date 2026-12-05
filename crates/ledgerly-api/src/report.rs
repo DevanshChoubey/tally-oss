@@ -32,17 +32,16 @@ use std::path::Path;
 use crate::ApiError;
 use crate::day_book_meta::annotate;
 use crate::events::read_all;
+use crate::facade::Api;
 
-/// Runs `p` over `books`. `store` is read only by the audit reports.
+/// Runs `p` over `books`, the books `api` holds. The log is read only by the audit reports; the
+/// day book reads the records about its own vouchers, and the cheque register and budgets the
+/// journal `api` keeps.
 ///
 /// # Errors
 /// [`ApiError::Report`] when a report engine rejects `p`; [`ApiError::Store`] when the audit log
-/// cannot be read for an audit report.
-pub(crate) fn run(
-    store: &SqliteStore,
-    books: &Books,
-    p: &ReportParams,
-) -> Result<Outcome<Report>, ApiError> {
+/// cannot be read for an audit report or the day book.
+pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
     let out = match &p.kind {
         ReportKind::TrialBalance => trial_balance(books, p)?,
         ReportKind::BalanceSheet => balance_sheet(books, p, &valuations_at(books, p.as_of))?,
@@ -56,7 +55,8 @@ pub(crate) fn run(
         ReportKind::LedgerVouchers(ledger) => ledger_vouchers(books, p, *ledger)?,
         ReportKind::DayBook => match day_book(books, p)? {
             Outcome::Value(report) if p.columns == ColumnSpec::Single => {
-                Outcome::Value(annotate(store, books, report)?)
+                let records = api.records_about(crate::day_book_meta::row_vouchers(&report))?;
+                Outcome::Value(annotate(&records, books, report))
             }
             other @ (Outcome::Value(_) | Outcome::Unsupported(_)) => other,
         },
@@ -79,12 +79,12 @@ pub(crate) fn run(
         ReportKind::CostCentreBreakup(centre) => cost_centre_breakup(books, p, *centre)?,
         ReportKind::CostLedgerBreakup(ledger) => ledger_breakup(books, p, *ledger)?,
         ReportKind::ChequeRegister => {
-            let ranges = crate::cheque_ranges::ranges_in(&read_all(store)?)?;
+            let ranges = crate::cheque_ranges::ranges_in(&api.journal()?)?;
             ledgerly_reports::cheque_register::cheque_register(books, p, &ranges)?
         }
-        ReportKind::Analysis(kind) => crate::analysis::run(store, books, p, kind)?,
+        ReportKind::Analysis(kind) => crate::analysis::run(api, books, p, kind)?,
         ReportKind::Forex(_) => ledgerly_reports::forex::forex_gain_loss(books, p)?,
-        ReportKind::Audit(kind) => audit(store, books, kind, p)?,
+        ReportKind::Audit(kind) => audit(api.store(), books, kind, p)?,
     };
     Ok(out)
 }
@@ -262,13 +262,13 @@ impl ExportFormat {
 /// # Errors
 /// The errors of [`run`], and [`ApiError::Report`] when the file cannot be written.
 pub(crate) fn export(
-    store: &SqliteStore,
+    api: &Api,
     books: &Books,
     p: &ReportParams,
     format: ExportFormat,
     path: &Path,
 ) -> Result<Outcome<()>, ApiError> {
-    let report = match run(store, books, p)? {
+    let report = match run(api, books, p)? {
         Outcome::Value(report) => report,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -286,7 +286,7 @@ pub(crate) fn export(
 /// # Errors
 /// The errors of [`run`], and [`ApiError::Report`] when the file cannot be written.
 pub(crate) fn export_by_group(
-    store: &SqliteStore,
+    api: &Api,
     books: &Books,
     p: &ReportParams,
     format: ExportFormat,
@@ -302,7 +302,7 @@ pub(crate) fn export_by_group(
         detail: Detail::Detailed,
         ..p.clone()
     };
-    let mut report = match run(store, books, &detailed)? {
+    let mut report = match run(api, books, &detailed)? {
         Outcome::Value(report) => report,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };

@@ -74,7 +74,7 @@ pub(crate) fn negative_stock_reason(
     let who = master.map_or_else(|| format!("item {}", item.0), |i| i.name.clone());
     let mut text = format!("{who} first went below zero on {}", short_date(date));
     let episode = master.and_then(|i| {
-        negative_episode(i, &books.stock_moves, as_of)
+        negative_episode(i, &books.stock_moves.to_vec(), as_of)
             .ok()
             .flatten()
     });

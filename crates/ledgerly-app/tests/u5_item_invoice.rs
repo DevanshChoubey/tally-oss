@@ -262,9 +262,9 @@ fn books() -> Books {
     Books {
         company: company(),
         masters,
-        vouchers: BTreeMap::new(),
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        vouchers: BTreeMap::new().into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     }
 }
 

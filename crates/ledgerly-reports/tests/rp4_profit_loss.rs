@@ -211,9 +211,9 @@ fn books_with(postings: Vec<Posting>) -> Books {
     Books {
         company: company(),
         masters: masters(),
-        vouchers: BTreeMap::new(),
-        postings,
-        stock_moves: vec![],
+        vouchers: BTreeMap::new().into(),
+        postings: postings.into(),
+        stock_moves: vec![].into(),
     }
 }
 
@@ -1192,14 +1192,15 @@ fn books_with_reserved_groups_in_chart_order() -> Books {
     Books {
         company: company(),
         masters: m,
-        vouchers: BTreeMap::new(),
+        vouchers: BTreeMap::new().into(),
         postings: vec![
             posting(1, SALES_L, day, SignedAmount::cr(rs(100_000)), reg),
             posting(2, PURCHASES_L, day, SignedAmount::dr(rs(60_000)), reg),
             posting(3, FREIGHT_L, day, SignedAmount::dr(rs(5_000)), reg),
             posting(4, COMMISSION_L, day, SignedAmount::cr(rs(1_000)), reg),
-        ],
-        stock_moves: vec![],
+        ]
+        .into(),
+        stock_moves: vec![].into(),
     }
 }
 

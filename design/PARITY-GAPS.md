@@ -3087,3 +3087,62 @@ and was not run again.
   import), so a missed place would show a wrong number; it was not started in this round.
 - The 2.3 GB peak includes building and writing the synthetic company in the same process, so the
   app's own footprint is lower; it was not measured apart.
+
+## Round s31: performance on large companies, measured again
+
+Measured 2026-12-05 at commit e0ff63e6, release build of
+`ledgerly-conformance/benches/company_file.rs`, one clean run per column with no timing lines. Each
+company file was written by an earlier run (`LEDGERLY_BENCH_FILE`), so the run that measured only
+copies it and opens the copy; the peak memory from `time -v` is the measuring process alone. The
+machine was shared (load average 14 to 19 during the 1,000,000 run), so the figures vary by about a
+fifth from run to run; earlier runs in this round gave open 1.16 to 1.29 s and save 6 to 10 ms at
+1,000,000. Type-ahead was not run again: nothing it reads changed.
+
+| Target (spec section 8) | 100,000 vouchers | 1,000,000 vouchers |
+|---|---|---|
+| Open, cold start < 1.5 s | 0.10 s | 1.19 s (4.4 s in s30) |
+| Voucher save p95 < 30 ms (slowest but one of 20) | 5.7 ms | 8.4 ms (99 ms in s30) |
+| Save while a screen holds the books < 30 ms | 5.7 ms | 7.6 ms |
+| Trial balance, BS, P&L < 300 ms | 2.4 to 5.3 ms | 53 to 83 ms |
+| Memory < 500 MB | 136 MB | **991 MB peak, NOT MET** (2.3 GB in s30) |
+| Books handed to the screens (our own 16 ms frame) | 0.02 ms (39 ms in s30) | 0.34 ms (457 ms in s30) |
+
+- **BUILT** the books keep their vouchers, postings and stock movements in shared parts
+  (`ledgerly-model` `shared_rows`): handing them to a screen copies no voucher, and a save made while
+  a screen holds them copies only the parts it changes.
+- **BUILT** the next number per type, series and period is read from an index kept beside the books
+  (`ledgerly-engine` `NumberIndex`), changed at every save by the Api and rebuilt at every load. Where
+  it cannot be trusted (a voucher numbered in an older format, a number too long to read, a changed
+  year) the books are read as before. A debug build compares it with one built from a full replay
+  after every save, and a property test compares the indexed and reading engine paths.
+- **BUILT** opening decodes the log on several threads and applies it in log order on one; the
+  postings are worked out on several threads and sorted as one pass would.
+- **NOT MET** memory at 1,000,000 vouchers: every voucher, posting and stock movement is held in
+  memory as decoded values (about 1 KB a voucher). Meeting 500 MB needs a smaller form for the
+  vouchers held (for example, ledgers and narrations interned) or vouchers read from the file on
+  demand; neither was started in this round.
+- Bills per ledger are still worked out from the postings on each report; the reports are within
+  their target at 1,000,000, so no index was added for them.
+
+## Round s31: what reads the whole log
+
+Before this round several screens read every record of the log each time they were drawn. Each
+now reads only what it shows, and is compared with the whole-log read in tests
+(`ledgerly-api` `records_about` tests, `ledgerly-store` `s31_trail`). The Api checks the trail
+against one read from the whole log after every save in a debug build, as it does the books.
+
+- **BUILT** the voucher view's audit card and the day book's Entered by and Origin columns read the
+  journal (kept in memory) and the records about their own vouchers, which a trail kept beside the
+  books finds (`ledgerly-store` `trail`: the records of each voucher, read at open and kept current
+  at every save). At 1,000,000 vouchers (release, `company_file` bench, 2026-12-05) the voucher
+  view takes 0.1 to 0.4 ms and the day book of one day (2,740 rows) 44 to 116 ms.
+- **BUILT** the upgrade on open reads only the newest record (which build wrote the file last).
+- **BUILT** the cheque register, the budget reports and the bank statements read the journal,
+  which holds every record they look at (settings and stored statements); the budget and cheque
+  range setters already read it.
+- **BUILT** a refusal that names a deleted ledger reads the name from the trail.
+- **DELIBERATE** the audit reports (object history, edit log, deleted and altered, back-dated, edits
+  after the lock) and the integrity certificate still read the whole log: what they report is the
+  whole log, and the certificate is the check of every record's hash. They run only when asked for.
+- A copy whose books could not be read again after a save (stale) reads the whole log for these
+  screens until its next load, as before.

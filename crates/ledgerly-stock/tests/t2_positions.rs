@@ -142,9 +142,9 @@ fn books(items: Vec<StockItem>, moves: Vec<StockMove>) -> Books {
             negative_stock: NegativeStockPolicy::Allow,
         },
         masters,
-        vouchers: BTreeMap::new(),
-        postings: Vec::new(),
-        stock_moves,
+        vouchers: BTreeMap::new().into(),
+        postings: Vec::new().into(),
+        stock_moves: stock_moves.into(),
     }
 }
 

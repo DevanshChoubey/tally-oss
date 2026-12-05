@@ -191,9 +191,9 @@ fn setup(name: &str) -> AppCtx {
     let books = Books {
         company: company(),
         masters,
-        vouchers: std::collections::BTreeMap::new(),
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        vouchers: std::collections::BTreeMap::new().into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     };
     AppCtx {
         books: Some(books),

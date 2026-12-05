@@ -18,7 +18,6 @@ use ledgerly_store::{AuditRecord, Event};
 
 use crate::day_book_meta::{Entry, EntryOrigin, accepted_drafts, entry};
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// A change made to a voucher after it was posted.
@@ -118,7 +117,7 @@ impl Api {
                 }
             }
         }
-        let records = read_all(self.store())?;
+        let records = self.records_about([id])?;
         Ok(Outcome::Value(VoucherDetail {
             debit_total: debit,
             credit_total: credit,
@@ -130,7 +129,7 @@ impl Api {
 }
 
 /// The audit facts of `id` in `records`, when the log holds its `VoucherPosted` record.
-fn audit_of(records: &[AuditRecord], id: VoucherId) -> Option<VoucherAudit> {
+pub(crate) fn audit_of(records: &[AuditRecord], id: VoucherId) -> Option<VoucherAudit> {
     let mut posted: Option<(&AuditRecord, Entry)> = None;
     let mut changes = Vec::new();
     for record in records {

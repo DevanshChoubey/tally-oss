@@ -70,9 +70,10 @@ fn books(gst: bool, vouchers: Vec<Voucher>) -> Books {
         vouchers: vouchers
             .into_iter()
             .map(|v| (v.id, v))
-            .collect::<BTreeMap<_, _>>(),
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+            .collect::<BTreeMap<_, _>>()
+            .into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     }
 }
 

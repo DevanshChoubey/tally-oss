@@ -558,7 +558,7 @@ fn the_shell_reads_the_books_again_after_the_order_is_pre_closed() {
     // provenance: derived. 10 ordered less 4 delivered: 6 pre-closed, and the shell's copy of the
     // books (what every screen reads) shows it.
     shell_until(&ctx, &mut shell, |b| {
-        b.vouchers[&id].inventory_lines[0]
+        b.vouchers.get(&id).unwrap().inventory_lines[0]
             .refs
             .preclose
             .as_ref()
@@ -609,7 +609,7 @@ fn the_shell_reads_the_books_again_after_the_outstandings_pre_close() {
     // provenance: derived. 10 ordered less 4 delivered: the Nett Balance 6 is pre-closed, and
     // the shell's copy of the books shows it.
     shell_until(&ctx, &mut shell, |b| {
-        b.vouchers[&id].inventory_lines[0]
+        b.vouchers.get(&id).unwrap().inventory_lines[0]
             .refs
             .preclose
             .as_ref()

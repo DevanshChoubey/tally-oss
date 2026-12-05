@@ -199,8 +199,8 @@ pub fn try_books_small() -> Result<Books, FixtureError> {
         company: company()?,
         masters,
         vouchers: all.into_iter().map(|v| (v.id, v)).collect(),
-        postings,
-        stock_moves,
+        postings: postings.into(),
+        stock_moves: stock_moves.into(),
     })
 }
 

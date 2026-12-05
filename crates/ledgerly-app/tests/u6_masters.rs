@@ -154,9 +154,9 @@ fn base_books(features: Features) -> Books {
             negative_stock: NegativeStockPolicy::Block,
         },
         masters,
-        vouchers: BTreeMap::new(),
-        postings: Vec::new(),
-        stock_moves: Vec::new(),
+        vouchers: BTreeMap::new().into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
     };
     fill(&mut books);
     books

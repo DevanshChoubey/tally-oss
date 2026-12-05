@@ -156,9 +156,9 @@ fn books(moves: Vec<StockMove>) -> Books {
             negative_stock: NegativeStockPolicy::Block,
         },
         masters,
-        vouchers: BTreeMap::new(),
-        postings: vec![],
-        stock_moves: moves,
+        vouchers: BTreeMap::new().into(),
+        postings: vec![].into(),
+        stock_moves: moves.into(),
     }
 }
 
@@ -707,7 +707,10 @@ fn the_lines_of_one_voucher_move_an_item_together() {
     let on = date!(2026 - 04 - 10);
     let b = books(vec![mv(5, on, ITEM, 0, 12), mv(5, on, ITEM, 12, 0)]);
     let item = b.masters.stock_items.get(&ITEM).unwrap();
-    assert_eq!(negative_episode(item, &b.stock_moves, on).unwrap(), None);
+    assert_eq!(
+        negative_episode(item, &b.stock_moves.to_vec(), on).unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -726,7 +729,7 @@ fn valuation_leaves_transfers_out_and_refuses_what_it_cannot_value() {
     assert_eq!(out.refused.len(), 0, "{:?}", out.refused);
     assert!(out.transfers.contains(&(VoucherId(5), ITEM)));
 
-    b.stock_moves = vec![mv(6, on, ITEM, 0, 3), mv(6, on, ITEM, 2, 0)];
+    b.stock_moves = vec![mv(6, on, ITEM, 0, 3), mv(6, on, ITEM, 2, 0)].into();
     b.vouchers.insert(VoucherId(6), journal(6));
     let out = valuation_moves(&b, on);
     assert_eq!(out.moves.len(), 2);
@@ -743,7 +746,7 @@ fn valuation_leaves_transfers_out_and_refuses_what_it_cannot_value() {
             .is_empty()
     );
 
-    b.stock_moves = vec![mv(7, on, ITEM, 1, 0)];
+    b.stock_moves = vec![mv(7, on, ITEM, 1, 0)].into();
     let out = valuation_moves(&b, on);
     assert!(out.refused.get(&ITEM).unwrap().contains("voucher 7"));
 }
