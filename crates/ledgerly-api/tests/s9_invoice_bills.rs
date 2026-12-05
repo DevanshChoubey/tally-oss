@@ -27,7 +27,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 
-use ledgerly_api::{Api, ApiError, Command, PartyBill};
+use ledgerly_api::{Api, ApiError, Command, LedgerClosing, PartyBill};
 use ledgerly_core::{
     Clock, CompanyId, Decimal, DrCr, GodownId, GroupId, Gstin, LedgerId, Outcome, Paise, Qty, Rate,
     SignedAmount, StateCode, StockItemId, UnitId, VoucherId, VoucherTypeId, gstin_check_character,
@@ -664,19 +664,48 @@ fn the_balance_after_a_draft_is_the_trial_balances() {
     ok(api.execute(Command::PostVoucher(first)));
     let second = post(&mut api, 6);
     let change = ok(api.balance_change(KA_BUYER, &second));
-    assert_eq!(change.now, SignedAmount::dr(Paise::new(1_180_000)));
-    assert_eq!(change.after, SignedAmount::dr(Paise::new(2_360_000)));
+    assert_eq!(
+        change.now,
+        LedgerClosing::Balance(SignedAmount::dr(Paise::new(1_180_000)))
+    );
+    assert_eq!(
+        change.after,
+        LedgerClosing::Balance(SignedAmount::dr(Paise::new(2_360_000)))
+    );
 }
 
-/// A ledger with no balance in the trial balance gives `Unsupported`, never an assumed zero.
+/// Derivation: the buyer has no opening balance and no voucher yet, so the trial balance's own
+/// closing balance for it is nil (opening 0 + postings 0) and the engine says Nil, not an assumed
+/// zero from a missing row. The draft of 10 Widgets (Rs 10,000 taxable, 18% intra-state) then
+/// leaves it Rs 11,800.00 (1,180,000 paise) Dr. TallyPrime's word for a zero balance is "Nil"
+/// ("Setting the Opening Balances of Ledgers to Nil",
+/// <https://help.tallysolutions.com/docs/te9rel66/Reports/Display_Registers_Ledgers/Set_Opbalances_to_Zero.htm>,
+/// read 2026-12-05).
 #[test]
-fn a_ledger_without_a_balance_row_gives_unsupported() {
+fn a_party_with_no_balance_yet_is_nil_now() {
     let (_dir, api) = billed_file(true);
     let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
     v.ledger_lines = built.ledger_lines;
-    let (what, _) = unsupported_what(api.balance_change(KA_BUYER, &v));
+    let change = ok(api.balance_change(KA_BUYER, &v));
+    assert_eq!(change.now, LedgerClosing::Nil);
+    assert_eq!(
+        change.after,
+        LedgerClosing::Balance(SignedAmount::dr(Paise::new(1_180_000)))
+    );
+}
+
+/// A ledger that is not in the books has no balance at all: `Unsupported`, and its reason names
+/// no internal number.
+#[test]
+fn a_ledger_not_in_the_books_gives_unsupported() {
+    let (_dir, api) = billed_file(true);
+    let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
+    let built = ok(api.invoice_gst(&v));
+    v.ledger_lines = built.ledger_lines;
+    let (what, reason) = unsupported_what(api.balance_change(LedgerId(999), &v));
     assert!(what.contains("balance"), "{what}");
+    assert!(!reason.contains("999"), "{reason}");
 }
 
 const ITEM5: StockItemId = StockItemId(2);

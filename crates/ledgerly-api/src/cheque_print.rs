@@ -156,7 +156,7 @@ impl Api {
         if !is_bank(&books, bank) {
             return Ok(Outcome::unsupported(
                 "cheque layout",
-                format!("ledger {} is not a bank account", bank.0),
+                crate::cheque_ranges::not_a_bank(&books, bank),
             ));
         }
         let after = layout.map_or_else(String::new, str::to_owned);
@@ -197,7 +197,11 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let what = format!("cheque of voucher {}", id.0);
+        let what = books
+            .vouchers
+            .get(&id)
+            .and_then(|v| v.number.as_deref())
+            .map_or_else(|| "cheque".to_owned(), |n| format!("cheque of {n}"));
         let (bank, fields) = match cheque_of(books, id)? {
             Ok(found) => found,
             Err(reason) => return Ok(Outcome::unsupported(what, reason)),

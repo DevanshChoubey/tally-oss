@@ -3187,14 +3187,37 @@ bus, fresh home folder), with keys sent through XTEST. The shots are not kept in
   on hover (`voucher_sheet::type_ahead_tests`, failed before the fix).
 - **FIXED** an unknown item read "...or create it in Masters.." under the totals, with two full
   stops (`item_invoice::draw::tax_note_tests`, failed before the fix).
-- **NOT FIXED** a party with a nil balance gets "balance not shown (the trial balance has no row
-  for ledger 21, so no balance is shown)". This shows the ledger's internal number. It is also
-  said for every party the books have no balance for yet. The engine chose `Unsupported` over an
-  assumed zero (`ledgerly-api::balance`). Saying "nil" would need the engine to report that
-  balance itself.
-- **SEEN** in the release build, the frame after Enter picks a state from the list can still show
-  the typed text ("Mahara") and two field outlines. It lasts until the next repaint, under a
-  second. The cause has not been found.
+- **FIXED** a party with no balance yet read "balance not shown (the trial balance has no row for
+  ledger 21, so no balance is shown)". That exposed an internal number and appeared for every new
+  party. The engine now says the balance is nil itself:
+  `ledgerly_reports::trial_balance::ledger_closing` runs the same computation and checks as the
+  trial balance and gives `LedgerClosing::Nil` for a zero closing balance. Only a ledger that is
+  not in the books is `Unsupported`.
+  The screens write it "nil" in a sentence ("balance now nil, after saving ₹9,086.00 Dr") and "Nil"
+  in a foot box. "Nil" is TallyPrime's own word for a zero balance ("Setting the Opening Balances
+  of Ledgers to Nil",
+  <https://help.tallysolutions.com/docs/te9rel66/Reports/Display_Registers_Ledgers/Set_Opbalances_to_Zero.htm>,
+  read 2026-12-05). Tests, each seen failing first:
+  - `s9_invoice_bills::a_party_with_no_balance_yet_is_nil_now`, which replaces
+    `a_ledger_without_a_balance_row_gives_unsupported`, the test that pinned the old behaviour;
+  - `s9_invoice_bills::a_ledger_not_in_the_books_gives_unsupported`;
+  - `item_invoice::draw::tax_note_tests::a_nil_balance_reads_nil_and_names_no_ledger_number`;
+  - `voucher_entry::display::tests::a_nil_balance_is_written_nil_and_is_not_overdrawn`.
+- **FIXED** other messages that named an existing ledger or voucher by its internal number now use
+  its name or voucher number:
+  - "ledger 6 is not a bank account" (cheque ranges and cheque layouts) now reads "Vardhaman
+    Logistics is not a bank account" (`s25_cli_cheques`, failed first);
+  - the GSTR-1 JSON refusal ("voucher 12: ...");
+  - "print voucher 12" and "cheque of voucher 12";
+  - "e-invoice of voucher 12".
+  The messages for an id that matches nothing in the books keep the id: there is no name to give.
+- **FIXED** after Enter picked a state, the field still showed the typed text ("Mahara") and both
+  it and the next field were outlined, until the next repaint. Cause: `ui::pick` took the Enter
+  before drawing the field, but applied the choice and moved the keyboard on only after drawing
+  it. A keyboard choice is now applied before the field is drawn; a click choice, which is only
+  known after drawing, asks for the next frame at once.
+  `ui::pick::tests::the_frame_that_picks_with_enter_draws_the_choice_not_the_typed_text`
+  reproduced it in-process and failed before the fix.
 
 ## Round s31: the 20 worst pairs in COMPARE
 

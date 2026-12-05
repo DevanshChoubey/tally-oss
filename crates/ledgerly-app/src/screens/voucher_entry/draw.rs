@@ -11,7 +11,9 @@ use ledgerly_core::SignedAmount;
 use ledgerly_model::Masters;
 
 use super::amount::eval_amount;
-use super::display::{format_amount, format_balance, format_signed, side_label};
+use super::display::{
+    format_amount, format_closing, format_closing_signed, format_signed, overdrawn, side_label,
+};
 use super::draft::{Balance, DraftRow, LedgerRef, MODES, mode_label, parse_mode};
 use super::keys::{Asking, UiEvent, read_keys};
 use super::kind::EntryKind;
@@ -314,20 +316,22 @@ impl VoucherEntryScreen {
             LedgerRef::Chosen(id) => *id,
             LedgerRef::Pending(_) => return None,
         };
-        let now = held.or_else(|| {
+        let now = if let Some(held) = held {
+            format!("\u{20b9}{}", format_signed(held))
+        } else {
             let (account, voucher) = self.balance_request(masters)?;
             match self.extras.balance_for(account, &voucher)? {
-                BalanceShown::Change(change) => Some(change.now),
-                BalanceShown::Missing(_) => None,
+                BalanceShown::Change(change) => format_closing_signed(change.now),
+                BalanceShown::Missing(_) => return None,
             }
-        })?;
+        };
         let number = masters
             .ledgers
             .get(&id)
             .and_then(|l| l.bank.as_ref())
             .map(|b| masked_account(&b.account_number))
             .filter(|n| !n.is_empty());
-        let balance = format!("balance now \u{20b9}{} (engine)", format_signed(now));
+        let balance = format!("balance now {now} (engine)");
         Some(match number {
             Some(n) => format!("{n} \u{b7} {balance}"),
             None => balance,
@@ -694,8 +698,8 @@ impl VoucherEntryScreen {
         Some(FootBox {
             rows: vec![("Transfer".to_owned(), format_amount(totals.debit))],
             label: format!("{name} after"),
-            value: format_balance(change.after),
-            bad: change.after.side == ledgerly_core::DrCr::Cr && !change.after.amount.is_zero(),
+            value: format_closing(change.after),
+            bad: overdrawn(change.after),
         })
     }
 
@@ -717,12 +721,12 @@ impl VoucherEntryScreen {
         Some(FootBox {
             rows: vec![
                 (label.to_owned(), format_amount(total)),
-                ("Balance now".to_owned(), format_balance(change.now)),
+                ("Balance now".to_owned(), format_closing(change.now)),
             ],
             label: "Balance after".to_owned(),
-            value: format_balance(change.after),
+            value: format_closing(change.after),
             // Below zero is drawn in the error colour, as the mock's overdraft state draws it.
-            bad: change.after.side == ledgerly_core::DrCr::Cr && !change.after.amount.is_zero(),
+            bad: overdrawn(change.after),
         })
     }
 
@@ -734,18 +738,21 @@ impl VoucherEntryScreen {
         let BalanceShown::Change(change) = self.extras.balance_for(account, &voucher)? else {
             return None;
         };
-        if change.after.side != ledgerly_core::DrCr::Cr || change.after.amount.is_zero() {
+        let ledgerly_api::LedgerClosing::Balance(after) = change.after else {
+            return None;
+        };
+        if !overdrawn(change.after) {
             return None;
         }
         let name = masters.ledgers.get(&account)?.name.clone();
-        let lead = if change.now.side == ledgerly_core::DrCr::Cr && !change.now.amount.is_zero() {
+        let lead = if overdrawn(change.now) {
             format!("{name} is below zero.")
         } else {
             format!("This takes {name} below zero.")
         };
         Some(format!(
             "{lead} Shortfall {} (engine). You can still save: the company has no overdraft limit or block policy yet.",
-            format_amount(change.after.amount)
+            format_amount(after.amount)
         ))
     }
 

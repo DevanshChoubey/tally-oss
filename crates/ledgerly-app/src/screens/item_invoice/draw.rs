@@ -370,7 +370,12 @@ fn info_note(ui: &mut Ui, lead: &str, bold: &str, rest: &str) {
 }
 
 /// "₹1,93,500.00 Dr" for a balance the engine gave.
-fn balance_text(b: ledgerly_core::SignedAmount) -> String {
+fn balance_text(b: ledgerly_api::LedgerClosing) -> String {
+    let b = match b {
+        // The engine's nil balance (TallyPrime's "Nil"), never an assumed zero.
+        ledgerly_api::LedgerClosing::Nil => return crate::i18n::t("invoice.balance_nil"),
+        ledgerly_api::LedgerClosing::Balance(b) => b,
+    };
     let side = match b.side {
         ledgerly_core::DrCr::Dr => "Dr",
         ledgerly_core::DrCr::Cr => "Cr",
@@ -3203,8 +3208,25 @@ fn mode_blurb(mode: InvoiceMode) -> String {
 
 #[cfg(test)]
 mod tax_note_tests {
-    use super::tax_after_complete;
+    use super::{balance_text, tax_after_complete};
     use crate::i18n::Tr;
+    use ledgerly_api::LedgerClosing;
+    use ledgerly_core::{Paise, SignedAmount};
+
+    #[test]
+    fn a_nil_balance_reads_nil_and_names_no_ledger_number() {
+        // Seen in the s31 release walk: a party with no balance yet read "balance not shown (the
+        // trial balance has no row for ledger 21...)". The engine now says Nil; TallyPrime's word
+        // for a zero balance is "Nil" (help.tallysolutions.com/docs/te9rel66/Reports/
+        // Display_Registers_Ledgers/Set_Opbalances_to_Zero.htm, read 2026-12-05).
+        assert_eq!(balance_text(LedgerClosing::Nil), "nil");
+        assert_eq!(
+            balance_text(LedgerClosing::Balance(SignedAmount::dr(Paise::new(
+                908_600
+            )))),
+            "\u{20b9}9,086.00 Dr"
+        );
+    }
 
     #[test]
     fn a_reason_that_ends_its_own_sentence_is_not_given_a_second_full_stop() {

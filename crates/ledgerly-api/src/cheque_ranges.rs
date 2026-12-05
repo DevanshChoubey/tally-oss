@@ -42,6 +42,14 @@ pub(crate) fn ranges_in(records: &[AuditRecord]) -> Result<Vec<ChequeRange>, Api
     }
 }
 
+/// Why `ledger` cannot hold cheques, in words that name it (never its internal number).
+pub(crate) fn not_a_bank(books: &Books, ledger: LedgerId) -> String {
+    books.masters.ledgers.get(&ledger).map_or_else(
+        || "the ledger is not in the books".to_owned(),
+        |l| format!("{} is not a bank account", l.name),
+    )
+}
+
 /// `true` when `ledger` is under Bank Accounts or Bank OD (at any depth).
 fn is_bank(books: &Books, ledger: LedgerId) -> bool {
     let mut next = books.masters.ledgers.get(&ledger).and_then(|l| l.group);
@@ -88,7 +96,7 @@ impl Api {
         let Some(name) = name.filter(|_| is_bank(&books, range.bank)) else {
             return Ok(Outcome::unsupported(
                 "cheque range",
-                format!("ledger {} is not a bank account", range.bank.0),
+                not_a_bank(&books, range.bank),
             ));
         };
         let mut ranges = self.cheque_ranges()?;
