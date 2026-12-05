@@ -153,9 +153,9 @@ loaded and unsupported, masters empty and loading variants.
 
 ## Round s30 recapture (2026-12-05)
 
-Every registered app state was captured again in light, dark and high contrast (449 each, 1347 in
-all) with `design/app-captures/capture.sh` under Xephyr, and the cold-start audit set with
-`--audit`. `design/COMPARE.md` pairs 1344 of them with the mock. New since S12b, each with a mock
+Every registered app state was captured again in light, dark and high contrast (448 each, 1344 in
+all), all from commit 9863edad, with `design/app-captures/capture.sh` under Xephyr (the cold-start
+audit set with `--audit` earlier in the round). `design/COMPARE.md` pairs every one of them with the mock. New since S12b, each with a mock
 state captured in three themes: `lan.off`, `lan.on-empty`, `lan.on`, `lan.stop-ask`, `lan.join`,
 `lan.join-connecting`, `lan.join-wrong-code`, `lan.join-unreachable`, `lan.join-sign-in`,
 `lan.join-sign-in-wrong`, `lan.joined`, `home.host-lost`, `home.host-sign-in`, `journal.number-taken`,
@@ -172,8 +172,16 @@ Mock states with no app capture (32 per theme):
 Differences found by looking at the pairs and fixed this round: the restore-refused capture opened
 two Backups screens (two crumbs), backups list their kind as a badge as the mock does, a bank line
 waiting for a match says "Unmatched", the mouse wheel scrolls a type-ahead list again (it was held
-at the highlighted entry). The lowest SSIM pairs left (import, small window, audit, pay heads) differ
-in where the mock's page is scrolled and in fixture data (folder paths, backup times), not in layout.
+at the highlighted entry); a restore's notice has its first sentence in bold, the toast opens with
+a check. The `lan.*`, `home.host-lost`, `home.host-sign-in` and `journal.number-taken` pairs were
+looked at in dark and high contrast as well: the same layout; `home.host-*` score low because Home's
+chart and nudges hold other fixture data. Of the lowest SSIM pairs, the two looked at
+(`small.sales-invoice.default`, `import.file-transactions`) differ in where the mock's page is
+scrolled, not in layout; the rest of the worst 20 (import, audit, pay heads, budgets) were not looked
+at one by one. Differences seen and left, each recorded in PARITY-GAPS: the bank screen has no "AI
+suggestions" or "Needs a new ledger" tab (no assistant in this release; the tab is NOT BUILT);
+neutral badges carry a ring glyph (DESIGN.md); the payroll fixture company has GST, bank
+reconciliation, inventory and bill-wise off, so its sidebar leaves those rows out (F-26).
 
 ## Sources (read 2026-11-25)
 
