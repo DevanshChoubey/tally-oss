@@ -594,3 +594,17 @@ fn with_table_4_unsupported_in_your_books_is_still_the_4_a_5_credit_before_rever
         })
     );
 }
+
+#[test]
+fn the_2b_tab_says_a_record_with_no_ims_action_is_deemed_accepted() {
+    // provenance: derived. The mock's 2B side note (index.html, `SCREENS.gst` recon) reads "IMS
+    // actions are yours. Ledgerly records them and lists them for you to apply on the portal. A
+    // record with no action by 2B generation is deemed accepted." The rule is GSTN's IMS FAQ 10
+    // (tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm, read 2026-12-06): records with
+    // "No Action" are deemed accepted at the time of GSTR-2B generation.
+    assert_eq!(
+        look::IMS_NOTE,
+        "IMS actions are yours. Ledgerly records them and lists them for you to apply on the \
+         portal. A record with no action by 2B generation is deemed accepted."
+    );
+}

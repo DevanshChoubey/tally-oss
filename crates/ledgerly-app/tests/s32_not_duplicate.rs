@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use egui::{Event, Key, Modifiers, RawInput};
 use ledgerly_api::{Api, ApiError, Command, CommandResult};
 use ledgerly_app::screens::home::{HomeData, HomeScreen};
+use ledgerly_app::screens::review::{Decision, ReviewScreen};
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{
@@ -273,4 +274,45 @@ fn alt_d_records_the_pair_says_so_and_the_nudge_goes() {
         .unwrap()
         .duplicates;
     assert_eq!(left, Outcome::Value(Vec::new()));
+}
+
+/// The Review queue on `worker`, once it has arrived.
+fn review_queue(worker: &ApiWorker) -> ReviewScreen {
+    let mut screen = ReviewScreen::default();
+    screen.request_load();
+    let start = Instant::now();
+    while screen.panel().is_none() {
+        screen.tick(Some(worker));
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the queue did not arrive"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    screen
+}
+
+#[test]
+fn n_on_a_duplicate_in_the_review_queue_records_it_for_good() {
+    // provenance: derived. The same decision as Home's Alt+D: once recorded, a fresh queue (a new
+    // screen, as after closing and opening it) lists no D-02 row.
+    let (_path, api) = flagged_pair("s32_review_not_duplicate.ledgerly");
+    let worker = ApiWorker::spawn(api).unwrap();
+    let mut screen = review_queue(&worker);
+    let rows = &screen.panel().unwrap().rows;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    screen.decide(Decision::Reject, Some(&worker));
+    let start = Instant::now();
+    loop {
+        screen.tick(Some(&worker));
+        let fresh = review_queue(&worker);
+        if fresh.panel().unwrap().rows.is_empty() {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the decision was not recorded"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }

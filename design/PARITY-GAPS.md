@@ -41,14 +41,16 @@ Classes:
 - **DELIBERATE** review decisions: Y and Ctrl+A accept the row, N and Alt+D hide a bank match for
   the session only, because the engine stores no rejection of a match; feedback is a note, not a
   toast.
-- **FIX** N or Alt+D on a possible duplicate in the Review queue hides it for the session only;
-  the lasting "not a duplicate" is recorded from Home's comparison (round s32). Wiring the queue's
-  rejection to the same record waits for a round.
+- **FIXED (round s32)** N or Alt+D on a possible duplicate in the Review queue records "not a
+  duplicate" as Home's Alt+D does, and says so in the same words
+  (`ledgerly-app/tests/s32_not_duplicate.rs`, `s11_review_decide.rs`).
 - **DELIBERATE** the entry bar says "not connected in this build" where the mock says "runs on this
   computer"; claiming a model that is not there would be a false statement.
-- **FIX** a recent GSTR-1 row has no live detail ("3 sections ready, 1 needs correction").
-  Round s32 audit: the engine already gives the GSTR-1 sections and their buckets; showing them on
-  the recent row is our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** a recent GST returns row says its live GSTR-1 detail ("GSTR-1, November
+  2026 · 3 sections ready, 1 needs correction"): the engine's sections of the period the screen
+  opens with, counted as the screen's tiles count them; the engine's reason when it cannot work
+  the return out; nothing for a composition dealer (`palette::gstr1_recent_detail`,
+  `ledgerly-app/tests/s9_gst.rs`).
 - **DELIBERATE** the palette has no `?` and `+` prefixes, Ask or Draft rows, or "Read a bill photo"
   command in 1.0.0 (owner decision of 2026-11-26: the release carries no AI); the mock's
   `AI_IN_RELEASE=false` drops them the same way, and the legend and placeholder name no `?` or `+`.
@@ -188,10 +190,10 @@ Classes:
   Round s32 audit: Re-checked 2026-12-06: the GSTN GSTR-2B manual
   (tutorial.gst.gov.in/userguide/returns/Manual_gstr2b.htm) and a web search found no published
   field-level schema; the JSON is downloaded behind the portal sign-in.
-- **FIX** the 2B tab does not say that a record with no IMS action is deemed accepted: the source is
-  public now (GSTN IMS FAQ, tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm, FAQ 10, read
-  2026-12-06: "No Action" records are "deemed accepted at the time of GSTR-2B generation"); the line
-  is our own work, waiting for a round.
+- **FIXED (round s32)** the 2B tab says that a record with no IMS action is deemed accepted, in the
+  mock's words (GSTN IMS FAQ, tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm, FAQ 10,
+  read 2026-12-06: "No Action" records are deemed accepted at GSTR-2B generation;
+  `look::IMS_NOTE`, `ledgerly-app/tests/w2_gst_look.rs`).
 - **NOT BUILT** the 2B tab's amendment line: the same FAQ (13 and 16) gives the rule (the action on an
   amended record prevails, and an amendment resets the action), but how a 2B file carries an
   amended record needs the 2B JSON's shape, whose schema is not published (line above).

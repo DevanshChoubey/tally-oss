@@ -15,8 +15,9 @@
 //! Keys (the mock's `keys()`, `index.html` `SCREENS.review`): J and K (or the arrows) move,
 //! Enter opens the row, Y or Ctrl+A accepts the highlighted row, N or Alt+D rejects it, Esc goes
 //! back (the shell). Accepting a bank match sends it to `Api::confirm_bank_match`, which checks
-//! it again; accepting a duplicate has nothing to post and says so. Rejecting hides the row for
-//! this session only, because the engine keeps no record of a rejection.
+//! it again; accepting a duplicate has nothing to post and says so. Rejecting a bank match hides
+//! the row for this session only, because the engine keeps no record of that rejection; rejecting
+//! a duplicate records that the pair is not a duplicate (`Api::mark_not_duplicate`).
 //!
 //! Assistant drafts (later release, `release::ai_enabled`) are listed first, as the mock lists
 //! its bill-photo draft. Accepting one
@@ -82,8 +83,13 @@ pub enum RowOrigin {
         candidate: Candidate,
     },
     /// A possible duplicate payment (rule D-02): there is nothing to accept, only two vouchers to
-    /// compare in the day book.
-    Duplicate,
+    /// compare in the day book. Rejecting records that the pair is not a duplicate.
+    Duplicate {
+        /// The earlier payment.
+        first: ledgerly_core::VoucherId,
+        /// The later payment.
+        second: ledgerly_core::VoucherId,
+    },
     /// An assistant draft: accepting asks the engine to check and post it.
     Draft {
         /// The draft's id.
@@ -274,7 +280,10 @@ pub fn duplicate_row(pair: &DuplicatePayment) -> QueueRow {
         confidence: Confidence::Rule,
         amount: Some(pair.amount),
         ledger: None,
-        origin: RowOrigin::Duplicate,
+        origin: RowOrigin::Duplicate {
+            first: pair.first.id,
+            second: pair.second.id,
+        },
         key: format!("duplicate:{}:{}", pair.first.id.0, pair.second.id.0),
     }
 }
@@ -412,7 +421,7 @@ pub fn accept_verdict(row: &QueueRow) -> Verdict {
             statement: *statement,
             candidate: Box::new(candidate.clone()),
         },
-        RowOrigin::Duplicate => Verdict::Say(crate::i18n::t("review.dup.nothing_to_accept")),
+        RowOrigin::Duplicate { .. } => Verdict::Say(crate::i18n::t("review.dup.nothing_to_accept")),
         RowOrigin::Draft { id, .. } => Verdict::AcceptDraft { id: *id },
     }
 }
@@ -421,7 +430,8 @@ pub fn accept_verdict(row: &QueueRow) -> Verdict {
 #[must_use]
 pub fn reject_notice(row: &QueueRow) -> String {
     match row.origin {
-        RowOrigin::Bank { .. } | RowOrigin::Duplicate => crate::i18n::t("review.rejected"),
+        RowOrigin::Bank { .. } => crate::i18n::t("review.rejected"),
+        RowOrigin::Duplicate { .. } => crate::i18n::t("home.cmp.dismissed"),
         RowOrigin::Draft { .. } => crate::i18n::t("review.draft_rejected"),
     }
 }
@@ -521,6 +531,8 @@ pub struct ReviewScreen {
     notice: Option<(NoteKind, String)>,
     /// The accept or reject of an assistant draft running on the worker.
     draft_decision: Latest<Result<Outcome<DraftDecided>, String>>,
+    /// A "not a duplicate" decision running on the worker (round s32).
+    not_duplicate: Latest<Result<Outcome<()>, String>>,
 }
 
 /// What a decision on an assistant draft did.
@@ -588,7 +600,8 @@ impl ReviewScreen {
     }
 
     /// Applies a decision to the highlighted row. Accepting a bank match sends it to the engine
-    /// through `worker`; rejecting hides the row for this session.
+    /// through `worker`; rejecting hides the row for this session, and for a possible duplicate
+    /// also records through `worker` that the pair is not a duplicate.
     pub fn decide(&mut self, decision: Decision, worker: Option<&ApiWorker>) {
         if self.draft_decision.is_pending() {
             // One decision on a draft at a time: a second press would race the first.
@@ -619,6 +632,15 @@ impl ReviewScreen {
                 });
             }
             Decision::Reject => {
+                if let RowOrigin::Duplicate { first, second } = row.origin
+                    && let Some(handle) = worker
+                {
+                    let today = crate::shell::navigate::today();
+                    self.not_duplicate.start(handle, move |api| {
+                        api.mark_not_duplicate(first, second, today)
+                            .map_err(|e| e.to_string())
+                    });
+                }
                 self.dismissed.push(row.key.clone());
                 if let Some(panel) = self.panel.as_mut() {
                     panel.rows.retain(|r| r.key != row.key);
@@ -763,6 +785,17 @@ impl ReviewScreen {
             None => {}
         }
         self.poll_draft_decision();
+        match self.not_duplicate.poll() {
+            Some(Done::Ready(Ok(Outcome::Value(())))) => crate::shell::submit::note_changed(),
+            Some(Done::Ready(Ok(Outcome::Unsupported(u)))) => {
+                self.notice = Some((NoteKind::Warn, unsupported_text(&u)));
+            }
+            Some(Done::Ready(Err(e))) => self.notice = Some((NoteKind::Bad, e)),
+            Some(Done::Lost) => {
+                self.notice = Some((NoteKind::Bad, crate::i18n::t("review.worker_stopped")));
+            }
+            None => {}
+        }
         if !self.want && !self.latest.is_stale() {
             return;
         }
@@ -900,7 +933,7 @@ impl ReviewScreen {
                 });
                 let glyph = match row.origin {
                     RowOrigin::Bank { .. } => Icon::Bank,
-                    RowOrigin::Duplicate => Icon::Alert,
+                    RowOrigin::Duplicate { .. } => Icon::Alert,
                     RowOrigin::Draft { feature, .. } => draft_icon(feature),
                 };
                 let icon: Cell<'_> = Box::new(move |ui| {

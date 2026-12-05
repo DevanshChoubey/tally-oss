@@ -42,6 +42,7 @@ mod scope;
 mod search;
 
 pub use draw::palette_rect;
+pub use recent::gstr1_recent_detail;
 pub use scope::PaletteScope;
 pub use search::{PaletteSearch, entries_from_hits, unavailable_reason};
 

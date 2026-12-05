@@ -8524,10 +8524,15 @@ fn s13_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE)])
         .wait(90)
         .expect("GST returns", None),
+        // The mock's state is the Edit log tab waiting for the log (round s32): the screen opens
+        // on Integrity certificate from the palette, then the Edit log tab is clicked, and its read
+        // waits behind the held worker.
         shot("audit.loading", &[palette])
             .query("Integrity Certificate")
             .then(&[(Key::Enter, NONE)])
             .on(Fixture::GodavariHeld)
+            .expect("Audit", None)
+            .click_named("Edit log")
             .expect("Audit", None),
         shot("audit.unsupported", &[palette])
             .query("Integrity Certificate")

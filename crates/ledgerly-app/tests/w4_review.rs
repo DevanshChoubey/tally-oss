@@ -448,6 +448,13 @@ fn rejecting_hides_the_row_for_the_session_and_says_so() {
     screen.decide(Decision::Reject, Some(&worker));
     assert_eq!(screen.panel().unwrap().rows.len(), 0);
     assert_eq!(screen.notice(), Some(reject_notice(&row).as_str()));
+    // The engine stores no rejection of a bank match, so the words say it is for this session.
+    assert_eq!(
+        screen.notice(),
+        Some(
+            "Rejected for this session. Nothing was posted or changed. Ledgerly keeps no record of a rejection yet, so it returns the next time the queue is opened."
+        )
+    );
     screen.request_load();
     for _ in 0..50 {
         screen.tick(Some(&worker));
