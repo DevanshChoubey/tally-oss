@@ -31,6 +31,7 @@ use crate::i18n::Tr;
 use crate::open_company::OpenNote;
 use crate::screen::KeyHint;
 use crate::theme::TEXT_META;
+use crate::ui::badge::{BadgeKind, badge};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::card;
 use crate::ui::icon::Icon;
@@ -692,13 +693,13 @@ impl BackupScreen {
                         para(ui, &tr.t("backup.none"), TEXT_META, t.text_2);
                         return;
                     }
-                    let rows: Vec<(String, String, String)> = loaded
+                    let rows: Vec<(String, (BadgeKind, String), String)> = loaded
                         .backups
                         .iter()
                         .map(|b| {
                             (
                                 taken_text(b),
-                                tr.t(kind_key(b.kind)),
+                                (kind_badge(b.kind), tr.t(kind_key(b.kind))),
                                 b.path
                                     .file_name()
                                     .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
@@ -716,7 +717,10 @@ impl BackupScreen {
                         .map(|(taken, kind, file)| {
                             vec![
                                 mock_table::text(taken),
-                                mock_table::text(kind),
+                                Box::new(move |ui: &mut egui::Ui| {
+                                    // The mock's `badge(kind, Manual ? 'b-n' : 'b-ok')`.
+                                    let _shown = badge(ui, kind.0, &kind.1);
+                                }) as mock_table::Cell<'_>,
                                 mock_table::muted(file),
                             ]
                         })
@@ -996,6 +1000,15 @@ fn frequency_key(frequency: BackupFrequency) -> &'static str {
         BackupFrequency::Daily => "backup.freq.daily",
         BackupFrequency::Weekly => "backup.freq.weekly",
         BackupFrequency::Monthly => "backup.freq.monthly",
+    }
+}
+
+/// The badge a backup's kind wears in the list: grey for one taken by hand, green for a scheduled
+/// one (mock `badge(r[1], r[1]==='Manual' ? 'b-n' : 'b-ok')`).
+fn kind_badge(kind: BackupKind) -> BadgeKind {
+    match kind {
+        BackupKind::Manual => BadgeKind::Neutral,
+        BackupKind::Scheduled => BadgeKind::Ok,
     }
 }
 

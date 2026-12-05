@@ -161,6 +161,9 @@ fn backup() -> Vec<Shot> {
             .wait(60)
             .press(&[(Key::B, Modifiers::ALT)])
             .wait(120)
+            // Back to Home first, so the screen with the damaged backup is the only one open.
+            .press(&[(Key::Escape, NONE)])
+            .wait(10)
             .push_screen(damaged_backup)
             .wait(60)
             .press(&[(Key::Enter, NONE)])

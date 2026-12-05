@@ -172,7 +172,7 @@ fn suggestion_badge(kind: MatchKind) -> BadgeKind {
 }
 
 /// The match badge of a statement line: the status when it is not waiting, else the kind of the
-/// suggestion on it, else "Not matched".
+/// suggestion on it, else "Unmatched" (mock `KIND_B.Unmatched`).
 fn match_badge(
     line: &LineState,
     suggestion: Option<&SuggestionView>,

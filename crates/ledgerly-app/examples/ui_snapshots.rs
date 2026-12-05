@@ -3703,9 +3703,21 @@ impl Shot {
         format!("{}/{}", self.theme.dir(), self.state)
     }
 
-    /// The same shot in another theme.
+    /// The same shot in another theme. The top bar's theme button is named after the theme it
+    /// shows ("Theme: Light"), so a click on it follows the theme.
     fn themed(mut self, theme: Theme) -> Self {
         self.theme = theme;
+        for step in &mut self.after {
+            if let Inject::ClickNamed(name) = step
+                && name.starts_with("Theme: ")
+            {
+                *name = match theme {
+                    Theme::Light | Theme::Audit => "Theme: Light",
+                    Theme::Dark => "Theme: Dark",
+                    Theme::Hc => "Theme: High contrast",
+                };
+            }
+        }
         self
     }
 
@@ -6118,13 +6130,13 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Trial balance", "Trial balance"),
         shot("outstanding.receivables", &[palette])
-            .query("Receivables Outstanding")
+            .query("Bills receivable")
             .then(&[(Key::Enter, NONE)])
-            .expect_bar("Receivables", "Outstanding bills"),
+            .expect_bar("Bills receivable", "Bills receivable"),
         shot("outstanding.payables", &[palette])
-            .query("Bills Payable")
+            .query("Bills payable")
             .then(&[(Key::Enter, NONE)])
-            .expect_bar("Payables", "Outstanding bills"),
+            .expect_bar("Bills payable", "Bills payable"),
         shot("stock-summary.default", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])
@@ -7638,7 +7650,7 @@ fn light_shots() -> Vec<Shot> {
         // narration is clicked and typed.
         rcm_bill(purchase_start("purchase.reverse-charge-f12-no").on(Fixture::GodavariRcm))
             .press(&[(Key::F12, NONE)])
-            .click_named("Quantity")
+            .click_named("Narration")
             .type_text(RCM_NARRATION)
             .expect("Purchase", None),
         // The mock's `purchase.no-gst` (round s27, index.html `plainInvoiceSheet`): a company
@@ -8302,10 +8314,10 @@ fn s13_shots() -> Vec<Shot> {
             .on(Fixture::GodavariHeld)
             .expect_bar("Profit and loss", "Computing"),
         shot("outstanding.loading", &[palette])
-            .query("Receivables Outstanding")
+            .query("Bills receivable")
             .then(&[(Key::Enter, NONE)])
             .on(Fixture::GodavariHeld)
-            .expect_bar("Receivables", "Computing"),
+            .expect_bar("Bills receivable", "Computing"),
         shot("stock-summary.loading", &[palette])
             .query("Stock Summary")
             .then(&[(Key::Enter, NONE)])
