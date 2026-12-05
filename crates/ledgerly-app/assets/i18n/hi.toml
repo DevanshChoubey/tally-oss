@@ -225,6 +225,7 @@ name = "हिन्दी"
 "invoice.key.back" = "वापस"  # unsourced
 "invoice.keep_it" = "रखें"  # unsourced
 "invoice.keep_editing" = "संपादन जारी रखें"  # unsourced
+"invoice.confirm_save_bar" = "सहेजने की पुष्टि करें"  # unsourced
 "invoice.no_masters" = "कंपनी खुली है, पर यह स्क्रीन अभी उसके मास्टर नहीं पढ़ सकती।"  # unsourced
 "invoice.no_company" = "कोई कंपनी खुली नहीं है।"  # unsourced
 "invoice.label.sales_ledger" = "बिक्री खाता"  # unsourced

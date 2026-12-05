@@ -768,6 +768,13 @@ pub fn reverse_charge_rows(block: &GstBlock, tr: &Tr) -> Vec<(String, String)> {
 }
 
 /// The label of the total row: "Note total" on a note (index.html:2038), else "Invoice total".
+/// The note under the empty totals: why tax is not shown yet, in one sentence.
+fn tax_after_complete(tr: &Tr, why: &str) -> String {
+    // The text ends in its own full stop; a reason that already ends a sentence keeps one.
+    let why = why.strip_suffix('.').unwrap_or(why);
+    tr.tf("invoice.tax_after_complete", &[("why", why)])
+}
+
 fn total_label(kind: InvoiceKind, tr: &Tr) -> String {
     tr.lit(match kind {
         InvoiceKind::CreditNote | InvoiceKind::DebitNote => "Note total",
@@ -1963,11 +1970,7 @@ impl ItemInvoiceScreen {
         match status {
             GstStatus::Incomplete(why) => {
                 if !self.draft.is_blank() {
-                    note(
-                        ui,
-                        NoteKind::Info,
-                        &tr.tf("invoice.tax_after_complete", &[("why", &why.clone())]),
-                    );
+                    note(ui, NoteKind::Info, &tax_after_complete(tr, &why));
                 }
             }
             GstStatus::NotComputedYet => {
@@ -2714,6 +2717,8 @@ impl Screen for ItemInvoiceScreen {
     fn key_bar_name(&self, tr: &Tr) -> String {
         match &self.on_top {
             Some(form) => form.key_bar_name(tr),
+            // index.html:2148: while the save is asked, the key bar names the question.
+            None if self.confirming_save => tr.t("invoice.confirm_save_bar"),
             None => self.page_title(tr),
         }
     }
@@ -2795,8 +2800,9 @@ impl Screen for ItemInvoiceScreen {
         }
         if self.confirming_save {
             return vec![
-                KeyHint::new("Enter", tr.t("invoice.save")),
-                KeyHint::new("Esc", tr.t("invoice.keep_editing")),
+                // index.html:2148: Enter "Yes", Esc "No".
+                KeyHint::new("Enter", tr.t("invoice.yes")),
+                KeyHint::new("Esc", tr.t("invoice.no")),
             ];
         }
         if self.mode_list.is_some() {
@@ -3193,4 +3199,26 @@ fn mode_blurb(mode: InvoiceMode) -> String {
         InvoiceMode::Accounting => "Ledgers and amounts",
         InvoiceMode::AsVoucher => "Dr and Cr ledger lines",
     })
+}
+
+#[cfg(test)]
+mod tax_note_tests {
+    use super::tax_after_complete;
+    use crate::i18n::Tr;
+
+    #[test]
+    fn a_reason_that_ends_its_own_sentence_is_not_given_a_second_full_stop() {
+        // Seen in the s31 release walk: "...create it in Masters.." under an unknown item.
+        let tr = Tr::default();
+        let why = "line 1: no item named \"Drip\". Pick one from the list or create it in Masters.";
+        assert_eq!(
+            tax_after_complete(&tr, why),
+            "Tax appears once the invoice is complete: line 1: no item named \"Drip\". Pick one \
+             from the list or create it in Masters."
+        );
+        assert_eq!(
+            tax_after_complete(&tr, "Sales ledger is required"),
+            "Tax appears once the invoice is complete: Sales ledger is required."
+        );
+    }
 }
