@@ -149,20 +149,32 @@ fn feature_refusal(books: &Books, new: &Company) -> Option<String> {
     }
     let old = &books.company.features;
     [
-        (Flag::Inventory, "stock items"),
-        (Flag::Godowns, "more than one godown"),
-        (Flag::Batches, "batches"),
-        (Flag::CostCentres, "cost centres"),
-        (Flag::BillWise, "ledgers kept bill by bill"),
-        (Flag::Gst, "vouchers with GST"),
-        (Flag::OptionalVouchers, "optional vouchers"),
-        (Flag::PostDated, "post-dated vouchers"),
+        (Flag::Inventory, "inventory", "stock items"),
+        (Flag::Godowns, "godowns", "more than one godown"),
+        (Flag::Batches, "batches", "batches"),
+        (Flag::CostCentres, "cost centres", "cost centres"),
+        (
+            Flag::BillWise,
+            "bill-wise details",
+            "ledgers kept bill by bill",
+        ),
+        (Flag::Gst, "GST", "vouchers with GST"),
+        (
+            Flag::OptionalVouchers,
+            "optional vouchers",
+            "optional vouchers",
+        ),
+        (
+            Flag::PostDated,
+            "post-dated vouchers",
+            "post-dated vouchers",
+        ),
     ]
     .into_iter()
-    .find(|(flag, _)| {
+    .find(|(flag, _, _)| {
         old.is_enabled(*flag) && !new.features.is_enabled(*flag) && in_use(books, *flag)
     })
-    .map(|(_, what)| format!("it cannot be switched off: the books hold {what}"))
+    .map(|(_, name, what)| format!("{name} cannot be switched off: the books hold {what}"))
 }
 
 /// Whether the books hold something that `flag` is for.

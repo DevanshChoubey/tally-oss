@@ -56,6 +56,7 @@ impl Api {
         cancel: &CancelToken,
     ) -> Result<Outcome<MigrationCheck>, ApiError> {
         let today = self.clock().now().date();
+        self.guard_kept_here("check the other program")?;
         let capture = self.capture_dir();
         let books = match self.loaded_books()? {
             Outcome::Value(books) => books.clone(),

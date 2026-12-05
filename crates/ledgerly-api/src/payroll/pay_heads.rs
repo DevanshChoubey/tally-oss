@@ -76,7 +76,7 @@ impl Api {
         let mut head = head.clone();
         head.ledger = id;
         let event = self.head_event(&head)?;
-        match self.execute_with(cmd, |_| vec![event])? {
+        match self.execute_with(cmd, None, |_| vec![event.clone()])? {
             Outcome::Value(_) => Ok(Outcome::Value(id)),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }
@@ -112,7 +112,7 @@ impl Api {
             return Ok(Outcome::Value(()));
         }
         let event = self.head_event(head)?;
-        match self.execute_with(Command::AlterLedger(altered), |_| vec![event])? {
+        match self.execute_with(Command::AlterLedger(altered), None, |_| vec![event.clone()])? {
             Outcome::Value(_) => Ok(Outcome::Value(())),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }
@@ -142,7 +142,7 @@ impl Api {
             key,
             after: String::new(),
         };
-        match self.execute_with(Command::DeleteLedger(ledger), |_| vec![event])? {
+        match self.execute_with(Command::DeleteLedger(ledger), None, |_| vec![event.clone()])? {
             Outcome::Value(_) => Ok(Outcome::Value(())),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }

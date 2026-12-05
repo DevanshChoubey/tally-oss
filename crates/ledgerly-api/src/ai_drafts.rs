@@ -342,7 +342,7 @@ impl Api {
         };
         let human_edits_json = edits_json(edits);
         let base = draft_activity(&draft);
-        let result = self.execute_with(Command::PostVoucher(voucher), |events| {
+        let result = self.execute_with(Command::PostVoucher(voucher), None, |events| {
             let posted = events.iter().find_map(|e| match e {
                 Event::VoucherPosted(v) => Some(v.id),
                 Event::MasterCreated(_)
@@ -367,9 +367,9 @@ impl Api {
                 kind: AiActivityKind::DraftAccepted {
                     draft: id,
                     voucher: posted,
-                    human_edits_json,
+                    human_edits_json: human_edits_json.clone(),
                 },
-                ..base
+                ..base.clone()
             })]
         })?;
         match result {

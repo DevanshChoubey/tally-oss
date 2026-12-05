@@ -125,6 +125,9 @@ pub struct Restored {
     pub verify: VerifyReport,
 }
 
+/// What a copy of a company kept on another computer is told.
+const BACKUP: &str = "take the backup";
+
 impl Api {
     /// The stored backup settings, or the defaults for what was never stored.
     ///
@@ -219,6 +222,7 @@ impl Api {
     /// As [`Api::backup_settings`]; [`ApiError::Store`] when the backup cannot be written or
     /// does not verify (nothing but a removed `.partial` file is left).
     pub fn back_up_now(&self) -> Result<PathBuf, ApiError> {
+        self.guard_kept_here(BACKUP)?;
         let folder = self.backup_folder()?;
         Ok(write_backup(
             self.store(),
@@ -234,6 +238,7 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the backup cannot be written or does not verify.
     pub fn back_up_into(&self, folder: &Path) -> Result<PathBuf, ApiError> {
+        self.guard_kept_here(BACKUP)?;
         Ok(write_backup(
             self.store(),
             folder,
@@ -275,7 +280,7 @@ impl Api {
     /// As [`Api::back_up_now`]. Nothing is removed unless the new backup was written and
     /// verified.
     pub fn run_scheduled_backup(&self) -> Result<Option<BackupTaken>, ApiError> {
-        if !self.scheduled_backup_due()? {
+        if self.is_shared_copy() || !self.scheduled_backup_due()? {
             return Ok(None);
         }
         let settings = self.backup_settings()?;

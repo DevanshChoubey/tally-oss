@@ -2351,6 +2351,7 @@ version = "1.0.0"
 dependencies = [
  "argon2",
  "calamine",
+ "chacha20poly1305",
  "csv",
  "ledgerly-assist",
  "ledgerly-bank",

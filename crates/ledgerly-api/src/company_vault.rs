@@ -50,6 +50,7 @@ impl Api {
     /// [`ApiError::AccessDenied`] or [`ApiError::SignInRequired`]; [`ApiError::Security`] for an
     /// empty password or a file that is already encrypted.
     pub fn may_encrypt(&self, password: &str) -> Result<(), ApiError> {
+        self.guard_kept_here("encrypt the company file")?;
         self.guard_admin_when_secured("encrypt the company file")?;
         if password.is_empty() {
             return Err(ApiError::Security("enter a vault password".to_owned()));
@@ -81,6 +82,7 @@ impl Api {
     /// As for [`Api::encrypt_company`]'s guard; [`ApiError::Store`] when the file is not
     /// encrypted or cannot be written.
     pub fn change_vault_password(&self, password: &str) -> Result<(), ApiError> {
+        self.guard_kept_here("change the vault password")?;
         self.guard_admin_when_secured("change the vault password")?;
         Ok(self.store().change_vault_password(password)?)
     }

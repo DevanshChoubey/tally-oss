@@ -166,7 +166,7 @@ impl Config {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Session {
     config: Config,
-    signed_in: Option<UserId>,
+    pub(crate) signed_in: Option<UserId>,
 }
 
 impl Session {
@@ -375,6 +375,7 @@ impl Api {
         admin_name: &str,
         password: &Password,
     ) -> Result<UserId, ApiError> {
+        self.guard_kept_here("switch security control on")?;
         if self.security_enabled() {
             return Err(ApiError::Security(
                 "security control is already on for this company".to_owned(),
@@ -463,6 +464,26 @@ impl Api {
                     .to_owned(),
             ));
         }
+        let user = match self.ask_keeper_to_sign_in(name, password) {
+            Some(answer) => {
+                let id = answer?;
+                // The directory may have changed since this copy was last brought up to date.
+                self.catch_up()?;
+                self.known_user(id)?
+            }
+            None => self.check_password(name, password)?,
+        };
+        self.session.signed_in = Some(user.id);
+        self.set_actor(Actor::User(user.id));
+        Ok(user)
+    }
+
+    /// The active user `name`, when `password` is theirs.
+    pub(crate) fn check_password(
+        &self,
+        name: &str,
+        password: &Password,
+    ) -> Result<UserAccount, ApiError> {
         let wrong = || {
             ApiError::SignInRefused(
                 "the user name or the password is wrong; check both and try again".to_owned(),
@@ -485,13 +506,12 @@ impl Api {
                 user.name
             )));
         }
-        self.session.signed_in = Some(user.id);
-        self.set_actor(Actor::User(user.id));
         Ok(user)
     }
 
     /// Signs the current user out. Nothing can be read or changed until someone signs in.
     pub fn sign_out(&mut self) {
+        self.tell_keeper_signed_out();
         self.session.signed_in = None;
     }
 
@@ -508,6 +528,7 @@ impl Api {
         level: &str,
         password: &Password,
     ) -> Result<UserId, ApiError> {
+        self.guard_kept_here("create users")?;
         self.require_admin("create users")?;
         let name = name.trim();
         if name.is_empty() || password.is_empty() {
@@ -606,6 +627,7 @@ impl Api {
             .user()
             .cloned()
             .ok_or(ApiError::SignInRequired)?;
+        self.guard_kept_here("change passwords")?;
         let stored = self
             .store()
             .credential(user.id)?
@@ -675,6 +697,7 @@ impl Api {
         }
         let hash =
             hash_password(password.expose()).map_err(|e| ApiError::Security(e.to_string()))?;
+        self.guard_kept_here("change passwords")?;
         let event = Event::SettingChanged {
             key: format!("user.{}.password", id.0),
             before: PASSWORD_CHANGED.to_owned(),
