@@ -720,22 +720,79 @@ fn entry(ui: &mut Ui, label: &str, hi: bool, reveal: bool) -> Response {
     }
     let ink = if hi { t.accent_ink } else { t.text };
     let quiet = if hi { t.accent_ink } else { t.text_3 };
-    ui.painter().text(
-        pos2(row_rect.left() + 8.0, row_rect.center().y),
-        Align2::LEFT_CENTER,
-        name,
-        FontId::proportional(TEXT_BODY),
-        ink,
-    );
+    // The line after the name is drawn first; the name gets the room left of it and is cut with
+    // "…" when it does not fit (F-17), so the two never overlap.
+    let mut room = row_rect.width() - 16.0;
     if !rest.is_empty() {
-        ui.painter().text(
+        let drawn = ui.painter().text(
             pos2(row_rect.right() - 8.0, row_rect.center().y),
             Align2::RIGHT_CENTER,
             rest,
             FontId::proportional(TEXT_META),
             quiet,
         );
+        room = (drawn.left() - 12.0 - (row_rect.left() + 8.0)).max(0.0);
     }
+    let (galley, cut) =
+        crate::ui::table::fitted_galley(ui, name, FontId::proportional(TEXT_BODY), ink, room);
+    let at = pos2(
+        row_rect.left() + 8.0,
+        row_rect.center().y - galley.size().y / 2.0,
+    );
+    ui.painter().galley(at, galley, ink);
     crate::ui::a11y::name_selected(ui, &response, egui::Role::ListItem, hi, label);
+    if cut {
+        // F-17: a cut name is whole on hover.
+        return response.on_hover_text(name);
+    }
     response
+}
+
+#[cfg(test)]
+mod type_ahead_tests {
+    #![allow(clippy::unwrap_used, reason = "test code")]
+
+    use super::type_ahead;
+    use egui::{Rect, Shape, pos2, vec2};
+
+    fn text_rects(shape: &Shape, out: &mut Vec<(String, Rect)>) {
+        if let Shape::Text(t) = shape {
+            out.push((t.galley.text().to_owned(), t.visual_bounding_rect()));
+        } else if let Shape::Vec(inner) = shape {
+            for s in inner {
+                text_rects(s, out);
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_name_does_not_run_into_the_line_after_it() {
+        // Seen in the s31 release walk: in the narrowest list, "Lakshmi Farm Supplies" was drawn
+        // over "Sundry Debtors · 33ZZZZZ0007Z1ZQ". derived: the two parts of an entry never share
+        // a pixel; the name is the one cut (F-17: clipped text ends in "…").
+        let ctx = egui::Context::default();
+        let entries = vec!["Lakshmi Farm Supplies   Sundry Debtors · 33ZZZZZ0007Z1ZQ".to_owned()];
+        let frame = |ui: &mut egui::Ui| {
+            let below = Rect::from_min_size(pos2(10.0, 10.0), vec2(200.0, 32.0));
+            type_ahead(ui, egui::Id::unique("t"), below, "Ledgers", &entries, 0);
+        };
+        // A new area is sized on its first frame and painted from the second.
+        ctx.run_ui(egui::RawInput::default(), frame)
+            .drop_without_applying_deltas();
+        let out = ctx.run_ui(egui::RawInput::default(), frame);
+        let mut drawn = Vec::new();
+        for clipped in &out.shapes {
+            text_rects(&clipped.shape, &mut drawn);
+        }
+        out.drop_without_applying_deltas();
+        let name = drawn
+            .iter()
+            .find(|(t, _)| t.starts_with("Lakshmi"))
+            .unwrap();
+        let rest = drawn.iter().find(|(t, _)| t.starts_with("Sundry")).unwrap();
+        assert!(
+            name.1.right() < rest.1.left(),
+            "the name {name:?} runs into {rest:?}"
+        );
+    }
 }

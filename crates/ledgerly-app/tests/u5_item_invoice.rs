@@ -1937,3 +1937,30 @@ fn the_empty_qty_is_not_outlined_while_the_keyboard_is_on_its_line() {
         "the Qty the keyboard just reached is outlined as an error"
     );
 }
+
+#[test]
+fn the_key_bar_asks_confirm_save_with_yes_and_no() {
+    // provenance: derived from design/mock-v2/index.html, `SCREENS['sales-invoice'].keys`: in
+    // `save-confirm` the key bar reads "Confirm save", then Enter "Yes" and Esc "No".
+    let b = books();
+    let m = &b.masters;
+    let (mut s, _) = answered(&b);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Narration);
+    s.submit(m);
+    assert!(s.take_save_request().is_none(), "the first Enter only asks");
+    let tr = ledgerly_app::i18n::Tr::default();
+    assert_eq!(s.key_bar_name(&tr), "Confirm save");
+    let keys: Vec<(String, String)> = s
+        .keys(&tr)
+        .into_iter()
+        .map(|k| (k.keys.clone(), k.label.clone()))
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("Enter".to_owned(), "Yes".to_owned()),
+            ("Esc".to_owned(), "No".to_owned())
+        ]
+    );
+}

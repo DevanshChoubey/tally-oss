@@ -3162,3 +3162,62 @@ against one read from the whole log after every save in a debug build, as it doe
   whole log, and the certificate is the check of every record's hash. They run only when asked for.
 - A copy whose books could not be read again after a save (stale) reads the whole log for these
   screens until its next load, as before.
+
+## Round s31: the release walk (F-13, F-18, F-23, F-32)
+
+The app was walked by hand on 5 Dec 2026: a `--release` build in Xephyr (1280 x 800, no session
+bus, fresh home folder), with keys sent through XTEST. The shots are not kept in git.
+
+- **MATCHES** (F-32) on a new company, Type starts empty ("Choose..."). Tab passes through it
+  without picking anything. With a name typed, the line by Continue says "Choose the state the
+  company is in."; once the state is chosen it says "Choose the type of business."
+- **MATCHES** (F-13) from Home, Tab reaches New sale. Each press of Ctrl+Shift+F6 then moves the
+  keyboard to the next region, in this order: sidebar (Home) → top bar (company chip) → content
+  (back on New sale). Tab stays inside the region it is in: Home → Review queue in the sidebar,
+  company chip → date chip in the top bar.
+- **MATCHES** (F-23) the first save of the session: sample company, sales invoice to Kisan Seva
+  Kendra, one line. After the narration, two Enters 30 ms apart saved SI/0418 (the notice reads
+  "Saved Sales SI/0418 · Kisan Seva Kendra · ₹9,086.00") and opened SI/0419. Neither Enter was
+  lost.
+- **MATCHES** (F-18) at 800 x 520 the sidebar is the icon rail and the page-head actions wrap
+  under the title. The invoice sheet is cut at the right edge, as in the mock's
+  `small.sales-invoice.default`.
+- **FIXED** a long name in a type-ahead list was drawn over the line to its right ("Lakshmi Farm
+  Supplies" over "Sundry Debtors · 33ZZZZZ0007Z1ZQ"). Now the name is cut with "…" and shown whole
+  on hover (`voucher_sheet::type_ahead_tests`, failed before the fix).
+- **FIXED** an unknown item read "...or create it in Masters.." under the totals, with two full
+  stops (`item_invoice::draw::tax_note_tests`, failed before the fix).
+- **NOT FIXED** a party with a nil balance gets "balance not shown (the trial balance has no row
+  for ledger 21, so no balance is shown)". This shows the ledger's internal number. It is also
+  said for every party the books have no balance for yet. The engine chose `Unsupported` over an
+  assumed zero (`ledgerly-api::balance`). Saying "nil" would need the engine to report that
+  balance itself.
+- **SEEN** in the release build, the frame after Enter picks a state from the list can still show
+  the typed text ("Mahara") and two field outlines. It lasts until the next repaint, under a
+  second. The cause has not been found.
+
+## Round s31: the 20 worst pairs in COMPARE
+
+These are the 20 lowest-SSIM pairs at the start of the round, all in the high-contrast theme.
+
+- `import.file-error`, `import.file-overwritten`, `import.file-transactions`,
+  `import.file-imported`, `import.file-masters`, `import.file-missing-choice`,
+  `import.file-backed-up`, and their `hi.*` versions (12 pairs): same content, different scroll.
+  The mock's capture starts at the XML card's head. The app keeps its breadcrumb pinned and
+  scrolls the card to the part that changed (the result line). **DELIBERATE**: the result has to
+  be in view after an import.
+- `small.sales-invoice.default`: scroll offset only. The mock is scrolled to the lines, the app
+  opens at the head. Both cut the sheet at the right edge.
+- `sales-invoice.save-confirm`: **FIXED** the key bar now reads "Confirm save · Enter Yes · Esc No"
+  (mock index.html:2148; `u5_item_invoice::the_key_bar_asks_confirm_save_with_yes_and_no`, failed
+  first). **DELIBERATE**: the amount in words is the engine's `amount_in_words` ("Rupees Two Lakh
+  ... Only", card C1), not the mock's lower-case text. The rest is scroll offset.
+- `audit.default`: **FIXED** in round s31 (ff64e15c), the tabs ran over the subtitle. What is
+  left: the columns are cut with "…" where the mock wraps (F-17), and the default period is the
+  last voucher date (see above).
+- `bank.ai-suggestions`: fixture data. The capture company has one suggestion from the engine; the
+  mock shows five made-up rows.
+- `payroll.pay-head-list`: the sidebar lists only the features the capture company has on
+  (round s30, F-26). That company has no lock, so no "Locked to" chip. The table rows are the same.
+- `profit-and-loss.provisional`: the mock's "Net profit ... checked by the engine" line is not
+  drawn (DELIBERATE, see the profit and loss section). The engine's notes sit under the statement.
