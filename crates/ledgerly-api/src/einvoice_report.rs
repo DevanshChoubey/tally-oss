@@ -24,7 +24,6 @@ use ledgerly_store::Event;
 use time::Date;
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The setting key of the applicable-from date.
@@ -141,7 +140,7 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] when the stored
     /// value is not a date.
     pub fn einvoice_applicable_from(&self) -> Result<Option<Date>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let last = records.iter().rev().find_map(|r| match &r.event {
             Event::SettingChanged { key, after, .. } if key == APPLICABLE_FROM_KEY => Some(after),
             Event::SettingChanged { .. }

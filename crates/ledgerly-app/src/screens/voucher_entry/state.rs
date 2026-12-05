@@ -77,8 +77,6 @@ pub(super) enum Notice {
 pub(crate) struct CreateForm {
     /// The new ledger's name.
     pub(crate) name: String,
-    /// The group to create it under, once chosen.
-    pub(crate) group: Option<GroupId>,
 }
 
 /// The two notes of a contra with no account and no amount (index.html:2150).
@@ -106,6 +104,8 @@ pub struct VoucherEntryScreen {
     pub(super) focus_pending: bool,
     pub(super) pick_index: usize,
     pub(super) create: Option<CreateForm>,
+    /// The form itself, drawn on top of the voucher while `create` is set.
+    pub(super) on_top: Option<Box<crate::screens::create_on_top::CreateOnTop>>,
     pub(super) confirm_discard: bool,
     /// Enter on the narration asked "Save?"; a second Enter saves, Esc keeps editing (UX review
     /// F-09, DESIGN.md section 4).
@@ -193,6 +193,7 @@ impl VoucherEntryScreen {
             keyboard_on: None,
             pick_index: 0,
             create: None,
+            on_top: None,
             confirm_discard: false,
             accepting: false,
             switch_to: None,
@@ -533,7 +534,7 @@ impl VoucherEntryScreen {
                 self.go(next);
             }
             Some(PickerItem::Create { name }) => {
-                self.create = Some(CreateForm { name, group: None });
+                self.create = Some(CreateForm { name });
             }
             None => self.fail(self.tr.t("voucher.no_ledger_match")),
         }

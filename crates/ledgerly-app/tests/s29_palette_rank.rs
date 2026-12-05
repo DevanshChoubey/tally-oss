@@ -32,13 +32,13 @@ fn palette(query: &str) -> Vec<String> {
 
 #[test]
 fn trial_lists_trial_balance_and_no_scattered_rows() {
-    // provenance: derived. "trial" is a prefix of "Trial Balance" (800). "Bill of materials"
+    // provenance: derived. "trial" is a prefix of "Trial balance" (800). "Bill of materials"
     // holds t, r, i, a, l only in order inside "materials" (a scattered match), so it is no row
     // while a real match exists.
     let rows = palette("trial");
     assert_eq!(
         rows.first().map(String::as_str),
-        Some("Trial Balance"),
+        Some("Trial balance"),
         "{rows:?}"
     );
     assert!(!rows.iter().any(|r| r == "Bill of materials"), "{rows:?}");
@@ -51,7 +51,7 @@ fn letters_in_order_still_find_a_row_when_nothing_matches_better() {
     let rows = palette("trbl");
     assert_eq!(
         rows.first().map(String::as_str),
-        Some("Trial Balance"),
+        Some("Trial balance"),
         "{rows:?}"
     );
 }
@@ -60,9 +60,9 @@ fn letters_in_order_still_find_a_row_when_nothing_matches_better() {
 fn short_names_find_their_reports() {
     // provenance: derived, the short names written above.
     for (short, title) in [
-        ("tb", "Trial Balance"),
-        ("bs", "Balance Sheet"),
-        ("p&l", "Profit and Loss"),
+        ("tb", "Trial balance"),
+        ("bs", "Balance sheet"),
+        ("p&l", "Profit and loss"),
     ] {
         let rows = palette(short);
         assert_eq!(

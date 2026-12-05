@@ -387,7 +387,7 @@ impl Api {
             ));
         }
         let admin = UserId(1);
-        let records = crate::events::read_all(self.store())?;
+        let records = self.journal()?;
         let old = |field: &str| {
             let key = format!("user.1.{field}");
             records.iter().rev().find_map(|r| {

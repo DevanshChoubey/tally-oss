@@ -17,7 +17,6 @@ use std::fmt::Write as _;
 use time::Month;
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// One row of the reconciliation: a document of the 2B file and how the books compare.
@@ -178,7 +177,7 @@ impl Api {
         file_name: &str,
         json: &str,
     ) -> Result<Outcome<usize>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         if let Some(filed) = filed_on(&records, gstin, period) {
             return Err(ApiError::GstrPeriodFiled {
                 period_start: period.from(),
@@ -231,7 +230,7 @@ impl Api {
         gstin: &Gstin,
         period: Period,
     ) -> Result<Outcome<Gstr2bReconciliation>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let filed = filed_on(&records, gstin, period);
         let Some((file_name, json)) = last_import(&records, gstin, period) else {
             return Ok(Outcome::Value(Gstr2bReconciliation {
@@ -323,7 +322,7 @@ impl Api {
         doc_number: &str,
         action: ImsAction,
     ) -> Result<Outcome<()>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         if let Some(filed) = filed_on(&records, gstin, period) {
             return Err(ApiError::GstrPeriodFiled {
                 period_start: period.from(),
@@ -369,7 +368,7 @@ impl Api {
         period: Period,
         filed_on_day: Date,
     ) -> Result<Outcome<()>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         if let Some(filed) = filed_on(&records, gstin, period) {
             return Err(ApiError::GstrPeriodFiled {
                 period_start: period.from(),

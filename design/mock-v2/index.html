@@ -101,7 +101,7 @@ button.chip:hover{background:var(--hover)}
 nav.side{grid-area:nav;background:var(--surface);border-right:var(--bw) solid var(--border);padding:8px;overflow:auto;display:flex;flex-direction:column;gap:1px}
 nav.side .grp{color:var(--text-3);font-size:var(--t-cap);font-weight:600;padding:12px 10px 4px;text-transform:none;letter-spacing:.02em}
 nav.side button{display:flex;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;border-radius:var(--r-s);color:var(--text-2)}
-nav.side button:disabled{color:var(--text-3);cursor:not-allowed}
+nav.side button:disabled{color:var(--text-3);cursor:not-allowed;opacity:.6}
 nav.side button .lbl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 nav.side button:hover{background:var(--hover);color:var(--text)}
 nav.side button[aria-current="page"]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
@@ -482,6 +482,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.as-voucher","kind":"happy","hash":"screen=sales-invoice&state=as-voucher","title":"Sales invoice, as voucher","description":"Ctrl+H, As voucher: ledger lines with the CGST and SGST ledgers chosen; the engine fills the party and tax amounts."},
  {"id":"sales-invoice.mode-list","kind":"happy","hash":"screen=sales-invoice&state=mode-list","title":"Sales invoice, change mode","description":"Ctrl+H opens the list of modes: Item Invoice, Accounting Invoice, As Voucher; Enter or a click picks one."},
  {"id":"sales-invoice.item-list","kind":"happy","hash":"screen=sales-invoice&state=item-list","title":"Sales invoice, item list open","description":"Type-ahead over item masters with HSN, rate, GST and stock; Alt+C creates a new item."},
+ {"id":"sales-invoice.create-item","kind":"happy","hash":"screen=sales-invoice&state=create-item","title":"Sales invoice, create stock item","description":"Alt+C on an item field: the stock item's own form on top of the invoice, with the typed name; saved, the item goes on the line."},
  {"id":"sales-invoice.validation-error","kind":"validation-error","hash":"screen=sales-invoice&state=validation-error","title":"Sales invoice, validation errors","description":"Missing quantity and an unknown item block saving; each error says where and what to do."},
  {"id":"sales-invoice.period-locked","kind":"period-locked","hash":"screen=sales-invoice&state=period-locked","title":"Sales invoice, period locked","description":"Date falls on or before the lock date 31 Oct 2026: saving is blocked and the reason is shown."},
  {"id":"sales-invoice.save-confirm","kind":"happy","hash":"screen=sales-invoice&state=save-confirm","title":"Sales invoice, confirm save","description":"Enter on the last field asks to save; Ctrl+A saves from anywhere."},
@@ -507,6 +508,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"quick-entry.rejected","kind":"happy","hash":"screen=quick-entry&state=rejected","title":"Plain-words entry, rejected","description":"The user rejected the draft; nothing was posted and an optional reason is asked."},
  {"id":"payment.default","kind":"happy","hash":"screen=payment&state=default","title":"Payment","description":"F5 payment in single-entry style: bank balance now and after saving."},
  {"id":"payment.account-list","kind":"happy","hash":"screen=payment&state=account-list","title":"Payment, account list open","description":"A fresh payment with the keyboard on Account: the list under the field holds only the cash and bank ledgers (Cash-in-hand, Bank accounts, Bank OD) and the form stays in view."},
+ {"id":"payment.create-ledger","kind":"happy","hash":"screen=payment&state=create-ledger","title":"Payment, create ledger","description":"Alt+C on a ledger field: the ledger's own form on top of the payment, with the typed name; saved, the ledger goes on the line."},
  {"id":"payment.bill-wise","kind":"happy","hash":"screen=payment&state=bill-wise","title":"Payment, bill allocation","description":"Paying a supplier pops the bill-wise allocation with open bills from the engine."},
  {"id":"payment.cost-centres","kind":"happy","hash":"screen=payment&state=cost-centres","title":"Payment, cost centre allocation","description":"Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."},
  {"id":"payment.overdraft","kind":"validation-error","hash":"screen=payment&state=overdraft","title":"Payment, overdraft warning","description":"Amount exceeds the bank balance: a warning, with the shortfall computed by the engine."},
@@ -741,6 +743,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "debit-note.validation-error", "kind": "validation-error", "hash": "screen=debit-note&state=validation-error", "title": "Debit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
+ {"id":"journal.discard-ask","kind":"happy","hash":"screen=journal&state=discard-ask","title":"Journal, discard question","description":"Esc on a changed voucher: discard it or keep editing. Every voucher screen asks the same."},
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
  {"id": "journal.bill-wise", "kind": "happy", "hash": "screen=journal&state=bill-wise", "title": "Journal, bill-wise details", "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."},
  {"id": "contra.default", "kind": "happy", "hash": "screen=contra&state=default", "title": "Contra, cash to bank", "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."},
@@ -824,6 +827,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "ca.sheet-stock-items", "kind": "happy", "hash": "screen=ca&state=sheet-stock-items", "title": "Import stock items from a workbook", "description": "The Items worksheet of a workbook mapped as stock items, with a unit that does not exist listed as an exception."},
 {"id": "ca.sheet-delete-template", "kind": "happy", "hash": "screen=ca&state=sheet-delete-template", "title": "Delete a mapping template?", "description": "Alt+D on a saved template asks before the mapping is deleted."},
 {"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
+ {"id":"start.switch-empty","kind":"empty","hash":"screen=start&state=switch-empty","title":"Switch company, with no other","description":"F3 with no other company in the data folder: it says so and offers to create one or open a file."},
 {"id": "sales-invoice.godown-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=godown-allocation", "title": "Sales invoice, Stock Item Allocations", "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."},
 {"id": "godown-summary.default", "kind": "happy", "hash": "screen=godown-summary&state=default", "title": "Godown summary", "description": "Closing stock in each godown from the stock engine: quantity only where the godown's items share a unit, value always; the total is the stock summary's."},
 {"id": "godown-summary.detailed", "kind": "happy", "hash": "screen=godown-summary&state=detailed", "title": "Godown summary, detailed", "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."},
@@ -1323,7 +1327,17 @@ function proposal(o){
    <div class="pb">${o.body||''}${o.checks?`<ul class="checks">${o.checks.map(c=>`<li class="${c[0]}">${ic(c[0]==='ok'?'check':c[0]==='bad'?'x':c[0]==='warn'?'alert':'info')}<span>${c[1]}</span></li>`).join('')}</ul>`:''}</div>
    <div class="pf">${acts}</div></section>`;
 }
+/* Every report head ends with the same two actions, in this order (UX review F-22, round s30): Print preview, then Export.
+   Drill levels (a group, a ledger) keep the keys only. */
+let REPORT_HEAD=false;
+function reportActions(actions){
+  const print=`<button class="btn">${ic('upload')}Print preview ${kb('Ctrl+P')}</button>`, exp=`<button class="btn">${ic('upload')}Export ${kb('Ctrl+E')}</button>`;
+  const a=actions||''; if(a.includes('Ctrl+P'))return a;
+  if(a.includes('Ctrl+E')){const i=a.lastIndexOf('<button');return a.slice(0,i)+print+a.slice(i)}
+  return a+print+exp;
+}
 function phead(crumbs,title,sub,actions){
+  if(REPORT_HEAD){REPORT_HEAD=false;actions=reportActions(actions)}
   return `${crumbs&&crumbs.length?`<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c,i)=>i<crumbs.length-1?`<button data-go="${esc(c[1])}">${esc(c[0])}</button>${ic('chev')}`:`<span>${esc(c[0])}</span>`).join('')}</nav>`:''}
    <div class="phead"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div><div class="actions">${actions||''}</div></div>`;
 }
@@ -1371,7 +1385,7 @@ const NAV = [
  ['Compliance',[['gst','GST returns','gst',''],['tds','TDS','file',''],['payroll','Payroll','users',''],['bank','Bank reconciliation','bank','']]],
  ['Settings',[['ai-settings','AI and privacy','shield',''],['keys','Keyboard map','kbd','?'],['backup','Backups and updates','db',''],['company','Company details','building','']]]];
 function renderShell(p,def,state){
-  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&state!=='switch')||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
+  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&!state.startsWith('switch'))||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
@@ -1641,7 +1655,7 @@ function palResults(q,tierOff){
   if(pre==='#'){const v=VOUCHERS.filter(v=>v.id.includes(body.toUpperCase())||(body&&v.id.replace(/\D/g,'').includes(body)));
    sec.push(['Vouchers',v.map(v=>[`${v.id} · ${v.type}`,`${fmtDate(v.date)} · ${v.party?LED[v.party].name:LED[(v.dr[0]||[])[0]].name} · ₹${inr(vTotal(v))}`,'file',hashFor('balance-sheet','voucher',{v:v.id})])]);return sec}
   const qq=pre==='@'?body:t;
-  const sc=PAL_SCREENS.filter(s=>fuzzy(qq,s[0])).sort((a,b)=>fuzzy(qq,b[0])-fuzzy(qq,a[0])).slice(0,5).map(s=>[s[0],'Report or screen','scale'===s[3]?'scale':s[3],hashFor(s[1],s[2])]);
+  const sc=PAL_SCREENS.filter(s=>fuzzy(qq,s[0])).sort((a,b)=>fuzzy(qq,b[0])-fuzzy(qq,a[0])).slice(0,5).map(s=>[s[0],'','scale'===s[3]?'scale':s[3],hashFor(s[1],s[2])]);
   const lg=LEDGERS.filter(l=>fuzzy(qq,l.name)===2||(l.alias&&l.alias.toLowerCase()===qq.toLowerCase())||(l.gstin&&l.gstin.includes(qq.toUpperCase())&&qq.length>3)).slice(0,6).map(l=>{const bl=balances()[l.id];return [l.name,`Ledger · ${groupOf(l.group).name} · ${inr(Math.abs(bl))} ${bl>=0?'Dr':'Cr'}${l.gstin?' · '+l.gstin:''}`,'users',l.group==='debtors'?hashFor('balance-sheet','ledger',{l:l.id}):hashFor('masters','ledger-detail',{l:l.id})]});
   const cm=PAL_CMDS.filter(c=>fuzzy(qq,c[0])===2).slice(0,3).map(c=>[c[0],'Command','sliders',c[2],null,c[1]]);
   if(sc.length&&pre!=='@')sec.push(['Reports and screens',sc]); if(lg.length)sec.push(['Ledgers',lg]); if(cm.length&&pre!=='@')sec.push(['Commands',cm]);
@@ -1662,7 +1676,7 @@ SCREENS.palette = {title:'Command palette',default:null,hi:0,
   $('#overlay .scrim').addEventListener('click',e=>{if(e.target===e.currentTarget)back()});
  },
  draw(q){const sec=palResults(q,false);let n=0;
-  $('#palres').innerHTML=sec.map(([title,items])=>`<div class="sec">${esc(title)}</div>`+items.map(it=>{const i=n++;return `<div class="it ${i===this.hi?'hi':''}" role="option" data-i="${i}" data-href="${it[3]||''}" data-fill="${esc(it[4]||'')}">${ic(it[2]==='scale'?'scale':it[2])}<div class="main">${hl(it[0],q.replace(/^[#@>?+]/,'').trim())}<small>${esc(it[1])}</small></div>${it[5]?kb(it[5]):''}</div>`}).join('')).join('');
+  $('#palres').innerHTML=sec.map(([title,items])=>`<div class="sec">${esc(title)}</div>`+items.map(it=>{const i=n++;return `<div class="it ${i===this.hi?'hi':''}" role="option" data-i="${i}" data-href="${it[3]||''}" data-fill="${esc(it[4]||'')}">${ic(it[2]==='scale'?'scale':it[2])}<div class="main">${hl(it[0],q.replace(/^[#@>?+]/,'').trim())}${it[1]?`<small>${esc(it[1])}</small>`:''}</div>${it[5]?kb(it[5]):''}</div>`}).join('')).join('');
   $$('#palres .it').forEach(el=>el.addEventListener('click',()=>{this.hi=+el.dataset.i;this.open(false)}))},
  open(replace){const el=$(`#palres .it[data-i="${this.hi}"]`);if(!el)return;
   if(el.dataset.fill){const inp=$('#palq');inp.value=el.dataset.fill;inp.dispatchEvent(new Event('input'));return}
@@ -4051,7 +4065,7 @@ SCREENS['debit-note'] = noteScreen('debit');
    credited 20,000.00 - 6,240.00 = 13,760.00. */
 function tdsJournal(abroad){
   const line=(n,led,side,grp,amt,act)=>`<tr class="${act?'active':''}"><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
-  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0005</span>`,'F7 · debit and credit lines, no cash or bank account set once · the entry must balance before it saves',
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0005</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
@@ -4088,7 +4102,7 @@ function tdsJournal(abroad){
    ledgers in the order they were created: the Dollar Account first.
    journal.forex-class-pick: F7 asks for the voucher class first; Not Applicable enters an ordinary journal. */
 function forexClassPick(){
-  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0034</span>`,'F7 · debit and credit lines, no cash or bank account set once · the entry must balance before it saves','')}
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0034</span>`,'F7 · debit and credit lines · the entry must balance before it saves','')}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld"><label>Voucher class</label><div class="ro">Choose the voucher class</div></div>`)}
    <table class="t" id="fxc"><thead><tr><th>Voucher class</th></tr></thead><tbody>
     <tr data-row="0" tabindex="0"><td>Not Applicable</td></tr><tr data-row="1" class="sel" tabindex="0"><td>Forex Gain Or Loss</td></tr></tbody></table>
@@ -4097,7 +4111,7 @@ function forexClassPick(){
 }
 function forexClassJournal(){
   const row=(i,on,led,bills,amt)=>`<tr data-row="${i}" class="${i===1?'sel':''}" tabindex="0"><td style="width:1%"><input type="checkbox" ${on?'checked':''} aria-label="Select ${esc(led)}"></td><td>${esc(led)}</td><td class="t2">${bills}</td><td class="t2">Dr</td><td class="num">${inr(amt)}</td></tr>`;
-  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0034</span>`,'F7 · debit and credit lines, no cash or bank account set once · the entry must balance before it saves',
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0034</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld"><label>Voucher class</label><div class="ro">Forex Gain Or Loss</div></div>`)}
    <div style="padding:10px 16px 0"><p class="meta" style="margin:0 0 8px">The ledgers with a forex gain or loss on 21 Nov 2026, each with the amount the engine calculates. Select the ledgers to adjust; the gain or loss goes to Forex Gain/Loss.</p></div>
@@ -4118,7 +4132,7 @@ SCREENS.journal = {title:'Journal',default:'default',
   const dr = [['freight',R(1840)]]; const cr = [[bw?'vardhaman':'purch', bad?R(1480):R(1840)]];
   const dsum = dr.reduce((a,l)=>a+l[1],0), csum = cr.reduce((a,l)=>a+l[1],0), diff = dsum-csum;
   const line = (led,amt,side,i)=>`<tr class="${i===(bw?1:0)?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(LED[led].name)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${esc(groupOf(LED[led].group).name)}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount" style="${bad&&side==='Cr'?'color:var(--bad)':''}"></td></tr>`;
-  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0033</span>`,'F7 · debit and credit lines, no cash or bank account set once · the entry must balance before it saves',
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0033</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
    `<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
@@ -4172,7 +4186,7 @@ SCREENS.contra = {title:'Contra',default:'default',
    <table class="lines"><thead><tr><th class="n">#</th><th>Account</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
     <tr class="active"><td class="n">1</td><td><input value="${bad?'':'Saptagiri Commercial Bank A/c'}" placeholder="${bad?'Pick the account the money goes to':''}" style="${bad?'color:var(--bad)':''}" aria-label="Account"></td><td class="t2">Dr</td><td class="t2">${bad?'':'Bank accounts'}</td><td class="num">${bad?'<span style="color:var(--bad)">blank</span>':inr(R(30000))}</td></tr>
     <tr><td class="n">2</td><td>${bad?'<input placeholder="Pick the account the money comes from" aria-label="Account" style="color:var(--bad)">':'Cash'}</td><td class="t2">Cr</td><td class="t2">${bad?'':'Cash-in-hand'}</td><td class="num">${bad?'<input class="num" value="0.00" style="color:var(--bad)" aria-label="Amount">':inr(R(30000))}</td></tr></tbody></table>
-   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${bad?'':'Cash deposited into the Saptagiri account'}"></div>${bad?errNote(['Pick the cash or bank account first.','An amount of zero cannot be posted.']):''}<div class="meta">Lines as typed balance (the engine checks again when it posts).</div></div>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${bad?'':'Cash deposited into the Saptagiri account'}"></div>${bad?errNote(['Pick the cash or bank account first.','An amount of zero cannot be posted.']):''}<div class="meta">Debit and credit agree.</div></div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${bad?'—':inr(R(30000))}</span></div><div class="taxrow tot"><span class="lab">Cash after ${prov('eng','engine')}</span><span class="num">${bad?'—':inr(balances().cash-R(30000))}</span></div></div></div></div>
   </div>`;
  },
@@ -4576,13 +4590,17 @@ SCREENS.start = {title:'Start',default:'recent',
   /* Opening a company (and the welcome and setup hand-over): the file opens on another thread; the page
      says so and shows the shape of the Home it will land on. No name, figure or date is invented. */
   if(st==='opening') return `<div class="row t2" role="status" style="margin-bottom:14px">${ic('clock')}Opening the company file…</div>${skelPage('Loading the company')}`;
+  if(st==='switch-empty') return `<div class="card pad" style="max-width:760px;margin:40px auto 0"><div class="spread"><h1 style="margin:0">Switch company</h1><span class="meta">F3 from any screen</span></div>
+   <p class="meta" style="margin-top:6px">Every company in ~/Documents/Ledgerly, and the ones opened lately from elsewhere, A to Z.</p>
+   <p style="margin-top:10px">There is no other company yet.</p>
+   <div class="actions" style="margin-top:16px"><button class="btn primary">Create company ${kb('Ctrl+N')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div></div>`;
   if(st==='switch') return `<div class="card pad" style="max-width:760px;margin:40px auto 0" id="switch"><div class="spread"><h1 style="margin:0">Switch company</h1><span class="meta">F3 from any screen</span></div>
    <p class="meta" style="margin-top:6px">Every company in ~/Documents/Ledgerly, and the ones opened lately from elsewhere, A to Z.</p>
    <table class="t" id="rc" style="margin-top:10px"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
     <tr data-row="godavari"><td><b>Godavari Drip &amp; Pump Works</b><div class="meta">Partnership firm · Maharashtra · open now</div></td><td class="t2">2026-27</td><td class="t2"><span class="row" style="gap:4px;color:var(--ok)">${ic('check')}Open now</span></td></tr>
     <tr class="sel" data-row="kaveri"><td><b>Kaveri Valley Traders</b><div class="meta">Company · Karnataka</div></td><td class="t2">2026-27</td><td class="t2">Not opened yet</td></tr>
     <tr data-row="narmada"><td><b>narmada-agro</b><div class="meta">Encrypted: the name shows once it is unlocked</div></td><td class="t2"></td><td class="t2">Not opened yet</td></tr></tbody></table>
-   <div class="actions" style="margin-top:16px"><button class="btn primary">Open selected ${kb('Enter')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div></div>`;
+   <div class="actions" style="margin-top:16px"><button class="btn primary">Open selected ${kb('Enter')}</button><button class="btn">Create company ${kb('Ctrl+N')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div></div>`;
   return `<div class="card pad" style="max-width:760px;margin:40px auto 0"><div class="spread"><h1 style="margin:0">Ledgerly</h1><span class="meta">Saved on this computer ${ic('check')}</span></div>
    <h2 style="margin:20px 0 8px">Recent companies</h2>
    <table class="t" id="rc"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
@@ -4591,7 +4609,7 @@ SCREENS.start = {title:'Start',default:'recent',
  },
  key(k){return listKeys('#rc',k)},
  back(){return hashFor('home')},
- keys(st){return st==='opening'?[['','Opening the company']] /* only the shell's keys work while the file opens (UX review F-28) */:st==='switch'?[['','Switch company'],['J / K','Move'],['Enter','Open'],['Esc','Back']]:[['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Esc','Quit']]}
+ keys(st){return st==='opening'?[['','Opening the company']] /* only the shell's keys work while the file opens (UX review F-28) */:st==='switch-empty'?[['','Switch company'],['Ctrl+N','Create company'],['Esc','Back']]:st==='switch'?[['','Switch company'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create company'],['Esc','Back']]:[['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Esc','Quit']]}
 };
 
 /* reports. Hand check of the totals: Net profit equals the balance sheet's "Profit to date" (same ledgers,
@@ -4766,6 +4784,34 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
   si.keys=function(st){ return st==='print-forex'?PRINT_KEYS:keys.call(this,st) };
   si.mount=function(st,p){ if(st==='print-forex')return; if(mount)return mount.call(this,st,p) };
 }
+{ /* Alt+C on a voucher's field: the master's own form on top of the voucher (s30). "To create another master on the fly
+   while creating masters and vouchers" (help.tallysolutions.com/keyboard-shortcuts-tally-prime/, read 2026-12-05). */
+  const KEYS=n=>[['',n],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']];
+  const SUB='Saved here, it goes into the field you came from. Esc goes back without it.';
+  const foot=(note,back)=>`<div class="vfoot"><div class="meta">${note}</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${back}">Cancel ${kb('Esc')}</button><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`;
+  const ledger=()=>phead([['Home',hashFor('home')],['Payment']],'Create ledger',SUB,'')+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label for="ot-name">Name</label><input id="ot-name" value="Festival gifts"></div><div class="fld"><label for="ot-under">Under</label><input id="ot-under" value="" placeholder="(choose)"></div><div class="fld"><label>Bill-wise</label><div class="ro">${badge('Off','b-n')}</div></div>
+    <div class="fld"><label>Party details</label><div class="ro">${badge('Off','b-n')}</div></div></div>${foot('',hashFor('payment'))}`;
+  const item=()=>phead([['Home',hashFor('home')],['Sales invoice']],'Create stock item',SUB,'')+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label for="ot-name">Name</label><input id="ot-name" value="Rain gun"></div><div class="fld"><label>Alias</label><input value=""></div>
+    <div class="fld"><label>Under</label><div class="ro">(none)</div></div>
+    <div class="fld"><label>Unit</label><div class="ro"><span class="t2">(choose)</span></div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
+    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>${foot('A unit is needed before the item can be saved.',hashFor('sales-invoice'))}`;
+  for(const [name,state,form,bar] of [['payment','create-ledger',ledger,'Ledger'],['sales-invoice','create-item',item,'Stock item']]){
+    const o=SCREENS[name], render=o.render, key=o.key, keys=o.keys, mount=o.mount, base=o.back;
+    o.render=function(st,p){ return st===state?form():render.call(this,st,p) };
+    o.key=function(k,e,st,p){ if(st===state){ if(k==='Escape'||k==='Ctrl+A'){go(hashFor(name));return true} return false } if(k==='Alt+C'){go(hashFor(name,state),'screen-push');return true} return key?key.call(this,k,e,st,p):false };
+    o.keys=function(st){ return st===state?KEYS(bar):keys.call(this,st) };
+    o.mount=function(st,p){ if(st===state){$('#ot-name').focus();return} if(mount)return mount.call(this,st,p) };
+  }
+}
+{ /* Esc on a changed voucher asks before it is lost (s30). Y or N answers; Esc keeps editing. */
+  const o=SCREENS.journal, render=o.render, key=o.key, keys=o.keys, mount=o.mount, ASK='discard-ask';
+  o.render=function(st,p){ return render.call(this,st===ASK?'default':st,p) };
+  o.key=function(k,e,st,p){ if(st===ASK){ if(/^y$/i.test(k)){go(hashFor('home'));return true} if(/^n$/i.test(k)||k==='Escape'){go(hashFor('journal'));return true} return true } return key?key.call(this,k,e,st,p):false };
+  o.keys=function(st){ return keys.call(this,st===ASK?'default':st) };
+  o.mount=function(st,p){ if(mount)mount.call(this,st===ASK?'default':st,p); if(st===ASK)$('#overlay').innerHTML=`<div class="scrim"><div class="dialog" role="dialog" aria-label="Discard this voucher?"><h2>Discard this voucher?</h2><p class="t2">It has not been saved, and what you typed will be lost.</p><div class="actions"><button class="btn">Keep editing ${kb('N')}</button><button class="btn danger">Discard ${kb('Y')}</button></div></div></div>` };
+}
 { /* the export invoice in dollars with two bill references in dollars (s26). The currency FAQ
    (help.tallysolutions.com/currency-in-tallyprime-faq/, read 2026-11-30) settles bills one by one in the currency, each with
    its own foreign amount, and refuses to set bills off together when their separately rounded rupee values do not add up.
@@ -4862,15 +4908,15 @@ SCREENS['trial-balance'] = {title:'Trial balance',default:'default',
    engine's ageing). Overdue is computed by openBills(). Hand check, receivables: SGT's SI/0372 120,000.00 less
    RC/0215 80,000.00 leaves 40,000.00, plus SI/0412 1,53,500.30 (engine total). */
 function outstandingScreen(){
- return {title:'Outstanding bills',default:'receivables',
+ return {title:'Outstanding',default:'receivables',
  render(st){
-  if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Receivables']],'Bills receivable','As at 20 Nov 2026 · bill-wise, with the due date from the party\'s credit days'),'Loading Receivables',[[1,70],[1,60],[3,55],[1,70,'num'],[1,60],[1,40,'num']]);
+  if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Bills receivable']],'Bills receivable','As at 20 Nov 2026 · bill-wise, with the due date from the party\'s credit days'),'Loading Receivables',[[1,70],[1,60],[3,55],[1,70,'num'],[1,60],[1,40,'num']]);
   const rec = st!=='payables';
   const bills = openBills().filter(b=>LED[b.led].group===(rec?'debtors':'creditors')).sort((a,b)=>LED[a.led].name.localeCompare(LED[b.led].name)||ddiff(a.date,b.date)); /* grouped by party, then bill date: the bill-party report's order (help.tallysolutions.com/docs/te9rel53/Reports/MIS_Reports/BillParty_wise_Outstanding_Report.htm, read 2026-11-26) */
   const bucket=b=>!LED[b.led].days?'No due date':b.overdue<0?'Not yet due':b.overdue===0?'Due today':b.overdue<=30?'0-30 days':b.overdue<=60?'31-60 days':b.overdue<=90?'61-90 days':'Over 90 days';
   const total = bills.reduce((s,b)=>s+Math.abs(b.open),0);
   const tabs = `<div class="tabs" style="margin:0;border:0"><button data-go="${hashFor('outstanding','receivables')}" aria-selected="${rec}">Receivables</button><button data-go="${hashFor('outstanding','payables')}" aria-selected="${!rec}">Payables</button></div>`;
-  return `${phead([['Home',hashFor('home')],[rec?'Receivables':'Payables']],rec?'Bills receivable':'Bills payable','As at 20 Nov 2026 · bill-wise, with the due date from the party\'s credit days',tabs)}
+  return `${phead([['Home',hashFor('home')],[rec?'Bills receivable':'Bills payable']],rec?'Bills receivable':'Bills payable','As at 20 Nov 2026 · bill-wise, with the due date from the party\'s credit days',tabs)}
    <div class="card"><table class="t" id="ob"><thead><tr><th>${rec?'Customer':'Supplier'}</th><th>Bill</th><th>Bill date</th><th>Due</th><th class="num">Open</th><th class="num">Overdue</th></tr></thead><tbody>
     ${bills.map((b,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(LED[b.led].name)}</td><td>${b.ref}</td><td>${fmtDate(b.date)}</td><td>${fmtDate(addDays(b.date,LED[b.led].days||0))}</td><td class="num">${inr(Math.abs(b.open))}</td><td class="num">${b.overdue>0?`<span style="color:var(--bad)">${bucket(b)}</span>`:bucket(b)}</td></tr>`).join('')}
     <tr class="total"><td>Total</td><td colspan="3">${bills.length} open bills</td><td class="num">${inr(total)}</td><td></td></tr></tbody></table></div>
@@ -4878,7 +4924,7 @@ function outstandingScreen(){
  },
  key(k){return listKeys('#ob',k)},
  back(){return hashFor('home')},
- keys(){return [['','Outstanding bills'],['J / K','Move'],['Enter','Open ledger'],['Esc','Back']]}
+ keys(){return [['',st==='payables'?'Bills payable':'Bills receivable'],['J / K','Move'],['Enter','Open ledger'],['Esc','Back']]}
  };
 }
 SCREENS.outstanding = outstandingScreen();
@@ -5878,6 +5924,11 @@ function tabStripFor(p){
    ===================================================================== */
 /* a document-read value becomes the user's once touched: drop the dashed AI style */
 document.addEventListener('input',e=>{const t=e.target;if(t.classList&&t.classList.contains('aifield')){t.classList.remove('aifield');t.classList.remove('blank');t.dataset.touched='1'}});
+for(const [name,drill] of [['day-book',/print/],['trial-balance'],['balance-sheet',/group|ledger|voucher/],['stock-summary'],['godown-summary'],['batch-summary'],['outstanding'],['audit'],
+  ['cost-centres',/breakup/],['cheque-register'],['forex',/ledger|vouchers/],['ratio-analysis'],['cash-flow'],['funds-flow'],['budget-variance'],['budget-columns']]){
+  const o=SCREENS[name], render=o.render;
+  o.render=function(st,p){ REPORT_HEAD=!(drill&&drill.test(st)); try{return render.call(this,st,p)}finally{REPORT_HEAD=false} };
+}
 (function boot(){
   const fails=selfCheck(); const bs=balanceSheet();
   if(fails.length)console.error('Ledgerly mock engine self-check FAILED',fails);

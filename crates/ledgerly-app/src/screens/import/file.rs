@@ -437,7 +437,7 @@ fn draw_path(ui: &mut Ui, file: &mut FileImport) -> FilePress {
                 let field = a11y::text_edit(
                     ui,
                     &label,
-                    egui::TextEdit::singleline(&mut file.path)
+                    crate::ui::form::line(&mut file.path)
                         .hint_text(crate::i18n::t("import.file.path_hint"))
                         .desired_width(ui.available_width()),
                 );

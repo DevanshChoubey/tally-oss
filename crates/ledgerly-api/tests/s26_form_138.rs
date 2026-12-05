@@ -337,6 +337,20 @@ fn the_screen_rows_belong_to_the_quarter_of_their_voucher_date() {
 /// published), an earlier regular statement without its token, and (by the payroll engine) a
 /// reimbursement paid with taxed salary.
 #[test]
+fn a_row_with_an_earning_that_is_not_taxable_refuses_the_file() {
+    // provenance: derived; DD field 20 asks for "the Amount paid to Employee", and the published
+    // layout does not say whether an exempt earning counts. The head is made exempt after the
+    // salaries are posted, so the rows reach the file.
+    let (_dir, mut api) = paid_books();
+    value(api.form_138_file(1, &options()));
+    let mut exempt = head(HRA, PayHeadType::Earnings, Calculation::FlatRate);
+    exempt.taxable = false;
+    ok(api.put_pay_head(&exempt).unwrap());
+    let why = refusal(api.form_138_file(1, &options()));
+    assert!(why.contains("an earning that is not taxable"), "{why}");
+}
+
+#[test]
 fn what_the_file_cannot_settle_is_refused() {
     let (_dir, mut api) = paid_books();
     assert!(refusal(api.form_138_file(4, &options())).contains("Q4"));
@@ -362,10 +376,8 @@ fn what_the_file_cannot_settle_is_refused() {
     let why = refusal(unfilled.form_138_file(1, &options()));
     assert!(why.contains("BSR code"), "{why}");
 
-    // Field 20 for a reimbursement or a non-taxable earning is not settled. The payroll engine
-    // already refuses income tax on a working that holds either ("its tax treatment is not
-    // built", "exemptions are not built"), so no such row reaches the file; the file's own
-    // check stays behind it.
+    // Field 20 for a reimbursement is not settled. The payroll engine already refuses income tax
+    // on a working that holds one ("its tax treatment is not built"), so no such row is posted.
     let conveyance = head(
         CONVEYANCE,
         PayHeadType::Reimbursements,

@@ -1263,7 +1263,7 @@ fn draw_preclose_form(ui: &mut Ui, form: &mut PrecloseForm, focus: bool) -> Form
     let reason = crate::ui::a11y::text_edit(
         ui,
         &reason_label,
-        egui::TextEdit::singleline(&mut form.reason).desired_width(ui.available_width()),
+        crate::ui::form::line(&mut form.reason).desired_width(ui.available_width()),
     );
     if focus {
         reason.request_focus();
@@ -1273,7 +1273,7 @@ fn draw_preclose_form(ui: &mut Ui, form: &mut PrecloseForm, focus: bool) -> Form
     let _on = crate::ui::a11y::text_edit(
         ui,
         &on_label,
-        egui::TextEdit::singleline(&mut form.closed_on).desired_width(ui.available_width()),
+        crate::ui::form::line(&mut form.closed_on).desired_width(ui.available_width()),
     );
     ui.label(RichText::new("dd-mm-yyyy").size(TEXT_META).color(t.text_3));
     ui.add(

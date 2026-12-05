@@ -24,11 +24,16 @@ toml.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+ledgerly-api.workspace = true
 criterion.workspace = true
 tempfile.workspace = true
 
 [[bench]]
 name = "reports"
+harness = false
+
+[[bench]]
+name = "company_file"
 harness = false
 
 [lints]

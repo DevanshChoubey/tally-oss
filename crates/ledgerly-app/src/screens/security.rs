@@ -1973,7 +1973,7 @@ fn field(ui: &mut egui::Ui, label: &str, text: &mut String, secret: bool) {
         a11y::text_edit(
             ui,
             label,
-            egui::TextEdit::singleline(text)
+            crate::ui::form::line(text)
                 .password(secret)
                 .desired_width(ui.available_width()),
         );

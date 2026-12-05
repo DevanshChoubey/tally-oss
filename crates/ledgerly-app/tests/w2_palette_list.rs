@@ -248,12 +248,13 @@ fn the_highlight_is_the_first_place_the_query_appears_in_the_title() {
 }
 
 #[test]
-fn report_and_screen_rows_say_report_or_screen() {
-    // provenance: index.html:1126: every screen the palette finds has the words "Report or
-    // screen" under its title. Catches "Report", "Screen" and "Banking" under such rows.
+fn report_and_screen_rows_have_one_line() {
+    // provenance: design/mock-v2/index.html, `PAL_SCREENS` (s30): the section heading already says
+    // "Reports and screens", so the rows no longer repeat "Report or screen" under their titles
+    // (UX review F-16).
     for entry in palette_rows(&classic()) {
         if matches!(entry.target, PaletteTarget::Report(_)) {
-            assert_eq!(entry.detail, "Report or screen", "{}", entry.title);
+            assert_eq!(entry.detail, "", "{}", entry.title);
         }
     }
 }

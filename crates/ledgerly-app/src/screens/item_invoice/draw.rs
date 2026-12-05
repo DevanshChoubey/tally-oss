@@ -387,6 +387,9 @@ fn text_field(
     text: &mut String,
     style: Style,
 ) -> Response {
+    if spec.field == Field::Place {
+        sheet::select_when_reached(ui, spec.id, text);
+    }
     let response = sheet::input(
         ui,
         text,
@@ -922,7 +925,7 @@ impl ItemInvoiceScreen {
                     format!("{}%", line.rate_percent.normalize())
                 }),
                 amount: engine.map_or_else(String::new, |line| format::amount(line.taxable)),
-                problem: problem.map(|e| e.to_string()),
+                problem: problem.map(|e| format::sentence(&e.to_string())),
                 focused,
             });
         }
@@ -2159,7 +2162,7 @@ impl ItemInvoiceScreen {
             );
             self.lock_note(left);
             match &self.notice {
-                Some(Notice::Error(s)) => error_box(left, s),
+                Some(Notice::Error(s)) => error_box(left, &format::sentence(s)),
                 Some(Notice::Info(s)) if !crate::screens::wire::said_by_the_notice(s) => {
                     note(left, NoteKind::Info, s);
                 }
@@ -2368,7 +2371,6 @@ impl ItemInvoiceScreen {
     fn run_keys(&mut self, ui: &Ui, masters: &Masters, labels: &[String]) -> (bool, bool) {
         let escape_wanted = self.confirm_discard
             || self.mode_list.is_some()
-            || self.create.is_some()
             || self.confirming_save
             || self.searching()
             || self.on_empty_later_line()
@@ -2391,14 +2393,6 @@ impl ItemInvoiceScreen {
         (!keys.is_empty(), pop)
     }
 
-    /// The discard question above the invoice. The period lock is the sheet's own bar.
-    fn draw_notes(&self, ui: &mut Ui) {
-        let tr = &crate::i18n::current();
-        if self.confirm_discard {
-            note(ui, NoteKind::Warn, &tr.t("invoice.confirm_discard"));
-        }
-    }
-
     #[expect(
         clippy::too_many_lines,
         reason = "one sheet drawn top to bottom; splitting would only pass the same borrows around"
@@ -2410,19 +2404,25 @@ impl ItemInvoiceScreen {
         let base = ui.scope_id().with("item-invoice");
         // While a save is out the form stays on screen but takes no keys.
         let busy = self.posting.is_some();
-        let mut labels = self.pick_labels(masters);
+        let mut labels = self.list_rows(masters);
         let (any_key, pop) = if busy || self.alloc.is_some() {
             (false, false)
         } else {
             self.run_keys(ui, masters, &labels)
         };
-        let action = if pop {
+        let mut action = if pop {
             ScreenAction::Pop
         } else {
             ScreenAction::Stay
         };
+        if self.confirm_discard {
+            let answer = crate::ui::ask::ask_discard(ui, tr);
+            if (answer.yes || answer.no) && self.answer_discard(answer.yes) {
+                action = ScreenAction::Pop;
+            }
+        }
         if any_key {
-            labels = self.pick_labels(masters);
+            labels = self.list_rows(masters);
         }
 
         let mut clicks: Option<Click> = None;
@@ -2434,7 +2434,6 @@ impl ItemInvoiceScreen {
             && !self.confirm_discard
             && !self.confirming_save
             && self.mode_list.is_none()
-            && self.create.is_none()
             && super::keys::consume_ctrl_alt_o(ui);
         let locked = self.locked_on();
         let subtitle = self.subtitle(tr).unwrap_or_default();
@@ -2506,16 +2505,11 @@ impl ItemInvoiceScreen {
                 }
             },
         );
-        self.draw_notes(ui);
-        self.draw_create_form(ui, masters);
 
         let mut events = Vec::new();
         let mut anchor = None;
-        let enabled = !self.confirm_discard
-            && self.mode_list.is_none()
-            && self.create.is_none()
-            && self.alloc.is_none()
-            && !busy;
+        let enabled =
+            !self.confirm_discard && self.mode_list.is_none() && self.alloc.is_none() && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
         let want = (self.focus_pending && self.alloc.is_none()).then_some(self.focus);
         ui.add_enabled_ui(enabled, |ui| {
@@ -2717,6 +2711,13 @@ impl Screen for ItemInvoiceScreen {
         true
     }
 
+    fn key_bar_name(&self, tr: &Tr) -> String {
+        match &self.on_top {
+            Some(form) => form.key_bar_name(tr),
+            None => self.page_title(tr),
+        }
+    }
+
     fn title(&self, tr: &Tr) -> String {
         match self.draft.kind {
             InvoiceKind::Sales => {
@@ -2783,10 +2784,13 @@ impl Screen for ItemInvoiceScreen {
                 KeyHint::new("Esc", tr.lit("Close")),
             ];
         }
+        if let Some(form) = &self.on_top {
+            return form.keys(tr);
+        }
         if self.confirm_discard {
             return vec![
                 KeyHint::new("Y", tr.t("invoice.discard")),
-                KeyHint::new("N", tr.t("invoice.keep_it")),
+                KeyHint::new("N", tr.t("invoice.keep_editing")),
             ];
         }
         if self.confirming_save {
@@ -2855,8 +2859,14 @@ impl Screen for ItemInvoiceScreen {
             || self.create.is_some()
             || self.alloc.is_some()
             || self.entry_print.preview().is_some();
+        if self.type_ahead.lost_keyboard(ui.ctx(), on_top) {
+            self.focus_pending = true;
+        }
         let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
         self.type_ahead.begin(ui.ctx(), settled);
+        if self.create_ui(ui, ctx) {
+            return ScreenAction::Stay;
+        }
         // A save that is out is polled first; the form is drawn either way, taking no input while
         // it waits.
         self.wait_for_post(ui);

@@ -20,7 +20,6 @@ use ledgerly_store::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// Setting key of the company's payroll settings.
@@ -175,7 +174,7 @@ impl Api {
     /// The latest value of every `payroll.` setting, empty values left out.
     pub(super) fn payroll_settings(&self) -> Result<BTreeMap<String, String>, ApiError> {
         let mut latest: BTreeMap<String, String> = BTreeMap::new();
-        for record in read_all(self.store())? {
+        for record in self.journal()?.into_owned() {
             match record.event {
                 Event::SettingChanged { key, after, .. } => {
                     if key.starts_with("payroll.") {

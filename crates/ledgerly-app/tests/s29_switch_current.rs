@@ -8,6 +8,7 @@
 
 #![allow(clippy::unwrap_used, reason = "test code: rule B2 lets tests unwrap")]
 
+use ledgerly_app::Screen;
 use ledgerly_app::recent::RecentCompany;
 use ledgerly_app::screens::start::StartScreen;
 
@@ -38,4 +39,14 @@ fn the_open_company_says_open_now_even_when_named_another_way() {
     .for_switch(Some(&open));
     assert_eq!(switch.last_opened(), ["Open now", "Not opened yet"]);
     assert_eq!(switch.selected(), 1);
+}
+
+#[test]
+fn with_no_other_company_the_switch_offers_to_create_one() {
+    // provenance: derived, the mock's `start.switch-empty` (UX review F-25).
+    let dir = tempfile::tempdir().unwrap();
+    let switch = StartScreen::new(dir.path().to_path_buf(), Vec::new()).for_switch(None);
+    let tr = ledgerly_app::i18n::Tr::default();
+    let keys: Vec<String> = switch.keys(&tr).into_iter().map(|k| k.keys).collect();
+    assert_eq!(keys, ["", "Ctrl+N", "Esc"]);
 }

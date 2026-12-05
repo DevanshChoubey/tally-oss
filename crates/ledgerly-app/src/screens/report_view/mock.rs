@@ -387,11 +387,10 @@ impl Mock {
     /// The breadcrumb's last part.
     pub(super) fn crumb(self) -> &'static str {
         match self {
-            Mock::Outstanding { receivable: true } => "Receivables",
-            Mock::Outstanding { receivable: false } => "Payables",
             Mock::Ratios => "Ratio analysis",
             Mock::Flow(f) => f.crumb(),
             Mock::Trial
+            | Mock::Outstanding { .. }
             | Mock::Stock
             | Mock::Godowns
             | Mock::Batches
@@ -407,12 +406,12 @@ impl Mock {
     /// The key bar's name.
     pub(super) fn key_bar_name(self) -> &'static str {
         match self {
-            Mock::Outstanding { .. } => "Outstanding bills",
             Mock::CostSummary => "Cost centres",
             Mock::Ratios => "Ratio analysis",
             Mock::Flow(f) => f.crumb(),
             Mock::Forex => "Forex gain/loss",
             Mock::Trial
+            | Mock::Outstanding { .. }
             | Mock::Stock
             | Mock::Godowns
             | Mock::Batches
@@ -1610,8 +1609,10 @@ mod tests {
         );
         let bills = Mock::of(&ReportKind::Outstanding { receivable: true }).unwrap();
         assert_eq!(bills.page_title(), "Bills receivable");
-        assert_eq!(bills.crumb(), "Receivables");
-        assert_eq!(bills.key_bar_name(), "Outstanding bills");
+        // One name in the title, the breadcrumb, the key bar and the palette (UX review F-22; was
+        // "Receivables" and "Outstanding bills").
+        assert_eq!(bills.crumb(), "Bills receivable");
+        assert_eq!(bills.key_bar_name(), "Bills receivable");
         assert_eq!(
             Mock::of(&ReportKind::Outstanding { receivable: false })
                 .unwrap()

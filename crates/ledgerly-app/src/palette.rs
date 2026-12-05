@@ -533,6 +533,11 @@ impl Palette {
         self.refresh();
     }
 
+    /// Whether the query box has the keyboard, so that typing reaches it this frame.
+    pub(crate) fn has_keyboard(ctx: &egui::Context) -> bool {
+        ctx.memory(|m| m.has_focus(egui::Id::unique(draw::QUERY_ID)))
+    }
+
     /// Is the palette showing?
     #[must_use]
     pub fn is_open(&self) -> bool {

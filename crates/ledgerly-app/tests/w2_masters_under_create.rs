@@ -221,8 +221,8 @@ fn without_a_worker_the_group_waits_for_the_host_and_the_ledger_comes_back() {
 
 #[test]
 fn alt_c_in_a_stock_item_form_opens_nothing() {
-    // provenance: the TallyPrime pages read name Alt+C on a ledger's Under field and a voucher's
-    // ledger field only (design/PARITY-GAPS.md), so the stock item form keeps its own form.
+    // provenance: Alt+C creates a master for the field that picks one (a stock item's Under or
+    // Units). The keyboard is on Name, which picks none, so the form stays.
     let (_api, books) = setup("w2_under_item.ledgerly");
     let mut app = app(books, None);
     let ctx = egui::Context::default();

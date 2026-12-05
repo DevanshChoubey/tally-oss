@@ -51,7 +51,7 @@ pub(crate) mod tds_card;
 
 pub use amount::{AmountError, eval_amount};
 pub use cost::CostDraft;
-pub(crate) use create::{FormAnswer, check_new_ledger, create_form_ui};
+pub(crate) use create::check_new_ledger;
 pub use date::{EntryDateError, format_entry_date, parse_entry_date};
 pub use draft::{
     Balance, BillDraft, DraftError, DraftRow, LedgerRef, MODES, UNASSIGNED_VOUCHER_ID,
@@ -95,7 +95,9 @@ impl Screen for VoucherEntryScreen {
     }
 
     fn key_bar_name(&self, tr: &Tr) -> String {
-        if self.forex_class.is_open() {
+        if let Some(form) = &self.on_top {
+            form.key_bar_name(tr)
+        } else if self.forex_class.is_open() {
             tr.t("voucher.forex_class.bar")
         } else {
             self.page_title(tr)
@@ -130,7 +132,7 @@ impl Screen for VoucherEntryScreen {
             ),
             EntryKind::Journal => (
                 Action::NewJournal,
-                tr.lit("debit and credit lines, no cash or bank account set once \u{b7} the entry must balance before it saves"),
+                tr.lit("debit and credit lines \u{b7} the entry must balance before it saves"),
             ),
             EntryKind::Memorandum | EntryKind::ReversingJournal => return None,
         };
@@ -148,8 +150,17 @@ impl Screen for VoucherEntryScreen {
                 KeyHint::new("Esc", tr.lit("Close")),
             ];
         }
+        if let Some(form) = &self.on_top {
+            return form.keys(tr);
+        }
         if let Some(hints) = self.forex_class.key_hints(tr) {
             return hints;
+        }
+        if self.confirm_discard {
+            return vec![
+                KeyHint::new("Y", tr.t("voucher.discard")),
+                KeyHint::new("N", tr.t("invoice.keep_editing")),
+            ];
         }
         if self.accepting {
             // The "Save?" question after Enter on the narration (DESIGN.md section 4).
@@ -191,8 +202,14 @@ impl Screen for VoucherEntryScreen {
             || self.create.is_some()
             || self.forex_class.is_open()
             || self.entry_print.preview().is_some();
+        if self.type_ahead.lost_keyboard(ui.ctx(), on_top) {
+            self.focus_pending = true;
+        }
         let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
         self.type_ahead.begin(ui.ctx(), settled);
+        if self.create_ui(ui, ctx) {
+            return ScreenAction::Stay;
+        }
         if self.draw_print(ui, ctx) {
             return ScreenAction::Stay;
         }

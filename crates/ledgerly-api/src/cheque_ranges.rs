@@ -12,7 +12,6 @@ use ledgerly_reports::cheque_register::ChequeRange;
 use ledgerly_store::{AuditRecord, Event};
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The setting key of the cheque ranges.
@@ -65,7 +64,7 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] when the stored
     /// list cannot be read.
     pub fn cheque_ranges(&self) -> Result<Vec<ChequeRange>, ApiError> {
-        ranges_in(&read_all(self.store())?)
+        ranges_in(&self.journal()?)
     }
 
     /// Adds a cheque range, as an audited setting change.
@@ -136,7 +135,7 @@ impl Api {
     }
 
     fn store_ranges(&mut self, ranges: &[ChequeRange]) -> Result<Outcome<()>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let before = records
             .iter()
             .rev()

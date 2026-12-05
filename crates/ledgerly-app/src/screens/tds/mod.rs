@@ -1568,6 +1568,10 @@ impl Screen for TdsScreen {
         tr.t("tds.title")
     }
 
+    fn sidebar_title(&self, tr: &Tr) -> String {
+        tr.t("sidebar.tds")
+    }
+
     fn subtitle(&self, tr: &Tr) -> Option<String> {
         Some(self.subtitle_text(tr))
     }

@@ -91,6 +91,10 @@ pub fn scroll<R>(
 ) -> ScrollAreaOutput<R> {
     let width = ui.available_width().max(min_width);
     let narrow = ui.available_width() < min_width;
+    if narrow {
+        // The page has no margin under it for the bar that scrolls across.
+        ui.spacing_mut().scroll.bar_outer_margin = 0.0;
+    }
     ScrollArea::new([narrow, true])
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -334,6 +338,21 @@ pub fn input(ui: &mut Ui, text: &mut String, spec: &InputSpec<'_>) -> Response {
         ui.data_mut(|d| d.insert_temp(seen, now));
     }
     response
+}
+
+/// Selects the text of the field `id` when the keyboard arrives on it other than by a click, so the
+/// first typed character replaces what was filled in. Call before drawing the field.
+pub fn select_when_reached(ui: &Ui, id: Id, text: &str) {
+    let seen = id.with("reached");
+    let focused = ui.memory(|m| m.has_focus(id));
+    let was = ui.data_mut(|d| {
+        let was = d.get_temp::<bool>(seen).unwrap_or(false);
+        d.insert_temp(seen, focused);
+        was
+    });
+    if focused && !was && !ui.input(|i| i.pointer.any_pressed() || i.pointer.any_down()) {
+        select_all(ui.ctx(), id, text.chars().count());
+    }
 }
 
 /// Selects the whole of the text field `id`, which holds `chars` characters.

@@ -369,7 +369,7 @@ fn a_report_the_host_lists_is_not_shown_twice() {
         targets(&palette),
         vec![PaletteTarget::Report("trial-balance".to_owned())]
     );
-    assert_eq!(palette.results()[0].title, "Trial Balance");
+    assert_eq!(palette.results()[0].title, "Trial balance");
 }
 
 #[test]
@@ -957,31 +957,31 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
     // palette row "Cost category summary"), Cheque Register (s25 entry, the mock's
     // cheque-register state), Ratio Analysis (s26, the mock's ratio-analysis state), Cash Flow
     // and Funds Flow (s26, the mock's cash-flow and funds-flow states), Unadjusted Forex
-    // Gain/Loss (s26, the mock's forex state), Receivables and Payables Outstanding, Receivables
+    // Gain/Loss (s26, the mock's forex state), Bills Receivable and Bills Payable (named so in s30, UX review F-22), Receivables
     // and Payables in a Foreign Currency (s26, the mock's forex.receivables state), Integrity
-    // Certificate: the menu has eighteen entries). The sidebar names none of the ones that the mock does not show.
+    // Certificate: the menu has eighteen entries), each written as its page is (s30, F-22). The sidebar names none of the ones that the mock does not show.
     let titles: Vec<String> = menu_entries().into_iter().map(|e| e.title).collect();
     assert_eq!(
         titles,
         vec![
-            "Trial Balance",
-            "Balance Sheet",
-            "Profit and Loss",
-            "Day Book",
-            "Stock Summary",
-            "Godown Summary",
-            "Batch Summary",
-            "Cost Category Summary",
-            "Cheque Register",
-            "Ratio Analysis",
-            "Cash Flow",
-            "Funds Flow",
-            "Unadjusted Forex Gain/Loss",
-            "Receivables Outstanding",
-            "Payables Outstanding",
-            "Receivables in a Foreign Currency",
-            "Payables in a Foreign Currency",
-            "Integrity Certificate",
+            "Trial balance",
+            "Balance sheet",
+            "Profit and loss",
+            "Day book",
+            "Stock summary",
+            "Godown summary",
+            "Batch summary",
+            "Cost category summary",
+            "Cheque register",
+            "Ratio analysis",
+            "Cash flow",
+            "Funds flow",
+            "Unadjusted forex gain/loss",
+            "Bills receivable",
+            "Bills payable",
+            "Receivables in a foreign currency",
+            "Payables in a foreign currency",
+            "Integrity certificate",
         ]
     );
     let groups = navigate::sidebar();
@@ -1000,8 +1000,8 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
         "Cheque Register",
         "Ratio Analysis",
         "Unadjusted Forex Gain/Loss",
-        "Receivables Outstanding",
-        "Payables Outstanding",
+        "Bills Receivable",
+        "Bills Payable",
         "Integrity Certificate",
     ] {
         assert!(!labels.contains(&hidden), "\"{hidden}\" is in the sidebar");

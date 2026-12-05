@@ -18,7 +18,7 @@ use ledgerly_assist::validate::DraftCheck;
 use ledgerly_bank::matcher::Candidate;
 use ledgerly_bank::statement::BankStatement;
 use ledgerly_bankfmt::RawLine;
-use ledgerly_core::{BankStatementId, Date, DrCr, LedgerId, Outcome, Paise};
+use ledgerly_core::{BankStatementId, Date, DrCr, LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_model::Voucher;
 
 use crate::ai_drafts::{AiDraft, DraftEdits};
@@ -67,7 +67,13 @@ pub struct ReviewItem {
     pub amount: Option<Paise>,
     /// True when the one covered line is a deposit (money in), false for a withdrawal.
     pub money_in: bool,
+    /// The number of each of the candidate's vouchers, in the same order; `None` for a voucher
+    /// without one.
+    pub numbers: Vec<Option<String>>,
 }
+
+/// The number (`None` when the voucher has none) and date of vouchers, by id.
+pub type VoucherFacts = BTreeMap<VoucherId, (Option<String>, Date)>;
 
 /// The Review queue: the listed proposals and the sources that are not listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,7 +197,16 @@ impl Api {
             match self.bank_suggestions(*id, &[])? {
                 Outcome::Value(candidates) => {
                     for candidate in candidates {
-                        items.push(item_of(*id, *ledger, statement.lines(), candidate));
+                        let facts = self.voucher_facts(&candidate.vouchers)?;
+                        let numbers = candidate
+                            .vouchers
+                            .iter()
+                            .map(|v| facts.get(v).and_then(|(number, _)| number.clone()))
+                            .collect();
+                        items.push(ReviewItem {
+                            numbers,
+                            ..item_of(*id, *ledger, statement.lines(), candidate)
+                        });
                     }
                 }
                 Outcome::Unsupported(u) => {
@@ -233,6 +248,21 @@ impl Api {
             duplicates,
             drafts,
             unlisted,
+        })
+    }
+
+    /// The number and date of each of `vouchers` the books hold, to name them on screen.
+    ///
+    /// # Errors
+    /// [`ApiError::Stale`] after a saved change whose reload failed, and the sign-in refusal.
+    pub fn voucher_facts(&self, vouchers: &[VoucherId]) -> Result<VoucherFacts, ApiError> {
+        Ok(match self.cached_books()? {
+            Outcome::Value(books) => vouchers
+                .iter()
+                .filter_map(|id| books.vouchers.get(id))
+                .map(|v| (v.id, (v.number.clone(), v.date)))
+                .collect(),
+            Outcome::Unsupported(_) => VoucherFacts::new(),
         })
     }
 
@@ -288,6 +318,7 @@ fn item_of(
         description,
         amount,
         money_in,
+        numbers: Vec::new(),
     }
 }
 

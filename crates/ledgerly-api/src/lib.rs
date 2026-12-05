@@ -236,4 +236,6 @@ pub use voucher_gst::{EligibleItc, InvoiceGst, PartyBill, RateRow};
 pub use ledgerly_bank::brs::Brs;
 pub use ledgerly_bank::matcher::{Candidate, LineDirection, MatchRule};
 pub use ledgerly_bank::statement::BankStatement;
-pub use review::{DraftFigure, ReviewDraft, ReviewItem, ReviewQueue, ReviewSource, UnlistedSource};
+pub use review::{
+    DraftFigure, ReviewDraft, ReviewItem, ReviewQueue, ReviewSource, UnlistedSource, VoucherFacts,
+};

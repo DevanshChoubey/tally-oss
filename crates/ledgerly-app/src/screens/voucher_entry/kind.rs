@@ -73,6 +73,18 @@ impl EntryKind {
         matches!(self, EntryKind::Payment | EntryKind::Receipt)
     }
 
+    /// The number the sheet shows for the line at `index`. The account of a payment or a receipt is
+    /// above the lines, so their numbers start at the line after it; a message about the account
+    /// names line 1, the line its amount comes from.
+    #[must_use]
+    pub fn shown_line(self, index: usize) -> usize {
+        if self.is_single_entry() {
+            index.max(1)
+        } else {
+            index.saturating_add(1)
+        }
+    }
+
     /// The side the first line starts on: a payment credits the paying account first, the other
     /// kinds start on the debit. It is only a starting point; the Dr / Cr button switches it.
     #[must_use]

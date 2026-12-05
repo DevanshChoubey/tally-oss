@@ -1566,7 +1566,7 @@ fn form_fields(ui: &mut Ui, form: &mut ProviderForm, tr: &Tr) {
         tr.t("ai.settings.form.base_url_label")
     };
     label(ui, &endpoint_label);
-    ui.add(egui::TextEdit::singleline(&mut form.endpoint).desired_width(width));
+    ui.add(crate::ui::form::line(&mut form.endpoint).desired_width(width));
     meta(ui, &tr.t("ai.settings.form.url_note"));
     ui.add_space(6.0);
     let model_labels = ["bill_model_label", "words_model_label", "other_model_label"];
@@ -1578,7 +1578,7 @@ fn form_fields(ui: &mut Ui, form: &mut ProviderForm, tr: &Tr) {
             String::new()
         };
         ui.add(
-            egui::TextEdit::singleline(field)
+            crate::ui::form::line(field)
                 .hint_text(hint)
                 .desired_width(width),
         );
@@ -1587,7 +1587,7 @@ fn form_fields(ui: &mut Ui, form: &mut ProviderForm, tr: &Tr) {
     ui.add_space(6.0);
     label(ui, &tr.t("ai.settings.cloud.key_label"));
     ui.add(
-        egui::TextEdit::singleline(&mut form.key)
+        crate::ui::form::line(&mut form.key)
             .password(true)
             .hint_text(tr.t("ai.settings.form.key_hint"))
             .desired_width(width),

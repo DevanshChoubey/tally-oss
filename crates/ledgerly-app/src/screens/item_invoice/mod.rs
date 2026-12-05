@@ -652,6 +652,8 @@ pub struct ItemInvoiceScreen {
     keyboard_on: Option<Field>,
     pick_index: usize,
     confirm_discard: bool,
+    /// The place of supply filled in from the party, until the user types another.
+    filled_place: Option<String>,
     /// The invoice as it stood right after the last save (the party and place carried over), so
     /// Esc on it closes without asking (UX review F-07, repro B). `None` until a save.
     saved_start: Option<InvoiceDraft>,
@@ -692,6 +694,8 @@ pub struct ItemInvoiceScreen {
     last_narration: Option<(Option<LedgerId>, Option<String>)>,
     /// The create-ledger form Alt+C opened, with the field it is for.
     create: Option<(create::CreateFor, CreateForm)>,
+    /// The form itself, drawn on top of the invoice while `create` is set.
+    on_top: Option<Box<crate::screens::create_on_top::CreateOnTop>>,
     /// Ledgers the user asked to create, not yet sent to the worker or taken by the host.
     master_requests: Vec<CreateLedgerRequest>,
     /// Requests waiting for the worker, oldest first.
@@ -805,6 +809,7 @@ impl ItemInvoiceScreen {
             keyboard_on: None,
             pick_index: 0,
             confirm_discard: false,
+            filled_place: None,
             saved_start: None,
             notice: None,
             new_batches: Vec::new(),
@@ -825,6 +830,7 @@ impl ItemInvoiceScreen {
             confirming_save: false,
             lock_date: None,
             create: None,
+            on_top: None,
             master_requests: Vec::new(),
             create_queue: VecDeque::new(),
             creating: None,

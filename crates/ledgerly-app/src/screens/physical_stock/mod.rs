@@ -25,6 +25,7 @@ use ledgerly_model::{BaseVoucherKind, Books, Masters};
 use crate::i18n::Tr;
 use crate::keymap::{self, Action, Keymap};
 use crate::screen::KeyHint;
+use crate::screens::create_on_top::{CreateOnTop, OnTop};
 use crate::screens::item_invoice::extras::Extras;
 use crate::screens::stock_journal::asks_godown;
 use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
@@ -84,6 +85,8 @@ pub struct PhysicalStockScreen {
     focus_pending: bool,
     /// Keys typed while the keyboard moves to the next field (UX review F-23).
     type_ahead: crate::ui::form::TypeAhead,
+    /// Alt+C on an item: the stock item's own form on top of the voucher.
+    create: Option<Box<CreateOnTop>>,
     /// The field that had the keyboard when the last frame drew it.
     keyboard_on: Option<CountField>,
     pick: usize,
@@ -160,6 +163,7 @@ impl PhysicalStockScreen {
             focus: CountField::Item(0),
             focus_pending: true,
             type_ahead: crate::ui::form::TypeAhead::default(),
+            create: None,
             keyboard_on: None,
             pick: 0,
             notice: None,
@@ -617,8 +621,18 @@ impl Screen for PhysicalStockScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        if let Some(form) = &self.create {
+            return form.keys(tr);
+        }
+        if self.confirm_discard {
+            return vec![
+                KeyHint::new("Y", tr.t("voucher.discard")),
+                KeyHint::new("N", tr.t("invoice.keep_editing")),
+            ];
+        }
         let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
         for (action, label) in [
+            (Action::CreateMaster, tr.lit("Create master")),
             (Action::DeleteLine, tr.t("voucher.key.delete_line")),
             (Action::Save, tr.t("voucher.save")),
             (Action::Back, tr.t("voucher.discard")),
@@ -632,9 +646,15 @@ impl Screen for PhysicalStockScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
-        let settled =
-            self.confirm_discard || (!self.focus_pending && self.keyboard_on == Some(self.focus));
+        let on_top = self.confirm_discard || self.create.is_some();
+        if self.type_ahead.lost_keyboard(ui.ctx(), on_top) {
+            self.focus_pending = true;
+        }
+        let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
         self.type_ahead.begin(ui.ctx(), settled);
+        if self.create_ui(ui, ctx) {
+            return ScreenAction::Stay;
+        }
         self.drive_post(ui, ctx);
         self.drive_number(ui, ctx);
         self.drive_held(ui, ctx);
@@ -651,5 +671,55 @@ impl Screen for PhysicalStockScreen {
         };
         self.drive_post(ui, ctx);
         action
+    }
+}
+
+impl PhysicalStockScreen {
+    /// Alt+C on an item field: the stock item's own form on top of the voucher; the item it
+    /// creates goes on the line. `true` while the form takes the screen.
+    fn create_ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> bool {
+        if self.create.is_none() {
+            let Some(name) = self.item_to_create(ui) else {
+                return false;
+            };
+            self.create = Some(Box::new(CreateOnTop::item(&name)));
+        }
+        let Some(form) = self.create.as_mut() else {
+            return false;
+        };
+        let answer = form.show(ui, ctx);
+        if matches!(answer, OnTop::Open) {
+            return true;
+        }
+        self.create = None;
+        self.focus_pending = true;
+        ui.ctx().request_repaint();
+        match answer {
+            OnTop::Item(id, name) => {
+                if let CountField::Item(i) = self.focus
+                    && let Some(row) = self.draft.rows.get_mut(i)
+                {
+                    row.item = Some(id);
+                    row.item_text = name;
+                }
+                if let Some(books) = ctx.books.as_ref() {
+                    self.submit(&books.masters, self.focus);
+                }
+            }
+            OnTop::Closed(Some(why)) => self.notice = Some(CountNotice::Error(why)),
+            OnTop::Open | OnTop::Ledger(..) | OnTop::Closed(None) => {}
+        }
+        true
+    }
+
+    /// The name typed on the item field Alt+C was pressed on.
+    fn item_to_create(&self, ui: &Ui) -> Option<String> {
+        let CountField::Item(i) = self.focus else {
+            return None;
+        };
+        let row = self.draft.rows.get(i).filter(|r| r.item.is_none())?;
+        let pressed = !self.confirm_discard
+            && ui.input_mut(|i| self.keymap.consume_action(i, Action::CreateMaster));
+        pressed.then(|| row.item_text.trim().to_owned())
     }
 }

@@ -298,7 +298,8 @@ fn a_bill_wise_particular_needs_its_bill_details_in_single_entry_and_on_a_journa
     // Changed in s9: payment and receipt now have the bill-wise details (the mock's popup,
     // design/mock-v2/index.html lines 1398-1403), so a bill-wise particular is no longer refused
     // outright there, but it is still never saved without them. derived: a draft whose details
-    // were not accepted gives `BillsNeeded` for its line (line 2); accepted with nothing typed the
+    // were not accepted gives `BillsNeeded` for its line (the sheet numbers a payment's particulars
+    // from 1, under the account: line 1, changed in s30 from the row's own index); accepted with nothing typed the
     // whole 10 is On Account (one allocation of the line's amount); a double-entry journal has no
     // such details, so the same ledger there is still Unsupported.
     let b = books();
@@ -315,7 +316,7 @@ fn a_bill_wise_particular_needs_its_bill_details_in_single_entry_and_on_a_journa
         .unwrap_err();
     assert_eq!(
         err,
-        ledgerly_app::screens::voucher_entry::DraftError::BillsNeeded { line: 2 }
+        ledgerly_app::screens::voucher_entry::DraftError::BillsNeeded { line: 1 }
     );
     d.rows[1].bills_done = true;
     let ledgerly_core::Outcome::Value(v) = d

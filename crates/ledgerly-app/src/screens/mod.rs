@@ -15,6 +15,7 @@ pub mod budgets;
 pub mod ca;
 pub mod cheques;
 pub mod cmp08;
+pub(crate) mod create_on_top;
 pub mod currencies;
 pub mod einvoice;
 pub mod entry_print;

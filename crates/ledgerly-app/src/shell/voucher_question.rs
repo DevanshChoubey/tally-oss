@@ -10,7 +10,7 @@
 //! asks the same way, and the engine decides: what it refuses is said with its reason, with no
 //! way to confirm.
 
-use egui::{Area, Frame, Id, Key, Margin, Modifiers, Order, RichText, Sense, Stroke, Ui, pos2};
+use egui::{Key, Modifiers, Ui};
 use ledgerly_api::{Command, SavedVoucher, VoucherAction};
 use ledgerly_core::{Outcome, VoucherId};
 
@@ -21,9 +21,7 @@ use super::voucher_note::voucher_words;
 use crate::i18n::Tr;
 use crate::keymap::Action;
 use crate::screens::wire::{Done, Latest, unsupported_text};
-use crate::theme::{self, RADIUS_L, SPACE_2, SPACE_3, TEXT_BODY, TEXT_H2, border_width};
-use crate::ui::button::{ButtonKind, button};
-use crate::ui::{bold_font, kind, tokens};
+use crate::ui::ask::{Answer, ask};
 
 /// What is asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,17 +52,6 @@ pub(super) struct VoucherQuestion {
     change: Change,
     step: Step,
 }
-
-/// What the person answered this frame.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct Answer {
-    yes: bool,
-    no: bool,
-}
-
-/// The dialog's width and its distance from the window's top (`.dialog`, `.scrim` in the mock).
-const WIDTH: f32 = 520.0;
-const TOP: f32 = 72.0;
 
 /// The engine's reason as a sentence: a capital first and a full stop last.
 fn sentence(why: &str) -> String {
@@ -113,67 +100,21 @@ impl VoucherQuestion {
         })
     }
 
-    /// The dialog over the window, and the buttons pressed in it.
+    /// The dialog over the window, and the buttons pressed in it: confirm and keep, or only Close
+    /// when there is nothing to confirm.
     fn draw(&self, ui: &Ui, tr: &Tr) -> Answer {
-        let ctx = ui.ctx().clone();
-        let screen = ctx.content_rect();
-        let (k, t) = (kind(ui), tokens(ui));
-        let mut answer = Answer::default();
-        Area::new(Id::unique("ledgerly-voucher-question-scrim"))
-            .order(Order::Middle)
-            .fixed_pos(screen.min)
-            .show(&ctx, |ui| {
-                let (rect, _) = ui.allocate_exact_size(screen.size(), Sense::CLICK);
-                ui.painter().rect_filled(rect, 0.0, theme::scrim(k));
-            });
-        let width = WIDTH.min(screen.width() - 2.0 * SPACE_3);
-        Area::new(Id::unique("ledgerly-voucher-question"))
-            .order(Order::Foreground)
-            .fixed_pos(pos2(screen.center().x - width / 2.0, screen.top() + TOP))
-            .show(&ctx, |ui| {
-                Frame::new()
-                    .fill(t.surface_3)
-                    .stroke(Stroke::new(border_width(k), t.border_strong))
-                    .corner_radius(RADIUS_L)
-                    .shadow(theme::shadow_2(k))
-                    .inner_margin(Margin::symmetric(20, 18))
-                    .show(ui, |ui| {
-                        ui.set_width(width - 40.0);
-                        let heading = RichText::new(self.heading(tr))
-                            .font(bold_font(ui, TEXT_H2))
-                            .color(t.text);
-                        ui.label(heading);
-                        ui.add_space(SPACE_2);
-                        let body = RichText::new(self.body(tr)).size(TEXT_BODY).color(t.text_2);
-                        ui.add(egui::Label::new(body).wrap());
-                        ui.add_space(SPACE_3);
-                        answer = self.buttons(ui, tr);
-                    });
-            });
-        answer
-    }
-
-    /// Confirm and keep, or only Close when there is nothing to confirm.
-    fn buttons(&self, ui: &mut Ui, tr: &Tr) -> Answer {
-        let mut answer = Answer::default();
-        let layout = egui::Layout::right_to_left(egui::Align::Center);
-        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 28.0), layout, |ui| {
-            let keep = match self.step {
-                Step::Reading(_) | Step::Refused(_) => tr.lit("Close"),
-                Step::Asking(_) | Step::Doing(..) => tr.t("voucher.ask.keep"),
-            };
-            match self.step {
-                Step::Asking(_) => {
-                    let yes = self.yes_label(tr);
-                    answer.yes = button(ui, &yes, Some("Enter"), ButtonKind::Danger).clicked();
-                }
-                Step::Reading(_) | Step::Doing(..) | Step::Refused(_) => {}
-            }
-            if !matches!(self.step, Step::Doing(..)) {
-                answer.no = button(ui, &keep, Some("Esc"), ButtonKind::Secondary).clicked();
-            }
-        });
-        answer
+        let (yes, no) = match self.step {
+            Step::Asking(_) => (Some(self.yes_label(tr)), Some(tr.t("voucher.ask.keep"))),
+            Step::Reading(_) | Step::Refused(_) => (None, Some(tr.lit("Close"))),
+            Step::Doing(..) => (None, None),
+        };
+        ask(
+            ui,
+            &self.heading(tr),
+            &self.body(tr),
+            yes.as_deref().map(|l| (l, "Enter")),
+            no.as_deref().map(|l| (l, "Esc")),
+        )
     }
 
     /// Takes the engine's answers. Returns the finished change's notice.

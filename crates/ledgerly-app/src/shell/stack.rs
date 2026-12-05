@@ -237,6 +237,12 @@ impl ScreenStack {
         self.screens.last().map_or_default(|s| s.title(tr))
     }
 
+    /// Whether the top screen enters vouchers ([`Screen::enters_vouchers`]).
+    #[must_use]
+    pub fn top_enters_vouchers(&self) -> bool {
+        self.screens.last().is_some_and(|s| s.enters_vouchers())
+    }
+
     /// The label of the row under the top screen's cursor ([`Screen::cursor_label`]).
     #[must_use]
     pub fn top_cursor_label(&self, ctx: &AppCtx) -> Option<String> {

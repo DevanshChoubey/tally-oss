@@ -177,9 +177,26 @@ pub fn focus_after(ctx: &Context, form: Id, id: Id) -> bool {
     }
 }
 
+/// The height of a one-line field (`input{height:32px}`), which is also the least a control may be.
+pub const FIELD_HEIGHT: f32 = 32.0;
+
+/// A one-line text field as every form draws it: the input font, [`FIELD_HEIGHT`] tall. A bare
+/// `TextEdit` is 20 points tall, under the size a field must have (UX review F-14).
+pub fn line(text: &mut String) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text)
+        .font(egui::FontId::proportional(crate::theme::TEXT_INPUT))
+        .align(egui::Align2::LEFT_CENTER)
+        .margin(egui::Margin::symmetric(10, 4))
+        .min_size(egui::vec2(0.0, FIELD_HEIGHT))
+}
+
 /// The frames keys are held for at most while the keyboard is on its way, so a field that never
 /// takes the keyboard cannot swallow them: after these the keys go to whatever has it.
 const MOST_FRAMES_HELD: u8 = 8;
+
+/// The same while the engine is being asked for what the next field shows: a few seconds, so an
+/// answer that never comes cannot take the keyboard away for good.
+const MOST_FRAMES_FOR_ENGINE: u8 = 240;
 
 /// Keys typed while the keyboard is on its way to the next field (UX review F-23).
 ///
@@ -195,9 +212,45 @@ pub struct TypeAhead {
     /// An Enter or a Tab went through and the keyboard has not yet reached the field it wants.
     armed: bool,
     waited: u8,
+    /// The frames in a row the keyboard has been on nothing, counted to two.
+    on_nothing: u8,
+    /// The frames keys were held for an answer of the engine.
+    for_engine: u8,
 }
 
 impl TypeAhead {
+    /// Whether the screen must ask for the keyboard again: nothing has it (egui takes it from a
+    /// field on Esc, and a form that closes takes it along) and nothing is `on_top` of the fields.
+    /// `true` once each time it is lost, so a field that cannot take it is not asked for ever.
+    pub fn lost_keyboard(&mut self, ctx: &Context, on_top: bool) -> bool {
+        if on_top || ctx.memory(|m| m.focused().is_some()) {
+            self.on_nothing = 0;
+            return false;
+        }
+        match self.on_nothing {
+            // The field that lost it still has the Enter or Esc of this frame to act on.
+            0 => {
+                self.on_nothing = 1;
+                ctx.request_repaint();
+                false
+            }
+            1 => {
+                self.on_nothing = 2;
+                true
+            }
+            2.. => false,
+        }
+    }
+
+    /// The next field is drawn only once the engine has answered: the keys stay held for it, for
+    /// up to `MOST_FRAMES_FOR_ENGINE` frames. Call each frame the answer is out.
+    pub fn wait_for_engine(&mut self) {
+        if self.for_engine < MOST_FRAMES_FOR_ENGINE {
+            self.for_engine = self.for_engine.saturating_add(1);
+            self.waited = 0;
+        }
+    }
+
     /// Holds or hands back this frame's keys. `settled` is whether the keyboard is on the field
     /// the screen wants (as the last frame drew it). Call before anything reads keys.
     pub fn begin(&mut self, ctx: &Context, settled: bool) {
@@ -214,6 +267,7 @@ impl TypeAhead {
             let mut queue = std::mem::take(&mut self.held);
             queue.extend(typed);
             self.waited = 0;
+            self.for_engine = 0;
             let cut = queue.iter().position(moves_on);
             self.armed = cut.is_some();
             self.held = queue.split_off(cut.map_or(queue.len(), |at| at + 1));

@@ -10,7 +10,7 @@
 //! proposal (`bank.suggested-ledger`) has no app counterpart yet.
 
 use egui::{FontId, Frame, Rect, Sense, Stroke, Ui, pos2, vec2};
-use egui_extras::{Column, Size, StripBuilder};
+use egui_extras::{Column, Size, StripBuilder, TableRow};
 
 use super::import;
 use super::{
@@ -20,11 +20,12 @@ use super::{
 };
 use crate::i18n::Tr;
 use crate::screens::ai_gate::settings_note;
+use crate::screens::home::KpiView;
 use crate::screens::wire::unsupported_text;
-use crate::theme::{RADIUS_M, TEXT_BODY, border_width, shadow_1};
+use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_META, border_width, shadow_1};
 use crate::ui::badge::{BadgeKind, badge};
 use crate::ui::button::{ButtonKind, button, button_icon, style_combo};
-use crate::ui::card::card;
+use crate::ui::card::{card, card_flush};
 use crate::ui::empty::empty_state_with_icon;
 use crate::ui::format;
 use crate::ui::icon::Icon;
@@ -40,11 +41,16 @@ use ledgerly_model::MatchKind;
 const MIN_LINES_WIDTH: f32 = 420.0;
 
 /// Width of the card beside the statement lines.
-const FOCUS_WIDTH: f32 = 300.0;
+const FOCUS_WIDTH: f32 = 260.0;
 
 /// Height of a statement line: two lines of the narration, which wraps in its column as the
 /// mock's does (index.html:1755).
 const LINE_HEIGHT: f32 = 46.0;
+/// The columns of the lines table; the narration takes the rest.
+const DATE_WIDTH: f32 = 100.0;
+const AMOUNT_WIDTH: f32 = 96.0;
+const MATCH_WIDTH: f32 = 120.0;
+const ACTION_WIDTH: f32 = 140.0;
 
 /// One key or click the frame produced. Applied after the frame is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,6 +209,33 @@ fn action_text(line: &LineState, suggestion: Option<&SuggestionView>, tr: &Tr) -
     }
 }
 
+/// A column's heading in the mock's table (`table.t th`).
+fn head_cell(row: &mut TableRow<'_, '_>, label: &str, place: CellPlace) {
+    row.col(|ui| {
+        let rect = ui.max_rect();
+        let font = bold_font(ui, TEXT_META);
+        table::paint_cell_text(ui, rect, 1.0, label, font, tokens(ui).text_3, place);
+        table::paint_cell_rule(ui, rect);
+    });
+}
+
+/// A cell of one line of text with the rule under it; `muted` for secondary text.
+fn text_cell(ui: &mut Ui, text: &str, muted: bool, place: CellPlace) {
+    let t = tokens(ui);
+    let ink = if muted { t.text_2 } else { t.text };
+    let rect = ui.max_rect();
+    table::paint_cell_text(
+        ui,
+        rect,
+        1.0,
+        text,
+        FontId::proportional(TEXT_BODY),
+        ink,
+        place,
+    );
+    table::paint_cell_rule(ui, rect);
+}
+
 impl BankScreen {
     /// Draws the whole screen for one frame, and applies the keys and clicks it produced.
     pub(super) fn draw(&mut self, ui: &mut Ui) {
@@ -223,6 +256,9 @@ impl BankScreen {
         }
         // index.html:1737: with no statement the mock shows the head and one card, no tab strip.
         if !self.shows_empty_state() {
+            if self.lists_lines() && self.line_count() > 0 {
+                crate::screens::home::draw::plain_tiles(ui, &self.tiles());
+            }
             self.draw_tabs(ui, &mut events);
         }
         if let Some(text) = self.import_notice() {
@@ -451,6 +487,63 @@ impl BankScreen {
             .filter(|s| s.kind == MatchKind::AiSuggested)
     }
 
+    /// The four tiles over the statement's lines: the two balances the engine gives, the lines
+    /// matched, and the lines nothing is suggested for.
+    fn tiles(&self) -> Vec<KpiView> {
+        let figure = |kind: BrsRowKind| match self.brs() {
+            Outcome::Value(view) => view.rows.iter().find(|r| r.kind == kind).map(|r| r.amount),
+            Outcome::Unsupported(_) => None,
+        };
+        let as_of = match self.brs() {
+            Outcome::Value(view) => format::date_in(view.as_of, &self.tr),
+            Outcome::Unsupported(_) => String::new(),
+        };
+        let balance = |label: &str, kind: BrsRowKind| {
+            let amount = figure(kind);
+            KpiView {
+                label: self.tr.t(label),
+                value_text: amount.map_or_else(
+                    || format::EMPTY.to_owned(),
+                    |a| crate::screens::home::value_text(&Outcome::Value(a)),
+                ),
+                footnote_text: as_of.clone(),
+                supported: amount.is_some(),
+            }
+        };
+        let lines = || (0..self.line_count()).filter_map(|i| self.line_at(i));
+        let matched = lines().filter(|l| l.status == LineStatus::Matched).count();
+        let waiting = || lines().filter(|l| l.status == LineStatus::Pending);
+        let suggested = waiting()
+            .filter(|l| self.suggestion_for(l.view.line_no).is_some())
+            .count();
+        let by_hand = waiting().count().saturating_sub(suggested);
+        let count = |label: &str, value: String, foot: String| KpiView {
+            label: self.tr.t(label),
+            value_text: value,
+            footnote_text: foot,
+            supported: true,
+        };
+        let total = self.line_count().to_string();
+        vec![
+            balance("bank.tile.statement", BrsRowKind::Statement),
+            balance("bank.tile.books", BrsRowKind::Books),
+            count(
+                "bank.tile.matched",
+                self.tr.tf(
+                    "bank.tile.of",
+                    &[("count", &matched.to_string()), ("total", &total)],
+                ),
+                self.tr
+                    .tf("bank.tile.suggested", &[("count", &suggested.to_string())]),
+            ),
+            count(
+                "bank.tile.waiting",
+                by_hand.to_string(),
+                self.tr.t("bank.tile.by_hand"),
+            ),
+        ]
+    }
+
     /// The matching tab. With no statement loaded it shows the empty state and never a count.
     fn draw_matching(&self, ui: &mut Ui, events: &mut Vec<UiEvent>) {
         if self.line_count() == 0 {
@@ -470,13 +563,6 @@ impl BankScreen {
             }
             return;
         }
-        ui.weak(self.tr.tf(
-            "bank.count",
-            &[
-                ("pending", self.pending_count().to_string().as_str()),
-                ("total", self.line_count().to_string().as_str()),
-            ],
-        ));
         // Two columns from the width the page has: the table takes what the card beside it leaves.
         // (A strip let the table's own minimum push the card past the window's right edge.)
         let gap = 12.0;
@@ -545,78 +631,98 @@ impl BankScreen {
         let deposit = self.tr.t("bank.col.deposit");
         let match_col = self.tr.t("bank.col.match");
         let action = self.tr.t("bank.col.action");
-        let fixed = 84.0 + 88.0 + 88.0 + 112.0 + 128.0;
-        let gaps = 5.0 * ui.spacing().item_spacing.x;
-        let narration_w = (ui.available_width() - fixed - gaps).max(120.0);
-        table::builder(ui)
-            .sense(Sense::click())
-            .column(Column::exact(84.0))
-            .column(Column::exact(narration_w))
-            .column(Column::exact(88.0))
-            .column(Column::exact(88.0))
-            .column(Column::exact(112.0))
-            .column(Column::exact(128.0))
-            .header(table::HEADER_HEIGHT, |mut row| {
-                table::header(&mut row, &date, false);
-                table::header(&mut row, &narration, false);
-                table::header(&mut row, &withdrawal, true);
-                table::header(&mut row, &deposit, true);
-                table::header(&mut row, &match_col, false);
-                table::header(&mut row, &action, false);
-            })
-            .body(|body| {
-                let shown = self.shown_lines();
-                body.rows(LINE_HEIGHT, shown.len(), |mut row| {
-                    let Some(&i) = shown.get(row.index()) else {
-                        return;
-                    };
-                    let Some(line) = self.line_at(i) else {
-                        return;
-                    };
-                    let suggestion = self.suggestion_for(line.view.line_no);
-                    row.set_selected(i == self.focus_index());
-                    let amount = format::amount(line.view.amount);
-                    let (withdrawal, deposit) = match line.view.flow {
-                        Flow::Out => (amount.as_str(), ""),
-                        Flow::In => ("", amount.as_str()),
-                    };
-                    let (kind, text) = match_badge(line, suggestion, &self.tr);
-                    let date = format_line_date(line.view.date);
-                    let action = action_text(line, suggestion, &self.tr);
-                    row.col(|ui| table::text(ui, &date));
-                    row.col(|ui| {
-                        let t = tokens(ui);
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(&line.view.description)
-                                    .size(TEXT_BODY)
-                                    .color(t.text),
-                            )
-                            .wrap(),
-                        );
+        card_flush(ui, |ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            let fixed = DATE_WIDTH + 2.0 * AMOUNT_WIDTH + MATCH_WIDTH + ACTION_WIDTH;
+            let narration_w = (ui.available_width() - fixed).max(120.0);
+            table::builder(ui)
+                .sense(Sense::click())
+                .column(Column::exact(DATE_WIDTH))
+                .column(Column::exact(narration_w))
+                .column(Column::exact(AMOUNT_WIDTH))
+                .column(Column::exact(AMOUNT_WIDTH))
+                .column(Column::exact(MATCH_WIDTH))
+                .column(Column::exact(ACTION_WIDTH))
+                .header(table::T_HEAD_HEIGHT, |mut row| {
+                    head_cell(&mut row, &date, CellPlace::Left(table::CELL_PAD_X));
+                    head_cell(&mut row, &narration, CellPlace::Left(table::CELL_PAD_X));
+                    head_cell(&mut row, &withdrawal, CellPlace::Right);
+                    head_cell(&mut row, &deposit, CellPlace::Right);
+                    head_cell(&mut row, &match_col, CellPlace::Left(table::CELL_PAD_X));
+                    head_cell(&mut row, &action, CellPlace::Left(table::CELL_PAD_X));
+                })
+                .body(|body| {
+                    let shown = self.shown_lines();
+                    body.rows(LINE_HEIGHT, shown.len(), |mut row| {
+                        if let Some(&i) = shown.get(row.index()) {
+                            self.draw_line(&mut row, i, events);
+                        }
                     });
-                    row.col(|ui| table::numeric(ui, withdrawal));
-                    row.col(|ui| table::numeric(ui, deposit));
-                    row.col(|ui| {
-                        badge(ui, kind, &text);
-                    });
-                    row.col(|ui| table::text(ui, &action));
-                    let name = line_name(&[
-                        date.as_str(),
-                        line.view.description.as_str(),
-                        withdrawal,
-                        deposit,
-                        text.as_str(),
-                        action.as_str(),
-                    ]);
-                    row.response().widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::accesskit::Role::Row, true, &name)
-                    });
-                    if row.response().clicked() {
-                        events.push(UiEvent::Focus(i));
-                    }
                 });
-            });
+        });
+    }
+
+    /// One statement line.
+    fn draw_line(&self, row: &mut TableRow<'_, '_>, i: usize, events: &mut Vec<UiEvent>) {
+        let Some(line) = self.line_at(i) else {
+            return;
+        };
+        let suggestion = self.suggestion_for(line.view.line_no);
+        let selected = i == self.focus_index();
+        row.set_selected(selected);
+        let amount = format::amount(line.view.amount);
+        let (withdrawal, deposit) = match line.view.flow {
+            Flow::Out => (amount.as_str(), ""),
+            Flow::In => ("", amount.as_str()),
+        };
+        let (kind, text) = match_badge(line, suggestion, &self.tr);
+        let date = format_line_date(line.view.date);
+        let action = action_text(line, suggestion, &self.tr);
+        let pad = CellPlace::Left(table::CELL_PAD_X);
+        let gap = crate::theme::SPACE_1;
+        row.col(|ui| {
+            text_cell(ui, &date, false, pad);
+            if selected {
+                let mut bar = ui.max_rect();
+                bar.set_width(table::SELECTED_BAR);
+                ui.painter().rect_filled(bar, 0.0, tokens(ui).accent);
+            }
+        });
+        row.col(|ui| {
+            table::paint_cell_rule(ui, ui.max_rect());
+            let t = tokens(ui);
+            ui.add_space(table::CELL_PAD_X);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&line.view.description)
+                        .size(TEXT_META)
+                        .color(t.text),
+                )
+                .wrap(),
+            );
+        });
+        row.col(|ui| text_cell(ui, withdrawal, false, CellPlace::Right));
+        row.col(|ui| text_cell(ui, deposit, false, CellPlace::Right));
+        row.col(|ui| {
+            table::paint_cell_rule(ui, ui.max_rect());
+            ui.add_space(table::CELL_PAD_X);
+            ui.spacing_mut().item_spacing.x = gap;
+            badge(ui, kind, &text);
+        });
+        row.col(|ui| text_cell(ui, &action, true, pad));
+        let name = line_name(&[
+            date.as_str(),
+            line.view.description.as_str(),
+            withdrawal,
+            deposit,
+            text.as_str(),
+            action.as_str(),
+        ]);
+        row.response()
+            .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Row, true, &name));
+        if row.response().clicked() {
+            events.push(UiEvent::Focus(i));
+        }
     }
 
     /// The card beside the table: the focused line, its suggestion and the actions on it.

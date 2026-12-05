@@ -71,7 +71,6 @@ use ledgerly_model::{
 use ledgerly_store::{Actor, Event};
 use serde::{Deserialize, Serialize};
 
-use crate::events::read_all;
 use crate::security::{Action, Facility};
 use crate::{Api, ApiError, Command};
 
@@ -1433,7 +1432,7 @@ fn plan_inventory(
 /// The settings that hold saved templates, latest value per name.
 fn saved_templates(api: &Api) -> Result<BTreeMap<String, String>, ApiError> {
     let mut out = BTreeMap::new();
-    for rec in read_all(api.store())? {
+    for rec in api.journal()?.iter() {
         if let Event::SettingChanged { key, after, .. } = &rec.event
             && let Some(name) = key.strip_prefix(TEMPLATE_PREFIX)
         {

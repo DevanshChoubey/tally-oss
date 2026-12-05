@@ -658,7 +658,7 @@ fn labelled_field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, enabl
         a11y::text_edit(
             ui,
             label,
-            egui::TextEdit::singleline(text)
+            crate::ui::form::line(text)
                 .hint_text(hint)
                 .desired_width(ui.available_width()),
         )

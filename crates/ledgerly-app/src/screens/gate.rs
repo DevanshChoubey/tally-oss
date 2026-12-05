@@ -420,7 +420,7 @@ fn field(ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str, secret: 
     a11y::text_edit(
         ui,
         label,
-        egui::TextEdit::singleline(text)
+        crate::ui::form::line(text)
             .password(secret)
             .hint_text(if hint.is_empty() {
                 String::new()

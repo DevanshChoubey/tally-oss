@@ -34,7 +34,6 @@ use crate::ai_drafts::{NewAiDraft, draft_activity};
 use crate::ai_features::{AiGate, hex};
 use crate::command::{Command, CommandResult};
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The version recorded in place of a prompt template for a bank line.
@@ -80,7 +79,9 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the audit log cannot be read.
     pub fn bank_matches(&self, statement: BankStatementId) -> Result<Vec<BankMatch>, ApiError> {
-        Ok(read_all(self.store())?
+        Ok(self
+            .journal()?
+            .into_owned()
             .into_iter()
             .filter_map(|record| match record.event {
                 Event::MatchConfirmed(m) if m.statement == statement => Some(m),

@@ -1058,7 +1058,7 @@ fn text_field(
     let response = a11y::text_edit(
         ui,
         &label,
-        egui::TextEdit::singleline(text)
+        crate::ui::form::line(text)
             .hint_text(placeholder.map_or_else(String::new, t))
             .desired_width(ui.available_width()),
     );

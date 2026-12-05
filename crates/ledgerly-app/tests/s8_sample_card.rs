@@ -145,3 +145,24 @@ fn down_from_create_still_lands_on_open() {
         "{painted:?}"
     );
 }
+
+#[test]
+fn the_need_a_company_notice_goes_when_a_company_opens() {
+    // provenance: derived (round s30): "Payment needs a company" is not true once one is open.
+    let (ctx, mut shell) = shell_with(base("s8-sample-notice"));
+    frame(&ctx, &mut shell, vec![key(Key::ArrowDown)]);
+    frame(&ctx, &mut shell, vec![key(Key::ArrowRight)]);
+    frame(&ctx, &mut shell, vec![key(Key::F5)]);
+    let needs = |s: &Shell| s.notice().is_some_and(|n| n.contains("needs a company"));
+    assert!(needs(&shell));
+    frame(&ctx, &mut shell, vec![key(Key::Enter)]);
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while shell.app_ctx_mut().books.is_none() && Instant::now() < deadline {
+        // Each frame counts as a sixtieth of a second, and the toast goes by itself after some.
+        std::thread::sleep(Duration::from_millis(30));
+        frame(&ctx, &mut shell, vec![]);
+    }
+    frame(&ctx, &mut shell, vec![]);
+    assert!(shell.app_ctx_mut().books.is_some());
+    assert!(!needs(&shell));
+}

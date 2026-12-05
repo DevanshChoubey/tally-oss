@@ -43,7 +43,7 @@ const QUERY_ICON: f32 = 20.0;
 /// Horizontal padding of the query row, the legend row, the note and the footer, in points.
 const EDGE_PAD: i8 = 14;
 /// The id of the query box, so its cursor can be moved when a suggestion fills it.
-const QUERY_ID: &str = "ledgerly-palette-query";
+pub(super) const QUERY_ID: &str = "ledgerly-palette-query";
 
 /// Where the panel sits in a window whose area is `screen`: 640 points wide, or 32 fewer than the
 /// window when that is narrower, centred, 72 points from the top, down to 16 above the bottom.
@@ -224,7 +224,9 @@ impl Palette {
                             .size(TEXT_META)
                             .color(t.text_3),
                     );
-                    if focus {
+                    // The screen under the palette may take the keyboard for its next field on the
+                    // frame the palette opens; with the palette open the keyboard is the palette's.
+                    if focus || !edit.has_focus() {
                         edit.request_focus();
                     }
                     edit.changed()

@@ -46,7 +46,7 @@ fn field(ui: &mut egui::Ui, label: &str, text: &mut String) {
     a11y::text_edit(
         ui,
         label,
-        egui::TextEdit::singleline(text).desired_width(ui.available_width()),
+        crate::ui::form::line(text).desired_width(ui.available_width()),
     );
 }
 
@@ -965,11 +965,7 @@ impl SheetImportScreen {
                         i18n::tf("s23.ca.optional", &[("field", &words)])
                     };
                     ui.label(RichText::new(&shown).size(TEXT_BODY).color(t.text));
-                    a11y::text_edit(
-                        ui,
-                        label,
-                        egui::TextEdit::singleline(text).desired_width(160.0),
-                    );
+                    a11y::text_edit(ui, label, crate::ui::form::line(text).desired_width(160.0));
                     ui.end_row();
                 }
             });

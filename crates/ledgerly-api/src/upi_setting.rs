@@ -10,7 +10,6 @@ use ledgerly_core::{Outcome, Paise};
 use ledgerly_store::Event;
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The setting key of the UPI address.
@@ -22,7 +21,7 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the log cannot be read.
     pub fn upi_address(&self) -> Result<Option<String>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let last = records.iter().rev().find_map(|r| match &r.event {
             Event::SettingChanged { key, after, .. } if key == UPI_KEY => Some(after.clone()),
             Event::SettingChanged { .. }

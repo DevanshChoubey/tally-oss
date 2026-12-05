@@ -315,6 +315,16 @@ fn sheet_note(ui: &mut Ui, text: &str) {
     });
 }
 
+/// The pick fields of a stock item that take a master of their own (Alt+C makes one there).
+pub(crate) const ITEM_UNDER: &str = "i-group";
+/// The stock item's Unit.
+pub(crate) const ITEM_UNIT: &str = "i-unit";
+
+/// Whether the keyboard is on the pick field `salt` names.
+pub(crate) fn on_pick(ctx: &egui::Context, salt: &str) -> bool {
+    ctx.memory(|m| m.has_focus(Id::unique(("masters-pick", salt))))
+}
+
 /// A pick field over `options` as wide as its field, with a first option that clears the
 /// choice ([`crate::ui::pick`]: the type-ahead every list uses).
 fn choose_opt<T: Copy + PartialEq>(
@@ -1176,7 +1186,7 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft, alter
     choose_opt(
         ui,
         1,
-        "i-group",
+        ITEM_UNDER,
         &crate::i18n::t("masters.field.under"),
         &mut d.group,
         &crate::i18n::t("masters.field.none"),
@@ -1193,7 +1203,7 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft, alter
     choose_opt(
         ui,
         1,
-        "i-unit",
+        ITEM_UNIT,
         &crate::i18n::t("invoice.col.unit"),
         &mut d.unit,
         &crate::i18n::t("masters.field.choose"),

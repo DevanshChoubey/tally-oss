@@ -551,6 +551,13 @@
    "description": "Type-ahead over item masters with HSN, rate, GST and stock; Alt+C creates a new item."
   },
   {
+   "id": "sales-invoice.create-item",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=create-item",
+   "title": "Sales invoice, create stock item",
+   "description": "Alt+C on an item field: the stock item's own form on top of the invoice, with the typed name; saved, the item goes on the line."
+  },
+  {
    "id": "sales-invoice.validation-error",
    "kind": "validation-error",
    "hash": "screen=sales-invoice&state=validation-error",
@@ -724,6 +731,13 @@
    "hash": "screen=payment&state=account-list",
    "title": "Payment, account list open",
    "description": "A fresh payment with the keyboard on Account: the list under the field holds only the cash and bank ledgers (Cash-in-hand, Bank accounts, Bank OD) and the form stays in view."
+  },
+  {
+   "id": "payment.create-ledger",
+   "kind": "happy",
+   "hash": "screen=payment&state=create-ledger",
+   "title": "Payment, create ledger",
+   "description": "Alt+C on a ledger field: the ledger's own form on top of the payment, with the typed name; saved, the ledger goes on the line."
   },
   {
    "id": "payment.bill-wise",
@@ -2364,6 +2378,13 @@
    "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."
   },
   {
+   "id": "journal.discard-ask",
+   "kind": "happy",
+   "hash": "screen=journal&state=discard-ask",
+   "title": "Journal, discard question",
+   "description": "Esc on a changed voucher: discard it or keep editing. Every voucher screen asks the same."
+  },
+  {
    "id": "journal.validation-error",
    "kind": "validation-error",
    "hash": "screen=journal&state=validation-error",
@@ -2943,6 +2964,13 @@
    "hash": "screen=start&state=switch",
    "title": "Switch company (F3)",
    "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."
+  },
+  {
+   "id": "start.switch-empty",
+   "kind": "empty",
+   "hash": "screen=start&state=switch-empty",
+   "title": "Switch company, with no other",
+   "description": "F3 with no other company in the data folder: it says so and offers to create one or open a file."
   },
   {
    "id": "sales-invoice.godown-allocation",

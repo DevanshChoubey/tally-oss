@@ -137,13 +137,21 @@ pub fn column_spans(width: f32, kinds: &[ColumnKind]) -> Vec<(f32, f32)> {
     let mut all = Vec::with_capacity(kinds.len() + 1);
     all.push(ColumnKind::Text);
     all.extend_from_slice(kinds);
-    ordered_spans(width, &all, FIGURE_WIDTH)
+    ordered_spans(width, &all, FIGURE_WIDTH, &[])
 }
 
 /// The left and right of each place in a line `width` wide, in the order given (the label's
 /// place is a text place wherever it sits). Sized as [`column_spans`] says.
 /// `widest` caps a figure column ([`FIGURE_WIDTH`] but for the Cheque Register's counts).
-fn ordered_spans(width: f32, kinds: &[ColumnKind], widest: f32) -> Vec<(f32, f32)> {
+/// `letters` is how long each place's text is: the text places share their room in that
+/// proportion, as a browser lays out a table, so the free space goes to the names that need it
+/// (UX review F-17). Without it they share equally.
+fn ordered_spans(
+    width: f32,
+    kinds: &[ColumnKind],
+    widest: f32,
+    letters: &[f32],
+) -> Vec<(f32, f32)> {
     let figures = kinds.iter().filter(|k| **k == ColumnKind::Figure).count();
     let fills = kinds.len() - figures;
     let figure = if figures == 0 {
@@ -152,17 +160,21 @@ fn ordered_spans(width: f32, kinds: &[ColumnKind], widest: f32) -> Vec<(f32, f32
         ((width - FILL_MIN * f32_of(fills)) / f32_of(figures))
             .clamp(FIGURE_MIN, widest.max(FIGURE_MIN))
     };
-    let fill = if fills == 0 {
-        0.0
-    } else {
-        ((width - figure * f32_of(figures)) / f32_of(fills)).max(0.0)
-    };
+    let room = (width - figure * f32_of(figures)).max(0.0);
+    let share = |at: usize| letters.get(at).copied().unwrap_or(1.0);
+    let all: f32 = kinds
+        .iter()
+        .enumerate()
+        .filter(|(_, kind)| **kind == ColumnKind::Text)
+        .map(|(at, _)| share(at))
+        .sum();
     let mut x = 0.0;
     kinds
         .iter()
-        .map(|kind| {
+        .enumerate()
+        .map(|(at, kind)| {
             let w = match kind {
-                ColumnKind::Text => fill,
+                ColumnKind::Text => room * share(at) / all.max(f32::MIN_POSITIVE),
                 ColumnKind::Figure => figure,
             };
             let s = (x, x + w);
@@ -734,6 +746,27 @@ fn is_band(headings: &[String], row: &ViewRow) -> bool {
     row.kind == ViewRowKind::Text && is_two_sided(headings)
 }
 
+/// The letters a text place is sized for: its longest text, between [`LETTERS`]'s bounds so a code
+/// keeps room for its heading and one long name does not take the line. The first lines say it: a
+/// long report is not read whole on every frame.
+fn letters_of(report: &ViewReport, place: Place) -> f32 {
+    let (least, most) = LETTERS;
+    let lines = report.rows.iter().take(200);
+    let longest = match place {
+        Place::Label => lines
+            .map(|row| row.label.chars().count() + 2 * usize::from(row.depth))
+            .max(),
+        Place::Col(i) => lines
+            .filter_map(|row| row.cells.get(i))
+            .map(|cell| cell_text(cell).chars().count())
+            .max(),
+    };
+    f32_of(longest.unwrap_or(least).clamp(least, most))
+}
+
+/// The fewest and the most letters [`letters_of`] gives.
+const LETTERS: (usize, usize) = (10, 40);
+
 /// Where the label and each column sit across a line, and how their cells sit in them.
 struct Columns {
     /// The label's span.
@@ -771,7 +804,8 @@ impl Columns {
             } else {
                 FIGURE_WIDTH
             };
-            ordered_spans(width, &order_kinds, widest)
+            let letters: Vec<f32> = order.iter().map(|p| letters_of(report, *p)).collect();
+            ordered_spans(width, &order_kinds, widest, &letters)
         };
         let mut label = (0.0, width);
         let mut cols = vec![None; kinds.len()];
@@ -1005,7 +1039,11 @@ mod provisional_marks {
         }
     }
 
-    fn report(columns: &[&str], rows: Vec<ViewRow>, totals: Vec<ViewCell>) -> ViewReport {
+    pub(super) fn report(
+        columns: &[&str],
+        rows: Vec<ViewRow>,
+        totals: Vec<ViewCell>,
+    ) -> ViewReport {
         ViewReport {
             token: ReportToken("provisional".to_owned()),
             title: "t".to_owned(),
@@ -1358,5 +1396,32 @@ mod s14_certificate {
                 ("Events checked".to_owned(), "156".to_owned()),
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod name_room {
+    //! UX review F-17: the free space of a line goes to the text that needs it.
+    use super::*;
+    use crate::screens::report_view::ViewRow;
+
+    #[test]
+    fn an_item_s_name_gets_more_room_than_its_code_and_unit() {
+        // provenance: derived, `stock-summary.default`: at the 960 points of a 1280 point window
+        // the mock shows "Drip lateral 16 mm, 400 m" whole: 25 letters of about 7 points and the
+        // paddings make 195.
+        let row = ViewRow {
+            key: None,
+            label: "Drip lateral 16 mm, 400 m".to_owned(),
+            depth: 0,
+            kind: ViewRowKind::Ledger,
+            cells: ["3917", "roll"]
+                .map(|text| ViewCell::Text(text.to_owned()))
+                .to_vec(),
+        };
+        let report = super::provisional_marks::report(&["HSN", "Unit"], vec![row], Vec::new());
+        // The three figure columns take 170 points each.
+        let cols = Columns::new(&report, 960.0 - 3.0 * 170.0);
+        assert!(cols.label.1 >= 195.0, "{:?}", cols.label);
     }
 }

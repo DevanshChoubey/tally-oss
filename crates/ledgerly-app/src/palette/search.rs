@@ -5,7 +5,7 @@ use ledgerly_api::SearchHit;
 use super::recent::live_details;
 use super::{Palette, PaletteEntry, PaletteTarget};
 use crate::screens::wire::{Done, Latest};
-use crate::shell::navigate::{REPORT_OR_SCREEN, ledger_key, report_key, voucher_key};
+use crate::shell::navigate::{in_sentence_case, ledger_key, report_key, voucher_key};
 use crate::ui::format;
 use crate::worker::ApiWorker;
 
@@ -51,10 +51,10 @@ pub fn entries_from_hits(query: &str, hits: &[SearchHit]) -> Vec<PaletteEntry> {
             }
             SearchHit::Report { title, kind } => {
                 let key = report_key(kind).unwrap_or_else(|| format!("unsupported-report:{title}"));
-                Some(
-                    PaletteEntry::new(PaletteTarget::Report(key), *title)
-                        .with_detail(REPORT_OR_SCREEN),
-                )
+                Some(PaletteEntry::new(
+                    PaletteTarget::Report(key),
+                    in_sentence_case(title),
+                ))
             }
             SearchHit::Setting { name } => Some(
                 PaletteEntry::new(PaletteTarget::Setting((*name).to_owned()), *name)

@@ -6109,7 +6109,7 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Receivables", "Outstanding bills"),
         shot("outstanding.payables", &[palette])
-            .query("Payables Outstanding")
+            .query("Bills Payable")
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Payables", "Outstanding bills"),
         shot("stock-summary.default", &[palette])

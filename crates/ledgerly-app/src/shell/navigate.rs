@@ -301,11 +301,11 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
             ReportKind::Forex(ForexReport::Unadjusted),
         ),
         (
-            "Receivables Outstanding",
+            "Bills Receivable",
             ReportKind::Outstanding { receivable: true },
         ),
         (
-            "Payables Outstanding",
+            "Bills Payable",
             ReportKind::Outstanding { receivable: false },
         ),
         (
@@ -322,9 +322,6 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         ),
     ]
 }
-
-/// The words under every report and screen row of the palette (`design/mock-v2/index.html:1126`).
-pub const REPORT_OR_SCREEN: &str = "Report or screen";
 
 /// The palette key that opens the ledger form with `name` filled in. The name is kept as typed.
 #[must_use]
@@ -347,12 +344,26 @@ pub fn menu_entries() -> Vec<PaletteEntry> {
         .filter_map(|(title, kind)| {
             let key = report_key(&kind)?;
             Some(
-                PaletteEntry::new(PaletteTarget::Report(key), title)
-                    .with_aliases(short_names(&kind).iter().copied())
-                    .with_detail(REPORT_OR_SCREEN),
+                PaletteEntry::new(PaletteTarget::Report(key), in_sentence_case(title))
+                    .with_aliases(short_names(&kind).iter().copied()),
             )
         })
         .collect()
+}
+
+/// A report's title as its page, its breadcrumb and the sidebar write it ("Trial balance", not
+/// "Trial Balance"), so one report has one name on every screen (UX review F-22).
+#[must_use]
+pub fn in_sentence_case(title: &str) -> String {
+    let words = title.split(' ').enumerate().map(|(at, word)| {
+        let name = word.chars().skip(1).any(char::is_lowercase);
+        if at > 0 && name {
+            word.to_lowercase()
+        } else {
+            word.to_owned()
+        }
+    });
+    words.collect::<Vec<_>>().join(" ")
 }
 
 /// The short names a report is commonly written as, which find it in the palette (UX review
@@ -543,10 +554,8 @@ pub fn bank_key(ledger: LedgerId) -> String {
 /// reconciliation per bank ledger of `books` (none while no books are loaded).
 #[must_use]
 pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
-    let screen = |key: &str, title: &str| {
-        PaletteEntry::new(PaletteTarget::Report(key.to_owned()), title)
-            .with_detail(REPORT_OR_SCREEN)
-    };
+    let screen =
+        |key: &str, title: &str| PaletteEntry::new(PaletteTarget::Report(key.to_owned()), title);
     let mut entries = vec![
         screen(HOME_KEY, "Home"),
         screen(EINVOICE_KEY, "e-Invoice"),
@@ -566,7 +575,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(BOM_KEY, "Bill of materials"),
         screen(BUDGETS_KEY, "Budgets"),
         screen(REVIEW_KEY, "Review queue"),
-        screen(GST_KEY, "GST Returns"),
+        screen(GST_KEY, "GST returns"),
         screen(IMPORT_KEY, "Import from another app"),
         screen(IMPORT_FILE_KEY, "Import masters or vouchers from a file"),
         screen(MASTERS_KEY, "Masters"),
@@ -597,13 +606,10 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
     if let Some(books) = books {
         for ledger in books.masters.ledgers.values() {
             if ledger.bank.is_some() {
-                entries.push(
-                    PaletteEntry::new(
-                        PaletteTarget::Report(bank_key(ledger.id)),
-                        format!("Bank Reconciliation: {}", ledger.name),
-                    )
-                    .with_detail(REPORT_OR_SCREEN),
-                );
+                entries.push(PaletteEntry::new(
+                    PaletteTarget::Report(bank_key(ledger.id)),
+                    format!("Bank reconciliation: {}", ledger.name),
+                ));
             }
         }
     }

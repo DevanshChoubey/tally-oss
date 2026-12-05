@@ -18,7 +18,6 @@ use ledgerly_print::template::PrintError;
 use ledgerly_store::Event;
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 fn layout_key(bank: LedgerId) -> String {
@@ -126,7 +125,7 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read.
     pub fn cheque_layout(&self, bank: LedgerId) -> Result<Option<String>, ApiError> {
         let key = layout_key(bank);
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let last = records.iter().rev().find_map(|r| {
             if let Event::SettingChanged { key: k, after, .. } = &r.event
                 && *k == key
