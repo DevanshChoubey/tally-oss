@@ -26,7 +26,7 @@
 use egui::{Event, InputState, Key, Modifiers, Ui};
 use ledgerly_api::{
     AiFeature, Candidate, DraftFigure, DuplicatePayment, ReviewDraft, ReviewItem, ReviewQueue,
-    ReviewSource,
+    ReviewSource, UnlistedSource,
 };
 use ledgerly_core::{BankStatementId, EventSeq, LedgerId, Outcome, Paise};
 use ledgerly_model::BaseVoucherKind;
@@ -175,7 +175,11 @@ pub fn row_of(item: &ReviewItem) -> QueueRow {
         }
         (vouchers, _) => vouchers
             .iter()
-            .map(|v| crate::i18n::tf("review.voucher", &[("number", &v.0.to_string())]))
+            .enumerate()
+            .map(|(at, v)| {
+                let number = item.numbers.get(at).and_then(Option::as_deref);
+                format::voucher_name(number, v.0)
+            })
             .collect::<Vec<_>>()
             .join(", "),
     };
@@ -420,18 +424,30 @@ pub fn rows(queue: &ReviewQueue) -> Vec<QueueRow> {
 /// One line per source that is not connected: its name, then the engine's reason.
 #[must_use]
 pub fn not_connected(queue: &ReviewQueue) -> Vec<String> {
-    queue
-        .unlisted
-        .iter()
+    missing(queue)
         .map(|u| format!("{}: {}", source_label(u.source), u.reason))
         .collect()
+}
+
+/// The sources this release has and the queue does not list. A release without the assistant has
+/// no assistant proposals, so their sources are not "not connected yet": there is nothing to
+/// connect (UX review F-29).
+fn missing(queue: &ReviewQueue) -> impl Iterator<Item = &UnlistedSource> {
+    let assistant = crate::release::ai_enabled();
+    queue.unlisted.iter().filter(move |u| match u.source {
+        ReviewSource::BillDraft
+        | ReviewSource::PlainWordsDraft
+        | ReviewSource::NewLedgerSuggestion
+        | ReviewSource::Gstr2bExplanation => assistant,
+        ReviewSource::BankSuggestion | ReviewSource::DuplicateCheck => true,
+    })
 }
 
 /// The sidebar count for the queue: the number of open proposals when every source is listed,
 /// and nothing while any source is not connected (a partial count is never shown).
 #[must_use]
 pub fn badge(queue: &ReviewQueue) -> Option<usize> {
-    queue.count()
+    missing(queue).next().is_none().then(|| rows(queue).len())
 }
 
 /// The whole panel for a queue answer.
@@ -457,7 +473,7 @@ pub enum EmptyView {
 /// left unlisted, since a missing list is not the same as an empty one.
 #[must_use]
 pub fn empty_view(queue: &ReviewQueue) -> EmptyView {
-    if queue.unlisted.is_empty() {
+    if missing(queue).next().is_none() {
         EmptyView::Nothing
     } else {
         EmptyView::NotConnected(not_connected(queue))

@@ -628,6 +628,9 @@ impl Screen for BomScreen {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
+        if self.type_ahead.lost_keyboard(ui.ctx(), false) {
+            self.focus_pending = true;
+        }
         let settled = !self.focus_pending && self.keyboard_on == Some(self.focus);
         self.type_ahead.begin(ui.ctx(), settled);
         self.tick(ui);

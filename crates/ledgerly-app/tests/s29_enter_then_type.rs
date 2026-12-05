@@ -394,3 +394,47 @@ fn text_from_an_input_method_after_enter_reaches_the_amount() {
     }
     assert_eq!(s.draft().rows[1].amount_text, "123");
 }
+
+/// Keys typed while the engine is still reading the open bills (a large company, a busy computer)
+/// reach the first bill once it is there (UX review F-23).
+#[test]
+fn digits_typed_while_the_open_bills_are_read_reach_the_first_bill() {
+    let b = books();
+    let mut app = app(&b);
+    let ctx = egui::Context::default();
+    let mut s = open(&b);
+    to_rent(&ctx, &mut s, &mut app);
+    s.set_ledger_text(1, "vardhaman");
+    frame(&ctx, &mut s, &mut app, Vec::new());
+    frame(&ctx, &mut s, &mut app, vec![enter()]);
+    for _ in 0..5 {
+        frame(&ctx, &mut s, &mut app, Vec::new());
+    }
+    for c in ["1", "5", "0", "0"] {
+        frame(&ctx, &mut s, &mut app, vec![text(c)]);
+    }
+    assert_eq!(s.draft().rows[1].amount_text, "1500");
+    frame(&ctx, &mut s, &mut app, vec![enter()]);
+    frame(&ctx, &mut s, &mut app, vec![text("7")]);
+    for _ in 0..40 {
+        frame(&ctx, &mut s, &mut app, Vec::new());
+    }
+    s.set_open_bills(
+        PARTY,
+        vec![ledgerly_api::OpenBill {
+            ledger: PARTY,
+            name: "VL/861".to_owned(),
+            date: date!(2026 - 11 - 03),
+            due: None,
+            open: ledgerly_core::SignedAmount::cr(ledgerly_core::Paise::new(100_000)),
+        }],
+    );
+    for _ in 0..5 {
+        frame(&ctx, &mut s, &mut app, Vec::new());
+    }
+    assert!(
+        s.draft().rows[1].bills[0].amount_text.contains('7'),
+        "the first bill holds {:?}",
+        s.draft().rows[1].bills[0].amount_text
+    );
+}

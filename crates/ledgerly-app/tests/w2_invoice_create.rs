@@ -182,10 +182,10 @@ fn alt_c_on_the_party_field_opens_a_ledger_form_with_the_typed_name() {
 }
 
 #[test]
-fn alt_c_on_an_item_field_opens_nothing() {
-    // provenance: the TallyPrime pages read name Alt+C on a voucher's ledger selection field and a
-    // ledger's Under field only (design/PARITY-GAPS.md); an item field is not among them, so this
-    // screen keeps refusing to create items there.
+fn alt_c_on_an_item_field_opens_the_stock_item_form() {
+    // provenance: Alt+C is "To create another master on the fly while creating masters and
+    // vouchers" (help.tallysolutions.com/keyboard-shortcuts-tally-prime/, read 2026-12-05), which
+    // leaves out no field that picks a master.
     let (_api, books) = setup("w2_inv_create_item.ledgerly");
     let mut app = app(books, None);
     let ctx = egui::Context::default();
@@ -236,7 +236,7 @@ fn alt_c_on_an_item_field_opens_nothing() {
     }
     frame(&ctx, &mut s, &mut app, RawInput::default());
     frame(&ctx, &mut s, &mut app, alt_c());
-    assert!(!s.is_creating());
+    assert!(s.is_creating());
 }
 
 #[test]

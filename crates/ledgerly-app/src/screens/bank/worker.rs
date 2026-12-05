@@ -32,7 +32,9 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use ledgerly_api::{AiBankMatch, BankAiAnswer, BrsLine, BrsStatement, Candidate, ExportFormat};
+use ledgerly_api::{
+    AiBankMatch, BankAiAnswer, BrsLine, BrsStatement, Candidate, ExportFormat, VoucherFacts,
+};
 use ledgerly_core::{
     BankStatementId, CancelToken, Date, EventSeq, LedgerId, Outcome, Paise, VoucherId,
 };
@@ -53,9 +55,8 @@ pub(super) struct Loaded {
     candidates: Vec<Candidate>,
     /// The assistant's checked suggestions; empty when the assistant was not asked.
     ai: Vec<AiBankMatch>,
-    /// The number (`None` when the voucher has none) and date of each voucher the assistant
-    /// names, as the books hold them.
-    ai_vouchers: std::collections::BTreeMap<VoucherId, (Option<String>, Date)>,
+    /// The number and date of each voucher a suggestion names, as the books hold them.
+    vouchers: VoucherFacts,
 }
 
 /// What a queued write does.
@@ -397,7 +398,7 @@ impl BankScreen {
                 );
                 continue;
             }
-            self.suggestions.push(view_of(&candidate));
+            self.suggestions.push(view_of(&candidate, &loaded.vouchers));
             kept.push(candidate);
         }
         let mut ai_kept = Vec::new();
@@ -409,11 +410,8 @@ impl BankScreen {
                 .any(|l| l.view.line_no == m.line && l.status == LineStatus::Pending);
             let taken = self.suggestions.iter().any(|s| s.lines.contains(&m.line));
             if waiting && !taken {
-                let (number, voucher_date) = match loaded.ai_vouchers.get(&m.voucher) {
-                    Some((Some(number), date)) => (number.clone(), Some(*date)),
-                    Some((None, date)) => (format!("voucher {}", m.voucher.0), Some(*date)),
-                    None => (format!("voucher {}", m.voucher.0), None),
-                };
+                let number = voucher_name(m.voucher, &loaded.vouchers);
+                let voucher_date = loaded.vouchers.get(&m.voucher).map(|(_, date)| *date);
                 self.ai_facts.insert(
                     m.line,
                     super::AiFacts {
@@ -756,23 +754,22 @@ fn load_statement(api: &mut ledgerly_api::Api, ledger: LedgerId, ask_ai: bool) -
     } else {
         Vec::new()
     };
-    let mut ai_vouchers = std::collections::BTreeMap::new();
-    if !ai.is_empty()
-        && let Outcome::Value(books) = api.books().map_err(|e| e.to_string())?
-    {
-        for m in &ai {
-            if let Some(v) = books.vouchers.get(&m.voucher) {
-                ai_vouchers.insert(m.voucher, (v.number.clone(), v.date));
-            }
-        }
-    }
+    let mut named: Vec<VoucherId> = ai.iter().map(|m| m.voucher).collect();
+    named.extend(candidates.iter().flat_map(|c| c.vouchers.iter().copied()));
+    let vouchers = api.voucher_facts(&named).map_err(|e| e.to_string())?;
     Ok(Outcome::Value(Some(Loaded {
         statement: id,
         lines,
         candidates,
         ai,
-        ai_vouchers,
+        vouchers,
     })))
+}
+
+/// A voucher as a suggestion names it: see [`crate::ui::format::voucher_name`].
+fn voucher_name(id: VoucherId, known: &VoucherFacts) -> String {
+    let number = known.get(&id).and_then(|(number, _)| number.as_deref());
+    crate::ui::format::voucher_name(number, id.0)
 }
 
 /// The view of one of the assistant's suggestions. The reason is the engine's check (the amounts
@@ -796,11 +793,11 @@ fn ai_view_of(m: &AiBankMatch) -> SuggestionView {
 }
 
 /// The view of one of the matcher's candidates. The text says only what the matcher reported.
-fn view_of(candidate: &Candidate) -> SuggestionView {
+fn view_of(candidate: &Candidate, known: &VoucherFacts) -> SuggestionView {
     let voucher_label = candidate
         .vouchers
         .iter()
-        .map(|v| format!("voucher {}", v.0))
+        .map(|v| voucher_name(*v, known))
         .collect::<Vec<_>>()
         .join(", ");
     let (confidence, reason) = if candidate.ambiguous {

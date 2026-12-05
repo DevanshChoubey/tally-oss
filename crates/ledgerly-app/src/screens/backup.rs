@@ -613,8 +613,7 @@ impl BackupScreen {
                     crate::ui::a11y::text_edit(
                         ui,
                         &tr.t("backup.field.folder"),
-                        egui::TextEdit::singleline(&mut self.folder)
-                            .desired_width(ui.available_width()),
+                        crate::ui::form::line(&mut self.folder).desired_width(ui.available_width()),
                     );
                     para(
                         ui,
@@ -647,7 +646,7 @@ impl BackupScreen {
                     crate::ui::a11y::text_edit(
                         ui,
                         &tr.t("backup.field.versions"),
-                        egui::TextEdit::singleline(&mut self.versions).desired_width(80.0),
+                        crate::ui::form::line(&mut self.versions).desired_width(80.0),
                     );
                     para(ui, &tr.t("backup.versions_hint"), TEXT_META, t.text_2);
                     ui.add_space(8.0);
@@ -773,7 +772,7 @@ impl BackupScreen {
                 crate::ui::a11y::text_edit(
                     ui,
                     &tr.t("backup.field.restore_to"),
-                    egui::TextEdit::singleline(&mut self.restore_to)
+                    crate::ui::form::line(&mut self.restore_to)
                         .desired_width(ui.available_width().min(640.0)),
                 );
                 ui.add_space(10.0);

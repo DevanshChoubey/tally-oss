@@ -6,6 +6,8 @@ use ledgerly_model::Masters;
 
 use super::draft::LedgerRef;
 use super::state::{CreateForm, CreateLedgerRequest, Field, Notice, VoucherEntryScreen};
+use crate::AppCtx;
+use crate::screens::create_on_top::{CreateOnTop, OnTop};
 
 /// Checks a ledger the user asked to create with Alt+C: a group that exists, a name, and no
 /// ledger (or request still waiting in `queued`) with the same name in any case. Returns the
@@ -39,56 +41,6 @@ pub(crate) fn check_new_ledger(
     Ok((name.to_owned(), group))
 }
 
-/// What the user did in the create-ledger form this frame.
-pub(crate) enum FormAnswer {
-    /// Nothing yet: the form stays open.
-    Open,
-    /// Pressed Create.
-    Confirm,
-    /// Pressed Cancel.
-    Cancel,
-}
-
-/// Draws the create-ledger form: the name, a group list (its id salted with `salt`), Create and
-/// Cancel.
-pub(crate) fn create_form_ui(
-    ui: &mut Ui,
-    tr: &crate::i18n::Tr,
-    form: &mut CreateForm,
-    masters: &Masters,
-    salt: &str,
-) -> FormAnswer {
-    let mut answer = FormAnswer::Open;
-    ui.group(|ui| {
-        ui.label(tr.t("voucher.create_form.title"));
-        ui.horizontal(|ui| {
-            ui.label("Name");
-            let name = ui.add(egui::TextEdit::singleline(&mut form.name).desired_width(280.0));
-            crate::ui::a11y::name(ui, &name, egui::accesskit::Role::TextInput, "Name");
-        });
-        let selected = form.group.and_then(|g| masters.groups.get(&g)).map_or_else(
-            || tr.t("voucher.create_form.choose_group"),
-            |g| g.name.clone(),
-        );
-        egui::ComboBox::from_id_salt(salt)
-            .selected_text(selected)
-            .show_ui(ui, |ui| {
-                for (id, group) in &masters.groups {
-                    ui.selectable_value(&mut form.group, Some(*id), group.name.as_str());
-                }
-            });
-        ui.horizontal(|ui| {
-            if ui.button(tr.t("voucher.create_form.create")).clicked() {
-                answer = FormAnswer::Confirm;
-            }
-            if ui.button(tr.t("voucher.create_form.cancel")).clicked() {
-                answer = FormAnswer::Cancel;
-            }
-        });
-    });
-    answer
-}
-
 impl VoucherEntryScreen {
     // ---- creating a ledger inline (Alt+C) ----
 
@@ -101,8 +53,44 @@ impl VoucherEntryScreen {
                 .rows
                 .get(i)
                 .map_or_default(|r| r.ledger_text.trim().to_owned());
-            self.create = Some(CreateForm { name, group: None });
+            self.create = Some(CreateForm { name });
         }
+    }
+
+    /// Draws the create-ledger form on top of the voucher while one is open, and puts the ledger
+    /// it creates on the line. `true` while it takes the screen.
+    pub(super) fn create_ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> bool {
+        let Some(wanted) = self.create.as_ref() else {
+            self.on_top = None;
+            return false;
+        };
+        let form = self
+            .on_top
+            .get_or_insert_with(|| Box::new(CreateOnTop::ledger(&wanted.name)));
+        match form.show(ui, ctx) {
+            OnTop::Open => return true,
+            OnTop::Ledger(id, name) => self.take_new_ledger(id, name),
+            OnTop::Item(..) | OnTop::Closed(None) => {}
+            OnTop::Closed(Some(why)) => self.fail(why),
+        }
+        self.create = None;
+        self.on_top = None;
+        self.focus_pending = true;
+        ui.ctx().request_repaint();
+        true
+    }
+
+    /// The ledger field that asked for a new ledger takes it, and the keyboard moves on.
+    fn take_new_ledger(&mut self, id: LedgerId, name: String) {
+        let Field::Ledger(i) = self.focus else {
+            return;
+        };
+        if let Some(r) = self.draft.rows.get_mut(i) {
+            r.ledger = Some(LedgerRef::Chosen(id));
+            r.ledger_text = name;
+        }
+        self.remember(id);
+        self.go(self.after_ledger(i));
     }
 
     /// `true` while the create-ledger form is open.

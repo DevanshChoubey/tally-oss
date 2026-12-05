@@ -235,6 +235,38 @@ impl ItemInvoiceScreen {
         }
     }
 
+    /// The lines of the list as drawn: the choices, then "Create" with the typed name
+    /// (`design/mock-v2/index.html`, `taDraw`).
+    pub(super) fn list_rows(&self, masters: &Masters) -> Vec<String> {
+        let mut rows = self.pick_labels(masters);
+        if let Some(name) = self.typed_name() {
+            let key = match self.pick_kind() {
+                Some(Pick::Item(_)) => "invoice.create_item_row",
+                Some(Pick::Party | Pick::Account | Pick::Particular(_)) | None => {
+                    "voucher.create_ledger_row"
+                }
+            };
+            rows.push(self.tr.tf(key, &[("name", name)]));
+        }
+        rows
+    }
+
+    /// Whether the highlighted line is "Create".
+    pub(super) fn on_create_row(&self, masters: &Masters) -> bool {
+        self.typed_name().is_some() && self.pick_index >= self.pick_labels(masters).len()
+    }
+
+    /// What was typed in the field with the keyboard, while it holds no master yet.
+    fn typed_name(&self) -> Option<&str> {
+        let text = match self.pick_kind()? {
+            Pick::Party => self.draft.party_text.as_str(),
+            Pick::Account => self.draft.account_text.as_str(),
+            Pick::Item(i) => self.draft.rows.get(i)?.item_text.as_str(),
+            Pick::Particular(i) => self.draft.particulars.get(i)?.ledger_text.as_str(),
+        };
+        Some(text.trim()).filter(|t| !t.is_empty())
+    }
+
     /// `true` while the field that has the keyboard holds an unfinished search.
     pub(super) fn searching(&self) -> bool {
         let text = match self.pick_kind() {

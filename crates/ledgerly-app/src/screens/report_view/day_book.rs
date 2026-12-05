@@ -386,6 +386,8 @@ const ORIGIN_W: f32 = 175.0;
 const PARTICULARS_MIN: f32 = 160.0;
 /// What the narration line adds to a row's height (the mock's rows are 51 and 33 tall).
 const META_LINE: f32 = 17.0;
+/// The padding over and under a cell's text.
+const PAD_Y: f32 = 7.0;
 
 /// The seven column rectangles of a line, left to right: Date, Type, No., Particulars, Amount,
 /// Entered by, Origin.
@@ -626,13 +628,18 @@ fn paint_particulars(ui: &Ui, rect: Rect, label: &str, narration: &str) {
         table::paint_cell_text(ui, rect, 1.0, label, font, t.text, left);
         return;
     }
-    let top = Rect::from_min_max(rect.min, pos2(rect.right(), rect.bottom() - META_LINE));
-    let bottom = Rect::from_min_max(pos2(rect.left(), rect.bottom() - META_LINE), rect.max);
+    // `td{padding:7px 10px}`: the two lines sit between the paddings, not on the row's rule.
+    let middle = rect.bottom() - 1.0 - PAD_Y - META_LINE;
+    let top = Rect::from_min_max(
+        pos2(rect.left(), rect.top() + PAD_Y),
+        pos2(rect.right(), middle),
+    );
+    let bottom = Rect::from_min_size(pos2(rect.left(), middle), vec2(rect.width(), META_LINE));
     table::paint_cell_text(ui, top, 0.0, label, font, t.text, left);
     table::paint_cell_text(
         ui,
         bottom,
-        1.0,
+        0.0,
         narration,
         egui::FontId::proportional(TEXT_META),
         t.text_3,

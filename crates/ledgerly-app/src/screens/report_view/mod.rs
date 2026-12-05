@@ -352,6 +352,27 @@ pub struct ReportViewScreen {
     alter_wanted: bool,
 }
 
+/// The two actions every report's head ends with, in this order: Print preview, Export (UX review
+/// F-22).
+#[derive(Clone, Copy, Default)]
+struct HeadClicks {
+    export: bool,
+    print: bool,
+}
+
+impl HeadClicks {
+    /// Draws them; the head is laid out right to left, so Export goes first.
+    fn draw(&mut self, ui: &mut Ui) {
+        let mut action = |label: &str, key: &str| {
+            let label = crate::i18n::lit(label);
+            let kind = ButtonKind::Secondary;
+            button_icon(ui, Some(Icon::Upload), &label, Some(key), kind).clicked()
+        };
+        self.export = action("Export", "Ctrl+E");
+        self.print = action("Print preview", "Ctrl+P");
+    }
+}
+
 impl ReportViewScreen {
     /// A screen for `report`, with the first row selected.
     ///
@@ -1038,6 +1059,7 @@ impl ReportViewScreen {
         let detail_switch = self.detail_switch();
         let mut toggle = false;
         let mut tab_clicked = None;
+        let mut ends = HeadClicks::default();
         if look == Look::DayBook {
             // index.html:1643-1645: the subtitle carries keycaps and the tabs sit at the right of
             // the head.
@@ -1049,6 +1071,7 @@ impl ReportViewScreen {
                 &title,
                 |ui| draw_sub_parts(ui, &day_book::subtitle_of_type(period, self.types.name())),
                 |ui| {
+                    ends.draw(ui);
                     let size = egui::vec2(tab_strip_width(ui, &labels), ui.available_height());
                     tab_clicked = ui
                         .allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
@@ -1060,22 +1083,13 @@ impl ReportViewScreen {
         } else if let Look::Mock(m) = look {
             self.draw_mock_head(ui, m, &title, subtitle.as_deref());
         } else {
-            let mut export = false;
             // index.html:1577: a drill level (a group, a ledger) has no action buttons; its keys
             // still offer Ctrl+E (index.html:1634).
             let drill_level = self.is_drill_level();
             page_head(ui, &title, subtitle.as_deref(), |ui| {
-                // index.html:1576: the detail switch, then Export at the right. The actions are
-                // laid out right to left, so Export goes first.
+                // index.html:1576: the detail switch, then the actions every report ends with.
                 if !drill_level {
-                    export = button_icon(
-                        ui,
-                        Some(Icon::Upload),
-                        &crate::i18n::lit("Export"),
-                        Some("Ctrl+E"),
-                        ButtonKind::Secondary,
-                    )
-                    .clicked();
+                    ends.draw(ui);
                 }
                 if look == Look::BalanceSheet {
                     toggle = button(
@@ -1087,10 +1101,8 @@ impl ReportViewScreen {
                     .clicked();
                 }
             });
-            if export {
-                self.export_wanted = true;
-            }
         }
+        self.take_head_clicks(ends);
         if toggle {
             self.toggle_detail();
         }
@@ -1117,6 +1129,20 @@ impl ReportViewScreen {
         }
         self.draw_period_editor(ui);
         self.draw_type_list(ui);
+    }
+
+    fn take_head_clicks(&mut self, clicks: HeadClicks) {
+        if clicks.export {
+            self.export_wanted = true;
+        }
+        if clicks.print {
+            // The button is "Print preview": while the preview is open it closes it.
+            if self.print.preview().is_some() {
+                self.print.close_preview();
+            } else {
+                self.print_wanted = true;
+            }
+        }
     }
 
     /// The head of a report drawn to the mock: tabs for the audit screen and the outstanding
@@ -1149,7 +1175,9 @@ impl ReportViewScreen {
             | mock::Mock::Ratios
             | mock::Mock::Flow(_) => Vec::new(),
         };
-        let (mut export, mut print, mut goto, mut drill) = (false, false, false, false);
+        let (mut goto, mut drill) = (false, false);
+        let drill_level = self.is_drill_level();
+        let mut ends = HeadClicks::default();
         let mut detail = false;
         let detail_switch = self.detail_switch();
         let mut clicked = None;
@@ -1165,6 +1193,9 @@ impl ReportViewScreen {
                 ui.label(para_text(&sub, crate::theme::TEXT_BODY, t.text_2));
             },
             |ui| {
+                if !drill_level {
+                    ends.draw(ui);
+                }
                 if drawing_tabs {
                     let size = egui::vec2(tab_strip_width(ui, &labels), ui.available_height());
                     clicked = ui
@@ -1193,34 +1224,7 @@ impl ReportViewScreen {
                         )
                         .clicked();
                     }
-                    mock::Mock::Godowns => {
-                        detail = button(
-                            ui,
-                            &crate::i18n::lit(detail_switch),
-                            Some("Alt+F1"),
-                            ButtonKind::Secondary,
-                        )
-                        .clicked();
-                    }
-                    mock::Mock::ProfitLoss => {
-                        // index.html:2234: Detailed (Alt+F1), Print preview, Export; the head
-                        // is laid out right to left, so Detailed is drawn last.
-                        export = button_icon(
-                            ui,
-                            Some(Icon::Upload),
-                            &crate::i18n::lit("Export"),
-                            Some("Ctrl+E"),
-                            ButtonKind::Secondary,
-                        )
-                        .clicked();
-                        print = button_icon(
-                            ui,
-                            Some(Icon::Upload),
-                            &crate::i18n::lit("Print preview"),
-                            Some("Ctrl+P"),
-                            ButtonKind::Secondary,
-                        )
-                        .clicked();
+                    mock::Mock::Godowns | mock::Mock::ProfitLoss => {
                         detail = button(
                             ui,
                             &crate::i18n::lit(detail_switch),
@@ -1241,17 +1245,7 @@ impl ReportViewScreen {
                 }
             },
         );
-        if export {
-            self.export_wanted = true;
-        }
-        if print {
-            // The head's button is "Print preview": while the preview is open it closes it.
-            if self.print.preview().is_some() {
-                self.print.close_preview();
-            } else {
-                self.print_wanted = true;
-            }
-        }
+        self.take_head_clicks(ends);
         if goto {
             self.budget_list_wanted = true;
         }
@@ -1574,7 +1568,7 @@ impl ReportViewScreen {
                     EditorKind::Period => "From",
                 });
                 let from = ui.add(
-                    egui::TextEdit::singleline(&mut edit.from)
+                    crate::ui::form::line(&mut edit.from)
                         .id(base.with("from"))
                         .desired_width(110.0),
                 );
@@ -1587,7 +1581,7 @@ impl ReportViewScreen {
                     EditorKind::Period => {
                         ui.label("To");
                         ui.add(
-                            egui::TextEdit::singleline(&mut edit.to)
+                            crate::ui::form::line(&mut edit.to)
                                 .id(base.with("to"))
                                 .desired_width(110.0),
                         );

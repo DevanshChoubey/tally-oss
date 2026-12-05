@@ -147,7 +147,11 @@ impl PhysicalStockScreen {
         let want = self.focus_pending.then_some(self.focus);
         let focus = self.focus;
         if self.confirm_discard {
-            note(ui, Ink::Warn, &tr.t("voucher.confirm_discard"));
+            let answer = crate::ui::ask::ask_discard(ui, &tr);
+            if answer.yes {
+                return ScreenAction::Pop;
+            }
+            self.confirm_discard = !answer.no;
         }
         ui.add_enabled_ui(!busy && !self.confirm_discard, |ui| {
             page_head_numbered(ui, &title, number.as_deref(), subtitle.as_deref(), |ui| {

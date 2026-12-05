@@ -166,6 +166,11 @@ fn ok(out: Result<Outcome<ledgerly_api::CommandResult>, ApiError>) {
 /// A company file with a bank ledger, a customer, the receipt and the imported statement. The
 /// file name is unique per test.
 fn setup(name: &str) -> Api {
+    setup_with(name, None)
+}
+
+/// [`setup`] with the receipt numbered `number`.
+fn setup_with(name: &str, number: Option<&str>) -> Api {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _removed = std::fs::remove_file(&path);
     let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
@@ -190,7 +195,9 @@ fn setup(name: &str) -> Api {
         None,
         0,
     ))));
-    ok(api.execute(Command::PostVoucher(receipt())));
+    let mut receipt = receipt();
+    receipt.number = number.map(str::to_owned);
+    ok(api.execute(Command::PostVoucher(receipt)));
     match api
         .import_bank_statement(STATEMENT.as_bytes(), "generic-mt940", BANK)
         .unwrap()
@@ -286,6 +293,16 @@ fn each_statement_row_says_which_line_of_the_mock_it_is() {
             BrsRowKind::Difference,
         ]
     );
+}
+
+#[test]
+fn a_suggestion_names_the_voucher_by_its_number() {
+    // provenance: derived, the mock's `bank.default`: "Matches RC/0215", not the book's own id.
+    let api = setup_with("c3_screen_number.ledgerly", Some("RC/0215"));
+    let worker = ApiWorker::spawn(api).unwrap();
+    let mut screen = BankScreen::worker("Bank Current Account", BANK, date!(2026 - 04 - 30));
+    settle(&mut screen, &worker);
+    assert_eq!(screen.suggestion_for(4).unwrap().voucher_label, "RC/0215");
 }
 
 #[test]

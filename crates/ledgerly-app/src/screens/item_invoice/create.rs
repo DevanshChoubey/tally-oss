@@ -1,9 +1,12 @@
-//! Creating a ledger on the fly (Alt+C) from the party, the sales/purchase ledger field or a
-//! particular's ledger field, as voucher entry does. TallyPrime documents it: "In the Voucher Creation screen, when your cursor
-//! is on the ledger selection field, press Alt+C" (help.tallysolutions.com/ledgers-in-tallyprime/).
+//! Creating a master on the fly (Alt+C) from the party, the sales/purchase ledger, a particular's
+//! ledger or an item field, as voucher entry does: "To create another master on the fly while
+//! creating masters and vouchers" (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>,
+//! read 2026-12-05).
 //!
-//! The screen creates nothing itself: it records a [`CreateLedgerRequest`]. With a worker the
-//! request goes to the engine here; without one the host takes it with
+//! On screen the master's own form opens on top of the invoice ([`CreateOnTop`]) and the field
+//! takes what it creates. A host without a screen confirms a ledger itself
+//! ([`ItemInvoiceScreen::confirm_create`]): that records a [`CreateLedgerRequest`], which it takes
+//! with
 //! [`ItemInvoiceScreen::take_master_requests`]. The field shows the name and holds no ledger until
 //! the engine names the new one ([`ItemInvoiceScreen::resolve_created_ledger`]), so an invoice can
 //! never be saved on a ledger that does not exist yet.
@@ -15,13 +18,13 @@ use ledgerly_model::Masters;
 
 use super::{Field, ItemInvoiceScreen, Notice};
 use crate::AppCtx;
+use crate::screens::create_on_top::{CreateOnTop, OnTop};
 use crate::screens::voucher_entry::{
-    CreateForm, CreateLedgerRequest, FormAnswer, check_new_ledger, create_form_ui, created_ledger,
-    new_ledger,
+    CreateForm, CreateLedgerRequest, check_new_ledger, created_ledger, new_ledger,
 };
 use crate::shell::submit;
 
-/// The field a new ledger is for.
+/// The field a new master is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CreateFor {
     /// The party.
@@ -30,6 +33,8 @@ pub(super) enum CreateFor {
     Account,
     /// The ledger of particular `i` (accounting invoice).
     Particular(usize),
+    /// The stock item of line `i` (item invoice).
+    Item(usize),
 }
 
 impl CreateFor {
@@ -38,13 +43,13 @@ impl CreateFor {
             Field::Party => Some(CreateFor::Party),
             Field::Account => Some(CreateFor::Account),
             Field::Ledger(i) => Some(CreateFor::Particular(i)),
+            Field::Item(i) => Some(CreateFor::Item(i)),
             Field::Date
             | Field::Number
             | Field::Place
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
-            | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
             | Field::Discount(_)
@@ -63,14 +68,14 @@ impl CreateFor {
             CreateFor::Party => Field::Party,
             CreateFor::Account => Field::Account,
             CreateFor::Particular(i) => Field::Ledger(i),
+            CreateFor::Item(i) => Field::Item(i),
         }
     }
 }
 
 impl ItemInvoiceScreen {
-    /// Alt+C: opens the "create ledger" form when the keyboard is on the party, the
-    /// sales/purchase ledger or a particular's ledger field, with the typed text as the name. Elsewhere it does nothing:
-    /// the pages read do not document Alt+C on an item field.
+    /// Alt+C: opens the create form of the master the field with the keyboard takes, with the
+    /// typed text as the name. On a field that takes no master it does nothing.
     pub fn begin_create(&mut self) {
         let Some(target) = CreateFor::of(self.focus) else {
             return;
@@ -83,8 +88,13 @@ impl ItemInvoiceScreen {
                 .particulars
                 .get(i)
                 .map_or_else(String::new, |r| r.ledger_text.trim().to_owned()),
+            CreateFor::Item(i) => self
+                .draft
+                .rows
+                .get(i)
+                .map_or_else(String::new, |r| r.item_text.trim().to_owned()),
         };
-        self.create = Some((target, CreateForm { name, group: None }));
+        self.create = Some((target, CreateForm { name }));
     }
 
     /// `true` while the create-ledger form is open.
@@ -135,6 +145,9 @@ impl ItemInvoiceScreen {
                     name.clone_into(&mut row.ledger_text);
                 }
             }
+            CreateFor::Item(_) => {
+                return self.fail(self.tr.lit("A stock item is made in its own form."));
+            }
         }
         self.master_requests.push(CreateLedgerRequest {
             name: name.clone(),
@@ -171,6 +184,7 @@ impl ItemInvoiceScreen {
                     Some(row) => (&row.ledger_text, &mut row.ledger),
                     None => continue,
                 },
+                CreateFor::Item(_) => continue,
             };
             if ledger.is_none() && text.trim() == name {
                 *ledger = Some(id);
@@ -193,18 +207,84 @@ impl ItemInvoiceScreen {
         done
     }
 
-    /// Draws the open create-ledger form and acts on its buttons.
-    pub(super) fn draw_create_form(&mut self, ui: &mut Ui, masters: &Masters) {
-        let Some((_, form)) = self.create.as_mut() else {
-            return;
+    /// Draws the create form on top of the invoice while one is open, and puts what it creates in
+    /// the field that asked. `true` while it takes the screen.
+    pub(super) fn create_ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> bool {
+        let Some((target, wanted)) = self.create.as_ref() else {
+            self.on_top = None;
+            return false;
         };
-        match create_form_ui(ui, &self.tr, form, masters, "u5-create-group") {
-            FormAnswer::Open => {}
-            FormAnswer::Confirm => {
-                let (name, group) = (form.name.clone(), form.group);
-                self.confirm_create(masters, &name, group);
+        let target = *target;
+        let form = self.on_top.get_or_insert_with(|| {
+            Box::new(match target {
+                CreateFor::Item(_) => CreateOnTop::item(&wanted.name),
+                CreateFor::Party | CreateFor::Account | CreateFor::Particular(_) => {
+                    CreateOnTop::ledger(&wanted.name)
+                }
+            })
+        });
+        let answer = form.show(ui, ctx);
+        if matches!(answer, OnTop::Open) {
+            return true;
+        }
+        self.create = None;
+        self.on_top = None;
+        self.move_to(target.field());
+        match answer {
+            OnTop::Open | OnTop::Closed(None) => {}
+            OnTop::Closed(Some(why)) => self.fail(why),
+            OnTop::Ledger(id, name) => self.take_new_ledger(target, id, name),
+            OnTop::Item(id, name) => {
+                if let CreateFor::Item(i) = target
+                    && let Some(row) = self.draft.rows.get_mut(i)
+                {
+                    row.item = Some(id);
+                    row.item_text = name;
+                }
             }
-            FormAnswer::Cancel => self.create = None,
+        }
+        // The field has its master: Enter there goes on as it does after a pick from the list.
+        if self.field_is_filled(target)
+            && let Some(books) = ctx.books.as_ref()
+        {
+            self.submit(&books.masters);
+        }
+        ui.ctx().request_repaint();
+        true
+    }
+
+    /// Puts a new ledger in the field that asked for it.
+    fn take_new_ledger(&mut self, target: CreateFor, id: LedgerId, name: String) {
+        match target {
+            CreateFor::Party => {
+                self.draft.party = Some(id);
+                self.draft.party_text = name;
+            }
+            CreateFor::Account => {
+                self.draft.account = Some(id);
+                self.draft.account_text = name;
+            }
+            CreateFor::Particular(i) => {
+                if let Some(row) = self.draft.particulars.get_mut(i) {
+                    row.ledger = Some(id);
+                    row.ledger_text = name;
+                }
+            }
+            CreateFor::Item(_) => {}
+        }
+    }
+
+    /// Whether the field holds a master.
+    fn field_is_filled(&self, target: CreateFor) -> bool {
+        match target {
+            CreateFor::Party => self.draft.party.is_some(),
+            CreateFor::Account => self.draft.account.is_some(),
+            CreateFor::Particular(i) => self
+                .draft
+                .particulars
+                .get(i)
+                .is_some_and(|r| r.ledger.is_some()),
+            CreateFor::Item(i) => self.draft.rows.get(i).is_some_and(|r| r.item.is_some()),
         }
     }
 

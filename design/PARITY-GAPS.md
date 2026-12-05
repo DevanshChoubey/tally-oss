@@ -461,10 +461,6 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   "No due date" badge; a credit or provisional stock value is marked.
 - **DELIBERATE** `masters.empty` and `masters.items-empty` keep the filter box and More master kinds
   above the empty card; hiding them would strand a user on an empty kind.
-- **NOT BUILT** Alt+C on the item invoice's item field (index.html:390, 1253): re-read 2026-11-26,
-  help.tallysolutions.com/tally-prime/inventory/manage-stock-item-tally/ documents Alt+C for a stock
-  group or a unit inside the stock item form, and no India page says Alt+C on a voucher's Name of Item
-  creates a stock item (only a Brazil-edition page does), so the key does nothing there.
 - **NOT BUILT** `masters.suggested-ledger` (needs the assistant); the "Not supported yet" notice has no
   mock state because the sample engine never refuses a masters action.
 - **DELIBERATE** `masters.create-item` is captured from the sample company: a company without
@@ -486,7 +482,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   suggestions wait for the assistant.
 - **DELIBERATE** "Reconciliation statement as of 20 Nov 2026" stays over the card: the as-of date is
   the engine's, and the subtitle's month alone would name the wrong day.
-- **NOT BUILT** the lines table lacks Exact, Rule and "AI suggested" badges and a confidence meter.
+- **MATCHES** (round s30) the four tiles over the lines, the lines in a card with a rule under each,
+  and a suggestion named by its voucher number. **DELIBERATE** the Matched tile counts the lines a
+  person has accepted, and says how many more are suggested: the product sets a bank date only when
+  the user does, and the mock counts the suggestions as matched.
 - **DELIBERATE** the key that changes account is C, not F4, which is Contra in this app.
 - **FIX (s21 round F)** the assistant's bank suggestions: a line the exact matcher leaves is asked
   about (`Api::bank_ai_suggestions`), with the open vouchers in its direction; the engine checks the
@@ -909,22 +908,22 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (help.tallysolutions.com/tally-prime/gst-regular-sales/gst-sales-tally/, read 2026-11-26) says a party
   is a Sundry Debtor or Creditor ledger and that a Cash or Bank ledger can be picked too, and gives no
   other rule, so the list is not narrowed.
-- **DELIBERATE** the place of supply is not filled from the party: the same page has the user set it
-  on the Party Details screen (it is prefilled only for SEZ sales, which are not built).
+- **DELIBERATE** a sale's place of supply is filled with the party's state and can be typed over (round s30:
+  a party ledger has a "Place of Supply (for Outwards)",
+  help.tallysolutions.com/india-gst-creating-party-ledgers-for-gst-tally/, read 2026-12-05). On a purchase the
+  user chooses it ("Choose the Place of Supply", help.tallysolutions.com/gst-purchases-tally/).
 - **DELIBERATE** while a line is invalid Save is disabled and the error is a red box with an alert
   icon naming the line. The valid lines keep the engine's amount and rate (the engine is asked about
   them alone); the tax box shows dashes, not figures for the half-entered invoice (never a wrong number).
-- **DELIBERATE** a typed name that is no item stays typed in its row, and Enter is refused ("No item
-  matches; create it on the masters screen."): no page read documents a free-text item on a voucher line
-  (re-read 2026-11-26: help.tallysolutions.com/tally-prime/purchase-process/purchase-goods-and-services-tally/
-  and the sales pages document Alt+C creating a master on the party field only). So the quantity and rate of
+- **DELIBERATE** a typed name that is no item stays typed in its row, and Enter or Alt+C opens the stock
+  item's form with that name (round s30, below): no page read documents a free-text item on a voucher line.
+  So the quantity and rate of
   that row cannot be typed, and the mock's `sales-invoice.validation-error` row 3 now shows the name alone
   (was "Drip kit deluxe", 4, 2,200.00: unreachable). The app lists both reasons (2 things to fix) as the
   mock does. Left over: the refusal's amber note stays under the red box, the Save button is disabled while
   a line is wrong, and the tax box shows dashes where the mock shows the valid line's partial total.
-- **DELIBERATE** the unknown-item error ends "create it in Masters", where the mock said "with Alt+C": the
-  pages read document Alt+C on ledger fields only and the screen cannot make an item, so the mock's
-  sentence would promise what the app does not do (mock corrected in round s17).
+- **DELIBERATE** the unknown-item error ends "create it in Masters"; since round s30 Alt+C on the line
+  creates it too.
 - **DELIBERATE** the period-locked banner reads "lock date"; the date and Sales ledger are bare
   inputs; Disc % and Typed amount hide by default; there is no Discard button (Esc asks).
 - **DELIBERATE** the focus ring is 2 points outside in the accent (index.html:65); hc widens it.
@@ -2899,10 +2898,11 @@ Where the review's recommendation touches behaviour, the product's documented be
 - **DELIBERATE (look, F-02, F-03, F-04)** one keyboard model for every form (`ui::form`): Enter next, Shift+Enter previous, Tab and Shift+Tab wrap inside the form, never out to the top bar. A refused Enter keeps the keyboard in the field it refused.
 - **DELIBERATE (look, F-04)** the State pick matches the two-digit GST code and the name ("27", "Mah"). No source shows the product offering a type-ahead here; the review asks for it, and it changes no figure.
 - **DELIBERATE (product over review, F-12)** the palette keeps Enter = open on top and Shift+Enter (and the Switch to key) = replace, for screens as well as records. The review asks that screens replace on Enter. The product's Go To returns to where it was opened and its Switch To does not ("Switch To is same as Go To ... However, user will not be able to go back to the previous place", <https://help.tallysolutions.com/tallyprime-faq/>). A sidebar click, which the product has no counterpart for, takes the review's rule: the tab goes to Home › that screen.
-- **DELIBERATE (product, F-15)** a voucher key pressed on an open voucher (F5 on a journal) switches to that voucher type: at once when the voucher is untouched, after "discard?" when it holds entries. The product opens a type with its key on the voucher screen ("Alt+G (Go To) > Create Voucher > F5 (Payment)", <https://help.tallysolutions.com/tally-prime/accounting/payments-and-receipts-tally/>). The product carries what was typed into the new type where it fits; ours does not carry entries over, so it asks before discarding them.
+- **DELIBERATE (product, F-15)** a voucher key pressed on an open voucher (F5 on a journal) switches to that voucher type: at once when the voucher is untouched, after "discard?" when it holds entries. The product opens a type with its key on the voucher screen ("Alt+G (Go To) > Create Voucher > F5 (Payment)", <https://help.tallysolutions.com/tally-prime/accounting/payments-and-receipts-tally/>). The product carries what was typed into the new type where it fits; ours does not carry entries over, so it asks before discarding them. On an invoice, a stock journal, a stock note and a physical stock voucher the key opens the other voucher on top and leaves this one as it is (round s30: F5, F6 and F8 too).
+- **DELIBERATE (product, F-03, round s30)** Alt+C on a voucher opens the master's own create form on top of the voucher, with the typed name in it; saving goes back to the field with the new master picked, and Esc goes back to the field with its text. It works on ledger fields, item fields and, in a stock item's form, on Under and Units: Alt+C is "To create another master on the fly while creating masters and vouchers" (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-05). The lists of a voucher end with a "+ Create" row, as the mock draws. **NOT BUILT**: the same key on a voucher's godown box and on a stock note's party, which are made on the masters screen.
 - **DELIBERATE (look, F-09)** Enter on a payment, receipt, contra or journal narration asks "Save? Enter yes · Esc no" (DESIGN.md section 4); Ctrl+A saves at once. No help.tallysolutions.com page describing an accept question at the narration was found (search, 2026-12-01).
 - **DELIBERATE (look, F-16)** the palette lists letters-in-order matches only when nothing matches better: "trial" lists Trial Balance, not "Bill of materials". TB, BS and P&L find their reports.
-- **DELIBERATE (look, F-35)** before a company is open the sidebar draws the rows that need one disabled, with the hover text "Open a company first"; Keyboard map, AI and privacy and Company setup stay live, and the footer leaves out "Saved on this computer".
+- **DELIBERATE (look, F-35)** before a company is open the sidebar draws the rows that need one dimmed and disabled, with the hover text "Open a company first"; Keyboard map, AI and privacy and Company setup stay live, and the footer leaves out "Saved on this computer".
 - **DELIBERATE (look, F-34)** the active sidebar row has the accent fill and a 3-point accent bar at its left; a focused row only the focus ring; hover its own fill.
 - **DELIBERATE (look, F-07)** Esc on a sales or purchase invoice: an open list closes first; Esc on an empty line after the first leaves the line for the narration; "discard?" is asked only when the invoice was changed since it opened or was last saved, so a fresh invoice after a save closes on Esc. The product's own Esc on a voucher asks to quit; no help.tallysolutions.com page describing Esc on an empty line was found (search, 2026-12-01), so DESIGN.md section 4 ("the first Esc leaves the field") decides.
 - **DELIBERATE (look, F-04, keys)** when Enter on setup's last field continues, the field gives up the keyboard at once, so a quick second Enter acts on the next step instead of being lost.
@@ -2991,3 +2991,19 @@ From `ux-review/REPORT.md`, the content, table and number findings.
   worked out from the company's one registration type, for every period. The product's own page for it
   found so far is of its earlier release
   (<https://help.tallysolutions.com/article/Tally.ERP9/Tax_India/gst_composition/gst_registration_change.htm>).
+
+## Round s30: the rest of the UX review, walked in the release build
+
+- **MATCHES** (F-01) a screen of another company is never drawn (`Shell::scope_to_company`).
+- **MATCHES** (F-07) the palette and the "Discard?" question are over an open list of ledgers.
+- **MATCHES** (F-14) every one-line field is 32 points tall in the input font (`ui::form::line`).
+- **MATCHES** (F-22) a report has one name in its title, breadcrumb, key bar and palette row ("Trial
+  balance", "Bills receivable"); every report's head ends with Print preview and Export. The sidebar
+  keeps "Outstanding", which opens both bill reports.
+- **MATCHES** (F-23) keys that arrive together act in the order they were pressed (`shell::burst`).
+- **MATCHES** (F-25) F3 opens the company switch also when there is no other company, and offers to
+  create one (mock `start.switch-empty`).
+- **MATCHES** (F-27) the open company is marked "Open now" in the company switch.
+- **MATCHES** (F-37, F-45) an empty code is an em dash; the amount placeholder fits its box.
+- **MATCHES** (F-29) a release without the assistant names none of the assistant's sources in the
+  review queue or on Home.

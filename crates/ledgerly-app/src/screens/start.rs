@@ -207,7 +207,7 @@ impl StartScreen {
 
     fn take_keys(&mut self, ui: &egui::Ui) -> Option<Want> {
         ui.input_mut(|i| {
-            if !self.switching && i.consume_key(Modifiers::COMMAND, Key::N) {
+            if i.consume_key(Modifiers::COMMAND, Key::N) {
                 return Some(Want::Create);
             }
             if i.consume_key(Modifiers::NONE, Key::Enter) {
@@ -284,28 +284,33 @@ impl StartScreen {
         want
     }
 
-    /// The button row; the switch has no create or import.
+    /// The button row; the switch has no import.
     fn draw_buttons(&self, ui: &mut egui::Ui) -> Option<Want> {
         let mut want = None;
+        let none = self.entries.is_empty();
         ui.horizontal(|ui| {
-            if button(
-                ui,
-                &crate::i18n::lit("Open selected"),
-                Some("Enter"),
-                ButtonKind::Primary,
-            )
-            .clicked()
+            if !none
+                && button(
+                    ui,
+                    &crate::i18n::lit("Open selected"),
+                    Some("Enter"),
+                    ButtonKind::Primary,
+                )
+                .clicked()
             {
                 want = Some(Want::Open);
             }
-            if !self.switching
-                && button(
-                    ui,
-                    &crate::i18n::lit("Create company"),
-                    Some("Ctrl+N"),
-                    ButtonKind::Secondary,
-                )
-                .clicked()
+            if button(
+                ui,
+                &crate::i18n::lit("Create company"),
+                Some("Ctrl+N"),
+                if none {
+                    ButtonKind::Primary
+                } else {
+                    ButtonKind::Secondary
+                },
+            )
+            .clicked()
             {
                 want = Some(Want::Create);
             }
@@ -378,35 +383,14 @@ impl StartScreen {
                         );
                         ui.add_space(6.0);
                     }
-                    let (head, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
-                    for (x, align, text) in [
-                        (
-                            head.left() + 10.0,
-                            egui::Align2::LEFT_CENTER,
-                            &crate::i18n::lit("Company"),
-                        ),
-                        (
-                            head.right() - 160.0,
-                            egui::Align2::RIGHT_CENTER,
-                            &crate::i18n::lit("Financial year"),
-                        ),
-                        (
-                            head.right() - 10.0,
-                            egui::Align2::RIGHT_CENTER,
-                            &crate::i18n::lit("Last opened"),
-                        ),
-                    ] {
-                        ui.painter().text(
-                            egui::pos2(x, head.center().y),
-                            align,
-                            text,
-                            bold_font(ui, TEXT_META),
-                            t.text_3,
-                        );
-                    }
-                    if let Some(w) = self.draw_rows(ui) {
-                        want = Some(w);
+                    if self.entries.is_empty() {
+                        let none = crate::i18n::lit("There is no other company yet.");
+                        para(ui, &none, TEXT_BODY, t.text);
+                    } else {
+                        draw_heads(ui);
+                        if let Some(w) = self.draw_rows(ui) {
+                            want = Some(w);
+                        }
                     }
                     ui.add_space(12.0);
                     if let Some(w) = self.draw_buttons(ui) {
@@ -420,6 +404,37 @@ impl StartScreen {
             });
         });
         want
+    }
+}
+
+/// The column heads of the company list.
+fn draw_heads(ui: &mut egui::Ui) {
+    let t = tokens(ui);
+    let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+    for (x, align, text) in [
+        (
+            head.left() + 10.0,
+            egui::Align2::LEFT_CENTER,
+            &crate::i18n::lit("Company"),
+        ),
+        (
+            head.right() - 160.0,
+            egui::Align2::RIGHT_CENTER,
+            &crate::i18n::lit("Financial year"),
+        ),
+        (
+            head.right() - 10.0,
+            egui::Align2::RIGHT_CENTER,
+            &crate::i18n::lit("Last opened"),
+        ),
+    ] {
+        ui.painter().text(
+            egui::pos2(x, head.center().y),
+            align,
+            text,
+            bold_font(ui, TEXT_META),
+            t.text_3,
+        );
     }
 }
 
@@ -437,11 +452,19 @@ impl Screen for StartScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        if self.switching && self.entries.is_empty() {
+            return vec![
+                KeyHint::new("", tr.lit("Switch company")),
+                KeyHint::new("Ctrl+N", tr.lit("Create company")),
+                KeyHint::new("Esc", tr.lit("Back")),
+            ];
+        }
         if self.switching {
             return vec![
                 KeyHint::new("", tr.lit("Switch company")),
                 KeyHint::new("J / K", tr.lit("Move")),
                 KeyHint::new("Enter", tr.lit("Open")),
+                KeyHint::new("Ctrl+N", tr.lit("Create company")),
                 KeyHint::new("Esc", tr.lit("Back")),
             ];
         }
@@ -488,9 +511,17 @@ impl Screen for StartScreen {
                 self.open_selected();
                 ScreenAction::Stay
             }
-            Some(Want::Create) => ScreenAction::Replace(Box::new(
-                crate::screens::setup::SetupScreen::default().with_recent_dir(self.dir.clone()),
-            )),
+            Some(Want::Create) => {
+                let setup = Box::new(
+                    crate::screens::setup::SetupScreen::default().with_recent_dir(self.dir.clone()),
+                );
+                // From the switch, Esc on the wizard goes back to the open company.
+                if self.switching {
+                    ScreenAction::Push(setup)
+                } else {
+                    ScreenAction::Replace(setup)
+                }
+            }
             Some(Want::Import) => match navigate::screen_for_key(IMPORT_KEY, ctx) {
                 Some(Ok(screen)) => ScreenAction::Push(screen),
                 Some(Err(e)) => {

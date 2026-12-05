@@ -795,7 +795,7 @@ fn draw_form(
         let response = a11y::text_edit(
             ui,
             &label,
-            egui::TextEdit::singleline(text).desired_width(ui.available_width()),
+            crate::ui::form::line(text).desired_width(ui.available_width()),
         );
         if focus {
             response.request_focus();

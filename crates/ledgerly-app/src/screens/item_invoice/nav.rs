@@ -382,7 +382,32 @@ impl ItemInvoiceScreen {
             }
         }
         self.read_zero_rated(masters);
+        self.fill_place(masters);
         Step::Next
+    }
+
+    /// The party's state as the place of supply of a sale, which the user can type over: a party
+    /// ledger has a "Place of Supply (for Outwards)"
+    /// (<https://help.tallysolutions.com/india-gst-creating-party-ledgers-for-gst-tally/>, read
+    /// 2026-12-05). On a purchase the user chooses it ("Choose the Place of Supply",
+    /// <https://help.tallysolutions.com/gst-purchases-tally/>).
+    fn fill_place(&mut self, masters: &Masters) {
+        let outward = match self.draft.kind {
+            InvoiceKind::Sales | InvoiceKind::CreditNote => true,
+            InvoiceKind::Purchase | InvoiceKind::DebitNote => false,
+        };
+        let kept = self.draft.place_text.trim();
+        if !outward || !(kept.is_empty() || self.filled_place.as_deref() == Some(kept)) {
+            return;
+        }
+        let state = self
+            .draft
+            .party
+            .and_then(|id| masters.ledgers.get(&id))
+            .and_then(|l| l.party.as_ref())
+            .and_then(|p| p.state);
+        self.draft.place_text = state.map_or_else(String::new, place_label);
+        self.filled_place = state.map(place_label);
     }
 
     /// Reads from the masters whether the party is one the zero-rated choice is asked for; the

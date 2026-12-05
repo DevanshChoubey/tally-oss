@@ -262,6 +262,7 @@ mod review_screen {
 
     #[test]
     fn review_title_key_bar_and_unlisted_lines_come_from_the_hindi_file() {
+        ledgerly_app::release::set_ai_enabled(true);
         let hi = Catalog::builtin().unwrap().tr("hi");
         let screen = ReviewScreen::default();
         assert_eq!(screen.title(&hi), hi.t("sidebar.review_queue"));

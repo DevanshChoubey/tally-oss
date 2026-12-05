@@ -162,6 +162,11 @@ fn ok(out: Result<Outcome<CommandResult>, ApiError>) {
 /// A company file with the bank and customer ledgers. With `with_proposal`, the receipt is
 /// posted and the statement imported, so the queue holds the one exact match.
 fn setup(name: &str, with_proposal: bool) -> Api {
+    setup_with(name, with_proposal, None)
+}
+
+/// [`setup`] with the receipt numbered `number`.
+fn setup_with(name: &str, with_proposal: bool, number: Option<&str>) -> Api {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _removed = std::fs::remove_file(&path);
     let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
@@ -187,7 +192,9 @@ fn setup(name: &str, with_proposal: bool) -> Api {
         0,
     ))));
     if with_proposal {
-        ok(api.execute(Command::PostVoucher(receipt())));
+        let mut receipt = receipt();
+        receipt.number = number.map(str::to_owned);
+        ok(api.execute(Command::PostVoucher(receipt)));
         match api
             .import_bank_statement(STATEMENT.as_bytes(), "generic-mt940", BANK)
             .unwrap()
@@ -234,6 +241,7 @@ fn the_rows_come_from_the_engine_proposal() {
 fn the_count_is_withheld_and_matches_the_rows_when_every_source_is_listed() {
     // provenance: derived. While four sources are unlisted the count is `None` (never a partial
     // number). With those removed from the answer, the count is the row count: one.
+    ledgerly_app::release::set_ai_enabled(true);
     let api = setup("w4_app_count.ledgerly", true);
     let mut queue = api.review_queue().unwrap();
     let worker = ApiWorker::spawn(api).unwrap();
@@ -265,6 +273,7 @@ fn j_and_k_move_the_selection_within_the_rows() {
 fn a_company_with_nothing_to_review_names_the_sources_it_cannot_list() {
     // provenance: derived. No statement and no receipt: no rows. The four unlisted sources are
     // named, so the empty state does not claim the mock's "Nothing to review" wording.
+    ledgerly_app::release::set_ai_enabled(true);
     let api = setup("w4_app_empty.ledgerly", false);
     let queue = api.review_queue().unwrap();
     assert!(matches!(empty_view(&queue), EmptyView::NotConnected(_)));
@@ -282,6 +291,28 @@ fn a_company_with_nothing_to_review_names_the_sources_it_cannot_list() {
     assert_eq!(screen.opens(), None);
     assert_eq!(panel.count, None);
     assert!(panel.not_connected[0].starts_with("Bill photos:"));
+}
+
+#[test]
+fn a_bank_match_names_the_voucher_by_its_number() {
+    // provenance: derived, as the mock's queue names vouchers.
+    let api = setup_with("w4_app_number.ledgerly", true, Some("RC/0215"));
+    let found = rows(&api.review_queue().unwrap());
+    let what = &found.first().unwrap().what;
+    assert!(what.ends_with("RC/0215"), "what = {what}");
+}
+
+#[test]
+fn a_release_without_the_assistant_names_none_of_its_sources() {
+    // provenance: derived (UX review F-29): an unfinished feature is not content. Without the
+    // assistant nothing can propose a bill draft, so the list of the other sources is complete.
+    ledgerly_app::release::set_ai_enabled(false);
+    let api = setup("w4_app_no_ai.ledgerly", false);
+    let queue = api.review_queue().unwrap();
+    assert_eq!(empty_view(&queue), EmptyView::Nothing);
+    assert_eq!(badge(&queue), Some(0));
+    let api = setup("w4_app_no_ai_rows.ledgerly", true);
+    assert_eq!(badge(&api.review_queue().unwrap()), Some(1));
 }
 
 #[test]

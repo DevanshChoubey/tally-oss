@@ -214,12 +214,12 @@ impl ItemInvoiceScreen {
                     if back {
                         self.step_back();
                     } else {
-                        self.submit(masters);
+                        self.enter(masters);
                     }
                 }
                 UiEvent::Pick(j) => {
                     self.pick_index = j;
-                    self.submit(masters);
+                    self.enter(masters);
                 }
             }
         }
@@ -257,6 +257,16 @@ impl ItemInvoiceScreen {
             | Field::BillAmount(_)
             | Field::Export(_)
             | Field::Narration => {}
+        }
+    }
+
+    /// Enter in a field, or a click in its list: the "Create" line opens the master's form, and
+    /// anything else goes on from the field.
+    fn enter(&mut self, masters: &Masters) {
+        if self.on_create_row(masters) {
+            self.begin_create();
+        } else {
+            self.submit(masters);
         }
     }
 }

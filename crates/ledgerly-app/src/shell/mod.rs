@@ -43,6 +43,7 @@
 //! Not built here: split view (report beside voucher), remembering the theme or the rail between
 //! runs, and scalable fonts. They need storage or screens that other cards own.
 
+mod burst;
 pub mod chrome;
 pub mod gateway;
 pub mod navigate;
@@ -100,6 +101,8 @@ pub(crate) use welcome::{hand_over, spawn_file_job};
 pub const TOP_BAR_HEIGHT: f32 = 48.0;
 /// Height of the key bar, in points (`design/mock-v2/index.html:80`, `grid-template-rows: 32px`).
 pub const KEY_BAR_HEIGHT: f32 = 32.0;
+/// How far into the page's right margin a screen's scroll bar sits, in points.
+const SCROLL_GUTTER: f32 = 16.0;
 
 /// Set by a screen that wants the palette opened (the home screen's Ctrl+K link); the shell
 /// takes it on its next frame.
@@ -190,6 +193,8 @@ pub struct Shell {
     keymap: Keymap,
     /// The command palette.
     palette: Palette,
+    /// Keys that arrived with others and wait for their turn.
+    burst: burst::Burst,
     /// The palette's search through the API worker.
     search: PaletteSearch,
     /// Why the last pick or chip opened nothing, or why the key map could not be read.
@@ -295,6 +300,7 @@ impl Shell {
             permits_ticket: None,
             keymap,
             palette: Palette::new(),
+            burst: burst::Burst::default(),
             search: PaletteSearch::new(),
             notice,
             notice_action: None,
@@ -374,6 +380,8 @@ impl Shell {
                 (None, false) => return,
             }
         }
+        let ready = Palette::has_keyboard(ui.ctx());
+        self.burst.wait_unless(ready, ui.ctx());
         self.search
             .tick(&mut self.palette, self.app_ctx.api.as_ref());
         if self.search.is_pending() {
@@ -397,8 +405,11 @@ impl Shell {
         let screen = ctx.content_rect();
         let kind = crate::ui::kind(ui);
         let t = crate::ui::tokens(ui);
-        let scrim_clicked = egui::Area::new(egui::Id::unique("ledgerly-palette-scrim"))
-            .order(egui::Order::Middle)
+        let scrim_id = egui::Id::unique("ledgerly-palette-scrim");
+        let panel_id = egui::Id::unique("ledgerly-palette");
+        crate::ui::ask::over_everything(&ctx, scrim_id, panel_id);
+        let scrim_clicked = egui::Area::new(scrim_id)
+            .order(egui::Order::Foreground)
             .fixed_pos(screen.min)
             .show(&ctx, |ui| {
                 // A click catcher, not a control: it is not focusable, so Tab never stops on it.
@@ -408,7 +419,7 @@ impl Shell {
             })
             .inner;
         let rect = crate::palette::palette_rect(screen);
-        let choice = egui::Area::new(egui::Id::unique("ledgerly-palette"))
+        let choice = egui::Area::new(panel_id)
             .order(egui::Order::Foreground)
             .fixed_pos(rect.min)
             .show(&ctx, |ui| {
@@ -875,6 +886,8 @@ impl Shell {
             bottom: 0,
         });
         egui::CentralPanel::default().frame(stage).show(ui, |ui| {
+            // A screen's scroll bar runs in the page's right margin, never over its figures.
+            ui.spacing_mut().scroll.bar_outer_margin = -SCROLL_GUTTER;
             // A wide window centres the content at its widest (UX review F-19).
             let full = ui.available_rect_before_wrap();
             if full.width() > theme::CONTENT_MAX_W {
@@ -1002,6 +1015,7 @@ impl Shell {
     )]
     pub fn show(&mut self, ui: &mut egui::Ui) {
         crate::i18n::set_current(&self.tr);
+        self.burst.begin(ui.ctx());
         if self.theme_choice == ThemeChoice::System {
             let dark = ui.ctx().system_theme().map(|t| t == egui::Theme::Dark);
             self.theme = self.theme_choice.drawn(dark);
@@ -1068,9 +1082,7 @@ impl Shell {
             .exact_size(KEY_BAR_HEIGHT)
             .frame(panel_frame(&t, egui::Margin::symmetric(12, 0)))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    chrome::key_bar(ui, &context, &hints, held, &t, &self.tr);
-                });
+                chrome::key_bar(ui, &context, &hints, held, &t, &self.tr);
             });
         let width = if rail {
             sidebar::RAIL_WIDTH
@@ -1208,8 +1220,9 @@ impl Shell {
 
     /// The keys that open a new voucher form from any screen of an open company: contra, journal,
     /// purchase, credit note and debit note, and Alt+O ([`Self::import_key_cmd`], which also
-    /// works with no company open). Payment, receipt and sales keep their own handling on the
-    /// screens that offer them. Runs after the screen, so a screen that owns a chord
+    /// works with no company open). Payment, receipt and sales have the keys of other commands on
+    /// reports, so their keys open a voucher from here only on a screen that enters vouchers; the
+    /// other screens that offer them handle them. Runs after the screen, so a screen that owns a chord
     /// (Home's F9) has already consumed it.
     fn voucher_key_cmds(&self, ui: &egui::Ui) -> Vec<ChromeCmd> {
         const OPENERS: [Action; 13] = [
@@ -1227,6 +1240,8 @@ impl Shell {
             Action::NewCreditNote,
             Action::NewDebitNote,
         ];
+        const ON_A_VOUCHER: [Action; 3] =
+            [Action::NewPayment, Action::NewReceipt, Action::NewSales];
         let import = self.import_key_cmd(ui);
         if self.app_ctx.api.is_none() || self.palette.is_open() {
             return import.into_iter().collect();
@@ -1254,8 +1269,13 @@ impl Shell {
                 navigate::COMPANY_KEY.to_owned(),
             )));
         }
+        let on_a_voucher = self
+            .tabs
+            .active_stack()
+            .is_some_and(ScreenStack::top_enters_vouchers);
+        let more = ON_A_VOUCHER.into_iter().filter(|_| on_a_voucher);
         ui.input_mut(|i| {
-            for action in OPENERS {
+            for action in OPENERS.into_iter().chain(more) {
                 if !crate::permits::action_hidden(action)
                     && self
                         .keymap
@@ -1338,8 +1358,8 @@ impl Shell {
     }
 
     /// Opens the company switch (mock `start.switch`) on top of the active stack: the recent
-    /// companies with the open one marked. With no list kept, or an empty one, the notice says
-    /// so and nothing opens.
+    /// companies with the open one marked, and a way to create one. With no list kept, the notice
+    /// says so and nothing opens.
     fn open_switch(&mut self) {
         let Some(dir) = self.app_ctx.recent_dir.clone() else {
             self.notice = Some(crate::i18n::lit(
@@ -1352,7 +1372,7 @@ impl Shell {
         match crate::recent::load(&dir)
             .map(|recent| crate::recent::switch_list(folder.as_deref(), recent))
         {
-            Ok(entries) if !entries.is_empty() => {
+            Ok(entries) => {
                 let open = self.app_ctx.company_file.clone();
                 let screen = crate::screens::start::StartScreen::new(dir, entries)
                     .for_switch(open.as_deref())
@@ -1361,11 +1381,6 @@ impl Shell {
                     stack.open_screen(Box::new(screen), PaletteMode::OnTop);
                 }
                 self.notice = None;
-            }
-            Ok(_) => {
-                self.notice = Some(crate::i18n::lit(
-                    "There is no company in the data folder or the recent list to switch to.",
-                ));
             }
             Err(e) => {
                 self.notice = Some(crate::i18n::tf(
@@ -1396,6 +1411,11 @@ impl Shell {
 
     /// Draws the notice as a toast, times it out, and returns what its action asked for.
     fn toast_frame(&mut self, ctx: &egui::Context) -> Option<ChromeCmd> {
+        // "Payment needs a company" is not true any more once one is open.
+        let asks_for_one = matches!(self.notice_action, Some((_, ChromeCmd::ToSetup)));
+        if asks_for_one && self.app_ctx.api.is_some() {
+            self.notice = None;
+        }
         let Some(text) = self.notice.clone() else {
             self.notice_born = None;
             self.notice_action = None;

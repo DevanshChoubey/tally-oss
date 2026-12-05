@@ -41,13 +41,15 @@ impl ForexText {
 }
 
 /// Whether `text` is written as an amount in a foreign currency: it starts with a character
-/// that is not part of a rupee amount, or it has an `@`.
+/// that is not part of a rupee amount, or it has an `@`. A word with no figure in it is neither:
+/// it is refused as any text that is not an amount.
 fn looks_foreign(text: &str) -> bool {
     text.contains('@')
-        || text
-            .chars()
-            .next()
-            .is_some_and(|c| !(c.is_ascii_digit() || matches!(c, '.' | '(' | '-' | '+' | ' ')))
+        || text.chars().any(|c| c.is_ascii_digit())
+            && text
+                .chars()
+                .next()
+                .is_some_and(|c| !(c.is_ascii_digit() || matches!(c, '.' | '(' | '-' | '+' | ' ')))
 }
 
 /// Reads `$500 @ 82` (spaces optional, the amount may have commas). `None` when the text is not
@@ -135,7 +137,7 @@ pub(super) fn forex_of(
 ) -> Result<Vec<LineForex>, DraftError> {
     let mut out = Vec::new();
     for (i, ((row_index, row), built)) in rows.iter().zip(lines).enumerate() {
-        let line = row_index.saturating_add(1);
+        let line = shown(*row_index, single_entry);
         let target_line = index(i, line)?;
         if single_entry && i == 0 {
             continue;
@@ -215,7 +217,7 @@ fn account_line(
     if let Some(((row_index, _), built)) = rows.iter().zip(lines).next()
         && let Some(kept) = masters.ledger_currencies.get(&built.ledger)
     {
-        let line = row_index.saturating_add(1);
+        let line = shown(*row_index, true);
         let account = account_forex(masters, out, rows.len(), kept.currency).ok_or_else(|| {
             let name = masters.currencies.get(&kept.currency).map_or_else(
                 || format!("currency {}", kept.currency.0),
@@ -290,6 +292,15 @@ fn symbol_of(masters: &Masters, amount: &ForexAmount) -> String {
         .currencies
         .get(&amount.currency)
         .map_or_else(String::new, |c| c.symbol.clone())
+}
+
+/// The number the sheet shows for a row ([`super::EntryKind::shown_line`]).
+fn shown(row: usize, single_entry: bool) -> usize {
+    if single_entry {
+        row.max(1)
+    } else {
+        row.saturating_add(1)
+    }
 }
 
 fn index(i: usize, line: usize) -> Result<u32, DraftError> {

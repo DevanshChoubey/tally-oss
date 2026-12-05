@@ -320,7 +320,7 @@ fn field(ui: &mut Ui, label: &str, text: &mut String, width: f32, hint: &str, ba
     ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(egui::Align::Min), |ui| {
         ui.set_width(width);
         ui.label(para_text(label, TEXT_META, t.text_2));
-        let edit = egui::TextEdit::singleline(text)
+        let edit = crate::ui::form::line(text)
             .desired_width(width)
             .hint_text(hint);
         let response = a11y::text_edit(ui, label, edit);

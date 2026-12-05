@@ -48,7 +48,7 @@ const STATUS_W: f32 = 150.0;
 /// Width of each figure column of the GSTR-3B table.
 const FIGURE_W: f32 = 84.0;
 /// Width of the Records column of the GSTR-1 section table.
-const RECORDS_W: f32 = 64.0;
+const RECORDS_W: f32 = 76.0;
 /// Width of the Status column of the GSTR-1 section table (a badge and "Needs correction").
 const SECTION_STATUS_W: f32 = 136.0;
 /// Width of the Taxable and Tax columns of the GSTR-1 section table.

@@ -81,6 +81,26 @@ pub fn quantity(q: Qty) -> String {
     }
 }
 
+/// `text` with a capital first letter, for a message shown as a sentence.
+#[must_use]
+pub fn sentence(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+/// A voucher as a sentence names it: "PY/0315", or "voucher 12" when its number is digits alone
+/// (or, with no number, for the book's own id).
+#[must_use]
+pub fn voucher_name(number: Option<&str>, id: u64) -> String {
+    match number {
+        Some(n) if n.chars().any(|c| !c.is_ascii_digit()) => n.to_owned(),
+        Some(n) if !n.is_empty() => crate::i18n::tf("review.voucher", &[("number", n)]),
+        Some(_) | None => crate::i18n::tf("review.voucher", &[("number", &id.to_string())]),
+    }
+}
+
 /// `text` as a cell shows it: [`EMPTY`] for blank text, the text itself otherwise.
 #[must_use]
 pub fn or_empty(text: &str) -> String {

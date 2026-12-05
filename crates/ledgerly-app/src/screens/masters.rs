@@ -491,9 +491,18 @@ pub struct MastersScreen {
     bills_for: Option<(crate::shell::BooksPrint, LedgerId, Result<Period, String>)>,
     /// The ledger form waiting under a group form that Alt+C opened for its Under field.
     parent: Option<Box<FormState>>,
-    /// A group created from a ledger's Under field is on its way to the engine: when it is
-    /// created, its id goes into the ledger form's Under.
+    /// A master created from a field of the form under it (a ledger's Under, a stock item's
+    /// Under or Unit) is on its way to the engine: when it is created, its id goes into that
+    /// field.
     awaiting_group: bool,
+    /// The form whose master was sent last, kept until the engine has answered: a refused master
+    /// comes back to be put right, with everything typed in it.
+    sent: Option<Box<FormState>>,
+    /// This screen makes one master for a voucher under it ([`crate::screens::create_on_top`]):
+    /// it draws the form alone, with no list to go back to.
+    on_top: bool,
+    /// What the engine created last, for that voucher.
+    created: Option<CreatedId>,
     /// The price levels the price lists name, from the engine (round s25), offered by a party's
     /// "Pricing level applicable".
     levels: crate::screens::price_levels::PriceLevels,
@@ -536,6 +545,9 @@ impl MastersScreen {
             bills_for: None,
             parent: None,
             awaiting_group: false,
+            sent: None,
+            on_top: false,
+            created: None,
             levels: crate::screens::price_levels::PriceLevels::new(),
         }
     }
@@ -548,6 +560,29 @@ impl MastersScreen {
         let mut screen = MastersScreen::with_kind(MasterKind::Ledger);
         screen.pending_create = Some(name.into());
         screen
+    }
+
+    /// A create form for one master of `kind` named `name`, drawn on top of a voucher.
+    pub(crate) fn one_for_a_voucher(kind: MasterKind, name: &str) -> Self {
+        let mut screen = MastersScreen::with_kind(kind);
+        screen.pending_create = Some(name.to_owned());
+        screen.on_top = true;
+        screen
+    }
+
+    /// What the engine created since the last call.
+    pub(crate) fn take_created(&mut self) -> Option<CreatedId> {
+        self.created.take()
+    }
+
+    /// Whether the screen has nothing more to do for the voucher under it: no form is open and
+    /// nothing is on its way to the engine.
+    pub(crate) fn is_done(&self) -> bool {
+        matches!(self.mode, Mode::List)
+            && self.pending_create.is_none()
+            && self.posting.is_none()
+            && self.commands.is_empty()
+            && self.requests.is_empty()
     }
 
     /// A ledger list that opens the alter form of `ledger` as soon as the books are there (the
@@ -577,10 +612,27 @@ impl MastersScreen {
         let Some(name) = self.pending_create.take() else {
             return;
         };
-        if self.begin_create(books).is_ok()
-            && let Some(MasterDraft::Ledger(draft)) = self.draft_mut()
+        if self.begin_create(books).is_err() {
+            return;
+        }
+        match self.draft_mut() {
+            Some(MasterDraft::Ledger(draft)) => draft.name = name,
+            Some(MasterDraft::StockItem(draft)) => draft.name = name,
+            Some(
+                MasterDraft::Group(_)
+                | MasterDraft::Unit(_)
+                | MasterDraft::StockGroup(_)
+                | MasterDraft::Godown(_)
+                | MasterDraft::CostCategory(_)
+                | MasterDraft::CostCentre(_),
+            )
+            | None => {}
+        }
+        // The name came from the voucher's field: Esc on a form nothing was typed in closes it.
+        if self.on_top
+            && let Mode::Form(form) = &mut self.mode
         {
-            draft.name = name;
+            form.initial = form.draft.clone();
         }
     }
 
@@ -845,6 +897,9 @@ impl MastersScreen {
             MasterRequest::Create(snapshot)
         };
         self.requests.push(request);
+        if let Mode::Form(form) = std::mem::replace(&mut self.mode, Mode::List) {
+            self.sent = Some(form);
+        }
         if let Some(parent) = self.parent.take() {
             // The group made from the ledger's Under field: back to the ledger, whose Under
             // takes the group's id when the engine has created it.
@@ -856,7 +911,6 @@ impl MastersScreen {
             )));
             return Ok(());
         }
-        self.mode = Mode::List;
         if editing.is_none() {
             self.selected = None;
         }
@@ -959,57 +1013,103 @@ impl MastersScreen {
         ScreenAction::Stay
     }
 
-    /// Alt+C in a ledger form: opens a group form for the ledger's Under field, keeping the
-    /// ledger form to come back to (TallyPrime: Alt+C on the Under field creates a group,
-    /// help.tallysolutions.com/ledgers-in-tallyprime/). The ledger form's only master field is
-    /// Under, so Alt+C anywhere in it means Under. Other forms have no such field here.
-    fn begin_under_group(&mut self) {
+    /// Alt+C in a form: opens a form for the master the field with the keyboard takes, keeping
+    /// this one to come back to. "To create another master on the fly while creating masters and
+    /// vouchers" (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read
+    /// 2026-12-05). A ledger's only master field is Under, so Alt+C anywhere in it means Under
+    /// (<https://help.tallysolutions.com/ledgers-in-tallyprime/>); a stock item has two, Under (a
+    /// stock group) and Unit
+    /// (<https://help.tallysolutions.com/tally-prime/inventory/manage-stock-item-tally/>). The
+    /// other forms have no such field here.
+    fn begin_under(&mut self, ctx: &egui::Context) {
         if self.parent.is_some() {
             return;
         }
         let Mode::Form(form) = &self.mode else {
             return;
         };
-        if !matches!(form.draft, MasterDraft::Ledger(_)) {
-            return;
-        }
-        let group = match MasterDraft::blank(MasterKind::Group) {
+        let kind = match &form.draft {
+            MasterDraft::Ledger(_) => MasterKind::Group,
+            MasterDraft::StockItem(_) if form_ui::on_pick(ctx, form_ui::ITEM_UNDER) => {
+                MasterKind::StockGroup
+            }
+            MasterDraft::StockItem(_) if form_ui::on_pick(ctx, form_ui::ITEM_UNIT) => {
+                MasterKind::Unit
+            }
+            MasterDraft::StockItem(_)
+            | MasterDraft::Group(_)
+            | MasterDraft::Unit(_)
+            | MasterDraft::StockGroup(_)
+            | MasterDraft::Godown(_)
+            | MasterDraft::CostCategory(_)
+            | MasterDraft::CostCentre(_) => return,
+        };
+        let blank = match MasterDraft::blank(kind) {
             Outcome::Value(d) => d,
             Outcome::Unsupported(u) => {
                 self.notice = Some(Notice::Error(MasterError::from(u).text()));
                 return;
             }
         };
-        let Mode::Form(ledger) = std::mem::replace(&mut self.mode, Mode::List) else {
+        let Mode::Form(under) = std::mem::replace(&mut self.mode, Mode::List) else {
             return;
         };
-        self.parent = Some(ledger);
-        self.open_form(group, None);
-        self.notice = Some(Notice::Info(
-            "A new group for the ledger's Under. Ctrl+A saves it and goes back to the ledger; \
-             Esc goes back without it."
-                .to_owned(),
-        ));
+        self.parent = Some(under);
+        self.open_form(blank, None);
+        self.notice = Some(Notice::Info(self.tr.t("masters.notice.on_the_fly")));
     }
 
-    /// The engine created a master. A group made from a ledger's Under field goes into the
-    /// ledger form's Under.
+    /// The engine created a master. One made from a field of the form under it goes into that
+    /// field.
     fn master_created(&mut self, created: Option<CreatedId>) {
-        if !self.awaiting_group {
+        self.sent = None;
+        let Some(created) = created else {
+            return;
+        };
+        if !std::mem::take(&mut self.awaiting_group) {
+            self.created = Some(created);
             return;
         }
-        let Some(CreatedId::Group(id)) = created else {
+        let Mode::Form(form) = &mut self.mode else {
             return;
         };
-        self.awaiting_group = false;
-        let form = match &mut self.mode {
-            Mode::Form(form) => Some(form),
-            Mode::List | Mode::ConfirmDelete(_) => None,
+        match (&mut form.draft, created) {
+            (MasterDraft::Ledger(d), CreatedId::Group(id)) => d.group = Some(id),
+            (MasterDraft::StockItem(d), CreatedId::StockGroup(id)) => d.group = Some(id),
+            (MasterDraft::StockItem(d), CreatedId::Unit(id)) => d.unit = Some(id),
+            (
+                MasterDraft::Ledger(_)
+                | MasterDraft::StockItem(_)
+                | MasterDraft::Group(_)
+                | MasterDraft::Unit(_)
+                | MasterDraft::StockGroup(_)
+                | MasterDraft::Godown(_)
+                | MasterDraft::CostCategory(_)
+                | MasterDraft::CostCentre(_),
+                CreatedId::Group(_)
+                | CreatedId::Ledger(_)
+                | CreatedId::Unit(_)
+                | CreatedId::StockGroup(_)
+                | CreatedId::StockItem(_)
+                | CreatedId::Godown(_)
+                | CreatedId::Batch(_)
+                | CreatedId::CostCategory(_)
+                | CreatedId::CostCentre(_)
+                | CreatedId::Currency(_),
+            ) => {}
+        }
+    }
+
+    /// The engine refused the master sent last: its form comes back with what was typed in it.
+    fn master_refused(&mut self) {
+        let Some(form) = self.sent.take() else {
+            return;
         };
-        if let Some(form) = form
-            && let MasterDraft::Ledger(d) = &mut form.draft
+        let under = std::mem::replace(&mut self.mode, Mode::Form(form));
+        if std::mem::take(&mut self.awaiting_group)
+            && let Mode::Form(under) = under
         {
-            d.group = Some(id);
+            self.parent = Some(under);
         }
     }
 
@@ -1021,14 +1121,14 @@ impl MastersScreen {
         }
     }
 
-    fn handle_key(&mut self, books: &Books, cmd: &KeyCmd) -> ScreenAction {
+    fn handle_key(&mut self, ctx: &egui::Context, books: &Books, cmd: &KeyCmd) -> ScreenAction {
         // A failed command leaves its message in the notice; there is nothing more to do here.
         match cmd {
             KeyCmd::Open => return self.open_selected(books),
             KeyCmd::Save => drop(self.save(books)),
             KeyCmd::Create => {
                 if matches!(self.mode, Mode::Form(_)) {
-                    self.begin_under_group();
+                    self.begin_under(ctx);
                 } else {
                     drop(self.begin_create(books));
                 }
@@ -1664,6 +1764,23 @@ impl MastersScreen {
         }
     }
 
+    /// The page head of a form drawn with no tabs over it: a new stock item, or a master made for
+    /// the voucher under the form.
+    fn form_head(&self) -> (String, String) {
+        if self.is_new_stock_item() && !self.on_top {
+            return (
+                self.tr.t("masters.new_stock_item"),
+                self.tr.t("masters.new_item_subtitle"),
+            );
+        }
+        let kind = self.draft().map_or(self.kind, MasterDraft::kind);
+        let label = kind.label_in(&self.tr);
+        (
+            self.tr.tf("masters.create_kind", &[("kind", &label)]),
+            self.tr.t("masters.on_the_fly_subtitle"),
+        )
+    }
+
     /// The ledger vouchers report of the ledger under the cursor (index.html:1797), or a notice
     /// saying why it cannot open.
     fn open_selected(&mut self, books: &Books) -> ScreenAction {
@@ -1698,18 +1815,14 @@ impl MastersScreen {
         );
         let (title, subtitle) = (self.tr.t("masters.title"), self.tr.t("masters.subtitle"));
         let mut create = false;
-        if self.is_new_stock_item() {
-            page_head(
-                ui,
-                &self.tr.t("masters.new_stock_item"),
-                Some(&self.tr.t("masters.new_item_subtitle")),
-                |_| {},
-            );
+        if self.on_top || self.is_new_stock_item() {
+            let (title, subtitle) = self.form_head();
+            page_head(ui, &title, Some(&subtitle), |_| {});
             ui.add_space(TABS_GAP);
             self.draw_notice(ui);
             self.draw_form_panel(ui, books);
             for cmd in &keys {
-                let next = self.handle_key(books, cmd);
+                let next = self.handle_key(ui.ctx(), books, cmd);
                 if matches!(action, ScreenAction::Stay) {
                     action = next;
                 }
@@ -1742,7 +1855,7 @@ impl MastersScreen {
             ModeTag::Confirm => self.draw_confirm(ui, books),
         }
         for cmd in &keys {
-            let next = self.handle_key(books, cmd);
+            let next = self.handle_key(ui.ctx(), books, cmd);
             if matches!(action, ScreenAction::Stay) {
                 action = next;
             }
@@ -2403,7 +2516,7 @@ impl MastersScreen {
     /// Shows the engine's answer for the command that ran.
     fn finish_post(&mut self, reply: CommandReply) {
         if !matches!(reply, CommandReply::Booked(_)) {
-            self.awaiting_group = false;
+            self.master_refused();
         }
         self.notice = Some(match reply {
             CommandReply::Booked(result) => {

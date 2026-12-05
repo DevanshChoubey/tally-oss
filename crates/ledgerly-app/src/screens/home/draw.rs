@@ -516,8 +516,29 @@ fn skeleton_panel(ui: &mut Ui, widths: &[f32]) {
 /// mock's `.kpi`: the label in `text-2` with a chevron at the right, the figure at 26 points
 /// with a small `text-3` rupee sign (`.fig small`, 16 px), then the footnote in meta `text-3`.
 fn tile(ui: &mut Ui, index: usize, view: &KpiView) -> egui::Response {
+    let rect = tile_card(ui, view, true);
+    let id = ui.scope_id().with(("home-kpi", index));
+    let response = ui.interact(rect, id, Sense::click());
+    let spoken = format!(
+        "{}, {}. {}",
+        view.label, view.value_text, view.footnote_text
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, spoken.as_str()));
+    response
+}
+
+/// The tiles of another screen (`.grid.g4` of `.kpi`): they open nothing.
+pub(crate) fn plain_tiles(ui: &mut Ui, views: &[KpiView]) {
+    let per_row = super::tile_columns(ui.available_width());
+    grid(ui, views, per_row, &mut |ui, _, view: &KpiView| {
+        tile_card(ui, view, false);
+    });
+}
+
+/// The card of a KPI tile; `opens` draws the chevron. Returns its rectangle.
+fn tile_card(ui: &mut Ui, view: &KpiView, opens: bool) -> Rect {
     let t = tokens(ui);
-    let inner = card(ui, |ui| {
+    card(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.horizontal(|ui| {
@@ -526,9 +547,11 @@ fn tile(ui: &mut Ui, index: usize, view: &KpiView) -> egui::Response {
                     .size(TEXT_BODY)
                     .color(t.text_2),
             );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                icon::icon(ui, Icon::Chev, t.text_2);
-            });
+            if opens {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    icon::icon(ui, Icon::Chev, t.text_2);
+                });
+            }
         });
         // `.fig{margin:6px 0 2px}`.
         ui.add_space(6.0);
@@ -562,15 +585,9 @@ fn tile(ui: &mut Ui, index: usize, view: &KpiView) -> egui::Response {
         }
         ui.add_space(2.0);
         para(ui, view.footnote_text.as_str(), TEXT_META, t.text_3);
-    });
-    let id = ui.scope_id().with(("home-kpi", index));
-    let response = ui.interact(inner.response.rect, id, Sense::click());
-    let spoken = format!(
-        "{}, {}. {}",
-        view.label, view.value_text, view.footnote_text
-    );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, spoken.as_str()));
-    response
+    })
+    .response
+    .rect
 }
 
 /// Size of the rupee sign before a tile figure (`.kpi .fig small{font-size:16px}`).

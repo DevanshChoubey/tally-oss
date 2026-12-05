@@ -11,7 +11,6 @@ use ledgerly_core::SignedAmount;
 use ledgerly_model::Masters;
 
 use super::amount::eval_amount;
-use super::create::{FormAnswer, create_form_ui};
 use super::display::{format_amount, format_balance, format_signed, side_label};
 use super::draft::{Balance, DraftRow, LedgerRef, MODES, mode_label, parse_mode};
 use super::keys::{UiEvent, read_keys};
@@ -285,6 +284,12 @@ const LIST_CAPTION: &str = "Ledgers";
 impl VoucherEntryScreen {
     /// The entry aid under the lines: whether the lines as typed balance.
     pub(super) fn balance_text(&self, tr: &Tr) -> String {
+        // With no amount typed there is nothing to agree yet.
+        let typed = (0..self.draft.rows.len())
+            .any(|i| matches!(self.draft.line_amount(i), Ok(Some(_)) | Err(_)));
+        if !typed {
+            return String::new();
+        }
         match self.draft.balance() {
             Ok(Balance::Balanced) => tr.t("voucher.balance_ok"),
             Ok(Balance::Needs { side, amount }) => tr.tf(
@@ -555,9 +560,7 @@ impl VoucherEntryScreen {
     fn draw_foot(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         let single = self.draft.is_single_entry();
         let aid = if single {
-            crate::i18n::lit(
-                "The account takes the total of the particulars. The engine checks the voucher when it posts.",
-            )
+            crate::i18n::lit("The account takes the total of the particulars.")
         } else {
             self.balance_text(&crate::i18n::current())
         };
@@ -754,7 +757,8 @@ impl VoucherEntryScreen {
                 crate::ui::note::note_with_icon(ui, NoteKind::Bad, Icon::Alert, |ui, ink| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     for line in s.lines() {
-                        ui.label(para_text(line, crate::theme::TEXT_META, ink));
+                        let line = crate::ui::format::sentence(line);
+                        ui.label(para_text(&line, crate::theme::TEXT_META, ink));
                     }
                 });
             }
@@ -762,20 +766,6 @@ impl VoucherEntryScreen {
                 note(ui, NoteKind::Info, s);
             }
             Some(Notice::Info(_)) | None => {}
-        }
-    }
-
-    pub(super) fn draw_create_form(&mut self, ui: &mut Ui, tr: &Tr, masters: &Masters) {
-        let Some(form) = self.create.as_mut() else {
-            return;
-        };
-        match create_form_ui(ui, tr, form, masters, "u4-create-group") {
-            FormAnswer::Open => {}
-            FormAnswer::Confirm => {
-                let (name, group) = (form.name.clone(), form.group);
-                self.confirm_create(masters, &name, group);
-            }
-            FormAnswer::Cancel => self.create = None,
         }
     }
 
@@ -789,8 +779,7 @@ impl VoucherEntryScreen {
         let base = ui.scope_id().with("voucher-entry");
         // While a save is out the sheet stays on screen but takes no keys.
         let busy = self.posting.is_some();
-        let escape_wanted = self.create.is_some()
-            || self.panel.is_some()
+        let escape_wanted = self.panel.is_some()
             || self.cost_panel.is_some()
             || self.confirm_discard
             || self.accepting
@@ -827,7 +816,10 @@ impl VoucherEntryScreen {
         let subtitle = self.subtitle(tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         if self.confirm_discard {
-            ui.colored_label(ui.visuals().warn_fg_color, tr.t("voucher.confirm_discard"));
+            let answer = crate::ui::ask::ask_discard(ui, tr);
+            if (answer.yes || answer.no) && self.answer_discard(answer.yes) {
+                action = ScreenAction::Pop;
+            }
         }
         let differ = matches!(
             self.draft.kind,
@@ -842,7 +834,7 @@ impl VoucherEntryScreen {
             } else {
                 self.extras.gate.shown().clone()
             };
-        let enabled = !self.confirm_discard && self.create.is_none() && !busy;
+        let enabled = !self.confirm_discard && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
         let want = self.focus_pending.then_some(self.focus);
         ui.add_enabled_ui(enabled, |ui| {
@@ -868,6 +860,7 @@ impl VoucherEntryScreen {
         });
         if let Some(anchor) = anchor
             && !items.is_empty()
+            && !self.confirm_discard
         {
             let labels: Vec<String> = items.iter().map(|i| item_label(i, tr)).collect();
             let (rect, clicked) = sheet::type_ahead(
@@ -883,13 +876,15 @@ impl VoucherEntryScreen {
                 events.push(UiEvent::Pick(j));
             }
         }
-        self.draw_create_form(ui, tr, masters);
         // The bill-wise popup's fields are drawn only once the engine has sent the open bills,
         // some frames after Enter on the amount: the keyboard is asked for until they are there.
         let waiting_for_bills = matches!(self.focus, Field::Bill(_))
             && self.panel.is_some()
             && self.open_bills().is_none();
         self.focus_pending = waiting_for_bills;
+        if waiting_for_bills {
+            self.type_ahead.wait_for_engine();
+        }
         if save_clicked {
             self.save(masters);
         }

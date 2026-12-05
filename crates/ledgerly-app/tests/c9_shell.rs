@@ -286,7 +286,7 @@ fn ctrl_k_and_enter_open_the_balance_sheet_over_home() {
     assert!(shell.palette().is_open());
     shell.palette_mut().set_query("Balance Sheet");
     frame(&ctx, &mut shell, RawInput::default());
-    assert_eq!(shell.palette().results()[0].title, "Balance Sheet");
+    assert_eq!(shell.palette().results()[0].title, "Balance sheet");
     frame(&ctx, &mut shell, press(Key::Enter, Modifiers::NONE));
 
     assert!(!shell.palette().is_open(), "choosing closes the palette");
@@ -410,13 +410,13 @@ fn two_bank_ledgers_give_two_palette_rows_and_the_home_link_opens_the_chooser() 
         .results()
         .iter()
         .map(|e| e.title.clone())
-        .filter(|t| t.starts_with("Bank Reconciliation"))
+        .filter(|t| t.starts_with("Bank reconciliation:"))
         .collect();
     assert_eq!(
         rows,
         vec![
-            "Bank Reconciliation: First Bank".to_owned(),
-            "Bank Reconciliation: Second Bank".to_owned(),
+            "Bank reconciliation: First Bank".to_owned(),
+            "Bank reconciliation: Second Bank".to_owned(),
         ]
     );
     frame(&ctx, &mut shell, press(Key::Escape, Modifiers::NONE));

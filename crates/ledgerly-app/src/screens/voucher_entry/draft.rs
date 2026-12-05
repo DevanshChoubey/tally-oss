@@ -308,7 +308,7 @@ impl VoucherDraft {
         if index == 0 && self.is_single_entry() {
             return self.particulars_total();
         }
-        let line = index.saturating_add(1);
+        let line = self.kind.shown_line(index);
         let row = self
             .rows
             .get(index)
@@ -470,7 +470,7 @@ impl VoucherDraft {
         index: usize,
         row: &DraftRow,
     ) -> Result<Outcome<LedgerLine>, DraftError> {
-        let line = index.saturating_add(1);
+        let line = self.kind.shown_line(index);
         let (Some(ledger_ref), Some(amount)) = (row.ledger.as_ref(), self.line_amount(index)?)
         else {
             return Err(DraftError::IncompleteLine { line });

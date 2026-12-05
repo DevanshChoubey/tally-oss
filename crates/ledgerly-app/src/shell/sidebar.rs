@@ -436,6 +436,21 @@ pub(super) struct OpenCompany {
     pub(super) features: Option<Features>,
 }
 
+/// Scrolls the sidebar to the active row when another row becomes active, so the list never hides
+/// where you are. Once: after that the list stays where it is scrolled to.
+fn show_once(ui: &Ui, response: &egui::Response, label: &'static str) {
+    let id = egui::Id::unique("sidebar-shown-row");
+    let last: Option<&'static str> = ui.data_mut(|d| d.get_temp(id));
+    if last != Some(label) {
+        ui.data_mut(|d| d.insert_temp(id, label));
+        // With room for its group's heading, or for the row under it.
+        ui.scroll_to_rect(
+            response.rect.expand2(Vec2::new(0.0, 2.0 * ROW_HEIGHT)),
+            None,
+        );
+    }
+}
+
 /// Draws the sidebar and returns the click, if any: the clicked entry replaces the top screen.
 /// The footer (`nav.side .foot`) sits at the bottom.
 /// Before a company is open (`company.none`), a row that needs one is drawn disabled with the
@@ -578,6 +593,10 @@ fn footer(ui: &mut Ui, saved: bool, t: &Tokens, tr: &Tr) {
     });
 }
 
+/// How much of its ink a row that needs a company keeps while none is open (`nav.side
+/// button:disabled{opacity:.6}`), so it never reads like one that works (UX review F-35).
+const DISABLED: f32 = 0.6;
+
 /// One sidebar row (`nav.side button`): 32 points high, the icon, the label, then the count and
 /// the keycap at the right. The selected row has the accent-soft fill, accent ink and weight
 /// 600; a hovered row the hover fill and text ink.
@@ -608,7 +627,7 @@ fn entry_row(
     a11y::name_selected(ui, &response, Role::Button, selected, entry.label);
     let hovered = response.hovered();
     let (ink, fill) = if !enabled {
-        (t.text_3, Color32::TRANSPARENT)
+        (t.text_3.gamma_multiply(DISABLED), Color32::TRANSPARENT)
     } else if selected {
         (t.accent_ink, t.accent_soft)
     } else if hovered {
@@ -619,6 +638,7 @@ fn entry_row(
     let painter = ui.painter();
     painter.rect_filled(rect, RADIUS_S, fill);
     if selected {
+        show_once(ui, &response, entry.label);
         // The active row's 3-point accent bar (`aria-current` `box-shadow:inset 3px 0 0
         // var(--accent)`, UX review F-34), so it never reads like a focused or hovered row.
         let bar = Rect::from_min_size(rect.min, Vec2::new(ACTIVE_BAR, rect.height()));
@@ -668,8 +688,12 @@ fn entry_row(
                 mid,
                 hint,
                 Color32::TRANSPARENT,
-                t.border,
-                t.text_2,
+                if enabled {
+                    t.border
+                } else {
+                    t.border.gamma_multiply(DISABLED)
+                },
+                if enabled { t.text_2 } else { ink },
             );
             right -= ROW_GAP;
         }

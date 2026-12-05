@@ -118,7 +118,8 @@ fn with_no_company_a_day_book_click_opens_nothing() {
 
 #[test]
 fn with_no_company_day_book_is_drawn_disabled_and_ai_and_privacy_is_not() {
-    // The disabled ink is `text-3` (the mock's `nav.side button:disabled{color:var(--text-3)}`);
+    // The disabled ink is `text-3` at 0.6 (the mock's `nav.side button:disabled{color:var(--text-3);
+    // opacity:.6}`);
     // a live row keeps the row ink (`nav.side button{color:var(--text-2)}`). Light theme.
     let ctx = egui::Context::default();
     ledgerly_app::theme::apply(&ctx, ledgerly_app::theme::ThemeKind::Light);
@@ -130,7 +131,7 @@ fn with_no_company_day_book_is_drawn_disabled_and_ai_and_privacy_is_not() {
             .map_or_else(|| panic!("the sidebar draws {label}"), |(_, _, c)| *c)
     };
     let t = ledgerly_app::theme::tokens(ledgerly_app::theme::ThemeKind::Light);
-    let quiet = t.text_3;
+    let quiet = t.text_3.gamma_multiply(0.6);
     assert_eq!(ink("Day book"), quiet);
     assert_eq!(ink("Balance sheet"), quiet);
     assert_eq!(ink("AI and privacy"), t.text_2);
