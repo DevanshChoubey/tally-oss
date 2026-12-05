@@ -712,7 +712,7 @@ impl TdsScreen {
             {
                 self.wanted = true;
             }
-            if self.wanted {
+            if self.wanted || self.call.is_stale() {
                 self.wanted = false;
                 let (tax, today, request) = (self.tax, self.today, self.request());
                 self.call

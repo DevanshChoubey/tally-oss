@@ -488,3 +488,42 @@ fn counter_is_never_a_number_already_present_unparsed() {
         "X-0001"
     );
 }
+
+#[test]
+fn allocated_number_is_never_one_already_in_scope() {
+    // derived: the allocator makes one pass and gives one more than the highest counter in scope
+    // (module note), so a number already there can only come back if reading a counter out of a
+    // number disagrees with writing one in. Prefix ending in a digit, suffix made of digits,
+    // hand-typed numbers of other widths and shapes: none of them comes back.
+    let mut vt = vtype(BaseVoucherKind::Journal, "S1", 4, RestartPeriod::Never);
+    vt.numbering.suffix = "26".to_string();
+    let typed = [
+        "S1000126",
+        "S1226",
+        "S100000326",
+        "S126",
+        "S1",
+        "26",
+        "S10004",
+        "S1000426x",
+    ];
+    let mut vouchers: Vec<Voucher> = typed
+        .iter()
+        .enumerate()
+        .map(|(i, n)| reg(u64::try_from(i).unwrap() + 1, n, date!(2026 - 04 - 10)))
+        .collect();
+    for round in 0..5u64 {
+        let b = books(false, vouchers.clone());
+        let next = next_number(&vt, None, date!(2026 - 04 - 12), &b).unwrap();
+        assert!(
+            vouchers
+                .iter()
+                .all(|v| v.number.as_deref() != Some(next.as_str())),
+            "{next} is already used"
+        );
+        vouchers.push(reg(100 + round, &next, date!(2026 - 04 - 12)));
+    }
+    // derived: the highest counter read is 3 (`S1` + `000003` + `26`), so the next is 4, padded
+    // to 4 digits: `S1` + `0004` + `26`.
+    assert_eq!(vouchers[8].number.as_deref(), Some("S1000426"));
+}

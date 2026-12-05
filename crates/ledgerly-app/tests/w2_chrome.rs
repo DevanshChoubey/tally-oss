@@ -53,6 +53,7 @@ fn every_icon_path_parses_to_points() {
     // to nothing would draw a blank space. Catches a command letter the reader does not know.
     for which in [
         Icon::Home,
+        Icon::Link,
         Icon::Inbox,
         Icon::Sale,
         Icon::Purchase,

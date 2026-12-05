@@ -299,7 +299,7 @@ impl OrderOutstandingScreen {
             None => {}
         }
         if let Some(worker) = worker
-            && self.wanted
+            && (self.wanted || (self.panel.is_none() && self.call.is_stale()))
         {
             self.wanted = false;
             let (side, on) = (self.side, self.on);

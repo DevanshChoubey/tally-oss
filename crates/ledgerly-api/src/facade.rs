@@ -48,6 +48,7 @@ use ledgerly_model::{Books, Company, MasterSnapshot};
 use ledgerly_reports::{Report, ReportParams};
 use ledgerly_store::follow::{Followed, follow};
 use ledgerly_store::load::is_journal;
+use ledgerly_store::shared::Head;
 use ledgerly_store::{
     Actor, AuditMeta, AuditRecord, CommitReceipt, Event, SqliteStore, Store, StoreError,
 };
@@ -80,7 +81,9 @@ pub struct Api {
     /// The records [`Api::journal`] gives.
     journal: Vec<AuditRecord>,
     /// The newest record the books hold.
-    last: EventSeq,
+    pub(crate) at: Head,
+    /// How this copy reaches the computer that keeps the company; `None` when the file is here.
+    pub(crate) upstream: Option<crate::shared::Upstream>,
     /// Bank statements imported in this session (card W5). Not kept in the company file, which
     /// records only the `StatementImported` id; see `bank.rs`.
     pub(crate) bank: Statements,
@@ -141,7 +144,11 @@ impl Api {
             cache: Cache::Stale,
             lock: None,
             journal: Vec::new(),
-            last: EventSeq(0),
+            at: Head {
+                seq: EventSeq(0),
+                hash: ledgerly_store::commit::GENESIS_HASH,
+            },
+            upstream: None,
             bank: Statements::default(),
             assistant: None,
             key_vault: None,
@@ -196,7 +203,11 @@ impl Api {
             cache: Cache::Stale,
             lock: None,
             journal: Vec::new(),
-            last: EventSeq(0),
+            at: Head {
+                seq: EventSeq(0),
+                hash: ledgerly_store::commit::GENESIS_HASH,
+            },
+            upstream: None,
             bank: Statements::default(),
             assistant: None,
             key_vault: None,
@@ -274,7 +285,7 @@ impl Api {
     ///   succeeded but the books could not be reloaded. In the second case the change is saved
     ///   and the next command reloads the books.
     pub fn execute(&mut self, cmd: Command) -> Result<Outcome<CommandResult>, ApiError> {
-        self.execute_with(cmd, |_| Vec::new())
+        self.execute_with(cmd, None, |_| Vec::new())
     }
 
     /// [`Api::execute`], committing `extra(engine events)` in the same transaction after the
@@ -286,27 +297,59 @@ impl Api {
     /// As [`Api::execute`].
     pub(crate) fn execute_with(
         &mut self,
-        cmd: Command,
-        extra: impl FnOnce(&[Event]) -> Vec<Event>,
+        mut cmd: Command,
+        shown: Option<&str>,
+        extra: impl Fn(&[Event]) -> Vec<Event>,
     ) -> Result<Outcome<CommandResult>, ApiError> {
         if matches!(self.cache, Cache::Stale) {
             self.reload()?;
         }
-        let mut events = match self.plan(cmd)? {
-            Outcome::Value(events) => events,
-            Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
-        };
-        if events.is_empty() {
-            return Ok(Outcome::Value(CommandResult::unchanged()));
+        loop {
+            let again = cmd.clone();
+            let mut events = match self.plan(cmd)? {
+                Outcome::Value(events) => events,
+                Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
+            };
+            if events.is_empty() {
+                return Ok(Outcome::Value(CommandResult::unchanged()));
+            }
+            refuse_another_number(shown, &events)?;
+            let more = extra(&events);
+            events.extend(more);
+            self.guard_change(&events, &self.actor)?;
+            let meta = audit_meta(&self.actor, self.clock);
+            match self.save(&events, &meta) {
+                Ok(receipt) => {
+                    return Ok(Outcome::Value(CommandResult::committed(&events, receipt)));
+                }
+                // Another writer was first: the command is worked out again, on the newest books.
+                // Each turn means somebody saved something, so this ends.
+                Err(ApiError::Store(StoreError::Moved)) => {
+                    let stood_at = self.at;
+                    self.read_newest()?;
+                    if self.at == stood_at {
+                        return Err(StoreError::Moved.into());
+                    }
+                    cmd = again;
+                }
+                Err(e) => return Err(e),
+            }
         }
-        let more = extra(&events);
-        events.extend(more);
-        self.guard_change(&events, &self.actor)?;
-        let meta = audit_meta(&self.actor, self.clock);
-        let receipt = self.store.commit(&events, &meta)?;
-        self.settle(&events, &receipt)?;
-        let result = CommandResult::committed(&events, receipt);
-        Ok(Outcome::Value(result))
+    }
+
+    /// [`Api::execute`] for a new voucher whose screen shows `shown` as its number. When another
+    /// computer took that number first, nothing is saved and the error names the new number, as
+    /// the product does ("Voucher Number 1 already used! The new number will be 2!",
+    /// <https://help.tallysolutions.com/use-voucher-numbering-methods/>, read 2026-12-05).
+    ///
+    /// # Errors
+    /// [`ApiError::NumberTaken`]; as [`Api::execute`].
+    pub fn execute_shown(
+        &mut self,
+        cmd: Command,
+        shown: Option<&str>,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        self.execute_with(cmd, shown, |_| Vec::new())
     }
 
     /// The events `cmd` would commit, worked out on the cached books with nothing written: the
@@ -506,9 +549,7 @@ impl Api {
         }
         self.guard_change(events, actor)?;
         let meta = audit_meta(actor, self.clock);
-        let receipt = self.store.commit(events, &meta)?;
-        self.settle(events, &receipt)?;
-        Ok(Some(receipt))
+        self.save_or_read_newest(events, &meta)
     }
 
     /// [`Api::commit_as`] with the current actor and `reason` written in the audit record (the
@@ -526,9 +567,25 @@ impl Api {
         }
         let mut meta = audit_meta(&self.actor, self.clock);
         meta.reason = Some(reason);
-        let receipt = self.store.commit(events, &meta)?;
-        self.settle(events, &receipt)?;
-        Ok(Some(receipt))
+        self.save_or_read_newest(events, &meta)
+    }
+
+    /// Saves `events`, which were worked out on the books held. When another writer was first,
+    /// nothing is saved, the newest books are read, and the error says to try again.
+    fn save_or_read_newest(
+        &mut self,
+        events: &[Event],
+        meta: &AuditMeta,
+    ) -> Result<Option<CommitReceipt>, ApiError> {
+        match self.save(events, meta) {
+            Ok(receipt) => Ok(Some(receipt)),
+            Err(e) => {
+                if matches!(e, ApiError::Store(StoreError::Moved)) {
+                    self.read_newest()?;
+                }
+                Err(e)
+            }
+        }
     }
 
     /// The actor changes are attributed to.
@@ -546,7 +603,10 @@ impl Api {
     ///
     /// # Errors
     /// [`ApiError::Store`] on a read failure. The cache is then `Stale`.
-    fn reload(&mut self) -> Result<(), ApiError> {
+    pub(crate) fn reload(&mut self) -> Result<(), ApiError> {
+        // Read before the books: a record another writer adds in between is then one this copy
+        // does not stand at, and the next change is refused and worked out again.
+        let at = self.store.head()?;
         let opened = match ledgerly_store::load::open_books(&self.store) {
             Ok(opened) => opened,
             Err(e) => {
@@ -565,7 +625,7 @@ impl Api {
             }
         };
         self.journal = opened.journal;
-        self.last = opened.last;
+        self.at = at;
         self.read_journal();
         Ok(())
     }
@@ -581,9 +641,13 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::reload`].
-    fn settle(&mut self, events: &[Event], receipt: &CommitReceipt) -> Result<(), ApiError> {
+    pub(crate) fn settle(
+        &mut self,
+        events: &[Event],
+        receipt: &CommitReceipt,
+    ) -> Result<(), ApiError> {
         // Another program on the same file may have written before this commit.
-        let next = self.last.0.checked_add(1).map(EventSeq);
+        let next = self.at.seq.0.checked_add(1).map(EventSeq);
         let alone = receipt.seqs.first().copied() == next;
         let followed = match &mut self.cache {
             Cache::Ready(books) if alone => {
@@ -607,7 +671,10 @@ impl Api {
                     .extend(records.into_iter().filter(|r| is_journal(&r.event)));
                 self.read_journal();
             }
-            self.last = *last;
+            self.at = Head {
+                seq: *last,
+                hash: receipt.last_hash,
+            };
         }
         #[cfg(debug_assertions)]
         self.compare_with_the_log()?;
@@ -622,7 +689,7 @@ impl Api {
             (Cache::Ready(held), Ok(books)) => **held == *books,
             (Cache::Ready(_) | Cache::Blocked(_) | Cache::Stale, Ok(_) | Err(_)) => false,
         };
-        if same && self.journal == opened.journal && self.last == opened.last {
+        if same && self.journal == opened.journal && self.at.seq == opened.last {
             return Ok(());
         }
         self.cache = Cache::Stale;
@@ -649,13 +716,31 @@ impl Api {
     }
 }
 
+/// Refuses `events` when they post a voucher under another number than the one its screen shows.
+fn refuse_another_number(shown: Option<&str>, events: &[Event]) -> Result<(), ApiError> {
+    let given = events.iter().find_map(|event| {
+        if let Event::VoucherPosted(voucher) = event {
+            voucher.number.as_deref()
+        } else {
+            None
+        }
+    });
+    match (shown, given) {
+        (Some(shown), Some(given)) if shown != given => Err(ApiError::NumberTaken {
+            shown: shown.to_owned(),
+            given: given.to_owned(),
+        }),
+        (Some(_) | None, Some(_) | None) => Ok(()),
+    }
+}
+
 /// Who changes are attributed to until [`Api::set_actor`] is called.
 fn default_actor() -> Actor {
     Actor::User(UserId(1))
 }
 
 /// The audit metadata of a change made now.
-fn audit_meta(actor: &Actor, clock: Clock) -> AuditMeta {
+pub(crate) fn audit_meta(actor: &Actor, clock: Clock) -> AuditMeta {
     AuditMeta {
         actor: actor.clone(),
         at: clock.now(),

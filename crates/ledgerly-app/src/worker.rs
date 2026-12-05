@@ -9,6 +9,7 @@
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use ledgerly_api::Api;
@@ -20,12 +21,46 @@ type Job = Box<dyn FnOnce(&mut Api) + Send>;
 
 /// Owns the background thread that runs every [`Api`] call.
 pub struct ApiWorker {
-    /// Sends jobs to the thread. Dropped first on shutdown, which ends the thread's loop.
-    jobs: Option<Sender<Job>>,
+    /// Sends jobs to the thread. Closed first on shutdown, which ends the thread's loop.
+    jobs: Door,
     /// The thread, joined on drop.
     thread: Option<JoinHandle<()>>,
     /// This worker's number, unique in the process ([`ApiWorker::serial`]).
     serial: u64,
+}
+
+/// Another thread's way to the company's thread (round s30: a connection of another computer). It
+/// never keeps the company open: once the worker is dropped, [`Door::run`] answers `None`.
+#[derive(Clone)]
+pub struct Door(Arc<Mutex<Option<Sender<Job>>>>);
+
+impl fmt::Debug for Door {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Door")
+    }
+}
+
+impl Door {
+    /// Queues `job`; `false` when the worker has stopped.
+    fn send(&self, job: Job) -> bool {
+        let jobs = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        jobs.as_ref().is_some_and(|jobs| jobs.send(job).is_ok())
+    }
+
+    /// Runs `job` on the company's thread and waits for its answer; `None` when the company was
+    /// closed. Never call it on the UI thread.
+    pub fn run<R, F>(&self, job: F) -> Option<R>
+    where
+        R: Send + 'static,
+        F: FnOnce(&mut Api) -> R + Send + 'static,
+    {
+        let (tx, rx) = mpsc::channel::<R>();
+        let queued = self.send(Box::new(move |api| {
+            // The other side waits for it, unless its thread ended.
+            let _unwanted = tx.send(job(api));
+        }));
+        if queued { rx.recv().ok() } else { None }
+    }
 }
 
 /// The number the next worker takes. Starts at 1, so 0 can stand for "no worker".
@@ -34,7 +69,7 @@ static NEXT_SERIAL: AtomicU64 = AtomicU64::new(1);
 impl fmt::Debug for ApiWorker {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ApiWorker")
-            .field("running", &self.jobs.is_some())
+            .field("serial", &self.serial)
             .finish_non_exhaustive()
     }
 }
@@ -64,10 +99,16 @@ impl ApiWorker {
             })?;
         domain.enter();
         Ok(Self {
-            jobs: Some(tx),
+            jobs: Door(Arc::new(Mutex::new(Some(tx)))),
             thread: Some(thread),
             serial: NEXT_SERIAL.fetch_add(1, Ordering::Relaxed),
         })
+    }
+
+    /// A way for other threads to run jobs on this company.
+    #[must_use]
+    pub fn door(&self) -> Door {
+        self.jobs.clone()
     }
 
     /// This worker's number: unique among the workers this process started, never 0. Every
@@ -89,10 +130,8 @@ impl ApiWorker {
             // is the signal, there is no value to read.
             let _released = wait.recv();
         });
-        if let Some(jobs) = &self.jobs {
-            // A send error means the thread has stopped; there is nothing left to hold.
-            let _stopped = jobs.send(blocked);
-        }
+        // `false` means the thread has stopped; there is nothing left to hold.
+        let _queued = self.jobs.send(blocked);
         Hold { _release: release }
     }
 
@@ -109,10 +148,8 @@ impl ApiWorker {
             // The screen may have dropped its ticket; then the result is not wanted.
             let _unwanted = tx.send(job(api));
         });
-        if let Some(jobs) = &self.jobs {
-            // A send error means the thread has stopped; the ticket then reports `Lost`.
-            let _stopped = jobs.send(boxed);
-        }
+        // `false` means the thread has stopped; the ticket then reports `Lost`.
+        let _queued = self.jobs.send(boxed);
         Ticket { rx, done: false }
     }
 }
@@ -120,7 +157,7 @@ impl ApiWorker {
 impl Drop for ApiWorker {
     fn drop(&mut self) {
         // Closing the channel ends the loop after the queued jobs have run.
-        self.jobs = None;
+        *self.jobs.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
         if let Some(thread) = self.thread.take() {
             // A panicked worker has nothing left to clean up.
             let _joined = thread.join();

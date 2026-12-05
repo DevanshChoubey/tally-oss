@@ -3007,3 +3007,60 @@ From `ux-review/REPORT.md`, the content, table and number findings.
 - **MATCHES** (F-37, F-45) an empty code is an em dash; the amount placeholder fits its box.
 - **MATCHES** (F-29) a release without the assistant names none of the assistant's sources in the
   review queue or on Home.
+
+## Round s30: several computers on one company
+
+- **MATCHES** several users work on one company at once, each on the books as they were read; what one
+  saves reaches the others in about two seconds
+  (<https://help.tallysolutions.com/tally-prime-server/tally-prime-server-faq/>, read 2026-12-05).
+- **MATCHES** two users see the same next voucher number; the first to save gets it, the other is told the
+  new number and saves again
+  (<https://help.tallysolutions.com/use-voucher-numbering-methods/>, read 2026-12-05).
+- **DELIBERATE** "sources silent" on two users who change the same saved voucher: the second change is
+  worked out again on the newest books and is refused when the engine refuses it there.
+- **DELIBERATE** the company file stays on one computer, which shares it (Several computers, from the
+  palette or Company details) under an address and a code of 100 random bits; the product reads the files
+  over a shared folder, which the file's write-ahead log does not allow. What passes is encrypted with a
+  key made from the code (ChaCha20-Poly1305). Nothing is opened to the network before the user shares.
+- **DELIBERATE** the other computers hold the books in memory, not in a file, and need the same version of
+  Ledgerly. The books arrive before the sign-in, and nothing is shown until a user signs in.
+- **DELIBERATE** users and passwords, encryption, backups and the live import are done on the computer that
+  keeps the file. The product asks for exclusive access for restore and rewrite (the same FAQ).
+- **DELIBERATE** when that computer does not answer, every screen says so, the books stay readable as they
+  were, and nothing can be saved.
+- **MATCHES** with security control on, a user signs in before anything of the company goes to another
+  computer: the computer that keeps it answers nothing but the hello and the sign-in until then, and nothing
+  again after a sign-out. The product's remote user enters an ID and password to log in for remote access
+  (<https://help.tallysolutions.com/tally-prime/connected-services/remote-access-tally/>), and the company
+  opens after the password is entered
+  (<https://help.tallysolutions.com/docs/te9rel65/Banking/login_to_comp_with_tssid.htm>), both read
+  2026-12-05. Open a shared company asks for the user name and password after the code (mock
+  `lan.join-sign-in`, `lan.join-sign-in-wrong`). A computer that has not said hello, or whose hello was
+  refused, is answered nothing.
+
+## Round s30: performance on large companies (spec section 8)
+
+Measured 2026-12-05 on the development machine (Linux, release build), with
+`ledgerly-conformance/benches/company_file.rs` (`LEDGERLY_BENCH_VOUCHERS`) and
+`ledgerly-app/benches/type_ahead.rs`. No help.tallysolutions.com page gives the product's timings,
+so the targets are the spec's own.
+
+| Target (spec section 8) | 100,000 vouchers | 1,000,000 vouchers |
+|---|---|---|
+| Open, cold start < 1.5 s | 0.32 s | **4.4 s, NOT MET** |
+| Voucher save p95 < 30 ms | 18 ms (104 ms before this round) | **99 ms, NOT MET** |
+| Trial balance, BS, P&L < 300 ms | 3 to 24 ms | 104 to 149 ms |
+| Type-ahead over 50k ledgers < 16 ms | 7.5 ms, slowest keystroke of 37 | (does not depend on vouchers) |
+| Memory < 500 MB | 240 MB | **2.3 GB peak, NOT MET** |
+| Books handed to the screens (our own 16 ms frame) | 43 ms | **457 ms, NOT MET** |
+
+- **BUILT** a save no longer copies every voucher to check physical counts unless the change has
+  stock lines, before or after; numbering goes over the books once, not three times.
+- **NOT MET** at 1,000,000 vouchers. The books are held whole in memory and every save still makes
+  one pass over the vouchers (numbering) and applies the change to the whole set; opening reads
+  every voucher. Meeting the targets needs indexes kept beside the books (next number per type,
+  series and period; bills per ledger) and screens that read the books without a copy. Each index
+  must change at every place a voucher changes (commands, the store's follow and replay, the live
+  import), so a missed place would show a wrong number; it was not started in this round.
+- The 2.3 GB peak includes building and writing the synthetic company in the same process, so the
+  app's own footprint is lower; it was not measured apart.

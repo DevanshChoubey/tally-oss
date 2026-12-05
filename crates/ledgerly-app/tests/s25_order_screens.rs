@@ -64,6 +64,8 @@ fn ctx(books: &Books, api: Option<ApiWorker>) -> AppCtx {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     }
 }
 

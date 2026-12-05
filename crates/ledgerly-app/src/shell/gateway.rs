@@ -244,6 +244,10 @@ pub fn gst_screen_for_target(books: &Books, target: &HomeTarget) -> Result<GstSc
 }
 
 impl Screen for GatewayScreen {
+    fn is_home(&self) -> bool {
+        true
+    }
+
     fn title(&self, tr: &Tr) -> String {
         self.home.title(tr)
     }

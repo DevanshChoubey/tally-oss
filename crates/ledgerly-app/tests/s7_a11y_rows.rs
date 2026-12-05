@@ -210,6 +210,8 @@ fn a_masters_ledger_row_reads_its_cells_in_column_order() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let mut screen = MastersScreen::new();
     let update = tree(&ctx, 3, |ui| {

@@ -234,6 +234,8 @@ fn ctrl_h_on_the_screen_opens_the_mode_list_and_a_pick_changes_the_mode() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let label_ctx = AppCtx {
         tr: ledgerly_app::i18n::Tr::default(),
@@ -246,6 +248,8 @@ fn ctrl_h_on_the_screen_opens_the_mode_list_and_a_pick_changes_the_mode() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let ctx = egui::Context::default();
     let mut frame = |s: &mut ItemInvoiceScreen, input: RawInput| {

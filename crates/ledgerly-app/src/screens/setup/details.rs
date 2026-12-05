@@ -15,7 +15,6 @@ use super::{
     state_options,
 };
 use crate::i18n::Tr;
-use crate::screens::wire::unsupported_text;
 use crate::shell::{KeyHint, submit};
 use crate::theme::TEXT_INPUT;
 use crate::ui::button::{ButtonKind, button_icon};
@@ -178,7 +177,8 @@ impl CompanyDetailsScreen {
                 submit::note_changed();
                 Ok(())
             }
-            Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
+            // A change the books do not allow: its reason says the whole of it.
+            Ok(Outcome::Unsupported(u)) => Err(sentence(&u.reason)),
             Err(e) => Err(e.to_string()),
         }));
     }
@@ -197,19 +197,43 @@ impl CompanyDetailsScreen {
     }
 }
 
+/// `words` as a sentence: a capital first, and a full stop.
+fn sentence(words: &str) -> String {
+    let mut chars = words.chars();
+    chars.next().map_or_else(String::new, |first| {
+        format!("{}{}.", first.to_uppercase(), chars.as_str())
+    })
+}
+
 /// The name, mailing name, address, PIN code and type.
 fn draw_names(ui: &mut egui::Ui, d: &mut Draft, col: f32) {
-    let text = |ui: &mut egui::Ui, w: f32, key: &str, value: &mut String| {
+    let text = |ui: &mut egui::Ui, w: f32, key: &str, value: &mut String, hint: String| {
         let name = crate::i18n::t(key);
         field(ui, w, &name, |ui, w| {
-            let r = crate::ui::a11y::text_edit(ui, &name, input(value).desired_width(w));
+            let r = crate::ui::a11y::text_edit(
+                ui,
+                &name,
+                input(value).hint_text(hint).desired_width(w),
+            );
             line(ui, &r);
         });
     };
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = FIELD_GAP_X;
-        text(ui, span(col, 2), "setup.field.name", &mut d.name);
-        text(ui, span(col, 2), "company.mailing", &mut d.mailing);
+        text(
+            ui,
+            span(col, 2),
+            "setup.field.name",
+            &mut d.name,
+            String::new(),
+        );
+        text(
+            ui,
+            span(col, 2),
+            "company.mailing",
+            &mut d.mailing,
+            crate::i18n::t("company.mailing_hint"),
+        );
     });
     ui.add_space(FIELD_GAP_Y);
     ui.horizontal_top(|ui| {
@@ -226,7 +250,7 @@ fn draw_names(ui: &mut egui::Ui, d: &mut Draft, col: f32) {
             );
             crate::ui::a11y::name(ui, &r, egui::accesskit::Role::MultilineTextInput, &name);
         });
-        text(ui, col, "company.pincode", &mut d.pincode);
+        text(ui, col, "company.pincode", &mut d.pincode, String::new());
         field(ui, col, &crate::i18n::t("setup.field.type"), |ui, w| {
             let mut kind = Some(d.kind);
             pick_in_form(
@@ -357,6 +381,7 @@ impl Screen for CompanyDetailsScreen {
         let mut save = press && changed;
         // Enter past the last field stays there: Ctrl+A saves.
         let _last = crate::ui::form::keys(ui, company_form());
+        let mut computers = false;
         page_head(
             ui,
             &crate::i18n::t("sidebar.company_details"),
@@ -372,8 +397,14 @@ impl Screen for CompanyDetailsScreen {
                     )
                 });
                 save |= button.inner.clicked();
+                let label = crate::i18n::t("lan.title");
+                let link = Some(Icon::Link);
+                computers = button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked();
             },
         );
+        if computers {
+            return ScreenAction::Push(Box::new(crate::screens::lan::LanScreen::default()));
+        }
         if let Some((kind, text)) = &self.notice {
             note(ui, *kind, text);
             ui.add_space(FIELD_GAP_Y);

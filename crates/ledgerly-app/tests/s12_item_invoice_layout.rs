@@ -228,6 +228,8 @@ fn draw(s: &mut ItemInvoiceScreen, b: &Books) -> Vec<String> {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     let ctx = egui::Context::default();
     let mut last = Vec::new();
@@ -533,6 +535,8 @@ fn ctrl_alt_o_on_a_purchase_opens_the_bill_screen_and_alt_o_is_left_to_import() 
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     for (t, held, pushes) in [
         (T_PURCHASE, ctrl_alt, true),

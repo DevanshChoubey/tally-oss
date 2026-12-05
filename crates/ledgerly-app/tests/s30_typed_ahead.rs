@@ -161,3 +161,38 @@ fn the_palette_covers_an_open_list_of_ledgers() {
     );
     assert!(scrim < at(egui::Id::unique("ledgerly-palette")));
 }
+
+#[test]
+fn text_and_enter_in_one_frame_stay_in_the_order_they_were_typed() {
+    // Found in the release build on 2026-12-05: "Pune" and Enter in the setup's City field left
+    // "Pu" there and put "ne" in the GSTIN field.
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut shell = Shell::cold_start_with_recent(None);
+    step(&ctx, &mut shell, Vec::new());
+    let tree = step(&ctx, &mut shell, press(Key::Enter, Modifiers::NONE));
+    assert_eq!(focused(&tree).0, "Company name");
+    let keys = burst(&[
+        &[Event::Text("Kave".to_owned()), Event::Text("ri".to_owned())],
+        &press(Key::Enter, Modifiers::NONE),
+        &[Event::Text("Part".to_owned())],
+        &press(Key::Enter, Modifiers::NONE),
+        &[Event::Text("Pune".to_owned())],
+        &press(Key::Enter, Modifiers::NONE),
+        &[Event::Text("27".to_owned())],
+    ]);
+    frame(&ctx, &mut shell, keys);
+    let mut tree = frame(&ctx, &mut shell, Vec::new());
+    for _ in 0..12 {
+        tree = frame(&ctx, &mut shell, Vec::new());
+    }
+    let held = |label: &str| {
+        tree.nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some(label) && n.value().is_some())
+            .map(|(_, n)| n.value().unwrap_or_default().to_owned())
+    };
+    assert_eq!(held("Company name").as_deref(), Some("Kaveri"));
+    assert_eq!(held("City").as_deref(), Some("Pune"));
+    assert_eq!(held("GSTIN").as_deref(), Some("27"));
+}

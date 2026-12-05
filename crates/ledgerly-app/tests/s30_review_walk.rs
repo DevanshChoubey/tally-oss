@@ -13,12 +13,12 @@ use std::time::{Duration, Instant};
 
 use egui::accesskit::{Toggled, TreeUpdate};
 use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, Vec2};
-use ledgerly_app::Screen;
 use ledgerly_app::i18n::Tr;
 use ledgerly_app::screens::start::StartScreen;
 use ledgerly_app::screens::tds::TdsScreen;
 use ledgerly_app::screens::voucher_entry::is_foreign_amount;
-use ledgerly_app::shell::{Shell, WelcomeScreen, sidebar};
+use ledgerly_app::shell::{GatewayScreen, ScreenStack, Shell, WelcomeScreen, sidebar};
+use ledgerly_app::{Screen, ScreenAction};
 use ledgerly_core::Clock;
 use time::OffsetDateTime;
 use time::macros::date;
@@ -112,9 +112,8 @@ fn the_sidebar_scrolls_to_the_row_of_the_screen_that_is_open() {
     );
 }
 
-#[test]
-fn a_blank_journal_says_nothing_of_debit_and_credit() {
-    // Two empty sides are equal, but nothing has been entered that could agree.
+/// A shell with the sample company open on its Home.
+fn sample() -> (tempfile::TempDir, egui::Context, Shell) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sample.ledgerly");
     let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
@@ -125,22 +124,74 @@ fn a_blank_journal_says_nothing_of_debit_and_credit() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut shell = Shell::new(Box::new(welcome));
+    until(&ctx, &mut shell, "the company opens", |s, _| {
+        s.app_ctx_mut().books.is_some()
+    });
+    (dir, ctx, shell)
+}
+
+fn until(
+    ctx: &egui::Context,
+    shell: &mut Shell,
+    what: &str,
+    done: impl Fn(&mut Shell, &TreeUpdate) -> bool,
+) {
     let start = Instant::now();
-    while shell.app_ctx_mut().books.is_none() {
+    loop {
+        let tree = frame(ctx, shell, Vec::new());
+        if done(shell, &tree) {
+            return;
+        }
         assert!(
             start.elapsed() < Duration::from_secs(20),
-            "the company opens"
+            "not in 20 s: {what}"
         );
-        frame(&ctx, &mut shell, Vec::new());
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// Whether a label or value on screen holds `text`.
+fn says(tree: &TreeUpdate, text: &str) -> bool {
+    tree.nodes.iter().any(|(_, n)| {
+        n.label().is_some_and(|l| l.contains(text)) || n.value().is_some_and(|v| v.contains(text))
+    })
+}
+
+#[test]
+fn a_blank_journal_says_nothing_of_debit_and_credit() {
+    // Two empty sides are equal, but nothing has been entered that could agree.
+    let (_dir, ctx, mut shell) = sample();
     press(&ctx, &mut shell, Key::F7, Modifiers::NONE);
     let tree = frame(&ctx, &mut shell, Vec::new());
-    let says = |text: &str| {
-        tree.nodes
-            .iter()
-            .any(|(_, n)| n.label() == Some(text) || n.value() == Some(text))
-    };
-    assert!(says("Narration"), "the journal is open");
-    assert!(!says("Debit and credit agree."));
+    assert!(says(&tree, "Narration"), "the journal is open");
+    assert!(!says(&tree, "Debit and credit agree."));
+}
+
+#[test]
+fn home_opened_from_a_screen_on_top_of_home_is_not_a_second_home() {
+    // The setup wizard opened from the company switch ends on the new company's Home.
+    let mut stack = ScreenStack::new(Box::new(GatewayScreen::new()));
+    stack.push(Box::new(TdsScreen::new(date!(2026 - 11 - 21))));
+    stack.apply(ScreenAction::Replace(Box::new(GatewayScreen::new())));
+    assert_eq!(stack.depth(), 1);
+}
+
+#[test]
+fn an_open_day_book_shows_a_voucher_as_it_is_after_it_is_cancelled() {
+    // "never a wrong number": the purchase keeps its number and has no amount once cancelled, but
+    // the open day book went on showing 1,18,000.00.
+    let (_dir, ctx, mut shell) = sample();
+    press(&ctx, &mut shell, Key::D, Modifiers::NONE);
+    until(&ctx, &mut shell, "the day book", |_, tree| {
+        says(tree, "1,18,000.00")
+    });
+    press(&ctx, &mut shell, Key::J, Modifiers::NONE);
+    press(&ctx, &mut shell, Key::X, Modifiers::ALT);
+    until(&ctx, &mut shell, "the question", |_, tree| {
+        says(tree, "Cancel the voucher")
+    });
+    press(&ctx, &mut shell, Key::Enter, Modifiers::NONE);
+    until(&ctx, &mut shell, "the cancelled row", |_, tree| {
+        says(tree, "PB/0144") && says(tree, "Typed, Cancelled") && !says(tree, "1,18,000.00, Rohan")
+    });
 }

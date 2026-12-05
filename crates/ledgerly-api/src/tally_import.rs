@@ -166,6 +166,7 @@ impl Api {
         };
         let today = self.clock().now().date();
         let period = import_range(books_begin, today)?;
+        self.guard_kept_here("import")?;
         let capture = self.capture_dir();
         let imported = match import_company(transport, company, period, &capture, cancel)? {
             Outcome::Value(imported) => imported,
@@ -222,6 +223,7 @@ impl Api {
         }
         let today = self.clock().now().date();
         let period = import_range(base.company.books_begin, today)?;
+        self.guard_kept_here("import")?;
         let capture = self.capture_dir();
         let imported =
             match repull_company(transport, company, period, &capture, cancel, &base, lock)? {

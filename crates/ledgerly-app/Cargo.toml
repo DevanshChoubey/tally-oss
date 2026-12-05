@@ -41,3 +41,7 @@ rusqlite.workspace = true
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "type_ahead"
+harness = false

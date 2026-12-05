@@ -141,6 +141,7 @@ impl SqliteStore {
             | StoreError::Unsupported { .. }
             | StoreError::SchemaTooNew { .. }
             | StoreError::NotACompanyFile(_)
+            | StoreError::Moved
             | StoreError::ChainBroken(_)
             | StoreError::NotBuilt(_)
             | StoreError::Encrypted(_)

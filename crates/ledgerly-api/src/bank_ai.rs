@@ -256,14 +256,14 @@ impl Api {
             bank_date: ask.question.date,
         };
         let base = draft_activity(&stored);
-        self.execute_with(Command::ConfirmBankMatch(matched), |_| {
+        self.execute_with(Command::ConfirmBankMatch(matched), None, |_| {
             vec![Event::AiActivityRecorded(AiActivity {
                 kind: AiActivityKind::DraftAccepted {
                     draft,
                     voucher: None,
                     human_edits_json: None,
                 },
-                ..base
+                ..base.clone()
             })]
         })
     }

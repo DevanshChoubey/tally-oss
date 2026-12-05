@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 
 use crate::backup::{master_key, side_text};
 use crate::load::{Replay, postings_of};
+use crate::shared::Head;
 use crate::{AuditMeta, AuditRecord, CommitReceipt, Event, SqliteStore, StoreError};
 
 /// `prev_hash` of the first record: 32 zero bytes.
@@ -58,44 +59,69 @@ pub fn commit_events(
     events: &[Event],
     meta: &AuditMeta,
 ) -> Result<CommitReceipt, StoreError> {
+    commit_on(store, None, events, meta)
+}
+
+/// [`commit_events`], only when the log stands at `expected` (when given): else
+/// [`StoreError::Moved`]. The head is read under the write lock.
+pub(crate) fn commit_on(
+    store: &mut SqliteStore,
+    expected: Option<Head>,
+    events: &[Event],
+    meta: &AuditMeta,
+) -> Result<CommitReceipt, StoreError> {
     store.check_vault_unchanged()?;
-    let meta_blob = encode(meta, "audit metadata")?;
     let tx = store
         .conn
         .transaction_with_behavior(TransactionBehavior::Immediate)?;
     let (mut last_seq, mut last_hash) = read_head(&tx)?;
+    if expected.is_some_and(|at| (at.seq.0, at.hash) != (last_seq, last_hash)) {
+        return Err(StoreError::Moved);
+    }
     let project = projections_enabled(&tx)?;
     let mut seqs = Vec::with_capacity(events.len());
-    {
-        let mut insert = tx.prepare_cached(
-            "INSERT INTO events(seq, prev_hash, hash, meta, event) VALUES (?1, ?2, ?3, ?4, ?5)",
-        )?;
-        for event in events {
-            let seq = last_seq
-                .checked_add(1)
-                .ok_or_else(|| StoreError::Encoding("event sequence number overflow".to_owned()))?;
-            let seq_id = EventSeq(seq);
-            let hash = record_hash(seq_id, &last_hash, meta, event)?;
-            insert.execute(rusqlite::params![
-                seq_to_sql(seq)?,
-                last_hash,
-                hash,
-                meta_blob,
-                encode(event, "event")?
-            ])?;
-            if project {
-                project_event(&tx, seq, event)?;
-            }
-            keep_company(&tx, event)?;
-            seqs.push(seq_id);
-            last_seq = seq;
-            last_hash = hash;
-        }
+    for event in events {
+        let seq = last_seq
+            .checked_add(1)
+            .map(EventSeq)
+            .ok_or_else(|| StoreError::Encoding("event sequence number overflow".to_owned()))?;
+        let record = AuditRecord {
+            seq,
+            prev_hash: last_hash,
+            hash: record_hash(seq, &last_hash, meta, event)?,
+            meta: meta.clone(),
+            event: event.clone(),
+        };
+        append(&tx, &record, project)?;
+        seqs.push(seq);
+        (last_seq, last_hash) = (seq.0, record.hash);
     }
     tx.commit()?;
     store.persist()?;
     tracing::debug!(count = seqs.len(), head = last_seq, "events committed");
     Ok(CommitReceipt { seqs, last_hash })
+}
+
+/// Writes one record of the log, and what it changes in the tables kept beside the log.
+pub(crate) fn append(
+    tx: &Connection,
+    record: &AuditRecord,
+    project: bool,
+) -> Result<(), StoreError> {
+    tx.prepare_cached(
+        "INSERT INTO events(seq, prev_hash, hash, meta, event) VALUES (?1, ?2, ?3, ?4, ?5)",
+    )?
+    .execute(rusqlite::params![
+        seq_to_sql(record.seq.0)?,
+        record.prev_hash,
+        record.hash,
+        encode(&record.meta, "audit metadata")?,
+        encode(&record.event, "event")?
+    ])?;
+    if project {
+        project_event(tx, record.seq.0, &record.event)?;
+    }
+    keep_company(tx, &record.event)
 }
 
 /// Writes the company record a [`COMPANY_RECORD_KEY`] change holds to the file's `meta` row, in the
@@ -191,7 +217,7 @@ fn decode_record(raw: &RawRecord) -> Result<AuditRecord, StoreError> {
 }
 
 /// Sequence number and hash of the newest record, or `(0, GENESIS_HASH)` for an empty log.
-fn read_head(conn: &Connection) -> Result<(u64, [u8; 32]), StoreError> {
+pub(crate) fn read_head(conn: &Connection) -> Result<(u64, [u8; 32]), StoreError> {
     let row: Option<(i64, [u8; 32])> = conn
         .query_row(
             "SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1",

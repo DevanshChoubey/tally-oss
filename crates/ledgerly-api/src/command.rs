@@ -306,7 +306,7 @@ fn check_post(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     check_stock_journal(v, books)?;
     check_tracking(v, books)?;
     check_orders(v, books)?;
-    check_counts_with(books, |vouchers| {
+    check_counts_with(books, !v.inventory_lines.is_empty(), |vouchers| {
         let mut new = v.clone();
         if vouchers.contains_key(&new.id) {
             // An id the engine assigns on posting: any free id does for the projection.
@@ -332,10 +332,19 @@ fn check_alter(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     check_orders_with(books, |vouchers| {
         vouchers.insert(v.id, v.clone());
     })?;
-    check_counts_with(books, |vouchers| {
+    let stock = !v.inventory_lines.is_empty() || has_stock(books, v.id);
+    check_counts_with(books, stock, |vouchers| {
         vouchers.insert(v.id, v.clone());
     })?;
     Ok(())
+}
+
+/// Whether the saved voucher `id` has stock lines.
+fn has_stock(books: &Books, id: ledgerly_core::VoucherId) -> bool {
+    books
+        .vouchers
+        .get(&id)
+        .is_some_and(|v| !v.inventory_lines.is_empty())
 }
 
 /// The stock checks before a voucher is cancelled (round s25).
@@ -346,7 +355,7 @@ fn check_cancel(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), Engin
             v.status = ledgerly_model::VoucherStatus::Cancelled;
         }
     })?;
-    check_counts_with(books, |vouchers| {
+    check_counts_with(books, has_stock(books, id), |vouchers| {
         if let Some(v) = vouchers.get_mut(&id) {
             v.inventory_lines.clear();
         }
@@ -359,7 +368,7 @@ fn check_delete(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), Engin
     check_orders_with(books, |vouchers| {
         vouchers.remove(&id);
     })?;
-    check_counts_with(books, |vouchers| {
+    check_counts_with(books, has_stock(books, id), |vouchers| {
         vouchers.remove(&id);
     })?;
     Ok(())
@@ -387,10 +396,18 @@ fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
 /// Refuses a voucher change that leaves a physical stock count the stock engine cannot apply
 /// (round s25, `ledgerly_store::stock_load`): an excess over the book quantity, whose value no
 /// page gives, or a negative count. `change` edits a copy of the books' vouchers.
+///
+/// `stock` says whether the change adds, alters or removes stock lines: one that does not leaves
+/// every count as it was, and the copy is not made (a copy of a large company's vouchers costs
+/// more than the rest of a save).
 fn check_counts_with(
     books: &Books,
+    stock: bool,
     change: impl FnOnce(&mut std::collections::BTreeMap<ledgerly_core::VoucherId, Voucher>),
 ) -> Result<(), EngineError> {
+    if !stock {
+        return Ok(());
+    }
     let mut vouchers = books.vouchers.clone();
     change(&mut vouchers);
     check_counts(&books.masters, &vouchers)

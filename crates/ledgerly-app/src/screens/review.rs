@@ -745,7 +745,7 @@ impl ReviewScreen {
             None => {}
         }
         self.poll_draft_decision();
-        if !self.want {
+        if !self.want && !self.latest.is_stale() {
             return;
         }
         self.want = false;

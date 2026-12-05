@@ -3075,7 +3075,8 @@ impl ItemInvoiceScreen {
                 .into_iter()
                 .map(Command::CreateBatch)
                 .collect();
-            self.posting = Some(submit::send_voucher(worker, batches, voucher));
+            let shown = self.extras.number_shown(&voucher);
+            self.posting = Some(submit::send_shown_voucher(worker, batches, voucher, shown));
             self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
         }
     }
@@ -3104,7 +3105,11 @@ impl ItemInvoiceScreen {
             CommandReply::Unsupported(u) => {
                 self.save_failed(&format!("not supported yet: {} ({})", u.what, u.reason));
             }
-            CommandReply::Failed(reason) => self.save_failed(&reason),
+            CommandReply::Failed(reason) => {
+                // The number may be taken: the screen asks for the next one again.
+                self.extras.forget_number();
+                self.save_failed(&reason);
+            }
         }
     }
 }

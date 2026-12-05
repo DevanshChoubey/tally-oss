@@ -48,5 +48,5 @@ fn with_no_other_company_the_switch_offers_to_create_one() {
     let switch = StartScreen::new(dir.path().to_path_buf(), Vec::new()).for_switch(None);
     let tr = ledgerly_app::i18n::Tr::default();
     let keys: Vec<String> = switch.keys(&tr).into_iter().map(|k| k.keys).collect();
-    assert_eq!(keys, ["", "Ctrl+N", "Esc"]);
+    assert_eq!(keys, ["", "Ctrl+N", "Ctrl+J", "Esc"]);
 }

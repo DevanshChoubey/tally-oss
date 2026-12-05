@@ -321,6 +321,8 @@ fn ctrl_p_after_a_save_previews_the_invoice_and_esc_closes_it() {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     };
     // Lines typed and not saved: asks to save first.
     press(&mut screen, &mut app, Key::P);

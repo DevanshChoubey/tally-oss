@@ -243,6 +243,20 @@ pub fn send_voucher(
     before: Vec<Command>,
     voucher: ledgerly_model::Voucher,
 ) -> Ticket<CommandReply> {
+    send_shown_voucher(worker, before, voucher, None)
+}
+
+/// [`send_voucher`] from a screen that shows `shown` as the new voucher's number: when another
+/// computer took that number first, nothing is saved and the reply names the new number.
+#[must_use]
+pub fn send_shown_voucher(
+    worker: &ApiWorker,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+    shown: Option<String>,
+) -> Ticket<CommandReply> {
+    // A number the user typed is theirs, not the next one.
+    let shown = shown.filter(|_| voucher.number.is_none());
     worker.run(move |api| {
         let voucher = match api.apply_tax_at_source(voucher) {
             Ok(Outcome::Value(v)) => v,
@@ -253,7 +267,7 @@ pub fn send_voucher(
         };
         let mut last = CommandReply::Failed("nothing to send".to_owned());
         for cmd in before.into_iter().chain([Command::PostVoucher(voucher)]) {
-            last = match api.execute(cmd) {
+            last = match api.execute_shown(cmd, shown.as_deref()) {
                 Ok(Outcome::Value(result)) => {
                     if result.receipt.is_some() {
                         note_changed();

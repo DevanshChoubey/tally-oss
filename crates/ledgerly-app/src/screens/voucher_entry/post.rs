@@ -18,7 +18,13 @@ impl VoucherEntryScreen {
             return;
         };
         if let Some(voucher) = self.take_save_request() {
-            self.posting = Some(submit::send_voucher(worker, Vec::new(), voucher));
+            let shown = self.extras.number_shown(&voucher);
+            self.posting = Some(submit::send_shown_voucher(
+                worker,
+                Vec::new(),
+                voucher,
+                shown,
+            ));
             self.notice = Some(Notice::Info(self.tr.t("voucher.saving")));
         }
     }
@@ -48,7 +54,11 @@ impl VoucherEntryScreen {
             CommandReply::Unsupported(u) => {
                 self.save_failed(&format!("not supported yet: {} ({})", u.what, u.reason));
             }
-            CommandReply::Failed(reason) => self.save_failed(&reason),
+            CommandReply::Failed(reason) => {
+                // The number may be taken: the screen asks for the next one again.
+                self.extras.forget_number();
+                self.save_failed(&reason);
+            }
         }
     }
 

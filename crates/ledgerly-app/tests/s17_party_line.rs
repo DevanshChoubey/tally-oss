@@ -230,6 +230,8 @@ fn app_for(books: &Books) -> AppCtx {
         recent_dir: None,
         reset_to_home: false,
         opening: None,
+        shared: None,
+        joined: None,
     }
 }
 

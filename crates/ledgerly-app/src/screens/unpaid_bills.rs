@@ -26,7 +26,7 @@ use crate::{AppCtx, Screen, ScreenAction};
 
 /// Widths of the Bill, Dated, Bill value, Unpaid, Credit, 180th day and Reversal in columns; the
 /// Supplier column takes the rest.
-const WIDTHS: [f32; 7] = [110.0, 110.0, 130.0, 130.0, 110.0, 120.0, 130.0];
+const WIDTHS: [f32; 7] = [110.0, 110.0, 120.0, 120.0, 100.0, 110.0, 180.0];
 /// Space above and below a row's text (`td{padding:7px 10px}`).
 const ROW_PAD_Y: f32 = 7.0;
 /// A body line with no selection, hover or fill.
@@ -111,6 +111,9 @@ impl UnpaidBillsScreen {
     }
 
     fn tick(&mut self, worker: Option<&crate::worker::ApiWorker>) {
+        if self.wanted.is_none() && self.call.is_stale() {
+            self.wanted = Some(Wanted::Fetch);
+        }
         if let Some(worker) = worker
             && let Some(record) = self.wanted.take()
         {

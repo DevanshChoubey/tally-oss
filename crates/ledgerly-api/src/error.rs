@@ -31,6 +31,21 @@ pub enum ApiError {
     /// The store failed. When a commit failed, nothing was written.
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// Another computer saved a voucher under the number this voucher's screen shows. Nothing was
+    /// saved.
+    #[error(
+        "Voucher number {shown} is already used. The new number will be {given}. Save again to use it."
+    )]
+    NumberTaken {
+        /// The number the screen shows.
+        shown: String,
+        /// The number the voucher gets now.
+        given: String,
+    },
+    /// A company kept by another computer: that computer refused or did not answer, or it is the
+    /// one to do this on. The text says which.
+    #[error("{0}")]
+    Shared(String),
     /// A report engine rejected its parameters or its input.
     #[error(transparent)]
     Report(#[from] ReportError),
