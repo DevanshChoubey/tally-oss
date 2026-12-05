@@ -148,6 +148,7 @@ pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use ledgerly_print::cheque::ChequeLayout;
 pub use ledgerly_reports::budgets::{Budget, BudgetBasis, BudgetLine, BudgetTarget, CentreFigure};
 pub use ledgerly_reports::cheque_register::ChequeRange;
+pub use ledgerly_reports::trial_balance::LedgerClosing;
 pub use ledgerly_stock::manufacture::{BomFill, Manufactured};
 pub use ledgerly_stock::orders::Outstanding as OrderOutstanding;
 pub use ledgerly_stock::orders::PrecloseRequest;

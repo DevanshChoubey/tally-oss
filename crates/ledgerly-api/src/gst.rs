@@ -249,10 +249,19 @@ impl Api {
         match self.gstr1_hsn_split_with_pack(gstin, period, pack)? {
             Outcome::Value(split) => {
                 if let Some(gap) = split.b2b_gaps.iter().chain(&split.b2c_gaps).next() {
-                    return Ok(Outcome::unsupported(
-                        "GSTR-1 JSON",
-                        format!("voucher {}: {}", gap.voucher.0, gap.reason),
-                    ));
+                    // The voucher by its number, never its internal id.
+                    let number = match self.cached_books()? {
+                        Outcome::Value(books) => books
+                            .vouchers
+                            .get(&gap.voucher)
+                            .and_then(|v| v.number.clone()),
+                        Outcome::Unsupported(_) => None,
+                    };
+                    let reason = match number {
+                        Some(n) => format!("{n}: {}", gap.reason),
+                        None => gap.reason.clone(),
+                    };
+                    return Ok(Outcome::unsupported("GSTR-1 JSON", reason));
                 }
                 Ok(Outcome::Value(
                     ledgerly_gst_formats::gstr1::gstr1_to_json_with_hsn_tabs(

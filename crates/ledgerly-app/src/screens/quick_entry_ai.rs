@@ -967,7 +967,12 @@ fn balance_box(ui: &mut Ui, balance: &AccountBalance) {
 
 /// A balance as the mock's tax box shows it: the amount, with "Cr" when the account is
 /// overdrawn (a cash or bank account's balance is a debit otherwise).
-fn balance_text(b: ledgerly_core::SignedAmount) -> String {
+fn balance_text(b: ledgerly_api::LedgerClosing) -> String {
+    let b = match b {
+        // The engine's nil balance (TallyPrime's "Nil"), never an assumed zero.
+        ledgerly_api::LedgerClosing::Nil => return lit("Nil"),
+        ledgerly_api::LedgerClosing::Balance(b) => b,
+    };
     match b.side {
         DrCr::Dr => format::amount(b.amount),
         DrCr::Cr => format!("{} Cr", format::amount(b.amount)),

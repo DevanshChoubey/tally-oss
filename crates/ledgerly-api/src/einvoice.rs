@@ -66,7 +66,7 @@ impl Api {
             .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
         let Some(number) = v.number.as_deref() else {
             return Ok(Outcome::unsupported(
-                format!("e-invoice of voucher {}", id.0),
+                "e-invoice",
                 "the voucher has no number yet",
             ));
         };
@@ -104,7 +104,7 @@ impl Api {
             .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
         let Some(number) = v.number.as_deref() else {
             return Ok(Outcome::unsupported(
-                format!("e-invoice of voucher {}", id.0),
+                "e-invoice",
                 "the voucher has no number yet",
             ));
         };

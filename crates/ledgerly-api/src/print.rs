@@ -71,12 +71,17 @@ impl Api {
             .vouchers
             .get(&id)
             .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
+        // What is printed, by the voucher's number (never its internal id).
+        let what = voucher
+            .number
+            .as_deref()
+            .map_or_else(|| "print voucher".to_owned(), |n| format!("print {n}"));
         let voucher_type = books.masters.voucher_types.get(&voucher.type_id);
         let kind = match voucher_type {
             Some(t) => t.base,
             None => {
                 return Ok(Outcome::unsupported(
-                    format!("print voucher {}", id.0),
+                    what.clone(),
                     "the voucher's type is not in the books",
                 ));
             }
@@ -85,7 +90,7 @@ impl Api {
             Layout::TaxDocument => {
                 let Some(gst) = voucher.gst.as_ref() else {
                     return Ok(Outcome::unsupported(
-                        format!("print voucher {}", id.0),
+                        what.clone(),
                         "only sales invoices, credit notes and debit notes print, and this voucher has no GST block",
                     ));
                 };
@@ -100,17 +105,16 @@ impl Api {
             Layout::None => {
                 let name = voucher_type.map_or("", |t| t.name.as_str());
                 return Ok(Outcome::unsupported(
-                    format!("print voucher {}", id.0),
+                    what.clone(),
                     format!("a {name} voucher has no print layout"),
                 ));
             }
         };
         match rendered {
             Ok(doc) => Ok(Outcome::Value(doc)),
-            Err(PrintError::Unsupported { reason }) => Ok(Outcome::unsupported(
-                format!("print voucher {}", id.0),
-                reason,
-            )),
+            Err(PrintError::Unsupported { reason }) => {
+                Ok(Outcome::unsupported(what.clone(), reason))
+            }
             Err(other) => Err(ApiError::Print(other)),
         }
     }

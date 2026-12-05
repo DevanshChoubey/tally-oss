@@ -173,6 +173,13 @@ fn overlapping_ranges_and_ranges_on_other_ledgers_are_refused() {
     ]);
     assert_eq!(party.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&party.stderr).contains("is not a bank account"));
+    // s31: the reason names the ledger, never its internal number.
+    assert!(
+        String::from_utf8_lossy(&party.stderr)
+            .contains("Vardhaman Logistics is not a bank account"),
+        "{}",
+        String::from_utf8_lossy(&party.stderr)
+    );
     let backwards = ledgerly(&[
         "cheque-range",
         "add",

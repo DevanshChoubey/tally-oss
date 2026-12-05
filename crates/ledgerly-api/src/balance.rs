@@ -3,16 +3,14 @@
 //!
 //! Both figures are the trial balance's: the first over the books as they are, the second over a
 //! copy of the books with the draft added. A screen never adds a voucher's amount to a balance
-//! itself (rule C4). A ledger the trial balance has no row for (a nil balance is left out of it)
-//! gives `Unsupported` rather than an assumed zero.
+//! itself (rule C4). A nil balance (the trial balance leaves its row out) is the engine's own
+//! [`LedgerClosing::Nil`], worked out by the trial balance's computation, never a zero assumed from
+//! a missing row; only a ledger that is not in the books gives `Unsupported`.
 
-use ledgerly_core::{Date, LedgerId, Outcome, Period, SignedAmount, Unsupported, VoucherId};
+use ledgerly_core::{Date, LedgerId, Outcome, Period, VoucherId};
 use ledgerly_model::{Books, Posting, Scenario, Voucher};
-use ledgerly_reports::trial_balance::trial_balance;
-use ledgerly_reports::{
-    Cell, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter, ReportKind,
-    ReportParams, RowKind,
-};
+use ledgerly_reports::trial_balance::{LedgerClosing, ledger_closing};
+use ledgerly_reports::{ColumnSpec, Detail, ReportError, ReportFilter, ReportKind, ReportParams};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -21,9 +19,9 @@ use crate::facade::Api;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BalanceChange {
     /// The balance on the voucher's date, over the books as they are.
-    pub now: SignedAmount,
+    pub now: LedgerClosing,
     /// The balance on the voucher's date once the voucher is saved.
-    pub after: SignedAmount,
+    pub after: LedgerClosing,
 }
 
 impl Api {
@@ -83,7 +81,7 @@ fn ledger_balance(
     books: &Books,
     ledger: LedgerId,
     on: Date,
-) -> Result<Outcome<SignedAmount>, ApiError> {
+) -> Result<Outcome<LedgerClosing>, ApiError> {
     let period = Period::new(on, on).map_err(|e| ReportError::Invalid {
         field: "date".to_owned(),
         reason: e.to_string(),
@@ -98,48 +96,5 @@ fn ledger_balance(
         filter: ReportFilter::default(),
         exceptions_only: false,
     };
-    let report = match trial_balance(books, &params)? {
-        Outcome::Value(report) => report,
-        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-    };
-    Ok(row_amount(&report, ledger))
-}
-
-/// The one amount on `ledger`'s row of the report.
-fn row_amount(report: &Report, ledger: LedgerId) -> Outcome<SignedAmount> {
-    let missing = |why: &str| {
-        Outcome::Unsupported(Unsupported {
-            what: "ledger balance".to_owned(),
-            reason: format!(
-                "the trial balance {why} for ledger {}, so no balance is shown",
-                ledger.0
-            ),
-        })
-    };
-    let Some(row) = report
-        .rows
-        .iter()
-        .find(|r| r.kind == RowKind::Ledger && r.key == Some(DrillKey::Ledger(ledger)))
-    else {
-        return missing("has no row");
-    };
-    let mut found: Option<SignedAmount> = None;
-    for cell in &row.cells {
-        match cell {
-            Cell::Empty => {}
-            Cell::Amount(amount) => {
-                if found.is_some() {
-                    return missing("has amounts on both sides");
-                }
-                found = Some(*amount);
-            }
-            Cell::Unsupported(_)
-            | Cell::Provisional { .. }
-            | Cell::Signed(_)
-            | Cell::Qty(_)
-            | Cell::Text(_)
-            | Cell::Date(_) => return missing("has no plain amount"),
-        }
-    }
-    found.map_or_else(|| missing("has an empty row"), Outcome::Value)
+    Ok(ledger_closing(books, &params, ledger)?)
 }

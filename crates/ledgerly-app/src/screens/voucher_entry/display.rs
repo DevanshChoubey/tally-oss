@@ -48,6 +48,31 @@ pub(super) fn format_balance(amount: SignedAmount) -> String {
     }
 }
 
+/// The engine's closing balance the way the foot box writes it: [`format_balance`], or "Nil" for
+/// the engine's nil balance (never an assumed zero).
+pub(super) fn format_closing(c: ledgerly_api::LedgerClosing) -> String {
+    match c {
+        ledgerly_api::LedgerClosing::Nil => crate::i18n::lit("Nil"),
+        ledgerly_api::LedgerClosing::Balance(b) => format_balance(b),
+    }
+}
+
+/// The same balance with the rupee sign and its side, or "nil" (the line under the Account field).
+pub(super) fn format_closing_signed(c: ledgerly_api::LedgerClosing) -> String {
+    match c {
+        ledgerly_api::LedgerClosing::Nil => crate::i18n::t("invoice.balance_nil"),
+        ledgerly_api::LedgerClosing::Balance(b) => format!("\u{20b9}{}", format_signed(b)),
+    }
+}
+
+/// Whether the balance is below zero (a credit on a cash or bank account).
+pub(super) fn overdrawn(c: ledgerly_api::LedgerClosing) -> bool {
+    match c {
+        ledgerly_api::LedgerClosing::Nil => false,
+        ledgerly_api::LedgerClosing::Balance(b) => b.side == DrCr::Cr && !b.amount.is_zero(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,5 +91,18 @@ mod tests {
             format_balance(SignedAmount::cr(Paise::new(3_600_000))),
             "-36,000.00"
         );
+    }
+
+    // derived: the engine's nil balance is written "Nil", TallyPrime's word for a zero balance
+    // (help.tallysolutions.com/docs/te9rel66/Reports/Display_Registers_Ledgers/Set_Opbalances_to_Zero.htm,
+    // read 2026-12-05); a nil balance is not overdrawn.
+    #[test]
+    fn a_nil_balance_is_written_nil_and_is_not_overdrawn() {
+        use ledgerly_api::LedgerClosing;
+        assert_eq!(format_closing(LedgerClosing::Nil), "Nil");
+        assert!(!overdrawn(LedgerClosing::Nil));
+        let cr = LedgerClosing::Balance(SignedAmount::cr(Paise::new(3_600_000)));
+        assert_eq!(format_closing(cr), "-36,000.00");
+        assert!(overdrawn(cr));
     }
 }
