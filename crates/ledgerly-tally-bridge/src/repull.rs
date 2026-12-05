@@ -248,6 +248,7 @@ fn coalesce(events: Vec<Event>) -> Result<Fresh, Unsupported> {
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
+            | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::MatchConfirmed(_)
             | Event::AiProposalRecorded(_)

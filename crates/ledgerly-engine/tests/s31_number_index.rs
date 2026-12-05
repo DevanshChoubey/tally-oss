@@ -366,6 +366,7 @@ fn apply(b: &mut Books, index: &mut NumberIndex, events: &[Event]) {
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
+            | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)) => panic!("unexpected event {other:?}"),
         };

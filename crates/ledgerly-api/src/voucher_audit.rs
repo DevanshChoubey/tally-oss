@@ -159,6 +159,7 @@ pub(crate) fn audit_of(records: &[AuditRecord], id: VoucherId) -> Option<Voucher
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
+            | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_) => {}
         }

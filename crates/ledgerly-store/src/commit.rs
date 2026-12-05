@@ -420,6 +420,7 @@ fn project_event(conn: &Connection, seq: u64, event: &Event) -> Result<(), Store
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
         | Event::AiActivityRecorded(_)
         | Event::EDocRecorded(_)
         | Event::AiProposalRecorded(_) => Ok(()),

@@ -333,6 +333,7 @@ fn vouchers_of(event: &Event) -> Vec<&Voucher> {
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
         | Event::AiActivityRecorded(_)
         | Event::EDocRecorded(_)
         | Event::MatchConfirmed(_)
@@ -513,6 +514,19 @@ fn describe(rec: &AuditRecord, books: &Books) -> (ObjectKey, String, String) {
         ),
         Event::AiActivityRecorded(activity) => ai_activity_row(rec.seq, activity),
         Event::EDocRecorded(e) => edoc_row(e, books),
+        Event::DuplicateDismissed { first, second } => {
+            let named = |id: &VoucherId| {
+                books
+                    .vouchers
+                    .get(id)
+                    .map_or_else(|| format!("voucher {}", id.0), |v| voucher_label(v, books))
+            };
+            (
+                ObjectKey::Voucher(*second),
+                named(second),
+                format!("Marked not a duplicate of {} (rule D-02)", named(first)),
+            )
+        }
         Event::AiProposalRecorded(proposal) => (
             ObjectKey::AiProposal(rec.seq),
             format!("assistant proposal by {}", proposal.model),
@@ -846,6 +860,7 @@ fn deleted_altered(
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
+            | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::MatchConfirmed(_)

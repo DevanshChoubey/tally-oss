@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Back up now, Check for updates and Import 2B / IMS JSON in the palette** (round s32). Back up
   now opens Backups and updates and takes the backup; Check for updates opens the Updates tab,
   where U checks; Import 2B / IMS JSON opens the GST returns on the 2B and IMS tab.
+- **Not a duplicate** (round s32). In Home's comparison of a possible double payment, Alt+D or
+  the "Not a duplicate" button records the answer in the company file; rule D-02 then skips the
+  pair, and the audit trail lists the decision.
 - **How long a bank match has waited** (round s32). Home and the Review queue say "1 h ago" after
   each bank match, counted from when its statement was imported.
 

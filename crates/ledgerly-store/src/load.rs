@@ -127,6 +127,7 @@ pub fn is_journal(event: &Event) -> bool {
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
         | Event::AiActivityRecorded(_)
         | Event::EDocRecorded(_)
         | Event::AiProposalRecorded(_) => true,
@@ -319,6 +320,7 @@ impl Replay {
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
+            | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::AiProposalRecorded(_) => Ok(()),

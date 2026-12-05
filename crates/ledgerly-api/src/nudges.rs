@@ -15,6 +15,8 @@ use ledgerly_core::{
 use ledgerly_gst::gstr1::Bucket;
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
 
+use ledgerly_store::Event;
+
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -118,7 +120,8 @@ impl Api {
     /// trimmed, single-spaced and lower-cased, and not empty; the dates are 30 days or fewer
     /// apart; and they do not settle different bills (the bill names on the debit lines match,
     /// or neither has any). Among payments with the same ledger, amount and narration, each is
-    /// compared with the one before it in date order, so a long run flags neighbouring pairs.
+    /// compared with the one before it in date order, so a long run flags neighbouring pairs. A
+    /// pair the user marked not a duplicate ([`Api::mark_not_duplicate`]) is skipped.
     ///
     /// # Errors
     /// [`ApiError::Stale`] after a saved change whose reload failed.
@@ -135,7 +138,7 @@ impl Api {
         let lock = self.lock_date();
         Ok(HomeNudges {
             gstr1: self.gstr1_due(books, today),
-            duplicates: duplicate_payments(books, today, lock),
+            duplicates: self.without_dismissed(duplicate_payments(books, today, lock))?,
         })
     }
 
@@ -148,9 +151,73 @@ impl Api {
         today: Date,
     ) -> Result<Outcome<Vec<DuplicatePayment>>, ApiError> {
         Ok(match self.cached_books()? {
-            Outcome::Value(books) => duplicate_payments(books, today, self.lock_date()),
+            Outcome::Value(books) => {
+                let found = duplicate_payments(books, today, self.lock_date());
+                self.without_dismissed(found)?
+            }
             Outcome::Unsupported(u) => Outcome::Unsupported(u),
         })
+    }
+
+    /// Records that the pair of payments `first` and `second`, which rule D-02 flags as of
+    /// `today`, is not a duplicate. The rule skips the pair from then on, on Home and in the
+    /// Review queue, and after the company file is opened again; the vouchers are unchanged and
+    /// the audit trail lists the decision. This is the mock's Alt+D, "Not a duplicate"
+    /// (`design/mock-v2/index.html`, `home.nudge-open`).
+    ///
+    /// A pair the rule does not flag as of `today` is not recorded: the answer says why.
+    ///
+    /// # Errors
+    /// - [`ApiError::Stale`] after a saved change whose reload failed.
+    /// - [`ApiError::Store`] when the decision cannot be committed.
+    pub fn mark_not_duplicate(
+        &mut self,
+        first: VoucherId,
+        second: VoucherId,
+        today: Date,
+    ) -> Result<Outcome<()>, ApiError> {
+        let flagged = match self.duplicate_payments_on(today)? {
+            Outcome::Value(pairs) => pairs
+                .iter()
+                .any(|p| p.first.id == first && p.second.id == second),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if !flagged {
+            return Ok(Outcome::Unsupported(Unsupported {
+                what: "not a duplicate".to_owned(),
+                reason: format!(
+                    "rule D-02 does not flag vouchers {} and {} as of {today}, so there is \
+                     nothing to answer",
+                    first.0, second.0
+                ),
+            }));
+        }
+        let actor = self.actor().clone();
+        self.commit_as(&[Event::DuplicateDismissed { first, second }], &actor)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// `found` without the pairs the user marked not a duplicate.
+    fn without_dismissed(
+        &self,
+        found: Outcome<Vec<DuplicatePayment>>,
+    ) -> Result<Outcome<Vec<DuplicatePayment>>, ApiError> {
+        let Outcome::Value(mut pairs) = found else {
+            return Ok(found);
+        };
+        let records = self.journal()?;
+        let dismissed: BTreeSet<(VoucherId, VoucherId)> = records
+            .iter()
+            .filter_map(|r| {
+                if let Event::DuplicateDismissed { first, second } = &r.event {
+                    Some((*first, *second))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        pairs.retain(|p| !dismissed.contains(&(p.first.id, p.second.id)));
+        Ok(Outcome::Value(pairs))
     }
 
     /// The GSTR-1 nudge, when the company has a single regular registration with GST on.

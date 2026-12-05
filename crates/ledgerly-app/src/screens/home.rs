@@ -50,7 +50,7 @@ use crate::i18n::Tr;
 use egui::{Event, InputState, Key, Modifiers, Rect, Ui};
 use ledgerly_api::{CUSTOMER_LATE_DAYS, DuplicatePayment, ReviewQueue};
 use ledgerly_core::format::format_inr;
-use ledgerly_core::{Date, Outcome, Paise};
+use ledgerly_core::{Date, Outcome, Paise, VoucherId};
 use ledgerly_model::BaseVoucherKind;
 
 use self::chart::Chart;
@@ -67,6 +67,9 @@ use crate::{AppCtx, Screen, ScreenAction};
 const GST_FOOTNOTE: &str = "GSTR-3B working, after accepted ITC";
 /// What a closing-balance footnote starts with.
 const CLOSING_PREFIX: &str = "Closing balance as of ";
+/// How long the toast after a "not a duplicate" decision stays, in seconds: the shell's toast
+/// time, so every toast reads the same.
+const SAID_SECONDS: f64 = 6.0;
 /// Smallest width of a KPI tile that still fits its figure, in points.
 pub const TILE_MIN_WIDTH: f32 = 200.0;
 /// Width from which the lower row shows its two panels side by side, in points (the mock's
@@ -648,6 +651,12 @@ pub struct HomeScreen {
     /// The possible duplicate whose comparison is open (`home.nudge-open`), as an index into
     /// `duplicates`.
     compare: Option<usize>,
+    /// A pair the user marked not a duplicate (Alt+D or the button), waiting for the worker.
+    dismiss_wanted: Option<(VoucherId, VoucherId)>,
+    /// The decision running on the API worker.
+    dismissing: Latest<Result<Outcome<()>, String>>,
+    /// What the last decision said, and when it was first drawn (the mock's toast).
+    said: Option<(String, Option<f64>)>,
     /// The review queue read running on the API worker, with the KPI refresh.
     review_latest: Latest<Result<ReviewQueue, String>>,
     /// The review queue's panel from the last read, shared with the Review screen's rows.
@@ -685,6 +694,9 @@ impl HomeScreen {
             nudges: Vec::new(),
             duplicates: Vec::new(),
             compare: None,
+            dismiss_wanted: None,
+            dismissing: Latest::default(),
+            said: None,
             selected: 0,
             review_latest: Latest::default(),
             review: None,
@@ -755,6 +767,7 @@ impl HomeScreen {
             }
             None => {}
         }
+        self.tick_dismiss(worker);
         let Some(as_of) = self.want.take() else {
             return;
         };
@@ -770,6 +783,61 @@ impl HomeScreen {
         self.review_latest.start(handle, move |api| {
             api.review_queue_on(today).map_err(|e| e.to_string())
         });
+    }
+
+    /// Shows the answer to a "not a duplicate" decision and sends a waiting one to `worker`. A
+    /// recorded decision refreshes the nudges, so the pair goes.
+    fn tick_dismiss(&mut self, worker: Option<&ApiWorker>) {
+        match self.dismissing.poll() {
+            Some(Done::Ready(Ok(Outcome::Value(())))) => {
+                self.said = Some((self.tr.t("home.cmp.dismissed"), None));
+                if self.want.is_none() {
+                    self.want = self.last_as_of;
+                }
+            }
+            Some(Done::Ready(Ok(Outcome::Unsupported(u)))) => {
+                self.notice = Some(crate::screens::wire::unsupported_text(&u));
+            }
+            Some(Done::Ready(Err(e))) => self.notice = Some(e),
+            Some(Done::Lost) => self.notice = Some(self.tr.t("home.err.worker_figures")),
+            None => {}
+        }
+        let Some((first, second)) = self.dismiss_wanted.take() else {
+            return;
+        };
+        let Some(handle) = worker else {
+            self.notice = Some(self.tr.t("home.err.no_company"));
+            return;
+        };
+        let today = crate::shell::navigate::today();
+        self.dismissing.start(handle, move |api| {
+            api.mark_not_duplicate(first, second, today)
+                .map_err(|e| e.to_string())
+        });
+    }
+
+    /// Closes the comparison and asks for its pair to be recorded as not a duplicate.
+    fn dismiss_open_pair(&mut self) {
+        if let Some(pair) = self.compare.and_then(|i| self.duplicates.get(i)) {
+            self.dismiss_wanted = Some((pair.first.id, pair.second.id));
+        }
+        self.compare = None;
+    }
+
+    /// Draws what the last decision said as a toast for [`SAID_SECONDS`], then drops it.
+    #[allow(clippy::float_arithmetic, reason = "the toast's age in seconds")]
+    fn draw_said(&mut self, ctx: &egui::Context) {
+        let Some((text, born)) = &mut self.said else {
+            return;
+        };
+        let now = ctx.input(|i| i.time);
+        let born = *born.get_or_insert(now);
+        if now - born > SAID_SECONDS {
+            self.said = None;
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        let _outcome = crate::ui::toast::toast(ctx, text, None);
     }
 
     /// What the screen shows now.
@@ -812,18 +880,21 @@ impl HomeScreen {
     }
 
     /// Reads the home keys for this frame. While the comparison is open it takes Ctrl+A (open the
-    /// day book) and Esc (close) and nothing else.
+    /// day book), Alt+D (not a duplicate) and Esc (close) and nothing else.
     fn handle_keys(&mut self, ui: &Ui) {
         if self.compare.is_some() {
-            let (investigate, close) = ui.ctx().input_mut(|i| {
+            let (investigate, not_duplicate, close) = ui.ctx().input_mut(|i| {
                 (
                     consume_exact(i, Key::A, Modifiers::CTRL),
+                    consume_exact(i, Key::D, Modifiers::ALT),
                     consume_exact(i, Key::Escape, Modifiers::NONE),
                 )
             });
             if investigate {
                 self.compare = None;
                 self.request_open(HomeTarget::DayBook);
+            } else if not_duplicate {
+                self.dismiss_open_pair();
             } else if close {
                 self.compare = None;
             }
@@ -861,6 +932,13 @@ impl HomeScreen {
         if let Some(target) = hit {
             self.request_open(target);
         }
+    }
+
+    /// What the last decision in the comparison said (the mock's toast after Alt+D), while it
+    /// is shown.
+    #[must_use]
+    pub fn said(&self) -> Option<&str> {
+        self.said.as_ref().map(|(text, _)| text.as_str())
     }
 
     /// The possible duplicate whose comparison is open, as an index into the nudges' list.
@@ -928,6 +1006,7 @@ impl Screen for HomeScreen {
         if self.compare.is_some() {
             return vec![
                 KeyHint::new("Ctrl+A", tr.t("home.compare.open_both")),
+                KeyHint::new("Alt+D", tr.t("home.compare.not_duplicate")),
                 KeyHint::new("Esc", tr.t("common.close")),
             ];
         }
@@ -1058,9 +1137,11 @@ impl Screen for HomeScreen {
                     self.compare = None;
                     self.request_open(HomeTarget::DayBook);
                 }
+                nudge_draw::DialogChoice::NotDuplicate => self.dismiss_open_pair(),
                 nudge_draw::DialogChoice::Close => self.compare = None,
             }
         }
+        self.draw_said(ui.ctx());
         ScreenAction::Stay
     }
 }

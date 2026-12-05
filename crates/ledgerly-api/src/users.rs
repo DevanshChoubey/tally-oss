@@ -281,6 +281,9 @@ fn needs(event: &Event) -> Vec<(Facility, Action, Option<Date>)> {
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
         | Event::EDocRecorded(_) => vec![(Facility::GstReturns, Action::Create, None)],
+        // Saying two payments are not a duplicate is a decision about vouchers, taken by whoever
+        // may alter them; the vouchers themselves are unchanged.
+        Event::DuplicateDismissed { .. } => vec![(Facility::Vouchers, Action::Alter, None)],
         // The assistant's own records say what was asked and answered; they change no books.
         Event::AiProposalRecorded(_) | Event::AiActivityRecorded(_) => Vec::new(),
     }

@@ -1,4 +1,6 @@
-use ledgerly_core::{BankStatementId, Date, EventSeq, LedgerId, OffsetDateTime, Paise, UserId};
+use ledgerly_core::{
+    BankStatementId, Date, EventSeq, LedgerId, OffsetDateTime, Paise, UserId, VoucherId,
+};
 use ledgerly_model::edoc::EDocEvent;
 use ledgerly_model::{AiActivity, BankMatch, MasterSnapshot, ProposalRecord, Voucher};
 use serde::{Deserialize, Serialize};
@@ -132,6 +134,14 @@ pub enum Event {
     /// IRN recorded or cancelled, an e-way bill recorded, extended or cancelled. Ledgerly does
     /// not call the portals; the user brings back their answer.
     EDocRecorded(EDocEvent),
+    /// The user said two payments rule D-02 flags are not a duplicate (round s32). The rule skips
+    /// the pair from then on; the vouchers themselves are unchanged.
+    DuplicateDismissed {
+        /// The earlier payment of the pair.
+        first: VoucherId,
+        /// The later payment of the pair.
+        second: VoucherId,
+    },
 }
 
 /// An action on a record in the GST portal's Invoice Management System, as stored.

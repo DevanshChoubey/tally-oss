@@ -23,19 +23,27 @@ Classes:
   say why instead of a number; zero records gives no IMS card.
 - **DELIBERATE** the GSTR-1 nudge uses the monthly due date, the 11th (CBIC Notification
   83/2020-Central Tax); QRMP dates are not modelled and no filing record exists.
-- **FIX** compare dialog has no "Adjust rule" or "Not a duplicate": the engine cannot record a
-  pair as not a duplicate; it adds a "Bank date" row in place of the mock's statement line number.
-  Round s32 audit: the stored "not a duplicate" decision (a new record the engine would keep) and
-  the bank rule an "Adjust rule" would open are our own feature, not a missing source; it waits for
-  a round.
+- **FIXED (round s32)** the compare dialog's "Not a duplicate" (button and Alt+D, as the mock's
+  `home.nudge-open`): the engine records the decision in the company file (`DuplicateDismissed`,
+  listed in the audit trail), rule D-02 skips the pair on Home and in the Review queue from then
+  on, and Home says 'Marked "not a duplicate". Rule D-02 will skip this pair.'
+  (`Api::mark_not_duplicate`; `ledgerly-api/tests/s9_nudges.rs`,
+  `ledgerly-app/tests/s32_not_duplicate.rs`). A pair the rule does not flag is not recorded.
+- **FIX** the compare dialog has no "Adjust rule": rule D-02 has no settings to open (window,
+  narration match), and it adds a "Bank date" row in place of the mock's statement line number.
+  Our own feature, not a missing source; it waits for a round.
 - **FIXED (round s32)** a bank match in the queue says how long it has waited ("1 h ago" after its
   source, on Home and in the Review queue): the Api counts from the record that stored its
   statement to its own clock, in whole minutes under an hour, hours under a day, then days
   (`ReviewItem::waiting`; `ledgerly-api/tests/w4_review.rs`, `ledgerly-app/tests/w4_review.rs`). A
   possible duplicate (rule D-02) has no age: it is worked out from the books each time, not
   stored.
-- **DELIBERATE** review decisions: Y and Ctrl+A accept the row, N and Alt+D hide it for the session
-  only, because the engine stores no rejection; feedback is a note, not a toast.
+- **DELIBERATE** review decisions: Y and Ctrl+A accept the row, N and Alt+D hide a bank match for
+  the session only, because the engine stores no rejection of a match; feedback is a note, not a
+  toast.
+- **FIX** N or Alt+D on a possible duplicate in the Review queue hides it for the session only;
+  the lasting "not a duplicate" is recorded from Home's comparison (round s32). Wiring the queue's
+  rejection to the same record waits for a round.
 - **DELIBERATE** the entry bar says "not connected in this build" where the mock says "runs on this
   computer"; claiming a model that is not there would be a false statement.
 - **FIX** a recent GSTR-1 row has no live detail ("3 sections ready, 1 needs correction").

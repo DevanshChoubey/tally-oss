@@ -805,6 +805,7 @@ fn changed_vouchers(events: &[Event]) -> std::collections::BTreeSet<VoucherId> {
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
+            | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::AiProposalRecorded(_) => None,

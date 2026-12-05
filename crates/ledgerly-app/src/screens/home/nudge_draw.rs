@@ -180,6 +180,8 @@ pub(super) enum DialogChoice {
     None,
     /// "Investigate": open the day book.
     Investigate,
+    /// "Not a duplicate": record that rule D-02 should skip the pair.
+    NotDuplicate,
     /// A click on the scrim.
     Close,
 }
@@ -265,9 +267,9 @@ fn amount_cell(ui: &mut Ui, amount: ledgerly_core::Paise, width: f32) {
 
 /// Draws the comparison of one possible duplicate: a scrim over the window and the dialog of the
 /// mock's `nudgeDialog` (`design/mock-v2/index.html` line 1091), so far as the engine gives the
-/// facts. The bank-line row, the bank check and the buttons "Adjust rule" and "Not a duplicate"
-/// are not drawn: the engine has no bank matching for these payments and no way to record that a
-/// pair is not a duplicate (`design/PARITY-GAPS.md`, "Home").
+/// facts. "Not a duplicate" records the user's answer (round s32). The bank-line row, the bank
+/// check and the button "Adjust rule" are not drawn: the engine has no bank matching for these
+/// payments and no rule settings to open (`design/PARITY-GAPS.md`, "Home").
 #[allow(
     clippy::float_arithmetic,
     reason = "placing the dialog and sharing its columns"
@@ -385,6 +387,19 @@ fn proposal(ui: &mut Ui, pair: &DuplicatePayment) -> DialogChoice {
                                 .color(t.text_2),
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            // Right to left: the mock's footer reads Investigate, then Not a
+                            // duplicate (`proposal()`, `.btn.danger` with Alt+D).
+                            if button_icon(
+                                ui,
+                                Some(Icon::X),
+                                &crate::i18n::t("home.cmp.not_duplicate"),
+                                Some("Alt+D"),
+                                ButtonKind::Danger,
+                            )
+                            .clicked()
+                            {
+                                choice = DialogChoice::NotDuplicate;
+                            }
                             if button_icon(
                                 ui,
                                 Some(Icon::Check),
