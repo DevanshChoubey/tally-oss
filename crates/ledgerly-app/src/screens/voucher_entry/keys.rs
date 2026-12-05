@@ -26,7 +26,19 @@ pub(super) enum KeyCmd {
     Escape,
     DiscardYes,
     DiscardNo,
+    /// Enter on the "Save?" question: yes.
+    SaveYes,
     TdsWorking,
+}
+
+/// The question on screen, which takes its own keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Asking {
+    Nothing,
+    /// "Discard?": Y or N.
+    Discard,
+    /// "Save?" after Enter on the narration: Enter or Esc.
+    Save,
 }
 
 pub(super) fn read_keys(
@@ -34,17 +46,38 @@ pub(super) fn read_keys(
     keymap: &Keymap,
     picker_open: bool,
     escape_wanted: bool,
-    confirming: bool,
+    asking: Asking,
 ) -> Vec<KeyCmd> {
     let mut out = Vec::new();
     ui.ctx().input_mut(|i| {
-        if confirming {
-            if i.consume_key(Modifiers::NONE, Key::Y) {
-                out.push(KeyCmd::DiscardYes);
+        match asking {
+            Asking::Discard => {
+                if i.consume_key(Modifiers::NONE, Key::Y) {
+                    out.push(KeyCmd::DiscardYes);
+                }
+                if i.consume_key(Modifiers::NONE, Key::N) {
+                    out.push(KeyCmd::DiscardNo);
+                }
             }
-            if i.consume_key(Modifiers::NONE, Key::N) {
-                out.push(KeyCmd::DiscardNo);
+            // The answer is taken here, not from the narration: the narration gave up the
+            // keyboard with the first Enter and takes it back a frame later, and an Enter that
+            // comes in that frame would be lost.
+            // Only a bare Enter: `consume_key` with no modifiers would also take Shift+Enter,
+            // which goes back a field.
+            Asking::Save => {
+                let bare = i.events.iter().position(|e| {
+                    matches!(
+                        e,
+                        egui::Event::Key { key: Key::Enter, pressed: true, modifiers, .. }
+                            if modifiers.is_none()
+                    )
+                });
+                if let Some(at) = bare {
+                    i.events.remove(at);
+                    out.push(KeyCmd::SaveYes);
+                }
             }
+            Asking::Nothing => {}
         }
         // Every key comes from the keymap, so a rebound key (spec 7) works here too. Consuming
         // the event keeps one press from reaching a widget as well.
@@ -84,6 +117,11 @@ impl VoucherEntryScreen {
     ) -> ScreenAction {
         match cmd {
             KeyCmd::Save => self.save(masters),
+            KeyCmd::SaveYes => {
+                self.accepting = false;
+                self.focus = Field::Narration;
+                self.submit(masters);
+            }
             KeyCmd::DeleteLine => self.delete_line(),
             KeyCmd::CreateMaster => self.begin_create(),
             KeyCmd::PickUp => self.shift_pick(picker_len, -1),

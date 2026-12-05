@@ -72,6 +72,10 @@ pub struct Joined {
     /// The time the books here are from, when the other computer stopped answering: nothing can be
     /// saved now.
     pub lost: Option<String>,
+    /// The time the books here are from, when the other computer started asking for a sign-in
+    /// (security control was switched on there): nothing more comes over until the company is
+    /// opened again with a user name and password.
+    pub sign_in: Option<String>,
 }
 
 impl Joined {
@@ -80,6 +84,7 @@ impl Joined {
         Self {
             address: api.company_file().display().to_string(),
             lost: None,
+            sign_in: None,
         }
     }
 }

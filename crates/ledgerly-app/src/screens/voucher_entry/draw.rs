@@ -13,7 +13,7 @@ use ledgerly_model::Masters;
 use super::amount::eval_amount;
 use super::display::{format_amount, format_balance, format_signed, side_label};
 use super::draft::{Balance, DraftRow, LedgerRef, MODES, mode_label, parse_mode};
-use super::keys::{UiEvent, read_keys};
+use super::keys::{Asking, UiEvent, read_keys};
 use super::kind::EntryKind;
 use super::search::PickerItem;
 use super::state::{Field, Notice, VoucherEntryScreen};
@@ -796,7 +796,13 @@ impl VoucherEntryScreen {
                 &self.keymap,
                 !items.is_empty(),
                 escape_wanted,
-                self.confirm_discard,
+                if self.confirm_discard {
+                    Asking::Discard
+                } else if self.accepting {
+                    Asking::Save
+                } else {
+                    Asking::Nothing
+                },
             )
         };
         let mut action = ScreenAction::Stay;

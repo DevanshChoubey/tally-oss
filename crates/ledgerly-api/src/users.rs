@@ -458,7 +458,10 @@ impl Api {
     ///   inactive user.
     /// - [`ApiError::Store`] when the stored hash cannot be read.
     pub fn sign_in(&mut self, name: &str, password: &Password) -> Result<UserAccount, ApiError> {
-        if !self.security_enabled() {
+        // A copy asks the computer that keeps the company, whose books may have security control
+        // switched on since the copy last heard from it (it gives nothing more until a user signs
+        // in); that computer refuses when there is nobody to sign in as.
+        if !self.security_enabled() && !self.is_shared_copy() {
             return Err(ApiError::Security(
                 "this company does not use security control; there is nobody to sign in as"
                     .to_owned(),

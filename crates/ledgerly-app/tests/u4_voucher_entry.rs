@@ -1750,3 +1750,42 @@ fn a_payment_and_a_journal_open_with_the_first_field_focused() {
         assert_eq!(s.focus(), Field::Ledger(0), "{t:?}");
     }
 }
+
+#[test]
+fn the_second_enter_saves_when_it_comes_in_the_very_next_frame() {
+    // provenance: derived, the same DESIGN.md section 4 rule ("`Enter` on narration asks
+    // \"Save?\" (`Enter` yes, `Esc` no)"). Seen in the running app (s30): a quick second Enter on
+    // the first save of a session was lost, because the narration takes the keyboard back only a
+    // frame after the first Enter.
+    let ctx = egui::Context::default();
+    let mut app = no_company_app(books());
+    let mut s = journal_at_narration(&ctx, &mut app);
+    frame(&ctx, &mut s, &mut app, key(Key::Enter, Modifiers::NONE));
+    assert!(s.take_save_request().is_none(), "the first Enter only asks");
+    frame(&ctx, &mut s, &mut app, key(Key::Enter, Modifiers::NONE));
+    let v = s.take_save_request().expect("the second Enter saves");
+    assert_eq!(v.ledger_lines.len(), 2);
+}
+
+#[test]
+fn shift_enter_on_the_save_question_goes_back_and_saves_nothing() {
+    // provenance: derived, design/mock-v2/DESIGN.md: "`Shift+Enter` moves back" (line 216), and
+    // only "`Enter` yes" answers the "Save?" question (section 4).
+    let ctx = egui::Context::default();
+    let mut app = no_company_app(books());
+    let mut s = journal_at_narration(&ctx, &mut app);
+    frame(&ctx, &mut s, &mut app, key(Key::Enter, Modifiers::NONE));
+    assert!(s.take_save_request().is_none(), "the first Enter only asks");
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    // Shift is held while Enter is pressed, as the window reports it.
+    let mut shifted = key(Key::Enter, Modifiers::SHIFT);
+    shifted
+        .events
+        .insert(0, Event::ModifiersChanged(Modifiers::SHIFT));
+    frame(&ctx, &mut s, &mut app, shifted);
+    for _ in 0..2 {
+        frame(&ctx, &mut s, &mut app, RawInput::default());
+    }
+    assert!(s.take_save_request().is_none(), "Shift+Enter saves nothing");
+    assert_eq!(s.focus(), Field::Amount(1));
+}

@@ -660,6 +660,11 @@ pub fn type_ahead(
     let k = kind(ui);
     let mut clicked = None;
     let width = below.width().clamp(LIST_WIDTH.0, LIST_WIDTH.1);
+    // The highlight is brought into view when it moves (or the list opens), not on every frame:
+    // that would hold the list at the highlight and undo every turn of the wheel.
+    let seen = id.with("picked-seen");
+    let moved = ui.ctx().data(|d| d.get_temp::<usize>(seen)) != Some(picked);
+    ui.ctx().data_mut(|d| d.insert_temp(seen, picked));
     // No fade: a list that fades in or out leaves a ghost of itself over the field below it for a
     // few frames after the keyboard has moved on.
     let shown = Area::new(id)
@@ -687,7 +692,7 @@ pub fn type_ahead(
                         .min_scrolled_height(LIST_ROWS * LIST_ROW_HEIGHT)
                         .show(ui, |ui| {
                             for (j, label) in entries.iter().enumerate() {
-                                if entry(ui, label, j == picked).clicked() {
+                                if entry(ui, label, j == picked, moved).clicked() {
                                     clicked = Some(j);
                                 }
                             }
@@ -697,8 +702,8 @@ pub fn type_ahead(
     (shown.response.rect, clicked)
 }
 
-/// One entry of the type-ahead.
-fn entry(ui: &mut Ui, label: &str, hi: bool) -> Response {
+/// One entry of the type-ahead; `reveal` scrolls a highlighted one into view.
+fn entry(ui: &mut Ui, label: &str, hi: bool, reveal: bool) -> Response {
     let t = tokens(ui);
     let (name, rest) = split_entry(label);
     let width = ui.available_width();
@@ -707,7 +712,9 @@ fn entry(ui: &mut Ui, label: &str, hi: bool) -> Response {
     let (row_rect, response) = ui.allocate_exact_size(vec2(width, LIST_ROW_HEIGHT), Sense::click());
     if hi {
         ui.painter().rect_filled(row_rect, RADIUS_XS, t.accent_soft);
-        response.scroll_to_me(None);
+        if reveal {
+            response.scroll_to_me(None);
+        }
     } else if response.hovered() {
         ui.painter().rect_filled(row_rect, RADIUS_XS, t.hover);
     }

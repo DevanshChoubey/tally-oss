@@ -31,6 +31,7 @@ use crate::i18n::Tr;
 use crate::open_company::OpenNote;
 use crate::screen::KeyHint;
 use crate::theme::TEXT_META;
+use crate::ui::badge::{BadgeKind, badge};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::card;
 use crate::ui::icon::Icon;
@@ -90,6 +91,8 @@ pub struct BackupScreen {
     restore_to: String,
     job: Option<Ticket<Done>>,
     notice: Option<(NoteKind, String)>,
+    /// The notice is a restore's outcome, whose first sentence is bold (index.html:3720-3721).
+    notice_lead: bool,
     pref_dir: Option<PathBuf>,
     update_on: bool,
     pref_error: Option<String>,
@@ -143,6 +146,7 @@ impl BackupScreen {
             restore_to: String::new(),
             job: None,
             notice: None,
+            notice_lead: false,
             pref_dir,
             update_on,
             pref_error,
@@ -262,6 +266,7 @@ impl BackupScreen {
             };
             self.job = None;
             let tr = crate::i18n::current();
+            self.notice_lead = matches!(done, Some(Done::Restored(_)));
             self.notice = match done {
                 Some(Done::Saved(Ok(()))) => Some((NoteKind::Ok, tr.t("backup.notice.saved"))),
                 Some(Done::Taken(Ok(path))) => Some((
@@ -692,13 +697,13 @@ impl BackupScreen {
                         para(ui, &tr.t("backup.none"), TEXT_META, t.text_2);
                         return;
                     }
-                    let rows: Vec<(String, String, String)> = loaded
+                    let rows: Vec<(String, (BadgeKind, String), String)> = loaded
                         .backups
                         .iter()
                         .map(|b| {
                             (
                                 taken_text(b),
-                                tr.t(kind_key(b.kind)),
+                                (kind_badge(b.kind), tr.t(kind_key(b.kind))),
                                 b.path
                                     .file_name()
                                     .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
@@ -716,7 +721,10 @@ impl BackupScreen {
                         .map(|(taken, kind, file)| {
                             vec![
                                 mock_table::text(taken),
-                                mock_table::text(kind),
+                                Box::new(move |ui: &mut egui::Ui| {
+                                    // The mock's `badge(kind, Manual ? 'b-n' : 'b-ok')`.
+                                    let _shown = badge(ui, kind.0, &kind.1);
+                                }) as mock_table::Cell<'_>,
                                 mock_table::muted(file),
                             ]
                         })
@@ -999,6 +1007,15 @@ fn frequency_key(frequency: BackupFrequency) -> &'static str {
     }
 }
 
+/// The badge a backup's kind wears in the list: grey for one taken by hand, green for a scheduled
+/// one (mock `badge(r[1], r[1]==='Manual' ? 'b-n' : 'b-ok')`).
+fn kind_badge(kind: BackupKind) -> BadgeKind {
+    match kind {
+        BackupKind::Manual => BadgeKind::Neutral,
+        BackupKind::Scheduled => BadgeKind::Ok,
+    }
+}
+
 fn kind_key(kind: BackupKind) -> &'static str {
     match kind {
         BackupKind::Manual => "backup.kind.manual",
@@ -1096,7 +1113,11 @@ impl Screen for BackupScreen {
                     return ScreenAction::Stay;
                 }
                 if let Some((kind, text)) = &self.notice {
-                    note(ui, *kind, text);
+                    if self.notice_lead {
+                        crate::ui::note::note_lead(ui, *kind, text);
+                    } else {
+                        note(ui, *kind, text);
+                    }
                     ui.add_space(12.0);
                 }
                 self.draw_backup(ui, ctx);

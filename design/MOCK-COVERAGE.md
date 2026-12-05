@@ -151,6 +151,38 @@ loaded and unsupported, masters empty and loading variants.
 - Audit: the integrity certificate's zero broken links is the mock's sample state, not a computed
   result.
 
+## Round s30 recapture (2026-12-05)
+
+Every registered app state was captured again in light, dark and high contrast (448 each, 1344 in
+all), all from commit 9863edad, with `design/app-captures/capture.sh` under Xephyr (the cold-start
+audit set with `--audit` earlier in the round). `design/COMPARE.md` pairs every one of them with the mock. New since S12b, each with a mock
+state captured in three themes: `lan.off`, `lan.on-empty`, `lan.on`, `lan.stop-ask`, `lan.join`,
+`lan.join-connecting`, `lan.join-wrong-code`, `lan.join-unreachable`, `lan.join-sign-in`,
+`lan.join-sign-in-wrong`, `lan.joined`, `home.host-lost`, `home.host-sign-in`, `journal.number-taken`,
+`payment.create-ledger`, `sales-invoice.create-item`.
+
+Mock states with no app capture (32 per theme):
+
+| Mock states | Why there is no app capture |
+|---|---|
+| `ask.*`, `ai.ask.loading`, `purchase-bill.*`, `quick-entry.*`, `bank.suggested-ledger`, `masters.suggested-ledger` (25) | The assistant's screens. Release 1.0.0 ships without AI (decision of 2026-11-26), so the app never reaches them; the `ai.*` states that show the AI-off cards are captured. |
+| `start.opening`, `company.loading` | The few frames while a company file opens; the capture tool cannot hold the open at that point without a file job it can pause. NOT CAPTURED. |
+| `tds.statement-27q`, `gst.gstr1-failed`, `gst.gstr1-unsupported`, `audit.failed`, `profit-and-loss.print-error` | Failure and one-form states with no fixture in the capture tool yet. NOT CAPTURED. |
+
+Differences found by looking at the pairs and fixed this round: the restore-refused capture opened
+two Backups screens (two crumbs), backups list their kind as a badge as the mock does, a bank line
+waiting for a match says "Unmatched", the mouse wheel scrolls a type-ahead list again (it was held
+at the highlighted entry); a restore's notice has its first sentence in bold, the toast opens with
+a check. The `lan.*`, `home.host-lost`, `home.host-sign-in` and `journal.number-taken` pairs were
+looked at in dark and high contrast as well: the same layout; `home.host-*` score low because Home's
+chart and nudges hold other fixture data. Of the lowest SSIM pairs, the two looked at
+(`small.sales-invoice.default`, `import.file-transactions`) differ in where the mock's page is
+scrolled, not in layout; the rest of the worst 20 (import, audit, pay heads, budgets) were not looked
+at one by one. Differences seen and left, each recorded in PARITY-GAPS: the bank screen has no "AI
+suggestions" or "Needs a new ledger" tab (no assistant in this release; the tab is NOT BUILT);
+neutral badges carry a ring glyph (DESIGN.md); the payroll fixture company has GST, bank
+reconciliation, inventory and bill-wise off, so its sidebar leaves those rows out (F-26).
+
 ## Sources (read 2026-11-25)
 
 Statute and rules (CBIC text, read as PDF text with pdftotext; not commentary):
