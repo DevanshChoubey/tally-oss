@@ -535,6 +535,8 @@ pub struct JoinScreen {
     never: Option<Sender<Result<Api, String>>>,
     error: Option<String>,
     opened: bool,
+    /// The address field has had the keyboard once.
+    focused: bool,
 }
 
 impl std::fmt::Debug for JoinScreen {
@@ -624,15 +626,22 @@ impl JoinScreen {
                 said(ui, NoteKind::Bad, Icon::Alert, error);
                 ui.add_space(12.0);
             }
+            let first = !std::mem::replace(&mut self.focused, true);
             ui.columns(2, |halves| {
                 let [left, right] = halves else { return };
-                field(
-                    left,
-                    &t("lan.address"),
-                    &mut self.address,
-                    "192.168.1.20:47115",
-                );
-                field(right, &t("lan.code"), &mut self.code, "");
+                let label = t("lan.address");
+                let address = field(left, &label, &mut self.address, "192.168.1.20:47115");
+                let code = field(right, &t("lan.code"), &mut self.code, "");
+                if first {
+                    address.request_focus();
+                }
+                // Enter on the address goes on to the code.
+                if address.lost_focus()
+                    && left.input(|i| i.key_pressed(Key::Enter))
+                    && self.code.trim().is_empty()
+                {
+                    code.request_focus();
+                }
             });
             ui.add_space(14.0);
             ui.horizontal(|ui| {
@@ -659,7 +668,7 @@ impl JoinScreen {
 }
 
 /// A labelled one-line field.
-fn field(ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str) {
+fn field(ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str) -> egui::Response {
     let ink = tokens(ui).text_2;
     ui.label(RichText::new(label).size(TEXT_META).color(ink));
     a11y::text_edit(
@@ -668,7 +677,7 @@ fn field(ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str) {
         crate::ui::form::line(text)
             .hint_text(hint)
             .desired_width(ui.available_width()),
-    );
+    )
 }
 
 impl Screen for JoinScreen {

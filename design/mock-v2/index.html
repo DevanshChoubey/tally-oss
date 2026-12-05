@@ -743,6 +743,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "debit-note.validation-error", "kind": "validation-error", "hash": "screen=debit-note&state=validation-error", "title": "Debit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
+ {"id":"journal.number-taken","kind":"validation-error","hash":"screen=journal&state=number-taken","title":"Journal, the number was taken","description":"Another computer saved JV/0033 first: the voucher says its new number and is saved again."},
  {"id":"journal.discard-ask","kind":"happy","hash":"screen=journal&state=discard-ask","title":"Journal, discard question","description":"Esc on a changed voucher: discard it or keep editing. Every voucher screen asks the same."},
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
  {"id": "journal.bill-wise", "kind": "happy", "hash": "screen=journal&state=bill-wise", "title": "Journal, bill-wise details", "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."},
@@ -751,6 +752,15 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "contra.validation-error", "kind": "validation-error", "hash": "screen=contra&state=validation-error", "title": "Contra, no account and zero amount", "description": "Neither account is picked and the amount is zero: both errors shown, Save blocked."},
  {"id": "bank-chooser.default", "kind": "happy", "hash": "screen=bank-chooser&state=default", "title": "Choose bank account", "description": "Two bank accounts: balances per books and whether a statement is imported, with Enter to open the one selected."},
  {"id": "start.recent", "kind": "happy", "hash": "screen=start&state=recent", "title": "Start, recent companies", "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."},
+ {"id":"lan.off","kind":"happy","hash":"screen=lan&state=off","title":"Several computers, not shared","description":"Share the open company with other computers on the network; a warning while security control is off."},
+ {"id":"lan.on-empty","kind":"empty","hash":"screen=lan&state=on-empty","title":"Several computers, shared","description":"The address and the code to type on the other computer; none has connected yet."},
+ {"id":"lan.on","kind":"happy","hash":"screen=lan&state=on","title":"Several computers, two connected","description":"The computers that work on the company, their users and since when."},
+ {"id":"lan.stop-ask","kind":"happy","hash":"screen=lan&state=stop-ask","title":"Stop sharing?","description":"Asked while other computers are connected."},
+ {"id":"lan.join","kind":"happy","hash":"screen=lan&state=join","title":"Open a shared company","description":"The address and the code the other computer shows."},
+ {"id":"lan.join-connecting","kind":"loading","hash":"screen=lan&state=join-connecting","title":"Open a shared company, connecting","description":"The other computer is asked for the company."},
+ {"id":"lan.join-wrong-code","kind":"validation-error","hash":"screen=lan&state=join-wrong-code","title":"Open a shared company, wrong code","description":"The code was not accepted."},
+ {"id":"lan.join-unreachable","kind":"error","hash":"screen=lan&state=join-unreachable","title":"Open a shared company, no answer","description":"Nothing answers at the address."},
+ {"id":"lan.joined","kind":"happy","hash":"screen=lan&state=joined","title":"A company on another computer","description":"What a computer that opened a shared company sees under Several computers."},
  {"id": "profit-and-loss.default", "kind": "happy", "hash": "screen=profit-and-loss&state=default", "title": "Profit and loss", "description": "Trading account (opening stock, purchases, direct expenses, gross profit against sales and closing stock) then profit and loss, by group; net profit equals the balance sheet's profit to date."},
  {"id": "profit-and-loss.provisional", "kind": "error", "hash": "screen=profit-and-loss&state=provisional", "title": "Profit and loss, provisional stock", "description": "A quantity below zero makes the closing stock Provisional; the figure is kept and marked, with the reason and a way to fix it."},
  {"id": "profit-and-loss.detailed", "kind": "happy", "hash": "screen=profit-and-loss&state=detailed", "title": "Profit and loss, detailed", "description": "Alt+F1 shows the ledgers under each group of the trading account and the profit and loss account."},
@@ -815,6 +825,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "security.encrypt", "kind": "happy", "hash": "screen=security&state=encrypt", "title": "Encrypt the company file", "description": "The vault password, typed twice."},
 {"id": "security.recovery-key", "kind": "happy", "hash": "screen=security&state=recovery-key", "title": "Recovery key, shown once", "description": "The file is encrypted; the recovery key is shown once and saved nowhere."},
 {"id": "home.auditor", "kind": "happy", "hash": "screen=home&state=auditor", "title": "Home, signed in as the auditor", "description": "The read-only banner above Home for the Auditor level; what the level disallows (voucher entry, New sale) is not shown."},
+ {"id":"home.host-lost","kind":"error","hash":"screen=home&state=host-lost","title":"Home, the sharing computer does not answer","description":"A shared company whose computer is gone: the books can be read as they were, nothing can be saved."},
 {"id": "ca.export", "kind": "happy", "hash": "screen=ca&state=export", "title": "Export to XML", "description": "Masters and vouchers written for another program's import, with everything left out listed."},
 {"id": "ca.sheet-import", "kind": "happy", "hash": "screen=ca&state=sheet-import", "title": "Import from a spreadsheet", "description": "Column mapping, a saved template and the preview with each exception beside its row."},
 {"id": "security.user-new", "kind": "happy", "hash": "screen=security&state=user-new", "title": "Create user", "description": "A user name, a security level and the password twice; Enter creates the user."},
@@ -1385,7 +1396,7 @@ const NAV = [
  ['Compliance',[['gst','GST returns','gst',''],['tds','TDS','file',''],['payroll','Payroll','users',''],['bank','Bank reconciliation','bank','']]],
  ['Settings',[['ai-settings','AI and privacy','shield',''],['keys','Keyboard map','kbd','?'],['backup','Backups and updates','db',''],['company','Company details','building','']]]];
 function renderShell(p,def,state){
-  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&!state.startsWith('switch'))||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
+  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&!state.startsWith('switch'))||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state))||(p.screen==='lan'&&/^join(-|$)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
@@ -1407,7 +1418,7 @@ function renderShell(p,def,state){
    (bare&&!['keys','ai-settings','setup'].includes(id)
      ?`<button disabled aria-disabled="true" title="Open a company first">${ic(i)}<span class="lbl">${esc(l)}</span>${k?kb(k):''}</button>`
      :`<button data-go="${hashFor(id)}" ${cur===id?'aria-current="page"':''} title="${esc(l)}${k?' ('+k+')':''}">${ic(i)}<span class="lbl">${esc(l)}</span>${cnt&&tier!=='off'&&qcount?`<span class="count">${qcount}</span>`:''}${k?kb(k):''}</button>`)).join('')).join('')+
-   `<div class="foot">Engine 0.1 mock · rule pack 2026.11 (illustrative)${bare?'':`<br>Saved on this computer ${ic('check')}`}</div>`;
+   `<div class="foot">Engine 0.1 mock · rule pack 2026.11 (illustrative)${bare?'':`<br>Saved on ${(p.screen==='lan'&&state==='joined')||state==='host-lost'?'another':'this'} computer ${state==='host-lost'?'':ic('check')}`}</div>`;
 }
 function renderKeys(list){
   const alt=document.body.dataset.mod;
@@ -1573,6 +1584,8 @@ SCREENS.home = {title:'Home',default:'default',
     const drop=['sales-invoice','purchase-bill','payment','receipt'];
     return auditorBanner()+html.replace(/<button data-go="([^"]*)">(.*?)<\/button>/g,(m,g)=>drop.some(d=>g===hashFor(d))?'':m);
   }
+  /* s30: a company shared by another computer, and that computer does not answer. */
+  if(st==='host-lost') return `<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span style="flex:1"><b>The computer that keeps this company does not answer.</b> You can read the books as they were at 11:32; nothing can be saved until it is back.</span><button class="btn">Connect again ${kb('Alt+R')}</button></div>`+SCREENS.home.render('default',p);
   if(st==='loading-unnamed') return skelCards('Loading Home'); /* no name is known, so no head names the company */
   if(st==='loading') return `${phead(null,'Opening Godavari Drip &amp; Pump Works','Loading balances and projections. Figures appear once they are worked out from the books.')}
     ${skelCards('Loading Home')}`;
@@ -3745,7 +3758,7 @@ function updatesPane(st){
    Alters the open company, as the product's Company menu does (Alt+K). The financial year never changes; the date
    the books begin, the state and a feature in use change only while the books allow it, and the engine says why not. */
 SCREENS.company={title:'Company details',default:'details',
- render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
+ render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn" data-go="${hashFor('lan')}">${ic('link')}Several computers</button><button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
   if(st==='loading')return head+`<div class="card pad">${skelGroup('Loading the company details',`<div class="skel-form">${[1,2,3,4,5,6].map(()=>`<div class="skel-fld"><div class="skel lbl"></div><div class="skel box"></div></div>`).join('')}</div>`)}</div>`;
   const bad=st==='refused';const off=bad;
   const note=bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('x')}<span>Inventory cannot be switched off: the books hold stock items.</span></div>`:'';
@@ -3760,6 +3773,45 @@ SCREENS.company={title:'Company details',default:'details',
  back(){return hashFor('home')},
  keys(st){return [['','Company details'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]}
 };
+/* ---------- several computers (s30) ----------
+   One computer keeps the company file and shares it; the others open it over the local network. Behaviour from the
+   product's help, read 2026-12-05: several users load one company at once, each on an isolated snapshot, and restore
+   and rewrite need exclusive access (tally-prime-server-faq); with automatic numbering the first to save gets the
+   number, and the next user is told "Voucher Number 1 already used! The new number will be 2!" and accepts again
+   (use-voucher-numbering-methods). The address and code below are made-up examples. */
+const LAN={addr:'192.168.1.20:47115',code:'7KQ4-M2XD-9RTB-HC6W-3PNE'};
+SCREENS.lan={title:'Several computers',default:'off',
+ render(st){
+  const sub='Work on one company from several computers on your own network. The company file stays on '+(st==='joined'?'the computer that shares it.':'this one.');
+  const head=phead([['Home',hashFor('home')],['Several computers']],'Several computers',sub);
+  if(st==='join'||st==='join-connecting'||st==='join-wrong-code'||st==='join-unreachable'){
+   const typed=st!=='join';
+   const note={'join-wrong-code':'The other computer did not accept this code. Read it again on the computer that shares the company.','join-unreachable':`No answer from ${LAN.addr}. Check that the other computer is on, that the company is shared there, and that both are on the same network.`}[st];
+   return `<div class="card pad" style="max-width:620px;margin:40px auto 0" id="lan-join"><h1 style="margin:0">Open a shared company</h1>
+    <p class="meta" style="margin:6px 0 14px">On the computer that keeps the company, open Several computers and share it. Type the address and the code it shows.</p>
+    ${note?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>${note}</span></div>`:''}
+    <div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>Address</label><input value="${typed?LAN.addr:''}" placeholder="192.168.1.20:47115" ${st==='join'?'style="outline:2px solid var(--accent);border-color:var(--accent)"':''}></div><div class="fld span2"><label>Code</label><input value="${typed?(st==='join-wrong-code'?LAN.code.replace('E','F'):LAN.code):''}" autocomplete="off"></div></div>
+    <div class="actions" style="margin-top:14px"><button class="btn primary" ${typed&&st!=='join-connecting'?'':'disabled'}>Open ${kb('Enter')}</button><button class="btn">Back ${kb('Esc')}</button></div>
+    ${st==='join-connecting'?`<div class="row t2" role="status" style="margin-top:12px">${ic('clock')}Connecting to ${LAN.addr}…</div>`:''}</div>`}
+  if(st==='joined') return head+`<div class="card pad" style="max-width:720px"><h2>${CO.name} is on another computer</h2>
+    <p class="meta">This computer works on the company kept at ${LAN.addr}. What you save is saved there, and every figure here comes from those books.</p>
+    <div class="actions" style="margin-top:12px"><button class="btn">Close the shared company ${kb('Alt+X')}</button></div></div>`;
+  if(st==='off') return head+`<div class="card pad" style="max-width:720px"><h2>This company is not shared</h2>
+    <p class="meta">Share it and other computers on your network can open it with the address and the code shown here. Nothing leaves your network, and sharing stops when you close Ledgerly.</p>
+    <div class="note warn" style="margin-top:12px">${ic('users')}<span>Security control is off: anyone with the code can read and change everything. Users and security gives each person a name and a level.</span></div>
+    <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('link')}Share this company ${kb('Enter')}</button></div></div>`;
+  const rows=st==='on-empty'?'':[['Counter','Ravi','10:42'],['Godown','Meera','11:15']].map(r=>`<tr><td>${r[0]}</td><td class="t2">${r[1]}</td><td class="t2">${r[2]}</td></tr>`).join('');
+  return head+`<div class="grid g2" style="align-items:start"><div class="card pad"><h2>Shared ${badge('On','b-ok','check')}</h2>
+    <p class="meta">On the other computer choose "Open a company shared by another computer", then type these.</p>
+    <table class="t" style="margin-top:8px"><tbody><tr><td class="t2">Address</td><td><b style="font-family:ui-monospace,monospace">${LAN.addr}</b></td></tr><tr><td class="t2">Code</td><td><b style="font-family:ui-monospace,monospace">${LAN.code}</b></td></tr></tbody></table>
+    <p class="meta" style="margin-top:8px">The code is new each time you share. Sharing stops when you open another company or close Ledgerly.</p>
+    ${st==='stop-ask'?`<div class="note warn" style="margin-top:12px" role="alertdialog">${ic('alert')}<div><b>Stop sharing?</b> 2 computers are working on this company. What they have saved is kept; a voucher they are still typing is not.<div class="actions" style="margin-top:8px"><button class="btn">Yes, stop ${kb('Enter')}</button><button class="btn">No ${kb('Esc')}</button></div></div></div>`:`<div class="actions" style="margin-top:12px"><button class="btn">Stop sharing ${kb('Alt+X')}</button></div>`}</div>
+   <div class="card"><h2 style="margin:0;padding:16px 16px 8px">Computers connected</h2>${rows?`<table class="t"><thead><tr><th>Computer</th><th>User</th><th>Since</th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="t2" style="padding:0 16px 16px;margin:0">No other computer has opened the company yet.</p>`}</div></div>`;
+ },
+ key(){return false},
+ back(st){return st.startsWith('join')&&st!=='joined'?hashFor('start'):hashFor('home')},
+ keys(st){return st==='joined'?[['','Several computers'],['Alt+X','Close company'],['Esc','Back']]:st.startsWith('join')?[['','Open a shared company'],['Enter','Open'],['Esc','Back']]:st==='off'?[['','Several computers'],['Enter','Share'],['Esc','Back']]:st==='stop-ask'?[['','Several computers'],['Enter','Stop sharing'],['Esc','Keep sharing']]:[['','Several computers'],['Alt+X','Stop sharing'],['Esc','Back']]}
+};
 /* S29 (UX review F-05): release 1.0.0 ships no keyboard presets and no AI, so setup has no step for either; the AI
    step comes back with AI_IN_RELEASE. Five steps: Start, Company, Features, Backup, Done. */
 const setupSteps=()=>[['welcome','Start'],['company','Company'],['features','Features'],...(AI_IN_RELEASE?[['ai','AI and privacy']]:[]),['backup','Backup'],['done','Done']];
@@ -3771,7 +3823,7 @@ SCREENS.setup={title:'Company setup',default:'welcome',
   const nav=(next,label)=>`<div class="actions" style="margin-top:22px;justify-content:space-between">${i>0?`<button class="btn" data-go="${hashFor('setup',setupSteps()[i-1][0])}" data-tx="setup-step">Back ${kb('Esc')}</button>`:'<span></span>'}${next?`<span style="display:flex;align-items:center;gap:10px">${st==='gstin-error'?'<span class="meta">Fix the GSTIN first.</span>':''}<button class="btn primary" data-go="${hashFor('setup',next)}" data-tx="setup-step" ${st==='gstin-error'?'disabled':''}>${label||'Continue'} ${kb('Enter')}</button></span>`:''}</div>`;
   let pane='';
   if(st==='welcome')pane=`<h1>Welcome to Ledgerly</h1><p class="t2" style="margin:6px 0 18px">Accounting, GST and bank reconciliation on your own computer. Your books are a file you own.</p>
-   <div class="grid g2">${optCard(true,'plus','Create a company','About 3 minutes. Name, GSTIN, financial year.')}${optCard(false,'upload','Import from another accounting app','A whole company from a running app, or masters and vouchers from an XML file. Create the company first; a summary shows what went in.','',hashFor('import'))}${optCard(false,'file','Open a Ledgerly file','From a backup or another computer.')}${optCard(false,'eye','Try the sample company','Godavari Drip & Pump Works, fictional data. Nothing you do there is kept.')}</div>${nav('company','Create a company')}`;
+   <div class="grid g2">${optCard(true,'plus','Create a company','About 3 minutes. Name, GSTIN, financial year.')}${optCard(false,'upload','Import from another accounting app','A whole company from a running app, or masters and vouchers from an XML file. Create the company first; a summary shows what went in.','',hashFor('import'))}${optCard(false,'file','Open a Ledgerly file','From a backup or another computer.')}${optCard(false,'eye','Try the sample company','Godavari Drip & Pump Works, fictional data. Nothing you do there is kept.')}</div><p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p>${nav('company','Create a company')}`;
   if(st==='company'||st==='gstin-error'||st==='company-composition'||st==='company-state-list'||st==='company-new'){const neu=st==='company-new';const bad=st==='gstin-error';const comp=st==='company-composition';const ta=st==='company-state-list';const g=gstinCheck(CO.gstin);
    pane=`<h1>Your company</h1><p class="t2" style="margin:6px 0 18px">You can change all of this later except the financial year start.</p><div class="vhead" style="padding:0;border:0">
     <div class="fld span2"><label>Company name</label><input value="${neu?'':esc(CO.name)}"></div><div class="fld"><label>Type</label><input value="${neu?'':'Partnership firm'}" placeholder="Choose…"></div><div class="fld"><label>City</label><input value="${neu?'':'Pune'}"></div>
@@ -4132,7 +4184,7 @@ SCREENS.journal = {title:'Journal',default:'default',
   const dr = [['freight',R(1840)]]; const cr = [[bw?'vardhaman':'purch', bad?R(1480):R(1840)]];
   const dsum = dr.reduce((a,l)=>a+l[1],0), csum = cr.reduce((a,l)=>a+l[1],0), diff = dsum-csum;
   const line = (led,amt,side,i)=>`<tr class="${i===(bw?1:0)?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(LED[led].name)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${esc(groupOf(LED[led].group).name)}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount" style="${bad&&side==='Cr'?'color:var(--bad)':''}"></td></tr>`;
-  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0033</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">${st==='number-taken'?'JV/0034':'JV/0033'}</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
    `<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
@@ -4140,6 +4192,7 @@ SCREENS.journal = {title:'Journal',default:'default',
     <tr><td class="n">${dr.length+cr.length+1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${bad||bw?'':'Freight inward on the Nilgiri consignment, moved from Purchases'}"></div>
      ${bad?errNote([`Debit and credit differ by ${inr(diff)}. Enter ${inr(diff)} more on the credit side to save.`]):''}
+     ${st==='number-taken'?`<div class="note bad" role="alert">${ic('alert')}<span>Not saved: Voucher number JV/0033 is already used. The new number will be JV/0034. Save again to use it.</span></div>`:''}
      ${st==='save-ask'?`<div class="note" role="status">${ic('info')}<span>Save? Enter yes · Esc no</span></div>`:''}</div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(dsum)}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(csum)}</span></div>
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num" style="${diff?'color:var(--bad)':''}">${inr(diff)}</span></div></div></div></div>
@@ -4593,23 +4646,23 @@ SCREENS.start = {title:'Start',default:'recent',
   if(st==='switch-empty') return `<div class="card pad" style="max-width:760px;margin:40px auto 0"><div class="spread"><h1 style="margin:0">Switch company</h1><span class="meta">F3 from any screen</span></div>
    <p class="meta" style="margin-top:6px">Every company in ~/Documents/Ledgerly, and the ones opened lately from elsewhere, A to Z.</p>
    <p style="margin-top:10px">There is no other company yet.</p>
-   <div class="actions" style="margin-top:16px"><button class="btn primary">Create company ${kb('Ctrl+N')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div></div>`;
+   <div class="actions" style="margin-top:16px"><button class="btn primary">Create company ${kb('Ctrl+N')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div><p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p></div>`;
   if(st==='switch') return `<div class="card pad" style="max-width:760px;margin:40px auto 0" id="switch"><div class="spread"><h1 style="margin:0">Switch company</h1><span class="meta">F3 from any screen</span></div>
    <p class="meta" style="margin-top:6px">Every company in ~/Documents/Ledgerly, and the ones opened lately from elsewhere, A to Z.</p>
    <table class="t" id="rc" style="margin-top:10px"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
     <tr data-row="godavari"><td><b>Godavari Drip &amp; Pump Works</b><div class="meta">Partnership firm · Maharashtra · open now</div></td><td class="t2">2026-27</td><td class="t2"><span class="row" style="gap:4px;color:var(--ok)">${ic('check')}Open now</span></td></tr>
     <tr class="sel" data-row="kaveri"><td><b>Kaveri Valley Traders</b><div class="meta">Company · Karnataka</div></td><td class="t2">2026-27</td><td class="t2">Not opened yet</td></tr>
     <tr data-row="narmada"><td><b>narmada-agro</b><div class="meta">Encrypted: the name shows once it is unlocked</div></td><td class="t2"></td><td class="t2">Not opened yet</td></tr></tbody></table>
-   <div class="actions" style="margin-top:16px"><button class="btn primary">Open selected ${kb('Enter')}</button><button class="btn">Create company ${kb('Ctrl+N')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div></div>`;
+   <div class="actions" style="margin-top:16px"><button class="btn primary">Open selected ${kb('Enter')}</button><button class="btn">Create company ${kb('Ctrl+N')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div><p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p></div>`;
   return `<div class="card pad" style="max-width:760px;margin:40px auto 0"><div class="spread"><h1 style="margin:0">Ledgerly</h1><span class="meta">Saved on this computer ${ic('check')}</span></div>
    <h2 style="margin:20px 0 8px">Recent companies</h2>
    <table class="t" id="rc"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
     <tr class="sel" data-row="godavari" data-go="${hashFor('home')}"><td><b>Godavari Drip &amp; Pump Works</b><div class="meta">Partnership firm · Maharashtra</div></td><td class="t2">2026-27</td><td class="t2">21 Nov 2026</td></tr></tbody></table>
-   <div class="actions" style="margin-top:16px"><button class="btn primary" data-go="${hashFor('home')}">Open selected ${kb('Enter')}</button><button class="btn" data-go="${hashFor('setup')}">Create company ${kb('Ctrl+N')}</button><button class="btn" data-go="${hashFor('import')}">Import from another app</button><button class="btn" data-cmd="open-file">Open a file</button></div></div>`;
+   <div class="actions" style="margin-top:16px"><button class="btn primary" data-go="${hashFor('home')}">Open selected ${kb('Enter')}</button><button class="btn" data-go="${hashFor('setup')}">Create company ${kb('Ctrl+N')}</button><button class="btn" data-go="${hashFor('import')}">Import from another app</button><button class="btn" data-cmd="open-file">Open a file</button></div><p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p></div>`;
  },
  key(k){return listKeys('#rc',k)},
  back(){return hashFor('home')},
- keys(st){return st==='opening'?[['','Opening the company']] /* only the shell's keys work while the file opens (UX review F-28) */:st==='switch-empty'?[['','Switch company'],['Ctrl+N','Create company'],['Esc','Back']]:st==='switch'?[['','Switch company'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create company'],['Esc','Back']]:[['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Esc','Quit']]}
+ keys(st){return st==='opening'?[['','Opening the company']] /* only the shell's keys work while the file opens (UX review F-28) */:st==='switch-empty'?[['','Switch company'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:st==='switch'?[['','Switch company'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:[['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Ctrl+J','Shared company'],['Esc','Quit']]}
 };
 
 /* reports. Hand check of the totals: Net profit equals the balance sheet's "Profit to date" (same ledgers,
@@ -4924,7 +4977,7 @@ function outstandingScreen(){
  },
  key(k){return listKeys('#ob',k)},
  back(){return hashFor('home')},
- keys(){return [['',st==='payables'?'Bills payable':'Bills receivable'],['J / K','Move'],['Enter','Open ledger'],['Esc','Back']]}
+ keys(st){return [['',st==='payables'?'Bills payable':'Bills receivable'],['J / K','Move'],['Enter','Open ledger'],['Esc','Back']]}
  };
 }
 SCREENS.outstanding = outstandingScreen();
