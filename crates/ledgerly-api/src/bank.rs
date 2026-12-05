@@ -371,7 +371,7 @@ impl Api {
     /// The id for a new statement: one more than the largest id stored, or logged by an older
     /// build as `StatementImported`, so an id is never reused.
     fn next_statement_id(&self) -> Result<BankStatementId, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let logged = records.iter().filter_map(|record| {
             if let Event::StatementImported(id) = &record.event {
                 Some(id.0)

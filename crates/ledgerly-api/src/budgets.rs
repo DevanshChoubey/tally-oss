@@ -12,7 +12,6 @@ use ledgerly_reports::budgets::{Budget, BudgetLine, BudgetTarget};
 use ledgerly_store::{AuditRecord, Event};
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The setting key of the budgets.
@@ -93,7 +92,7 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] when the stored
     /// list cannot be read.
     pub fn budgets(&self) -> Result<Vec<Budget>, ApiError> {
-        budgets_in(&read_all(self.store())?)
+        budgets_in(&self.journal()?)
     }
 
     /// Creates a budget with no lines, as an audited setting change.
@@ -224,7 +223,7 @@ impl Api {
     }
 
     fn store_budgets(&mut self, budgets: &[Budget]) -> Result<Outcome<()>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let before = last_text(&records).unwrap_or_default();
         let after = serde_json::to_string(budgets).map_err(|e| ApiError::BadSetting {
             key: BUDGETS_KEY.to_owned(),

@@ -122,6 +122,16 @@ pub fn moves_from_vouchers(
     Ok(carried)
 }
 
+/// The movements of one voucher that is not a physical count. `None` when it is one, or when its
+/// stock effect cannot be projected ([`moves_from_vouchers`] then says why).
+pub(crate) fn plain_moves(masters: &Masters, voucher: &Voucher) -> Option<Vec<StockMove>> {
+    match project(masters, voucher) {
+        Ok(Plan::Nothing) => Some(Vec::new()),
+        Ok(Plan::Moves(moves)) => Some(moves),
+        Ok(Plan::Count(_)) | Err(_) => None,
+    }
+}
+
 /// Which way a voucher kind moves goods.
 #[derive(Clone, Copy)]
 enum Direction {

@@ -64,7 +64,7 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the log cannot be read or the change cannot be committed.
     pub fn set_user_name(&mut self, user: UserId, name: &str) -> Result<(), ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let before = stored_name(&records, user);
         if before.as_deref() == Some(name) {
             return Ok(());
@@ -94,7 +94,7 @@ impl Api {
                 *on_behalf_of
             }
         };
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         Ok(stored_name(&records, user))
     }
 }

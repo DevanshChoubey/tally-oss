@@ -21,7 +21,6 @@ use serde::{Deserialize, Serialize};
 
 use super::TaxKind;
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// Setting key of the company's TDS deductor details.
@@ -367,7 +366,7 @@ impl Api {
         prefix: &str,
     ) -> Result<BTreeMap<LedgerId, T>, ApiError> {
         let mut latest: BTreeMap<u64, (String, String)> = BTreeMap::new();
-        for record in read_all(self.store())? {
+        for record in self.journal()?.into_owned() {
             match record.event {
                 Event::SettingChanged { key, after, .. } => {
                     if let Some(id) = key.strip_prefix(prefix).and_then(|s| s.parse::<u64>().ok()) {

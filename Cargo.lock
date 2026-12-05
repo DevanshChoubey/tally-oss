@@ -2493,6 +2493,7 @@ name = "ledgerly-conformance"
 version = "1.0.0"
 dependencies = [
  "criterion",
+ "ledgerly-api",
  "ledgerly-core",
  "ledgerly-engine",
  "ledgerly-gst",

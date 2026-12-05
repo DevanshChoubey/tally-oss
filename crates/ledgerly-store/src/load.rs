@@ -66,11 +66,78 @@ pub(crate) fn in_period(date: Date, period: Option<Period>) -> bool {
     }
 }
 
+/// Everything a program holds of an open company, from one pass over the log.
+#[derive(Debug)]
+pub struct Opened {
+    /// The books, or why they cannot be loaded ([`StoreError::Unsupported`] names the voucher).
+    pub books: Result<Books, StoreError>,
+    /// The records that are not about a master or a voucher: settings, locks, statements, matches,
+    /// returns and documents. They are few, however many vouchers there are.
+    pub journal: Vec<AuditRecord>,
+    /// The newest record read, 0 for an empty log.
+    pub last: EventSeq,
+}
+
+/// Loads the books and the journal.
+///
+/// # Errors
+/// As [`load_books`], except that an unsupported voucher is in [`Opened::books`].
+pub fn open_books(store: &SqliteStore) -> Result<Opened, StoreError> {
+    let company = store.company()?;
+    let mut journal = Vec::new();
+    let mut last = EventSeq(0);
+    let state = replay(store, |record| {
+        last = record.seq;
+        if is_journal(&record.event) {
+            journal.push(record.clone());
+        }
+    })?;
+    let books = match state.into_books(company, None) {
+        Err(e) if !matches!(e, StoreError::Unsupported { .. }) => return Err(e),
+        books => books,
+    };
+    Ok(Opened {
+        books,
+        journal,
+        last,
+    })
+}
+
+/// Whether an event belongs to [`Opened::journal`].
+#[must_use]
+pub fn is_journal(event: &Event) -> bool {
+    match event {
+        Event::MasterCreated(_)
+        | Event::MasterAltered { .. }
+        | Event::MasterDeleted(_)
+        | Event::VoucherPosted(_)
+        | Event::VoucherAltered { .. }
+        | Event::VoucherCancelled { .. }
+        | Event::VoucherDeleted { .. } => false,
+        Event::MatchConfirmed(_)
+        | Event::SettingChanged { .. }
+        | Event::PeriodLocked { .. }
+        | Event::StatementImported(_)
+        | Event::BankStatementStored { .. }
+        | Event::Gstr2bImported { .. }
+        | Event::ImsActionRecorded { .. }
+        | Event::Gstr3bFiled { .. }
+        | Event::AiActivityRecorded(_)
+        | Event::EDocRecorded(_)
+        | Event::AiProposalRecorded(_) => true,
+    }
+}
+
 /// Replays the whole event log into the company and the masters and vouchers it builds.
 pub(crate) fn load_all(
     store: &SqliteStore,
 ) -> Result<(ledgerly_model::Company, Replay), StoreError> {
     let company = store.company()?;
+    Ok((company, replay(store, |_| ())?))
+}
+
+/// Replays the whole event log, showing `see` every record.
+fn replay(store: &SqliteStore, mut see: impl FnMut(&AuditRecord)) -> Result<Replay, StoreError> {
     let mut state = Replay::default();
     let mut from = EventSeq(1);
     loop {
@@ -84,6 +151,7 @@ pub(crate) fn load_all(
             .checked_add(1)
             .ok_or_else(|| StoreError::Encoding("event sequence number overflow".to_owned()))?;
         for record in page {
+            see(&record);
             state.apply_record(record)?;
         }
         if count < PAGE {
@@ -91,7 +159,7 @@ pub(crate) fn load_all(
         }
         from = EventSeq(next);
     }
-    Ok((company, state))
+    Ok(state)
 }
 
 /// Masters and vouchers rebuilt from the events read so far.

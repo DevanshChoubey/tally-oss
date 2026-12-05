@@ -43,7 +43,6 @@ use ledgerly_gst_formats::gstr2b::{
 use ledgerly_gst_formats::gstr3b::Gstr3bTaxAmounts;
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 use crate::gst::Gstr3bWorking;
 use crate::recon::{last_import, same_gstin};
@@ -260,7 +259,7 @@ impl Api {
                 "taxable supplies of the month exceed 50 lakh rupees, so Rule 86B may cap the credit at 99 per cent of the tax; its exceptions are not checked".to_owned(),
             ));
         }
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let Some((_, json)) = last_import(&records, gstin, period) else {
             return Ok(unsupported(
                 "Needs GSTR-2B",

@@ -35,17 +35,22 @@
 //! read. [`Api::report`] and [`Api::execute`] then return `Outcome::Unsupported`, naming the
 //! voucher, and never an empty result.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use ledgerly_assist::provider::AiProvider;
-use ledgerly_core::{Clock, Date, Outcome, Unsupported, UserId, VoucherId};
+use ledgerly_core::{Clock, Date, EventSeq, Outcome, Unsupported, UserId, VoucherId};
 use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_ledgers::predefined_ledgers;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{Books, Company, MasterSnapshot};
 use ledgerly_reports::{Report, ReportParams};
-use ledgerly_store::{Actor, AuditMeta, Event, SqliteStore, Store, StoreError};
+use ledgerly_store::follow::{Followed, follow};
+use ledgerly_store::load::is_journal;
+use ledgerly_store::{
+    Actor, AuditMeta, AuditRecord, CommitReceipt, Event, SqliteStore, Store, StoreError,
+};
 
 use crate::bank::Statements;
 use crate::command::{self, Command, CommandResult};
@@ -72,6 +77,10 @@ pub struct Api {
     pub(crate) cache: Cache,
     /// The lock date in force, from the audit log.
     lock: Option<Date>,
+    /// The records [`Api::journal`] gives.
+    journal: Vec<AuditRecord>,
+    /// The newest record the books hold.
+    last: EventSeq,
     /// Bank statements imported in this session (card W5). Not kept in the company file, which
     /// records only the `StatementImported` id; see `bank.rs`.
     pub(crate) bank: Statements,
@@ -131,6 +140,8 @@ impl Api {
             actor,
             cache: Cache::Stale,
             lock: None,
+            journal: Vec::new(),
+            last: EventSeq(0),
             bank: Statements::default(),
             assistant: None,
             key_vault: None,
@@ -184,6 +195,8 @@ impl Api {
             actor: default_actor(),
             cache: Cache::Stale,
             lock: None,
+            journal: Vec::new(),
+            last: EventSeq(0),
             bank: Statements::default(),
             assistant: None,
             key_vault: None,
@@ -291,8 +304,8 @@ impl Api {
         self.guard_change(&events, &self.actor)?;
         let meta = audit_meta(&self.actor, self.clock);
         let receipt = self.store.commit(&events, &meta)?;
+        self.settle(&events, &receipt)?;
         let result = CommandResult::committed(&events, receipt);
-        self.reload()?;
         Ok(Outcome::Value(result))
     }
 
@@ -487,14 +500,14 @@ impl Api {
         &mut self,
         events: &[Event],
         actor: &Actor,
-    ) -> Result<Option<ledgerly_store::CommitReceipt>, ApiError> {
+    ) -> Result<Option<CommitReceipt>, ApiError> {
         if events.is_empty() {
             return Ok(None);
         }
         self.guard_change(events, actor)?;
         let meta = audit_meta(actor, self.clock);
         let receipt = self.store.commit(events, &meta)?;
-        self.reload()?;
+        self.settle(events, &receipt)?;
         Ok(Some(receipt))
     }
 
@@ -507,14 +520,14 @@ impl Api {
         &mut self,
         events: &[Event],
         reason: String,
-    ) -> Result<Option<ledgerly_store::CommitReceipt>, ApiError> {
+    ) -> Result<Option<CommitReceipt>, ApiError> {
         if events.is_empty() {
             return Ok(None);
         }
         let mut meta = audit_meta(&self.actor, self.clock);
         meta.reason = Some(reason);
         let receipt = self.store.commit(events, &meta)?;
-        self.reload()?;
+        self.settle(events, &receipt)?;
         Ok(Some(receipt))
     }
 
@@ -534,14 +547,14 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] on a read failure. The cache is then `Stale`.
     fn reload(&mut self) -> Result<(), ApiError> {
-        let records = match read_all(&self.store) {
-            Ok(records) => records,
+        let opened = match ledgerly_store::load::open_books(&self.store) {
+            Ok(opened) => opened,
             Err(e) => {
                 self.cache = Cache::Stale;
                 return Err(e.into());
             }
         };
-        let cache = match self.store.load_books(None) {
+        self.cache = match opened.books {
             Ok(books) => Cache::Ready(Box::new(books)),
             Err(StoreError::Unsupported { voucher, reason }) => {
                 Cache::Blocked(blocked(voucher, &reason))
@@ -551,10 +564,88 @@ impl Api {
                 return Err(e.into());
             }
         };
-        self.cache = cache;
-        self.lock = lock_date(&records);
-        self.session.refresh(&records);
+        self.journal = opened.journal;
+        self.last = opened.last;
+        self.read_journal();
         Ok(())
+    }
+
+    /// Re-reads what is kept from the journal: the lock date and the security settings.
+    fn read_journal(&mut self) {
+        self.lock = lock_date(&self.journal);
+        self.session.refresh(&self.journal);
+    }
+
+    /// The books after `events` were committed: the events applied to the books held, or the file
+    /// read again when that cannot give the same books.
+    ///
+    /// # Errors
+    /// As [`Api::reload`].
+    fn settle(&mut self, events: &[Event], receipt: &CommitReceipt) -> Result<(), ApiError> {
+        // Another program on the same file may have written before this commit.
+        let next = self.last.0.checked_add(1).map(EventSeq);
+        let alone = receipt.seqs.first().copied() == next;
+        let followed = match &mut self.cache {
+            Cache::Ready(books) if alone => {
+                matches!(follow(books, events), Ok(Followed::Current))
+            }
+            Cache::Ready(_) | Cache::Blocked(_) | Cache::Stale => false,
+        };
+        if !followed {
+            return self.reload();
+        }
+        if let (Some(first), Some(last)) = (receipt.seqs.first(), receipt.seqs.last()) {
+            if events.iter().any(is_journal) {
+                let records = match self.store.events(*first, events.len()) {
+                    Ok(records) => records,
+                    Err(e) => {
+                        self.cache = Cache::Stale;
+                        return Err(e.into());
+                    }
+                };
+                self.journal
+                    .extend(records.into_iter().filter(|r| is_journal(&r.event)));
+                self.read_journal();
+            }
+            self.last = *last;
+        }
+        #[cfg(debug_assertions)]
+        self.compare_with_the_log()?;
+        Ok(())
+    }
+
+    /// A debug build reads the whole log after every commit and refuses books that differ from it.
+    #[cfg(debug_assertions)]
+    fn compare_with_the_log(&mut self) -> Result<(), ApiError> {
+        let opened = ledgerly_store::load::open_books(&self.store)?;
+        let same = match (&self.cache, &opened.books) {
+            (Cache::Ready(held), Ok(books)) => **held == *books,
+            (Cache::Ready(_) | Cache::Blocked(_) | Cache::Stale, Ok(_) | Err(_)) => false,
+        };
+        if same && self.journal == opened.journal && self.last == opened.last {
+            return Ok(());
+        }
+        self.cache = Cache::Stale;
+        Err(
+            StoreError::Encoding("the books held differ from the log after a commit".to_owned())
+                .into(),
+        )
+    }
+
+    /// The records that are not about a master or a voucher (settings, locks, statements,
+    /// matches, returns, documents), oldest first.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the log has to be read and cannot be.
+    pub(crate) fn journal(&self) -> Result<Cow<'_, [AuditRecord]>, ApiError> {
+        match &self.cache {
+            Cache::Ready(_) | Cache::Blocked(_) => Ok(Cow::Borrowed(&self.journal)),
+            Cache::Stale => {
+                let mut records = read_all(&self.store)?;
+                records.retain(|r| is_journal(&r.event));
+                Ok(Cow::Owned(records))
+            }
+        }
     }
 }
 

@@ -43,7 +43,6 @@ use serde_json::Value;
 use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// Why an IRP response or bulk result could not be read.
@@ -665,7 +664,7 @@ impl Api {
 
     /// The state of `id` from its recorded events only.
     pub(crate) fn edoc_events_of(&self, id: VoucherId) -> Result<EDocStatus, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let events: Vec<&EDocEvent> = records
             .iter()
             .filter_map(|r| match &r.event {

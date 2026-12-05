@@ -17,7 +17,6 @@ use time::OffsetDateTime;
 use time::macros::format_description;
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The setting key under which the AI tier is stored.
@@ -80,7 +79,7 @@ impl Api {
     /// - [`ApiError::Store`] when the audit log cannot be read.
     /// - [`ApiError::UnknownAiTier`] when the last stored tier is a word this build does not know.
     pub fn ai_tier(&self) -> Result<Option<AiTier>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let last = records
             .iter()
             .rev()
@@ -130,8 +129,9 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the audit log cannot be read.
     pub fn ai_log(&self) -> Result<Vec<AiLogEntry>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         Ok(records
+            .into_owned()
             .into_iter()
             .filter_map(|record| match record.event {
                 Event::AiProposalRecorded(p) => Some(AiLogEntry {

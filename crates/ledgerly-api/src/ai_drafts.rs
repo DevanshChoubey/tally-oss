@@ -22,7 +22,6 @@ use time::OffsetDateTime;
 
 use crate::command::Command;
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
 
@@ -113,8 +112,12 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`] when the audit log cannot be read.
     pub fn ai_activity(&self) -> Result<Vec<AiActivityEntry>, ApiError> {
-        let records = read_all(self.store())?;
-        Ok(records.into_iter().filter_map(activity_of).collect())
+        let records = self.journal()?;
+        Ok(records
+            .into_owned()
+            .into_iter()
+            .filter_map(activity_of)
+            .collect())
     }
 
     /// The open drafts, oldest first.

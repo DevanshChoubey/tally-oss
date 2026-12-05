@@ -7,7 +7,6 @@ use ledgerly_core::Outcome;
 use ledgerly_store::Event;
 
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The setting key under which the filing frequency is stored.
@@ -59,7 +58,7 @@ impl Api {
     /// - [`ApiError::Store`] when the log cannot be read.
     /// - [`ApiError::UnknownGstFiling`] when the stored word is not one this build knows.
     pub fn gst_filing(&self) -> Result<Option<GstFiling>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         let last = records.iter().rev().find_map(|record| match &record.event {
             Event::SettingChanged { key, after, .. } if key == GST_FILING_KEY => Some(after),
             Event::SettingChanged { .. }

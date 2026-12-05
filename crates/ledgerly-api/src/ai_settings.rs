@@ -26,7 +26,6 @@ use ledgerly_store::Event;
 
 use crate::ai::AiTier;
 use crate::error::ApiError;
-use crate::events::read_all;
 use crate::facade::Api;
 
 /// The setting key of the local model file (its path, or empty for none).
@@ -472,7 +471,7 @@ impl Api {
 
     /// The last stored value of setting `key`, or `None` when it was never set.
     pub(crate) fn setting(&self, key: &str) -> Result<Option<String>, ApiError> {
-        let records = read_all(self.store())?;
+        let records = self.journal()?;
         Ok(records.iter().rev().find_map(|record| match &record.event {
             Event::SettingChanged { key: k, after, .. } if k == key => Some(after.clone()),
             Event::SettingChanged { .. }
