@@ -42,11 +42,10 @@ use std::fmt::Debug;
 use ledgerly_core::{Date, EventSeq, Period, VoucherId};
 use ledgerly_model::{BankMatch, Books, MasterSnapshot, Masters, Posting, Voucher, VoucherStatus};
 
-use crate::commit::read_events;
-use crate::{AuditRecord, Event, SqliteStore, StoreError};
+use std::sync::{Arc, Mutex, mpsc};
 
-/// Records read from the log per query, so memory stays bounded by the books, not the log.
-const PAGE: usize = 1000;
+use crate::commit::{RawRecord, decode_record, read_raw};
+use crate::{AuditRecord, Event, SqliteStore, StoreError};
 
 /// See [`crate::Store::load_books`].
 ///
@@ -136,30 +135,126 @@ pub(crate) fn load_all(
     Ok((company, replay(store, |_| ())?))
 }
 
+/// Records read from the file per page while loading. The pages are decoded on other threads.
+const LOAD_PAGE: usize = 2000;
+
+/// Pages read ahead of the slowest decoder, per decoding thread: bounds the memory a load takes
+/// beyond the books.
+const AHEAD: usize = 2;
+
 /// Replays the whole event log, showing `see` every record.
-fn replay(store: &SqliteStore, mut see: impl FnMut(&AuditRecord)) -> Result<Replay, StoreError> {
-    let mut state = Replay::default();
+///
+/// Decoding the stored records is most of the work of opening a large company, so this thread
+/// reads the pages, several threads decode them, and one applies them strictly in sequence order:
+/// page `n + 1` is applied only after page `n`, whatever order the decoders finish in. The books
+/// are those of a replay on one thread (`s4_load` compares a log of many pages with the books
+/// worked out by hand).
+fn replay(store: &SqliteStore, see: impl FnMut(&AuditRecord) + Send) -> Result<Replay, StoreError> {
+    let decoders = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .saturating_sub(2)
+        .clamp(1, 8);
+    std::thread::scope(|scope| {
+        let (raw_tx, raw_rx) = mpsc::sync_channel::<(usize, Vec<RawRecord>)>(decoders * AHEAD);
+        // Only the decoders hold the receiver: when they all stop, a send fails instead of
+        // waiting for ever.
+        let raw_rx = Arc::new(Mutex::new(raw_rx));
+        let (done_tx, done_rx) = mpsc::sync_channel::<(usize, Decoded)>(decoders * AHEAD);
+        for _ in 0..decoders {
+            let raw_rx = Arc::clone(&raw_rx);
+            let done_tx = done_tx.clone();
+            scope.spawn(move || decode_pages(&raw_rx, &done_tx));
+        }
+        drop(raw_rx);
+        drop(done_tx);
+        let apply_thread = scope.spawn(move || apply_in_order(&done_rx, see));
+        let read = read_pages(store, &raw_tx);
+        drop(raw_tx);
+        let replayed = apply_thread.join().map_err(|_| {
+            StoreError::Encoding("the event log replay stopped unexpectedly".to_owned())
+        })?;
+        // A read failure leaves the replay short: the books built so far are not to be used.
+        read?;
+        replayed
+    })
+}
+
+/// A page of records, decoded, or why one of them could not be.
+type Decoded = Result<Vec<AuditRecord>, StoreError>;
+
+/// Reads every page of the log in order and hands it to the decoders, numbered from 0.
+fn read_pages(
+    store: &SqliteStore,
+    out: &mpsc::SyncSender<(usize, Vec<RawRecord>)>,
+) -> Result<(), StoreError> {
     let mut from = EventSeq(1);
-    loop {
-        let page = read_events(store, from, PAGE)?;
+    for index in 0.. {
+        let page = read_raw(store, from, LOAD_PAGE)?;
         let count = page.len();
-        let Some(last_seq) = page.last().map(|r| r.seq) else {
+        let Some(last) = page.last().map(|r| r.seq) else {
             break;
         };
-        let next = last_seq
-            .0
-            .checked_add(1)
+        let next = u64::try_from(last)
+            .ok()
+            .and_then(|s| s.checked_add(1))
             .ok_or_else(|| StoreError::Encoding("event sequence number overflow".to_owned()))?;
-        for record in page {
-            see(&record);
-            state.apply_record(record)?;
+        if out.send((index, page)).is_err() {
+            // The decoders stopped: the applier has the reason.
+            break;
         }
-        if count < PAGE {
+        if count < LOAD_PAGE {
             break;
         }
         from = EventSeq(next);
     }
-    Ok(state)
+    Ok(())
+}
+
+/// Decodes pages until there are no more, or nobody takes them.
+fn decode_pages(
+    pages: &Mutex<mpsc::Receiver<(usize, Vec<RawRecord>)>>,
+    out: &mpsc::SyncSender<(usize, Decoded)>,
+) {
+    loop {
+        let next = match pages.lock() {
+            Ok(rx) => rx.recv(),
+            Err(_) => return,
+        };
+        let Ok((index, page)) = next else {
+            return;
+        };
+        let decoded: Decoded = page.iter().map(decode_record).collect();
+        if out.send((index, decoded)).is_err() {
+            return;
+        }
+    }
+}
+
+/// Applies decoded pages in page order, showing `see` every record.
+fn apply_in_order(
+    pages: &mpsc::Receiver<(usize, Decoded)>,
+    mut see: impl FnMut(&AuditRecord),
+) -> Result<Replay, StoreError> {
+    let mut state = Replay::default();
+    let mut waiting: BTreeMap<usize, Decoded> = BTreeMap::new();
+    let mut next = 0_usize;
+    for (index, page) in pages {
+        waiting.insert(index, page);
+        while let Some(page) = waiting.remove(&next) {
+            for record in page? {
+                see(&record);
+                state.apply_record(record)?;
+            }
+            next = next.saturating_add(1);
+        }
+    }
+    if waiting.is_empty() {
+        Ok(state)
+    } else {
+        Err(StoreError::Encoding(
+            "a page of the event log was not decoded".to_owned(),
+        ))
+    }
 }
 
 /// Masters and vouchers rebuilt from the events read so far.

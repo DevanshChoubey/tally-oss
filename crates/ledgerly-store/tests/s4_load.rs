@@ -614,3 +614,103 @@ fn delete_of_missing_master_fails() {
         .unwrap();
     assert_encoding_error(&store.load_books(None), "event 1");
 }
+
+// Round s31: the log is read and decoded on several threads at once, and applied in sequence
+// order. Derived from the replay rules in the module documentation of `load.rs`: an alter, a
+// cancel or a delete applied before the post it names fails the load, so any record taken out of
+// order would show as an error or as different books.
+
+/// The books the events below must give, worked out in the test from the replay rules: posts of
+/// 1 to `n`, then every third voucher altered to a 2-line voucher of 500 paise, every seventh
+/// cancelled (number kept, lines removed) and every eleventh deleted, in that order.
+fn many_pages(n: u64) -> (Vec<Event>, BTreeMap<VoucherId, Voucher>) {
+    let on = date(2026, Month::April, 5);
+    let mut events = Vec::new();
+    let mut held = BTreeMap::new();
+    for id in 1..=n {
+        let v = voucher(id, on, vec![line(10, dr(100)), line(11, cr(100))]);
+        held.insert(VoucherId(id), v.clone());
+        events.push(Event::VoucherPosted(v));
+    }
+    for id in (3..=n).step_by(3) {
+        let before = held.get(&VoucherId(id)).unwrap().clone();
+        let after = two_line(id, on, 500);
+        held.insert(VoucherId(id), after.clone());
+        events.push(Event::VoucherAltered { before, after });
+        events.push(Event::SettingChanged {
+            key: format!("s31.key.{id}"),
+            before: String::new(),
+            after: id.to_string(),
+        });
+    }
+    for id in (7..=n).step_by(7) {
+        let before = held.get(&VoucherId(id)).unwrap().clone();
+        let mut cancelled = before.clone();
+        cancelled.status = VoucherStatus::Cancelled;
+        cancelled.ledger_lines.clear();
+        held.insert(VoucherId(id), cancelled);
+        events.push(Event::VoucherCancelled { before });
+    }
+    for id in (11..=n).step_by(11) {
+        let before = held.remove(&VoucherId(id)).unwrap();
+        events.push(Event::VoucherDeleted { before });
+    }
+    (events, held)
+}
+
+#[test]
+fn a_log_of_many_pages_is_applied_in_sequence_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let (events, held) = many_pages(30_000);
+    for batch in events.chunks(5_000) {
+        store.commit(batch, &meta()).unwrap();
+    }
+    let opened = ledgerly_store::load::open_books(&store).unwrap();
+    assert_eq!(opened.last.0, events.len() as u64);
+    let books = opened.books.unwrap();
+    assert_eq!(books.vouchers.len(), held.len());
+    assert!(books.vouchers.values().eq(held.values()));
+    // One posting per remaining ledger line, cancelled vouchers giving none.
+    let lines: usize = held.values().map(|v| v.ledger_lines.len()).sum();
+    assert_eq!(books.postings.len(), lines);
+    // The journal keeps the settings in the order they were committed: every third id.
+    let keys: Vec<String> = opened
+        .journal
+        .iter()
+        .filter_map(|r| {
+            if let Event::SettingChanged { key, .. } = &r.event {
+                Some(key.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    let expected: Vec<String> = (3..=30_000_u64)
+        .step_by(3)
+        .map(|id| format!("s31.key.{id}"))
+        .collect();
+    assert_eq!(keys, expected);
+    let seqs: Vec<u64> = opened.journal.iter().map(|r| r.seq.0).collect();
+    assert!(seqs.windows(2).all(|w| w[0] < w[1]));
+}
+
+#[test]
+fn a_bad_record_in_a_late_page_still_fails_the_load_naming_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let (mut events, _) = many_pages(12_000);
+    // Posting voucher 1 again is a create of an existing id.
+    let again = voucher(1, date(2026, Month::April, 5), vec![line(10, dr(100))]);
+    events.push(Event::VoucherPosted(again));
+    let bad = events.len();
+    for batch in events.chunks(5_000) {
+        store.commit(batch, &meta()).unwrap();
+    }
+    assert_encoding_error(&store.load_books(None), &format!("event {bad}"));
+    let opened = ledgerly_store::load::open_books(&store);
+    assert!(
+        matches!(&opened, Err(StoreError::Encoding(m)) if m.contains(&format!("event {bad}"))),
+        "{opened:?}"
+    );
+}

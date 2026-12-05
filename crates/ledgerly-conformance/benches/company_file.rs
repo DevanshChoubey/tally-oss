@@ -4,6 +4,11 @@
 //!
 //! The file holds the synthetic company of `synth`. Its size comes from `LEDGERLY_BENCH_VOUCHERS`,
 //! or is 1,000,000 under `cargo bench` and 1,000 in a test run.
+//!
+//! `LEDGERLY_BENCH_FILE` names a company file kept between runs, so the app's own memory can be
+//! measured without the building of the synthetic company: when the file does not exist it is
+//! written and the run ends; when it exists, a copy of it is opened (each run starts from the same
+//! books) and timed.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -90,22 +95,34 @@ fn main() {
     };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bench.ledgerly");
-    write_company(&path, shape);
+    match std::env::var_os("LEDGERLY_BENCH_FILE").map(std::path::PathBuf::from) {
+        Some(kept) if kept.exists() => {
+            std::fs::copy(&kept, &path).unwrap();
+        }
+        Some(kept) => {
+            write_company(&kept, shape);
+            eprintln!("company file written: {count} vouchers");
+            return;
+        }
+        None => write_company(&path, shape),
+    }
     eprintln!("company file: {count} vouchers");
 
     let mut api = timed("open", Duration::from_millis(1500), || {
         Api::open(&path).unwrap()
     });
-    let mut saves = Vec::with_capacity(SAVES);
-    for next in (count + 1..).take(SAVES) {
+    let mut next_id = count + 1;
+    let mut save = |api: &mut Api| {
         let mut voucher = fresh_voucher(shape, true).unwrap();
-        voucher.id = VoucherId(next);
+        voucher.id = VoucherId(next_id);
+        next_id += 1;
         voucher.number = None;
         let start = Instant::now();
         let done = api.execute(Command::PostVoucher(voucher)).unwrap();
-        saves.push(start.elapsed());
         assert!(matches!(done, Outcome::Value(_)), "{done:?}");
-    }
+        start.elapsed()
+    };
+    let mut saves: Vec<Duration> = (0..SAVES).map(|_| save(&mut api)).collect();
     saves.sort();
     report(
         "voucher save, slowest but one of 20",
@@ -122,9 +139,17 @@ fn main() {
             api.report(&params).unwrap()
         });
     }
-    timed(
+    let held = timed(
         "books handed to the screens",
         Duration::from_millis(16),
         || api.books().unwrap(),
     );
+    // A screen may still hold the books it was handed when the next voucher is saved.
+    let took = save(&mut api);
+    report(
+        "voucher save while a screen holds the books",
+        Duration::from_millis(30),
+        took,
+    );
+    drop(held);
 }
