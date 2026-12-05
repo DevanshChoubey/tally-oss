@@ -249,6 +249,9 @@ fn the_three_states_render_the_mock_wording_and_keys() {
 
 #[test]
 fn the_never_list_is_the_mock_list_on_every_state() {
+    // The never list, the log and their keys are on the page only with AI in the release; a
+    // release without it shows one card (UX review F-30, pinned by s19b_ai_not_in_release).
+    ledgerly_app::release::set_ai_enabled(true);
     // index.html:1916: the five lines of "What AI may never do here".
     let path = new_file("w4_never.ledgerly");
     let mut app = open(&path);
@@ -335,6 +338,9 @@ fn the_top_bar_chip_reads_the_stored_tier_when_the_shell_opens_the_file() {
 
 #[test]
 fn the_log_shows_the_file_rows_and_never_sample_rows() {
+    // The never list, the log and their keys are on the page only with AI in the release; a
+    // release without it shows one card (UX review F-30, pinned by s19b_ai_not_in_release).
+    ledgerly_app::release::set_ai_enabled(true);
     let path = file_with_log("w4_log_rows.ledgerly", &[proposal()]);
     let mut app = open(&path);
     let mut screen = AiSettingsScreen::default();
@@ -366,6 +372,9 @@ fn the_log_shows_the_file_rows_and_never_sample_rows() {
 
 #[test]
 fn an_empty_log_says_so_and_offers_no_export() {
+    // The never list, the log and their keys are on the page only with AI in the release; a
+    // release without it shows one card (UX review F-30, pinned by s19b_ai_not_in_release).
+    ledgerly_app::release::set_ai_enabled(true);
     let path = new_file("w4_log_empty.ledgerly");
     let mut app = open(&path);
     let mut screen = AiSettingsScreen::default();

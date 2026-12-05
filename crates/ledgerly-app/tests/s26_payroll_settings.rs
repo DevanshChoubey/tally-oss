@@ -193,7 +193,8 @@ fn ctrl_enter_on_a_company_without_settings_opens_the_form_and_saving_stores_the
     let painted = settle(&mut s, &mut app, &[]);
     assert!(matches!(s.feed(), PayrollFeed::NotSet { .. }));
     assert!(
-        has(&painted, "The payroll settings: Ctrl+Enter records them."),
+        // UX review F-21 (round s29): the empty state's action names the key.
+        has(&painted, "Payroll settings") && has(&painted, "Ctrl+Enter"),
         "{painted:?}"
     );
     assert!(!contains(&painted, "ledgerly payroll"), "{painted:?}");

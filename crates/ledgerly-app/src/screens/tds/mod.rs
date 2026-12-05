@@ -22,6 +22,7 @@ use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus, Regime};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, StateCode};
 
+pub(crate) use draw::total_line;
 pub use fetch::{
     AgeKind, PayRequest, RoleKind, RolePick, RoleRow, TdsData, TdsFeed, last_quarter, month_of,
 };

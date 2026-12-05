@@ -320,7 +320,8 @@ fn saving_an_empty_contra_names_both_problems() {
 // provenance: index.html:2146-2160 (`SCREENS.contra`, validation-error): the refused contra lists
 // both lines with what each still needs ("Pick the account the money goes to" on the Dr line,
 // "Pick the account the money comes from" on the Cr line), the first amount reads "blank", the
-// second "0.00", and the foot box says "Not computed" for the transfer and for the cash after it.
+// second "0.00", and the foot box shows an em dash for the transfer and for the cash after it
+// (round s29, copy guide: "Not computed" was internal wording).
 #[test]
 fn a_refused_empty_contra_lists_both_lines_and_says_what_each_needs() {
     let b = books();
@@ -332,7 +333,7 @@ fn a_refused_empty_contra_lists_both_lines_and_says_what_each_needs() {
         "Pick the account the money comes from",
         "blank",
         "0.00",
-        "Not computed",
+        "\u{2014}",
         "Cash after",
     ] {
         assert!(shown.iter().any(|t| t == want), "no {want:?} in {shown:?}");
@@ -437,4 +438,25 @@ fn a_contra_names_its_second_column_account() {
     let _ = frame(&mut s, &b);
     let names: Vec<&str> = s.heading_rects().iter().map(|(n, _)| *n).collect();
     assert_eq!(names, ["#", "Account", "Dr / Cr", "Group", "Amount"]);
+}
+
+#[test]
+fn a_journal_foot_totals_the_lines_entered_so_far() {
+    // UX review F-23. derived: one whole line, Dr Freight inward 1,840.00, then the credit line
+    // with a ledger and no amount yet: debit 1,840.00, credit 0.00, 1,840.00 apart.
+    // So 1,840.00 is drawn three times: the line, the debit total and the difference.
+    let b = books();
+    let m = &b.masters;
+    let mut s = open(&b, T_JOURNAL);
+    s.set_ledger_text(0, "freight");
+    s.submit(m);
+    s.set_amount_text(0, "1840");
+    s.submit(m);
+    s.set_ledger_text(1, "purchases");
+    s.submit(m);
+    s.set_amount_text(1, "");
+    let shown = frame(&mut s, &b);
+    let count = |want: &str| shown.iter().filter(|t| *t == want).count();
+    assert_eq!(count("1,840.00"), 3, "{shown:?}");
+    assert_eq!(count("0.00"), 1, "{shown:?}");
 }

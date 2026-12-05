@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use ledgerly_api::payroll::form138::SalaryChallanDetails;
 use ledgerly_api::payroll::masters::{PayrollConfig, PayrollRegistrations};
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{
@@ -21,9 +22,12 @@ use ledgerly_api::payroll::rules::masters::{
     SalaryDetails, SalaryLine, SalaryOwner, StatutoryType, TaxRegime,
 };
 use ledgerly_api::payroll::vouchers::{AttendanceEntry, AttendanceVoucher, PayrollFill};
+use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::masters::{DeductorDetails, DeductorIncomeTax, StatementContact};
+use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{
-    Clock, CompanyId, Date, Decimal, GroupId, LedgerId, Outcome, Paise, Rate, SignedAmount,
+    Clock, CompanyId, Date, Decimal, GroupId, LedgerId, Outcome, Paise, Pan, Rate, SignedAmount,
     StateCode, VoucherId,
 };
 use ledgerly_model::seed_groups::reserved_groups;
@@ -553,7 +557,11 @@ pub const OPEN_MONTH: (Date, Date) = (date!(2026 - 11 - 01), date!(2026 - 11 - 3
 /// # Errors
 /// [`SampleError`] when the API or the engine refuses a step.
 pub fn create_payroll(path: &Path, clock: Clock) -> Result<Api, SampleError> {
-    let mut api = create_payroll_masters(path, clock)?;
+    create_payroll_as(path, clock, &company()?)
+}
+
+fn create_payroll_as(path: &Path, clock: Clock, company: &Company) -> Result<Api, SampleError> {
+    let mut api = create_payroll_masters_as(path, clock, company)?;
     masters(&mut api)?;
     let (oct, nov) = (month(Month::October)?, month(Month::November)?);
     attendance(
@@ -606,10 +614,112 @@ pub fn create_payroll(path: &Path, clock: Clock) -> Result<Api, SampleError> {
 /// # Errors
 /// As [`create_payroll`].
 pub fn create_payroll_masters(path: &Path, clock: Clock) -> Result<Api, SampleError> {
+    create_payroll_masters_as(path, clock, &company()?)
+}
+
+fn create_payroll_masters_as(
+    path: &Path,
+    clock: Clock,
+    company: &Company,
+) -> Result<Api, SampleError> {
     let mut api = accept(
         "company",
-        Api::create_company(path, &company()?, clock).map_err(api_step("company"))?,
+        Api::create_company(path, company, clock).map_err(api_step("company"))?,
     )?;
     ledgers(&mut api)?;
+    Ok(api)
+}
+
+/// The company's TAN in [`create_payroll_filed`] (fictional).
+pub const TAN: &str = "PNEK07788D";
+
+/// The BSR code of the salary challans in [`create_payroll_filed`] (fictional).
+pub const SALARY_BSR: &str = "0004329";
+
+/// The salary tax payments of [`create_payroll_filed`], one per month of April to September
+/// 2026: the month paid for, the payment and challan date (the 7th of the next month, Rules
+/// 2026 r.218), the payment's voucher id and the challan serial number (fictional).
+pub const SALARY_CHALLANS: [(Month, Date, u64, &str); 6] = [
+    (Month::April, date!(2026 - 05 - 07), 12, "00101"),
+    (Month::May, date!(2026 - 06 - 07), 13, "00102"),
+    (Month::June, date!(2026 - 07 - 07), 14, "00103"),
+    (Month::July, date!(2026 - 08 - 07), 15, "00104"),
+    (Month::August, date!(2026 - 09 - 07), 16, "00105"),
+    (Month::September, date!(2026 - 10 - 07), 17, "00106"),
+];
+
+fn deductor() -> Result<DeductorDetails, SampleError> {
+    Ok(DeductorDetails {
+        tan: TAN.to_owned(),
+        status: DeductorStatus::NotIndividualHuf,
+        office: DeductorOffice::Other,
+        responsible_name: "Sunil Jadhav".to_owned(),
+        responsible_designation: "Director".to_owned(),
+        buyer_years: BTreeMap::new(),
+        bank: false,
+        seller_years: BTreeMap::new(),
+        statement: Box::new(StatementContact {
+            branch: String::new(),
+            email: "accounts@krishnavalley.example".to_owned(),
+            phone_country: "91".to_owned(),
+            phone: "2162240000".to_owned(),
+            responsible_pan: "ZZZZZ0202Z".to_owned(),
+            responsible_address: vec!["MIDC Satara".to_owned()],
+            responsible_state: Some(maharashtra()?),
+            responsible_pin: "415004".to_owned(),
+            responsible_email: "sunil@krishnavalley.example".to_owned(),
+            responsible_country: String::new(),
+            responsible_phone_country: "91".to_owned(),
+            responsible_mobile: "9800000002".to_owned(),
+        }),
+        income_tax: DeductorIncomeTax::default(),
+    })
+}
+
+/// Builds the payroll sample of [`create_payroll`] with what the Form 138 (24Q) file needs: the
+/// company's PAN and PIN code, TDS enabled with the deductor details, and Meera Shah's salary
+/// tax of April to September paid by a salary challan a month ([`SALARY_CHALLANS`], each with
+/// its counterfoil). October's tax is left unpaid: the mock's `payroll.salary-tax-pay`.
+///
+/// # Errors
+/// As [`create_payroll`].
+pub fn create_payroll_filed(path: &Path, clock: Clock) -> Result<Api, SampleError> {
+    let mut company = company()?;
+    company.pan = Some(Pan::parse("ZZZZZ0201Z").map_err(|e| value("pan", &e.to_string()))?);
+    company.address.pincode = Some("415004".to_owned());
+    let mut api = create_payroll_as(path, clock, &company)?;
+    accept(
+        "deductor details",
+        api.set_deductor_details(TaxKind::Tds, Some(&deductor()?))
+            .map_err(api_step("deductor details"))?,
+    )?;
+    for (m, on, id, challan) in SALARY_CHALLANS {
+        let (from, to) = month(m)?;
+        let what = format!("salary tax payment {id}");
+        let draft = accept(
+            &what,
+            api.salary_tax_payment_draft(from, to, BANK, on, VoucherId(id))
+                .map_err(api_step(&what))?,
+        )?;
+        accept(
+            &what,
+            api.execute(Command::PostVoucher(draft))
+                .map_err(api_step(&what))?,
+        )?;
+        accept(
+            &what,
+            api.set_salary_challan(
+                VoucherId(id),
+                &SalaryChallanDetails {
+                    bsr_code: SALARY_BSR.to_owned(),
+                    challan_number: challan.to_owned(),
+                    challan_date: on,
+                    interest: Paise::ZERO,
+                    fee: Paise::ZERO,
+                },
+            )
+            .map_err(api_step(&what))?,
+        )?;
+    }
     Ok(api)
 }

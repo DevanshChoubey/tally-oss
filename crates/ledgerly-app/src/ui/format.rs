@@ -1,5 +1,14 @@
-//! Number and date text for the screens: Indian digit grouping for amounts and the one date
-//! format of the mock (`21 Nov 2026`).
+//! Number and date text for the screens: Indian digit grouping for amounts and quantities, the
+//! one date format of the mock (`21 Nov 2026`), and the one glyph for an empty value (`—`).
+//!
+//! This is the presentation half of the table and number system of round s29 (UX review F-17,
+//! F-36 to F-40): every screen that writes a figure, a quantity, a date or an empty cell goes
+//! through these functions, so the rules live in one place:
+//!
+//! * an empty value, or a figure that is zero, is [`EMPTY`], an em dash, never `0.00 Dr` or
+//!   `none` (F-36, F-37). A zero balance has no Dr or Cr side;
+//! * quantities are grouped the Indian way like amounts, `1,060` (F-38);
+//! * dates are shown as `1 Dec 2026` (F-40); typed dates in entry fields keep DD-MM-YYYY.
 //!
 //! The grouping logic is copied from `screens/voucher_entry.rs` (`group_indian` and
 //! `format_amount`). Those private copies stay where they are for now. `ledgerly_core::format`
@@ -8,7 +17,7 @@
 //! These functions only write a value that the engine has already computed. They never round,
 //! convert or add.
 
-use ledgerly_core::{Date, Month, Paise};
+use ledgerly_core::{Date, DrCr, Month, Paise, Qty, SignedAmount};
 use time::Weekday;
 
 use crate::i18n::Tr;
@@ -20,6 +29,66 @@ pub fn amount(p: Paise) -> String {
     let abs = p.get().unsigned_abs();
     let sign = if p.is_negative() { "-" } else { "" };
     format!("{sign}{}.{:02}", group_indian(abs / 100), abs % 100)
+}
+
+/// The one glyph for "no value": an empty cell, a zero balance, a figure not given (UX review
+/// F-36, F-37). Screen readers read it as "none" ([`EMPTY_NAME`]).
+pub const EMPTY: &str = "\u{2014}";
+
+/// What a screen reader says for [`EMPTY`].
+pub const EMPTY_NAME: &str = "none";
+
+/// A balance with its side, `2,39,820.00 Cr`, or [`EMPTY`] when it is zero: a zero balance has
+/// no side, so `0.00 Dr` is never shown (UX review F-36). The figure is the engine's.
+#[must_use]
+pub fn balance(amount: SignedAmount) -> String {
+    if amount.amount.is_zero() {
+        return EMPTY.to_owned();
+    }
+    let side = match amount.side {
+        DrCr::Dr => "Dr",
+        DrCr::Cr => "Cr",
+    };
+    format!("{} {side}", amount_abs(amount.amount))
+}
+
+/// `p` as rupees and paise with Indian grouping, without a sign.
+fn amount_abs(p: Paise) -> String {
+    let abs = p.get().unsigned_abs();
+    format!("{}.{:02}", group_indian(abs / 100), abs % 100)
+}
+
+/// A quantity with Indian digit grouping, as amounts are grouped: `1060` becomes `1,060`,
+/// `125000.5` becomes `1,25,000.5`, `-12` becomes `-12` (UX review F-38). The decimals are the
+/// quantity's own, as typed in the books (`12.500` stays `12.500`); nothing is rounded.
+#[must_use]
+pub fn quantity(q: Qty) -> String {
+    let text = q.0.to_string();
+    let (sign, digits) = match text.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", text.as_str()),
+    };
+    let (int, frac) = match digits.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (digits, None),
+    };
+    let grouped = int
+        .parse::<u64>()
+        .map_or_else(|_| int.to_owned(), group_indian);
+    match frac {
+        Some(f) => format!("{sign}{grouped}.{f}"),
+        None => format!("{sign}{grouped}"),
+    }
+}
+
+/// `text` as a cell shows it: [`EMPTY`] for blank text, the text itself otherwise.
+#[must_use]
+pub fn or_empty(text: &str) -> String {
+    if text.trim().is_empty() {
+        EMPTY.to_owned()
+    } else {
+        text.to_owned()
+    }
 }
 
 /// Digits of `rupees` grouped the Indian way: the last three digits, then pairs of two.
@@ -203,4 +272,52 @@ pub fn month_name(m: Month) -> &'static str {
         Month::November => "November",
         Month::December => "December",
     }
+}
+
+/// `text` with every ISO date in it (`2026-04-01`) written as [`date`] writes a date
+/// (`1 Apr 2026`), for engine notes shown on a screen (UX review F-40). Anything that is not a
+/// real calendar date is left as it is.
+#[must_use]
+pub fn dates_in_text(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if let Some(d) = iso_date_at(bytes, i) {
+            out.push_str(&date(d));
+            i += 10;
+            continue;
+        }
+        let ch_len = text[i..].chars().next().map_or(1, char::len_utf8);
+        out.push_str(&text[i..i + ch_len]);
+        i += ch_len;
+    }
+    out
+}
+
+/// The calendar date written `YYYY-MM-DD` at `bytes[at..at + 10]`, when no digit runs on before
+/// or after it and the day exists.
+fn iso_date_at(bytes: &[u8], at: usize) -> Option<Date> {
+    let window = bytes.get(at..at + 10)?;
+    let digit = |i: usize| window.get(i).is_some_and(u8::is_ascii_digit);
+    let shape = (0..4).all(digit)
+        && window.get(4) == Some(&b'-')
+        && (5..7).all(digit)
+        && window.get(7) == Some(&b'-')
+        && (8..10).all(digit);
+    let before = at.checked_sub(1).and_then(|b| bytes.get(b));
+    let after = bytes.get(at + 10);
+    if !shape
+        || before.is_some_and(u8::is_ascii_digit)
+        || after.is_some_and(u8::is_ascii_alphanumeric)
+    {
+        return None;
+    }
+    let num = |r: std::ops::Range<usize>| -> Option<u32> {
+        std::str::from_utf8(window.get(r)?).ok()?.parse().ok()
+    };
+    let year = i32::try_from(num(0..4)?).ok()?;
+    let month = Month::try_from(u8::try_from(num(5..7)?).ok()?).ok()?;
+    let day = u8::try_from(num(8..10)?).ok()?;
+    Date::from_calendar_date(year, month, day).ok()
 }

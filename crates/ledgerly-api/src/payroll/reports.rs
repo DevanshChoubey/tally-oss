@@ -30,7 +30,7 @@ use super::vouchers::{PostedPayroll, in_group, tax_year_start};
 use crate::error::ApiError;
 use crate::facade::Api;
 
-fn add(a: Paise, b: Paise) -> Result<Paise, ApiError> {
+pub(crate) fn add(a: Paise, b: Paise) -> Result<Paise, ApiError> {
     a.checked_add(b)
         .map_err(|e| ApiError::from(PayrollError::from(e)))
 }
@@ -351,7 +351,7 @@ fn quarter_of(month: Date) -> u8 {
     }
 }
 
-fn taxable_paid(m: &PayrollMasters, w: &PayWorking) -> Result<(Paise, Paise), ApiError> {
+pub(crate) fn taxable_paid(m: &PayrollMasters, w: &PayWorking) -> Result<(Paise, Paise), ApiError> {
     let (mut paid, mut tax) = (Paise::ZERO, Paise::ZERO);
     for l in &w.lines {
         let Some(h) = m.pay_heads.get(&l.pay_head) else {
@@ -367,7 +367,7 @@ fn taxable_paid(m: &PayrollMasters, w: &PayWorking) -> Result<(Paise, Paise), Ap
 }
 
 impl Api {
-    fn payroll_report_data(
+    pub(crate) fn payroll_report_data(
         &self,
     ) -> Result<Outcome<(PayrollMasters, Vec<PostedPayroll>)>, ApiError> {
         let posted = match self.payroll_vouchers()? {
@@ -908,7 +908,9 @@ impl Api {
     }
 
     /// Form 24Q (Form 138) data for a quarter (1 to 4) of the 2026-27 tax year: each salary
-    /// payment with the employee's PAN, the taxable salary and the tax deducted.
+    /// payment with the employee's PAN, the taxable salary and the tax deducted. A payment
+    /// belongs to the quarter of its voucher date, the date of deduction, as in the statement
+    /// file ([`Api::form_138_file`]).
     ///
     /// Unsupported: a quarter outside 1 to 4.
     ///
@@ -930,7 +932,11 @@ impl Api {
             p.record.process == Process::Salary
                 && p.record.from >= TAX_YEAR.0
                 && p.record.to <= TAX_YEAR.1
-                && quarter_of(p.record.from) == quarter
+                // The quarter of the date of deduction, the voucher date, as the statement
+                // file places the row (Form 138 DD field 19).
+                && p.date >= TAX_YEAR.0
+                && p.date <= TAX_YEAR.1
+                && quarter_of(p.date) == quarter
         }) {
             for w in &p.record.workings {
                 let Some(e) = m.employees.get(&w.employee) else {

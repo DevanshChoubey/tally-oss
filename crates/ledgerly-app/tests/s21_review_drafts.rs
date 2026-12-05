@@ -4,7 +4,7 @@
 //!
 //! Provenance (derived). The rows are built from the literal drafts below. The amount is the
 //! engine's figure handed in as `DraftFigure::Total` (the screen draws it, never computes it); a
-//! blocked draft has no amount and is drawn "none". Confidence bands are our own documented rule
+//! blocked draft has no amount and is drawn as an em dash. Confidence bands are our own documented rule
 //! (`review::confidence_of`): 850 per-mille and up is High, the keep threshold (700) up to 849 is
 //! Medium, below 700 is Low. The words are ours.
 

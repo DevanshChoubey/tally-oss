@@ -294,7 +294,7 @@ pub(super) fn dialog(ui: &Ui, pair: &DuplicatePayment) -> DialogChoice {
         .fixed_pos(pos2(left, screen.top() + DIALOG_TOP))
         .show(&ctx, |ui| {
             Frame::new()
-                .fill(t.surface)
+                .fill(t.surface_3)
                 .stroke(Stroke::new(border_width(k), t.border_strong))
                 .corner_radius(RADIUS_L)
                 .shadow(theme::shadow_2(k))

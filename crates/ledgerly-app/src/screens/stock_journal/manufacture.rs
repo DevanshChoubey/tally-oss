@@ -24,7 +24,7 @@ use ledgerly_model::{AdditionalCost, BomLineKind, Masters};
 
 use super::draft::{asks_godown, number};
 use crate::screens::voucher_entry::parse_entry_date;
-use crate::shell::submit::{CommandReply, note_changed};
+use crate::shell::submit::{CommandReply, note_changed, note_saved};
 
 pub use ledgerly_api::{BomFill, Manufactured};
 
@@ -291,6 +291,9 @@ pub fn save(api: &mut Api, inputs: &MfgInputs, narration: String) -> CommandRepl
         Ok(Outcome::Value(result)) => {
             if result.receipt.is_some() {
                 note_changed();
+            }
+            if let Some(voucher) = &result.posted {
+                note_saved(api, voucher.id);
             }
             CommandReply::Booked(Box::new(result))
         }

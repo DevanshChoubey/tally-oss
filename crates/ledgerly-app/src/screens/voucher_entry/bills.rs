@@ -43,7 +43,7 @@ impl VoucherEntryScreen {
             .constrain(true)
             .show(ui.ctx(), |ui| {
                 Frame::new()
-                    .fill(t.surface)
+                    .fill(t.surface_3)
                     .stroke(Stroke::new(border_width(k), t.border_strong))
                     .corner_radius(RADIUS_M)
                     .shadow(shadow_2(k))

@@ -276,11 +276,74 @@ fn gujarat_and_west_bengal_professional_tax_slabs() {
 }
 
 #[test]
+fn karnataka_professional_tax_from_25000_and_february_2026() {
+    // provenance: derived — Commercial Taxes Department, Government of Karnataka, Professional
+    // Tax FAQ (https://ptax.karnataka.gov.in/ptemployer/FAQ, read 2026-12-01): FAQ 1, salaried
+    // individuals with a monthly gross income of less than Rs 25,000 are exempt with effect from
+    // 01/04/2023; FAQ 18, PT is applicable if the salary is Rs 25,000 and above; the page's
+    // notice, PT for Feb-2026 to be deducted at Rs 300 per employee instead of Rs 200
+    // (Notification DPAL 08 SHASANA 2025 of 15-04-2025). The page dates no Rs 200 month, so it is
+    // worked from the month the page was read; no February after 2026 is given.
+    let m = Some(Gender::Male);
+    let dec = date!(2026 - 12 - 01);
+    assert_eq!(pt(29, 24_999, dec, m, true), Outcome::Value(Paise::ZERO));
+    assert_eq!(pt(29, 25_000, dec, m, true), Outcome::Value(rs(200)));
+    assert_eq!(pt(29, 1_00_000, dec, m, true), Outcome::Value(rs(200)));
+    let feb_2026 = date!(2026 - 02 - 01);
+    assert_eq!(pt(29, 25_000, feb_2026, m, true), Outcome::Value(rs(300)));
+    assert_eq!(
+        pt(29, 24_999, feb_2026, m, true),
+        Outcome::Value(Paise::ZERO)
+    );
+    // Exempt below Rs 25,000 from 1-4-2023.
+    assert_eq!(
+        pt(29, 24_999, date!(2023 - 04 - 01), m, true),
+        Outcome::Value(Paise::ZERO)
+    );
+    // Not on the page: Rs 25,000 and above in a month other than February 2026 before December
+    // 2026, a February after 2026, and any month before 1-4-2023.
+    assert!(pt(29, 30_000, date!(2026 - 11 - 01), m, true).is_unsupported());
+    assert!(pt(29, 30_000, date!(2027 - 02 - 01), m, true).is_unsupported());
+    assert!(pt(29, 30_000, date!(2025 - 02 - 01), m, true).is_unsupported());
+    assert!(pt(29, 20_000, date!(2023 - 03 - 01), m, true).is_unsupported());
+}
+
+#[test]
+fn telangana_professional_tax_slabs_from_the_date_read() {
+    // provenance: derived — Telangana Tax on Professions, Trades, Callings and Employments Act,
+    // 1987, First Schedule entry 1 "as amended upto date" (Commercial Taxes Department,
+    // https://www.tgct.gov.in/tgportal/AllActs/APPT/APPTSchedule.aspx, read 2026-12-01): monthly
+    // salaries or wages up to 15,000 nil; 15,001 to 20,000 Rs 150 a month; above 20,000 Rs 200 a
+    // month. The page gives no date from which the entry applies, so only months from the
+    // month it was read are worked.
+    let m = Some(Gender::Male);
+    let dec = date!(2026 - 12 - 01);
+    for (wages, tax) in [(15_000, 0), (15_001, 150), (20_000, 150), (20_001, 200)] {
+        assert_eq!(
+            pt(36, wages, dec, m, true),
+            Outcome::Value(rs(tax)),
+            "{wages}"
+        );
+    }
+    assert!(pt(36, 30_000, date!(2026 - 11 - 01), m, true).is_unsupported());
+}
+
+#[test]
 fn professional_tax_without_a_primary_source_is_refused() {
-    // Karnataka (29) and Tamil Nadu (33): no primary source was reached.
+    // Assam (18): the official rate page's latest slabs are from 15-10-2014, and secondary
+    // sources report a revision from 1-4-2025 that no official page read gives. Tamil Nadu (33):
+    // the tax is levied half-yearly by each local body. Neither is worked.
     let nov = date!(2026 - 11 - 01);
-    assert!(pt(29, 30_000, nov, Some(Gender::Male), true).is_unsupported());
+    assert!(pt(18, 30_000, nov, Some(Gender::Male), true).is_unsupported());
     assert!(pt(33, 30_000, nov, Some(Gender::Male), true).is_unsupported());
+    match pt(18, 30_000, nov, Some(Gender::Male), true) {
+        Outcome::Unsupported(u) => assert!(
+            !u.reason.contains("was reached"),
+            "the refusal must not say no source was reached: {}",
+            u.reason
+        ),
+        Outcome::Value(v) => panic!("Assam worked: {v:?}"),
+    }
     let none = professional_tax(&PtInput {
         state: None,
         wages: rs(30_000),

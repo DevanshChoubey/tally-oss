@@ -79,6 +79,10 @@ pub struct StockJournalScreen {
     pub draft: JournalDraft,
     focus: JournalField,
     focus_pending: bool,
+    /// Keys typed while the keyboard moves to the next field (UX review F-23).
+    type_ahead: crate::ui::form::TypeAhead,
+    /// The field that had the keyboard when the last frame drew it.
+    keyboard_on: Option<JournalField>,
     pick: usize,
     notice: Option<JournalNotice>,
     confirm_discard: bool,
@@ -218,6 +222,8 @@ impl StockJournalScreen {
             draft: JournalDraft::new(type_id, format_entry_date(today)),
             focus: JournalField::Item(JournalSide::Source, 0),
             focus_pending: true,
+            type_ahead: crate::ui::form::TypeAhead::default(),
+            keyboard_on: None,
             pick: 0,
             notice: None,
             confirm_discard: false,
@@ -669,8 +675,29 @@ impl StockJournalScreen {
         }
     }
 
+    /// Asks the engine whether the voucher as it stands could be saved.
+    fn drive_gate(&mut self, ui: &Ui, ctx: &AppCtx) {
+        let Some(books) = ctx.books.as_ref() else {
+            return;
+        };
+        let draft = self
+            .draft
+            .build(&books.masters, self.fy)
+            .map_err(|e| e.to_string());
+        // The engine cannot know a batch this voucher is about to create.
+        let new_batches = self
+            .draft
+            .planned_batches(&books.masters)
+            .is_ok_and(|batches| !batches.is_empty());
+        let worker = ctx.api.as_ref().filter(|_| !new_batches);
+        if self.extras.gate.drive(worker, draft) {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+    }
+
     /// Asks the engine for the number the journal will get.
     fn drive_number(&mut self, ui: &Ui, ctx: &AppCtx) {
+        self.drive_gate(ui, ctx);
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
@@ -758,6 +785,10 @@ impl StockJournalScreen {
 }
 
 impl Screen for StockJournalScreen {
+    fn enters_vouchers(&self) -> bool {
+        true
+    }
+
     fn title(&self, _tr: &Tr) -> String {
         self.type_name.clone()
     }
@@ -796,6 +827,9 @@ impl Screen for StockJournalScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
+        let settled =
+            self.confirm_discard || (!self.focus_pending && self.keyboard_on == Some(self.focus));
+        self.type_ahead.begin(ui.ctx(), settled);
         self.drive_post(ui, ctx);
         self.drive_mfg(ui, ctx);
         self.drive_number(ui, ctx);

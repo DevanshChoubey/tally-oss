@@ -1,6 +1,6 @@
 //! Release 1.0.0 carries no AI assistant (owner decision of 2026-11-26). With the release switch
-//! off, which is how the app ships, the AI choices are visible but disabled, and no route leads to
-//! an AI-only screen. These tests pin that UI; the tests of the AI screens themselves turn the
+//! off, which is how the app ships, the AI page is one card saying so (round s29, UX review F-30;
+//! before that the AI choices were visible but disabled), and no route leads to an AI-only screen. These tests pin that UI; the tests of the AI screens themselves turn the
 //! switch on for their own thread (`release::set_ai_enabled`).
 //!
 //! Provenance: derived from the owner's decision above and from the mock's `AI_IN_RELEASE=false`
@@ -39,6 +39,9 @@ use time::macros::date;
 
 const NOT_IN_RELEASE: &str = "Not in this release";
 const LATER_NOTE: &str = "AI arrives in a later version. This company stays Off.";
+/// derived: the review's wording for the page (`ux-review/REPORT.md`, F-30).
+const NIR_TITLE: &str = "AI assistance is not in this version";
+const NIR_LEAD: &str = "Nothing from your books leaves this computer.";
 
 fn company() -> Company {
     Company {
@@ -136,7 +139,7 @@ fn every_company_shows_ai_off_whatever_tier_its_file_stores() {
 }
 
 #[test]
-fn a_file_stored_with_local_opens_and_shows_off_with_the_other_cards_disabled() {
+fn a_file_stored_with_local_opens_off_and_the_page_is_one_card() {
     let path = file_with_tier("s19b_stored_local.ledgerly", AiTier::Local);
     let mut app = AppCtx {
         api: Some(ApiWorker::spawn(Api::open(&path).unwrap()).unwrap()),
@@ -154,10 +157,25 @@ fn a_file_stored_with_local_opens_and_shows_off_with_the_other_cards_disabled() 
     let text = frame(&mut screen, &mut app, &[]);
     assert_eq!(screen.stored(), Some(AiTier::Off));
     assert_eq!(app.ai_tier, Some(AiTier::Off));
-    assert_eq!(text.matches(NOT_IN_RELEASE).count(), 2, "{text}");
-    assert!(text.contains(LATER_NOTE), "{text}");
-    assert!(text.contains("On this computer"), "{text}");
-    assert!(text.contains("Cloud, your own key"), "{text}");
+    // Round s29 (UX review F-30): the page is one card that says AI is not in this version and
+    // states the privacy facts. No tier cards, no "Not in this release" tags, no feature switches
+    // and no activity log for a feature the release does not have.
+    assert!(text.contains(NIR_TITLE), "{text}");
+    assert!(text.contains(NIR_LEAD), "{text}");
+    for gone in [
+        NOT_IN_RELEASE,
+        LATER_NOTE,
+        "On this computer",
+        "Cloud, your own key",
+        "Bill photo to draft purchase",
+        "AI activity log",
+        "What the model sees",
+    ] {
+        assert!(
+            !text.contains(gone),
+            "the page still shows {gone:?}:\n{text}"
+        );
+    }
     // The Local model panel is not shown for a company that stays Off.
     assert!(!text.contains("bill reader"), "{text}");
 }
@@ -198,9 +216,10 @@ fn the_keys_for_local_and_cloud_change_nothing() {
 }
 
 #[test]
-fn the_key_bar_lists_off_and_no_local_or_cloud_key() {
+fn the_key_bar_names_the_screen_and_offers_no_tier_key() {
+    // Round s29 (UX review F-30): nothing to choose, so no 1, 2 or 3.
     let keys: Vec<String> = key_hints(false).iter().map(|h| h.keys.clone()).collect();
-    assert_eq!(keys, ["", "1"]);
+    assert_eq!(keys, [""]);
 }
 
 #[test]

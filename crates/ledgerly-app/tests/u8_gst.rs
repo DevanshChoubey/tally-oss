@@ -617,10 +617,11 @@ fn export_needs_a_confirmed_action_and_hands_over_exactly_those() {
 // ---- cells -----------------------------------------------------------------------------------
 
 #[test]
-fn a_missing_amount_is_none_never_zero_and_amounts_group_the_indian_way() {
+fn a_missing_amount_is_an_em_dash_never_zero_and_amounts_group_the_indian_way() {
     // provenance: derived - Indian grouping: 1,24,000.00 is 12_400_000 paise (124000 rupees:
     // last three digits "000", then pairs "24", then "1"). Rule C4/A1: missing is not zero.
-    assert_eq!(amount_cell(None), "none");
+    // Round s29 (UX review F-37): an empty value is one glyph everywhere, an em dash.
+    assert_eq!(amount_cell(None), "\u{2014}");
     assert_eq!(amount_cell(Some(Paise::ZERO)), "0.00");
     assert_eq!(amount_cell(Some(Paise::new(12_400_000))), "1,24,000.00");
     assert_eq!(amount_cell(Some(Paise::new(-1_200_000))), "-12,000.00");
@@ -628,25 +629,26 @@ fn a_missing_amount_is_none_never_zero_and_amounts_group_the_indian_way() {
 }
 
 #[test]
-fn a_missing_difference_reads_none_like_the_other_amount_columns_not_n_a() {
+fn a_missing_difference_reads_an_em_dash_like_the_other_amount_columns_not_n_a() {
     // provenance: derived - the module contract (gst.rs module doc, rule C4) says a missing amount
-    // reads "none". The difference column must use the same convention as the three amount
-    // columns beside it, so a row with no difference shows "none" there too.
+    // reads as an em dash (UX review F-37, round s29). The difference column must use the same
+    // convention as the three amount columns beside it, so a row with no difference shows it too.
     assert_eq!(difference_cell(None), amount_cell(None));
-    assert_eq!(difference_cell(None), "none");
+    assert_eq!(difference_cell(None), "\u{2014}");
     assert_eq!(difference_cell(Some(Paise::new(-500))), "-5.00");
 }
 
 #[test]
 fn dates_show_day_month_year_and_the_2b_date_only_when_it_differs() {
-    // provenance: derived - mock shows `12-11-2026 in 2B: 21-11-2026` for a date mismatch.
-    assert_eq!(date_cell(Some(date!(2026 - 11 - 03))), "03-11-2026");
-    assert_eq!(date_cell(None), "none");
+    // provenance: derived - the mock's one display format (`fmtDate`, "21 Nov 2026"; UX review
+    // F-40, round s29) for both dates of a mismatch; an em dash when there is no date (F-37).
+    assert_eq!(date_cell(Some(date!(2026 - 11 - 03))), "3 Nov 2026");
+    assert_eq!(date_cell(None), "\u{2014}");
     let all = rows();
-    assert_eq!(all[0].dates_text(), "03-11-2026");
-    assert_eq!(all[2].dates_text(), "12-11-2026 (in 2B: 21-11-2026)");
-    assert_eq!(all[3].dates_text(), "in 2B: 03-11-2026");
-    assert_eq!(all[4].dates_text(), "03-11-2026");
+    assert_eq!(all[0].dates_text(), "3 Nov 2026");
+    assert_eq!(all[2].dates_text(), "12 Nov 2026 (in 2B: 21 Nov 2026)");
+    assert_eq!(all[3].dates_text(), "in 2B: 3 Nov 2026");
+    assert_eq!(all[4].dates_text(), "3 Nov 2026");
 }
 
 // ---- egui ------------------------------------------------------------------------------------

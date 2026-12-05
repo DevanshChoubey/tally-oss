@@ -79,6 +79,14 @@ pub const BORDER_WIDTH: f32 = 1.0;
 /// Border width in high contrast, `--bw`.
 pub const BORDER_WIDTH_HIGH_CONTRAST: f32 = 2.0;
 
+/// The widest the page content gets (`--content-max`, 1200px): on a wider window the content is
+/// centred so a figure never sits far from its label (UX review F-19, section 3 tokens).
+pub const CONTENT_MAX_W: f32 = 1200.0;
+/// The smallest pointer target (`--target-min`, 24px; UX review section 3 tokens).
+pub const TARGET_MIN: f32 = 24.0;
+/// The height of a single-line input (`--input-h`, 32px; UX review section 3 tokens).
+pub const INPUT_H: f32 = 32.0;
+
 /// Name of the bold face family (Inter semibold, the mock's weight 600, then Noto Sans Bold and
 /// Noto Sans Devanagari Bold).
 pub const BOLD_FAMILY: &str = "bold";
@@ -166,6 +174,9 @@ pub struct Tokens {
     pub surface: Color32,
     /// Second surface, for footers and notes (`--surface-2`).
     pub surface_2: Color32,
+    /// Raised surface for popovers, menus and tooltips (`--surface-3`). In dark it is lighter than
+    /// `surface`, so a popover stands off the page by more than its shadow (UX review F-44).
+    pub surface_3: Color32,
     /// Wells (`--sunken`).
     pub sunken: Color32,
     /// Skeleton blocks while a screen waits (`--skel`).
@@ -217,6 +228,7 @@ const LIGHT: Tokens = Tokens {
     bg: rgb(0x00F6_F5F2),
     surface: rgb(0x00FF_FFFF),
     surface_2: rgb(0x00FB_FAF8),
+    surface_3: rgb(0x00FF_FFFF),
     sunken: rgb(0x00EF_EDE8),
     skel: rgb(0x00E7_E4DD),
     skel_hi: rgb(0x00FB_FAF7),
@@ -246,6 +258,7 @@ const DARK: Tokens = Tokens {
     bg: rgb(0x0014_1312),
     surface: rgb(0x001C_1B19),
     surface_2: rgb(0x0023_221F),
+    surface_3: rgb(0x0026_2522),
     sunken: rgb(0x000F_0E0D),
     skel: rgb(0x002A_2825),
     skel_hi: rgb(0x003D_3A35),
@@ -275,6 +288,7 @@ const HIGH_CONTRAST: Tokens = Tokens {
     bg: rgb(0x0000_0000),
     surface: rgb(0x0000_0000),
     surface_2: rgb(0x0000_0000),
+    surface_3: rgb(0x0000_0000),
     sunken: rgb(0x0000_0000),
     skel: rgb(0x005E_5E5E),
     skel_hi: rgb(0x009A_9A9A),
@@ -402,8 +416,17 @@ pub fn visuals(kind: ThemeKind) -> Visuals {
         Visuals::light()
     };
     v.panel_fill = t.bg;
-    v.window_fill = t.surface;
-    v.window_stroke = Stroke::new(border_width(kind), t.border);
+    // Popovers, menus and tooltips sit on the raised surface. In dark a shadow barely shows on
+    // the dark page, so they also take the strong border (UX review F-44).
+    v.window_fill = t.surface_3;
+    v.window_stroke = Stroke::new(
+        border_width(kind),
+        if kind.is_dark() {
+            t.border_strong
+        } else {
+            t.border
+        },
+    );
     v.window_corner_radius = CornerRadius::same(RADIUS_L);
     v.window_shadow = shadow_2(kind);
     v.menu_corner_radius = CornerRadius::same(RADIUS_M);

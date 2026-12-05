@@ -21,13 +21,14 @@ use super::{
 use crate::i18n::Tr;
 use crate::screen::KeyHint;
 use crate::screens::entry_print::PrintKey;
+use crate::screens::save_gate::Gate;
 use crate::screens::voucher_entry::parse_entry_date;
 use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look, Total};
 use crate::shell::submit::{self, CommandReply};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::a11y;
 use crate::ui::badge::{BadgeKind, badge, badge_with_icon};
-use crate::ui::button::{ButtonKind, button, button_icon};
+use crate::ui::button::{ButtonKind, button};
 use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind, note};
 use crate::ui::page_head::page_head_numbered;
@@ -43,10 +44,11 @@ use ledgerly_model::{Masters, RegistrationType, Voucher};
 
 /// The one-line purpose under the page title of an item invoice (index.html:1282). The screen asks
 /// the engine again after every edit that changes the invoice.
-const SUBTITLE: &str = "Item invoice · tax is recomputed by the GST engine on every keystroke";
+const SUBTITLE: &str = "Item invoice · GST is worked out as you type";
 
 /// The purchase screen's line (index.html:1966, `SCREENS.purchase`): the form is typed by hand.
-const PURCHASE_SUBTITLE: &str = "Typed by hand \u{b7} no bill reader \u{b7} tax is recomputed by the GST engine on every keystroke";
+const PURCHASE_SUBTITLE: &str =
+    "Typed by hand \u{b7} no bill reader \u{b7} GST is worked out as you type";
 
 /// The credit note's line (index.html:2006, `noteScreen`); CGST Act s.34(1).
 const CREDIT_NOTE_SUBTITLE: &str =
@@ -61,8 +63,10 @@ const PURCHASE_META: &str =
     "Each line is checked when you leave it. Save waits until every line is complete.";
 
 /// The one-line purpose under the page title of an accounting invoice.
-const AS_VOUCHER_SUBTITLE: &str = "As voucher mode \u{b7} ledger lines \u{b7} tax is recomputed by the GST engine on every keystroke";
-const ACCOUNTING_SUBTITLE: &str = "Accounting invoice · ledgers under Particulars; tax is recomputed by the GST engine on every keystroke";
+const AS_VOUCHER_SUBTITLE: &str =
+    "As voucher mode \u{b7} ledger lines \u{b7} GST is worked out as you type";
+const ACCOUNTING_SUBTITLE: &str =
+    "Accounting invoice · ledgers under Particulars; GST is worked out as you type";
 
 /// The subtitles of a company without GST (round s27, index.html `sales-invoice.no-gst` and
 /// `purchase.no-gst`): the same, with no word of tax.
@@ -159,9 +163,6 @@ const BOXED_NUM: Style = Style {
     numeric: true,
     invalid: false,
 };
-
-/// How long the toast after a save stays, in seconds.
-const TOAST_SECONDS: f64 = 6.0;
 
 /// A text cell of the line table.
 const CELL: Style = Style {
@@ -598,19 +599,14 @@ fn einvoice_cell(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>, state:
             ui.label(RichText::new("\u{2013}").size(TEXT_BODY).color(t.text_3));
         }
         EInvoiceState::Ready => {
-            ui.horizontal(|ui| {
-                badge_with_icon(
-                    ui,
-                    BadgeKind::Accent,
-                    &crate::i18n::lit("JSON ready (INV-01)"),
-                    Some(Icon::File),
-                );
-                ui.label(
-                    RichText::new(crate::i18n::lit("upload: v1.1"))
-                        .size(TEXT_META)
-                        .color(t.text_3),
-                );
-            });
+            // The badge alone: no version note for an upload this release does not make (UX
+            // review F-33).
+            badge_with_icon(
+                ui,
+                BadgeKind::Accent,
+                &crate::i18n::lit("JSON ready (INV-01)"),
+                Some(Icon::File),
+            );
         }
         EInvoiceState::NotReady(reason) => {
             ui.horizontal_wrapped(|ui| {
@@ -2164,7 +2160,7 @@ impl ItemInvoiceScreen {
             self.lock_note(left);
             match &self.notice {
                 Some(Notice::Error(s)) => error_box(left, s),
-                Some(Notice::Info(s)) if !(*s == tr.t("invoice.saved") && self.toast.is_some()) => {
+                Some(Notice::Info(s)) if !crate::screens::wire::said_by_the_notice(s) => {
                     note(left, NoteKind::Info, s);
                 }
                 Some(Notice::Info(_)) | None => {}
@@ -2367,46 +2363,6 @@ impl ItemInvoiceScreen {
         });
     }
 
-    /// The toast after a save, at the foot of the screen: dark pill, a check, the saved number,
-    /// the party and the total. It stays for a few seconds.
-    fn draw_toast(&mut self, ui: &mut Ui) {
-        let Some(toast) = self.toast.as_mut() else {
-            return;
-        };
-        let now = ui.input(|i| i.time);
-        let started = *toast.shown_at.get_or_insert(now);
-        if now - started > TOAST_SECONDS {
-            self.toast = None;
-            return;
-        }
-        let t = tokens(ui);
-        let text = toast.text.clone();
-        let screen = ui.ctx().content_rect();
-        egui::Area::new(egui::Id::unique("invoice-toast"))
-            .order(egui::Order::Foreground)
-            .fade_in(false)
-            .fixed_pos(egui::pos2(
-                screen.center().x - 240.0,
-                screen.bottom() - 84.0,
-            ))
-            .show(ui.ctx(), |ui| {
-                Frame::new()
-                    .fill(t.text)
-                    .corner_radius(crate::theme::RADIUS_S)
-                    .inner_margin(Margin::symmetric(16, 10))
-                    .show(ui, |ui| {
-                        ui.set_width(448.0);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 10.0;
-                            crate::ui::icon::icon(ui, crate::ui::icon::Icon::Check, t.surface);
-                            ui.label(para_text(&text, TEXT_BODY, t.surface));
-                        });
-                    });
-            });
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(500));
-    }
-
     /// Reads this frame's keys and runs them. Returns whether any key came in, and whether one
     /// asked to close the screen.
     fn run_keys(&mut self, ui: &Ui, masters: &Masters, labels: &[String]) -> (bool, bool) {
@@ -2494,25 +2450,21 @@ impl ItemInvoiceScreen {
             (_, InvoiceMode::AsVoucher) => tr.lit("As voucher"),
         };
         let number = self.extras.number.clone();
-        let save_ok = self.save_enabled(masters);
+        let gate = if locked.is_none() && !busy && self.save_enabled(masters) {
+            self.extras.gate.shown().clone()
+        } else {
+            match self.extras.gate.shown() {
+                shut @ Gate::Shut(_) => shut.clone(),
+                Gate::Open => Gate::Shut(String::new()),
+            }
+        };
         page_head_numbered(
             ui,
             &self.page_title(tr),
             number.as_deref(),
             Some(subtitle.as_str()),
             |ui| {
-                let saved = ui
-                    .add_enabled_ui(locked.is_none() && !busy && save_ok, |ui| {
-                        button_icon(
-                            ui,
-                            Some(Icon::Save),
-                            &tr.lit("Save"),
-                            Some("Ctrl+A"),
-                            ButtonKind::Primary,
-                        )
-                        .clicked()
-                    })
-                    .inner;
+                let saved = crate::screens::save_gate::save_button(ui, &gate, Some("Ctrl+A"));
                 if saved {
                     clicks = Some(Click::Save);
                 }
@@ -2575,41 +2527,39 @@ impl ItemInvoiceScreen {
             };
             // The sheet scrolls when it is taller than the window (the mock scrolls its page), so
             // the save bar at its foot is never cut off.
-            let drawn = egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    sheet::sheet(ui, |ui| {
-                        if let Some((date, lock)) = locked {
-                            let (left, top, width) =
-                                (ui.cursor().min.x, ui.cursor().min.y, ui.available_width());
-                            sheet::lock_bar(
-                                ui,
-                                &tr.t("invoice.lock_bar_title"),
-                                &tr.tf(
-                                    "invoice.locked_before",
-                                    &[("date", &format::date(date)), ("lock", &format::date(lock))],
-                                ),
-                                "F2",
-                                &tr.t("invoice.locked_change_date"),
-                            );
-                            let bottom = ui.cursor().min.y;
-                            self.shown.lock_bar = Some(Rect::from_min_max(
-                                egui::pos2(left, top),
-                                egui::pos2(left + width, bottom),
-                            ));
-                        }
-                        self.draw_head(ui, base, masters, &mut cx);
-                        self.draw_tracking(ui, masters);
-                        self.draw_order(ui, masters);
-                        self.draw_price_level(ui, masters);
-                        self.draw_lines(ui, base, masters, &mut cx);
-                        if self.more_open {
-                            self.draw_more(ui, base, masters, &mut cx);
-                        }
-                        self.draw_foot(ui, base, masters, &mut cx, &mut clicks);
-                    })
+            let drawn = sheet::scroll(ui, sheet::ITEMS_MIN_WIDTH, |ui| {
+                sheet::sheet(ui, |ui| {
+                    if let Some((date, lock)) = locked {
+                        let (left, top, width) =
+                            (ui.cursor().min.x, ui.cursor().min.y, ui.available_width());
+                        sheet::lock_bar(
+                            ui,
+                            &tr.t("invoice.lock_bar_title"),
+                            &tr.tf(
+                                "invoice.locked_before",
+                                &[("date", &format::date(date)), ("lock", &format::date(lock))],
+                            ),
+                            "F2",
+                            &tr.t("invoice.locked_change_date"),
+                        );
+                        let bottom = ui.cursor().min.y;
+                        self.shown.lock_bar = Some(Rect::from_min_max(
+                            egui::pos2(left, top),
+                            egui::pos2(left + width, bottom),
+                        ));
+                    }
+                    self.draw_head(ui, base, masters, &mut cx);
+                    self.draw_tracking(ui, masters);
+                    self.draw_order(ui, masters);
+                    self.draw_price_level(ui, masters);
+                    self.draw_lines(ui, base, masters, &mut cx);
+                    if self.more_open {
+                        self.draw_more(ui, base, masters, &mut cx);
+                    }
+                    self.draw_foot(ui, base, masters, &mut cx, &mut clicks);
                 })
-                .inner;
+            })
+            .inner;
             self.shown.sheet = Some(drawn.response.rect);
         });
         // No list stays drawn under a question (UX review F-07: close every popup before a
@@ -2632,6 +2582,10 @@ impl ItemInvoiceScreen {
             }
         }
         self.focus_pending &= self.alloc.is_some();
+        self.keyboard_on = events.iter().find_map(|e| match e {
+            UiEvent::Focus(field) => Some(*field),
+            UiEvent::Typed(_) | UiEvent::Submit { .. } | UiEvent::Pick(_) => None,
+        });
         let listed = self.draw_mode_list(ui, base, mode_anchor);
         if let Some(mode) = listed {
             self.choose_mode(mode);
@@ -2646,7 +2600,6 @@ impl ItemInvoiceScreen {
             Some(Click::BillPhoto) => bill_photo = true,
             None => {}
         }
-        self.draw_toast(ui);
         self.draw_allocation(ui, masters);
         if any_key || self.focus_pending {
             ui.ctx().request_repaint();
@@ -2760,6 +2713,10 @@ impl ItemInvoiceScreen {
 }
 
 impl Screen for ItemInvoiceScreen {
+    fn enters_vouchers(&self) -> bool {
+        true
+    }
+
     fn title(&self, tr: &Tr) -> String {
         match self.draft.kind {
             InvoiceKind::Sales => {
@@ -2891,6 +2848,15 @@ impl Screen for ItemInvoiceScreen {
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        // A question or a panel on top of the sheet takes the keys itself: nothing to wait for.
+        let on_top = self.confirm_discard
+            || self.confirming_save
+            || self.mode_list.is_some()
+            || self.create.is_some()
+            || self.alloc.is_some()
+            || self.entry_print.preview().is_some();
+        let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
+        self.type_ahead.begin(ui.ctx(), settled);
         // A save that is out is polled first; the form is drawn either way, taking no input while
         // it waits.
         self.wait_for_post(ui);
@@ -3033,6 +2999,18 @@ impl ItemInvoiceScreen {
         if let Some(books) = ctx.books.as_ref() {
             self.find_last_narration(books);
         }
+        if let Some(books) = ctx.books.as_ref() {
+            // The engine cannot know a batch this invoice is about to create.
+            let new_batches = self
+                .draft
+                .planned_batches(&books.masters)
+                .is_ok_and(|batches| !batches.is_empty());
+            let worker = ctx.api.as_ref().filter(|_| !new_batches);
+            let draft = self.saveable(&books.masters);
+            if self.extras.gate.drive(worker, draft) {
+                crate::ui::skeleton::poll_repaint(ui.ctx());
+            }
+        }
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;
         };
@@ -3110,9 +3088,8 @@ impl ItemInvoiceScreen {
     fn finish_post(&mut self, reply: CommandReply) {
         match reply {
             CommandReply::Booked(result) => {
-                let number = result.posted.as_ref().and_then(|v| v.number.clone());
                 self.entry_print.remember(result.posted);
-                self.confirm_saved_as(number.as_deref());
+                self.confirm_saved();
             }
             CommandReply::Unsupported(u) => {
                 self.save_failed(&format!("not supported yet: {} ({})", u.what, u.reason));

@@ -136,7 +136,7 @@ fn the_shell_chips_read_their_words() {
     let mut shell = Shell::new(Box::new(HomeScreen::new(home_data())));
     let update = tree(&ctx, 2, |ui| shell.show(ui));
     assert!(named(&update, Role::Button, "Search, jump, ask or type an entry").is_some());
-    assert!(named(&update, Role::Button, "Theme: Light (switch)").is_some());
+    assert!(named(&update, Role::Button, "Theme: Light").is_some());
     assert!(named(&update, Role::Button, "Keyboard map (?)").is_some());
 }
 

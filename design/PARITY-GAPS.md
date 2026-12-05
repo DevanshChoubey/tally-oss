@@ -104,7 +104,12 @@ Classes:
   AI badge where the mock has two (PY/0315, PB/0141); the badge is tested in
   `s21_ai_drafts::an_accepted_draft_shows_its_reader_as_the_day_book_origin` and the
   `day_book::origin_badge` unit test.
-- **NOT BUILT** Ctrl+I Origin: the original proposal is not opened from the day book.
+- **NOT BUILT** Ctrl+I Origin: the original proposal is not opened from the day book (the mock's key
+  bar no longer offers it; there is no assistant in the release).
+- **MATCHES** (round s30) an invoice is listed at what its party owes (SI/0412: 1,53,500.00), as the
+  mock's `vTotal` and the product's help do ("the entry for Rs 80,000 against" the party,
+  <https://help.tallysolutions.com/day-book-tally/>, read 2026-12-05). It was the sum of the debit
+  lines before, 1,53,500.30 with the round-off's 0.30.
 - **DELIBERATE** a non-regular status is a badge in the Origin cell; the mock has no Status column.
 - **DELIBERATE** the month view keeps the cursor on the voucher it was on (`replace_report`).
 - **DELIBERATE** F2 offers the shown day and Alt+F2 changes the period: the TallyPrime page
@@ -1419,8 +1424,8 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   2026-09-24): every Alt+letter is bound on some screen there (Alt+O is the Import menu), and the
   documented Ctrl+Alt letters are B, F, I, N, R, T, U and W, so Ctrl+Alt+O clashes with none.
   Ctrl+Alt+O is also fixed in the purchase form, not in the keymap.
-- **NOT BUILT** Telugu names draw in Noto Sans Telugu, but egui does not shape Indic conjuncts, so a
-  name such as a ledger in Telugu can show unjoined letters.
+- Names in Indian languages are drawn with their letters joined, on screen (s30, checked by
+  `s22_telugu_font.rs`) and on paper.
 - Fixed in s23: the file import and the live pull bring in units (simple and compound), stock
   groups, stock items with their openings by godown and batch, godowns under their parents, cost
   categories and centres, party GST and address details, and the stock and cost-centre parts of
@@ -1839,8 +1844,10 @@ Seen in the release binary under a nested X server with an empty config and data
   crate (`PrintError::Unsupported`), never a blank page.
 - **by design: the UPI QR prints only when the company has a UPI address** (set on the e-Invoice
   screen's settings or with `ledgerly edoc upi-address`); with none, the invoice prints without it.
-- **by design: printed text is plain ASCII.** The print crate refuses other characters (built-in
-  Helvetica); the refusal is shown as "not supported", not replaced.
+- **Printed text** is Helvetica for plain ASCII. A line with any other character (a name in Hindi,
+  Marathi or Telugu, an accented letter, the rupee sign) is shaped and drawn with the app's Noto
+  fonts, embedded in the PDF (round s30). A character none of them has is refused by name, never
+  replaced.
 - **by design: Ctrl+P is not on the key bars.** The mock's report key bars (index.html:1634)
   and the voucher screen have no Print key, so neither shows Ctrl+P. The key map lists
   "Print" under Reports (index.html:1839; `keymap_map::layout`), and Ctrl+P prints the open
@@ -2789,12 +2796,23 @@ Sources, all read 2026-11-30, are cited on each rule in `crates/ledgerly-payroll
 - the Code on Social Security 2020 and the EPF, EPS and EDLI Schemes;
 - S.O. 5109(E) and the EPFO wage ceiling circular of 25/28-09-2026 (Rs 25,000 from 17-09-2026);
 - the ESI (Central) Rules 2026, rule 51;
-- the Maharashtra, Gujarat and West Bengal professional tax schedules;
+- the Maharashtra, Gujarat and West Bengal professional tax schedules, and (read 2026-12-01) the Karnataka professional tax FAQ and the Telangana schedule;
 - the Income-tax Act 2025 as amended by the Finance Act 2026 (s.202 slabs, s.156 rebate, standard deduction, cess).
 
 The screen's figures are the engine's: the reports read the workings stored on the posted payroll vouchers and are not worked out again.
 
-- **NOT BUILT** professional tax for any state other than Maharashtra, Gujarat and West Bengal. Karnataka's ctax.kar.nic.in refused the connection, gst.kar.nic.in did not resolve and indiacode.nic.in answered 403; for Tamil Nadu and the rest no primary source was reached. Also not built: a Gujarat employee for part of a month, and a Maharashtra employee whose gender is not recorded. Each is refused (`Unsupported`).
+- Professional tax for Karnataka and Telangana (read 2026-12-01). Karnataka, from the Commercial Taxes Department's FAQ (<https://ptax.karnataka.gov.in/ptemployer/FAQ>): a monthly gross below Rs 25,000 is exempt from 1-4-2023; Rs 25,000 and above pays Rs 200, and Rs 300 in February 2026 (the page's notice, Notification DPAL 08 SHASANA 2025 of 15-04-2025). Telangana, from the Act's First Schedule entry 1 "as amended upto date" (<https://www.tgct.gov.in/tgportal/AllActs/APPT/APPTSchedule.aspx>): up to Rs 15,000 nil, Rs 15,001 to Rs 20,000 Rs 150, above Rs 20,000 Rs 200, each a month.
+- **NOT BUILT** these professional tax cases, each refused (`Unsupported`):
+  - Karnataka at Rs 25,000 and above before December 2026 (other than February 2026), in a February after 2026, and any month before 1-4-2023. The FAQ gives Rs 200 only as the amount February 2026 replaces and dates no other month. Missing source: the text of the 2025 notification (the FAQ links it only as a PDF, not read).
+  - Telangana before December 2026: the schedule page gives no date from which entry 1 applies. Missing source: the amending notification's date.
+  - Assam: the official rate page (<https://tax.assam.gov.in/content/professional_tax.html>) gives slabs from 15-10-2014 (up to Rs 10,000 nil; to Rs 15,000 Rs 150; to Rs 25,000 Rs 180; Rs 25,000 and more Rs 208). Secondary sources (payroll vendors' pages found by search, 2026-12-01) report notification eCF No. 169350/124 revising the slabs from 1-4-2025, which that page does not show. Missing source: the 2025 notification on an Assam government site.
+  - Tamil Nadu: the tax is levied half-yearly by each local body on the half-year's income; only Greater Chennai Corporation's table was read (<https://chennaicorporation.gov.in/gcc/department/revenue/>, from the second half of 2024-25). The employee records a state, not a local body, and the pay head's Period choice is not built (see the pay head line below), so Chennai's table cannot be applied without risking a wrong number elsewhere in the state.
+  - Odisha: the Commercial Tax page (<https://odishatax.gov.in/professional_tax.php>, read 2026-12-01) gives bands of annual income (below Rs 1.6 lakh nil; to Rs 3 lakh Rs 125 a month; above, Rs 200 a month for the first 11 months and Rs 300 for the last), with no date, no rule for which month is the last, and none for estimating the year's income mid-year. Missing source: those rules.
+  - Jharkhand: the Act's schedule (Jharkhand Tax on Professions, Trades, Callings and Employments Act 2011, linked from <https://ctax.jharkhand.gov.in/web/10231/professional-tax-acts>, read 2026-12-01) gives annual bands (up to Rs 3 lakh nil; to Rs 5 lakh Rs 1,200; to Rs 8 lakh Rs 1,800; to Rs 10 lakh Rs 2,100; above Rs 2,500, each a year), deducted from the monthly salary. The copy is the 2011 Bill, and it does not say how the year's tax is split over months or how the year's salary is estimated. Missing source: the in-force schedule and the monthly deduction rule.
+  - Meghalaya: the only official text read is a 2012 Gazette notification of the Jaintia Hills Autonomous District Council (<https://megpns.gov.in/gazette/2012/06/14-06-12-IV.pdf>), annual-income bands for that district council from 1-4-2012. Missing source: a state-wide or current schedule and the monthly deduction rule.
+  - Kerala: the tax is levied half-yearly by each local body; the only official document read is a Kerala State Audit Department training deck (<https://ksad.kerala.gov.in/wp-content/uploads/2024/11/ProfessionTax.pdf>), not a schedule. Missing source: the local bodies' schedules and the Period deduction.
+  - These were tried on 2026-12-01 and could not be read: Bihar <https://www.biharcommercialtax.gov.in/bweb/download/schedule/PT_Schedule.pdf> (certificate not verifiable); Sikkim <http://www.sikkimtax.gov.in/wp-content/uploads/Professional-Rate-of-tax2.pdf> (self-signed certificate); Madhya Pradesh <https://mptax.mp.gov.in/mpvatweb/download/home/MPCTD_Registration_Checklist&_Rates.pdf> (certificate not verifiable); Nagaland <https://nagalandtax.nic.in/taxrates.asp> and <https://nagalandtax.nic.in/docs/Professional%20Tax%20%20Rate.pdf> (connection reset); Manipur <http://manipurvat.gov.in/professionaltax.asp> (expired certificate); Punjab <https://psdt.punjab.gov.in/docs/FrequentlyAskedQuestionApproved.pdf> (certificate not verifiable); Puducherry <https://lad.py.gov.in/sites/default/files/ladprofessionaltaxrules.pdf> (certificate not verifiable); Tripura <https://taxes.tripura.gov.in/profession_rules> (the rates are only in a linked 2024 notification PDF, not read); Andhra Pradesh <https://apct.gov.in/apportal/AllActs/APPT/APPTSchedule.aspx> (served no schedule). Mizoram: no official page was found. Each is refused.
+  - a Gujarat employee for part of a month, and a Maharashtra employee whose gender is not recorded.
 - **NOT BUILT** these ESI cases:
   - wage months before June 2026: the rounding rule in force before 8-5-2026 was not read;
   - the exemption for an average daily wage of Rs 176 or less: it is on the ESIC page but not in the rules read;
@@ -2816,7 +2834,9 @@ The screen's figures are the engine's: the reports read the workings stored on t
   - reimbursements and earnings marked not taxable.
 - **NOT BUILT** employee categories. Missing source: the help pages read do not say how employees are placed under a category or how a category's allocation works.
 - **NOT BUILT** the auto-fill's "User Defined" process, the VPF column of the PF statement (Ledgerly has no voluntary PF pay type), and the ESI statement's "Fixed Wages" column: the help does not say which pay heads it holds.
-- **NOT BUILT** the challan columns of Form 24Q (Ledgerly does not record TDS challans for salary) and the statement file for the validation utility: the Protean layout is published only as spreadsheet downloads, which were not fetched. The quarter's rows are shown and printed by `ledgerly payroll report --kind form24q`. The deductor's TAN registration number, income tax circle/ward and the person responsible's son/daughter of are recorded with the company's TDS details (TDS and TCS screen, Company and ledgers; `ledgerly tds deductor`), as are the branch/division and the person responsible's PAN; their place in the Form 24Q file is not built, for the same missing layout (the statement files Ledgerly writes are Forms 26Q, 27EQ, 140 and 143).
+- The salary tax payment, its challan and the Form 138 (24Q) statement file for quarters 1 to 3 of 2026-27 (S26; screen: Income tax tab, key 6; CLI: `ledgerly payroll salary-tax-pay`, `salary-challan`, `salary-challans`, `form138`). Alt+C posts a payment voucher that debits the income tax pay head's ledger and credits the bank with the tax still pending on the payroll vouchers of the period (`Api::salary_tax_payment_draft`); Enter types the challan counterfoil on it (BSR code, challan number and date, interest and fee as the challan shows them). The challan is kept apart from S27's TDS stat payment, so Form 26Q/140 and its challan reconciliation never see salary tax. Ctrl+E writes the file from Protean's `Form Number 138-24Q - Q1 to Q3_22072026.xlsx` (version 1.1, read 2026-12-01), laid out by S27's writer (`ledgerly_tds::statement`): one DD row per payroll voucher per employee, under the challan that paid it (the legacy Form 24Q sheet v6.3 says at its PAN reference field that "A deductee may have multiple entries in a Statement"); a row's quarter is its voucher date; the date of deposit (DD field 29) is the challan date. Employees with salary and no tax in the quarter are left out of the file and named on screen.
+- **NOT BUILT** the Q4 file of Form 138 (with Annexure II, the salary details of the year): refused. Missing source: the Q4 layout of Form 138; the format read is "Form Number 138 (24Q) - Q1 to Q3", and the legacy Q4 sheet (24Q v7.5) is the 1961 Act's Form 24Q, whose Annexure II is not taken as Form 138's.
+- **NOT BUILT** these Form 138 cases, each refused (`Unsupported`) with its reason: a challan that deposits a fee (CD field 25 reads both "fees allocation" and "value as provided in field no. 11", the penalty, so the fee cannot be placed); a row with an earning not marked taxable, or a reimbursement, loan or gratuity (DD field 20, "the Amount paid to Employee", is not settled for them); tax not paid by exactly one salary challan, or a payment whose counterfoil is not entered; a government deductor (its AIN, ministry and book-entry details are not recorded); and a date after the day the file is made (general note 7). DD field 29's type column reads DECIMAL 7 while its remark asks for DDMMYYYY; the remark is followed.
 - **DELIBERATE** Form 16 data is refused until the salary for March 2027, or for the month an employee leaves, is posted. Part B of a part year would be a projection, not the year's figure.
 - **DELIBERATE** EDLI and PF admin charges are company figures in the rule pack: the payroll statement of those heads is refused, not split by employee.
 - **DELIBERATE** a statutory pay head (PF, EPS, EDLI, admin charges, ESI, professional tax) must use the statutory calculation, and an income tax head the income-tax slab, so the rate always comes from the rule pack. A pay head that gives such a type any other calculation, such as typed slabs, is refused when it is saved.
@@ -2835,9 +2855,9 @@ The screen's figures are the engine's: the reports read the workings stored on t
 - **NOT BUILT** the Employee Category field of Autofill (attendance and payroll): it picks an employee category, and employee categories are not built (see the employee categories line above). Missing source: the same, how employees are placed under a category and how its allocation works are not in the help pages read; the payroll Autofill page (<https://help.tallysolutions.com/salary-process-tally/>, read 2026-11-30) says only that the field is enabled once employees or groups are created under a category.
 - The pay heads are the Masters tab's sixth kind: listed by name with the pay head type, Under and calculation type, created with Alt+C, altered with Ctrl+Enter and deleted with Alt+D. The form has the fields of the help pages in their order (<https://help.tallysolutions.com/earnings-pay-head-with-calculation-type-as-attendance-payroll/>, <https://help.tallysolutions.com/professional-tax-deduction-pay-head-tally/>, <https://help.tallysolutions.com/payroll-create-loans-and-advances-pay-head-tally/>, <https://help.tallysolutions.com/payroll-employers-eps-contribution-pay-head/> and <https://help.tallysolutions.com/payroll-create-gratuity-pay-head-tally/>, read 2026-11-30), each choice picked from a list. As in the help, the pay head's ledger (Name and Under) is created and altered with it: the API checks the pay head first and writes both in one audited change, so a refused pay head leaves no ledger. A delete is refused while salary details, another pay head's formula or a posted payroll voucher uses the pay head. A statutory pay type whose rates the law fixes (PF, EPS, EDLI, admin charges, ESI, professional tax) shows the rule pack's statement in place of the slabs, and only what the figure is worked on is chosen. The registration number and the name to be displayed in payslip are recorded; the pay slip shows the payslip name.
 - **NOT BUILT** calculation periods other than Months and Days. The attendance page lists the period "such as Days, Months, and so on" and the form offers Months and Days, the two the engine works. Missing source: no page read says what the other periods are or how a period changes the amount.
-- **NOT BUILT** the professional tax pay head's choice of Month or Period. The PT page says a Period-based deduction is worked "once every six months, as applicable in Tamil Nadu"; the rule pack has no Tamil Nadu slabs (see the professional tax line above) and deducts monthly for Maharashtra, Gujarat and West Bengal. Missing source: the Tamil Nadu schedule.
+- **NOT BUILT** the professional tax pay head's choice of Month or Period. The PT page says a Period-based deduction is worked "once every six months, as applicable in Tamil Nadu"; the rule pack deducts monthly for every state it holds (Maharashtra, Gujarat, West Bengal, Karnataka and Telangana). Tamil Nadu's tax is set by each local body (only Greater Chennai Corporation's half-yearly table was read, see the professional tax lines above). Missing source: the help does not say in which month of the half-year the Period deduction is made or on which months' salary it is worked.
 - **NOT BUILT** the income tax details of an earning beyond "taxable": the Income Tax Component, the Tax Calculation Basis (On Projected Value or On Actual Value) and "Deduct TDS Across Periods" (No or Yes). Missing source: the help page does not list the income tax components or say how each choice changes the tax.
-- **NOT BUILT** the gratuity pay head's Gratuity Period screen, where the help enters "the Slab Rate details for Gratuity Calculation": the engine has no gratuity calculation. Missing source: the help page does not show the screen's fields.
+- **NOT BUILT** the gratuity pay head's Gratuity Period screen and the gratuity calculation (rechecked 2026-12-01). The help page (<https://help.tallysolutions.com/payroll-create-gratuity-pay-head-tally/>) and the older release's pages (<https://help.tallysolutions.com/article/Tally.ERP9/Payroll/Creating_Gratuity_Pay_head.htm> and <https://help.tallysolutions.com/docs/te9rel49/Payroll/Creating_Gratuity_Pay_head.htm>, read 2026-12-01) name only "Slab Rate details for Gratuity Calculation"; the screen's fields (the period bands, days of salary per year, divisor) appear only in screenshots, and its text names no divisor, rounding or ceiling and does not say which salary the gratuity is worked on (the last drawn salary, or the earnings marked "Use for gratuity"). The statute, the Code on Social Security 2020 Chapter V in force from 21-11-2025, was not readable (indiacode.nic.in, labour.gov.in and incometaxindia.gov.in answered 403; esic.gov.in's copy of the Code is a PDF). Missing source: the slab screen's fields and how the help turns them into an amount, or a readable text of the Code's gratuity section and its rules on wages and the ceiling.
 - **NOT BUILT** "Not Applicable" as an attendance pay head's attendance type: the help lists it but does not say how such a head is worked out, so the form offers only the recorded attendance types. Missing source: how the help works an attendance pay head with no attendance type.
 - The salary details are the Masters tab's seventh kind: one row per revision (the owner, group or employee, Effective From and the number of pay heads), created with Alt+C, altered with Ctrl+Enter and deleted with Alt+D. The form follows <https://help.tallysolutions.com/define-salary-structure-for-employees-and-employee-groups/> (read 2026-11-30): the employee group or employee, Effective From, then one line per pay head with a Rate where the calculation type takes one (flat rate, on attendance, on production; the help skips it for "As User Defined Value" and "As Computed Value"). End of List removes a line, Alt+Up and Alt+Down move one, and a new revision copies another owner's latest lines or starts afresh. No amount is shown on the form: the engine works the salary when it is processed. "Define salary details" (Yes/No) on the employee group and employee forms opens the owner's salary details after the save: its latest revision, or a new one. The API checks the lines and the form shows its refusal; an untouched alter keeps every line. A revision is not deleted while a posted payroll voucher pays an employee it covers for a month ending on or after its Effective From: a voucher does not record which revision it was worked from.
 - **NOT BUILT** the help's order of the read-only labels of a salary details line; they are shown in the order Per, Pay Head Type, Calculation Type, Computed On. Missing source: the page's text names only Name, Effective From, Pay Head, Rate and the calculation type; the line's columns are shown only in its animated images (Define-salary-of-employee), whose layout is not text that can be read. Per is Month for a flat rate (the engine pays it for the month whatever the attendance), the attendance pay head's period, or the production type's unit.
@@ -2887,3 +2907,87 @@ Where the review's recommendation touches behaviour, the product's documented be
 - **DELIBERATE (look, F-07)** Esc on a sales or purchase invoice: an open list closes first; Esc on an empty line after the first leaves the line for the narration; "discard?" is asked only when the invoice was changed since it opened or was last saved, so a fresh invoice after a save closes on Esc. The product's own Esc on a voucher asks to quit; no help.tallysolutions.com page describing Esc on an empty line was found (search, 2026-12-01), so DESIGN.md section 4 ("the first Esc leaves the field") decides.
 - **DELIBERATE (look, F-04, keys)** when Enter on setup's last field continues, the field gives up the keyboard at once, so a quick second Enter acts on the next step instead of being lost.
 - **DELIBERATE (look, F-11)** an item line's empty Qty is outlined as an error only after the keyboard leaves the line, never on arrival.
+
+## UX review, content and numbers (round s29)
+
+From `ux-review/REPORT.md`, the content, table and number findings.
+
+- **One number system** (`ui/format.rs`, `report_view/text.rs`; pinned by `tests/s29_numbers.rs`).
+  An empty value is an em dash. A zero balance is an em dash with no Dr or Cr (F-36): the
+  product's help documents no zero display (Balance Sheet and Trial Balance F12 pages, read
+  2026-12-01), so the look is ours and follows the review. Quantities take Indian grouping and
+  keep their own decimals (F-38). A shown date reads "1 Dec 2026" (F-40); entry fields keep
+  DD-MM-YYYY, and ISO dates in engine notes are rewritten to the same form.
+- **Tables** (F-17, F-39, F-20): clipped cell text ends in "…" with the full text on hover;
+  numeric headers are right-aligned; a selected row in high contrast gets a 2 px accent outline.
+- **Layout** (F-19, F-18): content is at most 1200 wide and centred. Below 1024 wide the sidebar
+  is the rail and page-head actions wrap under the title. Below 640 tall the line under the balance
+  sheet is one 32 point line, its notes cut with "…" and whole on hover.
+  Home, the sales invoice and the balance sheet have mock captures at 800 x 520 (`small.*`).
+- **Release scope** (F-29, F-30, F-21): a Home tile the engine cannot fill shows a muted "—" with the
+  engine's reason as its footnote (never red words); the chart says "Available in a later version"
+  in muted text. AI and privacy is one
+  card while the release has no assistant. TDS and Payroll with nothing set up show an empty state
+  with one action; Process is disabled until payroll is set up.
+- **Sidebar** (F-26): Books lists Trial balance, Profit and loss and Stock summary; Compliance lists
+  TDS and Payroll. Since round s30 Books also lists Outstanding, and a row whose feature is off for
+  the company is not shown.
+- **Copy** (F-33, F-32, F-31): "engine" wording is gone from subtitles and notes ("GST is worked out
+  as you type"); the mock invoice's "upload: v1.1" is gone; a GSTIN that fails its check says to
+  re-check it against the registration certificate and never names the expected character.
+  Backups shows the last backup first, Back up now is the primary action, and the scheduler
+  command is under Advanced. Hindi strings for the changed copy are marked unsourced.
+- **Setup** (F-11, setup parts): "Choose the state." sits under State, and a blank GSTIN keeps
+  its own hint. A disabled Continue says why in one 12 pt muted line beside it: the step's first
+  missing field, or "Fix the GSTIN first." when the GSTIN fails its check (its own message is
+  under the GSTIN). Not repeated while the notice above already says it.
+- **Day book** (F-24): the total row counts the vouchers. It shows the engine's total when the list
+  holds one voucher type, as the product does ("Day Book > F4 (Voucher Type), and select the Debit
+  Note voucher type. You can also see the Total amount from your debit notes.",
+  <https://help.tallysolutions.com/day-book-tally/>, read 2026-12-05), and no amount over mixed
+  types, which the help does not describe. Since round s30 F4 lists one type, and print and export
+  leave the mixed total out too. The AI badge sentence under the table only shows in a
+  release with the assistant.
+- **Theme** (F-42, F-44): the theme control is a menu (Light, Dark, High contrast, Follow
+  system) with the current one chosen, kept for the next start; popovers sit on `surface-3` and take
+  the strong border in dark.
+- **GST returns** (F-41) opens the month whose GSTR-1 is next due and names the date; the screen has
+  no filing status to go by, so a return filed early still opens until its due date.
+- **Home chart** (F-43): an axis with round figures and a text alternative naming each month's figure.
+- **Setup** (F-32): Type starts empty; Continue asks for it.
+- **DELIBERATE (product over review, F-31)** Backups keeps an explicit Save: "Press Ctrl+A to save the
+  backup schedule" (<https://help.tallysolutions.com/local-backup/>, read 2026-12-05).
+- **DELIBERATE (F-39)** a negative figure keeps the hyphen-minus: a figure copied or exported with a
+  true minus sign is read as text by spreadsheets.
+
+## Round s30: one save notice, cancel and delete
+
+- **MATCHES** (F-08) every voucher type gives one notice when the worker has saved it, with the
+  engine's number, party and amount. It offers Open (Page Up), not Undo: the product keeps no undo of
+  a saved voucher; it lists Page Up for "the previously saved master or voucher", Alt+X to cancel and
+  Alt+D to delete (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read
+  2026-12-05). The notice stays 6 seconds and waits while the pointer is on it.
+- **DELIBERATE** "sources silent" Alt+X and Alt+D work on the voucher's own screen and on any report's
+  voucher row, after a question. The help says only "Press Alt+D, and press Enter to confirm", so the
+  question's words are ours. What the engine refuses (a sale is never deleted, a settled bill) is
+  said with its reason and offers no way to confirm.
+- **DELIBERATE** the TDS, payroll and challan screens keep the note in their own page: they post from
+  a working, not from a voucher form.
+
+## Round s30: save, regions, company details
+
+- **MATCHES** (F-10) Save is enabled by the engine's own check of the draft, and says its reason when
+  it is not.
+- **MATCHES** (F-23) a voucher's totals are the engine's, over the lines entered so far.
+- **DELIBERATE (look, F-13)** Ctrl+Shift+F6 moves the keyboard between the content, the sidebar and
+  the top bar; Tab stays inside the one it is in. The product has no such regions and its key list
+  gives none (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-05). No
+  control takes the keyboard by itself when a screen opens, except where its form says so.
+- **MATCHES** (F-25) F11 and Alt+K open the open company's details, which can be altered. **DELIBERATE**
+  "sources silent" on what a change may not do; ours refuses what would make a saved figure wrong:
+  another financial year, another books date once there are vouchers or opening balances, another
+  state or registration type (regular or composition) once vouchers carry GST, and switching off a feature in use.
+- **NOT BUILT** changing between regular and composition in the middle of the books: every return is
+  worked out from the company's one registration type, for every period. The product's own page for it
+  found so far is of its earlier release
+  (<https://help.tallysolutions.com/article/Tally.ERP9/Tax_India/gst_composition/gst_registration_change.htm>).

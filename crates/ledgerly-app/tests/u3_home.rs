@@ -141,7 +141,8 @@ fn unsupported_tile_shows_words_and_reason_never_a_number() {
         HomeTarget::GstReturns { tab: String::new() },
     );
     let v = kpi_view(&k);
-    assert_eq!(v.value_text, "Not supported yet");
+    // Round s29 (UX review F-29): no figure is a muted em dash, not red words.
+    assert_eq!(v.value_text, "\u{2014}");
     assert!(!v.value_text.chars().any(|c| c.is_ascii_digit()));
     assert!(!v.value_text.contains('\u{20B9}'));
     assert_eq!(v.footnote_text, "GSTR-3B liability: rate pack pending");
@@ -169,7 +170,8 @@ fn views_follow_the_given_order_and_count() {
     let labels: Vec<&str> = views.iter().map(|v| v.label.as_str()).collect();
     assert_eq!(labels, vec!["Cash and bank", "Receivables", "GST payable"]);
     assert_eq!(views.first().unwrap().value_text, "\u{20B9}12,34,567.00");
-    assert_eq!(views.get(2).unwrap().value_text, "Not supported yet");
+    // Round s29 (UX review F-29): no figure is a muted em dash, not red words.
+    assert_eq!(views.get(2).unwrap().value_text, "\u{2014}");
 }
 
 // ---- keys and requests ----------------------------------------------------------------------------

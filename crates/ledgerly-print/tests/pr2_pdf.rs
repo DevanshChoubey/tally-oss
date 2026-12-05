@@ -553,9 +553,9 @@ fn composition_or_several_gstins_are_unsupported() {
 }
 
 #[test]
-fn text_outside_ascii_is_refused_not_replaced() {
+fn text_no_font_can_draw_is_refused_not_replaced() {
     let mut b = default_books();
-    b.company.name = "Caf\u{e9} Traders".to_owned();
+    b.company.name = "Li \u{674E} Traders".to_owned();
     let (v, gst) = igst_sale();
     assert!(matches!(
         err(render_invoice(&template(FULL), &v, &b, &gst)),

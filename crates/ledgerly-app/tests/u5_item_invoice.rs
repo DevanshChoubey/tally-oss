@@ -1360,19 +1360,17 @@ fn a_bill_type_that_is_none_of_the_four_is_refused() {
 }
 
 #[test]
-fn a_save_leaves_the_toast_the_mock_shows() {
-    // derived: the mock's toast is `Saved <number> · <party> · ₹<total>` (design/mock-v2/
-    // index.html line 1306). The stand-in answer is 10,000 plus 9% and 9% = 11,800.00.
+fn a_save_leaves_the_notice_to_the_shell() {
+    // Since s30 every voucher type gives the shell's one notice (UX review F-08), with the number,
+    // the party and the total this test used to read from the invoice's own toast:
+    // `s30_saved_notice::a_sale_saves_with_the_notice_the_mock_shows` reads them there.
     let b = books();
     let m = &b.masters;
     let (mut s, _) = answered(&b);
     s.save(m);
     let _ = s.take_save_request().unwrap();
-    s.confirm_saved_as(Some("SI/0418"));
-    assert_eq!(
-        s.toast_text(),
-        Some("Saved SI/0418 \u{b7} Sharma Traders \u{b7} \u{20b9}11,800.00")
-    );
+    s.confirm_saved();
+    assert_eq!(s.info_text(), Some("Saved."));
 }
 
 #[test]
@@ -1448,7 +1446,7 @@ fn a_save_carries_the_party_and_place_and_opens_no_party_list() {
     s.draft_mut().place_text = "27".to_owned();
     s.save(m);
     let _ = s.take_save_request().unwrap();
-    s.confirm_saved_as(Some("SI/0418"));
+    s.confirm_saved();
     assert_eq!(s.draft().party, Some(SHARMA));
     assert_eq!(s.draft().party_text, "Sharma Traders");
     assert_eq!(s.draft().place_text, "27");

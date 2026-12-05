@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use ledgerly_api::payroll::form138::{PendingSalaryTax, SalaryTaxPayment};
 use ledgerly_api::payroll::masters::{PayrollConfig, PayrollFeatures, PayrollMasters};
 use ledgerly_api::payroll::reports::{
     AttendanceSheet, EsiRow, EsiTotals, Form16, PaySheet, PaySlip, PfRow, PfTotals, PtRow,
@@ -19,6 +20,8 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::DeductorDetails;
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
+use ledgerly_model::ReservedGroup;
+use ledgerly_model::seed_groups::reserved_groups;
 use time::Month;
 
 use super::pay_head_form::PayHeadBooks;
@@ -110,6 +113,12 @@ pub struct PayrollData {
     pub tax_totals: Option<TdsTotals>,
     /// Form 16 of the selected employee.
     pub form_16: Option<Outcome<Form16>>,
+    /// Every posted salary tax payment with its challan (the tab shows the quarter's).
+    pub salary_tax_payments: Outcome<Vec<SalaryTaxPayment>>,
+    /// The salary tax deducted and not yet paid (the tab shows the quarter's).
+    pub pending_salary_tax: Outcome<Vec<PendingSalaryTax>>,
+    /// The ledgers a salary tax payment can be made from: bank accounts, by name.
+    pub banks: Vec<(LedgerId, String)>,
     /// The payroll ledger of the process tab: that of the newest posted voucher of the process.
     pub ledger: Option<LedgerId>,
     /// The voucher the engine fills for the process tab, not posted (`None` with no ledger).
@@ -359,6 +368,18 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         .values()
         .map(|l| (l.id, l.name.clone()))
         .collect();
+    let bank_groups: Vec<_> = reserved_groups()
+        .into_iter()
+        .filter(|g| g.reserved == Some(ReservedGroup::BankAccounts))
+        .map(|g| g.id)
+        .collect();
+    let banks = books
+        .masters
+        .ledgers
+        .values()
+        .filter(|l| l.bank.is_some() || l.group.is_some_and(|g| bank_groups.contains(&g)))
+        .map(|l| (l.id, l.name.clone()))
+        .collect();
     let mut groups: Vec<(ledgerly_core::GroupId, String)> = books
         .masters
         .groups
@@ -466,6 +487,9 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         quarter_dates: quarter,
         tax_totals: quarterly,
         form_16,
+        salary_tax_payments: api.salary_tax_payments().map_err(e)?,
+        pending_salary_tax: api.pending_salary_tax().map_err(e)?,
+        banks,
         ledger,
         draft,
         selection: s,

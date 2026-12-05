@@ -511,3 +511,30 @@ fn bill_photo_names_its_key_bar_and_keeps_purchase_selected() {
         "Bill photo"
     );
 }
+
+/// Threaded `cargo test` runs the tests of this file side by side in one process. A change saved
+/// by another company (another test's worker) is no change to this company's books, so this
+/// screen must not start reading its tier again and draw nothing while it reads.
+#[test]
+fn a_change_noted_for_another_company_does_not_send_this_screen_back_to_reading() {
+    let path = file_with_tier("s5_isolated.ledgerly", Some(AiTier::Off));
+    let mut app = open(&path);
+    let mut screen = AskScreen::default();
+    let text = settle(&mut screen, &mut app, AskScreen::loaded);
+    // provenance: index.html:1169 (Ask, AI off), as in ask_with_ai_off_offers_the_report_list.
+    assert!(text.contains(ASK_OFF), "the off note: {text}");
+    let other = file_with_tier("s5_isolated_other.ledgerly", Some(AiTier::Off));
+    std::thread::spawn(move || {
+        // Another test's thread: its own company open on its own worker, then a saved change.
+        let _other = open(&other);
+        ledgerly_app::shell::submit::note_changed();
+    })
+    .join()
+    .unwrap();
+    let text = frame(&mut screen, &mut app, &[]).0;
+    // provenance: index.html:1169: this company's tier is unchanged, so the same note is drawn.
+    assert!(
+        text.contains(ASK_OFF),
+        "another company's change sent this screen back to reading: {text}"
+    );
+}

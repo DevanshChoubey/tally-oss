@@ -330,6 +330,10 @@ pub struct BomScreen {
     pub draft: BomDraft,
     focus: BomField,
     focus_pending: bool,
+    /// Keys typed while the keyboard moves to the next field (UX review F-23).
+    type_ahead: crate::ui::form::TypeAhead,
+    /// The field that had the keyboard when the last frame drew it.
+    keyboard_on: Option<BomField>,
     notice: Option<BomNotice>,
     save: Latest<Result<String, String>>,
     tr: Tr,
@@ -360,6 +364,8 @@ impl BomScreen {
             draft,
             focus: BomField::Item,
             focus_pending: true,
+            type_ahead: crate::ui::form::TypeAhead::default(),
+            keyboard_on: None,
             notice: None,
             save: Latest::default(),
             tr: crate::i18n::current(),
@@ -622,6 +628,8 @@ impl Screen for BomScreen {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
+        let settled = !self.focus_pending && self.keyboard_on == Some(self.focus);
+        self.type_ahead.begin(ui.ctx(), settled);
         self.tick(ui);
         let busy = self.save.is_pending();
         let (save, delete, back) = ui.ctx().input_mut(|i| {

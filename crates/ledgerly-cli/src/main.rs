@@ -25,6 +25,7 @@ mod stock;
 mod stock_note;
 mod stock_reports;
 mod tds;
+mod vouchers;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -169,6 +170,13 @@ enum Cmd {
     /// Post the journal that moves the forex gain or loss as on `--as-of` to the forex gain/loss
     /// ledger.
     ForexAdjust(forex::ForexAdjustArgs),
+    /// A voucher: its type, number and amount, cancel or delete it, or check a voucher written as
+    /// JSON as a save would check it.
+    Voucher {
+        /// What to do.
+        #[command(subcommand)]
+        what: vouchers::VoucherCmd,
+    },
 }
 
 /// Arguments of `backup`.
@@ -458,6 +466,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Budget { what } => {
             let _span = tracing::info_span!("command", name = "budget").entered();
             budgets::run(what)
+        }
+        Cmd::Voucher { what } => {
+            let _span = tracing::info_span!("command", name = "voucher").entered();
+            vouchers::run(what)
         }
     }
 }

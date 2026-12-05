@@ -14,7 +14,7 @@
 //! [`record_hash`] and compare.
 
 use ledgerly_core::{EventSeq, VoucherId};
-use ledgerly_model::{Posting, Voucher};
+use ledgerly_model::{Company, Posting, Voucher};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -26,6 +26,10 @@ use crate::{AuditMeta, AuditRecord, CommitReceipt, Event, SqliteStore, StoreErro
 
 /// `prev_hash` of the first record: 32 zero bytes.
 pub const GENESIS_HASH: [u8; 32] = [0; 32];
+
+/// The setting key of a change to the company's own record. `before` and `after` hold the whole
+/// record as JSON.
+pub const COMPANY_RECORD_KEY: &str = "company.record";
 
 /// Key in `meta` that marks a file whose projection tables are maintained by `commit`.
 const PROJECTION_FLAG: &str = "projections";
@@ -82,6 +86,7 @@ pub fn commit_events(
             if project {
                 project_event(&tx, seq, event)?;
             }
+            keep_company(&tx, event)?;
             seqs.push(seq_id);
             last_seq = seq;
             last_hash = hash;
@@ -91,6 +96,24 @@ pub fn commit_events(
     store.persist()?;
     tracing::debug!(count = seqs.len(), head = last_seq, "events committed");
     Ok(CommitReceipt { seqs, last_hash })
+}
+
+/// Writes the company record a [`COMPANY_RECORD_KEY`] change holds to the file's `meta` row, in the
+/// transaction of the change itself, so the record in force is always the last audited one.
+fn keep_company(conn: &Connection, event: &Event) -> Result<(), StoreError> {
+    let Event::SettingChanged { key, after, .. } = event else {
+        return Ok(());
+    };
+    if key != COMPANY_RECORD_KEY {
+        return Ok(());
+    }
+    let company: Company = serde_json::from_str(after)
+        .map_err(|e| StoreError::Encoding(format!("company record: {e}")))?;
+    conn.execute(
+        "UPDATE meta SET value = ?1 WHERE key = 'company'",
+        [encode(&company, "company record")?],
+    )?;
+    Ok(())
 }
 
 /// Reads audit records. See [`crate::Store::events`].

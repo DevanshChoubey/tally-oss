@@ -1382,12 +1382,12 @@ fn draw_section(ui: &mut Ui, n: usize, section: &ReconSectionReport, differences
                                 .color(t.text),
                         );
                         ui.label(
-                            RichText::new(format_figure(row.ours, "none"))
+                            RichText::new(format_figure(row.ours, crate::ui::format::EMPTY))
                                 .size(TEXT_BODY)
                                 .color(t.text),
                         );
                         ui.label(
-                            RichText::new(format_figure(row.theirs, "none"))
+                            RichText::new(format_figure(row.theirs, crate::ui::format::EMPTY))
                                 .size(TEXT_BODY)
                                 .color(t.text),
                         );

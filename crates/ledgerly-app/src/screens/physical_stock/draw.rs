@@ -8,11 +8,10 @@ use ledgerly_model::Masters;
 use super::{Book, CountField, CountNotice, PhysicalStockScreen};
 use crate::ScreenAction;
 use crate::keymap::Action;
+use crate::screens::save_gate::save_button;
 use crate::screens::stock_journal::asks_godown;
 use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look};
 use crate::theme::TEXT_BODY;
-use crate::ui::button::{ButtonKind, button_icon};
-use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind as Ink, note};
 use crate::ui::page_head::page_head_numbered;
 use crate::ui::{para_text, tokens};
@@ -144,6 +143,7 @@ impl PhysicalStockScreen {
         let mut events = Vec::new();
         let mut anchor = None;
         let mut save_clicked = false;
+        let gate = self.extras.gate.shown().clone();
         let want = self.focus_pending.then_some(self.focus);
         let focus = self.focus;
         if self.confirm_discard {
@@ -151,18 +151,7 @@ impl PhysicalStockScreen {
         }
         ui.add_enabled_ui(!busy && !self.confirm_discard, |ui| {
             page_head_numbered(ui, &title, number.as_deref(), subtitle.as_deref(), |ui| {
-                save_clicked = ui
-                    .add_enabled_ui(!self.draft.is_blank(), |ui| {
-                        button_icon(
-                            ui,
-                            Some(Icon::Save),
-                            &crate::i18n::lit("Save"),
-                            save_key.as_deref(),
-                            ButtonKind::Primary,
-                        )
-                        .clicked()
-                    })
-                    .inner;
+                save_clicked = save_button(ui, &gate, save_key.as_deref());
             });
             let mut cx = Cx {
                 want,
@@ -170,10 +159,12 @@ impl PhysicalStockScreen {
                 events: &mut events,
                 anchor: &mut anchor,
             };
-            sheet::sheet(ui, |ui| {
-                self.draw_head(ui, base, &mut cx);
-                self.draw_lines(ui, base, masters, &mut cx);
-                self.draw_foot(ui, base, &mut cx);
+            sheet::scroll(ui, sheet::ITEMS_MIN_WIDTH, |ui| {
+                sheet::sheet(ui, |ui| {
+                    self.draw_head(ui, base, &mut cx);
+                    self.draw_lines(ui, base, masters, &mut cx);
+                    self.draw_foot(ui, base, &mut cx);
+                })
             });
         });
         if let Some(anchor) = anchor
@@ -205,6 +196,10 @@ impl PhysicalStockScreen {
         }
         let before = self.focus;
         let had_events = !events.is_empty();
+        self.keyboard_on = events.iter().find_map(|e| match e {
+            Event::Focus(at) => Some(*at),
+            Event::Typed | Event::Submit(_) | Event::Pick(_) => None,
+        });
         for event in events {
             match event {
                 Event::Focus(at) => {
@@ -450,7 +445,7 @@ impl PhysicalStockScreen {
                         Some(Book::Asking) => cell_text(ui, "\u{2026}"),
                         Some(Book::Missing(reason)) => {
                             let t = tokens(ui);
-                            let text = crate::i18n::lit("Not computed");
+                            let text = crate::ui::format::EMPTY.to_owned();
                             ui.label(para_text(&text, TEXT_BODY, t.text_2))
                                 .on_hover_text(reason);
                         }
@@ -500,7 +495,7 @@ impl PhysicalStockScreen {
                     );
                 },
             );
-            match &notice {
+            match &notice.filter(|n| !matches!(n, CountNotice::Info(s) if crate::screens::wire::said_by_the_notice(s))) {
                 Some(CountNotice::Error(text)) => {
                     note(left, Ink::Bad, text);
                 }

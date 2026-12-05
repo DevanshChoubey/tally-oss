@@ -250,10 +250,10 @@ fn stock_lines(api: &Api, params: &ReportParams, view: &ViewReport) -> ViewRepor
         let item = books.masters.stock_items.get(&id)?;
         let unit = books.masters.units.get(&item.unit)?;
         Some(mock::ItemFacts {
-            hsn: item
-                .hsn
-                .as_ref()
-                .map_or_else(|| "none".to_owned(), |h| h.as_str().to_owned()),
+            hsn: item.hsn.as_ref().map_or_else(
+                || crate::ui::format::EMPTY.to_owned(),
+                |h| h.as_str().to_owned(),
+            ),
             unit: unit.symbol.clone(),
         })
     };

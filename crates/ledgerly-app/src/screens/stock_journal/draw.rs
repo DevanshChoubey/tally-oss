@@ -12,10 +12,9 @@ use super::manufacture::MfgField;
 use super::{JournalField, JournalNotice, StockJournalScreen};
 use crate::ScreenAction;
 use crate::keymap::Action;
+use crate::screens::save_gate::{Gate, save_button};
 use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look, Total};
 use crate::theme::{TEXT_BODY, TEXT_H2};
-use crate::ui::button::{ButtonKind, button_icon};
-use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind, note};
 use crate::ui::page_head::page_head_numbered;
 use crate::ui::prov::ProvKind;
@@ -152,29 +151,19 @@ impl StockJournalScreen {
         let mut events = Vec::new();
         let mut anchor = None;
         let mut save_clicked = false;
+        let gate = match self.manufacture() {
+            Some(_) if self.mfg_refused(masters) => Gate::Shut(String::new()),
+            Some(_) => Gate::Open,
+            None => self.extras.gate.shown().clone(),
+        };
         let want = self.focus_pending.then_some(self.focus);
         let focus = self.focus;
-        let can_save = match self.manufacture() {
-            Some(_) => !self.mfg_refused(masters),
-            None => !self.draft.is_blank(),
-        };
         if self.confirm_discard {
             note(ui, NoteKind::Warn, &tr.t("voucher.confirm_discard"));
         }
         ui.add_enabled_ui(!busy && !self.confirm_discard, |ui| {
             page_head_numbered(ui, &title, number.as_deref(), subtitle.as_deref(), |ui| {
-                save_clicked = ui
-                    .add_enabled_ui(can_save, |ui| {
-                        button_icon(
-                            ui,
-                            Some(Icon::Save),
-                            &crate::i18n::lit("Save"),
-                            save_key.as_deref(),
-                            ButtonKind::Primary,
-                        )
-                        .clicked()
-                    })
-                    .inner;
+                save_clicked = save_button(ui, &gate, save_key.as_deref());
             });
             let mut cx = Cx {
                 want,
@@ -184,26 +173,24 @@ impl StockJournalScreen {
             };
             // The sheet scrolls when it is taller than the window (the mock scrolls its page), so
             // the narration and the note at its foot are never cut off.
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    sheet::sheet(ui, |ui| {
-                        if self.mfg.is_some() {
-                            self.draw_mfg(ui, base, masters, &mut cx);
-                        } else {
-                            self.draw_date(ui, base, &mut cx);
-                            for side in [JournalSide::Source, JournalSide::Destination] {
-                                self.draw_side(ui, base, masters, side, &mut cx);
-                            }
+            sheet::scroll(ui, sheet::ITEMS_MIN_WIDTH, |ui| {
+                sheet::sheet(ui, |ui| {
+                    if self.mfg.is_some() {
+                        self.draw_mfg(ui, base, masters, &mut cx);
+                    } else {
+                        self.draw_date(ui, base, &mut cx);
+                        for side in [JournalSide::Source, JournalSide::Destination] {
+                            self.draw_side(ui, base, masters, side, &mut cx);
                         }
-                        let note = self.mfg_note(masters);
-                        let batches = [JournalSide::Source, JournalSide::Destination]
-                            .iter()
-                            .flat_map(|&side| self.draft.rows(side))
-                            .any(|r| super::draft::batch_item(masters, r).is_some());
-                        self.draw_foot(ui, base, &mut cx, (note.as_ref(), batches));
-                    });
+                    }
+                    let note = self.mfg_note(masters);
+                    let batches = [JournalSide::Source, JournalSide::Destination]
+                        .iter()
+                        .flat_map(|&side| self.draft.rows(side))
+                        .any(|r| super::draft::batch_item(masters, r).is_some());
+                    self.draw_foot(ui, base, &mut cx, (note.as_ref(), batches));
                 });
+            });
         });
         if let Some(anchor) = anchor
             && !labels.is_empty()
@@ -245,6 +232,10 @@ impl StockJournalScreen {
         }
         let before = self.focus;
         let had_events = !events.is_empty();
+        self.keyboard_on = events.iter().find_map(|e| match e {
+            Event::Focus(at) => Some(*at),
+            Event::Typed | Event::Submit(_) | Event::Pick(_) => None,
+        });
         for event in events {
             match event {
                 Event::Focus(at) => {
@@ -629,7 +620,7 @@ impl StockJournalScreen {
                 {
                     String::new()
                 } else {
-                    crate::i18n::lit("Not computed")
+                    crate::ui::format::EMPTY.to_owned()
                 }
             },
             format_inr,
@@ -685,7 +676,7 @@ impl StockJournalScreen {
                     );
                 },
             );
-            match &notice {
+            match &notice.filter(|n| !matches!(n, JournalNotice::Info(s) if crate::screens::wire::said_by_the_notice(s))) {
                 Some(JournalNotice::Error(text)) => {
                     note(left, NoteKind::Bad, text);
                 }

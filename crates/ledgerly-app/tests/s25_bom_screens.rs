@@ -769,5 +769,6 @@ fn the_foot_says_why_the_journal_is_not_worked_out() {
         texts.iter().any(|t| t.contains(want)),
         "the reason is not drawn among {texts:?}"
     );
-    assert!(texts.iter().any(|t| t == "Not computed"));
+    // Round s29 (copy guide): the figure's place shows an em dash, not "Not computed".
+    assert!(texts.iter().any(|t| t == "\u{2014}"));
 }

@@ -372,7 +372,7 @@ pub fn check_gstin(text: &str, chosen: StateCode) -> GstinCheck {
 
 /// The reason a GSTIN is not accepted, as the field shows it.
 fn gstin_reason(error: &GstinError) -> String {
-    error.to_string()
+    crate::screens::masters::view::gstin_message(error)
 }
 
 /// The state a GSTIN fills in, when the text is a GSTIN (index.html:1868 "fills the state").

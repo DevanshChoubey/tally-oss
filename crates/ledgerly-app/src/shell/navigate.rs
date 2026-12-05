@@ -434,6 +434,8 @@ pub const PURCHASE_BILL_KEY: &str = "purchase-bill";
 pub const KEYS_KEY: &str = "keys";
 /// The palette key of the AI and privacy screen.
 pub const AI_SETTINGS_KEY: &str = "ai-settings";
+/// The palette key of the Company details screen.
+pub const COMPANY_KEY: &str = "company";
 /// The palette key of the Company setup screen.
 pub const SETUP_KEY: &str = "setup";
 /// The palette key of the Backups and updates screen (round s23).
@@ -516,7 +518,7 @@ fn report_icon(key: &str) -> Icon {
         REVIEW_KEY => Icon::Inbox,
         KEYS_KEY => Icon::Kbd,
         AI_SETTINGS_KEY => Icon::Shield,
-        SETUP_KEY => Icon::Building,
+        SETUP_KEY | COMPANY_KEY => Icon::Building,
         BACKUP_KEY => Icon::Db,
         ASK_KEY => Icon::Spark,
         QUICK_ENTRY_KEY => Icon::Chat,
@@ -589,6 +591,9 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         );
     }
     entries.push(screen(BACKUP_KEY, "Backups and updates"));
+    if books.is_some() {
+        entries.push(screen(COMPANY_KEY, "Company details"));
+    }
     if let Some(books) = books {
         for ledger in books.masters.ledgers.values() {
             if ledger.bank.is_some() {
@@ -687,8 +692,14 @@ pub fn sidebar() -> Vec<SidebarGroup> {
         SidebarGroup {
             title: "Books",
             entries: vec![
+                // UX review F-26 (round s29): the statements are one click away, not only in the
+                // palette.
                 row("Day book", None, screen("day-book")),
+                row("Trial balance", None, screen("trial-balance")),
                 row("Balance sheet", None, screen("balance-sheet")),
+                row("Profit and loss", None, screen("profit-and-loss")),
+                row("Stock summary", None, screen("stock-summary")),
+                row("Outstanding", None, screen("receivables")),
                 row("Masters", None, screen(MASTERS_KEY)),
             ],
         },
@@ -696,6 +707,8 @@ pub fn sidebar() -> Vec<SidebarGroup> {
             title: "Compliance",
             entries: vec![
                 row("GST returns", None, screen(GST_KEY)),
+                row("TDS", None, screen(TDS_KEY)),
+                row("Payroll", None, screen(PAYROLL_KEY)),
                 row("Bank reconciliation", None, screen(BANK_RECON_KEY)),
             ],
         },
@@ -705,6 +718,7 @@ pub fn sidebar() -> Vec<SidebarGroup> {
                 row("AI and privacy", None, screen(AI_SETTINGS_KEY)),
                 row("Keyboard map", Some("?"), screen(KEYS_KEY)),
                 row("Backups and updates", None, screen(BACKUP_KEY)),
+                row("Company details", None, screen(COMPANY_KEY)),
                 row("Company setup", None, screen(SETUP_KEY)),
             ],
         },
@@ -774,8 +788,9 @@ fn calendar_month(date: Date) -> Result<Period, NavError> {
     Ok(Period::new(first, last)?)
 }
 
-/// The return period a GST screen opens with (the rule is in the module header): the calendar
-/// month of `today` when `today` is in the company's financial year, otherwise the calendar month
+/// The return period a GST screen opens with: the month whose GSTR-1 is next due (UX review F-41:
+/// on 1 December that is November's), or the month of `today` when the books do not hold that one,
+/// while `today` is in the company's financial year; otherwise the calendar month
 /// of the last voucher dated in that year, or the first month of the year when it has none.
 ///
 /// `today` is passed in so the rule can be tested; [`gst_screen`] passes [`today`]. The API has no
@@ -789,7 +804,13 @@ pub fn gst_return_period(books: &Books, today: Date) -> Result<Period, NavError>
         start: books.company.fy_start,
     }
     .period()?;
-    let anchor = if year.contains(today) {
+    let books_from = calendar_month(books.company.books_begin)?;
+    let next_due = ledgerly_api::gstr1_next_due(today)
+        .map(|(period, _)| period)
+        .filter(|p| year.contains(p.from()) && p.from() >= books_from.from());
+    let anchor = if let Some(period) = next_due.filter(|_| year.contains(today)) {
+        period.from()
+    } else if year.contains(today) {
         today
     } else {
         books
@@ -843,6 +864,9 @@ pub fn gst_screen(books: &Books) -> Result<GstScreen, NavError> {
     let mut screen = GstScreen::new(return_label(period), Some(gstin.clone()))
         .with_state(state)
         .with_year(year);
+    if let Some((_, due)) = ledgerly_api::gstr1_next_due(today()).filter(|(p, _)| *p == period) {
+        screen = screen.with_due(due);
+    }
     screen.switch_tab(GstTab::Gstr1);
     screen.request_load(gstin, period);
     Ok(screen)
@@ -1070,6 +1094,10 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }),
         SECURITY_KEY => company_open(ctx, "Users and security").map(|()| {
             Box::new(crate::screens::security::SecurityScreen::default()) as Box<dyn Screen>
+        }),
+        COMPANY_KEY => company_open(ctx, "Company details").map(|()| {
+            Box::new(crate::screens::setup::details::CompanyDetailsScreen::default())
+                as Box<dyn Screen>
         }),
         SETUP_KEY => Ok(Box::new(SetupScreen::default())),
         BACKUP_KEY => Ok(Box::new(BackupScreen::default())),

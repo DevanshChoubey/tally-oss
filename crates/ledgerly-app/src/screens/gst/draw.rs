@@ -276,7 +276,7 @@ impl GstScreen {
     }
 
     /// The section table: one row per table of the return with its records, taxable value, tax
-    /// and the engine's status (the mock's `#g1`). The amounts are the engine's; `none` where a
+    /// and the engine's status (the mock's `#g1`). The amounts are the engine's; an em dash where a
     /// table has no such figure.
     #[allow(
         clippy::too_many_lines,
@@ -713,7 +713,7 @@ impl GstScreen {
         );
         let (books_text, books_color) = match row.total_books {
             Some(_) => (amount_cell(row.total_books), t.text),
-            None => ("none".to_owned(), t.text_3),
+            None => (crate::ui::format::EMPTY.to_owned(), t.text_3),
         };
         table::paint_cell_text(ui, c[3], 1.0, &books_text, font.clone(), books_color, right);
         cell_row(ui, c[4], |ui| {

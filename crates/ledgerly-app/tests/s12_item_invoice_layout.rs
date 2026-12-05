@@ -428,7 +428,7 @@ fn a_purchase_and_a_note_are_titled_as_the_mock_titles_them() {
     let purchase = open(&b, T_PURCHASE).subtitle(&Tr::default()).unwrap();
     assert_eq!(
         purchase,
-        "Typed by hand \u{b7} no bill reader \u{b7} tax is recomputed by the GST engine on every keystroke"
+        "Typed by hand \u{b7} no bill reader \u{b7} GST is worked out as you type"
     );
     assert_eq!(
         open(&b, T_CREDIT).subtitle(&Tr::default()).unwrap(),

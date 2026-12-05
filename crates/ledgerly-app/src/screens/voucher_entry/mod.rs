@@ -79,6 +79,10 @@ use crate::{AppCtx, Screen, ScreenAction};
 use state::Notice;
 
 impl Screen for VoucherEntryScreen {
+    fn enters_vouchers(&self) -> bool {
+        true
+    }
+
     fn title(&self, tr: &Tr) -> String {
         self.shown_type_name(tr)
     }
@@ -181,6 +185,14 @@ impl Screen for VoucherEntryScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
+        // A question or a form on top of the sheet takes the keys itself: nothing to wait for.
+        let on_top = self.accepting
+            || self.confirm_discard
+            || self.create.is_some()
+            || self.forex_class.is_open()
+            || self.entry_print.preview().is_some();
+        let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
+        self.type_ahead.begin(ui.ctx(), settled);
         if self.draw_print(ui, ctx) {
             return ScreenAction::Stay;
         }
@@ -326,6 +338,21 @@ impl VoucherEntryScreen {
     /// Asks the engine for the number the voucher will get and, for a single-entry voucher, the
     /// account's balance now and after it. The screen shows the answers and adds nothing to them.
     fn drive_extras(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if let Some(books) = ctx.books.as_ref() {
+            let draft = match self
+                .draft
+                .build_voucher(&books.masters, self.fy, self.books_begin)
+            {
+                Ok(ledgerly_core::Outcome::Value(v)) => Ok(v),
+                Ok(ledgerly_core::Outcome::Unsupported(u)) => {
+                    Err(crate::screens::wire::unsupported_text(&u))
+                }
+                Err(e) => Err(e.to_string()),
+            };
+            if self.extras.gate.drive(ctx.api.as_ref(), draft) {
+                crate::ui::skeleton::poll_repaint(ui.ctx());
+            }
+        }
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;
         };

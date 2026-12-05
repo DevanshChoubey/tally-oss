@@ -27,7 +27,7 @@
   font-size:var(--t-body); line-height:1.45; font-feature-settings:"tnum" 1,"cv11" 1;
 }
 :root[data-theme="light"]{
-  --bg:#F6F5F2; --surface:#FFFFFF; --surface-2:#FBFAF8; --sunken:#EFEDE8; --hover:#F1EFEA; --skel:#E7E4DD; --skel-hi:#FBFAF7;
+  --bg:#F6F5F2; --surface:#FFFFFF; --surface-2:#FBFAF8; --surface-3:#FFFFFF; --sunken:#EFEDE8; --hover:#F1EFEA; --skel:#E7E4DD; --skel-hi:#FBFAF7;
   --border:#E2DFD8; --border-strong:#8F897E;
   --text:#1C1B19; --text-2:#4A4741; --text-3:#615D55;
   --accent:#6B2D73; --on-accent:#FFFFFF; --accent-soft:#F3E8F4; --accent-ink:#5A2161;
@@ -37,7 +37,7 @@
   color-scheme:light;
 }
 :root[data-theme="dark"]{
-  --bg:#141312; --surface:#1C1B19; --surface-2:#23221F; --sunken:#0F0E0D; --hover:#2A2825; --skel:#2A2825; --skel-hi:#3D3A35;
+  --bg:#141312; --surface:#1C1B19; --surface-2:#23221F; --surface-3:#262522; --sunken:#0F0E0D; --hover:#2A2825; --skel:#2A2825; --skel-hi:#3D3A35;
   --border:#34322E; --border-strong:#77726A;
   --text:#EEEBE5; --text-2:#C9C4BA; --text-3:#A8A296;
   --accent:#D9A6E0; --on-accent:#2A0F2E; --accent-soft:#3A2340; --accent-ink:#EBCBEF;
@@ -47,7 +47,7 @@
   color-scheme:dark;
 }
 :root[data-theme="hc"]{
-  --bg:#000000; --surface:#000000; --surface-2:#000000; --sunken:#000000; --hover:#1A1A1A; --skel:#5E5E5E; --skel-hi:#9A9A9A;
+  --bg:#000000; --surface:#000000; --surface-2:#000000; --surface-3:#000000; --sunken:#000000; --hover:#1A1A1A; --skel:#5E5E5E; --skel-hi:#9A9A9A;
   --border:#FFFFFF; --border-strong:#FFFFFF;
   --text:#FFFFFF; --text-2:#FFFFFF; --text-3:#E6E6E6;
   --accent:#F5B8FF; --on-accent:#000000; --accent-soft:#2B0A30; --accent-ink:#F5B8FF;
@@ -69,6 +69,9 @@ h1{font-size:var(--t-h1);font-weight:650;letter-spacing:-.015em}
 h2{font-size:var(--t-h2);font-weight:600;letter-spacing:-.01em}
 h3{font-size:var(--t-h3);font-weight:600}
 .num,td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.t th.num,table.lines th.num{text-align:right} /* s29 F-39: numeric headers sit over their figures */
+:root[data-theme="hc"] table.t tr.sel{outline:2px solid var(--accent);outline-offset:-2px} /* s29 F-20 */
+.switch{display:inline-block}
 .muted{color:var(--text-3)} .t2{color:var(--text-2)} .meta{font-size:var(--t-meta);color:var(--text-3)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 kbd{font:600 var(--t-cap)/16px Inter,system-ui,sans-serif;min-width:18px;display:inline-block;text-align:center;padding:0 5px;border-radius:var(--r-xs);
@@ -109,7 +112,7 @@ nav.side .count{font-size:var(--t-cap);font-weight:700;background:var(--ai-soft)
 nav.side .foot{margin-top:auto;padding:8px 10px;color:var(--text-3);font-size:var(--t-cap)}
 
 main{grid-area:main;overflow:auto;min-width:0;position:relative}
-#stage{padding:18px 24px 40px;max-width:1320px}
+#stage{padding:18px 24px 40px;max-width:1248px;margin:0 auto} /* s29 F-19: content at most 1200 wide, centred */
 .keys{grid-area:keys;display:flex;align-items:center;gap:14px;padding:0 12px;background:var(--surface);border-top:var(--bw) solid var(--border);color:var(--text-2);font-size:var(--t-meta);overflow:hidden;white-space:nowrap}
 .keys span{display:inline-flex;gap:5px;align-items:center}
 .keys .ctx{color:var(--text);font-weight:600}
@@ -120,6 +123,14 @@ main{grid-area:main;overflow:auto;min-width:0;position:relative}
 .crumbs{display:flex;gap:6px;align-items:center;color:var(--text-3);font-size:var(--t-meta);margin-bottom:6px}
 .crumbs button{color:var(--text-2)} .crumbs button:hover{color:var(--accent);text-decoration:underline}
 .phead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
+/* A small window (UX review F-18): the actions go under the title, and the line under the balance sheet stays one line. */
+@media(max-width:1023px){.phead{flex-direction:column;align-items:flex-start;gap:8px}.phead .actions{align-self:flex-end}
+ .g4{grid-template-columns:1fr 1fr!important}.g2{grid-template-columns:1fr!important}
+ nav.side button{flex-shrink:0}nav.side .foot{display:none}nav.side{scrollbar-width:none}
+ .top .chip[data-cmd="date"],.top .chip.lock{display:none}.search{min-width:0;flex:0 1 178px;margin:0 0 0 auto}.search span:first-child{min-width:0;overflow:hidden}
+ #stage:has(>.vsheet){overflow-x:auto}.vsheet{min-width:860px}
+ .keys>span:not(.right):nth-child(n+5){display:none}.keys .right{flex-shrink:0}}
+@media(max-height:639px){#report-body>.spread{position:sticky;bottom:0;background:var(--surface);height:32px;padding:0 16px!important;overflow:hidden;white-space:nowrap}#report-body>.spread>.meta{overflow:hidden;text-overflow:ellipsis}}
 .phead p{color:var(--text-2);margin-top:3px}
 .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:var(--r-s);border:var(--bw) solid var(--border-strong);background:var(--surface);color:var(--text);font-weight:500;white-space:nowrap}
@@ -203,6 +214,8 @@ table.t td.ind1{padding-left:26px} table.t td.ind2{padding-left:42px}
 .kpi .fig small{font-size:16px;font-weight:500;color:var(--text-3);margin-right:2px}
 .kpi .foot{font-size:var(--t-meta);color:var(--text-3)}
 .bars{display:flex;align-items:flex-end;gap:10px;height:120px;padding-top:8px}
+.bars .tick{position:absolute;right:0;height:0;border-bottom:var(--bw) solid var(--border);pointer-events:none}
+.bars .tick b{position:absolute;font:400 var(--t-cap)/1 Inter,system-ui,sans-serif;color:var(--text-3);transform:translateY(-50%)}
 .bars .b{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;font-size:var(--t-cap);color:var(--text-3)}
 .bars .b i{display:block;width:100%;max-width:34px;background:var(--accent);border-radius:4px 4px 0 0;opacity:.85}
 .bars .b.cur i{background:repeating-linear-gradient(135deg,var(--accent) 0 4px,var(--accent-soft) 4px 7px)}
@@ -280,7 +293,7 @@ table.lines input.num{text-align:right}
 .lockbar{display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--bad-soft);color:var(--bad);font-size:var(--t-meta);border-bottom:var(--bw) solid var(--border)}
 
 /* typeahead */
-.ta{position:fixed;z-index:60;min-width:340px;max-width:460px;background:var(--surface);border:var(--bw) solid var(--border-strong);border-radius:var(--r-m);box-shadow:var(--shadow-2);padding:6px;display:none}
+.ta{position:fixed;z-index:60;min-width:340px;max-width:460px;background:var(--surface-3);border:var(--bw) solid var(--border-strong);border-radius:var(--r-m);box-shadow:var(--shadow-2);padding:6px;display:none}
 .ta.open{display:block}
 .ta .cap{font-size:var(--t-cap);font-weight:600;color:var(--text-3);padding:4px 8px}
 .ta .opt{display:flex;justify-content:space-between;gap:10px;padding:6px 8px;border-radius:var(--r-xs);cursor:pointer}
@@ -294,7 +307,7 @@ table.lines input.num{text-align:right}
 
 /* ---------- overlays ---------- */
 .scrim{position:fixed;inset:0;background:var(--scrim);z-index:70;display:flex;align-items:flex-start;justify-content:center;padding-top:72px}
-.palette{width:640px;max-width:calc(100vw - 32px);background:var(--surface);border:var(--bw) solid var(--border-strong);border-radius:var(--r-l);box-shadow:var(--shadow-2);overflow:hidden}
+.palette{width:640px;max-width:calc(100vw - 32px);background:var(--surface-3);border:var(--bw) solid var(--border-strong);border-radius:var(--r-l);box-shadow:var(--shadow-2);overflow:hidden}
 .palette .pin{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:var(--bw) solid var(--border)}
 .palette .pin input{flex:1;border:0;height:28px;font-size:16px;padding:0;outline:none!important;background:transparent}
 .palette .modes{display:flex;gap:6px;padding:8px 14px;border-bottom:var(--bw) solid var(--border);font-size:var(--t-meta);color:var(--text-3);flex-wrap:wrap}
@@ -307,13 +320,13 @@ table.lines input.num{text-align:right}
 .palette .it.hi small{color:var(--accent-ink)}
 .palette .pfoot{display:flex;gap:14px;padding:8px 14px;border-top:var(--bw) solid var(--border);font-size:var(--t-meta);color:var(--text-3);background:var(--surface-2)}
 .palette .pfoot span{display:inline-flex;gap:5px;align-items:center}
-.dialog{width:520px;max-width:calc(100vw - 32px);background:var(--surface);border:var(--bw) solid var(--border-strong);border-radius:var(--r-l);box-shadow:var(--shadow-2);padding:18px 20px}
+.dialog{width:520px;max-width:calc(100vw - 32px);background:var(--surface-3);border:var(--bw) solid var(--border-strong);border-radius:var(--r-l);box-shadow:var(--shadow-2);padding:18px 20px}
 .dialog h2{margin-bottom:8px}
 .dialog .actions{justify-content:flex-end;margin-top:16px}
 .toast{position:fixed;left:50%;bottom:48px;transform:translateX(-50%);z-index:90;background:var(--text);color:var(--surface);padding:10px 14px;border-radius:var(--r-m);box-shadow:var(--shadow-2);display:none;align-items:center;gap:10px;font-weight:500}
 .toast.on{display:flex}
 .toast button{color:var(--surface);text-decoration:underline;font-weight:600}
-.pop{position:absolute;z-index:50;background:var(--surface);border:var(--bw) solid var(--border-strong);border-radius:var(--r-m);box-shadow:var(--shadow-2);padding:12px 14px}
+.pop{position:absolute;z-index:50;background:var(--surface-3);border:var(--bw) solid var(--border-strong);border-radius:var(--r-m);box-shadow:var(--shadow-2);padding:12px 14px}
 
 /* bill image (fictional document, drawn in HTML) */
 .billwrap{position:relative;background:var(--sunken);border-radius:var(--r-m);padding:18px;display:flex;justify-content:center;overflow:hidden;min-height:520px}
@@ -395,6 +408,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 "ready": "document.documentElement.dataset.ready === '1'",
 "states": [
  {"id":"home.default","kind":"happy","hash":"screen=home&state=default","title":"Home","description":"Dashboard: engine KPIs, plain-words entry bar, review queue and rule-based nudges."},
+ {"id":"home.theme-menu","kind":"happy","hash":"screen=home&state=theme-menu","title":"Home, choosing the theme","description":"The theme button's menu: Light, Dark, High contrast and System, which follows the computer. The choice is kept for the next start."},
  {"id":"ai.review.default","kind":"happy","hash":"screen=review&state=default&ai=on","title":"Review queue, AI on (later release)","description":"The queue with the assistant on: a bill-photo draft beside the bank matches. Its amount is the engine's total of the draft; a draft the engine blocks shows none."},
  {"id":"ai.ai-settings.local","kind":"happy","hash":"screen=ai-settings&state=local&ai=on","title":"AI and privacy, local (later release)","description":"On this computer: the model file the user chose (none yet), the OCR reader not installed with its download button (nothing is fetched until it is pressed), what each feature sees, and the AI activity log."},
  {"id":"ai.ai-settings.local-downloading","kind":"loading","hash":"screen=ai-settings&state=local-downloading&ai=on","title":"AI and privacy, OCR models downloading (later release)","description":"After the person presses Download the OCR models: the two ocrs model files come from the fixed URLs, off the screen's thread. Nothing else is sent, and bills cannot be read until both files are here."},
@@ -425,6 +439,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"ai.purchase-bill.cloud-reading","kind":"loading","hash":"screen=purchase-bill&state=cloud-reading&ai=on","title":"Bill photo, read by your cloud provider (later release)","description":"After Send: the request is with the user's cloud provider. Esc cancels; an answer that arrives after it is not kept. Every value read back needs review."},
  {"id":"ai.purchase-bill.cloud-declined","kind":"empty","hash":"screen=purchase-bill&state=cloud-declined&ai=on","title":"Bill photo, not sent (later release)","description":"Esc on the confirmation: nothing left this computer and the refusal is in the AI activity log. Another bill can be read, or the bill typed."},
  {"id":"hi.home.default","kind":"happy","hash":"screen=home&state=default&lang=hi","title":"Home, Hindi","description":"The default Home with every word the app translates shown in Hindi; figures, dates and digit grouping unchanged."},
+ {"id":"small.balance-sheet.default","kind":"happy","hash":"screen=balance-sheet&state=default","title":"Balance sheet, smallest window","description":"The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.","viewport":{"width":800,"height":520}},
+ {"id":"small.home.default","kind":"happy","hash":"screen=home&state=default","title":"Home, smallest window","description":"The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.","viewport":{"width":800,"height":520}},
+ {"id":"small.sales-invoice.default","kind":"happy","hash":"screen=sales-invoice&state=default","title":"Sales invoice, smallest window","description":"The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.","viewport":{"width":800,"height":520}},
  {"id":"hi.sales-invoice.default","kind":"happy","hash":"screen=sales-invoice&state=default&lang=hi","title":"Sales invoice, Hindi","description":"The intra-state item invoice in Hindi."},
  {"id":"hi.sales-invoice.print-preview","kind":"happy","hash":"screen=sales-invoice&state=print-preview&lang=hi","title":"Sales invoice, print preview, Hindi","description":"The print preview chrome in Hindi; the printed page stays English (the PDF font is Latin-only)."},
  {"id":"hi.masters.ledgers","kind":"happy","hash":"screen=masters&state=ledgers&lang=hi","title":"Masters, ledgers, Hindi","description":"The ledger list in Hindi."},
@@ -543,7 +560,13 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payroll.pick-month","kind":"happy","hash":"screen=payroll&state=pick-month","title":"Payroll, choosing the month","description":"Alt+F2 on the attendance tab: the months the engine has a posted salary or an attendance voucher for, newest first, the cursor on November 2026. A month with attendance vouchers and no salary is listed as attendance only, so its vouchers can be shown and altered."},
  {"id":"payroll.process-dates","kind":"validation-error","hash":"screen=payroll&state=process-dates","title":"Payroll, process salary for a part month","description":"The process tab's From and To typed as 01-11-2026 to 15-11-2026: the engine processes one calendar month at a time, so it refuses the period and no figure is shown."},
  {"id":"payroll.statutory","kind":"happy","hash":"screen=payroll&state=statutory","title":"Payroll, PF, ESI and professional tax","description":"November 2026's PF statement (employee 12%, EPS and EPF), ESI statement (employee and employer) and the Maharashtra professional tax statement for the Factory."},
- {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted."},
+ {"id":"payroll.income-tax","kind":"happy","hash":"screen=payroll&state=income-tax","title":"Payroll, income tax","description":"Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted. Below the rows, the salary tax payments of the quarter with their challans (payments 4 to 6, BSR 0004329) and what is still pending."},
+{"id":"payroll.salary-tax-pay","kind":"happy","hash":"screen=payroll&state=salary-tax-pay","title":"Payroll, salary tax payment","description":"Alt+C on quarter 3: the payment of the salary tax still pending on payroll vouchers dated 1 Oct to 31 Dec 2026 (Meera Shah, 31 Oct, 13,867.00): Dr TDS on Salary, Cr Krishna Sahakari Bank A/c by the engine, paid today, 21 Nov 2026."},
+{"id":"payroll.salary-tax-pay-loading","kind":"loading","hash":"screen=payroll&state=salary-tax-pay-loading","title":"Payroll, salary tax payment loading","description":"Alt+C on quarter 3 while the engine works out the payment's total: the total is a skeleton bar named Loading Total, and no figure stands in for it."},
+{"id":"payroll.salary-challan","kind":"happy","hash":"screen=payroll&state=salary-challan","title":"Payroll, salary challan","description":"Enter on payment 7: the challan counterfoil typed in: BSR code, challan number and date, and the interest and fee as the challan shows them."},
+{"id":"payroll.form138","kind":"happy","hash":"screen=payroll&state=form138","title":"Payroll, Form 138 statement file","description":"Ctrl+E on quarter 3: the questions the file asks that the books do not answer: the file sequence number, whether a regular statement was filed for an earlier quarter, and its token number. Nothing is chosen until answered."},
+{"id":"payroll.form138-written","kind":"happy","hash":"screen=payroll&state=form138-written","title":"Payroll, Form 138 file written","description":"Ctrl+A: the file is saved under the name the format suggests, and the employees paid salary in the quarter with no tax deducted are named as left out of it (Ravi Patil, Arjun Rao)."},
+{"id":"payroll.form138-refused","kind":"error","hash":"screen=payroll&state=form138-refused","title":"Payroll, Form 138 file refused","description":"Ctrl+A with payment 7 posted but its challan not entered: no file is written, and the payment to complete is named."},
  {"id":"payroll.not-set","kind":"empty","hash":"screen=payroll&state=not-set","title":"Payroll not set","description":"No payroll settings are recorded for the company, so nothing is worked out; says what payroll needs, and Ctrl+Enter records the settings."},
  {"id":"payroll.not-maintained","kind":"empty","hash":"screen=payroll&state=not-maintained","title":"Payroll not maintained","description":"Maintain Payroll is No in the company features, so nothing is worked out and the screen says so; every payroll master and voucher is kept, and F11 opens the features to turn payroll on."},
  {"id":"payroll.features","kind":"happy","hash":"screen=payroll&state=features","title":"Payroll, company features","description":"F11 on the payroll screen: the company features of payroll, Maintain Payroll and Enable Payroll Statutory, both Yes. Up and Down choose the field, Space sets it Yes or No; Ctrl+A saves; turning a feature off keeps every master and voucher."},
@@ -583,6 +606,11 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"day-book.default","kind":"happy","hash":"screen=day-book&state=default","title":"Day book","description":"Vouchers for 20 Nov 2026, with who entered them and whether a draft came from AI."},
  {"id":"day-book.month","kind":"happy","hash":"screen=day-book&state=month","title":"Day book, 1 to 20 Nov","description":"Period view of every November voucher."},
  {"id":"day-book.empty","kind":"empty","hash":"screen=day-book&state=empty","title":"Day book, no vouchers","description":"21 Nov 2026 has no vouchers yet; offers voucher keys."},
+ {"id":"day-book.cancel-question","kind":"happy","hash":"screen=day-book&state=cancel-question","title":"Day book, cancel a voucher?","description":"Alt+X on a voucher asks before cancelling it: PB/0144 would stay in the books with its number and no amounts. Enter does it, Esc keeps it."},
+ {"id":"day-book.delete-refused","kind":"error","hash":"screen=day-book&state=delete-refused","title":"Day book, a sale is not deleted","description":"Alt+D on a sales voucher: the engine refuses, so the question gives its reason and offers no Delete."},
+ {"id":"day-book.type-list","kind":"happy","hash":"screen=day-book&state=type-list","title":"Day book, choosing a voucher type","description":"F4: the company's voucher types with All voucher types first. Typing filters the list, Enter chooses, Esc closes it."},
+ {"id":"day-book.type","kind":"happy","hash":"screen=day-book&state=type","title":"Day book, one voucher type","description":"After F4 and Sales: only sales vouchers, and their total, which a list of mixed types does not have."},
+ {"id":"day-book.cancelled","kind":"happy","hash":"screen=day-book&state=cancelled","title":"Day book, voucher cancelled","description":"After Enter: PB/0144 keeps its number and has no amounts, and the notice says so and offers to open it."},
  {"id":"gst.gstr1","kind":"happy","hash":"screen=gst&state=gstr1","title":"GSTR-1, November","description":"Sections built from sales vouchers with exception buckets: Ready, Not relevant, Mismatch, Needs correction."},
  {"id":"gst.gstr1-correction","kind":"validation-error","hash":"screen=gst&state=gstr1-correction","title":"GSTR-1, needs correction","description":"An item with no HSN code holds back the HSN summary; drill to the master to fix."},
  {"id":"gst.gstr3b","kind":"happy","hash":"screen=gst&state=gstr3b","title":"GSTR-3B working, November","description":"Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."},
@@ -620,11 +648,16 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"keys.standard","kind":"happy","hash":"screen=keys&state=standard","title":"Keyboard map, standard preset","description":"Same map with the standard desktop preset (Ctrl+S, Ctrl+N)."},
  {"id":"setup.welcome","kind":"happy","hash":"screen=setup&state=welcome","title":"First run, welcome","description":"Create a company, import from another app, open a file or try the sample."},
  {"id":"setup.company","kind":"happy","hash":"screen=setup&state=company","title":"Setup, company details","description":"Name, GSTIN (fills state), financial year April to March, books begin date."},
+ {"id":"setup.company-new","kind":"happy","hash":"screen=setup&state=company-new","title":"Setup, company details to fill in","description":"The company step as it opens: nothing is filled in or chosen; Type and State say Choose."},
  {"id":"setup.company-state-list","kind":"happy","hash":"screen=setup&state=company-state-list","title":"Setup, State type-ahead","description":"State takes the keyboard and lists the states as you type: Mah (or the code 27) lists 27 Maharashtra; Enter chooses it and moves on, the first Esc closes the list."},
  {"id":"setup.company-composition","kind":"happy","hash":"screen=setup&state=company-composition","title":"Setup, composition company","description":"Registration type Composition: the CMP-02 category replaces the GST filing choice; the company files CMP-08 every quarter and GSTR-4 every year."},
  {"id":"setup.gstin-error","kind":"validation-error","hash":"screen=setup&state=gstin-error","title":"Setup, GSTIN error","description":"GSTIN state code does not match the chosen state; the fix is named."},
  {"id":"setup.features","kind":"happy","hash":"screen=setup&state=features","title":"Setup, features","description":"Inventory, GST, bank reconciliation, e-invoice JSON: each explained in one line."},
  {"id":"setup.backup","kind":"happy","hash":"screen=setup&state=backup","title":"Setup, backup","description":"Backup folder (empty: Backups beside the company file), 7 restorable versions, daily; stored with the company. The note on keeping a copy on storage in India."},
+ {"id": "company.details", "kind": "happy", "hash": "screen=company&state=details", "title": "Company details", "description": "The open company's name, address, GSTIN, state, dates and features, as the file holds them. Save is off until something changes."},
+ {"id": "company.changed", "kind": "happy", "hash": "screen=company&state=changed", "title": "Company details, changed", "description": "The name was changed; Ctrl+A or Save keeps it as one change in the audit trail."},
+ {"id": "company.refused", "kind": "validation-error", "hash": "screen=company&state=refused", "title": "A feature in use", "description": "Inventory was switched off and Save pressed: the books hold stock items, so nothing is saved and the reason is shown."},
+ {"id": "company.loading", "kind": "loading", "hash": "screen=company&state=loading", "title": "Company details, loading", "description": "The books are still being read."},
  {"id":"backup.default","kind":"happy","hash":"screen=backup&state=default","title":"Backups and updates","description":"Backup folder, scheduled backup (Daily) and restorable versions (7), stored with the company; Back up now (Alt+B); the backups in the folder, newest first."},
  {"id":"backup.backed-up","kind":"happy","hash":"screen=backup&state=backed-up","title":"Backup taken","description":"Alt+B or the palette took a backup; its audit chain was checked and the file path is shown. Nothing was overwritten."},
  {"id":"backup.restore","kind":"happy","hash":"screen=backup&state=restore","title":"Restore a backup","description":"A backup is picked; restore writes a new company file at the path shown and never replaces a file that exists."},
@@ -703,9 +736,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "purchase.reverse-charge-f12-yes", "kind": "happy", "hash": "screen=purchase&state=reverse-charge-f12-yes", "title": "Purchase, reverse charge set with F12", "description": "A transporter's bill through a freight ledger not set for reverse charge: F12 marks this purchase (Yes, set for this purchase) and the engine shows the CGST and SGST you owe."},
  {"id": "purchase.reverse-charge-f12-no", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-f12-no", "title": "Purchase, reverse charge cleared with F12", "description": "The GTA freight bill with the mark cleared by F12 (No, set for this purchase): no supply date is asked, and the engine refuses the tax of an untaxed bill from an unregistered supplier that may be under reverse charge."},
  {"id": "credit-note.default", "kind": "happy", "hash": "screen=credit-note&state=default", "title": "Credit note against SI/0412", "description": "Sales return of 10 sets of brass nozzles to Shree Ganesh Traders: CGST and SGST reversed, reference to the invoice kept."},
- {"id": "credit-note.validation-error", "kind": "validation-error", "hash": "screen=credit-note&state=validation-error", "title": "Credit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."},
+ {"id": "credit-note.validation-error", "kind": "validation-error", "hash": "screen=credit-note&state=validation-error", "title": "Credit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "debit-note.default", "kind": "happy", "hash": "screen=debit-note&state=default", "title": "Debit note against RP/5398", "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."},
- {"id": "debit-note.validation-error", "kind": "validation-error", "hash": "screen=debit-note&state=validation-error", "title": "Debit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."},
+ {"id": "debit-note.validation-error", "kind": "validation-error", "hash": "screen=debit-note&state=validation-error", "title": "Debit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
@@ -979,6 +1012,8 @@ const ddiff = (a,b) => dnum(a)-dnum(b);
 const half = (num,den) => { // integer half-up division for non-negative num
   const q=Math.floor(num/den), r=num-q*den; return (2*r>=den)?q+1:q; };
 const NF = new Intl.NumberFormat('en-IN');
+/* the chart's scale (UX review F-43): zero and up to three round amounts in rupees that the tallest bar reaches */
+function barTicks(mx){const top=Math.floor(mx/100);let p=1,step=1,i=0;while(top/step>=4){const f=[2,5,10][i++%3];step=p*f;if(f===10)p=step}const t=[];for(let v=0;v<=top;v+=step)t.push(v);t.wide=10+7*t[t.length-1].toLocaleString('en-IN').length;return t}
 function inr(p){ // paise -> "1,23,456.78" (Indian grouping), integer arithmetic only
   const neg=p<0; const a=Math.abs(p); const rs=Math.floor(a/100), ps=a%100;
   return (neg?'-':'')+NF.format(rs)+'.'+String(ps).padStart(2,'0'); }
@@ -1002,7 +1037,7 @@ function gstinCheck(g){
   if(!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return {ok:false,reason:'A GSTIN has 15 characters: 2-digit state code, 10-character PAN, entity number, Z, check character.'};
   let s=0;for(let i=0;i<14;i++){const p=GC.indexOf(g[i])*(i%2?2:1);s+=Math.floor(p/36)+p%36}
   const c=GC[(36-s%36)%36];
-  if(c!==g[14]) return {ok:false,expected:c,reason:`Check character should be ${c}, not ${g[14]}. One of the first 14 characters is probably mistyped.`};
+  if(c!==g[14]) return {ok:false,expected:c,reason:`This GSTIN doesn't pass the check. Re-check it against the registration certificate.`} /* s29 F-32: never name the expected character */;
   if(!STATES[g.slice(0,2)]) return {ok:true,state:g.slice(0,2),stateName:'state code '+g.slice(0,2)};
   return {ok:true,state:g.slice(0,2),stateName:STATES[g.slice(0,2)]}; }
 
@@ -1332,9 +1367,9 @@ const TIER = {local:{icon:'cpu',label:'AI on this computer',tip:'Local model. No
 const NAV = [
  ['Overview',[['home','Home','home',''],['review','Review queue','inbox','',true]]],
  ['Enter',[['sales-invoice','Sales','sale','F8'],['purchase-bill','Purchase','purchase','F9'],['payment','Payment','pay','F5'],['receipt','Receipt','recv','F6']]],
- ['Books',[['day-book','Day book','book',''],['balance-sheet','Balance sheet','scale',''],['masters','Masters','users','']]],
- ['Compliance',[['gst','GST returns','gst',''],['bank','Bank reconciliation','bank','']]],
- ['Settings',[['ai-settings','AI and privacy','shield',''],['keys','Keyboard map','kbd','?'],['backup','Backups and updates','db',''],['setup','Company setup','building','']]]];
+ ['Books',[['day-book','Day book','book',''],['trial-balance','Trial balance','file',''],['balance-sheet','Balance sheet','scale',''],['profit-and-loss','Profit and loss','file',''],['stock-summary','Stock summary','purchase',''],['outstanding','Outstanding','file',''],['masters','Masters','users','']]],
+ ['Compliance',[['gst','GST returns','gst',''],['tds','TDS','file',''],['payroll','Payroll','users',''],['bank','Bank reconciliation','bank','']]],
+ ['Settings',[['ai-settings','AI and privacy','shield',''],['keys','Keyboard map','kbd','?'],['backup','Backups and updates','db',''],['company','Company details','building','']]]];
 function renderShell(p,def,state){
   const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&state!=='switch')||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
   $('#top').innerHTML=`
@@ -1350,7 +1385,9 @@ function renderShell(p,def,state){
   const cur=p.screen==='palette'?(p.base||'home'):p.screen==='ask'?'home':p.screen;
   const qcount = p.screen==='review'&&state==='empty'?0:REVIEW_ITEMS().length;
   const bare = noCompany||setup;
-  $('#nav').innerHTML=NAV.filter(([g])=>!(g==='Enter'&&p.screen==='home'&&state==='auditor')) /* a read-only level is not shown voucher entry */.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([id,l,i,k,cnt])=>
+  /* s30 F-25: the open company's details; before one is open the row makes a new company. */
+  const navRow=r=>r[0]==='company'&&bare?['setup','Company setup','building','']:r;
+  $('#nav').innerHTML=NAV.filter(([g])=>!(g==='Enter'&&p.screen==='home'&&state==='auditor')) /* a read-only level is not shown voucher entry */.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(navRow).map(([id,l,i,k,cnt])=>
    /* UX review F-35 (round s29): before a company is open, a row that needs one is drawn disabled and says so,
       and the footer does not claim anything is saved. */
    (bare&&!['keys','ai-settings','setup'].includes(id)
@@ -1371,7 +1408,10 @@ const ALT_KEYS=[['Alt+C','Create master here'],['Alt+D','Delete / reject draft']
 const CTRL_KEYS=[['Ctrl+A','Accept / save'],['Ctrl+K','Palette'],['Ctrl+G','Switch to (replace)'],['Ctrl+I','More details / source'],['Ctrl+Enter','Alter master'],['Ctrl+F','Filter'],['Ctrl+P','Print'],['Ctrl+E','Export'],['Ctrl+Z','Undo field']];
 
 /* ---------- toast ---------- */
-function toast(msg,undo,persist){const t=$('#toast');t.innerHTML=`${ic('check')}<span>${msg}</span>${undo?`<button data-cmd="undo">Undo ${kb('Ctrl+Z')}</button>`:''}`;t.classList.add('on');
+/* open: the toast is about a saved voucher and offers to open it. The product keeps no undo of a saved voucher: it opens the
+   previously saved one with Page Up, cancels it with Alt+X or deletes it with Alt+D
+   (help.tallysolutions.com/keyboard-shortcuts-tally-prime/, read 2026-12-05; UX review F-08). */
+function toast(msg,open,persist){const t=$('#toast');t.innerHTML=`${ic('check')}<span>${msg}</span>${open?`<button data-cmd="openlast">Open ${kb('Page Up')}</button>`:''}`;t.classList.add('on');
   clearTimeout(t._h);if(!persist&&FREEZE==null)t._h=setTimeout(()=>animateThen('toast-out',()=>t.classList.remove('on')),2600)}
 
 /* ---------- motion ---------- */
@@ -1419,7 +1459,7 @@ function render(){
   let scr=def, st=state;
   if(p.screen==='palette'){scr=SCREENS[p.base]||SCREENS.home;st=scr.default}
   renderShell(p,scr,st);
-  railOn=p.rail==='1'; $('#app').classList.toggle('rail',railOn);
+  railOn=p.rail==='1'||innerWidth<1024; $('#app').classList.toggle('rail',railOn);
   $('#stage').innerHTML=tabStripFor(p)+scr.render(st,p); $('#main').scrollTop=0;
   if(scr.mount)scr.mount(st,p);
   if(p.screen==='palette')SCREENS.palette.mount(null,p);
@@ -1453,7 +1493,7 @@ function command(cmd,el){
   if(cmd==='date'){toast('F2 sets the voucher date once; every new voucher uses it. Alt+F2 sets the report period.');return}
   if(cmd==='rail'){railOn=!railOn;$('#app').classList.toggle('rail',railOn);return}
   if(cmd==='motion'){const on=!document.body.classList.contains('reduce-motion');document.body.classList.toggle('reduce-motion',on);store.set('ledgerly.motion',on?'reduced':'full');toast(on?'Reduce motion is on: loading placeholders stay still.':'Reduce motion is off: loading placeholders shimmer.');return}
-  if(cmd==='undo'){toast('Undone. The audit trail keeps both events.');return}
+  if(cmd==='openlast'){go(hashFor('balance-sheet','voucher',{g:'debtors',l:'sgt',v:'SI/0412'}),'screen-push');return}
   const def=SCREENS[p.screen]; if(def&&def.cmd)def.cmd(cmd,el,p);
 }
 
@@ -1510,6 +1550,9 @@ function NUDGES(){
 
 SCREENS = {};
 SCREENS.home = {title:'Home',default:'default',
+ /* s30 F-42: the theme button opens a menu with the current choice checked; System follows the computer. */
+ themeMenu(){ const b=$('[data-cmd="theme"]').getBoundingClientRect();
+  $('#overlay').innerHTML=`<div class="ta open" role="menu" aria-label="Theme" style="min-width:170px;right:12px;top:${Math.round(b.bottom+4)}px">${['Light','Dark','High contrast','Follow system'].map((n,i)=>`<label class="opt" role="menuitemradio" aria-checked="${i===0}" style="justify-content:flex-start;align-items:center"><input type="radio" name="theme" style="width:16px;height:16px;margin:0;min-height:0"${i===0?' checked':''}>${n}</label>`).join('')}</div>`},
  render(st,p){
   if(st==='auditor'){ /* what the level disallows is left out: no voucher entry buttons or keys, no New sale */
     const html=SCREENS.home.render('default',p).replace(/<button class="btn primary" data-go="[^"]*">.{0,200}?New sale.*?<\/button>/,'');
@@ -1517,7 +1560,7 @@ SCREENS.home = {title:'Home',default:'default',
     return auditorBanner()+html.replace(/<button data-go="([^"]*)">(.*?)<\/button>/g,(m,g)=>drop.some(d=>g===hashFor(d))?'':m);
   }
   if(st==='loading-unnamed') return skelCards('Loading Home'); /* no name is known, so no head names the company */
-  if(st==='loading') return `${phead(null,'Opening Godavari Drip &amp; Pump Works','Loading balances and projections. Figures appear only when the engine returns them.')}
+  if(st==='loading') return `${phead(null,'Opening Godavari Drip &amp; Pump Works','Loading balances and projections. Figures appear once they are worked out from the books.')}
     ${skelCards('Loading Home')}`;
   if(st==='empty') return `${phead(null,'Welcome to your new company','Kaveri Valley Traders · FY 2026-27 (1 Apr 2026 to 31 Mar 2027)')}
     <div class="card"><div class="empty">${ic('book')}<h2>No vouchers yet</h2><p>Your books start on 1 Apr 2026. Enter opening balances, bring data from another app, or start with today's first voucher.</p>
@@ -1535,16 +1578,16 @@ SCREENS.home = {title:'Home',default:'default',
   const months=[...SALES_MONTHS,['Nov',nov]]; const mx=Math.max(...months.map(m=>m[1]));
   const items=REVIEW_ITEMS().slice(0,4); const nud=NUDGES();
   return `${phead(null,'Good afternoon, Ananya',`Saturday 21 Nov 2026 · FY 2026-27 · books locked to ${fmtDate(CO.lock)}`,`<button class="btn" data-go="${hashFor('day-book')}">${ic('book')}Day book</button><button class="btn primary" data-go="${hashFor('sales-invoice')}">${ic('sale')}New sale ${kb('F8')}</button>`)}
-   ${off?`<div class="note" style="margin-bottom:12px">${ic('off')}<span><b>AI is off for this company.</b> Plain-words entry, bill reading and suggestions are hidden. Rule checks, matching rules and every report work as usual. <button class="btn ghost" data-go="${hashFor('ai-settings','off')}">AI and privacy</button></span></div>`:
+   ${(off&&!AI_IN_RELEASE)?'':off?`<div class="note" style="margin-bottom:12px">${ic('off')}<span><b>AI is off for this company.</b> Plain-words entry, bill reading and suggestions are hidden. Rule checks, matching rules and every report work as usual. <button class="btn ghost" data-go="${hashFor('ai-settings','off')}">AI and privacy</button></span></div>`:
    `<div class="qe" style="margin-bottom:14px">${ic('spark')}<input id="qe" aria-label="Type an entry in plain words" placeholder="Type an entry in plain words, e.g. paid rent 25k to Sharma Properties from Saptagiri"><span class="meta">${ic('cpu')} runs on this computer</span>${kb('Enter')}</div>`}
-   <div class="grid g4">${kpis.map(([l,v,f,g])=>`<button class="card kpi" data-go="${g}"><span class="lbl">${esc(l)}${ic('chev')}</span>${v===null?'<div class="fig" style="font-size:var(--t-body);color:var(--bad)">Needs GSTR-2B</div>':'<div class="fig"><small>₹</small>'+inr(v)+'</div>'}<div class="foot">${esc(f)}</div></button>`).join('')}</div>
+   <div class="grid g4">${kpis.map(([l,v,f,g])=>`<button class="card kpi" data-go="${g}"><span class="lbl">${esc(l)}${ic('chev')}</span>${v===null?'<div class="fig" style="color:var(--text-3)">—</div>':'<div class="fig"><small>₹</small>'+inr(v)+'</div>'}<div class="foot">${esc(f)}</div></button>`).join('')}</div>
    <div class="grid g-main" style="margin-top:12px">
     <div class="stack">
      ${off?'':`<div class="card pad"><div class="spread"><h2>Waiting for your review</h2><button class="btn ghost" data-go="${hashFor('review')}">All ${REVIEW_ITEMS().length} ${ic('chev')}</button></div>
       <table class="t" id="homeq"><tbody>${items.map((q,i)=>`<tr data-row="${q.id}" data-href="${q.go}" class="${i===0?'sel':''}"><td style="width:28px">${ic(q.icon)}</td><td><b>${esc(q.kind)}</b> <span class="t2">${esc(q.what)}</span><div class="meta">${esc(q.src)} · ${q.age} ago</div></td><td>${conf(q.conf)}</td><td class="num">${q.amt==null?'':inr(q.amt)}</td></tr>`).join('')}</tbody></table>
-      <p class="meta" style="margin-top:8px">Every row is a proposal. Nothing posts until you accept it. Amounts are recomputed by the engine.</p></div>`}
+      <p class="meta" style="margin-top:8px">Every row is a proposal. Nothing posts until you accept it. Amounts are worked out again from the books when you accept.</p></div>`}
      <div class="card pad"><div class="spread"><h2>Sales by month, before GST</h2><span class="meta">From posted vouchers · November to date (hatched)</span></div>
-      <div class="bars" role="img" aria-label="Sales by month">${months.map((m,i)=>`<div class="b ${i===7?'cur':''}" title="${m[0]}: ₹${inr(m[1])}"><i style="height:${Math.round(m[1]/mx*92)}%"></i>${m[0]}</div>`).join('')}</div></div>
+      <div class="bars" role="img" aria-label="Sales by month, before GST, ${months[0][0]} to ${months[months.length-1][0]}. Highest: ${months.find(m=>m[1]===mx)[0]}, ₹${inr(mx)}." style="position:relative;padding-left:${barTicks(mx).wide}px">${barTicks(mx).map(v=>`<span class="tick" style="left:${barTicks(mx).wide}px;bottom:${17+v*100/mx*94.8}px"><b style="right:calc(100% + 10px)">${v.toLocaleString('en-IN')}</b></span>`).join('')}${months.map((m,i)=>`<div class="b ${i===7?'cur':''}" title="${m[0]}: ₹${inr(m[1])}"><i style="height:${Math.round(m[1]/mx*94.8)}px"></i>${m[0]}</div>`).join('')}</div></div>
     </div>
     <div class="stack">
      <div class="card pad"><h2>Nudges</h2><div class="stack" style="gap:8px">${nud.map(n=>`<div class="note ${n.tone==='n'?'':n.tone}" style="align-items:flex-start">${ic(n.icon)}<div style="flex:1"><b>${esc(n.title)}</b><div>${esc(n.body)}</div><div class="spread" style="margin-top:6px"><span class="meta" style="color:inherit">${ic('check')} ${esc(n.src)}</span><button class="btn" data-go="${n.go}">${esc(n.act)}</button></div></div></div>`).join('')}</div>
@@ -1553,7 +1596,7 @@ SCREENS.home = {title:'Home',default:'default',
     </div></div>
    ${st==='nudge-open'?nudgeDialog():''}`;
  },
- mount(st){const q=$('#qe');if(q)q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim()){e.preventDefault();e.stopPropagation();go(hashFor('quick-entry',/ se | ko | aaya|diya/i.test(' '+q.value+' ')?'hinglish':/ramesh/i.test(q.value)?'unknown-ledger':'proposal',{text:q.value}),'screen-push')}});
+ mount(st){if(st==='theme-menu')SCREENS.home.themeMenu();const q=$('#qe');if(q)q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim()){e.preventDefault();e.stopPropagation();go(hashFor('quick-entry',/ se | ko | aaya|diya/i.test(' '+q.value+' ')?'hinglish':/ramesh/i.test(q.value)?'unknown-ledger':'proposal',{text:q.value}),'screen-push')}});
   if(st==='nudge-open'){const b=$('#overlay');b.innerHTML=`<div class="scrim">${nudgeDialog(true)}</div>`;$('#stage .nudge-holder')&&$('#stage .nudge-holder').remove()}},
  key(k,e,st){ if(isTyping())return false;
   const L={S:'sales-invoice',P:'payment',B:'balance-sheet',G:'gst',D:'day-book',K:'bank',M:'masters',R:'review'};
@@ -1733,8 +1776,8 @@ SCREENS.review = {title:'Review queue',default:'default',
   if(k==='J'||k==='ArrowDown'){listMove('#rq',1);return true}if(k==='K'||k==='ArrowUp'){listMove('#rq',-1);return true}
   const r=selRow('#rq');if(!r)return false;
   if(k==='Enter'||k==='E'){go(r.dataset.href,'screen-push');return true}
-  if(k==='Y'||k==='Ctrl+A'){r.querySelectorAll('td').forEach(td=>{td.style.animationName='';});applyRowFlash(r);setTimeout(()=>{r.remove();listMove('#rq',0)},400);toast('Accepted and posted after engine checks. Audit: AI proposal, accepted by Ananya K.',true);return true}
-  if(k==='N'||k==='Alt+D'){r.remove();listMove('#rq',0);toast('Rejected. Nothing was posted.',true);return true}return false},
+  if(k==='Y'||k==='Ctrl+A'){r.querySelectorAll('td').forEach(td=>{td.style.animationName='';});applyRowFlash(r);setTimeout(()=>{r.remove();listMove('#rq',0)},400);toast('Accepted and posted after engine checks. Audit: AI proposal, accepted by Ananya K.');return true}
+  if(k==='N'||k==='Alt+D'){r.remove();listMove('#rq',0);toast('Rejected. Nothing was posted.');return true}return false},
  back(){return hashFor('home')},
  keys(){return [['','Review queue'],['J / K','Move'],['Y','Accept'],['Enter','Open to edit'],['N','Reject'],['Esc','Back']]}
 };
@@ -1861,7 +1904,7 @@ function asVoucherSheet(){
   const inv=computeInvoice([{item:'lat16',qty:25,rate:R(3850)},{item:'noz6',qty:67,rate:R(505)}],LED.sgt.st);const p=LED.sgt;
   const rows=[['sgt','Dr',inv.total],['sales','Cr',inv.taxable],['cgstout','Cr',inv.cgst],['sgstout','Cr',inv.sgst],['roundoff','Dr',-inv.ro]];
   const body=rows.map(([l,side,amt],i)=>`<tr class="${i===0?'active':''}"><td class="n">${i+1}</td><td>${esc(LED[l].name)}</td><td class="t2">${side}</td><td class="num">${inr(amt)} ${prov('eng','')}</td></tr>`).join('');
-  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0418</span>`,'As voucher mode · ledger lines · tax is recomputed by the GST engine on every keystroke',
+  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0418</span>`,'As voucher mode · ledger lines · GST is worked out as you type',
     `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">As voucher ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   <div class="card vsheet" id="sheet"><div class="vhead">
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
@@ -1903,7 +1946,7 @@ function batchPop(rows){const it=BATCH_KIT;const byName=Object.fromEntries(BATCH
    2% x 59,000.00 = 1,180.00 credited to TCS payable; the buyer is debited 59,000.00 + 1,180.00 = 60,180.00. */
 function tcsSale(){
   const nc=(l,v,b)=>`<div class="taxrow${b?' tot':''}"><span class="lab">${l}</span><span class="num">${inr(v)}</span></div>`;
-  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">1</span>`,'Accounting invoice · ledgers under Particulars; tax is recomputed by the GST engine on every keystroke',
+  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">1</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Accounting invoice ${kb('Ctrl+H')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
     <div class="fld span2"><label>Party</label><div class="ro">Mula Scrap Traders</div></div>
@@ -1989,13 +2032,13 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='no-gst')return plainInvoiceSheet('sales');
   if(st==='no-gst-as-voucher')return plainAsVoucherSheet();
   /* The form while the company's masters load: its fields and item lines as blocks, no number yet. */
-  if(st==='loading')return `${phead([['Home',hashFor('home')],['Sales invoice']],'Sales invoice','Item invoice · tax is recomputed by the GST engine on every keystroke')}
+  if(st==='loading')return `${phead([['Home',hashFor('home')],['Sales invoice']],'Sales invoice','Item invoice · GST is worked out as you type')}
   <div class="card pad" id="sheet">${skelForm('Loading Sales invoice',4)}<div style="margin-top:16px">${skelTable('Loading Sales invoice lines',[[3,55],[1,50,'num'],[1,50,'num'],[1,60,'num']],4)}</div></div>`;
   const s=INV_SEED[st]||INV_SEED.default; INV={party:s.party,pos:null,date:s.date,no:s.no||'SI/0418',lines:s.lines.map(([item,qty,rate,text,disc])=>({item,qty,rate,text:text||'',disc:disc||null})),st,disc:!!s.disc};
   if(INV.lines.length<4&&st!=='validation-error')INV.lines.push({item:null,qty:null,rate:null,text:''});
   const p=LED[INV.party]; const locked=ddiff(INV.date,CO.lock)<=0;
   const gc=p.gstin?gstinCheck(p.gstin):null;
-  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">${INV.no}</span>`,'Item invoice · tax is recomputed by the GST engine on every keystroke',
+  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">${INV.no}</span>`,'Item invoice · GST is worked out as you type',
     `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Item invoice ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save" ${locked?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   <div class="card vsheet" id="sheet">
    ${locked?`<div class="lockbar">${ic('lock')}<span><b>Period locked.</b> ${fmtDate(INV.date)} is on or before ${fmtDate(CO.lock)}. You can look, but saving is blocked. Press ${kb('F2')} to change the date.</span></div>`:''}
@@ -2020,7 +2063,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
     <div><div class="taxbox" id="taxbox"></div><div class="words" id="v-words"></div></div></div>
    ${s.alloc?allocPop(s.alloc):''}
    ${s.batchAlloc?batchPop(s.batchAlloc):''}
-   ${st==='save-confirm'?`<div class="note ok" style="margin:0 16px 16px" id="savebar" role="alertdialog">${ic('save')}<span style="flex:1"><b>Save ${INV.no}?</b> The engine re-validates, posts, and writes the audit event in one step.</span><button class="btn ok" data-cmd="save">Yes ${kb('Enter')}</button><button class="btn" data-cmd="nosave">No ${kb('Esc')}</button></div>`:''}
+   ${st==='save-confirm'?`<div class="note ok" style="margin:0 16px 16px" id="savebar" role="alertdialog">${ic('save')}<span style="flex:1"><b>Save ${INV.no}?</b> Saving checks it again, posts it and records it in the audit log in one step.</span><button class="btn ok" data-cmd="save">Yes ${kb('Enter')}</button><button class="btn" data-cmd="nosave">No ${kb('Esc')}</button></div>`:''}
   </div>`;
  },
  mount(st){
@@ -2029,7 +2072,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='no-gst'||st==='no-gst-as-voucher'){const i=$('#plain-next');i&&i.focus();return}
   if(st==='loading')return;
   buildLines(); recalcInv(false);
-  if(st==='saved'&&parseHash().toast!=='none'){const last=window.__lastInv||{party:'Shree Ganesh Traders',total:computeInvoice([{item:'lat16',qty:25,rate:R(3850)},{item:'noz6',qty:67,rate:R(505)},{item:'spr16',qty:40,rate:R(1450)}],'27').total};window.__lastInv=null;toast(`Saved SI/0418 · ${esc(last.party)} · ₹${inr(last.total)}`,true,FREEZE!=null)}
+  if(st==='saved'&&parseHash().toast!=='none'){const last=window.__lastInv||{party:'Shree Ganesh Traders',total:computeInvoice([{item:'lat16',qty:25,rate:R(3850)},{item:'noz6',qty:67,rate:R(505)},{item:'spr16',qty:40,rate:R(1450)}],'27').total};window.__lastInv=null;toast(`Saved Sales SI/0418 · ${esc(last.party)} · ₹${inr(last.total)}`,true,FREEZE!=null)}
   const sheet=$('#sheet');
   sheet.addEventListener('focusin',e=>{const t=e.target;$$('#lines tr').forEach(r=>r.classList.toggle('active',r.contains(t)));if(t.dataset.ta&&!TA.quiet)taOpen(t,t.dataset.ta);else taClose();
     if(t.classList.contains('li-rate')&&t.value)t.value=t.value.replace(/,/g,'')});
@@ -2100,7 +2143,7 @@ function recalcInv(flash){
   $('#v-words').textContent=res.total?words(res.total):'';
   $('#v-pos-note').style.display=p.overseas?'none':'';
   $('#v-pos-note').innerHTML=p.overseas?'':`${ic('info')}<span>${res.inter?`Place of supply ${STATES[pos]} (${pos}), you are in Maharashtra (27). <b>IGST applies.</b>`:`Place of supply and your state are both Maharashtra (27). <b>Tax splits into CGST and SGST.</b>`} Rates come from the item masters and rule pack 2026.11.</span>`;
-  $('#v-einv').innerHTML=(p.gstin||p.overseas)&&parseHash().state==='einvoice-not-ready'?`${badge('Not ready','b-warn','alert')} <span class="meta">the buyer ${esc(p.name)} has no PIN code (Pin is required)</span>`:(p.gstin||p.overseas)?`${badge('JSON ready (INV-01)','b-acc','file')} <span class="meta">upload: v1.1</span>`:`<span class="t2">Not applicable: B2C</span>`;
+  $('#v-einv').innerHTML=(p.gstin||p.overseas)&&parseHash().state==='einvoice-not-ready'?`${badge('Not ready','b-warn','alert')} <span class="meta">the buyer ${esc(p.name)} has no PIN code (Pin is required)</span>`:(p.gstin||p.overseas)?`${badge('JSON ready (INV-01)','b-acc','file')}`:`<span class="t2">Not applicable: B2C</span>`;
   const bal=balances()[INV.party]||0;
   $('#v-after').innerHTML=INV.party==='cashsale'?'Cash sale: amount goes to Cash.':`${esc(p.name)}: balance now ₹${inr(Math.abs(bal))} ${bal>=0?'Dr':'Cr'}, after saving ₹${inr(Math.abs(bal+res.total))} Dr (engine).`;
   const errs=invErrors(); $('#v-errs').innerHTML=errs.length?`<div class="note bad" role="alert">${ic('alert')}<div><b>${errs.length} thing${errs.length>1?'s':''} to fix before saving</b>${errs.map(x=>`<div>${esc(x[2])}</div>`).join('')}</div></div>`:'';
@@ -2203,7 +2246,7 @@ SCREENS['purchase-bill']={title:'Purchase from bill photo',default:'proposal',
   if(st==='cloud-consent'){if(k==='Escape'){go(hashFor('purchase-bill','low-confidence'));return true}if(k==='Enter'){go(hashFor('purchase-bill','proposal'),'ai-proposal-arrive');return true}return true}
   if(['proposal','duplicate','low-confidence','mismatch'].includes(st)){
    if(k==='Ctrl+A'||k==='Ctrl+S'){const b=$('.prop [data-act="accept"]');if(b&&b.disabled){toast('Accept is blocked: '+b.title);return true}animateThen('proposal-accept',()=>go(hashFor('purchase-bill','accepted'),'toast-in'));return true}
-   if(k==='Alt+D'){go(hashFor('review'),'screen-pop');toast('Draft rejected. Nothing was posted. Reason asked: optional.',true);return true}
+   if(k==='Alt+D'){go(hashFor('review'),'screen-pop');toast('Draft rejected. Nothing was posted. Reason asked: optional.');return true}
    if(k==='Ctrl+I'){const a=document.activeElement;if(a&&a.dataset.f){hiBox(a.dataset.f);toast('Source: bill image, box highlighted. Confidence shown beside the field.')}return true}}
   if(st==='ledger-lines'){if(k==='Alt+D'){go(hashFor('purchase-bill','rejected'));return true}if(k==='Ctrl+A'){toast('Accept is blocked: choose the purchase ledger first.');return true}}
   if(st==='needs-review'){if(k==='Alt+D'){go(hashFor('purchase-bill','rejected'));return true}if(k==='Ctrl+A'){toast('Accept is blocked: confirm each value read from the bill.');return true}}
@@ -2217,7 +2260,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('.prop [data-act]
   const map={accept:'Ctrl+A',reject:'Alt+D',edit:'Enter'};const p=parseHash();const def=SCREENS[p.screen];
   if(a==='edit'){const f=b.closest('.prop').querySelector('input');if(f){f.focus();return}}
   const ev={preventDefault(){}};if(def&&def.key&&def.key(map[a],ev,p.state||def.default,p)===true)return;
-  if(a==='accept')toast('Accepted after engine checks (mock).',true);if(a==='reject')toast('Rejected. Nothing was posted.',true)});
+  if(a==='accept')toast('Accepted after engine checks (mock).');if(a==='reject')toast('Rejected. Nothing was posted.')});
 /* The cloud confirmation for one bill. The text is what the OCR reader read on this computer
    from rupa-bill.png, after redaction, exactly as it would be sent (cloud/bill.rs bill_message). */
 const CLOUD_BILL_TEXT=['RUPA POLYMERS','Unit 12, Sample Polymer Park, Ahmedabad 382445','GSTIN [GSTIN_1]','TAX INVOICE','Supplier: Rupa Polymers','Invoice No: RP/5521','Date: 17/11/2026','To: Godavari Drip & Pump Works, Pune','GSTIN [GSTIN_2]  POS: 27','Description        HSN   Qty    Rate    Amount','HDPE PIPE COIL 32MM 3917   20 2500.00  50000.00','BALL VALVE 2" PVC   8481  100  180.00  18000.00','Taxable Value 68,000.00','IGST @ 18% 12,240.00','Total 80,240.00','Rupees Eighty Thousand Two Hundred Forty Only','Bank: Krishnaveni Commercial Bank A/c XXXXXX2210','for RUPA POLYMERS'];
@@ -2265,7 +2308,7 @@ function billProposal(st,d){
      <td><input data-f="l${i+1}" class="aifield num" value="${l.qty}"></td><td><input data-f="l${i+1}" class="aifield num ${l.rate?'':'blank'}" value="${l.rate?inr(l.rate):''}" placeholder="Unread" aria-invalid="${!l.rate}"></td>
      <td class="num t2">${ITEM[l.item].gst}% ${prov('books','master')}</td><td class="num">${l.rate?inr(l.qty*l.rate):'<span class="muted">waiting</span>'}</td></tr>`).join('')}</tbody></table>
    <div class="grid g2" style="margin-top:12px;align-items:start"><div class="meta">Purchase ledger: <b>Purchases</b> ${prov('ai','AI match')}, the purchase ledger set on both item masters. Tax ledgers, round off and totals are the engine's.</div>
-    <div class="taxbox">${v?`<div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr(v.taxable)}</span></div><div class="taxrow"><span class="lab">IGST 18%</span><span class="num">${inr(v.igst)}</span></div><div class="taxrow tot"><span class="lab">Engine total ${prov('eng','engine')}</span><span class="num">${inr(v.total)}</span></div>`:`<div class="taxrow"><span class="lab">Engine total</span><span class="t2">Not computed: line 2 rate is blank</span></div>`}
+    <div class="taxbox">${v?`<div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr(v.taxable)}</span></div><div class="taxrow"><span class="lab">IGST 18%</span><span class="num">${inr(v.igst)}</span></div><div class="taxrow tot"><span class="lab">Engine total ${prov('eng','engine')}</span><span class="num">${inr(v.total)}</span></div>`:`<div class="taxrow"><span class="lab">Engine total</span><span class="t2">— line 2 rate is blank</span></div>`}
      <div class="taxrow" data-f="total"><span class="lab">Printed total ${prov('doc','from bill')}</span><span class="num">${inr(d.printedTotal)}</span></div></div></div>`;
   const checks=[['ok','GSTIN 24ZZZZZ0004Z1ZS: check character valid; state 24 Gujarat matches the supplier master.'],['ok','Bill date is after the lock date (31 Oct 2026).'],
    v?(match?['ok',`Engine total ${inr(v.total)} equals the printed total.`]:['bad',`Engine total ${inr(v.total)} differs from the printed total ${inr(d.printedTotal)} by ${inr(d.printedTotal-v.total)}. Check line 2 against the bill, or record the supplier's figure with a reason. Accept stays blocked.`]):['bad','Engine total cannot be computed until line 2 has a rate. The field is blank because the reading was below the confidence threshold; nothing was guessed.'],
@@ -2360,7 +2403,7 @@ SCREENS['quick-entry']={title:'Plain-words entry',default:'proposal',
  },
  mount(st){const t=$('#qtext');t.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();const v=t.value;go(hashFor('quick-entry',/ se | ko | aaya| diya/i.test(' '+v+' ')?(/ramesh/i.test(v)?'unknown-ledger':'hinglish'):'proposal'),'ai-proposal-arrive')}})},
  key(k,e,st){if(['proposal','hinglish','unknown-ledger'].includes(st)){
-   if(k==='Ctrl+A'){const b=$('.prop [data-act="accept"]');if(b.disabled){toast('Accept is blocked: '+b.title);return true}animateThen('proposal-accept',()=>{if(st==='hinglish'){go(hashFor('day-book'),'screen-push');toast('Receipt RC/0220 posted and bank line matched.',true)}else go(hashFor('quick-entry','accepted'))});return true}
+   if(k==='Ctrl+A'){const b=$('.prop [data-act="accept"]');if(b.disabled){toast('Accept is blocked: '+b.title);return true}animateThen('proposal-accept',()=>{if(st==='hinglish'){go(hashFor('day-book'),'screen-push');toast('Receipt RC/0220 posted and bank line matched.')}else go(hashFor('quick-entry','accepted'))});return true}
    if(k==='Alt+D'){animateThen('proposal-reject',()=>go(hashFor('quick-entry','rejected')));return true}
    if(k==='Enter'&&!isTyping()){go(hashFor(st==='hinglish'?'receipt':'payment'),'screen-push');return true}}
   if(st==='loading'&&k==='Escape'){go(hashFor('home'));return true}return false},
@@ -2480,7 +2523,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   const head=phead([['Home',hashFor('home')],['TDS and TCS']],'TDS and TCS',off?`${TDSCO.name} · TDS not enabled`:`${TDSCO.name} · TAN ${TDSCO.tan} · Income-tax Act 2025`,
    `<button class="btn" data-cmd="tds-tax">${st.startsWith('tcs-')?'TCS':'TDS'} ${kb('T')}</button><button class="btn" data-go="${hashFor('tds','details')}">Alter details ${kb('Ctrl+Enter')}</button>`)+tdsTabs(st);
   if(st==='loading')return head+`<div class="card">${skelTable('Loading TDS and TCS',[[1,70],[1,60],[2,55],[1,50],[1,60,'num'],[1,60,'num'],[1,70],[0.7,40,'num']],8)}</div>`;
-  if(off)return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: TDS is not enabled for the company. Record its TAN, deductor type and the person responsible first. ${kb('Ctrl+Enter')} records them.</span></div></div>
+  if(off)return head+`<div class="grid g-main"><div><div class="card"><div class="empty">${ic('shield')}<h2>TDS is not set up yet</h2><p>Record the company's TAN, deductor type and the person responsible to start.</p><div class="actions" style="justify-content:center"><button class="btn primary" data-go="${hashFor('tds','details')}">Record details ${kb('Ctrl+Enter')}</button></div></div></div></div> /* s29 F-21: an empty state, not an error note */
    <div class="card pad"><h2>What TDS needs</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The company's TAN, deductor type and person responsible.</li><li>Party ledgers marked as deductees, with their type.</li><li>Expense ledgers with a nature of payment, and a duty ledger of type TDS.</li></ul></div></div>`;
   if(st==='payment'){const p=TDS_PENDING[0];
    return head+`<div class="grid g-main"><div class="card pad"><h2>Stat payment, deductions of September 2026</h2>
@@ -2615,11 +2658,11 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='details'&&k==='Enter'){go(hashFor('tds','role'));return true}
   if(st==='tcs-details'&&k==='Enter'){go(hashFor('tds','tcs-role'));return true}
   if(st==='tcs-role'&&k==='Escape'){go(hashFor('tds','tcs-details'));return true}
-  if(st==='tcs-role'&&k==='Ctrl+A'){toast('Saves the ledger\'s TCS role as an audited setting change (mock).',true);go(hashFor('tds','tcs-details'));return true}
+  if(st==='tcs-role'&&k==='Ctrl+A'){toast('Saves the ledger\'s TCS role as an audited setting change (mock).');go(hashFor('tds','tcs-details'));return true}
   if(st==='tcs-details'&&k==='T'){go(hashFor('tds','details'));return true}
-  if(st==='tcs-details'&&k==='Ctrl+A'){toast('Saves the TCS details as an audited setting change (mock).',true);return true}
+  if(st==='tcs-details'&&k==='Ctrl+A'){toast('Saves the TCS details as an audited setting change (mock).');return true}
   if(st==='role'&&k==='Escape'){go(hashFor('tds','details'));return true}
-  if(st==='role'&&k==='Ctrl+A'){toast('Saves the ledger\'s TDS role as an audited setting change (mock).',true);go(hashFor('tds','details'));return true}
+  if(st==='role'&&k==='Ctrl+A'){toast('Saves the ledger\'s TDS role as an audited setting change (mock).');go(hashFor('tds','details'));return true}
   if(st==='return'&&k==='Ctrl+E'){go(hashFor('tds','statement'));return true}
   if(st==='return'&&k==='N'){go(hashFor('tds','return-abroad'));return true}
   if(st==='return-abroad'&&k==='N'){go(hashFor('tds','return'));return true}
@@ -2630,13 +2673,13 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='challans'&&k==='Enter'){go(hashFor('tds','challan-reconcile'));return true}
   if(st==='challans'&&k==='F8'){toast('Shows every stat payment, reconciled or not (mock).');return true}
   if(st==='challan-reconcile'&&k==='Escape'){go(hashFor('tds','challans'));return true}
-  if(st==='challan-reconcile'&&k==='Alt+R'){toast('Saves the challan on PY/0002 through the engine (mock).',true);go(hashFor('tds','challans'));return true}
+  if(st==='challan-reconcile'&&k==='Alt+R'){toast('Saves the challan on PY/0002 through the engine (mock).');go(hashFor('tds','challans'));return true}
   if(tabs[k]&&st!=='not-enabled'){go(hashFor('tds',tabs[k]));return true}
   if(k==='Ctrl+Enter'){go(hashFor('tds','details'));return true}
   if(st==='details'&&k==='T'){go(hashFor('tds','tcs-details'));return true}
   if(k==='T'){toast('Shows TCS: collected on sales, with its own details (mock).');return true}
-  if(st==='payment'&&k==='Ctrl+A'){toast('Posts the payment through the engine (mock).',true);return true}
-  if(st==='details'&&k==='Ctrl+A'){toast('Saves the TDS details as an audited setting change (mock).',true);return true}
+  if(st==='payment'&&k==='Ctrl+A'){toast('Posts the payment through the engine (mock).');return true}
+  if(st==='details'&&k==='Ctrl+A'){toast('Saves the TDS details as an audited setting change (mock).');return true}
   return false},
  cmd(c){if(c==='tds-tax')toast('T switches between TDS and TCS.')},
  back(){return hashFor('home')},
@@ -2647,7 +2690,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='tcs-details')return [['','TCS details'],['Tab','Next field'],['Enter','Alter role'],['Ctrl+A','Save'],['Esc','Back']];
   if(st==='tcs-role')return [['','TCS role'],['Tab','Next list'],['↑ ↓','Choose'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(st==='role')return [['','TDS role'],['Tab','Next list'],['↑ ↓','Choose'],['Ctrl+A','Save'],['Esc','Cancel']];
-  if(st==='statement'||st==='statement-refused'||st==='statement-abroad'||st==='statement-27q')return [['','Statement file'],['Tab','Next field'],['Ctrl+A','Write the file'],['Esc','Cancel']];
+  if(st==='statement'||st==='statement-refused'||st==='statement-abroad'||st==='statement-27q')return [['','Statement file'],['Tab','Next field'],['Up/Down','Choose'],['Ctrl+A','Write the file'],['Esc','Cancel']];
   if(st==='return'||st==='statement-written')return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['Ctrl+E','Statement file'],['N','Non-residents'],['T','TDS or TCS'],['Esc','Back']];
   if(st==='return-abroad')return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['Ctrl+E','Statement file'],['N','Residents'],['Esc','Back']];
   if(st==='challans')return [['','Challans'],['Enter','Enter challan'],['F8','Show all'],['1 2 3 4 5','Tabs'],['Esc','Back']];
@@ -2680,7 +2723,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      7 x 1,56,250 posted + 1,56,250 this month + 4 months left x 1,56,250 = 18,75,000.00; 4 months left + 1 = 5.
    Form 24Q, quarter 2 (July to September): three rows of 1,56,250.00 paid and 13,867.00 deducted: 41,601.00.
    Quarter 1 the same; quarter 3 so far October 13,867.00. */
-const PAYCO={name:'Krishna Valley Pump Assembly',short:'Krishna Valley Pump Assembly',pf:'MHSTA0045678000',esi:'31000456780001001',pt:'27987654321P'};
+const PAYCO={name:'Krishna Valley Pump Assembly',short:'Krishna Valley Pump Assembly',pf:'MHSTA0045678000',esi:'31000456780001001',pt:'27987654321P',tan:'PNEK07788D'};
 const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/0000001',esi:'3100456701',days:30,abs:0,
   basic:R(12000),hra:R(4000),pfee:R(1440),esiee:R(120),pt:R(200),net:R(14240),eps:R(1000),epf:R(440),esier:R(520)},
  {id:'E002',name:'Arjun Rao',des:'Welder',pf:'MH/STA/0045678/000/0000002',esi:'3100456702',days:27,abs:3,
@@ -2690,7 +2733,7 @@ const PAY_EMP=[{id:'E001',name:'Ravi Patil',des:'Fitter',pf:'MH/STA/0045678/000/
    end)". The engine processes one calendar month at a time and refuses any other period with its reason
    (Api::payroll_draft); a blank From or To is not built (PARITY-GAPS). */
 const PAY_PROCESS_REFUSED=`<div class="note warn" role="status">${ic('alert')}<span>Not shown: Payroll voucher: Ledgerly processes payroll one calendar month at a time</span></div>`;
-function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'employee-under-create':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7,'attendance-list':3,'attendance-voucher':3,'attendance-autofill':3,'attendance-refused':3,'process-dates':4,'pick-employee':2,'pick-month':3,'group-multi-create':7,'employee-multi-create':7,'multi-create-refused':7,'statutory-off':7}[st]||1;
+function payTabs(st){const t={'pay-sheet':1,'pay-slip':2,attendance:3,process:4,statutory:5,'income-tax':6,'salary-tax-pay':6,'salary-tax-pay-loading':6,'salary-challan':6,form138:6,'form138-written':6,'form138-refused':6,masters:7,'unit-create':7,'group-create':7,'type-create':7,'master-in-use':7,'settings-view':7,settings:7,'employee-list':7,'employee-create':7,'employee-refused':7,'employee-under-create':7,'pay-head-list':7,'pay-head-attendance':7,'pay-head-computed':7,'pay-head-pt':7,'pay-head-refused':7,'salary-list':7,'salary-edit':7,'salary-copy':7,'salary-refused':7,'attendance-list':3,'attendance-voucher':3,'attendance-autofill':3,'attendance-refused':3,'process-dates':4,'pick-employee':2,'pick-month':3,'group-multi-create':7,'employee-multi-create':7,'multi-create-refused':7,'statutory-off':7}[st]||1;
   return `<div class="tabs" role="tablist">${[['Pay sheet','pay-sheet'],['Pay slip','pay-slip'],['Attendance','attendance'],['Process','process'],['PF, ESI and PT','statutory'],['Income tax','income-tax'],['Masters','settings-view']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('payroll',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 /* The F4 and Alt+F2 lists (round s26, cp7): a type-ahead under the tabs. F4 lists the employee groups and All
    employees (the employees on the pay slip and Form 16), Alt+F2 the months with a posted salary or an attendance
@@ -2768,7 +2811,7 @@ const PAY_HEADS=[['Basic Pay','Earnings for Employees','Indirect Expenses','On A
  ['Employer ESI @ 3.25%','Employer\'s Statutory Contributions','Indirect Expenses','As Computed Value'],['House Rent Allowance','Earnings for Employees','Indirect Expenses','Flat Rate'],
  ['PF Admin Charges','Employer\'s Other Charges','Indirect Expenses','As Computed Value'],['Professional Tax','Employees\' Statutory Deductions','Duties & Taxes','As Computed Value'],
  ['Staff Salary','Earnings for Employees','Indirect Expenses','Flat Rate'],['TDS on Salary','Employees\' Statutory Deductions','Duties & Taxes','As Per Income Tax Slab']];
-const PAY_PT_RULE='From the rule pack: the slab of the employee\'s professional tax state for the month\'s salary (Maharashtra, Gujarat and West Bengal; other states are refused).';
+const PAY_PT_RULE='From the rule pack: the slab of the employee\'s professional tax state for the month\'s salary (Maharashtra, Gujarat, West Bengal, Karnataka and Telangana; other states are refused).';
 const payGap=()=>`<div style="grid-column:1/-1"></div>`;
 function payHeadTop(v){return payIn('Name',v.name,1)+payPick('Pay head type',v.type,1)
   +(v.stat?payPick('Statutory pay type',v.stat)+payIn('Registration number',''):'')
@@ -2835,15 +2878,15 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
  render(st){
   const off=st==='not-set'||st==='settings-new'||st==='not-maintained';
   const head=phead([['Home',hashFor('home')],['Payroll']],'Payroll',st==='not-maintained'?`${PAYCO.name} · payroll not maintained`:st==='statutory-off'?`${PAYCO.name} · payroll statutory off`:off?`${PAYCO.name} · payroll not set`:`${PAYCO.name} · PF ${PAYCO.pf} · ESI ${PAYCO.esi}`,
-   `<button class="btn" data-go="${hashFor('payroll','process')}">Process ${kb('Ctrl+F4')}</button>`)+(off?'':payTabs(st));
+   `${off?`<button class="btn" disabled title="Record the payroll settings and an employee first.">Process ${kb('Ctrl+F4')}</button>`:`<button class="btn" data-go="${hashFor('payroll','process')}">Process ${kb('Ctrl+F4')}</button>`}`)+(off?'':payTabs(st));
   if(st==='not-maintained')return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: payroll is not maintained for the company (F11: Maintain Payroll is No). Every payroll master and voucher is kept.</span></div></div>
    <div class="card pad"><h2>Turning payroll on</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>F11 opens the company features of payroll.</li><li>Set Maintain Payroll to Yes and save with Ctrl+A.</li><li>Enable Payroll Statutory turns on PF, ESI, NPS, professional tax and income tax.</li></ul></div></div>`;
   if(st==='features')return head+paySheet('Company features: payroll',payFeatures('Yes'),PAY_FEAT_FOOT);
   if(st==='features-refused')return head+`<div class="note bad" role="alert" style="margin-bottom:12px"><span>Not saved: Enable Payroll Statutory: these pay heads have a statutory pay type: ${esc(PAY_STAT_HEADS)}; alter or delete them first</span></div>`+paySheet('Company features: payroll',payFeatures('No'),PAY_FEAT_FOOT);
   if(st==='statutory-off')return head+payKinds(0)+`<div class="note warn" role="alert">${ic('alert')}<span>Not offered: payroll statutory is off for the company (F11: Enable Payroll Statutory is No), so the PF, ESI, NPS, professional tax and income tax settings are not offered. Any recorded before are kept.</span></div>`;
   if(st==='settings-new')return head+paySheet('Payroll settings',paySettings({rate:'',pf:'',esi:'',pt:''}),PAY_SET_FOOT);
-  if(off)return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: no payroll settings are recorded for the company. Record the PF rate and the PF, ESI and professional tax registrations first (Ctrl+Enter), then the masters: employee groups, attendance types, pay heads, employees and salary details.</span></div></div>
-   <div class="card pad"><h2>What payroll needs</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payroll settings: Ctrl+Enter records them.</li><li>The masters, on the Masters tab once the settings are recorded.</li><li>Attendance for the month, then the salary processed from it.</li></ul></div></div>`;
+  if(off)return head+`<div class="grid g-main"><div><div class="card"><div class="empty">${ic('users')}<h2>Payroll is not set up yet</h2><p>Record the payroll settings first. Employee groups, pay heads and employees come next.</p><div class="actions" style="justify-content:center"><button class="btn primary" data-go="${hashFor('payroll','settings-new')}">Payroll settings ${kb('Ctrl+Enter')}</button></div></div></div></div> /* s29 F-21 */
+   <div class="card pad"><h2>What payroll needs</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The payroll settings: the PF rate and the PF, ESI and professional tax registrations.</li><li>The masters, on the Masters tab once the settings are recorded.</li><li>Attendance for the month, then the salary processed from it.</li></ul></div></div>`;
   if(st==='settings')return head+paySheet('Payroll settings alteration',paySettings({rate:'12',pf:PAYCO.pf,esi:PAYCO.esi,pt:PAYCO.pt}),PAY_SET_FOOT);
   if(st==='settings-view')return head+payKinds(0)+`<p class="meta" style="margin:0 0 10px">${kb('Alt+Left')} ${kb('Alt+Right')} kind ${kb('Ctrl+Enter')} alter</p><div class="card"><table class="t"><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
      ${[['PF rate','12%'],['PF company code',PAYCO.pf],['PF company account group code',''],['PF company security code',''],['ESI company code',PAYCO.esi],['Name of ESI branch office',''],['NPS corporate registration number',''],['NPS corporate branch office number',''],['Professional tax registration number',PAYCO.pt]].map(([n,v],i)=>`<tr${i===0?' class="sel"':''}><td>${n}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>
@@ -2920,14 +2963,58 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
     <div class="card"><h2 style="padding:12px 16px 0">Professional tax, Maharashtra</h2><table class="t"><thead><tr><th>Employee</th><th class="num">Gross wages</th><th class="num">Tax</th></tr></thead><tbody>
      ${PAY_EMP.map(e=>`<tr><td>${esc(e.name)}</td><td class="num">${inr(e.basic+e.hra)}</td><td class="num">${inr(e.pt)}</td></tr>`).join('')}
      <tr class="total"><td>Total</td><td class="num">${inr(R(30800))}</td><td class="num">${tot('pt')}</td></tr></tbody></table></div></div></div>`}
-  if(st==='income-tax'){
-   const rows=[['31-07-2026'],['31-08-2026'],['30-09-2026']];
-   return head+`<div class="grid g-main"><div class="card"><h2 style="padding:12px 16px 0">Form 24Q, quarter 2 (July to September 2026)</h2><table class="t"><thead><tr><th>Employee</th><th>PAN</th><th>Date</th><th class="num">Amount paid</th><th class="num">Tax deducted</th></tr></thead><tbody>
-     ${rows.map(([d],i)=>`<tr class="${i===0?'sel':''}"><td>Meera Shah</td><td>ZZZZZ0103Z</td><td>${fmtDate(d)}</td><td class="num">${inr(R(156250))}</td><td class="num">${inr(R(13867))}</td></tr>`).join('')}
-     <tr class="total"><td colspan="3">Total ${prov('eng','engine')}</td><td class="num">${inr(R(468750))}</td><td class="num">${inr(R(41601))}</td></tr></tbody></table>
-     <p class="meta" style="padding:10px 16px">The rows are the data of the statement. Ledgerly does not write the statement file or the challan rows.</p></div>
-    <div class="card pad"><h2>Form 16</h2><div class="note warn" role="status">${ic('alert')}<span>Not shown: Form 16: the tax year is not complete for this employee: post the salary up to March 2027, or up to the month the employee left</span></div>
-     <p class="meta" style="margin-top:10px">${kb('Q')} next quarter ${kb('F4')} another employee</p></div></div>`}
+  /* payroll.income-tax and the Form 138 states. Form 138 replaces Form 24Q from tax year 2026-27; Protean's
+     "Form Number 138 (24Q) - Q1 to Q3" format (version 1.1, read 2026-12-01) is written for Q1 to Q3. Salary tax is
+     paid by its own payment (Dr TDS on Salary, Cr bank), as the TDS stat payment is, and the challan counterfoil is
+     entered on it. The PayrollFiled sample: April to September paid by payment vouchers 12 to 17 (numbered 1 to 6) on the 7th of the next
+     month (BSR 0004329, challans 00101 to 00106); October's 13,867.00 pending; payment 7 (voucher 18) pays it on 21-11-2026, the day the screen opens on.
+     The Factory employees had no tax in October to December, so the file leaves them out and names them. */
+  if(['income-tax','salary-tax-pay','salary-tax-pay-loading','salary-challan','form138','form138-written','form138-refused'].includes(st)){
+   const q3=st!=='income-tax';
+   const rows=q3?[['Meera Shah','ZZZZZ0103Z','31-10-2026',156250,13867],['Arjun Rao','ZZZZZ0102Z','31-10-2026',16000,0],['Ravi Patil','ZZZZZ0101Z','31-10-2026',16000,0],['Arjun Rao','ZZZZZ0102Z','30-11-2026',14800,0],['Ravi Patil','ZZZZZ0101Z','30-11-2026',16000,0]]
+    :[['Meera Shah','ZZZZZ0103Z','31-07-2026',156250,13867],['Meera Shah','ZZZZZ0103Z','31-08-2026',156250,13867],['Meera Shah','ZZZZZ0103Z','30-09-2026',156250,13867]];
+   const tot=q3?[219050,13867]:[468750,41601];
+   const qname=q3?'quarter 3 (October to December 2026)':'quarter 2 (July to September 2026)';
+   const challan=st==='form138'||st==='form138-written';
+   const pays=q3?(st.startsWith('salary-tax-pay')?[]:[['7','21-11-2026',13867,challan?'0004329':'',challan?'00107':'',challan?'21-11-2026':'']])
+    :[['4','07-08-2026',13867,'0004329','00104','07-08-2026'],['5','07-09-2026',13867,'0004329','00105','07-09-2026'],['6','07-10-2026',13867,'0004329','00106','07-10-2026']];
+   const pending=st.startsWith('salary-tax-pay');
+   const dash='<span class="t2">—</span>';
+   const note=st==='form138-written'?`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span>Statement file written to ~/Documents/${PAYCO.tan}_138_Q3_2026-27.txt. Check it with the file validation utility before filing. Left out (no tax deducted in the quarter): Ravi Patil, Arjun Rao.</span></div>`
+    :st==='form138-refused'?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>Statement file not written: Form 138: salary tax payment 7: enter the BSR code, challan number and challan date</span></div>`:'';
+   const q24=`<div class="card" style="margin-bottom:12px"><h2 style="padding:12px 16px 0">Form 24Q, ${qname}</h2><table class="t"><thead><tr><th>Employee</th><th>PAN</th><th>Date</th><th class="num">Amount paid</th><th class="num">Tax deducted</th></tr></thead><tbody>
+     ${rows.map((r,i)=>`<tr class="${i===0&&!q3?'sel':''}"><td>${esc(r[0])}</td><td>${r[1]}</td><td>${fmtDate(r[2])}</td><td class="num">${inr(R(r[3]))}</td><td class="num">${inr(R(r[4]))}</td></tr>`).join('')}
+     <tr class="total"><td colspan="3">Total ${prov('eng','engine')}</td><td class="num">${inr(R(tot[0]))}</td><td class="num">${inr(R(tot[1]))}</td></tr></tbody></table>
+     <p class="meta" style="padding:10px 16px">${kb('Ctrl+E')} writes the Form 138 statement file of the quarter: the employees with tax deducted, under the challans that paid it.</p></div>`;
+   const paid=`<div class="card"><h2 style="padding:12px 16px 0">Salary tax paid for the quarter</h2>${pays.length?`<table class="t"><thead><tr><th>Payment</th><th>Date</th><th class="num">Tax paid</th><th class="num">Interest</th><th class="num">Fee</th><th>BSR code</th><th>Challan No.</th><th>Challan date</th></tr></thead><tbody>
+     ${pays.map((p,i)=>`<tr class="${i===0&&q3?'sel':''}"><td>${p[0]}</td><td>${fmtDate(p[1])}</td><td class="num">${inr(R(p[2]))}</td><td class="num">${p[3]?inr(0):dash}</td><td class="num">${p[3]?inr(0):dash}</td><td>${p[3]||dash}</td><td>${p[4]||dash}</td><td>${p[5]?fmtDate(p[5]):dash}</td></tr>`).join('')}</tbody></table>`
+     :`<p class="t2" style="padding:8px 16px 0">No salary tax payment covers deductions of October to December 2026.</p>`}
+     <p class="meta" style="padding:10px 16px">${pending?`Pending: Meera Shah, 31 Oct 2026, ${inr(R(13867))}.`:'Nothing pending for the quarter.'} ${kb('Alt+C')} pays the pending tax ${kb('Enter')} enters a payment's challan</p></div>`;
+   let side;
+   if(st.startsWith('salary-tax-pay'))side=`<div class="card pad"><h2>Salary tax payment</h2><div class="grid g2" style="margin:8px 0 12px">
+     <div class="fld"><label>Deductions from</label><input aria-label="Deductions from" value="01-10-2026"></div><div class="fld"><label>to</label><input aria-label="Deductions to" value="31-12-2026"></div>
+     <div class="fld"><label>Payment date</label><input aria-label="Payment date" value="21-11-2026"></div><div></div></div>
+     <div class="fld" style="margin:0 0 12px"><label>Paid from</label><input aria-label="Paid from" value="Krishna Sahakari Bank A/c"></div>
+     <table class="t"><thead><tr><th>Date</th><th>Employee</th><th class="num">Pending</th></tr></thead><tbody>
+     <tr class="sel"><td>${fmtDate('31-10-2026')}</td><td>Meera Shah</td><td class="num">${inr(R(13867))}</td></tr>
+     ${st==='salary-tax-pay'?`<tr class="total"><td colspan="2">Total ${prov('eng','engine')}</td><td class="num">${inr(R(13867))}</td></tr>`:''}</tbody></table>${st==='salary-tax-pay-loading'?skelLines('Loading Total',1,[100]):''}
+     <p class="meta" style="margin-top:6px">Dr TDS on Salary, Cr Krishna Sahakari Bank A/c</p>
+     <p class="meta" style="margin-top:10px">Pay on the income-tax portal yourself, then enter the challan on the payment.</p>
+     <div class="actions" style="margin-top:10px"><button class="btn primary">${ic('save')}Post the payment ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`;
+   else if(st==='salary-challan')side=`<div class="card pad"><h2>Challan of payment 7</h2><div class="grid g2" style="margin-top:8px">
+     <div class="fld"><label>BSR code</label><input aria-label="BSR code" value="0004329"><span class="hint">Seven digits, from the bank's counterfoil</span></div><div class="fld"><label>Challan No.</label><input aria-label="Challan No." value="00107"><span class="hint">Five digits</span></div>
+     <div class="fld"><label>Challan date</label><input aria-label="Challan date" value="21-11-2026"><span class="hint">dd-mm-yyyy</span></div><div></div>
+     <div class="fld"><label>Interest</label><input aria-label="Interest" value="0.00"><span class="hint">As the challan shows it</span></div><div class="fld"><label>Fee</label><input aria-label="Fee" value="0.00"><span class="hint">As the challan shows it</span></div></div>
+     <div class="actions" style="margin-top:12px"><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`;
+   else if(st==='form138'||st==='form138-refused')side=`<div class="card pad"><h2>Statement file, Form 138, October to December 2026</h2><div style="display:grid;gap:10px;margin-top:8px">
+     <div class="fld"><label>File sequence No.</label><input aria-label="File sequence No." value="1"></div>
+     <div class="fld"><label>Regular statement filed for an earlier quarter</label><input aria-label="Regular statement filed for an earlier quarter" value="${st==='form138-refused'?'No':''}"></div>
+     <div class="fld"><label>Token No. of that statement</label><input aria-label="Token No. of that statement" value=""><span class="hint">15 digits, when Yes</span></div></div>
+     <p class="meta" style="margin-top:10px">The rest of the file comes from the books: the company and deductor details, the rows and the salary challans. Employees with no tax deducted in the quarter are left out and named.</p>
+     <div class="actions" style="margin-top:10px"><button class="btn primary">${ic('save')}Write the file ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div>`;
+   else side=`<div class="card pad"><h2>Form 16</h2><div class="note warn" role="status">${ic('alert')}<span>Not shown: Form 16: the tax year is not complete for this employee: post the salary up to March 2027, or up to the month the employee left</span></div>
+     <p class="meta" style="margin-top:10px">${kb('Q')} next quarter ${kb('F4')} another employee</p></div>`;
+   return head+note+`<div class="grid g-main"><div>${q24}${paid}</div>${side}</div>`}
   const cols=['Basic Pay','House Rent Allowance','Employee PF @ 12%','Employee ESI @ 0.75%','Professional Tax'];
   return head+payPeriod('Factory')+`<div class="card"><table class="t"><thead><tr><th>Employee</th>${cols.map(c=>`<th class="num">${c}</th>`).join('')}<th class="num">Net salary</th></tr></thead><tbody>
     ${PAY_EMP.map((e,i)=>`<tr class="${i===0?'sel':''}"><td>${esc(e.name)}</td>${[e.basic,e.hra,e.pfee,e.esiee,e.pt].map(a=>`<td class="num">${inr(a)}</td>`).join('')}<td class="num">${inr(e.net)}</td></tr>`).join('')}
@@ -2944,7 +3031,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(tabs[k]&&!off(st)){go(hashFor('payroll',tabs[k]));return true}
   if(k==='Ctrl+F4'&&!off(st)){go(hashFor('payroll','process'));return true}
   if(st==='pay-sheet'&&k==='Enter'){go(hashFor('payroll','pay-slip'));return true}
-  if(st==='process'&&k==='Ctrl+A'){toast('Posts the salary through the engine (mock).',true);return true}
+  if(st==='process'&&k==='Ctrl+A'){toast('Posts the salary through the engine (mock).');return true}
   if(st==='process'&&k==='Enter'){go(hashFor('payroll','process-dates'));return true}
   if(st==='pick-employee'||st==='pick-month'){if(k==='Escape')go(hashFor('payroll',st==='pick-employee'?'pay-slip':'attendance'));else if(k==='Enter'){toast('Chooses the line under the cursor (mock).')}return true}
   if(st==='pay-slip'&&k==='F4'){go(hashFor('payroll','pick-employee'));return true}
@@ -2952,11 +3039,18 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(k==='F4'&&!off(st)){toast('Lists the employee groups or employees to choose from (mock).');return true}
   if(k==='Alt+F2'&&!off(st)){toast('Lists the months to choose from (mock).');return true}
   if(st==='income-tax'&&k==='Q'){toast('Shows the next quarter (mock).');return true}
+  if(st==='income-tax'&&k==='Alt+C'){go(hashFor('payroll','salary-tax-pay'));return true}
+  if(st==='income-tax'&&k==='Enter'){go(hashFor('payroll','salary-challan'));return true}
+  if(st==='income-tax'&&k==='Ctrl+E'){go(hashFor('payroll','form138'));return true}
+  if(st==='salary-tax-pay'&&k==='Ctrl+A'){toast('Posts the payment through the engine (mock).');go(hashFor('payroll','income-tax'));return true}
+  if(st==='salary-challan'&&k==='Ctrl+A'){toast('Saves the challan on payment 7 through the engine (mock).');go(hashFor('payroll','income-tax'));return true}
+  if(st==='form138'&&k==='Ctrl+A'){go(hashFor('payroll','form138-written'));return true}
+  if(['salary-tax-pay','salary-challan','form138','form138-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','income-tax'));return true}
   if(st==='masters'&&k==='Alt+C'){go(hashFor('payroll','group-create'));return true}
   if(st==='masters'&&k==='Alt+H'){go(hashFor('payroll','group-multi-create'));return true}
   if(st==='employee-list'&&k==='Alt+H'){go(hashFor('payroll','employee-multi-create'));return true}
-  if(st==='group-multi-create'&&k==='Ctrl+A'){toast('Saves every row through the engine in one action, or none (mock).',true);return true}
-  if(st==='employee-multi-create'&&k==='Ctrl+A'){toast('Saves every row through the engine in one action, or none (mock).',true);return true}
+  if(st==='group-multi-create'&&k==='Ctrl+A'){toast('Saves every row through the engine in one action, or none (mock).');return true}
+  if(st==='employee-multi-create'&&k==='Ctrl+A'){toast('Saves every row through the engine in one action, or none (mock).');return true}
   if(['group-multi-create','multi-create-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','masters'));return true}
   if(st==='employee-multi-create'&&k==='Escape'){go(hashFor('payroll','employee-list'));return true}
   if(st==='employee-list'&&k==='Alt+C'){go(hashFor('payroll','employee-create'));return true}
@@ -2965,15 +3059,15 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(['employee-create','employee-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','employee-list'));return true}
   if(st==='employee-create'&&k==='Alt+C'){go(hashFor('payroll','employee-under-create'));return true}
   if(st==='employee-under-create'&&k==='Escape'){go(hashFor('payroll','employee-create'));return true}
-  if(st==='employee-under-create'&&k==='Ctrl+A'){toast('Saves the group through the engine and goes back to the employee creation with it chosen (mock).',true);return true}
-  if(st==='employee-create'&&k==='Ctrl+A'){toast('Saves the employee through the engine (mock).',true);return true}
+  if(st==='employee-under-create'&&k==='Ctrl+A'){toast('Saves the group through the engine and goes back to the employee creation with it chosen (mock).');return true}
+  if(st==='employee-create'&&k==='Ctrl+A'){toast('Saves the employee through the engine (mock).');return true}
   if(st==='pay-head-list'&&k==='Ctrl+Enter'){go(hashFor('payroll','pay-head-attendance'));return true}
   if(st==='pay-head-list'&&k==='Alt+C'){toast('Opens the pay head creation (mock).');return true}
   if(st==='pay-head-list'&&k==='Alt+D'){toast('Asks to delete the pay head under the cursor; one in use is refused (mock).');return true}
   if(st==='pay-head-list'&&k==='Alt+Right'){go(hashFor('payroll','salary-list'));return true}
   if(st==='pay-head-list'&&k==='Alt+Left'){toast('Shows the previous kind of master (mock).');return true}
   if(['pay-head-attendance','pay-head-computed','pay-head-pt','pay-head-refused'].includes(st)&&k==='Escape'){go(hashFor('payroll','pay-head-list'));return true}
-  if(st==='pay-head-pt'&&k==='Ctrl+A'){toast('Saves the pay head and its ledger through the engine (mock).',true);return true}
+  if(st==='pay-head-pt'&&k==='Ctrl+A'){toast('Saves the pay head and its ledger through the engine (mock).');return true}
   if(st==='masters'&&k==='Alt+D'){go(hashFor('payroll','master-in-use'));return true}
   if(st==='salary-list'&&k==='Alt+Left'){go(hashFor('payroll','pay-head-list'));return true}
   if(st==='salary-list'&&k==='Ctrl+Enter'){go(hashFor('payroll','salary-edit'));return true}
@@ -2986,14 +3080,14 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if((st==='attendance'||st==='attendance-list')&&k==='Ctrl+Enter'){toast('Opens the alteration of the voucher under the cursor; Autofill is not available there (mock).');return true}
   if((st==='attendance'||st==='attendance-list')&&k==='Alt+D'){go(hashFor('payroll','attendance-refused'));return true}
   if(st==='attendance-voucher'&&k==='Ctrl+F'){go(hashFor('payroll','attendance-autofill'));return true}
-  if(st==='attendance-voucher'&&k==='Ctrl+A'){toast('Saves the attendance voucher through the engine (mock).',true);return true}
+  if(st==='attendance-voucher'&&k==='Ctrl+A'){toast('Saves the attendance voucher through the engine (mock).');return true}
   if(st==='attendance-voucher'&&k==='Escape'){go(hashFor('payroll','attendance-list'));return true}
   if(st==='attendance-autofill'&&k==='Ctrl+A'){go(hashFor('payroll','attendance-voucher'));return true}
   if(st==='attendance-autofill'&&k==='Escape'){go(hashFor('payroll','attendance-voucher'));return true}
-  if(st==='salary-copy'&&k==='Ctrl+A'){toast('Saves the salary details through the engine (mock).',true);return true}
+  if(st==='salary-copy'&&k==='Ctrl+A'){toast('Saves the salary details through the engine (mock).');return true}
   if(['unit-create','group-create','type-create'].includes(st)&&k==='Escape'){go(hashFor('payroll','masters'));return true}
   if(['not-maintained','statutory-off','pay-sheet'].includes(st)&&k==='F11'){go(hashFor('payroll','features'));return true}
-  if(st==='features'&&k==='Ctrl+A'){toast('Saves the company features through the engine (mock).',true);return true}
+  if(st==='features'&&k==='Ctrl+A'){toast('Saves the company features through the engine (mock).');return true}
   if((st==='features'||st==='features-refused')&&k==='Escape'){go(hashFor('payroll','pay-sheet'));return true}
   return false},
  cmd(c){},
@@ -3019,7 +3113,10 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   if(st==='settings-view')return [['','Payroll'],['Alt+Left/Right','Kind'],['Ctrl+Enter','Alter'],['1-7','Tabs'],['Esc','Back']];
   if(st==='process'||st==='process-dates')return [['','Process salary'],['F4','Group'],['Ctrl+A','Post'],['1-7','Tabs'],['Esc','Back']];
   if(st==='pick-employee'||st==='pick-month')return [['',st==='pick-employee'?'Employees':'Months'],['Up/Down','Move'],['Enter','Choose'],['Esc','Close']];
-  if(st==='income-tax')return [['','Income tax'],['Q','Quarter'],['F4','Employee'],['1-7','Tabs'],['Esc','Back']];
+  if(st==='income-tax'||st==='form138-written')return [['','Income tax'],['Q','Quarter'],['Alt+C','Pay tax'],['Enter','Challan'],['Ctrl+E','Statement file'],['F4','Employee'],['1-7','Tabs'],['Esc','Back']];
+  if(st.startsWith('salary-tax-pay'))return [['','Salary tax payment'],['Enter','Next field'],['Ctrl+A','Post'],['Esc','Cancel']];
+  if(st==='salary-challan')return [['','Challan'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='form138'||st==='form138-refused')return [['','Statement file'],['Enter','Next field'],['Ctrl+A','Write'],['Esc','Cancel']];
   if(st==='pay-slip')return [['','Payroll'],['1-7','Tabs'],['Alt+F2','Period'],['F4','Employee'],['Ctrl+F4','Process'],['Esc','Back']];
   return [['','Payroll'],['1-7','Tabs'],['Alt+F2','Period'],['F4','Group'],['Ctrl+F4','Process'],['Esc','Back']]}
 };
@@ -3162,7 +3259,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(st==='voucher'||BS_LEVEL[st]===3)return hashFor('balance-sheet','ledger',{g,l});
   return hashFor('home')},
  backTx(st){return BS_LEVEL[st]>0?'drill-up':'screen-pop'},
- keys(st){return st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],['Ctrl+E','Export'],['F2','Date']]}
+ keys(st){return st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:BS_LEVEL[st]===3?[['','Balance sheet'],['Alt+X','Cancel'],['Alt+D','Delete'],['Ctrl+P','Print'],['Esc','Back up']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],['Ctrl+E','Export'],['F2','Date']]}
 };
 
 /* A saved sales order opened from the drill (round s27). The pre-close sales order page
@@ -3187,21 +3284,30 @@ function vParticulars(v){if(v.type==='Sales')return LED[v.party].name;const mone
   return LED[money.includes(d)&&v.type!=='Contra'?v.cr[0][0]:d].name}
 SCREENS['day-book']={title:'Day book',default:'default',
  render(st){
-  const day=st==='empty'?'21-11-2026':'20-11-2026';
-  const list=st==='month'?VOUCHERS:VOUCHERS.filter(v=>v.date===day);
-  const head=phead([['Home',hashFor('home')],['Day book']],'Day book',st==='month'?'1 to 20 Nov 2026 · every voucher, in order':`${fmtDate(day)} · ${kb('F2')} another date · ${kb('Alt+F2')} a period`,
-   `<div class="tabs" style="margin:0;border:0"><button data-go="${hashFor('day-book','default')}" aria-selected="${st!=='month'}">Day</button><button data-go="${hashFor('day-book','month')}" aria-selected="${st==='month'}">November</button></div>`);
+  const day=st==='empty'?'21-11-2026':'20-11-2026', gone=st==='cancelled'?'PB/0144':null;
+  /* s30 F-24: F4 lists one voucher type, with its total (help.tallysolutions.com/day-book-tally/, read 2026-12-05). */
+  const one=st==='type'?'Sales':null, month=st==='month'||st==='type'||st==='type-list';
+  const list=month?VOUCHERS.filter(v=>!one||v.type===one):VOUCHERS.filter(v=>v.date===day);
+  const head=phead([['Home',hashFor('home')],['Day book']],'Day book',month?`${one?one+' · ':''}1 to 20 Nov 2026 · every voucher, in order`:`${fmtDate(day)} · ${kb('F2')} another date · ${kb('Alt+F2')} a period`,
+   `<div class="tabs" style="margin:0;border:0"><button data-go="${hashFor('day-book','default')}" aria-selected="${!month}">Day</button><button data-go="${hashFor('day-book','month')}" aria-selected="${month}">November</button></div>`)+(st==='type-list'?`<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Voucher type<div><input type="text" aria-label="Voucher type" placeholder="All voucher types" style="width:260px">${payList('Voucher type',[['All voucher types'],['Contra'],['Credit Note'],['Debit Note'],['Journal'],['Payment'],['Purchase'],['Receipt'],['Sales']],0)}</div></div>`:'');
   if(!list.length)return head+`<div class="card"><div class="empty">${ic('book')}<h2>No vouchers on ${fmtDate(day)} yet</h2><p>Start with a voucher key. Every voucher you save lands here, with who entered it.</p><div class="actions"><button class="btn" data-go="${hashFor('sales-invoice')}">Sales ${kb('F8')}</button><button class="btn" data-go="${hashFor('purchase-bill')}">Purchase ${kb('F9')}</button><button class="btn" data-go="${hashFor('payment')}">Payment ${kb('F5')}</button><button class="btn" data-go="${hashFor('receipt')}">Receipt ${kb('F6')}</button></div></div></div>`;
-  const dr=list.reduce((s,v)=>s+vTotal(v),0);
   return head+`<div class="card"><table class="t" id="db"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Particulars</th><th class="num">Amount</th><th>Entered by</th><th>Origin</th></tr></thead><tbody>
-   ${list.map((v,i)=>`<tr data-row="${v.id}" data-go="${hashFor('balance-sheet','voucher',{v:v.id,l:v.party||v.dr[0][0],g:LED[v.party||v.dr[0][0]].group})}" class="${i===0?'sel':''}"><td>${fmtDate(v.date)}</td><td class="t2">${v.type}</td><td>${v.id}</td><td>${esc(vParticulars(v))}<div class="meta">${esc(v.narr||'')}</div></td><td class="num">${inr(vTotal(v))}</td><td class="t2">${esc(v.by)}</td>
-    <td>${v.ai?(v.ai==='Bank rule'?badge('Bank rule','b-n','check'):badge(v.ai+', accepted','b-ai','spark')):v.attach?badge('Image attached','b-n','file'):'<span class="meta">Typed</span>'}</td></tr>`).join('')}
-   <tr class="total"><td colspan="4">${list.length} vouchers</td><td class="num">${inr(dr)}</td><td colspan="2"></td></tr></tbody></table></div>
-   <p class="meta">An AI badge means a person accepted an AI draft; the voucher itself is ordinary and the engine computed its figures. ${kb('Ctrl+I')} on a row shows the original proposal.</p>`;
+   ${list.map((v,i)=>`<tr data-row="${v.id}" data-go="${hashFor('balance-sheet','voucher',{v:v.id,l:v.party||v.dr[0][0],g:LED[v.party||v.dr[0][0]].group})}" class="${(st==='cancel-question'||st==='cancelled'?v.id==='PB/0144':i===0)?'sel':''}"><td>${fmtDate(v.date)}</td><td class="t2">${v.type}</td><td>${v.id}</td><td>${esc(vParticulars(v))}<div class="meta">${esc(v.narr||'')}</div></td><td class="num">${inr(v.id===gone?0:vTotal(v))}</td><td class="t2">${esc(v.by)}</td>
+    <td>${v.id===gone?'<span class="meta">Typed</span> '+badge('Cancelled','b-n'):v.ai?(v.ai==='Bank rule'?badge('Bank rule','b-n','check'):badge(v.ai+', accepted','b-ai','spark')):v.attach?badge('Image attached','b-n','file'):'<span class="meta">Typed</span>'}</td></tr>`).join('')}
+   <tr class="total"><td colspan="4">${list.length} vouchers</td>${one?`<td class="num">${inr(list.reduce((n,v)=>n+vTotal(v),0))}</td><td colspan="2"></td>`:'<td colspan="3"></td>'}</tr></tbody></table></div>
+   ${AI_IN_RELEASE?`<p class="meta">An AI badge means a person accepted an AI draft; the voucher itself is ordinary and the engine computed its figures. ${kb('Ctrl+I')} on a row shows the original proposal.</p>`:''}`;
  },
  key(k,e,st){if(k==='Ctrl+I'){const r=selRow('#db');const v=r&&VCH[r.dataset.row];toast(v&&v.ai?`${v.id}: ${v.ai}, accepted by ${v.by}. The original proposal and its source are kept in the AI log.`:'Typed by hand: no AI proposal.');return true}return listKeys('#db',k)},
- back(){return hashFor('home')},
- keys(){return [['','Day book'],['J / K','Move'],['Enter','Open voucher'],['Ctrl+I','Origin'],['F2','Date'],['Esc','Back']]}
+ /* Alt+X cancels and Alt+D deletes the voucher under the cursor (help.tallysolutions.com/day-book-tally/ and
+    /keyboard-shortcuts-tally-prime/, read 2026-12-05): a cancelled voucher keeps its number. The help gives no words for the
+    question, so these are ours. A sale is never deleted (spec section 5, invariant 7). */
+ mount(st){
+  const ask=(h,b,yes)=>{$('#overlay').innerHTML=`<div class="scrim"><div class="dialog" role="dialog" aria-label="${h}"><h2>${h}</h2><p class="t2">${b}</p><div class="actions">${yes?`<button class="btn">Keep it ${kb('Esc')}</button><button class="btn danger">${yes} ${kb('Enter')}</button>`:`<button class="btn">Close ${kb('Esc')}</button>`}</div></div></div>`};
+  if(st==='cancel-question')ask('Cancel this voucher?','Purchase PB/0144 · Nilgiri Steel Traders · ₹1,18,000.00. It stays in the books with its number and no amounts.','Cancel the voucher');
+  if(st==='delete-refused')ask('Delete this voucher?','Vouchers in a sales or GST document series cannot be deleted; cancel the voucher instead.');
+  if(st==='cancelled')toast('Cancelled Purchase PB/0144 · Nilgiri Steel Traders · ₹1,18,000.00. It keeps its number.',true,FREEZE!=null)},
+ back(st){return hashFor(st==='cancel-question'||st==='delete-refused'?'day-book':'home')},
+ keys(){return [['','Day book'],['J / K','Move'],['Enter','Open voucher'],['Alt+X','Cancel'],['Alt+D','Delete'],['F2','Date'],['F4','Voucher type'],['Esc','Back']]}
 };
 
 /* ---------- GST returns ---------- */
@@ -3263,7 +3369,7 @@ function unpaidScreen(st){
 SCREENS.gst={title:'GST returns',default:'gstr1',
  render(st){if(st.startsWith('cmp08'))return cmp08Screen(st);if(st.startsWith('unpaid'))return unpaidScreen(st);
   const per=st==='recon-locked'?'October 2026':'November 2026';
-  const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · monthly`,
+  const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · monthly${st.startsWith('gstr1')?' · due 11 Dec 2026':''}`,
    `<button class="btn" data-cmd="period">${ic('cal')}${per} ${kb('Alt+F2')}</button><button class="btn" data-cmd="export">${ic('upload')}Export JSON ${kb('Ctrl+E')}</button>`)+gstTabs(st);
   if(st.endsWith('not-loaded')||st.endsWith('unsupported')||st.endsWith('failed')) return head+gstNotReady(st);
   if(st==='gstr1'||st==='gstr1-correction'){const g=gstr1();const short=g.sections.find(s=>s.id.startsWith('hsn')&&s.bucket==='Needs correction')||{id:'',name:'',needs:[]};
@@ -3331,17 +3437,17 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   return head+`<div class="grid g-main" style="align-items:start">${table}<div>${side}</div></div>`;
  },
  key(k,e,st){if(isTyping())return false;
-  if(st.startsWith('cmp08')){if(st==='cmp08-no-category'&&k==='Enter'){go(hashFor('gst','cmp08'));toast('Category recorded: Manufacturer. The engine works out CMP-08 for it.',true);return true}
+  if(st.startsWith('cmp08')){if(st==='cmp08-no-category'&&k==='Enter'){go(hashFor('gst','cmp08'));toast('Category recorded: Manufacturer. The engine works out CMP-08 for it.');return true}
    if(k==='Ctrl+E'){toast('Exported the CMP-08 working as text (mock).');return true}return false}
-  if(st.startsWith('unpaid')){if(st==='unpaid-bills-no-filing'&&(k==='M'||k==='Q')){go(hashFor('gst','unpaid-bills'));toast(`Filing frequency recorded: ${k==='M'?'Monthly':'Quarterly'}.`,true);return true}return false}
+  if(st.startsWith('unpaid')){if(st==='unpaid-bills-no-filing'&&(k==='M'||k==='Q')){go(hashFor('gst','unpaid-bills'));toast(`Filing frequency recorded: ${k==='M'?'Monthly':'Quarterly'}.`);return true}return false}
   if(st==='gstr3b'&&k==='Alt+U'){go(hashFor('gst','unpaid-bills'));return true}
   if(k==='1'){go(hashFor('gst','gstr1'));return true}if(k==='2'){go(hashFor('gst','gstr3b'));return true}if(k==='3'){go(hashFor('gst','recon'));return true}
   if(k==='Ctrl+E'){toast('Exported GSTR-1 JSON for the offline tool (mock). Sections marked Needs correction are held back and listed.');return true}
   if(st==='recon'||st==='recon-explain'||st==='recon-explain-asking'){const r=selRow('#rc');
    if(k==='X'){go(hashFor('gst','recon-explain'),'ai-proposal-arrive');return true}
-   if(r&&['A','R','P','Y'].includes(k)){const row=recon().find(x=>x.id===r.dataset.row);IMS_ACT[row.id]=k==='Y'?row.suggest:{A:'Accept',R:'Reject',P:'Pending'}[k];render();toast(`IMS action for ${row.inv}: ${IMS_ACT[row.id]}. GSTR-3B credit recomputed by the engine.`,true);return true}
-   if(st==='recon-explain-asking'&&k==='Esc'){go(hashFor('gst','recon'));toast('Stopped. No explanation was kept.',true);return true}
-   if(st==='recon-explain'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('gst','recon'));toast('Explanation accepted. Nothing changed in the books.',true)});return true}if(k==='Alt+D'){go(hashFor('gst','recon'));toast('Explanation dismissed. Nothing changed.',true);return true}}}
+   if(r&&['A','R','P','Y'].includes(k)){const row=recon().find(x=>x.id===r.dataset.row);IMS_ACT[row.id]=k==='Y'?row.suggest:{A:'Accept',R:'Reject',P:'Pending'}[k];render();toast(`IMS action for ${row.inv}: ${IMS_ACT[row.id]}. GSTR-3B credit recomputed by the engine.`);return true}
+   if(st==='recon-explain-asking'&&k==='Esc'){go(hashFor('gst','recon'));toast('Stopped. No explanation was kept.');return true}
+   if(st==='recon-explain'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('gst','recon'));toast('Explanation accepted. Nothing changed in the books.')});return true}if(k==='Alt+D'){go(hashFor('gst','recon'));toast('Explanation dismissed. Nothing changed.');return true}}}
   if(st.startsWith('gstr1')&&k==='Enter'){const r=selRow('#g1');if(r&&r.dataset.go){go(r.dataset.go);return true}}
   return listKeys(st.startsWith('gstr1')?'#g1':'#rc',k)},
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
@@ -3398,10 +3504,10 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
  key(k,e,st,p){if(isTyping())return false;
   if(k==='J'||k==='ArrowDown'){listMove('#bk',1);return true}if(k==='K'||k==='ArrowUp'){listMove('#bk',-1);return true}
   const r=selRow('#bk');const id=r&&r.dataset.row;
-  if(st==='suggested-ledger'){if(k==='Ctrl+A'||k==='Y'){go(hashFor('masters','suggested-ledger'),'screen-push');return true}if(k==='Alt+D'||k==='N'){toast('No ledger created. The two lines stay unmatched.',true);return true}}
+  if(st==='suggested-ledger'){if(k==='Ctrl+A'||k==='Y'){go(hashFor('masters','suggested-ledger'),'screen-push');return true}if(k==='Alt+D'||k==='N'){toast('No ledger created. The two lines stay unmatched.');return true}}
   if(id&&BANK_MATCH[id].kind==='AiSuggested'&&st!=='offline-ai'){
-   if(k==='Y'||k==='Ctrl+A'){const acc=(p.accepted?p.accepted.split(','):[]).concat(id).join(',');go(hashFor('bank','default',{accepted:acc}),'bank-match-accept');toast(`Matched ${id}. Audit: AI suggestion accepted by Ananya K.`,true);return true}
-   if(k==='N'||k==='Alt+D'){toast('Suggestion rejected. The line stays unmatched.',true);return true}
+   if(k==='Y'||k==='Ctrl+A'){const acc=(p.accepted?p.accepted.split(','):[]).concat(id).join(',');go(hashFor('bank','default',{accepted:acc}),'bank-match-accept');toast(`Matched ${id}. Audit: AI suggestion accepted by Ananya K.`);return true}
+   if(k==='N'||k==='Alt+D'){toast('Suggestion rejected. The line stays unmatched.');return true}
    if(k==='E'||k==='Enter'){go(hashFor(BANK_MATCH[id].create&&BANK_MATCH[id].create.type==='Receipt'?'receipt':'payment'),'screen-push');return true}}
   if(k==='C'){go(hashFor('payment'),'screen-push');return true}
   return false},
@@ -3524,8 +3630,8 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(st==='export-sales-ledger'||st==='overseas-party'||st==='rcm-service-ledger'){const g=$(st==='overseas-party'?'#ml-country':st==='rcm-service-ledger'?'#ml-rcm':'#ml-nature');g&&g.focus()}},
  key(k,e,st){
   if(k==='Alt+C'){go(hashFor('masters','create-ledger'),'screen-push');return true}
-  if(st==='suggested-ledger'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('masters','ledgers'));toast('Ledger "Printing and stationery" created under Indirect expenses.',true)});return true}if(k==='Alt+D'){go(hashFor('bank','default'));toast('No ledger created.',true);return true}}
-  if(st==='create-ledger'&&k==='Ctrl+A'){go(hashFor('masters','ledgers'));toast('Ledger Jadhav Irrigation Services created.',true);return true}
+  if(st==='suggested-ledger'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('masters','ledgers'));toast('Ledger "Printing and stationery" created under Indirect expenses.')});return true}if(k==='Alt+D'){go(hashFor('bank','default'));toast('No ledger created.');return true}}
+  if(st==='create-ledger'&&k==='Ctrl+A'){go(hashFor('masters','ledgers'));toast('Ledger Jadhav Irrigation Services created.');return true}
   if(st==='gstin-error'&&k==='Ctrl+A'){toast('Cannot save: the GSTIN check character is wrong.');return true}
   if(!isTyping()&&!['ledgers','items'].includes(st))return false;
   if(isTyping()&&k==='ArrowDown'){document.activeElement.blur();listMove('#ml',0);return true}
@@ -3536,7 +3642,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
 
 /* ---------- keyboard map ---------- */
 const KEYMAP=[
- ['Go anywhere',[['Ctrl+K','Ctrl+K','Command palette: jump, search, type an entry'],['Alt+G','Ctrl+K','Go to (palette)'],['Ctrl+G','Ctrl+K','Switch to, replacing this screen'],['Esc','Esc','Back one level, never loses a saved voucher'],['?','?','This map'],['F3','Ctrl+Shift+O','Switch company'],['Alt+O','Alt+O','Import masters or vouchers from a file'],['Ctrl+\\','Ctrl+\\','Collapse the side bar']]],
+ ['Go anywhere',[['Ctrl+K','Ctrl+K','Command palette: jump, search, type an entry'],['Alt+G','Ctrl+K','Go to (palette)'],['Ctrl+G','Ctrl+K','Switch to, replacing this screen'],['Esc','Esc','Back one level, never loses a saved voucher'],['?','?','This map'],['F3','Ctrl+Shift+O','Switch company'],['Alt+O','Alt+O','Import masters or vouchers from a file'],['Ctrl+Shift+F6','Ctrl+Shift+F6','Next part of the window'],['Ctrl+\\','Ctrl+\\','Collapse the side bar']]],
  ['Vouchers',[['F8','Ctrl+Shift+S','Sales'],['F9','Ctrl+Shift+P','Purchase'],['F5','Ctrl+Shift+Y','Payment'],['F6','Ctrl+Shift+R','Receipt'],['F4','Ctrl+Shift+C','Contra'],['F7','Ctrl+Shift+J','Journal'],['Alt+F7','Alt+F7','Stock journal'],...(AI_IN_RELEASE?[['Ctrl+Alt+O','Ctrl+Alt+O','Read a bill photo or PDF']]:[])]],
  ['Inside a voucher',[['Enter','Enter','Next field (Tab works too)'],['Shift+Enter','Shift+Tab','Previous field'],['Ctrl+A','Ctrl+S','Save'],['Alt+C','Alt+C','Create a master from the field'],['Ctrl+Enter','Ctrl+Enter','Alter the master in the field'],['Ctrl+D','Ctrl+D','Delete line'],['Alt+R','Alt+R','Recall last narration'],['F2','F2','Voucher date'],['Ctrl+H','Ctrl+H','Change mode'],['F12','F12','Reverse charge on a purchase']]],
  ['Reports',[['Enter','Enter','Drill in'],['Esc','Esc','Back up'],['Alt+F1','Alt+F1','Detailed or condensed'],['Alt+F2','Alt+F2','Period'],['Ctrl+E','Ctrl+E','Export'],['Ctrl+J','Ctrl+J','Exceptions only'],['Ctrl+P','Ctrl+P','Print']]],
@@ -3582,15 +3688,16 @@ SCREENS.backup={title:'Backups and updates',default:'default',
   if(st==='restore-refused')top=`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>Not restored.</b> The audit chain of this backup is broken at record 37, so it was not restored and nothing was written. Pick another backup.</span></div>`;
   const rows=BK_ROWS.map((r,i)=>`<tr ${(st==='restore'||st==='restore-refused')&&i===1?'aria-selected="true" class="sel"':''}><td>${r[0]}</td><td>${badge(r[1],r[1]==='Manual'?'b-n':'b-ok')}</td><td class="t2" style="font-family:ui-monospace,monospace">${esc(r[2])}</td></tr>`).join('');
   const restore=(st==='restore'||st==='restore-refused')?`<div class="card pad" style="margin-top:14px"><h2>${ic('history')} Restore ${esc(BK_ROWS[1][0])}</h2><p class="t2" style="margin:4px 0 10px">Restore writes a new company file and checks its audit chain. It never replaces a file that exists.</p><div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>Restore to</label><input value="${esc(BK_RESTORE_TO)}"></div></div><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('backup','restored')}">Restore ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('backup','default')}">Cancel ${kb('Esc')}</button></div></div>`:'';
-  return head+top+`<div class="grid g2" style="align-items:start"><div class="card pad"><h2>${ic('db')} Backup settings</h2>
+  return head+top+`<p class="t2" style="margin:0 0 12px">Last backup: ${esc(BK_ROWS[0][0])}</p><div class="grid g2" style="align-items:start"><div class="card pad"><h2>${ic('db')} Backup settings</h2>
    <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px"><div class="fld"><label>Backup folder</label><input value="${esc(BK_DIR)}"><div class="meta">Empty means Backups beside the company file.</div></div>
    <div class="fld"><label>Scheduled backup</label><div class="row" role="radiogroup" aria-label="Scheduled backup"><button class="btn" role="radio" aria-checked="false">Off</button><button class="btn primary" role="radio" aria-checked="true">Daily</button><button class="btn" role="radio" aria-checked="false">Weekly</button><button class="btn" role="radio" aria-checked="false">Monthly</button></div></div>
    <div class="fld"><label>Restorable versions</label><input value="7" inputmode="numeric" style="width:80px"><div class="meta">Scheduled backups kept, 1 to 366. Manual backups are never removed.</div></div></div>
-   <p class="meta" style="margin-top:8px">A scheduled backup is taken when you open the company and one is due. With Ledgerly closed, run <span style="font-family:ui-monospace,monospace">ledgerly backup --if-due</span> from your system's scheduler.</p>
-   <div class="actions" style="margin-top:10px"><button class="btn primary" data-cmd="bk-save">Save settings ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('backup','backed-up')}">Back up now ${kb('Alt+B')}</button></div></div>
+   <p class="meta" style="margin-top:8px">A scheduled backup is taken when you open the company and one is due.</p>
+   <details class="meta" style="margin-top:6px"><summary>Advanced</summary>With Ledgerly closed, your system's scheduler can take a due backup by running: <span style="font-family:ui-monospace,monospace">ledgerly backup --if-due</span></details>
+   <div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('backup','backed-up')}">Back up now ${kb('Alt+B')}</button><button class="btn" data-cmd="bk-save">Save settings ${kb('Ctrl+A')}</button></div></div> <!-- s29 F-31 -->
    <div class="card pad"><h2>${ic('history')} Backups in this folder</h2><p class="t2" style="margin:4px 0 8px">Newest first. Pick one to restore it.</p><table class="t"><thead><tr><th>Taken</th><th>Kind</th><th>File</th></tr></thead><tbody>${rows}</tbody></table>
    <div class="actions" style="margin-top:10px"><button class="btn" data-go="${hashFor('backup','restore')}">Restore selected ${kb('Enter')}</button></div></div></div>`+restore},
- cmd(c){if(c==='bk-save')toast('Backup settings saved.',true)},
+ cmd(c){if(c==='bk-save')toast('Backup settings saved.')},
  key(k,e,st){if(isTyping())return false;if(k==='1'){go(hashFor('backup','default'));return true}if(k==='2'){go(hashFor('backup','updates-off'));return true}
   if(k==='Alt+B'&&!st.startsWith('updates')){go(hashFor('backup','backed-up'));return true}
   if(k==='Enter'&&['default','backed-up'].includes(st)){go(hashFor('backup','restore'));return true}
@@ -3620,23 +3727,42 @@ function updatesPane(st){
    <p class="meta" style="margin:6px 0 0">${rm?'On. Loading placeholders stay still; nothing on screen moves on its own.':'Off. Loading placeholders shimmer while a screen waits for the engine.'} Kept on this computer for you, not in the company file.</p></div>`;
   return `<div class="card pad" style="max-width:860px">${sw}<div class="actions" style="margin-top:12px"><button class="btn primary" ${on?'':'disabled aria-disabled="true"'} data-go="${hashFor('backup','updates-available')}">Check now ${kb('U')}</button></div>${res}</div>`+motion}
 
+/* ---------- company details (s30, UX review F-25) ----------
+   Alters the open company, as the product's Company menu does (Alt+K). The financial year never changes; the date
+   the books begin, the state and a feature in use change only while the books allow it, and the engine says why not. */
+SCREENS.company={title:'Company details',default:'details',
+ render(st){const head=phead([['Home',hashFor('home')],['Company details']],'Company details','The open company. A change is kept in the audit trail.',`<button class="btn primary" data-cmd="co-save" ${st==='details'||st==='loading'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`);
+  if(st==='loading')return head+`<div class="card pad">${skelGroup('Loading the company details',`<div class="skel-form">${[1,2,3,4,5,6].map(()=>`<div class="skel-fld"><div class="skel lbl"></div><div class="skel box"></div></div>`).join('')}</div>`)}</div>`;
+  const bad=st==='refused';const off=bad;
+  const note=bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('x')}<span>Inventory cannot be switched off: the books hold stock items.</span></div>`:'';
+  return head+note+`<div class="card pad"><div class="vhead" style="padding:0;border:0">
+   <div class="fld span2"><label>Company name</label><input value="${esc(st==='changed'?'Godavari Pumps':CO.name)}"></div><div class="fld span2"><label>Mailing name</label><input value="" placeholder="The company name"></div>
+   <div class="fld span2"><label>Address</label><textarea rows="2">${esc(CO.city)}</textarea></div><div class="fld"><label>PIN code</label><input value="" inputmode="numeric"></div><div class="fld"><label>Type</label><input value="Partnership firm"></div>
+   <div class="fld span2"><label>GSTIN</label><input value="${CO.gstin}"><span class="hint">${badge('Check character OK','b-ok','check')} PAN ${CO.gstin.slice(2,12)} · the state comes from the GSTIN</span></div><div class="fld"><label>State</label><input value="27 Maharashtra"></div><div class="fld"><label>Registration type</label><input value="Regular"></div>
+   <div class="fld span2"><label>Financial year</label><div class="ro">1 Apr 2026 to 31 Mar 2027 ${prov('rule','April to March')}</div></div><div class="fld span2"><label>Books begin from</label><input value="1 Apr 2026"></div></div></div>
+   <div class="card pad" style="margin-top:14px"><h2>Features ${kb('F11')}</h2><table class="t" style="margin-top:6px"><tbody>${[['Inventory','Stock items, quantities and stock value in the balance sheet.',!off],['GST','Tax on invoices, GSTR-1 and GSTR-3B data, 2B matching.',1],['Bank reconciliation','Import statements and match lines to vouchers.',1],['Bill-wise tracking','Track each invoice until it is paid; ageing and reminders.',1],['Cost centres','Split expenses by branch or project.',0]].map(([t,d,on])=>`<tr><td style="width:44px"><span class="switch" role="switch" aria-checked="${!!on}" aria-label="${t}"></span></td><td><b>${t}</b><div class="t2">${d}</div></td></tr>`).join('')}</tbody></table></div>`},
+ cmd(c){if(c==='co-save')toast('Company details saved.')},
+ key(k,e,st){if(k==='Ctrl+A'&&st==='changed'){toast('Company details saved.');return true}return false},
+ back(){return hashFor('home')},
+ keys(st){return [['','Company details'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]}
+};
 /* S29 (UX review F-05): release 1.0.0 ships no keyboard presets and no AI, so setup has no step for either; the AI
    step comes back with AI_IN_RELEASE. Five steps: Start, Company, Features, Backup, Done. */
 const setupSteps=()=>[['welcome','Start'],['company','Company'],['features','Features'],...(AI_IN_RELEASE?[['ai','AI and privacy']]:[]),['backup','Backup'],['done','Done']];
-const stepIdx=st=>setupSteps().findIndex(s=>s[0]===(st==='gstin-error'||st==='company-composition'||st==='company-state-list'?'company':st));
+const stepIdx=st=>setupSteps().findIndex(s=>s[0]===(st==='gstin-error'||st==='company-composition'||st==='company-state-list'||st==='company-new'?'company':st));
 const optCard=(on,icon,title,text,extra,go)=>`<button class="opt-card" role="radio" aria-checked="${on}" ${go?`data-go="${go}"`:''}>${ic(icon)}<div><b>${title}</b><p>${text}</p>${extra||''}</div></button>`;
 SCREENS.setup={title:'Company setup',default:'welcome',
  render(st){const i=stepIdx(st);
   const steps=`<nav class="steps" aria-label="Setup steps">${setupSteps().map(([id,l],n)=>`<button data-go="${hashFor('setup',id)}" class="${n<i?'done':''}" ${n===i?'aria-current="step"':''}><i>${n<i?ic('check'):n+1}</i>${l}</button>`).join('')}</nav>`;
-  const nav=(next,label)=>`<div class="actions" style="margin-top:22px;justify-content:space-between">${i>0?`<button class="btn" data-go="${hashFor('setup',setupSteps()[i-1][0])}" data-tx="setup-step">Back ${kb('Esc')}</button>`:'<span></span>'}${next?`<button class="btn primary" data-go="${hashFor('setup',next)}" data-tx="setup-step" ${st==='gstin-error'?'disabled title="Fix the GSTIN first"':''}>${label||'Continue'} ${kb('Enter')}</button>`:''}</div>`;
+  const nav=(next,label)=>`<div class="actions" style="margin-top:22px;justify-content:space-between">${i>0?`<button class="btn" data-go="${hashFor('setup',setupSteps()[i-1][0])}" data-tx="setup-step">Back ${kb('Esc')}</button>`:'<span></span>'}${next?`<span style="display:flex;align-items:center;gap:10px">${st==='gstin-error'?'<span class="meta">Fix the GSTIN first.</span>':''}<button class="btn primary" data-go="${hashFor('setup',next)}" data-tx="setup-step" ${st==='gstin-error'?'disabled':''}>${label||'Continue'} ${kb('Enter')}</button></span>`:''}</div>`;
   let pane='';
   if(st==='welcome')pane=`<h1>Welcome to Ledgerly</h1><p class="t2" style="margin:6px 0 18px">Accounting, GST and bank reconciliation on your own computer. Your books are a file you own.</p>
    <div class="grid g2">${optCard(true,'plus','Create a company','About 3 minutes. Name, GSTIN, financial year.')}${optCard(false,'upload','Import from another accounting app','A whole company from a running app, or masters and vouchers from an XML file. Create the company first; a summary shows what went in.','',hashFor('import'))}${optCard(false,'file','Open a Ledgerly file','From a backup or another computer.')}${optCard(false,'eye','Try the sample company','Godavari Drip & Pump Works, fictional data. Nothing you do there is kept.')}</div>${nav('company','Create a company')}`;
-  if(st==='company'||st==='gstin-error'||st==='company-composition'||st==='company-state-list'){const bad=st==='gstin-error';const comp=st==='company-composition';const ta=st==='company-state-list';const g=gstinCheck(CO.gstin);
+  if(st==='company'||st==='gstin-error'||st==='company-composition'||st==='company-state-list'||st==='company-new'){const neu=st==='company-new';const bad=st==='gstin-error';const comp=st==='company-composition';const ta=st==='company-state-list';const g=gstinCheck(CO.gstin);
    pane=`<h1>Your company</h1><p class="t2" style="margin:6px 0 18px">You can change all of this later except the financial year start.</p><div class="vhead" style="padding:0;border:0">
-    <div class="fld span2"><label>Company name</label><input value="${esc(CO.name)}"></div><div class="fld"><label>Type</label><input value="Partnership firm"></div><div class="fld"><label>City</label><input value="Pune"></div>
-    <div class="fld span2"><label for="s-gstin">GSTIN</label><input id="s-gstin" value="${CO.gstin}" class="${bad?'invalid':''}" aria-invalid="${bad}">${bad?`<span class="err" role="alert">${ic('x')}This GSTIN starts with 27 (Maharashtra), but the state is set to 24 Gujarat. Change the state to Maharashtra, or check the first two digits.</span>`:`<span class="hint">${badge('Check character OK','b-ok','check')} PAN ZZZZZ0000Z · fills the state</span>`}</div>
-    ${ta?`<div class="fld" style="position:relative"><label>State</label><input aria-label="State" value="Mah" style="outline:2px solid var(--accent);border-color:var(--accent)"><div class="ta open" style="position:absolute;left:0;top:58px;margin:0;z-index:5" role="listbox"><div class="cap">State</div><div class="opt hi" role="option">27 Maharashtra</div></div></div>`:`<div class="fld"><label>State</label><input value="${bad?'24 Gujarat':'27 Maharashtra'}" class="${bad?'invalid':''}"></div>`}<div class="fld"><label>Registration type</label><input value="${comp?'Composition':'Regular'}"></div>
+    <div class="fld span2"><label>Company name</label><input value="${neu?'':esc(CO.name)}"></div><div class="fld"><label>Type</label><input value="${neu?'':'Partnership firm'}" placeholder="Choose…"></div><div class="fld"><label>City</label><input value="${neu?'':'Pune'}"></div>
+    <div class="fld span2"><label for="s-gstin">GSTIN</label><input id="s-gstin" value="${neu?'':CO.gstin}" class="${bad?'invalid':''}" aria-invalid="${bad}">${bad?`<span class="err" role="alert">${ic('x')}This GSTIN starts with 27 (Maharashtra), but the state is set to 24 Gujarat. Change the state to Maharashtra, or check the first two digits.</span>`:`<span class="hint">${neu?'Leave blank if the business is not registered for GST yet.':badge('Check character OK','b-ok','check')+' PAN ZZZZZ0000Z · the state comes from the GSTIN'}</span>`}</div>
+    ${ta?`<div class="fld" style="position:relative"><label>State</label><input aria-label="State" value="Mah" style="outline:2px solid var(--accent);border-color:var(--accent)"><div class="ta open" style="position:absolute;left:0;top:58px;margin:0;z-index:5" role="listbox"><div class="cap">State</div><div class="opt hi" role="option">27 Maharashtra</div></div></div>`:`<div class="fld"><label>State</label><input value="${neu?'':bad?'24 Gujarat':'27 Maharashtra'}" placeholder="Choose…" class="${bad?'invalid':''}"></div>`}<div class="fld"><label>Registration type</label><input value="${comp?'Composition':'Regular'}"></div>
     ${comp?`<div class="fld span2"><label>Composition category</label><input value="Manufacturer"><span class="hint">As declared in CMP-02. CMP-08 every quarter, GSTR-4 every year; sales are bills of supply with no tax.</span></div><div class="fld span2"></div>`:`<div class="fld"><label>GST filing</label><input value="Monthly"></div><div class="fld span2"></div><div class="fld"></div>`}
     <div class="fld span2"><label>Financial year</label><div class="ro">1 Apr 2026 to 31 Mar 2027 ${prov('rule','April to March')}</div></div><div class="fld span2"><label>Books begin from</label><input value="1 Apr 2026"><span class="hint">Use a later date if you are moving in mid-year; opening balances go on this date.</span></div></div>${nav('features')}`}
   if(st==='features')pane=`<h1>What do you need?</h1><p class="t2" style="margin:6px 0 18px">Turn on only what you use. Each one adds fields and screens. ${kb('F11')} changes this later.</p>
@@ -3669,6 +3795,8 @@ const AI_LOG=[['21 Nov 10:42','Bill reader','IMG_2041.jpg (image hash 9f3c…e1)
 SCREENS['ai-settings']={title:'AI and privacy',default:AI_IN_RELEASE?'local':'off',
  render(st){if(!AI_IN_RELEASE)st='off';const off=st==='off',edit=st==='cloud-edit',cloud=st==='cloud'||edit;
   const head=phead([['Home',hashFor('home')],['AI and privacy']],'AI and privacy',`For ${esc(CO.name)} only. Other companies keep their own setting.`);
+  /* s29 F-30: a release without AI shows one card, no choice, switch or log */
+  if(!AI_IN_RELEASE)return head+`<div class="card pad" style="max-width:720px"><h2 style="display:flex;align-items:center;gap:8px">${ic('shield')}AI assistance is not in this version</h2><p class="t2" style="margin:6px 0 8px">Nothing from your books leaves this computer.</p><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Your books are kept in the company file on this computer.</li><li>No part of your books is sent anywhere.</li><li>Rule checks, GST checks, bank matching and every report work as usual.</li></ul></div>`;
   const nir=`<span class="tag">Not in this release</span>`;
   const tiers=!AI_IN_RELEASE?`<div class="grid g3" role="radiogroup" aria-label="AI for this company" style="margin-bottom:6px">
    <button class="opt-card" role="radio" aria-checked="true" data-go="${hashFor('ai-settings','off')}">${ic('off')}<div><b>Off</b><p>No AI. Exact and rule matching, GST checks and reports all still work.</p></div></button>
@@ -3716,10 +3844,10 @@ SCREENS['ai-settings']={title:'AI and privacy',default:AI_IN_RELEASE?'local':'of
   const never=`<div class="card pad"><h2>What AI may never do here</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Show a figure it worked out. Amounts come from the books, the document, your words or the engine.</li><li>Post, alter, delete or file anything without your accept.</li><li>Create a ledger, item or party on its own.</li><li>Change a locked period or an IMS action.</li><li>Send anything to the cloud without your confirmation.</li></ul></div>`;
   return head+tiers+mid+`<div class="grid g-main" style="align-items:start"><div>${ftable}${log}</div>${never}</div>`},
  key(k,e,st){if(AI_IN_RELEASE&&st==='cloud'&&k==='Ctrl+Enter'){go(hashFor('ai-settings','cloud-edit',{ai:'on'}));return true}
-  if(AI_IN_RELEASE&&st==='cloud-edit'){if(k==='Ctrl+A'){go(hashFor('ai-settings','cloud',{ai:'on'}));toast('Provider saved. The key is in the system keychain.',true);return true}if(k==='Alt+D'){go(hashFor('ai-settings','cloud',{ai:'on'}));toast('Key deleted from the system keychain.',true);return true}if(k==='Esc'){go(hashFor('ai-settings','cloud',{ai:'on'}));return true}}
+  if(AI_IN_RELEASE&&st==='cloud-edit'){if(k==='Ctrl+A'){go(hashFor('ai-settings','cloud',{ai:'on'}));toast('Provider saved. The key is in the system keychain.');return true}if(k==='Alt+D'){go(hashFor('ai-settings','cloud',{ai:'on'}));toast('Key deleted from the system keychain.');return true}if(k==='Esc'){go(hashFor('ai-settings','cloud',{ai:'on'}));return true}}
   if(isTyping())return false;const m=AI_IN_RELEASE?{'1':'off','2':'local','3':'cloud'}:{'1':'off'};if(m[k]){go(hashFor('ai-settings',m[k]));return true}return false},
  back(st){return st==='cloud-edit'?hashFor('ai-settings','cloud'):hashFor('home')},
- keys(st){return AI_IN_RELEASE&&st==='cloud-edit'?[['','Provider and key'],['Ctrl+A','Save'],['Alt+D','Delete key'],['Esc','Cancel']]:AI_IN_RELEASE?[['','AI and privacy'],['1','Off'],['2','On this computer'],['3','Cloud'],...(/^local/.test(st)?[['Ctrl+O','Model file']]:[]),...(st==='cloud'?[['Ctrl+Enter','Change provider or key']]:[]),['Ctrl+E','Export log'],['Esc','Back']]:[['','AI and privacy'],['1','Off'],['Esc','Back']]}
+ keys(st){return AI_IN_RELEASE&&st==='cloud-edit'?[['','Provider and key'],['Ctrl+A','Save'],['Alt+D','Delete key'],['Esc','Cancel']]:AI_IN_RELEASE?[['','AI and privacy'],['1','Off'],['2','On this computer'],['3','Cloud'],...(/^local/.test(st)?[['Ctrl+O','Model file']]:[]),...(st==='cloud'?[['Ctrl+Enter','Change provider or key']]:[]),['Ctrl+E','Export log'],['Esc','Back']]:[['','AI and privacy']]}
 };
 
 /* =====================================================================
@@ -3763,7 +3891,7 @@ function rcmPurchase(dated,f12){
   const rc=f12==='no'?'No':'Yes', from=f12?'· set for this purchase':'· from GTA freight';
   const refusal=f12==='no'?'GST on a purchase from a Unregistered supplier (an unregistered supplier charges no GST and reverse charge may apply; not computed)'
     :'time of supply under reverse charge (set the supply date: under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date)';
-  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; tax is recomputed by the GST engine on every keystroke',
+  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn primary" data-cmd="save" ${dated||!marked?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
     <div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0457</div></div>
@@ -3781,7 +3909,7 @@ function rcmPurchase(dated,f12){
      <div class="taxrow tot"><span class="lab">Invoice total ${dated?prov('eng','engine'):''}</span><span class="num">${dated?inr(taxable):nc}</span></div></div>
      ${dated?`<div class="taxbox" style="margin-top:8px"><div class="taxrow"><span class="lab"><b>You pay under reverse charge</b></span><span class="num"></span></div>
      <div class="taxrow"><span class="lab">CGST</span><span class="num">${inr(cg)}</span></div><div class="taxrow"><span class="lab">SGST</span><span class="num">${inr(sg)}</span></div></div>
-     <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>Not computed: credit under reverse charge follows the payment of the tax, which a draft cannot know</b></div>`
+     <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>Credit under reverse charge follows the payment of the tax, which a draft cannot know</b></div>`
      :`<div class="note warn" role="alert" style="margin-top:8px">Not supported yet: ${refusal}</div>`}</div></div>
   </div>`;
 }
@@ -3792,7 +3920,7 @@ function rcmPurchase(dated,f12){
    line's GST and amount stay empty: the screen never computes a figure. */
 function rcmItemPurchase(){
   const it=ITEM.hdpe32, nc='—';
-  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · tax is recomputed by the GST engine on every keystroke',
+  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · GST is worked out as you type',
     `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
     <div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
@@ -3827,7 +3955,7 @@ SCREENS.purchase = {title:'Purchase',default:'default',
     const amt = it&&qty?qty*rate:null;
     return `<tr class="${i===0?'active':''}"><td class="n">${i+1}</td><td>${it?esc(it.name):`<input value="${esc(text||'')}" style="color:var(--bad)" aria-label="Item">`}</td><td class="t2">${it?it.hsn:''}</td>
      <td class="num">${qty?qty:`<span style="color:var(--bad)">blank</span>`}</td><td class="num">${inr(rate)}</td><td class="num">${it?it.gst+'%':''}</td><td class="num">${amt?inr(amt):''}</td></tr>`}).join('');
-  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · tax is recomputed by the GST engine on every keystroke',
+  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · GST is worked out as you type',
     `${AI_IN_RELEASE?`<button class="btn" data-cmd="more">Bill photo ${kb('Ctrl+Alt+O')}</button>`:''}<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
     <div class="fld"><label>Supplier bill no.</label><div class="ro" data-first="1">NST/1150</div></div>
@@ -3839,11 +3967,11 @@ SCREENS.purchase = {title:'Purchase',default:'default',
     <tr><td class="n">${lines.length+1}</td><td><input placeholder="Item, or Enter on empty to finish" aria-label="Item"></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${bad?'':'Hand-typed, Nilgiri quote 19 Nov'}"></div>
      ${errs.length?errNote(errs):''}<div class="meta">Enter goes: supplier bill no. and date, supplier, purchase ledger, place of supply, then the lines. The voucher date is the screen's date (F2).</div></div>
-    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${bad?'Not computed':inr(inv.taxable)}</span></div>
-     <div class="taxrow"><span class="lab">IGST 18%</span><span class="num">${bad?'Not computed':inr(inv.igst)}</span></div>
-     <div class="taxrow"><span class="lab">Round off</span><span class="num">${bad?'Not computed':inr(inv.ro)}</span></div>
-     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${bad?'Not computed':inr(inv.total)}</span></div></div>
-     <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>${bad?'Not computed':inr(inv.igst)}</b></div></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${bad?'—':inr(inv.taxable)}</span></div>
+     <div class="taxrow"><span class="lab">IGST 18%</span><span class="num">${bad?'—':inr(inv.igst)}</span></div>
+     <div class="taxrow"><span class="lab">Round off</span><span class="num">${bad?'—':inr(inv.ro)}</span></div>
+     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${bad?'—':inr(inv.total)}</span></div></div>
+     <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>${bad?'—':inr(inv.igst)}</b></div></div></div>
   </div>`;
  },
  mount(st){if(st==='no-gst'){const i=$('#plain-next');i&&i.focus();return}if(st.startsWith('reverse-charge')){const d=$(['reverse-charge','reverse-charge-no-date'].includes(st)?'#p-supply':'#p-narr');d&&d.focus();return}const i=$('.lines tbody tr.active input, .lines tbody tr input');i&&i.focus()},
@@ -3865,7 +3993,7 @@ SCREENS.purchase = {title:'Purchase',default:'default',
    Hand check, debit note: hdpe32 2 x 2,050.00 (the bill's rate) = 4,100.00; Rupa Polymers is in Gujarat (24), place of supply 27, so IGST
    18% = 738.00; total 4,838.00, round off 0.00.
    Validation (the app's refusal, crates/ledgerly-app/src/screens/item_invoice/draft.rs): a line whose item is chosen but whose quantity is
-   blank is refused, "line 2: quantity: type a number", and the tax and total stay "Not computed". The engine has no rule that compares
+   blank is refused, "line 2: quantity: type a number", and the tax and total stay "—". The engine has no rule that compares
    a returned quantity with the invoiced quantity, so the mock shows none: it only tells the user what the original invoice carried
    (SI/0412 of 14 Nov 2026 has 67 sets of the brass nozzle set; RP/5398 of 15 Oct 2026 has 58 coils of HDPE pipe, both read from the sample). */
 const NOTE_SEED = {
@@ -3897,9 +4025,9 @@ function noteScreen(kind){
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${esc(s.narr)}"></div>
      ${errs.length?errNote(errs):''}<div class="meta">${meta}</div>
      <div class="meta">Invoiced on ${cfg.ref}, ${cfg.refDate}: ${cfg.invoiced} ${prov('eng','engine')}</div></div>
-    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${bad?'Not computed':inr(inv.taxable)}</span></div>
-     ${kind==='credit'?`<div class="taxrow"><span class="lab">CGST 9%</span><span class="num">${bad?'Not computed':inr(inv.cgst)}</span></div><div class="taxrow"><span class="lab">SGST 9%</span><span class="num">${bad?'Not computed':inr(inv.sgst)}</span></div>`:`<div class="taxrow"><span class="lab">IGST 18%</span><span class="num">${bad?'Not computed':inr(inv.igst)}</span></div>`}
-     <div class="taxrow tot"><span class="lab">Note total ${prov('eng','engine')}</span><span class="num">${bad?'Not computed':inr(inv.total)}</span></div></div></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${bad?'—':inr(inv.taxable)}</span></div>
+     ${kind==='credit'?`<div class="taxrow"><span class="lab">CGST 9%</span><span class="num">${bad?'—':inr(inv.cgst)}</span></div><div class="taxrow"><span class="lab">SGST 9%</span><span class="num">${bad?'—':inr(inv.sgst)}</span></div>`:`<div class="taxrow"><span class="lab">IGST 18%</span><span class="num">${bad?'—':inr(inv.igst)}</span></div>`}
+     <div class="taxrow tot"><span class="lab">Note total ${prov('eng','engine')}</span><span class="num">${bad?'—':inr(inv.total)}</span></div></div></div></div>
   </div>`;
  },
  mount(){const i=$('.lines input');i&&i.focus()},
@@ -4045,7 +4173,7 @@ SCREENS.contra = {title:'Contra',default:'default',
     <tr class="active"><td class="n">1</td><td><input value="${bad?'':'Saptagiri Commercial Bank A/c'}" placeholder="${bad?'Pick the account the money goes to':''}" style="${bad?'color:var(--bad)':''}" aria-label="Account"></td><td class="t2">Dr</td><td class="t2">${bad?'':'Bank accounts'}</td><td class="num">${bad?'<span style="color:var(--bad)">blank</span>':inr(R(30000))}</td></tr>
     <tr><td class="n">2</td><td>${bad?'<input placeholder="Pick the account the money comes from" aria-label="Account" style="color:var(--bad)">':'Cash'}</td><td class="t2">Cr</td><td class="t2">${bad?'':'Cash-in-hand'}</td><td class="num">${bad?'<input class="num" value="0.00" style="color:var(--bad)" aria-label="Amount">':inr(R(30000))}</td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${bad?'':'Cash deposited into the Saptagiri account'}"></div>${bad?errNote(['Pick the cash or bank account first.','An amount of zero cannot be posted.']):''}<div class="meta">Lines as typed balance (the engine checks again when it posts).</div></div>
-    <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${bad?'Not computed':inr(R(30000))}</span></div><div class="taxrow tot"><span class="lab">Cash after ${prov('eng','engine')}</span><span class="num">${bad?'Not computed':inr(balances().cash-R(30000))}</span></div></div></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${bad?'—':inr(R(30000))}</span></div><div class="taxrow tot"><span class="lab">Cash after ${prov('eng','engine')}</span><span class="num">${bad?'—':inr(balances().cash-R(30000))}</span></div></div></div></div>
   </div>`;
  },
  mount(){const i=$('.lines input');i&&i.focus()},
@@ -4137,7 +4265,7 @@ function mfgRender(st){
   const cost=src.reduce((a,l)=>a+l[1]*l[3],0), eff=cost+wages;
   const dst=[[kit.name,n,kit.unit,'',eff-eff*5/100],[MFG_OFFCUT.name,n,MFG_OFFCUT.unit,'5',eff*5/100]];
   const v=x=>bad?'':x;
-  const tot=(lab,val)=>`<div class="taxrow tot"><span class="lab">${lab} ${prov('eng','engine')}</span><span class="num">${bad?'Not computed':inr(val)}</span></div>`;
+  const tot=(lab,val)=>`<div class="taxrow tot"><span class="lab">${lab} ${prov('eng','engine')}</span><span class="num">${bad?'—':inr(val)}</span></div>`;
   const right=(inner)=>`<div style="display:flex;justify-content:flex-end;padding:6px 12px 10px"><div class="taxbox" style="width:340px">${inner}</div></div>`;
   return `${phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Ctrl+H · Use for Manufacturing Journal · the BOM fills the components; the engine works out the cost of what is made',
    `<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
@@ -4274,7 +4402,7 @@ SCREENS['bills-pending'] = {title:'Bills pending',default:'sales',
   return `${phead([['Home',hashFor('home')],[sales?'Sales bills pending':'Purchase bills pending']],sales?'Sales bills pending':'Purchase bills pending',`As on 21 Nov 2026 · ${sales?'delivery notes':'receipt notes'} not yet fully billed`,'')}
    <div class="card"><table class="t" id="bp"><thead><tr><th>Tracking No.</th><th>Party</th><th>Item</th><th>Date</th><th class="num">Noted</th><th class="num">Billed</th><th class="num">Pending ${prov('eng','engine')}</th></tr></thead><tbody>
     <tr class="sel"><td>${row[0]}</td><td>${esc(LED[row[1]].name)}</td><td>${esc(kit.name)}</td><td class="t2">21 Nov 2026</td><td class="num">${row[2]} ${esc(kit.unit)}</td><td class="num">0 ${esc(kit.unit)}</td><td class="num">${row[2]} ${esc(kit.unit)}</td></tr></tbody></table></div>
-   <p class="meta">A negative pending quantity is a bill made before its goods. The list comes from the stock engine.</p>`;
+   <p class="meta">A negative pending quantity is a bill made before its goods.</p>`;
  },
  key(k){return listKeys('#bp',k)},
  back(){return hashFor('home')},
@@ -4378,7 +4506,7 @@ SCREENS['order-outstanding'] = {title:'Order outstandings',default:'sales',
    <div class="card"><table class="t" id="oo"><thead><tr><th>Order No.</th><th>Party</th><th>Item</th><th>Date</th><th>Due on</th><th class="num">Ordered</th><th class="num">Cleared</th><th class="num">Pre-closed</th><th class="num">Nett Balance ${prov('eng','engine')}</th></tr></thead><tbody>
     <tr class="sel"><td>${r[0]}</td><td>${esc(LED[r[1]].name)}</td><td>${esc(kit.name)}</td><td class="t2">${r[2]}</td><td class="t2">${r[3]}</td><td class="num">${r[4]} ${u}</td><td class="num">${r[5]} ${u}</td><td class="num">${r[6]} ${u}</td><td class="num">${r[7]} ${u}</td></tr></tbody></table></div>
    ${st==='preclosed'?`<p class="meta">${r[0]} · Reason for Pre-Close: Season over</p>`:''}${panel}
-   <p class="meta">A line leaves the list once its quantity is met or pre-closed. A negative balance is more moved than ordered. The list comes from the stock engine.</p>`;
+   <p class="meta">A line leaves the list once its quantity is met or pre-closed. A negative balance is more moved than ordered.</p>`;
  },
  mount(st){const i=$('#oo-reason');st==='preclose'&&i&&i.focus()},
  key(k,e,st){if(st==='preclose'){if(k==='Escape'){go(hashFor('order-outstanding','sales'));return true}if(k==='Ctrl+A'){go(hashFor('order-outstanding','preclosed'));return true}return false}
@@ -4510,7 +4638,7 @@ function plScreen(){
   const side=(items)=>items.flatMap(g=>[{n:g.name,a:g.amt,t:'g',prov:g.provisional},...(detailed?g.children.map(c=>({n:c.name,a:c.amt,t:'l'})):[])]);
   const cells=x=>x?`<td class="${x.t==='l'?'ind1':''}">${esc(x.n)}${x.prov?' '+badge('Provisional','b-warn','alert'):''}</td><td class="num ${x.t==='l'?'t2':''}">${inr(x.a)}</td>`:'<td></td><td></td>';
   const bl='style="border-left:1px solid var(--border)"';
-  const band=n=>`<tr><td colspan="4" style="background:var(--accent-soft)">${n}</td></tr>`;
+  const band=n=>`<tr><td colspan="4" style="background:var(--surface-2);font-weight:600">${n}</td></tr>`; /* s29 F-22: a quiet band, not the selection colour */
   const section=(L,Rt,total)=>{const n=Math.max(L.length,Rt.length);let o='';
     for(let i=0;i<n;i++){const l=cells(L[i]),r=cells(Rt[i]);o+=`<tr>${l}${r.replace('<td','<td '+bl)}</tr>`}
     return o+`<tr class="total"><td>Total</td><td class="num">${inr(total)}</td><td ${bl}>Total</td><td class="num">${inr(total)}</td></tr>`};
@@ -4623,7 +4751,7 @@ function addPrintPreview(id,crumbs,title,sub,paper,sel){
   const s=SCREENS[id], render=s.render, key=s.key, keys=s.keys, mount=s.mount;
   s.render=function(st,p){ if(st!=='print-preview')return render.call(this,st,p);
     return phead(crumbs,title,sub,'')+printLayout(paper(),{...PRINT_DEFAULT,close:hashFor(id)}); };
-  s.key=function(k,e,st,p){ if(st==='print-preview'){ if(k==='Escape'){go(hashFor(id));return true} if(k==='Ctrl+P'){go(hashFor(id));toast('PDF saved (mock).',true);return true} return false }
+  s.key=function(k,e,st,p){ if(st==='print-preview'){ if(k==='Escape'){go(hashFor(id));return true} if(k==='Ctrl+P'){go(hashFor(id));toast('PDF saved (mock).');return true} return false }
     if(k==='Ctrl+P'&&sel){go(hashFor(id,'print-preview'));return true}
     return key?key.call(this,k,e,st,p):false };
   s.keys=function(st){ return st==='print-preview'?PRINT_KEYS:keys.call(this,st) };
@@ -4634,7 +4762,7 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
   const si=SCREENS['sales-invoice'], render=si.render, key=si.key, keys=si.keys, mount=si.mount;
   si.render=function(st,p){ if(st!=='print-forex')return render.call(this,st,p);
     return phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Sales invoice']],'Sales invoice SI/0418','Saved · Gulf Agro Imports · 20 Nov 2026','')+printLayout(printPaperForexInvoice(),{...PRINT_DEFAULT,forex:true,close:hashFor('sales-invoice')}); };
-  si.key=function(k,e,st,p){ if(st==='print-forex'){ if(k==='Escape'){go(hashFor('sales-invoice'));return true} if(k==='Ctrl+P'){go(hashFor('sales-invoice'));toast('PDF saved (mock).',true);return true} return false } return key?key.call(this,k,e,st,p):false };
+  si.key=function(k,e,st,p){ if(st==='print-forex'){ if(k==='Escape'){go(hashFor('sales-invoice'));return true} if(k==='Ctrl+P'){go(hashFor('sales-invoice'));toast('PDF saved (mock).');return true} return false } return key?key.call(this,k,e,st,p):false };
   si.keys=function(st){ return st==='print-forex'?PRINT_KEYS:keys.call(this,st) };
   si.mount=function(st,p){ if(st==='print-forex')return; if(mount)return mount.call(this,st,p) };
 }
@@ -4648,7 +4776,7 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
     const fld=(l,v)=>`<div class="fld"><label>${l}</label><div class="ro">${v}</div></div>`;
     const inp=(l,v)=>`<div class="fld"><label>${l}</label><input class="flow" value="${esc(v)}" aria-label="${l}" autocomplete="off"></div>`;
     const bill=(n,v)=>`<div class="vhead" style="grid-template-columns:1fr 2fr 1fr;padding-top:0">${inp('Type','New Ref')}${inp('Name',n)}<div class="fld"><label>Amount</label><input class="flow num" value="${esc(v)}" aria-label="Bill amount" autocomplete="off"></div></div>`;
-    return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0419</span>`,'Item invoice · tax is recomputed by the GST engine on every keystroke',
+    return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0419</span>`,'Item invoice · GST is worked out as you type',
      `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Item invoice ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
     <div class="card vsheet" id="sheet"><div class="vhead">
      ${fld(`Date ${kb('F2')}`,'21 Nov 2026')}

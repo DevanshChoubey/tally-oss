@@ -677,3 +677,30 @@ pub fn delete_voucher_with_lock(
         before: before.clone(),
     }]))
 }
+
+/// The running figures of a voucher being entered (UX review F-23): the debit and credit totals
+/// of the lines entered so far and how far apart they are. A screen shows these as they are and
+/// adds nothing itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DraftTotals {
+    /// Total of the debit lines.
+    pub debit: ledgerly_core::Paise,
+    /// Total of the credit lines.
+    pub credit: ledgerly_core::Paise,
+    /// The amount the sides are apart and the side that has more; `None` when they are equal.
+    pub difference: Option<ledgerly_core::SignedAmount>,
+}
+
+/// The totals of `lines` (the lines of a draft voucher, complete or not), from the same sums
+/// model validation checks for balance (spec section 5, invariant 1).
+///
+/// # Errors
+/// [`EngineError::Voucher`] when a total overflows; never a wrapped figure.
+pub fn draft_totals(lines: &[ledgerly_model::LedgerLine]) -> Result<DraftTotals, EngineError> {
+    let totals = ledgerly_model::validate::LineTotals::of(lines)?;
+    Ok(DraftTotals {
+        debit: totals.debit,
+        credit: totals.credit,
+        difference: totals.difference()?,
+    })
+}

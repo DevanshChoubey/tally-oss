@@ -97,7 +97,8 @@ pub fn action_kind(action: Action) -> Option<BaseVoucherKind> {
         | Action::Print
         | Action::Export
         | Action::Email
-        | Action::ImportFile => None,
+        | Action::ImportFile
+        | Action::NextRegion => None,
     }
 }
 

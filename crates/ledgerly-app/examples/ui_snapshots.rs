@@ -636,6 +636,10 @@ enum Fixture {
     /// Krishna Valley Pump Assembly, the payroll sample
     /// ([`ledgerly_sample::payroll::create_payroll`]): the mock's `payroll.*` states.
     Payroll,
+    /// The payroll sample with its salary tax paid month by month from April to September 2026
+    /// ([`ledgerly_sample::payroll::create_payroll_filed`]): the mock's `payroll.income-tax`,
+    /// `payroll.salary-tax-pay`, `payroll.salary-challan` and `payroll.form138*`.
+    PayrollFiled,
     /// The payroll sample's company with no payroll settings recorded: the mock's
     /// `payroll.not-set`.
     PayrollNotSet,
@@ -824,6 +828,7 @@ impl Fixture {
                 Some(ledgerly_sample::tds::create_tds_with_tcs(&path, sample_clock()).unwrap())
             }
             Fixture::Payroll => Some(payroll_file(dir, true)),
+            Fixture::PayrollFiled => Some(payroll_filed_file(dir)),
             Fixture::PayrollNotSet => Some(payroll_file(dir, false)),
             Fixture::PayrollOff => Some(payroll_features_file(dir, true, false, true)),
             Fixture::PayrollStatutoryOff => Some(payroll_features_file(dir, false, true, false)),
@@ -951,6 +956,7 @@ impl Fixture {
                     | Fixture::TdsAbroad
                     | Fixture::TdsAbroadReturn
                     | Fixture::Payroll
+                    | Fixture::PayrollFiled
                     | Fixture::PayrollNotSet
                     | Fixture::PayrollOff
                     | Fixture::PayrollStatutoryOff
@@ -1096,6 +1102,7 @@ impl Fixture {
             | Fixture::TdsAbroad
             | Fixture::TdsAbroadReturn
             | Fixture::Payroll
+            | Fixture::PayrollFiled
             | Fixture::PayrollNotSet
             | Fixture::PayrollOff
             | Fixture::PayrollStatutoryOff
@@ -1905,6 +1912,12 @@ fn payroll_file(dir: &Path, set: bool) -> Api {
     } else {
         ledgerly_sample::payroll::create_payroll_masters(&path, sample_clock()).unwrap()
     }
+}
+
+fn payroll_filed_file(dir: &Path) -> Api {
+    let path = dir.join("snapshot-payroll-filed.ledgerly");
+    let _removed = std::fs::remove_file(&path);
+    ledgerly_sample::payroll::create_payroll_filed(&path, sample_clock()).unwrap()
 }
 
 /// `payroll_file(dir, set)` with the F11 switches "Maintain Payroll" (`maintain`) and "Enable
@@ -3490,6 +3503,10 @@ enum SaveTarget {
     /// A new `.txt` file in a folder that exists, named as the TDS screen suggests for the TDS
     /// sample's Form 140 of July to September 2026 (the mock's `tds.statement-written`).
     TdsStatement,
+    /// A new `.txt` file in a folder that exists, named as the payroll screen suggests for the
+    /// payroll sample's Form 138 of October to December 2026 (the mock's
+    /// `payroll.form138-written`).
+    Form138,
 }
 
 impl SaveTarget {
@@ -3516,6 +3533,11 @@ impl SaveTarget {
             }
             SaveTarget::TdsStatement => {
                 let path = dir.join("PNEI04521K_140_Q2_2026-27.txt");
+                let _removed = std::fs::remove_file(&path);
+                path
+            }
+            SaveTarget::Form138 => {
+                let path = dir.join("PNEK07788D_138_Q3_2026-27.txt");
                 let _removed = std::fs::remove_file(&path);
                 path
             }
@@ -3977,6 +3999,8 @@ const SETUP_NAME: &str = "Godavari Drip & Pump Works";
 const SETUP_GSTIN: &str = "27ZZZZZ0000Z1ZQ";
 /// The city the setup captures type (the mock's, index.html:1867).
 const SETUP_CITY: &str = "Pune";
+/// What is typed to find the company type: Partnership firm.
+const SETUP_TYPE: &str = "Partnership";
 /// The home folder the setup captures run with, relative to the repository root, so the default
 /// company file (`~/Documents/Ledgerly/<name>.ledgerly`) is made here and never in the real
 /// Documents folder. The capture shows the path as `~/Documents/...`, as a user sees it.
@@ -3995,7 +4019,10 @@ fn setup_shot(state: &'static str, after_company: usize) -> Shot {
         .on(Fixture::Cold)
         .then(&[(Key::Enter, NONE)])
         .type_text(SETUP_NAME)
-        .press(&[(Key::Tab, NONE), (Key::Tab, NONE)])
+        // Type starts empty; Enter chooses it and moves to City.
+        .press(&[(Key::Tab, NONE)])
+        .type_text(SETUP_TYPE)
+        .press(&[(Key::Enter, NONE)])
         .type_text(SETUP_CITY)
         .press(&[(Key::Tab, NONE)])
         .type_text(SETUP_GSTIN)
@@ -4284,6 +4311,46 @@ fn hindi_shots(english: &[Shot]) -> Vec<Shot> {
         .collect()
 }
 
+/// What a state photographed in the smallest window is named with (UX review F-18).
+const SMALL: &str = "small.";
+
+/// The smallest window the app allows (`shell::run`), in points.
+const SMALL_SIZE: [f32; 2] = [800.0, 520.0];
+
+/// The shots taken again in the smallest window, as the mock's `small.*` states are.
+fn small_shots(english: &[Shot]) -> Vec<Shot> {
+    const COPIES: [(&str, &str); 3] = [
+        ("home.default", "small.home.default"),
+        ("sales-invoice.default", "small.sales-invoice.default"),
+        ("balance-sheet.default", "small.balance-sheet.default"),
+    ];
+    COPIES
+        .iter()
+        .filter_map(|(from, to)| {
+            english.iter().find(|s| s.state == *from).map(|s| {
+                let mut copy = s.clone();
+                copy.state = to;
+                copy
+            })
+        })
+        .collect()
+}
+
+/// The window a shot is taken in. `CAPTURE_SIZE=<width>x<height>` (points) takes every shot at
+/// another size, to check that nothing is cut off on wide or small windows.
+fn window_size(state: &str) -> [f32; 2] {
+    let asked = std::env::var("CAPTURE_SIZE").ok().and_then(|v| {
+        let (w, h) = v.split_once('x')?;
+        Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?])
+    });
+    let own = if state.starts_with(SMALL) {
+        SMALL_SIZE
+    } else {
+        [1280.0, 800.0]
+    };
+    asked.unwrap_or(own)
+}
+
 /// The words a file-import flow clicks and checks, in one language (the app's `import.file.*`
 /// strings of `en.toml` or `hi.toml`), so the English and Hindi shots run the same flow.
 struct FileImportWords {
@@ -4438,6 +4505,7 @@ fn shots() -> Vec<Shot> {
     let mut light = light_shots();
     light.extend(s13_shots());
     light.extend(hindi_shots(&light));
+    light.extend(small_shots(&light));
     light.extend(file_import_shots(&FILE_IMPORT_EN));
     light.extend(file_import_shots(&FILE_IMPORT_HI));
     let mock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design/mock-v2/captures/states");
@@ -4910,14 +4978,163 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Num5, NONE)])
             .wait(30)
             .expect("Payroll", Some("Ravi Patil")),
+        // S26 24Q: quarter 2 with the sample's salary tax payments 4 to 6 and their challans.
         shot("payroll.income-tax", &[palette])
-            .on(Fixture::Payroll)
+            .on(Fixture::PayrollFiled)
             .query("Payroll")
             .then(&[(Key::Enter, NONE)])
             .wait(30)
             .press(&[(Key::Num6, NONE)])
             .wait(30)
             .expect_in("Payroll", "Income tax", "Meera Shah"),
+        // Q to quarter 3, Alt+C: the payment of October's pending tax.
+        shot("payroll.salary-tax-pay", &[palette])
+            .on(Fixture::PayrollFiled)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num6, NONE)])
+            .wait(30)
+            .press(&[(Key::Q, NONE)])
+            .wait(30)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(60)
+            .expect("Payroll", None),
+        // The same with the worker held: the engine's total is a skeleton (round s28).
+        shot("payroll.salary-tax-pay-loading", &[palette])
+            .on(Fixture::PayrollFiled)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num6, NONE)])
+            .wait(30)
+            .press(&[(Key::Q, NONE)])
+            .wait(30)
+            .hold_worker()
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(10)
+            .expect("Payroll", None),
+        // Posted with Ctrl+A, then Enter on payment 7 and its counterfoil typed.
+        shot("payroll.salary-challan", &[palette])
+            .on(Fixture::PayrollFiled)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num6, NONE)])
+            .wait(30)
+            .press(&[(Key::Q, NONE)])
+            .wait(30)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(60)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .type_text("0004329")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("00107")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("21-11-2026")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("0.00")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("0.00")
+            .wait(10)
+            .expect("Payroll", None),
+        // The challan saved, then Ctrl+E: the questions the file asks, none answered.
+        shot("payroll.form138", &[palette])
+            .on(Fixture::PayrollFiled)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num6, NONE)])
+            .wait(30)
+            .press(&[(Key::Q, NONE)])
+            .wait(30)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(60)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .type_text("0004329")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("00107")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("21-11-2026")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("0.00")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("0.00")
+            .wait(10)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .wait(10)
+            .expect("Payroll", None),
+        // ... answered No (Enter to the pick field, Enter chooses No) and written through the
+        // save dialog.
+        shot("payroll.form138-written", &[palette])
+            .on(Fixture::PayrollFiled)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num6, NONE)])
+            .wait(30)
+            .press(&[(Key::Q, NONE)])
+            .wait(30)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(60)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .type_text("0004329")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("00107")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("21-11-2026")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("0.00")
+            .press(&[(Key::Tab, NONE)])
+            .type_text("0.00")
+            .wait(10)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .wait(10)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .script_save(SaveTarget::Form138)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .expect("Payroll", None),
+        // Payment 7 posted, its challan not entered: Ctrl+E, Enter and Enter answer No, and
+        // Ctrl+A is refused, naming the payment.
+        shot("payroll.form138-refused", &[palette])
+            .on(Fixture::PayrollFiled)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num6, NONE)])
+            .wait(30)
+            .press(&[(Key::Q, NONE)])
+            .wait(30)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(60)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .wait(10)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .press(&[(Key::Enter, NONE)])
+            .wait(5)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60)
+            .expect("Payroll", None),
         // The Masters tab (key 7, S26 cp1 and cp2): one kind at a time, the payroll settings first;
         // Alt+Right goes to the units (work), the employee groups and the attendance/production
         // types.
@@ -5661,12 +5878,18 @@ fn light_shots() -> Vec<Shot> {
         // The true first launch: the shell as `main` builds it (`Shell::cold_start`), no company.
         shot("setup.welcome", &[]).on(Fixture::Cold),
         setup_shot("setup.company", 0),
+        // Round s30 (UX review F-32): nothing is chosen for the user as the step opens.
+        shot("setup.company-new", &[])
+            .on(Fixture::Cold)
+            .then(&[(Key::Enter, NONE)]),
         // Round s29 (UX review F-04): the State pick lists the states as "Mah" is typed.
         shot("setup.company-state-list", &[])
             .on(Fixture::Cold)
             .then(&[(Key::Enter, NONE)])
             .type_text(SETUP_NAME)
-            .press(&[(Key::Tab, NONE), (Key::Tab, NONE)])
+            .press(&[(Key::Tab, NONE)])
+            .type_text(SETUP_TYPE)
+            .press(&[(Key::Enter, NONE)])
             .type_text(SETUP_CITY)
             .press(&[(Key::Tab, NONE), (Key::Tab, NONE)])
             .type_text("Mah"),
@@ -8758,16 +8981,16 @@ impl eframe::App for Snapshots {
                 // The wizard's Finish creates a company file on a background thread, and the screen
                 // moves to Done only when that finishes, so the Done shot waits longer. The other
                 // setup steps draw at once and settle like any shot.
-                let settle = if self.shots[self.index].state == "setup.done" {
+                let state = self.shots[self.index].state;
+                let state = state.strip_prefix(SMALL).unwrap_or(state);
+                let settle = if state == "setup.done" {
                     SETUP_SETTLE_FRAMES
-                } else if self.shots[self.index].state == "sales-invoice.saved" {
+                } else if state == "sales-invoice.saved" {
                     SAVE_SETTLE_FRAMES
-                } else if self.shots[self.index].state.starts_with("sales-invoice.")
-                    || self.shots[self.index].state.starts_with("payment.")
-                    || self.shots[self.index].state.starts_with("receipt.")
-                    || ENGINE_SETTLED
-                        .iter()
-                        .any(|p| self.shots[self.index].state.starts_with(p))
+                } else if state.starts_with("sales-invoice.")
+                    || state.starts_with("payment.")
+                    || state.starts_with("receipt.")
+                    || ENGINE_SETTLED.iter().any(|p| state.starts_with(p))
                 {
                     // The engine answers tax, the voucher number and the balance one after the
                     // other, each only once the one before it has settled.
@@ -8819,6 +9042,9 @@ impl eframe::App for Snapshots {
                     } else {
                         // The next shot starts on a fresh shell and company file.
                         let wanted = self.shots[self.index].company;
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(
+                            window_size(self.shots[self.index].state).into(),
+                        ));
                         let stage = self.reopen(ui.ctx(), wanted);
                         self.next_stage(stage);
                     }
@@ -8898,15 +9124,7 @@ fn main() -> eframe::Result<()> {
         scroll_at: None,
         local_paths: Vec::new(),
     };
-    // CAPTURE_SIZE=<width>x<height> (points) captures at another window size, to check that
-    // nothing is cut off on wide or small windows; the registry captures are 1280 x 800.
-    let size = std::env::var("CAPTURE_SIZE")
-        .ok()
-        .and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?])
-        })
-        .unwrap_or([1280.0, 800.0]);
+    let size = window_size(app.shots.first().map_or("", |s| s.state));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Ledgerly snapshots")

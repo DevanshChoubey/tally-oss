@@ -285,11 +285,13 @@ fn an_employee_with_no_pan_or_an_unsourced_state_is_refused() {
         )
         .is_unsupported()
     );
-    let mut karnataka = ravi();
-    karnataka.pt_state = ledgerly_core::StateCode::new(29).ok();
+    // Tamil Nadu (33): its professional tax is levied half-yearly by each local body, which the
+    // rule pack does not hold (Karnataka, used here before, now has a source).
+    let mut tamil_nadu = ravi();
+    tamil_nadu.pt_state = ledgerly_core::StateCode::new(33).ok();
     assert!(
         run(
-            &karnataka,
+            &tamil_nadu,
             &heads(),
             Process::Salary,
             date!(2026 - 11 - 01),

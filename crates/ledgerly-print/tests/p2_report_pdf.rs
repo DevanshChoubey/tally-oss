@@ -115,13 +115,16 @@ fn a_long_report_repeats_its_heading_on_every_page() {
 }
 
 #[test]
-fn a_heading_or_figure_that_is_not_ascii_is_unsupported_not_blank() {
-    let p = page(vec![vec!["Caf\u{e9} Ltd".to_owned(), "1.00 Dr".to_owned()]]);
+fn a_heading_or_figure_no_font_can_draw_is_unsupported_not_blank() {
+    let p = page(vec![vec![
+        "Li \u{674E} Ltd".to_owned(),
+        "1.00 Dr".to_owned(),
+    ]]);
     match render_report(&p) {
         Err(PrintError::Unsupported { reason }) => {
-            assert!(reason.contains("ASCII"), "reason was {reason:?}");
+            assert!(reason.contains('\u{674E}'), "reason was {reason:?}");
         }
-        other => panic!("expected Unsupported for a non-ASCII label, got {other:?}"),
+        other => panic!("expected Unsupported for a label no font has, got {other:?}"),
     }
 }
 

@@ -1,0 +1,184 @@
+//! Changing the open company's own details ("Alter company", round s30, UX review F-25).
+//!
+//! The product opens a company's details for alteration from its Company menu; the help page also
+//! says that changing the financial year or the date the books begin is not recommended once there
+//! is data (<https://help.tallysolutions.com/company-faq-tally/>, read 2026-12-05). Here:
+//!
+//! - the financial year's start never changes (the setup screen says so);
+//! - the date the books begin changes only while the books are empty: every opening balance is
+//!   stated on it;
+//! - the state changes only while no voucher carries GST: it decides between central plus state
+//!   tax and integrated tax, and every return is worked out from it;
+//! - the registration type (regular or composition) changes only while no voucher carries GST:
+//!   every return is worked out from it, for every period;
+//! - a feature in use cannot be switched off, so no screen hides what the books hold.
+//!
+//! Only the administrator alters a company when users are on ("Company Alteration which are
+//! reserved for the Administrator", see [`crate::security`]).
+
+use ledgerly_core::Outcome;
+use ledgerly_model::{Books, Company, Flag, GstRegistration, VoucherStatus};
+use ledgerly_store::Event;
+use ledgerly_store::commit::COMPANY_RECORD_KEY;
+
+use crate::error::ApiError;
+use crate::facade::Api;
+
+impl Api {
+    /// Replaces the company's own record with `company`, as one audited change. Nothing is written
+    /// when nothing changed.
+    ///
+    /// `Unsupported`, with the reason, when the change is one the books do not allow (see the
+    /// module's rules).
+    ///
+    /// # Errors
+    /// [`ApiError::AccessDenied`] when the signed-in user may not alter the company;
+    /// [`ApiError::Store`] when the change cannot be committed.
+    pub fn alter_company(&mut self, company: &Company) -> Result<Outcome<()>, ApiError> {
+        let books = match self.books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if &books.company == company {
+            return Ok(Outcome::Value(()));
+        }
+        if let Some(reason) = refusal(&books, company) {
+            return Ok(Outcome::unsupported("Company details", reason));
+        }
+        let event = Event::SettingChanged {
+            key: COMPANY_RECORD_KEY.to_owned(),
+            before: record(&books.company)?,
+            after: record(company)?,
+        };
+        let actor = self.actor().clone();
+        self.commit_as(&[event], &actor)?;
+        Ok(Outcome::Value(()))
+    }
+}
+
+fn record(company: &Company) -> Result<String, ApiError> {
+    serde_json::to_string(company).map_err(|e| {
+        ApiError::Store(ledgerly_store::StoreError::Encoding(format!(
+            "company record: {e}"
+        )))
+    })
+}
+
+/// Why `new` cannot replace the company of `books`, or `None`.
+fn refusal(books: &Books, new: &Company) -> Option<String> {
+    let old = &books.company;
+    if new.id != old.id {
+        return Some("these are the details of another company".to_owned());
+    }
+    if new.name.trim().is_empty() {
+        return Some("the company needs a name".to_owned());
+    }
+    if new.fy_start != old.fy_start {
+        return Some("the financial year's start cannot change".to_owned());
+    }
+    if new.books_begin != old.books_begin {
+        if !is_empty(books) {
+            return Some(
+                "the date the books begin cannot change once there are vouchers or opening \
+                 balances: every opening balance is stated on that date"
+                    .to_owned(),
+            );
+        }
+        let year = ledgerly_core::FinancialYear {
+            start: old.fy_start,
+        };
+        if !year.period().is_ok_and(|p| p.contains(new.books_begin)) {
+            return Some("the books must begin inside the financial year".to_owned());
+        }
+    }
+    if new.state != old.state && books.vouchers.values().any(|v| v.gst.is_some()) {
+        return Some(
+            "the state cannot change once vouchers carry GST: it decides which taxes they and the \
+             returns have"
+                .to_owned(),
+        );
+    }
+    let composition = |c: &Company| c.registrations.first().map(|r| r.composition);
+    if composition(new) != composition(old)
+        && composition(new).is_some()
+        && composition(old).is_some()
+        && books.vouchers.values().any(|v| v.gst.is_some())
+    {
+        return Some(
+            "the registration type cannot change once vouchers carry GST: every return is worked \
+             out from it"
+                .to_owned(),
+        );
+    }
+    registration_refusal(new).or_else(|| feature_refusal(books, new))
+}
+
+/// Whether nothing is stated on the day the books begin, or after it.
+fn is_empty(books: &Books) -> bool {
+    let m = &books.masters;
+    books.vouchers.is_empty()
+        && m.opening_bills.is_empty()
+        && m.ledgers.values().all(|l| l.opening.amount.is_zero())
+        && m.stock_items.values().all(|i| i.opening.is_empty())
+}
+
+/// The GSTIN's own state must be the registration's, and the first registration the company's.
+fn registration_refusal(new: &Company) -> Option<String> {
+    let wrong = |r: &&GstRegistration| r.gstin.state() != Some(r.state);
+    if let Some(r) = new.registrations.iter().find(wrong) {
+        return Some(format!(
+            "the GSTIN {} is not of {}",
+            r.gstin.as_str(),
+            r.state.name()
+        ));
+    }
+    match new.registrations.first() {
+        Some(r) if r.state != new.state => Some(format!(
+            "the GSTIN is registered in {}, and the company's state is {}",
+            r.state.name(),
+            new.state.name()
+        )),
+        Some(_) | None => None,
+    }
+}
+
+/// Why the features of `new` cannot be, or `None`.
+fn feature_refusal(books: &Books, new: &Company) -> Option<String> {
+    if let Err(e) = new.features.validate(new) {
+        return Some(e.to_string());
+    }
+    let old = &books.company.features;
+    [
+        (Flag::Inventory, "stock items"),
+        (Flag::Godowns, "more than one godown"),
+        (Flag::Batches, "batches"),
+        (Flag::CostCentres, "cost centres"),
+        (Flag::BillWise, "ledgers kept bill by bill"),
+        (Flag::Gst, "vouchers with GST"),
+        (Flag::OptionalVouchers, "optional vouchers"),
+        (Flag::PostDated, "post-dated vouchers"),
+    ]
+    .into_iter()
+    .find(|(flag, _)| {
+        old.is_enabled(*flag) && !new.features.is_enabled(*flag) && in_use(books, *flag)
+    })
+    .map(|(_, what)| format!("it cannot be switched off: the books hold {what}"))
+}
+
+/// Whether the books hold something that `flag` is for.
+fn in_use(books: &Books, flag: Flag) -> bool {
+    let m = &books.masters;
+    let status = |s: VoucherStatus| books.vouchers.values().any(|v| v.status == s);
+    match flag {
+        Flag::Inventory => !m.stock_items.is_empty(),
+        Flag::Godowns => m.godowns.len() > 1,
+        Flag::Batches => !m.batches.is_empty(),
+        Flag::CostCentres => !m.cost_centres.is_empty(),
+        Flag::BillWise => m.ledgers.values().any(|l| l.bill_wise.is_some()),
+        Flag::Gst => books.vouchers.values().any(|v| v.gst.is_some()),
+        // The bank lines matched so far stay matched.
+        Flag::BankReconciliation => false,
+        Flag::OptionalVouchers => status(VoucherStatus::Optional),
+        Flag::PostDated => status(VoucherStatus::PostDated),
+    }
+}

@@ -12,24 +12,30 @@
 )]
 
 use ledgerly_api::payroll::masters::{PayrollConfig, PayrollRegistrations};
+use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{
     AttendanceKind, AttendanceType, AttendanceTypeId, CalcPeriod, Calculation, ComputeOn, Employee,
     EmployeeGroup, EmployeeGroupId, EmployeeId, EsiDetails, Gender, IncomeType, PanEntry, PayHead,
     PayHeadType, PayrollUnit, PayrollUnitId, PerDayBasis, PfDetails, Rounding, RoundingMethod,
     SalaryDetails, SalaryLine, SalaryOwner, StatutoryType, TaxRegime,
 };
+use ledgerly_api::payroll::vouchers::PayrollFill;
+use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::masters::{DeductorDetails, DeductorIncomeTax, StatementContact};
+use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{
-    Clock, CompanyId, Date, Decimal, GroupId, LedgerId, Outcome, Paise, Rate, SignedAmount,
-    StateCode,
+    Clock, CompanyId, Date, Decimal, GroupId, LedgerId, Outcome, Paise, Pan, Rate, SignedAmount,
+    StateCode, VoucherId,
 };
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::{
     Address, Company, EntityKind, Features, Ledger, NegativeStockPolicy, ReservedGroup, TaxDetails,
     TaxLedgerKind,
 };
+use std::collections::BTreeMap;
 use time::OffsetDateTime;
-use time::macros::date;
+use time::macros::{date, datetime};
 
 pub const BASIC: LedgerId = LedgerId(100);
 pub const HRA: LedgerId = LedgerId(101);
@@ -131,9 +137,14 @@ pub fn company() -> Company {
 
 /// A company file with the payroll ledgers and no payroll masters.
 pub fn bare_file() -> (tempfile::TempDir, Api) {
+    bare_file_with(&company())
+}
+
+/// As [`bare_file`], for `company`.
+pub fn bare_file_with(company: &Company) -> (tempfile::TempDir, Api) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("company.ledgerly");
-    let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    let mut api = Api::create(&path, company, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
     for l in [
         ledger(BASIC, "Basic Pay", ReservedGroup::IndirectExpenses),
         ledger(HRA, "House Rent Allowance", ReservedGroup::IndirectExpenses),
@@ -287,7 +298,12 @@ pub fn twelve() -> Rate {
 /// The bare file with payroll settings, two groups, three attendance types, the pay heads,
 /// three employees and their salary details from 1-4-2026.
 pub fn payroll_file() -> (tempfile::TempDir, Api) {
-    let (dir, mut api) = bare_file();
+    payroll_file_with(&company())
+}
+
+/// As [`payroll_file`], for `company`.
+pub fn payroll_file_with(company: &Company) -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = bare_file_with(company);
     ok(api
         .set_payroll_config(&PayrollConfig {
             pf_rate: twelve(),
@@ -361,4 +377,101 @@ pub fn salary(owner: SalaryOwner, from: Date, lines: &[(LedgerId, Option<i64>)])
             })
             .collect(),
     }
+}
+
+pub fn full_company() -> Company {
+    let mut c = company();
+    c.pan = Some(Pan::parse("AABCF1234E").unwrap());
+    c.address = Address {
+        lines: vec!["Plot 4, MIDC Bhosari".to_owned()],
+        pincode: Some("411026".to_owned()),
+        state: Some(StateCode::new(27).unwrap()),
+        country: String::new(),
+    };
+    c
+}
+
+pub fn tds_details() -> DeductorDetails {
+    DeductorDetails {
+        tan: "PNEF12345C".to_owned(),
+        status: DeductorStatus::NotIndividualHuf,
+        office: DeductorOffice::Other,
+        responsible_name: "Asha Kulkarni".to_owned(),
+        responsible_designation: "Director".to_owned(),
+        buyer_years: BTreeMap::new(),
+        bank: false,
+        seller_years: BTreeMap::new(),
+        income_tax: DeductorIncomeTax::default(),
+        statement: Box::new(StatementContact {
+            branch: String::new(),
+            email: "accounts@fictional.example".to_owned(),
+            phone_country: "91".to_owned(),
+            phone: "2027120000".to_owned(),
+            responsible_pan: "ABCPK1234D".to_owned(),
+            responsible_address: vec!["7 Lake View".to_owned()],
+            responsible_state: Some(StateCode::new(27).unwrap()),
+            responsible_pin: "411001".to_owned(),
+            responsible_email: "asha@fictional.example".to_owned(),
+            responsible_country: String::new(),
+            responsible_phone_country: "91".to_owned(),
+            responsible_mobile: "9800000001".to_owned(),
+        }),
+    }
+}
+
+/// Form 138: Meera (Office): HRA 1,56,250 and income tax. Ravi (Factory): HRA 20,000 and income tax.
+/// TDS is enabled with the deductor details; the salary tax ledger has no TDS role.
+pub fn form_138_books() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = payroll_file_with(&full_company());
+    assert_eq!(
+        api.set_deductor_details(TaxKind::Tds, Some(&tds_details()))
+            .unwrap(),
+        Outcome::Value(())
+    );
+    for (id, name, group) in [(RAVI, "Ravi Patil", FACTORY), (MEERA, "Meera Shah", OFFICE)] {
+        ok(api.put_employee(&employee(id, name, group)).unwrap());
+    }
+    let mut tds = head(
+        TDS,
+        PayHeadType::EmployeeStatutoryDeductions,
+        Calculation::IncomeTaxSlab,
+    );
+    tds.statutory = Some(StatutoryType::IncomeTax);
+    tds.rounding = Rounding {
+        method: RoundingMethod::Upward,
+        limit: rs(1),
+    };
+    ok(api.put_pay_head(&tds).unwrap());
+    for (group, hra) in [(OFFICE, 156_250), (FACTORY, 20_000)] {
+        ok(api
+            .put_salary_details(&salary(
+                SalaryOwner::Group(group),
+                date!(2026 - 04 - 01),
+                &[(HRA, Some(hra)), (TDS, None)],
+            ))
+            .unwrap());
+    }
+    api.set_clock(Clock::Fixed(datetime!(2026-07-20 10:00 UTC)));
+    (dir, api)
+}
+
+/// Posts the salary of every employee for `year`-`month`, dated `on`.
+pub fn salary_month(api: &mut Api, year: i32, month: u8, on: Date, id: u64) {
+    let m = time::Month::try_from(month).unwrap();
+    let from = Date::from_calendar_date(year, m, 1).unwrap();
+    let to = Date::from_calendar_date(year, m, time::util::days_in_month(m, year)).unwrap();
+    let Ok(Outcome::Value(draft)) = api.payroll_draft(&PayrollFill {
+        process: Process::Salary,
+        from,
+        to,
+        group: None,
+        ledger: SALARY_PAYABLE,
+        date: on,
+        id: VoucherId(id),
+        user_values: BTreeMap::new(),
+    }) else {
+        panic!("the salary of {year}-{month} could not be worked");
+    };
+    let r = api.execute(Command::PostVoucher(draft.voucher));
+    assert!(matches!(r, Ok(Outcome::Value(_))), "{r:?}");
 }

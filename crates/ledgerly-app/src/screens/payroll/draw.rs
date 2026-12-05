@@ -27,7 +27,7 @@ use crate::ui::{bold_font, kind, para, para_text, tokens};
 const DASH: &str = "\u{2014}";
 
 /// A cell of right-aligned body text (`td.num`).
-fn num_text<'a>(value: String) -> Cell<'a> {
+pub(super) fn num_text<'a>(value: String) -> Cell<'a> {
     Box::new(move |ui| {
         let t = tokens(ui);
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -37,7 +37,7 @@ fn num_text<'a>(value: String) -> Cell<'a> {
 }
 
 /// A cell of bold text, for a total line.
-fn bold<'a>(value: String) -> Cell<'a> {
+pub(super) fn bold<'a>(value: String) -> Cell<'a> {
     Box::new(move |ui| {
         let t = tokens(ui);
         ui.label(
@@ -49,7 +49,7 @@ fn bold<'a>(value: String) -> Cell<'a> {
 }
 
 /// A cell of right-aligned bold text, for a total line.
-fn bold_num<'a>(value: String) -> Cell<'a> {
+pub(super) fn bold_num<'a>(value: String) -> Cell<'a> {
     Box::new(move |ui| {
         let t = tokens(ui);
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -62,7 +62,7 @@ fn bold_num<'a>(value: String) -> Cell<'a> {
     })
 }
 
-fn amount(p: Paise) -> String {
+pub(super) fn amount(p: Paise) -> String {
     crate::ui::format::amount(p)
 }
 
@@ -71,7 +71,7 @@ fn maybe(p: Option<Paise>) -> String {
     p.map_or_else(String::new, amount)
 }
 
-fn day(d: Date, tr: &Tr) -> String {
+pub(super) fn day(d: Date, tr: &Tr) -> String {
     crate::ui::format::date_in(d, tr)
 }
 
@@ -156,7 +156,7 @@ fn date_input(ui: &mut Ui, label: &str, value: &mut String) -> bool {
 }
 
 /// Two columns side by side, as the mock's `grid g2`.
-fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
+pub(super) fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
     let width = ui.available_width();
     let gap = 12.0;
     let half = (width - gap) / 2.0;
@@ -175,7 +175,7 @@ fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
 
 /// A table whose last line is a total: the double rule under it and, when `tag` is given, the
 /// engine tag after that label.
-fn total_table<'a>(
+pub(super) fn total_table<'a>(
     ui: &mut Ui,
     widths: &[Width],
     head: &[String],
@@ -196,7 +196,7 @@ fn total_table<'a>(
 }
 
 /// A heading inside a flush card (`h2` with `padding:12px 16px 0`).
-fn flush_title(ui: &mut Ui, text: &str) {
+pub(super) fn flush_title(ui: &mut Ui, text: &str) {
     egui::Frame::new()
         .inner_margin(egui::Margin {
             left: 16,
@@ -208,7 +208,7 @@ fn flush_title(ui: &mut Ui, text: &str) {
 }
 
 /// A line of meta text in a flush card (`p.meta` with `padding:10px 16px`).
-fn flush_meta(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+pub(super) fn flush_meta(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(16, 10))
         .show(ui, |ui| {
@@ -297,7 +297,7 @@ impl PayrollScreen {
                             );
                             clicked.extend(cmds.into_iter().map(Cmd::Master));
                         } else {
-                            self.draw_not_set(ui);
+                            self.draw_not_set(ui, &mut clicked);
                         }
                     }
                     PayrollFeed::Ready(data) => match self.tab {
@@ -310,7 +310,7 @@ impl PayrollScreen {
                             self.dates = dates;
                         }
                         PayrollTab::Statutory => self.draw_statutory(ui, data),
-                        PayrollTab::IncomeTax => self.draw_income_tax(ui, data),
+                        PayrollTab::IncomeTax => self.draw_income_tax(ui, data, &mut clicked),
                         PayrollTab::Masters if self.multi.is_some() => {
                             if let Some(mc) = self.multi.as_mut() {
                                 let cmds =
@@ -338,15 +338,26 @@ impl PayrollScreen {
     fn draw_head(&self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
         let tr = &self.tr;
         let subtitle = self.subtitle_text(tr);
+        // With no payroll set up there is nothing to process: the button is disabled and says
+        // why on hover (UX review F-21).
+        let unset = matches!(
+            self.feed,
+            PayrollFeed::NotSet { .. } | PayrollFeed::NotMaintained { .. }
+        );
         crate::ui::page_head::page_head(ui, &tr.t("payroll.title"), Some(&subtitle), |ui| {
-            if button(
-                ui,
-                &tr.t("payroll.tab.process"),
-                Some("Ctrl+F4"),
-                ButtonKind::Secondary,
-            )
-            .clicked()
-            {
+            let response = ui
+                .add_enabled_ui(!unset, |ui| {
+                    button(
+                        ui,
+                        &tr.t("payroll.tab.process"),
+                        Some("Ctrl+F4"),
+                        ButtonKind::Secondary,
+                    )
+                })
+                .inner;
+            if unset {
+                response.on_disabled_hover_text(tr.t("payroll.process.unset_reason"));
+            } else if response.clicked() {
                 clicked.push(Cmd::Process);
             }
         });
@@ -431,9 +442,10 @@ impl PayrollScreen {
         );
     }
 
-    fn draw_not_set(&self, ui: &mut Ui) {
+    /// No payroll settings yet: the neutral empty state (an icon, one sentence, the action with
+    /// its key) and what payroll needs beside it. Nothing here is a warning (UX review F-21).
+    fn draw_not_set(&self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
         let tr = &self.tr;
-        let warning = tr.t("payroll.off.note");
         let needs = [
             tr.t("payroll.off.need1"),
             tr.t("payroll.off.need2"),
@@ -442,14 +454,17 @@ impl PayrollScreen {
         split(
             ui,
             |ui| {
-                note_with_icon(
-                    ui,
-                    NoteKind::Warn,
-                    crate::ui::icon::Icon::Alert,
-                    |ui, ink| {
-                        ui.add(egui::Label::new(para_text(&warning, TEXT_BODY, ink)).wrap());
-                    },
-                );
+                card(ui, |ui| {
+                    if crate::ui::empty::empty_state_with_icon(
+                        ui,
+                        Some(crate::ui::icon::Icon::Users),
+                        &tr.t("payroll.off.empty_title"),
+                        &tr.t("payroll.off.empty_text"),
+                        Some((None, &tr.t("payroll.off.empty_action"), "Ctrl+Enter")),
+                    ) {
+                        clicked.push(Cmd::Settings);
+                    }
+                });
             },
             |ui| {
                 card(ui, |ui| {
@@ -1202,8 +1217,11 @@ impl PayrollScreen {
         clippy::too_many_lines,
         reason = "the Form 24Q table and the Form 16 card, in the mock's order"
     )]
-    fn draw_income_tax(&self, ui: &mut Ui, data: &PayrollData) {
-        let tr = &self.tr;
+    fn draw_income_tax(&mut self, ui: &mut Ui, data: &PayrollData, clicked: &mut Vec<Cmd>) {
+        let tr = &self.tr.clone();
+        let mut acts = Vec::new();
+        let mut tax = std::mem::take(&mut self.salary_tax);
+        let cursor = tax.row();
         let s = &data.selection;
         split(
             ui,
@@ -1269,15 +1287,21 @@ impl PayrollScreen {
                         }
                     }
                     flush_meta(ui, |ui| {
+                        keycap(ui, "Ctrl+E");
                         ui.label(para_text(
-                            &tr.t("payroll.q24.data_only"),
+                            &tr.t("payroll.q24.file_hint"),
                             TEXT_META,
                             tokens(ui).text_2,
                         ));
                     });
                 });
+                ui.add_space(12.0);
+                super::salary_tax_draw::paid_card(ui, data, cursor, tr);
             },
             |ui| {
+                if super::salary_tax_draw::side(ui, &mut tax, data, tr, &mut acts) {
+                    return;
+                }
                 card(ui, |ui| {
                     title(ui, &tr.t("payroll.f16.title"));
                     match &data.form_16 {
@@ -1338,6 +1362,8 @@ impl PayrollScreen {
                 });
             },
         );
+        self.salary_tax = tax;
+        clicked.extend(acts.into_iter().map(Cmd::Tax));
     }
 }
 

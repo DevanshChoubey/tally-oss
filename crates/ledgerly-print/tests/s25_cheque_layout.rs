@@ -13,8 +13,8 @@
 //! Seen failing (2026-11-29), each against one mutation of `src/cheque.rs` or `src/pdf.rs`, then
 //! restored: `points` without the `+ 127` rounding fails the first test (25 mm is 70 points, not
 //! 71); `from_toml` without the `x_mm + width_mm` check fails the second (the date at 190 mm is
-//! read); `push_text` with its plain-ASCII guard turned off fails the third (the Devanagari payee
-//! is printed).
+//! read); `push_text` with its character guard turned off fails the third (a payee no font can draw is
+//! printed).
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -104,13 +104,13 @@ fn a_layout_must_give_every_position_and_keep_it_on_the_cheque() {
 }
 
 #[test]
-fn text_outside_plain_ascii_is_refused_not_replaced() {
+fn text_no_font_can_draw_is_refused_not_replaced() {
     let layout = ChequeLayout::from_toml(LAYOUT).unwrap();
     let out = render_cheque(
         &layout,
         &ChequeFields {
             date: date!(2026 - 11 - 20),
-            payee: "कावेरी".to_owned(),
+            payee: "\u{674E}".to_owned(),
             amount: Paise::new(100),
         },
     );

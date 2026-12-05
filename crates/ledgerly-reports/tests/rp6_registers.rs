@@ -297,6 +297,28 @@ fn day_book_ordered_by_date_then_entry_seq() {
 }
 
 #[test]
+fn a_day_book_of_several_voucher_types_has_no_total() {
+    // provenance: derived — the product's help names a total only once F4 has chosen one voucher
+    // type ("Day Book > F4 (Voucher Type), and select the Debit Note voucher type. You can also see
+    // the Total amount", help.tallysolutions.com/day-book-tally/, read 2026-12-05). A sale of
+    // 1,180 and a journal of 500: no 1,680 anywhere. The sale alone totals 1,180.
+    let b = with(
+        empty_books(),
+        vec![
+            sale(1, date!(2026 - 04 - 02), 1_180, 180),
+            journal(2, date!(2026 - 04 - 03), 500),
+        ],
+    );
+    let mixed = value(day_book(&b, &day_params()));
+    assert_eq!(mixed.totals[3], Cell::Empty);
+    assert_eq!(mixed.totals.len(), mixed.columns.len());
+    let mut sales = day_params();
+    sales.filter.voucher_types = vec![VoucherTypeId(SALES_TYPE)];
+    let one = value(day_book(&b, &sales));
+    assert_eq!(amount(&one.totals[3]), rs(1_180));
+}
+
+#[test]
 fn day_book_excludes_vouchers_outside_the_period() {
     // provenance: derived — period is 1 Apr to 30 Jun 2026 inclusive; 31 Mar and 1 Jul are outside.
     let mut b = with(

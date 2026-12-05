@@ -93,6 +93,10 @@ fn head(
     )
 }
 
+/// The content width below which the actions wrap under the title: a 1024 px window less the
+/// sidebar and the stage's padding.
+const HEAD_WRAP_W: f32 = 760.0;
+
 /// [`head`] for a [`Title`].
 fn head_titled(
     ui: &mut Ui,
@@ -102,7 +106,7 @@ fn head_titled(
 ) -> Rect {
     let t = tokens(ui);
     let h1 = bold_font(ui, TEXT_H1);
-    let drawn = ui.horizontal(|ui| {
+    let words = |ui: &mut Ui| {
         ui.vertical(|ui| {
             match title.number {
                 None => {
@@ -136,8 +140,26 @@ fn head_titled(
                 sub(ui);
             }
         });
-        ui.with_layout(Layout::right_to_left(Align::Center), actions);
-    });
+    };
+    // In a narrow content column the actions go on their own row under the title, so they never
+    // draw over it (UX review F-18).
+    let drawn = if ui.available_width() < HEAD_WRAP_W {
+        ui.vertical(|ui| {
+            words(ui);
+            ui.add_space(8.0);
+            let width = ui.available_width();
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, crate::theme::INPUT_H),
+                Layout::right_to_left(Align::Center),
+                actions,
+            );
+        })
+    } else {
+        ui.horizontal(|ui| {
+            words(ui);
+            ui.with_layout(Layout::right_to_left(Align::Center), actions);
+        })
+    };
     // index.html:121: `.phead` has a 16 px bottom margin, so what follows starts 16 points below.
     let gap = (HEAD_GAP - ui.spacing().item_spacing.y).max(0.0);
     ui.add_space(gap);

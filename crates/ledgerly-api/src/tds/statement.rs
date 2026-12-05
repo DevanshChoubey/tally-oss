@@ -19,6 +19,8 @@ use ledgerly_tds::statement::{
 };
 use ledgerly_tds::{DeductorOffice, DeductorStatus, RateBasis, Regime};
 
+use super::masters::DeductorDetails;
+
 use super::TaxKind;
 use super::reports::{AbroadDetail, DeducteeRow, RowNature};
 use crate::error::ApiError;
@@ -150,110 +152,20 @@ impl Api {
                  out of the new tax regime; confirm both for the quarter's collectees",
             ));
         }
-        let Some(details) = self.deductor_details(tax)? else {
-            return Ok(refused(format!("{} is not enabled", tax.label())));
-        };
-        match details.office {
-            DeductorOffice::Other => {}
-            DeductorOffice::Government => {
-                return Ok(refused(
-                    "a government office's statement needs its AIN, ministry and book-entry \
-                     details, which are not recorded",
-                ));
-            }
-        }
-        let books = match self.books()? {
-            Outcome::Value(b) => b,
-            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-        };
-        let company = &books.company;
-        let Some(pan) = company.pan.as_ref().map(|p| p.as_str().to_owned()) else {
-            return Ok(refused(
-                "the company's PAN is needed (batch header field 15); enter it in the company \
-                 details",
-            ));
-        };
-        // Annexure 4: K company, F firm (a limited liability partnership is a firm under the
-        // Act), Q individual or HUF.
-        let kind = match company.entity_kind {
-            EntityKind::Company => DeductorKind::Company,
-            EntityKind::Llp | EntityKind::Partnership => DeductorKind::Firm,
-            EntityKind::Proprietorship => DeductorKind::IndividualHuf,
-            EntityKind::Other => {
-                return Ok(refused(
-                    "the company's legal form is Other; the file needs its deductor category \
-                     (trust, AOP, body of individuals, HUF and so on), which is not recorded",
-                ));
-            }
-        };
-        let state = company.address.state.unwrap_or(company.state);
-        let Some(state) = statement_state_code(state.get()) else {
-            return Ok(refused(format!(
-                "the company's state {} has no code in the file format's state list",
-                state.name()
-            )));
-        };
-        let c = &details.statement;
-        let Some(responsible_state) = c.responsible_state else {
-            return Ok(refused(
-                "the responsible person's state is needed; enter it in the TDS or TCS details",
-            ));
-        };
-        let Some(responsible_state) = statement_state_code(responsible_state.get()) else {
-            return Ok(refused(format!(
-                "the responsible person's state {} has no code in the file format's state list",
-                responsible_state.name()
-            )));
-        };
-        let india = |s: &str| {
-            if s.trim().is_empty() {
-                "India".to_owned()
-            } else {
-                s.trim().to_owned()
-            }
-        };
-        let gstin = company
-            .registrations
-            .iter()
-            .filter(|r| r.effective_from <= data.to)
-            .max_by_key(|r| r.effective_from)
-            .map(|r| r.gstin.as_str().to_owned());
-        let header = StatementHeader {
+        let input = HeaderInput {
             form,
-            created: self.clock_date(),
-            sequence: options.sequence,
-            utility: UTILITY_NAME.to_owned(),
-            tan: details.tan.clone(),
-            pan,
             year: fy_start_year,
             quarter,
-            name: company.name.clone(),
-            branch: c.branch.trim().to_owned(),
-            address: company.address.lines.clone(),
-            country: india(&company.address.country),
-            state,
-            pin: company.address.pincode.clone().unwrap_or_default(),
-            email: c.email.trim().to_owned(),
-            phone_country: c.phone_country.trim().to_owned(),
-            phone: c.phone.trim().to_owned(),
-            category: deductor_category(kind),
-            responsible: ResponsiblePerson {
-                name: details.responsible_name.clone(),
-                designation: details.responsible_designation.clone(),
-                pan: c.responsible_pan.trim().to_owned(),
-                address: c.responsible_address.clone(),
-                state: responsible_state,
-                pin: c.responsible_pin.trim().to_owned(),
-                email: c.responsible_email.trim().to_owned(),
-                country: india(&c.responsible_country),
-                phone_country: c.responsible_phone_country.trim().to_owned(),
-                mobile: c.responsible_mobile.trim().to_owned(),
-            },
-            gstin,
+            to: data.to,
+            sequence: options.sequence,
             earlier_regular: options.earlier_regular,
             previous_token: options.previous_token.clone(),
             address_changed: options.address_changed,
             responsible_address_changed: options.responsible_address_changed,
+        };
+        let (header, details) = match self.statement_header(tax, &input)? {
+            Outcome::Value(v) => v,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
 
         let payments = match self.stat_payments(tax)? {
@@ -282,6 +194,8 @@ impl Api {
                     // The deposit as per the challan (CD field 12 or 27, BH field 47), the whole
                     // payment even when part of it is for another quarter.
                     amount: paid.amount,
+                    interest: Paise::ZERO,
+                    fee: Paise::ZERO,
                     bsr_code: bsr.clone(),
                     challan_number: number.clone(),
                     date: challan_date,
@@ -359,6 +273,146 @@ impl Api {
             ),
             text,
         }))
+    }
+}
+
+/// What the batch header needs beyond the books and the deductor details.
+#[derive(Debug, Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate yes/no answer the file format asks for"
+)]
+pub(crate) struct HeaderInput {
+    pub(crate) form: StatementForm,
+    pub(crate) year: i32,
+    pub(crate) quarter: u8,
+    /// Last day of the quarter (the GSTIN in force then is written).
+    pub(crate) to: ledgerly_core::Date,
+    pub(crate) sequence: u32,
+    pub(crate) earlier_regular: bool,
+    pub(crate) previous_token: Option<String>,
+    pub(crate) address_changed: bool,
+    pub(crate) responsible_address_changed: bool,
+}
+
+impl Api {
+    /// The batch header from the company, the deductor details of `tax` and `input`; refused
+    /// where a mandatory field is not recorded.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "each batch header field from where the books keep it, in the order of the file"
+    )]
+    pub(crate) fn statement_header(
+        &self,
+        tax: TaxKind,
+        input: &HeaderInput,
+    ) -> Result<Outcome<(StatementHeader, DeductorDetails)>, ApiError> {
+        let Some(details) = self.deductor_details(tax)? else {
+            return Ok(refused(format!("{} is not enabled", tax.label())));
+        };
+        match details.office {
+            DeductorOffice::Other => {}
+            DeductorOffice::Government => {
+                return Ok(refused(
+                    "a government office's statement needs its AIN, ministry and book-entry \
+                     details, which are not recorded",
+                ));
+            }
+        }
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let company = &books.company;
+        let Some(pan) = company.pan.as_ref().map(|p| p.as_str().to_owned()) else {
+            return Ok(refused(
+                "the company's PAN is needed (batch header field 15); enter it in the company \
+                 details",
+            ));
+        };
+        // Annexure 4: K company, F firm (a limited liability partnership is a firm under the
+        // Act), Q individual or HUF.
+        let kind = match company.entity_kind {
+            EntityKind::Company => DeductorKind::Company,
+            EntityKind::Llp | EntityKind::Partnership => DeductorKind::Firm,
+            EntityKind::Proprietorship => DeductorKind::IndividualHuf,
+            EntityKind::Other => {
+                return Ok(refused(
+                    "the company's legal form is Other; the file needs its deductor category \
+                     (trust, AOP, body of individuals, HUF and so on), which is not recorded",
+                ));
+            }
+        };
+        let state = company.address.state.unwrap_or(company.state);
+        let Some(state) = statement_state_code(state.get()) else {
+            return Ok(refused(format!(
+                "the company's state {} has no code in the file format's state list",
+                state.name()
+            )));
+        };
+        let c = &details.statement;
+        let Some(responsible_state) = c.responsible_state else {
+            return Ok(refused(
+                "the responsible person's state is needed; enter it in the TDS or TCS details",
+            ));
+        };
+        let Some(responsible_state) = statement_state_code(responsible_state.get()) else {
+            return Ok(refused(format!(
+                "the responsible person's state {} has no code in the file format's state list",
+                responsible_state.name()
+            )));
+        };
+        let india = |s: &str| {
+            if s.trim().is_empty() {
+                "India".to_owned()
+            } else {
+                s.trim().to_owned()
+            }
+        };
+        let gstin = company
+            .registrations
+            .iter()
+            .filter(|r| r.effective_from <= input.to)
+            .max_by_key(|r| r.effective_from)
+            .map(|r| r.gstin.as_str().to_owned());
+        let header = StatementHeader {
+            form: input.form,
+            created: self.clock_date(),
+            sequence: input.sequence,
+            utility: UTILITY_NAME.to_owned(),
+            tan: details.tan.clone(),
+            pan,
+            year: input.year,
+            quarter: input.quarter,
+            name: company.name.clone(),
+            branch: c.branch.trim().to_owned(),
+            address: company.address.lines.clone(),
+            country: india(&company.address.country),
+            state,
+            pin: company.address.pincode.clone().unwrap_or_default(),
+            email: c.email.trim().to_owned(),
+            phone_country: c.phone_country.trim().to_owned(),
+            phone: c.phone.trim().to_owned(),
+            category: deductor_category(kind),
+            responsible: ResponsiblePerson {
+                name: details.responsible_name.clone(),
+                designation: details.responsible_designation.clone(),
+                pan: c.responsible_pan.trim().to_owned(),
+                address: c.responsible_address.clone(),
+                state: responsible_state,
+                pin: c.responsible_pin.trim().to_owned(),
+                email: c.responsible_email.trim().to_owned(),
+                country: india(&c.responsible_country),
+                phone_country: c.responsible_phone_country.trim().to_owned(),
+                mobile: c.responsible_mobile.trim().to_owned(),
+            },
+            gstin,
+            earlier_regular: input.earlier_regular,
+            previous_token: input.previous_token.clone(),
+            address_changed: input.address_changed,
+            responsible_address_changed: input.responsible_address_changed,
+        };
+        Ok(Outcome::Value((header, details)))
     }
 }
 

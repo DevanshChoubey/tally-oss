@@ -21,6 +21,13 @@
    "description": "Dashboard: engine KPIs, plain-words entry bar, review queue and rule-based nudges."
   },
   {
+   "id": "home.theme-menu",
+   "kind": "happy",
+   "hash": "screen=home&state=theme-menu",
+   "title": "Home, choosing the theme",
+   "description": "The theme button's menu: Light, Dark, High contrast and System, which follows the computer. The choice is kept for the next start."
+  },
+  {
    "id": "ai.review.default",
    "kind": "happy",
    "hash": "screen=review&state=default&ai=on",
@@ -229,6 +236,39 @@
    "hash": "screen=home&state=default&lang=hi",
    "title": "Home, Hindi",
    "description": "The default Home with every word the app translates shown in Hindi; figures, dates and digit grouping unchanged."
+  },
+  {
+   "id": "small.balance-sheet.default",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=default",
+   "title": "Balance sheet, smallest window",
+   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.",
+   "viewport": {
+    "width": 800,
+    "height": 520
+   }
+  },
+  {
+   "id": "small.home.default",
+   "kind": "happy",
+   "hash": "screen=home&state=default",
+   "title": "Home, smallest window",
+   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.",
+   "viewport": {
+    "width": 800,
+    "height": 520
+   }
+  },
+  {
+   "id": "small.sales-invoice.default",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=default",
+   "title": "Sales invoice, smallest window",
+   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.",
+   "viewport": {
+    "width": 800,
+    "height": 520
+   }
   },
   {
    "id": "hi.sales-invoice.default",
@@ -1061,7 +1101,49 @@
    "kind": "happy",
    "hash": "screen=payroll&state=income-tax",
    "title": "Payroll, income tax",
-   "description": "Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted."
+   "description": "Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted. Below the rows, the salary tax payments of the quarter with their challans (payments 4 to 6, BSR 0004329) and what is still pending."
+  },
+  {
+   "id": "payroll.salary-tax-pay",
+   "kind": "happy",
+   "hash": "screen=payroll&state=salary-tax-pay",
+   "title": "Payroll, salary tax payment",
+   "description": "Alt+C on quarter 3: the payment of the salary tax still pending on payroll vouchers dated 1 Oct to 31 Dec 2026 (Meera Shah, 31 Oct, 13,867.00): Dr TDS on Salary, Cr Krishna Sahakari Bank A/c by the engine, paid today, 21 Nov 2026."
+  },
+  {
+   "id": "payroll.salary-tax-pay-loading",
+   "kind": "loading",
+   "hash": "screen=payroll&state=salary-tax-pay-loading",
+   "title": "Payroll, salary tax payment loading",
+   "description": "Alt+C on quarter 3 while the engine works out the payment's total: the total is a skeleton bar named Loading Total, and no figure stands in for it."
+  },
+  {
+   "id": "payroll.salary-challan",
+   "kind": "happy",
+   "hash": "screen=payroll&state=salary-challan",
+   "title": "Payroll, salary challan",
+   "description": "Enter on payment 7: the challan counterfoil typed in: BSR code, challan number and date, and the interest and fee as the challan shows them."
+  },
+  {
+   "id": "payroll.form138",
+   "kind": "happy",
+   "hash": "screen=payroll&state=form138",
+   "title": "Payroll, Form 138 statement file",
+   "description": "Ctrl+E on quarter 3: the questions the file asks that the books do not answer: the file sequence number, whether a regular statement was filed for an earlier quarter, and its token number. Nothing is chosen until answered."
+  },
+  {
+   "id": "payroll.form138-written",
+   "kind": "happy",
+   "hash": "screen=payroll&state=form138-written",
+   "title": "Payroll, Form 138 file written",
+   "description": "Ctrl+A: the file is saved under the name the format suggests, and the employees paid salary in the quarter with no tax deducted are named as left out of it (Ravi Patil, Arjun Rao)."
+  },
+  {
+   "id": "payroll.form138-refused",
+   "kind": "error",
+   "hash": "screen=payroll&state=form138-refused",
+   "title": "Payroll, Form 138 file refused",
+   "description": "Ctrl+A with payment 7 posted but its challan not entered: no file is written, and the payment to complete is named."
   },
   {
    "id": "payroll.not-set",
@@ -1337,6 +1419,41 @@
    "description": "21 Nov 2026 has no vouchers yet; offers voucher keys."
   },
   {
+   "id": "day-book.cancel-question",
+   "kind": "happy",
+   "hash": "screen=day-book&state=cancel-question",
+   "title": "Day book, cancel a voucher?",
+   "description": "Alt+X on a voucher asks before cancelling it: PB/0144 would stay in the books with its number and no amounts. Enter does it, Esc keeps it."
+  },
+  {
+   "id": "day-book.delete-refused",
+   "kind": "error",
+   "hash": "screen=day-book&state=delete-refused",
+   "title": "Day book, a sale is not deleted",
+   "description": "Alt+D on a sales voucher: the engine refuses, so the question gives its reason and offers no Delete."
+  },
+  {
+   "id": "day-book.type-list",
+   "kind": "happy",
+   "hash": "screen=day-book&state=type-list",
+   "title": "Day book, choosing a voucher type",
+   "description": "F4: the company's voucher types with All voucher types first. Typing filters the list, Enter chooses, Esc closes it."
+  },
+  {
+   "id": "day-book.type",
+   "kind": "happy",
+   "hash": "screen=day-book&state=type",
+   "title": "Day book, one voucher type",
+   "description": "After F4 and Sales: only sales vouchers, and their total, which a list of mixed types does not have."
+  },
+  {
+   "id": "day-book.cancelled",
+   "kind": "happy",
+   "hash": "screen=day-book&state=cancelled",
+   "title": "Day book, voucher cancelled",
+   "description": "After Enter: PB/0144 keeps its number and has no amounts, and the notice says so and offers to open it."
+  },
+  {
    "id": "gst.gstr1",
    "kind": "happy",
    "hash": "screen=gst&state=gstr1",
@@ -1596,6 +1713,13 @@
    "description": "Name, GSTIN (fills state), financial year April to March, books begin date."
   },
   {
+   "id": "setup.company-new",
+   "kind": "happy",
+   "hash": "screen=setup&state=company-new",
+   "title": "Setup, company details to fill in",
+   "description": "The company step as it opens: nothing is filled in or chosen; Type and State say Choose."
+  },
+  {
    "id": "setup.company-state-list",
    "kind": "happy",
    "hash": "screen=setup&state=company-state-list",
@@ -1629,6 +1753,34 @@
    "hash": "screen=setup&state=backup",
    "title": "Setup, backup",
    "description": "Backup folder (empty: Backups beside the company file), 7 restorable versions, daily; stored with the company. The note on keeping a copy on storage in India."
+  },
+  {
+   "id": "company.details",
+   "kind": "happy",
+   "hash": "screen=company&state=details",
+   "title": "Company details",
+   "description": "The open company's name, address, GSTIN, state, dates and features, as the file holds them. Save is off until something changes."
+  },
+  {
+   "id": "company.changed",
+   "kind": "happy",
+   "hash": "screen=company&state=changed",
+   "title": "Company details, changed",
+   "description": "The name was changed; Ctrl+A or Save keeps it as one change in the audit trail."
+  },
+  {
+   "id": "company.refused",
+   "kind": "validation-error",
+   "hash": "screen=company&state=refused",
+   "title": "A feature in use",
+   "description": "Inventory was switched off and Save pressed: the books hold stock items, so nothing is saved and the reason is shown."
+  },
+  {
+   "id": "company.loading",
+   "kind": "loading",
+   "hash": "screen=company&state=loading",
+   "title": "Company details, loading",
+   "description": "The books are still being read."
   },
   {
    "id": "backup.default",
@@ -2181,7 +2333,7 @@
    "kind": "validation-error",
    "hash": "screen=credit-note&state=validation-error",
    "title": "Credit note, quantity missing",
-   "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."
+   "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."
   },
   {
    "id": "debit-note.default",
@@ -2195,7 +2347,7 @@
    "kind": "validation-error",
    "hash": "screen=debit-note&state=validation-error",
    "title": "Debit note, quantity missing",
-   "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays Not computed."
+   "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."
   },
   {
    "id": "journal.default",

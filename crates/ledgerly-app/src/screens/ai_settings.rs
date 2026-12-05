@@ -249,11 +249,13 @@ pub fn features_in(tr: &Tr) -> [(String, String, String); 5] {
 /// Ctrl+E is listed only when the log has rows, since it exports nothing otherwise.
 #[must_use]
 pub fn key_hints_in(log_has_rows: bool, tr: &Tr) -> Vec<KeyHint> {
-    let mut hints = vec![
-        KeyHint::new("", tr.t("ai.settings.title")),
-        KeyHint::new("1", tr.t("ai.settings.key.off")),
-    ];
-    if crate::release::ai_enabled() {
+    let mut hints = vec![KeyHint::new("", tr.t("ai.settings.title"))];
+    if !crate::release::ai_enabled() {
+        // One card and nothing to choose (UX review F-30): the bar names the screen only.
+        return hints;
+    }
+    hints.push(KeyHint::new("1", tr.t("ai.settings.key.off")));
+    {
         hints.push(KeyHint::new("2", tr.t("ai.settings.key.local")));
         hints.push(KeyHint::new("3", tr.t("ai.settings.key.cloud")));
     }
@@ -1002,6 +1004,13 @@ impl Screen for AiSettingsScreen {
             note(ui, NoteKind::Info, &tr.t("ai.settings.open_company"));
             return ScreenAction::Stay;
         }
+        if !crate::release::ai_enabled() {
+            // This release has no assistant: the page is one card that says so and states the
+            // privacy facts, with no choice, switch or log for a feature that is not there (UX
+            // review F-30).
+            not_in_release_card(ui, &tr);
+            return ScreenAction::Stay;
+        }
         if let Some(line) = self.banner() {
             let drawn = note(ui, NoteKind::Warn, line);
             record_probe(ui, "ai-settings.banner", drawn.rect);
@@ -1011,12 +1020,6 @@ impl Screen for AiSettingsScreen {
         let panel = self.panel();
         if let Some(tier) = draw_options(ui, panel, self.stored, &tr) {
             self.pick(ctx.api.as_ref(), tier);
-        }
-        if !crate::release::ai_enabled() {
-            // The one plain line under the cards: AI comes in a later version.
-            gap(ui, 6.0);
-            let color = tokens(ui).text_2;
-            para(ui, &tr.t("ai.settings.later_note"), TEXT_BODY, color);
         }
         gap(ui, 14.0);
 
@@ -1046,6 +1049,43 @@ impl Screen for AiSettingsScreen {
         ScreenAction::Stay
     }
 }
+
+/// The whole page in a release without the assistant (the mock's `ai-settings.off` while
+/// `AI_IN_RELEASE` is false): a title, one plain line and the privacy facts, in one card no wider
+/// than the content column.
+fn not_in_release_card(ui: &mut Ui, tr: &Tr) {
+    let width = ui.available_width().min(NOT_IN_RELEASE_WIDTH);
+    ui.scope(|ui| {
+        ui.set_max_width(width);
+        let drawn = card(ui, |ui| {
+            let t = tokens(ui);
+            ui.horizontal(|ui| {
+                crate::ui::icon::icon(ui, Icon::Shield, t.text);
+                ui.label(
+                    RichText::new(tr.t("ai.settings.nir.title"))
+                        .font(bold_font(ui, TEXT_H2))
+                        .color(t.text),
+                );
+            });
+            para(ui, &tr.t("ai.settings.nir.lead"), TEXT_BODY, t.text_2);
+            for key in [
+                "ai.settings.nir.fact1",
+                "ai.settings.nir.fact2",
+                "ai.settings.nir.fact3",
+            ] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(RichText::new("\u{2022}").size(TEXT_BODY).color(t.text_2));
+                    ui.add(egui::Label::new(para_text(&tr.t(key), TEXT_BODY, t.text_2)).wrap());
+                });
+            }
+        });
+        record_probe(ui, "ai-settings.not-in-release", drawn.response.rect);
+    });
+}
+
+/// The widest the one card of [`not_in_release_card`] gets (`max-width:720px`).
+const NOT_IN_RELEASE_WIDTH: f32 = 720.0;
 
 /// `margin-bottom` between blocks: `points` from the block above to the one below, whatever
 /// spacing the layout adds between items.

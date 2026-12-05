@@ -61,9 +61,11 @@ pub fn header(row: &mut TableRow<'_, '_>, label: &str, numeric_column: bool) {
 }
 
 /// A text cell in the body colour.
+/// A text cell: one line, ended with "…" when it does not fit, with the full text in a tooltip
+/// (UX review F-17).
 pub fn text(ui: &mut Ui, value: &str) {
     let t = tokens(ui);
-    ui.label(RichText::new(value).size(TEXT_BODY).color(t.text));
+    ui.add(egui::Label::new(RichText::new(value).size(TEXT_BODY).color(t.text)).truncate());
 }
 
 /// A numeric cell: right-aligned, body colour. Use it for every amount, count and rate.
@@ -135,7 +137,9 @@ fn bottom_rule(ui: &Ui, rect: Rect, color: Color32) -> (f32, Stroke) {
     (rect.bottom() - bw / 2.0, Stroke::new(bw, color))
 }
 
-/// Paints a body line's fill, its rule and, when selected, the accent bar at its left.
+/// Paints a body line's fill, its rule and, when selected, the accent bar at its left. In high
+/// contrast a selected line is also outlined all round in the accent, 2 px, so the selection never
+/// rests on a fill alone (UX review F-20).
 pub fn paint_row(ui: &Ui, rect: Rect, state: RowState) {
     let t = tokens(ui);
     let painter = ui.painter();
@@ -147,8 +151,19 @@ pub fn paint_row(ui: &Ui, rect: Rect, state: RowState) {
     if state.selected {
         let bar = Rect::from_min_size(rect.min, vec2(SELECTED_BAR, rect.height()));
         painter.rect_filled(bar, 0.0, t.accent);
+        if kind(ui) == crate::theme::ThemeKind::HighContrast {
+            painter.rect_stroke(
+                rect,
+                0.0,
+                Stroke::new(SELECTED_OUTLINE_HC, t.accent),
+                egui::StrokeKind::Inside,
+            );
+        }
     }
 }
+
+/// The width of the outline round a selected line in high contrast (UX review F-20).
+pub const SELECTED_OUTLINE_HC: f32 = 2.0;
 
 /// Paints a total line's rules: one in `text-2` along its top, the theme's border width
 /// (`border-top:var(--bw)`), and a 3 px double one along its bottom (`3px double`, the same in
@@ -182,7 +197,8 @@ pub fn paint_cell_rule(ui: &Ui, rect: Rect) {
 }
 
 /// Paints `text` in `font` and `color`, vertically centred in `rect` (less its bottom rule of
-/// `rule` points), placed by `place`. The text is clipped to `rect`.
+/// `rule` points), placed by `place`. Text wider than the cell ends in "…" and the full text shows
+/// in a tooltip while the pointer is over the cell (UX review F-17); nothing is cut mid-glyph.
 pub fn paint_cell_text(
     ui: &Ui,
     rect: Rect,
@@ -192,7 +208,12 @@ pub fn paint_cell_text(
     color: Color32,
     place: CellPlace,
 ) {
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
+    let room = match place {
+        CellPlace::Left(left) => rect.width() - left - CELL_PAD_X,
+        CellPlace::Right => rect.width() - 2.0 * CELL_PAD_X,
+    }
+    .max(0.0);
+    let (galley, clipped) = fitted_galley(ui, text, font, color, room);
     let y = rect.top() + (rect.height() - rule - galley.size().y) / 2.0;
     let x = match place {
         CellPlace::Left(left) => rect.left() + left,
@@ -201,6 +222,43 @@ pub fn paint_cell_text(
     ui.painter()
         .with_clip_rect(rect)
         .galley(pos2(x, y), galley, color);
+    if clipped && ui.rect_contains_pointer(rect) {
+        let id = ui
+            .scope_id()
+            .with(("cell-tip", rect.min.x.to_bits(), rect.min.y.to_bits()));
+        egui::Tooltip::always_open(
+            ui.ctx().clone(),
+            ui.layer_id(),
+            id,
+            egui::PopupAnchor::Pointer,
+        )
+        .show(|ui| ui.label(text));
+    }
+}
+
+/// `text` laid out on one line no wider than `room`: as it is when it fits, otherwise cut at a
+/// glyph boundary and ended with "…". The flag says whether it was cut.
+pub fn fitted_galley(
+    ui: &Ui,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    room: f32,
+) -> (std::sync::Arc<egui::Galley>, bool) {
+    let whole = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), color);
+    if whole.size().x <= room + 0.5 {
+        return (whole, false);
+    }
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap = egui::text::TextWrapping {
+        max_width: room,
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('\u{2026}'),
+    };
+    (ui.painter().layout_job(job), true)
 }
 
 /// Where [`paint_cell_text`] puts its text.

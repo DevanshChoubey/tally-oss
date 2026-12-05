@@ -13,10 +13,25 @@
 //!   from 1-8-2016 (comtax.wb.gov.in Ptax-Schedule-New_(w.e.f._1-4-2014).pdf): up to Rs 10,000
 //!   nil; to Rs 15,000 Rs 110; to Rs 25,000 Rs 130; to Rs 40,000 Rs 150; above Rs 200.
 //!
-//! Not built (Unsupported): every other state (Karnataka: ctax.kar.nic.in refused the
-//! connection, gst.kar.nic.in did not resolve and indiacode.nic.in answered 403; Tamil Nadu and
-//! the rest: no primary source reached); a Gujarat employee for part of a month; a Maharashtra
-//! employee whose gender is not recorded as male or female.
+//! Read 2026-12-01:
+//! * Karnataka: Commercial Taxes Department's Professional Tax FAQ
+//!   (ptax.karnataka.gov.in/ptemployer/FAQ). FAQ 1: a monthly gross income of less than
+//!   Rs 25,000 is exempt with effect from 01/04/2023; FAQ 18: PT applies from Rs 25,000; the
+//!   page's notice: Feb-2026 is deducted at Rs 300 per employee instead of Rs 200 (Notification
+//!   DPAL 08 SHASANA 2025 of 15-04-2025). No other February's amount is given, and no month of
+//!   Rs 200 is dated, so Rs 25,000 and above is worked from December 2026 (when it was read) and
+//!   for February 2026.
+//! * Telangana: First Schedule entry 1 of the Telangana Tax on Professions, Trades, Callings and
+//!   Employments Act, 1987, "as amended upto date" (tgct.gov.in APPTSchedule.aspx): up to
+//!   Rs 15,000 nil; Rs 15,001 to Rs 20,000 Rs 150 a month; above Rs 20,000 Rs 200 a month. The
+//!   page gives no date from which the entry applies, so months before December 2026 (when it
+//!   was read) are refused.
+//!
+//! Not built (Unsupported): every other state, among them Assam (tax.assam.gov.in's rate page
+//! gives slabs from 15-10-2014; a revision from 1-4-2025 is reported by secondary sources only)
+//! and Tamil Nadu (levied half-yearly by each local body); Karnataka at Rs 25,000 and above
+//! before December 2026 (except February 2026) or in a later February, and before 1-4-2023; Telangana before December 2026; a Gujarat employee for part of a month;
+//! a Maharashtra employee whose gender is not recorded as male or female.
 
 use ledgerly_core::{Date, Outcome, Paise, StateCode};
 use serde::{Deserialize, Serialize};
@@ -31,6 +46,10 @@ pub const MAHARASHTRA: u8 = 27;
 pub const GUJARAT: u8 = 24;
 /// West Bengal's state code.
 pub const WEST_BENGAL: u8 = 19;
+/// Karnataka's state code.
+pub const KARNATAKA: u8 = 29;
+/// Telangana's state code.
+pub const TELANGANA: u8 = 36;
 
 /// One employee's professional tax for one month.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,10 +99,12 @@ pub fn professional_tax(input: &PtInput) -> Outcome<PtAmount> {
         MAHARASHTRA => maharashtra(input),
         GUJARAT => gujarat(input),
         WEST_BENGAL => west_bengal(input),
+        KARNATAKA => karnataka(input),
+        TELANGANA => telangana(input),
         other => Outcome::unsupported(
             what,
             format!(
-                "no primary source for the professional tax slabs of state {other:02} was reached; work it by hand"
+                "the rule pack holds no professional tax slabs for state {other:02} (see PARITY-GAPS for the sources tried); work it by hand"
             ),
         ),
     }
@@ -162,5 +183,53 @@ fn west_bengal(input: &PtInput) -> Outcome<PtAmount> {
         value(150, "25,001 to 40,000")
     } else {
         value(200, "above 40,000")
+    }
+}
+
+fn karnataka(input: &PtInput) -> Outcome<PtAmount> {
+    let what = "Professional Tax";
+    if input.from < date!(2023 - 04 - 01) {
+        return Outcome::unsupported(what, "Karnataka slabs before 1-4-2023 were not read");
+    }
+    if input.wages < rs(25_000) {
+        return value(0, "below 25,000");
+    }
+    let february = input.from.month() == Month::February;
+    if february && input.from.year() == 2026 {
+        return value(300, "25,000 and above (February 2026)");
+    }
+    if february {
+        return Outcome::unsupported(
+            what,
+            format!(
+                "Karnataka's amount for February {} was not read (only February 2026's, Rs 300); work it by hand",
+                input.from.year()
+            ),
+        );
+    }
+    if input.from < date!(2026 - 12 - 01) {
+        return Outcome::unsupported(
+            what,
+            "Karnataka's FAQ dates no Rs 200 month; months before December 2026, when it was read, are not worked (except February 2026)",
+        );
+    }
+    value(200, "25,000 and above")
+}
+
+fn telangana(input: &PtInput) -> Outcome<PtAmount> {
+    let what = "Professional Tax";
+    if input.from < date!(2026 - 12 - 01) {
+        return Outcome::unsupported(
+            what,
+            "Telangana's schedule gives no date from which its slabs apply; months before December 2026, when it was read, are not worked",
+        );
+    }
+    let w = input.wages;
+    if w <= rs(15_000) {
+        value(0, "up to 15,000")
+    } else if w <= rs(20_000) {
+        value(150, "15,001 to 20,000")
+    } else {
+        value(200, "above 20,000")
     }
 }

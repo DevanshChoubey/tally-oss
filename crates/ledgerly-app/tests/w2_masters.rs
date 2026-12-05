@@ -280,17 +280,19 @@ fn a_valid_gstin_passes_and_surrounding_spaces_do_not_matter() {
 }
 
 #[test]
-fn a_wrong_check_character_names_the_expected_one() {
+fn a_wrong_check_character_says_what_to_check_and_never_names_the_expected_one() {
     // provenance: derived. The first 14 characters of GSTIN_VALID carry the check character W, so
-    // changing the 15th to X must fail, and the message must say W was expected and X was typed.
+    // changing the 15th to X must fail. Round s29 (UX review F-32, copy guide): the message says
+    // to re-check the GSTIN against the registration certificate and never names the expected
+    // character, which would invite editing it until the message goes and hide the real typo.
     let typo = "29ABCDE1234F1ZX";
     match view::check_gstin(typo) {
         GstinCheck::Invalid(reason) => {
-            // The wording follows the mock (index.html masters.gstin-error): "should be W, not X".
-            assert!(
-                reason.contains("should be W, not X"),
-                "reason was: {reason}"
+            assert_eq!(
+                reason,
+                "This GSTIN doesn't pass the check. Re-check it against the registration certificate."
             );
+            assert!(!reason.contains("should be"), "reason was: {reason}");
         }
         other @ (GstinCheck::Empty | GstinCheck::Valid) => {
             panic!("expected Invalid, got {other:?}")

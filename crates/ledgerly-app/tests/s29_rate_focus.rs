@@ -261,6 +261,14 @@ fn enter() -> egui::Event {
 
 /// The screen on line 1's Rate, the item and quantity given and the rate left empty.
 fn on_an_empty_rate(name: &str) -> (ItemInvoiceScreen, AppCtx) {
+    let (mut screen, app) = on_the_quantity(name);
+    screen.submit(&app.books.as_ref().unwrap().masters);
+    assert_eq!(screen.focus(), Field::Rate(0));
+    (screen, app)
+}
+
+/// The screen on line 1's Qty, with the item and the quantity given.
+fn on_the_quantity(name: &str) -> (ItemInvoiceScreen, AppCtx) {
     let (worker, books) = setup(name);
     let fy = FinancialYear::april(2026).unwrap();
     let Outcome::Value(mut screen) = ItemInvoiceScreen::open(
@@ -287,8 +295,6 @@ fn on_an_empty_rate(name: &str) -> (ItemInvoiceScreen, AppCtx) {
     screen.set_item_text(0, "widget");
     screen.submit(m);
     "10".clone_into(&mut screen.draft_mut().rows[0].qty_text);
-    screen.submit(m);
-    assert_eq!(screen.focus(), Field::Rate(0));
     let app = AppCtx {
         books: Some(books),
         api: Some(worker),
@@ -339,4 +345,42 @@ fn after_a_refused_rate_typing_reaches_the_rate() {
     );
     run(&ctx, &mut screen, &mut app, Vec::new());
     assert_eq!(screen.draft().rows[0].rate_text, "1000");
+}
+
+/// Round s30, UX review F-23: digits sent with the Enter that moves from the rate to the next
+/// field, or a frame each after it, are not lost, as on the other vouchers
+/// (`s29_enter_then_type.rs`).
+#[test]
+fn digits_typed_with_enter_reach_the_next_cell() {
+    for at_once in [true, false] {
+        let ctx = context();
+        let name = if at_once {
+            "ahead_once"
+        } else {
+            "ahead_frames"
+        };
+        let (mut screen, mut app) = on_the_quantity(name);
+        for _ in 0..4 {
+            run(&ctx, &mut screen, &mut app, Vec::new());
+        }
+        let typed: Vec<egui::Event> = ["1", "2", "3"]
+            .iter()
+            .map(|t| egui::Event::Text((*t).to_owned()))
+            .collect();
+        if at_once {
+            let mut events = vec![enter()];
+            events.extend(typed);
+            run(&ctx, &mut screen, &mut app, events);
+        } else {
+            run(&ctx, &mut screen, &mut app, vec![enter()]);
+            for one in typed {
+                run(&ctx, &mut screen, &mut app, vec![one]);
+            }
+        }
+        for _ in 0..4 {
+            run(&ctx, &mut screen, &mut app, Vec::new());
+        }
+        assert_eq!(screen.draft_mut().rows[0].rate_text, "123", "{at_once}");
+        assert_eq!(screen.focus(), Field::Rate(0));
+    }
 }

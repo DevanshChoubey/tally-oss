@@ -292,8 +292,9 @@ fn amounts_use_indian_grouping_and_say_dr_or_cr() {
     assert_eq!(cell_text(&cr(ASSETS_PAISE)), "12,34,567.00 Cr");
     // derived: 15_000_000 paise = 150_000.00 rupees = 1,50,000.00.
     assert_eq!(cell_text(&dr(CASH_PAISE)), "1,50,000.00 Dr");
-    // derived: zero is 0.00 and still carries a side word (no colour-only signal, spec 7).
-    assert_eq!(cell_text(&dr(0)), "0.00 Dr");
+    // Round s29 (UX review F-36): a zero has no Dr or Cr side and is an em dash, not a
+    // colour; the product's help documents no zero display (provenance in tests/s29_numbers.rs).
+    assert_eq!(cell_text(&dr(0)), "\u{2014}");
     assert_eq!(
         amount_text(SignedAmount::cr(Paise::new(5))),
         "0.05 Cr",
@@ -312,10 +313,11 @@ fn signed_quantity_text_date_and_empty_cells() {
     );
     assert_eq!(cell_text(&ViewCell::Text("Opening".to_owned())), "Opening");
     assert_eq!(cell_text(&ViewCell::Empty), "");
-    // derived: 2025-04-01 is 1 April 2025, written DD-Mon-YYYY like the report column labels.
+    // derived: 2025-04-01 is 1 April 2025, written in the one display format of round s29 (UX
+    // review F-40, the mock's `fmtDate`): day, month abbreviation, year.
     assert_eq!(
         cell_text(&ViewCell::Date(date!(2025 - 04 - 01))),
-        "01-Apr-2025"
+        "1 Apr 2025"
     );
 }
 
@@ -348,23 +350,24 @@ fn an_unsupported_cell_shows_words_and_no_figure() {
 
 #[test]
 fn dates_and_periods_read_like_the_report_column_labels() {
-    // derived: ledgerly-reports labels a period `01-Apr-2025 to 31-Mar-2026` (params.rs docs).
-    assert_eq!(date_text(date!(2026 - 03 - 31)), "31-Mar-2026");
-    assert_eq!(period_text(fy_2025()), "01-Apr-2025 to 31-Mar-2026");
+    // derived: one display format for a shown date since round s29 (UX review F-40, the mock's
+    // `fmtDate`, "21 Nov 2026"): the day without a leading zero, the month abbreviation, the year.
+    assert_eq!(date_text(date!(2026 - 03 - 31)), "31 Mar 2026");
+    assert_eq!(period_text(fy_2025()), "1 Apr 2025 to 31 Mar 2026");
     // derived: every month abbreviation, January to December.
     let months = [
-        (date!(2025 - 01 - 05), "05-Jan-2025"),
-        (date!(2025 - 02 - 05), "05-Feb-2025"),
-        (date!(2025 - 03 - 05), "05-Mar-2025"),
-        (date!(2025 - 04 - 05), "05-Apr-2025"),
-        (date!(2025 - 05 - 05), "05-May-2025"),
-        (date!(2025 - 06 - 05), "05-Jun-2025"),
-        (date!(2025 - 07 - 05), "05-Jul-2025"),
-        (date!(2025 - 08 - 05), "05-Aug-2025"),
-        (date!(2025 - 09 - 05), "05-Sep-2025"),
-        (date!(2025 - 10 - 05), "05-Oct-2025"),
-        (date!(2025 - 11 - 05), "05-Nov-2025"),
-        (date!(2025 - 12 - 05), "05-Dec-2025"),
+        (date!(2025 - 01 - 05), "5 Jan 2025"),
+        (date!(2025 - 02 - 05), "5 Feb 2025"),
+        (date!(2025 - 03 - 05), "5 Mar 2025"),
+        (date!(2025 - 04 - 05), "5 Apr 2025"),
+        (date!(2025 - 05 - 05), "5 May 2025"),
+        (date!(2025 - 06 - 05), "5 Jun 2025"),
+        (date!(2025 - 07 - 05), "5 Jul 2025"),
+        (date!(2025 - 08 - 05), "5 Aug 2025"),
+        (date!(2025 - 09 - 05), "5 Sep 2025"),
+        (date!(2025 - 10 - 05), "5 Oct 2025"),
+        (date!(2025 - 11 - 05), "5 Nov 2025"),
+        (date!(2025 - 12 - 05), "5 Dec 2025"),
     ];
     for (d, text) in months {
         assert_eq!(date_text(d), text);

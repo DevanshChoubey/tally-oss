@@ -176,7 +176,13 @@ impl BillsPendingScreen {
                         crate::ui::skeleton::table(
                             ui,
                             &crate::ui::skeleton::loading(&title),
-                            &[crate::ui::skeleton::Col::text(1.0, 0.7), crate::ui::skeleton::Col::text(1.0, 0.6), crate::ui::skeleton::Col::text(3.0, 0.55), crate::ui::skeleton::Col::figure(1.0, 0.6), crate::ui::skeleton::Col::figure(1.0, 0.6)],
+                            &[
+                                crate::ui::skeleton::Col::text(1.0, 0.7),
+                                crate::ui::skeleton::Col::text(1.0, 0.6),
+                                crate::ui::skeleton::Col::text(3.0, 0.55),
+                                crate::ui::skeleton::Col::figure(1.0, 0.6),
+                                crate::ui::skeleton::Col::figure(1.0, 0.6),
+                            ],
                             8,
                         );
                     });
@@ -186,9 +192,9 @@ impl BillsPendingScreen {
                     ui.add_space(10.0);
                     para(
                         ui,
-                        &self.tr.lit(
-                            "A negative pending quantity is a bill made before its goods. The list comes from the stock engine.",
-                        ),
+                        &self
+                            .tr
+                            .lit("A negative pending quantity is a bill made before its goods."),
                         TEXT_META,
                         tokens(ui).text_2,
                     );

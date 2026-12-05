@@ -475,7 +475,12 @@ fn with_ai_out_of_the_release_ctrl_enter_opens_no_form() {
     ledgerly_app::release::set_ai_enabled(false);
     let (mut app, _path) = cloud_app("s21-app-form-off.ledgerly", MemoryVault::default(), true);
     let mut screen = AiSettingsScreen::default();
-    let _ = settle_on(&mut screen, &mut app, "Off");
+    // Without AI the page is one card that says so (UX review F-30), and nothing to edit.
+    let _ = settle_on(
+        &mut screen,
+        &mut app,
+        "AI assistance is not in this version",
+    );
     let text = frame(&mut screen, &mut app, &[(Key::Enter, Modifiers::COMMAND)]);
     assert!(!screen.editing_provider());
     assert!(!text.contains("Change provider or key"), "{text}");

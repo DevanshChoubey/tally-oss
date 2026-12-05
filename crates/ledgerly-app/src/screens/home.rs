@@ -204,31 +204,35 @@ pub struct HomeData {
 pub struct KpiView {
     /// Tile title.
     pub label: String,
-    /// The figure with its rupee sign, or the unsupported words.
+    /// The figure with its rupee sign, or an em dash when the engine gives no figure.
     pub value_text: String,
-    /// The footnote, or for an unsupported tile the reason.
+    /// The footnote, or for a tile with no figure the engine's reason.
     pub footnote_text: String,
-    /// `true` when `value_text` is a figure, `false` when it is the unsupported words.
+    /// `true` when `value_text` is a figure, `false` when it is the em dash.
     pub supported: bool,
 }
 
-/// The text of a tile's figure: `₹12,34,567.00` for a value, "Not supported yet" otherwise.
+/// The text of a tile's figure: `₹12,34,567.00` for a value, an em dash otherwise.
 #[must_use]
 pub fn value_text(value: &Outcome<Paise>) -> String {
     value_text_in(value, &Tr::default())
 }
 
-/// The text of a tile's figure in `tr`: the figure, or the unsupported words in that language.
+/// The text of a tile's figure in `tr`: the figure, or an em dash when the engine gives none. A
+/// figure the engine cannot give yet is a gap in the product, not a problem with the books, so it
+/// is a muted dash, not red words (UX review F-29).
 #[must_use]
-pub fn value_text_in(value: &Outcome<Paise>, tr: &Tr) -> String {
+pub fn value_text_in(value: &Outcome<Paise>, _tr: &Tr) -> String {
     match value {
         Outcome::Value(amount) => format!("\u{20B9}{}", format_inr(*amount)),
-        Outcome::Unsupported(_) => tr.t("home.not_supported"),
+        Outcome::Unsupported(_) => crate::ui::format::EMPTY.to_owned(),
     }
 }
 
-/// The view of one tile. An unsupported tile shows the reason instead of its footnote, so the
-/// user learns why the number is missing.
+/// The view of one tile. A tile with no figure shows the engine's reason instead of its footnote,
+/// so the user learns why the number is missing; the figure itself is a muted dash (UX review
+/// F-29), since the reason may be a feature still to come or the books themselves (a balance on
+/// the unusual side).
 #[must_use]
 pub fn kpi_view_in(kpi: &Kpi, tr: &Tr) -> KpiView {
     let (footnote_text, supported) = match &kpi.value {
@@ -487,6 +491,9 @@ pub enum AiPanel {
     /// The assistant is not built, or its tier is not set: a labelled placeholder that runs
     /// nothing.
     Placeholder,
+    /// This release has no assistant (`crate::release::ai_enabled` is false): nothing about AI
+    /// is drawn, not even the note that it is off (UX review F-29, release scope).
+    NotInRelease,
 }
 
 /// The AI panel for the company's AI tier (`AppCtx::ai_tier`). Only `Off` hides the AI area;
@@ -647,6 +654,9 @@ pub struct HomeScreen {
     review: Option<QueuePanel>,
     /// Why the review queue could not be read, when it could not.
     review_error: Option<String>,
+    /// Whether the last frame drew the review card: only with the assistant on, so the key bar
+    /// names J and K only when there is a list to move through (UX review F-29).
+    review_drawn: bool,
     /// Why the KPIs could not be refreshed, when they could not.
     notice: Option<String>,
     /// Where each KPI tile was drawn in the last frame, in order. Empty when no tile was drawn.
@@ -679,6 +689,7 @@ impl HomeScreen {
             review_latest: Latest::default(),
             review: None,
             review_error: None,
+            review_drawn: false,
             notice: None,
             tile_rects: Vec::new(),
             head: None,
@@ -925,7 +936,7 @@ impl Screen for HomeScreen {
             .filter(|(keys, _)| !key_kind(keys).is_some_and(crate::permits::entry_hidden))
             .map(|(keys, label)| KeyHint::new(*keys, tr.t(label)))
             .collect();
-        if self.review.as_ref().is_some_and(|p| !p.rows.is_empty()) {
+        if self.review_drawn && self.review.as_ref().is_some_and(|p| !p.rows.is_empty()) {
             keys.push(KeyHint::new("J / K", tr.t("home.keys.review_list")));
             keys.push(KeyHint::new("Enter", tr.t("common.open")));
         }
@@ -989,7 +1000,12 @@ impl Screen for HomeScreen {
                 new_company_line(&self.data.company_name, fy)
             },
         );
-        let ai = ai_panel(crate::release::effective_tier(ctx.ai_tier));
+        let ai = if crate::release::ai_enabled() {
+            ai_panel(crate::release::effective_tier(ctx.ai_tier))
+        } else {
+            AiPanel::NotInRelease
+        };
+        self.review_drawn = ai == AiPanel::Placeholder;
         let tiles = self.tile_items();
         let mut chosen = draw::Chosen::default();
         let mut rects = Vec::new();

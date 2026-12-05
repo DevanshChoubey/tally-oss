@@ -176,3 +176,76 @@ pub fn focus_after(ctx: &Context, form: Id, id: Id) -> bool {
         None => false,
     }
 }
+
+/// The frames keys are held for at most while the keyboard is on its way, so a field that never
+/// takes the keyboard cannot swallow them: after these the keys go to whatever has it.
+const MOST_FRAMES_HELD: u8 = 8;
+
+/// Keys typed while the keyboard is on its way to the next field (UX review F-23).
+///
+/// egui gives a field the keyboard one frame after it is asked for, and a screen asks only once
+/// it has seen the Enter that moves on, so the keys a typist sends straight after Enter reach no
+/// field and are lost. A screen calls [`TypeAhead::begin`] first thing every frame: the keys after
+/// an Enter or a Tab, and every key while the keyboard has not reached the field the screen
+/// wants, are held, and they are handed back, in the order they were typed, on the first frame the
+/// keyboard is there.
+#[derive(Debug, Clone, Default)]
+pub struct TypeAhead {
+    held: Vec<egui::Event>,
+    /// An Enter or a Tab went through and the keyboard has not yet reached the field it wants.
+    armed: bool,
+    waited: u8,
+}
+
+impl TypeAhead {
+    /// Holds or hands back this frame's keys. `settled` is whether the keyboard is on the field
+    /// the screen wants (as the last frame drew it). Call before anything reads keys.
+    pub fn begin(&mut self, ctx: &Context, settled: bool) {
+        let armed = ctx.input_mut(|i| {
+            let incoming = std::mem::take(&mut i.events);
+            let (typed, other): (Vec<egui::Event>, Vec<egui::Event>) =
+                incoming.into_iter().partition(is_typing);
+            i.events = other;
+            if self.armed && !settled && self.waited < MOST_FRAMES_HELD {
+                self.held.extend(typed);
+                self.waited = self.waited.saturating_add(1);
+                return true;
+            }
+            let mut queue = std::mem::take(&mut self.held);
+            queue.extend(typed);
+            self.waited = 0;
+            let cut = queue.iter().position(moves_on);
+            self.armed = cut.is_some();
+            self.held = queue.split_off(cut.map_or(queue.len(), |at| at + 1));
+            i.events.extend(queue);
+            self.armed
+        });
+        if armed {
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// A key or typed text, also from an input method (Hindi and other Indic keyboards commit their
+/// text that way): what a field takes.
+pub(crate) fn is_typing(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Text(_)
+            | egui::Event::Key { .. }
+            | egui::Event::Paste(_)
+            | egui::Event::Ime(_)
+    )
+}
+
+/// An Enter or a Tab pressed: a key that may move the keyboard to another field.
+fn moves_on(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: Key::Enter | Key::Tab,
+            pressed: true,
+            ..
+        }
+    )
+}

@@ -503,7 +503,7 @@ fn a_statutory_head_on_flat_rate_shows_the_apis_refusal() {
     assert!(
         has(
             &painted,
-            "From the rule pack: the slab of the employee's professional tax state for the month's salary (Maharashtra, Gujarat and West Bengal; other states are refused)."
+            "From the rule pack: the slab of the employee's professional tax state for the month's salary (Maharashtra, Gujarat, West Bengal, Karnataka and Telangana; other states are refused)."
         ),
         "{painted:?}"
     );

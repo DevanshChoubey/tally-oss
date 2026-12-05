@@ -264,7 +264,10 @@ fn company_script(file: &str) -> Vec<Event> {
         key(Key::Enter),
         Event::Text("Godavari Drip & Pump Works".to_owned()),
     ];
-    events.extend([key(Key::Tab), key(Key::Tab)]);
+    // Type starts empty; Enter chooses it and moves to City.
+    events.push(key(Key::Tab));
+    events.push(Event::Text("Partnership".to_owned()));
+    events.push(key(Key::Enter));
     events.push(Event::Text("Pune".to_owned()));
     events.push(key(Key::Tab));
     // index.html:1868, the mock's GSTIN; its first two digits fill the state.
@@ -609,4 +612,72 @@ fn option_cards_of_a_row_are_one_height() {
     w.script(vec![]);
     let again = [height(&w, 0), height(&w, 1), height(&w, 2), height(&w, 3)];
     assert_eq!(first, again, "the card heights move from frame to frame");
+}
+
+/// The first text `painted` drew that reads exactly `text`.
+fn text_rect(painted: &Painted, text: &str) -> Rect {
+    painted
+        .texts
+        .iter()
+        .find(|(t, _, _)| t == text)
+        .map_or_else(|| panic!("no text {text:?} was painted"), |(_, r, _)| *r)
+}
+
+#[test]
+fn the_state_hint_sits_under_state_and_the_gstin_keeps_its_own() {
+    // UX review F-11 (shots/91-setup-company.png): "Choose the state." was drawn under the GSTIN.
+    // derived: each message sits under its own field. With no state chosen, "Choose the state."
+    // starts where the State label starts and below it; the blank GSTIN keeps its own hint
+    // (setup.hint.gstin_blank) where the GSTIN label starts.
+    let mut w = Wizard::new();
+    let painted = w.script(vec![key(Key::Enter)]);
+    assert_eq!(w.bar_name(), "Setup, step 2 of 5");
+    let state = text_rect(&painted, "State");
+    let gstin = text_rect(&painted, "GSTIN");
+    let state_hint = text_rect(&painted, "Choose the state.");
+    let gstin_hint = text_rect(
+        &painted,
+        "Leave blank if the business is not registered for GST yet.",
+    );
+    assert!(
+        (state_hint.min.x - state.min.x).abs() < 1.0,
+        "{state_hint:?} {state:?}"
+    );
+    assert!(state_hint.min.y > state.max.y);
+    assert!(
+        (gstin_hint.min.x - gstin.min.x).abs() < 1.0,
+        "{gstin_hint:?} {gstin:?}"
+    );
+}
+
+#[test]
+fn a_disabled_continue_says_why_beside_it() {
+    // UX review F-11: "Continue is disabled with no reason given"; the review asks for a one-line
+    // reason next to it in 12 point muted text. derived: on Company with no name, the reason is
+    // the step's first block, "Type a name for the company." (setup.notice.type_name), on the
+    // button's line and to its left.
+    let mut w = Wizard::new();
+    let painted = w.script(vec![key(Key::Enter)]);
+    let button: Rect = w.probe("setup.continue");
+    let reason: Rect = w.probe("setup.continue_reason");
+    assert!(
+        painted
+            .texts_in(reason)
+            .contains(&"Type a name for the company."),
+        "{reason:?} {:?}",
+        painted
+            .texts
+            .iter()
+            .filter(|(t, _, _)| t.contains("name"))
+            .collect::<Vec<_>>()
+    );
+    assert!(reason.max.x <= button.min.x + 0.5, "{reason:?} {button:?}");
+    assert!(reason.center().y > button.min.y && reason.center().y < button.max.y);
+    // Once the name is typed, the line moves on to the next block, the state.
+    let painted = w.script(vec![Event::Text("Godavari Drip & Pump Works".to_owned())]);
+    let reason: Rect = w.probe("setup.continue_reason");
+    assert_eq!(
+        painted.texts_in(reason),
+        ["Choose the state the company is in."]
+    );
 }

@@ -49,6 +49,7 @@ mod mock;
 mod model;
 mod remote;
 mod text;
+mod type_filter;
 mod voucher_view;
 
 use std::path::PathBuf;
@@ -139,6 +140,8 @@ enum KeyCmd {
     ToggleDetail,
     EditDate,
     EditPeriod,
+    /// F4 in the day book: one voucher type.
+    ChooseType,
     ApplyPeriod,
     CancelPeriod,
     Export,
@@ -309,6 +312,8 @@ pub struct ReportViewScreen {
     selected: usize,
     scroll_pending: bool,
     period_edit: Option<PeriodEdit>,
+    /// The day book's voucher type (F4).
+    types: type_filter::TypeFilter,
     notice: Option<Notice>,
     /// Present only for a worker-mode screen (see [`ReportSource::worker`]).
     worker: Option<WorkerRun>,
@@ -360,6 +365,7 @@ impl ReportViewScreen {
             selected: 0,
             scroll_pending: false,
             period_edit: None,
+            types: type_filter::TypeFilter::default(),
             notice: None,
             worker: None,
             footer: None,
@@ -413,6 +419,7 @@ impl ReportViewScreen {
             selected: 0,
             scroll_pending: false,
             period_edit: None,
+            types: type_filter::TypeFilter::default(),
             notice: None,
             worker: Some(WorkerRun {
                 engine,
@@ -962,6 +969,7 @@ impl ReportViewScreen {
             KeyCmd::ToggleDetail => self.toggle_detail(),
             KeyCmd::EditDate => self.open_date_editor(),
             KeyCmd::EditPeriod => self.open_period_editor(),
+            KeyCmd::ChooseType => self.types.wanted = true,
             KeyCmd::ApplyPeriod => self.apply_period_edit(),
             KeyCmd::CancelPeriod => self.cancel_period_edit(),
             KeyCmd::Export => self.export_wanted = true,
@@ -1039,7 +1047,7 @@ impl ReportViewScreen {
             page_head_with(
                 ui,
                 &title,
-                |ui| draw_sub_parts(ui, &day_book::subtitle_parts(period)),
+                |ui| draw_sub_parts(ui, &day_book::subtitle_of_type(period, self.types.name())),
                 |ui| {
                     let size = egui::vec2(tab_strip_width(ui, &labels), ui.available_height());
                     tab_clicked = ui
@@ -1108,6 +1116,7 @@ impl ReportViewScreen {
             None => {}
         }
         self.draw_period_editor(ui);
+        self.draw_type_list(ui);
     }
 
     /// The head of a report drawn to the mock: tabs for the audit screen and the outstanding
@@ -1302,7 +1311,7 @@ impl ReportViewScreen {
         if self.print.preview().is_some() {
             return self.draw_print_preview(ui);
         }
-        let keys = read_keys(ui.ctx(), self.period_edit.is_some(), self.look());
+        let keys = self.take_keys(ui.ctx());
         let mut action = ScreenAction::Stay;
         for cmd in &keys {
             if let ScreenAction::Push(screen) = self.run(*cmd) {
@@ -1459,7 +1468,9 @@ impl ReportViewScreen {
             // The empty day book is a card with its voucher buttons, the footnote under it.
             let (chosen, foot) = egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)
-                .show(ui, |ui| day_book::draw_empty(ui, &self.report))
+                .show(ui, |ui| {
+                    day_book::draw_empty(ui, &self.report, self.types.name())
+                })
                 .inner;
             self.footer = Some(foot);
             self.open_wanted = chosen;
@@ -1528,13 +1539,15 @@ impl ReportViewScreen {
         let t = crate::ui::tokens(ui);
         for line in &self.report.notes {
             // A note the catalogue knows reads in the screen's language; others stay as written.
+            // A date in it reads as every shown date does (UX review F-40).
             ui.label(
-                egui::RichText::new(crate::i18n::lit(line))
+                egui::RichText::new(crate::ui::format::dates_in_text(&crate::i18n::lit(line)))
                     .size(crate::theme::TEXT_META)
                     .color(t.text_3),
             );
         }
-        if look == Look::DayBook {
+        // The AI badge sentence only in a release with the assistant (UX review F-24).
+        if look == Look::DayBook && crate::release::ai_enabled() {
             note(
                 ui,
                 NoteKind::Info,
@@ -1733,6 +1746,9 @@ fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
         if look == Look::Mock(mock::Mock::Trial) && i.consume_key(Modifiers::NONE, Key::F10) {
             out.push(KeyCmd::BudgetVariance);
         }
+        if look == Look::DayBook && i.consume_key(Modifiers::NONE, Key::F4) {
+            out.push(KeyCmd::ChooseType);
+        }
         for (modifiers, key, cmd) in table {
             if i.consume_key(modifiers, key) {
                 out.push(cmd);
@@ -1743,6 +1759,16 @@ fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
 }
 
 impl Screen for ReportViewScreen {
+    fn voucher_under_cursor(&self) -> Option<ledgerly_core::VoucherId> {
+        if self.period_edit.is_some() || self.types.is_open() || self.print.preview().is_some() {
+            return None;
+        }
+        match self.shown().rows.get(self.selected)?.key {
+            Some(ViewKey::Voucher(id)) => Some(id),
+            Some(_) | None => None,
+        }
+    }
+
     fn cursor_label(&self, _ctx: &AppCtx) -> Option<String> {
         let row = self.selected_row()?;
         // A voucher line is named by its voucher number (its label is the other ledger's name,
@@ -1817,7 +1843,13 @@ impl Screen for ReportViewScreen {
     }
 
     fn sidebar_title(&self, tr: &crate::i18n::Tr) -> String {
-        self.origin.clone().unwrap_or_else(|| self.title(tr))
+        if let Some(origin) = &self.origin {
+            return origin.clone();
+        }
+        match self.look() {
+            Look::Mock(mock::Mock::Outstanding { .. }) => tr.t("sidebar.outstanding"),
+            Look::BalanceSheet | Look::DayBook | Look::Mock(_) | Look::Generic => self.title(tr),
+        }
     }
 
     fn key_bar_name(&self, tr: &crate::i18n::Tr) -> String {
@@ -1857,7 +1889,10 @@ impl Screen for ReportViewScreen {
             Look::DayBook => vec![
                 KeyHint::new("J / K", crate::i18n::lit("Move")),
                 KeyHint::new("Enter", crate::i18n::lit("Open voucher")),
+                KeyHint::new("Alt+X", crate::i18n::lit("Cancel")),
+                KeyHint::new("Alt+D", crate::i18n::lit("Delete")),
                 KeyHint::new("F2", crate::i18n::lit("Date")),
+                KeyHint::new("F4", crate::i18n::lit("Voucher type")),
                 KeyHint::new("Esc", crate::i18n::lit("Back")),
             ],
             Look::Mock(m) => m
@@ -1880,6 +1915,7 @@ impl Screen for ReportViewScreen {
         self.tick(ctx.api.as_ref());
         self.poll_export();
         self.follow_side(ctx);
+        self.types.open(ctx.books.as_ref());
         let mut action = ScreenAction::Stay;
         // Ctrl+Enter alters the ledger (index.html:1620); taken before the table reads Enter.
         if self.side.ledger().is_some()

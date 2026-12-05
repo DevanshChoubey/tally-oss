@@ -44,6 +44,7 @@ const MOCK_GROUPS: [(&str, &[(Action, &str)]); 4] = [
             (Action::Help, "This map"),
             (Action::SwitchCompany, "Switch company"),
             (Action::ImportFile, "Import masters or vouchers from a file"),
+            (Action::NextRegion, "Next part of the window"),
         ],
     ),
     (

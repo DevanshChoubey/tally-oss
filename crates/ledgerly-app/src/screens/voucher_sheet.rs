@@ -13,9 +13,11 @@
     reason = "layout arithmetic in points; no figure of the books is computed here"
 )]
 
+use egui::scroll_area::ScrollAreaOutput;
 use egui::{
     Align, Align2, Area, Color32, CornerRadius, FontId, Frame, Id, InnerResponse, Layout, Margin,
-    Order, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
+    Order, Rect, Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2,
+    vec2,
 };
 
 use crate::theme::{
@@ -72,6 +74,27 @@ pub fn sheet<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R>
         .shadow(shadow_1(k))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            add(ui)
+        })
+}
+
+/// The narrowest an item table is drawn: it needs this much to show every figure.
+pub const ITEMS_MIN_WIDTH: f32 = 860.0;
+
+/// The room a voucher's sheet scrolls in (the mock scrolls its page): down when it is taller than
+/// the window, so its foot is never cut off, and across when the window is narrower than
+/// `min_width` (UX review F-18). The field typed in is scrolled into view.
+pub fn scroll<R>(
+    ui: &mut Ui,
+    min_width: f32,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> ScrollAreaOutput<R> {
+    let width = ui.available_width().max(min_width);
+    let narrow = ui.available_width() < min_width;
+    ScrollArea::new([narrow, true])
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.set_max_width(width);
             add(ui)
         })
 }
@@ -277,6 +300,19 @@ pub fn input(ui: &mut Ui, text: &mut String, spec: &InputSpec<'_>) -> Response {
             .max_rect(inner)
             .layout(Layout::left_to_right(Align::Center)),
     );
+    // A figure that is already there (the amount that balances a journal) is selected when the
+    // keyboard arrives, so the first typed character replaces it instead of appending to it.
+    // A click keeps the caret where it landed. The selection is made before the field reads this
+    // frame's keys: made after, it would select what was just typed, and the next key would
+    // replace it (UX review F-23, digits typed straight after Enter were lost).
+    let seen = spec.id.with("had-keyboard");
+    if spec.numeric {
+        // Focus can arrive between two frames, so it is noticed by comparing with the last frame.
+        let was = ui.data_mut(|d| d.get_temp::<bool>(seen)).unwrap_or(false);
+        if focused && !was && !ui.input(|i| i.pointer.any_pressed() || i.pointer.any_down()) {
+            select_all(ui.ctx(), spec.id, text.chars().count());
+        }
+    }
     let response = cell.add(
         egui::TextEdit::singleline(text)
             .id(spec.id)
@@ -293,18 +329,9 @@ pub fn input(ui: &mut Ui, text: &mut String, spec: &InputSpec<'_>) -> Response {
             .min_size(inner.size())
             .desired_width(inner.width()),
     );
-    // A figure that is already there (the amount that balances a journal) is selected when the
-    // keyboard arrives, so the first typed character replaces it instead of appending to it.
-    // A click keeps the caret where it landed.
     if spec.numeric {
-        // Focus can arrive between two frames, so it is noticed by comparing with the last frame.
-        let seen = spec.id.with("had-keyboard");
-        let was = ui.data_mut(|d| d.get_temp::<bool>(seen)).unwrap_or(false);
         let now = response.has_focus();
         ui.data_mut(|d| d.insert_temp(seen, now));
-        if now && !was && !ui.input(|i| i.pointer.any_pressed() || i.pointer.any_down()) {
-            select_all(ui.ctx(), response.id, text.chars().count());
-        }
     }
     response
 }

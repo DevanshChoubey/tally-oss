@@ -5,6 +5,7 @@
 //! Dr / Cr switch. The type-ahead list floats under the field it belongs to.
 
 use crate::i18n::Tr;
+use crate::screens::save_gate::{Gate, save_button};
 use egui::{Id, Key, Rect, Response, Ui};
 use ledgerly_core::SignedAmount;
 use ledgerly_model::Masters;
@@ -21,7 +22,6 @@ use crate::keymap::Action;
 use crate::screens::item_invoice::extras::BalanceShown;
 use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look, Total};
 use crate::theme::TEXT_BODY;
-use crate::ui::button::{ButtonKind, button_icon};
 use crate::ui::icon::Icon;
 use crate::ui::note::{NoteKind, note};
 use crate::ui::page_head::page_head_numbered;
@@ -195,7 +195,7 @@ fn amount_field(ui: &mut Ui, cx: &mut Cx<'_>, base: Id, i: usize, row: &mut Draf
         id: base.with(("amount", i)),
         field: Field::Amount(i),
         name: "Amount",
-        hint: "Amount, e.g. 1200*18%",
+        hint: "e.g. 1200*18%",
     };
     let plain = row
         .amount_text
@@ -634,29 +634,19 @@ impl VoucherEntryScreen {
             EntryKind::Payment | EntryKind::Receipt => self.balance_box(masters),
             EntryKind::Contra => self.contra_box(masters),
             EntryKind::Journal | EntryKind::Memorandum | EntryKind::ReversingJournal => {
-                self.totals_box(masters)
+                self.totals_box()
             }
         }
     }
 
-    /// The journal's foot box: "Debit total", "Credit total" and the difference. While a line is
-    /// incomplete the lines cannot be totalled, and the box says "Not computed" rather than a
-    /// figure.
-    fn totals_box(&self, masters: &Masters) -> Option<FootBox> {
+    /// The journal's foot box: "Debit total", "Credit total" and the difference, over the lines
+    /// entered so far. While an amount cannot be read the box shows an em dash, not a figure.
+    fn totals_box(&self) -> Option<FootBox> {
         if self.draft.rows.iter().all(DraftRow::is_blank) {
             return None;
         }
-        let not_computed = || "Not computed".to_owned();
-        let totals = self
-            .draft
-            .build_lines(masters, self.fy, self.books_begin)
-            .ok()
-            .and_then(|built| match built {
-                ledgerly_core::Outcome::Value((_, lines)) => {
-                    ledgerly_model::validate::LineTotals::of(&lines).ok()
-                }
-                ledgerly_core::Outcome::Unsupported(_) => None,
-            });
+        let not_computed = || crate::ui::format::EMPTY.to_owned();
+        let totals = self.draft.running_totals().ok();
         let Some(totals) = totals else {
             return Some(FootBox {
                 rows: vec![
@@ -686,9 +676,9 @@ impl VoucherEntryScreen {
         if self.contra_refused() {
             // Nothing can be transferred yet, so the engine has no figure (index.html:2161).
             return Some(FootBox {
-                rows: vec![("Transfer".to_owned(), "Not computed".to_owned())],
+                rows: vec![("Transfer".to_owned(), crate::ui::format::EMPTY.to_owned())],
                 label: "Cash after".to_owned(),
-                value: "Not computed".to_owned(),
+                value: crate::ui::format::EMPTY.to_owned(),
                 bad: false,
             });
         }
@@ -768,10 +758,10 @@ impl VoucherEntryScreen {
                     }
                 });
             }
-            Some(Notice::Info(s)) => {
+            Some(Notice::Info(s)) if !crate::screens::wire::said_by_the_notice(s) => {
                 note(ui, NoteKind::Info, s);
             }
-            None => {}
+            Some(Notice::Info(_)) | None => {}
         }
     }
 
@@ -842,28 +832,23 @@ impl VoucherEntryScreen {
         let differ = matches!(
             self.draft.kind,
             EntryKind::Journal | EntryKind::Memorandum | EntryKind::ReversingJournal
-        ) && self.totals_box(masters).is_some_and(|b| b.bad);
+        ) && self.totals_box().is_some_and(|b| b.bad);
         let mut events = Vec::new();
         let mut anchor = None;
         let mut save_clicked = false;
+        let gate =
+            if save_disabled(differ, self.contra_refused()) && self.extras.gate.shown().is_open() {
+                Gate::Shut(String::new())
+            } else {
+                self.extras.gate.shown().clone()
+            };
         let enabled = !self.confirm_discard && self.create.is_none() && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
         let want = self.focus_pending.then_some(self.focus);
         ui.add_enabled_ui(enabled, |ui| {
             page_head_numbered(ui, &title, number.as_deref(), subtitle.as_deref(), |ui| {
                 // The mock draws Save disabled while the debits and credits differ.
-                save_clicked = ui
-                    .add_enabled_ui(!save_disabled(differ, self.contra_refused()), |ui| {
-                        button_icon(
-                            ui,
-                            Some(Icon::Save),
-                            &crate::i18n::lit("Save"),
-                            save_key.as_deref(),
-                            ButtonKind::Primary,
-                        )
-                        .clicked()
-                    })
-                    .inner;
+                save_clicked = save_button(ui, &gate, save_key.as_deref());
             });
             let mut cx = Cx {
                 want,
@@ -871,13 +856,15 @@ impl VoucherEntryScreen {
                 events: &mut events,
                 anchor: &mut anchor,
             };
-            sheet::sheet(ui, |ui| {
-                self.draw_head(ui, base, masters, &mut cx);
-                self.draw_table(ui, base, masters, &mut cx);
-                self.draw_foot(ui, base, masters, &mut cx);
+            sheet::scroll(ui, 0.0, |ui| {
+                sheet::sheet(ui, |ui| {
+                    self.draw_head(ui, base, masters, &mut cx);
+                    self.draw_table(ui, base, masters, &mut cx);
+                    self.draw_foot(ui, base, masters, &mut cx);
+                });
+                self.draw_bill_panel(ui, base, &mut cx);
+                self.draw_cost_panel(ui, base, masters, &mut cx);
             });
-            self.draw_bill_panel(ui, base, &mut cx);
-            self.draw_cost_panel(ui, base, masters, &mut cx);
         });
         if let Some(anchor) = anchor
             && !items.is_empty()
@@ -907,6 +894,12 @@ impl VoucherEntryScreen {
             self.save(masters);
         }
         let before = self.focus;
+        self.keyboard_on = events.iter().find_map(|e| match e {
+            UiEvent::Focus(field) => Some(*field),
+            UiEvent::LedgerTyped | UiEvent::Submit { .. } | UiEvent::Pick(_) | UiEvent::Side(_) => {
+                None
+            }
+        });
         self.apply_events(masters, events);
         // A click that moved the keyboard changes what the list under the field shows; the frame
         // that saw the click has already drawn the old list.

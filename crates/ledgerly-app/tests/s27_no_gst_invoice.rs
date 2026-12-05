@@ -383,7 +383,7 @@ fn particulars(
 // Seen failing (2026-11-30): both saves timed out unsaved on "Not supported yet: accounting
 // lines for this voucher (only an item invoice without ledger lines, or an accounting invoice
 // with only its particulars, gets its lines here; ...)". The subtitle check, added after, failed on
-// "As voucher mode · ledger lines · tax is recomputed by the GST engine on every keystroke".
+// "As voucher mode · ledger lines · GST is worked out as you type".
 #[test]
 fn a_company_without_gst_saves_a_sale_and_a_purchase_as_voucher() {
     let mut app = setup("as_voucher");

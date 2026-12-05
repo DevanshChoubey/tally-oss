@@ -46,10 +46,13 @@
 pub mod chrome;
 pub mod gateway;
 pub mod navigate;
+mod region;
 pub mod sidebar;
 mod stack;
 pub mod submit;
 pub mod topbar;
+mod voucher_note;
+mod voucher_question;
 mod welcome;
 pub use welcome::{KeyVaultMaker, use_key_vault, use_system_keychain, use_system_transport};
 
@@ -64,9 +67,11 @@ use crate::palette::{
 };
 use crate::screens::setup::SetupScreen;
 use crate::theme::{self, ThemeKind, Tokens};
+use crate::theme_pref::ThemeChoice;
 use crate::worker::{Poll, Ticket};
 use crate::{AppCtx, Screen, ScreenAction};
 use chrome::ChromeCmd;
+use region::{Region, Regions};
 use sidebar::CommandRoute;
 use submit::{AiTierReply, BooksReply};
 
@@ -138,11 +143,16 @@ pub fn palette_rows(keymap: &Keymap) -> Vec<PaletteEntry> {
 /// language, and the settings screen will take it over.
 pub const LANGUAGE_SETTING: &str = "language";
 
+/// The window width below which the sidebar shows as the rail (UX review F-18).
+const NARROW_WINDOW_W: f32 = 1024.0;
+
 /// The application: tabs of screen stacks, the active theme and the shared screen context.
 pub struct Shell {
     tabs: Tabs,
     app_ctx: AppCtx,
     theme: ThemeKind,
+    /// What the theme menu has chosen; `theme` is what it draws as.
+    theme_choice: ThemeChoice,
     /// Every loaded translation file (`i18n`), and the language the screens draw in.
     catalog: Catalog,
     tr: Tr,
@@ -150,6 +160,8 @@ pub struct Shell {
     /// Where the top screen was drawn last frame (below the tab strip and breadcrumbs): Tab and
     /// Shift+Tab never move the keyboard out of it into the chrome (UX review F-02).
     screen_area: Option<egui::Rect>,
+    /// The regions of the window and the region key's state (UX review F-13).
+    regions: Regions,
     /// Whether the sidebar is the 60 px rail (Ctrl+\) rather than the full 208 px.
     rail: bool,
     /// The change count the books on screen were requested for.
@@ -184,6 +196,10 @@ pub struct Shell {
     notice: Option<String>,
     /// The toast's action button: its label and what it does.
     notice_action: Option<(String, ChromeCmd)>,
+    /// The open question about cancelling or deleting a voucher.
+    voucher_question: Option<voucher_question::VoucherQuestion>,
+    /// The voucher saved last, with the company it was saved in ([`AppCtx::company_epoch`]).
+    last_voucher: Option<(u64, ledgerly_core::VoucherId)>,
     /// The notice on screen and the time it first showed, for the toast's timeout.
     notice_born: Option<(String, f64)>,
 }
@@ -261,10 +277,12 @@ impl Shell {
             tabs: Tabs::new(root),
             app_ctx,
             theme: ThemeKind::default(),
+            theme_choice: ThemeChoice::default(),
             catalog,
             tr,
             applied_theme: None,
             screen_area: None,
+            regions: Regions::default(),
             rail: false,
             books_seen: submit::change_count(),
             books_ticket: None,
@@ -280,6 +298,8 @@ impl Shell {
             search: PaletteSearch::new(),
             notice,
             notice_action: None,
+            last_voucher: None,
+            voucher_question: None,
             notice_born: None,
         }
     }
@@ -360,10 +380,9 @@ impl Shell {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let choice = self.palette_panel(ui);
-        // Whatever key the palette did not use this frame is not passed to the screen under it.
-        ui.input_mut(|i| {
-            i.events.retain(|e| !matches!(e, egui::Event::Key { .. }));
-        });
+        // Nothing typed into the palette is passed to the screen under it, which may be holding
+        // keys for its next field.
+        ui.input_mut(|i| i.events.retain(|e| !crate::ui::form::is_typing(e)));
         if let Some(choice) = choice {
             self.pick(&choice);
         }
@@ -395,7 +414,7 @@ impl Shell {
             .show(&ctx, |ui| {
                 ui.set_max_height(rect.height());
                 egui::Frame::new()
-                    .fill(t.surface)
+                    .fill(t.surface_3)
                     .stroke(egui::Stroke::new(
                         theme::border_width(kind),
                         t.border_strong,
@@ -511,7 +530,8 @@ impl Shell {
             | Action::Print
             | Action::Export
             | Action::Email
-            | Action::ImportFile) => match sidebar::command_route(other) {
+            | Action::ImportFile
+            | Action::NextRegion) => match sidebar::command_route(other) {
                 CommandRoute::Screen => self.open_in_tab(&choice.target, choice.mode),
                 CommandRoute::Shell | CommandRoute::Hidden => {
                     self.notice = Some(format!(
@@ -752,6 +772,13 @@ impl Shell {
             Ok(reduce) => shell.pending_motion = Some(reduce),
             Err(why) => shell.notice = Some(why),
         }
+        match crate::theme_pref::load(&dir) {
+            Ok(choice) => {
+                shell.theme_choice = choice;
+                shell.theme = choice.drawn(None);
+            }
+            Err(why) => shell.notice = Some(why),
+        }
         shell.app_ctx.recent_dir = Some(dir);
         shell
     }
@@ -780,6 +807,20 @@ impl Shell {
     /// Chooses the theme; it is applied on the next frame.
     pub fn set_theme(&mut self, theme: ThemeKind) {
         self.theme = theme;
+        self.theme_choice = theme.into();
+    }
+
+    /// Chooses what the theme menu offers and keeps it for this person.
+    pub fn choose_theme(&mut self, choice: ThemeChoice) {
+        self.theme_choice = choice;
+        if choice != ThemeChoice::System {
+            self.theme = choice.drawn(None);
+        }
+        if let Some(dir) = self.app_ctx.recent_dir.as_deref()
+            && let Err(why) = crate::theme_pref::save(dir, choice)
+        {
+            self.notice = Some(why);
+        }
     }
 
     /// The theme in use.
@@ -834,6 +875,48 @@ impl Shell {
             bottom: 0,
         });
         egui::CentralPanel::default().frame(stage).show(ui, |ui| {
+            // A wide window centres the content at its widest (UX review F-19).
+            let full = ui.available_rect_before_wrap();
+            if full.width() > theme::CONTENT_MAX_W {
+                let side = (full.width() - theme::CONTENT_MAX_W) / 2.0;
+                let rect = egui::Rect::from_min_max(
+                    egui::pos2(full.left() + side, full.top()),
+                    egui::pos2(full.right() - side, full.bottom()),
+                );
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                screen_action = self.stage_content(&mut child, trail, t, &mut cmds);
+                ui.allocate_rect(full, egui::Sense::hover());
+            } else {
+                screen_action = self.stage_content(ui, trail, t, &mut cmds);
+            }
+        });
+        if let Some(stack) = self.tabs.active_stack_mut() {
+            stack.apply(screen_action);
+        }
+        if std::mem::take(&mut self.app_ctx.reset_to_home) {
+            self.tabs = Tabs::new_for(Box::new(GatewayScreen::new()), self.app_ctx.company_epoch());
+        }
+        // A company opened during this frame: close every screen of the old one now, before
+        // anything else draws (F-01).
+        self.scope_to_company();
+        cmds
+    }
+
+    /// The stage's content in `ui`: the tab strip, breadcrumbs, the auditor banner and the top
+    /// screen. Returns what the screen asked for.
+    fn stage_content(
+        &mut self,
+        ui: &mut egui::Ui,
+        trail: &[String],
+        t: &Tokens,
+        cmds: &mut Vec<ChromeCmd>,
+    ) -> ScreenAction {
+        let mut screen_action = ScreenAction::Stay;
+        {
             // The mock has one page and no tab strip.
             if self.tabs.len() > 1 {
                 cmds.extend(chrome::tab_strip(ui, &self.tabs, t, &self.tr));
@@ -854,19 +937,11 @@ impl Shell {
             if let Some(screen) = top {
                 crate::i18n::set_current(&self.app_ctx.tr);
                 self.screen_area = Some(ui.available_rect_before_wrap());
+                self.regions.enter(ui.ctx(), Region::Content);
                 screen_action = screen.ui(ui, &mut self.app_ctx);
             }
-        });
-        if let Some(stack) = self.tabs.active_stack_mut() {
-            stack.apply(screen_action);
         }
-        if std::mem::take(&mut self.app_ctx.reset_to_home) {
-            self.tabs = Tabs::new_for(Box::new(GatewayScreen::new()), self.app_ctx.company_epoch());
-        }
-        // A company opened during this frame: close every screen of the old one now, before
-        // anything else draws (F-01).
-        self.scope_to_company();
-        cmds
+        screen_action
     }
 
     /// What the top bar waits on this frame; `opening_file` says the top screen is opening a
@@ -914,6 +989,8 @@ impl Shell {
         });
         if changed {
             self.palette.close();
+            self.forget_voucher_note();
+            self.voucher_question = None;
         }
     }
 
@@ -925,6 +1002,10 @@ impl Shell {
     )]
     pub fn show(&mut self, ui: &mut egui::Ui) {
         crate::i18n::set_current(&self.tr);
+        if self.theme_choice == ThemeChoice::System {
+            let dark = ui.ctx().system_theme().map(|t| t == egui::Theme::Dark);
+            self.theme = self.theme_choice.drawn(dark);
+        }
         if self.applied_theme != Some(self.theme) {
             theme::apply(ui.ctx(), self.theme);
             self.applied_theme = Some(self.theme);
@@ -932,6 +1013,7 @@ impl Shell {
         self.sync_books_and_motion(ui.ctx());
         // Never draw a screen of another company, whatever opened it (F-01).
         self.scope_to_company();
+        self.region_keys(ui.ctx());
         let tab_from = self.tab_from_screen(ui.ctx());
         let t = theme::tokens(self.theme);
         let trail = self
@@ -962,11 +1044,14 @@ impl Shell {
             };
             (name, chrome::key_hints_in(&keys, can_go_back, &self.tr))
         };
-        let rail = self.rail;
+        // Below 1024 points wide the sidebar is the icon rail, whatever Ctrl+\ chose, so the
+        // screen keeps its width (UX review F-18).
+        let rail = self.rail || ui.available_width() < NARROW_WINDOW_W;
         let selected = self.selected_sidebar();
         let waits = self.waits(opening_file);
         let mut cmds = Vec::new();
-        egui::Panel::top("topbar")
+        self.regions.enter(ui.ctx(), Region::TopBar);
+        let top_bar = egui::Panel::top("topbar")
             .exact_size(TOP_BAR_HEIGHT)
             .frame(panel_frame(&t, egui::Margin::symmetric(12, 0)))
             .show(ui, |ui| {
@@ -974,7 +1059,7 @@ impl Shell {
                     ui,
                     &self.app_ctx,
                     navigate::today(),
-                    self.theme,
+                    (self.theme, self.theme_choice),
                     waits,
                     &t,
                 ));
@@ -992,7 +1077,9 @@ impl Shell {
         } else {
             sidebar::WIDTH
         };
-        egui::Panel::left("sidebar")
+        self.regions.top_bar = Some(top_bar.response.rect);
+        self.regions.enter(ui.ctx(), Region::Sidebar);
+        let side = egui::Panel::left("sidebar")
             .exact_size(width)
             .frame(panel_frame(&t, egui::Margin::same(8)))
             .show(ui, |ui| {
@@ -1000,16 +1087,26 @@ impl Shell {
                     ui,
                     rail,
                     selected,
-                    self.app_ctx.api.is_none(),
+                    sidebar::OpenCompany {
+                        none: self.app_ctx.api.is_none(),
+                        features: self.app_ctx.books.as_ref().map(|b| b.company.features),
+                    },
                     &t,
                     &self.tr,
                 ));
             });
+        self.regions.sidebar = Some(side.response.rect);
         self.palette_frame(ui);
+        if !self.palette.is_open() {
+            self.voucher_question_frame(ui);
+        }
 
+        self.regions.keep_keys(ui.ctx());
         cmds.extend(self.stage(ui, &trail, &t));
         cmds.extend(Self::key_cmds(ui, can_go_back, self.app_ctx.api.is_none()));
         cmds.extend(self.voucher_key_cmds(ui));
+        cmds.extend(self.last_voucher_cmd(ui));
+        self.take_voucher_note();
         cmds.extend(self.toast_frame(ui.ctx()));
         self.keep_tab_in_screen(ui.ctx(), tab_from);
         for cmd in cmds {
@@ -1148,6 +1245,15 @@ impl Shell {
         {
             cmds.push(ChromeCmd::SwitchCompany);
         }
+        // F11 (Features) and Alt+K (Company) open the company's details.
+        if ui.input_mut(|i| {
+            self.keymap
+                .consume_action_outside_text(i, Action::CompanyFeatures, text_focused)
+        }) {
+            cmds.push(ChromeCmd::OpenOnTop(PaletteTarget::Report(
+                navigate::COMPANY_KEY.to_owned(),
+            )));
+        }
         ui.input_mut(|i| {
             for action in OPENERS {
                 if !crate::permits::action_hidden(action)
@@ -1212,7 +1318,8 @@ impl Shell {
                     stack.pop();
                 }
             }
-            ChromeCmd::CycleTheme => self.theme = self.theme.next(),
+            ChromeCmd::CycleTheme => self.choose_theme(self.theme.next().into()),
+            ChromeCmd::SetTheme(choice) => self.choose_theme(choice),
             ChromeCmd::Reopen(action) => {
                 if let Some(top) = self.tabs.active_stack_mut().and_then(ScreenStack::top_mut) {
                     let _went = top.reopen(action);
@@ -1226,6 +1333,7 @@ impl Shell {
             ChromeCmd::NeedCompany(text) => self.say_need_company(text),
             ChromeCmd::ToSetup => self.go_to_setup(),
             ChromeCmd::SwitchCompany => self.open_switch(),
+            ChromeCmd::OpenVoucher(id) => self.open_voucher(id),
         }
     }
 
@@ -1310,6 +1418,11 @@ impl Shell {
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
         let label = self.notice_action.as_ref().map(|(label, _)| label.clone());
         let outcome = crate::ui::toast::toast(ctx, &text, label.as_deref());
+        if outcome.hovered {
+            // Reading or reaching for the toast keeps it: its time starts again when the pointer
+            // leaves (UX review F-08).
+            self.notice_born = Some((text, now));
+        }
         if outcome.action {
             self.notice_action.take().map(|(_, cmd)| cmd)
         } else {
@@ -1411,7 +1524,8 @@ fn asked_name(target: &PaletteTarget) -> &str {
             | Action::Print
             | Action::Export
             | Action::Email
-            | Action::ImportFile) => other.label(),
+            | Action::ImportFile
+            | Action::NextRegion) => other.label(),
         },
         PaletteTarget::Report(key) => {
             if key == navigate::BANK_RECON_KEY || key.starts_with("bank:") {

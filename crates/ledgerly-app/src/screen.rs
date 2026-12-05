@@ -92,6 +92,26 @@ pub trait Screen {
         false
     }
 
+    /// Whether this screen enters vouchers. On one that does, Page Up opens the voucher saved last,
+    /// as the product does ("Page Up: To open the previously saved master or voucher",
+    /// <https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-05).
+    /// Defaults to `false`.
+    fn enters_vouchers(&self) -> bool {
+        false
+    }
+
+    /// The saved voucher under the cursor: Alt+X cancels it and Alt+D deletes it, after a question
+    /// the shell asks. Defaults to none; a screen says `None` while a form of its own is open.
+    fn voucher_under_cursor(&self) -> Option<ledgerly_core::VoucherId> {
+        None
+    }
+
+    /// Whether this screen shows voucher `id` and nothing else, so it closes when the voucher is
+    /// deleted. Defaults to no.
+    fn shows_only(&self, _id: ledgerly_core::VoucherId) -> bool {
+        false
+    }
+
     /// Whether this screen stays open when the company it was opened under is replaced by
     /// another one while it is on top. Defaults to `false`: on a company change the shell closes
     /// every screen of the old company and shows the new company's Home (UX review F-01). The

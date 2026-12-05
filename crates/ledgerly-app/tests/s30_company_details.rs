@@ -1,0 +1,110 @@
+//! Round s30, UX review F-25: F11 and Alt+K open the open company's details, and Save changes them.
+//!
+//! Provenance: `derived` from the product's keys (Alt+K Company, F11 Features;
+//! <https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-05) and the
+//! sample company, which holds stock items.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use egui::{Event, Key, Modifiers, RawInput};
+use ledgerly_app::screens::setup::details::CompanyDetailsScreen;
+use ledgerly_app::shell::{Shell, WelcomeScreen};
+use ledgerly_app::worker::ApiWorker;
+use ledgerly_app::{AppCtx, Screen, ScreenAction};
+use ledgerly_core::Clock;
+use time::OffsetDateTime;
+
+const CLOCK: Clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
+
+fn file(stem: &str) -> PathBuf {
+    let path =
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("s30_details_{stem}.ledgerly"));
+    let _removed = std::fs::remove_file(&path);
+    path
+}
+
+#[test]
+fn f11_and_alt_k_open_the_details() {
+    for (stem, key, modifiers) in [
+        ("f11", Key::F11, Modifiers::NONE),
+        ("altk", Key::K, Modifiers::ALT),
+    ] {
+        let path = file(stem);
+        drop(ledgerly_sample::create(&path, CLOCK).unwrap());
+        let mut welcome = WelcomeScreen::with_clock(CLOCK);
+        welcome.set_open_path(path.to_string_lossy());
+        welcome.start_open();
+        let ctx = egui::Context::default();
+        let mut shell = Shell::new(Box::new(welcome));
+        let frame = |shell: &mut Shell, events| {
+            let input = RawInput {
+                events,
+                ..RawInput::default()
+            };
+            ctx.run_ui(input, |ui| shell.show(ui))
+                .drop_without_applying_deltas();
+        };
+        let start = Instant::now();
+        while shell.app_ctx_mut().books.is_none() {
+            frame(&mut shell, Vec::new());
+            assert!(start.elapsed() < Duration::from_secs(30), "never opened");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        frame(&mut shell, Vec::new());
+        let press = Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        frame(&mut shell, vec![press]);
+        frame(&mut shell, Vec::new());
+        assert_eq!(shell.selected_sidebar(), Some("Company details"), "{key:?}");
+    }
+}
+
+#[test]
+fn save_changes_the_company_or_says_why_not() {
+    let api = ledgerly_sample::create(&file("save"), CLOCK).unwrap();
+    let books = api.books().unwrap().value().unwrap().clone();
+    let mut app = AppCtx {
+        books: Some(books),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let ctx = egui::Context::default();
+    let mut s = CompanyDetailsScreen::default();
+    let frame = |s: &mut CompanyDetailsScreen, app: &mut AppCtx| {
+        ctx.run_ui(RawInput::default(), |ui| {
+            let _stay: ScreenAction = s.ui(ui, app);
+        })
+        .drop_without_applying_deltas();
+    };
+    let said = |s: &mut CompanyDetailsScreen, app: &mut AppCtx, want: &str| {
+        let start = Instant::now();
+        while !s.notice().is_some_and(|n| n.contains(want)) {
+            frame(s, app);
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "{:?}",
+                s.notice()
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    frame(&mut s, &mut app);
+    "Godavari Pumps".clone_into(s.name_mut().unwrap());
+    s.save(&app);
+    said(&mut s, &mut app, "saved");
+    s.features_mut().unwrap().inventory = false;
+    s.save(&app);
+    said(&mut s, &mut app, "stock items");
+}

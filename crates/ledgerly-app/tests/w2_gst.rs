@@ -103,6 +103,23 @@ fn voucher(id: VoucherId, on: time::Date) -> Voucher {
 // ---- the monthly period (B4) -----------------------------------------------------------------
 
 #[test]
+fn the_return_still_due_is_the_one_opened() {
+    // UX review F-41. provenance: derived - the GSTR-1 of a month is due on the 11th of the next
+    // (notification 83/2020-CT), so on 1 and 11 December November's is due, and on the 12th
+    // December's. On 5 April nothing before the books begin is opened.
+    let books = books_with_vouchers(&[date!(2026 - 10 - 05)]);
+    for (today, from) in [
+        (date!(2026 - 12 - 01), date!(2026 - 11 - 01)),
+        (date!(2026 - 12 - 11), date!(2026 - 11 - 01)),
+        (date!(2026 - 12 - 12), date!(2026 - 12 - 01)),
+        (date!(2026 - 04 - 05), date!(2026 - 04 - 01)),
+    ] {
+        let period = gst_return_period(&books, today).unwrap();
+        assert_eq!(period.from(), from, "{today}");
+    }
+}
+
+#[test]
 fn today_in_the_year_gives_the_calendar_month_of_today() {
     // provenance: derived - 22 Nov 2026 is in FY 2026-27 (1 Apr 2026 to 31 Mar 2027), so the
     // month is November 2026: 1 Nov to 30 Nov (November has 30 days). The voucher of 5 Oct 2026
@@ -146,10 +163,11 @@ fn a_voucher_outside_the_year_is_not_the_anchor() {
 #[test]
 fn a_february_in_a_leap_year_ends_on_the_29th() {
     // provenance: derived - 2028 is a leap year, so February 2028 has 29 days. The year starts on
-    // 1 Apr 2027, so 10 Feb 2028 is in it and the month is February 2028.
+    // 1 Apr 2027, so 15 Feb 2028 is in it. January's GSTR-1 was due on 11 February, so February's
+    // is the one still due (round s30, F-41; it was 10 Feb, when January's is).
     let mut books = books_with_vouchers(&[]);
     books.company.fy_start = date!(2027 - 04 - 01);
-    let period = gst_return_period(&books, date!(2028 - 02 - 10)).unwrap();
+    let period = gst_return_period(&books, date!(2028 - 02 - 15)).unwrap();
     assert_eq!(period.from(), date!(2028 - 02 - 01));
     assert_eq!(period.to(), date!(2028 - 02 - 29));
 }

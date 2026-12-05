@@ -447,10 +447,12 @@ fn a_company_without_payroll_settings_says_so_and_shows_no_figure() {
         s.feed()
     );
     assert!(
-        contains(&painted, "no payroll settings are recorded for the company"),
+        // UX review F-21 (round s29): an empty state with the one action, not an error note.
+        contains(&painted, "Payroll is not set up yet"),
         "{painted:?}"
     );
     assert!(has(&painted, "What payroll needs"), "{painted:?}");
+    assert!(has(&painted, "Payroll settings"), "{painted:?}");
     assert!(!painted.iter().any(|p| p.contains(".00")), "{painted:?}");
 }
 

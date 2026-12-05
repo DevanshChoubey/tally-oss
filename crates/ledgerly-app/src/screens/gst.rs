@@ -27,7 +27,7 @@
 //!   from here.
 //!
 //! Rule C4 (the UI never sums anything): every amount, including the difference column, is
-//! supplied by the host from the engine. A missing amount shows as `none`, never as `0.00`. The
+//! supplied by the host from the engine. A missing amount shows as an em dash, never as `0.00`. The
 //! only numbers the screen computes are counts of rows. The reconciliation, GSTR-1 and GSTR-3B
 //! data arrive through [`GstScreen::set_recon`], [`GstScreen::set_gstr1`] and
 //! [`GstScreen::set_gstr3b`] as a [`Feed`], so a return the engine cannot build yet is shown as
@@ -376,27 +376,28 @@ impl ReconRow {
     }
 }
 
-/// `dd-mm-yyyy`, or `none` when there is no date.
+/// A date as every screen shows one (`1 Apr 2026`, UX review F-40), or
+/// [`crate::ui::format::EMPTY`] when there is no date.
 #[must_use]
 pub fn date_cell(date: Option<Date>) -> String {
     match date {
-        Some(d) => format!("{:02}-{:02}-{}", d.day(), u8::from(d.month()), d.year()),
-        None => crate::i18n::lit("none"),
+        Some(d) => crate::ui::format::date(d),
+        None => crate::ui::format::EMPTY.to_owned(),
     }
 }
 
-/// An amount with Indian grouping, or `none` when the engine gave no amount. A missing amount is
-/// never shown as `0.00`.
+/// An amount with Indian grouping, or [`crate::ui::format::EMPTY`] when the engine gave no amount
+/// (UX review F-37). A missing amount is never shown as `0.00`.
 #[must_use]
 pub fn amount_cell(amount: Option<Paise>) -> String {
     match amount {
         Some(p) => format_inr(p),
-        None => crate::i18n::lit("none"),
+        None => crate::ui::format::EMPTY.to_owned(),
     }
 }
 
 /// The difference column: the same convention as every amount cell, so a missing difference
-/// reads `none` beside the three amounts it is computed from.
+/// reads as an em dash beside the three amounts it is computed from.
 #[must_use]
 pub fn difference_cell(difference: Option<Paise>) -> String {
     amount_cell(difference)
@@ -554,6 +555,8 @@ pub struct GstScreen {
     agreement: Option<String>,
     /// The financial year whose twelve months the period picker lists.
     year: Option<Period>,
+    /// The GSTR-1 next due: the label of its period and the date.
+    due: Option<(String, Date)>,
     /// The month highlighted in the open period picker, as an index into [`Self::months`].
     picker: Option<usize>,
     /// Figures of the GSTR-3B tab, from the worker.
@@ -640,6 +643,7 @@ impl GstScreen {
             fix_request: None,
             agreement: None,
             year: None,
+            due: None,
             picker: None,
             figures3b: Figures::default(),
             lines3b: Vec::new(),
@@ -659,6 +663,13 @@ impl GstScreen {
     #[must_use]
     pub fn with_year(mut self, year: Period) -> Self {
         self.year = Some(year);
+        self
+    }
+
+    /// The same screen saying when the GSTR-1 of the period it opens with is due (UX review F-41).
+    #[must_use]
+    pub fn with_due(mut self, due: Date) -> Self {
+        self.due = Some((self.period_label.clone(), due));
         self
     }
 
@@ -694,6 +705,16 @@ impl GstScreen {
         }
         parts.push(self.period_label.clone());
         parts.push(monthly.to_owned());
+        if let Some((_, due)) = self
+            .due
+            .as_ref()
+            .filter(|(label, _)| *label == self.period_label && self.tab == GstTab::Gstr1)
+        {
+            parts.push(
+                self.tr
+                    .tf("gst.due", &[("date", &crate::ui::format::date(*due))]),
+            );
+        }
         parts.join(" \u{00B7} ")
     }
 

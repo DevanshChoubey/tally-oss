@@ -189,6 +189,9 @@ mod ai_settings_screen {
 
     #[test]
     fn ai_settings_never_list_and_key_bar_come_from_the_hindi_file() {
+        // The never list, the log and their keys are on the page only with AI in the release; a
+        // release without it shows one card (UX review F-30, pinned by s19b_ai_not_in_release).
+        ledgerly_app::release::set_ai_enabled(true);
         let hi = Catalog::builtin().unwrap().tr("hi");
         let en = Catalog::builtin().unwrap().tr("en");
         let hindi = never_in(&hi);

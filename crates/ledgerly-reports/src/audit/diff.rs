@@ -18,6 +18,7 @@ use std::collections::BTreeSet;
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, EventSeq, Paise};
 use ledgerly_model::MasterSnapshot;
+use ledgerly_store::commit::COMPANY_RECORD_KEY;
 use ledgerly_store::{AuditRecord, Event};
 use serde::Serialize;
 use serde_json::Value;
@@ -81,6 +82,16 @@ pub(super) fn changes_of(rec: &AuditRecord) -> Result<Vec<Change>, ReportError> 
             &to_json(rec.seq, after)?,
             &mut out,
         ),
+        // The company's own record: one row for each field changed.
+        Event::SettingChanged { key, before, after } if key == COMPANY_RECORD_KEY => {
+            let read = |text: &str| {
+                serde_json::from_str::<Value>(text).map_err(|e| ReportError::Invalid {
+                    field: "audit record".to_owned(),
+                    reason: format!("event {} does not hold a company: {e}", rec.seq.0),
+                })
+            };
+            diff_values("", &read(before)?, &read(after)?, &mut out);
+        }
         Event::SettingChanged { key, before, after } => {
             if before != after {
                 out.push(Change {

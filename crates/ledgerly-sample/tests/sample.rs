@@ -521,3 +521,30 @@ fn the_sample_cash_ledger_is_the_predefined_reserved_cash() {
         .collect();
     assert_eq!(reserved, vec!["Cash"]);
 }
+
+#[test]
+fn the_day_book_lists_an_invoice_at_the_amount_the_party_owes() {
+    let (_dir, api) = sample();
+    let r = report(&api, ReportKind::DayBook, date!(2026 - 11 - 21));
+    let sale = r
+        .rows
+        .iter()
+        .find(|row| {
+            row.cells
+                .iter()
+                .any(|c| matches!(c, Cell::Text(t) if t == "SI/0412"))
+        })
+        .unwrap();
+    // derived: 1,30,085.00 + GST 23,415.30 rounded to the rupee is 1,53,500.00, which the party is
+    // debited; the round-off ledger's 0.30 is not part of the invoice's value (mock `vTotal`, a
+    // sale's first posting). The product lists a voucher as its amount "against" the party
+    // (https://help.tallysolutions.com/day-book-tally/, read 2026-12-05).
+    assert!(
+        sale.cells
+            .contains(&Cell::Amount(ledgerly_core::SignedAmount::dr(
+                ledgerly_core::Paise::new(15_350_000)
+            ))),
+        "{:?}",
+        sale.cells
+    );
+}

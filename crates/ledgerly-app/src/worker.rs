@@ -13,6 +13,8 @@ use std::thread::JoinHandle;
 
 use ledgerly_api::Api;
 
+use crate::shell::submit::ChangeDomain;
+
 /// One unit of work for the worker thread.
 type Job = Box<dyn FnOnce(&mut Api) + Send>;
 
@@ -40,18 +42,27 @@ impl fmt::Debug for ApiWorker {
 impl ApiWorker {
     /// Moves `api` onto a new background thread.
     ///
+    /// The worker gets its own change count ([`ChangeDomain`]), which both its thread and the
+    /// calling thread enter: call this on the UI thread that shows the company.
+    ///
     /// # Errors
     /// The operating system error when the thread cannot be started.
     pub fn spawn(api: Api) -> std::io::Result<Self> {
         let (tx, rx) = mpsc::channel::<Job>();
+        // The company's own change count: the jobs on the worker's thread and the screens on
+        // the calling (UI) thread note and read changes in it, and no other company's.
+        let domain = ChangeDomain::new();
+        let worker_domain = domain.clone();
         let thread = std::thread::Builder::new()
             .name("ledgerly-api".to_owned())
             .spawn(move || {
+                worker_domain.enter();
                 let mut api = api;
                 while let Ok(job) = rx.recv() {
                     job(&mut api);
                 }
             })?;
+        domain.enter();
         Ok(Self {
             jobs: Some(tx),
             thread: Some(thread),

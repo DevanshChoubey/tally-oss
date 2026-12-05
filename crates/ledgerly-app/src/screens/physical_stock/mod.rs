@@ -82,6 +82,10 @@ pub struct PhysicalStockScreen {
     pub draft: CountDraft,
     focus: CountField,
     focus_pending: bool,
+    /// Keys typed while the keyboard moves to the next field (UX review F-23).
+    type_ahead: crate::ui::form::TypeAhead,
+    /// The field that had the keyboard when the last frame drew it.
+    keyboard_on: Option<CountField>,
     pick: usize,
     notice: Option<CountNotice>,
     confirm_discard: bool,
@@ -155,6 +159,8 @@ impl PhysicalStockScreen {
             draft: CountDraft::new(type_id, format_entry_date(today)),
             focus: CountField::Item(0),
             focus_pending: true,
+            type_ahead: crate::ui::form::TypeAhead::default(),
+            keyboard_on: None,
             pick: 0,
             notice: None,
             confirm_discard: false,
@@ -495,8 +501,24 @@ impl PhysicalStockScreen {
         }
     }
 
+    /// Asks the engine whether the voucher as it stands could be saved.
+    fn drive_gate(&mut self, ui: &Ui, ctx: &AppCtx) {
+        let Some(books) = ctx.books.as_ref() else {
+            return;
+        };
+        let draft = self
+            .draft
+            .build(&books.masters, self.fy)
+            .map_err(|e| e.to_string());
+        let worker = ctx.api.as_ref();
+        if self.extras.gate.drive(worker, draft) {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+    }
+
     /// Asks the engine for the number the voucher will get.
     fn drive_number(&mut self, ui: &Ui, ctx: &AppCtx) {
+        self.drive_gate(ui, ctx);
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
@@ -577,6 +599,10 @@ impl PhysicalStockScreen {
 }
 
 impl Screen for PhysicalStockScreen {
+    fn enters_vouchers(&self) -> bool {
+        true
+    }
+
     fn title(&self, _tr: &Tr) -> String {
         self.type_name.clone()
     }
@@ -606,6 +632,9 @@ impl Screen for PhysicalStockScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
+        let settled =
+            self.confirm_discard || (!self.focus_pending && self.keyboard_on == Some(self.focus));
+        self.type_ahead.begin(ui.ctx(), settled);
         self.drive_post(ui, ctx);
         self.drive_number(ui, ctx);
         self.drive_held(ui, ctx);
