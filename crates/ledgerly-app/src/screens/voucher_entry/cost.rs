@@ -6,7 +6,10 @@
 //!
 //! The parts are typed; nothing here adds them up for display. The engine refuses the voucher
 //! on save when the parts of a category do not add up to the line (`ledgerly-model`
-//! `validate.rs`, `check_cost`). One category per line: the company's first cost category.
+//! `validate.rs`, `check_cost`). A new line allocates to the company's first cost category. A
+//! saved line allocated to several categories in parallel (help.tallysolutions.com/cost-categories/,
+//! read 2026-12-06) opens with each part's category, and a part typed under another takes the
+//! category of the part above it (round s33, mock `payment.alter-cost-categories`).
 
 use egui::{Area, Frame, Margin, Order, RichText, Stroke, Ui, pos2};
 use ledgerly_core::Paise;
@@ -27,6 +30,9 @@ const WIDTH: f32 = 460.0;
 /// One part of a line given to a cost centre, as typed.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CostDraft {
+    /// The category of the part: `None` takes the category of the part above it, or the
+    /// company's first category for the first part (round s33).
+    pub category: Option<ledgerly_core::CostCategoryId>,
     /// The cost centre's name as typed.
     pub centre_text: String,
     /// The part of the line, in rupees as typed.
@@ -37,6 +43,21 @@ pub struct CostDraft {
 /// the lowest id; a new company's is Primary Cost Category).
 pub(super) fn cost_category(masters: &Masters) -> Option<&CostCategory> {
     masters.cost_categories.values().next()
+}
+
+/// The category part `k` of `row` allocates to: its own, else the one of the part above it, else
+/// the company's first category ([`cost_category`]).
+fn part_category<'m>(masters: &'m Masters, row: &DraftRow, k: usize) -> Option<&'m CostCategory> {
+    let own = row
+        .cost
+        .iter()
+        .take(k.saturating_add(1))
+        .rev()
+        .find_map(|c| c.category);
+    match own {
+        Some(id) => masters.cost_categories.get(&id),
+        None => cost_category(masters),
+    }
 }
 
 /// The centre of `category` named `name` (case does not matter).
@@ -66,17 +87,18 @@ pub(super) fn cost_allocations(
     if !row.cost_done {
         return Err(DraftError::CostNeeded { line });
     }
-    let parts: Vec<&CostDraft> = row
+    let parts: Vec<(usize, &CostDraft)> = row
         .cost
         .iter()
-        .filter(|c| !c.centre_text.trim().is_empty())
+        .enumerate()
+        .filter(|(_, c)| !c.centre_text.trim().is_empty())
         .collect();
     if parts.is_empty() {
         return Ok(Vec::new());
     }
-    let category = cost_category(masters).ok_or(DraftError::NoCostCategory { line })?;
     let mut out = Vec::new();
-    for part in parts {
+    for (k, part) in parts {
+        let category = part_category(masters, row, k).ok_or(DraftError::NoCostCategory { line })?;
         let centre = find_centre(masters, category, &part.centre_text).ok_or_else(|| {
             DraftError::UnknownCostCentre {
                 line,
@@ -167,7 +189,11 @@ impl VoucherEntryScreen {
         if typed.is_empty() {
             return self.accept_cost(masters);
         }
-        let Some(category) = cost_category(masters) else {
+        let category = self
+            .cost_panel
+            .and_then(|i| self.draft.rows.get(i))
+            .and_then(|r| part_category(masters, r, k));
+        let Some(category) = category else {
             return self.fail("The company has no cost category. Create one in the masters first.");
         };
         let Some(centre) = find_centre(masters, category, &typed) else {
@@ -240,6 +266,27 @@ impl VoucherEntryScreen {
         self.after_cost(masters, i);
     }
 
+    /// The category of the part on the cursor, for the popup's Cost category box, and each part's
+    /// category for the table's Category column, empty when the line allocates to one only (round
+    /// s33: a saved line may allocate to several).
+    fn categories_shown(&self, masters: &Masters, row: usize) -> (String, Vec<String>) {
+        let on_part = if let Field::CostCentre(k) | Field::CostAmount(k) = self.focus {
+            k
+        } else {
+            0
+        };
+        let Some(r) = self.draft.rows.get(row) else {
+            return (String::new(), Vec::new());
+        };
+        let name =
+            |k: usize| part_category(masters, r, k).map_or_else(String::new, |c| c.name.clone());
+        let mut cats: Vec<String> = (0..r.cost.len()).map(name).collect();
+        if cats.iter().all(|c| cats.first() == Some(c)) {
+            cats.clear();
+        }
+        (name(on_part), cats)
+    }
+
     /// Draws the cost centres when they are open. Does nothing otherwise.
     pub(super) fn draw_cost_panel(
         &mut self,
@@ -257,7 +304,7 @@ impl VoucherEntryScreen {
             .get(row)
             .map_or_else(String::new, |r| r.ledger_text.clone());
         let line: Option<Paise> = self.draft.line_amount(row).ok().flatten();
-        let category = self.cost_category_name(masters).unwrap_or_default();
+        let (category, cats) = self.categories_shown(masters, row);
         let t = tokens(ui);
         let k = kind(ui);
         let at = pos2(
@@ -320,7 +367,7 @@ impl VoucherEntryScreen {
                             },
                         );
                         ui.add_space(8.0);
-                        self.draw_cost_rows(ui, base, cx, row);
+                        self.draw_cost_rows(ui, base, cx, (row, &cats));
                     });
             });
     }
@@ -331,7 +378,13 @@ impl VoucherEntryScreen {
         clippy::too_many_lines,
         reason = "one table drawn row by row; splitting would only pass the same borrows around"
     )]
-    fn draw_cost_rows(&mut self, ui: &mut Ui, base: egui::Id, cx: &mut Cx<'_>, row: usize) {
+    fn draw_cost_rows(
+        &mut self,
+        ui: &mut Ui,
+        base: egui::Id,
+        cx: &mut Cx<'_>,
+        (row, cats): (usize, &[String]),
+    ) {
         use crate::ui::table::{
             CELL_PAD_X, RowState, T_HEAD_HEIGHT, T_ROW_HEIGHT, paint_head_rule, paint_row,
         };
@@ -339,10 +392,21 @@ impl VoucherEntryScreen {
         let t = tokens(ui);
         let total = ui.available_width();
         let amount_w = 120.0_f32;
-        let centre_w = total - amount_w;
+        // The Category column of the mock's `payment.alter-cost-categories`, when there is one.
+        let cat_w = if cats.is_empty() { 0.0 } else { 130.0_f32 };
+        let centre_w = total - amount_w - cat_w;
         let (head, _) = ui.allocate_exact_size(vec2(total, T_HEAD_HEIGHT), egui::Sense::hover());
+        if !cats.is_empty() {
+            ui.painter().text(
+                egui::pos2(head.left() + CELL_PAD_X, head.center().y),
+                Align2::LEFT_CENTER,
+                "Category",
+                bold_font(ui, TEXT_CAP),
+                t.text_3,
+            );
+        }
         ui.painter().text(
-            egui::pos2(head.left() + CELL_PAD_X, head.center().y),
+            egui::pos2(head.left() + cat_w + CELL_PAD_X, head.center().y),
             Align2::LEFT_CENTER,
             "Cost centre",
             bold_font(ui, TEXT_CAP),
@@ -381,12 +445,21 @@ impl VoucherEntryScreen {
             let Some(part) = self.draft.rows.get_mut(row).and_then(|r| r.cost.get_mut(k)) else {
                 return;
             };
+            if let Some(cat) = cats.get(k) {
+                ui.painter().text(
+                    egui::pos2(line.left() + CELL_PAD_X, line.center().y),
+                    Align2::LEFT_CENTER,
+                    cat,
+                    FontId::proportional(TEXT_CAP),
+                    t.text_2,
+                );
+            }
             let centre_cell = Rect::from_min_size(
-                egui::pos2(line.left() + 2.0, line.top() + 2.0),
+                egui::pos2(line.left() + cat_w + 2.0, line.top() + 2.0),
                 vec2(centre_w - 8.0, T_ROW_HEIGHT - 5.0),
             );
             let amount_cell = Rect::from_min_size(
-                egui::pos2(line.left() + centre_w, line.top() + 2.0),
+                egui::pos2(line.left() + cat_w + centre_w, line.top() + 2.0),
                 vec2(amount_w - 4.0, T_ROW_HEIGHT - 5.0),
             );
             let centre_spec = FieldSpec {

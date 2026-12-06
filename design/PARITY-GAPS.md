@@ -1711,8 +1711,22 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   rate, worked out by the engine) is not altered line by line: it is entered again in its voucher
   class (`journal.forex-class`), and opens for display saying so. A voucher with both TDS or TCS
   and foreign amounts opens for display, "not built yet" (no sample or screen makes one).
-- **FIX** (round s32) alteration of the other kinds: a line on a second cost category opens for
-  display only, saying why (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a
+- **FIXED (round s33)** a voucher with a line allocated to a second cost category opened for display
+  only. Enter now opens it on the entry screen with each cost part's category (mock
+  `payment.alter-cost-categories`): a category records "parallel allocation"
+  (help.tallysolutions.com/cost-categories/, read 2026-12-06) and the allocation selects the Cost
+  Category, then the centres and their amounts
+  (help.tallysolutions.com/allocate-payments-to-cost-centre/, read 2026-12-06). The popup's Cost
+  category box shows the category of the part on the cursor, and a Category column appears when a
+  line allocates to more than one; a part keeps its category, a centre is looked up in it, and a
+  part typed under another takes the category of the part above. The engine still checks that each
+  category's parts add up to the line (`ledgerly-app/tests/s33_cost_category_alteration.rs`).
+  Item 1's alteration slices are all built.
+- **FIX** (round s33) the Cost category box of the popup cannot be typed: a new line allocates to
+  the company's first category, and a part can only take the category of the part above it, so a
+  new voucher cannot allocate to a second category, nor an altered line start one. The help gives
+  the order (category, then centres) but the pages read do not show how a second category is picked
+  on the same line; missing source: that screen's flow. Buildable once read. Each needs its entry screen to open a
   stored voucher; buildable, not reached yet.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full

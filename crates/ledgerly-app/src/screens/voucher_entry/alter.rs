@@ -25,7 +25,7 @@ use ledgerly_model::{
     TaxLedgerKind, Voucher, VoucherMode, VoucherStatus,
 };
 
-use super::cost::{CostDraft, cost_category};
+use super::cost::CostDraft;
 use super::date::format_entry_date;
 use super::draft::{BankText, BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label};
 use super::kind::EntryKind;
@@ -192,14 +192,16 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
         if line.ineligible_itc.is_some() {
             return Some("a line carries ineligible input tax credit".to_owned());
         }
-        if !line.cost.is_empty() {
-            let category = cost_category(masters).map(|c| c.id);
-            if line.cost.iter().any(|c| Some(c.category) != category) {
-                return Some(format!(
-                    "a line of '{}' is allocated to a cost category the entry screen does not offer",
-                    ledger.name
-                ));
-            }
+        // Each part opens with its category (round s33); one not in the masters cannot be shown.
+        if line
+            .cost
+            .iter()
+            .any(|c| !masters.cost_categories.contains_key(&c.category))
+        {
+            return Some(format!(
+                "a line of '{}' is allocated to a cost category that is not in the books",
+                ledger.name
+            ));
         }
     }
     account_refusal(v, kind)
@@ -288,6 +290,7 @@ fn row_of(l: &LedgerLine, masters: &Masters, (v, at): (&Voucher, usize)) -> Draf
             .cost
             .iter()
             .map(|c| CostDraft {
+                category: Some(c.category),
                 centre_text: masters
                     .cost_centres
                     .get(&c.centre)

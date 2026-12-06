@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Alter a saved voucher allocated to several cost categories** (round s33). Its cost parts open
+  with their categories, shown beside each part; typed again, each keeps its category.
 - **Alter a saved voucher in a foreign currency** (round s33). Its foreign amounts open as they
   are typed, `$500 @ 82`, on their lines and bills; type a new amount or rate and Ctrl+A saves it
   under the same number.
