@@ -37,14 +37,32 @@ pub(super) fn open_heading(receivable: bool) -> &'static str {
 /// Heading of the group column of the trial balance, which lists ledgers.
 pub(super) const TB_GROUP: &str = "Group";
 
+/// Whether `columns` are an Auto Column trial balance's (round s41): a "<column> Debit" and
+/// "<column> Credit" pair for each column, as `ledgerly_reports::columns::merge_kept_rows` names
+/// them.
+#[must_use]
+pub fn is_paired(columns: &[String]) -> bool {
+    columns.len() >= 4
+        && columns.len() % 2 == 0
+        && columns.chunks(2).all(|pair| match pair {
+            [debit, credit] => {
+                debit.strip_suffix(" Debit").is_some()
+                    && debit.strip_suffix(" Debit") == credit.strip_suffix(" Credit")
+            }
+            _ => false,
+        })
+}
+
 /// The trial balance as the mock draws it: one line per ledger, with the group it sits in. The
 /// engine's detailed report is a tree of groups and ledgers; the group lines are dropped and each
-/// ledger names its nearest group. Needs the detailed report; any other shape is returned as it
-/// came.
+/// ledger names its nearest group. With Auto Column (mock `trial-balance.monthly`) the ledgers keep
+/// every column's Debit and Credit pair and no group column. Needs the detailed report; any other
+/// shape is returned as it came.
 #[must_use]
 pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
     let has_ledgers = report.rows.iter().any(|r| r.kind == ViewRowKind::Ledger);
-    if report.columns != ["Debit", "Credit"] || !has_ledgers {
+    let paired = is_paired(&report.columns);
+    if (report.columns != ["Debit", "Credit"] && !paired) || !has_ledgers {
         return report;
     }
     let mut groups: Vec<(u8, String)> = Vec::new();
@@ -55,6 +73,7 @@ pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
                 groups.retain(|(d, _)| *d < row.depth);
                 groups.push((row.depth, row.label));
             }
+            ViewRowKind::Ledger if paired => rows.push(ViewRow { depth: 0, ..row }),
             ViewRowKind::Ledger => {
                 let group = groups
                     .iter()
@@ -76,6 +95,9 @@ pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
             | ViewRowKind::Subtotal
             | ViewRowKind::Text => rows.push(row),
         }
+    }
+    if paired {
+        return ViewReport { rows, ..report };
     }
     let mut totals = report.totals;
     if !totals.is_empty() {
@@ -501,6 +523,7 @@ impl Mock {
             Mock::Trial => vec![
                 ("J / K", "Move"),
                 ("Enter", "Open ledger"),
+                ("Alt+N", "Auto Column"),
                 ("F10", "Budget Variance"),
                 ("Esc", "Back"),
             ],
@@ -1142,6 +1165,52 @@ mod tests {
             kind,
             cells,
         }
+    }
+
+    #[test]
+    fn a_monthly_trial_balance_lists_ledgers_under_each_months_pair_without_a_group_column() {
+        // provenance: derived from design/mock-v2/index.html `trial-balance.monthly`: Ledger,
+        // then a Debit and a Credit column under each month; group lines are not listed.
+        let dr = |n: i64| ViewCell::Amount(rs(n));
+        let e = ViewCell::Empty;
+        let columns = [
+            "Apr 2026 Debit",
+            "Apr 2026 Credit",
+            "May 2026 Debit",
+            "May 2026 Credit",
+        ];
+        let report = base(
+            &columns,
+            vec![
+                row(
+                    "Current Assets",
+                    0,
+                    ViewRowKind::Group,
+                    vec![dr(7), e.clone(), dr(3), e.clone()],
+                ),
+                row(
+                    "Bank",
+                    1,
+                    ViewRowKind::Ledger,
+                    vec![dr(7), e.clone(), e.clone(), e.clone()],
+                ),
+                row(
+                    "Cash",
+                    1,
+                    ViewRowKind::Ledger,
+                    vec![e.clone(), e.clone(), dr(3), e.clone()],
+                ),
+            ],
+            vec![dr(7), e.clone(), dr(3), e.clone()],
+        );
+        let out = trial_balance(report);
+        assert_eq!(out.columns, columns);
+        let labels: Vec<&str> = out.rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(labels, ["Bank", "Cash"]);
+        assert_eq!(out.rows[1].cells, [e.clone(), e.clone(), dr(3), e.clone()]);
+        assert_eq!(out.totals.len(), 4);
+        assert!(is_paired(&out.columns));
+        assert!(!is_paired(&["Debit".to_owned(), "Credit".to_owned()]));
     }
 
     #[test]

@@ -20,7 +20,8 @@
 //! zero, and it counts in both totals. Any other ledger without a group is corrupt input.
 //!
 //! Unsupported (never guessed): comparative and monthly columns, filters, `exceptions_only`, and a
-//! named scenario over memorandum or reversing-journal postings.
+//! named scenario over memorandum or reversing-journal postings. Comparative and monthly columns
+//! are `crate::columns::trial_balance_columns`, which runs this report once per column (round s41).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -46,6 +47,23 @@ type Run = (Report, BTreeMap<LedgerId, Paise>);
 
 /// The checks and the computation behind [`trial_balance`] and [`ledger_closing`].
 fn run(books: &Books, params: &ReportParams) -> Result<Outcome<Run>, ReportError> {
+    Ok(match run_rows(books, params, false)? {
+        Outcome::Value((report, _, balances)) => Outcome::Value((report, balances)),
+        Outcome::Unsupported(u) => Outcome::Unsupported(u),
+    })
+}
+
+/// The trial balance with every row the books could show and, beside each row, whether the
+/// single report shows it (round s41, Auto Column): a row is left out only when its balance is
+/// nil, so a kept row that is not shown carries the cells of a nil balance (both blank). With
+/// `keep_nil` false only shown rows are built.
+type RunRows = (Report, Vec<bool>, BTreeMap<LedgerId, Paise>);
+
+fn run_rows(
+    books: &Books,
+    params: &ReportParams,
+    keep_nil: bool,
+) -> Result<Outcome<RunRows>, ReportError> {
     if params.kind != ReportKind::TrialBalance {
         return Err(ReportError::Invalid {
             field: "kind".to_string(),
@@ -69,8 +87,8 @@ fn run(books: &Books, params: &ReportParams) -> Result<Outcome<Run>, ReportError
         Movement::Unsupported(what, reason) => return Ok(Outcome::unsupported(what, reason)),
     };
     let (balances, opening_net) = closing_balances(books, &movement)?;
-    let report = build_report(books, params, &balances, opening_net)?;
-    Ok(Outcome::Value((report, balances)))
+    let (report, shown) = build_report(books, params, &balances, opening_net, keep_nil)?;
+    Ok(Outcome::Value((report, shown, balances)))
 }
 
 /// Builds the trial balance as of `params.as_of` (spec 6.2).
@@ -84,6 +102,19 @@ fn run(books: &Books, params: &ReportParams) -> Result<Outcome<Run>, ReportError
 pub fn trial_balance(books: &Books, params: &ReportParams) -> Result<Outcome<Report>, ReportError> {
     Ok(match run(books, params)? {
         Outcome::Value((report, _)) => Outcome::Value(report),
+        Outcome::Unsupported(u) => Outcome::Unsupported(u),
+    })
+}
+
+/// [`trial_balance`] with the rows it leaves out as nil kept, each flagged: `true` where the
+/// single report shows the row. Every column of an Auto Column report then has the same rows, in
+/// the same order (`crate::columns`).
+pub(crate) fn trial_balance_rows(
+    books: &Books,
+    params: &ReportParams,
+) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
+    Ok(match run_rows(books, params, true)? {
+        Outcome::Value((report, shown, _)) => Outcome::Value((report, shown)),
         Outcome::Unsupported(u) => Outcome::Unsupported(u),
     })
 }
@@ -316,6 +347,8 @@ struct Builder<'a> {
     balances: &'a BTreeMap<LedgerId, Paise>,
     detail: Detail,
     placed_ledgers: BTreeSet<LedgerId>,
+    /// Build the rows of nil balances too, flagged as not shown (see [`trial_balance_rows`]).
+    keep_nil: bool,
 }
 
 /// One group's roll-up. Tally does not net a group whose ledgers sit on both sides: its row shows
@@ -329,12 +362,18 @@ struct GroupOut {
     /// Sum of the credit balances (as positive amounts) of every ledger in the group and its
     /// sub-groups.
     cr: Paise,
-    rows: Vec<ReportRow>,
+    /// The rows, each with whether the single report shows it.
+    rows: Vec<(ReportRow, bool)>,
     shown: bool,
 }
 
 impl<'a> Builder<'a> {
-    fn new(books: &'a Books, balances: &'a BTreeMap<LedgerId, Paise>, detail: Detail) -> Self {
+    fn new(
+        books: &'a Books,
+        balances: &'a BTreeMap<LedgerId, Paise>,
+        detail: Detail,
+        keep_nil: bool,
+    ) -> Self {
         let mut children: BTreeMap<Option<GroupId>, Vec<&Group>> = BTreeMap::new();
         for g in books.masters.groups.values() {
             children.entry(g.parent).or_default().push(g);
@@ -351,6 +390,7 @@ impl<'a> Builder<'a> {
             balances,
             detail,
             placed_ledgers: BTreeSet::new(),
+            keep_nil,
         }
     }
 
@@ -374,7 +414,8 @@ impl<'a> Builder<'a> {
         for l in own_ledgers {
             self.placed_ledgers.insert(l.id);
             let balance = self.balances.get(&l.id).copied().unwrap_or(Paise::ZERO);
-            if balance.is_zero() {
+            let nil = balance.is_zero();
+            if nil && !self.keep_nil {
                 continue;
             }
             if balance.is_negative() {
@@ -382,15 +423,18 @@ impl<'a> Builder<'a> {
             } else {
                 dr = dr.checked_add(balance)?;
             }
-            shown = true;
+            shown |= !nil;
             if detailed {
-                body.push(ReportRow {
-                    key: Some(DrillKey::Ledger(l.id)),
-                    label: l.name.clone(),
-                    depth: depth.saturating_add(1),
-                    kind: RowKind::Ledger,
-                    cells: balance_cells(balance)?,
-                });
+                body.push((
+                    ReportRow {
+                        key: Some(DrillKey::Ledger(l.id)),
+                        label: l.name.clone(),
+                        depth: depth.saturating_add(1),
+                        kind: RowKind::Ledger,
+                        cells: balance_cells(balance)?,
+                    },
+                    !nil,
+                ));
             }
         }
         let subgroups = self
@@ -402,21 +446,22 @@ impl<'a> Builder<'a> {
             let out = self.group(sub, depth.saturating_add(1))?;
             dr = dr.checked_add(out.dr)?;
             cr = cr.checked_add(out.cr)?;
-            if out.shown {
-                shown = true;
-                if detailed {
-                    body.extend(out.rows);
-                }
+            shown |= out.shown;
+            if (out.shown || self.keep_nil) && detailed {
+                body.extend(out.rows);
             }
         }
         let mut rows = Vec::with_capacity(body.len().saturating_add(1));
-        rows.push(ReportRow {
-            key: Some(DrillKey::Group(group.id)),
-            label: group.name.clone(),
-            depth,
-            kind: RowKind::Group,
-            cells: side_cells(dr, cr),
-        });
+        rows.push((
+            ReportRow {
+                key: Some(DrillKey::Group(group.id)),
+                label: group.name.clone(),
+                depth,
+                kind: RowKind::Group,
+                cells: side_cells(dr, cr),
+            },
+            shown,
+        ));
         rows.extend(body);
         Ok(GroupOut {
             dr,
@@ -496,18 +541,19 @@ fn build_report(
     params: &ReportParams,
     balances: &BTreeMap<LedgerId, Paise>,
     opening_net: Paise,
-) -> Result<Report, ReportError> {
-    let mut builder = Builder::new(books, balances, params.detail);
+    keep_nil: bool,
+) -> Result<(Report, Vec<bool>), ReportError> {
+    let mut builder = Builder::new(books, balances, params.detail, keep_nil);
     let primaries = builder.children.get(&None).cloned().unwrap_or_default();
 
-    let mut rows = Vec::new();
+    let mut rows: Vec<(ReportRow, bool)> = Vec::new();
     let mut dr_total = Paise::ZERO;
     let mut cr_total = Paise::ZERO;
     for primary in primaries {
         let out = builder.group(primary, 0)?;
         dr_total = dr_total.checked_add(out.dr)?;
         cr_total = cr_total.checked_add(out.cr)?;
-        if out.shown {
+        if out.shown || keep_nil {
             rows.extend(out.rows);
         }
     }
@@ -518,7 +564,7 @@ fn build_report(
         }
         builder.placed_ledgers.insert(l.id);
         let balance = balances.get(&l.id).copied().unwrap_or(Paise::ZERO);
-        if balance.is_zero() {
+        if balance.is_zero() && !keep_nil {
             continue;
         }
         if balance.is_negative() {
@@ -526,13 +572,16 @@ fn build_report(
         } else {
             dr_total = dr_total.checked_add(balance)?;
         }
-        rows.push(ReportRow {
-            key: Some(DrillKey::Ledger(l.id)),
-            label: l.name.clone(),
-            depth: 0,
-            kind: RowKind::Ledger,
-            cells: balance_cells(balance)?,
-        });
+        rows.push((
+            ReportRow {
+                key: Some(DrillKey::Ledger(l.id)),
+                label: l.name.clone(),
+                depth: 0,
+                kind: RowKind::Ledger,
+                cells: balance_cells(balance)?,
+            },
+            !balance.is_zero(),
+        ));
     }
     check_all_placed(books, &builder.placed_ledgers)?;
 
@@ -547,7 +596,7 @@ fn build_report(
             cr_total = cr_total.checked_add(amount)?;
             vec![Cell::Empty, Cell::Amount(SignedAmount::cr(amount))]
         };
-        rows.push(difference_row(cells));
+        rows.push((difference_row(cells), true));
     }
     if dr_total != cr_total {
         return Err(ReportError::Invalid {
@@ -556,7 +605,8 @@ fn build_report(
         });
     }
 
-    Ok(Report {
+    let (rows, shown): (Vec<ReportRow>, Vec<bool>) = rows.into_iter().unzip();
+    let report = Report {
         title: "Trial Balance".to_string(),
         params: params.clone(),
         columns: vec![
@@ -575,18 +625,29 @@ fn build_report(
             Cell::Amount(SignedAmount::cr(cr_total)),
         ],
         notes: vec![scenario_note(&params.scenario, params.as_of)],
-    })
+    };
+    Ok((report, shown))
+}
+
+/// The note under an Auto Column trial balance (round s41): the scenario, and that each column's
+/// balances are as of its own last day (each column's own note would name its date).
+pub(crate) fn columns_note(scenario: &Scenario) -> String {
+    format!(
+        "{} Balances as of each column's last day.",
+        scenario_words(scenario)
+    )
 }
 
 fn scenario_note(scenario: &Scenario, as_of: Date) -> String {
+    format!("{} Balances as of {as_of}.", scenario_words(scenario))
+}
+
+fn scenario_words(scenario: &Scenario) -> String {
     match scenario {
-        Scenario::Actual => format!("Scenario: Actual. Balances as of {as_of}."),
+        Scenario::Actual => "Scenario: Actual.".to_owned(),
         Scenario::Including(statuses) => {
             let names: Vec<&str> = statuses.iter().map(|s| status_name(*s)).collect();
-            format!(
-                "Scenario: Actual plus {}. Balances as of {as_of}.",
-                names.join(", ")
-            )
+            format!("Scenario: Actual plus {}.", names.join(", "))
         }
     }
 }

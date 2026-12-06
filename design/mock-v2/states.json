@@ -2947,6 +2947,20 @@
    "description": "The sample company's ledgers with a balance, debit and credit columns totalling the same, checked by the engine."
   },
   {
+   "id": "trial-balance.auto-column",
+   "kind": "happy",
+   "hash": "screen=trial-balance&state=auto-column",
+   "title": "Trial balance, Auto Column",
+   "description": "Alt+N asks for the columns: None, Monthly or Quarterly, the same list as the profit and loss's."
+  },
+  {
+   "id": "trial-balance.monthly",
+   "kind": "happy",
+   "hash": "screen=trial-balance&state=monthly",
+   "title": "Trial balance, monthly",
+   "description": "A Debit and a Credit column for each month, each the closing balances at the month's end; a ledger with a balance in any month is listed, blank in the months it has none."
+  },
+  {
    "id": "outstanding.receivables",
    "kind": "happy",
    "hash": "screen=outstanding&state=receivables",

@@ -1283,6 +1283,13 @@ impl ReportViewScreen {
                             ButtonKind::Secondary,
                         )
                         .clicked();
+                        auto = button(
+                            ui,
+                            &crate::i18n::lit("Auto Column"),
+                            Some("Alt+N"),
+                            ButtonKind::Secondary,
+                        )
+                        .clicked();
                     }
                     mock::Mock::Stock => {
                         drill = button(
@@ -1832,7 +1839,11 @@ fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
             out.push(KeyCmd::ChooseType);
         }
         // help.tallysolutions.com/profit-and-loss-statement-tally/: "Alt+N (Auto Column)".
-        if look == Look::Mock(mock::Mock::ProfitLoss) && i.consume_key(Modifiers::ALT, Key::N) {
+        // help.tallysolutions.com/balance-sheet-tally/: "Alt+N (Auto Column)" (round s41 on the
+        // trial balance).
+        if matches!(look, Look::Mock(mock::Mock::ProfitLoss | mock::Mock::Trial))
+            && i.consume_key(Modifiers::ALT, Key::N)
+        {
             out.push(KeyCmd::AutoColumn);
         }
         for (modifiers, key, cmd) in table {

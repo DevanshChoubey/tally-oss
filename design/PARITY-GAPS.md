@@ -922,9 +922,22 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   The app capture of the mock's `profit-and-loss.monthly` waits with it: the capture fixtures are
   the sample company, whose months are refused (`profit-and-loss.monthly-unsupported` is captured),
   and a fixture without its ledger opening would show other books than the mock's.
-- **FIX** the other reports' Monthly and Comparative columns (balance sheet, trial balance, group
-  and ledger reports), the other Auto Column choices the page lists (daily, weekly, fortnightly,
-  stock valuation methods, member companies), filters and other scenarios than Actual: each is
+- **FIXED (round s41)** Auto Column on the trial balance (mock `trial-balance.auto-column`,
+  `.monthly`): Alt+N lists None, Monthly and Quarterly, as on the profit and loss. Sources, read
+  2026-12-07: the Balance Sheet page (help.tallysolutions.com/balance-sheet-tally/) offers "Alt+N
+  (Auto Column)" for "Monthly, Weekly, Fortnightly, and so on"; the Dashboard FAQ says "Closing
+  Balance is a cumulative balance for each month". The Trial Balance page does not mention Auto
+  Column, and no page says what a column holds or how a row nil in one column reads. Ours, because
+  they are silent: each column is the single report as of the column's last day, in its Debit and
+  Credit pair; the rows are every row any column shows, in the single report's order (the engine
+  builds every column with its nil rows kept and flagged, so no order is guessed); a column where
+  a row is nil is blank there (`ledgerly_reports::columns::{trial_balance_columns,
+  merge_kept_rows}`; tests `s41_sheet_columns.rs`, app `s41_tb_auto_column.rs`). The table scrolls
+  sideways when the pairs do not fit. The app capture shows the sample's whole year; the mock shows
+  Aug to Nov of the profit and loss's what-if.
+- **FIX** the balance sheet's and the group reports' Monthly and Comparative columns, the ledger
+  reports', the other Auto Column choices the page lists (daily, weekly, fortnightly, stock
+  valuation methods, member companies), filters and other scenarios than Actual: each is
   Unsupported with its reason.
   Round s32 audit: our own feature, not a missing source; it waits for a round.
 - Built in s25 (app): the Cost Category Summary opens from the palette ("Cost Category Summary",

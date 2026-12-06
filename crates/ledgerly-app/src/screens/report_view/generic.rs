@@ -52,7 +52,9 @@ pub fn label_heading(report: &ViewReport) -> &'static str {
     let columns = &report.columns;
     if columns.first().is_some_and(|c| c == "GSTIN") {
         GROUP_LABEL_HEADING
-    } else if columns.first().is_some_and(|c| c == super::mock::TB_GROUP) {
+    } else if columns.first().is_some_and(|c| c == super::mock::TB_GROUP)
+        || super::mock::is_paired(columns)
+    {
         // index.html `trial-balance.default`: Ledger, Group, Debit, Credit.
         "Ledger"
     } else if columns.first().is_some_and(|c| c == "Date") && columns.iter().any(|c| c == "User") {
@@ -324,10 +326,19 @@ pub fn repeats_label(report: &ViewReport, i: usize) -> bool {
 /// other column reads as [`cell_text`] writes it.
 #[must_use]
 pub fn column_cell_text(heading: &str, cell: &ViewCell) -> String {
-    match heading {
+    match side_word(heading) {
         "Debit" | "Open Dr" | "Value Dr" | "Cost Dr" | "Rate Dr" => amount_on_side(cell, DrCr::Dr),
         "Credit" | "Open Cr" => amount_on_side(cell, DrCr::Cr),
         _ => cell_text(cell),
+    }
+}
+
+/// The side word of an Auto Column heading ("Apr 2026 Debit" is a `Debit` column, round s41);
+/// any other heading as it is.
+fn side_word(heading: &str) -> &str {
+    match heading.rsplit_once(' ') {
+        Some((_, side @ ("Debit" | "Credit"))) => side,
+        Some(_) | None => heading,
     }
 }
 
@@ -544,25 +555,53 @@ pub(super) fn draw(
         T_TOTAL_HEIGHT
     };
     let room = (ui.available_height() - T_HEAD_HEIGHT - total_height - 2.0).max(T_ROW_HEIGHT * 3.0);
-    Frame::new()
-        .fill(t.surface)
-        .stroke(Stroke::new(border_width(k), t.border))
-        .corner_radius(RADIUS_M)
-        .shadow(shadow_1(k))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            let width = ui.available_width();
-            let cols = Columns::new(report, width);
-            let (head, _) = ui.allocate_exact_size(vec2(width, T_HEAD_HEIGHT), Sense::hover());
-            paint_heading(ui, head, &cols, label_heading(report), report);
-            drawn = draw_rows(ui, report, &cols, selected, scroll_to_selected, room);
-            if !report.totals.is_empty() {
-                let (rect, _) = ui.allocate_exact_size(vec2(width, T_TOTAL_HEIGHT), Sense::hover());
-                paint_total(ui, rect, &cols, &report.columns, &report.totals);
-            }
-        });
+    let need = wide_width(report);
+    let mut body = |ui: &mut Ui| {
+        Frame::new()
+            .fill(t.surface)
+            .stroke(Stroke::new(border_width(k), t.border))
+            .corner_radius(RADIUS_M)
+            .shadow(shadow_1(k))
+            .show(ui, |ui| {
+                let width = ui.available_width().max(need);
+                ui.set_min_width(width);
+                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                let cols = Columns::new(report, width);
+                let (head, _) = ui.allocate_exact_size(vec2(width, T_HEAD_HEIGHT), Sense::hover());
+                paint_heading(ui, head, &cols, label_heading(report), report);
+                drawn = draw_rows(ui, report, &cols, selected, scroll_to_selected, room);
+                if !report.totals.is_empty() {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(width, T_TOTAL_HEIGHT), Sense::hover());
+                    paint_total(ui, rect, &cols, &report.columns, &report.totals);
+                }
+            });
+    };
+    // A table wider than the card (the trial balance with a pair of columns per month) scrolls
+    // sideways, as the mock's `trial-balance.monthly` does, rather than squeezing its figures.
+    if need > ui.available_width() {
+        ScrollArea::horizontal()
+            .id_salt("report-wide")
+            .show(ui, body);
+    } else {
+        body(ui);
+    }
     drawn
+}
+
+/// Width of the label column of a table that scrolls sideways.
+const WIDE_LABEL: f32 = 200.0;
+/// Width of each figure column of a table that scrolls sideways.
+const WIDE_FIGURE: f32 = 116.0;
+
+/// The width a report needs to keep its figures whole: an Auto Column trial balance (round s41)
+/// needs a label and every figure at [`WIDE_FIGURE`]; any other report fits the card (0).
+fn wide_width(report: &ViewReport) -> f32 {
+    if super::mock::is_paired(&report.columns) {
+        WIDE_LABEL + WIDE_FIGURE * f32_of(report.columns.len())
+    } else {
+        0.0
+    }
 }
 
 /// The integrity certificate's facts as (what, value) lines, the engine's cells as written: each
@@ -874,8 +913,26 @@ fn paint_heading(ui: &Ui, rect: Rect, cols: &Columns, label: &str, report: &View
         t.text_3,
         CellPlace::Left(table::CELL_PAD_X),
     );
+    // Auto Column (mock `trial-balance.monthly`): the column's name over its Debit and Credit
+    // pair, the side word under it.
+    let paired = super::mock::is_paired(&report.columns);
     for (i, name) in report.columns.iter().enumerate() {
         if let Some((cell_rect, place)) = cols.cell(rect, i) {
+            if paired {
+                let (top, side) = name.rsplit_once(' ').unwrap_or(("", name.as_str()));
+                let lower =
+                    Rect::from_min_max(pos2(cell_rect.min.x, cell_rect.center().y), cell_rect.max);
+                let side = heading_words(side);
+                table::paint_cell_text(ui, lower, 1.0, &side, font.clone(), t.text_3, place);
+                if i % 2 == 0
+                    && let Some((next, _)) = cols.cell(rect, i + 1)
+                {
+                    let upper =
+                        Rect::from_min_max(cell_rect.min, pos2(next.max.x, cell_rect.center().y));
+                    table::paint_cell_text(ui, upper, 1.0, top, font.clone(), t.text_2, place);
+                }
+                continue;
+            }
             let name = heading_words(column_heading(report, name));
             table::paint_cell_text(ui, cell_rect, 1.0, &name, font.clone(), t.text_3, place);
         }

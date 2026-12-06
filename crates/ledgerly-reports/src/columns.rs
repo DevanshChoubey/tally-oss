@@ -21,6 +21,7 @@ use ledgerly_stock::StockValuation;
 
 use crate::params::expand_columns;
 use crate::profit_loss::profit_loss;
+use crate::trial_balance::{columns_note, trial_balance, trial_balance_rows};
 use crate::{ColumnHeader, ColumnSpec, Report, ReportError, ReportParams, ReportRow};
 
 /// The opening and closing stock valuations of one column's period: the opening dated the day
@@ -181,4 +182,178 @@ fn misaligned(label: &str) -> Outcome<Report> {
             "the rows of the {label} column do not line up with the first column's, so the figures cannot be set side by side; run one report per period"
         ),
     )
+}
+
+/// The trial balance with the columns of `params.columns` (round s41): [`ColumnSpec::Single`] is
+/// [`trial_balance`] itself; `Monthly` and `Comparative` run it once per column, as of the
+/// column's last day, and set the columns side by side with [`merge_kept_rows`]. Each column keeps
+/// the single report's Debit and Credit pair.
+///
+/// Sources, read 2026-12-07: the product's Balance Sheet page
+/// (`help.tallysolutions.com/balance-sheet-tally/`) offers Alt+N (Auto Column) for "Monthly,
+/// Weekly, Fortnightly, and so on"; its Dashboard FAQ says "Closing Balance is a cumulative balance
+/// for each month". The Trial Balance page does not mention Auto Column, and no page says what a
+/// column holds or how a row nil in one column reads. Ours, because they are silent: a column is
+/// the closing balances at the column's end; the rows are every row any column shows; a row nil
+/// in a column reads that column's own cells for a nil balance, which are blank.
+///
+/// # Errors
+/// As [`trial_balance`] and [`expand_columns`]; [`ReportError::Invalid`] when a column has no
+/// period.
+pub fn trial_balance_columns(
+    books: &Books,
+    params: &ReportParams,
+) -> Result<Outcome<Report>, ReportError> {
+    let headers = match &params.columns {
+        ColumnSpec::Single => return trial_balance(books, params),
+        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
+            expand_columns(params, FinancialYear::containing(params.period.from())?)?
+        }
+    };
+    let mut parts = Vec::with_capacity(headers.len());
+    for header in &headers {
+        let period = column_period(header)?;
+        let one = ReportParams {
+            period,
+            as_of: period.to(),
+            columns: ColumnSpec::Single,
+            ..params.clone()
+        };
+        parts.push(trial_balance_rows(books, &one)?);
+    }
+    Ok(match merge_kept_rows(params, headers, parts)? {
+        Outcome::Value(mut report) => {
+            report.notes = vec![columns_note(&params.scenario)];
+            Outcome::Value(report)
+        }
+        refused @ Outcome::Unsupported(_) => refused,
+    })
+}
+
+fn column_period(header: &ColumnHeader) -> Result<Period, ReportError> {
+    header.period.ok_or_else(|| ReportError::Invalid {
+        field: "columns".to_owned(),
+        reason: format!("column '{}' has no period", header.label),
+    })
+}
+
+/// A single-column report built with every row it could show, and beside each row whether it
+/// shows it (a row is left out only when its figures are nil, and then carries the cells of nil).
+pub type KeptRows = (Report, Vec<bool>);
+
+/// Sets reports side by side under `headers`, one report per header (round s41). Unlike
+/// [`merge_columns`], each report keeps its rows nil in that column, flagged as not shown, so
+/// every column has the same rows in the same order: a row is kept when any column shows it, and
+/// reads each column's own cells. Every report must have the same number of columns; each header
+/// becomes that many columns, labelled "<header> <report column>". The notes are every column's,
+/// each once.
+///
+/// A column that cannot be computed makes the whole report `Unsupported`, naming the column; rows
+/// that differ between columns (drill key, label, depth or kind) make it `Unsupported` too.
+///
+/// # Errors
+/// [`ReportError::Invalid`] when the number of reports differs from the number of headers, there
+/// are none, or a report's flags, cells or totals do not match its columns.
+pub fn merge_kept_rows(
+    params: &ReportParams,
+    headers: Vec<ColumnHeader>,
+    parts: Vec<Outcome<KeptRows>>,
+) -> Result<Outcome<Report>, ReportError> {
+    if parts.len() != headers.len() {
+        return Err(ReportError::Invalid {
+            field: "columns".to_owned(),
+            reason: format!("{} reports for {} columns", parts.len(), headers.len()),
+        });
+    }
+    let mut reports: Vec<KeptRows> = Vec::with_capacity(parts.len());
+    for (header, part) in headers.iter().zip(parts) {
+        match part {
+            Outcome::Value(kept) => reports.push(kept),
+            Outcome::Unsupported(u) => {
+                return Ok(Outcome::unsupported(
+                    format!("{} ({})", u.what, header.label),
+                    format!(
+                        "the {} column cannot be computed: {}",
+                        header.label, u.reason
+                    ),
+                ));
+            }
+        }
+    }
+    let Some((first, _)) = reports.first() else {
+        return Err(ReportError::Invalid {
+            field: "columns".to_owned(),
+            reason: "a report needs at least one column".to_owned(),
+        });
+    };
+    let width = first.columns.len();
+    let rows_len = first.rows.len();
+    for (header, (report, shown)) in headers.iter().zip(&reports) {
+        if shown.len() != report.rows.len()
+            || report.columns.len() != width
+            || report.totals.len() != width
+            || report.rows.iter().any(|r| r.cells.len() != width)
+        {
+            return Err(ReportError::Invalid {
+                field: "columns".to_owned(),
+                reason: format!(
+                    "column '{}' does not have {width} cells on every row",
+                    header.label
+                ),
+            });
+        }
+        if report.rows.len() != rows_len
+            || report.rows.iter().zip(&first.rows).any(|(a, b)| {
+                a.key != b.key || a.label != b.label || a.depth != b.depth || a.kind != b.kind
+            })
+        {
+            return Ok(misaligned(&header.label));
+        }
+    }
+    let mut columns = Vec::with_capacity(headers.len().saturating_mul(width));
+    for header in &headers {
+        for sub in &first.columns {
+            columns.push(ColumnHeader {
+                label: format!("{} {}", header.label, sub.label),
+                period: header.period,
+            });
+        }
+    }
+    let mut rows = Vec::new();
+    for (index, template) in first.rows.iter().enumerate() {
+        let any_shown = reports
+            .iter()
+            .any(|(_, shown)| shown.get(index).copied().unwrap_or(false));
+        if !any_shown {
+            continue;
+        }
+        let mut cells = Vec::with_capacity(columns.len());
+        for (report, _) in &reports {
+            if let Some(row) = report.rows.get(index) {
+                cells.extend(row.cells.iter().cloned());
+            }
+        }
+        rows.push(ReportRow {
+            cells,
+            ..template.clone()
+        });
+    }
+    let mut totals = Vec::with_capacity(columns.len());
+    let mut notes: Vec<String> = Vec::new();
+    for (report, _) in &reports {
+        totals.extend(report.totals.iter().cloned());
+        for note in &report.notes {
+            if !notes.contains(note) {
+                notes.push(note.clone());
+            }
+        }
+    }
+    Ok(Outcome::Value(Report {
+        title: first.title.clone(),
+        params: params.clone(),
+        columns,
+        rows,
+        totals,
+        notes,
+    }))
 }
