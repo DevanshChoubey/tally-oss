@@ -391,6 +391,7 @@ impl VoucherEntryScreen {
                 );
                 fields.push(("Date", shown.response.rect));
                 if self.shows_number_box() {
+                    let hint = self.number_hint();
                     // Mock `journal.manual-override` (round s38): the box beside the date.
                     let spec = FieldSpec {
                         id: base.with("number"),
@@ -413,6 +414,9 @@ impl VoucherEntryScreen {
                                 false,
                                 None,
                             );
+                            if let Some(hint) = &hint {
+                                sheet::hint(ui, hint);
+                            }
                         },
                     );
                     fields.push(("Voucher no.", shown.response.rect));
