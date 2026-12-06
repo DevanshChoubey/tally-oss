@@ -122,6 +122,10 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
                 line.ledger.0
             ));
         };
+        // A voucher with a TDS or TCS line is refused here, so the alteration path can skip the
+        // tax-at-source step the entry screen runs on a new voucher: the API's
+        // `apply_tax_at_source` returns a voucher with no TDS or TCS ledger unchanged, so every
+        // voucher this screen alters is the same with or without that step (round s32).
         if let Some(tax) = &ledger.tax
             && matches!(tax.kind, TaxLedgerKind::Tds | TaxLedgerKind::Tcs)
         {

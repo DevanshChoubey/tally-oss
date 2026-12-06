@@ -300,14 +300,16 @@ pub fn send_alteration(
     worker.run(
         move |api| match api.execute(Command::AlterVoucher(voucher)) {
             Ok(Outcome::Value(result)) => {
+                // An unchanged voucher gives no event and no receipt: nothing was altered, so
+                // nothing is noted.
                 if result.receipt.is_some() {
                     note_changed();
+                    let note = match api.saved_voucher(id) {
+                        Ok(Outcome::Value(saved)) => VoucherNote::Altered(Box::new(saved)),
+                        Ok(Outcome::Unsupported(_)) | Err(_) => VoucherNote::SavedUnread(id),
+                    };
+                    note_voucher(note);
                 }
-                let note = match api.saved_voucher(id) {
-                    Ok(Outcome::Value(saved)) => VoucherNote::Altered(Box::new(saved)),
-                    Ok(Outcome::Unsupported(_)) | Err(_) => VoucherNote::SavedUnread(id),
-                };
-                note_voucher(note);
                 CommandReply::Booked(Box::new(result))
             }
             Ok(Outcome::Unsupported(unsupported)) => CommandReply::Unsupported(unsupported),
@@ -327,5 +329,54 @@ pub fn settle(ticket: &mut Ticket<CommandReply>) -> Option<CommandReply> {
         Poll::Lost => Some(CommandReply::Failed(
             "the engine stopped before it answered; check the books before saving again".to_owned(),
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::panic,
+        reason = "test code: rule B2 lets tests unwrap and panic"
+    )]
+
+    use super::*;
+
+    /// Round s32: Ctrl+A on an untouched alteration sends the stored voucher, and the engine
+    /// records nothing for it (`alter_voucher_with` gives no event for an unchanged voucher). The
+    /// notice then says nothing was altered: no "Altered" note. A changed voucher is noted.
+    /// Seen failing: the untouched save was noted as altered.
+    #[test]
+    fn an_untouched_alteration_is_not_noted_as_altered() {
+        let dir = tempfile::tempdir().unwrap();
+        let api = ledgerly_sample::create(
+            &dir.path().join("s.ledgerly"),
+            ledgerly_core::Clock::Fixed(time::OffsetDateTime::UNIX_EPOCH),
+        )
+        .unwrap();
+        let Outcome::Value(books) = api.books().unwrap() else {
+            panic!("books")
+        };
+        let stored = books
+            .vouchers
+            .values()
+            .find(|v| v.number.as_deref() == Some("JV/0032"))
+            .unwrap()
+            .clone();
+        let worker = ApiWorker::spawn(api).unwrap();
+        let wait = |mut ticket: Ticket<CommandReply>| loop {
+            if let Some(reply) = settle(&mut ticket) {
+                return reply;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        let reply = wait(send_alteration(&worker, stored.clone()));
+        assert!(matches!(reply, CommandReply::Booked(_)), "{reply:?}");
+        assert_eq!(take_voucher_note(), None);
+        let mut changed = stored;
+        changed.narration = "Depreciation for the year, revised".to_owned();
+        let reply = wait(send_alteration(&worker, changed));
+        assert!(matches!(reply, CommandReply::Booked(_)), "{reply:?}");
+        assert!(matches!(take_voucher_note(), Some(VoucherNote::Altered(_))));
     }
 }

@@ -433,3 +433,44 @@ fn a_reconciled_voucher_s_bank_date_is_never_dropped_by_the_entry_screen() {
     let why = screen.error_text().unwrap_or_default().to_owned();
     assert!(why.contains("reconciled"), "{why}");
 }
+
+/// Opening a payment or receipt with bills and pressing Enter through every field (accepting what
+/// each holds) changes nothing: the save is the stored voucher. Covers the bill panel the fidelity
+/// check above skips by saving at once. Written after the code; it passed first.
+#[test]
+fn enter_through_every_field_of_a_payment_and_a_receipt_saves_them_unchanged() {
+    let (_dir, api) = sample();
+    let b = books(&api);
+    for number in ["RC/0215", "PY/0318"] {
+        let id = id_of(&b, number);
+        let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+            panic!("{number} opens")
+        };
+        let mut seen = Vec::new();
+        for _ in 0..80 {
+            let at = screen.focus();
+            seen.push(at);
+            screen.submit(&b.masters);
+            if screen.focus() == at {
+                break;
+            }
+        }
+        // derived: the walk went through the bill-wise panel (the stored bill on the party).
+        assert!(
+            seen.contains(&ledgerly_app::screens::voucher_entry::Field::Bill(0)),
+            "{number}: {seen:?}"
+        );
+        screen.save(&b.masters);
+        let sent = screen.take_save_request().unwrap_or_else(|| {
+            panic!(
+                "{number}: no save after {seen:?}: {:?}",
+                screen.error_text()
+            )
+        });
+        assert_eq!(
+            &sent,
+            b.vouchers.get(&id).unwrap(),
+            "{number} after {seen:?}"
+        );
+    }
+}
