@@ -1,6 +1,7 @@
 //! The draft a saved note or order opens as for alteration (round s33, mock states
 //! `stock-note.alter` and `order.alter`; the rules are in [`crate::screens::stock_alter`]).
 
+use crate::screens::godown_spread::spread_of;
 use ledgerly_model::{BaseVoucherKind, Masters, Voucher};
 
 use super::draft::{NOT_APPLICABLE, NoteDraft, NoteKind, NoteRow};
@@ -81,12 +82,11 @@ pub(super) fn draft_of(
                 .tracking
                 .clone()
                 .unwrap_or_else(|| NOT_APPLICABLE.to_owned());
-            let [alloc] = line.godowns.as_slice() else {
-                return Err(format!(
-                    "line {n} is spread over {} godown allocations; a row holds one godown",
-                    line.godowns.len()
-                ));
+            let Some(alloc) = line.godowns.first() else {
+                return Err(format!("line {n} has no godown allocation"));
             };
+            row.qty_text = decimal_text(alloc.qty.0);
+            row.more = spread_of(masters, &line.godowns);
             if asks_godown(masters) {
                 row.godown = Some(alloc.godown);
                 row.godown_text = masters

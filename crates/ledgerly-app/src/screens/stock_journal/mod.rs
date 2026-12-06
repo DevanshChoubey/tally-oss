@@ -57,6 +57,12 @@ pub enum JournalField {
     Qty(JournalSide, usize),
     /// The rate of a row.
     Rate(JournalSide, usize),
+    /// The % of Cost of a Destination row of a manufacturing journal in alteration (round s34).
+    Cost(JournalSide, usize),
+    /// The godown of further allocation `k` of a row's line (round s34).
+    SpreadGodown(JournalSide, usize, usize),
+    /// The quantity of further allocation `k` of a row's line (round s34).
+    SpreadQty(JournalSide, usize, usize),
     /// The narration.
     Narration,
     /// A box of the manufacturing journal (Ctrl+H).
@@ -92,6 +98,8 @@ pub struct StockJournalScreen {
     notice: Option<JournalNotice>,
     confirm_discard: bool,
     outbox: Option<ledgerly_model::Voucher>,
+    /// An altered manufacturing journal's inputs to work out and save (round s34).
+    worked_outbox: Option<ledgerly_model::Voucher>,
     new_batches: Vec<ledgerly_model::Batch>,
     posting: Option<Ticket<CommandReply>>,
     extras: Extras,
@@ -236,6 +244,7 @@ impl StockJournalScreen {
             notice: None,
             confirm_discard: false,
             outbox: None,
+            worked_outbox: None,
             new_batches: Vec::new(),
             posting: None,
             extras: Extras::default(),
@@ -277,8 +286,14 @@ impl StockJournalScreen {
             ));
         }
         let masters = &books.masters;
+        let draft_of = alter::draft_of(stored, masters);
+        let expected = if draft_of.as_ref().is_ok_and(|d| d.worked_out) {
+            alter::inputs_of(stored)
+        } else {
+            stored.clone()
+        };
         let draft =
-            match stock_alter::checked(alter::WHAT, stored, alter::draft_of(stored, masters), |d| {
+            match stock_alter::checked_against(alter::WHAT, stored, &expected, draft_of, |d| {
                 d.build(masters, fy).map_err(|e| e.to_string())
             }) {
                 Outcome::Value(d) => d,
@@ -421,10 +436,14 @@ impl StockJournalScreen {
         match built {
             Ok((batches, v)) => {
                 self.new_batches = batches;
-                self.outbox = Some(match &self.alteration {
-                    Some(a) => stock_alter::merged(&a.stored, &v),
-                    None => v,
-                });
+                match &self.alteration {
+                    // The engine works the Destination out again on saving (round s34).
+                    Some(a) if self.draft.worked_out => {
+                        self.worked_outbox = Some(stock_alter::merged(&a.stored, &v));
+                    }
+                    Some(a) => self.outbox = Some(stock_alter::merged(&a.stored, &v)),
+                    None => self.outbox = Some(v),
+                }
                 self.notice = Some(JournalNotice::Info(
                     "Checking with the engine...".to_owned(),
                 ));
@@ -525,10 +544,18 @@ impl StockJournalScreen {
             }
             JournalField::BatchMfg(..) => self.after_batch(masters, field),
             JournalField::BatchExpiry(side, i) => JournalField::Qty(side, i),
+            JournalField::Qty(side, i)
+                if self.draft.worked_out && side == JournalSide::Destination =>
+            {
+                JournalField::Cost(side, i)
+            }
             JournalField::Qty(side, i) => JournalField::Rate(side, i),
-            JournalField::Rate(side, i) => {
-                self.draft.keep_tails();
-                JournalField::Item(side, i.saturating_add(1))
+            JournalField::Cost(side, i) | JournalField::Rate(side, i) => {
+                self.after_allocation(masters, side, i, 0)
+            }
+            JournalField::SpreadGodown(side, i, k) => JournalField::SpreadQty(side, i, k),
+            JournalField::SpreadQty(side, i, k) => {
+                self.after_allocation(masters, side, i, k.saturating_add(1))
             }
             JournalField::Narration => JournalField::Narration,
             JournalField::Mfg(f) => {
@@ -540,6 +567,28 @@ impl StockJournalScreen {
         };
         self.draft.keep_tails();
         self.go(next);
+    }
+
+    /// The box after the rate or a further allocation of row `i`: further allocation `k`'s
+    /// first box when the line has one, otherwise the next row's item.
+    fn after_allocation(
+        &mut self,
+        masters: &Masters,
+        side: JournalSide,
+        i: usize,
+        k: usize,
+    ) -> JournalField {
+        let spread = self.draft.rows(side).get(i).map_or(0, |r| r.more.len());
+        if k < spread {
+            if asks_godown(masters) {
+                JournalField::SpreadGodown(side, i, k)
+            } else {
+                JournalField::SpreadQty(side, i, k)
+            }
+        } else {
+            self.draft.keep_tails();
+            JournalField::Item(side, i.saturating_add(1))
+        }
     }
 
     /// Picks the highlighted item for row `i` of `side`, or keeps the one already picked.
@@ -699,13 +748,26 @@ impl StockJournalScreen {
             self.go(JournalField::Mfg(MfgField::AddLedger(i.min(last))));
             return;
         }
+        if let JournalField::SpreadGodown(side, i, k) | JournalField::SpreadQty(side, i, k) =
+            self.focus
+        {
+            // Ctrl+D on a further allocation takes that godown off the line.
+            if let Some(row) = self.draft.rows_mut(side).get_mut(i)
+                && k < row.more.len()
+            {
+                row.more.remove(k);
+            }
+            self.go(JournalField::Qty(side, i));
+            return;
+        }
         let (JournalField::Item(side, i)
         | JournalField::Godown(side, i)
         | JournalField::Batch(side, i)
         | JournalField::BatchMfg(side, i)
         | JournalField::BatchExpiry(side, i)
         | JournalField::Qty(side, i)
-        | JournalField::Rate(side, i)) = self.focus
+        | JournalField::Rate(side, i)
+        | JournalField::Cost(side, i)) = self.focus
         else {
             return;
         };
@@ -756,6 +818,9 @@ impl StockJournalScreen {
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
+            | JournalField::Cost(..)
+            | JournalField::SpreadGodown(..)
+            | JournalField::SpreadQty(..)
             | JournalField::Narration => Vec::new(),
         }
     }
@@ -829,6 +894,18 @@ impl StockJournalScreen {
                 let shown = self.extras.number_shown(&v);
                 submit::send_shown_voucher(worker, batches, v, shown)
             });
+            ui.ctx().request_repaint();
+        }
+        if let Some(inputs) = self.worked_outbox.take()
+            && let Some(stored) = self.alteration.as_ref().map(|a| a.stored.clone())
+        {
+            let batches = self
+                .take_new_batches()
+                .into_iter()
+                .map(ledgerly_api::Command::CreateBatch)
+                .collect();
+            self.posting =
+                Some(worker.run(move |api| alter::save_worked(api, &stored, &inputs, batches)));
             ui.ctx().request_repaint();
         }
         if let Some(inputs) = self.mfg_outbox.take() {

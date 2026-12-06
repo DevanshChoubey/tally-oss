@@ -48,6 +48,10 @@ pub enum CountField {
     Batch(usize),
     /// The quantity counted of a row.
     Counted(usize),
+    /// The godown of further allocation `k` of a row's line (round s34).
+    SpreadGodown(usize, usize),
+    /// The count of further allocation `k` of a row's line (round s34).
+    SpreadQty(usize, usize),
     /// The narration.
     Narration,
 }
@@ -408,10 +412,9 @@ impl PhysicalStockScreen {
                 }
                 CountField::Counted(i)
             }
-            CountField::Counted(i) => {
-                self.draft.keep_tail();
-                CountField::Item(i.saturating_add(1))
-            }
+            CountField::Counted(i) => self.after_allocation(masters, i, 0),
+            CountField::SpreadGodown(i, k) => CountField::SpreadQty(i, k),
+            CountField::SpreadQty(i, k) => self.after_allocation(masters, i, k.saturating_add(1)),
             CountField::Narration => CountField::Narration,
         };
         self.draft.keep_tail();
@@ -481,6 +484,22 @@ impl PhysicalStockScreen {
     }
 
     /// The box after the godown: the batch for an item kept in batches, else the count.
+    /// The box after the count or a further allocation of row `i`: further allocation `k`'s
+    /// first box when the line has one, otherwise the next row's item.
+    fn after_allocation(&mut self, masters: &Masters, i: usize, k: usize) -> CountField {
+        let spread = self.draft.rows.get(i).map_or(0, |r| r.more.len());
+        if k < spread {
+            if crate::screens::stock_journal::asks_godown(masters) {
+                CountField::SpreadGodown(i, k)
+            } else {
+                CountField::SpreadQty(i, k)
+            }
+        } else {
+            self.draft.keep_tail();
+            CountField::Item(i.saturating_add(1))
+        }
+    }
+
     fn after_godown(&self, masters: &Masters, i: usize) -> CountField {
         if self.batch_item(masters, i).is_some() {
             CountField::Batch(i)
@@ -535,6 +554,16 @@ impl PhysicalStockScreen {
 
     /// Ctrl+D: removes the row the keyboard is on.
     pub fn delete_line(&mut self) {
+        if let CountField::SpreadGodown(i, k) | CountField::SpreadQty(i, k) = self.focus {
+            // Ctrl+D on a further allocation takes that godown off the line.
+            if let Some(row) = self.draft.rows.get_mut(i)
+                && k < row.more.len()
+            {
+                row.more.remove(k);
+            }
+            self.go(CountField::Counted(i));
+            return;
+        }
         let (CountField::Item(i)
         | CountField::Godown(i)
         | CountField::Batch(i)
@@ -582,7 +611,11 @@ impl PhysicalStockScreen {
                     .collect(),
                 Some(_) | None => Vec::new(),
             },
-            CountField::Date | CountField::Counted(..) | CountField::Narration => Vec::new(),
+            CountField::Date
+            | CountField::Counted(..)
+            | CountField::SpreadGodown(..)
+            | CountField::SpreadQty(..)
+            | CountField::Narration => Vec::new(),
         }
     }
 

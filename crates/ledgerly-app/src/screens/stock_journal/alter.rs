@@ -1,9 +1,13 @@
 //! The draft a saved stock journal opens as for alteration (round s33, mock state
 //! `stock-journal.alter`; the rules are in [`crate::screens::stock_alter`]).
 
+use ledgerly_core::Outcome;
 use ledgerly_model::{JournalSide, LineRefs, Masters, Voucher};
 
+use crate::shell::submit::{self, CommandReply};
+
 use super::draft::{JournalDraft, JournalRow, asks_godown};
+use crate::screens::godown_spread::spread_of;
 use crate::screens::stock_alter::{decimal_text, refusal};
 use crate::screens::voucher_entry::format_entry_date;
 
@@ -27,21 +31,28 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
         let Some(side) = line.refs.side else {
             return Err(format!("line {n} has no Source or Destination side"));
         };
-        let only_side = LineRefs {
+        // A Destination line of a manufacturing journal may carry its % of Cost Allocation
+        // (round s34); the stock journal's rows hold nothing else beyond the side.
+        let cost = match side {
+            JournalSide::Destination => line.refs.cost_allocation,
+            JournalSide::Source => None,
+        };
+        let expected = LineRefs {
             side: Some(side),
+            cost_allocation: cost,
             ..LineRefs::default()
         };
-        if line.refs != only_side {
+        if line.refs != expected {
             return Err(format!(
-                "line {n} carries a tracking number, an order or a cost allocation (a \
-                 manufacturing journal), which the stock journal's rows do not hold"
+                "line {n} carries a tracking number, an order or a % of Cost Allocation on its \
+                 Source, which the stock journal's rows do not hold"
             ));
         }
-        let [alloc] = line.godowns.as_slice() else {
-            return Err(format!(
-                "line {n} is spread over {} godown allocations; a row holds one godown",
-                line.godowns.len()
-            ));
+        if cost.is_some() {
+            draft.worked_out = true;
+        }
+        let Some(alloc) = line.godowns.first() else {
+            return Err(format!("line {n} has no godown allocation"));
         };
         let item = masters
             .stock_items
@@ -61,12 +72,14 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
             } else {
                 String::new()
             },
-            qty_text: decimal_text(line.qty.0),
+            qty_text: decimal_text(alloc.qty.0),
             rate_text: decimal_text(line.rate.0),
             batch: batch.map(|b| b.id),
             batch_text: batch.map_or_else(String::new, |b| b.name.clone()),
             mfg_text: String::new(),
             expiry_text: String::new(),
+            more: spread_of(masters, &line.godowns),
+            cost_text: cost.map_or_else(String::new, |c| decimal_text(c.0)),
         };
         match side {
             JournalSide::Source => draft.source.push(row),
@@ -76,4 +89,67 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
     draft.narration.clone_from(&v.narration);
     draft.keep_tails();
     Ok(draft)
+}
+
+/// The inputs of saved manufacturing journal `v` (round s34): the voucher with each Destination
+/// line's rate and amounts cleared, the figures the engine works out
+/// ([`ledgerly_api::Api::manufacture`]).
+#[must_use]
+pub(super) fn inputs_of(v: &Voucher) -> Voucher {
+    let mut out = v.clone();
+    let lines: Vec<ledgerly_model::InventoryLine> = out
+        .inventory_lines
+        .iter()
+        .cloned()
+        .map(|mut line| {
+            if line.refs.side == Some(JournalSide::Destination) {
+                line.rate = ledgerly_core::Rate(ledgerly_core::Decimal::ZERO);
+                line.amount = ledgerly_core::Paise::ZERO;
+                for g in &mut line.godowns {
+                    g.amount = ledgerly_core::Paise::ZERO;
+                }
+            }
+            line
+        })
+        .collect();
+    out.inventory_lines = lines.into();
+    out
+}
+
+/// The job that saves an altered manufacturing journal (round s34): the engine works out the
+/// Destination of `inputs` again ([`ledgerly_api::Api::manufacture`]) and the voucher is altered.
+/// Refused when `stored` is not the engine's own working of its inputs (an import that priced the
+/// lines apart): working it out again would change figures nobody touched.
+pub(super) fn save_worked(
+    api: &mut ledgerly_api::Api,
+    stored: &Voucher,
+    inputs: &Voucher,
+    before: Vec<ledgerly_api::Command>,
+) -> CommandReply {
+    let refuse = |reason: String| {
+        CommandReply::Unsupported(ledgerly_core::Unsupported {
+            what: WHAT.to_owned(),
+            reason,
+        })
+    };
+    match api.manufacture(&inputs_of(stored)) {
+        Ok(Outcome::Value(m)) if m.voucher == *stored => {}
+        Ok(Outcome::Value(_)) => {
+            return refuse(
+                "the journal as saved is not the engine's working of its quantities, rates and % \
+                 of Cost, so working it out again would change figures nobody touched"
+                    .to_owned(),
+            );
+        }
+        Ok(Outcome::Unsupported(u)) => return refuse(u.reason),
+        Err(e) => return CommandReply::Failed(e.to_string()),
+    }
+    let worked = match api.manufacture(inputs) {
+        Ok(Outcome::Value(m)) => m.voucher,
+        Ok(Outcome::Unsupported(u)) => {
+            return refuse(format!("the journal is not worked out: {}", u.reason));
+        }
+        Err(e) => return CommandReply::Failed(e.to_string()),
+    };
+    submit::alteration_job(api, before, worked)
 }

@@ -1607,8 +1607,8 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   narration; Ctrl+A sends `AlterVoucher` for the same id, the type and number stay, and the screen
   goes back (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06: "Open
   such master or voucher in alteration mode"). The draft a stored voucher opens as must build it
-  back exactly; one it does not (a line on two godowns, a manufacturing journal's cost
-  allocation) is refused with the reason and opens for display
+  back exactly; one it does not (a manufacturing journal's cost allocation) is refused with the
+  reason and opens for display
   (`ledgerly-app/tests/s33_stock_alteration.rs`).
 - **DELIBERATE (round s33)** a stock journal open for alteration does not take Ctrl+H: a saved
   stock journal stays a stock journal, as an invoice keeps its mode in alteration (the accounting
@@ -1630,17 +1630,44 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   entered with Cash as the Party A/c name and a separate buyer in Party Details (a new invoice to
   Cash takes Cash as its party). Both are documented on the sales page above; buildable, not
   reached yet.
-- **FIX** (round s33) a stock voucher with a line spread over two or more godown allocations (a
-  stock journal, note, order or physical stock line) opens for display only: the screens' rows
-  hold one godown each. The product allocates a line over several godowns and lets the voucher
-  be altered like any other (help.tallysolutions.com/edit-log-for-masters-transactions/, read
-  2026-12-06); buildable, after the remaining alteration slices.
-- **FIX** (round s33) a manufacturing journal with a co-product, by-product or scrap line (a
-  cost allocation) opens for display only: the stock journal's rows do not hold the % of cost
-  allocation, and the manufacturing form works its lines out again from the BOM rather than
-  opening the stored ones. The product alters a saved manufacturing journal like any voucher
-  (help.tallysolutions.com/manufacturing-journal/, read 2026-11-29, and the alteration page
-  above); buildable, after the remaining alteration slices.
+- **FIXED (round s34)** a stock voucher with a line spread over two or more godown allocations (a
+  stock journal, delivery, receipt or rejection note, or physical stock line) opened for display
+  only. The product splits one stock line over several godowns, each with its quantity (Stock Item
+  Allocations, help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/, and
+  the godowns FAQ, read 2026-11-29) and alters a saved voucher like any other
+  (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). The line now opens
+  with its first godown on the row and each further godown on an allocation row under it (mock
+  `stock-journal.alter-godowns`): the godown and quantity are typed, the batch is kept as saved,
+  the rate is the line's, Enter runs from the rate through each allocation, and Ctrl+D on one takes
+  that godown off the line. The line's quantity and amount are the sums of the allocations, each its
+  quantity at the line's rate in whole paise (`screens/godown_spread.rs`,
+  `ledgerly-app/tests/s33_stock_alteration.rs`). An order's lines carry no godown on the order
+  screen, so an order is not affected.
+- **FIX** (round s34) a spread line whose stored godown allocation carries its own rate and amount
+  (not its quantity at the line's rate; the product lets each allocation have its own) opens for
+  display only: the allocation row has no rate or amount cell of its own yet. Buildable by giving
+  the allocation row its own rate and amount; queued after the other alteration FIX lines.
+- **DELIBERATE (round s34)** a further allocation's batch is shown as saved and not picked again on
+  the row, and a physical stock count's further godowns show no book quantity (the column is the
+  row's godown's). A new voucher on these screens still enters one godown per row; the invoice
+  screens' Stock Item Allocations panel is where a new line is split.
+- **FIXED (round s34)** a manufacturing journal with a co-product, by-product or scrap line (a
+  cost allocation) opened for display only. The product alters a saved manufacturing journal like
+  any voucher (help.tallysolutions.com/manufacturing-journal/, read 2026-11-29, and
+  help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06); a co-product,
+  by-product or scrap line's amount is the Effective Cost times its % of Cost Allocation and the
+  primary item takes the rest (the release 6.3 page cited in `ledgerly-stock` `manufacture.rs`). It
+  now opens on the stock journal screen with a % of Cost column on the Destination (mock
+  `stock-journal.alter-mfg`): the Source rows, the Destination quantities and each row's % of Cost
+  are typed; the Destination's rates and amounts are the engine's, shown as saved until something
+  changes and as a dash until Ctrl+A works them out again (`Api::manufacture`) and alters the
+  voucher in the same job. The save is refused when the journal as saved is not the engine's own
+  working of its inputs, since working it out again would change figures nobody touched
+  (`ledgerly-app/tests/s33_stock_alteration.rs`).
+- **FIX** (round s34) a manufacturing journal with additional costs still opens for display only:
+  the stock journal screen does not show additional cost rows, so they cannot be altered or seen.
+  Buildable (the manufacturing form already types them); queued after the other alteration FIX
+  lines.
 - **FIX** (round s33) a payment or receipt with two or more cash or bank lines on its paying side
   (PY/0305 of the sample) opens for display only: the entry screen enters a payment or receipt
   with one cash or bank account line. The product enters such a voucher in double entry mode,

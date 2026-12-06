@@ -438,6 +438,9 @@ impl StockJournalScreen {
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
+            | JournalField::Cost(..)
+            | JournalField::SpreadGodown(..)
+            | JournalField::SpreadQty(..)
             | JournalField::Narration => None,
         };
         let Some(m) = self.mfg.as_mut() else {
@@ -489,6 +492,9 @@ impl StockJournalScreen {
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
+            | JournalField::Cost(..)
+            | JournalField::SpreadGodown(..)
+            | JournalField::SpreadQty(..)
             | JournalField::Narration => None,
         };
         let Some(m) = self.mfg.as_mut() else {

@@ -109,6 +109,57 @@ fn field(
 }
 
 /// A cell of plain text in the quiet ink.
+/// A cell of further allocation `k` of row `r`'s line: its godown and count are typed, its
+/// batch is kept as saved (round s34, mock `stock-journal.alter-godowns`). The book quantity is
+/// the row's godown's, so a further allocation shows none.
+fn spread_cell(
+    ui: &mut Ui,
+    cx: &mut Cx<'_>,
+    base: Id,
+    (r, k): (usize, usize),
+    row: &mut super::CountRow,
+    cell: Cell,
+    unit: &str,
+) {
+    let Some(a) = row.more.get_mut(k) else {
+        return;
+    };
+    let id = |what: &str| base.with((what, r, k));
+    match cell {
+        Cell::Number | Cell::Batch | Cell::Book => {}
+        Cell::Item => cell_text(
+            ui,
+            &crate::i18n::lit("allocation of line {n}")
+                .replace("{n}", &r.saturating_add(1).to_string()),
+        ),
+        Cell::Godown => {
+            field(
+                ui,
+                cx,
+                id("spread-godown"),
+                CountField::SpreadGodown(r, k),
+                &mut a.godown_text,
+                ("Godown", ""),
+                false,
+            );
+        }
+        Cell::Counted => {
+            if !unit.is_empty() {
+                cell_text(ui, unit);
+            }
+            field(
+                ui,
+                cx,
+                id("spread-qty"),
+                CountField::SpreadQty(r, k),
+                &mut a.qty_text,
+                ("Counted", ""),
+                true,
+            );
+        }
+    }
+}
+
 fn cell_text(ui: &mut Ui, text: &str) {
     let t = tokens(ui);
     ui.label(para_text(text, TEXT_BODY, t.text_2));
@@ -189,6 +240,8 @@ impl PhysicalStockScreen {
                 CountField::Date
                 | CountField::Item(..)
                 | CountField::Counted(..)
+                | CountField::SpreadGodown(..)
+                | CountField::SpreadQty(..)
                 | CountField::Narration => "Stock items",
             };
             let (_, clicked) = sheet::type_ahead(
@@ -255,7 +308,11 @@ impl PhysicalStockScreen {
                     row.batch = None;
                 }
             }
-            CountField::Date | CountField::Counted(..) | CountField::Narration => {}
+            CountField::Date
+            | CountField::Counted(..)
+            | CountField::SpreadGodown(..)
+            | CountField::SpreadQty(..)
+            | CountField::Narration => {}
         }
         self.draft.keep_tail();
     }
@@ -363,9 +420,20 @@ impl PhysicalStockScreen {
             CountField::Item(i)
             | CountField::Godown(i)
             | CountField::Batch(i)
-            | CountField::Counted(i) => Some(i),
+            | CountField::Counted(i) => Some((i, None)),
+            CountField::SpreadGodown(i, k) | CountField::SpreadQty(i, k) => Some((i, Some(k))),
             CountField::Date | CountField::Narration => None,
         };
+        // Each row, then its line's further godown allocations under it (round s34).
+        let shown: Vec<(usize, Option<usize>)> = self
+            .draft
+            .rows
+            .iter()
+            .enumerate()
+            .flat_map(|(r, row)| {
+                std::iter::once((r, None)).chain((0..row.more.len()).map(move |k| (r, Some(k))))
+            })
+            .collect();
         let units: Vec<String> = self
             .draft
             .rows
@@ -393,14 +461,17 @@ impl PhysicalStockScreen {
         let layout = columns(batch_rows.iter().any(|b| *b));
         let cols: Vec<Col> = layout.iter().map(|(c, _)| *c).collect();
         let book_at = layout.iter().position(|(_, c)| *c == Cell::Book);
-        let count = self.draft.rows.len();
+        let count = shown.len();
         let rows = &mut self.draft.rows;
         let heads = sheet::lines(
             ui,
             &cols,
             count,
-            |r| focused == Some(r),
-            |ui, r, c| {
+            |at| shown.get(at).copied() == focused,
+            |ui, at, c| {
+                let Some(&(r, sub)) = shown.get(at) else {
+                    return;
+                };
                 let Some(row) = rows.get_mut(r) else {
                     return;
                 };
@@ -409,6 +480,10 @@ impl PhysicalStockScreen {
                 let Some((_, cell)) = layout.get(c) else {
                     return;
                 };
+                if let Some(k) = sub {
+                    spread_cell(ui, cx, base, (r, k), row, *cell, unit);
+                    return;
+                }
                 match cell {
                     Cell::Number => cell_text(ui, &r.saturating_add(1).to_string()),
                     Cell::Item => {

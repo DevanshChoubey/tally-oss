@@ -30,6 +30,7 @@ enum Cell {
     Mfg,
     Expiry,
     Qty,
+    Cost,
     Rate,
     Amount,
 }
@@ -37,7 +38,7 @@ enum Cell {
 /// The columns of a side: the item, the godown (a company with more than one godown), the batch
 /// with the Mfg and Expiry dates when a row's item is kept in batches and tracks them (round
 /// s27), the quantity, rate and amount.
-fn columns(godown: bool, (batch, mfg, expiry): (bool, bool, bool)) -> Vec<(Col, Cell)> {
+fn columns(godown: bool, (batch, mfg, expiry): (bool, bool, bool), cost: bool) -> Vec<(Col, Cell)> {
     let mut cols = vec![
         (Col::text("#", 36.0), Cell::Number),
         (Col::rest("Item"), Cell::Item),
@@ -55,6 +56,9 @@ fn columns(godown: bool, (batch, mfg, expiry): (bool, bool, bool)) -> Vec<(Col, 
         cols.push((Col::text("Expiry date", 130.0), Cell::Expiry));
     }
     cols.push((Col::num("Quantity", 130.0), Cell::Qty));
+    if cost {
+        cols.push((Col::num("% of Cost", 110.0), Cell::Cost));
+    }
     cols.push((Col::num("Rate", 130.0), Cell::Rate));
     cols.push((Col::num("Amount", 150.0), Cell::Amount));
     cols
@@ -120,6 +124,62 @@ pub(super) fn field(
         cx.events.push(Event::Typed);
     }
     response
+}
+
+/// A cell of further allocation `k` of row `r`'s line: its godown and quantity are typed, its
+/// batch is kept as saved, the rate is the line's (round s34, mock `stock-journal.alter-godowns`).
+fn spread_cell(
+    ui: &mut Ui,
+    cx: &mut Cx<'_>,
+    base: Id,
+    (side, r, k): (JournalSide, usize, usize),
+    row: &mut super::JournalRow,
+    cell: Cell,
+    unit: Option<&String>,
+) {
+    let rate = row.rate_text.clone();
+    let Some(a) = row.more.get_mut(k) else {
+        return;
+    };
+    let id = |what: &str| base.with((what, side_index(side), r, k));
+    match cell {
+        Cell::Number | Cell::Mfg | Cell::Expiry | Cell::Batch | Cell::Cost => {}
+        Cell::Item => cell_text(
+            ui,
+            &crate::i18n::lit("allocation of line {n}")
+                .replace("{n}", &r.saturating_add(1).to_string()),
+        ),
+        Cell::Godown => {
+            field(
+                ui,
+                cx,
+                id("spread-godown"),
+                JournalField::SpreadGodown(side, r, k),
+                &mut a.godown_text,
+                ("Godown", ""),
+                false,
+            );
+        }
+        Cell::Qty => {
+            if let Some(unit) = unit.filter(|u| !u.is_empty()) {
+                cell_text(ui, unit);
+            }
+            field(
+                ui,
+                cx,
+                id("spread-qty"),
+                JournalField::SpreadQty(side, r, k),
+                &mut a.qty_text,
+                ("Quantity", ""),
+                true,
+            );
+        }
+        Cell::Rate => cell_text(ui, &rate),
+        Cell::Amount => cell_text(
+            ui,
+            &crate::screens::godown_spread::spread_amount_text(a, &rate),
+        ),
+    }
 }
 
 /// A cell of plain text in the quiet ink.
@@ -225,6 +285,9 @@ impl StockJournalScreen {
                 | JournalField::BatchExpiry(..)
                 | JournalField::Qty(..)
                 | JournalField::Rate(..)
+                | JournalField::Cost(..)
+                | JournalField::SpreadGodown(..)
+                | JournalField::SpreadQty(..)
                 | JournalField::Narration => "Stock items",
             };
             let (_, clicked) = sheet::type_ahead(
@@ -303,6 +366,9 @@ impl StockJournalScreen {
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
+            | JournalField::Cost(..)
+            | JournalField::SpreadGodown(..)
+            | JournalField::SpreadQty(..)
             | JournalField::Narration => {}
         }
         self.draft.keep_tails();
@@ -406,6 +472,27 @@ impl StockJournalScreen {
                 })
             })
             .collect();
+        // A manufacturing journal in alteration: the Destination takes each row's % of Cost, and
+        // its rates and amounts are the engine's, shown as saved until something changes, then as
+        // a dash until saving works them out again (round s34, mock `stock-journal.alter-mfg`).
+        let made = self.draft.worked_out && side == JournalSide::Destination;
+        let saved_figures: Option<Vec<(String, String)>> = self
+            .alteration
+            .as_ref()
+            .filter(|a| made && a.opened == self.draft)
+            .map(|a| {
+                a.stored
+                    .inventory_lines
+                    .iter()
+                    .filter(|l| l.refs.side == Some(JournalSide::Destination))
+                    .map(|l| {
+                        (
+                            crate::screens::stock_alter::decimal_text(l.rate.0),
+                            format_inr(l.amount),
+                        )
+                    })
+                    .collect()
+            });
         let layout = columns(
             asks_godown(masters),
             (
@@ -413,6 +500,7 @@ impl StockJournalScreen {
                 tracks.iter().any(|t| t.1),
                 tracks.iter().any(|t| t.2),
             ),
+            made,
         );
         let cols: Vec<Col> = layout.iter().map(|(c, _)| *c).collect();
         // A new batch number reads "HS-02 · New Number" while its cell is not typed in.
@@ -443,9 +531,13 @@ impl StockJournalScreen {
             | JournalField::BatchExpiry(s, i)
             | JournalField::Qty(s, i)
             | JournalField::Rate(s, i)
+            | JournalField::Cost(s, i)
                 if s == side =>
             {
-                Some(i)
+                Some((i, None))
+            }
+            JournalField::SpreadGodown(s, i, k) | JournalField::SpreadQty(s, i, k) if s == side => {
+                Some((i, Some(k)))
             }
             JournalField::Item(..)
             | JournalField::Godown(..)
@@ -454,10 +546,24 @@ impl StockJournalScreen {
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
+            | JournalField::Cost(..)
+            | JournalField::SpreadGodown(..)
+            | JournalField::SpreadQty(..)
             | JournalField::Date
             | JournalField::Narration
             | JournalField::Mfg(_) => None,
         };
+        // Each row, then its line's further godown allocations under it (round s34, mock
+        // `stock-journal.alter-godowns`).
+        let shown: Vec<(usize, Option<usize>)> = self
+            .draft
+            .rows(side)
+            .iter()
+            .enumerate()
+            .flat_map(|(r, row)| {
+                std::iter::once((r, None)).chain((0..row.more.len()).map(move |k| (r, Some(k))))
+            })
+            .collect();
         let units: Vec<String> = self
             .draft
             .rows(side)
@@ -473,28 +579,50 @@ impl StockJournalScreen {
             .draft
             .rows(side)
             .iter()
-            .map(|r| {
+            .enumerate()
+            .map(|(i, r)| {
                 if r.is_blank() {
                     String::new()
+                } else if made {
+                    saved_figures
+                        .as_ref()
+                        .and_then(|f| f.get(i))
+                        .map_or_else(|| crate::ui::format::EMPTY.to_owned(), |f| f.1.clone())
                 } else {
                     row_amount(masters, r).map_or_else(|_| String::new(), format_inr)
                 }
             })
             .collect();
+        let rest_hint = crate::i18n::lit("rest");
+        let made_rates: Vec<String> = (0..self.draft.rows(side).len())
+            .map(|i| {
+                saved_figures
+                    .as_ref()
+                    .and_then(|f| f.get(i))
+                    .map_or_else(|| crate::ui::format::EMPTY.to_owned(), |f| f.0.clone())
+            })
+            .collect();
         let rows = self.draft.rows_mut(side);
-        let count = rows.len();
+        let count = shown.len();
         sheet::lines(
             ui,
             &cols,
             count,
-            |r| focused == Some(r),
-            |ui, r, c| {
+            |at| shown.get(at).copied() == focused,
+            |ui, at, c| {
+                let Some(&(r, sub)) = shown.get(at) else {
+                    return;
+                };
                 let Some(row) = rows.get_mut(r) else {
                     return;
                 };
                 let Some(&(_, cell)) = layout.get(c) else {
                     return;
                 };
+                if let Some(k) = sub {
+                    spread_cell(ui, cx, base, (side, r, k), row, cell, units.get(r));
+                    return;
+                }
                 let id = |what: &str| base.with((what, side_index(side), r));
                 match cell {
                     Cell::Number => cell_text(ui, &r.saturating_add(1).to_string()),
@@ -599,6 +727,11 @@ impl StockJournalScreen {
                             true,
                         );
                     }
+                    Cell::Rate if made => {
+                        if !row.is_blank() {
+                            cell_text(ui, made_rates.get(r).map_or("", String::as_str));
+                        }
+                    }
                     Cell::Rate => {
                         field(
                             ui,
@@ -610,19 +743,42 @@ impl StockJournalScreen {
                             true,
                         );
                     }
+                    Cell::Cost => {
+                        let hint = if row.is_blank() {
+                            ""
+                        } else {
+                            rest_hint.as_str()
+                        };
+                        field(
+                            ui,
+                            cx,
+                            id("cost"),
+                            JournalField::Cost(side, r),
+                            &mut row.cost_text,
+                            ("% of Cost", hint),
+                            true,
+                        );
+                    }
                     Cell::Amount => cell_text(ui, amounts.get(r).map_or("", String::as_str)),
                 }
             },
         );
-        let total = self
-            .draft
-            .lines(masters)
-            .ok()
-            .and_then(|lines| JournalTotals::of(&lines).ok())
-            .map(|totals| match side {
-                JournalSide::Source => totals.source,
-                JournalSide::Destination => totals.destination,
-            });
+        let total = if made {
+            self.alteration
+                .as_ref()
+                .filter(|a| a.opened == self.draft)
+                .and_then(|a| JournalTotals::of(&a.stored.inventory_lines).ok())
+                .map(|totals| totals.destination)
+        } else {
+            self.draft
+                .lines(masters)
+                .ok()
+                .and_then(|lines| JournalTotals::of(&lines).ok())
+                .map(|totals| match side {
+                    JournalSide::Source => totals.source,
+                    JournalSide::Destination => totals.destination,
+                })
+        };
         let value = total.map_or_else(
             || {
                 if self

@@ -493,6 +493,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.alter-cash","kind":"happy","hash":"screen=sales-invoice&state=alter-cash","title":"Cash sale alteration","description":"Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, which stays as saved; the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."},
  {"id":"sales-invoice.alter","kind":"happy","hash":"screen=sales-invoice&state=alter","title":"Sales alteration","description":"Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."},
  {"id":"stock-journal.alter","kind":"happy","hash":"screen=stock-journal&state=alter","title":"Stock journal alteration","description":"Enter on SJ/0001 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."},
+ {"id":"stock-journal.alter-godowns","kind":"happy","hash":"screen=stock-journal&state=alter-godowns","title":"Stock journal alteration, a line on two godowns","description":"Enter on SJ/0002, a production whose Source line of Lateral 16 mm roll was taken from two godowns: the line opens with its first godown on the row and each further godown on an allocation row under it (no number, the item not repeated), each with its own quantity at the line's rate. Store Room is typed from 1 to 2 rolls; the line becomes 3 rolls, 9,360.00. Ctrl+A saves the line with both allocations under the same number."},
+ {"id":"stock-journal.alter-mfg","kind":"happy","hash":"screen=stock-journal&state=alter-mfg","title":"Stock journal alteration, a manufacturing journal with scrap","description":"Enter on SJ/0003, a manufacturing journal saved with a scrap line taking 5% of the cost: it opens on the stock journal with a % of Cost column on the Destination. The lateral's rate is typed from 3,120.00 to 3,200.00: the Source amount is worked from what was typed, and the Destination's amounts and rates show as worked out by the engine on saving, since the scrap's 5% and the kit's rest change with the cost. Ctrl+A works them out and saves under the same number."},
  {"id":"stock-note.alter","kind":"happy","hash":"screen=stock-note&state=alter","title":"Delivery note alteration","description":"Enter on a saved delivery note in the day book: its party, lines, tracking number and narration as saved. The number stays; Ctrl+A saves the change."},
  {"id":"order.alter","kind":"happy","hash":"screen=order&state=alter","title":"Sales order alteration","description":"Enter on SO/0001 in the day book: its party, lines with their Order No. and Due on, and narration as saved. Ctrl+A saves the change."},
  {"id":"physical-stock.alter","kind":"happy","hash":"screen=physical-stock&state=alter","title":"Physical stock alteration","description":"Enter on a saved physical stock voucher: the items, godowns and quantities counted, with the engine's book quantity on the date without this voucher. Ctrl+A saves the change."},
@@ -4534,6 +4536,50 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
   if(st.startsWith('manufacture')) return mfgRender(st);
   if(st==='batch') return sjBatchRender();
   const kit=GODOWN_KIT, L=ITEM.lat16, N=ITEM.noz6;
+  /* Round s34, stock-journal.alter-godowns: a line spread over godowns. The product splits one stock line over several
+     godowns, each with its quantity (Stock Item Allocations, help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/
+     and the godowns FAQ, help.tallysolutions.com/tally-prime/godowns-locations/godowns-locations-faq-tally/, read 2026-11-29),
+     and alters a saved voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read
+     2026-12-06). SJ/0002: Lateral 16 mm roll, Main Location 1 + Store Room 2 (typed from 1) at 3,120.00: 3 x 3,120.00 =
+     9,360.00; Nozzle set 4 x 395.00 = 1,580.00; Source 10,940.00. Destination: Drip kit 1 at 7,820.00 as saved. A row marked
+     sub is an allocation of the line above it: no number, the item not repeated, the line's rate. */
+  /* Round s34, stock-journal.alter-mfg: a manufacturing journal with a co-product, by-product or scrap line, altered. The
+     product alters a saved manufacturing journal like any voucher (help.tallysolutions.com/manufacturing-journal/, read
+     2026-11-29, and help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06); a co-product, by-product or
+     scrap line's Amount = Effective Cost x % of Cost Allocation and the primary item takes the rest (release 6.3 page). SJ/0003
+     as saved: 4 rolls x 3,120.00 = 12,480.00 and 8 sets x 395.00 = 3,160.00, Effective Cost 15,640.00; offcut 2 kg at 5% =
+     782.00, rate 391.00; kit 2 sets 14,858.00, rate 7,429.00. Typed: the lateral's rate 3,200.00, so 4 x 3,200.00 = 12,800.00;
+     the Destination is the engine's again on saving, so its figures show as a dash until then. */
+  if(st==='alter-mfg'){const O=MFG_OFFCUT;
+   const src=[[L.name,'Main Location',4,L.unit,R(3200)],[N.name,'Main Location',8,N.unit,N.cost]];
+   const dst=[[kit.name,'Main Location',2,kit.unit,'rest'],[O.name,'Main Location',2,O.unit,'5']];
+   const head=`<thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th><th class="num" style="width:110px">Quantity</th>`;
+   const s1=`<div class="card" style="margin-bottom:12px"><h3 style="padding:10px 12px 0">Source (Consumption)</h3><table class="lines">${head}<th class="num" style="width:130px">Rate</th><th class="num" style="width:150px">Amount</th></tr></thead><tbody>
+    ${src.map((l,i)=>`<tr class="${i===0?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(l[0])}" aria-label="Item"></td><td class="t2">${esc(l[1])}</td><td class="num">${l[2]} ${esc(l[3])}</td><td class="num">${i===0?`<input id="sj-rate" value="3200" aria-label="Rate" style="text-align:right;width:90px">`:inr(l[4])}</td><td class="num">${inr(l[2]*l[4])}</td></tr>`).join('')}
+    <tr><td class="n">3</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+    <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${inr(src.reduce((a,l)=>a+l[2]*l[4],0))}</span></div></div>`;
+   const s2=`<div class="card" style="margin-bottom:12px"><h3 style="padding:10px 12px 0">Destination (Production)</h3><table class="lines">${head}<th class="num" style="width:110px">% of Cost</th><th class="num" style="width:130px">Rate</th><th class="num" style="width:150px">Amount</th></tr></thead><tbody>
+    ${dst.map((l,i)=>`<tr><td class="n">${i+1}</td><td><input value="${esc(l[0])}" aria-label="Item"></td><td class="t2">${esc(l[1])}</td><td class="num">${l[2]} ${esc(l[3])}</td><td class="num">${l[4]==='rest'?'<span class="t2">rest</span>':`<input value="${l[4]}" aria-label="% of Cost" style="text-align:right;width:60px">`}</td><td class="num t2">—</td><td class="num t2">—</td></tr>`).join('')}
+    <tr><td class="n">3</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+    <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num t2">—</span></div></div>`;
+   return `${stockAltHead('Stock journal','SJ/0003','21-11-2026')}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   ${s1}${s2}
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Two kits by BOM Standard"></div>
+    <div class="meta">A manufacturing journal: each co-product, by-product or scrap line takes its % of the cost and the primary item the rest. The engine works the Destination out again when Ctrl+A saves; until then its figures show as a dash.</div></div><div></div></div>
+  </div>`}
+  if(st==='alter-godowns'){const r={src:[[L.name,'Main Location',1,L.unit,L.cost],[L.name,'Store Room',2,L.unit,L.cost,'sub'],[N.name,'Main Location',4,N.unit,N.cost]],dst:[[kit.name,'Main Location',1,kit.unit,R(7820)]]};
+   const sum=x=>x.reduce((a,l)=>a+l[2]*l[4],0);
+   const tb=(side,lines)=>{let n=0;return `<div class="card" style="margin-bottom:12px"><h3 style="padding:10px 12px 0">${side}</h3><table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th><th class="num" style="width:110px">Quantity</th><th class="num" style="width:130px">Rate</th><th class="num" style="width:150px">Amount</th></tr></thead><tbody>
+    ${lines.map(l=>{const sub=l[5]==='sub';if(!sub)n++;return sub?`<tr class="active"><td class="n"></td><td class="t2" style="padding-left:24px">allocation of line ${n}</td><td><input value="${esc(l[1])}" aria-label="Godown"></td><td class="num"><input id="sj-alloc" value="${l[2]}" aria-label="Quantity" style="text-align:right;width:60px"> ${esc(l[3])}</td><td class="num t2">${inr(l[4])}</td><td class="num">${inr(l[2]*l[4])}</td></tr>`:`<tr><td class="n">${n}</td><td><input value="${esc(l[0])}" aria-label="Item"></td><td class="t2">${esc(l[1])}</td><td class="num">${l[2]} ${esc(l[3])}</td><td class="num">${inr(l[4])}</td><td class="num">${inr(l[2]*l[4])}</td></tr>`}).join('')}
+    <tr><td class="n">${n+1}</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+    <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${inr(sum(lines))}</span></div></div>`};
+   return `${stockAltHead('Stock journal','SJ/0002','21-11-2026')}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   ${tb('Source (Consumption)',r.src)}${tb('Destination (Production)',r.dst)}
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Kit assembled for Sangli"></div>
+    <div class="meta">A line spread over godowns opens with each godown on its own allocation row; Ctrl+D on one removes that godown from the line.</div></div><div></div></div>
+  </div>`}
   const rows = st==='transfer'||st==='alter'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',4,kit.unit,kit.cost]]}
    : st==='production'?{src:[[L.name,'Main Location',2,L.unit,L.cost],[N.name,'Main Location',4,N.unit,N.cost]],dst:[[kit.name,'Main Location',1,kit.unit,R(7820)]]}
    : st==='validation-error'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',3,kit.unit,kit.cost]]}
@@ -4554,11 +4600,11 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
     ${bad?errNote([`Drip kit, 1 acre: the Source and Destination quantities of the item differ; the product records the difference as a stock discrepancy, whose value its pages do not give.`]):`<div class="meta">${note}</div>`}</div><div></div></div>
   </div>`;
  },
- mount(st){const i=st==='manufacture'?$('#mj-rate'):st==='manufacture-unsupported'?$('#mj-qty'):($('#sj-rate')||$('#sj-first')||$('.lines input'));i&&i.focus()},
- key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
+ mount(st){const i=st==='alter-mfg'?$('#sj-rate'):st==='alter-godowns'?$('#sj-alloc'):st==='manufacture'?$('#mj-rate'):st==='manufacture-unsupported'?$('#mj-qty'):($('#sj-rate')||$('#sj-first')||$('.lines input'));i&&i.focus()},
+ key(k,e,st){if(st==='alter'||st==='alter-godowns'||st==='alter-mfg')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
- keys(st){if(st==='alter')return STOCK_ALT_KEYS('Stock journal alteration SJ/0001');return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter'||st==='alter-godowns'||st==='alter-mfg'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Stock journal alteration SJ/0001');if(st==='alter-mfg')return STOCK_ALT_KEYS('Stock journal alteration SJ/0003');if(st==='alter-godowns')return STOCK_ALT_KEYS('Stock journal alteration SJ/0002');return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* Stock journal by batch (round s27): the Stock Journal page

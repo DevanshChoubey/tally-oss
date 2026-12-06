@@ -1,6 +1,7 @@
 //! The draft a saved physical stock voucher opens as for alteration (round s33, mock state
 //! `physical-stock.alter`; the rules are in [`crate::screens::stock_alter`]).
 
+use crate::screens::godown_spread::spread_of;
 use ledgerly_model::{Masters, Voucher};
 
 use super::draft::{CountDraft, CountRow};
@@ -28,11 +29,8 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<CountDraft, Str
             .stock_items
             .get(&line.item)
             .ok_or_else(|| format!("line {n}: the item is not in the masters"))?;
-        let [alloc] = line.godowns.as_slice() else {
-            return Err(format!(
-                "line {n} is spread over {} godown allocations; a row holds one godown",
-                line.godowns.len()
-            ));
+        let Some(alloc) = line.godowns.first() else {
+            return Err(format!("line {n} has no godown allocation"));
         };
         let batch = match alloc.batch {
             Some(b) => Some(
@@ -56,9 +54,10 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<CountDraft, Str
             } else {
                 String::new()
             },
-            counted_text: decimal_text(line.qty.0),
+            counted_text: decimal_text(alloc.qty.0),
             batch: batch.map(|b| b.id),
             batch_text: batch.map_or_else(String::new, |b| b.name.clone()),
+            more: spread_of(masters, &line.godowns),
         });
     }
     draft.narration.clone_from(&v.narration);
