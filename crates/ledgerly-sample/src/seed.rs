@@ -220,6 +220,26 @@ pub(crate) struct LineSeed {
     pub(crate) chq: Option<String>,
     /// The bank cleared the line this many days after the voucher date (the line's bank date).
     pub(crate) cleared_days: Option<u16>,
+    /// How the money moved on a bank line with no cheque, as the bank's statement names it.
+    pub(crate) instrument: Option<InstrumentSeed>,
+}
+
+/// The instrument of a bank line with no cheque (round s32).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum InstrumentSeed {
+    /// NEFT.
+    Neft,
+    /// RTGS.
+    Rtgs,
+    /// IMPS.
+    Imps,
+    /// UPI.
+    Upi,
+    /// Card.
+    Card,
+    /// Another electronic transfer, or one the statement does not name.
+    Other,
 }
 
 /// One item line of an item invoice.

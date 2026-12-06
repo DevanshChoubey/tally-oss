@@ -29,7 +29,7 @@ use time::format_description::well_known::Iso8601;
 
 use crate::SampleError;
 use crate::seed::{
-    EntitySeed, GroupSeed, ItemLineSeed, KindSeed, LedgerSeed, LineSeed, ModeSeed,
+    EntitySeed, GroupSeed, InstrumentSeed, ItemLineSeed, KindSeed, LedgerSeed, LineSeed, ModeSeed,
     RegistrationSeed, SectionSeed, Seed, TaxSeed, TaxabilitySeed, VoucherSeed,
 };
 
@@ -149,6 +149,8 @@ struct LedgerInfo {
     id: LedgerId,
     credit_days: Option<u32>,
     bill_wise: bool,
+    /// Under Bank Accounts: each of its lines needs bank details.
+    bank: bool,
     /// The party's state, for a sale's place of supply.
     state: Option<StateCode>,
 }
@@ -412,6 +414,7 @@ fn masters(seed: &Seed, api: &mut Api) -> Result<Keys, SampleError> {
                 id,
                 credit_days: l.credit_days,
                 bill_wise: l.bill_wise,
+                bank: matches!(l.group, GroupSeed::BankAccounts),
                 state: match l.state {
                     Some(code) => Some(state_code(&format!("ledger {}", l.key), code)?),
                     None => None,
@@ -597,24 +600,7 @@ fn typed_line(
         ),
         None => None,
     };
-    let bank = match (&l.chq, cleared) {
-        (Some(number), bank_date) => Some(BankAllocation {
-            instrument: InstrumentKind::Cheque,
-            instrument_number: Some(number.clone()),
-            instrument_date: Some(date),
-            bank_date,
-            favouring: None,
-        }),
-        // A line the bank cleared with no cheque: the instrument is not recorded.
-        (None, Some(bank_date)) => Some(BankAllocation {
-            instrument: InstrumentKind::Other,
-            instrument_number: None,
-            instrument_date: None,
-            bank_date: Some(bank_date),
-            favouring: None,
-        }),
-        (None, None) => None,
-    };
+    let bank = bank_details(info, field, l, date, cleared)?;
     Ok(LedgerLine {
         ineligible_itc: None,
         ledger: info.id,
@@ -1068,4 +1054,72 @@ fn seed_gstin(seed: &Seed, key: &str) -> Result<String, SampleError> {
         .find(|l| l.key == key)
         .and_then(|l| l.gstin.clone())
         .ok_or_else(|| value_error(format!("ledger {key}"), "has no GSTIN in the seed"))
+}
+
+/// The model's instrument for a seed's.
+fn instrument_kind(kind: InstrumentSeed) -> InstrumentKind {
+    match kind {
+        InstrumentSeed::Neft => InstrumentKind::Neft,
+        InstrumentSeed::Rtgs => InstrumentKind::Rtgs,
+        InstrumentSeed::Imps => InstrumentKind::Imps,
+        InstrumentSeed::Upi => InstrumentKind::Upi,
+        InstrumentSeed::Card => InstrumentKind::Card,
+        InstrumentSeed::Other => InstrumentKind::Other,
+    }
+}
+
+/// The bank details of a seed line: its cheque, its instrument, or only its bank date. A line on
+/// a bank ledger needs them, since the engine matches a voucher to the bank only through them
+/// (round s32); a line on any other ledger takes none.
+fn bank_details(
+    info: &LedgerInfo,
+    field: &str,
+    l: &LineSeed,
+    date: Date,
+    cleared: Option<Date>,
+) -> Result<Option<BankAllocation>, SampleError> {
+    let bank = match (&l.chq, l.instrument, cleared) {
+        (Some(_), Some(_), _) => {
+            return Err(value_error(
+                field,
+                "a bank line has a cheque or an instrument, not both",
+            ));
+        }
+        (Some(number), None, bank_date) => Some(BankAllocation {
+            instrument: InstrumentKind::Cheque,
+            instrument_number: Some(number.clone()),
+            instrument_date: Some(date),
+            bank_date,
+            favouring: None,
+        }),
+        (None, Some(kind), bank_date) => Some(BankAllocation {
+            instrument: instrument_kind(kind),
+            instrument_number: None,
+            instrument_date: None,
+            bank_date,
+            favouring: None,
+        }),
+        // A line the bank cleared with no cheque: the instrument is not recorded.
+        (None, None, Some(bank_date)) => Some(BankAllocation {
+            instrument: InstrumentKind::Other,
+            instrument_number: None,
+            instrument_date: None,
+            bank_date: Some(bank_date),
+            favouring: None,
+        }),
+        (None, None, None) => None,
+    };
+    if info.bank && bank.is_none() {
+        return Err(value_error(
+            field,
+            "a line on a bank ledger needs its bank details: chq, instrument or cleared_days",
+        ));
+    }
+    if !info.bank && bank.is_some() {
+        return Err(value_error(
+            field,
+            "chq, instrument and cleared_days are for a line on a bank ledger",
+        ));
+    }
+    Ok(bank)
 }

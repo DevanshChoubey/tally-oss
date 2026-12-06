@@ -641,12 +641,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the ANNAPURNA
   CANTEEN and MEHTA AGRO suggestions that post a new voucher: they come from the assistant. The
   mock's tab strip has no reconciliation statement tab; the app keeps its own.
-- **FIX** (sample) the seed gives a bank line bank details only when it was cleared or names
-  a cheque, and the engine confirms a match only through bank details, so the sample's uncleared
-  NEFT receipts (RC/0219 among them) cannot be confirmed on the bank screen. The capture and the
-  test give RC/0219 its NEFT details; the seed is not changed in this round.
-  Round s32 audit: the sample company is our own data: our own feature, not a missing source; it
-  waits for a round.
+- **FIXED (round s32)** (sample) every line of the sample on a bank ledger carries bank details:
+  the five uncleared November lines had none, so accepting the matcher's suggestions for PY/0315,
+  RC/0215, PY/0316 and CT/0021, and RC/0219, was refused ("the voucher has no bank line to
+  match"). Each now names the instrument the statement's own words give (NEFT, or Other for
+  BILLPAY and ATM WDL), and the loader refuses a bank line without details
+  (`ledgerly-sample/tests/s32_bank_details.rs`).
 - **LATER (AI)** `bank.suggested-ledger` (a new ledger for unexplained lines).
 - **LATER (AI)** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
   default). A line whose read failed is not asked again with the same provider and model
