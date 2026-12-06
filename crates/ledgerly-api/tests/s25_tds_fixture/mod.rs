@@ -51,6 +51,19 @@ pub fn rs(r: i64) -> Paise {
     Paise::new(r * 100)
 }
 
+/// Paid from the bank ledger `ledger` by NEFT, no reference typed (round s32: a payment draft
+/// from a bank ledger takes its transaction type).
+pub fn by_neft(ledger: LedgerId) -> ledgerly_api::PaidFrom {
+    ledgerly_api::PaidFrom::bank(
+        ledger,
+        ledgerly_api::PaymentInstrument {
+            kind: ledgerly_model::InstrumentKind::Neft,
+            number: None,
+            date: None,
+        },
+    )
+}
+
 fn state() -> StateCode {
     StateCode::new(27).unwrap()
 }
@@ -71,7 +84,7 @@ pub fn vtype(base: BaseVoucherKind) -> VoucherTypeId {
         .id
 }
 
-fn ledger(id: LedgerId, name: &str, group: ReservedGroup) -> Ledger {
+pub fn ledger(id: LedgerId, name: &str, group: ReservedGroup) -> Ledger {
     Ledger {
         ineligible_itc: None,
         id,

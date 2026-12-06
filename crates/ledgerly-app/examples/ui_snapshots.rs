@@ -4799,6 +4799,15 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .wait(30)
             .expect("TDS and TCS", None),
+        // As the stat payment opens: no transaction type, so nothing is drafted (round s32).
+        shot("tds.payment-no-mode", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num2, NONE)])
+            .wait(30)
+            .expect("TDS and TCS", None),
         shot("tds.payment", &[palette])
             .on(Fixture::Tds)
             .query("TDS and TCS")
@@ -4806,6 +4815,9 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::Num2, NONE)])
             .wait(30)
+            .click_named("Transaction type")
+            .type_text("NEFT")
+            .wait(60)
             .expect("TDS and TCS", None),
         shot("tds.return", &[palette])
             .on(Fixture::Tds)
@@ -5183,6 +5195,19 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .expect_in("Payroll", "Income tax", "Meera Shah"),
         // Q to quarter 3, Alt+C: the payment of October's pending tax.
+        // As the salary tax payment opens: no transaction type, so no total (round s32).
+        shot("payroll.salary-tax-pay-no-mode", &[palette])
+            .on(Fixture::PayrollFiled)
+            .query("Payroll")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num6, NONE)])
+            .wait(30)
+            .press(&[(Key::Q, NONE)])
+            .wait(30)
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(60)
+            .expect("Payroll", None),
         shot("payroll.salary-tax-pay", &[palette])
             .on(Fixture::PayrollFiled)
             .query("Payroll")
@@ -5193,6 +5218,9 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Q, NONE)])
             .wait(30)
             .press(&[(Key::C, Modifiers::ALT)])
+            .wait(30)
+            .click_named("Transaction type")
+            .type_text("NEFT")
             .wait(60)
             .expect("Payroll", None),
         // The same with the worker held: the engine's total is a skeleton (round s28).
@@ -5205,8 +5233,11 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::Q, NONE)])
             .wait(30)
-            .hold_worker()
             .press(&[(Key::C, Modifiers::ALT)])
+            .wait(30)
+            .click_named("Transaction type")
+            .hold_worker()
+            .type_text("NEFT")
             .wait(10)
             .expect("Payroll", None),
         // Posted with Ctrl+A, then Enter on payment 7 and its counterfoil typed.

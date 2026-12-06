@@ -25,7 +25,7 @@ fn layout_key(bank: LedgerId) -> String {
 }
 
 /// `true` when `ledger` is under Bank Accounts or Bank OD (at any depth).
-fn is_bank(books: &Books, ledger: LedgerId) -> bool {
+pub(crate) fn is_bank(books: &Books, ledger: LedgerId) -> bool {
     let mut next = books.masters.ledgers.get(&ledger).and_then(|l| l.group);
     for _ in 0..=books.masters.groups.len() {
         let Some(group) = next.and_then(|g| books.masters.groups.get(&g)) else {

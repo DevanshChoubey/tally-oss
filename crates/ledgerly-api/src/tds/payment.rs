@@ -21,6 +21,7 @@ use super::voucher::{counts, stored_tcs_working, stored_tds_working};
 use crate::command::Command;
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::paid_from::PaidFrom;
 
 /// `Voucher::extra` key of a statutory payment's challan (JSON of [`Challan`]).
 pub const CHALLAN_KEY: &str = "tds.challan";
@@ -287,8 +288,12 @@ impl Api {
     }
 
     /// A statutory payment voucher for the tax pending on deductions dated `from` to `to`: a
-    /// debit to each duty ledger and a credit to `bank`, dated `date`, with the challan stored.
-    /// Nothing is posted; post it with [`Command::PostVoucher`].
+    /// debit to each duty ledger and a credit to the ledger `paid_from` names, with its bank
+    /// details (see [`PaidFrom`]), dated `date`, with the challan stored. Nothing is posted;
+    /// post it with [`Command::PostVoucher`].
+    ///
+    /// `Unsupported` as [`Api::pending_deductions`], and when nothing is pending in the period,
+    /// the company has no payment type, or `paid_from` is refused (see [`PaidFrom`]).
     ///
     /// # Errors
     /// As [`Api::pending_deductions`].
@@ -301,7 +306,7 @@ impl Api {
         tax: TaxKind,
         from: Date,
         to: Date,
-        bank: LedgerId,
+        paid_from: &PaidFrom,
         date: Date,
         id: VoucherId,
     ) -> Result<Outcome<Voucher>, ApiError> {
@@ -313,12 +318,6 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if !books.masters.ledgers.contains_key(&bank) {
-            return Ok(Outcome::unsupported(
-                "Stat payment",
-                format!("there is no ledger with id {}", bank.0),
-            ));
-        }
         let covered: Vec<&PendingDeduction> = pending
             .iter()
             .filter(|p| p.date >= from && p.date <= to)
@@ -347,7 +346,10 @@ impl Api {
             .into_iter()
             .map(|(ledger, amount)| plain_line(ledger, SignedAmount::dr(amount)))
             .collect();
-        lines.push(plain_line(bank, SignedAmount::cr(total)));
+        match paid_from.line(&books, SignedAmount::cr(total)) {
+            Ok(line) => lines.push(line),
+            Err(reason) => return Ok(Outcome::unsupported("Stat payment", reason)),
+        }
         let challan = Challan {
             tax,
             period_from: from,

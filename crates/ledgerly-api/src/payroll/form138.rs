@@ -306,8 +306,9 @@ impl Api {
     }
 
     /// A payment voucher depositing the salary tax pending on payroll vouchers dated `from` to
-    /// `to`: a debit to each income tax pay head's ledger and a credit to `bank`, dated `date`,
-    /// with the challan stored under [`SALARY_CHALLAN_KEY`]. Nothing is posted.
+    /// `to`: a debit to each income tax pay head's ledger and a credit to the ledger `paid_from`
+    /// names, with its bank details (see [`crate::PaidFrom`]), dated `date`, with the challan
+    /// stored under [`SALARY_CHALLAN_KEY`]. Nothing is posted.
     ///
     /// # Errors
     /// As [`Api::pending_salary_tax`].
@@ -319,7 +320,7 @@ impl Api {
         &self,
         from: Date,
         to: Date,
-        bank: LedgerId,
+        paid_from: &crate::PaidFrom,
         date: Date,
         id: VoucherId,
     ) -> Result<Outcome<Voucher>, ApiError> {
@@ -335,12 +336,6 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if !books.masters.ledgers.contains_key(&bank) {
-            return Ok(refused(
-                "Salary tax",
-                format!("there is no ledger with id {}", bank.0),
-            ));
-        }
         let covered: Vec<&PendingSalaryTax> = pending
             .iter()
             .filter(|p| p.date >= from && p.date <= to)
@@ -362,7 +357,10 @@ impl Api {
             .into_iter()
             .map(|(ledger, amount)| plain_line(ledger, SignedAmount::dr(amount)))
             .collect();
-        lines.push(plain_line(bank, SignedAmount::cr(total)));
+        match paid_from.line(&books, SignedAmount::cr(total)) {
+            Ok(line) => lines.push(line),
+            Err(reason) => return Ok(refused("Salary tax", reason)),
+        }
         let challan = SalaryChallan {
             period_from: from,
             period_to: to,

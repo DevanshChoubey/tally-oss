@@ -78,7 +78,14 @@ fn the_third_quarter_file_holds_october_and_names_the_factory_left_out() {
     let draft = value(api.salary_tax_payment_draft(
         date!(2026 - 10 - 01),
         date!(2026 - 10 - 31),
-        BANK,
+        &ledgerly_api::PaidFrom::bank(
+            BANK,
+            ledgerly_api::PaymentInstrument {
+                kind: ledgerly_model::InstrumentKind::Neft,
+                number: None,
+                date: None,
+            },
+        ),
         date!(2026 - 11 - 07),
         VoucherId(18),
     ));

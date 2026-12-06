@@ -244,7 +244,7 @@ fn the_receipts_row_takes_collection_code_r() {
             TaxKind::Tcs,
             date!(2024 - 07 - 01),
             date!(2024 - 07 - 31),
-            BANK,
+            &by_neft(BANK),
             date!(2024 - 08 - 05),
             VoucherId(3),
         )
@@ -329,7 +329,7 @@ fn july_row(api: &mut Api) -> Vec<String> {
             TaxKind::Tcs,
             date!(2024 - 07 - 01),
             date!(2024 - 07 - 31),
-            BANK,
+            &by_neft(BANK),
             date!(2024 - 08 - 05),
             VoucherId(3),
         )

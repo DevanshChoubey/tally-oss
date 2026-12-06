@@ -241,6 +241,11 @@ fn the_stat_payment_posts_the_september_deduction_with_its_challan() {
     assert_eq!(s.form().from, "01-09-2026");
     assert_eq!(s.form().to, "30-09-2026");
     assert!(has(&painted, "Bhima Co-op Bank A/c"), "{painted:?}");
+    // Round s32: the payment from the bank names its transaction type before the engine drafts
+    // it (mock `tds.payment`).
+    "NEFT".clone_into(&mut s.form_mut().mode);
+    settle(&mut s, &mut app, &[]);
+    let painted = settle(&mut s, &mut app, &[]);
     assert!(has(&painted, "12,000.00"), "{painted:?}");
     "0510308".clone_into(&mut s.form_mut().bsr);
     "00057".clone_into(&mut s.form_mut().number);
@@ -250,4 +255,73 @@ fn the_stat_payment_posts_the_september_deduction_with_its_challan() {
     let painted = settle(&mut s, &mut app, &[key(Key::Num1, Modifiers::NONE)]);
     assert!(has(&painted, "1,300.00"), "{painted:?}");
     assert!(!has(&painted, "13,300.00"), "{painted:?}");
+}
+
+/// The bank allocation of the payment's bank line, read on the worker.
+fn bank_allocation(app: &AppCtx, number: &'static str) -> Option<ledgerly_model::BankAllocation> {
+    let mut ticket = app.api.as_ref().unwrap().run(move |api| {
+        let Outcome::Value(books) = api.books().unwrap() else {
+            panic!("books")
+        };
+        let v = books
+            .vouchers
+            .values()
+            .find(|v| v.number.as_deref() == Some(number))
+            .unwrap()
+            .clone();
+        v.ledger_lines
+            .iter()
+            .find_map(|l| l.bank.as_deref().cloned())
+    });
+    loop {
+        match ticket.poll() {
+            ledgerly_app::worker::Poll::Ready(r) => return r,
+            ledgerly_app::worker::Poll::Pending => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            ledgerly_app::worker::Poll::Taken | ledgerly_app::worker::Poll::Lost => {
+                panic!("no answer")
+            }
+        }
+    }
+}
+
+/// Round s32 (mocks `tds.payment-no-mode`, `tds.payment`): a stat payment from a bank ledger
+/// records its transaction type, Inst No. and Inst date in the bank line's allocation
+/// (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06). No fetched page names
+/// a default, so the form opens with none, drafts nothing and refuses Ctrl+A until one is typed.
+/// Seen failing: the form had no transaction type field (compile error).
+#[test]
+fn the_stat_payment_asks_the_transaction_type_and_records_it() {
+    let mut app = app(file("s32_tds_pay_mode.ledgerly", true));
+    let mut s = TdsScreen::new(date!(2026 - 11 - 21));
+    settle(&mut s, &mut app, &[]);
+    let painted = settle(&mut s, &mut app, &[key(Key::Num2, Modifiers::NONE)]);
+    assert_eq!(s.form().mode, "");
+    let ask = "Type the transaction type of the payment from the bank: Cheque, NEFT, RTGS, IMPS, \
+               UPI, Card or Other.";
+    assert!(has(&painted, ask), "{painted:?}");
+    assert!(!has(&painted, "12,000.00"), "{painted:?}");
+    "0510308".clone_into(&mut s.form_mut().bsr);
+    "00057".clone_into(&mut s.form_mut().number);
+    "21-11-2026".clone_into(&mut s.form_mut().challan_date);
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    assert_eq!(s.notice(), Some(ask));
+    "cheque".clone_into(&mut s.form_mut().mode);
+    "000117".clone_into(&mut s.form_mut().inst_no);
+    "20-11-2026".clone_into(&mut s.form_mut().inst_date);
+    let painted = settle(&mut s, &mut app, &[]);
+    let painted = if has(&painted, "12,000.00") {
+        painted
+    } else {
+        settle(&mut s, &mut app, &[])
+    };
+    assert!(has(&painted, "12,000.00"), "{painted:?}");
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    assert_eq!(s.notice(), Some("Stat payment PY/0002 posted: 12,000.00."));
+    let bank = bank_allocation(&app, "PY/0002").unwrap();
+    assert_eq!(bank.instrument, ledgerly_model::InstrumentKind::Cheque);
+    assert_eq!(bank.instrument_number.as_deref(), Some("000117"));
+    assert_eq!(bank.instrument_date, Some(date!(2026 - 11 - 20)));
+    assert_eq!(bank.bank_date, None);
 }

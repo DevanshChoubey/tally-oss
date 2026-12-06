@@ -280,20 +280,22 @@ fn post_vouchers(
         BaseVoucherKind::Contra,
         date!(2026 - 11 - 12),
         vec![
-            line(
+            by_transfer(line(
                 account_id,
                 SignedAmount::dr(Paise::new(4_100_000)),
                 Vec::new(),
-            ),
-            line(bank, SignedAmount::cr(Paise::new(4_100_000)), Vec::new()),
+            )),
+            by_transfer(line(
+                bank,
+                SignedAmount::cr(Paise::new(4_100_000)),
+                Vec::new(),
+            )),
         ],
         vec![LineForex {
             target: ForexTarget::Line(0),
             amount: dollars(usd, 500, 82),
         }],
     )?;
-    let contra =
-        crate::load::with_bank_details(crate::load::with_bank_details(contra, account_id), bank);
     run(api, "dollar contra", Command::PostVoucher(contra))?;
     // $1,000 at 83 = 83,000.00.
     let amount = SignedAmount::dr(Paise::new(8_300_000));
@@ -325,4 +327,18 @@ fn post_vouchers(
     )?;
     run(api, "export journal", Command::PostVoucher(journal))?;
     Ok(())
+}
+
+/// `l` on a bank ledger with its bank details: an electronic transfer the sample names no kind
+/// for, not yet cleared (round s32: the engine matches a voucher to the bank only through them).
+fn by_transfer(mut l: LedgerLine) -> LedgerLine {
+    use ledgerly_model::{BankAllocation, InstrumentKind};
+    l.bank = Some(Box::new(BankAllocation {
+        instrument: InstrumentKind::Other,
+        instrument_number: None,
+        instrument_date: None,
+        bank_date: None,
+        favouring: None,
+    }));
+    l
 }

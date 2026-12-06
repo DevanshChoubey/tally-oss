@@ -30,6 +30,12 @@ pub struct PayForm {
     pub bank: usize,
     /// The payment date, as typed.
     pub date: String,
+    /// The transaction type of the payment from the bank, as typed (round s32).
+    pub mode: String,
+    /// The cheque or transfer reference number.
+    pub inst_no: String,
+    /// The instrument date, `dd-mm-yyyy`.
+    pub inst_date: String,
 }
 
 /// The challan counterfoil form of a posted payment, as typed.
@@ -96,12 +102,23 @@ pub(super) enum TCmd {
 }
 
 /// A payment's request, once every field reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct PayRequest {
     from: Date,
     to: Date,
     bank: LedgerId,
     date: Date,
+    instrument: ledgerly_api::PaymentInstrument,
+}
+
+/// The bank allocation the payment form's three fields describe (round s32).
+fn instrument_of(
+    f: &PayForm,
+    tr: &Tr,
+) -> Result<ledgerly_api::PaymentInstrument, crate::screens::paid_from::InstrumentProblem> {
+    crate::screens::paid_from::read_instrument(&f.mode, &f.inst_no, &f.inst_date, |text| {
+        parse_date(text, &tr.t("paid_from.inst_date"), tr).ok()
+    })
 }
 
 /// What the tab needs from the screen's data.
@@ -271,7 +288,16 @@ impl SalaryTaxTab {
             to: parse_date(&f.to, &tr.t("payroll.tax.to"), tr).ok()?,
             bank: banks.get(f.bank)?.0,
             date: parse_date(&f.date, &tr.t("payroll.tax.date"), tr).ok()?,
+            instrument: instrument_of(f, tr).ok()?,
         })
+    }
+
+    /// What the open payment form's transaction type fields lack, when they do not read.
+    pub(super) fn instrument_problem(
+        &self,
+        tr: &Tr,
+    ) -> Option<crate::screens::paid_from::InstrumentProblem> {
+        instrument_of(self.pay_form()?, tr).err()
     }
 
     /// The typed period of the open payment form, when both dates read.
@@ -297,12 +323,12 @@ impl SalaryTaxTab {
             self.previewed = None;
             return;
         };
-        if self.preview.is_pending() || self.previewed.as_ref().map(|p| p.0) == Some(request) {
+        if self.preview.is_pending() || self.previewed.as_ref().map(|p| &p.0) == Some(&request) {
             return;
         }
-        self.previewed = Some((request, None));
+        self.previewed = Some((request.clone(), None));
         self.preview.start(worker, move |api| {
-            draft_total(api, request, VoucherId(0)).map(|d| d.1)
+            draft_total(api, &request, VoucherId(0)).map(|d| d.1)
         });
     }
 
@@ -327,6 +353,9 @@ impl SalaryTaxTab {
                         to: date_text(to),
                         bank: 0,
                         date: date_text(today),
+                        mode: String::new(),
+                        inst_no: String::new(),
+                        inst_date: String::new(),
                     });
                     self.previewed = None;
                     self.focus_first = true;
@@ -399,7 +428,7 @@ impl SalaryTaxTab {
                 };
                 let tr = tr.clone();
                 self.action.start(worker, move |api| {
-                    post(api, request)
+                    post(api, &request)
                         .map(|(number, paid)| {
                             tr.tf(
                                 "payroll.tax.posted",
@@ -464,6 +493,7 @@ impl SalaryTaxTab {
                 .map(|b| b.0)
                 .ok_or_else(|| tr.t("payroll.tax.no_bank"))?,
             date: parse_date(&f.date, &tr.t("payroll.tax.date"), tr)?,
+            instrument: instrument_of(f, tr).map_err(|p| tr.t(p.key()))?,
         })
     }
 
@@ -594,11 +624,12 @@ fn not_saved(reason: &str, tr: &Tr) -> String {
 /// The API's draft of `request` with voucher id `id`, and the amount on its bank line.
 fn draft_total(
     api: &Api,
-    request: PayRequest,
+    request: &PayRequest,
     id: VoucherId,
 ) -> Result<(ledgerly_model::Voucher, Paise), String> {
+    let paid_from = ledgerly_api::PaidFrom::bank(request.bank, request.instrument.clone());
     let draft = match api
-        .salary_tax_payment_draft(request.from, request.to, request.bank, request.date, id)
+        .salary_tax_payment_draft(request.from, request.to, &paid_from, request.date, id)
         .map_err(|e| e.to_string())?
     {
         Outcome::Value(v) => v,
@@ -615,7 +646,7 @@ fn draft_total(
 
 /// Posts the payment of `request` with the next free voucher id. Returns the posted voucher's
 /// name and the amount credited to the bank, or why nothing was posted.
-fn post(api: &mut Api, request: PayRequest) -> Result<(String, Paise), String> {
+fn post(api: &mut Api, request: &PayRequest) -> Result<(String, Paise), String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(refusal(&u)),

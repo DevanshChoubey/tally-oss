@@ -178,7 +178,7 @@ fn a_senior_citizens_bank_interest_row_takes_code_1020() {
             TaxKind::Tds,
             date!(2026 - 05 - 01),
             date!(2026 - 05 - 31),
-            BANK,
+            &by_neft(BANK),
             date!(2026 - 06 - 05),
             VoucherId(2),
         )

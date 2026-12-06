@@ -84,7 +84,7 @@ fn the_stat_payment_for_august_pays_the_august_deduction() {
             TaxKind::Tds,
             date!(2025 - 08 - 01),
             date!(2025 - 08 - 31),
-            BANK,
+            &by_neft(BANK),
             date!(2025 - 09 - 05),
             VoucherId(3),
         )
@@ -114,7 +114,7 @@ fn challan_details_are_saved_on_the_payment() {
             TaxKind::Tds,
             date!(2025 - 08 - 01),
             date!(2025 - 09 - 30),
-            BANK,
+            &by_neft(BANK),
             date!(2025 - 10 - 05),
             VoucherId(3),
         )
@@ -161,7 +161,7 @@ fn a_period_with_nothing_pending_has_no_payment() {
             TaxKind::Tds,
             date!(2025 - 04 - 01),
             date!(2025 - 04 - 30),
-            BANK,
+            &by_neft(BANK),
             date!(2025 - 05 - 05),
             VoucherId(3),
         )

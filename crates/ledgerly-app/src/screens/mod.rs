@@ -28,6 +28,7 @@ pub mod keymap_map;
 pub mod lan;
 pub mod masters;
 pub mod order_outstanding;
+pub(crate) mod paid_from;
 pub mod payroll;
 pub mod physical_stock;
 pub mod price_levels;

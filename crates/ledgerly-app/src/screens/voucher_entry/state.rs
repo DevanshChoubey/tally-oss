@@ -290,7 +290,19 @@ impl VoucherEntryScreen {
             .draft
             .build_voucher(masters, self.fy, self.books_begin)?;
         Ok(match (built, &self.alteration) {
-            (Outcome::Value(v), Some(a)) => Outcome::Value(super::merged(&a.stored, v)),
+            (Outcome::Value(v), Some(a)) => {
+                let merged = super::merged(&a.stored, v);
+                match super::alter::dropped_bank_date(&a.stored, &merged) {
+                    Some(date) => Outcome::unsupported(
+                        self.tr.t("voucher.alter.reconciled_what"),
+                        self.tr.tf(
+                            "voucher.alter.reconciled",
+                            &[("date", &crate::ui::format::date(date))],
+                        ),
+                    ),
+                    None => Outcome::Value(merged),
+                }
+            }
             (built, _) => built,
         })
     }

@@ -1124,23 +1124,18 @@ fn bank_details(
     Ok(bank)
 }
 
-/// `v` with bank details on each line of `bank` that has none: an electronic transfer the sample
-/// names no kind for, not yet cleared. The engine matches a voucher to the bank only through
-/// these details (round s32), and the drafts the API makes for a tax payment leave them to the
-/// person.
-pub(crate) fn with_bank_details(mut v: Voucher, bank: LedgerId) -> Voucher {
-    for l in &mut v.ledger_lines {
-        if l.ledger == bank && l.bank.is_none() {
-            l.bank = Some(Box::new(BankAllocation {
-                instrument: InstrumentKind::Other,
-                instrument_number: None,
-                instrument_date: None,
-                bank_date: None,
-                favouring: None,
-            }));
-        }
-    }
-    v
+/// Paid from the bank ledger `bank` by an electronic transfer the sample names no kind for, no
+/// reference: the transaction type the sample's tax payments are drafted with (round s32: a
+/// payment draft from a bank ledger takes the one the person chose).
+pub(crate) fn paid_by_transfer(bank: LedgerId) -> ledgerly_api::PaidFrom {
+    ledgerly_api::PaidFrom::bank(
+        bank,
+        ledgerly_api::PaymentInstrument {
+            kind: InstrumentKind::Other,
+            number: None,
+            date: None,
+        },
+    )
 }
 
 #[cfg(test)]

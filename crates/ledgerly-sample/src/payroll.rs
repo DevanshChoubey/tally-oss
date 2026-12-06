@@ -698,15 +698,19 @@ pub fn create_payroll_filed(path: &Path, clock: Clock) -> Result<Api, SampleErro
         let what = format!("salary tax payment {id}");
         let draft = accept(
             &what,
-            api.salary_tax_payment_draft(from, to, BANK, on, VoucherId(id))
-                .map_err(api_step(&what))?,
+            api.salary_tax_payment_draft(
+                from,
+                to,
+                &crate::load::paid_by_transfer(BANK),
+                on,
+                VoucherId(id),
+            )
+            .map_err(api_step(&what))?,
         )?;
         accept(
             &what,
-            api.execute(Command::PostVoucher(crate::load::with_bank_details(
-                draft, BANK,
-            )))
-            .map_err(api_step(&what))?,
+            api.execute(Command::PostVoucher(draft))
+                .map_err(api_step(&what))?,
         )?;
         accept(
             &what,

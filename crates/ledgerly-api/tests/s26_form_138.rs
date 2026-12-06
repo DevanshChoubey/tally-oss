@@ -70,7 +70,7 @@ fn paid_books() -> (tempfile::TempDir, Api) {
     let draft = value(api.salary_tax_payment_draft(
         date!(2026 - 04 - 01),
         date!(2026 - 05 - 31),
-        BANK,
+        &by_neft(BANK),
         date!(2026 - 06 - 07),
         VoucherId(9301),
     ));
@@ -119,7 +119,7 @@ fn salary_tax_is_paid_by_its_own_challan_apart_from_the_non_salary_payments() {
     let draft = value(api.salary_tax_payment_draft(
         date!(2026 - 04 - 01),
         date!(2026 - 05 - 31),
-        BANK,
+        &by_neft(BANK),
         date!(2026 - 06 - 07),
         VoucherId(9301),
     ));
@@ -162,7 +162,7 @@ fn a_salary_tax_ledger_with_a_tds_duty_role_is_refused() {
     let why = refusal(api.salary_tax_payment_draft(
         date!(2026 - 04 - 01),
         date!(2026 - 04 - 30),
-        BANK,
+        &by_neft(BANK),
         date!(2026 - 05 - 07),
         VoucherId(9301),
     ));
@@ -368,7 +368,7 @@ fn what_the_file_cannot_settle_is_refused() {
     let draft = value(unfilled.salary_tax_payment_draft(
         date!(2026 - 04 - 01),
         date!(2026 - 04 - 30),
-        BANK,
+        &by_neft(BANK),
         date!(2026 - 05 - 07),
         VoucherId(9301),
     ));

@@ -559,6 +559,9 @@ pub(crate) struct PayArgs {
     /// The bank or cash ledger paid from, by name.
     #[arg(long)]
     bank: String,
+    /// The transaction type, number and date of a payment from a bank ledger.
+    #[command(flatten)]
+    instrument: crate::paid_from::InstrumentArgs,
     /// The payment date (YYYY-MM-DD).
     #[arg(long)]
     date: String,
@@ -1411,6 +1414,7 @@ fn pay(a: &PayArgs) -> anyhow::Result<ExitCode> {
     let Some(bank) = ledger_named(&books, &a.bank) else {
         return Ok(refuse("Bank", &format!("no ledger is named {}", a.bank)));
     };
+    let paid_from = a.instrument.paid_from(bank)?;
     // Voucher ids are not assigned by the engine: the next one after the largest in use.
     let Some(next) = books
         .vouchers
@@ -1426,7 +1430,7 @@ fn pay(a: &PayArgs) -> anyhow::Result<ExitCode> {
         ));
     };
     let draft =
-        take!(api.stat_payment_draft(a.tax.kind(), from, to, bank, date, VoucherId(next))?);
+        take!(api.stat_payment_draft(a.tax.kind(), from, to, &paid_from, date, VoucherId(next))?);
     let result = take!(api.execute(Command::PostVoucher(draft))?);
     let Some(posted) = result.posted else {
         return Err(anyhow!("the payment was not posted"));

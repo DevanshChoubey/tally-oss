@@ -89,7 +89,7 @@ fn a_specified_contractor_is_deducted_at_five_per_cent_and_its_row_takes_remark_
             TaxKind::Tds,
             date!(2024 - 08 - 01),
             date!(2024 - 08 - 31),
-            BANK,
+            &by_neft(BANK),
             date!(2024 - 09 - 05),
             VoucherId(2),
         )

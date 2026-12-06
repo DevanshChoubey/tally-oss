@@ -417,13 +417,13 @@ fn pay_august(api: &mut Api, id: u64) -> Result<(), SampleError> {
             TaxKind::Tds,
             date!(2026 - 08 - 01),
             date!(2026 - 08 - 31),
-            BANK,
+            &crate::load::paid_by_transfer(BANK),
             date!(2026 - 09 - 05),
             VoucherId(id),
         )
         .map_err(api_step(what))?,
     )?;
-    post(api, what, crate::load::with_bank_details(draft, BANK))?;
+    post(api, what, draft)?;
     accept(
         "challan",
         api.set_challan(VoucherId(id), "0510308", "00042", date!(2026 - 09 - 05))
@@ -561,13 +561,13 @@ pub fn create_tds_abroad_return(path: &Path, clock: Clock) -> Result<Api, Sample
             TaxKind::Tds,
             date!(2026 - 08 - 01),
             date!(2026 - 08 - 31),
-            BANK,
+            &crate::load::paid_by_transfer(BANK),
             date!(2026 - 09 - 07),
             VoucherId(7),
         )
         .map_err(api_step(what))?,
     )?;
-    post(&mut api, what, crate::load::with_bank_details(draft, BANK))?;
+    post(&mut api, what, draft)?;
     accept(
         "challan",
         api.set_challan(VoucherId(7), "0510308", "00043", date!(2026 - 09 - 07))
@@ -652,13 +652,13 @@ pub fn create_tds_abroad_27q(path: &Path, clock: Clock) -> Result<Api, SampleErr
             TaxKind::Tds,
             date!(2026 - 01 - 01),
             date!(2026 - 01 - 31),
-            BANK,
+            &crate::load::paid_by_transfer(BANK),
             date!(2026 - 02 - 06),
             VoucherId(2),
         )
         .map_err(api_step(what))?,
     )?;
-    post(&mut api, what, crate::load::with_bank_details(draft, BANK))?;
+    post(&mut api, what, draft)?;
     accept(
         "challan",
         api.set_challan(VoucherId(2), "0510308", "00043", date!(2026 - 02 - 06))

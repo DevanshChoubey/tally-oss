@@ -50,6 +50,7 @@ mod maintenance;
 mod manufacture;
 mod migration_check;
 mod nudges;
+mod paid_from;
 pub mod password;
 pub mod payroll;
 pub mod plain_invoice;
@@ -83,6 +84,7 @@ pub use ai_drafts::{
     AI_CONFIDENCE_THRESHOLD_PERMILLE, Accepted, AiActivityEntry, AiDecision, AiDraft, AiLogRow,
     AiOutput, DraftEdits, NewAiDraft,
 };
+pub use paid_from::{PaidFrom, PaymentInstrument};
 // The assistant's typed proposals, for the app (which reaches the assistant only through here).
 pub use ai_cloud_bill::{CloudBillChoice, CloudBillConsent, CloudBillText};
 pub use ai_explain::{ExplainRead, ExplanationFigures, ExplanationView};

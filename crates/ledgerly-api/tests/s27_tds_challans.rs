@@ -66,7 +66,7 @@ fn two_payments() -> (tempfile::TempDir, Api) {
         ),
     ] {
         let Outcome::Value(v) = api
-            .stat_payment_draft(TaxKind::Tds, from, to, BANK, on, VoucherId(id))
+            .stat_payment_draft(TaxKind::Tds, from, to, &by_neft(BANK), on, VoucherId(id))
             .unwrap()
         else {
             panic!("draft {id} unsupported")
