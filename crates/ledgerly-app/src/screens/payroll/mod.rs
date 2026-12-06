@@ -20,6 +20,7 @@
 //! ([`ledgerly_api::Api::set_salary_challan`]) and Ctrl+E writes the quarter's Form 138 statement
 //! file ([`ledgerly_api::Api::form_138_file`]), or shows the engine's reason for refusing it.
 
+mod alter_voucher;
 mod attendance_draw;
 mod attendance_form;
 mod attendance_tab;
@@ -42,6 +43,8 @@ mod salary_tax_draw;
 mod screen_pick;
 mod settings_draw;
 mod settings_form;
+
+pub use alter_voucher::PayrollAlterScreen;
 
 use egui::Ui;
 use ledgerly_api::payroll::masters::{PayrollFeatures, PayrollMasters};

@@ -589,7 +589,9 @@ impl Api {
                 "the company has no journal voucher type",
             ));
         };
-        let posted = posted_payroll(&books)?;
+        // A voucher drafted again for its own id (an alteration, round s33) leaves itself out: its
+        // employees are not "already processed", and its tax is not tax deducted before it.
+        let posted = posted_before(&books, fill.id)?;
         if fill.process == Process::PfContribution {
             if fill.group.is_some() {
                 return Ok(Outcome::unsupported(
@@ -665,7 +667,15 @@ fn draft_pf_rate(m: &PayrollMasters, statutory_on: bool) -> Outcome<Option<ledge
     }
 }
 
-fn posted_payroll(books: &Books) -> Result<Vec<PostedPayroll>, ApiError> {
+/// The posted payroll vouchers other than `id`.
+fn posted_before(books: &Books, id: VoucherId) -> Result<Vec<PostedPayroll>, ApiError> {
+    Ok(posted_payroll(books)?
+        .into_iter()
+        .filter(|p| p.voucher != id)
+        .collect())
+}
+
+pub(crate) fn posted_payroll(books: &Books) -> Result<Vec<PostedPayroll>, ApiError> {
     let mut out = Vec::new();
     for v in books.vouchers.values() {
         if v.status == VoucherStatus::Cancelled {
