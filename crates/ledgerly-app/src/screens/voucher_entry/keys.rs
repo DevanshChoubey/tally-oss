@@ -33,6 +33,9 @@ pub(super) enum KeyCmd {
     /// Enter on the "Save?" question: yes.
     SaveYes,
     TdsWorking,
+    /// Ctrl+H on a payment or receipt: single entry mode to double entry mode, or back (round
+    /// s34).
+    EntryMode,
 }
 
 /// The question on screen, which takes its own keys.
@@ -108,6 +111,10 @@ pub(super) fn read_keys(
         if i.consume_key(Modifiers::ALT, Key::T) {
             out.push(KeyCmd::TdsWorking);
         }
+        // Ctrl+H: the entry mode of a payment or receipt (mock `payment.double-entry`).
+        if i.consume_key(Modifiers::COMMAND, Key::H) {
+            out.push(KeyCmd::EntryMode);
+        }
         if picker_open && i.consume_key(Modifiers::NONE, Key::ArrowDown) {
             out.push(KeyCmd::PickDown);
         }
@@ -156,6 +163,7 @@ impl VoucherEntryScreen {
             }
             KeyCmd::Escape => return self.handle_escape(),
             KeyCmd::TdsWorking => self.tds_card.toggle(),
+            KeyCmd::EntryMode => self.switch_entry_mode(),
         }
         ScreenAction::Stay
     }
