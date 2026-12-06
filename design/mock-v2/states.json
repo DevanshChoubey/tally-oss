@@ -756,6 +756,20 @@
    "description": "Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."
   },
   {
+   "id": "payment.bank-instrument",
+   "kind": "happy",
+   "hash": "screen=payment&state=bank-instrument",
+   "title": "Payment, bank instrument",
+   "description": "A payment from a bank account: the head asks the transaction type (Mode), Inst No. and Inst date, the account's Bank Allocations (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."
+  },
+  {
+   "id": "payment.bank-no-mode",
+   "kind": "validation-error",
+   "hash": "screen=payment&state=bank-no-mode",
+   "title": "Payment, bank account without a transaction type",
+   "description": "Saved with Mode blank on a bank account: refused with the reason; no type is assumed, as no page names a default."
+  },
+  {
    "id": "payment.overdraft",
    "kind": "validation-error",
    "hash": "screen=payment&state=overdraft",
@@ -2490,6 +2504,13 @@
    "hash": "screen=contra&state=default",
    "title": "Contra, cash to bank",
    "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."
+  },
+  {
+   "id": "contra.bank-details",
+   "kind": "happy",
+   "hash": "screen=contra&state=bank-details",
+   "title": "Contra, bank details",
+   "description": "Enter on the amount of a bank line opens its Bank Allocations: transaction type, Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."
   },
   {
    "id": "contra.forex",
