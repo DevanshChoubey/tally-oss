@@ -1030,3 +1030,130 @@ fn enter_on_a_made_row_s_quantity_goes_to_its_share_of_the_cost() {
     s.submit(&books.masters, JournalField::Cost(dst, 1));
     assert_eq!(s.focus(), JournalField::Item(dst, 2));
 }
+
+/// [`manufactured`] with Freight inward of 500.00 as an additional cost (round s34): the value is
+/// added to the Effective Cost (the release 4.9 and 6.5 manufacturing journal pages, as cited on
+/// `ledgerly_model::AdditionalCost`).
+fn manufactured_with_cost(api: &mut Api) -> VoucherId {
+    let books = books_of(api);
+    let mut s = match StockJournalScreen::open(&books, fy(), date!(2026 - 11 - 21)).unwrap() {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    s.draft.source[0] = item_row(&books, "Hand sprayer", "Main Location", "2", "1080");
+    s.draft.destination[0] = item_row(&books, "PVC ball valve", "Main Location", "1", "0");
+    s.draft
+        .destination
+        .push(item_row(&books, "Steel pickaxe", "Main Location", "1", "0"));
+    s.draft.keep_tails();
+    let mut v = s.draft.build(&books.masters, fy()).unwrap();
+    let mut lines = v.inventory_lines.to_vec();
+    lines[2].refs.cost_allocation = Some(ledgerly_core::Rate(ledgerly_core::Decimal::from(10)));
+    v.inventory_lines = lines.into();
+    let freight = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Freight inward")
+        .unwrap()
+        .id;
+    v.additional_costs = vec![ledgerly_model::AdditionalCost {
+        ledger: freight,
+        amount: Paise::new(50_000),
+    }]
+    .into();
+    let worked = match api.manufacture(&v).unwrap() {
+        Outcome::Value(m) => m.voucher,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    post(api, worked)
+}
+
+/// Round s34 (mock `stock-journal.alter-mfg-additional`): a manufacturing journal with an
+/// additional cost opens with it in an Additional Cost row and saves back as stored. Until round
+/// s34 it opened for display only.
+#[test]
+fn a_manufacturing_journal_with_an_additional_cost_opens_with_it_and_saves_back_as_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let id = manufactured_with_cost(&mut api);
+    let books = books_of(&api);
+    let stored = books.vouchers.get(&id).unwrap().clone();
+    // provenance: derived. Components 2 x 1,080.00 = 2,160.00, plus 500.00 freight: Effective
+    // Cost 2,660.00; scrap 10% = 266.00 (26600 paise); the primary item the rest, 2,394.00
+    // (239400 paise).
+    let made: Vec<Paise> = stored.inventory_lines[1..]
+        .iter()
+        .map(|l| l.amount)
+        .collect();
+    assert_eq!(made, [Paise::new(239_400), Paise::new(26_600)]);
+    let mut app = AppCtx {
+        books: Some(books.clone()),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let mut s = open_journal(&books, id);
+    assert!(s.draft.worked_out);
+    let rows: Vec<(&str, &str)> = s
+        .draft
+        .additional
+        .iter()
+        .map(|r| (r.ledger_text.as_str(), r.amount_text.as_str()))
+        .collect();
+    assert_eq!(rows, [("Freight inward", "500"), ("", "")]);
+    save_through(&mut s, &mut app, &books);
+    assert_eq!(worker_books(&app).vouchers.get(&id), Some(&stored));
+}
+
+#[test]
+fn an_additional_cost_altered_is_worked_out_again_by_the_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let id = manufactured_with_cost(&mut api);
+    let books = books_of(&api);
+    let mut app = AppCtx {
+        books: Some(books.clone()),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let mut s = open_journal(&books, id);
+    s.draft.additional[0].amount_text = "800".to_owned();
+    save_through(&mut s, &mut app, &books);
+    let after = worker_books(&app);
+    let v = after.vouchers.get(&id).unwrap();
+    assert_eq!(v.number, books.vouchers.get(&id).unwrap().number);
+    assert_eq!(v.additional_costs[0].amount, Paise::new(80_000));
+    // provenance: derived. Components 2,160.00 plus 800.00 freight: Effective Cost 2,960.00;
+    // scrap 10% = 296.00 (29600 paise); the primary item the rest, 2,664.00 (266400 paise).
+    let amounts: Vec<Paise> = v.inventory_lines.iter().map(|l| l.amount).collect();
+    assert_eq!(
+        amounts,
+        [Paise::new(216_000), Paise::new(266_400), Paise::new(29_600)]
+    );
+}
+
+/// Enter on the Source's empty row goes to the additional costs, ledger then amount, and Enter
+/// on an empty cost row on to the Destination; Ctrl+D takes a cost row off.
+#[test]
+fn enter_goes_through_the_additional_costs_between_the_source_and_the_destination() {
+    use ledgerly_app::screens::stock_journal::JournalField;
+    use ledgerly_model::JournalSide;
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let id = manufactured_with_cost(&mut api);
+    let books = books_of(&api);
+    let mut s = open_journal(&books, id);
+    s.submit(&books.masters, JournalField::Item(JournalSide::Source, 1));
+    assert_eq!(s.focus(), JournalField::AddLedger(0));
+    s.submit(&books.masters, JournalField::AddLedger(0));
+    assert_eq!(s.focus(), JournalField::AddAmount(0));
+    s.submit(&books.masters, JournalField::AddAmount(0));
+    assert_eq!(s.focus(), JournalField::AddLedger(1));
+    s.submit(&books.masters, JournalField::AddLedger(1));
+    assert_eq!(s.focus(), JournalField::Item(JournalSide::Destination, 0));
+    s.go(JournalField::AddAmount(0));
+    s.delete_line();
+    assert_eq!(s.draft.additional.len(), 1);
+    assert!(s.draft.additional[0].is_blank());
+    assert_eq!(s.focus(), JournalField::AddLedger(0));
+}

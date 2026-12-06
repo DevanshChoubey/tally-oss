@@ -154,13 +154,7 @@ impl MfgDraft {
 
     /// Keeps exactly one blank additional cost row at the end.
     pub fn keep_tail(&mut self) {
-        let rows = &mut self.additional;
-        while rows.len() > 1 && rows.iter().rev().take(2).all(AddRow::is_blank) {
-            rows.pop();
-        }
-        if rows.last().is_none_or(|r| !r.is_blank()) {
-            rows.push(AddRow::default());
-        }
+        keep_cost_tail(&mut self.additional);
     }
 
     /// The inputs as typed, `Ok(None)` while the product, BOM or quantity is still blank.
@@ -192,21 +186,7 @@ impl MfgDraft {
                 .map_or_else(String::new, |i| i.name.clone());
             rates.insert(*id, Rate(number(&format!("{name}: rate"), text)?));
         }
-        let mut additional = Vec::new();
-        for (i, row) in self.additional.iter().enumerate() {
-            if row.is_blank() {
-                continue;
-            }
-            let at = |why: String| format!("additional cost {}: {why}", i.saturating_add(1));
-            let ledger = row.ledger.ok_or_else(|| at("choose a ledger".to_owned()))?;
-            let rupees = number("amount", &row.amount_text).map_err(at)?;
-            if rupees.normalize().scale() > 2 {
-                return Err(at("the amount is not a whole number of paise".to_owned()));
-            }
-            let amount = round_rupees_to_paise(rupees, RoundingRule::HalfUpToPaise)
-                .map_err(|e| at(e.to_string()))?;
-            additional.push(AdditionalCost { ledger, amount });
-        }
+        let additional = additional_costs(&self.additional)?;
         Ok(Some(MfgInputs {
             item,
             bom: self.bom_text.trim().to_owned(),
@@ -315,6 +295,76 @@ pub fn search_products(masters: &Masters, query: &str) -> Vec<(StockItemId, Stri
         })
         .map(|h| (h.id, h.name))
         .collect()
+}
+
+/// Keeps exactly one blank additional cost row at the end of `rows`.
+pub(super) fn keep_cost_tail(rows: &mut Vec<AddRow>) {
+    while rows.len() > 1 && rows.iter().rev().take(2).all(AddRow::is_blank) {
+        rows.pop();
+    }
+    if rows.last().is_none_or(|r| !r.is_blank()) {
+        rows.push(AddRow::default());
+    }
+}
+
+/// The additional costs typed in `rows`, blank rows skipped.
+///
+/// # Errors
+/// "additional cost N: ..." for the first row with no ledger or an amount that does not read.
+pub(super) fn additional_costs(rows: &[AddRow]) -> Result<Vec<AdditionalCost>, String> {
+    let mut additional = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        if row.is_blank() {
+            continue;
+        }
+        let at = |why: String| format!("additional cost {}: {why}", i.saturating_add(1));
+        let ledger = row.ledger.ok_or_else(|| at("choose a ledger".to_owned()))?;
+        let rupees = number("amount", &row.amount_text).map_err(at)?;
+        if rupees.normalize().scale() > 2 {
+            return Err(at("the amount is not a whole number of paise".to_owned()));
+        }
+        let amount = round_rupees_to_paise(rupees, RoundingRule::HalfUpToPaise)
+            .map_err(|e| at(e.to_string()))?;
+        additional.push(AdditionalCost { ledger, amount });
+    }
+    Ok(additional)
+}
+
+/// Enter on an additional cost row's ledger box: picks entry `pick` of the list (or the first)
+/// when no ledger is picked yet.
+///
+/// # Errors
+/// "No ledger named ..." when nothing matches the text.
+pub(super) fn pick_cost_ledger(
+    row: &mut AddRow,
+    masters: &Masters,
+    pick: usize,
+) -> Result<(), String> {
+    if row.ledger.is_some() {
+        return Ok(());
+    }
+    let hits = search_cost_ledgers(masters, &row.ledger_text);
+    let Some((id, name)) = hits.get(pick).or_else(|| hits.first()).cloned() else {
+        return Err(format!("No ledger named \"{}\".", row.ledger_text.trim()));
+    };
+    row.ledger = Some(id);
+    row.ledger_text = name;
+    Ok(())
+}
+
+/// The list under an additional cost row's ledger box: the matching ledgers while one is typed
+/// and not yet picked.
+#[must_use]
+pub(super) fn cost_ledger_labels(row: Option<&AddRow>, masters: &Masters) -> Vec<String> {
+    match row {
+        Some(r) if r.ledger.is_none() && !r.ledger_text.trim().is_empty() => {
+            search_cost_ledgers(masters, &r.ledger_text)
+                .into_iter()
+                .map(|(_, n)| n)
+                .collect()
+        }
+        Some(_) | None => Vec::new(),
+    }
 }
 
 /// The ledgers whose names match `query`, for an additional cost row.

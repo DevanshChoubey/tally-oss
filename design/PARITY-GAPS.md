@@ -1675,10 +1675,13 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher in the same job. The save is refused when the journal as saved is not the engine's own
   working of its inputs, since working it out again would change figures nobody touched
   (`ledgerly-app/tests/s33_stock_alteration.rs`).
-- **FIX** (round s34) a manufacturing journal with additional costs still opens for display only:
-  the stock journal screen does not show additional cost rows, so they cannot be altered or seen.
-  Buildable (the manufacturing form already types them); queued after the other alteration FIX
-  lines.
+- **FIXED (round s34)** a manufacturing journal with additional costs opened for display only. It
+  now opens on the stock journal screen with an Additional Cost table between the Source and the
+  Destination (mock `stock-journal.alter-mfg-additional`), each row a ledger and an amount as on
+  the manufacturing form; Enter on the Source's empty row goes to it and Enter on its empty row on
+  to the Destination; Ctrl+D takes a row off. The costs are added to the Effective Cost, so the
+  Destination is the engine's, worked out again on saving (`Api::manufacture`), as for a journal
+  with a cost allocation (`ledgerly-app/tests/s33_stock_alteration.rs`).
 - **FIXED (round s34)** a payment or receipt with two or more lines on its paying side (PY/0305 of
   the sample) opened for display only. The product enters such a voucher in double entry mode, each
   ledger its own Dr or Cr line (Ctrl+H changes the default single entry mode to double entry mode;
