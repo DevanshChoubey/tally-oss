@@ -6,10 +6,13 @@
 //!
 //! The parts are typed; nothing here adds them up for display. The engine refuses the voucher
 //! on save when the parts of a category do not add up to the line (`ledgerly-model`
-//! `validate.rs`, `check_cost`). A new line allocates to the company's first cost category. A
-//! saved line allocated to several categories in parallel (help.tallysolutions.com/cost-categories/,
-//! read 2026-12-06) opens with each part's category, and a part typed under another takes the
-//! category of the part above it (round s33, mock `payment.alter-cost-categories`).
+//! `validate.rs`, `check_cost`). A company with one cost category allocates to it. With more than
+//! one, the popup opens on its Cost category box, typed and picked (round s34, mock
+//! `payment.cost-category-pick`); Shift+Enter from a part's centre goes back to the box for that
+//! part. A saved line allocated to several categories in parallel
+//! (help.tallysolutions.com/cost-categories/, read 2026-12-06) opens with each part's category,
+//! and a part typed under another takes the category of the part above it (round s33, mock
+//! `payment.alter-cost-categories`).
 
 use egui::{Area, Frame, Margin, Order, RichText, Stroke, Ui, pos2};
 use ledgerly_core::Paise;
@@ -133,8 +136,12 @@ impl VoucherEntryScreen {
         }
     }
 
-    /// Opens the cost centres of line `i`, on its first centre.
-    pub(super) fn open_cost(&mut self, i: usize) {
+    /// Opens the cost centres of line `i`: on the Cost category box when the company has more
+    /// than one category, as the allocation selects the Cost Category before its centres
+    /// (help.tallysolutions.com/allocate-payments-to-cost-centre/, "Record Transactions Using Cost
+    /// Category for Parallel Allocation", read 2026-12-06; round s34), otherwise on the first
+    /// centre.
+    pub(super) fn open_cost(&mut self, masters: &Masters, i: usize) {
         if let Some(r) = self.draft.rows.get_mut(i) {
             r.cost_done = false;
             if r.cost.is_empty() {
@@ -142,7 +149,90 @@ impl VoucherEntryScreen {
             }
         }
         self.cost_panel = Some(i);
-        self.go(Field::CostCentre(0));
+        self.cost_category_asked = masters.cost_categories.len() > 1;
+        self.cost_category_part = 0;
+        if self.cost_category_asked {
+            self.go(Field::CostCategory);
+        } else {
+            self.go(Field::CostCentre(0));
+        }
+    }
+
+    /// Types `text` into the Cost category box (round s34).
+    pub fn set_cost_category_text(&mut self, text: &str) {
+        self.cost_category_text = Some(text.to_owned());
+        self.pick_index = 0;
+    }
+
+    /// What the Cost category box shows: what is typed, else the category of its part.
+    #[must_use]
+    pub fn cost_category_box(&self, masters: &Masters) -> String {
+        if let Some(t) = &self.cost_category_text {
+            return t.clone();
+        }
+        self.cost_panel
+            .and_then(|i| self.draft.rows.get(i))
+            .and_then(|r| part_category(masters, r, self.cost_category_part))
+            .map_or_else(String::new, |c| c.name.clone())
+    }
+
+    /// The list under the Cost category box while it has the keyboard (round s34): the
+    /// categories matching what is typed, best match first; every category while nothing is
+    /// typed.
+    #[must_use]
+    pub fn cost_category_labels(&self, masters: &Masters) -> Vec<String> {
+        if self.focus != Field::CostCategory {
+            return Vec::new();
+        }
+        let query = self
+            .cost_category_text
+            .as_deref()
+            .map_or("", str::trim)
+            .to_lowercase();
+        let mut hits: Vec<(u8, &str)> = masters
+            .cost_categories
+            .values()
+            .filter_map(|c| {
+                if query.is_empty() {
+                    return Some((0, c.name.as_str()));
+                }
+                crate::ui::rank::match_rank(&c.name.to_lowercase(), &query)
+                    .map(|r| (r.number(), c.name.as_str()))
+            })
+            .collect();
+        hits.sort_by_key(|h| h.0);
+        hits.into_iter().map(|(_, n)| n.to_owned()).collect()
+    }
+
+    /// Enter on the Cost category box: the highlighted category of the list becomes the category
+    /// of the box's part, whose group the parts under it join, and the keyboard goes to that
+    /// part's centre. Untouched, the box keeps the part's category.
+    pub(super) fn submit_cost_category(&mut self, masters: &Masters) {
+        let k = self.cost_category_part;
+        let chosen = if self.cost_category_text.is_some() {
+            let labels = self.cost_category_labels(masters);
+            let Some(name) = labels.get(self.pick_index).or_else(|| labels.first()) else {
+                let typed = self.cost_category_text.clone().unwrap_or_default();
+                return self.fail(format!("No cost category '{}'.", typed.trim()));
+            };
+            masters
+                .cost_categories
+                .values()
+                .find(|c| &c.name == name)
+                .map(|c| c.id)
+        } else {
+            self.cost_panel
+                .and_then(|i| self.draft.rows.get(i))
+                .and_then(|r| part_category(masters, r, k))
+                .map(|c| c.id)
+        };
+        let Some(id) = chosen else {
+            return self.fail("The company has no cost category. Create one in the masters first.");
+        };
+        if let Some(part) = self.cost_part_mut(k) {
+            part.category = Some(id);
+        }
+        self.go(Field::CostCentre(k));
     }
 
     /// The name of the category the cost centres allocate to, when the company has one.
@@ -273,7 +363,7 @@ impl VoucherEntryScreen {
         let on_part = if let Field::CostCentre(k) | Field::CostAmount(k) = self.focus {
             k
         } else {
-            0
+            self.cost_category_part
         };
         let Some(r) = self.draft.rows.get(row) else {
             return (String::new(), Vec::new());
@@ -352,20 +442,21 @@ impl VoucherEntryScreen {
                         ));
                         ui.add_space(6.0);
                         ui.label(para_text("Cost category", TEXT_CAP, t.text_2));
-                        let mut shown = category.clone();
-                        crate::screens::voucher_sheet::input(
-                            ui,
-                            &mut shown,
-                            &crate::screens::voucher_sheet::InputSpec {
-                                id: base.with("cost-category"),
-                                hint: "",
-                                look: Look::Boxed,
-                                numeric: false,
-                                invalid: false,
-                                bad_ink: false,
-                                width: None,
-                            },
-                        );
+                        // Typed and picked from the categories matching it (round s34, mock
+                        // `payment.cost-category-pick`); it shows the category of its part
+                        // until typed in.
+                        let mut shown = self.cost_category_text.clone().unwrap_or(category);
+                        let spec = FieldSpec {
+                            id: base.with("cost-category"),
+                            field: Field::CostCategory,
+                            name: "Cost category",
+                            hint: "Type to search the cost categories",
+                        };
+                        if text_field(ui, cx, &spec, &mut shown, Look::Boxed, false, None).changed()
+                        {
+                            self.cost_category_text = Some(shown);
+                            cx.events.push(super::keys::UiEvent::LedgerTyped);
+                        }
                         ui.add_space(8.0);
                         self.draw_cost_rows(ui, base, cx, (row, &cats));
                     });

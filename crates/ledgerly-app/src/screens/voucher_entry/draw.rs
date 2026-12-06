@@ -533,7 +533,7 @@ impl VoucherEntryScreen {
             | Field::RefName(_)
             | Field::RefDue(_)
             | Field::RefAmount(_) => self.panel.map(|p| p.row),
-            Field::CostCentre(_) | Field::CostAmount(_) => self.cost_panel,
+            Field::CostCategory | Field::CostCentre(_) | Field::CostAmount(_) => self.cost_panel,
             Field::Date | Field::Mode | Field::InstNo | Field::InstDate | Field::Narration => None,
         };
         // The side that is short while the lines do not balance: its amounts are drawn in the
@@ -839,13 +839,15 @@ impl VoucherEntryScreen {
         // The type-ahead list is computed once per frame (twice when a key changed the state it
         // depends on), never once per use: it ranks every ledger (rule D1).
         let mut items = self.picker_items(masters);
+        // The Cost category box's list (round s34); empty while another field has the keyboard.
+        let mut categories = self.cost_category_labels(masters);
         let keys = if busy {
             Vec::new()
         } else {
             read_keys(
                 ui,
                 &self.keymap,
-                !items.is_empty(),
+                !items.is_empty() || !categories.is_empty(),
                 escape_wanted,
                 if self.confirm_discard {
                     Asking::Discard
@@ -861,7 +863,7 @@ impl VoucherEntryScreen {
         let mut action = ScreenAction::Stay;
         for cmd in &keys {
             if matches!(
-                self.handle_key(masters, cmd, items.len()),
+                self.handle_key(masters, cmd, items.len().max(categories.len())),
                 ScreenAction::Pop
             ) {
                 action = ScreenAction::Pop;
@@ -869,6 +871,7 @@ impl VoucherEntryScreen {
         }
         if !keys.is_empty() {
             items = self.picker_items(masters);
+            categories = self.cost_category_labels(masters);
         }
         let title = self.page_title(tr);
         let number = self.extras.number.clone();
@@ -946,16 +949,23 @@ impl VoucherEntryScreen {
             });
         });
         if let Some(anchor) = anchor
-            && !items.is_empty()
+            && (!items.is_empty() || !categories.is_empty())
             && !self.confirm_discard
             && self.asking_reconciled().is_none()
         {
-            let labels: Vec<String> = items.iter().map(|i| item_label(i, tr)).collect();
+            let (caption, labels): (&str, Vec<String>) = if items.is_empty() {
+                ("Cost categories", categories)
+            } else {
+                (
+                    LIST_CAPTION,
+                    items.iter().map(|i| item_label(i, tr)).collect(),
+                )
+            };
             let (rect, clicked) = sheet::type_ahead(
                 ui,
                 base.with("list"),
                 anchor,
-                &tr.lit(LIST_CAPTION),
+                &tr.lit(caption),
                 &labels,
                 pick,
             );

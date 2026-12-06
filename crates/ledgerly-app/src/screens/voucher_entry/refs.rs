@@ -385,6 +385,7 @@ impl VoucherEntryScreen {
             | Field::BankInstNo(_)
             | Field::BankInstDate(_)
             | Field::Bill(_)
+            | Field::CostCategory
             | Field::CostCentre(_)
             | Field::CostAmount(_)
             | Field::Narration => field,
