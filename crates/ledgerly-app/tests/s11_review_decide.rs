@@ -54,7 +54,13 @@ fn a_duplicate_row_names_both_payments_and_the_rule() {
     assert_eq!(row.amount, Some(Paise::new(1_486_000)));
     assert_eq!(row.confidence, Confidence::Rule);
     assert_eq!(row.ledger, None);
-    assert_eq!(row.origin, RowOrigin::Duplicate);
+    assert_eq!(
+        row.origin,
+        RowOrigin::Duplicate {
+            first: VoucherId(1),
+            second: VoucherId(2)
+        }
+    );
     assert_eq!(row.key, "duplicate:1:2");
 }
 
@@ -88,12 +94,14 @@ fn accepting_a_duplicate_sends_nothing_and_says_what_to_do() {
 }
 
 #[test]
-fn rejecting_says_nothing_was_posted_and_that_the_engine_keeps_no_record() {
-    // provenance: derived. The engine stores no rejection yet, so the notice must not claim
-    // the proposal is gone for good (mock: "Rejected. Nothing was posted.").
+fn rejecting_a_duplicate_says_rule_d02_will_skip_the_pair() {
+    // provenance: derived. Since round s32 the engine records "not a duplicate"
+    // (`Api::mark_not_duplicate`), so N on a D-02 row says what Home's Alt+D says (mock
+    // `home.nudge-open`: 'Marked "not a duplicate". Rule D-02 will skip this pair.'). A bank
+    // match's rejection is still kept for the session only (`w4_review.rs`).
     let row = duplicate_row(&pair(15));
     assert_eq!(
         reject_notice(&row),
-        "Rejected for this session. Nothing was posted or changed. Ledgerly keeps no record of a rejection yet, so it returns the next time the queue is opened."
+        "Marked \"not a duplicate\". Rule D-02 will skip this pair."
     );
 }

@@ -459,3 +459,10 @@ pub fn agreement_text(a: &TaxableAgreement) -> String {
         )
     }
 }
+
+/// The note under the 2B and IMS tab's decisions (the mock's 2B side note). The last sentence is
+/// GSTN's rule: a record with no IMS action is deemed accepted when GSTR-2B is generated (IMS FAQ
+/// 10, <https://tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm>, read 2026-12-06).
+pub const IMS_NOTE: &str = "IMS actions are yours. Ledgerly records them and lists them for you to \
+                            apply on the portal. A record with no action by 2B generation is \
+                            deemed accepted.";

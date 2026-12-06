@@ -466,7 +466,7 @@ pub(super) fn with_engine_lines(mut voucher: Voucher, block: &GstBlock) -> Vouch
         .forex
         .retain(|f| matches!(f.target, ledgerly_model::ForexTarget::Item(_)));
     voucher.forex.extend(block.forex.iter().copied());
-    voucher.gst.clone_from(&block.stored);
+    voucher.gst = block.stored.clone().map(Box::new);
     match voucher.mode {
         VoucherMode::AsVoucher => voucher.mode = VoucherMode::AccountingInvoice,
         VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice => {}

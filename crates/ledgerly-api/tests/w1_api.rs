@@ -472,8 +472,10 @@ fn an_xlsx_export_is_a_workbook() {
 
 #[test]
 fn the_export_format_is_read_from_the_file_name() {
-    // provenance: derived: the save dialog offers CSV and XLSX (index.html:1624); the format
-    // follows the extension the user typed, in any case, and any other name has no format.
+    // provenance: derived: the mock's export is "PDF, XLSX or CSV of exactly what is on screen"
+    // (index.html, the report screens' Ctrl+E); round s32 built the PDF (PARITY-GAPS, "Export
+    // offers PDF"). The format follows the extension the user typed, in any case, and any other
+    // name has no format.
     assert_eq!(
         ExportFormat::from_path(Path::new("a/tb.csv")),
         Some(ExportFormat::Csv)
@@ -482,7 +484,11 @@ fn the_export_format_is_read_from_the_file_name() {
         ExportFormat::from_path(Path::new("tb.XLSX")),
         Some(ExportFormat::Xlsx)
     );
-    assert_eq!(ExportFormat::from_path(Path::new("tb.pdf")), None);
+    assert_eq!(
+        ExportFormat::from_path(Path::new("tb.pdf")),
+        Some(ExportFormat::Pdf)
+    );
+    assert_eq!(ExportFormat::from_path(Path::new("tb.txt")), None);
     assert_eq!(ExportFormat::from_path(Path::new("tb")), None);
 }
 

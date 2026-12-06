@@ -339,7 +339,7 @@ fn post_sale(api: &mut Api, qty: i64) -> Voucher {
     let mut v = draft;
     v.date = date!(2026 - 11 - 14);
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     ok(api.execute(Command::PostVoucher(v))).posted.unwrap()
 }
 

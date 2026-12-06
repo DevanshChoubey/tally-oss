@@ -145,7 +145,7 @@ fn line(ledger: u64, amount: SignedAmount, bank: Option<BankAllocation>) -> Ledg
         amount,
         bills: vec![],
         cost: vec![],
-        bank,
+        bank: bank.map(Box::new),
     }
 }
 
@@ -297,13 +297,13 @@ fn received_cheque_with_same_number_does_not_count() {
 fn non_cheque_instrument_with_same_number_does_not_count() {
     // provenance: derived - a NEFT reference is not a cheque leaf.
     let mut v = payment(1, BANK, "123451");
-    v.ledger_lines[1].bank = Some(BankAllocation {
+    v.ledger_lines[1].bank = Some(Box::new(BankAllocation {
         instrument: InstrumentKind::Neft,
         instrument_number: Some("123451".to_string()),
         instrument_date: None,
         bank_date: None,
         favouring: None,
-    });
+    }));
     let books = books_with(vec![v]);
     assert_eq!(check_leaf(&book(), "123451", &books), Ok(()));
 }
@@ -693,20 +693,20 @@ fn bounce_rejects_no_cheque_line_and_two_cheque_lines() {
     );
 
     let mut neft = receipt();
-    neft.ledger_lines[0].bank = Some(BankAllocation {
+    neft.ledger_lines[0].bank = Some(Box::new(BankAllocation {
         instrument: InstrumentKind::Neft,
         instrument_number: None,
         instrument_date: None,
         bank_date: None,
         favouring: None,
-    });
+    }));
     invalid_field(
         bounce_proposal(&neft, rs(1), LedgerId(CHARGES), date!(2026 - 05 - 09)),
         "voucher",
     );
 
     let mut two = receipt();
-    two.ledger_lines[1].bank = Some(cheque_alloc(Some("1")));
+    two.ledger_lines[1].bank = Some(Box::new(cheque_alloc(Some("1"))));
     invalid_field(
         bounce_proposal(&two, rs(1), LedgerId(CHARGES), date!(2026 - 05 - 09)),
         "voucher",
@@ -749,11 +749,11 @@ fn bounce_overflow_in_original_is_a_money_error() {
 fn bounce_rejects_gst_and_stock_vouchers() {
     // provenance: derived - reversing the ledger lines alone would leave GST and stock behind.
     let mut g = receipt();
-    g.gst = Some(ledgerly_model::StoredGst {
+    g.gst = Some(Box::new(ledgerly_model::StoredGst {
         pack_version: "x".to_string(),
         lines: vec![],
         round_off: Paise::ZERO,
-    });
+    }));
     invalid_field(
         bounce_proposal(&g, rs(1), LedgerId(CHARGES), date!(2026 - 05 - 09)),
         "voucher",

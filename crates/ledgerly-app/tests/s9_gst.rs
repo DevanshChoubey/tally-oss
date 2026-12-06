@@ -259,3 +259,41 @@ fn the_line_under_the_table_says_whether_gstr1_agrees_with_gstr3b() {
         "{text}"
     );
 }
+
+// ---- the palette's recent GST returns row (round s32) --------------------------------------------
+
+#[test]
+fn a_recent_gst_returns_row_counts_the_gstr1_sections_as_the_tiles_do() {
+    // provenance: derived from the mock: the palette's Recent row "GSTR-1, November" reads "3
+    // sections ready, 1 needs correction" (index.html, `palResults`), the counts of the mock's six
+    // sections above (Ready 3, Needs correction 1). The period is the one the screen opens with.
+    use ledgerly_app::palette::gstr1_recent_detail;
+    let six = [
+        section("4A", ApiBucket::Ready),
+        section("5", ApiBucket::NotRelevant),
+        section("7", ApiBucket::Ready),
+        section("9B", ApiBucket::NotRelevant),
+        section("12", ApiBucket::NeedsCorrection),
+        section("13", ApiBucket::Ready),
+    ];
+    assert_eq!(
+        gstr1_recent_detail("November 2026", &six),
+        "GSTR-1, November 2026 \u{b7} 3 sections ready, 1 needs correction"
+    );
+    // One of each, and a mismatch: singular words, and the mismatch is named.
+    let few = [
+        section("4A", ApiBucket::Ready),
+        section("7", ApiBucket::Mismatch),
+        section("12", ApiBucket::NeedsCorrection),
+        section("13", ApiBucket::NeedsCorrection),
+    ];
+    assert_eq!(
+        gstr1_recent_detail("October 2026", &few),
+        "GSTR-1, October 2026 \u{b7} 1 section ready, 2 need correction, 1 does not agree"
+    );
+    // Nothing held: only empty tables.
+    assert_eq!(
+        gstr1_recent_detail("October 2026", &[section("5", ApiBucket::NotRelevant)]),
+        "GSTR-1, October 2026 \u{b7} no section has records"
+    );
+}

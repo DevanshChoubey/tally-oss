@@ -621,7 +621,7 @@ fn typed_line(
         amount,
         bills,
         cost: Vec::new(),
-        bank,
+        bank: bank.map(Box::new),
     })
 }
 

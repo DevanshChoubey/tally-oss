@@ -83,6 +83,7 @@ fn touched(events: &[Event]) -> BTreeSet<VoucherId> {
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
+            | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::AiProposalRecorded(_) => None,
@@ -125,6 +126,7 @@ fn changes_stock_masters(events: &[Event]) -> bool {
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
         | Event::AiActivityRecorded(_)
         | Event::EDocRecorded(_)
         | Event::AiProposalRecorded(_) => false,

@@ -226,13 +226,16 @@ fn value_item(
 }
 
 /// The file formats the app exports a report to (the mock's Export, index.html:1624, offers
-/// PDF, XLSX or CSV; PDF comes with printing).
+/// PDF, XLSX or CSV).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportFormat {
     /// Comma-separated text (`ledgerly_reports::export::to_csv`).
     Csv,
     /// An Excel workbook with one sheet (`ledgerly_reports::export::to_xlsx`).
     Xlsx,
+    /// The printed report (round s32): the same PDF printing writes, for the reports that have a
+    /// print layout; any other report is `Unsupported`.
+    Pdf,
 }
 
 impl ExportFormat {
@@ -243,6 +246,7 @@ impl ExportFormat {
         match ext.as_str() {
             "csv" => Some(Self::Csv),
             "xlsx" => Some(Self::Xlsx),
+            "pdf" => Some(Self::Pdf),
             _ => None,
         }
     }
@@ -253,6 +257,7 @@ impl ExportFormat {
         match self {
             Self::Csv => "csv",
             Self::Xlsx => "xlsx",
+            Self::Pdf => "pdf",
         }
     }
 }
@@ -268,13 +273,40 @@ pub(crate) fn export(
     format: ExportFormat,
     path: &Path,
 ) -> Result<Outcome<()>, ApiError> {
+    if format == ExportFormat::Pdf
+        && let Some(refused) = crate::print::without_print_layout(&p.kind)
+    {
+        return Ok(Outcome::Unsupported(refused));
+    }
     let report = match run(api, books, p)? {
         Outcome::Value(report) => report,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
+    write_report(api, &report, p, format, path)
+}
+
+/// Writes `report`, the answer to `p`, to `path` in `format`, atomically.
+fn write_report(
+    api: &Api,
+    report: &Report,
+    p: &ReportParams,
+    format: ExportFormat,
+    path: &Path,
+) -> Result<Outcome<()>, ApiError> {
     match format {
-        ExportFormat::Csv => ledgerly_reports::export::to_csv_file(&report, path)?,
-        ExportFormat::Xlsx => ledgerly_reports::export::to_xlsx(&report, path)?,
+        ExportFormat::Csv => ledgerly_reports::export::to_csv_file(report, path)?,
+        ExportFormat::Xlsx => ledgerly_reports::export::to_xlsx(report, path)?,
+        ExportFormat::Pdf => {
+            let doc = match api.printed_report(
+                report,
+                p,
+                &ledgerly_print::setup::PrintSetup::default(),
+            )? {
+                Outcome::Value(doc) => doc,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            };
+            ledgerly_reports::export::write_file(path, &doc.pdf)?;
+        }
     }
     Ok(Outcome::Value(()))
 }
@@ -309,9 +341,5 @@ pub(crate) fn export_by_group(
     report
         .rows
         .retain(|row| row.depth <= 1 && row.kind != RowKind::Ledger);
-    match format {
-        ExportFormat::Csv => ledgerly_reports::export::to_csv_file(&report, path)?,
-        ExportFormat::Xlsx => ledgerly_reports::export::to_xlsx(&report, path)?,
-    }
-    Ok(Outcome::Value(()))
+    write_report(api, &report, &detailed, format, path)
 }

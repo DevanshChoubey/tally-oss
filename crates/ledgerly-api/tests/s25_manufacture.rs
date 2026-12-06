@@ -130,7 +130,7 @@ fn purchase(api: &mut ledgerly_api::Api, id: u64, on: Date, qty: i64, amount: i6
     }];
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
-    draft.gst = Some(built.stored);
+    draft.gst = Some(Box::new(built.stored));
     draft.number = Some(format!("P/{id}"));
     draft.date = on;
     draft.id = VoucherId(id);

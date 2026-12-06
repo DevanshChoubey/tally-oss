@@ -107,13 +107,13 @@ fn receipt() -> Voucher {
         amount: SignedAmount::dr(Paise::new(50_000)),
         bills: Vec::new(),
         cost: Vec::new(),
-        bank: Some(BankAllocation {
+        bank: Some(Box::new(BankAllocation {
             instrument: InstrumentKind::Neft,
             instrument_number: None,
             instrument_date: None,
             bank_date: None,
             favouring: None,
-        }),
+        })),
     };
     let party_line = LedgerLine {
         ineligible_itc: None,
@@ -258,4 +258,33 @@ fn the_count_is_withheld_while_any_source_is_unlisted() {
     let api = setup("w4_review_count.ledgerly", true);
     let queue = api.review_queue().unwrap();
     assert_eq!(queue.count(), None);
+}
+
+/// Round s32: how long a bank match has waited in the queue (the mock's "2 min ago", "1 h ago",
+/// `design/mock-v2/index.html`, the Home and Review queues). It waits from the moment its statement
+/// was stored, by the company's clock.
+///
+/// provenance: derived. The statement is stored at the Unix epoch (the fixture's fixed clock);
+/// the queue is then read with the clock 2 minutes 59 seconds, 90 minutes and 50 hours later. A
+/// period is shown in whole minutes under an hour, whole hours under a day, then whole days, each
+/// rounded down: 2 min, 1 h and 2 days.
+#[test]
+fn a_bank_match_says_how_long_it_has_waited_since_its_statement_was_stored() {
+    use ledgerly_api::Waiting;
+    let mut api = setup("w4_review_waiting.ledgerly", true);
+    for (later, waiting) in [
+        (time::Duration::seconds(2 * 60 + 59), Waiting::Minutes(2)),
+        (time::Duration::minutes(90), Waiting::Hours(1)),
+        (time::Duration::hours(50), Waiting::Days(2)),
+    ] {
+        api.set_clock(Clock::Fixed(OffsetDateTime::UNIX_EPOCH + later));
+        let queue = api.review_queue().unwrap();
+        assert_eq!(queue.items.len(), 1);
+        assert_eq!(queue.items[0].waiting, Some(waiting), "after {later}");
+    }
+    // A clock set before the statement was stored gives no age rather than a negative one.
+    api.set_clock(Clock::Fixed(
+        OffsetDateTime::UNIX_EPOCH - time::Duration::minutes(5),
+    ));
+    assert_eq!(api.review_queue().unwrap().items[0].waiting, None);
 }

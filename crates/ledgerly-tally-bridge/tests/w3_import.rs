@@ -218,6 +218,10 @@ fn import_range_refuses_books_that_begin_after_the_year_end() {
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "two exhaustive matches over every event kind, with no catch-all arm"
+)]
 fn imported_events_match_a_hand_derivation_of_the_fixture() {
     let dir = tmp();
     let tally = FakeTally::standard();
@@ -271,6 +275,7 @@ fn imported_events_match_a_hand_derivation_of_the_fixture() {
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
+            | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::MatchConfirmed(_)
@@ -300,6 +305,7 @@ fn imported_events_match_a_hand_derivation_of_the_fixture() {
             | Event::Gstr2bImported { .. }
             | Event::ImsActionRecorded { .. }
             | Event::Gstr3bFiled { .. }
+            | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::MatchConfirmed(_)

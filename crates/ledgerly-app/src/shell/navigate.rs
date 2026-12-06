@@ -455,6 +455,10 @@ pub const JOIN_KEY: &str = "open-shared-company";
 pub const SETUP_KEY: &str = "setup";
 /// The palette key of the Backups and updates screen (round s23).
 pub const BACKUP_KEY: &str = "backup";
+/// Backups and updates, taking a backup as it opens (the palette's Back up now, round s32).
+pub const BACKUP_NOW_KEY: &str = "backup:now";
+/// Backups and updates on its Updates tab (the palette's Check for updates, round s32).
+pub const UPDATES_KEY: &str = "backup:updates";
 /// The palette key of the Users and security screen (S23).
 pub const SECURITY_KEY: &str = "security";
 /// The palette key of the Export to XML screen (S23).
@@ -535,7 +539,7 @@ fn report_icon(key: &str) -> Icon {
         KEYS_KEY => Icon::Kbd,
         AI_SETTINGS_KEY => Icon::Shield,
         SETUP_KEY | COMPANY_KEY => Icon::Building,
-        BACKUP_KEY => Icon::Db,
+        BACKUP_KEY | BACKUP_NOW_KEY | UPDATES_KEY => Icon::Db,
         ASK_KEY => Icon::Spark,
         QUICK_ENTRY_KEY => Icon::Chat,
         PURCHASE_BILL_KEY => Icon::Purchase,
@@ -1117,7 +1121,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::lan::LanScreen::default()) as Box<dyn Screen>),
         JOIN_KEY => Ok(Box::new(crate::screens::lan::JoinScreen::default())),
         SETUP_KEY => Ok(Box::new(SetupScreen::default())),
-        BACKUP_KEY => Ok(Box::new(BackupScreen::default())),
+        BACKUP_KEY | BACKUP_NOW_KEY | UPDATES_KEY => Ok(backup_screen(key)),
         other => {
             let id = parse_id(other, "bank:")?;
             books_of(ctx)
@@ -1125,6 +1129,16 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }
     };
     Some(built)
+}
+
+/// Backups and updates as `key` opens it: plain, taking a backup (the palette's Back up now) or
+/// on the Updates tab (its Check for updates).
+fn backup_screen(key: &str) -> Box<dyn Screen> {
+    match key {
+        BACKUP_NOW_KEY => Box::new(BackupScreen::default().backing_up_now()),
+        UPDATES_KEY => Box::new(BackupScreen::new(crate::screens::backup::Tab::Updates)),
+        _ => Box::new(BackupScreen::default()),
+    }
 }
 
 // ---- parameters and screens ------------------------------------------------------------------

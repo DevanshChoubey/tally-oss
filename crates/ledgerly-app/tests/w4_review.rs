@@ -109,13 +109,13 @@ fn receipt() -> Voucher {
         amount: SignedAmount::dr(Paise::new(50_000)),
         bills: Vec::new(),
         cost: Vec::new(),
-        bank: Some(BankAllocation {
+        bank: Some(Box::new(BankAllocation {
             instrument: InstrumentKind::Neft,
             instrument_number: None,
             instrument_date: None,
             bank_date: None,
             favouring: None,
-        }),
+        })),
     };
     let party_line = LedgerLine {
         ineligible_itc: None,
@@ -448,10 +448,39 @@ fn rejecting_hides_the_row_for_the_session_and_says_so() {
     screen.decide(Decision::Reject, Some(&worker));
     assert_eq!(screen.panel().unwrap().rows.len(), 0);
     assert_eq!(screen.notice(), Some(reject_notice(&row).as_str()));
+    // The engine stores no rejection of a bank match, so the words say it is for this session.
+    assert_eq!(
+        screen.notice(),
+        Some(
+            "Rejected for this session. Nothing was posted or changed. Ledgerly keeps no record of a rejection yet, so it returns the next time the queue is opened."
+        )
+    );
     screen.request_load();
     for _ in 0..50 {
         screen.tick(Some(&worker));
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(screen.panel().unwrap().rows.len(), 0);
+}
+
+/// Round s32: the row says how long the proposal has waited, after its source (the mock's
+/// "Statement line 20 Nov · 1 h ago", `design/mock-v2/index.html`, Home and Review queues).
+///
+/// provenance: derived. The statement is stored at the Unix epoch (the fixture's fixed clock) and
+/// the queue is read 90 minutes later: 1 whole hour.
+#[test]
+fn a_row_says_how_long_its_proposal_has_waited() {
+    let mut api = setup("w4_app_waiting.ledgerly", true);
+    api.set_clock(Clock::Fixed(
+        OffsetDateTime::UNIX_EPOCH + time::Duration::minutes(90),
+    ));
+    let worker = ApiWorker::spawn(api).unwrap();
+    let mut screen = ReviewScreen::default();
+    load_queue(&mut screen, &worker);
+    let row = &screen.panel().unwrap().rows[0];
+    assert!(
+        row.source.ends_with(" · 1 h ago"),
+        "source = {}",
+        row.source
+    );
 }

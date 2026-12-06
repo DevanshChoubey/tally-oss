@@ -1629,7 +1629,7 @@ fn godavari_forex_export_file(dir: &Path) -> Api {
         .forex
         .retain(|f| matches!(f.target, ledgerly_model::ForexTarget::Item(_)));
     voucher.forex.extend(gst.forex);
-    voucher.gst = Some(gst.stored);
+    voucher.gst = Some(Box::new(gst.stored));
     match api.execute(Command::PostVoucher(voucher)) {
         Ok(ledgerly_core::Outcome::Value(_)) => {}
         other => panic!("the export invoice was not saved: {other:?}"),
@@ -2389,13 +2389,13 @@ fn godavari_bank_ai_file(dir: &Path) -> Api {
     receipt.date = date!(2026 - 11 - 14);
     for line in &mut receipt.ledger_lines {
         if line.ledger == bank {
-            line.bank = Some(BankAllocation {
+            line.bank = Some(Box::new(BankAllocation {
                 instrument: InstrumentKind::Neft,
                 instrument_number: None,
                 instrument_date: None,
                 bank_date: None,
                 favouring: None,
-            });
+            }));
         }
     }
     let rc = receipt.id;
@@ -2503,7 +2503,7 @@ fn godavari_short_stock_file(dir: &Path) -> Api {
         match api.invoice_gst(&v) {
             Ok(ledgerly_core::Outcome::Value(built)) => {
                 v.ledger_lines = built.ledger_lines;
-                v.gst = Some(built.stored);
+                v.gst = Some(Box::new(built.stored));
                 // A bill-wise party opens the bill for the whole party line.
                 if let (Some(mut bills), Some(first)) = (party_bills, v.ledger_lines.first_mut()) {
                     for b in &mut bills {
@@ -2623,7 +2623,7 @@ fn godavari_godowns_file(dir: &Path) -> Api {
     match api.invoice_gst(&v) {
         Ok(ledgerly_core::Outcome::Value(built)) => {
             v.ledger_lines = built.ledger_lines;
-            v.gst = Some(built.stored);
+            v.gst = Some(Box::new(built.stored));
             if let (Some(mut bills), Some(first)) = (party_bills, v.ledger_lines.first_mut()) {
                 for b in &mut bills {
                     "RP/5466".clone_into(&mut b.name);
@@ -3148,7 +3148,7 @@ fn godavari_batches_file(dir: &Path) -> Api {
     match api.invoice_gst(&v) {
         Ok(ledgerly_core::Outcome::Value(built)) => {
             v.ledger_lines = built.ledger_lines;
-            v.gst = Some(built.stored);
+            v.gst = Some(Box::new(built.stored));
             if let (Some(mut bills), Some(first)) = (party_bills, v.ledger_lines.first_mut()) {
                 for b in &mut bills {
                     "RP/5466".clone_into(&mut b.name);
@@ -8524,10 +8524,15 @@ fn s13_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE)])
         .wait(90)
         .expect("GST returns", None),
+        // The mock's state is the Edit log tab waiting for the log (round s32): the screen opens
+        // on Integrity certificate from the palette, then the Edit log tab is clicked, and its read
+        // waits behind the held worker.
         shot("audit.loading", &[palette])
             .query("Integrity Certificate")
             .then(&[(Key::Enter, NONE)])
             .on(Fixture::GodavariHeld)
+            .expect("Audit", None)
+            .click_named("Edit log")
             .expect("Audit", None),
         shot("audit.unsupported", &[palette])
             .query("Integrity Certificate")

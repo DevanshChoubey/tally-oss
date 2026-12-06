@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Export as PDF** (round s32). Ctrl+E on the trial balance, balance sheet, profit and loss,
+  day book and a ledger writes a PDF when the file name ends in `.pdf`: the report as it prints.
+- **Back up now, Check for updates and Import 2B / IMS JSON in the palette** (round s32). Back up
+  now opens Backups and updates and takes the backup; Check for updates opens the Updates tab,
+  where U checks; Import 2B / IMS JSON opens the GST returns on the 2B and IMS tab.
+- **Not a duplicate** (round s32). In Home's comparison of a possible double payment, Alt+D or
+  the "Not a duplicate" button records the answer in the company file; rule D-02 then skips the
+  pair, and the audit trail lists the decision.
+- **How long a bank match has waited** (round s32). Home and the Review queue say "1 h ago" after
+  each bank match, counted from when its statement was imported.
+
 - **Skeleton loading** (round s28). Every screen that waits on the books, a report, a list or the
   AI tier now draws grey blocks in the shape of what is coming (a table's header and rows, a
   form's fields, the Home cards) with a soft band sweeping across them every 1.4 seconds, in
@@ -297,6 +308,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   UPI address (Ctrl+Enter). Commands: `ledgerly edoc`.
 
 ### Changed
+
+- **Less memory for large companies** (round s32). A voucher's GST record, its identity from the
+  other program and a line's bank details are held only when present: a company of 1,000,000
+  vouchers takes 815 MB at its peak, down from about 1 GB. The target, 500 MB, is not met yet.
 
 - **One way to show numbers, dates and empty values** (round s29, UX review). A zero balance and an
   empty value show "—"; quantities are grouped like amounts (1,25,000); dates read "1 Dec 2026".

@@ -127,6 +127,7 @@ pub(crate) fn last_import<'a>(
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
         | Event::AiActivityRecorded(_)
         | Event::EDocRecorded(_) => None,
     })
@@ -155,6 +156,7 @@ pub(crate) fn filed_on(records: &[AuditRecord], gstin: &Gstin, period: Period) -
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
         | Event::AiActivityRecorded(_)
         | Event::EDocRecorded(_) => None,
     })
@@ -281,6 +283,7 @@ impl Api {
                 | Event::Gstr2bImported { .. }
                 | Event::ImsActionRecorded { .. }
                 | Event::Gstr3bFiled { .. }
+                | Event::DuplicateDismissed { .. }
                 | Event::AiActivityRecorded(_)
                 | Event::EDocRecorded(_) => None,
             });

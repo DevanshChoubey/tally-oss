@@ -345,7 +345,7 @@ mod data {
                     )));
                 }
             }
-            if v.gst.as_ref().is_some_and(|stored| stored != gst) {
+            if v.gst.as_ref().is_some_and(|stored| **stored != *gst) {
                 return Err(missing(format!(
                     "{}: the GST given for printing differs from the GST stored on the voucher",
                     inv.label()

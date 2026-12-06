@@ -101,6 +101,9 @@ pub struct BackupScreen {
     update_result: Option<UpdateCheck>,
     /// Why the Reduce motion choice could not be kept, when it could not (s28).
     motion_error: Option<String>,
+    /// A backup to take once the screen has read its settings: the palette's Back up now (s32).
+    /// `Some` until it is started.
+    back_up_when_loaded: Option<()>,
 }
 
 impl Default for BackupScreen {
@@ -154,7 +157,17 @@ impl BackupScreen {
             update_job: None,
             update_result: None,
             motion_error: None,
+            back_up_when_loaded: None,
         }
+    }
+
+    /// The same screen, taking a backup as soon as it has read the backup settings, as Alt+B
+    /// would: the palette's Back up now (mock `backup.backed-up`, "Alt+B or the palette took a
+    /// backup").
+    #[must_use]
+    pub fn backing_up_now(mut self) -> Self {
+        self.back_up_when_loaded = Some(());
+        self
     }
 
     /// `true` once the settings and the backup list are read.
@@ -1071,6 +1084,10 @@ impl Screen for BackupScreen {
             self.start_load(ctx);
         }
         self.collect(ctx);
+        if self.back_up_when_loaded.is_some() && self.loaded() && !self.busy() {
+            self.back_up_when_loaded = None;
+            self.back_up_now(ctx);
+        }
         if self.busy() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }

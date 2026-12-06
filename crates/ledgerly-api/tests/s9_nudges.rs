@@ -623,13 +623,13 @@ fn a_payment_matched_to_a_statement_carries_its_bank_date() {
     );
     for l in &mut first.ledger_lines {
         if l.amount.side == ledgerly_core::DrCr::Cr {
-            l.bank = Some(ledgerly_model::BankAllocation {
+            l.bank = Some(Box::new(ledgerly_model::BankAllocation {
                 instrument: ledgerly_model::InstrumentKind::Neft,
                 instrument_number: None,
                 instrument_date: None,
                 bank_date: Some(date!(2026 - 11 - 02)),
                 favouring: None,
-            });
+            }));
         }
     }
     let second = payment(
@@ -648,4 +648,87 @@ fn a_payment_matched_to_a_statement_carries_its_bank_date() {
         (d.first.bank_date, d.second.bank_date),
         (Some(date!(2026 - 11 - 02)), None)
     );
+}
+
+/// Two payments rule D-02 flags (PY/1 on 28 Oct, PY/2 on 12 Nov) in a company file called `name`.
+fn flagged_pair(name: &str) -> Api {
+    books(
+        name,
+        vec![
+            payment(
+                1,
+                "PY/1",
+                date!(2026 - 10 - 28),
+                POWER,
+                14_860,
+                NARRATION,
+                VoucherStatus::Regular,
+            ),
+            payment(
+                2,
+                "PY/2",
+                date!(2026 - 11 - 12),
+                POWER,
+                14_860,
+                NARRATION,
+                VoucherStatus::Regular,
+            ),
+        ],
+    )
+}
+
+#[test]
+fn a_pair_marked_not_a_duplicate_is_skipped_from_then_on_and_after_reopening() {
+    // provenance: derived from the mock (`design/mock-v2/index.html`, `home.nudge-open`): Alt+D,
+    // "Not a duplicate", answers 'Marked "not a duplicate". Rule D-02 will skip this pair.' Rule
+    // D-02 is our own rule, so the mock is the only source; the decision is a record in the
+    // company file, so it holds when the file is opened again.
+    let mut api = flagged_pair("s32_not_duplicate.ledgerly");
+    let today = date!(2026 - 11 - 21);
+    assert_eq!(duplicates(&api, today).len(), 1);
+    assert_eq!(
+        api.mark_not_duplicate(VoucherId(1), VoucherId(2), today)
+            .unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(duplicates(&api, today), Vec::new());
+    let queue = api.review_queue_on(today).unwrap();
+    assert_eq!(queue.duplicates, Vec::new());
+    drop(api);
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("s32_not_duplicate.ledgerly");
+    let reopened = Api::open(&path).unwrap();
+    assert_eq!(duplicates(&reopened, today), Vec::new());
+}
+
+#[test]
+fn a_pair_rule_d02_does_not_flag_cannot_be_marked() {
+    // provenance: derived. PY/1 and PY/2 differ in amount (14,860 and 14,861), so rule D-02 does
+    // not pair them; there is no flag to answer, and nothing is recorded.
+    let mut api = books(
+        "s32_not_duplicate_unflagged.ledgerly",
+        vec![
+            payment(
+                1,
+                "PY/1",
+                date!(2026 - 10 - 28),
+                POWER,
+                14_860,
+                NARRATION,
+                VoucherStatus::Regular,
+            ),
+            payment(
+                2,
+                "PY/2",
+                date!(2026 - 11 - 12),
+                POWER,
+                14_861,
+                NARRATION,
+                VoucherStatus::Regular,
+            ),
+        ],
+    );
+    let out = api
+        .mark_not_duplicate(VoucherId(1), VoucherId(2), date!(2026 - 11 - 21))
+        .unwrap();
+    assert!(matches!(out, Outcome::Unsupported(_)), "{out:?}");
 }

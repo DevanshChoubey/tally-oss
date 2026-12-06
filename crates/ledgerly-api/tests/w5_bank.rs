@@ -176,13 +176,13 @@ fn bank_side(amount: SignedAmount) -> LedgerLine {
         amount,
         bills: Vec::new(),
         cost: Vec::new(),
-        bank: Some(BankAllocation {
+        bank: Some(Box::new(BankAllocation {
             instrument: InstrumentKind::Neft,
             instrument_number: None,
             instrument_date: None,
             bank_date: None,
             favouring: None,
-        }),
+        })),
     }
 }
 

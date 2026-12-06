@@ -77,10 +77,10 @@ fn pulled_dollar_journal() -> ledgerly_model::Voucher {
             line(BANK, SignedAmount::cr(paise(800_000)), Vec::new()),
         ],
     );
-    v.tally = Some(ledgerly_core::TallyRef {
+    v.tally = Some(Box::new(ledgerly_core::TallyRef {
         guid: "g-1".to_owned(),
         alter_id: None,
-    });
+    }));
     v.forex = vec![on_line(0, fx("100", "80"))];
     v
 }

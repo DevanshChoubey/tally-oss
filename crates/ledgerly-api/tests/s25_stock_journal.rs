@@ -117,7 +117,7 @@ fn invoice_on(
     )];
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
-    draft.gst = Some(built.stored);
+    draft.gst = Some(Box::new(built.stored));
     draft.number = Some(format!("V/{id}"));
     draft.date = on;
     draft.id = VoucherId(id);
@@ -467,7 +467,7 @@ fn every_stock_journal_line_has_a_side_and_no_other_line_does() {
     )];
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
-    draft.gst = Some(built.stored);
+    draft.gst = Some(Box::new(built.stored));
     draft.number = Some("V/10".to_owned());
     draft.id = VoucherId(10);
     let reason = refusal(api.execute(Command::PostVoucher(draft)));
@@ -561,7 +561,7 @@ fn a_batch_moved_to_another_godown_keeps_its_quantity_and_the_item_its_value() {
     )];
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
-    draft.gst = Some(built.stored);
+    draft.gst = Some(Box::new(built.stored));
     draft.number = Some("V/5".to_owned());
     draft.date = date!(2026 - 08 - 02);
     draft.id = VoucherId(5);

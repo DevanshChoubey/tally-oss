@@ -390,13 +390,13 @@ fn confirmed_match_sets_bank_date_on_bank_lines_only() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = new_store(dir.path());
     let mut v = two_line(1, date(2026, Month::April, 5), 1_000);
-    v.ledger_lines[0].bank = Some(BankAllocation {
+    v.ledger_lines[0].bank = Some(Box::new(BankAllocation {
         instrument: InstrumentKind::Neft,
         instrument_number: None,
         instrument_date: None,
         bank_date: None,
         favouring: None,
-    });
+    }));
     let matched = BankMatch {
         statement: BankStatementId(1),
         statement_lines: vec![1],

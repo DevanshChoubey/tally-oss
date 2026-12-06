@@ -410,7 +410,7 @@ pub(crate) fn with_gst(mut v: Voucher, books: &Books) -> Result<Voucher, EngineE
     };
     check_typed_lines(&typed, side, &breakup)?;
     let ledgers: Vec<TaxLedger> = typed.into_iter().map(|(_, ledger)| ledger).collect();
-    v.gst = stored_gst(&breakup, &ledgers)?;
+    v.gst = (stored_gst(&breakup, &ledgers)?).map(Box::new);
     Ok(v)
 }
 

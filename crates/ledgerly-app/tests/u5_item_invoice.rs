@@ -922,7 +922,7 @@ fn save_hands_the_host_the_voucher_with_the_engines_lines_and_gst() {
     // The accounting lines and stored GST are exactly the engine's; the rest is the request.
     let block = block_for_10000();
     assert_eq!(v.ledger_lines, block.ledger_lines);
-    assert_eq!(v.gst, block.stored);
+    assert_eq!(v.gst, (block.stored).map(Box::new));
     assert_eq!(v.inventory_lines, requested.inventory_lines);
     assert_eq!(v.party, requested.party);
     assert_eq!(v.place_of_supply, requested.place_of_supply);

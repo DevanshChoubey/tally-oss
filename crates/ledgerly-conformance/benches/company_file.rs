@@ -49,6 +49,25 @@ fn report(name: &str, target: Duration, took: Duration) {
     eprintln!("{name}: {took:?} ({verdict} the {target:?} target)");
 }
 
+/// Prints the process's resident memory now and at its peak (Linux `/proc/self/status`; nothing
+/// elsewhere), so a run shows where its memory goes.
+fn memory(at: &str) {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return;
+    };
+    let field = |name: &str| {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(name))
+            .map_or(String::new(), |l| l.trim().to_owned())
+    };
+    eprintln!(
+        "memory {at}: resident {}, peak {}",
+        field("VmRSS:"),
+        field("VmHWM:")
+    );
+}
+
 fn write_company(path: &std::path::Path, shape: Shape) {
     let books = synth_books(shape).unwrap();
     let mut store = SqliteStore::create(path, &books.company, Clock::System).unwrap();
@@ -107,10 +126,11 @@ fn main() {
         None => write_company(&path, shape),
     }
     eprintln!("company file: {count} vouchers");
-
+    memory("before open");
     let mut api = timed("open", Duration::from_millis(1500), || {
         Api::open(&path).unwrap()
     });
+    memory("after open");
     let mut next_id = count + 1;
     let mut save = |api: &mut Api| {
         let mut voucher = fresh_voucher(shape, true).unwrap();
@@ -153,6 +173,7 @@ fn main() {
         took,
     );
     drop(held);
+    memory("at the end");
 }
 
 /// Round s31: the voucher view and the day book read the records about their own vouchers, not

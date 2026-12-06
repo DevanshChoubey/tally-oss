@@ -6,8 +6,13 @@ Remove an entry only in the commit that closes it. History lives in git, not her
 
 Classes:
 
-- **FIX**: still true, the app is wrong or missing something it can do; waits for a round.
-- **NOT BUILT**: waits on a feature that does not exist (the reason says which).
+- **FIX**: still true, the app is wrong or missing something it can do; waits for a round. Since the
+  round s32 audit this also covers our own missing features and sources that are public but were
+  not read yet.
+- **BLOCKED (owner)**: waits on something only the owner can give (an account, an approval).
+- **NOT BUILT**: waits on a public source that is missing (the reason names it and the pages checked).
+- **LATER (AI)**: an assistant feature. Release 1.0 ships without AI (owner decision of 2026-11-26),
+  so nothing is built for it in 1.0; the line says what the later release still lacks (round s32).
 - **DELIBERATE**: we differ on purpose; the citation is the help page (`help.tallysolutions.com`,
   read date), the mock line or the rule that decides it. Kept so nobody "fixes" it back.
 
@@ -18,14 +23,34 @@ Classes:
   say why instead of a number; zero records gives no IMS card.
 - **DELIBERATE** the GSTR-1 nudge uses the monthly due date, the 11th (CBIC Notification
   83/2020-Central Tax); QRMP dates are not modelled and no filing record exists.
-- **NOT BUILT** compare dialog has no "Adjust rule" or "Not a duplicate": the engine cannot record a
-  pair as not a duplicate; it adds a "Bank date" row in place of the mock's statement line number.
-- **NOT BUILT** review rows have no age ("2 min ago"): `ReviewItem` carries no created time.
-- **DELIBERATE** review decisions: Y and Ctrl+A accept the row, N and Alt+D hide it for the session
-  only, because the engine stores no rejection; feedback is a note, not a toast.
+- **FIXED (round s32)** the compare dialog's "Not a duplicate" (button and Alt+D, as the mock's
+  `home.nudge-open`): the engine records the decision in the company file (`DuplicateDismissed`,
+  listed in the audit trail), rule D-02 skips the pair on Home and in the Review queue from then
+  on, and Home says 'Marked "not a duplicate". Rule D-02 will skip this pair.'
+  (`Api::mark_not_duplicate`; `ledgerly-api/tests/s9_nudges.rs`,
+  `ledgerly-app/tests/s32_not_duplicate.rs`). A pair the rule does not flag is not recorded.
+- **FIX** the compare dialog has no "Adjust rule": rule D-02 has no settings to open (window,
+  narration match), and it adds a "Bank date" row in place of the mock's statement line number.
+  Our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** a bank match in the queue says how long it has waited ("1 h ago" after its
+  source, on Home and in the Review queue): the Api counts from the record that stored its
+  statement to its own clock, in whole minutes under an hour, hours under a day, then days
+  (`ReviewItem::waiting`; `ledgerly-api/tests/w4_review.rs`, `ledgerly-app/tests/w4_review.rs`). A
+  possible duplicate (rule D-02) has no age: it is worked out from the books each time, not
+  stored.
+- **DELIBERATE** review decisions: Y and Ctrl+A accept the row, N and Alt+D hide a bank match for
+  the session only, because the engine stores no rejection of a match; feedback is a note, not a
+  toast.
+- **FIXED (round s32)** N or Alt+D on a possible duplicate in the Review queue records "not a
+  duplicate" as Home's Alt+D does, and says so in the same words
+  (`ledgerly-app/tests/s32_not_duplicate.rs`, `s11_review_decide.rs`).
 - **DELIBERATE** the entry bar says "not connected in this build" where the mock says "runs on this
   computer"; claiming a model that is not there would be a false statement.
-- **NOT BUILT** a recent GSTR-1 row has no live detail ("3 sections ready, 1 needs correction").
+- **FIXED (round s32)** a recent GST returns row says its live GSTR-1 detail ("GSTR-1, November
+  2026 · 3 sections ready, 1 needs correction"): the engine's sections of the period the screen
+  opens with, counted as the screen's tiles count them; the engine's reason when it cannot work
+  the return out; nothing for a composition dealer (`palette::gstr1_recent_detail`,
+  `ledgerly-app/tests/s9_gst.rs`).
 - **DELIBERATE** the palette has no `?` and `+` prefixes, Ask or Draft rows, or "Read a bill photo"
   command in 1.0.0 (owner decision of 2026-11-26: the release carries no AI); the mock's
   `AI_IN_RELEASE=false` drops them the same way, and the legend and placeholder name no `?` or `+`.
@@ -39,18 +64,29 @@ Classes:
 
 ## Palette
 
-- **NOT BUILT** the mock's Read a bill photo, Import bank statement and Import 2B / IMS JSON
-  commands (no bill reader, no palette route to the importers).
-- **NOT BUILT** the mock's Back up now and Check for updates commands: the palette opens Backups and
-  updates, where Alt+B backs up and U checks; the palette runs no screen's action by itself.
+- **FIXED (round s32)** the mock's Import bank statement and Import 2B / IMS JSON commands: the
+  first opens bank reconciliation, the second the GST returns, which open on the 2B and IMS tab
+  (the mock's `gst:recon-empty`). `ledgerly-app/tests/s32_palette_commands.rs`.
+- **LATER (AI)** the mock's Read a bill photo command: the bill reader is an assistant feature.
+- **FIXED (round s32)** the mock's Back up now and Check for updates commands, listed where the
+  mock's `PAL_CMDS` lists them. Back up now opens Backups and updates and takes the backup as
+  Alt+B does, once the screen has read its settings (the mock's `backup.backed-up`: "Alt+B or the
+  palette took a backup"); Check for updates opens the Updates tab (`backup.updates-off`), where U
+  checks: the palette itself sends nothing. The rows show no key, because Alt+B is bound on that
+  screen only.
 - **DELIBERATE** Ctrl+E exports any open report, as the help page "How to Export Data"
   (help.tallysolutions.com/export-data-in-tally/, read 2026-11-23) says, though the mock's day book
   key bar has no Ctrl+E; the key bar leaves it out as the mock does.
 
 ## Balance sheet and drills (`balance-sheet.*`)
 
-- **NOT BUILT** Export has no PDF (the mock offers "PDF, XLSX or CSV", index.html:1624); the print
-  preview's Save as PDF writes it, the export dialog does not offer it.
+- **FIXED (round s32)** Export offers PDF beside CSV and XLSX (the mock's "PDF, XLSX or CSV",
+  index.html:1624; PDF is among the export formats of "How to Export Data",
+  help.tallysolutions.com/export-data-in-tally/, read 2026-12-06): a `.pdf` name writes the report
+  as printing lays it out, the same bytes as Ctrl+P's PDF, the balance sheet's group view included.
+  A report with no print layout yet (stock summary, outstandings, registers and the other
+  analysis reports) and the reconciliation statement say so and name CSV and XLSX instead
+  (`ledgerly-api/tests/p1_print.rs`, `ledgerly-app/tests/w7_report_worker.rs`).
 - **DELIBERATE** `screens/audit.rs` (the old auditor window with `TableBuilder`) is not routed by the
   shell: the Audit screen people see is `report_view` with the mock's 34-point rows, so no capture
   uses it. It stays for its own tests.
@@ -66,7 +102,12 @@ Classes:
   screen must not compute one. Needs an engine check with that scope; until then the line would be a claim
   nothing verified.
 - **DELIBERATE** the provisional reason names the item, quantity and voucher the engine gives.
-- **NOT BUILT** the voucher view's Audit card shows the engine's trail only: no attachment, no bank rule.
+- **LATER (AI)** the voucher view's Audit card shows no attachment: an image reaches a voucher only
+  through the bill reader. The product has no attachment of its own (round s32: a search of
+  help.tallysolutions.com on 2026-12-06 finds only its document reader, "Docs by Ira", which makes
+  vouchers from documents).
+- **FIX** the voucher view's Audit card shows no bank rule: it waits on vouchers made from bank
+  lines (Bank reconciliation, below), our own feature.
 - **DELIBERATE** the capture company (Fictional Traders) is small, so its statement is shorter.
 
 ## Profit and loss and report tables (`profit-and-loss.*`, `trial-balance.*`, `outstanding.*`, `stock-summary.*`, `audit.*`)
@@ -99,12 +140,14 @@ Classes:
   Origin cell is the mock's AI badge with the reader's words: "Plain-words draft, accepted", "Bill
   photo draft, accepted" (index.html day book, `v.ai + ', accepted'`); the voucher view says it came
   from an AI draft.
-- **NOT BUILT** no attachment or bank rule is stored on a voucher ("Image attached", "Bank rule" in
+- **LATER (AI)** and **FIX** no attachment or bank rule is stored on a voucher ("Image attached", "Bank rule" in
   the mock). The Godavari capture fixture posts every voucher by hand, so `day-book.month` shows no
   AI badge where the mock has two (PY/0315, PB/0141); the badge is tested in
   `s21_ai_drafts::an_accepted_draft_shows_its_reader_as_the_day_book_origin` and the
-  `day_book::origin_badge` unit test.
-- **NOT BUILT** Ctrl+I Origin: the original proposal is not opened from the day book (the mock's key
+  `day_book::origin_badge` unit test. Round s32 audit: an image comes only from the bill reader
+  (LATER (AI), see the voucher view's Audit card above); a "Bank rule" origin waits on vouchers made
+  from bank lines, our own feature (FIX).
+- **LATER (AI)** Ctrl+I Origin: the original proposal is not opened from the day book (the mock's key
   bar no longer offers it; there is no assistant in the release).
 - **MATCHES** (round s30) an invoice is listed at what its party owes (SI/0412: 1,53,500.00), as the
   mock's `vTotal` and the product's help do ("the entry for Rs 80,000 against" the party,
@@ -125,11 +168,18 @@ Classes:
   /file-gstr-3b-offline-tool/ describe the export and upload steps but not the file's schema, and no
   GSTN-published schema for the GSTR-3B offline-tool JSON was found (only third-party descriptions),
   so no writer is built (rule A5: no shape without a source).
-- **NOT BUILT** set-off starts from the month's liability and the credit the user accepted in IMS;
+- **FIX** set-off starts from the month's liability and the credit the user accepted in IMS;
   the electronic credit ledger's opening balance and earlier periods are not modelled, and credit
   that is only deemed accepted is treated as not used (rule `pending observed`: IMS no-action
   handling). Rule 86B (the 1% cash rule) returns Unsupported. Reverse-charge tax, the cess source
   and interest or late fee are not worked out.
+  Round s32 audit: each part is our own feature, not a missing source; it waits for a round. The
+  electronic credit ledger's opening balance needs the balance the portal shows, entered by the
+  user; Rule 86B's exceptions, reverse-charge tax, cess and interest have public texts. Claiming
+  only the accepted credit stays a product policy: the GSTN IMS FAQ
+  (tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm, FAQ 10, read 2026-12-06) now
+  confirms that a record with "No Action" is deemed accepted when GSTR-2B is generated, which is how
+  the screen labels it.
 - **DELIBERATE** the IGST-credit split between CGST and SGST uses a least-cash policy, which Circular
   98/17/2019-GST allows but does not require (the order across heads is law: CGST Act s.49(5), 49A,
   49B, Rule 88A).
@@ -137,12 +187,25 @@ Classes:
   the mock has four.
 - **NOT BUILT** the GSTR-2B JSON shape is `pending observed` (rule A5): no public GSTN schema was
   found; the parser keeps its `items[]` shape.
-- **NOT BUILT** the 2B tab leaves out deemed acceptance and the amendment line: no public source found.
+  Round s32 audit: Re-checked 2026-12-06: the GSTN GSTR-2B manual
+  (tutorial.gst.gov.in/userguide/returns/Manual_gstr2b.htm) and a web search found no published
+  field-level schema; the JSON is downloaded behind the portal sign-in.
+- **FIXED (round s32)** the 2B tab says that a record with no IMS action is deemed accepted, in the
+  mock's words (GSTN IMS FAQ, tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm, FAQ 10,
+  read 2026-12-06: "No Action" records are deemed accepted at GSTR-2B generation;
+  `look::IMS_NOTE`, `ledgerly-app/tests/w2_gst_look.rs`).
+- **NOT BUILT** the 2B tab's amendment line: the same FAQ (13 and 16) gives the rule (the action on an
+  amended record prevails, and an amendment resets the action), but how a 2B file carries an
+  amended record needs the 2B JSON's shape, whose schema is not published (line above).
 - **NOT BUILT** Re-apply masters and Export IMS action file: the shell takes neither request, so the
   buttons are not drawn. Read 2026-11-26: help.tallysolutions.com/upload-ims-inward-invoices/ documents
   only an online upload (Alt+Z, All GST Options, Upload IMS Inward Invoices; Ctrl+B filters; S Send
   (Online)); no page read describes an offline IMS action file or a "Re-apply masters" action, and the
   mock has no such button, so nothing is built and nothing is drawn.
+  Round s32 audit: Re-checked 2026-12-06: GSTN's "Advisory for IMS Offline Tool"
+  (tutorial.gst.gov.in/downloads/news/advisory_on_ims_offline_tool_23rd_april_2026.pdf, found by
+  search, not downloaded) describes an offline tool that writes the action file, and the IMS FAQ
+  names no file format; no schema for the file is published, so no file is written.
 - **DELIBERATE** the 2B tab's "Mark GSTR-3B filed" button and stacked IMS cell: the mock has no way
   to record a filing.
 - **DELIBERATE** GSTR-1 by section with a side card, a folded voucher table and the agreement line
@@ -151,9 +214,12 @@ Classes:
 - **DELIBERATE** a Cess column on GSTR-3B, our own words under "What happens next", the period month
   picker (Alt+F2), the bucket filter on the tiles, and Export JSON disabled off GSTR-1: the engine
   works out cess and a figure is never dropped; the mock's sentences claim things the app does not do.
-- **NOT BUILT** "monthly" in the subtitle comes from the shell, which always opens one calendar month
+- **FIX** "monthly" in the subtitle comes from the shell, which always opens one calendar month
   (`gst_return_period`); telling a QRMP (quarterly) filer apart needs a filing-frequency field on
   the registration, which the company model does not have.
+  Round s32 audit: the source is public (CGST Rules, rule 61A; Notification 84/2020-Central Tax): a
+  filing frequency on the registration and quarterly GSTR-1 and GSTR-3B periods are our own feature,
+  not a missing source; it waits for a round.
 - **DELIBERATE** the capture company's GSTIN and figures differ from the mock's Godavari Drip; the
   sample's GST ledgers are one per head and its GSTINs use the fake PAN pattern `ZZZZZ####Z`.
 
@@ -162,11 +228,13 @@ Classes:
 Sources for this section are cited in `crates/ledgerly-gst/packs/rcm.toml` and the module docs;
 notifications were read on CBIC's tax information portal on 2026-11-27.
 
-- **NOT BUILT** reverse charge before 18 July 2022: the class index of `packs/rcm.toml` starts the day
+- **FIX** reverse charge before 18 July 2022: the class index of `packs/rcm.toml` starts the day
   05/2022-CT(R) came into force (GTA forward-charge option, sl.5AA). Earlier purchases are
   Unsupported; the earlier text of sl.1 ("who has not paid central tax at the rate of 6%") and s.9(4)
   (Notifications 8/2017, 38/2017, 10/2018, 12/2018, 22/2018-CT(R)) were not read.
-- **NOT BUILT** reverse-charge classes whose supply the books cannot identify: 13/2017-CT(R) sl.5 and
+  Round s32 audit: the source is public and was not read; reading it and building this waits for a
+  round.
+- **DELIBERATE** reverse-charge classes whose supply the books cannot identify: 13/2017-CT(R) sl.5 and
   5A (government services, any SAC), 5B and 5C (TDR, FSI and long-term lease to a promoter), 6
   (director's services: no SAC), 7 (insurance agent: SAC 997161 also covers brokers), 8 (recovery
   agent: no SAC read), 9 and 9A (copyright: the 99733 codes do not split music, art and literary
@@ -183,6 +251,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Unsupported ("the rule pack says it is not", with the reason in words since s24), never charged.
   The purchase screen shows that refusal for a goods item set "Applicable for Reverse Charge"
   (`purchase.reverse-charge-item`); Ctrl+A saves nothing and says why.
+  Round s32 audit: the books cannot tell these supplies apart (a SAC that covers other services, or
+  none), so building them would tax supplies by a guess, a wrong number.
 - **DELIBERATE** for a class whose conditions the books cannot check (an advocate, an arbitral
   tribunal, a supplier that is not a body corporate, a passenger vehicle with fuel), the user's
   reverse-charge mark declares them, as the product's "Applicable for Reverse Charge" does
@@ -202,10 +272,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   empty supply date is not filled in: the screen shows the engine's refusal ("set the supply date:
   under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date")
   and Save is off. Never a wrong number outranks matching the screen.
-- **NOT BUILT** the liability journal and its payment: the product raises the reverse-charge tax
+- **FIX** the liability journal and its payment: the product raises the reverse-charge tax
   with a Journal voucher's Stat Adjustment (Alt+J, "Increase in Tax Liability & Input Tax Credit")
   and pays it with a Payment voucher (page above). Neither adjustment is offered on the journal
   screen; 3B reads the tax owed straight from the marked purchases.
+  Round s32 audit: the product documents the Stat Adjustment journal and the payment (page above):
+  our own feature, not a missing source; it waits for a round.
 - **NOT BUILT** a dated history of the item's or ledger's reverse-charge flag (whether the
   product dates it, as it dates GST rate details, was not read): a change applies to every
   purchase entered after it, and a saved purchase keeps the mark it was saved with.
@@ -219,14 +291,18 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   pull); one with no rate here (details from its stock group) is created with a note naming the
   flag, and prices nothing until its rate and flag are set; an item the company already holds
   keeps its own flag under Modify with New Data and a pull again.
-- **NOT BUILT** a ledger's GST details from the XML import or live pull (the ledger comes in
+- **FIX** a ledger's GST details from the XML import or live pull (the ledger comes in
   without them): a ledger whose GST details say "Applicable for Reverse Charge" Yes is refused (an
   exception in the file import, the whole pull in the live pull), so its mark is never lost. Stock
   group and account group GST details are not read either; an item or ledger whose GST details
   come from its group has no rate here, and its tax is refused until it is set.
-- **NOT BUILT** the voucher's own reverse-charge override from the XML import or live pull
+  Round s32 audit: the tags are on the page the line names: our own feature, not a missing source;
+  it waits for a round.
+- **FIX** the voucher's own reverse-charge override from the XML import or live pull
   (`GSTOvrdnIsRevChargeAppl` on the voucher's entries, same page): an imported voucher is not
   marked, and keeps the tax lines the other program wrote.
+  Round s32 audit: the tag is named above: our own feature, not a missing source; it waits for a
+  round.
 - **DELIBERATE** the spreadsheet import has no column for a purchase's reverse-charge mark or
   supply date, so a purchase through a ledger set "Applicable for Reverse Charge" is an exception
   ("enter it on the purchase screen"), never saved unmarked. A stock item from a sheet has no GST
@@ -251,20 +327,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   supplies to an overseas or SEZ recipient stay Unsupported), the other natures the product lists
   for purchases and domestic sales, and the per-voucher override of the nature on the GST Rate and
   Related Details screen (help.tallysolutions.com/generate-e-invoices-for-export-transactions/).
-- **NOT BUILT** the nature of transaction is not read by the imports: the accounting product's XML
+- **FIX** the nature of transaction is not read by the imports: the accounting product's XML
   import, the spreadsheet import and the migration check create sales ledgers with no nature (a
   sale through one then needs the choice, s.16(3)); set it on the ledger after the import. The XML
   export leaves the whole GST classification out and lists it (`ledgerly-tally-bridge`
   file_export.rs).
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
   sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
   GSTN manual's 6A Exports tile takes them
   (tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm, read
   2026-11-28); a number without its date, or the reverse, needs correction
   (`ledgerly-gst/tests/g8_gstr1.rs`).
-- **NOT BUILT** exports of services stay `Unsupported` in voucher tax: s.13 and the s.2(6)
+- **FIX** exports of services stay `Unsupported` in voucher tax: s.13 and the s.2(6)
   conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the returns.
-- **NOT BUILT** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
+  Round s32 audit: the law is public (IGST Act s.13, CGST Act s.2(6)); the source is public and was
+  not read; reading it and building this waits for a round.
+- **FIX** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
   the books hold no e-commerce operator, no interest working, and no reversal under Rule 37 or
   s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
   2026-11-28), so 4(C) is shown "before 4(B)(2)". 4(D)(2) (s.16(4) and place-of-supply limits) is
@@ -277,7 +356,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   row (a) does not yet hold purchases from composition suppliers (G4 refuses them, so the working
   is `Unsupported`); exempt or non-GST lines of a purchase routed to reverse charge are not in
   table 5.
-- **NOT BUILT** a GSTR-3B JSON file: GSTN publishes no JSON schema for it that could be read. The GSTN manual "Create and Submit GSTR-3B"
+  Round s32 audit: what the books lack (an e-commerce operator, an interest working, Rule 37
+  reversals) is our own feature, not a missing source; it waits for a round.
+- **NOT BUILT** a GSTR-3B JSON file (re-checked 2026-12-06: a search of the GSTN tutorial site and the
+  product's help, help.tallysolutions.com/file-gstr-3b-offline-tool/, found the offline utility's
+  steps and no published schema): GSTN publishes no JSON schema for it that could be read. The GSTN manual "Create and Submit GSTR-3B"
   (tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm, read 2026-11-28) describes
   PDF downloads only, the GSTR-3B offline utility is a download behind the GST portal's firewall
   to automated clients, and developer.gst.gov.in's returns page lists no GSTR-3B API detail
@@ -286,10 +369,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **NOT BUILT** table 6.1 (payment of tax) for a period with reverse-charge purchases: their tax
   is paid in cash (s.49(4) with s.2(82)) and their credit may be in the 2B file as reverse-charge
   documents, whose IMS handling was not read; the payment stays `Unsupported` for such a period.
-- **NOT BUILT** the self-invoice (s.31(3)(f), Rule 46 particulars) and payment voucher (s.31(3)(g),
+- **FIX** the self-invoice (s.31(3)(f), Rule 46 particulars) and payment voucher (s.31(3)(g),
   Rule 52) as documents: the engine says which is due and the Rule 47A last day
   (`ledgerly_gst::rcm_documents`), engine-only; no voucher type, numbering or print exists. A
   receipt before 1 November 2024 has no known limit (Rule 47A starts then) and is `Unsupported`.
+  Round s32 audit: Rules 46, 47A and 52 are public: the documents are our own feature, not a missing
+  source; it waits for a round.
 - **DELIBERATE** a reverse-charge purchase needs its supply date (the s.13(3) time of supply: the
   payment, the 61st day after the invoice, or the recipient's invoice date from the Finance (No. 2)
   Act, 2024); without it 3.1(d) and 4(A)(3) are `Unsupported` when the voucher is dated in the
@@ -298,9 +383,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** when the pack has no `rcm.classes` entry on a purchase's date (before 18 July 2022), an
   unmarked purchase from a registered supplier that posts no GST still gets a 4(A)(5) credit
   computed from its rates, as before this round.
-- **NOT BUILT** a recipient that is an LLP for a class naming a body corporate (sl.15), or a trust,
+- **DELIBERATE** a recipient that is an LLP for a class naming a body corporate (sl.15), or a trust,
   society or HUF for a class naming a body corporate or firm: whether either is a "body corporate"
   under Companies Act s.2(11) is not settled from the sources read, so it is Unsupported.
+  Round s32 audit: whether either is a body corporate is not settled in the sources, and a guess
+  would tax the wrong party.
 - **DELIBERATE** the 180-day rule (s.16(2) second proviso, Rule 37(1)) as its own working and
   screen, not as GSTR-3B rows: `Api::unpaid_bills` (`ledgerly_gst::unpaid_bills`) lists every
   forward-charge purchase with claimable credit that is not paid in full on the day, with the bill,
@@ -314,22 +401,32 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   s.16(4) limit is 30 November after its financial year, shown with "or the annual return if
   furnished earlier", because the books do not record the annual return's date. Sources: CGST
   Act s.16 and CGST Rules Rule 37 on the CBIC tax information portal, read 2026-11-27.
-- **NOT BUILT** an app capture of the mock's `gst.unpaid-bills-due`: the capture harness runs on
+- **FIX** an app capture of the mock's `gst.unpaid-bills-due`: the capture harness runs on
   the sample's fixed day, 21 Nov 2026, before any 180th day. The due rows are checked by
   `s23_unpaid_bills_screen` (`after_the_180_days_each_row_shows_its_reversal`, 15 Jun 2027) instead.
-- **NOT BUILT** the 180-day reversal and the s.16(4)/(5) limit as GSTR-3B table 4(B)(2) and 4(D)
+  Round s32 audit: the capture harness can hold a later day: our own feature, not a missing source;
+  it waits for a round.
+- **FIX** the 180-day reversal and the s.16(4)/(5) limit as GSTR-3B table 4(B)(2) and 4(D)
   rows, and the common-credit attribution (Rules 42, 43) as 4(B)(1) rows: the engine works Rules
   42 and 43 out (`ledgerly_gst::itc_conditions`), engine-only, but the books hold no T1-T4 split
   and no annual-return date. A supplier ledger that is not bill-wise, a payment on account, or a
   bill settled by a debit note or journal leaves the amount not paid unknown (`Unsupported`).
-- **NOT BUILT** the count of the 180 days: "from the date of issue" may or may not count the
+  Round s32 audit: the T1-T4 split and the annual-return date are fields the books do not have: our
+  own feature, not a missing source; it waits for a round.
+- **FIX** the count of the 180 days: "from the date of issue" may or may not count the
   invoice day, and the General Clauses Act was not read. A payment on the disputed day, or 180 days
   whose two possible ends fall in different tax periods, is `Unsupported`.
-- **NOT BUILT** rounding of a proportionate reversal (Rules 37 and 42): neither rule says how it is
+  Round s32 audit: the General Clauses Act, 1897 is public (s.9 on periods "from" a day); the source
+  is public and was not read; reading it and building this waits for a round.
+- **DELIBERATE** rounding of a proportionate reversal (Rules 37 and 42): neither rule says how it is
   rounded, so a share that is not a whole number of paise is `Unsupported`.
-- **NOT BUILT** Rule 37 for invoices before 1 October 2022 (the earlier text was not read), re-availing
+  Round s32 audit: neither rule gives a rounding, and any rounding chosen here could differ from the
+  officer's by a paisa.
+- **FIX** Rule 37 for invoices before 1 October 2022 (the earlier text was not read), re-availing
   under Rule 37(2), s.16(6) after a revoked cancellation, the Rule 42(1)(i) proviso (no turnover),
   Rule 42(2)'s annual recomputation, and the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5).
+  Round s32 audit: the source is public and was not read; reading it and building this waits for a
+  round.
 - **NOT BUILT** Rule 43(1)(g) Te: the formula uses 'Tr', whose defining clause (f) was omitted from
   1 April 2020 (Notification 16/2020-CT); the text read defines it nowhere else, so Te is `Unsupported`.
 
@@ -352,12 +449,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   setting `gst.composition_category`. The option cards show their key under the text, where the
   mock puts it after the title (the shared option card has no title key). The assistant's
   GSTR-3B link (`screens/ask.rs`) still opens the regular GST screen; release 1.0.0 has no AI.
-- **NOT BUILT** composition State tax outside Maharashtra: only the Maharashtra GST Rules rule 7 was
+- **FIX** composition State tax outside Maharashtra: only the Maharashtra GST Rules rule 7 was
   read, in the consolidated copy "as on 23.11.2023, last amended by notification 52/2023-State Tax"
   (www.mahagst.gov.in/public/uploads/mvatservices/1768906128MGST%20Rules,%202017%20as%20updated%20upto%20Noti%2052-2023%20dt.%2023%20Nov%202023%20(1)%20(5).pdf,
   read 2026-11-28; its Table substituted w.e.f. 1 April 2020 by Notification 50/2020,
   GST-1020/C.R.68/Taxation-1; the copy says only the Gazette has force of law; the 2025 copy's link
   was 404). Every other State and Union territory is `Unsupported`, naming the rule not read.
+  Round s32 audit: the other States' GST Rules are public on their sites; the source is public and
+  was not read; reading it and building this waits for a round.
 - **DELIBERATE** Maharashtra rule 7 sl.4 (s.10(2A)) is three per cent of "the turnover of taxable
   supplies of goods and services in the State", as the consolidated copy reads; the CGST Rule's
   sl.4 is "turnover of supplies" after Corrigendum G.S.R. 412(E) (25.06.2020). No Maharashtra
@@ -376,10 +475,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   quarter makes rows 1, 1(a), 1(b) and 3 `Unsupported`, and a line with no HSN or SAC code makes
   row 1 `Unsupported`. A restaurant (Schedule II 6(b)) or s.10(2A) service provider therefore gets
   no CMP-08 working from October 2026.
-- **NOT BUILT** CMP-08 rows 4 (interest) and 5 (tax and interest paid): the books record neither;
+- **FIX** CMP-08 rows 4 (interest) and 5 (tax and interest paid): the books record neither;
   extended due dates are not modelled. Voucher tax refuses a composition company's sale (a bill of
   supply has no shape in the tax breakup or the print), and a composition company's purchase credit
   is `Ineligible` (s.10(4); G7, closed 2026-11-28).
+  Round s32 audit: interest and payments are records the books do not keep yet: our own feature, not
+  a missing source; it waits for a round.
 - **NOT BUILT** GSTR-4: the GST portal's GSTR-4 manual
   (tutorial.gst.gov.in/userguide/returns/manual_GSTR4annual.htm, read 2026-11-28) gives the annual
   return's tables (4A registered non-RC, 4B registered RC, 4C unregistered, 4D import of services,
@@ -392,7 +493,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   differ from the portal's by the s.170 rounding of each CMP-08. Table 5 is `<Auto>` from the
   CMP-08 statements "declared earlier" (instruction 5), and table 8 from the CMP-08 payments: a
   filing record the books do not keep. Table 7 is TDS/TCS credit, auto-populated.
-- **NOT BUILT** GSTR-1 gaps of blocker 2: a supply to a UIN holder (the B2B row needs the UIN,
+- **FIX** GSTR-1 gaps of blocker 2: a supply to a UIN holder (the B2B row needs the UIN,
   and the party ledger's GSTIN field checks a PAN shape, so it cannot hold one; GSTR-1 says
   needs correction), a credit note on an SEZ or export supply, a credit note to an unregistered
   recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
@@ -427,6 +528,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   full 2026-11-28) names the tabs without the mapping, and gives Table 14's two tabs (s.52 TCS and
   s.9(5)). The GSTR-1 JSON keys are still not checked against a GSTN offline-tool sample (see
   `ledgerly-gst-formats` gstr1.rs).
+  Round s32 audit: a UIN field on the party and the other cases are our own feature, not a missing
+  source; it waits for a round.
 - **DELIBERATE** GSTR-9 is worked out for tables 4, 5 and 17 only, in the engine
   (`ledgerly_gst::gstr9`), the API (`Api::gstr9`) and the CLI (`ledgerly export gstr9`), with no
   screen. Sources, all read 2026-11-29 from cbic-gst.gov.in: FORM GSTR-9 in Notification
@@ -445,8 +548,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   returns already filed or of the next year, and 18 is optional for FY 2025-26 on (14/2022 as
   extended by 38/2023, 12/2024, 13/2025 and 05/2026 para 56). No screen: no sample company holds a
   whole ended financial year and the mock has no GSTR-9 state. Amounts are to the paisa.
-- **NOT BUILT** GSTR-9C: its tables reconcile the annual return with the audited financial
+- **DELIBERATE** GSTR-9C: its tables reconcile the annual return with the audited financial
   statements and the auditor's figures, which the books do not hold, so no row can be filled.
+  Round s32 audit: its tables need the audited financial statements and the auditor's figures, which
+  the books never hold; any row would be a figure the engine did not compute.
 - **DELIBERATE** the create ledger form has one row more than the mock's compact one: a "More
   details: opening balance, party, bank and tax" link that opens the rest of the ledger master the
   help page "Ledgers" describes (help.tallysolutions.com/ledgers-in-tally/, read 2026-11-21); the
@@ -461,7 +566,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   "No due date" badge; a credit or provisional stock value is marked.
 - **DELIBERATE** `masters.empty` and `masters.items-empty` keep the filter box and More master kinds
   above the empty card; hiding them would strand a user on an empty kind.
-- **NOT BUILT** `masters.suggested-ledger` (needs the assistant); the "Not supported yet" notice has no
+- **LATER (AI)** `masters.suggested-ledger` (needs the assistant); the "Not supported yet" notice has no
   mock state because the sample engine never refuses a masters action.
 - **DELIBERATE** `masters.create-item` is captured from the sample company: a company without
   inventory is not offered stock items (help page "Inventory Information",
@@ -507,15 +612,22 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Ctrl+A accepts, N or Alt+D rejects (Enter and S still do, as on All lines). The capture's sample
   moves RC/0219 to 14 Nov so the KSK INDORE line (the mock's L09) is six days from it and left
   to the assistant (`s23_bank_ai_tab`).
-- **NOT BUILT** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the
+- **FIX** and **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the
   ANNAPURNA CANTEEN and MEHTA AGRO suggestions that post a new voucher: a voucher from a bank line
   is refused. The mock's tab strip has no reconciliation statement tab; the app keeps its own.
-- **NOT BUILT** (sample) the seed gives a bank line bank details only when it was cleared or names
+  Round s32 audit: a voucher made from a bank line is documented by the product (Alt+C, Create
+  Voucher, on the reconciliation screen, for an amount not in the books:
+  help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm, found
+  2026-12-06), so it is our own feature to build (FIX); the new-ledger suggestions and the E edit
+  come from the assistant (LATER (AI)).
+- **FIX** (sample) the seed gives a bank line bank details only when it was cleared or names
   a cheque, and the engine confirms a match only through bank details, so the sample's uncleared
   NEFT receipts (RC/0219 among them) cannot be confirmed on the bank screen. The capture and the
   test give RC/0219 its NEFT details; the seed is not changed in this round.
-- **NOT BUILT** `bank.suggested-ledger` (a new ledger for unexplained lines).
-- **NOT BUILT** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
+  Round s32 audit: the sample company is our own data: our own feature, not a missing source; it
+  waits for a round.
+- **LATER (AI)** `bank.suggested-ledger` (a new ledger for unexplained lines).
+- **LATER (AI)** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
   default). A line whose read failed is not asked again with the same provider and model
   version, so the refusal is logged once per line, not on every load (round G, tested; a read
   cancelled or failed on the network or the key is asked again).
@@ -577,9 +689,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** the app draws the empty Type box of the next reference under the typed ones (the
   keyboard is on it); the mock's `journal.bill-wise` shows only the hint row there. The popup's
   words are English only, like the bill and cost-centre popups before it.
-- **NOT BUILT** on this screen, a Dr or Cr and a due date (credit period) per reference: each
+- **FIX** on this screen, a Dr or Cr and a due date (credit period) per reference: each
   reference takes the line's side, and a New Ref typed here is saved without a due date or credit
   days (the voucher model and the XML import carry both; the screen has no column for them yet).
+  Round s32 audit: the voucher model and the import already carry both; the column is our own
+  feature, not a missing source; it waits for a round.
 
 ### Interest calculation (round s25)
 
@@ -609,6 +723,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   - help.tallysolutions.com/docs/te9rel49/04_ADVANCED_FEATURES_IN_TALLY/01_Advanced_Accounting_Features_in_Tally/Interest_Calculations/Interest_Calculation_in_Simple_Mode.htm
     gives a 15% rate and the 365-Day Year style, but no amounts.
   So the entry stays **NOT BUILT**.
+- Re-checked 2026-12-06 (round s32): the TallyPrime page (help.tallysolutions.com/interest-calculation-tally/)
+  and a search of the help give the same styles and still no worked figure or rounding rule.
 
 ### Cheque register and cheque printing (round s25)
 
@@ -670,18 +786,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **NOT BUILT** cost centre classes (F12 "Select Cost Centre/Class", splitting a line by percentages):
   the help pages give no rounding rule for a percentage split that is not a whole paisa, so a split
   could not be shown without guessing one. Missing source: the product's rounding of class splits.
-- **NOT BUILT** the reports' Monthly and Comparative columns, filters and other scenarios than Actual:
+  Round s32 audit: Re-checked 2026-12-06: the cost centre class page (help.tallysolutions.com/cost-
+  centre-class/) and a search of the help still give no rounding for a split.
+- **FIX** the reports' Monthly and Comparative columns, filters and other scenarios than Actual:
   each is Unsupported with its reason.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - Built in s25 (app): the Cost Category Summary opens from the palette ("Cost Category Summary",
   mock `cost-centres.default`); Enter on a centre opens its break-up (`cost-centres.breakup`). On the
   voucher entry screen (payment, receipt, contra, journal), Enter on the amount of a ledger with cost
   centres applicable opens its cost centres (`payment.cost-centres`): a centre and its part per row,
   Enter on an empty centre accepts, Esc goes back to the amount. The parts are saved under the line;
   the engine refuses them on save when they do not add up.
-- **NOT BUILT** in the app: the Ledger Break-up (CLI and API only; the report viewer has no ledger
+- **FIX** in the app: the Ledger Break-up (CLI and API only; the report viewer has no ledger
   picker for it), and more than one cost category on a line: the popup allocates to the company's
   first category (Primary Cost Category) and has no category list. The item invoice does not open
   cost centres; a line there is saved without them.
+  Round s32 audit: the engine has the Ledger Break-up; a picker for it and a category list are our
+  own feature, not a missing source; it waits for a round.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
@@ -884,24 +1005,31 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   city, state and PIN. The mock's not-ready state is a buyer with no PIN: the capture removes Shree
   Ganesh Traders' PIN from a copy of the sample (`Fixture::GodavariBuyerNoPin`), and the reason is the
   API's: "the buyer Shree Ganesh Traders has no PIN code (Pin is required)".
-- **NOT BUILT** in accounting and as-voucher modes the app still draws the Buyer's order no. and
+- **FIX** in accounting and as-voucher modes the app still draws the Buyer's order no. and
   e-Invoice cells (the mock's `sales-invoice.as-voucher` draws neither); the cell then says "Not ready:
   an accounting invoice has no items to list (ItemList needs HSN codes)", which is the API's true
   answer. Hiding the cells in those modes is a layout change left for the mock and app to agree on.
-- **NOT BUILT** the mock's "upload: v1.1" note is shown only beside "JSON ready"; upload itself has no
+  Round s32 audit: hiding the cells as the mock does is our own feature, not a missing source; it
+  waits for a round.
+- **DELIBERATE** the mock's "upload: v1.1" note is shown only beside "JSON ready"; upload itself has no
   network and is the user's step on the IRP bulk-upload page (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/,
   read 2026-11-26). A credit note maps as CRN, naming the invoice its reference points to in
   RefDtls.PrecDocDtls (s23). A debit note is refused: in these books it is the purchase-side document
   (the party is the supplier), and a seller's debit note to a buyer is not computed by voucher tax.
   Accounting invoices, reverse charge, UTGST and cess invoices are `Unsupported` with the reason.
+  Round s32 audit: the upload is the user's step on the IRP page: Ledgerly makes no network call for
+  it (local first), and says so beside the file.
 - **DELIBERATE** Ctrl+E on a saved sales invoice's voucher view exports its e-invoice JSON to a chosen
   file and says where in a note (the mock's `balance-sheet.voucher-einvoice-exported`); the key bar keeps
   the mock's generic "Ctrl+E Export". The export is covered by headless tests
   (`tests/s18_einvoice_export.rs`, and the sample's SI/0405 in `ledgerly-sample/tests/s18_einvoice_pins.rs`).
-- **NOT BUILT** the accounting product exports from a list of vouchers (Alt+Z, Send for e-Invoicing,
+- **FIX** the accounting product exports from a list of vouchers (Alt+Z, Send for e-Invoicing,
   Offline Export, files split under 2 MB; read 2026-11-26): this build exports one voucher at a time.
+  Round s32 audit: the product documents it (page above): our own feature, not a missing source; it
+  waits for a round.
 - **DELIBERATE** the sample GSTIN is synthetic and the rule pack reads "2026.1-slabs".
-- **NOT BUILT** the toast has no Undo Ctrl+Z: no undo exists.
+- **FIX** the toast has no Undo Ctrl+Z: no undo exists.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **DELIBERATE** the empty tax box shows dashes, not 0.00, until the engine has answered (never a
   wrong number); the rate shows as typed because rate parsing stays strict.
 - **DELIBERATE** the party list offers every ledger, recents first: the page
@@ -930,32 +1058,32 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 ## Review queue, AI and privacy, Ask, quick entry, bill photo
 
-- **NOT BUILT** with AI out of the release (1.0.x) the queue lists bank matches and Rule D-02
+- **LATER (AI)** with AI out of the release (1.0.x) the queue lists bank matches and Rule D-02
   duplicates only; the sidebar count stays withheld. The later-release queue (`ai.review.default`,
   round s21, `release::set_ai_enabled(true)`) lists stored assistant drafts first, with Y accepting
   through the engine and N storing the rejection in the AI activity log; new-ledger suggestions and
   2B explanations are still not listed (no assistant produces them yet).
-- **NOT BUILT** `ai.review.default`: the Rupa Polymers draft shows Amount "none" where the mock shows
+- **LATER (AI)** `ai.review.default`: the Rupa Polymers draft shows Amount "none" where the mock shows
   80,240.00. The engine blocks it: Rupa Polymers is bill-wise and the draft carries no bill
   reference ("the assistant does not propose bill references"). Settled with the bill photo round
   (a New Ref named by the supplier bill number, as the voucher form offers), not by the queue.
-- **NOT BUILT** `ai.review.default`: Enter on a draft row says the draft's own screen is not built
+- **LATER (AI)** `ai.review.default`: Enter on a draft row says the draft's own screen is not built
   yet. Plain-words entry (round C) takes a new sentence, not a stored draft, so it is not opened
   from the queue; the bill photo screen is round D.
-- **NOT BUILT** `ai.review.default`: the title bar's AI chip reads "AI: not set up" (the fixture
+- **LATER (AI)** `ai.review.default`: the title bar's AI chip reads "AI: not set up" (the fixture
   company stores no tier); the mock's reads "AI on this computer" (AI settings round).
-- **NOT BUILT** Home rows do not open their proposal; the empty state's "Read a bill" (Ctrl+Alt+O).
+- **LATER (AI)** Home rows do not open their proposal; the empty state's "Read a bill" (Ctrl+Alt+O).
 - **DELIBERATE** no optional-voucher list (help page "Display Optional Vouchers",
   help.tallysolutions.com/docs/te9rel66/Reports/MIS_Reports/Display_Optional_Vouchers.htm).
 - **DELIBERATE** the mock's `ai-settings.local` and `ai-settings.cloud` states are removed for 1.0.0;
   the screen is `ai-settings.off` only, with the two cards disabled. Their layout returns with the AI.
-- **NOT BUILT** (1.0.x) the cloud panel, the local model rows, per-feature switches and AI event
+- **LATER (AI)** (1.0.x) the cloud panel, the local model rows, per-feature switches and AI event
   rows are later-release only. With AI on (round s21 B, `ai.ai-settings.local`, `.cloud`,
   `s21-b-sheet-1.png`): the Model file row (Ctrl+O chooses a file; only its path and size are
   read), the provider rows from the company's audited settings with the key state read from the
   key vault (the OS keychain in the real window), clickable per-feature switches stored as
   settings, and the log's When/Feature/Input/Output/Your decision rows from `AiActivityRecorded`.
-- **NOT BUILT** `ai.ai-settings.local`: the log holds the fixture's one draft where the mock shows
+- **LATER (AI)** `ai.ai-settings.local`: the log holds the fixture's one draft where the mock shows
   five rows (one per feature); the others appear as rounds C-F record them. The Output column says
   "Draft purchase" without the mock's line count, and the Input column shows "(hash 9f3c…)" where
   the mock says "(image hash 9f3c…e1)".
@@ -984,7 +1112,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the download with the owner's permission and the two checksums, relayed by the coordinator).
 - **DELIBERATE** the language row stays "Not installed": no local language model is linked; only
   bill reading has a local reader.
-- **NOT BUILT** `.local-ready` and `.local-downloading` are captured with the capture tool's
+- **LATER (AI)** `.local-ready` and `.local-downloading` are captured with the capture tool's
   reader and held fetcher; no capture shows real model files loading, and the real fetcher
   (`UreqModelFetch`) and `OcrsReader` over real files are wired in the real window only, unrun in
   tests. The models folder is `ocr-models` under the app's config folder.
@@ -1002,28 +1130,28 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   or an extra field is refused. Tests use recording transports and a loopback HTTP server, never
   the network. The app attaches the system transport when a company opens and follows the tier
   and settings.
-- **NOT BUILT** the cloud reading state is captured with the worker held, so no capture shows a
+- **LATER (AI)** the cloud reading state is captured with the worker held, so no capture shows a
   real provider's answer; `UreqTransport` is unrun in tests. The image path's draft depends on
   what the provider returns: its lines carry no box on the photo (`bbox` zero), so the review
   screen cannot outline them. The not-sent note has no cross icon and its buttons sit under it
   rather than inside it (mock `cloud-declined`); the bill screens' header lacks the mock's Read
   another button and subtitle (all `purchase-bill.*` states, older than s21).
-- **NOT BUILT** the form's text fields are egui's single-line edits, shorter than the mock's
+- **LATER (AI)** the form's text fields are egui's single-line edits, shorter than the mock's
   `.fld input` boxes.
-- **NOT BUILT** `ai.ai-settings.cloud`: the Removed before sending card keeps the 1.0 app's wording
+- **LATER (AI)** `ai.ai-settings.cloud`: the Removed before sending card keeps the 1.0 app's wording
   ("Bank account numbers and IFSC codes", "PAN, GSTIN and Aadhaar numbers"), which names what the
   redaction module removes; the mock's shorter rows omit IFSC and GSTIN. The mock's table switches
   have no width (a mock CSS gap: `.switch` is an inline span), so its On columns look empty.
 - **DELIBERATE** no tier is chosen by default; the log headers are the company file's columns; the
   "Current" badge is a border only; the report list shows for every tier.
-- **NOT BUILT** (1.0.x) plain-words entry drafts nothing. With AI on (round s21 C,
+- **LATER (AI)** (1.0.x) plain-words entry drafts nothing. With AI on (round s21 C,
   `ai.quick-entry.proposal`, `.unknown-ledger`, `.loading`, `.rejected`, `.not-installed`,
   `s21-c-sheet-1..3.png`): the sentence goes through the API's one gate (tier, feature switch,
   provider status) to the provider and the real `nl_entry` reader; the draft is stored (it also waits
   in the review queue), checked by the engine with today offered as the date, and drawn from the
   engine's voucher. Ctrl+A posts through the engine, Alt+D records the rejection; both are in the AI
   activity log. With no provider (this build) the box is off and "No local model can run." offers F5/F6.
-- **NOT BUILT** `ai.quick-entry.hinglish`: the reader drafts no account from "NEFT", no bill reference
+- **LATER (AI)** `ai.quick-entry.hinglish`: the reader drafts no account from "NEFT", no bill reference
   ("SI/0401 ke against") and no date from a bank line, so the state is not captured.
 - **FIX** (s21 follow-up, `s21-qe-sheet-1.png`) `ai.quick-entry.proposal`: the account's balance box
   ("<ledger> now" and "After (engine)", both from the trial balance through `Api::balance_change`;
@@ -1036,26 +1164,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   provider that answered. The balance box names the whole ledger ("Saptagiri Commercial Bank A/c
   now"); the mock's "Saptagiri" is a short form no master stores. The narration field is read-only:
   edits go through Enter (the voucher form), so the draft and what was accepted stay one thing.
-- **NOT BUILT** `ai.quick-entry.proposal`: no PY/0315 duplicate warning (no engine check finds an
+- **LATER (AI)** `ai.quick-entry.proposal`: no PY/0315 duplicate warning (no engine check finds an
   earlier voucher for the same rent; the assistant may not assert one) and no "Why Rent and not
   Sharma Properties?" line (the reader explains nothing); "Sharma Properties" is not marked in
   "Read as:" (the reader reports source ranges for the amount and ledger names only); the Prop
   footer keeps the kit's Edit, Reject, Accept order (Accept last keeps the disabled state of a
   blocked draft from greying the other two in a wrapping row).
-- **NOT BUILT** `ai.quick-entry.unknown-ledger`: the Dr ledger is red text, not a picker; no Alt+C to
+- **LATER (AI)** `ai.quick-entry.unknown-ledger`: the Dr ledger is red text, not a picker; no Alt+C to
   create it; the check line is the engine's ("create these ledgers first: Ramesh") where the mock
   says "Dr ledger is missing, so the voucher cannot balance yet."; no "Cash balance after paying"
   line (DELIBERATE: the engine computes a balance only for a voucher it can check, and a draft with
   a missing ledger is none); the narration and the lock line show here as on the proposal, where the
   mock leaves them out; the confidence reads Medium (the recorded answer's 800 per mille) where the mock shows Low;
   the Cr amount is tagged "your words" since the engine made no voucher to balance.
-- **NOT BUILT** `ai.quick-entry.rejected`: no reason buttons (Wrong ledger, amount, account); the
+- **LATER (AI)** `ai.quick-entry.rejected`: no reason buttons (Wrong ledger, amount, account); the
   rejection is stored without a reason. Accept stays on the screen with "Payment <number> posted."
   where the mock goes to the day book. Enter "Edit in the voucher form" says it is not built yet.
 - **DELIBERATE** `ai.quick-entry.accepted` stays on the screen with the card marked Accepted and
   "Payment PY/0319 posted." (the mock was changed to match in round C); `.idle` and `.read-failed`
   were added to the mock in round C, the failure text being the reader's own words.
-- **NOT BUILT** `ai.quick-entry.loading`: Esc does not cancel the read; the key bar lists the idle
+- **LATER (AI)** `ai.quick-entry.loading`: Esc does not cancel the read; the key bar lists the idle
   keys. The "Try" sentences of the `ai=on` mock are the two the reader drafts (the Mehta Agro one
   needs a bill reference, which the assistant never proposes; the mock was changed first). Hindi words for the new lines are unsourced.
 - **FIX** (round E) `ai.ask.idle`, `.result`, `.unsupported` and `.failed` are built on Ask your
@@ -1070,12 +1198,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   days, sorted by days overdue) needs a filter and a sort a `ReportQuery` does not carry; the
   `ai=on` result is Bills receivable as the engine opens it, and a report wider than four columns
   shows its last column and says how many more the full report has.
-- **NOT BUILT** `ai.ask.result` Ctrl+A "Save as report" (shown blocked with the reason), a drill
+- **LATER (AI)** `ai.ask.result` Ctrl+A "Save as report" (shown blocked with the reason), a drill
   from a row of the card, and an Alt+D that logs the reading as wrong (Alt+D only dismisses; no
   AI event kind records it). `ai.ask.loading` is not captured (it lasts one frame with the test
   provider) and Esc does not cancel a question in flight.
-- **NOT BUILT** `ask.low-confidence`: a `ReportQuery` has no confidence and no second reading.
-- **NOT BUILT** the lead words "Unsupported." and "Not read." are not bold in the app's note, and
+- **LATER (AI)** `ask.low-confidence`: a `ReportQuery` has no confidence and no second reading.
+- **LATER (AI)** the lead words "Unsupported." and "Not read." are not bold in the app's note, and
   the provider chips in the card head are plain text, as on the plain-words card.
 - **FIX** (round G, coordinator 2026-11-27) an ask the engine cannot run is logged as its own AI
   event kind, `NotRun` (log text "Not run: ..."), and a report engine error after the provider
@@ -1098,9 +1226,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** (coordinator, 2026-11-27) the mock's card also offers a draft fix (the freight
   line added to PB/0144). It is not built: the provider returns only a cause with no payload, so
   there is no amount to draft from, and a fix stays the user's own alteration of the voucher.
-- **NOT BUILT** the Review queue does not list open 2B explanations; its unlisted reason says
+- **LATER (AI)** the Review queue does not list open 2B explanations; its unlisted reason says
   they are decided on GST returns.
-- **NOT BUILT** the card's document chip names the 2B document number (`2B record NST/1145`),
+- **LATER (AI)** the card's document chip names the 2B document number (`2B record NST/1145`),
   not the mock's row label `G2`, which the app's table does not show.
 - **DELIBERATE** (owner, 2026-11-27) OCR is `ocrs` (MIT OR Apache-2.0; `default-features = false`
   with `onnx`, and `rten` with `onnx_format`; `cargo deny check` passes). `ledgerly_assist::ocr_models`
@@ -1127,7 +1255,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the mock). The card now always shows the supplier GSTIN and the printed tax, as read or "Not
   read" (mock `ledger-lines` and `needs-review` updated): before, a read GSTIN or tax that needed
   review had no Confirm anywhere on screen, so the draft could never be accepted.
-- **NOT BUILT** a bill whose amounts are printed right-aligned, apart from their labels: ocrs
+- **LATER (AI)** a bill whose amounts are printed right-aligned, apart from their labels: ocrs
   returns the labels and the amounts as separate lines (fixture `bill-right.*`, observed), and the
   reader reads `Label value` on one line only, so it reads no amount from such a bill.
 - **FIX** (round D) `ai.purchase-bill.choose`, `.reading`, `.ledger-lines`, `.rejected` and
@@ -1136,39 +1264,40 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   taxable line has a ledger list the person chooses from (`DraftEdits::line_ledgers`, logged as a
   human edit); the engine total is the engine voucher's party line, shown only when the engine
   makes the voucher, never a sum on screen.
-- **NOT BUILT** `purchase-bill.proposal`, `.low-confidence`, `.mismatch`: the mock drafts item rows
+- **LATER (AI)** `purchase-bill.proposal`, `.low-confidence`, `.mismatch`: the mock drafts item rows
   (qty, rate, items matched to masters); the bill reader reads no item rows yet, so the app drafts
   ledger lines (`ai.purchase-bill.ledger-lines`, added to the mock for this). Ctrl+I "Show source"
   and Enter "Next field" are not built.
-- **NOT BUILT** `ai.purchase-bill.accepted` capture: Accept is reached only after choosing a ledger
+- **LATER (AI)** `ai.purchase-bill.accepted` capture: Accept is reached only after choosing a ledger
   in a list, which the capture tool cannot drive; it is covered by the app test
   `choosing_the_purchase_ledger_lets_the_engine_balance_and_accept_post_it`. On the sample company
   the Rupa Polymers bill would then stop at the engine's Unsupported verdict (a supplier outside
   the company's registration state, `validate::check_supplier_state`) and Rupa is bill-wise (a
   draft proposes no bill allocations), so Accept stays off there; recorded, not hidden.
-- **NOT BUILT** the place of supply is not asked on the bill screen, so a GST purchase draft in a
+- **LATER (AI)** the place of supply is not asked on the bill screen, so a GST purchase draft in a
   registered company stays Unsupported ("the place of supply is never guessed"); an owner/design
   decision whether to take it from the supplier master.
-- **NOT BUILT** `purchase-bill.duplicate` (no engine check finds an earlier read of the same image or
+- **LATER (AI)** `purchase-bill.duplicate` (no engine check finds an earlier read of the same image or
   bill number), `.cloud-consent` (superseded by the built `.cloud-send`), JPEG
   and PDF reading (PNG only: JPEG needs the `image` crate's jpeg feature and a cargo deny check;
   PDF needs a renderer; both refused with a typed reason, mock error state changed to say so), and
   keeping the image with the voucher (no image store; the choose text says so, mock changed first).
-- **NOT BUILT** Esc while reading is honoured only before the provider runs (`BillRead::Cancelled`);
+- **LATER (AI)** Esc while reading is honoured only before the provider runs (`BillRead::Cancelled`);
   a read already past the provider stores its draft, and the screen says it waits in the review
   queue. No app test drives Esc mid-read (it races the worker).
-- **NOT BUILT** the AI-off note's AI and privacy button is a secondary button; the mock's is a ghost
+- **LATER (AI)** the AI-off note's AI and privacy button is a secondary button; the mock's is a ghost
   (the kit has no ghost `ButtonKind`).
 - **DELIBERATE** Ask's box holds a hint and is disabled and the key bar lists only the name, because
   nothing would answer a typed question.
-- **NOT BUILT** `purchase-bill.offline-ai` has no form or image beside it and its head lacks "Read
+- **LATER (AI)** `purchase-bill.offline-ai` has no form or image beside it and its head lacks "Read
   another" (Ctrl+Alt+O); the key bar is named "Bill photo".
 
 ## Setup (`setup.*`)
 
-- **NOT BUILT** keyboard presets: nothing stores a preset per company, so every company uses the
+- **FIX** keyboard presets: nothing stores a preset per company, so every company uses the
   classic keys. Since round s29 (UX review F-05) setup has no Keyboard step at all, in the mock and
   the app; the step comes back when a preset can be stored (docs/interface-requests.md, S4).
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - Fixed in s23: the Backup step stores its folder (empty means `Backups` beside the file) with a
   Daily schedule and 7 restorable versions, the defaults of help.tallysolutions.com/local-backup/
   (read 2026-11-27); the other choices are on Backups and updates.
@@ -1183,8 +1312,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   so nothing can finish wrongly.
   Its hint says so: create the company first, then import a whole company from a running app or
   masters and vouchers from an XML file.
-- **NOT BUILT** the import screen's step-by-step path (the five-step wizard) is not connected.
-- **NOT BUILT** F11 on the Features step: no feature screen exists.
+- **FIX** the import screen's step-by-step path (the five-step wizard) is not connected.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIX** F11 on the Features step: no feature screen exists.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - Round s29 (UX review F-05): the Features step lists only rows that are a working switch
   (Inventory, GST, Bank reconciliation, Bill-wise tracking, Cost centres). The mock's e-Invoice JSON
   row (e-invoice JSON is made from its own screen, with no company switch) and Multiple currencies
@@ -1198,27 +1329,33 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 Sources (read 2026-11-27): help.tallysolutions.com `local-backup`, `restore-backup-data`,
 `release-notes-tallyprime-7-0`, `data-migration-faq`.
 
-- **NOT BUILT** a scheduled backup on close, or while the app is closed: the schedule runs when the
+- **FIX** a scheduled backup on close, or while the app is closed: the schedule runs when the
   company is opened and one is due. `ledgerly backup <file> --if-due` is the answer for a system
   scheduler (cron, Task Scheduler).
-- **NOT BUILT** the Once frequency, and incremental backups; every backup is a full copy.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIX** the Once frequency, and incremental backups; every backup is a full copy.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **DELIBERATE** restore never replaces a file (the product offers Replace on restore): it writes a
   new file after checking the audit chain, and the open company is left as it is.
 - **DELIBERATE** the backup before an upgrade on open is always taken (the product's migration asks,
   and its default is No). Without a verified backup nothing is upgraded and the file opens as it was.
-- **NOT BUILT** a backup before a schema migration: the store has one schema version
+- **DELIBERATE** a backup before a schema migration: the store has one schema version
   (`SCHEMA_VERSION = 1`), so there is nothing to migrate yet. The upgrade on open covers the
   predefined ledgers only.
+  Round s32 audit: there is one schema version, so there is nothing to back up before; the first
+  migration adds the backup with it.
 - **DELIBERATE** on upgrade, a ledger named Profit & Loss A/c (or Cash outside Cash-in-Hand) that
   is not the predefined one is left alone and reported as not added, because taking its role would
   move a balance.
 - **DELIBERATE** the update check is off by default, asks only the GitHub releases API of this
   project, offers a release only when `SHA256SUMS.txt` and GitHub's digests agree, and never
   downloads or installs; the user downloads from the release page.
-- **NOT BUILT** the hash of a file the user picks is checked by `ledgerly check-update --compare`
+- **FIX** the hash of a file the user picks is checked by `ledgerly check-update --compare`
   only; the screen has no file picker for it.
-- **NOT BUILT** code signing: the release workflow's SignPath step is skipped until the project's
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **BLOCKED (owner)** code signing: the release workflow's SignPath step is skipped until the project's
   signing account and secrets exist (`docs/signing.md`); the `.zip`'s programs stay unsigned.
+  Round s32 audit: it waits on the owner's signing account and secrets, not on a source or on code.
 - **DELIBERATE** a backup before import is offered for the import from a file into a company with
   data (the file form's Yes or No, as the import help page has it). The import from a running app
   over HTTP takes none: it only goes into a company that holds nothing but the seed (`Api::import_tally_http`
@@ -1256,9 +1393,10 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher prints "<Type> Voucher" with its ledger lines as Particulars, Debit and Credit, an items
   band for item lines, the total, and Reference and Narration. The mock has one state for each
   family; `journal.print-preview` stands for payment, receipt, contra and purchase too.
-- **NOT BUILT** printing to a device; a voucher of any other
+- **FIX** printing to a device; a voucher of any other
   kind than sales, credit note, debit note, payment, receipt, journal, contra and purchase
   (memorandum, optional and cancelled vouchers answer Unsupported with the reason).
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **DELIBERATE** an invoice with several HSN codes prints one tax-summary row for each code and rate:
   the screen's engine answer groups the lines by the item's HSN and rate, sums the unrounded heads
   and rounds once, and the print refuses (Unsupported) when an item has no code or the grouped rows
@@ -1295,10 +1433,12 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   Printing a voucher opened from a list is the voucher view's Ctrl+P (above).
 - **DELIBERATE** Alt+P is not bound: the help page lists it as the Print menu (printer set-up), not as
   print-current (help.tallysolutions.com/print-invoices-reports/, read 2026-11-26).
-- **NOT BUILT** "print after saving" (a voucher-type option in the accounting product): `VoucherType` has no
+- **FIX** "print after saving" (a voucher-type option in the accounting product): `VoucherType` has no
   such field, the voucher-type master has no screen or mock state to set it, and adding one changes the
   stored schema; so it is open, not decided. An accounting invoice previews as "not
   printed" with the print crate's own reason (it has no item table to lay out).
+  Round s32 audit: the product documents the option: our own feature, not a missing source; it waits
+  for a round.
 
 ## Accessibility, themes, keys
 
@@ -1350,8 +1490,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - Re-importing the same file: every voucher is imported once (above); the FAQ's warning that a file
   imported "again and again" duplicates its transactions (help.tallysolutions.com/import-data-faq/,
   read 2026-11-27) is the same-company case. The file form says so under the GUID choice.
-- **NOT BUILT** voucher types named in a file are not created, a voucher of an unknown type is an
+- **FIX** voucher types named in a file are not created, a voucher of an unknown type is an
   exception.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - Fixed in s22: a ledger created by an import under Sundry Debtors or Sundry Creditors (or a group
   under them) with no ISBILLWISEON keeps balances bill-by-bill, as one created by hand under those
   groups (help.tallysolutions.com/set-up-party-ledger/ and /sample-xml/, read 2026-11-27); an explicit
@@ -1377,10 +1518,11 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   export's own Profit & Loss A/c (under Primary, reserved) in place of the new company's, so a
   journal to it imports; an export without one keeps the new company's. Company files made before
   s22 have no Profit & Loss A/c and are not migrated.
-- **NOT BUILT** a Profit & Loss A/c renamed in the other program: a file import matches the ledger by
+- **FIX** a Profit & Loss A/c renamed in the other program: a file import matches the ledger by
   name, so a file's ledger under Primary with another name is an exception (it has no parent group
   here), and so is each voucher that posts to it; a whole-company import refuses such a ledger
   (LedgerWithoutGroup). Neither guesses which ledger was meant.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **DELIBERATE** the trial balance shows Profit & Loss A/c as a top-level ledger line after the
   primary groups, not inside one, since it is under no group; where the other program places it in
   its own trial balance was not observed.
@@ -1509,8 +1651,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   stock (they are listed as not compared): the help does not say what the option writes for them.
   The import screen has no file check; it is on the command line only. An exported Trial Balance
   report file is not used: its layout as a file is not documented.
-- **NOT BUILT** the import screen's step-by-step wizard (choose, map, reconcile) is still not
+- **FIX** the import screen's step-by-step wizard (choose, map, reconcile) is still not
   connected; the check after a pull takes the place of its reconcile step.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 
 ## Users, security and the CA workflow (`security.*`, `ca.*`, card s23)
 
@@ -1533,8 +1676,9 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   that a password changed. A forgotten password is reset by the administrator; nothing recovers it.
 - **DELIBERATE** a secured company opens signed out and reads nothing (books, reports, search,
   home figures, print, GST, exports, saved templates) until a user signs in.
-- **NOT BUILT** the CLI cannot sign in: `ledgerly export tally-xml` and the other company commands
+- **FIX** the CLI cannot sign in: `ledgerly export tally-xml` and the other company commands
   refuse a secured company and say to use the app (no password goes on a command line).
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **DELIBERATE** the XML export leaves out, and lists, what the S22 import cannot read back yet:
   inventory masters and vouchers with inventory lines, cost categories and centres, party, bank,
   tax and GST details of ledgers, cost and bank allocations, bill due dates, and a voucher's GST
@@ -1551,7 +1695,8 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
 - **FIXED** sheet import of groups, stock items (with their opening stock) and inventory vouchers
   (receipt notes, delivery notes, rejections), from a named worksheet; a saved template can be
   deleted, which removes the mapping only.
-- **NOT BUILT** templates saved for all companies: they are saved for this company only.
+- **FIX** templates saved for all companies: they are saved for this company only.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **DELIBERATE** the integrity certificate prints the verifier's result only (PASS or FAIL,
   events, head hash, checkpoints, problems) and no figure from the books, so it needs no sign-in.
 - **DELIBERATE** an encrypted company has a recovery key, printed once when the file is
@@ -1566,9 +1711,10 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
 - **DELIBERATE** two programs cannot write one encrypted file: a save is refused when the file
   changed since it was opened here, and after a failed save every later change is refused until
   the company is opened again. A plain file keeps SQLite's own locking.
-- **NOT BUILT** the CLI cannot open an encrypted file (it takes no passwords); `verify` and the
+- **FIX** the CLI cannot open an encrypted file (it takes no passwords); `verify` and the
   exports refuse it and say it is encrypted. A backup of an encrypted company is encrypted and is
   opened as a company itself; restore refuses it.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **FIXED** the Users and security screen creates, alters and deactivates users, sets a user's new
   password, changes the signed-in user's own password, edits a level's Disallow and Allow lists,
   back-dated days and cut-off date, switches security off and changes the vault password
@@ -1934,8 +2080,9 @@ Open, with the reason:
   sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
   Uncertain, Rejected, Exported or User-Excluded section (Ledgerly records no upload attempt or
   exclusion).
-- **NOT BUILT** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
+- **FIX** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
   document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
+  Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **DELIBERATE** export and SEZ e-invoices take their supply type from voucher tax's line
   classification and the IGST Act s.16(3) choice (`gst_supply_option`): EXPWP, EXPWOP, SEZWP,
   SEZWOP; a voucher whose lines classify differently is refused. A direct export's buyer is URP
@@ -1959,15 +2106,21 @@ Open, with the reason:
   `ledgerly-api/tests/s23_einvoice_exports.rs`, `ledgerly-app/tests/u6_masters.rs`, mock
   `masters.overseas-party`). An `export_country_code` key from imported data is still read first.
   The sample's parties now carry the listed name "India" instead of an empty Country.
-- **NOT BUILT** the port code's length (six characters on the GSTR-1 data capture page) is not
+- **FIX** the port code's length (six characters on the GSTR-1 data capture page) is not
   checked, and the port is typed, not picked from the master's Port Codes list. The State field of
   a party outside India is shown as for any party: no product page read says how the product
   shows it, except the UAE's Emirates option (export e-invoice page), which is not built.
-- **NOT BUILT** exports of services stay refused in the e-invoice, as voucher tax refuses them
+  Round s32 audit: the length is on the GSTR-1 data capture page and the list is the master's: our
+  own feature, not a missing source; it waits for a round.
+- **FIX** exports of services stay refused in the e-invoice, as voucher tax refuses them
   (s.13 and s.2(6) are not modelled).
-- **NOT BUILT** e-way bills of a stock transfer (godowns have no address or state), a delivery note
+  Round s32 audit: as for voucher tax above: the source is public and was not read; reading it and
+  building this waits for a round.
+- **FIX** e-way bills of a stock transfer (godowns have no address or state), a delivery note
   (its tax is not computed by voucher tax) or a sale to an unregistered buyer (the mapper needs a
   registered buyer).
+  Round s32 audit: a godown address, the note's tax and the unregistered buyer's fields are our own
+  feature, not a missing source; it waits for a round.
 - **NOT BUILT** an extension's remaining distance is not checked against the original distance (the
   distance is not stored with the e-way bill record), and the bulk e-way bill JSON's `version`
   value is unverified against a public source.
@@ -2007,8 +2160,10 @@ Godown Summary (<https://help.tallysolutions.com/godown-summary-tally/>).
   and so is that godown's value): stock is valued per item across godowns and no source gives the
   value of an item in one of several godowns. The totals are the item's own values, the same as the
   stock summary's.
-- **NOT BUILT** a godown row's unit: the engine gives a godown's quantity only when its items share
+- **DELIBERATE** a godown row's unit: the engine gives a godown's quantity only when its items share
   a unit, and the row shows the quantity without the unit's symbol (the mock does the same).
+  Round s32 audit: quantities in different units cannot be added, and the mock draws the row the
+  same way.
 - Sub-godowns in the godown summary (round s27; the release 6.5 Godown Summary page,
   <https://help.tallysolutions.com/docs/te9rel65/Creating_Masters/Inventory_Info/godown-summary.htm>,
   read 2026-11-30: the report follows "the hierarchy created", and a parent godown "will
@@ -2318,9 +2473,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   report of that date with its quantity still counted, or the reverse.
 - **DELIBERATE** the delivery note shows the pre-close cells on every line against an order,
   without an F12 option. No wrong-number risk: the cells only take what is typed.
-- **NOT BUILT** re-opening a pre-closed order from a screen: it is done by removing the
+- **FIX** re-opening a pre-closed order from a screen: it is done by removing the
   Pre-Close Quantity in an alteration, and there is no voucher alteration screen yet
   (`AlterVoucher` through the API only).
+  Round s32 audit: a voucher alteration screen is our own feature, not a missing source; it waits
+  for a round.
 - **NOT BUILT** the value of a pending order: the outstandings page
   (<https://help.tallysolutions.com/sales-order-outstandings/>, checked 2026-12-01) shows quantity,
   rate and value by stock group, but does not give the rounding of pending quantity at the order
@@ -2340,11 +2497,13 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   the other lines carry none. The sales order page's per-item Order No. on the invoice is not
   offered. The box sits on one row with its pending hint beside it; the mock puts the hint under
   a wider box.
-- **NOT BUILT** the delivery note page's "Order No(s)" list in the note's head, which picks several
+- **FIX** the delivery note page's "Order No(s)" list in the note's head, which picks several
   orders at once: each line picks its own order instead. The delivery note
   (<https://help.tallysolutions.com/delivery-note/>) and receipt note
   (<https://help.tallysolutions.com/receipt-note/>) pages, checked 2026-12-01, prefill the lines
   from the order picked there; neither says how several orders are picked.
+  Round s32 audit: the page documents the list: our own feature, not a missing source; it waits for
+  a round.
 
 ### Price levels and price lists (round s25, engine, API and CLI)
 
@@ -2541,9 +2700,11 @@ rate.
   deducting from voucher amounts or dates risks a wrong figure either way. The rent before
   1-4-2025 is not sourced (the page shows only the substituted text), and a payer within the
   turnover limit falls under 194-IB / Sl. 2(i), which Form 140 lists no code for.
-- **NOT BUILT** interest before 1-4-2024 and from 1-4-2027: the rate is the rates in force,
+- **FIX** interest before 1-4-2024 and from 1-4-2027: the rate is the rates in force,
   and the Finance Acts for those years were not read (Ledgerly's rule versions start with
   2024-25).
+  Round s32 audit: the Finance Acts are public; the source is public and was not read; reading it
+  and building this waits for a round.
 - **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
   (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
   by a co-operative society to its member) are not asked: such a ledger must not be given the
@@ -2564,15 +2725,23 @@ rate.
   the app's role form), and the voucher is refused until they are answered. The voucher's TDS
   card shows the kind of income, the income-tax, surcharge and cess. A country name not on the
   list is refused outright: it cannot be told from a misspelt "India".
-  - **NOT BUILT** treaty rates (s.90, s.90A; 2025 Act s.159): a claimed treaty rate is refused;
+  - **FIX** treaty rates (s.90, s.90A; 2025 Act s.159): a claimed treaty rate is refused;
     no treaty table was read.
-  - **NOT BUILT** the other Part II lines (interest, royalty, fees for technical services,
+    Round s32 audit: the treaties are public (incometaxindia.gov.in); the source is public and was
+    not read; reading it and building this waits for a round.
+  - **FIX** the other Part II lines (interest, royalty, fees for technical services,
     dividends, capital gains, winnings, investment income): only "other income" is offered.
-  - **NOT BUILT** surcharge above the first threshold (Rs 50 lakh; Rs 1 crore for a firm or a
+    Round s32 audit: the Act is public; the source is public and was not read; reading it and
+    building this waits for a round.
+  - **FIX** surcharge above the first threshold (Rs 50 lakh; Rs 1 crore for a firm or a
     foreign company): refused when answered so, or when the books' sums to the party in the
     year pass it.
-  - **NOT BUILT** a non-resident without a PAN (s.206AA and its non-resident exceptions), and a
+    Round s32 audit: the Act is public; the source is public and was not read; reading it and
+    building this waits for a round.
+  - **FIX** a non-resident without a PAN (s.206AA and its non-resident exceptions), and a
     2024-25 specified person under s.206AB: each refused.
+    Round s32 audit: the Act is public; the source is public and was not read; reading it and
+    building this waits for a round.
   - **BUILT** Form 27Q (Form 144 under the 2025 Act): the quarter's s.195 rows go in their own
     return and statement file, never in Form 26Q or Form 140, chosen by the working stored on
     the voucher. A challan's row counts only that return's deductions. Layout from Protean's
@@ -2599,13 +2768,19 @@ rate.
       statements up to 2009-10, shows 20.0000 with cess 40 on 2,000 tax, an illustration only).
       TRACES tutorials (tdscpc.gov.in) did not render. The rows, the split and the challans
       still show; the statement form still asks its questions.
-    - **NOT BUILT** a party address whose country is not in the file's country list: the file is
+    - **DELIBERATE** a party address whose country is not in the file's country list: the file is
       refused, never given another country's code. A party whose address now names India is
       refused too: correct the address, or the voucher if the party is resident.
-    - **NOT BUILT** remitting at a treaty rate (DD field 35 code B) or under a certificate, and
+      Round s32 audit: another country's code would put the deductee in the wrong country in the
+      statement.
+    - **FIX** remitting at a treaty rate (DD field 35 code B) or under a certificate, and
       any nature of remittance but 99: treaty claims are refused when the voucher is worked, so
       only code A is written.
-    - **NOT BUILT** a non-resident collectee in Form 27EQ: `--non-resident` with TCS is refused.
+      Round s32 audit: the file format names the codes; treaty rates are not read (see above): the
+      source is public and was not read; reading it and building this waits for a round.
+    - **FIX** a non-resident collectee in Form 27EQ: `--non-resident` with TCS is refused.
+      Round s32 audit: the 27EQ format has the fields: our own feature, not a missing source; it
+      waits for a round.
     - `tds.statement-27q` is captured since round s31 on the TDS sample's 27Q variant
       (`ledgerly_sample::tds::create_tds_abroad_27q`, books from 1 Apr 2025, a paid Form 27Q row
       in January 2026), with the TDS screen opened as on 15 Apr 2026 so its last quarter is
@@ -2632,13 +2807,15 @@ rate.
 - **DELIBERATE** a virtual digital asset under the 2025 Act paid by an individual or HUF within
   the turnover limit is refused: Sl. 12(a) of s.393(4) gives Rs 50,000 for a payer within the
   limit and with no business income, joining the two by neither "and" nor "or".
-- **NOT BUILT** TDS on an advance or at payment (the party debited): only the deduction at
+- **FIX** TDS on an advance or at payment (the party debited): only the deduction at
   credit on a purchase or journal is worked out. Several natures in one voucher, and TDS on an
   item invoice, are refused (`Unsupported`), not split. The product's help shows the advance
   payment itself (help.tallysolutions.com/docs/te9rel65/Tax_India/tds/tds-on-advance-payment.htm
   and /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
   against that advance is treated; deducting on the advance without that rule would deduct twice
   when the bill is entered.
+  Round s32 audit: the Act is public; the source is public and was not read; reading it and building
+  this waits for a round.
 - **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
   incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
   receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods
@@ -2718,9 +2895,11 @@ rate.
 - TCS collected under the 1961 Act is due within one week from the last day of the month, March
   included (Income-tax Rules 1962 r.37CA(2), incometaxindia.gov.in/income-tax-rules, read
   2026-11-30).
-- **NOT BUILT** the deposit due date of a Government office (r.30(1), r.37CA(1), r.218(1): the
+- **FIX** the deposit due date of a Government office (r.30(1), r.37CA(1), r.218(1): the
   same day without a challan, or by book entry): the books do not record which way the office
   pays, so it is shown as not worked out.
+  Round s32 audit: which way the office pays is a field the books do not keep: our own feature, not
+  a missing source; it waits for a round.
 - The statement file for the file validation utility (S27): `Api::statement_file`,
   `ledgerly tds statement` and Ctrl+E on the Quarterly return tab (mock `tds.statement`,
   `tds.statement-refused`, `tds.statement-written`) write the quarter's file: FH, BH, then each
@@ -2742,9 +2921,11 @@ rate.
   is resident and which opted out of the new tax regime) are asked, none chosen until answered.
   The file is not validated here: it is to be checked with the file validation utility before
   filing. Form 16A is not built.
-- **NOT BUILT** the statement file of a government office (its AIN, ministry and book-entry
+- **FIX** the statement file of a government office (its AIN, ministry and book-entry
   details are not recorded), of a non-resident collectee (Form 27EQ's non-resident fields), and
   a correction statement: each is refused. Form 27Q and Form 144 are built (above).
+  Round s32 audit: the fields are in the file formats; recording them is our own feature, not a
+  missing source; it waits for a round.
 - **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet
   (version 7.8) lists no section code for 194J(1)(ba), so the row is refused (`Unsupported`), not
   given another section's code. Form 140 has one (1028) and writes it.
@@ -3095,7 +3276,8 @@ and was not run again.
 
 - **BUILT** a save no longer copies every voucher to check physical counts unless the change has
   stock lines, before or after; numbering goes over the books once, not three times.
-- **NOT MET** at 1,000,000 vouchers. The books are held whole in memory and every save still makes
+- **MET in round s31** (open, save and the hand-off; memory is in the round s32 section) at
+  1,000,000 vouchers. As written in round s30: the books are held whole in memory and every save still makes
   one pass over the vouchers (numbering) and applies the change to the whole set; opening reads
   every voucher. Meeting the targets needs indexes kept beside the books (next number per type,
   series and period; bills per ledger) and screens that read the books without a copy. Each index
@@ -3133,7 +3315,7 @@ fifth from run to run; earlier runs in this round gave open 1.16 to 1.29 s and s
   after every save, and a property test compares the indexed and reading engine paths.
 - **BUILT** opening decodes the log on several threads and applies it in log order on one; the
   postings are worked out on several threads and sorted as one pass would.
-- **NOT MET** memory at 1,000,000 vouchers: every voucher, posting and stock movement is held in
+- **MEASURED AGAIN in round s32** (see that section) memory at 1,000,000 vouchers: every voucher, posting and stock movement is held in
   memory as decoded values (about 1 KB a voucher). Meeting 500 MB needs a smaller form for the
   vouchers held (for example, ledgers and narrations interned) or vouchers read from the file on
   demand; neither was started in this round.
@@ -3249,3 +3431,38 @@ These are the 20 lowest-SSIM pairs at the start of the round, all in the high-co
   deductions table behind the refusal. It now scrolls only when the card's title and first field
   are out of view (`tds::draw::reveal_tests`, failed first, by compile error), so the deductions
   stay in view (0.54) and the Form 27Q card still shows its form.
+
+## Round s32: memory at 1,000,000 vouchers
+
+Measured 2026-12-06 on the development machine (Linux, release build of
+`ledgerly-conformance/benches/company_file.rs`, one clean run per column; load average 12). The
+company files were written by an earlier run (`LEDGERLY_BENCH_FILE`), so the measuring process only
+copies and opens one; the bench now prints the resident memory before open, after open and at the
+end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as in round s31.
+
+| Target (spec section 8) | 100,000 vouchers | 1,000,000 vouchers |
+|---|---|---|
+| Open, cold start < 1.5 s | 0.12 s | 1.25 s |
+| Voucher save p95 < 30 ms (slowest but one of 20) | 7.4 ms | 7.5 ms |
+| Save while a screen holds the books < 30 ms | 5.8 ms | 10.1 ms |
+| Trial balance, BS, P&L < 300 ms | 2.6 to 5.4 ms | 58 to 73 ms |
+| Memory < 500 MB, peak | 113 MB | **815 MB, NOT MET** (1,003 MB at the start of the round, 991 MB in s31) |
+| Memory after open | 112 MB | 770 MB (958 MB at the start of the round) |
+| Books handed to the screens (our own 16 ms frame) | 0.01 ms | 0.30 ms |
+
+- The peak is within 50 MB of the memory held after open, so what is held, not the work of
+  opening, decides it. Running the start-of-round build with `MALLOC_ARENA_MAX=1` gave 896 MB after
+  open and with `MALLOC_TRIM_THRESHOLD_=0` 885 MB: the allocator's own share is about 70 MB.
+- **BUILT** a voucher's GST record and its identity from the other program, and a line's bank
+  details, are held behind a pointer (`Option<Box<_>>`), so a voucher without them pays one pointer
+  each: a voucher takes 312 bytes in line (392 before) and a ledger line 88 (144). The stored form
+  is unchanged (serde writes a boxed value as the value), so every file opens as before and the
+  books are still compared with a full replay after every save in a debug build.
+  `ledgerly-model/tests/s32_voucher_size.rs` holds the bounds, worked out from the types.
+- **NOT MET** memory at 1,000,000 vouchers, 815 MB against 500 MB. What a two-line voucher of the
+  bench holds after this round: the voucher itself (320 bytes with its key), its two lines (about
+  190 bytes with the allocator's header), its number (32), two postings (96) and its share of the
+  number index and the trail (about 60 bytes). Reaching 500 MB needs about 300 bytes less per
+  voucher, which only a smaller form for the vouchers held (lines, numbers and the rarely used
+  fields packed together) or vouchers read from the file on demand can give. Either changes how
+  some 270 places outside the tests read the vouchers; it was not started in this round.

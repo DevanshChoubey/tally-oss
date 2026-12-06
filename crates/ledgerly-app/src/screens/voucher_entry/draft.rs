@@ -509,7 +509,7 @@ impl VoucherDraft {
             } else {
                 Vec::new()
             },
-            bank: self.bank_allocation(ledger, index)?,
+            bank: (self.bank_allocation(ledger, index)?).map(Box::new),
         }))
     }
 

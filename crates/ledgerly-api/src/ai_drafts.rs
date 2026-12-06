@@ -360,6 +360,7 @@ impl Api {
                 | Event::Gstr2bImported { .. }
                 | Event::ImsActionRecorded { .. }
                 | Event::Gstr3bFiled { .. }
+                | Event::DuplicateDismissed { .. }
                 | Event::AiActivityRecorded(_)
                 | Event::EDocRecorded(_) => None,
             });
@@ -466,6 +467,7 @@ fn activity_of(record: AuditRecord) -> Option<AiActivityEntry> {
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
         | Event::EDocRecorded(_) => None,
     }
 }

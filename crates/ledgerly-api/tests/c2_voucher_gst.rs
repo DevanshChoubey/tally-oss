@@ -419,7 +419,7 @@ fn intra_state_item_invoice_posts_with_its_gst_block() {
 
     let mut v = draft;
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     let result = ok(api.execute(Command::PostVoucher(v)));
     let posted = result.posted.unwrap();
     let stored = posted.gst.unwrap();
@@ -684,7 +684,7 @@ fn an_accounting_invoice_gets_its_party_and_tax_lines_from_the_engine() {
     );
     let mut v = draft;
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     let result = ok(api.execute(Command::PostVoucher(v)));
     assert!(result.posted.unwrap().gst.is_some());
 }

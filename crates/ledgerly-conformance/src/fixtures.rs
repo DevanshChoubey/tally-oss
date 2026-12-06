@@ -718,13 +718,13 @@ fn on_bank(
     on: Date,
 ) -> LedgerLine {
     let mut l = plain(ledger, amount);
-    l.bank = Some(BankAllocation {
+    l.bank = Some(Box::new(BankAllocation {
         instrument: how,
         instrument_number: Some(number.to_owned()),
         instrument_date: Some(on),
         bank_date: None,
         favouring: None,
-    });
+    }));
     l
 }
 

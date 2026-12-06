@@ -836,12 +836,7 @@ impl GstScreen {
                 }
             });
             ui.add_space(SPACE_3);
-            para(
-                ui,
-                "IMS actions are yours. Ledgerly records them and lists them for you to apply on the portal.",
-                TEXT_META,
-                t.text_3,
-            );
+            para(ui, super::look::IMS_NOTE, TEXT_META, t.text_3);
             ui.add_space(SPACE_3);
             if button(ui, "Mark GSTR-3B filed", None, ButtonKind::Secondary).clicked() {
                 events.push(UiEvent::MarkFiled);

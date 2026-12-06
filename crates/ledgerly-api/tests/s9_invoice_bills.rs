@@ -419,7 +419,7 @@ fn an_invoice_with_a_round_off_posts() {
     let mut v = item_sale(KA_BUYER, Some(29), 1, 10_001);
     let built = ok(api.invoice_gst(&v));
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     assert_eq!(posted.gst.unwrap().round_off, Paise::new(-1));
 }
@@ -454,7 +454,7 @@ fn posting_names_the_default_bill_by_the_voucher_number() {
     let mut v = item_sale(BILLED, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     let number = posted.number.clone().unwrap();
     let bills = &posted
@@ -571,7 +571,7 @@ fn the_next_voucher_number_follows_the_books() {
     let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     assert_eq!(posted.number.as_deref(), Some(first.as_str()));
     let second = match api.next_voucher_number(ty, date!(2026 - 10 - 05)).unwrap() {
@@ -637,7 +637,7 @@ fn an_invoice_settles_an_advance_and_opens_the_rest() {
     let mut v = item_sale(BILLED, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst_with_bills(&v, &refs));
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     let bills = &posted.ledger_lines[0].bills;
     assert_eq!(bills.len(), 2);
@@ -657,7 +657,7 @@ fn the_balance_after_a_draft_is_the_trial_balances() {
         v.id = VoucherId(id);
         let built = ok(api.invoice_gst(&v));
         v.ledger_lines = built.ledger_lines;
-        v.gst = Some(built.stored);
+        v.gst = Some(Box::new(built.stored));
         v
     };
     let first = post(&mut api, 5);
@@ -793,7 +793,7 @@ fn a_voucher_type_with_a_prefix_and_width_numbers_its_vouchers_with_them() {
     let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     assert_eq!(posted.number.as_deref(), Some("SI/0001"));
     let second = match api.next_voucher_number(ty, date!(2026 - 10 - 05)).unwrap() {
@@ -831,7 +831,7 @@ fn the_open_bills_of_a_party_are_those_its_invoices_opened() {
     let mut v = item_sale(BILLED, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
     v.ledger_lines = built.ledger_lines;
-    v.gst = Some(built.stored);
+    v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     let number = posted.number.clone().unwrap();
     let bills = ok(api.open_bills(BILLED, date!(2026 - 10 - 31)));

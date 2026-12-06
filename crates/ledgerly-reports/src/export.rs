@@ -395,6 +395,15 @@ fn exact_f64(text: &str) -> Result<f64, String> {
 /// Distinguishes temp files of exports in the same process.
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+/// Writes `bytes` to `path` atomically, as the other exports are written: a temporary file
+/// beside it, flushed, then renamed over it (round s32, for the PDF export).
+///
+/// # Errors
+/// [`ReportError`] naming the file when it cannot be written.
+pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), ReportError> {
+    write_atomic(path, bytes)
+}
+
 /// Temp file in the same directory, flush to disk, rename over the target.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), ReportError> {
     let name = path

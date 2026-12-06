@@ -137,6 +137,7 @@ fn facts(event: &Event) -> ([Option<VoucherId>; 2], Option<(LedgerId, &str)>) {
         | Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }
         | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
         | Event::AiActivityRecorded(_)
         | Event::EDocRecorded(_)
         | Event::AiProposalRecorded(_) => ([None, None], None),

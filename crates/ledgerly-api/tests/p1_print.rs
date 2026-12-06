@@ -430,3 +430,86 @@ fn a_printed_balance_sheet_writes_dr_and_cr_where_a_figure_is_off_its_side() {
     }
     assert_eq!(t.iter().filter(|s| *s == "Total").count(), 2, "{t:?}");
 }
+
+// ---- round s32: Export as PDF ----------------------------------------------------------------
+//
+// provenance: derived. The mock's export offers "PDF, XLSX or CSV of exactly what is on screen"
+// (`design/mock-v2/index.html`, the report key handler), and the product's export lists PDF among
+// its file formats ("How to Export Data", <https://help.tallysolutions.com/export-data-in-tally/>,
+// read 2026-11-23 and again 2026-12-06). A PDF export is the printed report written to the file:
+// the same bytes `print_report` gives, so nothing is laid out twice.
+
+#[test]
+fn a_report_exported_as_pdf_is_the_printed_report() {
+    let (dir, _path, mut api) = setup();
+    value(api.execute(Command::PostVoucher(payment(
+        1,
+        date!(2026 - 05 - 10),
+        1_500,
+    ))));
+    let format = ledgerly_api::ExportFormat::from_path(std::path::Path::new("tb.PDF"));
+    assert_eq!(
+        format.map(ledgerly_api::ExportFormat::extension),
+        Some("pdf")
+    );
+    let params = report_params(ReportKind::TrialBalance);
+    let out = dir.path().join("tb.pdf");
+    match api.export_report(&params, format.unwrap(), &out) {
+        Ok(Outcome::Value(())) => {}
+        other => panic!("expected the file written, got {other:?}"),
+    }
+    let Ok(Outcome::Value(printed)) = api.print_report(&params) else {
+        panic!("the trial balance should print");
+    };
+    assert_eq!(std::fs::read(&out).unwrap(), printed);
+}
+
+#[test]
+fn a_report_with_no_print_layout_is_not_exported_as_pdf() {
+    let (dir, _path, api) = setup();
+    let format = ledgerly_api::ExportFormat::from_path(std::path::Path::new("stock.pdf"));
+    assert_eq!(
+        format.map(ledgerly_api::ExportFormat::extension),
+        Some("pdf")
+    );
+    let out = dir.path().join("stock.pdf");
+    match api.export_report(
+        &report_params(ReportKind::StockSummary),
+        format.unwrap(),
+        &out,
+    ) {
+        Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("CSV"), "{u:?}"),
+        other => panic!("expected Unsupported, got {other:?}"),
+    }
+    assert!(!out.exists(), "nothing is written");
+}
+
+#[test]
+fn the_balance_sheet_by_group_exports_as_a_pdf_without_its_ledgers() {
+    // Derived: the by-group view keeps groups and sub-groups and leaves the ledgers out, as its
+    // CSV does; the payment's ledger Rent is a ledger row, so its name is not printed.
+    let (dir, _path, mut api) = setup();
+    value(api.execute(Command::PostVoucher(payment(
+        1,
+        date!(2026 - 05 - 10),
+        1_500,
+    ))));
+    let format = ledgerly_api::ExportFormat::from_path(std::path::Path::new("bs.pdf"));
+    assert_eq!(
+        format.map(ledgerly_api::ExportFormat::extension),
+        Some("pdf")
+    );
+    let out = dir.path().join("bs.pdf");
+    let mut params = report_params(ReportKind::BalanceSheet);
+    params.detail = Detail::Condensed;
+    match api.export_report_by_group(&params, format.unwrap(), &out) {
+        Ok(Outcome::Value(())) => {}
+        other => panic!("expected the file written, got {other:?}"),
+    }
+    let t = texts(&std::fs::read(&out).unwrap());
+    assert!(t.iter().any(|s| s == "Test Traders"), "{t:?}");
+    assert!(
+        !t.iter().any(|s| s == "Cash"),
+        "a ledger was printed: {t:?}"
+    );
+}

@@ -128,13 +128,13 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         amount,
         bills: Vec::new(),
         cost: Vec::new(),
-        bank: (ledger == BANK).then_some(BankAllocation {
+        bank: (ledger == BANK).then_some(Box::new(BankAllocation {
             instrument: InstrumentKind::Neft,
             instrument_number: None,
             instrument_date: None,
             bank_date: None,
             favouring: None,
-        }),
+        })),
     }
 }
 

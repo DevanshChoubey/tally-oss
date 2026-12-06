@@ -381,7 +381,7 @@ impl Reuse {
             put(Kind::StockItem, i.tally.as_ref(), i.id.0);
         }
         for v in vouchers.values() {
-            put(Kind::Voucher, v.tally.as_ref(), v.id.0);
+            put(Kind::Voucher, v.tally.as_deref(), v.id.0);
         }
         let highest = |ids: &mut dyn Iterator<Item = u64>| ids.max().unwrap_or(0);
         Reuse {
@@ -1338,7 +1338,7 @@ impl State {
             ledger_lines,
             inventory_lines: stock.inventory,
             gst: None,
-            tally: crate::file_import::tally_ref(Some(guid), v.alter_id),
+            tally: (crate::file_import::tally_ref(Some(guid), v.alter_id)).map(Box::new),
             extra: voucher_extra(v),
             price_level: None,
             forex: Vec::new(),
