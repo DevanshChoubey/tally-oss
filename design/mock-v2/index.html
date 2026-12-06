@@ -1555,7 +1555,7 @@ const isTyping=()=>{const e=document.activeElement;return e&&(e.tagName==='INPUT
 document.addEventListener('keydown',e=>{
   if(e.key==='Alt'||e.key==='Control'){if(!document.body.dataset.mod){document.body.dataset.mod=e.key==='Alt'?'Alt':'Ctrl';renderKeys([])}if(e.key==='Alt')e.preventDefault();return}
   const p=parseHash(); const def=SCREENS[p.screen]||SCREENS.home; const st=p.state||def.default;
-  const k=(e.ctrlKey||e.metaKey?'Ctrl+':'')+(e.stockAltKey?'Alt+':'')+(e.shiftKey&&e.key.length>1?'Shift+':'')+(e.key.length===1?e.key.toUpperCase():e.key);
+  const k=(e.ctrlKey||e.metaKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey&&e.key.length>1?'Shift+':'')+(e.key.length===1?e.key.toUpperCase():e.key);
   const typing=isTyping();
   // palette first
   if(p.screen==='palette'){if(SCREENS.palette.key(k,e,p)!==false){e.preventDefault();return}}
@@ -2182,8 +2182,8 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
      if(t.classList.contains('li-item')&&!t.value.trim()){$('#v-narr').focus();return}
      if(t.id==='v-narr'){go(hashFor('sales-invoice','save-confirm'));return}
      advance(t,e.shiftKey?-1:1)}
-   if(e.stockAltKey&&e.key.toLowerCase()==='c'){e.preventDefault();e.stopPropagation();toast('Alt+C: create a master here. The form opens on top and returns with it selected.')}
-   if(e.stockAltKey&&e.key.toLowerCase()==='r'&&t.id==='v-narr'){e.preventDefault();e.stopPropagation();t.value='Against PO SGT/PO/1123'}
+   if(e.altKey&&e.key.toLowerCase()==='c'){e.preventDefault();e.stopPropagation();toast('Alt+C: create a master here. The form opens on top and returns with it selected.')}
+   if(e.altKey&&e.key.toLowerCase()==='r'&&t.id==='v-narr'){e.preventDefault();e.stopPropagation();t.value='Against PO SGT/PO/1123'}
   });
   TA.quiet=true;
   if(st==='item-list'){TA.quiet=false;const it=$$('#lines .li-item').find(x=>!x.value);if(it){it.value='p';it.focus();taOpen(it,'item')}}
