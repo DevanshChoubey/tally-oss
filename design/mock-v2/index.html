@@ -856,6 +856,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "security.encrypted", "kind": "happy", "hash": "screen=security&state=encrypted", "title": "Users and security, encrypted file", "description": "The users list of an encrypted company: Alt+V changes the vault password."},
 {"id": "security.vault-password", "kind": "happy", "hash": "screen=security&state=vault-password", "title": "Change the vault password", "description": "The new vault password, typed twice; the recovery key still opens the file."},
 {"id": "ca.sheet-stock-items", "kind": "happy", "hash": "screen=ca&state=sheet-stock-items", "title": "Import stock items from a workbook", "description": "The Items worksheet of a workbook mapped as stock items, with a unit that does not exist listed as an exception."},
+{"id": "ca.sheet-bank-no-type", "kind": "validation-error", "hash": "screen=ca&state=sheet-bank-no-type", "title": "Sheet voucher on a bank with no transaction type", "description": "Round s32: a sheet line on a bank account needs its transaction type, as on the voucher entry screen; with the Transaction type cell blank the voucher is an exception naming the row. The sheet's Transaction type, Inst No. and Inst date columns carry the bank details (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."},
 {"id": "ca.sheet-all-companies", "kind": "happy", "hash": "screen=ca&state=sheet-all-companies", "title": "Mapping template saved for all companies", "description": "Round s32: Alt+S sets Save for to All companies, and Ctrl+S saves the template on this computer, where every company lists it; a template saved for this company stays in the company file."},
 {"id": "ca.sheet-delete-template", "kind": "happy", "hash": "screen=ca&state=sheet-delete-template", "title": "Delete a mapping template?", "description": "Alt+D on a saved template asks before the mapping is deleted."},
 {"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
@@ -6105,7 +6106,7 @@ SCREENS.ca={title:'For the auditor',default:'export',
   }
   const items=st==='sheet-stock-items';
   const map=items?[['Name','A'],['Under (stock group) (optional)','B'],['Unit','C'],['Opening quantity (optional)','D'],['Opening rate (optional)','E'],['Godown (optional)','']]
-    :[['Date','A'],['Voucher type','B'],['Voucher number (optional)','C'],['Party (optional)','D'],['Ledger','E'],['Amount','F'],['Dr or Cr','G'],['Narration (optional)','H'],['Bill type (optional)',''],['Bill name (optional)','']];
+    :[['Date','A'],['Voucher type','B'],['Voucher number (optional)','C'],['Party (optional)','D'],['Ledger','E'],['Amount','F'],['Dr or Cr','G'],['Narration (optional)','H'],['Bill type (optional)',''],['Bill name (optional)',''],['Transaction type (optional)','I'],['Inst No. (optional)','J'],['Inst date (optional)','K']];
   const kinds=['Vouchers','Ledgers','Groups','Stock items','Inventory vouchers'], on=items?'Stock items':'Vouchers';
   /* Round s32, Save for: a mapping template is saved for All Companies ("Saves the template in the TallyPrime application
      folder") or for This Company ("Saves the template at the company level, allowing access across different computers"):
@@ -6114,6 +6115,7 @@ SCREENS.ca={title:'For the auditor',default:'export',
   const all=st==='sheet-all-companies';
   const tmpl=items?'Opening stock':all?'Monthly payments':'Bank payments', file=items?'~/Documents/opening-stock.xlsx':'~/Documents/may-payments.csv', sheet=items?'Items':'';
   const prev=items?[['2','1/2 inch lateral','Pipes','pcs','100','12.50',''],['3','Garden tap','','pcs','','',''],['4','Drip kit','Kits','box','10','450.00','there is no unit \'box\'; create it first']]
+    :st==='sheet-bank-no-type'?[['2','01-05-2026','Payment','Rent','25,000.00','Dr','row 3: Saptagiri Commercial Bank A/c is a bank account: the row needs its transaction type'],['3','','','Saptagiri Commercial Bank A/c','25,000.00','Cr',''],['4','02-05-2026','Payment','Electricity','4,105.00','Dr',''],['5','','','Cash','4,105.00','Cr','']]
     :[['2','01-05-2026','Payment','Rent','25,000.00','Dr',''],['3','','','Cash','25,000.00','Cr',''],['4','02-05-2026','Payment','Electricity','4,10.5','Dr','"4,10.5" is not an amount: use at most two decimals']];
   const ph=items?['Name','Group','Unit','Qty','Rate']:['Date','Type','Ledger','Amount','Dr/Cr'];
   return head('Import from a spreadsheet')+`<div class="grid g-main"><div class="card pad"><h2>Mapping</h2>
