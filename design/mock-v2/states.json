@@ -812,6 +812,13 @@
    "description": "Enter on PY/0319, saved with parallel allocations to Primary Cost Category (Pune, Nashik) and Projects (Ozar pump house): the cost centres open with each part's category. Pune and Nashik are typed again so Primary still adds up to the line; Ctrl+A saves under the same number."
   },
   {
+   "id": "payment.alter-double-entry",
+   "kind": "happy",
+   "hash": "screen=payment&state=alter-double-entry",
+   "title": "Payment alteration in double entry mode",
+   "description": "Enter on PY/0305, a payment saved with two credit lines (Saptagiri Commercial Bank A/c and Discount received): it opens in double entry mode, each ledger its own Dr or Cr line with its amount, as a journal is entered. Rent is typed from 1,75,000.00 to 1,80,000.00 and the bank line to 47,49,148.00, so debit and credit still agree; Ctrl+A saves under the same number."
+  },
+  {
    "id": "payment.cost-centres",
    "kind": "happy",
    "hash": "screen=payment&state=cost-centres",
