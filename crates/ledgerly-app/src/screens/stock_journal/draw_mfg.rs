@@ -438,6 +438,7 @@ impl StockJournalScreen {
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
+            | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
             | JournalField::Narration => None,
@@ -491,6 +492,7 @@ impl StockJournalScreen {
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
+            | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
             | JournalField::Narration => None,

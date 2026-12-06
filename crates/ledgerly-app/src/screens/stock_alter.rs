@@ -15,10 +15,11 @@
 //!
 //! One guard keeps a figure from changing that the user did not touch: the draft a stored voucher
 //! opens as must build the stored voucher back exactly ([`faithful`]). A voucher it does not (a
-//! manufacturing journal's cost allocation, a count imported with its own rate, a godown
-//! allocation whose amount is not its quantity at the line's rate) is refused with the difference
+//! count imported with its own rate, a godown allocation whose amount is not its quantity at the
+//! line's rate) is refused with the difference
 //! named, and opens for display instead. A line spread over several godowns opens with each
-//! further godown under its row (round s34, [`crate::screens::godown_spread`]).
+//! further godown under its row (round s34, [`crate::screens::godown_spread`]); a manufacturing
+//! journal's Destination is checked against its inputs and worked out by the engine on saving.
 
 use ledgerly_core::{Decimal, Outcome};
 use ledgerly_model::{Voucher, VoucherStatus};
@@ -102,6 +103,18 @@ pub(crate) fn checked<D>(
     draft: Result<D, String>,
     build: impl FnOnce(&D) -> Result<Voucher, String>,
 ) -> Outcome<D> {
+    checked_against(what, stored, stored, draft, build)
+}
+
+/// [`checked`] against `expected`, the voucher the untouched draft must build: the stored voucher,
+/// or a manufacturing journal's inputs, whose Destination the engine works out (round s34).
+pub(crate) fn checked_against<D>(
+    what: &str,
+    stored: &Voucher,
+    expected: &Voucher,
+    draft: Result<D, String>,
+    build: impl FnOnce(&D) -> Result<Voucher, String>,
+) -> Outcome<D> {
     let draft = match draft {
         Ok(d) => d,
         Err(why) => return Outcome::unsupported(what, why),
@@ -115,7 +128,7 @@ pub(crate) fn checked<D>(
             );
         }
     };
-    match faithful(stored, &merged(stored, &rebuilt)) {
+    match faithful(expected, &merged(stored, &rebuilt)) {
         Ok(()) => Outcome::Value(draft),
         Err(why) => Outcome::unsupported(what, why),
     }

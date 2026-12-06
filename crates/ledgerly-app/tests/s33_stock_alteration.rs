@@ -790,3 +790,119 @@ fn a_physical_stock_count_on_two_godowns_saves_back_as_stored_and_a_godown_count
     assert_eq!(v.inventory_lines[0].qty.0.normalize().to_string(), "7");
     assert_eq!(alter_through(&mut api, v), Ok(()));
 }
+
+/// Posts a manufacturing journal worked out by the engine: 2 hand sprayers at 1,080.00 consumed,
+/// 1 PVC ball valve made as the primary item and 1 steel pickaxe as scrap at 10% of the cost.
+fn manufactured(api: &mut Api) -> VoucherId {
+    let books = books_of(api);
+    let mut s = match StockJournalScreen::open(&books, fy(), date!(2026 - 11 - 21)).unwrap() {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    s.draft.source[0] = item_row(&books, "Hand sprayer", "Main Location", "2", "1080");
+    s.draft.destination[0] = item_row(&books, "PVC ball valve", "Main Location", "1", "0");
+    s.draft
+        .destination
+        .push(item_row(&books, "Steel pickaxe", "Main Location", "1", "0"));
+    s.draft.keep_tails();
+    let mut v = s.draft.build(&books.masters, fy()).unwrap();
+    let mut lines = v.inventory_lines.to_vec();
+    lines[2].refs.cost_allocation = Some(ledgerly_core::Rate(ledgerly_core::Decimal::from(10)));
+    v.inventory_lines = lines.into();
+    let worked = match api.manufacture(&v).unwrap() {
+        Outcome::Value(m) => m.voucher,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    post(api, worked)
+}
+
+/// Saves the open screen through the worker and waits for it to go back.
+fn save_through(s: &mut StockJournalScreen, app: &mut AppCtx, books: &Books) {
+    s.save(&books.masters);
+    let start = Instant::now();
+    loop {
+        if matches!(frame(s, app), ScreenAction::Pop) {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "never went back: {:?}",
+            s.notice()
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn a_manufacturing_journal_with_scrap_opens_with_its_cost_share_and_saves_back_as_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let id = manufactured(&mut api);
+    let books = books_of(&api);
+    let stored = books.vouchers.get(&id).unwrap().clone();
+    // provenance: derived. Cost 2 x 1,080.00 = 2,160.00; scrap 10% = 216.00 (21600 paise); the
+    // primary item the rest, 1,944.00 (194400 paise).
+    let made: Vec<Paise> = stored.inventory_lines[1..]
+        .iter()
+        .map(|l| l.amount)
+        .collect();
+    assert_eq!(made, [Paise::new(194_400), Paise::new(21_600)]);
+    let mut app = AppCtx {
+        books: Some(books.clone()),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let mut s = open_journal(&books, id);
+    assert!(s.draft.worked_out);
+    let costs: Vec<&str> = s.draft.destination[..2]
+        .iter()
+        .map(|r| r.cost_text.as_str())
+        .collect();
+    assert_eq!(costs, ["", "10"]);
+    save_through(&mut s, &mut app, &books);
+    assert_eq!(worker_books(&app).vouchers.get(&id), Some(&stored));
+}
+
+#[test]
+fn a_manufacturing_journal_with_scrap_altered_is_worked_out_again_by_the_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let id = manufactured(&mut api);
+    let books = books_of(&api);
+    let mut app = AppCtx {
+        books: Some(books.clone()),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let mut s = open_journal(&books, id);
+    // 3 sprayers consumed instead of 2, and the scrap's share typed from 10% to 20%.
+    s.draft.source[0].qty_text = "3".to_owned();
+    s.draft.destination[1].cost_text = "20".to_owned();
+    save_through(&mut s, &mut app, &books);
+    let after = worker_books(&app);
+    let v = after.vouchers.get(&id).unwrap();
+    assert_eq!(v.number, books.vouchers.get(&id).unwrap().number);
+    // provenance: derived. Cost 3 x 1,080.00 = 3,240.00; scrap 20% = 648.00 (64800 paise); the
+    // primary item the rest, 2,592.00 (259200 paise).
+    let amounts: Vec<Paise> = v.inventory_lines.iter().map(|l| l.amount).collect();
+    assert_eq!(
+        amounts,
+        [Paise::new(324_000), Paise::new(259_200), Paise::new(64_800)]
+    );
+}
+
+#[test]
+fn enter_on_a_made_row_s_quantity_goes_to_its_share_of_the_cost() {
+    use ledgerly_app::screens::stock_journal::JournalField;
+    use ledgerly_model::JournalSide;
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let id = manufactured(&mut api);
+    let books = books_of(&api);
+    let mut s = open_journal(&books, id);
+    let dst = JournalSide::Destination;
+    s.submit(&books.masters, JournalField::Qty(dst, 1));
+    assert_eq!(s.focus(), JournalField::Cost(dst, 1));
+    s.submit(&books.masters, JournalField::Cost(dst, 1));
+    assert_eq!(s.focus(), JournalField::Item(dst, 2));
+}

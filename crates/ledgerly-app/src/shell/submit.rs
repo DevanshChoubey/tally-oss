@@ -308,8 +308,18 @@ pub fn send_alteration_with(
     before: Vec<Command>,
     voucher: ledgerly_model::Voucher,
 ) -> Ticket<CommandReply> {
+    worker.run(move |api| alteration_job(api, before, voucher))
+}
+
+/// The job [`send_alteration_with`] runs on the worker: the commands in `before`, then the
+/// alteration of `voucher` (its TDS or TCS worked out again first), noting what was saved.
+pub fn alteration_job(
+    api: &mut ledgerly_api::Api,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+) -> CommandReply {
     let id = voucher.id;
-    worker.run(move |api| {
+    {
         // The tax is worked out first, so that a refusal leaves nothing written.
         let voucher = match api.apply_tax_at_source_altered(voucher) {
             Ok(Outcome::Value(v)) => v,
@@ -348,7 +358,7 @@ pub fn send_alteration_with(
             Ok(Outcome::Unsupported(unsupported)) => CommandReply::Unsupported(unsupported),
             Err(e) => CommandReply::Failed(e.to_string()),
         }
-    })
+    }
 }
 
 /// Checks a ticket without blocking. `None` while the command is still running.
