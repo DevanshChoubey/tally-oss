@@ -746,7 +746,7 @@ fn every_nature_in_2023_24_is_unsupported_and_says_the_year_is_not_covered() {
     // 2026-12-06: 2023-24 is built last); a date in 2023-24 must never take 2024-25 figures.
     for nature in TdsNature::ALL {
         for date in [date!(2023 - 04 - 01), date!(2024 - 03 - 31)] {
-            match deduct_tds(&input(date, nature, DeducteeType::Company, rs(10_00_000))) {
+            match deduct_tds(&input(date, nature, DeducteeType::Company, rs(1_000_000))) {
                 Ok(Outcome::Unsupported(u)) => assert!(
                     u.reason.contains("2024-25"),
                     "{nature:?} on {date}: {}",
@@ -760,7 +760,7 @@ fn every_nature_in_2023_24_is_unsupported_and_says_the_year_is_not_covered() {
         let out = ledgerly_tds::pack::tcs_rule(nature, date!(2023 - 06 - 30));
         match out {
             Outcome::Unsupported(u) => {
-                assert!(u.reason.contains("2024-25"), "{nature:?}: {}", u.reason)
+                assert!(u.reason.contains("2024-25"), "{nature:?}: {}", u.reason);
             }
             Outcome::Value(r) => panic!("{nature:?}: {r:?}"),
         }
