@@ -678,3 +678,72 @@ fn the_pre_close_button_pre_closes_as_ctrl_a_does() {
         view.preclose_note()
     );
 }
+
+/// Round s34: a pre-closed order re-opened by removing the Pre-Close Quantity in an alteration of
+/// the delivery note that pre-closed it (the delivery note alters on its own screen since round
+/// s33, mock `stock-note.alter`). The pre-close is on the note's line, so with it gone the order's
+/// rest is pending again.
+#[test]
+fn removing_the_pre_close_in_an_altered_delivery_note_re_opens_the_order() {
+    let (api, books, _) = ordered("s34_pc_reopen.ledgerly");
+    let mut app = ctx(&books, Some(ApiWorker::spawn(api).unwrap()));
+    let mut note = against_so1(&books, "4");
+    "2".clone_into(&mut note.draft.rows[0].preclose_text);
+    "Rest not needed".clone_into(&mut note.draft.rows[0].reason_text);
+    note.save(&books.masters);
+    run_until(&mut note, &mut app, |s| {
+        s.notice().is_some_and(|n| {
+            matches!(n, NoteNotice::Info(t) if t.starts_with("Saved"))
+                || matches!(n, NoteNotice::Error(_))
+        })
+    });
+    let books = books_of(&app);
+    app.books = Some(books.clone());
+    let id = books
+        .vouchers
+        .values()
+        .find(|v| v.inventory_lines.iter().any(|l| l.refs.preclose.is_some()))
+        .unwrap()
+        .id;
+    let Outcome::Value(mut altered) = StockNoteScreen::alter(&books, id, fy()).unwrap() else {
+        panic!("the delivery note opens for alteration")
+    };
+    assert_eq!(altered.draft.rows[0].preclose_text, "2");
+    altered.draft.rows[0].preclose_text.clear();
+    altered.draft.rows[0].reason_text.clear();
+    altered.save(&books.masters);
+    let v = altered
+        .take_save_request()
+        .unwrap_or_else(|| panic!("{:?}", altered.notice()));
+    let mut ticket = app
+        .api
+        .as_ref()
+        .unwrap()
+        .run(move |api| api.execute(Command::AlterVoucher(v)).unwrap());
+    let out = loop {
+        if let ledgerly_app::worker::Poll::Ready(out) = ticket.poll() {
+            break out;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert!(matches!(out, Outcome::Value(_)), "{out:?}");
+    let after = books_of(&app);
+    assert!(
+        after
+            .vouchers
+            .get(&id)
+            .unwrap()
+            .inventory_lines
+            .iter()
+            .all(|l| l.refs.preclose.is_none())
+    );
+    app.books = Some(after);
+    let mut list = OrderOutstandingScreen::new(TrackingSide::Sales, date!(2026 - 11 - 23));
+    run_until(&mut list, &mut app, |s| {
+        !matches!(s.feed(), OrderFeed::Loading)
+    });
+    // provenance: derived. 10 ordered, 4 + 4 delivered, nothing pre-closed: 10 - 8 = 2 pending.
+    let rows = rows_of(&list);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!((rows[0].2, rows[0].3), (q(0), q(2)));
+}

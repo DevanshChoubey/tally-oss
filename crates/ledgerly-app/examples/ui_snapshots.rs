@@ -4737,6 +4737,20 @@ fn light_shots() -> Vec<Shot> {
             "journal.alter",
             &[(Key::D, NONE), (Key::End, NONE), (Key::Enter, NONE)],
         ),
+        // Round s34: the mock's `sales-invoice.alter`. SI/0412, the day book's one voucher of
+        // 14-11-2026 (Shree Ganesh Traders), opened with Enter on the invoice screen.
+        shot(
+            "sales-invoice.alter",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .then(&[SELECT_ALL])
+        .type_text("14-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("14-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("Shree Ganesh Traders")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10),
         // s32: the mock's `receipt.alter-reconciled`. RC/0208 (reconciled with the bank on
         // 2 May 2026) opened from the day book, its sales amount changed from 10,20,000 to
         // 10,02,000 on the third Enter, and saved: the save asks to remove or retain the bank date.

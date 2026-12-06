@@ -900,6 +900,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   cost centres; a line there is saved without them.
   Round s32 audit: a category list is our own feature, not a missing source; it waits for a
   round.
+  Round s34: the popup's Cost category box is typed and picked from the categories (the FIXED
+  line of round s34 under the alteration lines, mock `payment.cost-category-pick`); the item
+  invoice part of this line stays.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
@@ -2924,11 +2927,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   report of that date with its quantity still counted, or the reverse.
 - **DELIBERATE** the delivery note shows the pre-close cells on every line against an order,
   without an F12 option. No wrong-number risk: the cells only take what is typed.
-- **FIX** re-opening a pre-closed order from a screen: it is done by removing the
-  Pre-Close Quantity in an alteration, and orders do not open for alteration yet (round s32
-  alters accounting vouchers only; `AlterVoucher` through the API for orders).
-  Round s32 audit: a voucher alteration screen is our own feature, not a missing source; it waits
-  for a round.
+- **FIXED (round s34)** re-opening a pre-closed order from a screen: it is done by removing the
+  Pre-Close Quantity in an alteration. The delivery note alters on its own screen since round s33
+  (mock `stock-note.alter`) with each line's Pre-Close Quantity and Reason as saved; cleared and
+  saved, the order's rest is pending again in the order outstandings
+  (`ledgerly-app/tests/s27_preclose_screens.rs`, 10 ordered, 4 + 4 delivered: 2 pending).
 - **NOT BUILT** the value of a pending order: the outstandings page
   (<https://help.tallysolutions.com/sales-order-outstandings/>, checked 2026-12-01) shows quantity,
   rate and value by stock group, but does not give the rounding of pending quantity at the order
