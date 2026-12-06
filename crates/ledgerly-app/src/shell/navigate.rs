@@ -50,8 +50,9 @@
 //!
 //! The GST portal's returns page (<https://www.gst.gov.in/help/returns>, read 2026-11-22) names
 //! the normal return as "Monthly/Quarterly Return by Normal Taxpayer under QRMP Scheme": monthly
-//! is the default and quarterly is the QRMP option. The registration model has no filing-frequency
-//! field, so a quarterly filer cannot be told apart from a monthly one yet; that is a gap.
+//! is the default and quarterly is the QRMP option. The GST screen opens the month; once the worker
+//! reads the company's filing frequency (`Api::gst_filing`), a quarterly filer's return is the
+//! quarter the month falls in ([`gst_quarter`], round s39).
 //! `ledgerly-gst` accepts one calendar month or one calendar quarter (`check_period`), so a monthly
 //! period is a valid input to the engine.
 
@@ -872,11 +873,46 @@ pub fn gst_return_period(books: &Books, today: Date) -> Result<Period, NavError>
     calendar_month(anchor)
 }
 
-/// A return period's first month as the label reads, for example `November 2026`.
+/// A return period as the label reads: its month, for example `November 2026`, or for a quarter
+/// (QRMP, round s39) its first and last months, for example `October to December 2026`.
 #[must_use]
 pub fn return_label(period: Period) -> String {
-    let month = crate::ui::format::month_name_in(period.from().month(), &crate::i18n::current());
-    format!("{month} {}", period.from().year())
+    let tr = crate::i18n::current();
+    let month = crate::ui::format::month_name_in(period.from().month(), &tr);
+    if period.from().month() == period.to().month() && period.from().year() == period.to().year() {
+        return format!("{month} {}", period.from().year());
+    }
+    let last = crate::ui::format::month_name_in(period.to().month(), &tr);
+    tr.tf(
+        "gst.quarter_label",
+        &[
+            ("first", &month),
+            ("last", &last),
+            ("year", &period.to().year().to_string()),
+        ],
+    )
+}
+
+/// The calendar quarter `date` falls in (January to March, April to June, July to September,
+/// October to December), the return period of a quarterly (QRMP) filer; `None` at the edges of
+/// the calendar.
+#[must_use]
+pub fn gst_quarter(date: Date) -> Option<Period> {
+    use time::Month;
+    let (first, last) = match date.month() {
+        Month::January | Month::February | Month::March => (Month::January, Month::March),
+        Month::April | Month::May | Month::June => (Month::April, Month::June),
+        Month::July | Month::August | Month::September => (Month::July, Month::September),
+        Month::October | Month::November | Month::December => (Month::October, Month::December),
+    };
+    let from = Date::from_calendar_date(date.year(), first, 1).ok()?;
+    let to = Date::from_calendar_date(
+        date.year(),
+        last,
+        time::util::days_in_month(last, date.year()),
+    )
+    .ok()?;
+    Period::new(from, to).ok()
 }
 
 /// The GST screen for the company's GST registration, loading GSTR-1 and GSTR-3B for the return

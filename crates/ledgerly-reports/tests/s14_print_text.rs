@@ -76,6 +76,43 @@ fn hand_set_rows() -> Vec<ReportRow> {
 }
 
 #[test]
+fn a_profit_and_loss_with_monthly_columns_prints_every_months_column() {
+    // provenance: derived (round s39 rule in `ledgerly_reports::columns`): the two-sided page has
+    // room for one figure per line, so Auto Column prints as the engine laid it out, one printed
+    // column per month; the hand set's Sales Accounts 1,00,000 Cr is set in both months.
+    let rows = hand_set_rows()
+        .into_iter()
+        .map(|mut r| {
+            let second = r.cells.first().cloned().unwrap_or(Cell::Empty);
+            r.cells.push(second);
+            r
+        })
+        .collect();
+    let report = Report {
+        title: "Profit and loss".to_owned(),
+        params: params(ReportKind::ProfitAndLoss),
+        columns: vec![column("Apr 2026"), column("May 2026")],
+        rows,
+        totals: Vec::new(),
+        notes: Vec::new(),
+    };
+    let t = print_text(&report).unwrap();
+    assert_eq!(t.headings, ["Particulars", "Apr 2026", "May 2026"]);
+    let sales = t
+        .rows
+        .iter()
+        .find(|r| {
+            r.cells
+                .first()
+                .is_some_and(|c| c.trim() == "Sales Accounts")
+        })
+        .unwrap();
+    assert_eq!(sales.cells.len(), 3);
+    assert_eq!(sales.cells[1], sales.cells[2]);
+    assert!(sales.cells[1].contains("1,00,000"), "{:?}", sales.cells);
+}
+
+#[test]
 fn the_profit_and_loss_prints_as_two_sides_with_both_totals() {
     // The hand set of the engine's profit and loss tests: opening stock 20,000, purchases 60,000,
     // direct expenses 5,000, sales 1,00,000, closing stock 30,000. Gross profit 45,000 (c/o on the

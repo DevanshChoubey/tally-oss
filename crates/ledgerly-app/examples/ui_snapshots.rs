@@ -6587,6 +6587,22 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Profit and loss", "Profit and loss")
             .on(Fixture::GodavariShortStock),
+        // The mock's `profit-and-loss.auto-column` (round s39): Alt+N lists None, Monthly and
+        // Quarterly over the report.
+        shot("profit-and-loss.auto-column", &[palette])
+            .query("Profit and Loss")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Profit and loss", "Profit and loss")
+            .press(&[(Key::N, Modifiers::ALT)]),
+        // `profit-and-loss.monthly-unsupported`: Monthly on the sample company, whose first
+        // month the engine refuses (see PARITY-GAPS), so the refusal names that month.
+        shot("profit-and-loss.monthly-unsupported", &[palette])
+            .query("Profit and Loss")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Profit and loss", "Profit and loss")
+            .press(&[(Key::N, Modifiers::ALT)])
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .expect_bar("Profit and loss", "Profit and loss"),
         shot("trial-balance.default", &[palette])
             .query("Trial Balance")
             .then(&[(Key::Enter, NONE)])

@@ -38,6 +38,7 @@
 //! Dr and Cr are written as words next to each amount, so no meaning rests on colour alone.
 
 mod analysis_words;
+pub mod auto_column;
 pub mod balance;
 pub mod day_book;
 mod edoc_card;
@@ -142,6 +143,8 @@ enum KeyCmd {
     EditPeriod,
     /// F4 in the day book: one voucher type.
     ChooseType,
+    /// Alt+N on the profit and loss: Auto Column.
+    AutoColumn,
     ApplyPeriod,
     CancelPeriod,
     Export,
@@ -320,6 +323,8 @@ pub struct ReportViewScreen {
     period_edit: Option<PeriodEdit>,
     /// The day book's voucher type (F4).
     types: type_filter::TypeFilter,
+    /// Alt+N on the profit and loss: the columns (round s39).
+    auto_column: auto_column::AutoColumn,
     notice: Option<Notice>,
     /// Present only for a worker-mode screen (see [`ReportSource::worker`]).
     worker: Option<WorkerRun>,
@@ -395,6 +400,7 @@ impl ReportViewScreen {
             scroll_pending: false,
             period_edit: None,
             types: type_filter::TypeFilter::default(),
+            auto_column: auto_column::AutoColumn::default(),
             notice: None,
             worker: None,
             footer: None,
@@ -450,6 +456,7 @@ impl ReportViewScreen {
             scroll_pending: false,
             period_edit: None,
             types: type_filter::TypeFilter::default(),
+            auto_column: auto_column::AutoColumn::default(),
             notice: None,
             worker: Some(WorkerRun {
                 engine,
@@ -528,6 +535,16 @@ impl ReportViewScreen {
         } else {
             view.period.to()
         };
+        // Quarters follow the period: a new period has its own (round s39).
+        if self.auto_column.chosen == auto_column::AutoColumns::Quarterly {
+            match auto_column::AutoColumns::Quarterly.spec(view.period) {
+                Ok(spec) => run.engine.columns = spec,
+                Err(reason) => {
+                    self.fail(reason);
+                    return;
+                }
+            }
+        }
         let params = with_view(&run.engine, view, as_of);
         run.asked = Some(view);
         run.latest.start(handle, move |api| {
@@ -1040,6 +1057,7 @@ impl ReportViewScreen {
             KeyCmd::EditDate => self.open_date_editor(),
             KeyCmd::EditPeriod => self.open_period_editor(),
             KeyCmd::ChooseType => self.types.wanted = true,
+            KeyCmd::AutoColumn => self.auto_column.wanted = true,
             KeyCmd::ApplyPeriod => self.apply_period_edit(),
             KeyCmd::CancelPeriod => self.cancel_period_edit(),
             KeyCmd::Export => self.export_wanted = true,
@@ -1178,6 +1196,7 @@ impl ReportViewScreen {
         }
         self.draw_period_editor(ui);
         self.draw_type_list(ui);
+        self.draw_auto_column(ui);
     }
 
     fn take_head_clicks(&mut self, clicks: HeadClicks) {
@@ -1228,6 +1247,7 @@ impl ReportViewScreen {
         let drill_level = self.is_drill_level();
         let mut ends = HeadClicks::default();
         let mut detail = false;
+        let mut auto = false;
         let detail_switch = self.detail_switch();
         let mut clicked = None;
         let sub = subtitle.unwrap_or_default().to_owned();
@@ -1273,11 +1293,27 @@ impl ReportViewScreen {
                         )
                         .clicked();
                     }
-                    mock::Mock::Godowns | mock::Mock::ProfitLoss => {
+                    mock::Mock::Godowns => {
                         detail = button(
                             ui,
                             &crate::i18n::lit(detail_switch),
                             Some("Alt+F1"),
+                            ButtonKind::Secondary,
+                        )
+                        .clicked();
+                    }
+                    mock::Mock::ProfitLoss => {
+                        detail = button(
+                            ui,
+                            &crate::i18n::lit(detail_switch),
+                            Some("Alt+F1"),
+                            ButtonKind::Secondary,
+                        )
+                        .clicked();
+                        auto = button(
+                            ui,
+                            &crate::i18n::lit("Auto Column"),
+                            Some("Alt+N"),
                             ButtonKind::Secondary,
                         )
                         .clicked();
@@ -1303,6 +1339,9 @@ impl ReportViewScreen {
         }
         if detail {
             self.toggle_detail();
+        }
+        if auto {
+            self.auto_column.wanted = true;
         }
         if let Some(i) = clicked {
             let kind = match m {
@@ -1792,6 +1831,10 @@ fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
         if look == Look::DayBook && i.consume_key(Modifiers::NONE, Key::F4) {
             out.push(KeyCmd::ChooseType);
         }
+        // help.tallysolutions.com/profit-and-loss-statement-tally/: "Alt+N (Auto Column)".
+        if look == Look::Mock(mock::Mock::ProfitLoss) && i.consume_key(Modifiers::ALT, Key::N) {
+            out.push(KeyCmd::AutoColumn);
+        }
         for (modifiers, key, cmd) in table {
             if i.consume_key(modifiers, key) {
                 out.push(cmd);
@@ -1803,7 +1846,11 @@ fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
 
 impl Screen for ReportViewScreen {
     fn voucher_under_cursor(&self) -> Option<ledgerly_core::VoucherId> {
-        if self.period_edit.is_some() || self.types.is_open() || self.print.preview().is_some() {
+        if self.period_edit.is_some()
+            || self.types.is_open()
+            || self.auto_column.is_open()
+            || self.print.preview().is_some()
+        {
             return None;
         }
         match self.shown().rows.get(self.selected)?.key {
@@ -1868,7 +1915,15 @@ impl Screen for ReportViewScreen {
                 // The period asked for, not the one the report carries: the audit reports carry
                 // the whole calendar.
                 let asked = self.worker.as_ref().map_or(period, |run| run.engine.period);
-                Some(m.subtitle(as_of, asked, self.report.params.detail))
+                let sub = m.subtitle(as_of, asked, self.report.params.detail);
+                // Mock `profit-and-loss.monthly`: "... · by group · Monthly".
+                Some(match self.auto_column.chosen {
+                    auto_column::AutoColumns::None => sub,
+                    other @ (auto_column::AutoColumns::Monthly
+                    | auto_column::AutoColumns::Quarterly) => {
+                        format!("{sub} · {}", crate::i18n::lit(other.label()))
+                    }
+                })
             }
             Look::Generic if self.is_drill_level() => {
                 let as_of = self
@@ -1960,6 +2015,7 @@ impl Screen for ReportViewScreen {
         self.poll_export();
         self.follow_side(ctx);
         self.types.open(ctx.books.as_ref());
+        self.auto_column.open();
         let mut action = ScreenAction::Stay;
         // Ctrl+Enter alters the ledger (index.html:1620); taken before the table reads Enter.
         if self.side.ledger().is_some()

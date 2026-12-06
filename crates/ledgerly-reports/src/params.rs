@@ -42,6 +42,44 @@ pub fn expand_columns(
     }
 }
 
+/// The quarters of `fy` that `period` touches, each clipped to `period`: the Quarterly choice of
+/// Auto Column (round s39), laid out as a [`ColumnSpec::Comparative`] of these periods. A quarter
+/// is three calendar months from the start of the financial year.
+///
+/// # Errors
+/// [`ReportError::Invalid`] when `period` is not inside `fy`; [`ReportError::Period`] at the edges
+/// of the supported calendar.
+pub fn quarter_periods(period: Period, fy: FinancialYear) -> Result<Vec<Period>, ReportError> {
+    let months = monthly_columns(period, fy)?;
+    let year_start = fy.period()?.from();
+    let mut out: Vec<Period> = Vec::new();
+    let mut current: Option<(u32, Period)> = None;
+    for month in months {
+        let Some(p) = month.period else { continue };
+        let index = months_between(year_start, p.from()) / 3;
+        current = match current {
+            Some((q, open)) if q == index => Some((q, Period::new(open.from(), p.to())?)),
+            Some((_, open)) => {
+                out.push(open);
+                Some((index, p))
+            }
+            None => Some((index, p)),
+        };
+    }
+    out.extend(current.map(|(_, p)| p));
+    Ok(out)
+}
+
+/// Whole months from the month of `start` to the month of `date`, `date` not before `start`.
+fn months_between(start: Date, date: Date) -> u32 {
+    let years = u32::try_from(date.year().saturating_sub(start.year())).unwrap_or(0);
+    let (a, b) = (
+        u32::from(u8::from(start.month())),
+        u32::from(u8::from(date.month())),
+    );
+    years.saturating_mul(12).saturating_add(b).saturating_sub(a)
+}
+
 fn period_column(period: Period) -> ColumnHeader {
     ColumnHeader {
         label: format!(

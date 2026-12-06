@@ -1645,6 +1645,13 @@
    "description": "After Enter: PB/0144 keeps its number and has no amounts, and the notice says so and offers to open it."
   },
   {
+   "id": "gst.gstr1-quarterly",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr1-quarterly",
+   "title": "GSTR-1, a quarterly filer",
+   "description": "A company that files quarterly (QRMP): the return is the quarter, October to December, the subtitle says quarterly and no due date is shown."
+  },
+  {
    "id": "gst.gstr1",
    "kind": "happy",
    "hash": "screen=gst&state=gstr1",
@@ -2826,6 +2833,27 @@
    "hash": "screen=profit-and-loss&state=provisional",
    "title": "Profit and loss, provisional stock",
    "description": "A quantity below zero makes the closing stock Provisional; the figure is kept and marked, with the reason and a way to fix it."
+  },
+  {
+   "id": "profit-and-loss.auto-column",
+   "kind": "happy",
+   "hash": "screen=profit-and-loss&state=auto-column",
+   "title": "Profit and loss, Auto Column",
+   "description": "Alt+N asks for the columns: None, Monthly or Quarterly; each column is the report for that period alone."
+  },
+  {
+   "id": "profit-and-loss.monthly",
+   "kind": "happy",
+   "hash": "screen=profit-and-loss&state=monthly",
+   "title": "Profit and loss, monthly",
+   "description": "One column per month, each the month's own trading and profit and loss figures, one figure per line; a line worded by the sign reads both wordings."
+  },
+  {
+   "id": "profit-and-loss.monthly-unsupported",
+   "kind": "error",
+   "hash": "screen=profit-and-loss&state=monthly-unsupported",
+   "title": "Profit and loss, monthly refused",
+   "description": "Opening stock held in a Stock-in-Hand ledger is not stated after the books begin, so the months after the first cannot be computed; the reason is said in words and no figure is shown, not even the single column the report showed before."
   },
   {
    "id": "profit-and-loss.detailed",
