@@ -319,11 +319,7 @@ impl StockNoteScreen {
         }
         // In alteration the title names the type and number (mock `stock-note.alter`).
         let title = crate::Screen::title(self, &tr);
-        let number = self
-            .extras
-            .number
-            .clone()
-            .filter(|_| self.alteration.is_none());
+        let number = self.number_heading();
         let subtitle = crate::Screen::subtitle(self, &tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         let mut events = Vec::new();
@@ -367,6 +363,7 @@ impl StockNoteScreen {
                 NoteField::Godown(..) => "Godowns",
                 NoteField::Batch(..) => "Batches",
                 NoteField::Date
+                | NoteField::Number
                 | NoteField::Item(..)
                 | NoteField::Due(..)
                 | NoteField::Mfg(..)
@@ -446,6 +443,7 @@ impl StockNoteScreen {
                 }
             }
             NoteField::Date
+            | NoteField::Number
             | NoteField::Order(..)
             | NoteField::Due(..)
             | NoteField::Tracking(..)
@@ -548,6 +546,30 @@ impl StockNoteScreen {
                         }
                     },
                 );
+                // Mock `stock-note.manual-override` (round s40): the box beside the date.
+                if self.shows_number_box() {
+                    let hint = self.number_hint();
+                    sheet::fld(
+                        ui,
+                        total,
+                        1,
+                        |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
+                        |ui| {
+                            field(
+                                ui,
+                                cx,
+                                base.with("number"),
+                                NoteField::Number,
+                                &mut self.number.text,
+                                ("Voucher no.", ""),
+                                false,
+                            );
+                            if let Some(hint) = &hint {
+                                sheet::hint(ui, hint);
+                            }
+                        },
+                    );
+                }
                 sheet::fld(
                     ui,
                     total,
@@ -644,7 +666,7 @@ impl StockNoteScreen {
             NoteField::SpreadGodown(i, k)
             | NoteField::SpreadQty(i, k)
             | NoteField::SpreadRate(i, k) => Some((i, Some(k))),
-            NoteField::Date | NoteField::Party | NoteField::Narration => None,
+            NoteField::Date | NoteField::Number | NoteField::Party | NoteField::Narration => None,
         };
         // Each row, then its line's further godown allocations under it (round s34).
         let shown: Vec<(usize, Option<usize>)> = self

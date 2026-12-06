@@ -1432,13 +1432,10 @@ pub fn type_screen(
         start: books.company.fy_start,
     };
     let note = |kind: NoteKind| -> Result<Box<dyn Screen>, NavError> {
-        Ok(Box::new(StockNoteScreen::for_type(
-            kind,
-            vt.id,
-            vt.name.clone(),
-            fy,
-            today,
-        )))
+        Ok(Box::new(
+            StockNoteScreen::for_type(kind, vt.id, vt.name.clone(), fy, today)
+                .numbered(vt.numbering.method),
+        ))
     };
     match vt.base {
         BaseVoucherKind::Sales
@@ -1461,18 +1458,14 @@ pub fn type_screen(
                 reason: e.to_string(),
             }),
         },
-        BaseVoucherKind::StockJournal => Ok(Box::new(StockJournalScreen::for_type(
-            vt.id,
-            vt.name.clone(),
-            fy,
-            today,
-        ))),
-        BaseVoucherKind::PhysicalStock => Ok(Box::new(PhysicalStockScreen::for_type(
-            vt.id,
-            vt.name.clone(),
-            fy,
-            today,
-        ))),
+        BaseVoucherKind::StockJournal => Ok(Box::new(
+            StockJournalScreen::for_type(vt.id, vt.name.clone(), fy, today)
+                .numbered(vt.numbering.method),
+        )),
+        BaseVoucherKind::PhysicalStock => Ok(Box::new(
+            PhysicalStockScreen::for_type(vt.id, vt.name.clone(), fy, today)
+                .numbered(vt.numbering.method),
+        )),
         BaseVoucherKind::DeliveryNote => note(NoteKind::DeliveryNote),
         BaseVoucherKind::ReceiptNote => note(NoteKind::ReceiptNote),
         BaseVoucherKind::RejectionIn => note(NoteKind::RejectionIn),

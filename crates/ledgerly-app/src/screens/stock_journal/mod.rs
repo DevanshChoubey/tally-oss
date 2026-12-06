@@ -22,7 +22,7 @@ pub use draft::{JournalDraft, JournalError, JournalRow, asks_godown, row_amount,
 
 use egui::Ui;
 use ledgerly_core::{Date, FinancialYear, Outcome, Qty, StockItemId, VoucherTypeId};
-use ledgerly_model::{BaseVoucherKind, Books, JournalSide, Masters};
+use ledgerly_model::{BaseVoucherKind, Books, JournalSide, Masters, NumberingMethod};
 
 use crate::i18n::Tr;
 use crate::keymap::{self, Action, Keymap};
@@ -30,6 +30,7 @@ use crate::screen::KeyHint;
 use crate::screens::batch_line::{self, BatchChoice};
 use crate::screens::create_on_top::{CreateOnTop, OnTop};
 use crate::screens::item_invoice::extras::Extras;
+use crate::screens::number_box::NumberBox;
 use crate::screens::stock_alter::{self, StockAlteration};
 use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
 use crate::screens::wire::{Done, Latest};
@@ -43,6 +44,8 @@ use manufacture::{MfgDraft, MfgField, MfgInputs, MfgReply, Worked};
 pub enum JournalField {
     /// The date.
     Date,
+    /// The Voucher no. box of a Manual or Automatic (Manual Override) type (round s40).
+    Number,
     /// The item of a row.
     Item(JournalSide, usize),
     /// The godown of a row (a company with more than one godown).
@@ -113,6 +116,8 @@ pub struct StockJournalScreen {
     mfg_outbox: Option<MfgInputs>,
     /// The saved journal this screen alters (round s33), with the draft it opened as.
     alteration: Option<Box<StockAlteration<JournalDraft>>>,
+    /// The Voucher no. box (round s40, the `number_box` module).
+    number: NumberBox,
 }
 
 /// The product, BOM and quantity a fill is for.
@@ -219,12 +224,9 @@ impl StockJournalScreen {
                 "the company has no active Stock Journal voucher type",
             ));
         };
-        Ok(Outcome::Value(Self::for_type(
-            vt.id,
-            vt.name.clone(),
-            fy,
-            today,
-        )))
+        Ok(Outcome::Value(
+            Self::for_type(vt.id, vt.name.clone(), fy, today).numbered(vt.numbering.method),
+        ))
     }
 
     /// A new stock journal of voucher type `type_id`, called `type_name`.
@@ -257,6 +259,7 @@ impl StockJournalScreen {
             mfg: None,
             mfg_outbox: None,
             alteration: None,
+            number: NumberBox::new(NumberingMethod::Automatic),
         }
     }
 
@@ -440,8 +443,11 @@ impl StockJournalScreen {
             .planned_batches(masters)
             .and_then(|batches| Ok((batches, self.draft.build(masters, self.fy)?)));
         match built {
-            Ok((batches, v)) => {
+            Ok((batches, mut v)) => {
                 self.new_batches = batches;
+                // A number typed in the box is the journal's; an untouched prefill is left to the
+                // engine (round s40).
+                v.number = self.number.typed(self.alteration.is_some());
                 match &self.alteration {
                     // The engine works the Destination out again on saving (round s34).
                     Some(a) if self.draft.worked_out => {
@@ -456,6 +462,60 @@ impl StockJournalScreen {
             }
             Err(e) => self.notice = Some(JournalNotice::Error(e.to_string())),
         }
+    }
+
+    /// The number the engine predicts for the journal, once it has answered.
+    #[must_use]
+    pub fn predicted_number(&self) -> Option<&str> {
+        self.extras.number.as_deref()
+    }
+
+    /// Numbers the voucher as its type does (round s40): call with the type's numbering method.
+    #[must_use]
+    pub fn numbered(mut self, method: NumberingMethod) -> Self {
+        self.number = NumberBox::new(method);
+        if self.number.shows(false) && method == NumberingMethod::Manual {
+            self.focus = JournalField::Number;
+        }
+        self
+    }
+
+    /// Whether the head has a Voucher no. box: a new voucher of a Manual or Automatic (Manual
+    /// Override) type (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07).
+    #[must_use]
+    pub fn shows_number_box(&self) -> bool {
+        // The manufacturing journal (Ctrl+H) is built and numbered by the engine from its
+        // inputs, so it has no box.
+        self.mfg.is_none() && self.number.shows(self.alteration.is_some())
+    }
+
+    /// The line under the Voucher no. box of an Automatic (Manual Override) type, naming the
+    /// prefilled number.
+    #[must_use]
+    pub fn number_hint(&self) -> Option<String> {
+        self.number.hint(&self.type_name, self.alteration.is_some())
+    }
+
+    /// The number the page heading shows for a new voucher: `N<Auto>` for Multi-user Auto, the
+    /// box's number for a type with the box, the engine's next number otherwise. `None` when
+    /// altering (the title names the number then).
+    #[must_use]
+    pub fn number_heading(&self) -> Option<String> {
+        if self.alteration.is_some() {
+            return None;
+        }
+        self.number.heading(self.extras.number.as_deref())
+    }
+
+    /// The Voucher no. box as typed.
+    #[must_use]
+    pub fn number_text(&self) -> &str {
+        &self.number.text
+    }
+
+    /// Types `text` into the Voucher no. box.
+    pub fn set_number_text(&mut self, text: &str) {
+        text.clone_into(&mut self.number.text);
     }
 
     /// The voucher the user asked to save, once.
@@ -481,6 +541,7 @@ impl StockJournalScreen {
             CommandReply::Booked(_) => {
                 self.draft = JournalDraft::new(self.draft.type_id, self.draft.date_text.clone());
                 self.extras.forget_number();
+                self.number.clear();
                 self.notice = Some(JournalNotice::Info("Saved. Next stock journal.".to_owned()));
                 if let Some(m) = self.mfg.as_mut() {
                     *m = MfgState::default();
@@ -509,7 +570,8 @@ impl StockJournalScreen {
     pub fn submit(&mut self, masters: &Masters, field: JournalField) {
         self.focus = field;
         let next = match field {
-            JournalField::Date => {
+            JournalField::Date if self.shows_number_box() => JournalField::Number,
+            JournalField::Date | JournalField::Number => {
                 if self.mfg.is_some() {
                     JournalField::Mfg(MfgField::Product)
                 } else {
@@ -867,6 +929,7 @@ impl StockJournalScreen {
             }
             JournalField::AddAmount(_)
             | JournalField::Date
+            | JournalField::Number
             | JournalField::BatchMfg(..)
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
@@ -920,6 +983,8 @@ impl StockJournalScreen {
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
+        self.number
+            .prefill(self.extras.number.as_deref(), self.alteration.is_some());
     }
 
     /// Sends a save request to the worker, and polls the one out.

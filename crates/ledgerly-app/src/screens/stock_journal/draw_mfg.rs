@@ -416,6 +416,7 @@ impl StockJournalScreen {
             JournalField::Mfg(MfgField::Rate(i)) => Some(i),
             JournalField::Mfg(_)
             | JournalField::Date
+            | JournalField::Number
             | JournalField::Item(..)
             | JournalField::Godown(..)
             | JournalField::Batch(..)
@@ -473,6 +474,7 @@ impl StockJournalScreen {
             JournalField::Mfg(MfgField::AddLedger(i) | MfgField::AddAmount(i)) => Some(i),
             JournalField::Mfg(_)
             | JournalField::Date
+            | JournalField::Number
             | JournalField::Item(..)
             | JournalField::Godown(..)
             | JournalField::Batch(..)

@@ -21,13 +21,14 @@ pub use draft::{CountDraft, CountError, CountRow};
 use egui::Ui;
 use ledgerly_api::StockPosition;
 use ledgerly_core::{Date, Decimal, FinancialYear, Outcome, Qty, VoucherTypeId};
-use ledgerly_model::{BaseVoucherKind, Books, Masters};
+use ledgerly_model::{BaseVoucherKind, Books, Masters, NumberingMethod};
 
 use crate::i18n::Tr;
 use crate::keymap::{self, Action, Keymap};
 use crate::screen::KeyHint;
 use crate::screens::create_on_top::{CreateOnTop, OnTop};
 use crate::screens::item_invoice::extras::Extras;
+use crate::screens::number_box::NumberBox;
 use crate::screens::stock_alter::{self, StockAlteration};
 use crate::screens::stock_journal::asks_godown;
 use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
@@ -40,6 +41,8 @@ use crate::{AppCtx, Screen, ScreenAction};
 pub enum CountField {
     /// The date.
     Date,
+    /// The Voucher no. box of a Manual or Automatic (Manual Override) type (round s40).
+    Number,
     /// The item of a row.
     Item(usize),
     /// The godown of a row (a company with more than one godown).
@@ -106,6 +109,8 @@ pub struct PhysicalStockScreen {
     held_ticket: Option<(Date, Ticket<HeldReply>)>,
     /// The saved count this screen alters (round s33), with the draft it opened as.
     alteration: Option<Box<StockAlteration<CountDraft>>>,
+    /// The Voucher no. box (round s40, the `number_box` module).
+    number: NumberBox,
 }
 
 impl std::fmt::Debug for PhysicalStockScreen {
@@ -146,12 +151,9 @@ impl PhysicalStockScreen {
                 "the company has no active Physical Stock voucher type",
             ));
         };
-        Ok(Outcome::Value(Self::for_type(
-            vt.id,
-            vt.name.clone(),
-            fy,
-            today,
-        )))
+        Ok(Outcome::Value(
+            Self::for_type(vt.id, vt.name.clone(), fy, today).numbered(vt.numbering.method),
+        ))
     }
 
     /// A new count of voucher type `type_id`, called `type_name`.
@@ -182,6 +184,7 @@ impl PhysicalStockScreen {
             held: None,
             held_ticket: None,
             alteration: None,
+            number: NumberBox::new(NumberingMethod::Automatic),
         }
     }
 
@@ -326,7 +329,10 @@ impl PhysicalStockScreen {
     /// ([`Self::take_save_request`]).
     pub fn save(&mut self, masters: &Masters) {
         match self.draft.build(masters, self.fy) {
-            Ok(v) => {
+            Ok(mut v) => {
+                // A number typed in the box is the voucher's; an untouched prefill is left to
+                // the engine (round s40).
+                v.number = self.number.typed(self.alteration.is_some());
                 self.outbox = Some(match &self.alteration {
                     Some(a) => stock_alter::merged(&a.stored, &v),
                     None => v,
@@ -335,6 +341,52 @@ impl PhysicalStockScreen {
             }
             Err(e) => self.notice = Some(CountNotice::Error(e.to_string())),
         }
+    }
+
+    /// Numbers the voucher as its type does (round s40): call with the type's numbering method.
+    #[must_use]
+    pub fn numbered(mut self, method: NumberingMethod) -> Self {
+        self.number = NumberBox::new(method);
+        if self.number.shows(false) && method == NumberingMethod::Manual {
+            self.focus = CountField::Number;
+        }
+        self
+    }
+
+    /// Whether the head has a Voucher no. box: a new voucher of a Manual or Automatic (Manual
+    /// Override) type (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07).
+    #[must_use]
+    pub fn shows_number_box(&self) -> bool {
+        self.number.shows(self.alteration.is_some())
+    }
+
+    /// The line under the Voucher no. box of an Automatic (Manual Override) type, naming the
+    /// prefilled number.
+    #[must_use]
+    pub fn number_hint(&self) -> Option<String> {
+        self.number.hint(&self.type_name, self.alteration.is_some())
+    }
+
+    /// The number the page heading shows for a new voucher: `N<Auto>` for Multi-user Auto, the
+    /// box's number for a type with the box, the engine's next number otherwise. `None` when
+    /// altering (the title names the number then).
+    #[must_use]
+    pub fn number_heading(&self) -> Option<String> {
+        if self.alteration.is_some() {
+            return None;
+        }
+        self.number.heading(self.extras.number.as_deref())
+    }
+
+    /// The Voucher no. box as typed.
+    #[must_use]
+    pub fn number_text(&self) -> &str {
+        &self.number.text
+    }
+
+    /// Types `text` into the Voucher no. box.
+    pub fn set_number_text(&mut self, text: &str) {
+        text.clone_into(&mut self.number.text);
     }
 
     /// The voucher the user asked to save, once.
@@ -355,6 +407,7 @@ impl PhysicalStockScreen {
             CommandReply::Booked(_) => {
                 self.draft = CountDraft::new(self.draft.type_id, self.draft.date_text.clone());
                 self.extras.forget_number();
+                self.number.clear();
                 self.held = None;
                 self.notice = Some(CountNotice::Info(
                     "Saved. Next physical stock voucher.".to_owned(),
@@ -380,7 +433,8 @@ impl PhysicalStockScreen {
     pub fn submit(&mut self, masters: &Masters, field: CountField) {
         self.focus = field;
         let next = match field {
-            CountField::Date => CountField::Item(0),
+            CountField::Date if self.shows_number_box() => CountField::Number,
+            CountField::Date | CountField::Number => CountField::Item(0),
             CountField::Item(i) => {
                 if self.pick_item(masters, i) {
                     if asks_godown(masters) {
@@ -612,6 +666,7 @@ impl PhysicalStockScreen {
                 Some(_) | None => Vec::new(),
             },
             CountField::Date
+            | CountField::Number
             | CountField::Counted(..)
             | CountField::SpreadGodown(..)
             | CountField::SpreadQty(..)
@@ -655,6 +710,8 @@ impl PhysicalStockScreen {
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
+        self.number
+            .prefill(self.extras.number.as_deref(), self.alteration.is_some());
     }
 
     /// Asks the engine for the quantities held at the end of the day before the count's date:

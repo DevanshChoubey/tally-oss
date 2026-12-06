@@ -1967,9 +1967,14 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   number. The box sits in the head's last row as Manual's already did (the mock puts it beside the
   date). Mock `sales-invoice.manual-override`, `sales-invoice.multi-user`; tests
   `tests/s40_invoice_number.rs`.
-- **FIX** Automatic (Manual Override) and Multi-user Auto on the stock journal, stock note and
-  physical stock screens: they number as Automatic (no box to type over, no `<Auto>` heading).
-  Mock `stock-journal.*`, `stock-note.*` and `physical-stock.manual-override` / `.multi-user`.
+  **FIXED (round s40)** Automatic (Manual Override), Multi-user Auto and Manual on the stock
+  journal, the stock notes (delivery and receipt notes, rejections, orders) and the physical stock,
+  from the same page: the Voucher no. box beside the date for Manual and the override (prefilled
+  with the engine's next number and its line), a typed number saved as typed, `N<Auto>` in the
+  heading for Multi-user Auto; a note's own tracking or order number follows a typed number.
+  Ours: the manufacturing journal (Ctrl+H) has no box, because the engine builds and numbers it
+  from its inputs. Mock `stock-journal.manual-override`, `stock-note.manual-override`,
+  `physical-stock.manual-override` and their `.multi-user`; tests `tests/s40_stock_number.rs`.
   **NOT BUILT (round s38)** Prefix and Suffix Details by Applicable From date and Restart
   numbering's Applicable From: the page says only "Enter the Applicable From date", "Enter the
   Prefix Details and Suffix Details", "Enter the Starting Number, if you want to restart the
