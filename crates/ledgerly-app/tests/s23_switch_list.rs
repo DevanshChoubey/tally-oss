@@ -37,6 +37,7 @@ fn company(name: &str, kind: EntityKind, state: u8) -> Company {
         entity_kind: kind,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     }
 }
 

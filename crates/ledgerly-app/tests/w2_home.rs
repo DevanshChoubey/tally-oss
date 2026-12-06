@@ -104,6 +104,7 @@ fn books_without_vouchers() -> Books {
             entity_kind: EntityKind::Company,
             features: Features::default(),
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         },
         masters: Masters::default(),
         vouchers: std::collections::BTreeMap::new().into(),

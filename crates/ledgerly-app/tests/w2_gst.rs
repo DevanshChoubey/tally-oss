@@ -56,6 +56,7 @@ fn books_with_vouchers(dates: &[time::Date]) -> Books {
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     };
     let mut vouchers = BTreeMap::new();
     for (n, on) in dates.iter().enumerate() {

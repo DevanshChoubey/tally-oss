@@ -1085,6 +1085,7 @@ impl Screen for StockJournalScreen {
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        crate::keymap::follow_company(&mut self.keymap, ctx.books.as_ref());
         self.tr = ctx.tr.clone();
         let on_top = self.confirm_discard || self.create.is_some();
         if self.type_ahead.lost_keyboard(ui.ctx(), on_top) {

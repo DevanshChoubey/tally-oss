@@ -133,6 +133,7 @@ fn company(composition: bool, gst: bool) -> Company {
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Warn,
+        keyboard_preset: None,
     }
 }
 

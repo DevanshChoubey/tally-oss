@@ -101,6 +101,7 @@ fn api(name: &str, tier: AiTier, provider: Option<FixedAnswers>) -> Api {
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     };
     let mut api = Api::create(
         &path,

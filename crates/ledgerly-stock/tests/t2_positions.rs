@@ -140,6 +140,7 @@ fn books(items: Vec<StockItem>, moves: Vec<StockMove>) -> Books {
             entity_kind: EntityKind::Company,
             features: Features::default(),
             negative_stock: NegativeStockPolicy::Allow,
+            keyboard_preset: None,
         },
         masters,
         vouchers: BTreeMap::new().into(),

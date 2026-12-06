@@ -113,6 +113,7 @@ fn books() -> Books {
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     };
     let mut bank = plain(LedgerId(3), "HDFC Current", ReservedGroup::BankAccounts);
     bank.bank = Some(BankDetails {

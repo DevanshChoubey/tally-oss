@@ -196,7 +196,7 @@ impl Default for UnitDraft {
 }
 
 /// A voucher type's alteration form (round s35). Only "Print voucher after saving" is edited:
-/// numbering rules and series have no verified behaviour yet, so the rest is shown, not changed,
+/// numbering rules and series are not built here yet, so the rest is shown, not changed,
 /// and a new voucher type is not made here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoucherTypeDraft {
@@ -366,7 +366,7 @@ impl MasterDraft {
             }
             MasterKind::VoucherType => Outcome::unsupported(
                 "voucher type form",
-                "numbering rules and series have no verified behaviour yet, so voucher types \
+                "numbering rules and series are not built here yet, so voucher types \
                  are listed but not edited here",
             ),
             MasterKind::Batch => Outcome::unsupported(
@@ -1157,7 +1157,7 @@ fn build_voucher_type(
     let Some(id) = editing else {
         return Err(unsupported(
             "voucher type form",
-            "numbering rules and series have no verified behaviour yet, so a voucher type is \
+            "numbering rules and series are not built here yet, so a voucher type is \
              altered here but not created",
         ));
     };

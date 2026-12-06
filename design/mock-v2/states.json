@@ -1897,6 +1897,13 @@
    "description": "Full keyboard map with the classic accountant keys preset."
   },
   {
+   "id": "keys.standard-in-use",
+   "kind": "happy",
+   "hash": "screen=keys&state=standard-in-use",
+   "title": "Keyboard map, standard keys in use",
+   "description": "Ctrl+A on the standard tab: this company now uses the standard desktop keys."
+  },
+  {
    "id": "keys.standard",
    "kind": "happy",
    "hash": "screen=keys&state=standard",

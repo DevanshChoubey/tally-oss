@@ -47,6 +47,7 @@ fn setup() -> (tempfile::TempDir, Api) {
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     };
     let dir = tempfile::tempdir().unwrap();
     let api = Api::create(&dir.path().join("company.ledgerly"), &company, clock()).unwrap();

@@ -676,6 +676,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"review.default","kind":"happy","hash":"screen=review&state=default","title":"Review queue","description":"Every open proposal from every source in one list; J/K to move, Y/N to decide."},
  {"id":"review.empty","kind":"empty","hash":"screen=review&state=empty","title":"Review queue, empty","description":"Nothing waiting for review."},
  {"id":"keys.classic","kind":"happy","hash":"screen=keys&state=classic","title":"Keyboard map, classic preset","description":"Full keyboard map with the classic accountant keys preset."},
+ {"id":"keys.standard-in-use","kind":"happy","hash":"screen=keys&state=standard-in-use","title":"Keyboard map, standard keys in use","description":"Ctrl+A on the standard tab: this company now uses the standard desktop keys."},
  {"id":"keys.standard","kind":"happy","hash":"screen=keys&state=standard","title":"Keyboard map, standard preset","description":"Same map with the standard desktop preset (Ctrl+S, Ctrl+N)."},
  {"id":"setup.welcome","kind":"happy","hash":"screen=setup&state=welcome","title":"First run, welcome","description":"Create a company, import from another app, open a file or try the sample."},
  {"id":"setup.company","kind":"happy","hash":"screen=setup&state=company","title":"Setup, company details","description":"Name, GSTIN (fills state), financial year April to March, books begin date."},
@@ -3817,8 +3818,8 @@ SCREENS.masters={title:'Masters',default:'ledgers',
      ledger's GST details carry "Applicable for Reverse Charge", and a purchase through it is marked. GTA by road is SAC 996791
      at 5%, notified under 13/2017-CT(R) sl.1 (the bundled RCM pack). */
   /* Round s35: a voucher type's "Print voucher after saving" (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06:
-     enabling it opens the Voucher Printing screen for the voucher "once it is saved"). Numbering stays read-only here: it has no
-     verified behaviour yet, so only the option is altered. */
+     enabling it opens the Voucher Printing screen for the voucher "once it is saved"). Numbering, creating and deleting are not built yet
+     (PARITY-GAPS FIX), so only the option is altered. */
   if(st==='voucher-type-alter')return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
     <div class="fld span2"><label>Name</label><div class="ro">Journal</div></div><div class="fld"><label>Type of voucher</label><div class="ro">Journal</div></div><div class="fld"><label>Abbreviation</label><div class="ro">Jrnl</div></div>
     <div class="fld span2"><label>Method of voucher numbering</label><div class="ro">Automatic</div></div><div class="fld span2"><label for="ml-pas">Print voucher after saving</label><input id="ml-pas" value="Yes"></div></div>
@@ -3909,14 +3910,17 @@ const KEYMAP=[
  ['Lists and queues',[['J / ↓','J / ↓','Next'],['K / ↑','K / ↑','Previous'],['Y','Y','Accept selected'],['N','N','Reject selected'],['E','E','Edit selected'],['X','X','Explain (2B)']]],
  ['View',[['Ctrl+Shift+L','Ctrl+Shift+L','Theme: light, dark, high contrast'],['Hold Alt','Hold Alt','Show Alt keys in the key bar'],['Hold Ctrl','Hold Ctrl','Show Ctrl keys']]]];
 SCREENS.keys={title:'Keyboard map',default:'classic',
- render(st){const c=st!=='standard';
+ /* Round s35: the preset is kept per company (Company.keyboard_preset). Ctrl+A on a tab uses that preset for the open company;
+    the line under the note says which keys are in use. Ledgerly's own feature (spec section 7). */
+ render(st){const c=st!=='standard'&&st!=='standard-in-use';const inUse=st==='standard-in-use'?'Standard desktop keys':'Classic accountant keys';const same=(st==='standard-in-use')||(c);
   return phead([['Home',hashFor('home')],['Keyboard map']],'Keyboard map','Every action has a key. The bar at the bottom always shows the keys for this screen.',
    `<div class="tabs" style="margin:0;border:0"><button aria-selected="${c}" data-go="${hashFor('keys','classic')}">Classic accountant keys ${kb('1')}</button><button aria-selected="${!c}" data-go="${hashFor('keys','standard')}">Standard desktop keys ${kb('2')}</button></div>`)+
-   `<p class="meta" style="margin-bottom:12px">${c?'Classic keeps the function keys accountants already use: F8 sales, F5 payment, Ctrl+A save, Enter to move on.':'Standard uses common desktop shortcuts such as Ctrl+S. Function keys still work as aliases.'} Change the preset in Settings; you can also rebind single keys.</p>
+   `<p class="meta" style="margin-bottom:12px">${c?'Classic keeps the function keys accountants already use: F8 sales, F5 payment, Ctrl+A save, Enter to move on.':'Standard uses common desktop shortcuts such as Ctrl+S. Function keys still work as aliases.'}</p>
+   <p class="meta" style="margin:-8px 0 12px">Keys in use for this company: ${inUse}.${same?'':' Ctrl+A uses these keys instead.'}</p>
    <div class="kmap">${KEYMAP.map(([g,rows])=>`<div class="card pad"><h3>${g}</h3><table><tbody>${rows.map(r=>`<tr><td>${(c?r[0]:r[1]).split(' / ').map(x=>kb(x)).join(' ')}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div>`},
- key(k){if(isTyping())return false;if(k==='1'){go(hashFor('keys','classic'));return true}if(k==='2'){go(hashFor('keys','standard'));return true}return false},
+ key(k,e,st){if(isTyping())return false;if(k==='1'){go(hashFor('keys','classic'));return true}if(k==='2'){go(hashFor('keys',st==='standard-in-use'?'standard-in-use':'standard'));return true}if(k==='Ctrl+A'&&st==='standard'){go(hashFor('keys','standard-in-use'));toast('Standard desktop keys are in use for this company.');return true}return false},
  back(){return hashFor('home')},
- keys(){return [['','Keyboard map'],['1','Classic'],['2','Standard'],['Esc','Back']]}
+ keys(st){return [['','Keyboard map'],['1','Classic'],['2','Standard'],...(st==='standard'?[['Ctrl+A','Use these keys']]:[]),['Esc','Back']]}
 };
 
 /* ---------- first run and company setup ---------- */

@@ -1,7 +1,7 @@
 //! Round s35: a voucher type is altered from Masters, for its "Print voucher after saving" option
 //! (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06: the option opens the Voucher
 //! Printing screen for the voucher "once it is saved"). Mock state `masters.voucher-type-alter`.
-//! Numbering has no verified behaviour yet, so only the option changes; creating and deleting a
+//! Numbering is not built here yet (PARITY-GAPS FIX), so only the option changes; creating and deleting a
 //! voucher type stay refused (`u6_masters::unsupported_cases_say_so`).
 #![allow(
     clippy::unwrap_used,

@@ -146,6 +146,7 @@ fn books_with(opening: SignedAmount, bank: bool, vouchers: Vec<Voucher>) -> Book
         entity_kind: EntityKind::Proprietorship,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Warn,
+        keyboard_preset: None,
     };
     let mut masters = Masters::default();
     masters.ledgers.insert(BANK, ledger(BANK, bank, opening));

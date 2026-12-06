@@ -1,6 +1,6 @@
 # App against mock
 
-1401 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1404 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -142,7 +142,6 @@
 | light | import.checked | 0.5848 |
 | hc | ai.quick-entry.accepted | 0.5850 |
 | light | ai.review.default | 0.5859 |
-| hc | keys.standard | 0.5864 |
 | hc | profit-and-loss.print-saved | 0.5867 |
 | hc | balance-sheet.provisional | 0.5869 |
 | hc | purchase.validation-error | 0.5871 |
@@ -178,7 +177,6 @@
 | hc | ai.ask.result | 0.5943 |
 | light | payroll.salary-tax-pay-no-mode | 0.5948 |
 | hc | balance-sheet.voucher | 0.5949 |
-| hc | keys.classic | 0.5949 |
 | hc | home.theme-menu | 0.5950 |
 | hc | balance-sheet.voucher-irn-cancel | 0.5954 |
 | light | payroll.form138-refused | 0.5956 |
@@ -261,6 +259,7 @@
 | dark | gst.unpaid-bills | 0.6129 |
 | dark | backup.restore | 0.6129 |
 | dark | backup.restore-refused | 0.6130 |
+| hc | keys.standard | 0.6131 |
 | light | bank.create-voucher | 0.6140 |
 | hc | godown-summary.detailed | 0.6141 |
 | hc | ca.sheet-import | 0.6151 |
@@ -275,6 +274,7 @@
 | dark | payroll.salary-refused | 0.6166 |
 | hc | hi.gst.gstr1 | 0.6166 |
 | light | import.refused | 0.6167 |
+| hc | keys.standard-in-use | 0.6180 |
 | light | ai.purchase-bill.ledger-lines | 0.6183 |
 | dark | import.pulled-again | 0.6191 |
 | light | import.no-company | 0.6192 |
@@ -318,6 +318,7 @@
 | light | tds.tcs-role | 0.6261 |
 | hc | gst.recon-explain | 0.6266 |
 | hc | hi.sales-invoice.default | 0.6268 |
+| hc | keys.classic | 0.6268 |
 | hc | sales-invoice.default | 0.6268 |
 | light | sales-invoice.batch-allocation | 0.6272 |
 | hc | hi.home.default | 0.6275 |
@@ -400,7 +401,6 @@
 | light | tds.tcs-details | 0.6431 |
 | hc | credit-note.validation-error | 0.6433 |
 | dark | balance-sheet.voucher-irn-recorded | 0.6436 |
-| light | keys.standard | 0.6437 |
 | dark | hi.import.file-missing-choice | 0.6443 |
 | dark | profit-and-loss.provisional | 0.6445 |
 | dark | backup.restored | 0.6446 |
@@ -417,7 +417,6 @@
 | dark | hi.masters.ledgers | 0.6459 |
 | light | balance-sheet.voucher-einvoice-exported | 0.6459 |
 | hc | tds.details | 0.6460 |
-| dark | keys.standard | 0.6460 |
 | hc | masters.item-standard-price | 0.6464 |
 | dark | balance-sheet.voucher-irn-mismatch | 0.6466 |
 | dark | day-book.type-list | 0.6469 |
@@ -453,14 +452,12 @@
 | light | import.port-error | 0.6542 |
 | dark | import.validation-error | 0.6543 |
 | hc | sales-invoice.b2c | 0.6546 |
-| light | keys.classic | 0.6551 |
 | hc | palette.search | 0.6555 |
 | dark | home.gst-unsupported | 0.6557 |
 | light | tds.statement-written | 0.6558 |
 | hc | journal.tds | 0.6563 |
 | light | import.validation-error | 0.6564 |
 | light | home.theme-menu | 0.6565 |
-| dark | keys.classic | 0.6567 |
 | dark | balance-sheet.voucher-ewb-cancel | 0.6568 |
 | dark | payroll.statutory | 0.6572 |
 | light | balance-sheet.default | 0.6575 |
@@ -517,6 +514,7 @@
 | dark | import.checking | 0.6679 |
 | hc | cash-flow.default | 0.6681 |
 | hc | home.loading | 0.6683 |
+| light | keys.standard | 0.6685 |
 | hc | sales-invoice.saved | 0.6685 |
 | light | godown-summary.detailed | 0.6689 |
 | dark | profit-and-loss.print-busy | 0.6690 |
@@ -534,8 +532,10 @@
 | light | gst.gstr1-correction | 0.6712 |
 | light | sales-invoice.b2c | 0.6717 |
 | hc | sales-invoice.no-gst-as-voucher | 0.6721 |
+| dark | keys.standard | 0.6722 |
 | hc | payment.overdraft | 0.6725 |
 | dark | balance-sheet.voucher-price-level | 0.6727 |
+| light | keys.standard-in-use | 0.6729 |
 | light | tds.details | 0.6729 |
 | hc | journal.print-preview | 0.6731 |
 | light | profit-and-loss.print-failed | 0.6731 |
@@ -546,6 +546,7 @@
 | dark | balance-sheet.voucher-ewb-partb | 0.6753 |
 | dark | balance-sheet.voucher-irn-cancelled | 0.6757 |
 | hc | balance-sheet.voucher-preclose | 0.6760 |
+| dark | keys.standard-in-use | 0.6765 |
 | hc | payroll.pay-head-computed | 0.6765 |
 | hc | outstanding.receivables | 0.6766 |
 | light | backup.backed-up | 0.6768 |
@@ -584,6 +585,7 @@
 | light | hi.home.default | 0.6839 |
 | dark | profit-and-loss.print-failed | 0.6842 |
 | hc | payroll.settings-new | 0.6842 |
+| light | keys.classic | 0.6845 |
 | light | price-list.validation-error | 0.6846 |
 | hc | purchase.reverse-charge-no-date | 0.6846 |
 | hc | payroll.settings | 0.6848 |
@@ -601,6 +603,7 @@
 | dark | ca.sheet-import | 0.6875 |
 | light | ai.quick-entry.accepted | 0.6875 |
 | light | payroll.settings-view | 0.6875 |
+| dark | keys.classic | 0.6875 |
 | hc | tds.challans | 0.6876 |
 | light | einvoice.default | 0.6882 |
 | dark | hi.home.default | 0.6894 |
@@ -3062,18 +3065,6 @@ SSIM 0.5859
 </tr>
 </table>
 
-## hc / keys.standard
-
-SSIM 0.5864
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/keys.standard.webp" width="480" alt="mock hc keys.standard"></td>
-<td><img src="app-captures/hc/keys.standard.webp" width="480" alt="app hc keys.standard"></td>
-</tr>
-</table>
-
 ## hc / profit-and-loss.print-saved
 
 SSIM 0.5867
@@ -3491,18 +3482,6 @@ SSIM 0.5949
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.voucher.webp" width="480" alt="mock hc balance-sheet.voucher"></td>
 <td><img src="app-captures/hc/balance-sheet.voucher.webp" width="480" alt="app hc balance-sheet.voucher"></td>
-</tr>
-</table>
-
-## hc / keys.classic
-
-SSIM 0.5949
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/keys.classic.webp" width="480" alt="mock hc keys.classic"></td>
-<td><img src="app-captures/hc/keys.classic.webp" width="480" alt="app hc keys.classic"></td>
 </tr>
 </table>
 
@@ -4490,6 +4469,18 @@ SSIM 0.6130
 </tr>
 </table>
 
+## hc / keys.standard
+
+SSIM 0.6131
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/keys.standard.webp" width="480" alt="mock hc keys.standard"></td>
+<td><img src="app-captures/hc/keys.standard.webp" width="480" alt="app hc keys.standard"></td>
+</tr>
+</table>
+
 ## light / bank.create-voucher
 
 SSIM 0.6140
@@ -4655,6 +4646,18 @@ SSIM 0.6167
 <tr>
 <td><img src="mock-v2/captures/states/light/import.refused.webp" width="480" alt="mock light import.refused"></td>
 <td><img src="app-captures/light/import.refused.webp" width="480" alt="app light import.refused"></td>
+</tr>
+</table>
+
+## hc / keys.standard-in-use
+
+SSIM 0.6180
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/keys.standard-in-use.webp" width="480" alt="mock hc keys.standard-in-use"></td>
+<td><img src="app-captures/hc/keys.standard-in-use.webp" width="480" alt="app hc keys.standard-in-use"></td>
 </tr>
 </table>
 
@@ -5171,6 +5174,18 @@ SSIM 0.6268
 <tr>
 <td><img src="mock-v2/captures/states/hc/hi.sales-invoice.default.webp" width="480" alt="mock hc hi.sales-invoice.default"></td>
 <td><img src="app-captures/hc/hi.sales-invoice.default.webp" width="480" alt="app hc hi.sales-invoice.default"></td>
+</tr>
+</table>
+
+## hc / keys.classic
+
+SSIM 0.6268
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/keys.classic.webp" width="480" alt="mock hc keys.classic"></td>
+<td><img src="app-captures/hc/keys.classic.webp" width="480" alt="app hc keys.classic"></td>
 </tr>
 </table>
 
@@ -6158,18 +6173,6 @@ SSIM 0.6436
 </tr>
 </table>
 
-## light / keys.standard
-
-SSIM 0.6437
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/keys.standard.webp" width="480" alt="mock light keys.standard"></td>
-<td><img src="app-captures/light/keys.standard.webp" width="480" alt="app light keys.standard"></td>
-</tr>
-</table>
-
 ## dark / hi.import.file-missing-choice
 
 SSIM 0.6443
@@ -6359,18 +6362,6 @@ SSIM 0.6460
 <tr>
 <td><img src="mock-v2/captures/states/hc/tds.details.webp" width="480" alt="mock hc tds.details"></td>
 <td><img src="app-captures/hc/tds.details.webp" width="480" alt="app hc tds.details"></td>
-</tr>
-</table>
-
-## dark / keys.standard
-
-SSIM 0.6460
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/keys.standard.webp" width="480" alt="mock dark keys.standard"></td>
-<td><img src="app-captures/dark/keys.standard.webp" width="480" alt="app dark keys.standard"></td>
 </tr>
 </table>
 
@@ -6794,18 +6785,6 @@ SSIM 0.6546
 </tr>
 </table>
 
-## light / keys.classic
-
-SSIM 0.6551
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/keys.classic.webp" width="480" alt="mock light keys.classic"></td>
-<td><img src="app-captures/light/keys.classic.webp" width="480" alt="app light keys.classic"></td>
-</tr>
-</table>
-
 ## hc / palette.search
 
 SSIM 0.6555
@@ -6875,18 +6854,6 @@ SSIM 0.6565
 <tr>
 <td><img src="mock-v2/captures/states/light/home.theme-menu.webp" width="480" alt="mock light home.theme-menu"></td>
 <td><img src="app-captures/light/home.theme-menu.webp" width="480" alt="app light home.theme-menu"></td>
-</tr>
-</table>
-
-## dark / keys.classic
-
-SSIM 0.6567
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/keys.classic.webp" width="480" alt="mock dark keys.classic"></td>
-<td><img src="app-captures/dark/keys.classic.webp" width="480" alt="app dark keys.classic"></td>
 </tr>
 </table>
 
@@ -7562,6 +7529,18 @@ SSIM 0.6683
 </tr>
 </table>
 
+## light / keys.standard
+
+SSIM 0.6685
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/keys.standard.webp" width="480" alt="mock light keys.standard"></td>
+<td><img src="app-captures/light/keys.standard.webp" width="480" alt="app light keys.standard"></td>
+</tr>
+</table>
+
 ## hc / sales-invoice.saved
 
 SSIM 0.6685
@@ -7766,6 +7745,18 @@ SSIM 0.6721
 </tr>
 </table>
 
+## dark / keys.standard
+
+SSIM 0.6722
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/keys.standard.webp" width="480" alt="mock dark keys.standard"></td>
+<td><img src="app-captures/dark/keys.standard.webp" width="480" alt="app dark keys.standard"></td>
+</tr>
+</table>
+
 ## hc / payment.overdraft
 
 SSIM 0.6725
@@ -7787,6 +7778,18 @@ SSIM 0.6727
 <tr>
 <td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-price-level.webp" width="480" alt="mock dark balance-sheet.voucher-price-level"></td>
 <td><img src="app-captures/dark/balance-sheet.voucher-price-level.webp" width="480" alt="app dark balance-sheet.voucher-price-level"></td>
+</tr>
+</table>
+
+## light / keys.standard-in-use
+
+SSIM 0.6729
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/keys.standard-in-use.webp" width="480" alt="mock light keys.standard-in-use"></td>
+<td><img src="app-captures/light/keys.standard-in-use.webp" width="480" alt="app light keys.standard-in-use"></td>
 </tr>
 </table>
 
@@ -7907,6 +7910,18 @@ SSIM 0.6760
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-preclose.webp" width="480" alt="mock hc balance-sheet.voucher-preclose"></td>
 <td><img src="app-captures/hc/balance-sheet.voucher-preclose.webp" width="480" alt="app hc balance-sheet.voucher-preclose"></td>
+</tr>
+</table>
+
+## dark / keys.standard-in-use
+
+SSIM 0.6765
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/keys.standard-in-use.webp" width="480" alt="mock dark keys.standard-in-use"></td>
+<td><img src="app-captures/dark/keys.standard-in-use.webp" width="480" alt="app dark keys.standard-in-use"></td>
 </tr>
 </table>
 
@@ -8366,6 +8381,18 @@ SSIM 0.6842
 </tr>
 </table>
 
+## light / keys.classic
+
+SSIM 0.6845
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/keys.classic.webp" width="480" alt="mock light keys.classic"></td>
+<td><img src="app-captures/light/keys.classic.webp" width="480" alt="app light keys.classic"></td>
+</tr>
+</table>
+
 ## light / price-list.validation-error
 
 SSIM 0.6846
@@ -8567,6 +8594,18 @@ SSIM 0.6875
 <tr>
 <td><img src="mock-v2/captures/states/light/payroll.settings-view.webp" width="480" alt="mock light payroll.settings-view"></td>
 <td><img src="app-captures/light/payroll.settings-view.webp" width="480" alt="app light payroll.settings-view"></td>
+</tr>
+</table>
+
+## dark / keys.classic
+
+SSIM 0.6875
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/keys.classic.webp" width="480" alt="mock dark keys.classic"></td>
+<td><img src="app-captures/dark/keys.classic.webp" width="480" alt="app dark keys.classic"></td>
 </tr>
 </table>
 

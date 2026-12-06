@@ -264,6 +264,17 @@ const COMPANY_KEYS: [(Key, &str, &str); 10] = [
 ];
 
 impl Shell {
+    /// Takes the open company's own keyboard preset (round s35). A name no preset has is said,
+    /// not guessed, and the keys stay as they are.
+    fn follow_company_keys(&mut self) {
+        keymap::follow_company(&mut self.keymap, self.app_ctx.books.as_ref());
+        if let Some(b) = self.app_ctx.books.as_ref()
+            && let Err(e) = keymap::preset(keymap::company_preset(&b.company))
+        {
+            self.notice = Some(e.to_string());
+        }
+    }
+
     /// A shell with one tab showing `root`, in the light theme, with the full sidebar.
     #[must_use]
     pub fn new(root: Box<dyn Screen>) -> Self {
@@ -749,6 +760,7 @@ impl Shell {
             BooksReply::Loaded(books) => {
                 self.app_ctx.books = Some(*books);
                 self.books_problem = None;
+                self.follow_company_keys();
             }
             BooksReply::Unsupported(u) => {
                 self.app_ctx.books = None;

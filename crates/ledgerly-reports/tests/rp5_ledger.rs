@@ -140,6 +140,7 @@ fn books() -> Books {
             entity_kind: EntityKind::Proprietorship,
             features: Features::default(),
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         },
         masters,
         vouchers: BTreeMap::new().into(),

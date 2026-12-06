@@ -120,6 +120,7 @@ fn books(vouchers: Vec<Voucher>) -> Books {
                 ..Features::default()
             },
             negative_stock: NegativeStockPolicy::Warn,
+            keyboard_preset: None,
         },
         masters,
         vouchers: vouchers.into_iter().map(|v| (v.id, v)).collect(),

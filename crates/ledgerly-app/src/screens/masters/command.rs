@@ -12,8 +12,8 @@ use ledgerly_model::MasterSnapshot;
 
 use super::{MasterKind, MasterRef, MasterRequest};
 
-/// Why voucher types cannot be created or deleted from this screen yet: numbering rules and series
-/// have no verified behaviour. An existing type is altered (its print-after-saving option).
+/// Why voucher types cannot be created or deleted from this screen yet: creating, deleting and
+/// numbering are not built yet (PARITY-GAPS FIX). An existing type is altered (its print-after-saving option).
 const VOUCHER_TYPES_NOT_YET: &str =
     "voucher types cannot be created or deleted from this screen yet";
 

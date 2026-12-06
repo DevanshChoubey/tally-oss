@@ -1406,10 +1406,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 ## Setup (`setup.*`)
 
-- **FIX** keyboard presets: nothing stores a preset per company, so every company uses the
-  classic keys. Since round s29 (UX review F-05) setup has no Keyboard step at all, in the mock and
-  the app; the step comes back when a preset can be stored (docs/interface-requests.md, S4).
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s35)** keyboard presets per company: `Company::keyboard_preset` stores the
+  company's preset (none means classic, spec section 7). On the Keyboard map, the Save key of the
+  keys in use makes the shown tab the company's preset (mock `keys.standard`, then
+  `keys.standard-in-use`); the shell, voucher entry, item invoice and the stock screens follow it,
+  so a company on the standard keys saves with Ctrl+S and leaves Ctrl+A to text fields
+  (`tests/s35_keyboard_preset.rs`). A stored name no preset has is said in the shell, not guessed.
+  **FIX** setup's Keyboard step (removed in round s29, UX review F-05) is not back: a new company
+  starts on classic and changes on the Keyboard map. Rebinding single keys is not built either.
 - Fixed in s23: the Backup step stores its folder (empty means `Backups` beside the file) with a
   Daily schedule and 7 restorable versions, the defaults of help.tallysolutions.com/local-backup/
   (read 2026-11-27); the other choices are on Backups and updates.
@@ -1848,11 +1852,18 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   off), Masters alters a voucher type for this option (mock `masters.voucher-type-alter`), and both
   entry screens open the saved voucher's preview after Ctrl+A as Ctrl+P would
   (`tests/s35_print_after_save.rs`, `tests/s35_voucher_type_alter.rs`).
-  **DELIBERATE** the rest of the voucher-type form (numbering, series, the type's other options) is
-  shown, not edited, and a voucher type is still not created or deleted in Masters: numbering rules
-  have no verified behaviour, and a wrong series would give wrong voucher numbers. An accounting
-  invoice previews as "not printed" with the print crate's own reason (it has no item table to lay
-  out), so its type's option opens that answer.
+  **FIX (round s35, queued early: everyday masters work)** creating a voucher type, deleting one,
+  and editing its numbering and series are not built: Masters shows the rest of the form read-only.
+  The product documents them: creation (name, "Select type of voucher", which the new type inherits)
+  at help.tallysolutions.com/voucher-types-tally/ (read 2026-12-06), and the numbering methods
+  (Automatic, Automatic (Manual Override), Manual, Multi-User Auto, None), the additional numbering
+  details (starting number, width, prefill with zero, prefix and suffix each with an Applicable From
+  date), restart numbering (Applicable From, starting number, periodicity) and Renumber Vouchers
+  against Retain Original Voucher No. at help.tallysolutions.com/use-voucher-numbering-methods/
+  (read 2026-12-06). Deleting a voucher type is not on either page. Tests guard the series once
+  built.
+  An accounting invoice previews as "not printed" with the print crate's own reason (it has no item
+  table to lay out), so its type's option opens that answer.
 
 ## Accessibility, themes, keys
 

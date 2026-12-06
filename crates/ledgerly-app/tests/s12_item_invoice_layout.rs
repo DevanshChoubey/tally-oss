@@ -175,6 +175,7 @@ fn books() -> Books {
                 ..Features::default()
             },
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         },
         masters,
         vouchers: BTreeMap::new().into(),

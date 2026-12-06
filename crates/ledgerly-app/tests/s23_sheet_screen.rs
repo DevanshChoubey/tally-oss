@@ -41,6 +41,7 @@ fn company() -> Company {
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Allow,
+        keyboard_preset: None,
     }
 }
 

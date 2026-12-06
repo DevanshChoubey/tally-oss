@@ -152,6 +152,7 @@ fn base_books(features: Features) -> Books {
             entity_kind: EntityKind::Company,
             features,
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         },
         masters,
         vouchers: BTreeMap::new().into(),
