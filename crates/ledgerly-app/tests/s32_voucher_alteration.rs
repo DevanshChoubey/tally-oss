@@ -347,3 +347,89 @@ fn esc_on_an_untouched_alteration_leaves_without_asking_and_a_change_asks() {
     assert!(!screen.request_leave());
     assert!(screen.is_confirming_discard());
 }
+
+/// A sample payment or receipt whose account line carries a bank date and which opens for
+/// alteration: its id and that line's ledger and bank date.
+fn reconciled(books: &Books) -> (VoucherId, ledgerly_core::LedgerId, time::Date) {
+    books
+        .vouchers
+        .values()
+        .find_map(|v| {
+            let line = v
+                .ledger_lines
+                .iter()
+                .find(|l| l.bank.as_ref().is_some_and(|b| b.bank_date.is_some()))?;
+            let opens = matches!(
+                VoucherEntryScreen::alter(books, v.id, fy()),
+                Ok(Outcome::Value(_))
+            );
+            let date = line.bank.as_ref()?.bank_date?;
+            opens.then_some((v.id, line.ledger, date))
+        })
+        .unwrap_or_else(|| {
+            panic!("the sample has a reconciled payment or receipt that opens for alteration")
+        })
+}
+
+/// The product, on saving an altered reconciled voucher, asks whether to retain or remove the
+/// bank date (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06). The
+/// entry screen does not ask yet, so it never drops the bank date on its own: a changed mode on
+/// the same bank keeps it (the product's Retain), and a changed bank ledger is refused here
+/// instead of being saved unreconciled. Seen failing: the changed mode saved with no bank date,
+/// which the API would have taken as removing the match; with the drop check off, the new bank
+/// ledger was sent.
+#[test]
+fn a_reconciled_voucher_s_bank_date_is_never_dropped_by_the_entry_screen() {
+    let (_dir, api) = sample();
+    let b = books(&api);
+    let (id, bank, date) = reconciled(&b);
+    let stored = b.vouchers.get(&id).unwrap();
+    let then = stored
+        .ledger_lines
+        .iter()
+        .find(|l| l.ledger == bank)
+        .and_then(|l| l.bank.as_deref())
+        .unwrap();
+    let other = if then.instrument == ledgerly_model::InstrumentKind::Rtgs {
+        ledgerly_model::InstrumentKind::Imps
+    } else {
+        ledgerly_model::InstrumentKind::Rtgs
+    };
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("opens")
+    };
+    screen.choose_mode(other);
+    screen.save(&b.masters);
+    let sent = screen.take_save_request().unwrap();
+    let now = sent
+        .ledger_lines
+        .iter()
+        .find(|l| l.ledger == bank)
+        .and_then(|l| l.bank.as_deref())
+        .unwrap();
+    assert_eq!(now.instrument, other);
+    assert_eq!(now.bank_date, Some(date));
+
+    // Another bank ledger on the account line.
+    let other_bank = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.bank.is_some() && l.id != bank)
+        .unwrap();
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("opens")
+    };
+    for _ in 0..4 {
+        if screen.focus() == ledgerly_app::screens::voucher_entry::Field::Ledger(0) {
+            break;
+        }
+        screen.submit(&b.masters);
+    }
+    screen.set_ledger_text(0, &other_bank.name);
+    screen.submit(&b.masters);
+    screen.save(&b.masters);
+    assert_eq!(screen.take_save_request(), None);
+    let why = screen.error_text().unwrap_or_default().to_owned();
+    assert!(why.contains("reconciled"), "{why}");
+}

@@ -140,3 +140,39 @@ fn a_cheque_keeps_its_number_and_date() {
     assert_eq!(bank.instrument_number.as_deref(), Some("000117"));
     assert_eq!(bank.instrument_date, Some(date!(2025 - 09 - 04)));
 }
+
+/// A ledger with bank account details is a bank wherever it sits, as the TDS and payroll forms
+/// list it among the banks paid from: the draft takes its transaction type rather than refusing
+/// one the form asked for. Seen failing: refused as "not a bank ledger".
+#[test]
+fn a_ledger_with_bank_details_outside_the_bank_groups_takes_a_transaction_type() {
+    let (_dir, mut api) = august();
+    let mut l = ledger(
+        ledgerly_core::LedgerId(41),
+        "Cash credit account",
+        ledgerly_model::ReservedGroup::CurrentAssets,
+    );
+    l.bank = Some(ledgerly_model::BankDetails {
+        account_number: "000123".to_owned(),
+        ifsc: "SBIN0000001".to_owned(),
+        bank_name: "State Bank".to_owned(),
+        branch: "Pune".to_owned(),
+    });
+    assert!(matches!(
+        api.execute(Command::CreateLedger(l)).unwrap(),
+        Outcome::Value(_)
+    ));
+    let Outcome::Value(v) = draft(&api, &PaidFrom::bank(ledgerly_core::LedgerId(41), neft()))
+    else {
+        panic!("expected a draft");
+    };
+    let line = v
+        .ledger_lines
+        .iter()
+        .find(|l| l.ledger == ledgerly_core::LedgerId(41))
+        .unwrap();
+    assert_eq!(
+        line.bank.as_ref().map(|b| b.instrument),
+        Some(InstrumentKind::Neft)
+    );
+}

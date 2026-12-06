@@ -684,7 +684,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   voucher stays refused, as that page says nothing of either.
 - **FIX** (app) the alteration save does not yet ask Retain or Remove when a reconciled line's
   amount, ledger or instrument changed, as the product does on that page; the API takes a removed
-  bank date, but the entry screen has no field to remove it. Buildable; needs a mock state first.
+  bank date, but the entry screen has no way to remove it. Until it asks, the screen never drops
+  a bank date on its own: a new mode on the same bank keeps it (the product's Retain), and a
+  change that would drop it (a new bank ledger on the line) is refused with the reason
+  (`tests/s32_voucher_alteration.rs`). Buildable; needs a mock state first.
 - **FIXED (round s32)** (sample) every line of the sample on a bank ledger carries bank details:
   the five uncleared November lines had none, so accepting the matcher's suggestions for PY/0315,
   RC/0215, PY/0316 and CT/0021, and RC/0219, was refused ("the voucher has no bank line to

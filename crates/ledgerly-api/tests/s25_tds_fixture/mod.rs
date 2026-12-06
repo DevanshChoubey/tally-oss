@@ -84,7 +84,7 @@ pub fn vtype(base: BaseVoucherKind) -> VoucherTypeId {
         .id
 }
 
-fn ledger(id: LedgerId, name: &str, group: ReservedGroup) -> Ledger {
+pub fn ledger(id: LedgerId, name: &str, group: ReservedGroup) -> Ledger {
     Ledger {
         ineligible_itc: None,
         id,

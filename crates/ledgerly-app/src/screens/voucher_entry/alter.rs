@@ -268,6 +268,10 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
         };
         if keep {
             line.bank.clone_from(&before.bank);
+        } else if let (Some(now), Some(then)) = (line.bank.as_mut(), &before.bank) {
+            // A new mode on the same bank keeps the bank date: the screen does not ask Retain
+            // or Remove yet, and never drops it on its own (see `dropped_bank_date`).
+            now.bank_date = then.bank_date;
         }
         if same_items(&line.bills, &before.bills) {
             line.bills.clone_from(&before.bills);
@@ -278,6 +282,22 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
     }
     out.ledger_lines = lines;
     out
+}
+
+/// The first bank date of `stored` that `merged` no longer carries on a line of the same ledger.
+///
+/// The product, on saving an altered reconciled voucher, asks whether to retain or remove the
+/// bank date (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06). The
+/// entry screen does not ask yet, so an alteration that would drop a bank date (a new bank
+/// ledger on the line, say) is refused rather than saved unreconciled.
+pub(super) fn dropped_bank_date(stored: &Voucher, merged: &Voucher) -> Option<ledgerly_core::Date> {
+    stored.ledger_lines.iter().find_map(|before| {
+        let date = before.bank.as_ref()?.bank_date?;
+        let kept = merged.ledger_lines.iter().any(|l| {
+            l.ledger == before.ledger && l.bank.as_ref().is_some_and(|b| b.bank_date == Some(date))
+        });
+        (!kept).then_some(date)
+    })
 }
 
 /// `built`, ordered like `stored`: each line goes to the place of the first stored line with its

@@ -134,6 +134,8 @@ fn paid_without_challan(name: &str) -> (AppCtx, TdsScreen, Vec<String>) {
     let mut s = TdsScreen::new(date!(2026 - 11 - 21));
     settle(&mut s, &mut app, &[]);
     settle(&mut s, &mut app, &[key(Key::Num2, Modifiers::NONE)]);
+    // Round s32: the payment from the bank names its transaction type.
+    "NEFT".clone_into(&mut s.form_mut().mode);
     settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
     assert_eq!(s.notice(), Some("Stat payment PY/0002 posted: 12,000.00."));
     let painted = settle(&mut s, &mut app, &[key(Key::Num5, Modifiers::NONE)]);

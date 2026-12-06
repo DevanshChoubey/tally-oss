@@ -27,7 +27,8 @@ pub struct PaymentInstrument {
 pub struct PaidFrom {
     /// The ledger credited.
     pub ledger: LedgerId,
-    /// The instrument; required for a ledger under Bank Accounts or Bank OD, refused otherwise.
+    /// The instrument; required for a bank (a ledger under Bank Accounts or Bank OD, or one with
+    /// bank account details), refused otherwise.
     pub instrument: Option<PaymentInstrument>,
 }
 
@@ -54,10 +55,12 @@ impl PaidFrom {
     /// the reason when the ledger does not exist, a bank ledger has no instrument or another
     /// ledger has one.
     pub(crate) fn line(&self, books: &Books, amount: SignedAmount) -> Result<LedgerLine, String> {
-        if !books.masters.ledgers.contains_key(&self.ledger) {
+        let Some(ledger) = books.masters.ledgers.get(&self.ledger) else {
             return Err(format!("there is no ledger with id {}", self.ledger.0));
-        }
-        let bank = crate::cheque_print::is_bank(books, self.ledger);
+        };
+        // A bank: under Bank Accounts or Bank OD, or holding bank account details, as the TDS
+        // and payroll forms list the banks paid from.
+        let bank = ledger.bank.is_some() || crate::cheque_print::is_bank(books, self.ledger);
         let allocation = match (&self.instrument, bank) {
             (Some(i), true) => Some(Box::new(BankAllocation {
                 instrument: i.kind,

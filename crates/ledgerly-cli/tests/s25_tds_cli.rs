@@ -548,7 +548,8 @@ fn pay_by_cheque_records_the_cheque_on_the_bank_line() {
 }
 
 /// Round s32: no mode names no transaction type, and no fetched page gives a default, so a
-/// payment from a bank ledger without `--mode` is refused and nothing is posted.
+/// payment from a bank ledger without `--mode` is refused and nothing is posted. Seen failing:
+/// with the API's refusal of a bank ledger without a type off, the payment was posted.
 #[test]
 fn pay_from_a_bank_without_a_mode_is_refused() {
     let (_dir, file) = two_deductions();
