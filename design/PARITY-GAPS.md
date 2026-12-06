@@ -1870,13 +1870,21 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   page failed its certificate check, the PDF has no text layer).
   **NOT BUILT** deleting a voucher type: neither page says how a type is deleted or what happens to
   its vouchers, and no other public page found does. Masters keeps refusing it with that reason.
-  **FIX (round s36, queued right after the voucher-type work; was NOT BUILT)** choosing a created
-  type on the entry screens: each entry key opens the first active type of its kind. The product
-  documents the choice: "F8 (Sales) > select the POS voucher type"
-  (help.tallysolutions.com/point-of-sale-tally/) and "F10 (Other Vouchers) > type or select the
-  Stock Journal voucher class" (help.tallysolutions.com/inventory-entry-tally/), both read
-  2026-12-06. Pages checked without it: voucher-types-tally, accounting-and-inventory/
-  accounting-entry-tally, sales-of-goods-services.
+  **FIXED (round s37)** choosing a created type on the entry screens. The product documents the
+  choice: "F8 (Sales) > select the POS voucher type" (help.tallysolutions.com/point-of-sale-tally/)
+  and "F10 (Other Vouchers) > type or select the Stock Journal voucher class"
+  (help.tallysolutions.com/inventory-entry-tally/), both read 2026-12-06. Neither page says when
+  the list appears, what F10 lists or in what order, so ours: a kind's key (F8, F5, Alt+F7, ...)
+  from Home, the sidebar, the palette or a voucher screen opens the kind's only active type at
+  once, as before, and with more than one opens "Select voucher type", the list of them; F10 on a
+  voucher screen opens "Other Vouchers", every active type that has an entry screen (Memorandum and
+  Reversing Journal have none and are left out); rows in the order the types were created; typing
+  narrows the list by name; Enter opens a new voucher of the type in the list's place. A stock
+  kind in a company without inventory is refused before the list. Mock
+  `voucher-type-pick.sales`, `.other`; tests `tests/s37_voucher_type_pick.rs`.
+  **FIX** with security control on, a kind is hidden from the menus when its first active type is
+  refused to the user's level (`permits::fetch`), even if another type of the kind is allowed; the
+  list does not leave out the types the level may not create (saving one is refused by the engine).
   **FIX** the numbering page's other parts: Automatic (Manual Override), Multi-User Auto, Starting
   Number, Prefill with zero, Prefix and Suffix Details by Applicable From date, Restart numbering's
   Applicable From and Starting Number, "Prevent creating duplicate Voucher Nos", and the

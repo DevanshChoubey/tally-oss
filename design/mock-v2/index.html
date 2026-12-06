@@ -852,6 +852,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "budgets.removed", "kind": "happy", "hash": "screen=budgets&state=removed", "title": "Budgets, budget removed", "description": "Alt+D removed the budget on the cursor, as an audited setting change; the screen says which."},
  {"id": "budget-variance.default", "kind": "happy", "hash": "screen=budget-variance&state=default", "title": "Budget variance", "description": "Enter on a budget: each line's Type of Budget, the budget, the actuals from the books and the variance, budget less actuals on the budget's side, for the Period of Budget."},
  {"id": "budget-columns.trial-balance", "kind": "happy", "hash": "screen=budget-columns&state=trial-balance", "title": "Trial balance with budget columns", "description": "T on a budget: the Trial Balance for the Period of Budget with the budget's Budget, Actuals and Budget Variance columns. Actuals is each row's closing balance; Indirect Expenses has its budgets only on ledgers under it, so its Budget and Variance are not shown and a note says why."},
+ {"id": "voucher-type-pick.sales", "kind": "happy", "hash": "screen=voucher-type-pick&state=sales", "title": "Select voucher type, sales", "description": "F8 when the company has more than one active Sales voucher type: the list of them to pick the one the new voucher is entered in."},
+ {"id": "voucher-type-pick.other", "kind": "happy", "hash": "screen=voucher-type-pick&state=other", "title": "Other vouchers", "description": "F10 on a voucher screen: every active voucher type, to type or select the one the new voucher is entered in."},
  {"id": "budget-list.default", "kind": "happy", "hash": "screen=budget-list&state=default", "title": "List of budgets", "description": "F10 on the Trial Balance: the List of Budgets to pick the budget whose Budget, Actuals and Budget Variance columns the Trial Balance shows (help.tallysolutions.com/budgets/)."},
  {"id": "budget-list.empty", "kind": "empty", "hash": "screen=budget-list&state=empty", "title": "List of budgets, none set", "description": "F10 on the Trial Balance with no budget: the list says there is none and where one is created."},
  {"id": "budget-columns.as-at", "kind": "happy", "hash": "screen=budget-columns&state=as-at", "title": "Trial balance with budget columns, as at its date", "description": "Enter on a budget in the List of Budgets: the Trial Balance keeps its own period and date and gains the budget's Budget, Actuals and Budget Variance columns."},
@@ -2243,6 +2245,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='mode-list')modeList(0);
  },
  key(k,e,st){
+  if(k==='F10'&&st==='default'){go(hashFor('voucher-type-pick','other'),'screen-push');return true}
   if(st==='alter-cash-credit'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Sales SI/0415 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}}
   if(st==='alter-cash'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Sales SI/0415 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}}
   if(st==='alter'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book','altered-invoice'));return true}if(k==='Escape'){go(hashFor('day-book'));return true}
@@ -5840,6 +5843,29 @@ SCREENS['budget-variance']={title:'Budget variance',default:'default',
  key(k){return listKeys('#bv',k)},
  back(){return hashFor('budgets')},
  keys(){return [['','Budget Variance'],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period']]}
+};
+
+/* voucher type list (s37): "Alt+G (Go To) > Create Voucher > F8 (Sales) > select the POS voucher type"
+   (help.tallysolutions.com/point-of-sale-tally/) and "Create Voucher > press F10 (Other Vouchers) > type or select the
+   Stock Journal voucher class" (help.tallysolutions.com/inventory-entry-tally/), both read 2026-12-06
+   (crates/ledgerly-app/src/screens/voucher_type_pick.rs). Neither page says when the list appears, what F10 lists or in
+   what order. Our choices: a kind key with one active type opens it at once, as before; with more, this list of that
+   kind's active types; F10 lists every active type. Rows are in the order the types were created. Typing narrows the
+   list; Enter opens a new voucher of the type on the cursor in the list's place, so Esc there skips the list. */
+const VTP_SALES=[['Sales','Sales'],['Cash Sales','Sales']];
+const VTP_OTHER=['Contra','Payment','Receipt','Journal','Sales','Purchase','Credit Note','Debit Note','Receipt Note','Delivery Note','Rejection In','Rejection Out','Stock Journal','Physical Stock','Sales Order','Purchase Order'].map(x=>[x,x]).concat([['Cash Sales','Sales']]);
+const VTP_GO={'Sales':'sales-invoice','Payment':'payment','Credit Note':'credit-note','Debit Note':'debit-note','Stock Journal':'stock-journal','Physical Stock':'physical-stock'};
+SCREENS['voucher-type-pick']={title:'Select voucher type',default:'sales',
+ render(st){
+  const other=st==='other',rows=other?VTP_OTHER:VTP_SALES,title=other?'Other Vouchers':'Select voucher type';
+  const head=phead(other?[['Home',hashFor('home')],['Sales invoice',hashFor('sales-invoice')],[title]]:[['Home',hashFor('home')],[title]],title,other?'Every active voucher type \u00b7 type to narrow \u00b7 Enter opens a new voucher':'Sales has 2 active voucher types \u00b7 Enter opens a new voucher of the one chosen');
+  return head+`<div class="fld" style="max-width:420px;margin-bottom:10px"><label for="vtp-find">Type of voucher</label><input id="vtp-find" value="" placeholder="Type to narrow"></div><div class="card" id="report-body"><table class="t" id="vtp"><thead><tr><th>Voucher type</th><th>Type of voucher</th></tr></thead><tbody>
+    ${rows.map((r,i)=>`<tr data-row="${i}" class="${i===0?'sel':''}" ${VTP_GO[r[1]]?`data-go="${hashFor(VTP_GO[r[1]])}"`:''}><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table></div>`;
+ },
+ mount(st){const g=$('#vtp-find');if(!g)return;g.focus();g.addEventListener('input',()=>{const q=g.value.trim().toLowerCase();let first=null;document.querySelectorAll('#vtp tbody tr').forEach(r=>{const hit=!q||r.cells[0].textContent.toLowerCase().includes(q);r.style.display=hit?'':'none';r.classList.toggle('sel',false);if(hit&&!first)first=r});if(first)first.classList.add('sel')})},
+ key(k,e,st){if(k==='Enter'){const r=$('#vtp tr.sel');const go1=r&&r.dataset.go;if(go1)go(go1,'screen-push');else toast('No mock screen for this type.');return true}if(k==='ArrowDown'||k==='ArrowUp'){const rows=[...document.querySelectorAll('#vtp tbody tr')].filter(r=>r.style.display!=='none');const at=rows.findIndex(r=>r.classList.contains('sel'));const to=rows[Math.max(0,Math.min(rows.length-1,at+(k==='ArrowDown'?1:-1)))];rows.forEach(r=>r.classList.toggle('sel',false));if(to)to.classList.add('sel');return true}return false},
+ back(st){return st==='other'?hashFor('sales-invoice'):hashFor('home')},
+ keys(st){return [['',st==='other'?'Other Vouchers':'Select voucher type'],['Type','Narrow'],['\u2191 / \u2193','Move'],['Enter','Open'],['Esc','Back']]}
 };
 
 /* list of budgets (s26): F10 on the Trial Balance, "Open Trial Balance > F10 (Budget Variance) and select the budget

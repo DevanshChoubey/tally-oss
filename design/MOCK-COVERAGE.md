@@ -208,6 +208,15 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 | Voucher on two cost categories alteration: parts with their categories | payment.alter-cost-categories | covered |
 | A voucher that opens for display only, with the reason | balance-sheet.voucher (the Audit card says why) | covered |
 
+## Round s37 (2026-12-06): choosing the voucher type on entry
+
+Mock first, then the app; both captured in three themes.
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| A kind's key with more than one active type: Select voucher type | voucher-type-pick.sales | covered |
+| F10 on a voucher screen: Other Vouchers, every active type | voucher-type-pick.other | covered |
+
 ## Sources (read 2026-11-25)
 
 Statute and rules (CBIC text, read as PDF text with pdftotext; not commentary):

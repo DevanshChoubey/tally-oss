@@ -72,7 +72,8 @@ pub fn action_kind(action: Action) -> Option<BaseVoucherKind> {
         Action::NewPhysicalStock => Some(BaseVoucherKind::PhysicalStock),
         Action::NewSalesOrder => Some(BaseVoucherKind::SalesOrder),
         Action::NewPurchaseOrder => Some(BaseVoucherKind::PurchaseOrder),
-        Action::ChangePeriod
+        Action::OtherVouchers
+        | Action::ChangePeriod
         | Action::SwitchCompany
         | Action::CompanyFeatures
         | Action::Configure

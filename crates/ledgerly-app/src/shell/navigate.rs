@@ -74,11 +74,16 @@ use crate::screens::import::ImportScreen;
 use crate::screens::item_invoice::{InvoiceMode, ItemInvoiceScreen};
 use crate::screens::keymap_map::KeymapScreen;
 use crate::screens::masters::MastersScreen;
+use crate::screens::physical_stock::PhysicalStockScreen;
 use crate::screens::purchase_bill::PurchaseBillScreen;
 use crate::screens::quick_entry::QuickEntryScreen;
 use crate::screens::report_view::{ReportSource, ReportViewScreen, VoucherViewScreen};
 use crate::screens::review::ReviewScreen;
 use crate::screens::setup::SetupScreen;
+use crate::screens::stock_journal::StockJournalScreen;
+use crate::screens::stock_note::{NoteKind, StockNoteScreen};
+use crate::screens::voucher_entry::VoucherEntryScreen;
+use crate::screens::voucher_type_pick::{PickFor, VoucherTypePickScreen};
 use crate::ui::icon::Icon;
 use crate::{AppCtx, Screen};
 
@@ -1122,7 +1127,8 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             company_open(ctx, "Masters").map(|()| Box::new(MastersScreen::new()) as Box<dyn Screen>)
         }
         BANK_RECON_KEY => books_of(ctx).and_then(bank_entry_screen),
-        SALES_KEY => books_of(ctx).and_then(|b| sales_screen(b, today())),
+        SALES_KEY => books_of(ctx)
+            .and_then(|b| kind_screen(b, BaseVoucherKind::Sales, || sales_screen(b, today()))),
         REVIEW_KEY => Ok(Box::new(ReviewScreen::default())),
         ASK_KEY => Ok(Box::new(AskScreen::default())),
         QUICK_ENTRY_KEY => Ok(Box::new(QuickEntryScreen::default())),
@@ -1295,6 +1301,157 @@ pub fn sales_screen(books: &Books, today: Date) -> Result<Box<dyn Screen>, NavEr
     invoice_screen(books, BaseVoucherKind::Sales, today)
 }
 
+/// The screen a kind's key opens (round s37): with more than one active voucher type of `kind`,
+/// the list of them to pick from ([`VoucherTypePickScreen`]), after the refusals that hold for
+/// every type of the kind (a stock voucher in a company without inventory); otherwise what
+/// `single` opens, the kind's only type, as before. "F8 (Sales) > select the POS voucher type"
+/// (help.tallysolutions.com/point-of-sale-tally/, read 2026-12-06); the page does not say when the
+/// list appears, so "more than one" is ours.
+///
+/// # Errors
+/// [`NavError::Unsupported`] when the kind is refused for every type; otherwise what `single`
+/// returns.
+pub fn kind_screen(
+    books: &Books,
+    kind: BaseVoucherKind,
+    single: impl FnOnce() -> Result<Box<dyn Screen>, NavError>,
+) -> Result<Box<dyn Screen>, NavError> {
+    let active = books
+        .masters
+        .voucher_types
+        .values()
+        .filter(|t| t.base == kind && t.active)
+        .count();
+    if active < 2 {
+        return single();
+    }
+    if let Some(refusal) = kind_refusal(books, kind) {
+        return Err(refusal);
+    }
+    Ok(Box::new(VoucherTypePickScreen::new(
+        books,
+        PickFor::Kind(kind),
+    )))
+}
+
+/// F10, Other Vouchers: the list of every active voucher type that has an entry screen
+/// ("Create Voucher > press F10 (Other Vouchers) > type or select the Stock Journal voucher
+/// class", help.tallysolutions.com/inventory-entry-tally/, read 2026-12-06).
+#[must_use]
+pub fn other_vouchers_screen(books: &Books) -> Box<dyn Screen> {
+    Box::new(VoucherTypePickScreen::new(books, PickFor::Other))
+}
+
+/// Why no type of `kind` can be entered in these books, if one holds for every type: stock
+/// vouchers need a company that keeps inventory, as each stock screen's own `open` says.
+fn kind_refusal(books: &Books, kind: BaseVoucherKind) -> Option<NavError> {
+    let stock = match kind {
+        BaseVoucherKind::ReceiptNote
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionIn
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::StockJournal
+        | BaseVoucherKind::PhysicalStock
+        | BaseVoucherKind::SalesOrder
+        | BaseVoucherKind::PurchaseOrder => true,
+        BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Journal
+        | BaseVoucherKind::Sales
+        | BaseVoucherKind::Purchase
+        | BaseVoucherKind::CreditNote
+        | BaseVoucherKind::DebitNote
+        | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::ReversingJournal => false,
+    };
+    (stock && !books.company.features.inventory).then(|| NavError::Unsupported {
+        what: format!("a new {kind:?} voucher"),
+        reason: "the company does not keep inventory (F11)".to_owned(),
+    })
+}
+
+/// A new voucher of the voucher type `id`, dated `today`, on its kind's entry screen: what the
+/// list of voucher types opens on Enter.
+///
+/// # Errors
+/// [`NavError::Unsupported`] when the type is not in the books or is inactive, its kind is refused
+/// ([`kind_refusal`]), its kind has no entry screen (Memorandum, Reversing Journal), or the screen
+/// cannot open it.
+pub fn type_screen(
+    books: &Books,
+    id: ledgerly_core::VoucherTypeId,
+    today: Date,
+) -> Result<Box<dyn Screen>, NavError> {
+    let Some(vt) = books.masters.voucher_types.get(&id).filter(|t| t.active) else {
+        return Err(NavError::Unsupported {
+            what: "a new voucher".to_owned(),
+            reason: "the voucher type is not an active type of this company".to_owned(),
+        });
+    };
+    if let Some(refusal) = kind_refusal(books, vt.base) {
+        return Err(refusal);
+    }
+    let fy = FinancialYear {
+        start: books.company.fy_start,
+    };
+    let note = |kind: NoteKind| -> Result<Box<dyn Screen>, NavError> {
+        Ok(Box::new(StockNoteScreen::for_type(
+            kind,
+            vt.id,
+            vt.name.clone(),
+            fy,
+            today,
+        )))
+    };
+    match vt.base {
+        BaseVoucherKind::Sales
+        | BaseVoucherKind::Purchase
+        | BaseVoucherKind::CreditNote
+        | BaseVoucherKind::DebitNote => {
+            invoice_of_type(books, vt.id, format!("a new {}", vt.name), today)
+        }
+        BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Journal => match VoucherEntryScreen::open(books, vt.id, fy, today) {
+            Ok(Outcome::Value(screen)) => Ok(Box::new(screen)),
+            Ok(Outcome::Unsupported(u)) => Err(NavError::Unsupported {
+                what: u.what,
+                reason: u.reason,
+            }),
+            Err(e) => Err(NavError::Unsupported {
+                what: format!("a new {}", vt.name),
+                reason: e.to_string(),
+            }),
+        },
+        BaseVoucherKind::StockJournal => Ok(Box::new(StockJournalScreen::for_type(
+            vt.id,
+            vt.name.clone(),
+            fy,
+            today,
+        ))),
+        BaseVoucherKind::PhysicalStock => Ok(Box::new(PhysicalStockScreen::for_type(
+            vt.id,
+            vt.name.clone(),
+            fy,
+            today,
+        ))),
+        BaseVoucherKind::DeliveryNote => note(NoteKind::DeliveryNote),
+        BaseVoucherKind::ReceiptNote => note(NoteKind::ReceiptNote),
+        BaseVoucherKind::RejectionIn => note(NoteKind::RejectionIn),
+        BaseVoucherKind::RejectionOut => note(NoteKind::RejectionOut),
+        BaseVoucherKind::SalesOrder => note(NoteKind::SalesOrder),
+        BaseVoucherKind::PurchaseOrder => note(NoteKind::PurchaseOrder),
+        BaseVoucherKind::Memorandum | BaseVoucherKind::ReversingJournal => {
+            Err(NavError::Unsupported {
+                what: format!("a new {}", vt.name),
+                reason: "there is no entry screen for this type of voucher".to_owned(),
+            })
+        }
+    }
+}
+
 /// A new invoice of the company's first active voucher type of `kind` (sales, purchase, credit
 /// note or debit note), dated `today`. F9, Alt+F6 and Alt+F5 open purchase and the notes here.
 ///
@@ -1324,6 +1481,16 @@ pub fn invoice_screen(
             what: what.clone(),
             reason: "the company has no active voucher type of this kind".to_owned(),
         })?;
+    invoice_of_type(books, id, what, today)
+}
+
+/// A new invoice of voucher type `id`, dated `today`; `what` names it in a refusal.
+fn invoice_of_type(
+    books: &Books,
+    id: ledgerly_core::VoucherTypeId,
+    what: String,
+    today: Date,
+) -> Result<Box<dyn Screen>, NavError> {
     let mode = if books.company.features.inventory {
         InvoiceMode::Item
     } else {
