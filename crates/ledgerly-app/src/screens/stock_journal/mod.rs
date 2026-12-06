@@ -57,6 +57,10 @@ pub enum JournalField {
     Qty(JournalSide, usize),
     /// The rate of a row.
     Rate(JournalSide, usize),
+    /// The godown of further allocation `k` of a row's line (round s34).
+    SpreadGodown(JournalSide, usize, usize),
+    /// The quantity of further allocation `k` of a row's line (round s34).
+    SpreadQty(JournalSide, usize, usize),
     /// The narration.
     Narration,
     /// A box of the manufacturing journal (Ctrl+H).
@@ -526,9 +530,10 @@ impl StockJournalScreen {
             JournalField::BatchMfg(..) => self.after_batch(masters, field),
             JournalField::BatchExpiry(side, i) => JournalField::Qty(side, i),
             JournalField::Qty(side, i) => JournalField::Rate(side, i),
-            JournalField::Rate(side, i) => {
-                self.draft.keep_tails();
-                JournalField::Item(side, i.saturating_add(1))
+            JournalField::Rate(side, i) => self.after_allocation(masters, side, i, 0),
+            JournalField::SpreadGodown(side, i, k) => JournalField::SpreadQty(side, i, k),
+            JournalField::SpreadQty(side, i, k) => {
+                self.after_allocation(masters, side, i, k.saturating_add(1))
             }
             JournalField::Narration => JournalField::Narration,
             JournalField::Mfg(f) => {
@@ -540,6 +545,28 @@ impl StockJournalScreen {
         };
         self.draft.keep_tails();
         self.go(next);
+    }
+
+    /// The box after the rate or a further allocation of row `i`: further allocation `k`'s
+    /// first box when the line has one, otherwise the next row's item.
+    fn after_allocation(
+        &mut self,
+        masters: &Masters,
+        side: JournalSide,
+        i: usize,
+        k: usize,
+    ) -> JournalField {
+        let spread = self.draft.rows(side).get(i).map_or(0, |r| r.more.len());
+        if k < spread {
+            if asks_godown(masters) {
+                JournalField::SpreadGodown(side, i, k)
+            } else {
+                JournalField::SpreadQty(side, i, k)
+            }
+        } else {
+            self.draft.keep_tails();
+            JournalField::Item(side, i.saturating_add(1))
+        }
     }
 
     /// Picks the highlighted item for row `i` of `side`, or keeps the one already picked.
@@ -699,6 +726,18 @@ impl StockJournalScreen {
             self.go(JournalField::Mfg(MfgField::AddLedger(i.min(last))));
             return;
         }
+        if let JournalField::SpreadGodown(side, i, k) | JournalField::SpreadQty(side, i, k) =
+            self.focus
+        {
+            // Ctrl+D on a further allocation takes that godown off the line.
+            if let Some(row) = self.draft.rows_mut(side).get_mut(i)
+                && k < row.more.len()
+            {
+                row.more.remove(k);
+            }
+            self.go(JournalField::Qty(side, i));
+            return;
+        }
         let (JournalField::Item(side, i)
         | JournalField::Godown(side, i)
         | JournalField::Batch(side, i)
@@ -756,6 +795,8 @@ impl StockJournalScreen {
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
             | JournalField::Rate(..)
+            | JournalField::SpreadGodown(..)
+            | JournalField::SpreadQty(..)
             | JournalField::Narration => Vec::new(),
         }
     }

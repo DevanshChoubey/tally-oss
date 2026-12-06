@@ -15,8 +15,10 @@
 //!
 //! One guard keeps a figure from changing that the user did not touch: the draft a stored voucher
 //! opens as must build the stored voucher back exactly ([`faithful`]). A voucher it does not (a
-//! line on more than one godown, a manufacturing journal's cost allocation, a count imported with
-//! its own rate) is refused with the difference named, and opens for display instead.
+//! manufacturing journal's cost allocation, a count imported with its own rate, a godown
+//! allocation whose amount is not its quantity at the line's rate) is refused with the difference
+//! named, and opens for display instead. A line spread over several godowns opens with each
+//! further godown under its row (round s34, [`crate::screens::godown_spread`]).
 
 use ledgerly_core::{Decimal, Outcome};
 use ledgerly_model::{Voucher, VoucherStatus};

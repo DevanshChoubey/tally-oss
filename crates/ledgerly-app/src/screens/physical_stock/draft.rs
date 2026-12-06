@@ -9,6 +9,7 @@
 //! <https://help.tallysolutions.com/physical-stock/>, read 2026-11-30: "its godown and batch"):
 //! each row names one batch that exists, since a count is of stock the books hold.
 
+use crate::screens::godown_spread::SpreadAlloc;
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
@@ -40,6 +41,9 @@ pub struct CountRow {
     pub batch: Option<BatchId>,
     /// The text in the batch field.
     pub batch_text: String,
+    /// The line's further godown allocations, under the row (round s34); the row's own godown,
+    /// batch and count are the first.
+    pub more: Vec<SpreadAlloc>,
 }
 
 impl CountRow {
@@ -49,6 +53,7 @@ impl CountRow {
         self.item.is_none()
             && self.godown.is_none()
             && self.batch.is_none()
+            && self.more.is_empty()
             && [
                 &self.item_text,
                 &self.godown_text,
@@ -243,6 +248,21 @@ fn row_line(masters: &Masters, row: &CountRow) -> Result<InventoryLine, String> 
     let godown = row.godown_of(masters)?;
     let batch = row.batch_of(masters, item)?;
     let counted = Qty(number("counted quantity", &row.counted_text)?);
+    let first = GodownAllocation {
+        godown,
+        batch,
+        qty: counted,
+        amount: Paise::ZERO,
+    };
+    // A count carries no rate: each further godown's count is at a zero rate, so no amount.
+    let (godowns, counted, _) = crate::screens::godown_spread::spread_line(
+        masters,
+        item,
+        first,
+        &row.more,
+        ledgerly_core::Decimal::ZERO,
+        true,
+    )?;
     Ok(InventoryLine {
         refs: LineRefs::default(),
         item: item.id,
@@ -252,11 +272,6 @@ fn row_line(masters: &Masters, row: &CountRow) -> Result<InventoryLine, String> 
         discount_percent: None,
         amount: Paise::ZERO,
         ledger: None,
-        godowns: vec![GodownAllocation {
-            godown,
-            batch,
-            qty: counted,
-            amount: Paise::ZERO,
-        }],
+        godowns,
     })
 }

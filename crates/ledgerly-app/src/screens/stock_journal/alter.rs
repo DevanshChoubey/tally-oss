@@ -4,6 +4,7 @@
 use ledgerly_model::{JournalSide, LineRefs, Masters, Voucher};
 
 use super::draft::{JournalDraft, JournalRow, asks_godown};
+use crate::screens::godown_spread::spread_of;
 use crate::screens::stock_alter::{decimal_text, refusal};
 use crate::screens::voucher_entry::format_entry_date;
 
@@ -37,11 +38,8 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
                  manufacturing journal), which the stock journal's rows do not hold"
             ));
         }
-        let [alloc] = line.godowns.as_slice() else {
-            return Err(format!(
-                "line {n} is spread over {} godown allocations; a row holds one godown",
-                line.godowns.len()
-            ));
+        let Some(alloc) = line.godowns.first() else {
+            return Err(format!("line {n} has no godown allocation"));
         };
         let item = masters
             .stock_items
@@ -61,12 +59,13 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
             } else {
                 String::new()
             },
-            qty_text: decimal_text(line.qty.0),
+            qty_text: decimal_text(alloc.qty.0),
             rate_text: decimal_text(line.rate.0),
             batch: batch.map(|b| b.id),
             batch_text: batch.map_or_else(String::new, |b| b.name.clone()),
             mfg_text: String::new(),
             expiry_text: String::new(),
+            more: spread_of(masters, &line.godowns),
         };
         match side {
             JournalSide::Source => draft.source.push(row),

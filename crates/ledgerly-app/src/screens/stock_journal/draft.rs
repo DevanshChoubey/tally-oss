@@ -24,6 +24,7 @@ use ledgerly_model::{
 };
 
 use crate::screens::batch_line;
+use crate::screens::godown_spread::SpreadAlloc;
 use thiserror::Error;
 
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, parse_entry_date};
@@ -52,6 +53,9 @@ pub struct JournalRow {
     pub mfg_text: String,
     /// A new batch's expiry date, `dd-mm-yyyy`; empty for none.
     pub expiry_text: String,
+    /// The line's further godown allocations, under the row (round s34); the row's own godown,
+    /// batch and quantity are the first.
+    pub more: Vec<SpreadAlloc>,
 }
 
 impl JournalRow {
@@ -61,6 +65,7 @@ impl JournalRow {
         self.item.is_none()
             && self.godown.is_none()
             && self.batch.is_none()
+            && self.more.is_empty()
             && [
                 &self.item_text,
                 &self.godown_text,
@@ -409,6 +414,14 @@ fn row_line(
     } else {
         None
     };
+    let first = GodownAllocation {
+        godown,
+        batch,
+        qty: Qty(qty),
+        amount,
+    };
+    let (godowns, qty, amount) =
+        crate::screens::godown_spread::spread_line(masters, item, first, &row.more, rate, false)?;
     Ok(InventoryLine {
         refs: LineRefs {
             side: Some(side),
@@ -416,17 +429,12 @@ fn row_line(
             ..LineRefs::default()
         },
         item: item.id,
-        qty: Qty(qty),
+        qty,
         unit: item.unit,
         rate: Rate(rate),
         discount_percent: None,
         amount,
         ledger: None,
-        godowns: vec![GodownAllocation {
-            godown,
-            batch,
-            qty: Qty(qty),
-            amount,
-        }],
+        godowns,
     })
 }

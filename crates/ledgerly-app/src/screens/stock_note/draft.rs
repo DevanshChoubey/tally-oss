@@ -31,6 +31,7 @@ use ledgerly_model::{
 use thiserror::Error;
 
 use crate::screens::batch_line;
+use crate::screens::godown_spread::SpreadAlloc;
 use crate::screens::stock_journal::{JournalRow, asks_godown, number, row_amount};
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, parse_entry_date};
 
@@ -194,6 +195,9 @@ pub struct NoteRow {
     pub preclose_text: String,
     /// The Reason for Pre-Close of that line.
     pub reason_text: String,
+    /// The line's further godown allocations, under the row (round s34); the row's own godown,
+    /// batch and quantity are the first.
+    pub more: Vec<SpreadAlloc>,
 }
 
 impl NoteRow {
@@ -203,6 +207,7 @@ impl NoteRow {
         self.item.is_none()
             && self.godown.is_none()
             && self.batch.is_none()
+            && self.more.is_empty()
             && [
                 &self.item_text,
                 &self.tracking_text,
@@ -595,6 +600,14 @@ fn row_line(
             .next()
             .ok_or_else(|| "the company has no godown".to_owned())?
     };
+    let first = GodownAllocation {
+        godown,
+        batch,
+        qty: Qty(qty),
+        amount,
+    };
+    let (godowns, qty, amount) =
+        crate::screens::godown_spread::spread_line(masters, item, first, &row.more, rate, false)?;
     Ok(InventoryLine {
         refs: LineRefs {
             side: None,
@@ -604,17 +617,12 @@ fn row_line(
             ..LineRefs::default()
         },
         item: item.id,
-        qty: Qty(qty),
+        qty,
         unit: item.unit,
         rate: Rate(rate),
         discount_percent: None,
         amount,
         ledger: None,
-        godowns: vec![GodownAllocation {
-            godown,
-            batch,
-            qty: Qty(qty),
-            amount,
-        }],
+        godowns,
     })
 }

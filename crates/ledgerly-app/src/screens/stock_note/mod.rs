@@ -83,6 +83,10 @@ pub enum NoteField {
     Reason(usize),
     /// The rate of a row.
     Rate(usize),
+    /// The godown of further allocation `k` of a row's line (round s34).
+    SpreadGodown(usize, usize),
+    /// The quantity of further allocation `k` of a row's line (round s34).
+    SpreadQty(usize, usize),
     /// The narration.
     Narration,
 }
@@ -537,14 +541,29 @@ impl StockNoteScreen {
             }
             NoteField::Preclose(i) => NoteField::Reason(i),
             NoteField::Reason(i) => NoteField::Rate(i),
-            NoteField::Rate(i) => {
-                self.draft.keep_tail();
-                NoteField::Item(i.saturating_add(1))
-            }
+            NoteField::Rate(i) => self.after_allocation(masters, i, 0),
+            NoteField::SpreadGodown(i, k) => NoteField::SpreadQty(i, k),
+            NoteField::SpreadQty(i, k) => self.after_allocation(masters, i, k.saturating_add(1)),
             NoteField::Narration => NoteField::Narration,
         };
         self.draft.keep_tail();
         self.go(next);
+    }
+
+    /// The box after the rate or a further allocation of row `i`: further allocation `k`'s
+    /// first box when the line has one, otherwise the next row's item.
+    fn after_allocation(&mut self, masters: &Masters, i: usize, k: usize) -> NoteField {
+        let spread = self.draft.rows.get(i).map_or(0, |r| r.more.len());
+        if k < spread {
+            if crate::screens::stock_journal::asks_godown(masters) {
+                NoteField::SpreadGodown(i, k)
+            } else {
+                NoteField::SpreadQty(i, k)
+            }
+        } else {
+            self.draft.keep_tail();
+            NoteField::Item(i.saturating_add(1))
+        }
     }
 
     /// The item of row `i` when it is kept in batches.
@@ -796,6 +815,16 @@ impl StockNoteScreen {
 
     /// Ctrl+D: removes the row the keyboard is on.
     pub fn delete_line(&mut self) {
+        if let NoteField::SpreadGodown(i, k) | NoteField::SpreadQty(i, k) = self.focus {
+            // Ctrl+D on a further allocation takes that godown off the line.
+            if let Some(row) = self.draft.rows.get_mut(i)
+                && k < row.more.len()
+            {
+                row.more.remove(k);
+            }
+            self.go(NoteField::Qty(i));
+            return;
+        }
         let (NoteField::Item(i)
         | NoteField::Order(i)
         | NoteField::Due(i)
@@ -933,6 +962,8 @@ impl StockNoteScreen {
             | NoteField::Preclose(..)
             | NoteField::Reason(..)
             | NoteField::Rate(..)
+            | NoteField::SpreadGodown(..)
+            | NoteField::SpreadQty(..)
             | NoteField::Narration => Vec::new(),
         }
     }

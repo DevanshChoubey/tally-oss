@@ -9,7 +9,7 @@ use ledgerly_core::format::format_inr;
 use ledgerly_model::Masters;
 use ledgerly_model::validate::inventory_total;
 
-use super::draft::NoteKind;
+use super::draft::{NoteKind, NoteRow};
 use super::{NoteField, NoteNotice, StockNoteScreen};
 use crate::ScreenAction;
 use crate::keymap::Action;
@@ -169,6 +169,70 @@ fn field(
 }
 
 /// A cell of plain text in the quiet ink.
+/// A cell of further allocation `k` of row `r`'s line: its godown and quantity are typed, its
+/// batch is kept as saved, the rate is the line's (round s34, mock `stock-journal.alter-godowns`).
+fn spread_cell(
+    ui: &mut Ui,
+    cx: &mut Cx<'_>,
+    base: Id,
+    (r, k): (usize, usize),
+    row: &mut NoteRow,
+    cell: Cell,
+    unit: Option<&String>,
+) {
+    let rate = row.rate_text.clone();
+    let Some(a) = row.more.get_mut(k) else {
+        return;
+    };
+    let id = |what: &str| base.with((what, r, k));
+    match cell {
+        Cell::Number
+        | Cell::Order
+        | Cell::Due
+        | Cell::Tracking
+        | Cell::Batch
+        | Cell::Mfg
+        | Cell::Expiry
+        | Cell::Preclose
+        | Cell::Reason => {}
+        Cell::Item => cell_text(
+            ui,
+            &crate::i18n::lit("allocation of line {n}")
+                .replace("{n}", &r.saturating_add(1).to_string()),
+        ),
+        Cell::Godown => {
+            field(
+                ui,
+                cx,
+                id("spread-godown"),
+                NoteField::SpreadGodown(r, k),
+                &mut a.godown_text,
+                ("Godown", ""),
+                false,
+            );
+        }
+        Cell::Qty => {
+            if let Some(unit) = unit.filter(|u| !u.is_empty()) {
+                cell_text(ui, unit);
+            }
+            field(
+                ui,
+                cx,
+                id("spread-qty"),
+                NoteField::SpreadQty(r, k),
+                &mut a.qty_text,
+                ("Quantity", ""),
+                true,
+            );
+        }
+        Cell::Rate => cell_text(ui, &rate),
+        Cell::Amount => cell_text(
+            ui,
+            &crate::screens::godown_spread::spread_amount_text(a, &rate),
+        ),
+    }
+}
+
 fn cell_text(ui: &mut Ui, text: &str) {
     let t = tokens(ui);
     ui.label(para_text(text, TEXT_BODY, t.text_2));
@@ -300,6 +364,8 @@ impl StockNoteScreen {
                 | NoteField::Preclose(..)
                 | NoteField::Reason(..)
                 | NoteField::Rate(..)
+                | NoteField::SpreadGodown(..)
+                | NoteField::SpreadQty(..)
                 | NoteField::Narration => "Stock items",
             };
             let (_, clicked) = sheet::type_ahead(
@@ -377,6 +443,8 @@ impl StockNoteScreen {
             | NoteField::Preclose(..)
             | NoteField::Reason(..)
             | NoteField::Rate(..)
+            | NoteField::SpreadGodown(..)
+            | NoteField::SpreadQty(..)
             | NoteField::Narration => {}
         }
         self.draft.keep_tail();
@@ -559,9 +627,20 @@ impl StockNoteScreen {
             | NoteField::Qty(i)
             | NoteField::Preclose(i)
             | NoteField::Reason(i)
-            | NoteField::Rate(i) => Some(i),
+            | NoteField::Rate(i) => Some((i, None)),
+            NoteField::SpreadGodown(i, k) | NoteField::SpreadQty(i, k) => Some((i, Some(k))),
             NoteField::Date | NoteField::Party | NoteField::Narration => None,
         };
+        // Each row, then its line's further godown allocations under it (round s34).
+        let shown: Vec<(usize, Option<usize>)> = self
+            .draft
+            .rows
+            .iter()
+            .enumerate()
+            .flat_map(|(r, row)| {
+                std::iter::once((r, None)).chain((0..row.more.len()).map(move |k| (r, Some(k))))
+            })
+            .collect();
         let units: Vec<String> = self
             .draft
             .rows
@@ -585,7 +664,7 @@ impl StockNoteScreen {
                 }
             })
             .collect();
-        let count = self.draft.rows.len();
+        let count = shown.len();
         let is_order = self.draft.kind.is_order();
         let against: Vec<bool> = self
             .draft
@@ -599,14 +678,21 @@ impl StockNoteScreen {
             ui,
             &cols,
             count,
-            |r| focused == Some(r),
-            |ui, r, c| {
+            |at| shown.get(at).copied() == focused,
+            |ui, at, c| {
+                let Some(&(r, sub)) = shown.get(at) else {
+                    return;
+                };
                 let Some(row) = rows.get_mut(r) else {
                     return;
                 };
                 let Some((_, cell)) = layout.get(c) else {
                     return;
                 };
+                if let Some(k) = sub {
+                    spread_cell(ui, cx, base, (r, k), row, *cell, units.get(r));
+                    return;
+                }
                 let id = |what: &str| base.with((what, r));
                 match cell {
                     Cell::Number => cell_text(ui, &r.saturating_add(1).to_string()),
