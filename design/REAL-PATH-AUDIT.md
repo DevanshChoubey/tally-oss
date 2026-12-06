@@ -70,3 +70,10 @@ Verdicts: matches = in line with the design; unstyled = raw widgets; broken = wr
   shown in the setup capture like the mock's (the capture runs with a throwaway home folder).
 - Sidebar footer has the mock's check icon. `capture.sh` with `CAPTURE_RAW` no longer deletes the
   captures that are not in the converted folder (`design/app-captures/test-capture.sh`).
+
+## Round s32 rerun (2026-12-06)
+
+All 24 audit shots were taken again from a cold start (`capture.sh --audit`, Xephyr, no session
+bus) at commit 8833b48b. Three images changed by a few pixels (`cold.gst-g`, `cold.palette`,
+`cold.quick-entry`); each was looked at and shows the same screen and words as before. No new
+problem was found.
