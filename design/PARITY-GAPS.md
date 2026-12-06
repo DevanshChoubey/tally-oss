@@ -2905,6 +2905,11 @@ rate.
   (`regime_for`), so one nature cannot be opened for 2023-24 without the due dates, statement
   versions and s.206AB of that year. From 1-4-2027 there is no text yet: the Finance Act 2027 is
   not enacted (checked 2026-12-06).
+  Order (coordinator ruling, 2026-12-06): 2023-24 TDS is built last, after every other FIX line
+  of the round, reading that year's due dates, statement versions and s.206AB on
+  incometaxindia.gov.in. Until then every 2023-24 TDS and TCS path stays `Unsupported` with the
+  reason that the rule versions start with 2024-25, never 2024-25 figures
+  (`ledgerly-tds/tests/s27_natures.rs`).
 - **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
   (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
   by a co-operative society to its member) are not asked: such a ledger must not be given the
