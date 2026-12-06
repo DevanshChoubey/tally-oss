@@ -63,6 +63,8 @@ pub enum JournalField {
     SpreadGodown(JournalSide, usize, usize),
     /// The quantity of further allocation `k` of a row's line (round s34).
     SpreadQty(JournalSide, usize, usize),
+    /// The rate of further allocation `k` of a row's line, empty for the line's rate (round s34).
+    SpreadRate(JournalSide, usize, usize),
     /// The narration.
     Narration,
     /// A box of the manufacturing journal (Ctrl+H).
@@ -554,7 +556,12 @@ impl StockJournalScreen {
                 self.after_allocation(masters, side, i, 0)
             }
             JournalField::SpreadGodown(side, i, k) => JournalField::SpreadQty(side, i, k),
-            JournalField::SpreadQty(side, i, k) => {
+            JournalField::SpreadQty(side, i, k)
+                if !(self.draft.worked_out && side == JournalSide::Destination) =>
+            {
+                JournalField::SpreadRate(side, i, k)
+            }
+            JournalField::SpreadQty(side, i, k) | JournalField::SpreadRate(side, i, k) => {
                 self.after_allocation(masters, side, i, k.saturating_add(1))
             }
             JournalField::Narration => JournalField::Narration,
@@ -748,8 +755,9 @@ impl StockJournalScreen {
             self.go(JournalField::Mfg(MfgField::AddLedger(i.min(last))));
             return;
         }
-        if let JournalField::SpreadGodown(side, i, k) | JournalField::SpreadQty(side, i, k) =
-            self.focus
+        if let JournalField::SpreadGodown(side, i, k)
+        | JournalField::SpreadQty(side, i, k)
+        | JournalField::SpreadRate(side, i, k) = self.focus
         {
             // Ctrl+D on a further allocation takes that godown off the line.
             if let Some(row) = self.draft.rows_mut(side).get_mut(i)
@@ -821,6 +829,7 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
             | JournalField::Narration => Vec::new(),
         }
     }

@@ -441,6 +441,7 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
             | JournalField::Narration => None,
         };
         let Some(m) = self.mfg.as_mut() else {
@@ -495,6 +496,7 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
             | JournalField::Narration => None,
         };
         let Some(m) = self.mfg.as_mut() else {

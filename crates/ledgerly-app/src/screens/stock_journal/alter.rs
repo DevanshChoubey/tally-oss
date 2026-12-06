@@ -78,7 +78,7 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
             batch_text: batch.map_or_else(String::new, |b| b.name.clone()),
             mfg_text: String::new(),
             expiry_text: String::new(),
-            more: spread_of(masters, &line.godowns),
+            more: spread_of(masters, &line.godowns, Some(line.rate.0)),
             cost_text: cost.map_or_else(String::new, |c| decimal_text(c.0)),
         };
         match side {

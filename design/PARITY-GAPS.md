@@ -1651,10 +1651,13 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   quantity at the line's rate in whole paise (`screens/godown_spread.rs`,
   `ledgerly-app/tests/s33_stock_alteration.rs`). An order's lines carry no godown on the order
   screen, so an order is not affected.
-- **FIX** (round s34) a spread line whose stored godown allocation carries its own rate and amount
-  (not its quantity at the line's rate; the product lets each allocation have its own) opens for
-  display only: the allocation row has no rate or amount cell of its own yet. Buildable by giving
-  the allocation row its own rate and amount; queued after the other alteration FIX lines.
+- **FIXED (round s34)** a further godown allocation has its own Rate box on the stock journal and
+  the delivery and receipt notes (mock `stock-journal.alter-alloc-rate`): empty reads the line's
+  rate, shown as the box's hint; Enter goes from the allocation's quantity to its rate. A stored
+  allocation whose amount is not its quantity at the line's rate opens with its own rate (the
+  amount over the quantity) and saves back as stored; one whose amount is no typeable rate (3 for
+  1,000.00) still opens for display only, saying why. A manufacturing journal's Destination rates
+  stay the engine's (`screens/godown_spread.rs`, `ledgerly-app/tests/s33_stock_alteration.rs`).
 - **DELIBERATE (round s34)** a further allocation's batch is shown as saved and not picked again on
   the row, and a physical stock count's further godowns show no book quantity (the column is the
   row's godown's). A new voucher on these screens still enters one godown per row; the invoice

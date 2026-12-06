@@ -57,7 +57,7 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<CountDraft, Str
             counted_text: decimal_text(alloc.qty.0),
             batch: batch.map(|b| b.id),
             batch_text: batch.map_or_else(String::new, |b| b.name.clone()),
-            more: spread_of(masters, &line.godowns),
+            more: spread_of(masters, &line.godowns, None),
         });
     }
     draft.narration.clone_from(&v.narration);

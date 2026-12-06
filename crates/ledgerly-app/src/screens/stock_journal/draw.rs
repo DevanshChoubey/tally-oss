@@ -132,7 +132,7 @@ fn spread_cell(
     ui: &mut Ui,
     cx: &mut Cx<'_>,
     base: Id,
-    (side, r, k): (JournalSide, usize, usize),
+    (side, r, k, made): (JournalSide, usize, usize, bool),
     row: &mut super::JournalRow,
     cell: Cell,
     unit: Option<&String>,
@@ -174,7 +174,21 @@ fn spread_cell(
                 true,
             );
         }
-        Cell::Rate => cell_text(ui, &rate),
+        // A manufacturing journal's Destination rate is the engine's, not typed.
+        Cell::Rate if made => cell_text(ui, &rate),
+        // The allocation's own rate (round s34, mock `stock-journal.alter-alloc-rate`): empty
+        // reads the line's rate, shown as the box's hint.
+        Cell::Rate => {
+            field(
+                ui,
+                cx,
+                id("spread-rate"),
+                JournalField::SpreadRate(side, r, k),
+                &mut a.rate_text,
+                ("Rate", &rate),
+                true,
+            );
+        }
         Cell::Amount => cell_text(
             ui,
             &crate::screens::godown_spread::spread_amount_text(a, &rate),
@@ -288,6 +302,7 @@ impl StockJournalScreen {
                 | JournalField::Cost(..)
                 | JournalField::SpreadGodown(..)
                 | JournalField::SpreadQty(..)
+                | JournalField::SpreadRate(..)
                 | JournalField::Narration => "Stock items",
             };
             let (_, clicked) = sheet::type_ahead(
@@ -369,6 +384,7 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
             | JournalField::Narration => {}
         }
         self.draft.keep_tails();
@@ -536,7 +552,11 @@ impl StockJournalScreen {
             {
                 Some((i, None))
             }
-            JournalField::SpreadGodown(s, i, k) | JournalField::SpreadQty(s, i, k) if s == side => {
+            JournalField::SpreadGodown(s, i, k)
+            | JournalField::SpreadQty(s, i, k)
+            | JournalField::SpreadRate(s, i, k)
+                if s == side =>
+            {
                 Some((i, Some(k)))
             }
             JournalField::Item(..)
@@ -549,6 +569,7 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
             | JournalField::Date
             | JournalField::Narration
             | JournalField::Mfg(_) => None,
@@ -620,7 +641,7 @@ impl StockJournalScreen {
                     return;
                 };
                 if let Some(k) = sub {
-                    spread_cell(ui, cx, base, (side, r, k), row, cell, units.get(r));
+                    spread_cell(ui, cx, base, (side, r, k, made), row, cell, units.get(r));
                     return;
                 }
                 let id = |what: &str| base.with((what, side_index(side), r));

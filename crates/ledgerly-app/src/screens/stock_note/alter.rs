@@ -86,7 +86,7 @@ pub(super) fn draft_of(
                 return Err(format!("line {n} has no godown allocation"));
             };
             row.qty_text = decimal_text(alloc.qty.0);
-            row.more = spread_of(masters, &line.godowns);
+            row.more = spread_of(masters, &line.godowns, Some(line.rate.0));
             if asks_godown(masters) {
                 row.godown = Some(alloc.godown);
                 row.godown_text = masters
