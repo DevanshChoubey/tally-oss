@@ -1,6 +1,6 @@
 # App against mock
 
-1353 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1354 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -527,6 +527,7 @@
 | hc | balance-sheet.voucher-preclose | 0.6772 |
 | dark | gst.gstr1-correction | 0.6781 |
 | light | backup.backed-up | 0.6782 |
+| light | sales-invoice.export-port-error | 0.6785 |
 | dark | tds.details | 0.6787 |
 | light | stock-journal.manufacture-unsupported | 0.6787 |
 | hc | purchase.reverse-charge-f12-yes | 0.6788 |
@@ -7631,6 +7632,18 @@ SSIM 0.6782
 <tr>
 <td><img src="mock-v2/captures/states/light/backup.backed-up.webp" width="480" alt="mock light backup.backed-up"></td>
 <td><img src="app-captures/light/backup.backed-up.webp" width="480" alt="app light backup.backed-up"></td>
+</tr>
+</table>
+
+## light / sales-invoice.export-port-error
+
+SSIM 0.6785
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/sales-invoice.export-port-error.webp" width="480" alt="mock light sales-invoice.export-port-error"></td>
+<td><img src="app-captures/light/sales-invoice.export-port-error.webp" width="480" alt="app light sales-invoice.export-port-error"></td>
 </tr>
 </table>
 
@@ -17628,7 +17641,7 @@ SSIM 0.9103
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### dark (29)
+### dark (30)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -17636,6 +17649,7 @@ SSIM 0.9103
 - `ask.low-confidence`
 - `ask.unsupported`
 - `ask.offline-ai`
+- `sales-invoice.export-port-error`
 - `purchase-bill.choose`
 - `purchase-bill.ledger-lines`
 - `purchase-bill.rejected`
@@ -17660,7 +17674,7 @@ SSIM 0.9103
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### hc (29)
+### hc (30)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -17668,6 +17682,7 @@ SSIM 0.9103
 - `ask.low-confidence`
 - `ask.unsupported`
 - `ask.offline-ai`
+- `sales-invoice.export-port-error`
 - `purchase-bill.choose`
 - `purchase-bill.ledger-lines`
 - `purchase-bill.rejected`

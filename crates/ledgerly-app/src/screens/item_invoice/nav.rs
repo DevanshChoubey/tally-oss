@@ -416,8 +416,9 @@ impl ItemInvoiceScreen {
         self.zero_rated = zero_rated_party(masters, self.draft.party);
     }
 
-    /// Enter on an export field: the choice is written out in full and the shipping bill date as
-    /// `dd-mm-yyyy`; the other fields are text the engine checks.
+    /// Enter on an export field: the shipping bill date is written as `dd-mm-yyyy`, and a port
+    /// code longer than the GSTR-1 offline tool takes is refused; the bill number is text the
+    /// engine checks.
     fn submit_export(&mut self, field: ExportField) -> Step {
         match field {
             ExportField::ShippingBillDate => {
@@ -433,7 +434,11 @@ impl ItemInvoiceScreen {
                     Err(e) => self.refuse(e.to_string()),
                 }
             }
-            ExportField::ShippingBillNo | ExportField::PortCode => Step::Next,
+            ExportField::PortCode => match self.draft.export.port_code() {
+                Ok(_) => Step::Next,
+                Err(e) => self.refuse(e.to_string()),
+            },
+            ExportField::ShippingBillNo => Step::Next,
         }
     }
 

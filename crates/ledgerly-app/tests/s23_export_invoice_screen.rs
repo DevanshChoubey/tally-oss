@@ -589,3 +589,38 @@ fn the_head_of_an_export_says_outside_india_and_offers_the_export_fields() {
         "the choice is the ledger's: {text}"
     );
 }
+
+// provenance: derived from the GSTR-1 data capture page
+// (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+// read 2026-12-06): the port code is "of 6 characters" and a longer one is a validation error in
+// the offline tool. Enter on a seven-character code stays on the field and says why; a code put
+// in place without Enter is refused by the voucher build as well, so it is never saved. Round s32
+// (mock `sales-invoice.export-port-error`).
+#[test]
+fn a_port_code_of_seven_characters_is_refused_at_enter_and_at_save() {
+    let (_worker, books) = setup("port_too_long");
+    let mut s = sales_screen(&books);
+    let m = books.masters.clone();
+    s.set_party_text("pacific");
+    s.submit(&m);
+    s.set_account_text("exports lut");
+    s.submit(&m);
+    s.submit(&m);
+    s.submit(&m);
+    s.submit(&m);
+    assert_eq!(s.focus(), Field::Export(ExportField::PortCode));
+    "innsa12".clone_into(&mut s.draft_mut().export.port_code);
+    s.submit(&m);
+    assert_eq!(s.focus(), Field::Export(ExportField::PortCode));
+    let said = "Port code INNSA12 has 7 characters; at most 6 (the GSTR-1 offline tool refuses a \
+                longer one).";
+    assert_eq!(s.error_text(), Some(said));
+    let fy = FinancialYear::april(2026).unwrap();
+    match s.draft().build_voucher(&m, fy) {
+        Err(e) => assert_eq!(format!("{e}"), said),
+        Ok(v) => panic!("a seven-character port code was built: {:?}", v.extra),
+    }
+    " innsa1 ".clone_into(&mut s.draft_mut().export.port_code);
+    s.submit(&m);
+    assert_eq!(s.focus(), Field::Item(0), "six characters are taken");
+}

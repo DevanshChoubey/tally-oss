@@ -257,6 +257,18 @@ pub enum InvoiceError {
         /// 1-based line number.
         line: usize,
     },
+    /// An export's port code is longer than the GSTR-1 offline tool takes.
+    #[error(
+        "Port code {code} has {chars} characters; at most {max} (the GSTR-1 offline tool refuses a \
+         longer one).",
+        max = ledgerly_api::PORT_CODE_MAX_CHARS
+    )]
+    PortCode {
+        /// The code as it would be saved (trimmed, in capitals).
+        code: String,
+        /// How many characters it has.
+        chars: usize,
+    },
     /// A bill reference is wrong.
     #[error("bill reference {line}: {reason}")]
     Bill {

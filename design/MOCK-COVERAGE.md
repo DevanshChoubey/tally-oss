@@ -183,6 +183,13 @@ suggestions" or "Needs a new ledger" tab (no assistant in this release; the tab 
 neutral badges carry a ring glyph (DESIGN.md); the payroll fixture company has GST, bank
 reconciliation, inventory and bill-wise off, so its sidebar leaves those rows out (F-26).
 
+## Round s32 (2026-12-06)
+
+New states, each in the mock before the app and captured in three themes: `home.nudge-open` with the
+compare dialog's "Not a duplicate" (Alt+D), and `sales-invoice.export-port-error` (a port code of
+seven characters, refused at Enter; GSTR-1 data capture page, read 2026-12-06). `audit.loading` is
+captured again (the capture opens the Edit log first).
+
 ## Sources (read 2026-11-25)
 
 Statute and rules (CBIC text, read as PDF text with pdftotext; not commentary):

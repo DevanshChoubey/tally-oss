@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 
 use ledgerly_api::{
     EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY, EXPORT_SHIPPING_BILL_NO_KEY,
+    PORT_CODE_MAX_CHARS,
 };
 use ledgerly_core::{FinancialYear, LedgerId};
 use ledgerly_model::{Masters, RegistrationType};
@@ -78,6 +79,23 @@ impl ExportDraft {
             && self.port_code.trim().is_empty()
     }
 
+    /// The port code as saved, trimmed and in capitals.
+    ///
+    /// # Errors
+    /// [`InvoiceError::PortCode`] when it has more than [`PORT_CODE_MAX_CHARS`] characters: the
+    /// GSTR-1 data capture page
+    /// (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+    /// read 2026-12-06) shows a port code "of 6 characters", and the offline tool gives a
+    /// validation error for a longer one.
+    pub(super) fn port_code(&self) -> Result<String, InvoiceError> {
+        let code = self.port_code.trim().to_uppercase();
+        let chars = code.chars().count();
+        if chars > PORT_CODE_MAX_CHARS {
+            return Err(InvoiceError::PortCode { code, chars });
+        }
+        Ok(code)
+    }
+
     /// The `Voucher::extra` keys of a sale to `party`: none unless it is an export, so text left
     /// over from a party changed afterwards is not saved.
     ///
@@ -100,7 +118,7 @@ impl ExportDraft {
             }
         };
         put(EXPORT_SHIPPING_BILL_NO_KEY, &self.shipping_bill_no);
-        put(EXPORT_PORT_CODE_KEY, &self.port_code.to_uppercase());
+        put(EXPORT_PORT_CODE_KEY, &self.port_code()?);
         if !self.shipping_bill_date_text.trim().is_empty() {
             let date = parse_entry_date(&self.shipping_bill_date_text, fy)?;
             out.insert(

@@ -2114,12 +2114,19 @@ Open, with the reason:
   `ledgerly-api/tests/s23_einvoice_exports.rs`, `ledgerly-app/tests/u6_masters.rs`, mock
   `masters.overseas-party`). An `export_country_code` key from imported data is still read first.
   The sample's parties now carry the listed name "India" instead of an empty Country.
-- **FIX** the port code's length (six characters on the GSTR-1 data capture page) is not
-  checked, and the port is typed, not picked from the master's Port Codes list. The State field of
+- **FIXED (round s32)** the port code's length: the GSTR-1 data capture page
+  (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+  read 2026-12-06) shows "the Port Code of 6 characters" and says the offline tool gives a
+  validation error for a longer one. Enter on a longer code stays on the field and says how many
+  characters it has, the voucher build refuses it, and the GSTR-1 JSON refuses one from older data
+  or an import, naming the field (`ledgerly-app/tests/s23_export_invoice_screen.rs`,
+  `ledgerly-gst-formats/tests/f1_gstr1_json.rs`, mock `sales-invoice.export-port-error`). A shorter
+  code is taken: the page names only the longer case.
+- **FIX** the port is typed, not picked from the master's Port Codes list. The State field of
   a party outside India is shown as for any party: no product page read says how the product
   shows it, except the UAE's Emirates option (export e-invoice page), which is not built.
-  Round s32 audit: the length is on the GSTR-1 data capture page and the list is the master's: our
-  own feature, not a missing source; it waits for a round.
+  Round s32 audit: the list is the master's (our own feature, not a missing source); it waits for
+  a round.
 - **FIX** exports of services stay refused in the e-invoice, as voucher tax refuses them
   (s.13 and s.2(6) are not modelled).
   Round s32 audit: as for voucher tax above: the source is public and was not read; reading it and

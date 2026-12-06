@@ -27,7 +27,10 @@ pub(super) fn exp_invoice_json(path: &str, inv: &ExpInvoice) -> Result<String, F
         kv("val", &amt(inv.value)),
     ];
     if let Some(port) = &inv.port_code {
-        f.push(kv("sbpcode", &text(port)?));
+        f.push(kv(
+            "sbpcode",
+            &text(port_code(&format!("{path}.sbpcode"), port)?)?,
+        ));
     }
     if let Some((number, date)) = &inv.shipping_bill {
         f.push(kv("sbnum", &text(number)?));
@@ -36,6 +39,27 @@ pub(super) fn exp_invoice_json(path: &str, inv: &ExpInvoice) -> Result<String, F
     let items: Vec<String> = inv.items.iter().map(exp_item_json).collect();
     f.push(kv("itms", &arr(&items)));
     Ok(obj(&f))
+}
+
+/// The most characters a port code has: the GSTR-1 data capture page
+/// (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+/// read 2026-12-06) shows "the Port Code of 6 characters" and says the offline tool gives a
+/// validation error for a longer one.
+pub const PORT_CODE_MAX_CHARS: usize = 6;
+
+/// `port` when it has at most [`PORT_CODE_MAX_CHARS`] characters.
+fn port_code<'a>(path: &str, port: &'a str) -> Result<&'a str, FormatError> {
+    let n = port.chars().count();
+    if n > PORT_CODE_MAX_CHARS {
+        return Err(field_err(
+            path,
+            &format!(
+                "the port code {port} has {n} characters; at most {PORT_CODE_MAX_CHARS} (the \
+                 offline tool refuses a longer one)"
+            ),
+        ));
+    }
+    Ok(port)
 }
 
 pub(super) fn exp_json(list: &[ExpGroup]) -> Result<String, FormatError> {
