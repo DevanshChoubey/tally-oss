@@ -416,8 +416,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** the count of the 180 days: "from the date of issue" may or may not count the
   invoice day, and the General Clauses Act was not read. A payment on the disputed day, or 180 days
   whose two possible ends fall in different tax periods, is `Unsupported`.
-  Round s32 audit: the General Clauses Act, 1897 is public (s.9 on periods "from" a day); the source
-  is public and was not read; reading it and building this waits for a round.
+  Round s32 audit: the General Clauses Act, 1897 is public (s.9 on periods "from" a day). Tried
+  2026-12-06: the official copies (indiacode.nic.in, the Act's PDF and section page, and
+  incometaxindia.gov.in) refuse automated reading (HTTP 403), and an unofficial copy is not a
+  source for a figure. It waits for the official text to be read by hand.
 - **DELIBERATE** rounding of a proportionate reversal (Rules 37 and 42): neither rule says how it is
   rounded, so a share that is not a whole number of paise is `Unsupported`.
   Round s32 audit: neither rule gives a rounding, and any rounding chosen here could differ from the
@@ -1333,8 +1335,14 @@ Sources (read 2026-11-27): help.tallysolutions.com `local-backup`, `restore-back
   company is opened and one is due. `ledgerly backup <file> --if-due` is the answer for a system
   scheduler (cron, Task Scheduler).
   Round s32 audit: our own feature, not a missing source; it waits for a round.
-- **FIX** the Once frequency, and incremental backups; every backup is a full copy.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **NOT BUILT** the Once frequency: help.tallysolutions.com/local-backup/ (re-read 2026-12-06)
+  lists Once beside Daily, Weekly and Monthly but does not say what it does (one backup at a set
+  time, or one at the next opening); building it would be a guess.
+- **FIX** incremental backups, and Weekly or Monthly on chosen days or dates: the same page says
+  the default method takes "a full backup once" and then only the changes, and lets a weekly or
+  monthly schedule pick several days or dates. Every Ledgerly backup is a full, checked copy, and a
+  weekly or monthly backup falls seven days or one month after the last. Our own work on a public
+  source; it waits for a round.
 - **DELIBERATE** restore never replaces a file (the product offers Replace on restore): it writes a
   new file after checking the audit chain, and the open company is left as it is.
 - **DELIBERATE** the backup before an upgrade on open is always taken (the product's migration asks,
@@ -3069,7 +3077,7 @@ The screen's figures are the engine's: the reports read the workings stored on t
 - **BUILT (round s31)** a capture of `start.opening` (the company file opening from the start screen): the capture tool holds file jobs (`ledgerly_app::shell::hold_file_jobs`; the job does its work but keeps its answer until the shot ends), so the Start screen stays on its opening state. UX review F-28 confirmed on it: nothing of the Start list stays, the company chip is a skeleton chip and the key bar is "Opening the company". The skeleton is the Home skeleton under a clock status line (`home::draw::opening`), the same one `home.loading` captures.
 - **DELIBERATE** Reduce motion stops the skeleton's own repaints, and a screen waiting on the worker or a file job polls its answer every 250 ms instead of every frame (`skeleton::poll_repaint`): the worker does not wake the window, so a wait still has to look. The blocks are drawn still on those frames, so nothing moves. A frame asked for because something just changed (a key, a focus move, a reply that just arrived, a layout that settled) still comes at once.
 - **DELIBERATE** the Reduce motion switch is on Backups and updates, Updates tab (key M), and in the palette: the app has no appearance settings page; the theme is switched from the title bar and the palette.
-- **FIX** the app's `audit.loading` capture opens the Integrity certificate tab (the shot predates round s28), so it shows that report's table skeleton, while the mock's state is the Edit log tab's. The Edit log's own wait (`AuditState::Running`) draws the mock's table skeleton; it has no capture.
+- **FIXED (round s32)** the app's `audit.loading` capture opens the Edit log tab, as the mock's state: the screen opens from the palette, the Edit log tab is clicked, and its read waits behind the held worker, so the capture shows the Edit log's table skeleton (`ui_snapshots.rs`, `audit.loading`).
 - The company chip while the books are read (`sales-invoice.loading`, `home.loading-unnamed`): it names the company being opened, with its financial year, as the opener read them from the file (`recent::open_and_name` on the file job's thread, or the company setup just wrote), never from the Start list, which may be older. With no name known (an open with no list folder through the sign-in, the welcome screen, or a file whose company could not be described) it is a skeleton chip, still the F3 button, named "Loading the company name", and the lock chip is hidden. It says "No company open" only when none is open or opening.
 - The AI chip while a company opens (`ai.home.loading-unnamed`): when another company is handed over, its AI tier is dropped with its books, and the chip is a skeleton chip (the neutral "off" look, named "Loading the AI setting") until the new company's tier is read, so the previous company's tier is never shown for it. An ordinary save re-reads the tier without the skeleton: the company has not changed. A build with AI turned off keeps "AI off", which is not company data.
 - While a company file opens on the Start list or in the setup wizard (`start.opening`, before the company is handed to the worker; UX review F-28), nothing of the screen or the company before stays: the company and AI chips are skeleton chips, the lock chip is hidden, and the key bar is named "Opening the company" with only the shell's keys (and Esc Back on a switch, which leaves the open). The wizard's "New company" chip and step keys, and the Start list's keys, come back only if the open fails.
