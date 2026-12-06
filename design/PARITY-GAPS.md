@@ -641,6 +641,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the ANNAPURNA
   CANTEEN and MEHTA AGRO suggestions that post a new voucher: they come from the assistant. The
   mock's tab strip has no reconciliation statement tab; the app keeps its own.
+- **FIXED (round s32)** (engine data) a confirmed match set the bank date of the voucher's bank
+  lines, and an alteration could then change that line's amount or ledger, or cancel or delete the
+  voucher, with the match left standing: the reconciliation counted an amount the bank never
+  showed. The API now refuses those three with the statement line named; any other alteration
+  saves (`ledgerly-api/tests/s32_bank_line_voucher.rs`). DELIBERATE: there is no way yet to undo a
+  confirmed match, so such a voucher is corrected with a new voucher. The product keeps the bank
+  date as a plain voucher field; its pages say nothing of this case.
 - **FIXED (round s32)** (sample) every line of the sample on a bank ledger carries bank details:
   the five uncleared November lines had none, so accepting the matcher's suggestions for PY/0315,
   RC/0215, PY/0316 and CT/0021, and RC/0219, was refused ("the voucher has no bank line to

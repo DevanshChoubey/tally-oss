@@ -392,6 +392,9 @@ impl Api {
             Cache::Blocked(unsupported) => return Ok(Outcome::Unsupported(unsupported.clone())),
             Cache::Stale => return Err(ApiError::Stale),
         };
+        if let Outcome::Unsupported(u) = self.matched_voucher_guard(&cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let cmd = command::assign_ids(cmd, books)?;
         command::run(cmd, books, self.lock, Some(&self.numbers))
             .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)))

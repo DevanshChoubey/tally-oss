@@ -459,3 +459,80 @@ fn an_unknown_line_ledger_or_statement_is_refused() {
     );
     assert_eq!(voucher_count(&api), 2);
 }
+
+/// The stored voucher `id`.
+fn stored(api: &Api, id: VoucherId) -> Voucher {
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("books")
+    };
+    books.vouchers.get(&id).unwrap().clone()
+}
+
+// Round s32, voucher alteration. A confirmed match sets the bank date of the voucher's bank lines
+// (spec 6.5); the statement line stays at its own amount. An alteration that changed a matched
+// bank line's ledger, amount or bank date would leave the BRS counting a cleared amount the bank
+// never showed, so it is refused with the statement line named. Ledgerly's own rule: the product
+// keeps the bank date as a plain voucher field and its pages say nothing of this case.
+
+#[test]
+fn altering_the_amount_of_a_matched_voucher_is_refused() {
+    let (_dir, _path, mut api, statement) = setup();
+    confirm_exact(&mut api, statement);
+    let mut v = stored(&api, VoucherId(1));
+    for l in &mut v.ledger_lines {
+        l.amount.amount = Paise::new(60_000);
+    }
+    let reason = refused(api.execute(Command::AlterVoucher(v)));
+    assert!(
+        reason.contains("matched to statement line 7"),
+        "the refusal names the line: {reason}"
+    );
+    assert_eq!(
+        stored(&api, VoucherId(1)).ledger_lines[0].amount,
+        SignedAmount::dr(Paise::new(50_000))
+    );
+}
+
+#[test]
+fn altering_the_narration_of_a_matched_voucher_is_taken() {
+    let (_dir, _path, mut api, statement) = setup();
+    confirm_exact(&mut api, statement);
+    let mut v = stored(&api, VoucherId(1));
+    v.narration = "Received from Customer A".to_owned();
+    committed(api.execute(Command::AlterVoucher(v)));
+    assert_eq!(
+        stored(&api, VoucherId(1)).narration,
+        "Received from Customer A"
+    );
+}
+
+#[test]
+fn cancelling_or_deleting_a_matched_voucher_is_refused() {
+    let (_dir, _path, mut api, statement) = setup();
+    confirm_exact(&mut api, statement);
+    for cmd in [
+        Command::CancelVoucher(VoucherId(2)),
+        Command::DeleteVoucher(VoucherId(2)),
+    ] {
+        let reason = refused(api.execute(cmd));
+        assert!(
+            reason.contains("matched to statement line 6"),
+            "the refusal names the line: {reason}"
+        );
+    }
+    assert_eq!(voucher_count(&api), 2);
+}
+
+#[test]
+fn an_unmatched_voucher_alters_as_before() {
+    let (_dir, _path, mut api, _statement) = setup();
+    let mut v = stored(&api, VoucherId(1));
+    for l in &mut v.ledger_lines {
+        l.amount.amount = Paise::new(60_000);
+    }
+    committed(api.execute(Command::AlterVoucher(v)));
+    assert_eq!(
+        stored(&api, VoucherId(1)).ledger_lines[0].amount,
+        SignedAmount::dr(Paise::new(60_000))
+    );
+}

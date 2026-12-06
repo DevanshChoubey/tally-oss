@@ -48,6 +48,60 @@ pub struct BankLineVoucher {
 }
 
 impl Api {
+    /// `Unsupported` when `cmd` would undo what a confirmed bank match rests on: cancelling or
+    /// deleting a matched voucher, or altering one so that a bank line with a bank date changes
+    /// its ledger or amount, loses its bank date, or goes. The match set that bank date from a
+    /// statement line of a fixed amount, so the reconciliation would count a cleared amount the
+    /// bank never showed (round s32; Ledgerly's own rule, as the product's pages say nothing of
+    /// it). Any other command, or a voucher in no match, is `Value(())`.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the audit log cannot be read.
+    pub(crate) fn matched_voucher_guard(
+        &self,
+        cmd: &Command,
+        books: &Books,
+    ) -> Result<Outcome<()>, ApiError> {
+        let (id, what) = if let Command::AlterVoucher(v) = cmd {
+            let Some(before) = books.vouchers.get(&v.id) else {
+                return Ok(Outcome::Value(()));
+            };
+            if cleared_lines(before) == cleared_lines(v) {
+                return Ok(Outcome::Value(()));
+            }
+            (v.id, "altering a matched voucher's bank line")
+        } else if let Command::CancelVoucher(id) = cmd {
+            (*id, "cancelling a matched voucher")
+        } else if let Command::DeleteVoucher(id) = cmd {
+            (*id, "deleting a matched voucher")
+        } else {
+            return Ok(Outcome::Value(()));
+        };
+        let rows: Vec<String> = self
+            .journal()?
+            .iter()
+            .filter_map(|r| {
+                if let Event::MatchConfirmed(m) = &r.event {
+                    m.vouchers.contains(&id).then_some(m)
+                } else {
+                    None
+                }
+            })
+            .flat_map(|m| m.statement_lines.iter().map(u32::to_string))
+            .collect();
+        if rows.is_empty() {
+            return Ok(Outcome::Value(()));
+        }
+        Ok(Outcome::unsupported(
+            what,
+            format!(
+                "the voucher is matched to statement line {} at its bank date and amount; \
+                 the reconciliation would count an amount the bank never showed",
+                rows.join(", ")
+            ),
+        ))
+    }
+
     /// Posts a payment (for a withdrawal) or a receipt (for a deposit) for statement line
     /// `entry.row` of `statement`, dated the line's date, and matches it to the line as a manual
     /// match with the line's date as the bank date, in one commit.
@@ -281,4 +335,28 @@ fn match_with(
             .into_iter()
             .collect()
     }
+}
+
+/// The bank lines of `v` that carry a bank date, as (ledger, amount, bank date), sorted: what a
+/// confirmed match rests on.
+fn cleared_lines(v: &Voucher) -> Vec<(LedgerId, SignedAmount, Date)> {
+    let mut out: Vec<(LedgerId, SignedAmount, Date)> = v
+        .ledger_lines
+        .iter()
+        .filter_map(|l| {
+            l.bank
+                .as_ref()
+                .and_then(|b| b.bank_date)
+                .map(|d| (l.ledger, l.amount, d))
+        })
+        .collect();
+    out.sort_by_key(|(ledger, amount, date)| {
+        (
+            *ledger,
+            amount.side == ledgerly_core::DrCr::Dr,
+            amount.amount,
+            *date,
+        )
+    });
+    out
 }
