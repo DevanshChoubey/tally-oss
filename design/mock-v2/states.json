@@ -651,6 +651,13 @@
    "description": "Enter on SJ/0003, a manufacturing journal saved with a scrap line taking 5% of the cost: it opens on the stock journal with a % of Cost column on the Destination. The lateral's rate is typed from 3,120.00 to 3,200.00: the Source amount is worked from what was typed, and the Destination's amounts and rates show as worked out by the engine on saving, since the scrap's 5% and the kit's rest change with the cost. Ctrl+A works them out and saves under the same number."
   },
   {
+   "id": "stock-journal.alter-mfg-additional",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=alter-mfg-additional",
+   "title": "Stock journal alteration, a manufacturing journal with an additional cost",
+   "description": "Enter on SJ/0004, a manufacturing journal saved with Manufacturing wages of 800.00 as an additional cost: it opens on the stock journal with an Additional Cost table between the Source and the Destination, each row a ledger and an amount, and the Destination worked out by the engine on saving. The wages are typed from 800.00 to 950.00; the Destination shows a dash until Ctrl+A works it out again and saves under the same number."
+  },
+  {
    "id": "stock-note.alter",
    "kind": "happy",
    "hash": "screen=stock-note&state=alter",
