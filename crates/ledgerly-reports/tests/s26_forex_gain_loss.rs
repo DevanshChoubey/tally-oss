@@ -81,7 +81,7 @@ fn purchase(id: u64, on: Date, name: &str, at: &str, base: i64) -> Voucher {
         ],
     );
     v.party = Some(CREDITOR);
-    v.forex = vec![on_line(0, fx("100", at)), on_bill(0, 0, fx("100", at))];
+    v.forex = vec![on_line(0, fx("100", at)), on_bill(0, 0, fx("100", at))].into();
     v
 }
 
@@ -114,7 +114,7 @@ fn realised_books() -> Books {
             line(BANK, cr(780_000), Vec::new()),
         ],
     );
-    payment.forex = vec![on_line(0, fx("100", "78")), on_bill(0, 0, fx("100", "78"))];
+    payment.forex = vec![on_line(0, fx("100", "78")), on_bill(0, 0, fx("100", "78"))].into();
     posts(payment, &b)
 }
 
@@ -144,7 +144,8 @@ fn export_books() -> Books {
     sale.forex = vec![
         on_line(0, fx("10000", "74.16")),
         on_bill(0, 0, fx("10000", "74.16")),
-    ];
+    ]
+    .into();
     let b = posts(sale, &b);
     let mut receipt = voucher(
         2,
@@ -162,7 +163,8 @@ fn export_books() -> Books {
     receipt.forex = vec![
         on_line(1, fx("10000", "76")),
         on_bill(1, 0, fx("10000", "76")),
-    ];
+    ]
+    .into();
     posts(receipt, &b)
 }
 
@@ -355,7 +357,7 @@ fn dollar_bank_books() -> Books {
             line(BANK, cr(800_000), Vec::new()),
         ],
     );
-    v.forex = vec![on_line(0, fx("100", "80"))];
+    v.forex = vec![on_line(0, fx("100", "80"))].into();
     posts(v, &b)
 }
 

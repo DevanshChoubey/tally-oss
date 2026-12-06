@@ -142,7 +142,7 @@ fn journal(cost: Vec<CostAllocation>) -> Voucher {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: vec![],
+        bills: vec![].into(),
         cost,
         bank: None,
     };
@@ -163,16 +163,16 @@ fn journal(cost: Vec<CostAllocation>) -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![
-            line(TRAVEL, SignedAmount::dr(Paise::new(100_000)), cost),
-            line(CASH, SignedAmount::cr(Paise::new(100_000)), vec![]),
+            line(TRAVEL, SignedAmount::dr(Paise::new(100_000)), cost.into()),
+            line(CASH, SignedAmount::cr(Paise::new(100_000)), vec![].into()),
         ],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

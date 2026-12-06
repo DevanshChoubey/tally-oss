@@ -261,7 +261,8 @@ fn the_home_late_bills_figure_does_not_count_a_dollar_bill_as_an_ordinary_one() 
         due_date: None,
         credit_days: None,
         amount: SignedAmount::dr(Paise::new(74_160_000)),
-    }];
+    }]
+    .into();
     let usd_10000 = ForexAmount {
         currency: id,
         amount: Decimal::from(10_000),
@@ -276,7 +277,8 @@ fn the_home_late_bills_figure_does_not_count_a_dollar_bill_as_an_ordinary_one() 
             target: ledgerly_model::ForexTarget::Bill(0, 0),
             amount: usd_10000,
         },
-    ];
+    ]
+    .into();
     ok(api.execute(Command::PostVoucher(v)));
     let figures = api.home_figures(date!(2026 - 06 - 30)).unwrap();
     assert!(
@@ -308,8 +310,8 @@ fn dollar_contra(
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     };
     // derived: $100 at 80 = 8,000.00.
@@ -333,13 +335,13 @@ fn dollar_contra(
             line(usd_bank, SignedAmount::dr(Paise::new(800_000))),
             line(bank, SignedAmount::cr(Paise::new(800_000))),
         ],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: std::collections::BTreeMap::new(),
         price_level: None,
-        forex,
-        additional_costs: Vec::new(),
+        forex: forex.into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

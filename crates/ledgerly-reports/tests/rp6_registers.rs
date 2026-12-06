@@ -130,8 +130,8 @@ fn line(ledger: u64, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger: LedgerId(ledger),
         amount,
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
     }
 }
@@ -160,13 +160,13 @@ fn voucher(
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

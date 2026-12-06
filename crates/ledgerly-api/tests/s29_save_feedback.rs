@@ -101,8 +101,8 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -130,13 +130,13 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
             line(RENT, SignedAmount::dr(paise)),
             line(CASH, SignedAmount::cr(paise)),
         ],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

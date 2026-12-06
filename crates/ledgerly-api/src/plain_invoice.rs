@@ -110,7 +110,7 @@ fn plain_invoice(
             side: side.opposite(),
         },
     );
-    party_line.bills = party_bills;
+    party_line.bills = party_bills.into();
     let mut lines = vec![party_line];
     for (ledger, amount) in &accounts {
         lines.push(line(

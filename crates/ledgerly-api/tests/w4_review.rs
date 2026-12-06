@@ -105,8 +105,8 @@ fn receipt() -> Voucher {
         ineligible_itc: None,
         ledger: BANK,
         amount: SignedAmount::dr(Paise::new(50_000)),
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: Some(Box::new(BankAllocation {
             instrument: InstrumentKind::Neft,
             instrument_number: None,
@@ -119,8 +119,8 @@ fn receipt() -> Voucher {
         ineligible_itc: None,
         ledger: CUSTOMER,
         amount: SignedAmount::cr(Paise::new(50_000)),
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     };
     Voucher {
@@ -140,13 +140,13 @@ fn receipt() -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![bank_line, party_line],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

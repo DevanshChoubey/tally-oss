@@ -320,8 +320,8 @@ fn the_screen_gets_its_tax_block_from_the_worker_and_accept_posts() {
         ineligible_itc: None,
         ledger,
         amount: SignedAmount { amount, side },
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     };
     assert_eq!(

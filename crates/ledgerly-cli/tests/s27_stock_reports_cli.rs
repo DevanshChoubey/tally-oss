@@ -86,7 +86,8 @@ fn company() -> (tempfile::TempDir, String) {
             alloc(Some(BatchId(1)), 60, 6_000),
             alloc(Some(BatchId(2)), 40, 4_000),
         ],
-    }];
+    }]
+    .into();
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));

@@ -677,13 +677,13 @@ fn base(
         reference_date: None,
         narration: narration.to_owned(),
         ledger_lines: Vec::new(),
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -692,8 +692,8 @@ fn plain(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -706,7 +706,8 @@ fn billed(ledger: LedgerId, amount: SignedAmount, kind: BillRefKind, name: &str)
         due_date: None,
         credit_days: None,
         amount,
-    }];
+    }]
+    .into();
     l
 }
 
@@ -819,7 +820,8 @@ fn trade(t: &Trade) -> Voucher {
         t.unit_rate,
         t.godown,
         ledger,
-    )];
+    )]
+    .into();
     v
 }
 
@@ -964,7 +966,8 @@ fn gst_sale(
         100,
         GODOWN_MAIN,
         sales,
-    )];
+    )]
+    .into();
     v
 }
 

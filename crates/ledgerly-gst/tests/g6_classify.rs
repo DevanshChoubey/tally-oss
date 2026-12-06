@@ -243,13 +243,13 @@ fn base_voucher(mode: VoucherMode, party: LedgerId) -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -269,7 +269,7 @@ fn inv_line() -> InventoryLine {
 
 fn item_voucher(party: LedgerId) -> Voucher {
     Voucher {
-        inventory_lines: vec![inv_line()],
+        inventory_lines: vec![inv_line()].into(),
         ..base_voucher(VoucherMode::ItemInvoice, party)
     }
 }
@@ -285,8 +285,8 @@ fn ledger_line(ledger: LedgerId, paise: i64) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount: SignedAmount::cr(Paise::new(paise)),
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
     }
 }
@@ -433,16 +433,16 @@ fn receipt_voucher(bills: Vec<BillAllocation>, party_line_side_cr: bool) -> Vouc
                 ineligible_itc: None,
                 ledger: BANK,
                 amount: SignedAmount::dr(Paise::new(500_000)),
-                bills: vec![],
-                cost: vec![],
+                bills: vec![].into(),
+                cost: vec![].into(),
                 bank: None,
             },
             LedgerLine {
                 ineligible_itc: None,
                 ledger: PARTY,
                 amount,
-                bills,
-                cost: vec![],
+                bills: bills.into(),
+                cost: vec![].into(),
                 bank: None,
             },
         ],

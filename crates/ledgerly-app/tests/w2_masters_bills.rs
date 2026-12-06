@@ -102,8 +102,8 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -131,13 +131,13 @@ fn journal(id: u64, on: Date, lines: Vec<LedgerLine>) -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: std::collections::BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -160,7 +160,7 @@ fn bill(kind: BillRefKind, name: &str, due: Option<Date>, amount: SignedAmount) 
 
 fn billed(ledger: LedgerId, amount: SignedAmount, bills: Vec<BillAllocation>) -> LedgerLine {
     let mut l = line(ledger, amount);
-    l.bills = bills;
+    l.bills = bills.into();
     l
 }
 

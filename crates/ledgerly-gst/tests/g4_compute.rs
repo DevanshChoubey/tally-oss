@@ -253,13 +253,13 @@ fn base_voucher(mode: VoucherMode, place: Option<u8>) -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -563,16 +563,16 @@ fn accounting_invoice_uses_the_ledger_rate() {
                 ineligible_itc: None,
                 ledger: PARTY,
                 amount: SignedAmount::dr(Paise::new(105_000)),
-                bills: vec![],
-                cost: vec![],
+                bills: vec![].into(),
+                cost: vec![].into(),
                 bank: None,
             },
             LedgerLine {
                 ineligible_itc: None,
                 ledger: SALES_LEDGER,
                 amount: SignedAmount::cr(Paise::new(100_000)),
-                bills: vec![],
-                cost: vec![],
+                bills: vec![].into(),
+                cost: vec![].into(),
                 bank: None,
             },
         ],
@@ -676,8 +676,8 @@ fn unsupported_situations_are_reported_not_guessed() {
             ineligible_itc: None,
             ledger: CESS_LEDGER,
             amount: SignedAmount::cr(Paise::new(100)),
-            bills: vec![],
-            cost: vec![],
+            bills: vec![].into(),
+            cost: vec![].into(),
             bank: None,
         }],
         ..ok.clone()
@@ -698,8 +698,8 @@ fn classified_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
     }
 }
@@ -1323,8 +1323,8 @@ fn a_supply_under_lut_that_posts_igst_is_unsupported() {
         ineligible_itc: None,
         ledger: IGST_LEDGER,
         amount: SignedAmount::cr(Paise::new(180_000)),
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
     });
     assert_unsupported(&v, &m, &company_in(KARNATAKA));

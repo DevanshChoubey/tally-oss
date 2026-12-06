@@ -25,6 +25,7 @@ pub mod seed_groups;
 pub mod seed_ledgers;
 pub mod seed_voucher_types;
 pub mod shared_rows;
+pub mod thin_vec;
 pub mod validate;
 
 pub use books::{Books, Posting, Scenario, StockMove};
@@ -48,6 +49,7 @@ pub use ledger::{
 pub use masters::{MasterSnapshot, Masters};
 pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
+pub use thin_vec::ThinVec;
 pub use voucher::{
     AdditionalCost, BankAllocation, BillAllocation, BillRefKind, CostAllocation, GodownAllocation,
     GstLine, InstrumentKind, InventoryLine, JournalSide, LedgerLine, LineRefs, Preclose, StoredGst,

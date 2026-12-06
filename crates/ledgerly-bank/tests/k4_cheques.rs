@@ -143,8 +143,8 @@ fn line(ledger: u64, amount: SignedAmount, bank: Option<BankAllocation>) -> Ledg
         ineligible_itc: None,
         ledger: LedgerId(ledger),
         amount,
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: bank.map(Box::new),
     }
 }
@@ -167,13 +167,13 @@ fn voucher(id: u64, number: &str, on: Date, lines: Vec<LedgerLine>) -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -421,7 +421,8 @@ fn receipt() -> Voucher {
         due_date: Some(date!(2026 - 06 - 01)),
         credit_days: Some(30),
         amount: SignedAmount::cr(rs(10_000)),
-    }];
+    }]
+    .into();
     voucher(
         7,
         "R-7",
@@ -571,7 +572,8 @@ fn bounce_new_and_advance_references_reverse_as_against() {
             credit_days: None,
             amount: SignedAmount::cr(rs(3)),
         },
-    ];
+    ]
+    .into();
     let p = bounce_proposal(&v, Paise::ZERO, LedgerId(CHARGES), date!(2026 - 05 - 09)).unwrap();
     let kinds: Vec<BillRefKind> = p.ledger_lines[1].bills.iter().map(|b| b.kind).collect();
     assert_eq!(

@@ -725,7 +725,7 @@ impl InvoiceDraft {
             reference_date,
             narration: self.narration.trim().to_owned(),
             ledger_lines,
-            inventory_lines,
+            inventory_lines: inventory_lines.into(),
             gst: None,
             tally: None,
             extra,
@@ -737,8 +737,8 @@ impl InvoiceDraft {
             },
             // The stock lines priced in a foreign currency; the engine adds the party's when it
             // builds the accounting lines.
-            forex,
-            additional_costs: Vec::new(),
+            forex: forex.into(),
+            additional_costs: Vec::new().into(),
         })
     }
 
@@ -811,8 +811,8 @@ impl InvoiceDraft {
             lines.push(LedgerLine {
                 ledger,
                 amount: SignedAmount { amount, side },
-                bills: Vec::new(),
-                cost: Vec::new(),
+                bills: Vec::new().into(),
+                cost: Vec::new().into(),
                 bank: None,
                 ineligible_itc: None,
             });

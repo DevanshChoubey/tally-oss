@@ -63,8 +63,8 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -99,13 +99,13 @@ fn contract_journal(books: &Books) -> Voucher {
             line(CONTRACT_CHARGES, SignedAmount::dr(Paise::new(2_000_000))),
             line(CONTRACTOR, SignedAmount::cr(Paise::new(2_000_000))),
         ],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -222,7 +222,8 @@ fn a_tax_refusal_on_an_item_invoice_creates_no_batches() {
             amount: Paise::new(2_000_000),
         }],
         refs: ledgerly_model::LineRefs::default(),
-    }];
+    }]
+    .into();
     let reply = wait(send_voucher(
         &worker,
         vec![Command::CreateBatch(new_batch)],

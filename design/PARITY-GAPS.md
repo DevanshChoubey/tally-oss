@@ -416,8 +416,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** the count of the 180 days: "from the date of issue" may or may not count the
   invoice day, and the General Clauses Act was not read. A payment on the disputed day, or 180 days
   whose two possible ends fall in different tax periods, is `Unsupported`.
-  Round s32 audit: the General Clauses Act, 1897 is public (s.9 on periods "from" a day); the source
-  is public and was not read; reading it and building this waits for a round.
+  Round s32 audit: the General Clauses Act, 1897 is public (s.9 on periods "from" a day). Tried
+  2026-12-06: the official copies (indiacode.nic.in, the Act's PDF and section page, and
+  incometaxindia.gov.in) refuse automated reading (HTTP 403), and an unofficial copy is not a
+  source for a figure. It waits for the official text to be read by hand.
 - **DELIBERATE** rounding of a proportionate reversal (Rules 37 and 42): neither rule says how it is
   rounded, so a share that is not a whole number of paise is `Unsupported`.
   Round s32 audit: neither rule gives a rounding, and any rounding chosen here could differ from the
@@ -1333,8 +1335,14 @@ Sources (read 2026-11-27): help.tallysolutions.com `local-backup`, `restore-back
   company is opened and one is due. `ledgerly backup <file> --if-due` is the answer for a system
   scheduler (cron, Task Scheduler).
   Round s32 audit: our own feature, not a missing source; it waits for a round.
-- **FIX** the Once frequency, and incremental backups; every backup is a full copy.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **NOT BUILT** the Once frequency: help.tallysolutions.com/local-backup/ (re-read 2026-12-06)
+  lists Once beside Daily, Weekly and Monthly but does not say what it does (one backup at a set
+  time, or one at the next opening); building it would be a guess.
+- **FIX** incremental backups, and Weekly or Monthly on chosen days or dates: the same page says
+  the default method takes "a full backup once" and then only the changes, and lets a weekly or
+  monthly schedule pick several days or dates. Every Ledgerly backup is a full, checked copy, and a
+  weekly or monthly backup falls seven days or one month after the last. Our own work on a public
+  source; it waits for a round.
 - **DELIBERATE** restore never replaces a file (the product offers Replace on restore): it writes a
   new file after checking the audit chain, and the open company is left as it is.
 - **DELIBERATE** the backup before an upgrade on open is always taken (the product's migration asks,
@@ -3069,7 +3077,7 @@ The screen's figures are the engine's: the reports read the workings stored on t
 - **BUILT (round s31)** a capture of `start.opening` (the company file opening from the start screen): the capture tool holds file jobs (`ledgerly_app::shell::hold_file_jobs`; the job does its work but keeps its answer until the shot ends), so the Start screen stays on its opening state. UX review F-28 confirmed on it: nothing of the Start list stays, the company chip is a skeleton chip and the key bar is "Opening the company". The skeleton is the Home skeleton under a clock status line (`home::draw::opening`), the same one `home.loading` captures.
 - **DELIBERATE** Reduce motion stops the skeleton's own repaints, and a screen waiting on the worker or a file job polls its answer every 250 ms instead of every frame (`skeleton::poll_repaint`): the worker does not wake the window, so a wait still has to look. The blocks are drawn still on those frames, so nothing moves. A frame asked for because something just changed (a key, a focus move, a reply that just arrived, a layout that settled) still comes at once.
 - **DELIBERATE** the Reduce motion switch is on Backups and updates, Updates tab (key M), and in the palette: the app has no appearance settings page; the theme is switched from the title bar and the palette.
-- **FIX** the app's `audit.loading` capture opens the Integrity certificate tab (the shot predates round s28), so it shows that report's table skeleton, while the mock's state is the Edit log tab's. The Edit log's own wait (`AuditState::Running`) draws the mock's table skeleton; it has no capture.
+- **FIXED (round s32)** the app's `audit.loading` capture opens the Edit log tab, as the mock's state: the screen opens from the palette, the Edit log tab is clicked, and its read waits behind the held worker, so the capture shows the Edit log's table skeleton (`ui_snapshots.rs`, `audit.loading`).
 - The company chip while the books are read (`sales-invoice.loading`, `home.loading-unnamed`): it names the company being opened, with its financial year, as the opener read them from the file (`recent::open_and_name` on the file job's thread, or the company setup just wrote), never from the Start list, which may be older. With no name known (an open with no list folder through the sign-in, the welcome screen, or a file whose company could not be described) it is a skeleton chip, still the F3 button, named "Loading the company name", and the lock chip is hidden. It says "No company open" only when none is open or opening.
 - The AI chip while a company opens (`ai.home.loading-unnamed`): when another company is handed over, its AI tier is dropped with its books, and the chip is a skeleton chip (the neutral "off" look, named "Loading the AI setting") until the new company's tier is read, so the previous company's tier is never shown for it. An ordinary save re-reads the tier without the skeleton: the company has not changed. A build with AI turned off keeps "AI off", which is not company data.
 - While a company file opens on the Start list or in the setup wizard (`start.opening`, before the company is handed to the worker; UX review F-28), nothing of the screen or the company before stays: the company and AI chips are skeleton chips, the lock chip is hidden, and the key bar is named "Opening the company" with only the shell's keys (and Esc Back on a switch, which leaves the open). The wizard's "New company" chip and step keys, and the Start list's keys, come back only if the open fails.
@@ -3446,8 +3454,8 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
 | Voucher save p95 < 30 ms (slowest but one of 20) | 7.4 ms | 7.5 ms |
 | Save while a screen holds the books < 30 ms | 5.8 ms | 10.1 ms |
 | Trial balance, BS, P&L < 300 ms | 2.6 to 5.4 ms | 58 to 73 ms |
-| Memory < 500 MB, peak | 113 MB | **815 MB, NOT MET** (1,003 MB at the start of the round, 991 MB in s31) |
-| Memory after open | 112 MB | 770 MB (958 MB at the start of the round) |
+| Memory < 500 MB, peak | 110 MB (113 MB before the lists) | **710 MB, NOT MET** (815 MB before the lists, 1,003 MB at the start of the round, 991 MB in s31) |
+| Memory after open | 108 MB | 664 MB (770 MB before the lists, 958 MB at the start of the round) |
 | Books handed to the screens (our own 16 ms frame) | 0.01 ms | 0.30 ms |
 
 - The peak is within 50 MB of the memory held after open, so what is held, not the work of
@@ -3459,10 +3467,19 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   is unchanged (serde writes a boxed value as the value), so every file opens as before and the
   books are still compared with a full replay after every save in a debug build.
   `ledgerly-model/tests/s32_voucher_size.rs` holds the bounds, worked out from the types.
-- **NOT MET** memory at 1,000,000 vouchers, 815 MB against 500 MB. What a two-line voucher of the
-  bench holds after this round: the voucher itself (320 bytes with its key), its two lines (about
+- **BUILT** a line's bill and cost allocations, and a voucher's inventory lines, additional costs
+  and foreign-currency amounts, are a list that takes one pointer in its owner and holds no memory
+  while it is empty (`ledgerly-model/src/thin_vec.rs`); a `Vec` took three words even when empty.
+  The stored form is unchanged: the list is written as a sequence of its items, as a `Vec` was,
+  and `ledgerly-store/tests/s32_voucher_stored_form.rs` checks the SHA-256 of a voucher's stored
+  bytes against the value observed at 2338059a, with and without every list filled. Measured again
+  the same day with this change (two runs; load average 10): 1,000,000 vouchers peak 707 and
+  710 MB, 662 and 664 MB after open; open 1.40 s on the quiet run (1.90 s on a busy one); save
+  7.0 ms; reports 63 to 74 ms. `s32_voucher_size.rs` holds the new bounds, derived from the types.
+- **NOT MET** memory at 1,000,000 vouchers, 710 MB against 500 MB (815 MB before the lists above). What a two-line voucher of the
+  bench held before the lists above (each now about two words less per list): the voucher itself (320 bytes with its key), its two lines (about
   190 bytes with the allocator's header), its number (32), two postings (96) and its share of the
-  number index and the trail (about 60 bytes). Reaching 500 MB needs about 300 bytes less per
+  number index and the trail (about 60 bytes). Reaching 500 MB needs about 200 bytes less per
   voucher, which only a smaller form for the vouchers held (lines, numbers and the rarely used
   fields packed together) or vouchers read from the file on demand can give. Either changes how
   some 270 places outside the tests read the vouchers; it was not started in this round.

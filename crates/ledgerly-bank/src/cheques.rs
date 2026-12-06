@@ -233,8 +233,8 @@ fn plain_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -355,12 +355,12 @@ pub fn bounce_proposal(
         reference_date: Some(voucher.date),
         narration: format!("Cheque {cheque_no} dishonoured: reversal of voucher {voucher_no}"),
         ledger_lines: lines,
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     })
 }

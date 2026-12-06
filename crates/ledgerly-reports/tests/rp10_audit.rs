@@ -95,13 +95,13 @@ fn voucher(id: u64, type_id: u64, on: Date, narration: &str) -> Voucher {
         reference_date: None,
         narration: narration.to_owned(),
         ledger_lines: vec![],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -268,8 +268,8 @@ fn alter_of_an_amount_shows_rupees_and_side_not_raw_paise() {
         ineligible_itc: None,
         ledger: LedgerId(1),
         amount: SignedAmount::dr(Paise::new(paise)),
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
     };
     let mut before = voucher(1, 1, date!(2026 - 04 - 10), "n");

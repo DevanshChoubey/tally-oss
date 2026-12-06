@@ -380,12 +380,15 @@ fn proposal(ui: &mut Ui, pair: &DuplicatePayment) -> DialogChoice {
                 .inner_margin(Margin::symmetric(14, 10))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
+                    // The rule on its own line, the buttons under it at the right: with two
+                    // buttons the line no longer fits beside them at the mock's 640 points.
+                    ui.label(
+                        RichText::new(crate::i18n::t("home.cmp.rule"))
+                            .size(TEXT_META)
+                            .color(t.text_2),
+                    );
+                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(crate::i18n::t("home.cmp.rule"))
-                                .size(TEXT_META)
-                                .color(t.text_2),
-                        );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             // Right to left: the mock's footer reads Investigate, then Not a
                             // duplicate (`proposal()`, `.btn.danger` with Alt+D).

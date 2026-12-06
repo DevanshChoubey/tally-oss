@@ -288,17 +288,17 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
             ineligible_itc: None,
             ledger: LedgerId(PARTY),
             amount: SignedAmount::dr(posted),
-            bills: vec![],
-            cost: vec![],
+            bills: vec![].into(),
+            cost: vec![].into(),
             bank: None,
         }],
-        inventory_lines: items,
+        inventory_lines: items.into(),
         gst: Some(Box::new(gst.clone())),
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -490,7 +490,7 @@ fn item_lines_that_differ_from_the_taxable_value_are_unsupported() {
     let b = default_books();
     let (mut v, gst) = igst_sale();
     // derived: 9 x 1,000.00 = 9,000.00 against a stored taxable value of 10,000.00.
-    v.inventory_lines = vec![line(9)];
+    v.inventory_lines = vec![line(9)].into();
     assert!(matches!(
         err(render_invoice(&template(FULL), &v, &b, &gst)),
         PrintError::Unsupported { .. }
@@ -573,7 +573,7 @@ fn hsn_column_with_two_codes_is_unsupported() {
     let (mut v, gst) = igst_sale();
     let mut l = line(5);
     l.item = StockItemId(2);
-    v.inventory_lines = vec![line(5), l];
+    v.inventory_lines = vec![line(5), l].into();
     // the item table alone is fine: each line has its own code
     let items_only = template(
         "format_version = 1\nname = \"x\"\npage = \"A4\"\n[[block]]\nkind = \"item_table\"\ncolumns = [\"description\", \"hsn\", \"amount\"]\n",
@@ -686,8 +686,8 @@ fn party_lines(debit: Paise, credit: Option<Paise>) -> Vec<LedgerLine> {
         ineligible_itc: None,
         ledger: LedgerId(PARTY),
         amount: SignedAmount::dr(debit),
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
     }];
     if let Some(c) = credit {
@@ -695,8 +695,8 @@ fn party_lines(debit: Paise, credit: Option<Paise>) -> Vec<LedgerLine> {
             ineligible_itc: None,
             ledger: LedgerId(PARTY),
             amount: SignedAmount::cr(c),
-            bills: vec![],
-            cost: vec![],
+            bills: vec![].into(),
+            cost: vec![].into(),
             bank: None,
         });
     }

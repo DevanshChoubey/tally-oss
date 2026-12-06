@@ -92,8 +92,8 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -124,13 +124,13 @@ fn payment(id: u64, number: &str, on: Date) -> Voucher {
             line(POWER, SignedAmount::dr(rs(14_860))),
             line(CASH, SignedAmount::cr(rs(14_860))),
         ],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -315,4 +315,18 @@ fn n_on_a_duplicate_in_the_review_queue_records_it_for_good() {
         );
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+#[test]
+fn the_review_queues_key_card_says_what_n_does_for_each_kind_of_row() {
+    // provenance: derived. Since round s32 N records a possible duplicate as not a duplicate
+    // (`n_on_a_duplicate_in_the_review_queue_records_it_for_good`), while a bank match's rejection
+    // is still for the session only (`w4_review.rs`), so the card must not say that the engine
+    // keeps no record of any rejection. The mock's card reads "Reject, with an optional reason.
+    // Nothing is posted." (index.html, `SCREENS.review`); the app has no reason field.
+    assert_eq!(
+        ledgerly_app::i18n::t("review.how.reject"),
+        "Reject. Nothing is posted. A bank match comes back the next time the queue is opened; a \
+         possible duplicate is recorded as not a duplicate."
+    );
 }

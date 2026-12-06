@@ -569,8 +569,8 @@ pub(crate) fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
         ineligible_itc: None,
     }
@@ -883,7 +883,7 @@ pub(crate) fn build_invoice(
             side: side.opposite(),
         },
     );
-    party_line.bills = party_bills;
+    party_line.bills = party_bills.into();
     let mut lines = vec![party_line];
     for (ledger, amount) in accounts {
         lines.push(line(ledger, SignedAmount { amount, side }));

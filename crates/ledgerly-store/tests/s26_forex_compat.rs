@@ -70,13 +70,13 @@ fn sale() -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: Vec::new(),
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        additional_costs: Vec::new(),
-        forex: Vec::new(),
+        additional_costs: Vec::new().into(),
+        forex: Vec::new().into(),
     }
 }
 
@@ -126,7 +126,8 @@ fn a_voucher_keeps_its_foreign_amounts_through_the_record() {
                 target: ForexTarget::Bill(0, 0),
                 amount: usd(),
             },
-        ],
+        ]
+        .into(),
         ..sale()
     };
     let event = Event::VoucherPosted(v);

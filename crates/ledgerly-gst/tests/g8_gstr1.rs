@@ -311,13 +311,13 @@ fn voucher(id: u64, type_id: VoucherTypeId, number: &str, party: LedgerId, pos: 
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -547,7 +547,7 @@ fn credit_note_to_registered_recipient_lands_in_9b() {
     // Invoice 1,000,000 taxable, IGST 180,000, qty 1; note 500,000, IGST 90,000, qty 1.
     // Net row: qty 0, taxable 500,000, IGST 90,000, value 590,000.
     let mut note = voucher(2, CREDIT_NOTE, "CN-1", REGISTERED, GUJARAT);
-    note.inventory_lines = vec![inv_line(500_000)];
+    note.inventory_lines = vec![inv_line(500_000)].into();
     let b = books(vec![
         sale(1, "INV-1", REGISTERED, GUJARAT, &[1_000_000]),
         note,
@@ -577,7 +577,7 @@ fn credit_note_without_hsn_treatment_in_the_pack_needs_correction() {
     // https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm),
     // so only Table 12 stays empty. Rs 5,000.00 at 18 percent inter-state: IGST 90,000 paise.
     let mut note = voucher(2, CREDIT_NOTE, "CN-1", REGISTERED, GUJARAT);
-    note.inventory_lines = vec![inv_line(500_000)];
+    note.inventory_lines = vec![inv_line(500_000)].into();
     let b = books(vec![note]);
     let (r, buckets) = build(&b, &pack(Some("100000"), None));
     assert_needs_correction(&buckets, 2, "unsupported");
@@ -668,7 +668,7 @@ fn purchases_are_not_relevant_and_other_months_get_no_entry() {
     // provenance: derived. A purchase is an inward supply, not reported in GSTR-1. A voucher dated
     // in February is not part of the January return.
     let purchase = Voucher {
-        inventory_lines: vec![inv_line(1_000_000)],
+        inventory_lines: vec![inv_line(1_000_000)].into(),
         ..voucher(1, PURCHASE, "P-1", REGISTERED, GUJARAT)
     };
     let mut february = sale(2, "INV-2", REGISTERED, GUJARAT, &[1_000_000]);
@@ -887,7 +887,7 @@ fn a_credit_note_to_a_registered_recipient_nets_in_the_b2b_tab() {
     // qty 1, fixture treatment `net`) reduces the B2B row: qty 0, taxable 500,000, IGST 90,000,
     // value 590,000. Nothing is in the B2C tab.
     let mut note = voucher(2, CREDIT_NOTE, "CN-1", REGISTERED, GUJARAT);
-    note.inventory_lines = vec![inv_line(500_000)];
+    note.inventory_lines = vec![inv_line(500_000)].into();
     let b = books(vec![
         sale(1, "INV-1", REGISTERED, GUJARAT, &[1_000_000]),
         note,
@@ -1112,7 +1112,7 @@ fn zero_rated_credit_notes_and_uin_sales_need_correction() {
     // is reported by its UIN, which the party ledger cannot hold (its GSTIN field checks a PAN
     // shape). Each is listed, never placed.
     let mut sez_note = voucher(2, CREDIT_NOTE, "CN-1", SEZ_UNIT, GUJARAT);
-    sez_note.inventory_lines = vec![inv_line(100_000)];
+    sez_note.inventory_lines = vec![inv_line(100_000)].into();
     sez_note.extra.insert(
         ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
         "under_lut".to_owned(),
@@ -1150,7 +1150,7 @@ fn zero_rated_credit_notes_and_uin_sales_need_correction() {
 /// A credit note to the unregistered party with one line of `amount` paise, naming `reference`.
 fn ur_note(id: u64, number: &str, pos: u8, amount: i64, reference: Option<&str>) -> Voucher {
     let mut n = voucher(id, CREDIT_NOTE, number, UNREGISTERED, pos);
-    n.inventory_lines = vec![inv_line(amount)];
+    n.inventory_lines = vec![inv_line(amount)].into();
     n.reference = reference.map(str::to_owned);
     n
 }

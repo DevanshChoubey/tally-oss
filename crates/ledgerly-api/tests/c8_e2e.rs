@@ -432,8 +432,8 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -492,13 +492,13 @@ fn plain_voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -515,7 +515,7 @@ fn invoice(
         party: Some(party),
         place_of_supply: Some(state(pos)),
         mode: VoucherMode::ItemInvoice,
-        inventory_lines: items,
+        inventory_lines: items.into(),
         ..plain_voucher(id, kind, on, lines)
     }
 }

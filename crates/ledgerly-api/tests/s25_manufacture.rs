@@ -127,7 +127,8 @@ fn purchase(api: &mut ledgerly_api::Api, id: u64, on: Date, qty: i64, amount: i6
             amount: rupees(amount),
         }],
         refs: LineRefs::default(),
-    }];
+    }]
+    .into();
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
@@ -252,13 +253,13 @@ fn journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: Vec::new(),
-        inventory_lines: lines,
+        inventory_lines: lines.into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -525,7 +526,8 @@ fn with_wages(mut v: Voucher, rupees_: i64) -> Voucher {
     v.additional_costs = vec![ledgerly_model::AdditionalCost {
         ledger: WAGES,
         amount: rupees(rupees_),
-    }];
+    }]
+    .into();
     v
 }
 

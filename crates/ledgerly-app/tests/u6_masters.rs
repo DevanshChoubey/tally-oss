@@ -118,17 +118,17 @@ fn voucher_using(ledger: LedgerId) -> Voucher {
             ineligible_itc: None,
             ledger,
             amount: SignedAmount::dr(Paise::new(100)),
-            bills: Vec::new(),
-            cost: Vec::new(),
+            bills: Vec::new().into(),
+            cost: Vec::new().into(),
             bank: None,
         }],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
