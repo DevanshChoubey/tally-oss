@@ -293,8 +293,8 @@ fn line(ledger: LedgerId, paise: i64) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount: SignedAmount::dr(Paise::new(paise)),
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
     }
 }
@@ -318,13 +318,13 @@ fn purchase(party: LedgerId, place: Option<u8>, lines: Vec<LedgerLine>) -> Vouch
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -493,7 +493,8 @@ fn item_invoice_lines_are_matched_by_the_items_hsn() {
         amount: Paise::new(1_000_000),
         ledger: Some(GTA_LEDGER),
         godowns: vec![],
-    }];
+    }]
+    .into();
     let p = payable(&v, &purchase_masters());
     assert_eq!(
         p.lines.first().unwrap().source,
@@ -953,7 +954,8 @@ fn cess_ledger_on_an_item_invoice_is_unsupported() {
         amount: Paise::new(1_000_000),
         ledger: Some(GTA_LEDGER),
         godowns: vec![],
-    }];
+    }]
+    .into();
     assert_unsupported(&v, &purchase_masters());
 }
 

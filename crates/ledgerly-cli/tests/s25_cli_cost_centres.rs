@@ -104,8 +104,8 @@ fn line(ledger: LedgerId, amount: SignedAmount, cost: Vec<CostAllocation>) -> Le
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost,
+        bills: Vec::new().into(),
+        cost: cost.into(),
         bank: None,
     }
 }
@@ -188,13 +188,13 @@ fn company_file() -> tempfile::TempDir {
             ),
             line(CASH, SignedAmount::cr(Paise::new(100_000)), Vec::new()),
         ],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     };
     ok(&api.execute(Command::PostVoucher(journal)));
     drop(api);

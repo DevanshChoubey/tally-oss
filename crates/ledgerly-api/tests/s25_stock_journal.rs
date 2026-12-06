@@ -114,7 +114,8 @@ fn invoice_on(
         Some(ledger),
         None,
         vec![alloc(MAIN, qty, rupees)],
-    )];
+    )]
+    .into();
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
@@ -142,13 +143,13 @@ fn stock_journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: Vec::new(),
-        inventory_lines: lines,
+        inventory_lines: lines.into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -464,7 +465,8 @@ fn every_stock_journal_line_has_a_side_and_no_other_line_does() {
         Some(PURCHASE),
         Some(JournalSide::Destination),
         vec![alloc(MAIN, 1, 100)],
-    )];
+    )]
+    .into();
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
@@ -558,7 +560,8 @@ fn a_batch_moved_to_another_godown_keeps_its_quantity_and_the_item_its_value() {
         Some(PURCHASE),
         None,
         vec![batched(MAIN)],
-    )];
+    )]
+    .into();
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));

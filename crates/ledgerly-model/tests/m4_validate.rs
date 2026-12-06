@@ -112,8 +112,8 @@ mod tests {
             ineligible_itc: None,
             ledger,
             amount,
-            bills: vec![],
-            cost: vec![],
+            bills: vec![].into(),
+            cost: vec![].into(),
             bank: None,
         }
     }
@@ -146,13 +146,13 @@ mod tests {
             reference_date: None,
             narration: String::new(),
             ledger_lines: lines,
-            inventory_lines: vec![],
+            inventory_lines: vec![].into(),
             gst: None,
             tally: None,
             extra: BTreeMap::new(),
             price_level: None,
-            forex: Vec::new(),
-            additional_costs: Vec::new(),
+            forex: Vec::new().into(),
+            additional_costs: Vec::new().into(),
         }
     }
 
@@ -168,7 +168,8 @@ mod tests {
             BillRefKind::New,
             "INV-1",
             SignedAmount::dr(p(118_000)),
-        )];
+        )]
+        .into();
         voucher(
             SALES,
             vec![
@@ -231,7 +232,8 @@ mod tests {
         v.ledger_lines[0].bills = vec![
             bill(BillRefKind::New, "INV-1", SignedAmount::dr(p(60_000))),
             bill(BillRefKind::New, "INV-2", SignedAmount::dr(p(50_000))),
-        ];
+        ]
+        .into();
         assert_eq!(
             validate_voucher(&v, &masters(), &company()),
             Err(VoucherError::BillAllocationMismatch {
@@ -249,7 +251,8 @@ mod tests {
         v.ledger_lines[0].bills = vec![
             bill(BillRefKind::New, "INV-1", SignedAmount::dr(p(60_000))),
             bill(BillRefKind::New, "INV-2", SignedAmount::dr(p(58_000))),
-        ];
+        ]
+        .into();
         assert_eq!(validate_voucher(&v, &masters(), &company()), Ok(()));
     }
 
@@ -259,7 +262,7 @@ mod tests {
         // the line; no allocations sum to 0, the line is 118000. The reading is recorded in the
         // card report as a judgment.
         let mut v = good_sales();
-        v.ledger_lines[0].bills = vec![];
+        v.ledger_lines[0].bills = vec![].into();
         assert_eq!(
             validate_voucher(&v, &masters(), &company()),
             Err(VoucherError::BillAllocationMismatch {
@@ -279,7 +282,8 @@ mod tests {
             BillRefKind::New,
             "INV-1",
             SignedAmount::cr(p(100_000)),
-        )];
+        )]
+        .into();
         let e = validate_voucher(&v, &masters(), &company()).unwrap_err();
         assert!(e.to_string().starts_with("line 2: "), "{e}");
     }
@@ -294,12 +298,14 @@ mod tests {
             BillRefKind::New,
             "INV-1",
             SignedAmount::dr(p(118_000)),
-        )];
+        )]
+        .into();
         v.ledger_lines[1].bills = vec![bill(
             BillRefKind::OnAccount,
             "X",
             SignedAmount::cr(p(100_000)),
-        )];
+        )]
+        .into();
         assert!(matches!(
             validate_voucher(&v, &masters(), &company()),
             Err(VoucherError::Invalid { .. })
@@ -339,7 +345,8 @@ mod tests {
             vec![
                 {
                     let mut l = line(DEBTORS, SignedAmount::dr(p(50_000)));
-                    l.bills = vec![bill(BillRefKind::New, "INV-9", SignedAmount::dr(p(50_000)))];
+                    l.bills =
+                        vec![bill(BillRefKind::New, "INV-9", SignedAmount::dr(p(50_000)))].into();
                     l
                 },
                 {
@@ -348,7 +355,8 @@ mod tests {
                         BillRefKind::Against,
                         "INV-9",
                         SignedAmount::cr(p(50_000)),
-                    )];
+                    )]
+                    .into();
                     l
                 },
             ],
@@ -371,7 +379,8 @@ mod tests {
             vec![
                 {
                     let mut l = line(DEBTORS, SignedAmount::dr(p(50_000)));
-                    l.bills = vec![bill(BillRefKind::New, "INV-9", SignedAmount::dr(p(50_000)))];
+                    l.bills =
+                        vec![bill(BillRefKind::New, "INV-9", SignedAmount::dr(p(50_000)))].into();
                     l
                 },
                 {
@@ -380,7 +389,8 @@ mod tests {
                         BillRefKind::Against,
                         "INV-9",
                         SignedAmount::cr(p(50_000)),
-                    )];
+                    )]
+                    .into();
                     l
                 },
             ],

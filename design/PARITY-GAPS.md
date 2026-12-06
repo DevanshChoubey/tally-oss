@@ -3454,8 +3454,8 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
 | Voucher save p95 < 30 ms (slowest but one of 20) | 7.4 ms | 7.5 ms |
 | Save while a screen holds the books < 30 ms | 5.8 ms | 10.1 ms |
 | Trial balance, BS, P&L < 300 ms | 2.6 to 5.4 ms | 58 to 73 ms |
-| Memory < 500 MB, peak | 113 MB | **815 MB, NOT MET** (1,003 MB at the start of the round, 991 MB in s31) |
-| Memory after open | 112 MB | 770 MB (958 MB at the start of the round) |
+| Memory < 500 MB, peak | 110 MB (113 MB before the lists) | **710 MB, NOT MET** (815 MB before the lists, 1,003 MB at the start of the round, 991 MB in s31) |
+| Memory after open | 108 MB | 664 MB (770 MB before the lists, 958 MB at the start of the round) |
 | Books handed to the screens (our own 16 ms frame) | 0.01 ms | 0.30 ms |
 
 - The peak is within 50 MB of the memory held after open, so what is held, not the work of
@@ -3467,10 +3467,19 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   is unchanged (serde writes a boxed value as the value), so every file opens as before and the
   books are still compared with a full replay after every save in a debug build.
   `ledgerly-model/tests/s32_voucher_size.rs` holds the bounds, worked out from the types.
-- **NOT MET** memory at 1,000,000 vouchers, 815 MB against 500 MB. What a two-line voucher of the
-  bench holds after this round: the voucher itself (320 bytes with its key), its two lines (about
+- **BUILT** a line's bill and cost allocations, and a voucher's inventory lines, additional costs
+  and foreign-currency amounts, are a list that takes one pointer in its owner and holds no memory
+  while it is empty (`ledgerly-model/src/thin_vec.rs`); a `Vec` took three words even when empty.
+  The stored form is unchanged: the list is written as a sequence of its items, as a `Vec` was,
+  and `ledgerly-store/tests/s32_voucher_stored_form.rs` checks the SHA-256 of a voucher's stored
+  bytes against the value observed at 2338059a, with and without every list filled. Measured again
+  the same day with this change (two runs; load average 10): 1,000,000 vouchers peak 707 and
+  710 MB, 662 and 664 MB after open; open 1.40 s on the quiet run (1.90 s on a busy one); save
+  7.0 ms; reports 63 to 74 ms. `s32_voucher_size.rs` holds the new bounds, derived from the types.
+- **NOT MET** memory at 1,000,000 vouchers, 710 MB against 500 MB (815 MB before the lists above). What a two-line voucher of the
+  bench held before the lists above (each now about two words less per list): the voucher itself (320 bytes with its key), its two lines (about
   190 bytes with the allocator's header), its number (32), two postings (96) and its share of the
-  number index and the trail (about 60 bytes). Reaching 500 MB needs about 300 bytes less per
+  number index and the trail (about 60 bytes). Reaching 500 MB needs about 200 bytes less per
   voucher, which only a smaller form for the vouchers held (lines, numbers and the rarely used
   fields packed together) or vouchers read from the file on demand can give. Either changes how
   some 270 places outside the tests read the vouchers; it was not started in this round.

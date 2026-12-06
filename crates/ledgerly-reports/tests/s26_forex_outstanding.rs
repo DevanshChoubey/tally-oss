@@ -55,7 +55,8 @@ fn faq_books() -> Books {
     sale.forex = vec![
         on_line(0, fx("10000", "74.16")),
         on_bill(0, 0, fx("10000", "74.16")),
-    ];
+    ]
+    .into();
     let mut receipt = voucher(
         2,
         T_RECEIPT,
@@ -76,7 +77,8 @@ fn faq_books() -> Books {
     receipt.forex = vec![
         on_line(1, fx("10000", "76")),
         on_bill(1, 0, fx("10000", "76")),
-    ];
+    ]
+    .into();
     let _ = USD;
     with_voucher(with_voucher(b, sale), receipt)
 }

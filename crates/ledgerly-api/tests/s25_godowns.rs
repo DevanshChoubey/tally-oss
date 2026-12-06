@@ -71,7 +71,7 @@ fn save(
     lines: Vec<InventoryLine>,
 ) -> Result<Outcome<ledgerly_api::CommandResult>, ApiError> {
     let mut draft = invoice(base, VoucherMode::ItemInvoice, party, Some(29), Vec::new());
-    draft.inventory_lines = lines;
+    draft.inventory_lines = lines.into();
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));

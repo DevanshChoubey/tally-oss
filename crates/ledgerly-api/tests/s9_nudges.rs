@@ -93,8 +93,8 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -134,13 +134,13 @@ fn payment(
             line(to, SignedAmount::dr(rs(rupees))),
             line(CASH, SignedAmount::cr(rs(rupees))),
         ],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -449,7 +449,7 @@ fn payments_settling_different_bills_are_not_flagged() {
     };
     let with_bill = |mut v: Voucher, name: &str| {
         if let Some(l) = v.ledger_lines.first_mut() {
-            l.bills = bills(name);
+            l.bills = (bills(name)).into();
         }
         v
     };
@@ -477,7 +477,8 @@ fn payments_settling_different_bills_are_not_flagged() {
                     due_date: None,
                     credit_days: None,
                     amount: SignedAmount::cr(rs(2_000)),
-                }],
+                }]
+                .into(),
                 ..line(SUPPLIER, SignedAmount::cr(rs(2_000)))
             },
         ];

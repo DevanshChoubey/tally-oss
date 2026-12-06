@@ -1260,8 +1260,8 @@ pub(crate) fn voucher_stock(
                         amount: alloc.amount,
                         side: alloc.side,
                     },
-                    bills: Vec::new(),
-                    cost,
+                    bills: Vec::new().into(),
+                    cost: cost.into(),
                     bank: None,
                 });
                 Some(id)

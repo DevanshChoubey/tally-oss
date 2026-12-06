@@ -316,8 +316,8 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }

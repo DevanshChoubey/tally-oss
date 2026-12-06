@@ -267,13 +267,13 @@ fn voucher(id: u64, type_id: u64, on: Date, lines: Vec<InventoryLine>) -> Vouche
         reference_date: None,
         narration: String::new(),
         ledger_lines: Vec::new(),
-        inventory_lines: lines,
+        inventory_lines: lines.into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

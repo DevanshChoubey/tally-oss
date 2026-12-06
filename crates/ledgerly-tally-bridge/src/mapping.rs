@@ -1336,13 +1336,13 @@ impl State {
             reference_date: None,
             narration: v.narration.clone().unwrap_or_default(),
             ledger_lines,
-            inventory_lines: stock.inventory,
+            inventory_lines: stock.inventory.into(),
             gst: None,
             tally: (crate::file_import::tally_ref(Some(guid), v.alter_id)).map(Box::new),
             extra: voucher_extra(v),
             price_level: None,
-            forex: Vec::new(),
-            additional_costs: Vec::new(),
+            forex: Vec::new().into(),
+            additional_costs: Vec::new().into(),
         };
         self.vouchers.insert(id, voucher.clone());
         self.events.push(Event::VoucherPosted(voucher));
@@ -1379,8 +1379,8 @@ impl State {
                 amount: entry.amount,
                 side: entry.side,
             },
-            bills,
-            cost,
+            bills: bills.into(),
+            cost: cost.into(),
             bank: None,
         })
     }

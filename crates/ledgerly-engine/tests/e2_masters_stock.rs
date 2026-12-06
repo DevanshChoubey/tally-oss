@@ -211,13 +211,13 @@ fn voucher(inventory: Vec<InventoryLine>, ledger: Vec<LedgerLine>) -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: ledger,
-        inventory_lines: inventory,
+        inventory_lines: inventory.into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -256,12 +256,13 @@ fn cost_line(category_id: u64, centre_id: u64) -> LedgerLine {
             side: DrCr::Dr,
             amount: Paise::new(1000),
         },
-        bills: Vec::new(),
+        bills: Vec::new().into(),
         cost: vec![CostAllocation {
             category: CostCategoryId(category_id),
             centre: CostCentreId(centre_id),
             amount: Paise::new(1000),
-        }],
+        }]
+        .into(),
         bank: None,
     }
 }

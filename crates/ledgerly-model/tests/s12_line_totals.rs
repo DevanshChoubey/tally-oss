@@ -16,8 +16,8 @@ fn line(ledger: u64, paise: i64, side: DrCr) -> LedgerLine {
             amount: Paise::new(paise),
             side,
         },
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }

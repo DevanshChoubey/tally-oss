@@ -71,8 +71,8 @@ fn bank_line(
         ineligible_itc: None,
         ledger: BANK,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: (with_allocation.then(|| BankAllocation {
             instrument: InstrumentKind::Cheque,
             instrument_number: number.map(str::to_owned),
@@ -93,8 +93,8 @@ fn counter_line(amount: SignedAmount) -> LedgerLine {
         } else {
             SignedAmount::dr(amount.amount)
         },
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -119,13 +119,13 @@ fn voucher(id: u64, date: Date, status: VoucherStatus, line: LedgerLine) -> Vouc
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![line, counter],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

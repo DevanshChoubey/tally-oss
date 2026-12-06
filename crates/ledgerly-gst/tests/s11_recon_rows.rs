@@ -151,7 +151,7 @@ fn purchase(id: u64, reference: &str, on: time::Date, taxable: i64, igst: i64) -
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: Some(Box::new(StoredGst {
             pack_version: "test".to_owned(),
             lines: vec![GstLine {
@@ -166,8 +166,8 @@ fn purchase(id: u64, reference: &str, on: time::Date, taxable: i64, igst: i64) -
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

@@ -248,8 +248,8 @@ fn line(ledger: LedgerId, paise: i64) -> LedgerLine {
     LedgerLine {
         ledger,
         amount: SignedAmount::dr(Paise::new(paise)),
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
         ineligible_itc: None,
     }
@@ -277,13 +277,13 @@ fn purchase(party: LedgerId, expense: LedgerId) -> Voucher {
             line(CGST, 90_000),
             line(party, 1_180_000),
         ],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -528,7 +528,7 @@ fn hsn_comes_from_the_stock_items_when_the_ledger_has_none() {
         godowns: vec![],
     };
     let v = Voucher {
-        inventory_lines: vec![inv(BY_ITEM)],
+        inventory_lines: vec![inv(BY_ITEM)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
     let car = masters_with(BaseVoucherKind::Purchase, Some("870321"));
@@ -564,7 +564,7 @@ fn items_in_different_categories_on_one_line_are_unsupported() {
         godowns: vec![],
     };
     let v = Voucher {
-        inventory_lines: vec![inv(ITEM), inv(second)],
+        inventory_lines: vec![inv(ITEM), inv(second)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
     assert_unsupported(&v, 0, &m, &rules(purchase_date()));
@@ -750,7 +750,7 @@ fn a_flagged_item_is_ineligible_even_with_an_eligible_hsn() {
     let mut m = masters_with(BaseVoucherKind::Purchase, Some("482010"));
     m.stock_items.get_mut(&ITEM).unwrap().ineligible_itc = Some(true);
     let v = Voucher {
-        inventory_lines: vec![inv_line(ITEM, BY_ITEM)],
+        inventory_lines: vec![inv_line(ITEM, BY_ITEM)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
     let e = explicit(&v, 0, &company(None), &m);
@@ -766,7 +766,7 @@ fn an_explicit_no_on_a_motor_car_is_eligible() {
     let mut m = masters_with(BaseVoucherKind::Purchase, Some("870321"));
     m.stock_items.get_mut(&ITEM).unwrap().ineligible_itc = Some(false);
     let v = Voucher {
-        inventory_lines: vec![inv_line(ITEM, BY_ITEM)],
+        inventory_lines: vec![inv_line(ITEM, BY_ITEM)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
     assert_eq!(
@@ -793,7 +793,7 @@ fn the_invoice_line_overrides_the_masters() {
     let mut m = masters_with(BaseVoucherKind::Purchase, Some("482010"));
     m.stock_items.get_mut(&ITEM).unwrap().ineligible_itc = Some(true);
     let mut v = Voucher {
-        inventory_lines: vec![inv_line(ITEM, BY_ITEM)],
+        inventory_lines: vec![inv_line(ITEM, BY_ITEM)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
     v.ledger_lines[0].ineligible_itc = Some(false);
@@ -841,7 +841,7 @@ fn a_stock_item_takes_the_nearest_flagged_stock_group() {
     );
     m.stock_items.get_mut(&ITEM).unwrap().group = Some(STOCK_CHILD);
     let v = Voucher {
-        inventory_lines: vec![inv_line(ITEM, BY_ITEM)],
+        inventory_lines: vec![inv_line(ITEM, BY_ITEM)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
     assert!(is_ineligible(&explicit(&v, 0, &company(None), &m)));
@@ -854,7 +854,7 @@ fn a_master_that_disagrees_with_the_company_default_is_unsupported() {
     let mut m = masters_with(BaseVoucherKind::Purchase, Some("482010"));
     m.stock_items.get_mut(&ITEM).unwrap().ineligible_itc = Some(false);
     let v = Voucher {
-        inventory_lines: vec![inv_line(ITEM, BY_ITEM)],
+        inventory_lines: vec![inv_line(ITEM, BY_ITEM)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
     explicit_unsupported(&v, 0, &company(Some(true)), &m);
@@ -868,7 +868,7 @@ fn a_stock_item_and_its_purchase_ledger_that_disagree_are_unsupported() {
     m.stock_items.get_mut(&ITEM).unwrap().ineligible_itc = Some(true);
     m.ledgers.get_mut(&BY_ITEM).unwrap().ineligible_itc = Some(false);
     let v = Voucher {
-        inventory_lines: vec![inv_line(ITEM, BY_ITEM)],
+        inventory_lines: vec![inv_line(ITEM, BY_ITEM)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
     explicit_unsupported(&v, 0, &company(None), &m);
@@ -884,7 +884,7 @@ fn items_on_one_line_with_different_settings_are_unsupported() {
         .insert(OTHER_ITEM, plain_item(OTHER_ITEM, "482010", None));
     m.stock_items.get_mut(&OTHER_ITEM).unwrap().ineligible_itc = Some(false);
     let v = Voucher {
-        inventory_lines: vec![inv_line(ITEM, BY_ITEM), inv_line(OTHER_ITEM, BY_ITEM)],
+        inventory_lines: vec![inv_line(ITEM, BY_ITEM), inv_line(OTHER_ITEM, BY_ITEM)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
     explicit_unsupported(&v, 0, &company(None), &m);

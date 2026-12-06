@@ -477,9 +477,9 @@ pub fn cancelled_form(before: &Voucher) -> Voucher {
     let mut after = before.clone();
     after.status = VoucherStatus::Cancelled;
     after.ledger_lines = Vec::new();
-    after.inventory_lines = Vec::new();
+    after.inventory_lines = Vec::new().into();
     after.gst = None;
-    after.forex = Vec::new();
+    after.forex = Vec::new().into();
     after
 }
 

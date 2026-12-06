@@ -12,6 +12,11 @@
     clippy::unwrap_used,
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
+#![allow(
+    clippy::unnecessary_map_on_constructor,
+    reason = "`Some(x).map(Into::into)` builds both the in-line and the boxed layout, so this file \
+              ran unchanged on the tree of 2338059a"
+)]
 
 use std::collections::BTreeMap;
 

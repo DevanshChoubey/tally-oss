@@ -35,8 +35,8 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
         ineligible_itc: None,
     }
@@ -60,13 +60,13 @@ fn voucher(id: u64, base: BaseVoucherKind, lines: Vec<LedgerLine>) -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        additional_costs: Vec::new(),
-        forex: Vec::new(),
+        additional_costs: Vec::new().into(),
+        forex: Vec::new().into(),
     }
 }
 

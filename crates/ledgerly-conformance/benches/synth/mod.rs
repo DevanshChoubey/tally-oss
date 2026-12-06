@@ -390,8 +390,8 @@ fn voucher(
         ineligible_itc: None,
         ledger,
         amount: side,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     };
     Voucher {
@@ -414,13 +414,13 @@ fn voucher(
             line(dr, SignedAmount::dr(amount)),
             line(cr, SignedAmount::cr(amount)),
         ],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

@@ -546,13 +546,13 @@ fn blank_voucher(id: u64, v: &VoucherSeed, date: Date) -> Result<Voucher, Sample
         reference_date: v.reference.as_ref().map(|_| date),
         narration: v.narration.clone(),
         ledger_lines: Vec::new(),
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     })
 }
 
@@ -619,8 +619,8 @@ fn typed_line(
         ineligible_itc: None,
         ledger: info.id,
         amount,
-        bills,
-        cost: Vec::new(),
+        bills: bills.into(),
+        cost: Vec::new().into(),
         bank: bank.map(Box::new),
     })
 }
@@ -725,8 +725,8 @@ fn taxed_lines(
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     };
     let total = breakup
@@ -826,8 +826,8 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
                 } else {
                     SignedAmount::cr(total_paise)
                 },
-                bills: Vec::new(),
-                cost: Vec::new(),
+                bills: Vec::new().into(),
+                cost: Vec::new().into(),
                 bank: None,
             };
             let (target, bill) = if let Some(cash) = &v.paid_to {
@@ -840,8 +840,8 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
                 ineligible_itc: None,
                 ledger: target.id,
                 amount: b.amount,
-                bills: vec![b],
-                cost: Vec::new(),
+                bills: vec![b].into(),
+                cost: Vec::new().into(),
                 bank: None,
             });
             let lines = taxed_lines(
@@ -866,8 +866,8 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
                 ineligible_itc: None,
                 ledger: party.id,
                 amount: b.amount,
-                bills: vec![b],
-                cost: Vec::new(),
+                bills: vec![b].into(),
+                cost: Vec::new().into(),
                 bank: None,
             });
             out.ledger_lines =

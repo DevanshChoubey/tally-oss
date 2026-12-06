@@ -63,8 +63,8 @@ fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -128,7 +128,7 @@ fn books_file() -> (tempfile::TempDir, PathBuf) {
             line(USD_BANK, SignedAmount::dr(Paise::new(800_000))),
             line(BANK, SignedAmount::cr(Paise::new(800_000))),
         ],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: std::collections::BTreeMap::new(),
@@ -140,8 +140,9 @@ fn books_file() -> (tempfile::TempDir, PathBuf) {
                 amount: Decimal::from(100),
                 rate: rate("80"),
             },
-        }],
-        additional_costs: Vec::new(),
+        }]
+        .into(),
+        additional_costs: Vec::new().into(),
     };
     ok(api.execute(Command::PostVoucher(contra)));
     drop(api);

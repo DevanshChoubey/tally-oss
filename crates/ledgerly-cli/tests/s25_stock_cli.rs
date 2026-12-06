@@ -112,13 +112,13 @@ fn note(
         reference_date: None,
         narration: String::new(),
         ledger_lines: Vec::new(),
-        inventory_lines: vec![line(qty, rupees, tracking)],
+        inventory_lines: vec![line(qty, rupees, tracking)].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -136,7 +136,7 @@ fn company() -> (tempfile::TempDir, String) {
     let mut bought = line(100, 10_000, "-");
     bought.refs.tracking = None;
     bought.ledger = Some(PURCHASE);
-    draft.inventory_lines = vec![bought];
+    draft.inventory_lines = vec![bought].into();
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));

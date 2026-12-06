@@ -106,8 +106,8 @@ mod tests {
             ineligible_itc: None,
             ledger: LedgerId(ledger),
             amount,
-            bills: Vec::new(),
-            cost: Vec::new(),
+            bills: Vec::new().into(),
+            cost: Vec::new().into(),
             bank: None,
         };
         Voucher {
@@ -130,13 +130,13 @@ mod tests {
                 line(10, SignedAmount::dr(Paise::new(paise))),
                 line(20, SignedAmount::cr(Paise::new(paise))),
             ],
-            inventory_lines: Vec::new(),
+            inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,
             extra: BTreeMap::new(),
             price_level: None,
-            forex: Vec::new(),
-            additional_costs: Vec::new(),
+            forex: Vec::new().into(),
+            additional_costs: Vec::new().into(),
         }
     }
 

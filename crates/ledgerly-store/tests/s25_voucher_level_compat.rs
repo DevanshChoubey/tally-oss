@@ -68,13 +68,13 @@ fn sale() -> Voucher {
         reference_date: None,
         narration: String::new(),
         ledger_lines: Vec::new(),
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -119,7 +119,8 @@ fn a_voucher_keeps_its_additional_costs_through_the_record() {
         additional_costs: vec![ledgerly_model::AdditionalCost {
             ledger: LedgerId(41),
             amount: ledgerly_core::Paise::new(10_000),
-        }],
+        }]
+        .into(),
         ..sale()
     };
     let event = Event::VoucherPosted(v);

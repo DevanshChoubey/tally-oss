@@ -1015,13 +1015,13 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
             reference_date: None,
             narration: v.narration.clone().unwrap_or_default(),
             ledger_lines,
-            inventory_lines: stock.inventory,
+            inventory_lines: stock.inventory.into(),
             gst: None,
             tally: (tally_ref(v.guid.as_deref(), v.alter_id)).map(Box::new),
             extra,
             price_level: None,
-            forex: Vec::new(),
-            additional_costs: Vec::new(),
+            forex: Vec::new().into(),
+            additional_costs: Vec::new().into(),
         },
         new_batches: stock.new_batches,
         enable_batches: stock.enable_batches,
@@ -1091,8 +1091,9 @@ fn lines(
             ineligible_itc: None,
             ledger,
             amount,
-            bills,
-            cost: stock::line_cost(label, entry, masters).map_err(|e| from_map(label, &e))?,
+            bills: bills.into(),
+            cost: (stock::line_cost(label, entry, masters).map_err(|e| from_map(label, &e))?)
+                .into(),
             bank: None,
         });
     }

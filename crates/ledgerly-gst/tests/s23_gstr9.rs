@@ -299,13 +299,13 @@ fn voucher(id: u64, type_id: VoucherTypeId, number: &str, party: LedgerId, pos: 
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -385,7 +385,7 @@ fn five(w: &Gstr9Working, row: Table5Row) -> Paise {
 /// A B2B sale in October, a B2CS sale in January and a credit note to the B2B buyer in February.
 fn year_books() -> Books {
     let mut note = voucher(3, CREDIT_NOTE, "CN-1", REGISTERED, GUJARAT);
-    note.inventory_lines = vec![inv_line(100_000)];
+    note.inventory_lines = vec![inv_line(100_000)].into();
     books_with(vec![
         dated(
             sale(1, "INV-1", REGISTERED, GUJARAT, &[1_000_000]),

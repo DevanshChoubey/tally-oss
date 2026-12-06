@@ -205,8 +205,8 @@ fn block_for_10000() -> GstBlock {
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost: Vec::new(),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
         bank: None,
     };
     GstBlock {

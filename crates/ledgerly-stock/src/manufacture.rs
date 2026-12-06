@@ -858,13 +858,13 @@ fn journal(
         reference_date: None,
         narration: String::new(),
         ledger_lines: Vec::new(),
-        inventory_lines,
+        inventory_lines: inventory_lines.into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs,
+        forex: Vec::new().into(),
+        additional_costs: additional_costs.into(),
     }
 }
 

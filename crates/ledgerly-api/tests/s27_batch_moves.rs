@@ -93,13 +93,13 @@ fn voucher(
         reference_date: None,
         narration: String::new(),
         ledger_lines: Vec::new(),
-        inventory_lines: lines,
+        inventory_lines: lines.into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -134,7 +134,7 @@ fn company() -> (tempfile::TempDir, ledgerly_api::Api) {
         vec![alloc(B1, 60, 6_000), alloc(B2, 40, 4_000)],
     );
     bought.ledger = Some(PURCHASE);
-    draft.inventory_lines = vec![bought];
+    draft.inventory_lines = vec![bought].into();
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));

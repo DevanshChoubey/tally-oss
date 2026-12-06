@@ -291,13 +291,13 @@ fn invoice(
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -329,7 +329,7 @@ fn note_of(
     amount: i64,
 ) -> Voucher {
     Voucher {
-        inventory_lines: items(qty, amount, SALES),
+        inventory_lines: (items(qty, amount, SALES)).into(),
         ..invoice(base, VoucherMode::ItemInvoice, party, pos, Vec::new())
     }
 }

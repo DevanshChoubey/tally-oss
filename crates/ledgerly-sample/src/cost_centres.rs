@@ -87,8 +87,8 @@ fn line(ledger: LedgerId, amount: SignedAmount, cost: Vec<CostAllocation>) -> Le
         ineligible_itc: None,
         ledger,
         amount,
-        bills: Vec::new(),
-        cost,
+        bills: Vec::new().into(),
+        cost: cost.into(),
         bank: None,
     }
 }
@@ -144,13 +144,13 @@ fn journal(
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![line(ledger, this, cost), line(cash, other, Vec::new())],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     })
 }
 

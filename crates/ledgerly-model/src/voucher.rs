@@ -7,6 +7,7 @@ use ledgerly_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::ledger::TaxLedgerKind;
+use crate::thin_vec::ThinVec;
 
 /// A voucher (transaction).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,8 +44,9 @@ pub struct Voucher {
     pub narration: String,
     /// Accounting lines.
     pub ledger_lines: Vec<LedgerLine>,
-    /// Inventory lines.
-    pub inventory_lines: Vec<InventoryLine>,
+    /// Inventory lines. A list that takes a pointer's room, and no memory while empty (round s32);
+    /// stored as a list, as before.
+    pub inventory_lines: ThinVec<InventoryLine>,
     /// GST computed by the engine, with the rule pack version used. Held behind a pointer, so a
     /// voucher without one takes a pointer's room (round s32, memory at 1,000,000 vouchers); the
     /// stored form is the same as a value held in line.
@@ -60,12 +62,12 @@ pub struct Voucher {
     pub price_level: Option<String>,
     /// The additional costs of a manufacturing journal (round s25). Absent in records written
     /// before it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub additional_costs: Vec<AdditionalCost>,
+    #[serde(default, skip_serializing_if = "ThinVec::is_empty")]
+    pub additional_costs: ThinVec<AdditionalCost>,
     /// The amounts entered in a foreign currency, each with its rate (round s26). Absent in
     /// records written before it, and in every voucher kept wholly in the company's currency.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forex: Vec<crate::currency::LineForex>,
+    #[serde(default, skip_serializing_if = "ThinVec::is_empty")]
+    pub forex: ThinVec<crate::currency::LineForex>,
 }
 
 /// An additional cost of manufacture (round s25): a value added to the Effective Cost of a
@@ -119,10 +121,11 @@ pub struct LedgerLine {
     pub ledger: LedgerId,
     /// Amount and side.
     pub amount: SignedAmount,
-    /// Bill allocations; must sum to the line on bill-wise ledgers.
-    pub bills: Vec<BillAllocation>,
-    /// Cost centre allocations.
-    pub cost: Vec<CostAllocation>,
+    /// Bill allocations; must sum to the line on bill-wise ledgers. A list that takes a pointer's
+    /// room, and no memory while empty (round s32); stored as a list, as before.
+    pub bills: ThinVec<BillAllocation>,
+    /// Cost centre allocations, held as `bills` is.
+    pub cost: ThinVec<CostAllocation>,
     /// Bank instrument details on bank lines. Held behind a pointer, so a line without them takes
     /// a pointer's room (round s32); the stored form is the same as a value held in line.
     pub bank: Option<Box<BankAllocation>>,

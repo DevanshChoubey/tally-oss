@@ -451,8 +451,8 @@ fn build_lines(d: &VoucherDraft, books: &Books, threshold: u16) -> Step<Vec<Ledg
             ineligible_itc: None,
             ledger: id,
             amount: signed,
-            bills: Vec::new(),
-            cost: Vec::new(),
+            bills: Vec::new().into(),
+            cost: Vec::new().into(),
             bank: None,
         });
     }
@@ -519,13 +519,13 @@ fn build_voucher(
         reference_date: None,
         narration: d.narration.clone(),
         ledger_lines,
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     })
 }
 

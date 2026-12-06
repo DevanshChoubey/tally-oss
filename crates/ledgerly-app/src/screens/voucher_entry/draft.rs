@@ -423,7 +423,7 @@ impl VoucherDraft {
         let rows: Vec<(usize, &DraftRow)> = self.built_rows().collect();
         let forex = super::forex::forex_of(masters, &rows, &lines, self.is_single_entry())?;
         let mut voucher = self.voucher_with(date, lines);
-        voucher.forex = forex;
+        voucher.forex = forex.into();
         Ok(Outcome::Value(voucher))
     }
 
@@ -503,11 +503,11 @@ impl VoucherDraft {
                 amount,
                 side: row.side,
             },
-            bills,
+            bills: bills.into(),
             cost: if ledger.cost_centres_applicable && !(index == 0 && self.is_single_entry()) {
-                super::cost::cost_allocations(masters, row, line)?
+                (super::cost::cost_allocations(masters, row, line)?).into()
             } else {
-                Vec::new()
+                Vec::new().into()
             },
             bank: (self.bank_allocation(ledger, index)?).map(Box::new),
         }))
@@ -608,13 +608,13 @@ impl VoucherDraft {
             reference_date: None,
             narration: self.narration.trim().to_owned(),
             ledger_lines,
-            inventory_lines: Vec::new(),
+            inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,
             extra: BTreeMap::new(),
             price_level: None,
-            forex: Vec::new(),
-            additional_costs: Vec::new(),
+            forex: Vec::new().into(),
+            additional_costs: Vec::new().into(),
         }
     }
 }

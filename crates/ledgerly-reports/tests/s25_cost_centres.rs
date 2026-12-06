@@ -141,8 +141,8 @@ fn line(ledger: LedgerId, amount: SignedAmount, cost: Vec<CostAllocation>) -> Le
         ineligible_itc: None,
         ledger,
         amount,
-        bills: vec![],
-        cost,
+        bills: vec![].into(),
+        cost: cost.into(),
         bank: None,
     }
 }
@@ -171,13 +171,13 @@ fn voucher(
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -576,7 +576,7 @@ fn a_centre_with_no_allocation_in_the_period_is_left_out() {
 fn an_allocation_to_a_centre_of_another_category_is_refused() {
     let mut b = books();
     b.vouchers.get_mut(&VoucherId(2)).unwrap().ledger_lines[0].cost =
-        vec![alloc(PROJECTS, HEAD_OFFICE, rs(25_000))];
+        vec![alloc(PROJECTS, HEAD_OFFICE, rs(25_000))].into();
     let why = refused(cost_category_summary(
         &b,
         &params(ReportKind::CostCategorySummary),
@@ -592,7 +592,8 @@ fn allocations_over_the_line_amount_are_refused() {
     b.vouchers.get_mut(&VoucherId(2)).unwrap().ledger_lines[0].cost = vec![
         alloc(PRIMARY, HEAD_OFFICE, rs(25_000)),
         alloc(PRIMARY, PUNE, Paise::new(1)),
-    ];
+    ]
+    .into();
     let why = refused(cost_category_summary(
         &b,
         &params(ReportKind::CostCategorySummary),

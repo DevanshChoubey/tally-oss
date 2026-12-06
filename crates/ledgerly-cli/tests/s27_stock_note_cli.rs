@@ -73,7 +73,8 @@ fn company() -> (tempfile::TempDir, String) {
             qty: Qty(Decimal::from(100)),
             amount: Paise::new(1_000_000),
         }],
-    }];
+    }]
+    .into();
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));

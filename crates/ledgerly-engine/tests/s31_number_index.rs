@@ -183,8 +183,8 @@ fn line(ledger: LedgerId, amount: SignedAmount, bills: Vec<BillAllocation>) -> L
         ineligible_itc: None,
         ledger,
         amount,
-        bills,
-        cost: Vec::new(),
+        bills: bills.into(),
+        cost: Vec::new().into(),
         bank: None,
     }
 }
@@ -213,13 +213,13 @@ fn voucher(
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

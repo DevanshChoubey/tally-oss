@@ -863,8 +863,8 @@ fn line_of(
         ineligible_itc: None,
         ledger: ledger.id,
         amount,
-        bills,
-        cost: Vec::new(),
+        bills: bills.into(),
+        cost: Vec::new().into(),
         bank: None,
     })
 }
@@ -906,13 +906,13 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
         reference_date: None,
         narration: opt_cell(row, cols.narration),
         ledger_lines: Vec::new(),
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     })
 }
 

@@ -200,13 +200,13 @@ fn voucher(
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![],
-        inventory_lines: lines,
+        inventory_lines: lines.into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

@@ -130,16 +130,16 @@ fn voucher(c: &Chq) -> Voucher {
                 ineligible_itc: None,
                 ledger: SUPPLIER,
                 amount: other_amt,
-                bills: vec![],
-                cost: vec![],
+                bills: vec![].into(),
+                cost: vec![].into(),
                 bank: None,
             },
             LedgerLine {
                 ineligible_itc: None,
                 ledger: c.bank,
                 amount: bank_amt,
-                bills: vec![],
-                cost: vec![],
+                bills: vec![].into(),
+                cost: vec![].into(),
                 bank: Some(Box::new(BankAllocation {
                     instrument: c.instrument,
                     instrument_number: Some(c.number.to_owned()),
@@ -149,13 +149,13 @@ fn voucher(c: &Chq) -> Voucher {
                 })),
             },
         ],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

@@ -543,8 +543,8 @@ impl Api {
         voucher.ledger_lines.push(LedgerLine {
             ledger: duty,
             amount: SignedAmount::cr(working.total_tax),
-            bills: Vec::new(),
-            cost: Vec::new(),
+            bills: Vec::new().into(),
+            cost: Vec::new().into(),
             bank: None,
             ineligible_itc: None,
         });
@@ -707,8 +707,8 @@ impl Api {
             voucher.ledger_lines.push(LedgerLine {
                 ledger: duty,
                 amount: SignedAmount::cr(working.tax),
-                bills: Vec::new(),
-                cost: Vec::new(),
+                bills: Vec::new().into(),
+                cost: Vec::new().into(),
                 bank: None,
                 ineligible_itc: None,
             });

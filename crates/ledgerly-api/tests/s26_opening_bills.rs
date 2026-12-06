@@ -204,8 +204,8 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
             LedgerLine {
                 ledger: BANK,
                 amount: SignedAmount::dr(Paise::new(rupees_paise)),
-                bills: Vec::new(),
-                cost: Vec::new(),
+                bills: Vec::new().into(),
+                cost: Vec::new().into(),
                 bank: None,
                 ineligible_itc: None,
             },
@@ -218,13 +218,14 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
                     due_date: None,
                     credit_days: None,
                     amount,
-                }],
-                cost: Vec::new(),
+                }]
+                .into(),
+                cost: Vec::new().into(),
                 bank: None,
                 ineligible_itc: None,
             },
         ],
-        inventory_lines: Vec::new(),
+        inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
@@ -238,8 +239,9 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
                 target: ForexTarget::Bill(1, 0),
                 amount: fx,
             },
-        ],
-        additional_costs: Vec::new(),
+        ]
+        .into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

@@ -173,13 +173,13 @@ fn note_voucher(
         reference_date: None,
         narration: narration.to_owned(),
         ledger_lines: Vec::new(),
-        inventory_lines,
+        inventory_lines: inventory_lines.into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 

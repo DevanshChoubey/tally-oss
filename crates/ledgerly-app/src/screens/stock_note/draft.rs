@@ -421,13 +421,13 @@ impl NoteDraft {
             reference_date: None,
             narration: self.narration.trim().to_owned(),
             ledger_lines: Vec::new(),
-            inventory_lines: lines,
+            inventory_lines: lines.into(),
             gst: None,
             tally: None,
             extra: BTreeMap::new(),
             price_level: None,
-            forex: Vec::new(),
-            additional_costs: Vec::new(),
+            forex: Vec::new().into(),
+            additional_costs: Vec::new().into(),
         })
     }
 }

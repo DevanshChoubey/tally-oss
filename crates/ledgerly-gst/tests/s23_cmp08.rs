@@ -234,8 +234,8 @@ fn dr(ledger: LedgerId, paise: i64) -> LedgerLine {
         ineligible_itc: None,
         ledger,
         amount: SignedAmount::dr(Paise::new(paise)),
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
     }
 }
@@ -271,13 +271,13 @@ fn voucher(
         reference_date: None,
         narration: String::new(),
         ledger_lines: lines,
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -482,7 +482,8 @@ fn an_advance_received_in_the_quarter_makes_row_1_unsupported() {
         due_date: None,
         credit_days: None,
         amount: SignedAmount::cr(Paise::new(100_000)),
-    }];
+    }]
+    .into();
     vs.push(voucher(
         13,
         RECEIPT,

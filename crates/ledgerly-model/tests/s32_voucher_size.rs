@@ -50,3 +50,42 @@ fn a_line_without_bank_details_pays_one_pointer_for_them() {
         size_of::<Option<BankAllocation>>()
     );
 }
+
+/// The room a list of allocations, inventory lines, additional costs or foreign amounts takes in
+/// its owner since round s32: one pointer, and no memory while it is empty.
+fn list_room() -> usize {
+    size_of::<usize>()
+}
+
+#[test]
+fn a_line_without_bill_or_cost_allocations_pays_one_pointer_for_each_list() {
+    // provenance: derived from the types: ledger, amount, the bank details' pointer and the
+    // input-credit choice, with each of the two lists as one pointer (a `Vec` was three words).
+    let parts = size_of::<LedgerId>()
+        + size_of::<SignedAmount>()
+        + 2 * list_room()
+        + size_of::<usize>()
+        + size_of::<Option<bool>>();
+    let bound = parts.next_multiple_of(8);
+    assert!(
+        size_of::<LedgerLine>() <= bound,
+        "a ledger line takes {} bytes; at most {bound} expected",
+        size_of::<LedgerLine>()
+    );
+}
+
+#[test]
+fn a_voucher_without_inventory_lines_extra_costs_or_foreign_amounts_pays_a_pointer_for_each() {
+    // provenance: derived. The bound of the test above, less two words for each of the three
+    // lists that were a `Vec` (three words) and are now one pointer.
+    let pointer = size_of::<usize>();
+    let saved_before =
+        (size_of::<Option<StoredGst>>() - pointer) + (size_of::<Option<TallyRef>>() - pointer);
+    let vec_room = size_of::<Vec<u8>>();
+    let bound = VOUCHER_AT_2338059A - saved_before - 3 * (vec_room - list_room());
+    assert!(
+        size_of::<Voucher>() <= bound,
+        "a voucher takes {} bytes in line; at most {bound} expected",
+        size_of::<Voucher>()
+    );
+}

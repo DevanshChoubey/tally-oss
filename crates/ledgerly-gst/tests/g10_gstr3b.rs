@@ -302,13 +302,13 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![],
-        inventory_lines: vec![],
+        inventory_lines: vec![].into(),
         gst: None,
         tally: None,
         extra: BTreeMap::new(),
         price_level: None,
-        forex: Vec::new(),
-        additional_costs: Vec::new(),
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
     }
 }
 
@@ -322,8 +322,8 @@ fn line(ledger: LedgerId, paise: i64, credit: bool) -> LedgerLine {
         } else {
             SignedAmount::dr(amount)
         },
-        bills: vec![],
-        cost: vec![],
+        bills: vec![].into(),
+        cost: vec![].into(),
         bank: None,
     }
 }
@@ -420,7 +420,7 @@ fn january_books() -> Books {
     let p13 = Voucher {
         party: Some(SUPPLIER_MH),
         ledger_lines: vec![line(PURCHASE_ITEM, 2_000_050, false)],
-        inventory_lines: vec![inv_line(2_000_050, PURCHASE_ITEM)],
+        inventory_lines: vec![inv_line(2_000_050, PURCHASE_ITEM)].into(),
         ..voucher(13, PURCHASE_TYPE, VoucherMode::ItemInvoice, jan)
     };
     // Reverse-charge purchase: neither 3.1(a) nor 4(A)(5).
