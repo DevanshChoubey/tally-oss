@@ -231,7 +231,7 @@ impl StockNoteScreen {
         }
     }
 
-    /// Opens saved note or order `id` for alteration (round s33; [`stock_alter`]): the draft
+    /// Opens saved note or order `id` for alteration (round s33; the rules are in the `stock_alter` module): the draft
     /// holds its date, party, rows and narration, and saving sends `AlterVoucher` for the same id.
     ///
     /// `Unsupported` when the screen does not enter the voucher's kind, or its rows cannot hold

@@ -245,7 +245,7 @@ impl StockJournalScreen {
         }
     }
 
-    /// Opens saved stock journal `id` for alteration (round s33; [`stock_alter`]): the draft
+    /// Opens saved stock journal `id` for alteration (round s33; the rules are in the `stock_alter` module): the draft
     /// holds its date, rows and narration, and saving sends `AlterVoucher` for the same id.
     ///
     /// `Unsupported` when the rows cannot hold the journal without changing it; the caller shows

@@ -1641,6 +1641,14 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   opening the stored ones. The product alters a saved manufacturing journal like any voucher
   (help.tallysolutions.com/manufacturing-journal/, read 2026-11-29, and the alteration page
   above); buildable, after the remaining alteration slices.
+- **FIX** (round s33) a payment or receipt with two or more cash or bank lines on its paying side
+  (PY/0305 of the sample) opens for display only: the entry screen enters a payment or receipt
+  with one cash or bank account line. The product enters such a voucher in double entry mode,
+  each ledger as its own Dr or Cr line (Ctrl+H changes the default single entry mode to double
+  entry mode; help.tallysolutions.com/record-payment-transactions/, read 2026-12-06), and alters a
+  saved voucher like any other (help.tallysolutions.com/edit-log-for-masters-transactions/, read
+  2026-12-06). It stays the display-only case of `tests/s32_voucher_alteration.rs` until built;
+  buildable, after the stock FIX lines above.
 - **FIX** (round s32) alteration of the other kinds: payroll vouchers, vouchers with a TDS or TCS
   line or amounts in a foreign currency, and a line on a second cost category open for display
   only, saying why (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a

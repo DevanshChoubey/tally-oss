@@ -181,7 +181,7 @@ impl PhysicalStockScreen {
         }
     }
 
-    /// Opens saved physical stock voucher `id` for alteration (round s33; [`stock_alter`]): the
+    /// Opens saved physical stock voucher `id` for alteration (round s33; the rules are in the `stock_alter` module): the
     /// draft holds its date, counts and narration, and saving sends `AlterVoucher` for the same
     /// id.
     ///
