@@ -54,7 +54,7 @@
 | hc | tds.statement-27q | 0.5383 |
 | hc | backup.restored | 0.5390 |
 | hc | sales-invoice.batch-allocation | 0.5404 |
-| hc | sales-invoice.as-voucher | 0.5406 |
+| hc | sales-invoice.as-voucher | 0.5404 |
 | hc | tds.statement-refused | 0.5411 |
 | hc | backup.upgraded | 0.5414 |
 | hc | ai.purchase-bill.needs-review | 0.5431 |
@@ -326,6 +326,7 @@
 | light | small.balance-sheet.default | 0.6313 |
 | hc | balance-sheet.loading | 0.6317 |
 | dark | payroll.salary-challan | 0.6317 |
+| light | sales-invoice.as-voucher | 0.6318 |
 | dark | day-book.print-preview | 0.6319 |
 | hc | payroll.pay-head-pt | 0.6324 |
 | light | ai.quick-entry.rejected | 0.6325 |
@@ -345,7 +346,6 @@
 | light | sales-invoice.validation-error | 0.6351 |
 | light | review.default | 0.6351 |
 | dark | ai.ai-settings.cloud | 0.6354 |
-| light | sales-invoice.as-voucher | 0.6357 |
 | light | profit-and-loss.provisional | 0.6358 |
 | hc | sales-invoice.print-preview | 0.6363 |
 | dark | review.default | 0.6364 |
@@ -378,6 +378,7 @@
 | dark | einvoice.bulk-imported | 0.6422 |
 | light | sales-invoice.gst-inter-state | 0.6424 |
 | hc | hi.sales-invoice.print-preview | 0.6427 |
+| dark | sales-invoice.as-voucher | 0.6428 |
 | light | payroll.form138-written | 0.6429 |
 | light | tds.tcs-details | 0.6431 |
 | hc | credit-note.validation-error | 0.6433 |
@@ -404,7 +405,6 @@
 | light | balance-sheet.voucher-ewb-cancel | 0.6471 |
 | light | balance-sheet.detailed | 0.6474 |
 | hc | tds.loading | 0.6474 |
-| dark | sales-invoice.as-voucher | 0.6478 |
 | hc | stock-journal.transfer | 0.6485 |
 | light | payroll.income-tax | 0.6486 |
 | light | profit-and-loss.print-busy | 0.6496 |
@@ -469,6 +469,7 @@
 | light | home.default | 0.6621 |
 | light | balance-sheet.voucher-irn-cancel | 0.6621 |
 | hc | payroll.pay-head-refused | 0.6629 |
+| hc | journal.bill-wise | 0.6629 |
 | light | home.host-sign-in | 0.6630 |
 | light | gst.recon-explain | 0.6631 |
 | hc | price-list.default | 0.6631 |
@@ -493,7 +494,6 @@
 | dark | import.checking | 0.6679 |
 | hc | cash-flow.default | 0.6681 |
 | hc | home.loading | 0.6683 |
-| hc | journal.bill-wise | 0.6685 |
 | hc | sales-invoice.saved | 0.6685 |
 | dark | balance-sheet.voucher-irn-cancel | 0.6686 |
 | dark | backup.default | 0.6687 |
@@ -720,6 +720,7 @@
 | dark | funds-flow.default | 0.7212 |
 | light | tds.payment | 0.7213 |
 | hc | tds.payment | 0.7214 |
+| light | journal.bill-wise | 0.7215 |
 | dark | receipt.default | 0.7216 |
 | light | security.off-confirm | 0.7220 |
 | dark | payroll.employee-create | 0.7224 |
@@ -764,7 +765,6 @@
 | hc | stock-note.against-order | 0.7289 |
 | light | debit-note.validation-error | 0.7291 |
 | light | credit-note.validation-error | 0.7295 |
-| light | journal.bill-wise | 0.7300 |
 | dark | journal.tds | 0.7306 |
 | dark | security.off-confirm | 0.7306 |
 | dark | sales-invoice.no-gst | 0.7310 |
@@ -773,6 +773,7 @@
 | dark | palette.search | 0.7315 |
 | light | audit.loading | 0.7315 |
 | light | palette.commands | 0.7317 |
+| dark | journal.bill-wise | 0.7317 |
 | hc | payroll.pick-month | 0.7318 |
 | hc | gst.recon-explain-asking | 0.7320 |
 | dark | masters.loading | 0.7321 |
@@ -817,7 +818,6 @@
 | hc | budgets.removed | 0.7410 |
 | hc | ai.quick-entry.read-failed | 0.7410 |
 | light | purchase.reverse-charge-no-date | 0.7415 |
-| dark | journal.bill-wise | 0.7416 |
 | light | balance-sheet.group | 0.7416 |
 | hc | payroll.attendance-autofill | 0.7422 |
 | hc | payroll.attendance | 0.7423 |
@@ -1966,7 +1966,7 @@ SSIM 0.5404
 
 ## hc / sales-invoice.as-voucher
 
-SSIM 0.5406
+SSIM 0.5404
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -5228,6 +5228,18 @@ SSIM 0.6317
 </tr>
 </table>
 
+## light / sales-invoice.as-voucher
+
+SSIM 0.6318
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/sales-invoice.as-voucher.webp" width="480" alt="mock light sales-invoice.as-voucher"></td>
+<td><img src="app-captures/light/sales-invoice.as-voucher.webp" width="480" alt="app light sales-invoice.as-voucher"></td>
+</tr>
+</table>
+
 ## dark / day-book.print-preview
 
 SSIM 0.6319
@@ -5453,18 +5465,6 @@ SSIM 0.6354
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.ai-settings.cloud.webp" width="480" alt="mock dark ai.ai-settings.cloud"></td>
 <td><img src="app-captures/dark/ai.ai-settings.cloud.webp" width="480" alt="app dark ai.ai-settings.cloud"></td>
-</tr>
-</table>
-
-## light / sales-invoice.as-voucher
-
-SSIM 0.6357
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/sales-invoice.as-voucher.webp" width="480" alt="mock light sales-invoice.as-voucher"></td>
-<td><img src="app-captures/light/sales-invoice.as-voucher.webp" width="480" alt="app light sales-invoice.as-voucher"></td>
 </tr>
 </table>
 
@@ -5852,6 +5852,18 @@ SSIM 0.6427
 </tr>
 </table>
 
+## dark / sales-invoice.as-voucher
+
+SSIM 0.6428
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/sales-invoice.as-voucher.webp" width="480" alt="mock dark sales-invoice.as-voucher"></td>
+<td><img src="app-captures/dark/sales-invoice.as-voucher.webp" width="480" alt="app dark sales-invoice.as-voucher"></td>
+</tr>
+</table>
+
 ## light / payroll.form138-written
 
 SSIM 0.6429
@@ -6161,18 +6173,6 @@ SSIM 0.6474
 <tr>
 <td><img src="mock-v2/captures/states/hc/tds.loading.webp" width="480" alt="mock hc tds.loading"></td>
 <td><img src="app-captures/hc/tds.loading.webp" width="480" alt="app hc tds.loading"></td>
-</tr>
-</table>
-
-## dark / sales-invoice.as-voucher
-
-SSIM 0.6478
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/sales-invoice.as-voucher.webp" width="480" alt="mock dark sales-invoice.as-voucher"></td>
-<td><img src="app-captures/dark/sales-invoice.as-voucher.webp" width="480" alt="app dark sales-invoice.as-voucher"></td>
 </tr>
 </table>
 
@@ -6944,6 +6944,18 @@ SSIM 0.6629
 </tr>
 </table>
 
+## hc / journal.bill-wise
+
+SSIM 0.6629
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/journal.bill-wise.webp" width="480" alt="mock hc journal.bill-wise"></td>
+<td><img src="app-captures/hc/journal.bill-wise.webp" width="480" alt="app hc journal.bill-wise"></td>
+</tr>
+</table>
+
 ## light / home.host-sign-in
 
 SSIM 0.6630
@@ -7229,18 +7241,6 @@ SSIM 0.6683
 <tr>
 <td><img src="mock-v2/captures/states/hc/home.loading.webp" width="480" alt="mock hc home.loading"></td>
 <td><img src="app-captures/hc/home.loading.webp" width="480" alt="app hc home.loading"></td>
-</tr>
-</table>
-
-## hc / journal.bill-wise
-
-SSIM 0.6685
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/journal.bill-wise.webp" width="480" alt="mock hc journal.bill-wise"></td>
-<td><img src="app-captures/hc/journal.bill-wise.webp" width="480" alt="app hc journal.bill-wise"></td>
 </tr>
 </table>
 
@@ -9956,6 +9956,18 @@ SSIM 0.7214
 </tr>
 </table>
 
+## light / journal.bill-wise
+
+SSIM 0.7215
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/journal.bill-wise.webp" width="480" alt="mock light journal.bill-wise"></td>
+<td><img src="app-captures/light/journal.bill-wise.webp" width="480" alt="app light journal.bill-wise"></td>
+</tr>
+</table>
+
 ## dark / receipt.default
 
 SSIM 0.7216
@@ -10484,18 +10496,6 @@ SSIM 0.7295
 </tr>
 </table>
 
-## light / journal.bill-wise
-
-SSIM 0.7300
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/journal.bill-wise.webp" width="480" alt="mock light journal.bill-wise"></td>
-<td><img src="app-captures/light/journal.bill-wise.webp" width="480" alt="app light journal.bill-wise"></td>
-</tr>
-</table>
-
 ## dark / journal.tds
 
 SSIM 0.7306
@@ -10589,6 +10589,18 @@ SSIM 0.7317
 <tr>
 <td><img src="mock-v2/captures/states/light/palette.commands.webp" width="480" alt="mock light palette.commands"></td>
 <td><img src="app-captures/light/palette.commands.webp" width="480" alt="app light palette.commands"></td>
+</tr>
+</table>
+
+## dark / journal.bill-wise
+
+SSIM 0.7317
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/journal.bill-wise.webp" width="480" alt="mock dark journal.bill-wise"></td>
+<td><img src="app-captures/dark/journal.bill-wise.webp" width="480" alt="app dark journal.bill-wise"></td>
 </tr>
 </table>
 
@@ -11117,18 +11129,6 @@ SSIM 0.7415
 <tr>
 <td><img src="mock-v2/captures/states/light/purchase.reverse-charge-no-date.webp" width="480" alt="mock light purchase.reverse-charge-no-date"></td>
 <td><img src="app-captures/light/purchase.reverse-charge-no-date.webp" width="480" alt="app light purchase.reverse-charge-no-date"></td>
-</tr>
-</table>
-
-## dark / journal.bill-wise
-
-SSIM 0.7416
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/journal.bill-wise.webp" width="480" alt="mock dark journal.bill-wise"></td>
-<td><img src="app-captures/dark/journal.bill-wise.webp" width="480" alt="app dark journal.bill-wise"></td>
 </tr>
 </table>
 
@@ -17674,7 +17674,7 @@ SSIM 0.9103
 
 ## Mock states with no app capture yet
 
-### light (29)
+### light (31)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -17701,12 +17701,14 @@ SSIM 0.9103
 - `quick-entry.rejected`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
+- `backup.weekly-days`
+- `backup.monthly-dates`
 - `profit-and-loss.print-error`
 - `gst.gstr1-failed`
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### dark (29)
+### dark (31)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -17733,12 +17735,14 @@ SSIM 0.9103
 - `quick-entry.rejected`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
+- `backup.weekly-days`
+- `backup.monthly-dates`
 - `profit-and-loss.print-error`
 - `gst.gstr1-failed`
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### hc (29)
+### hc (31)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -17765,6 +17769,8 @@ SSIM 0.9103
 - `quick-entry.rejected`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
+- `backup.weekly-days`
+- `backup.monthly-dates`
 - `profit-and-loss.print-error`
 - `gst.gstr1-failed`
 - `audit.failed`

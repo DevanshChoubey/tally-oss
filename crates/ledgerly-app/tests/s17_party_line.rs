@@ -304,7 +304,9 @@ fn enter_order_is_date_party_place_then_the_ledger_lines() {
     // provenance: help.tallysolutions.com/sales-of-goods-services/ (read 2026-11-26): the party
     // ledger comes first, then the Sales ledger and the tax ledgers. Derived: the keyboard starts
     // on the party (line 1), Place of supply follows (the Party Details step of the product,
-    // gst-sales-tally page), then Reference, then the first typed ledger.
+    // gst-sales-tally page), then the first typed ledger. Round s32: as voucher there is no
+    // Reference (Buyer's order no.) step, as the mock's `sales-invoice.as-voucher` head draws
+    // none; this assertion lost its `Field::Reference` entry and one Enter with it.
     let (_api, books) = setup("s17_order.ledgerly");
     let m = &books.masters;
     let mut s = open(&books);
@@ -312,7 +314,7 @@ fn enter_order_is_date_party_place_then_the_ledger_lines() {
     let mut seen = vec![s.focus()];
     s.set_party_text("sharma");
     "27".clone_into(&mut s.draft_mut().place_text);
-    for _ in 0..3 {
+    for _ in 0..2 {
         s.submit(m);
         seen.push(s.focus());
     }
@@ -324,7 +326,6 @@ fn enter_order_is_date_party_place_then_the_ledger_lines() {
         vec![
             Field::Party,
             Field::Place,
-            Field::Reference,
             Field::Ledger(0),
             Field::LedgerAmount(0),
         ]

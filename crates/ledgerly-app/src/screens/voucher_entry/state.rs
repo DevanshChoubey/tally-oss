@@ -41,6 +41,8 @@ pub enum Field {
     RefKind(usize),
     /// The name of reference `0` (0-based) typed under the open bills.
     RefName(usize),
+    /// The due date or credit days of reference `0` (0-based): New Ref and Advance (round s32).
+    RefDue(usize),
     /// The amount of reference `0` (0-based) typed under the open bills.
     RefAmount(usize),
     /// The narration.
@@ -463,6 +465,7 @@ impl VoucherEntryScreen {
             Field::CostAmount(k) => self.submit_cost_amount(k),
             Field::RefKind(k) => self.submit_ref_kind(k),
             Field::RefName(k) => self.submit_ref_name(k),
+            Field::RefDue(k) => self.submit_ref_due(k),
             Field::RefAmount(k) => self.submit_ref_amount(k),
             Field::Narration => self.save(masters),
         }
@@ -485,7 +488,7 @@ impl VoucherEntryScreen {
                 },
                 Field::Bill,
             ),
-            Field::RefKind(_) | Field::RefName(_) | Field::RefAmount(_) => {
+            Field::RefKind(_) | Field::RefName(_) | Field::RefDue(_) | Field::RefAmount(_) => {
                 self.ref_step_back(self.focus)
             }
             Field::CostCentre(0) => self.cost_panel.map_or(Field::Ledger(0), Field::Amount),

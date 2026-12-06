@@ -51,7 +51,10 @@ impl ItemInvoiceScreen {
                 if item {
                     head.push(Field::Account);
                 }
-                reference(&mut head);
+                // As voucher has no Buyer's order no. (round s32, mock `asVoucherSheet`).
+                if self.draft.mode != InvoiceMode::AsVoucher {
+                    reference(&mut head);
+                }
                 head.extend(
                     export_fields(self.zero_rated)
                         .into_iter()

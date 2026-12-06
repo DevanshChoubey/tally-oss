@@ -7992,6 +7992,9 @@ fn light_shots() -> Vec<Shot> {
             .type_text("n")
             .press(&[(Key::Enter, NONE)])
             .type_text("VL/902")
+            // s32: the due date or credit days come after the name (30 days, as the mock).
+            .press(&[(Key::Enter, NONE)])
+            .type_text("30")
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
             .expect("Journal", None),
         // The mock's `contra.default`: 30,000.00 of cash paid into the Saptagiri account.

@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Mapping templates for all companies** (round s32). On the spreadsheet import, Save for
   (Alt+S) saves a template for this company or for all companies on this computer; every company
   lists the second kind, and Alt+D deletes from whichever Save for names.
+- **Due date or credit days on a bill reference** (round s32). A New Ref or Advance typed in a
+  line's bill-wise details takes "30 days" or a due date, saved with the bill.
+- **As voucher draws the mock's head** (round s32): the date, the place and the party's GSTIN, with
+  no Buyer's order no. or e-Invoice cell.
 - **Port code checked** (round s32). An export's port code longer than six characters is refused
   on the invoice and in the GSTR-1 JSON, as the offline tool refuses it.
 

@@ -1121,19 +1121,26 @@ impl ItemInvoiceScreen {
                         }
                     }
                 }
+                // As voucher the head is the date, the place and the party's GSTIN only (round
+                // s32, the mock's `asVoucherSheet`): no Buyer's order no. and no e-Invoice cell.
+                let voucher_mode = mode == InvoiceMode::AsVoucher;
                 let label = kind.reference_label();
-                let shown = sheet::fld(
-                    ui,
-                    total,
-                    1,
-                    |ui| sheet::caption(ui, label, None),
-                    |ui| {
-                        let s = spec("ref", label, Field::Reference, "");
-                        text_field(ui, cx, &s, &mut self.draft.reference_text, BOXED);
-                    },
-                );
-                note_field(label, shown.response.rect);
-                if let Some(label) = kind.reference_date_label() {
+                if !voucher_mode {
+                    let shown = sheet::fld(
+                        ui,
+                        total,
+                        1,
+                        |ui| sheet::caption(ui, label, None),
+                        |ui| {
+                            let s = spec("ref", label, Field::Reference, "");
+                            text_field(ui, cx, &s, &mut self.draft.reference_text, BOXED);
+                        },
+                    );
+                    note_field(label, shown.response.rect);
+                }
+                if voucher_mode {
+                    // Nothing more in the head as voucher.
+                } else if let Some(label) = kind.reference_date_label() {
                     let shown = sheet::fld(
                         ui,
                         total,

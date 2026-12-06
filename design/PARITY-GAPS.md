@@ -691,11 +691,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** the app draws the empty Type box of the next reference under the typed ones (the
   keyboard is on it); the mock's `journal.bill-wise` shows only the hint row there. The popup's
   words are English only, like the bill and cost-centre popups before it.
-- **FIX** on this screen, a Dr or Cr and a due date (credit period) per reference: each
-  reference takes the line's side, and a New Ref typed here is saved without a due date or credit
-  days (the voucher model and the XML import carry both; the screen has no column for them yet).
-  Round s32 audit: the voucher model and the import already carry both; the column is our own
-  feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** a due date or credit days per reference: "Due Date or Credit Days" in the
+  Bill-wise Details screen (help.tallysolutions.com/docs/te9rel49/03_VOUCHER_ENTRY_IN_TALLY/01_Accounting_Vouchers/Print_Pymt_Rcpt_JV_Due_Date.htm,
+  read 2026-12-06; for New Ref, Agst Ref and Advance). A New Ref or Advance typed here asks it
+  after the name, in a "Due or days" column: a number is credit days ("30 days"), a date the due
+  date (dd-mm-yyyy), saved on the bill allocation; anything else is refused and Enter stays. A hand
+  typed Agst Ref is never an open bill's (those have their own rows), so it asks none. Mock
+  `journal.bill-wise`; `ledgerly-app/tests/s25_entry_bill_refs.rs`. Two assertions of that file
+  changed: Enter after a New Ref's or Advance's name now goes to the due date, then the amount.
+- **NOT BUILT** a Dr or Cr per reference: each reference takes the line's side. No page read shows
+  a Dr/Cr column on the Bill-wise Details screen (the due-date page above names none), so the
+  column waits on a page that shows it.
 
 ### Interest calculation (round s25)
 
@@ -1007,12 +1013,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   city, state and PIN. The mock's not-ready state is a buyer with no PIN: the capture removes Shree
   Ganesh Traders' PIN from a copy of the sample (`Fixture::GodavariBuyerNoPin`), and the reason is the
   API's: "the buyer Shree Ganesh Traders has no PIN code (Pin is required)".
-- **FIX** in accounting and as-voucher modes the app still draws the Buyer's order no. and
-  e-Invoice cells (the mock's `sales-invoice.as-voucher` draws neither); the cell then says "Not ready:
-  an accounting invoice has no items to list (ItemList needs HSN codes)", which is the API's true
-  answer. Hiding the cells in those modes is a layout change left for the mock and app to agree on.
-  Round s32 audit: hiding the cells as the mock does is our own feature, not a missing source; it
-  waits for a round.
+- **FIXED (round s32)** as voucher, the head is the date, the place of supply and the party's GSTIN,
+  as the mock's `sales-invoice.as-voucher` draws it: no Buyer's order no. and no e-Invoice cell, and
+  Enter goes from the place to the first ledger line (`ledgerly-app/tests/s16_as_voucher_screen.rs`).
+  The accounting invoice keeps both cells, as the mock's accounting states do; there the e-Invoice
+  cell gives the API's true answer ("an accounting invoice has no items to list").
 - **DELIBERATE** the mock's "upload: v1.1" note is shown only beside "JSON ready"; upload itself has no
   network and is the user's step on the IRP bulk-upload page (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/,
   read 2026-11-26). A credit note maps as CRN, naming the invoice its reference points to in

@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use egui::{Event, Key, Modifiers, RawInput};
 use ledgerly_api::{Api, Command};
-use ledgerly_app::screens::item_invoice::{GstStatus, InvoiceMode, ItemInvoiceScreen};
+use ledgerly_app::screens::item_invoice::{Field, GstStatus, InvoiceMode, ItemInvoiceScreen};
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{
@@ -575,4 +575,50 @@ fn as_voucher_lists_the_engine_s_round_off_as_its_own_row() {
             row("Round Off", "Cr", "0.40"),
         ]
     );
+}
+
+/// Round s32: as voucher, the head is the date, the place of supply and the party's GSTIN, as
+/// the mock's `sales-invoice.as-voucher` (index.html `asVoucherSheet`) draws it: no Buyer's order
+/// no. and no e-Invoice cell, and Enter goes from the place of supply to the first ledger line.
+/// The other modes keep both cells (`sales-invoice.default`).
+// provenance: derived from the mock state named above.
+#[test]
+fn as_voucher_has_no_buyers_order_or_e_invoice_cell_and_enter_skips_to_the_lines() {
+    let (_api, books) = setup("s32_vch_head.ledgerly");
+    let m = &books.masters;
+    let mut s = open(&books);
+    let mut app = AppCtx {
+        tr: ledgerly_app::i18n::Tr::default(),
+        books: Some(books.clone()),
+        api: None,
+        lock_date: None,
+        ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
+        opening: None,
+        shared: None,
+        joined: None,
+    };
+    let ctx = egui::Context::default();
+    frames(&mut s, &mut app, &ctx, RawInput::default());
+    assert!(
+        s.field_rect("Buyer's order no.").is_some(),
+        "accounting invoice keeps it"
+    );
+    assert!(
+        s.field_rect("e-Invoice").is_some(),
+        "accounting invoice keeps it"
+    );
+    choose(&mut s, InvoiceMode::AsVoucher);
+    frames(&mut s, &mut app, &ctx, RawInput::default());
+    assert_eq!(s.field_rect("Buyer's order no."), None);
+    assert_eq!(s.field_rect("e-Invoice"), None);
+    assert!(s.field_rect("Place of supply").is_some());
+    s.set_party_text("sharma");
+    s.submit(m);
+    "27".clone_into(&mut s.draft_mut().place_text);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Ledger(0));
 }

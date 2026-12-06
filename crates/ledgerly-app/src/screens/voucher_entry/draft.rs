@@ -218,6 +218,14 @@ pub enum DraftError {
         /// The type's label.
         kind: &'static str,
     },
+    /// A reference's due date or credit days reads as neither (round s32).
+    #[error("line {line}: '{typed}' is neither credit days (30) nor a due date (dd-mm-yyyy)")]
+    RefDue {
+        /// 1-based line number.
+        line: usize,
+        /// What was typed.
+        typed: String,
+    },
 }
 
 /// A voucher being entered: text fields as typed, turned into a [`Voucher`] only by

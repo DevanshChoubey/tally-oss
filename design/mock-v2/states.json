@@ -1799,6 +1799,20 @@
    "description": "Backup folder, scheduled backup (Daily) and restorable versions (7), stored with the company; Back up now (Alt+B); the backups in the folder, newest first."
   },
   {
+   "id": "backup.weekly-days",
+   "kind": "happy",
+   "hash": "screen=backup&state=weekly-days",
+   "title": "Backups, weekly on chosen days",
+   "description": "Weekly with Monday and Thursday chosen: a scheduled backup is due on the first opening or closing on or after a chosen day since the last one."
+  },
+  {
+   "id": "backup.monthly-dates",
+   "kind": "happy",
+   "hash": "screen=backup&state=monthly-dates",
+   "title": "Backups, monthly on chosen dates",
+   "description": "Monthly on the 1st and the 15th; a date a month does not have is its last day."
+  },
+  {
    "id": "backup.backed-up",
    "kind": "happy",
    "hash": "screen=backup&state=backed-up",
