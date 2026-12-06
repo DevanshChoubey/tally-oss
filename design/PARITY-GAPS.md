@@ -1807,18 +1807,23 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   down to 8 with bills of $50 and $30 at 82 save $80, 6,560.00, under the same number). An
   accounting invoice with a particular in a foreign currency is not one the screen enters; such a
   voucher, if one were stored, is refused by the untouched check with that reason.
-- **FIX** (round s33; NOT BUILT for a moment in round s34, back to FIX on the coordinator's
-  ruling of 2026-12-06) the Cost category box of the popup cannot be typed: a new line allocates to
-  the company's first category, and a part can only take the category of the part above it, so a
-  new voucher cannot allocate to a second category, nor an altered line start one. Source named by
-  the coordinator: help.tallysolutions.com/cost-centre/ (parallel allocation: a category, its
-  centres and amounts, then the next category and its centres on the same line, each category's
-  parts adding up to the line; F11 "Maintain more than one payroll or cost category"), backed by
-  the older te9rel66 pages C_Catg.htm and Apportioning_Expenses_to_Multiple_Cost_Centres.htm. Note
-  (round s34, 2026-12-06): my own fetch of /cost-centre/ returned the page's overview, which names
-  parallel allocation but not the screen steps, and the te9rel66 path I guessed returned 404; the
-  steps are to be read and cited from those pages before building. Queued after the spread
-  allocation rate and the manufacturing additional costs.
+- **FIX** (round s33; briefly NOT BUILT in round s34, back to FIX on the coordinator's ruling of
+  2026-12-06) the Cost category box of the popup cannot be typed: a new line allocates to the
+  company's first category, and a part can only take the category of the part above it. Sources:
+  help.tallysolutions.com/allocate-payments-to-cost-centre/, section "Record Transactions Using
+  Cost Category for Parallel Allocation" ("Select the Cost Category, say Employees", then its
+  centres and amounts; one category shown), and
+  help.tallysolutions.com/docs/te9rel66/Advanced_Features/Advanced_Accounting_Features/C_Catg.htm
+  (a transaction allocated "in parallel" to more than one set of cost centres; F11 "Maintain more
+  than one payroll or cost category?"; read 2026-12-06). The box becomes a field the user types or
+  picks. Queued after the spread allocation rate and the manufacturing additional costs.
+- **DELIBERATE (round s34)** moving to a second cost category on the same line: no page read gives
+  the keystrokes (the two pages above show one category, or say parallel allocation exists). The
+  screen uses the flow it already has for stored vouchers: the category is chosen per part, and a
+  part with a new category starts that category's group, whose parts the engine checks add up to
+  the line. Cost centre classes (the percentage split of
+  help.tallysolutions.com/docs/te9rel66/Advanced_Features/Advanced_Accounting_Features/Apportioning_Expenses_to_Multiple_Cost_Centres.htm)
+  are their own NOT BUILT line under cost centres.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full
   was not listed. The panel now asks for the bills without the voucher being altered
