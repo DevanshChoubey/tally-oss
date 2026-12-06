@@ -12,13 +12,13 @@
 use egui::{Align, Align2, FontId, Id, Layout, RichText, Ui, vec2};
 use ledgerly_core::{DrCr, StateCode};
 use ledgerly_model::{
-    Masters, Nature, NatureOfTransaction, RegistrationType, TaxLedgerKind, Taxability,
-    ValuationMethod,
+    Masters, Nature, NatureOfTransaction, NumberingMethod, RegistrationType, TaxLedgerKind,
+    Taxability, ValuationMethod,
 };
 
 use super::draft::{
     BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, PartyDraft,
-    StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UnitDraft,
+    StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UnitDraft, VoucherTypeDraft,
 };
 use super::view::{GstinCheck, check_gstin, gstin_hint};
 use crate::theme::{TEXT_INPUT, TEXT_META};
@@ -562,8 +562,44 @@ fn draw_fields(
             &mut d.name,
         ),
         MasterDraft::CostCentre(d) => draw_cost_centre(ui, masters, d, editing),
+        MasterDraft::VoucherType(d) => draw_voucher_type(ui, d),
         MasterDraft::StockItem(d) => draw_stock_item(ui, masters, d, editing.is_some()),
     }
+}
+
+/// A voucher type: what it is, read-only, then "Print voucher after saving" (round s35, mock
+/// `masters.voucher-type-alter`).
+fn draw_voucher_type(ui: &mut Ui, d: &mut VoucherTypeDraft) {
+    let t = &d.stored;
+    read_only_row(ui, 2, &crate::i18n::t("masters.field.name"), &t.name);
+    let kind = ledgerly_model::seed_voucher_types::default_voucher_types()
+        .into_iter()
+        .find(|seed| seed.base == t.base)
+        .map_or_default(|seed| seed.name);
+    read_only_row(ui, 1, &crate::i18n::t("masters.voucher_type.kind"), &kind);
+    read_only_row(
+        ui,
+        1,
+        &crate::i18n::t("masters.voucher_type.abbreviation"),
+        &t.abbreviation,
+    );
+    let method = match t.numbering.method {
+        NumberingMethod::Automatic => "masters.voucher_type.numbering_automatic",
+        NumberingMethod::Manual => "masters.voucher_type.numbering_manual",
+        NumberingMethod::None => "masters.voucher_type.numbering_none",
+    };
+    read_only_row(
+        ui,
+        2,
+        &crate::i18n::t("masters.voucher_type.numbering"),
+        &crate::i18n::t(method),
+    );
+    switch_row(
+        ui,
+        2,
+        &crate::i18n::t("masters.voucher_type.print_after_save"),
+        &mut d.print_after_save,
+    );
 }
 
 fn draw_godown(ui: &mut Ui, masters: &Masters, d: &mut TreeDraft, editing: Option<u64>) {

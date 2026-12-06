@@ -134,6 +134,19 @@ fn class(taxability: Taxability, percent: Option<i64>, hsn: Option<&str>) -> Gst
     }
 }
 
+/// The numbering every test voucher type uses.
+fn automatic_numbering() -> NumberingConfig {
+    NumberingConfig {
+        method: NumberingMethod::Automatic,
+        prevent_renumbering: true,
+        prefix: String::new(),
+        suffix: String::new(),
+        width: 0,
+        restart: RestartPeriod::Yearly,
+        series: vec![],
+    }
+}
+
 fn masters(base: BaseVoucherKind, gst_history: Vec<GstHistory>, hsn: Option<&str>) -> Masters {
     let mut m = Masters::default();
     m.voucher_types.insert(
@@ -143,17 +156,10 @@ fn masters(base: BaseVoucherKind, gst_history: Vec<GstHistory>, hsn: Option<&str
             name: "Type".to_owned(),
             base,
             abbreviation: "Ty".to_owned(),
-            numbering: NumberingConfig {
-                method: NumberingMethod::Automatic,
-                prevent_renumbering: true,
-                prefix: String::new(),
-                suffix: String::new(),
-                width: 0,
-                restart: RestartPeriod::Yearly,
-                series: vec![],
-            },
+            numbering: automatic_numbering(),
             active: true,
             tally: None,
+            print_after_save: false,
         },
     );
     m.units.insert(

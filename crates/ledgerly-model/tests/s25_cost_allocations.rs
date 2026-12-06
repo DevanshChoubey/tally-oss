@@ -99,6 +99,7 @@ fn masters() -> Masters {
             },
             active: true,
             tally: None,
+            print_after_save: false,
         },
     );
     for (id, name) in [(PRIMARY, "Primary Cost Category"), (PROJECTS, "Projects")] {

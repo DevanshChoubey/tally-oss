@@ -396,6 +396,7 @@ impl VoucherEntryScreen {
         let busy = self.posting.is_some() || self.creating.is_some() || self.create.is_some();
         if !busy {
             let title = self.shown_type_name(&ctx.tr);
+            self.entry_print.print_if_due(ctx, &title);
             match self
                 .entry_print
                 .on_ctrl_p(ui, ctx, &title, !self.draft.is_blank())

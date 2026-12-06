@@ -1842,12 +1842,17 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   Printing a voucher opened from a list is the voucher view's Ctrl+P (above).
 - **DELIBERATE** Alt+P is not bound: the help page lists it as the Print menu (printer set-up), not as
   print-current (help.tallysolutions.com/print-invoices-reports/, read 2026-11-26).
-- **FIX** "print after saving" (a voucher-type option in the accounting product): `VoucherType` has no
-  such field, the voucher-type master has no screen or mock state to set it, and adding one changes the
-  stored schema; so it is open, not decided. An accounting invoice previews as "not
-  printed" with the print crate's own reason (it has no item table to lay out).
-  Round s32 audit: the product documents the option: our own feature, not a missing source; it waits
-  for a round.
+- **FIXED (round s35)** "Print voucher after saving": the voucher-type option opens the voucher
+  printing screen "once it is saved" (help.tallysolutions.com/voucher-types-tally/, read
+  2026-12-06). `VoucherType::print_after_save` is stored (off by default; a type stored before reads
+  off), Masters alters a voucher type for this option (mock `masters.voucher-type-alter`), and both
+  entry screens open the saved voucher's preview after Ctrl+A as Ctrl+P would
+  (`tests/s35_print_after_save.rs`, `tests/s35_voucher_type_alter.rs`).
+  **DELIBERATE** the rest of the voucher-type form (numbering, series, the type's other options) is
+  shown, not edited, and a voucher type is still not created or deleted in Masters: numbering rules
+  have no verified behaviour, and a wrong series would give wrong voucher numbers. An accounting
+  invoice previews as "not printed" with the print crate's own reason (it has no item table to lay
+  out), so its type's option opens that answer.
 
 ## Accessibility, themes, keys
 

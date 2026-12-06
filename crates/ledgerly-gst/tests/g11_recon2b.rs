@@ -65,6 +65,7 @@ fn vtype(id: VoucherTypeId, base: BaseVoucherKind) -> VoucherType {
         },
         active: true,
         tally: None,
+        print_after_save: false,
     }
 }
 

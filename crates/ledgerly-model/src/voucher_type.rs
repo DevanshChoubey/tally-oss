@@ -18,6 +18,11 @@ pub struct VoucherType {
     pub active: bool,
     /// Identity in Tally, when imported.
     pub tally: Option<TallyRef>,
+    /// "Print voucher after saving": the voucher printing screen opens once a voucher of this
+    /// type is saved (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06). The page asks
+    /// the user to enable it, so it starts off; a type stored before the option existed reads off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub print_after_save: bool,
 }
 
 /// The closed set of voucher behaviours in v1 (spec 5).

@@ -566,6 +566,9 @@ enum Fixture {
     /// and a freight ledger not set, "Transport charges": the mock's
     /// `purchase.reverse-charge-item` and `purchase.reverse-charge-f12-yes`.
     GodavariRcmMore,
+    /// The sample company with its Journal type set to "Print voucher after saving": the mock's
+    /// `masters.voucher-type-alter`.
+    GodavariPrintAfterSave,
     /// The sample company with SI/0412's IRN recorded from the IRP response
     /// ([`sample_irn_response`]) and the invoice then re-dated 15 Nov, so its QR code no longer
     /// matches it: the mock's `balance-sheet.voucher-irn-mismatch`.
@@ -787,6 +790,7 @@ impl Fixture {
             Fixture::GodavariExport => Some(godavari_export_file(dir)),
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
             Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
+            Fixture::GodavariPrintAfterSave => Some(godavari_print_after_save_file(dir)),
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
@@ -945,6 +949,7 @@ impl Fixture {
                     | Fixture::GodavariExport
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
+                    | Fixture::GodavariPrintAfterSave
                     | Fixture::GodavariIrnMismatch
                     | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariEInvoicing
@@ -1109,6 +1114,7 @@ impl Fixture {
             | Fixture::GodavariExport
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore
+            | Fixture::GodavariPrintAfterSave
             | Fixture::GodavariShortStock
             | Fixture::GodavariGodowns
             | Fixture::GodavariFactory
@@ -1686,6 +1692,26 @@ fn godavari_forex_export_file(dir: &Path) -> Api {
 /// The sample company with an unregistered transporter in Maharashtra, Deccan Roadways, and the
 /// service ledger "GTA freight" (SAC 996791 at 5%) with "Applicable for Reverse Charge" set: the
 /// mock's `purchase.reverse-charge` and `masters.rcm-service-ledger`.
+/// The sample company with its Journal type's "Print voucher after saving" on (round s35).
+fn godavari_print_after_save_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let mut journal = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == ledgerly_model::BaseVoucherKind::Journal)
+            .unwrap()
+            .clone(),
+        other => panic!("no books: {other:?}"),
+    };
+    journal.print_after_save = true;
+    match api.execute(ledgerly_api::Command::AlterVoucherType(journal)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => api,
+        other => panic!("the journal type was not altered: {other:?}"),
+    }
+}
+
 fn godavari_rcm_file(dir: &Path) -> Api {
     let mut api = godavari_company_file(dir);
     let books = match api.books() {
@@ -5933,6 +5959,16 @@ fn light_shots() -> Vec<Shot> {
             .seek("GTA freight")
             .press(&[(Key::Enter, Modifiers::COMMAND)])
             .expect_in("Masters", "Ledger", "GTA freight"),
+        // The mock's `masters.voucher-type-alter` (round s35): Alt+Right walks from Ledger to
+        // Voucher type; Journal, set to print after saving, altered.
+        shot(
+            "masters.voucher-type-alter",
+            &[(Key::M, NONE), (Key::ArrowRight, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariPrintAfterSave)
+        .seek("Journal")
+        .press(&[(Key::Enter, Modifiers::COMMAND)])
+        .expect_in("Masters", "Voucher type", "Journal"),
         shot("masters.overseas-party", &[(Key::M, NONE)])
             .on(Fixture::GodavariExport)
             .seek("Pacific Imports")

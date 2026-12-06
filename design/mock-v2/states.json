@@ -1855,6 +1855,13 @@
    "description": "Create a party ledger; GSTIN fills the state and checks the check character."
   },
   {
+   "id": "masters.voucher-type-alter",
+   "kind": "happy",
+   "hash": "screen=masters&state=voucher-type-alter",
+   "title": "Masters, alter voucher type",
+   "description": "Alter a voucher type: Print voucher after saving opens the print preview once a voucher of the type is saved."
+  },
+  {
    "id": "masters.gstin-error",
    "kind": "validation-error",
    "hash": "screen=masters&state=gstin-error",

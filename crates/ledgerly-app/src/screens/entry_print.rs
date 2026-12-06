@@ -67,6 +67,9 @@ pub struct EntryPrint {
     print: PrintJob,
     saved: Option<Saved>,
     head: Head,
+    /// A voucher was just saved and its type has not yet been asked whether it prints after
+    /// saving.
+    after_save_due: bool,
 }
 
 impl EntryPrint {
@@ -78,6 +81,45 @@ impl EntryPrint {
             id: voucher.id,
             voucher,
         });
+        self.after_save_due = self.saved.is_some();
+    }
+
+    /// "Print voucher after saving": when the voucher just saved is of a type with the option on,
+    /// the preview opens for it as Ctrl+P would open it (help.tallysolutions.com/voucher-types-tally/,
+    /// read 2026-12-06: the printing screen opens "once it is saved"). Asked once per save.
+    pub fn print_if_due(&mut self, ctx: &AppCtx, title: &str) {
+        if !std::mem::take(&mut self.after_save_due) {
+            return;
+        }
+        let Some(saved) = self.saved.as_ref() else {
+            return;
+        };
+        let prints = ctx
+            .books
+            .as_ref()
+            .and_then(|b| b.masters.voucher_types.get(&saved.voucher.type_id))
+            .is_some_and(|t| t.print_after_save);
+        if prints && let Some(worker) = ctx.api.as_ref() {
+            self.start_saved(worker, ctx, title);
+        }
+    }
+
+    /// Starts the print of the voucher saved last.
+    fn start_saved(&mut self, worker: &crate::worker::ApiWorker, ctx: &AppCtx, title: &str) {
+        let Some(saved) = self.saved.as_ref() else {
+            return;
+        };
+        let masters = ctx.books.as_ref().map(|b| &b.masters);
+        self.head = head_for(&saved.voucher, title, masters);
+        let id = saved.id;
+        let foreign = party_owes_foreign(&saved.voucher);
+        self.print
+            .start(worker, &self.head.title.clone(), move |api, setup| {
+                api.print_voucher_document_with(id, setup)
+            });
+        if foreign {
+            self.print.form_mut().base_and_foreign_total = Some(false);
+        }
     }
 
     /// The pages the preview shows, when it is open.
@@ -119,19 +161,10 @@ impl EntryPrint {
         if has_lines {
             return PrintKey::Said(save_first());
         }
-        let Some(saved) = self.saved.as_ref() else {
+        if self.saved.is_none() {
             return PrintKey::Said(nothing_saved());
-        };
-        let masters = ctx.books.as_ref().map(|b| &b.masters);
-        self.head = head_for(&saved.voucher, title, masters);
-        let id = saved.id;
-        self.print
-            .start(worker, &self.head.title.clone(), move |api, setup| {
-                api.print_voucher_document_with(id, setup)
-            });
-        if party_owes_foreign(&saved.voucher) {
-            self.print.form_mut().base_and_foreign_total = Some(false);
         }
+        self.start_saved(worker, ctx, title);
         PrintKey::Started
     }
 

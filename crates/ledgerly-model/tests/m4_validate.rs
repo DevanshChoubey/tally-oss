@@ -87,6 +87,7 @@ mod tests {
             },
             active: true,
             tally: None,
+            print_after_save: false,
         }
     }
 

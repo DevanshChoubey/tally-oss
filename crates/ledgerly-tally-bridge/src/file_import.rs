@@ -957,6 +957,7 @@ fn voucher_type_step(m: &ImportMaster, object: &str) -> Result<MasterPlan, Excep
             },
             active: true,
             tally: None,
+            print_after_save: false,
         }),
         dropped: vec![
             "numbering settings are not imported; numbers from the file are kept as typed"

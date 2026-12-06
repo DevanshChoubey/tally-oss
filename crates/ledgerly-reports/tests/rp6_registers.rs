@@ -81,6 +81,7 @@ fn voucher_type(id: u64, name: &str, base: BaseVoucherKind) -> VoucherType {
         },
         active: true,
         tally: None,
+        print_after_save: false,
     }
 }
 

@@ -89,6 +89,7 @@ fn vtype(
         },
         active,
         tally: None,
+        print_after_save: false,
     }
 }
 

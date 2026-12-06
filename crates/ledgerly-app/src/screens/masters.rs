@@ -86,7 +86,7 @@ use ledgerly_api::{Command, CreatedId};
 pub use draft::{
     BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, PartyDraft,
     StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UNASSIGNED_ID, UnitDraft,
-    creation_allowed, parse_rupees,
+    VoucherTypeDraft, creation_allowed, parse_rupees,
 };
 pub use form_ui::{address_id, line_ids, set_more_details};
 pub use list::{MasterRow, list_rows, snapshot_of};
@@ -624,7 +624,8 @@ impl MastersScreen {
                 | MasterDraft::StockGroup(_)
                 | MasterDraft::Godown(_)
                 | MasterDraft::CostCategory(_)
-                | MasterDraft::CostCentre(_),
+                | MasterDraft::CostCentre(_)
+                | MasterDraft::VoucherType(_),
             )
             | None => {}
         }
@@ -738,7 +739,8 @@ impl MastersScreen {
                 | MasterDraft::StockItem(_)
                 | MasterDraft::Godown(_)
                 | MasterDraft::CostCategory(_)
-                | MasterDraft::CostCentre(_),
+                | MasterDraft::CostCentre(_)
+                | MasterDraft::VoucherType(_),
             )
             | None => false,
         }
@@ -1042,7 +1044,8 @@ impl MastersScreen {
             | MasterDraft::StockGroup(_)
             | MasterDraft::Godown(_)
             | MasterDraft::CostCategory(_)
-            | MasterDraft::CostCentre(_) => return,
+            | MasterDraft::CostCentre(_)
+            | MasterDraft::VoucherType(_) => return,
         };
         let blank = match MasterDraft::blank(kind) {
             Outcome::Value(d) => d,
@@ -1085,7 +1088,8 @@ impl MastersScreen {
                 | MasterDraft::StockGroup(_)
                 | MasterDraft::Godown(_)
                 | MasterDraft::CostCategory(_)
-                | MasterDraft::CostCentre(_),
+                | MasterDraft::CostCentre(_)
+                | MasterDraft::VoucherType(_),
                 CreatedId::Group(_)
                 | CreatedId::Ledger(_)
                 | CreatedId::Unit(_)
@@ -1587,6 +1591,7 @@ impl MastersScreen {
     fn draw_form_panel(&mut self, ui: &mut Ui, books: &Books) {
         let gstin_foot = self.tr.t("masters.note.gstin_foot");
         let unit_foot = self.tr.t("masters.note.unit_foot");
+        let voucher_type_foot = self.tr.t("masters.voucher_type.foot");
         let price_foot = self.tr.t("masters.note.standard_price_foot");
         let mut clicks = FormClicks::default();
         if let Mode::Form(form) = &mut self.mode {
@@ -1602,6 +1607,7 @@ impl MastersScreen {
                 | MasterDraft::Godown(_)
                 | MasterDraft::CostCategory(_)
                 | MasterDraft::CostCentre(_) => None,
+                MasterDraft::VoucherType(_) => Some(voucher_type_foot.as_str()),
                 MasterDraft::StockItem(d) if d.unit.is_none() => Some(unit_foot.as_str()),
                 // The Standard Selling Price rows show when an item is altered.
                 MasterDraft::StockItem(_) => editing.is_some().then_some(price_foot.as_str()),

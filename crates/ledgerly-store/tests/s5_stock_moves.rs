@@ -135,6 +135,7 @@ fn voucher_type(id: u64, base: BaseVoucherKind) -> MasterSnapshot {
         },
         active: true,
         tally: None,
+        print_after_save: false,
     })
 }
 

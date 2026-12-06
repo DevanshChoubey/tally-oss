@@ -137,6 +137,7 @@ fn books() -> Books {
         },
         active: true,
         tally: None,
+        print_after_save: false,
     };
     masters.voucher_types.insert(sales.id, sales);
     Books {

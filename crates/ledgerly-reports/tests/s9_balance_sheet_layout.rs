@@ -82,6 +82,19 @@ fn ledger(id: u64, name: &str, group: u64) -> Ledger {
     }
 }
 
+/// The numbering of the one test voucher type.
+fn never_restarting_numbering() -> NumberingConfig {
+    NumberingConfig {
+        method: NumberingMethod::Automatic,
+        prevent_renumbering: false,
+        prefix: String::new(),
+        suffix: String::new(),
+        width: 0,
+        restart: RestartPeriod::Never,
+        series: vec![],
+    }
+}
+
 fn masters() -> Masters {
     use ReservedGroup as R;
     let mut m = Masters::default();
@@ -149,17 +162,10 @@ fn masters() -> Masters {
             name: "Journal".into(),
             base: BaseVoucherKind::Journal,
             abbreviation: "Jrnl".into(),
-            numbering: NumberingConfig {
-                method: NumberingMethod::Automatic,
-                prevent_renumbering: false,
-                prefix: String::new(),
-                suffix: String::new(),
-                width: 0,
-                restart: RestartPeriod::Never,
-                series: vec![],
-            },
+            numbering: never_restarting_numbering(),
             active: true,
             tally: None,
+            print_after_save: false,
         },
     );
     m
