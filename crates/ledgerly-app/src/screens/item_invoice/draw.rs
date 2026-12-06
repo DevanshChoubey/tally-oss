@@ -974,7 +974,15 @@ impl ItemInvoiceScreen {
         // A company without GST has no place of supply, party GSTIN or e-invoice (round s27).
         let gst = self.draft.gst_enabled;
         let mode = self.draft.mode;
-        let required = self.draft.number_required;
+        // The Voucher no. box: Manual, or Automatic (Manual Override) with its line saying what
+        // was prefilled (round s40, mock `sales-invoice.manual-override`).
+        let required = self.shows_number_box();
+        let number_hint = self.number_hint();
+        let number_word = if self.draft.number_required {
+            "Required"
+        } else {
+            ""
+        };
         let party = self.draft.party;
         let fy = self.fy;
         let date_value = parse_entry_date(&self.draft.date_text, fy).ok();
@@ -1238,8 +1246,11 @@ impl ItemInvoiceScreen {
                         1,
                         |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
                         |ui| {
-                            let s = spec("number", "Voucher no.", Field::Number, "Required");
+                            let s = spec("number", "Voucher no.", Field::Number, number_word);
                             text_field(ui, cx, &s, &mut self.draft.number_text, BOXED);
+                            if let Some(hint) = &number_hint {
+                                sheet::hint(ui, hint);
+                            }
                         },
                     );
                     note_field("Voucher no.", shown.response.rect);
@@ -1278,7 +1289,15 @@ impl ItemInvoiceScreen {
             InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => false,
         };
         let mode = self.draft.mode;
-        let required = self.draft.number_required;
+        // The Voucher no. box: Manual, or Automatic (Manual Override) with its line saying what
+        // was prefilled (round s40, mock `sales-invoice.manual-override`).
+        let required = self.shows_number_box();
+        let number_hint = self.number_hint();
+        let number_word = if self.draft.number_required {
+            "Required"
+        } else {
+            ""
+        };
         let party = self.draft.party;
         let fy = self.fy;
         let date_value = parse_entry_date(&self.draft.date_text, fy).ok();
@@ -1581,8 +1600,11 @@ impl ItemInvoiceScreen {
                         1,
                         |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
                         |ui| {
-                            let s = spec("number", "Voucher no.", Field::Number, "Required");
+                            let s = spec("number", "Voucher no.", Field::Number, number_word);
                             text_field(ui, cx, &s, &mut self.draft.number_text, BOXED);
+                            if let Some(hint) = &number_hint {
+                                sheet::hint(ui, hint);
+                            }
                         },
                     );
                     note_field("Voucher no.", shown.response.rect);
@@ -2325,7 +2347,12 @@ impl ItemInvoiceScreen {
     /// The question the save bar asks: "Save SI/0418?" with the number the engine will give, or
     /// "Save this invoice?" when it has none to give.
     fn save_title(&self) -> String {
-        match &self.extras.number {
+        // A number typed over the prefilled one is the one saved (round s40).
+        match &self
+            .draft
+            .typed_number()
+            .or_else(|| self.extras.number.clone())
+        {
             Some(n) => crate::i18n::tf("invoice.save_number", &[("n", n)]),
             None => crate::i18n::t("invoice.save_this"),
         }
@@ -2507,7 +2534,7 @@ impl ItemInvoiceScreen {
             (true, InvoiceMode::Accounting) => tr.lit("Accounting mode"),
             (_, InvoiceMode::AsVoucher) => tr.lit("As voucher"),
         };
-        let number = self.extras.number.clone();
+        let number = self.number_heading();
         let save_key = self.keymap.shortcut_label(crate::keymap::Action::Save);
         let gate = if locked.is_none() && !busy && self.save_enabled(masters) {
             self.extras.gate.shown().clone()
@@ -3186,6 +3213,7 @@ impl ItemInvoiceScreen {
         let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
         let want = date.map(|d| (self.draft.type_id, d)).filter(|_| !altering);
         let number_busy = self.extras.drive_number(worker, want);
+        self.prefill_number();
         let balance_want = self
             .draft
             .party

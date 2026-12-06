@@ -623,11 +623,39 @@
    "description": "Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."
   },
   {
+   "id": "sales-invoice.manual-override",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=manual-override",
+   "title": "Sales invoice, number typed over the prefilled one",
+   "description": "Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."
+  },
+  {
+   "id": "sales-invoice.multi-user",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=multi-user",
+   "title": "Sales invoice, Multi-user Auto",
+   "description": "Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."
+  },
+  {
    "id": "stock-journal.alter",
    "kind": "happy",
    "hash": "screen=stock-journal&state=alter",
    "title": "Stock journal alteration",
    "description": "Enter on SJ/0001 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."
+  },
+  {
+   "id": "stock-journal.manual-override",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=manual-override",
+   "title": "Stock journal, number typed over the prefilled one",
+   "description": "Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."
+  },
+  {
+   "id": "stock-journal.multi-user",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=multi-user",
+   "title": "Stock journal, Multi-user Auto",
+   "description": "Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."
   },
   {
    "id": "stock-journal.alter-godowns",
@@ -665,6 +693,20 @@
    "description": "Enter on a saved delivery note in the day book: its party, lines, tracking number and narration as saved. The number stays; Ctrl+A saves the change."
   },
   {
+   "id": "stock-note.manual-override",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=manual-override",
+   "title": "Delivery note, number typed over the prefilled one",
+   "description": "Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."
+  },
+  {
+   "id": "stock-note.multi-user",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=multi-user",
+   "title": "Delivery note, Multi-user Auto",
+   "description": "Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."
+  },
+  {
    "id": "order.alter",
    "kind": "happy",
    "hash": "screen=order&state=alter",
@@ -677,6 +719,20 @@
    "hash": "screen=physical-stock&state=alter",
    "title": "Physical stock alteration",
    "description": "Enter on a saved physical stock voucher: the items, godowns and quantities counted, with the engine's book quantity on the date without this voucher. Ctrl+A saves the change."
+  },
+  {
+   "id": "physical-stock.manual-override",
+   "kind": "happy",
+   "hash": "screen=physical-stock&state=manual-override",
+   "title": "Physical stock, number typed over the prefilled one",
+   "description": "Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."
+  },
+  {
+   "id": "physical-stock.multi-user",
+   "kind": "happy",
+   "hash": "screen=physical-stock&state=multi-user",
+   "title": "Physical stock, Multi-user Auto",
+   "description": "Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."
   },
   {
    "id": "sales-invoice.tcs",

@@ -901,13 +901,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   under each period (the two-sided form has room for one); a line worded by the sign reads both
   wordings ("Net profit c/o / Net loss c/o") with Dr or Cr saying which; Enter on a row opens it over
   the whole period in one column.
-  **FIX (coordinator ruling 2026-12-07, was DELIBERATE)** a company whose opening stock is a
+- **FIX** (coordinator ruling 2026-12-07, was DELIBERATE) a company whose opening stock is a
   Stock-in-Hand ledger's opening balance (the sample company) has the months after the first
   refused, naming the month (engine: "profit and loss: opening stock after the books begin"). The
-  product shows those columns. The opening stock of a period starting after the books begin is an
-  engine gap that is not built yet: read the product's help on opening stock held in a ledger
-  beside stock items, then build it test first. Until then the refusal stays, so no figure is
-  guessed.
+  product shows those columns.
+  Round s40: the product's help was read on 2026-12-07 and does not say what the opening stock of
+  such a period is. "Stock Items - FAQ" (help.tallysolutions.com/stock-items-faq/) and "Stock
+  Valuation - FAQ" (help.tallysolutions.com/stock-valuation-faq/) say the ledger's opening is
+  entered "as on the Books beginning date" with Integrate Accounts with Inventory set to No, and
+  that closing stock is entered in the same ledger by date: "specify the closing date and amount",
+  "Similarly you can enter different dates and their closing stock values." Neither page says what
+  the stock is on a date with no closing value entered, nor covers a ledger opening beside valued
+  stock items (the sample company's shape). Carrying the opening forward, or dropping it after the
+  first month, would each be a guess, so the refusal stays. What is missing on our side is the
+  dated closing values on a Stock-in-Hand ledger (model field, ledger alteration screen, reports);
+  with them the opening of a period could be the closing value entered for the day before it. That
+  is our own feature and waits for a round; the sample company enters none, so its months stay
+  refused until a source says what an unentered date holds.
 - **FIX** the other reports' Monthly and Comparative columns (balance sheet, trial balance, group
   and ledger reports), the other Auto Column choices the page lists (daily, weekly, fortnightly,
   stock valuation methods, member companies), filters and other scenarios than Actual: each is
@@ -1949,9 +1959,17 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   mock's: "Prefilled 10. A typed number is kept if no other Journal has it; the next one is
   prefilled after the highest used." (test `the_override_box_says_what_was_prefilled_...` in
   `tests/s38_entry_number.rs`).
-  **FIX** Automatic (Manual Override) and Multi-user Auto on the item invoice, stock journal,
-  stock note and physical stock screens: they number as Automatic (no box to type over, no
-  `<Auto>` heading); the item invoice has its box for Manual only.
+  **FIXED (round s40)** Automatic (Manual Override) and Multi-user Auto on the item invoice, as on
+  the accounting voucher screen and from the same page: a new invoice of an override type has the
+  Voucher no. box with the next number prefilled and the line saying so; an untouched box leaves
+  the number to the engine, a typed one is saved as typed and the next is prefilled after it; a
+  Multi-user Auto invoice is headed `10<Auto>` and has no box; the save question names the typed
+  number. The box sits in the head's last row as Manual's already did (the mock puts it beside the
+  date). Mock `sales-invoice.manual-override`, `sales-invoice.multi-user`; tests
+  `tests/s40_invoice_number.rs`.
+- **FIX** Automatic (Manual Override) and Multi-user Auto on the stock journal, stock note and
+  physical stock screens: they number as Automatic (no box to type over, no `<Auto>` heading).
+  Mock `stock-journal.*`, `stock-note.*` and `physical-stock.manual-override` / `.multi-user`.
   **NOT BUILT (round s38)** Prefix and Suffix Details by Applicable From date and Restart
   numbering's Applicable From: the page says only "Enter the Applicable From date", "Enter the
   Prefix Details and Suffix Details", "Enter the Starting Number, if you want to restart the

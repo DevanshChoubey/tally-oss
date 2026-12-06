@@ -31,7 +31,7 @@ impl ItemInvoiceScreen {
             InvoiceKind::Sales => vec![Field::Date],
             InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => Vec::new(),
         };
-        if self.draft.number_required {
+        if self.shows_number_box() {
             head.push(Field::Number);
         }
         let reference = |out: &mut Vec<Field>| {
