@@ -895,11 +895,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   each opens the engine's report in the report viewer (`tests/s32_ledger_breakup.rs`).
   **DELIBERATE** the product asks for the ledger after Ledger Break-up is chosen; the palette is
   the app's picker, as it is for each bank's reconciliation.
-- **FIX** in the app: the item invoice does not open cost centres; a line there is saved without
-  them. (Round s34: the other half of this line, more than one cost category on a line of a new
-  voucher, is the same gap as the Cost category box under voucher alteration below, now NOT BUILT
-  for its missing source: the s32 audit's "our own feature" was superseded once round s33 found
-  the product's own flow is what is undocumented. Altered lines already keep several categories.)
+- **FIX** in the app: more than one cost category on a line: the popup allocates to the company's
+  first category (Primary Cost Category) and has no category list. The item invoice does not open
+  cost centres; a line there is saved without them.
+  Round s32 audit: a category list is our own feature, not a missing source; it waits for a
+  round.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
@@ -1807,16 +1807,18 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   down to 8 with bills of $50 and $30 at 82 save $80, 6,560.00, under the same number). An
   accounting invoice with a particular in a foreign currency is not one the screen enters; such a
   voucher, if one were stored, is refused by the untouched check with that reason.
-- **NOT BUILT** (round s33; relabelled round s34) the Cost category box of the popup cannot be
-  typed: a new line allocates to the company's first category, and a part can only take the
-  category of the part above it, so a new voucher cannot allocate to a second category, nor an
-  altered line start one. The help gives the order (category, then centres) but no page read
-  shows how a second category is picked on the same line. Missing source: that screen's flow.
-  Pages checked on 2026-12-06: help.tallysolutions.com/allocate-payments-to-cost-centre/ (one
-  category chosen, then its centres, Ctrl+A), help.tallysolutions.com/cost-categories/ (parallel
-  allocation named, no screen flow), help.tallysolutions.com/cost-centres-in-tallyprime-faq/ and
-  help.tallysolutions.com/tally/cost-centre-allocation-tally/ (neither shows a second category on
-  one line). Off the FIX queue until a source is found.
+- **FIX** (round s33; NOT BUILT for a moment in round s34, back to FIX on the coordinator's
+  ruling of 2026-12-06) the Cost category box of the popup cannot be typed: a new line allocates to
+  the company's first category, and a part can only take the category of the part above it, so a
+  new voucher cannot allocate to a second category, nor an altered line start one. Source named by
+  the coordinator: help.tallysolutions.com/cost-centre/ (parallel allocation: a category, its
+  centres and amounts, then the next category and its centres on the same line, each category's
+  parts adding up to the line; F11 "Maintain more than one payroll or cost category"), backed by
+  the older te9rel66 pages C_Catg.htm and Apportioning_Expenses_to_Multiple_Cost_Centres.htm. Note
+  (round s34, 2026-12-06): my own fetch of /cost-centre/ returned the page's overview, which names
+  parallel allocation but not the screen steps, and the te9rel66 path I guessed returned 404; the
+  steps are to be read and cited from those pages before building. Queued after the spread
+  allocation rate and the manufacturing additional costs.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full
   was not listed. The panel now asks for the bills without the voucher being altered
