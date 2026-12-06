@@ -2897,8 +2897,13 @@ rate.
 - **FIX** interest before 1-4-2024 and from 1-4-2027: the rate is the rates in force,
   and the Finance Acts for those years were not read (Ledgerly's rule versions start with
   2024-25).
-  Round s32 audit: the Finance Acts are public; the source is public and was not read; reading it
-  and building this waits for a round.
+  Round s32: for 2023-24 the text is now read: s.194A as amended by the Finance Act 2023 (the
+  same Rs 40,000 / Rs 50,000 / Rs 5,000 limits as 2024-25) and the Finance Act 2023 First
+  Schedule Part II items 1(a)(i) and 2(a)(i), 10% (incometaxindia.gov.in, read 2026-12-06; saved
+  under claude-tmp/s32-sources/). It is not built: every TDS path starts at 2024-25
+  (`regime_for`), so one nature cannot be opened for 2023-24 without the due dates, statement
+  versions and s.206AB of that year. From 1-4-2027 there is no text yet: the Finance Act 2027 is
+  not enacted (checked 2026-12-06).
 - **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
   (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
   by a co-operative society to its member) are not asked: such a ledger must not be given the
