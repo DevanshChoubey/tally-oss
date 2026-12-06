@@ -21,8 +21,8 @@
 
 use ledgerly_core::{DrCr, Outcome, Paise};
 use ledgerly_model::{
-    BillAllocation, BillRefKind, Books, LedgerLine, Masters, TaxLedgerKind, Voucher, VoucherMode,
-    VoucherStatus,
+    BillAllocation, BillRefKind, Books, ForexAmount, ForexTarget, LedgerLine, LineForex, Masters,
+    TaxLedgerKind, Voucher, VoucherMode, VoucherStatus,
 };
 
 use super::cost::{CostDraft, cost_category};
@@ -63,7 +63,12 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
             inst_no_text = text.inst_no;
             inst_date_text = text.inst_date;
         }
-        let mut row = row_of(account, masters);
+        let at = v
+            .ledger_lines
+            .iter()
+            .position(|l| std::ptr::eq(l, account))
+            .unwrap_or(0);
+        let mut row = row_of(account, masters, (v, at));
         // The account's bank details are typed in the head.
         row.bank = BankText::default();
         // The account's amount is the total of the lines; it is never typed.
@@ -72,11 +77,17 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
         rows.extend(
             v.ledger_lines
                 .iter()
-                .filter(|l| l.amount.side != side)
-                .map(|l| row_of(l, masters)),
+                .enumerate()
+                .filter(|(_, l)| l.amount.side != side)
+                .map(|(i, l)| row_of(l, masters, (v, i))),
         );
     } else {
-        rows.extend(v.ledger_lines.iter().map(|l| row_of(l, masters)));
+        rows.extend(
+            v.ledger_lines
+                .iter()
+                .enumerate()
+                .map(|(i, l)| row_of(l, masters, (v, i))),
+        );
     }
     Outcome::Value(VoucherDraft {
         type_id: v.type_id,
@@ -139,8 +150,14 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
             "the voucher carries GST details worked out from its lines",
         ),
         (
-            !v.forex.is_empty(),
-            "the voucher has amounts in a foreign currency; altering those is not built yet",
+            v.forex.iter().any(|f| f.amount.is_adjustment()),
+            "the voucher is a forex gain or loss adjustment, whose amounts the engine works out; it is entered again in its voucher class, not altered line by line",
+        ),
+        (
+            v.forex
+                .iter()
+                .any(|f| matches!(f.target, ForexTarget::Item(_))),
+            "the voucher has a stock line in a foreign currency, which the entry screen does not hold",
         ),
         (
             !v.additional_costs.is_empty(),
@@ -211,16 +228,43 @@ fn account_refusal(v: &Voucher, kind: EntryKind) -> Option<String> {
     })
 }
 
-/// The draft row of stored line `l`.
-fn row_of(l: &LedgerLine, masters: &Masters) -> DraftRow {
+/// A foreign amount as it is typed on a new voucher: the symbol, the amount and the rate
+/// (`$500 @ 82`, `forex.rs`), or `None` when its currency is not in the masters.
+fn forex_text(masters: &Masters, amount: &ForexAmount) -> Option<String> {
+    let currency = masters.currencies.get(&amount.currency)?;
+    Some(format!(
+        "{}{} @ {}",
+        currency.symbol,
+        amount.amount.normalize(),
+        amount.rate.0.normalize()
+    ))
+}
+
+/// The foreign amount of `target` on `v` as typed, if it has one.
+fn typed_forex(v: &Voucher, masters: &Masters, target: ForexTarget) -> Option<String> {
+    v.forex_for(target).and_then(|a| forex_text(masters, a))
+}
+
+/// The draft row of stored line `l`, the line at `at` of voucher `v` (round s33: a foreign amount
+/// on it or its bills opens as typed).
+fn row_of(l: &LedgerLine, masters: &Masters, (v, at): (&Voucher, usize)) -> DraftRow {
+    let line_at = u32::try_from(at).ok();
     let mut row = DraftRow::empty(l.amount.side);
     row.ledger = Some(LedgerRef::Chosen(l.ledger));
     row.ledger_text = masters
         .ledgers
         .get(&l.ledger)
         .map_or_else(String::new, |m| m.name.clone());
-    row.amount_text = plain(l.amount.amount);
-    if let Some(bank) = &l.bank {
+    row.amount_text = line_at
+        .and_then(|i| typed_forex(v, masters, ForexTarget::Line(i)))
+        .unwrap_or_else(|| plain(l.amount.amount));
+    // The draft types bank details only on a bank ledger; one stored on any other ledger is kept
+    // as stored by [`merged`], which keeps the bank details of a line the draft gives none.
+    let bank_ledger = masters
+        .ledgers
+        .get(&l.ledger)
+        .is_some_and(|m| m.bank.is_some());
+    if let Some(bank) = l.bank.as_ref().filter(|_| bank_ledger) {
         row.bank = bank_text(bank);
     }
     if !l.bills.is_empty() {
@@ -230,8 +274,11 @@ fn row_of(l: &LedgerLine, masters: &Masters) -> DraftRow {
                 b.kind == BillRefKind::OnAccount && b.amount == l.amount && b.name.is_empty()
             });
         if !whole_on_account {
-            for b in &l.bills {
-                push_bill(&mut row, b);
+            for (j, b) in l.bills.iter().enumerate() {
+                let typed = line_at
+                    .zip(u32::try_from(j).ok())
+                    .and_then(|(i, j)| typed_forex(v, masters, ForexTarget::Bill(i, j)));
+                push_bill(&mut row, b, typed);
             }
         }
     }
@@ -253,12 +300,13 @@ fn row_of(l: &LedgerLine, masters: &Masters) -> DraftRow {
 }
 
 /// Puts stored bill reference `b` on `row`: an Agst Ref as a part against its open bill, any
-/// other as a reference typed by hand.
-fn push_bill(row: &mut DraftRow, b: &BillAllocation) {
+/// other as a reference typed by hand. `typed` is its foreign amount as typed, when it has one.
+fn push_bill(row: &mut DraftRow, b: &BillAllocation, typed: Option<String>) {
+    let amount_text = typed.unwrap_or_else(|| plain(b.amount.amount));
     match b.kind {
         BillRefKind::Against => row.bills.push(BillDraft {
             name: b.name.clone(),
-            amount_text: plain(b.amount.amount),
+            amount_text,
         }),
         BillRefKind::New | BillRefKind::Advance | BillRefKind::OnAccount => {
             let kind_text = match b.kind {
@@ -274,7 +322,7 @@ fn push_bill(row: &mut DraftRow, b: &BillAllocation) {
             row.refs.push(RefDraft {
                 kind_text: kind_text.to_owned(),
                 name: b.name.clone(),
-                amount_text: plain(b.amount.amount),
+                amount_text,
                 due_text,
             });
         }
@@ -298,7 +346,10 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
     let mut out = stored.clone();
     out.date = built.date;
     out.narration = built.narration;
-    let mut lines = in_stored_order(&stored.ledger_lines, built.ledger_lines);
+    let (mut lines, from) = in_stored_order(&stored.ledger_lines, built.ledger_lines);
+    // Where each of the draft's bills went, line by line in the new order: a line whose bills are
+    // the stored ones takes them in the stored order.
+    let mut bill_places: Vec<Option<Vec<usize>>> = vec![None; lines.len()];
     for (i, line) in lines.iter_mut().enumerate() {
         let Some(before) = stored.ledger_lines.get(i) else {
             continue;
@@ -322,6 +373,9 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
             (Some(_) | None, None) => {}
         }
         if same_items(&line.bills, &before.bills) {
+            if let Some(slot) = bill_places.get_mut(i) {
+                *slot = Some(places(&line.bills, &before.bills));
+            }
             line.bills.clone_from(&before.bills);
         }
         if same_items(&line.cost, &before.cost) {
@@ -329,7 +383,77 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
         }
     }
     out.ledger_lines = lines;
+    out.forex = forex_in_order(&stored.forex, &built.forex, &from, &bill_places).into();
     out
+}
+
+/// The draft's foreign amounts `built` with their targets moved to the lines' new places: `from`
+/// gives, for each line in the new order, the draft line it came from, and `bill_places` where each
+/// of a line's draft bills went. Amounts that are the stored ones keep the stored order (round
+/// s33).
+fn forex_in_order(
+    stored: &[LineForex],
+    built: &[LineForex],
+    from: &[usize],
+    bill_places: &[Option<Vec<usize>>],
+) -> Vec<LineForex> {
+    let new_line = |old: u32| -> Option<usize> {
+        let old = usize::try_from(old).ok()?;
+        from.iter().position(|&f| f == old)
+    };
+    let moved: Vec<LineForex> = built
+        .iter()
+        .map(|f| {
+            let target = match f.target {
+                ForexTarget::Line(l) => new_line(l)
+                    .and_then(|n| u32::try_from(n).ok())
+                    .map_or(f.target, ForexTarget::Line),
+                ForexTarget::Bill(l, b) => new_line(l).map_or(f.target, |n| {
+                    let bill = bill_places
+                        .get(n)
+                        .and_then(Option::as_ref)
+                        .and_then(|p| p.get(usize::try_from(b).ok()?).copied())
+                        .and_then(|k| u32::try_from(k).ok())
+                        .unwrap_or(b);
+                    u32::try_from(n).map_or(f.target, |n| ForexTarget::Bill(n, bill))
+                }),
+                ForexTarget::Item(_) => f.target,
+            };
+            LineForex {
+                target,
+                amount: f.amount,
+            }
+        })
+        .collect();
+    if same_items(&moved, stored) {
+        stored.to_vec()
+    } else {
+        moved
+    }
+}
+
+/// For each item of `a`, the position of an equal item of `b`, each used once (`a` and `b` hold
+/// the same items, [`same_items`]).
+fn places<T: PartialEq>(a: &[T], b: &[T]) -> Vec<usize> {
+    let mut used = vec![false; b.len()];
+    a.iter()
+        .enumerate()
+        .map(|(j, x)| {
+            let found = b
+                .iter()
+                .enumerate()
+                .position(|(k, y)| !used.get(k).copied().unwrap_or(true) && x == y);
+            match found {
+                Some(k) => {
+                    if let Some(u) = used.get_mut(k) {
+                        *u = true;
+                    }
+                    k
+                }
+                None => j,
+            }
+        })
+        .collect()
 }
 
 /// The answer to the question a save asks when an alteration changes a reconciled bank line
@@ -404,10 +528,11 @@ pub(super) fn dropped_bank_date(stored: &Voucher, merged: &Voucher) -> Option<le
 }
 
 /// `built`, ordered like `stored`: each line goes to the place of the first stored line with its
-/// ledger and side not yet taken; lines with no such stored line follow, in their own order.
-fn in_stored_order(stored: &[LedgerLine], built: Vec<LedgerLine>) -> Vec<LedgerLine> {
+/// ledger and side not yet taken; lines with no such stored line follow, in their own order. With
+/// the lines comes, for each place, the position in `built` its line came from.
+fn in_stored_order(stored: &[LedgerLine], built: Vec<LedgerLine>) -> (Vec<LedgerLine>, Vec<usize>) {
     let mut taken = vec![false; stored.len()];
-    let mut keyed: Vec<(usize, LedgerLine)> = built
+    let mut keyed: Vec<(usize, usize, LedgerLine)> = built
         .into_iter()
         .enumerate()
         .map(|(k, line)| {
@@ -425,11 +550,11 @@ fn in_stored_order(stored: &[LedgerLine], built: Vec<LedgerLine>) -> Vec<LedgerL
                 }
                 None => stored.len().saturating_add(k),
             };
-            (key, line)
+            (key, k, line)
         })
         .collect();
-    keyed.sort_by_key(|(key, _)| *key);
-    keyed.into_iter().map(|(_, line)| line).collect()
+    keyed.sort_by_key(|(key, _, _)| *key);
+    keyed.into_iter().map(|(_, k, line)| (line, k)).unzip()
 }
 
 /// `true` when `a` and `b` hold the same items, in any order.

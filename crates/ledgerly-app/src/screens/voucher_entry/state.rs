@@ -330,6 +330,33 @@ impl VoucherEntryScreen {
         if typed != stored {
             screen.tds_card.toggle();
         }
+        // Foreign amounts are typed back as text (round s33): the untouched draft must give the
+        // stored voucher back exactly, or the voucher opens for display, saying why.
+        if !stored.forex.is_empty() {
+            const WHAT: &str = "altering this voucher on the entry screen";
+            if typed != stored {
+                return Ok(Outcome::unsupported(
+                    WHAT,
+                    "the voucher has both TDS or TCS and amounts in a foreign currency; altering that is not built yet",
+                ));
+            }
+            match screen.build(&books.masters) {
+                Ok(Outcome::Value(v)) if &v == stored => {}
+                Ok(Outcome::Value(_)) => {
+                    return Ok(Outcome::unsupported(
+                        WHAT,
+                        "its amounts in a foreign currency, typed back, do not give the voucher as saved (a currency's symbol or a bill's amount differs); saving it here would change figures nobody touched",
+                    ));
+                }
+                Ok(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
+                Err(e) => {
+                    return Ok(Outcome::unsupported(
+                        WHAT,
+                        format!("its amounts in a foreign currency cannot be typed back: {e}"),
+                    ));
+                }
+            }
+        }
         Ok(Outcome::Value(screen))
     }
 

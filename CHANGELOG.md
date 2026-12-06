@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Alter a saved voucher in a foreign currency** (round s33). Its foreign amounts open as they
+  are typed, `$500 @ 82`, on their lines and bills; type a new amount or rate and Ctrl+A saves it
+  under the same number.
 - **Alter a saved voucher with TDS or TCS** (round s33). Enter opens it on the entry screen as it
   was typed, without the duty lines saving added; the TDS card shows the tax worked out again with
   the voucher's own saved amount left out of the year, and Ctrl+A saves it under the same number.

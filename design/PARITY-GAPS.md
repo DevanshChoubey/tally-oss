@@ -1695,9 +1695,24 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   shows, `sales-invoice.tcs`) opens for display only: the invoice screen's alteration refuses a
   voucher carrying another screen's details, and the TCS working is one. It needs the same
   as-typed opening as the entry screen's; buildable, not reached yet.
-- **FIX** (round s32) alteration of the other kinds: vouchers with amounts in a foreign currency and
-  a line on a second cost category open for display only, saying why
-  (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a
+- **FIXED (round s33)** a voucher with amounts in a foreign currency opened for display only. Enter
+  now opens it on the entry screen with each foreign amount as it is typed on a new voucher, the
+  symbol, the amount and the rate (`$500 @ 82`; mock `contra.alter-forex`), on its line and on its
+  bills: the product opens a saved voucher in alteration mode
+  (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06), and a foreign
+  amount is typed "along with the foreign currency symbol" and its rate
+  (help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/, read 2026-11-30).
+  The saved voucher takes the draft's foreign amounts, moved with their lines and bills to the
+  stored order. The untouched draft must give the voucher back exactly, or it opens for display
+  saying why (`ledgerly-app/tests/s33_forex_alteration.rs`; the forex sample's CT/0022 and JV/0033
+  now also pass the s32 sweep). Bank details stored on a line whose ledger is not a bank account
+  are kept as stored, not typed into the draft.
+- **DELIBERATE (round s33)** a forex gain or loss adjustment (its foreign amounts are zero at a zero
+  rate, worked out by the engine) is not altered line by line: it is entered again in its voucher
+  class (`journal.forex-class`), and opens for display saying so. A voucher with both TDS or TCS
+  and foreign amounts opens for display, "not built yet" (no sample or screen makes one).
+- **FIX** (round s32) alteration of the other kinds: a line on a second cost category opens for
+  display only, saying why (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a
   stored voucher; buildable, not reached yet.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full
