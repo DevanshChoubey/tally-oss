@@ -1148,6 +1148,13 @@
    "description": "Alt+D on November's attendance voucher, answered Y: the engine refuses, since the posted November salary, PF and ESI vouchers 9, 10 and 11 were worked from it."
   },
   {
+   "id": "payroll.voucher-alter",
+   "kind": "happy",
+   "hash": "screen=payroll&state=voucher-alter",
+   "title": "Payroll voucher alteration",
+   "description": "Enter on journal 7, the Office salary for October 2026, in the day book: the payroll voucher opens for alteration with its process, month and group as posted. The payroll ledger, the voucher date and the narration can change; the engine works the pay out again for the same employees and month, and Ctrl+A saves it under the same number."
+  },
+  {
    "id": "payroll.process",
    "kind": "happy",
    "hash": "screen=payroll&state=process",
