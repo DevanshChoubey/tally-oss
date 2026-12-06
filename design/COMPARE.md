@@ -1,6 +1,6 @@
 # App against mock
 
-1452 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1455 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -218,6 +218,7 @@
 | light | day-book.month | 0.6031 |
 | dark | import.no-company | 0.6033 |
 | hc | balance-sheet.voucher-audit-loading | 0.6037 |
+| hc | gst.gstr1-quarterly | 0.6037 |
 | dark | payroll.form138 | 0.6038 |
 | hc | sales-invoice.multi-user | 0.6043 |
 | light | balance-sheet.provisional | 0.6044 |
@@ -510,6 +511,7 @@
 | dark | home.host-sign-in | 0.6638 |
 | dark | sales-invoice.tcs | 0.6639 |
 | hc | payment.bill-wise | 0.6642 |
+| light | gst.gstr1-quarterly | 0.6644 |
 | light | sales-invoice.print-preview | 0.6648 |
 | dark | home.ai-off | 0.6650 |
 | dark | home.default | 0.6650 |
@@ -529,6 +531,7 @@
 | light | keys.standard | 0.6685 |
 | hc | sales-invoice.saved | 0.6685 |
 | light | godown-summary.detailed | 0.6689 |
+| dark | gst.gstr1-quarterly | 0.6691 |
 | hc | balance-sheet.ledger | 0.6694 |
 | dark | balance-sheet.voucher-ewb-extend | 0.6694 |
 | dark | ai.quick-entry.unknown-ledger | 0.6696 |
@@ -4022,6 +4025,18 @@ SSIM 0.6037
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-audit-loading.webp" width="480" alt="mock hc balance-sheet.voucher-audit-loading"></td>
 <td><img src="app-captures/hc/balance-sheet.voucher-audit-loading.webp" width="480" alt="app hc balance-sheet.voucher-audit-loading"></td>
+</tr>
+</table>
+
+## hc / gst.gstr1-quarterly
+
+SSIM 0.6037
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/gst.gstr1-quarterly.webp" width="480" alt="mock hc gst.gstr1-quarterly"></td>
+<td><img src="app-captures/hc/gst.gstr1-quarterly.webp" width="480" alt="app hc gst.gstr1-quarterly"></td>
 </tr>
 </table>
 
@@ -7529,6 +7544,18 @@ SSIM 0.6642
 </tr>
 </table>
 
+## light / gst.gstr1-quarterly
+
+SSIM 0.6644
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/gst.gstr1-quarterly.webp" width="480" alt="mock light gst.gstr1-quarterly"></td>
+<td><img src="app-captures/light/gst.gstr1-quarterly.webp" width="480" alt="app light gst.gstr1-quarterly"></td>
+</tr>
+</table>
+
 ## light / sales-invoice.print-preview
 
 SSIM 0.6648
@@ -7754,6 +7781,18 @@ SSIM 0.6689
 <tr>
 <td><img src="mock-v2/captures/states/light/godown-summary.detailed.webp" width="480" alt="mock light godown-summary.detailed"></td>
 <td><img src="app-captures/light/godown-summary.detailed.webp" width="480" alt="app light godown-summary.detailed"></td>
+</tr>
+</table>
+
+## dark / gst.gstr1-quarterly
+
+SSIM 0.6691
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/gst.gstr1-quarterly.webp" width="480" alt="mock dark gst.gstr1-quarterly"></td>
+<td><img src="app-captures/dark/gst.gstr1-quarterly.webp" width="480" alt="app dark gst.gstr1-quarterly"></td>
 </tr>
 </table>
 
@@ -18883,7 +18922,7 @@ SSIM 0.9103
 
 ## Mock states with no app capture yet
 
-### light (57)
+### light (56)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -18929,7 +18968,6 @@ SSIM 0.9103
 - `payroll.voucher-alter`
 - `day-book.altered`
 - `day-book.altered-invoice`
-- `gst.gstr1-quarterly`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
 - `profit-and-loss.print-error`
@@ -18943,7 +18981,7 @@ SSIM 0.9103
 - `profit-and-loss.monthly`
 - `ca.sheet-bank-no-type`
 
-### dark (57)
+### dark (56)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -18989,7 +19027,6 @@ SSIM 0.9103
 - `payroll.voucher-alter`
 - `day-book.altered`
 - `day-book.altered-invoice`
-- `gst.gstr1-quarterly`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
 - `profit-and-loss.print-error`
@@ -19003,7 +19040,7 @@ SSIM 0.9103
 - `profit-and-loss.monthly`
 - `ca.sheet-bank-no-type`
 
-### hc (57)
+### hc (56)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -19049,7 +19086,6 @@ SSIM 0.9103
 - `payroll.voucher-alter`
 - `day-book.altered`
 - `day-book.altered-invoice`
-- `gst.gstr1-quarterly`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
 - `profit-and-loss.print-error`
