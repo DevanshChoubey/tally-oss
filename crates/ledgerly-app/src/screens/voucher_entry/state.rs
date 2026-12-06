@@ -282,11 +282,38 @@ impl VoucherEntryScreen {
             .vouchers
             .get(&id)
             .ok_or(OpenError::UnknownVoucher(id))?;
+        Self::alter_as_typed(books, id, fy, stored)
+    }
+
+    /// [`Self::alter`] for a voucher that carries TDS or TCS (round s33, mock `journal.alter-tds`):
+    /// `typed` is the voucher as it was typed, from
+    /// [`ledgerly_api::Api::tax_at_source_alteration`], without the duty lines saving added. The
+    /// draft holds `typed`; saving works the tax out again
+    /// ([`ledgerly_api::Api::apply_tax_at_source_altered`]), and the TDS card opens on it.
+    ///
+    /// # Errors
+    /// As [`Self::alter`].
+    pub fn alter_as_typed(
+        books: &Books,
+        id: VoucherId,
+        fy: FinancialYear,
+        typed: &Voucher,
+    ) -> Result<Outcome<Self>, OpenError> {
+        let stored = books
+            .vouchers
+            .get(&id)
+            .ok_or(OpenError::UnknownVoucher(id))?;
+        if typed.id != stored.id || typed.type_id != stored.type_id {
+            return Ok(Outcome::unsupported(
+                "altering this voucher on the entry screen",
+                "the voucher as typed is not the stored voucher",
+            ));
+        }
         let mut screen = match Self::open(books, stored.type_id, fy, stored.date)? {
             Outcome::Value(screen) => screen,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let draft = match super::alterable(stored, screen.draft.kind, books) {
+        let draft = match super::alterable(typed, screen.draft.kind, books) {
             Outcome::Value(draft) => draft,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -299,6 +326,37 @@ impl VoucherEntryScreen {
             asking: None,
             bank_choice: None,
         }));
+        // The tax saving added is worked out again on the draft: the card shows it.
+        if typed != stored {
+            screen.tds_card.toggle();
+        }
+        // Foreign amounts are typed back as text (round s33): the untouched draft must give the
+        // stored voucher back exactly, or the voucher opens for display, saying why.
+        if !stored.forex.is_empty() {
+            const WHAT: &str = "altering this voucher on the entry screen";
+            if typed != stored {
+                return Ok(Outcome::unsupported(
+                    WHAT,
+                    "the voucher has both TDS or TCS and amounts in a foreign currency; altering that is not built yet",
+                ));
+            }
+            match screen.build(&books.masters) {
+                Ok(Outcome::Value(v)) if &v == stored => {}
+                Ok(Outcome::Value(_)) => {
+                    return Ok(Outcome::unsupported(
+                        WHAT,
+                        "its amounts in a foreign currency, typed back, do not give the voucher as saved (a currency's symbol or a bill's amount differs); saving it here would change figures nobody touched",
+                    ));
+                }
+                Ok(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
+                Err(e) => {
+                    return Ok(Outcome::unsupported(
+                        WHAT,
+                        format!("its amounts in a foreign currency cannot be typed back: {e}"),
+                    ));
+                }
+            }
+        }
         Ok(Outcome::Value(screen))
     }
 

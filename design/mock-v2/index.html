@@ -518,6 +518,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payment.account-list","kind":"happy","hash":"screen=payment&state=account-list","title":"Payment, account list open","description":"A fresh payment with the keyboard on Account: the list under the field holds only the cash and bank ledgers (Cash-in-hand, Bank accounts, Bank OD) and the form stays in view."},
  {"id":"payment.create-ledger","kind":"happy","hash":"screen=payment&state=create-ledger","title":"Payment, create ledger","description":"Alt+C on a ledger field: the ledger's own form on top of the payment, with the typed name; saved, the ledger goes on the line."},
  {"id":"payment.bill-wise","kind":"happy","hash":"screen=payment&state=bill-wise","title":"Payment, bill allocation","description":"Paying a supplier pops the bill-wise allocation with open bills from the engine."},
+ {"id":"payment.alter-cost-categories","kind":"happy","hash":"screen=payment&state=alter-cost-categories","title":"Payment alteration, two cost categories","description":"Enter on PY/0319, saved with parallel allocations to Primary Cost Category (Pune, Nashik) and Projects (Ozar pump house): the cost centres open with each part's category. Pune and Nashik are typed again so Primary still adds up to the line; Ctrl+A saves under the same number."},
  {"id":"payment.cost-centres","kind":"happy","hash":"screen=payment&state=cost-centres","title":"Payment, cost centre allocation","description":"Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."},
  {"id":"payment.bank-instrument","kind":"happy","hash":"screen=payment&state=bank-instrument","title":"Payment, bank instrument","description":"A payment from a bank account: the head asks the transaction type (Mode), Inst No. and Inst date, the account's Bank Allocations (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."},
  {"id":"payment.bank-no-mode","kind":"validation-error","hash":"screen=payment&state=bank-no-mode","title":"Payment, bank account without a transaction type","description":"Saved with Mode blank on a bank account: refused with the reason; no type is assumed, as no page names a default."},
@@ -766,11 +767,12 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
  {"id":"journal.number-taken","kind":"validation-error","hash":"screen=journal&state=number-taken","title":"Journal, the number was taken","description":"Another computer saved JV/0033 first: the voucher says its new number and is saved again."},
- {"id":"journal.alter-tds","kind":"happy","hash":"screen=journal&state=alter-tds","title":"Journal alteration with TDS","description":"Enter on JV/0004, the contractor's November bill of the TDS sample: it opens like a new journal, Contract charges Dr and the contractor Cr at the bill's amount, without the TDS line saving added. Typed down to 20,000.00, the TDS card shows the engine's working again with this bill's saved 40,000.00 left out of the year: 90,000.00 to date, no tax. Ctrl+A saves under the same number; a bill whose tax was paid, or that a later bill to the party counted, opens for display with the reason."},
+ {"id":"journal.alter-tds","kind":"happy","hash":"screen=journal&state=alter-tds","title":"Journal alteration with TDS","description":"Enter on JV/0005, the contractor's bill of journal.tds saved with its TDS: it opens as it was typed, Contract charges Dr and the contractor Cr at the bill's amount, without the TDS line saving added. Typed down to 10,000.00, the TDS card shows the engine's working again with this bill's saved 20,000.00 left out of the year: 1,20,000.00 to date, tax 200.00. Ctrl+A saves under the same number; a bill whose tax was paid, or that a later bill to the party counted, opens for display with the reason."},
  {"id": "journal.alter", "kind": "happy", "hash": "screen=journal&state=alter", "title": "Journal alteration", "description": "Enter on JV/0032 in the day book: the saved journal opens on the entry screen with its date, lines and narration. The number stays; Ctrl+A saves the change, Esc goes back without asking while nothing changed."},
  {"id":"journal.discard-ask","kind":"happy","hash":"screen=journal&state=discard-ask","title":"Journal, discard question","description":"Esc on a changed voucher: discard it or keep editing. Every voucher screen asks the same."},
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
  {"id": "journal.bill-wise", "kind": "happy", "hash": "screen=journal&state=bill-wise", "title": "Journal, bill-wise details", "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."},
+ {"id":"contra.alter-forex","kind":"happy","hash":"screen=contra&state=alter-forex","title":"Contra alteration in dollars","description":"Enter on CT/0022 of the forex sample: the contra opens with the Dollar Account's amount as it was typed, $500 @ 82. The rate typed again as 83 makes it worth 41,500.00, and the Saptagiri line is typed to match. Ctrl+A saves under the same number with the dollar amount and its new rate."},
  {"id": "contra.default", "kind": "happy", "hash": "screen=contra&state=default", "title": "Contra, cash to bank", "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."},
  {"id": "contra.bank-details", "kind": "happy", "hash": "screen=contra&state=bank-details", "title": "Contra, bank details", "description": "Enter on the amount of a bank line opens its Bank Allocations: transaction type, Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."},
  {"id": "contra.forex", "kind": "happy", "hash": "screen=contra&state=forex", "title": "Contra, dollars into the Dollar Account", "description": "$500 bought at 82 into the Dollar Account, kept in USD: the amount is typed with its symbol and rate, and the line is worth 41,000.00, from Saptagiri Commercial Bank A/c."},
@@ -2262,6 +2264,14 @@ const PAY_SEED={
  'payment.account-list':{type:'Payment',no:'PY/0319',acct:null,lines:[],narr:''},
  'payment.bill-wise':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['vardhaman',R(150000)]],narr:'NEFT, against VL/861',bills:'vardhaman'},
  'payment.cost-centres':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['freight',R(6500)]],narr:'',cost:[['Pune',R(4000)],['Nashik',R(2500)]]},
+ /* payment.alter-cost-categories (round s33): the cost centres sample with a second cost category, Projects (centre
+    Ozar pump house). PY/0319, Freight inward 6,500.00 from Saptagiri, saved with parallel allocations: Primary Cost
+    Category, Pune 4,000.00 and Nashik 2,500.00; Projects, Ozar pump house 6,500.00 (a cost category records "parallel
+    allocation", help.tallysolutions.com/cost-categories/, read 2026-12-06; the allocation selects the Cost Category,
+    then the centres and their amounts, help.tallysolutions.com/allocate-payments-to-cost-centre/, read 2026-12-06).
+    Opened with Enter for alteration, the parts open with their categories; Pune typed to 4,500.00 and Nashik to
+    2,000.00, so Primary still adds up to 6,500.00. A part typed under the last one takes its category. */
+ 'payment.alter-cost-categories':{type:'Payment',no:'PY/0319',date:'20 Nov 2026',acct:'saptagiri',lines:[['freight',R(6500)]],narr:'Freight, Vardhaman Logistics, LR 4471',alter:'20 Nov 2026',cost:[['Pune',R(4500),'Primary Cost Category'],['Nashik',R(2000),'Primary Cost Category'],['Ozar pump house',R(6500),'Projects']]},
  'payment.overdraft':{type:'Payment',no:'PY/0319',acct:'mulacur',lines:[['nilgiri',R(250000)]],narr:'RTGS to Nilgiri Steel Traders'},
  /* payment.bank-instrument and payment.bank-no-mode (round s32): the bank account's Bank Allocations ask the
     transaction type, Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06).
@@ -2294,7 +2304,7 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
  render(st){const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
   const now=s.acct?b[s.acct]:0, after=kind==='payment'?now-tot:now+tot; const od=after<0;
   const bills=s.bills?openBills().filter(x=>x.led===s.bills):[];
-  return `${phead([['Home',hashFor('home')],[s.type]],`${s.type} <span class="t2" style="font-weight:500">${s.no}</span>`,`${kind==='payment'?'F5':'F6'} · single entry: pick the cash or bank account once, then the ledgers`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  return `${s.alter?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`${s.type} alteration ${s.no}`]],`${s.type} alteration <span class="t2" style="font-weight:500">${s.no}</span>`,`Altering the saved voucher of ${s.alter} · Ctrl+A saves the change; the number stays`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],[s.type]],`${s.type} <span class="t2" style="font-weight:500">${s.no}</span>`,`${kind==='payment'?'F5':'F6'} · single entry: pick the cash or bank account once, then the ledgers`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
    <div class="card vsheet"><div class="vhead">
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${s.date||'21 Nov 2026'}</div></div>
     <div class="fld span2"><label for="p-acct">Account</label>${s.acct?`<input id="p-acct" value="${esc(LED[s.acct].name)}"><span class="hint">${esc(LED[s.acct].acct||'')} · balance now ₹${inr(Math.abs(now))} ${now>=0?'Dr':'Cr'} (engine)</span>`:`<input id="p-acct" placeholder="Cash or bank ledger">`}</div>
@@ -2309,10 +2319,10 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
     <div class="taxbox"><div class="taxrow"><span class="lab">${kind==='payment'?'Paid out':'Received'}</span><span class="num">${inr(tot)}</span></div><div class="taxrow"><span class="lab">Balance now</span><span class="num">${inr(now)}</span></div><div class="taxrow tot"><span class="lab">Balance after ${prov('eng','engine')}</span><span class="num" style="${od?'color:var(--bad)':''}">${inr(after)}</span></div></div></div></div>
    ${bills.length?billPop(s.bills,kind,bills.map(x=>[x,Math.min(Math.abs(x.open),s.lines[0][1])]),[]):''}
    ${s.cost?`<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Cost centres"><div class="spread"><h3>Cost centres for ${esc(LED[s.lines[0][0]].name)}</h3>${kb('Esc')}</div><p class="meta" style="margin:4px 0 8px">Opened because this ledger takes cost centres. The parts must add up to the line, ${inr(s.lines[0][1])}. Enter on an empty centre accepts.</p>
-    <div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(COST_CATS[0])}" aria-label="Cost category"></div>
-    <table class="t"><thead><tr><th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
-    ${s.cost.map(c=>`<tr class="sel"><td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
-    <tr><td class="t2">Next centre, or Enter on empty to finish</td><td></td></tr>
+    <div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(s.cost[0][2]||COST_CATS[0])}" aria-label="Cost category"></div>
+    <table class="t"><thead><tr>${s.cost[0][2]?'<th>Category</th>':''}<th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
+    ${s.cost.map(c=>`<tr class="sel">${c[2]?`<td class="t2">${esc(c[2])}</td>`:''}<td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
+    <tr>${s.cost[0][2]?'<td></td>':''}<td class="t2">Next centre, or Enter on empty to finish</td><td></td></tr>
     </tbody></table></div>`:''}
    ${s.ask?`<div class="scrim"><div class="dialog" role="dialog" aria-label="Reconciled voucher"><h2>Reconciled voucher</h2><p class="t2">${s.no} is reconciled with the bank on ${s.ask}, and its bank line changed. Remove the bank date, so the bank reconciliation lists the voucher as unreconciled again, or retain it.</p><div class="actions"><button class="btn">Retain bank date ${kb('A')}</button><button class="btn danger">Remove bank date ${kb('R')}</button></div></div></div>`:''}`;
  },
@@ -2320,7 +2330,7 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
+ keys(st){if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
 SCREENS.payment=payScreen('payment'); SCREENS.receipt=payScreen('receipt');
 
 /* ---------- bill photo to draft purchase ---------- */
@@ -4367,33 +4377,35 @@ function journalAlter(){
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
   </div>`;
 }
-/* journal.alter-tds (round s33): JV/0004 of the TDS sample (Deccan Civil Contractors, a firm with a PAN; Contract
-   charges 40,000.00 on 04-11-2026, "Crane bay foundation") opened with Enter in alteration mode
-   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). The product works TDS out on the
-   bill when it is saved (help.tallysolutions.com/tally/record-tds-on-expenses/, read 2026-11-29), so the draft opens
-   as the bill was typed: the TDS line saving added is not a line of the draft and the party is at the bill's amount.
-   Typed down to 20,000.00. Hand check (Income-tax Act 2025 s.393(1) Table Sl. 6(i), as cited in ledgerly-tds
-   pack.rs: tax when one sum is above 30,000.00 or the year's sums are above 1,00,000.00): the year's other bills to
-   the party are 45,000.00 (12-08-2026) and 25,000.00 (09-10-2026); this bill's saved 40,000.00 is left out, so the
-   year is 45,000 + 25,000 + 20,000 = 90,000.00, and 20,000.00 is not above 30,000.00: no tax. */
+/* journal.alter-tds (round s33): JV/0005, the contractor's bill of journal.tds (Deccan Civil Contractors, a firm with a
+   PAN; Contract charges 20,000.00 on 21-11-2026, "Shed repairs, November bill", saved with TDS on contracts Cr 400.00),
+   opened with Enter in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06).
+   The product works TDS out on the bill when it is saved (help.tallysolutions.com/tally/record-tds-on-expenses/, read
+   2026-11-29), so the draft opens as the bill was typed: the TDS line saving added is not a line of the draft and the
+   party is at the bill's amount. Typed down to 10,000.00. Hand check (Income-tax Act 2025 s.393(1) Table Sl. 6(i), as
+   cited in ledgerly-tds pack.rs: a firm with a PAN 2%, when one sum is above 30,000.00 or the year's sums are above
+   1,00,000.00): the year's other bills to the party are 45,000 + 25,000 + 40,000 = 1,10,000.00; this bill's saved
+   20,000.00 is left out, so the year is 1,10,000 + 10,000 = 1,20,000.00, above the limit, and every earlier bill
+   already had its tax: 2% x 10,000.00 = 200.00; the party is credited 10,000 - 200 = 9,800.00. The sample's own
+   journals JV/0001 to JV/0004 are stored as accounting invoices and open for display (PARITY-GAPS). */
 function journalAlterTds(){
   const line=(n,led,side,grp,amt,act)=>`<tr class="${act?'active':''}"><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
-  return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Journal alteration JV/0004']],`Journal alteration <span class="t2" style="font-weight:500">JV/0004</span>`,'Altering the saved voucher of 04-11-2026 · Ctrl+A saves the change; the number stays',
+  return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Journal alteration JV/0005']],`Journal alteration <span class="t2" style="font-weight:500">JV/0005</span>`,'Altering the saved voucher of 21-11-2026 · Ctrl+A saves the change; the number stays',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">4 Nov 2026</div></div>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
-    ${line(1,'Contract charges','Dr','Indirect Expenses',R(20000),true)}${line(2,'Deccan Civil Contractors','Cr','Sundry Creditors',R(20000))}
+    ${line(1,'Contract charges','Dr','Indirect Expenses',R(10000),true)}${line(2,'Deccan Civil Contractors','Cr','Sundry Creditors',R(10000))}
     <tr><td class="n">3</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
-   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Crane bay foundation"></div>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Shed repairs, November bill"></div>
      <div class="card pad" style="margin:0"><h2>TDS ${prov('eng','engine')}</h2><table class="t"><tbody>
       <tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr>
       <tr><td class="t2">Nature of payment</td><td>Payments to contractors</td></tr>
       <tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr>
-      <tr><td class="t2">This bill</td><td class="num">${inr(R(20000))}</td></tr>
-      <tr><td class="t2">Year to date</td><td class="num">${inr(R(90000))}</td></tr>
-      <tr class="total"><td>Tax</td><td class="num">${inr(0)}</td></tr></tbody></table>
-      <p class="meta" style="margin:8px 0 0">Not deducted: the bill is not above 30,000.00 and the year is not above 1,00,000.00. This bill's saved amount is left out of the year. Saving posts Deccan Civil Contractors Cr ${inr(R(20000))} with no TDS line.</p></div></div>
-    <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(R(20000))}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(R(20000))}</span></div>
+      <tr><td class="t2">This bill</td><td class="num">${inr(R(10000))}</td></tr>
+      <tr><td class="t2">Year to date</td><td class="num">${inr(R(120000))}</td></tr>
+      <tr class="total"><td>Tax</td><td class="num">${inr(R(200))}</td></tr></tbody></table>
+      <p class="meta" style="margin:8px 0 0">Saving posts TDS on contracts Cr ${inr(R(200))} and Deccan Civil Contractors Cr ${inr(R(9800))}.</p></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(R(10000))}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(R(10000))}</span></div>
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
   </div>`;
 }
@@ -4428,14 +4440,14 @@ SCREENS.journal = {title:'Journal',default:'default',
   if(st==='forex-class'){if(k==='Escape'){go(hashFor('journal','forex-class-pick'));return true}if(k==='Ctrl+A'){toast('JV/0034 saved (mock).',true);return true}if(k===' '){toast('Selects or clears the ledger on the cursor (mock).');return true}return listKeys('#fxc',k)}
   if(st==='save-ask'){if(k==='Enter'){toast('JV/0033 saved (mock).',true);return true}if(k==='Escape'){go(hashFor('journal','default'));return true}}
   if(st==='alter'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book','altered'));return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false}
-  if(st==='alter-tds'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Journal JV/0004 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}if(k==='Alt+T'){toast('The TDS card is worked out again (mock).');return true}return false}
+  if(st==='alter-tds'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Journal JV/0005 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}if(k==='Alt+T'){toast('The TDS card is worked out again (mock).');return true}return false}
   if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
  keys(st){if(st==='forex-class-pick')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Enter','Choose the class'],['Esc','Back']];
   if(st==='forex-class')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Space','Select or clear'],['Ctrl+A','Save'],['Esc','Back to the voucher class']];
   if(st==='save-ask')return [['','Journal'],['Enter','Save'],['Esc','Keep editing']];
-  if(st==='alter-tds')return [['','Journal alteration JV/0004'],['Enter','Next field'],['Alt+T','Work out TDS'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];
+  if(st==='alter-tds')return [['','Journal alteration JV/0005'],['Enter','Next field'],['Alt+T','Work out TDS'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];
   if(st==='alter')return [['','Journal alteration JV/0032'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];
   return st==='tds'||st==='tds-abroad'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
 };
@@ -4457,9 +4469,28 @@ function forexContra(){
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${inr(R(41000))}</span></div></div></div></div>
   </div>`;
 }
+/* contra.alter-forex (round s33): CT/0022 of the forex sample (12-11-2026: Dollar Account Dr $500 at 82 = 41,000.00, from
+   Saptagiri Commercial Bank A/c, no narration) opened with Enter in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). Its foreign amount opens as it is typed
+   on a new voucher, with the symbol and the rate (the currency FAQ,
+   help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/, read 2026-11-30). The rate typed again:
+   $500 @ 83 = 500 x 83 = 41,500.00; the Saptagiri line typed to 41,500.00. */
+function contraAlterForex(){
+  return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Contra alteration CT/0022']],`Contra alteration <span class="t2" style="font-weight:500">CT/0022</span>`,'Altering the saved voucher of 12-11-2026 · Ctrl+A saves the change; the number stays',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">12 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Account</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td><input value="Dollar Account" aria-label="Account"></td><td class="t2">Dr</td><td class="t2">Bank Accounts</td><td><input class="num" value="$500 @ 83" aria-label="Amount"></td></tr>
+    <tr><td class="n">2</td><td><input value="Saptagiri Commercial Bank A/c" aria-label="Account"></td><td class="t2">Cr</td><td class="t2">Bank Accounts</td><td><input class="num" value="${inr(R(41500))}" aria-label="Amount"></td></tr>
+    <tr><td class="n">3</td><td><input placeholder="Next account, or Enter on empty to finish" aria-label="Account"></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div><div class="meta">Opened as typed: $500 @ 82. $500 @ 83 is worth 500 x 83 = ${inr(R(41500))}. Debit and credit agree.</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${inr(R(41500))}</span></div></div></div></div>
+  </div>`;
+}
 SCREENS.contra = {title:'Contra',default:'default',
  render(st){
   if(st==='forex')return forexContra();
+  if(st==='alter-forex')return contraAlterForex();
   const bad = st==='validation-error';
   /* contra.bank-details (round s32): Enter on the amount of a bank line opens its Bank Allocations: transaction type,
      Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06). A cash deposit
@@ -4476,10 +4507,10 @@ SCREENS.contra = {title:'Contra',default:'default',
   </div>${bankPop}`;
  },
  mount(){const i=$('.lines input');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('CT/0022 saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter-forex'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Contra CT/0022 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false}if(k==='Ctrl+A'||k==='Ctrl+S'){toast('CT/0022 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(st){if(st==='bank-details')return [['','Bank details'],['Enter','Next field'],['Esc','Close']];return [['','Contra'],['Enter','Next field'],['Alt+C','Create account'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter-forex'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter-forex')return [['','Contra alteration CT/0022'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='bank-details')return [['','Bank details'],['Enter','Next field'],['Esc','Close']];return [['','Contra'],['Enter','Next field'],['Alt+C','Create account'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* stock-journal (round s25): the stock journal (help.tallysolutions.com/stock-journal/, read 2026-11-29) has a Source

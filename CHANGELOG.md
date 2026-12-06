@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Alter a saved voucher allocated to several cost categories** (round s33). Its cost parts open
+  with their categories, shown beside each part; typed again, each keeps its category.
+- **Alter a saved voucher in a foreign currency** (round s33). Its foreign amounts open as they
+  are typed, `$500 @ 82`, on their lines and bills; type a new amount or rate and Ctrl+A saves it
+  under the same number.
+- **Alter a saved voucher with TDS or TCS** (round s33). Enter opens it on the entry screen as it
+  was typed, without the duty lines saving added; the TDS card shows the tax worked out again with
+  the voucher's own saved amount left out of the year, and Ctrl+A saves it under the same number.
+  A voucher whose tax was paid, or that a later voucher to the party counted, opens for display
+  with the reason.
 - **Alter a posted payroll voucher** (round s33). Enter on a payroll voucher opens it for
   alteration: its voucher date, payroll ledger and narration change, and the engine works the pay
   out again for the same process, month and employees; Ctrl+A saves it under the same number. A

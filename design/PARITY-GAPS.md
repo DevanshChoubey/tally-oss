@@ -1667,9 +1667,77 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   inputs is not the stored pay (masters, salary details or attendance changed since it was
   posted): altering it would change figures nobody touched. The help does not say what happens to
   processed salary when an earlier voucher is altered.
-- **FIX** (round s32) alteration of the other kinds: vouchers with a TDS or TCS line or amounts in
-  a foreign currency, and a line on a second cost category open for display only, saying why
-  (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a
+- **FIXED (round s33)** a voucher with a TDS or TCS line opened for display only. Enter now opens it
+  on the entry screen as it was typed (mock `journal.alter-tds`): the product works the tax out on
+  a bill when it is saved (help.tallysolutions.com/tally/record-tds-on-expenses/ and
+  /tcs-transactions-tally/, read 2026-11-29) and opens a saved voucher in alteration mode
+  (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06), so the duty lines
+  saving added are taken out and the party (or a receipt's cash or bank line) is back at the amount
+  typed (`Api::tax_at_source_alteration`). The TDS card opens on the draft, and Ctrl+A works the
+  tax out again as a new voucher's is (`Api::apply_tax_at_source_altered`). The voucher keeps its
+  id, so its own saved amount is left out of the year's earlier sums: the year's total is the
+  other bills plus the amount now typed (`ledgerly-app/tests/s33_tds_alteration.rs`, seen failing
+  with the voucher counted in its own year; a scrap sale's TCS is taken out and collected again on
+  the new amount). A voucher that neither carries the tax nor counts towards a year's total (a
+  payment to the party) is altered as any voucher is; the save gate asks what the save does. A voucher whose draft, saved untouched, would not give
+  it back exactly (the roles, the party's details or the rules changed since) is refused with that
+  reason.
+- **DELIBERATE (round s33)** a voucher with TDS or TCS is refused for alteration, naming them, when
+  a stat payment covers its tax (the payment and its challan hold the tax as it was), or when a
+  later voucher to the same party carries a TDS working, or a TCS working at receipt (that
+  voucher's tax counted this one's sum in the year's total and its catch-up). Cancel or alter those
+  first. The help pages read do not say what happens to a later bill's deduction when an earlier
+  bill is altered; working it out again silently would change a figure nobody touched.
+- **FIX** (round s33) a journal or other accounting voucher stored with an invoice mode (the TDS
+  sample's own bills JV/0001 to JV/0004, which its loader saves as accounting invoices) opens for
+  display only: the entry screen alters vouchers entered as vouchers, and the invoice screen does
+  not take a journal. The product alters any saved voucher (the alteration page above);
+  buildable, not reached yet.
+- **FIX** (round s33) an accounting invoice with TCS (a sale whose TCS card the invoice screen
+  shows, `sales-invoice.tcs`) opens for display only: the invoice screen's alteration refuses a
+  voucher carrying another screen's details, and the TCS working is one. It needs the same
+  as-typed opening as the entry screen's; buildable, not reached yet.
+- **FIXED (round s33)** a voucher with amounts in a foreign currency opened for display only. Enter
+  now opens it on the entry screen with each foreign amount as it is typed on a new voucher, the
+  symbol, the amount and the rate (`$500 @ 82`; mock `contra.alter-forex`), on its line and on its
+  bills: the product opens a saved voucher in alteration mode
+  (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06), and a foreign
+  amount is typed "along with the foreign currency symbol" and its rate
+  (help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/, read 2026-11-30).
+  The saved voucher takes the draft's foreign amounts, moved with their lines and bills to the
+  stored order. The untouched draft must give the voucher back exactly, or it opens for display
+  saying why (`ledgerly-app/tests/s33_forex_alteration.rs`; the forex sample's CT/0022 and JV/0033
+  now also pass the s32 sweep). Bank details stored on a line whose ledger is not a bank account
+  are kept as stored, not typed into the draft.
+- **DELIBERATE (round s33)** a forex gain or loss adjustment (its foreign amounts are zero at a zero
+  rate, worked out by the engine) is not altered line by line: it is entered again in its voucher
+  class (`journal.forex-class`), and opens for display saying so.
+- **FIXED (round s33)** a voucher with a line allocated to a second cost category opened for display
+  only. Enter now opens it on the entry screen with each cost part's category (mock
+  `payment.alter-cost-categories`): a category records "parallel allocation"
+  (help.tallysolutions.com/cost-categories/, read 2026-12-06) and the allocation selects the Cost
+  Category, then the centres and their amounts
+  (help.tallysolutions.com/allocate-payments-to-cost-centre/, read 2026-12-06). The popup's Cost
+  category box shows the category of the part on the cursor, and a Category column appears when a
+  line allocates to more than one; a part keeps its category, a centre is looked up in it, and a
+  part typed under another takes the category of the part above. The engine still checks that each
+  category's parts add up to the line (`ledgerly-app/tests/s33_cost_category_alteration.rs`).
+  Item 1's alteration slices are all built.
+- **FIX** (round s33) a voucher with both TDS or TCS and amounts in a foreign currency (a sum to a
+  non-resident paid in a foreign currency, which the product deducts on) opens for display only,
+  "not built yet": the as-typed opening and the foreign amounts typed back are not combined.
+  Buildable, queued with the other alteration FIX lines.
+- **FIX** (round s33) a voucher with a stock line in a foreign currency (an item rate typed with the
+  currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
+  opens for display only: the entry screen holds no stock lines, and the invoice screen's alteration
+  refuses any invoice with amounts in a foreign currency ("altering those is not built yet"), so an
+  export invoice in dollars does not open either. The product alters it like any saved voucher (the alteration page
+  above); buildable, queued with the other alteration FIX lines.
+- **FIX** (round s33) the Cost category box of the popup cannot be typed: a new line allocates to
+  the company's first category, and a part can only take the category of the part above it, so a
+  new voucher cannot allocate to a second category, nor an altered line start one. The help gives
+  the order (category, then centres) but the pages read do not show how a second category is picked
+  on the same line; missing source: that screen's flow. Buildable once read. Each needs its entry screen to open a
   stored voucher; buildable, not reached yet.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full

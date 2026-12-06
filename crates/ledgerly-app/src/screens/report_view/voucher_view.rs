@@ -17,8 +17,10 @@
 //! books it hands over to the accounting entry screen in alteration
 //! (`VoucherEntryScreen::alter`) when that screen can hold the voucher, and otherwise stays,
 //! saying why the voucher opens for display only. Ctrl+Enter, and every other way here (the
-//! palette, Page Up, a notice's Open), opens it for display. Invoices, stock and order vouchers,
-//! payroll and TDS vouchers do not open for alteration yet; each says why.
+//! palette, Page Up, a notice's Open), opens it for display. Invoices, stock and order vouchers
+//! and payroll vouchers open on their own screens (round s33); a voucher with TDS or TCS opens on
+//! the entry screen as it was typed, asked of the engine first (`Api::tax_at_source_alteration`).
+//! A voucher the screens cannot hold exactly opens for display only, saying why.
 //!
 //! One alteration is reachable here: Alt+W on a sales or purchase order pre-closes what is still
 //! pending on each line (round s27; <https://help.tallysolutions.com/pre-close-sales-order/>,
@@ -427,6 +429,8 @@ pub struct VoucherViewScreen {
     preclose_said: Option<(String, Date)>,
     /// How Enter's alteration stands (round s32).
     alter: Alter,
+    /// The voucher as typed, asked of the engine for a voucher with TDS or TCS (round s33).
+    typed_call: Option<Ticket<Result<Outcome<ledgerly_model::Voucher>, String>>>,
 }
 
 /// Whether the screen was opened to alter its voucher, and how that went (round s32).
@@ -437,6 +441,9 @@ enum Alter {
     /// Opened with Enter: hand over to the entry screen's alteration on the first frame with the
     /// books.
     OnOpen,
+    /// Opened with Enter, and the voucher carries TDS or TCS: the engine is asked for it as it
+    /// was typed before the entry screen opens (round s33).
+    Asking,
     /// Opened with Enter, and the entry screen cannot alter the voucher, for this reason.
     Refused(String),
 }
@@ -660,6 +667,7 @@ impl VoucherViewScreen {
             preclose_note: None,
             preclose_said: None,
             alter: Alter::No,
+            typed_call: None,
         }
     }
 
@@ -676,13 +684,16 @@ impl VoucherViewScreen {
     pub fn display_only(&self) -> Option<&str> {
         match &self.alter {
             Alter::Refused(why) => Some(why),
-            Alter::No | Alter::OnOpen => None,
+            Alter::No | Alter::OnOpen | Alter::Asking => None,
         }
     }
 
     /// The alteration hand-over: the entry screen when it can alter the voucher; otherwise the
     /// reason is kept for the note.
     fn hand_over(&mut self, ctx: &AppCtx) -> Option<ScreenAction> {
+        if self.alter == Alter::Asking {
+            return self.typed_answer(ctx);
+        }
         if self.alter != Alter::OnOpen {
             return None;
         }
@@ -709,6 +720,12 @@ impl VoucherViewScreen {
                     .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
             }
             AlterOn::Entry => {
+                if let Some(stored) = books.vouchers.get(&self.id)
+                    && crate::screens::voucher_entry::carries_tax_at_source(stored, &books.masters)
+                {
+                    self.ask_typed(ctx);
+                    return None;
+                }
                 crate::screens::voucher_entry::VoucherEntryScreen::alter(books, self.id, fy)
                     .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
             }
@@ -735,6 +752,61 @@ impl VoucherViewScreen {
             }
             Err(e) => {
                 self.alter = Alter::Refused(e.to_string());
+                None
+            }
+        }
+    }
+
+    /// Asks the engine for the voucher as it was typed, without the TDS or TCS lines saving
+    /// added (round s33; `Api::tax_at_source_alteration`).
+    fn ask_typed(&mut self, ctx: &AppCtx) {
+        let Some(worker) = ctx.api.as_ref() else {
+            self.alter = Alter::Refused(crate::i18n::lit(
+                "the engine is not running, so the tax on the voucher cannot be worked out again",
+            ));
+            return;
+        };
+        let id = self.id;
+        self.typed_call = Some(worker.run(move |api: &mut ledgerly_api::Api| {
+            api.tax_at_source_alteration(id).map_err(|e| e.to_string())
+        }));
+        self.alter = Alter::Asking;
+    }
+
+    /// Takes the engine's answer to [`Self::ask_typed`]: the entry screen's alteration of the
+    /// voucher as typed, or the reason it opens for display only.
+    fn typed_answer(&mut self, ctx: &AppCtx) -> Option<ScreenAction> {
+        let books = ctx.books.as_ref()?;
+        let answer = match self.typed_call.as_mut().map(Ticket::poll) {
+            Some(Poll::Pending) => return None,
+            Some(Poll::Ready(answer)) => answer,
+            Some(Poll::Taken | Poll::Lost) | None => {
+                Err(crate::i18n::lit("the engine stopped before it answered"))
+            }
+        };
+        self.typed_call = None;
+        self.alter = Alter::No;
+        let fy = ledgerly_core::FinancialYear {
+            start: books.company.fy_start,
+        };
+        let opened = match answer {
+            Ok(Outcome::Value(typed)) => {
+                crate::screens::voucher_entry::VoucherEntryScreen::alter_as_typed(
+                    books, self.id, fy, &typed,
+                )
+                .map_err(|e| e.to_string())
+            }
+            Ok(Outcome::Unsupported(u)) => Ok(Outcome::Unsupported(u)),
+            Err(e) => Err(e),
+        };
+        match opened {
+            Ok(Outcome::Value(screen)) => Some(ScreenAction::Replace(Box::new(screen))),
+            Ok(Outcome::Unsupported(u)) => {
+                self.alter = Alter::Refused(u.reason);
+                None
+            }
+            Err(e) => {
+                self.alter = Alter::Refused(e);
                 None
             }
         }
@@ -1542,6 +1614,9 @@ impl Screen for VoucherViewScreen {
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         if let Some(action) = self.hand_over(ctx) {
             return action;
+        }
+        if self.alter == Alter::Asking {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let was_previewing = self.print.preview().is_some();
         if let Some(note) = self.print.tick() {
