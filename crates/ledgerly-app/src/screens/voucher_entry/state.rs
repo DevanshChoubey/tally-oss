@@ -888,7 +888,7 @@ impl VoucherEntryScreen {
     }
 
     /// The number the page heading shows: the next number, written `N<Auto>` for a Multi-user
-    /// Auto type ("the voucher number appears as 1<Auto>", same page), the box's number for a
+    /// Auto type ("the voucher number appears as `1<Auto>`", same page), the box's number for a
     /// type that has one, the stored number when altering.
     #[must_use]
     pub fn number_heading(&self) -> Option<String> {

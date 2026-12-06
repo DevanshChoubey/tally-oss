@@ -1,6 +1,6 @@
 # App against mock
 
-1416 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1422 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -496,6 +496,7 @@
 | dark | sales-invoice.gst-inter-state | 0.6634 |
 | hc | receipt.default | 0.6637 |
 | dark | home.host-sign-in | 0.6638 |
+| hc | journal.manual-override | 0.6639 |
 | dark | sales-invoice.tcs | 0.6639 |
 | hc | payment.bill-wise | 0.6642 |
 | light | sales-invoice.print-preview | 0.6648 |
@@ -782,6 +783,7 @@
 | hc | payment.account-list | 0.7262 |
 | light | sales-invoice.print-forex | 0.7264 |
 | light | outstanding.loading | 0.7265 |
+| hc | journal.multi-user | 0.7271 |
 | hc | contra.forex | 0.7271 |
 | light | gst.recon | 0.7272 |
 | hc | payroll.features-refused | 0.7274 |
@@ -811,6 +813,7 @@
 | dark | journal.bill-wise | 0.7317 |
 | hc | payroll.pick-month | 0.7318 |
 | hc | gst.recon-explain-asking | 0.7320 |
+| light | journal.manual-override | 0.7321 |
 | dark | masters.loading | 0.7321 |
 | light | payroll.pick-employee | 0.7321 |
 | hc | masters.voucher-type-alter | 0.7322 |
@@ -852,6 +855,7 @@
 | light | payroll.employee-refused | 0.7404 |
 | light | payroll.multi-create-refused | 0.7406 |
 | dark | tds.payment-no-mode | 0.7406 |
+| dark | journal.manual-override | 0.7407 |
 | hc | budgets.removed | 0.7410 |
 | hc | ai.quick-entry.read-failed | 0.7410 |
 | light | purchase.reverse-charge-no-date | 0.7415 |
@@ -1077,6 +1081,7 @@
 | hc | payroll.not-set | 0.7824 |
 | dark | stock-note.batch-new | 0.7826 |
 | light | purchase.no-gst | 0.7826 |
+| light | journal.multi-user | 0.7827 |
 | hc | funds-flow.summary | 0.7830 |
 | light | physical-stock.validation-error | 0.7830 |
 | dark | forex.vouchers | 0.7831 |
@@ -1106,6 +1111,7 @@
 | light | currencies.adjust | 0.7879 |
 | dark | purchase.no-gst | 0.7880 |
 | light | payroll.type-create | 0.7881 |
+| dark | journal.multi-user | 0.7884 |
 | light | forex.ledger | 0.7891 |
 | dark | setup.new-tab | 0.7892 |
 | light | masters.voucher-type-create | 0.7892 |
@@ -7325,6 +7331,18 @@ SSIM 0.6638
 </tr>
 </table>
 
+## hc / journal.manual-override
+
+SSIM 0.6639
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/journal.manual-override.webp" width="480" alt="mock hc journal.manual-override"></td>
+<td><img src="app-captures/hc/journal.manual-override.webp" width="480" alt="app hc journal.manual-override"></td>
+</tr>
+</table>
+
 ## dark / sales-invoice.tcs
 
 SSIM 0.6639
@@ -10757,6 +10775,18 @@ SSIM 0.7265
 </tr>
 </table>
 
+## hc / journal.multi-user
+
+SSIM 0.7271
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/journal.multi-user.webp" width="480" alt="mock hc journal.multi-user"></td>
+<td><img src="app-captures/hc/journal.multi-user.webp" width="480" alt="app hc journal.multi-user"></td>
+</tr>
+</table>
+
 ## hc / contra.forex
 
 SSIM 0.7271
@@ -11102,6 +11132,18 @@ SSIM 0.7320
 <tr>
 <td><img src="mock-v2/captures/states/hc/gst.recon-explain-asking.webp" width="480" alt="mock hc gst.recon-explain-asking"></td>
 <td><img src="app-captures/hc/gst.recon-explain-asking.webp" width="480" alt="app hc gst.recon-explain-asking"></td>
+</tr>
+</table>
+
+## light / journal.manual-override
+
+SSIM 0.7321
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/journal.manual-override.webp" width="480" alt="mock light journal.manual-override"></td>
+<td><img src="app-captures/light/journal.manual-override.webp" width="480" alt="app light journal.manual-override"></td>
 </tr>
 </table>
 
@@ -11594,6 +11636,18 @@ SSIM 0.7406
 <tr>
 <td><img src="mock-v2/captures/states/dark/tds.payment-no-mode.webp" width="480" alt="mock dark tds.payment-no-mode"></td>
 <td><img src="app-captures/dark/tds.payment-no-mode.webp" width="480" alt="app dark tds.payment-no-mode"></td>
+</tr>
+</table>
+
+## dark / journal.manual-override
+
+SSIM 0.7407
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/journal.manual-override.webp" width="480" alt="mock dark journal.manual-override"></td>
+<td><img src="app-captures/dark/journal.manual-override.webp" width="480" alt="app dark journal.manual-override"></td>
 </tr>
 </table>
 
@@ -14297,6 +14351,18 @@ SSIM 0.7826
 </tr>
 </table>
 
+## light / journal.multi-user
+
+SSIM 0.7827
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/journal.multi-user.webp" width="480" alt="mock light journal.multi-user"></td>
+<td><img src="app-captures/light/journal.multi-user.webp" width="480" alt="app light journal.multi-user"></td>
+</tr>
+</table>
+
 ## hc / funds-flow.summary
 
 SSIM 0.7830
@@ -14642,6 +14708,18 @@ SSIM 0.7881
 <tr>
 <td><img src="mock-v2/captures/states/light/payroll.type-create.webp" width="480" alt="mock light payroll.type-create"></td>
 <td><img src="app-captures/light/payroll.type-create.webp" width="480" alt="app light payroll.type-create"></td>
+</tr>
+</table>
+
+## dark / journal.multi-user
+
+SSIM 0.7884
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/journal.multi-user.webp" width="480" alt="mock dark journal.multi-user"></td>
+<td><img src="app-captures/dark/journal.multi-user.webp" width="480" alt="app dark journal.multi-user"></td>
 </tr>
 </table>
 
