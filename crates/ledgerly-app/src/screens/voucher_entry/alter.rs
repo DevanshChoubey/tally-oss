@@ -108,6 +108,9 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
         inst_no_text,
         inst_date_text,
         double_entry,
+        // An altered voucher keeps its stored number (round s38: the box is for new vouchers).
+        number_text: String::new(),
+        number_prefill: None,
     })
 }
 

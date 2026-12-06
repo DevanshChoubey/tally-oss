@@ -98,7 +98,9 @@ impl VoucherTypePickScreen {
             .voucher_types
             .values()
             .filter(|vt| {
+                // A type the signed-in level may not create is left out (round s38).
                 vt.active
+                    && !crate::permits::type_hidden(vt.id)
                     && match pick {
                         PickFor::Kind(kind) => vt.base == kind,
                         PickFor::Other => has_entry_screen(vt.base),

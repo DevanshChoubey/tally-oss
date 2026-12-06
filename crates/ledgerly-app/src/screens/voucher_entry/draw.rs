@@ -390,6 +390,33 @@ impl VoucherEntryScreen {
                     },
                 );
                 fields.push(("Date", shown.response.rect));
+                if self.shows_number_box() {
+                    // Mock `journal.manual-override` (round s38): the box beside the date.
+                    let spec = FieldSpec {
+                        id: base.with("number"),
+                        field: Field::Number,
+                        name: "Voucher no.",
+                        hint: "",
+                    };
+                    let shown = sheet::fld(
+                        ui,
+                        total,
+                        1,
+                        |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
+                        |ui| {
+                            text_field(
+                                ui,
+                                cx,
+                                &spec,
+                                &mut self.draft.number_text,
+                                Look::Boxed,
+                                false,
+                                None,
+                            );
+                        },
+                    );
+                    fields.push(("Voucher no.", shown.response.rect));
+                }
                 if single && let Some(account) = self.draft.rows.first_mut() {
                     let shown = sheet::fld(
                         ui,
@@ -515,6 +542,10 @@ impl VoucherEntryScreen {
 
     /// The lines table: the particulars of a single-entry voucher, or every line of a double-entry
     /// one.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one match names every field the table may hold; splitting it would hide which"
+    )]
     fn draw_table(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         let single = self.draft.is_single_entry();
         let journal_like = match self.draft.kind {
@@ -534,7 +565,12 @@ impl VoucherEntryScreen {
             | Field::RefDue(_)
             | Field::RefAmount(_) => self.panel.map(|p| p.row),
             Field::CostCategory | Field::CostCentre(_) | Field::CostAmount(_) => self.cost_panel,
-            Field::Date | Field::Mode | Field::InstNo | Field::InstDate | Field::Narration => None,
+            Field::Date
+            | Field::Number
+            | Field::Mode
+            | Field::InstNo
+            | Field::InstDate
+            | Field::Narration => None,
         };
         // The side that is short while the lines do not balance: its amounts are drawn in the
         // error colour (the mock reddens the credit amount of its unbalanced journal,
@@ -874,7 +910,7 @@ impl VoucherEntryScreen {
             categories = self.cost_category_labels(masters);
         }
         let title = self.page_title(tr);
-        let number = self.extras.number.clone();
+        let number = self.number_heading();
         let subtitle = self.subtitle(tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         if self.confirm_discard {

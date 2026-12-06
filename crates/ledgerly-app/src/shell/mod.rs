@@ -192,7 +192,7 @@ pub struct Shell {
     lock_ticket: Option<Ticket<Option<ledgerly_core::Date>>>,
     /// The fetch of the voucher kinds the signed-in user's level may not enter, if any. It runs
     /// with each books fetch, so a sign-in or a level change shows in the menus.
-    permits_ticket: Option<Ticket<Vec<ledgerly_model::BaseVoucherKind>>>,
+    permits_ticket: Option<Ticket<crate::permits::Refused>>,
     /// The key map the palette chords come from.
     keymap: Keymap,
     /// The command palette.
@@ -658,18 +658,18 @@ impl Shell {
     /// them ([`crate::permits`]); with no company open nothing is hidden.
     fn poll_permits(&mut self) {
         if self.app_ctx.api.is_none() {
-            crate::permits::set_hidden(Vec::new());
+            crate::permits::set_refused(crate::permits::Refused::default());
         }
         if let Some(ticket) = self.permits_ticket.as_mut() {
             match ticket.poll() {
                 Poll::Pending | Poll::Taken => {}
-                Poll::Ready(kinds) => {
+                Poll::Ready(refused) => {
                     self.permits_ticket = None;
-                    crate::permits::set_hidden(kinds);
+                    crate::permits::set_refused(refused);
                 }
                 Poll::Lost => {
                     self.permits_ticket = None;
-                    crate::permits::set_hidden(Vec::new());
+                    crate::permits::set_refused(crate::permits::Refused::default());
                 }
             }
         }

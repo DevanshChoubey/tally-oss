@@ -1882,9 +1882,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   narrows the list by name; Enter opens a new voucher of the type in the list's place. A stock
   kind in a company without inventory is refused before the list. Mock
   `voucher-type-pick.sales`, `.other`; tests `tests/s37_voucher_type_pick.rs`.
-  **FIX** with security control on, a kind is hidden from the menus when its first active type is
-  refused to the user's level (`permits::fetch`), even if another type of the kind is allowed; the
-  list does not leave out the types the level may not create (saving one is refused by the engine).
+  **FIXED (round s38)** with security control on, a kind stays in the menus while any of its
+  active types may be created by the user's level, and the voucher type list leaves out the types
+  the level may not create (`permits::refused`; tests `tests/s38_permits_types.rs`).
   **FIXED (round s37)** Starting Number and Prefill with zero: "Enter the Starting Number as 1, if
   you want a fresh batch"; "enter 4 in this field ... set the next option Prefill with zero to Yes
   to generate the voucher number as 0001" (same page, read 2026-12-06). The first voucher of each
@@ -1909,12 +1909,28 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   and period (spec section 5, invariant 7), as with the option on: the cheque register and the
   command line find a voucher by its number, and with two vouchers on one number they would pick
   one of them, a wrong voucher's figures.
-  **FIX** the entry screens' Voucher no. box for Manual Override (prefilled, typed over) and the
-  `N<Auto>` heading of Multi-user Auto (mock states above); the accounting voucher screen has no
-  Voucher no. box even for Manual.
-  **FIX** Prefix and Suffix Details by Applicable From date, Restart numbering's Applicable From,
-  and "Show unused voucher nos." (Automatic and Multi-user Auto). A type's prefix applies from the
-  day it is changed (the allocator counts only numbers of the current format).
+  **FIXED (round s38)** the accounting voucher screen's Voucher no. box: Manual has the box and
+  the cursor starts on it; Automatic (Manual Override) prefills it with the next number, a typed
+  number is saved as typed, an untouched one leaves the number to the engine (so another
+  computer's save still gets the "already used" answer), and the box is one Shift+Enter back from
+  the first line; Multi-user Auto heads the voucher `33<Auto>` until it is saved. Where the cursor
+  starts is our own order (the page gives none). Mock `journal.manual-override`,
+  `journal.multi-user`; tests `tests/s38_entry_number.rs`.
+  **FIX** Automatic (Manual Override) and Multi-user Auto on the item invoice, stock journal,
+  stock note and physical stock screens: they number as Automatic (no box to type over, no
+  `<Auto>` heading); the item invoice has its box for Manual only.
+  **NOT BUILT (round s38)** Prefix and Suffix Details by Applicable From date and Restart
+  numbering's Applicable From: the page says only "Enter the Applicable From date", "Enter the
+  Prefix Details and Suffix Details", "Enter the Starting Number, if you want to restart the
+  voucher numbering each month" and "Set the Periodicity, as required" (read 2026-12-07). It does
+  not say whether the counter carries on across a prefix change, which periodicities there are,
+  or whether a restart period counts from the Applicable From date or the calendar; each changes
+  the numbers given. A type's prefix applies from the day it is changed (the allocator counts
+  only numbers of the current format), and restart stays Never / each financial year / each month.
+  **NOT BUILT (round s38)** "Show unused voucher nos.": "Yes to eliminate the gaps in your voucher
+  numbering sequence if you had deleted any voucher earlier", for Automatic and Multi-user Auto
+  only (same page). It does not say which unused number a new voucher takes or how one is
+  picked.
   **FIXED (round s37)** Renumber Vouchers / Retain Original Voucher No. on deletion: "1, 2, 3 and
   voucher 2 is deleted, the remaining vouchers are renumbered as 1, 2" against "1, 3"
   (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06). A type stores the

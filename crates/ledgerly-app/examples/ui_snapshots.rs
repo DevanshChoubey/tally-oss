@@ -571,6 +571,12 @@ enum Fixture {
     /// Payment type numbered by hand: the mock's `masters.voucher-type-alter` and
     /// `masters.voucher-type-manual`.
     GodavariPrintAfterSave,
+    /// The sample company with its Journal type numbered Automatic (Manual Override) (round
+    /// s38): the mock's `journal.manual-override`.
+    GodavariJournalOverride,
+    /// The sample company with its Journal type numbered Multi-user Auto (round s38): the
+    /// mock's `journal.multi-user`.
+    GodavariJournalMultiUser,
     /// The sample company on the standard desktop keys: the mock's `keys.standard-in-use`.
     GodavariStandardKeys,
     /// The sample company with a second Sales voucher type, "Cash Sales" (round s37): the mock's
@@ -798,6 +804,14 @@ impl Fixture {
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
             Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
             Fixture::GodavariPrintAfterSave => Some(godavari_print_after_save_file(dir)),
+            Fixture::GodavariJournalOverride => Some(godavari_journal_method_file(
+                dir,
+                ledgerly_model::NumberingMethod::AutomaticManualOverride,
+            )),
+            Fixture::GodavariJournalMultiUser => Some(godavari_journal_method_file(
+                dir,
+                ledgerly_model::NumberingMethod::MultiUserAuto,
+            )),
             Fixture::GodavariStandardKeys => Some(godavari_standard_keys_file(dir)),
             Fixture::GodavariTwoSalesTypes => Some(godavari_two_sales_types_file(dir)),
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
@@ -959,6 +973,8 @@ impl Fixture {
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
                     | Fixture::GodavariPrintAfterSave
+                    | Fixture::GodavariJournalOverride
+                    | Fixture::GodavariJournalMultiUser
                     | Fixture::GodavariStandardKeys
                     | Fixture::GodavariTwoSalesTypes
                     | Fixture::GodavariIrnMismatch
@@ -1126,6 +1142,8 @@ impl Fixture {
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore
             | Fixture::GodavariPrintAfterSave
+            | Fixture::GodavariJournalOverride
+            | Fixture::GodavariJournalMultiUser
             | Fixture::GodavariStandardKeys
             | Fixture::GodavariTwoSalesTypes
             | Fixture::GodavariShortStock
@@ -1737,6 +1755,26 @@ fn godavari_print_after_save_file(dir: &Path) -> Api {
     match api.execute(ledgerly_api::Command::AlterVoucherType(payment)) {
         Ok(ledgerly_core::Outcome::Value(_)) => api,
         other => panic!("the payment type was not altered: {other:?}"),
+    }
+}
+
+/// The sample company with its Journal type numbered by `method` (round s38).
+fn godavari_journal_method_file(dir: &Path, method: ledgerly_model::NumberingMethod) -> Api {
+    let mut api = godavari_company_file(dir);
+    let mut journal = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == ledgerly_model::BaseVoucherKind::Journal)
+            .unwrap()
+            .clone(),
+        other => panic!("no books: {other:?}"),
+    };
+    journal.numbering.method = method;
+    match api.execute(ledgerly_api::Command::AlterVoucherType(journal)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => api,
+        other => panic!("the journal type was not altered: {other:?}"),
     }
 }
 
@@ -8222,6 +8260,35 @@ fn light_shots() -> Vec<Shot> {
         // balancing one.
         shot("journal.default", &[(Key::F7, NONE)])
             .on(Fixture::Godavari)
+            .type_text("Freight inward")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("1840")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Purchases")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Freight inward on the Nilgiri consignment, moved from Purchases")
+            .expect("Journal", None),
+        // Round s38: the mock's `journal.manual-override`: Shift+Enter from the first line goes
+        // back to the Voucher no. box, the prefilled number is typed over with JV/0040, and the
+        // lines are entered as on `journal.default`.
+        shot("journal.manual-override", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariJournalOverride)
+            .press(&[(Key::Enter, Modifiers::SHIFT)])
+            .press(&[(Key::Backspace, NONE); 12])
+            .type_text("JV/0040")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Freight inward")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("1840")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Purchases")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Freight inward on the Nilgiri consignment, moved from Purchases")
+            .expect("Journal", None),
+        // Round s38: the mock's `journal.multi-user`: the heading reads the next number with
+        // <Auto>.
+        shot("journal.multi-user", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariJournalMultiUser)
             .type_text("Freight inward")
             .press(&[(Key::Enter, NONE)])
             .type_text("1840")

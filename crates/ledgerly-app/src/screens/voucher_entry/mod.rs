@@ -435,6 +435,7 @@ impl VoucherEntryScreen {
         let number_busy = self
             .extras
             .drive_number(worker, date.map(|d| (self.draft.type_id, d)));
+        self.prefill_number();
         let want = self.balance_request(&books.masters);
         let balance_busy = self.extras.drive_balance(worker, want);
         let open = self.open_bills_request();

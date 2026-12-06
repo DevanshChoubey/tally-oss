@@ -14,13 +14,61 @@
 use std::cell::RefCell;
 
 use ledgerly_api::security::{Action as Access, Facility};
-use ledgerly_model::BaseVoucherKind;
+use std::collections::BTreeSet;
+
+use ledgerly_core::VoucherTypeId;
+use ledgerly_model::{BaseVoucherKind, Books};
 
 use crate::keymap::Action;
 use crate::worker::{ApiWorker, Ticket};
 
 thread_local! {
     static HIDDEN: RefCell<Vec<BaseVoucherKind>> = const { RefCell::new(Vec::new()) };
+    static HIDDEN_TYPES: RefCell<BTreeSet<VoucherTypeId>> = const { RefCell::new(BTreeSet::new()) };
+}
+
+/// What the signed-in user's level may not create (round s38).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Refused {
+    /// The kinds the menus leave out: every active type of the kind is refused, or it has none.
+    pub kinds: Vec<BaseVoucherKind>,
+    /// The active voucher types the level may not create; the voucher type list leaves them out.
+    pub types: BTreeSet<VoucherTypeId>,
+}
+
+/// What `books` leave to a level that may create the voucher types `may` allows (round s38): a
+/// kind stays offered while any of its active types is allowed.
+pub fn refused(books: &Books, may: impl Fn(VoucherTypeId) -> bool) -> Refused {
+    let types: BTreeSet<VoucherTypeId> = books
+        .masters
+        .voucher_types
+        .values()
+        .filter(|t| t.active && !may(t.id))
+        .map(|t| t.id)
+        .collect();
+    let kinds = ENTERED
+        .into_iter()
+        .filter(|kind| {
+            !books
+                .masters
+                .voucher_types
+                .values()
+                .any(|t| t.base == *kind && t.active && !types.contains(&t.id))
+        })
+        .collect();
+    Refused { kinds, types }
+}
+
+/// Sets what the menus and the voucher type list leave out.
+pub fn set_refused(refused: Refused) {
+    HIDDEN.with(|h| *h.borrow_mut() = refused.kinds);
+    HIDDEN_TYPES.with(|h| *h.borrow_mut() = refused.types);
+}
+
+/// Whether the voucher type list leaves out type `id` (its creation is refused to the level).
+#[must_use]
+pub fn type_hidden(id: VoucherTypeId) -> bool {
+    HIDDEN_TYPES.with(|h| h.borrow().contains(&id))
 }
 
 /// The voucher kinds the menus offer to enter, in the sidebar's order.
@@ -109,28 +157,21 @@ pub fn action_hidden(action: Action) -> bool {
     action_kind(action).is_some_and(entry_hidden)
 }
 
-/// Reads, on the worker, the voucher kinds the signed-in user may not create: a kind is hidden
-/// when the level refuses creating its first active voucher type (the one the menus open), or
-/// when the company has none to refuse. With security control off nothing is hidden.
-pub fn fetch(worker: &ApiWorker) -> Ticket<Vec<BaseVoucherKind>> {
+/// Reads, on the worker, what the signed-in user may not create ([`refused`]). With security
+/// control off nothing is refused; a level that may not read the books enters nothing.
+pub fn fetch(worker: &ApiWorker) -> Ticket<Refused> {
     worker.run(|api| {
         if !api.security_enabled() {
-            return Vec::new();
+            return Refused::default();
         }
         let Ok(ledgerly_core::Outcome::Value(books)) = api.books() else {
-            // A level that may not read the books enters nothing either.
-            return ENTERED.to_vec();
+            return Refused {
+                kinds: ENTERED.to_vec(),
+                types: BTreeSet::new(),
+            };
         };
-        ENTERED
-            .into_iter()
-            .filter(|kind| {
-                books
-                    .masters
-                    .voucher_types
-                    .values()
-                    .find(|t| t.base == *kind && t.active)
-                    .is_none_or(|t| !api.may(Facility::VoucherType(t.id), Access::Create))
-            })
-            .collect()
+        refused(&books, |id| {
+            api.may(Facility::VoucherType(id), Access::Create)
+        })
     })
 }

@@ -27,6 +27,8 @@ const RECENTS_LIMIT: usize = 20;
 pub enum Field {
     /// The date.
     Date,
+    /// The Voucher no. box of a Manual or Automatic (Manual Override) type (round s38).
+    Number,
     /// The ledger of line `0` (0-based).
     Ledger(usize),
     /// The amount of line `0` (0-based).
@@ -138,6 +140,9 @@ pub(super) const CONTRA_EMPTY: &str =
 pub struct VoucherEntryScreen {
     /// The voucher type's name as the books hold it.
     pub(super) type_name: String,
+    /// How the type numbers its vouchers (round s38): Manual and Automatic (Manual Override)
+    /// have a Voucher no. box, Multi-user Auto heads the voucher with `N<Auto>`.
+    pub(super) numbering: ledgerly_model::NumberingMethod,
     /// The language of the screen's words, set from the context on each frame.
     pub(super) tr: crate::i18n::Tr,
     /// The keymap the screen reads its keys from (the classic preset until the shell passes its own).
@@ -238,8 +243,17 @@ impl VoucherEntryScreen {
             Outcome::Value(kind) => kind,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // A number that must be typed is asked first; a prefilled one is one Shift+Enter back
+        // from the first line (round s38, our own order: the page gives none).
+        let numbering = voucher_type.numbering.method;
+        let focus = if numbering == ledgerly_model::NumberingMethod::Manual {
+            Field::Number
+        } else {
+            Field::Ledger(0)
+        };
         Ok(Outcome::Value(VoucherEntryScreen {
             type_name: voucher_type.name.clone(),
+            numbering,
             tr: crate::i18n::Tr::default(),
             keymap: keymap::classic(),
             fy,
@@ -247,7 +261,7 @@ impl VoucherEntryScreen {
             draft: VoucherDraft::new(type_id, kind, format_entry_date(today)),
             balances: BTreeMap::new(),
             recents: Vec::new(),
-            focus: Field::Ledger(0),
+            focus,
             focus_pending: true,
             type_ahead: crate::ui::form::TypeAhead::default(),
             keyboard_on: None,
@@ -546,6 +560,7 @@ impl VoucherEntryScreen {
             Field::CostCentre(k) | Field::CostAmount(k) => self.cost_category_part = k,
             Field::CostCategory
             | Field::Date
+            | Field::Number
             | Field::Ledger(_)
             | Field::Amount(_)
             | Field::Mode
@@ -792,6 +807,7 @@ impl VoucherEntryScreen {
         self.notice = None;
         match self.focus {
             Field::Date => self.submit_date(),
+            Field::Number => self.go(Field::Ledger(0)),
             Field::Ledger(i) => self.submit_ledger(masters, i),
             Field::Amount(i) => self.submit_amount(masters, i),
             Field::Mode => self.submit_mode(masters),
@@ -815,7 +831,8 @@ impl VoucherEntryScreen {
     /// Shift+Enter: back to the previous field.
     pub fn step_back(&mut self) {
         let previous = match self.focus {
-            Field::Date | Field::Ledger(0) => Field::Date,
+            Field::Ledger(0) if self.shows_number_box() => Field::Number,
+            Field::Date | Field::Number | Field::Ledger(0) => Field::Date,
             Field::Ledger(1) if self.draft.is_single_entry() && self.mode_stop => Field::InstDate,
             Field::Ledger(1) if self.draft.is_single_entry() => Field::Ledger(0),
             Field::Mode => Field::Ledger(0),
@@ -857,11 +874,68 @@ impl VoucherEntryScreen {
         self.go(previous);
     }
 
+    /// Whether the head has a Voucher no. box: a new voucher of a Manual or Automatic (Manual
+    /// Override) type (round s38; help.tallysolutions.com/use-voucher-numbering-methods/, read
+    /// 2026-12-07). A voucher being altered keeps its number.
+    #[must_use]
+    pub fn shows_number_box(&self) -> bool {
+        use ledgerly_model::NumberingMethod as M;
+        let typed = match self.numbering {
+            M::Manual | M::AutomaticManualOverride => true,
+            M::Automatic | M::MultiUserAuto | M::None => false,
+        };
+        typed && self.alteration.is_none()
+    }
+
+    /// The number the page heading shows: the next number, written `N<Auto>` for a Multi-user
+    /// Auto type ("the voucher number appears as 1<Auto>", same page), the box's number for a
+    /// type that has one, the stored number when altering.
+    #[must_use]
+    pub fn number_heading(&self) -> Option<String> {
+        use ledgerly_model::NumberingMethod as M;
+        if let Some(a) = &self.alteration {
+            return a.stored.number.clone();
+        }
+        match self.numbering {
+            M::MultiUserAuto => self.extras.number.as_ref().map(|n| format!("{n}<Auto>")),
+            M::Manual | M::AutomaticManualOverride => {
+                let typed = self.draft.number_text.trim();
+                (!typed.is_empty()).then(|| typed.to_owned())
+            }
+            M::Automatic | M::None => self.extras.number.clone(),
+        }
+    }
+
+    /// Puts the next number in the box of an Automatic (Manual Override) type, unless the user
+    /// has typed over the number last put there ("The next voucher number that appears
+    /// prefilled", same page).
+    pub(super) fn prefill_number(&mut self) {
+        if self.numbering != ledgerly_model::NumberingMethod::AutomaticManualOverride
+            || self.alteration.is_some()
+        {
+            return;
+        }
+        let Some(next) = self.extras.number.clone() else {
+            return;
+        };
+        let untouched = self.draft.number_text.is_empty()
+            || self.draft.number_prefill.as_deref() == Some(self.draft.number_text.as_str());
+        if untouched && self.draft.number_prefill.as_deref() != Some(next.as_str()) {
+            self.draft.number_text.clone_from(&next);
+            self.draft.number_prefill = Some(next);
+        }
+    }
+
     pub(super) fn submit_date(&mut self) {
         match parse_entry_date(&self.draft.date_text, self.fy) {
             Ok(date) => {
                 self.draft.date_text = format_entry_date(date);
-                self.go(Field::Ledger(0));
+                let next = if self.shows_number_box() {
+                    Field::Number
+                } else {
+                    Field::Ledger(0)
+                };
+                self.go(next);
             }
             Err(e) => self.fail(e.to_string()),
         }
