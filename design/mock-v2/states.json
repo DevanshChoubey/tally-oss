@@ -599,7 +599,7 @@
    "kind": "happy",
    "hash": "screen=sales-invoice&state=alter-cash",
    "title": "Cash sale alteration",
-   "description": "Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, which stays as saved; the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."
+   "description": "Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, shown in the Received in box (round s34: another cash or bank ledger moves it, empty makes a credit sale); the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."
   },
   {
    "id": "sales-invoice.alter-cash-credit",
@@ -637,11 +637,25 @@
    "description": "Enter on SJ/0002, a production whose Source line of Lateral 16 mm roll was taken from two godowns: the line opens with its first godown on the row and each further godown on an allocation row under it (no number, the item not repeated), each with its own quantity at the line's rate. Store Room is typed from 1 to 2 rolls; the line becomes 3 rolls, 9,360.00. Ctrl+A saves the line with both allocations under the same number."
   },
   {
+   "id": "stock-journal.alter-alloc-rate",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=alter-alloc-rate",
+   "title": "Stock journal allocation at its own rate",
+   "description": "SJ/0002 with its Store Room allocation saved at its own rate: 2 rolls at 3,000.00 = 6,000.00 under line 1 at 3,120.00. The allocation's Rate box holds its own rate (empty takes the line's, shown greyed); the Source totals 10,700.00."
+  },
+  {
    "id": "stock-journal.alter-mfg",
    "kind": "happy",
    "hash": "screen=stock-journal&state=alter-mfg",
    "title": "Stock journal alteration, a manufacturing journal with scrap",
    "description": "Enter on SJ/0003, a manufacturing journal saved with a scrap line taking 5% of the cost: it opens on the stock journal with a % of Cost column on the Destination. The lateral's rate is typed from 3,120.00 to 3,200.00: the Source amount is worked from what was typed, and the Destination's amounts and rates show as worked out by the engine on saving, since the scrap's 5% and the kit's rest change with the cost. Ctrl+A works them out and saves under the same number."
+  },
+  {
+   "id": "stock-journal.alter-mfg-additional",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=alter-mfg-additional",
+   "title": "Stock journal alteration, a manufacturing journal with an additional cost",
+   "description": "Enter on SJ/0004, a manufacturing journal saved with Manufacturing wages of 800.00 as an additional cost: it opens on the stock journal with an Additional Cost table between the Source and the Destination, each row a ledger and an amount, and the Destination worked out by the engine on saving. The wages are typed from 800.00 to 950.00; the Destination shows a dash until Ctrl+A works it out again and saves under the same number."
   },
   {
    "id": "stock-note.alter",
@@ -852,6 +866,13 @@
    "hash": "screen=payment&state=cost-centres",
    "title": "Payment, cost centre allocation",
    "description": "Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."
+  },
+  {
+   "id": "payment.cost-category-pick",
+   "kind": "happy",
+   "hash": "screen=payment&state=cost-category-pick",
+   "title": "Payment, choosing the cost category",
+   "description": "In a company with two cost categories (Primary Cost Category and Projects), Freight inward's amount opens the cost centres on the Cost category box: Proj is typed and the list shows the categories that match; Enter takes Projects and goes to its first centre. A company with one category opens on the centre, its category shown."
   },
   {
    "id": "payment.bank-instrument",

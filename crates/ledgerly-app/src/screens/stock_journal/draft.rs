@@ -103,6 +103,9 @@ pub enum JournalError {
     /// Neither side has a line.
     #[error("enter at least one item on the Source or the Destination side")]
     Empty,
+    /// An additional cost row of a manufacturing journal in alteration does not read (round s34).
+    #[error("{0}")]
+    Additional(String),
 }
 
 /// The side's name as the screen writes it.
@@ -131,6 +134,10 @@ pub struct JournalDraft {
     /// alteration (round s34): the Destination's amounts and rates are the engine's, worked out
     /// again from the Source and each row's % of Cost when it is saved.
     pub worked_out: bool,
+    /// The additional cost rows of such a journal (round s34, mock
+    /// `stock-journal.alter-mfg-additional`): each a ledger and an amount added to the Effective
+    /// Cost; the last is always blank while `worked_out`, and there are none otherwise.
+    pub additional: Vec<super::manufacture::AddRow>,
 }
 
 impl JournalDraft {
@@ -144,6 +151,7 @@ impl JournalDraft {
             destination: vec![JournalRow::default()],
             narration: String::new(),
             worked_out: false,
+            additional: Vec::new(),
         }
     }
 
@@ -175,6 +183,9 @@ impl JournalDraft {
                 rows.push(JournalRow::default());
             }
         }
+        if self.worked_out {
+            super::manufacture::keep_cost_tail(&mut self.additional);
+        }
     }
 
     /// `true` when no row and no narration is typed.
@@ -183,6 +194,10 @@ impl JournalDraft {
         self.source.iter().all(JournalRow::is_blank)
             && self.destination.iter().all(JournalRow::is_blank)
             && self.narration.trim().is_empty()
+            && self
+                .additional
+                .iter()
+                .all(super::manufacture::AddRow::is_blank)
     }
 
     /// What row `i` of `side` reads in its batch cell while it is not being typed in, when the
@@ -272,6 +287,8 @@ impl JournalDraft {
         if lines.is_empty() {
             return Err(JournalError::Empty);
         }
+        let additional = super::manufacture::additional_costs(&self.additional)
+            .map_err(JournalError::Additional)?;
         Ok(Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
@@ -295,7 +312,7 @@ impl JournalDraft {
             extra: BTreeMap::new(),
             price_level: None,
             forex: Vec::new().into(),
-            additional_costs: Vec::new().into(),
+            additional_costs: additional.into(),
         })
     }
 }

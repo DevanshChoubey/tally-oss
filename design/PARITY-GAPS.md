@@ -900,6 +900,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   cost centres; a line there is saved without them.
   Round s32 audit: a category list is our own feature, not a missing source; it waits for a
   round.
+  Round s34: the popup's Cost category box is typed and picked from the categories (the FIXED
+  line of round s34 under the alteration lines, mock `payment.cost-category-pick`); the item
+  invoice part of this line stays.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
@@ -1651,10 +1654,13 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   quantity at the line's rate in whole paise (`screens/godown_spread.rs`,
   `ledgerly-app/tests/s33_stock_alteration.rs`). An order's lines carry no godown on the order
   screen, so an order is not affected.
-- **FIX** (round s34) a spread line whose stored godown allocation carries its own rate and amount
-  (not its quantity at the line's rate; the product lets each allocation have its own) opens for
-  display only: the allocation row has no rate or amount cell of its own yet. Buildable by giving
-  the allocation row its own rate and amount; queued after the other alteration FIX lines.
+- **FIXED (round s34)** a further godown allocation has its own Rate box on the stock journal and
+  the delivery and receipt notes (mock `stock-journal.alter-alloc-rate`): empty reads the line's
+  rate, shown as the box's hint; Enter goes from the allocation's quantity to its rate. A stored
+  allocation whose amount is not its quantity at the line's rate opens with its own rate (the
+  amount over the quantity) and saves back as stored; one whose amount is no typeable rate (3 for
+  1,000.00) still opens for display only, saying why. A manufacturing journal's Destination rates
+  stay the engine's (`screens/godown_spread.rs`, `ledgerly-app/tests/s33_stock_alteration.rs`).
 - **DELIBERATE (round s34)** a further allocation's batch is shown as saved and not picked again on
   the row, and a physical stock count's further godowns show no book quantity (the column is the
   row's godown's). A new voucher on these screens still enters one godown per row; the invoice
@@ -1672,10 +1678,13 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher in the same job. The save is refused when the journal as saved is not the engine's own
   working of its inputs, since working it out again would change figures nobody touched
   (`ledgerly-app/tests/s33_stock_alteration.rs`).
-- **FIX** (round s34) a manufacturing journal with additional costs still opens for display only:
-  the stock journal screen does not show additional cost rows, so they cannot be altered or seen.
-  Buildable (the manufacturing form already types them); queued after the other alteration FIX
-  lines.
+- **FIXED (round s34)** a manufacturing journal with additional costs opened for display only. It
+  now opens on the stock journal screen with an Additional Cost table between the Source and the
+  Destination (mock `stock-journal.alter-mfg-additional`), each row a ledger and an amount as on
+  the manufacturing form; Enter on the Source's empty row goes to it and Enter on its empty row on
+  to the Destination; Ctrl+D takes a row off. The costs are added to the Effective Cost, so the
+  Destination is the engine's, worked out again on saving (`Api::manufacture`), as for a journal
+  with a cost allocation (`ledgerly-app/tests/s33_stock_alteration.rs`).
 - **FIXED (round s34)** a payment or receipt with two or more lines on its paying side (PY/0305 of
   the sample) opened for display only. The product enters such a voucher in double entry mode, each
   ledger its own Dr or Cr line (Ctrl+H changes the default single entry mode to double entry mode;
@@ -1789,7 +1798,11 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   is not its foreign amount at its rate. Combining them on the screen before the engine works TDS
   in a foreign currency would risk exactly that, so the voucher stays display only with the reason.
   Still buildable (engine first: the duty line and the party's foreign amount in the currency, then
-  the screen), queued.
+  the screen), queued. Checked further: the engine refuses to post a voucher whose recorded foreign
+  amount is not its line's rupee amount at the rate (`ledgerly-engine` `forex_vouchers.rs`
+  `check_entry`), so a party in a foreign currency with TDS taken off its rupee amount is never
+  stored; TDS on a sum to a non-resident in a foreign currency, which the product deducts, cannot be
+  posted today. That engine gap is the item; the alteration follows it.
 - **FIXED (round s34)** a voucher with a stock line in a foreign currency (an item rate typed with
   the currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
   opened for display only: the invoice screen's alteration refused any invoice with amounts in a
@@ -1803,16 +1816,23 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   down to 8 with bills of $50 and $30 at 82 save $80, 6,560.00, under the same number). An
   accounting invoice with a particular in a foreign currency is not one the screen enters; such a
   voucher, if one were stored, is refused by the untouched check with that reason.
-- **NOT BUILT** (round s33; relabelled round s34) the Cost category box of the popup cannot be
-  typed: a new line allocates to the company's first category, and a part can only take the
-  category of the part above it, so a new voucher cannot allocate to a second category, nor an
-  altered line start one. The help gives the order (category, then centres) but no page read
-  shows how a second category is picked on the same line. Missing source: that screen's flow.
-  Pages checked on 2026-12-06: help.tallysolutions.com/allocate-payments-to-cost-centre/ (one
-  category chosen, then its centres, Ctrl+A), help.tallysolutions.com/cost-categories/ (parallel
-  allocation named, no screen flow), help.tallysolutions.com/cost-centres-in-tallyprime-faq/ and
-  help.tallysolutions.com/tally/cost-centre-allocation-tally/ (neither shows a second category on
-  one line). Off the FIX queue until a source is found.
+- **FIXED (round s34)** the Cost category box of the popup could not be typed: a new line
+  allocated to the company's first category. Sources: help.tallysolutions.com/allocate-payments-to-cost-centre/,
+  section "Record Transactions Using Cost Category for Parallel Allocation" (the Cost Category is
+  selected, then its centres and amounts), and
+  help.tallysolutions.com/docs/te9rel66/Advanced_Features/Advanced_Accounting_Features/C_Catg.htm
+  (a transaction allocated "in parallel" to more than one set of cost centres; read 2026-12-06).
+  With more than one category the popup now opens on the box (mock `payment.cost-category-pick`):
+  it is typed, lists the categories matching what is typed, and Enter takes the highlighted one
+  for the part, then goes to its centre; a company with one category opens on the centre as before
+  (`ledgerly-app/tests/s34_cost_category_box.rs`).
+- **DELIBERATE (round s34)** moving to a second cost category on the same line: no page read gives
+  the keystrokes (the two pages above show one category, or say parallel allocation exists). The
+  screen uses the flow it already has for stored vouchers: the category is chosen per part, and a
+  part with a new category starts that category's group, whose parts the engine checks add up to
+  the line. Shift+Enter from a part's centre goes back to the Cost category box for that part. Cost centre classes (the percentage split of
+  help.tallysolutions.com/docs/te9rel66/Advanced_Features/Advanced_Accounting_Features/Apportioning_Expenses_to_Multiple_Cost_Centres.htm)
+  are their own NOT BUILT line under cost centres.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full
   was not listed. The panel now asks for the bills without the voucher being altered
@@ -2907,11 +2927,11 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   report of that date with its quantity still counted, or the reverse.
 - **DELIBERATE** the delivery note shows the pre-close cells on every line against an order,
   without an F12 option. No wrong-number risk: the cells only take what is typed.
-- **FIX** re-opening a pre-closed order from a screen: it is done by removing the
-  Pre-Close Quantity in an alteration, and orders do not open for alteration yet (round s32
-  alters accounting vouchers only; `AlterVoucher` through the API for orders).
-  Round s32 audit: a voucher alteration screen is our own feature, not a missing source; it waits
-  for a round.
+- **FIXED (round s34)** re-opening a pre-closed order from a screen: it is done by removing the
+  Pre-Close Quantity in an alteration. The delivery note alters on its own screen since round s33
+  (mock `stock-note.alter`) with each line's Pre-Close Quantity and Reason as saved; cleared and
+  saved, the order's rest is pending again in the order outstandings
+  (`ledgerly-app/tests/s27_preclose_screens.rs`, 10 ordered, 4 + 4 delivered: 2 pending).
 - **NOT BUILT** the value of a pending order: the outstandings page
   (<https://help.tallysolutions.com/sales-order-outstandings/>, checked 2026-12-01) shows quantity,
   rate and value by stock group, but does not give the rounding of pending quantity at the order

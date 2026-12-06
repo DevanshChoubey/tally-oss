@@ -8,7 +8,7 @@ use crate::shell::submit::{self, CommandReply};
 
 use super::draft::{JournalDraft, JournalRow, asks_godown};
 use crate::screens::godown_spread::spread_of;
-use crate::screens::stock_alter::{decimal_text, refusal};
+use crate::screens::stock_alter::{decimal_text, refusal_but_costs};
 use crate::screens::voucher_entry::format_entry_date;
 
 /// What the refusals are for.
@@ -20,12 +20,16 @@ pub(super) const WHAT: &str = "altering this stock journal on the stock journal 
 /// # Errors
 /// Why the journal does not open for alteration.
 pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, String> {
-    if let Some(why) = refusal(v) {
+    if let Some(why) = refusal_but_costs(v) {
         return Err(why);
     }
     let mut draft = JournalDraft::new(v.type_id, format_entry_date(v.date));
     draft.source.clear();
     draft.destination.clear();
+    // A manufacturing journal's additional costs (round s34): the Destination is the engine's to
+    // work out again with them.
+    draft.additional = cost_rows_of(v, masters)?;
+    draft.worked_out = !draft.additional.is_empty();
     for (i, line) in v.inventory_lines.iter().enumerate() {
         let n = i.saturating_add(1);
         let Some(side) = line.refs.side else {
@@ -78,7 +82,7 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
             batch_text: batch.map_or_else(String::new, |b| b.name.clone()),
             mfg_text: String::new(),
             expiry_text: String::new(),
-            more: spread_of(masters, &line.godowns),
+            more: spread_of(masters, &line.godowns, Some(line.rate.0)),
             cost_text: cost.map_or_else(String::new, |c| decimal_text(c.0)),
         };
         match side {
@@ -89,6 +93,27 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
     draft.narration.clone_from(&v.narration);
     draft.keep_tails();
     Ok(draft)
+}
+
+/// The additional cost rows of stored journal `v` (round s34): each a ledger and an amount.
+fn cost_rows_of(v: &Voucher, masters: &Masters) -> Result<Vec<super::manufacture::AddRow>, String> {
+    v.additional_costs
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let ledger = masters.ledgers.get(&a.ledger).ok_or_else(|| {
+                format!(
+                    "additional cost {}: the ledger is not in the masters",
+                    i.saturating_add(1)
+                )
+            })?;
+            Ok(super::manufacture::AddRow {
+                ledger: Some(ledger.id),
+                ledger_text: ledger.name.clone(),
+                amount_text: decimal_text(a.amount.to_rupees()),
+            })
+        })
+        .collect()
 }
 
 /// The inputs of saved manufacturing journal `v` (round s34): the voucher with each Destination

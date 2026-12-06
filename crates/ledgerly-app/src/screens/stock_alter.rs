@@ -39,6 +39,21 @@ pub(crate) struct StockAlteration<D> {
 /// Why stored voucher `v` cannot be altered on an inventory screen whatever its lines, or `None`.
 #[must_use]
 pub(crate) fn refusal(v: &Voucher) -> Option<String> {
+    if let Some(why) = refusal_but_costs(v) {
+        return Some(why);
+    }
+    if !v.additional_costs.is_empty() {
+        return Some(
+            "the voucher has additional costs, which this screen does not show".to_owned(),
+        );
+    }
+    None
+}
+
+/// [`refusal`] for the stock journal screen, which shows a manufacturing journal's additional
+/// costs (round s34).
+#[must_use]
+pub(crate) fn refusal_but_costs(v: &Voucher) -> Option<String> {
     match v.status {
         VoucherStatus::Cancelled => {
             return Some("the voucher is cancelled; it has no lines to alter".to_owned());
@@ -56,11 +71,6 @@ pub(crate) fn refusal(v: &Voucher) -> Option<String> {
     if !v.forex.is_empty() {
         return Some("the voucher has amounts in a foreign currency".to_owned());
     }
-    if !v.additional_costs.is_empty() {
-        return Some(
-            "the voucher has additional costs, which this screen does not show".to_owned(),
-        );
-    }
     None
 }
 
@@ -73,6 +83,9 @@ pub(crate) fn merged(stored: &Voucher, built: &Voucher) -> Voucher {
     v.party = built.party;
     v.narration.clone_from(&built.narration);
     v.inventory_lines = built.inventory_lines.clone();
+    // Only the stock journal screen holds additional costs (round s34); the other screens refuse
+    // a voucher with any, so theirs build none and none are stored.
+    v.additional_costs = built.additional_costs.clone();
     v
 }
 

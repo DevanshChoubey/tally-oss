@@ -132,7 +132,7 @@ fn spread_cell(
     ui: &mut Ui,
     cx: &mut Cx<'_>,
     base: Id,
-    (side, r, k): (JournalSide, usize, usize),
+    (side, r, k, made): (JournalSide, usize, usize, bool),
     row: &mut super::JournalRow,
     cell: Cell,
     unit: Option<&String>,
@@ -174,7 +174,21 @@ fn spread_cell(
                 true,
             );
         }
-        Cell::Rate => cell_text(ui, &rate),
+        // A manufacturing journal's Destination rate is the engine's, not typed.
+        Cell::Rate if made => cell_text(ui, &rate),
+        // The allocation's own rate (round s34, mock `stock-journal.alter-alloc-rate`): empty
+        // reads the line's rate, shown as the box's hint.
+        Cell::Rate => {
+            field(
+                ui,
+                cx,
+                id("spread-rate"),
+                JournalField::SpreadRate(side, r, k),
+                &mut a.rate_text,
+                ("Rate", &rate),
+                true,
+            );
+        }
         Cell::Amount => cell_text(
             ui,
             &crate::screens::godown_spread::spread_amount_text(a, &rate),
@@ -254,6 +268,12 @@ impl StockJournalScreen {
                         self.draw_date(ui, base, &mut cx);
                         for side in [JournalSide::Source, JournalSide::Destination] {
                             self.draw_side(ui, base, masters, side, &mut cx);
+                            // A manufacturing journal in alteration: its additional costs
+                            // between the Source and the Destination (round s34, mock
+                            // `stock-journal.alter-mfg-additional`).
+                            if side == JournalSide::Source && self.draft.worked_out {
+                                self.draw_additional(ui, base, &mut cx);
+                            }
                         }
                     }
                     let note = self.mfg_note(masters);
@@ -271,7 +291,7 @@ impl StockJournalScreen {
             let caption = match self.focus {
                 JournalField::Godown(..) | JournalField::Mfg(MfgField::Godown) => "Godowns",
                 JournalField::Batch(..) => "Batches",
-                JournalField::Mfg(MfgField::AddLedger(_)) => "Ledgers",
+                JournalField::Mfg(MfgField::AddLedger(_)) | JournalField::AddLedger(_) => "Ledgers",
                 JournalField::Mfg(
                     MfgField::Product
                     | MfgField::Bom
@@ -288,6 +308,8 @@ impl StockJournalScreen {
                 | JournalField::Cost(..)
                 | JournalField::SpreadGodown(..)
                 | JournalField::SpreadQty(..)
+                | JournalField::SpreadRate(..)
+                | JournalField::AddAmount(_)
                 | JournalField::Narration => "Stock items",
             };
             let (_, clicked) = sheet::type_ahead(
@@ -361,7 +383,13 @@ impl StockJournalScreen {
                 }
             }
             JournalField::Mfg(f) => self.mfg_forget(f),
-            JournalField::Date
+            JournalField::AddLedger(i) => {
+                if let Some(r) = self.draft.additional.get_mut(i) {
+                    r.ledger = None;
+                }
+            }
+            JournalField::AddAmount(_)
+            | JournalField::Date
             | JournalField::BatchMfg(..)
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
@@ -369,6 +397,7 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
             | JournalField::Narration => {}
         }
         self.draft.keep_tails();
@@ -435,6 +464,37 @@ impl StockJournalScreen {
                 date_cell(ui, (total, base), cx, &mut self.draft.date_text, self.fy);
             });
         });
+    }
+
+    /// The additional cost rows of a manufacturing journal in alteration (round s34).
+    fn draw_additional(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>) {
+        super::draw_mfg::side_title(ui, "Additional Cost");
+        let focused = match cx.focus {
+            JournalField::AddLedger(i) | JournalField::AddAmount(i) => Some(i),
+            JournalField::Date
+            | JournalField::Item(..)
+            | JournalField::Godown(..)
+            | JournalField::Batch(..)
+            | JournalField::BatchMfg(..)
+            | JournalField::BatchExpiry(..)
+            | JournalField::Qty(..)
+            | JournalField::Rate(..)
+            | JournalField::Cost(..)
+            | JournalField::SpreadGodown(..)
+            | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
+            | JournalField::Narration
+            | JournalField::Mfg(_) => None,
+        };
+        super::draw_mfg::cost_rows(
+            ui,
+            cx,
+            (base, "alter-cost"),
+            &mut self.draft.additional,
+            focused,
+            JournalField::AddLedger,
+            JournalField::AddAmount,
+        );
     }
 
     /// One side: its title, its table and its total.
@@ -536,7 +596,11 @@ impl StockJournalScreen {
             {
                 Some((i, None))
             }
-            JournalField::SpreadGodown(s, i, k) | JournalField::SpreadQty(s, i, k) if s == side => {
+            JournalField::SpreadGodown(s, i, k)
+            | JournalField::SpreadQty(s, i, k)
+            | JournalField::SpreadRate(s, i, k)
+                if s == side =>
+            {
                 Some((i, Some(k)))
             }
             JournalField::Item(..)
@@ -549,6 +613,9 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
+            | JournalField::AddLedger(_)
+            | JournalField::AddAmount(_)
             | JournalField::Date
             | JournalField::Narration
             | JournalField::Mfg(_) => None,
@@ -620,7 +687,7 @@ impl StockJournalScreen {
                     return;
                 };
                 if let Some(k) = sub {
-                    spread_cell(ui, cx, base, (side, r, k), row, cell, units.get(r));
+                    spread_cell(ui, cx, base, (side, r, k, made), row, cell, units.get(r));
                     return;
                 }
                 let id = |what: &str| base.with((what, side_index(side), r));

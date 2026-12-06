@@ -13,8 +13,7 @@ use ledgerly_model::{BomLineKind, JournalSide, Masters};
 use super::draft::asks_godown;
 use super::draw::{Cx, cell_text, date_cell, field};
 use super::manufacture::{
-    AddRow, Manufactured, MfgDraft, MfgField, MfgInputs, Worked, search_cost_ledgers,
-    search_products,
+    AddRow, Manufactured, MfgDraft, MfgField, MfgInputs, Worked, search_products,
 };
 use super::{JournalField, JournalNotice, StockJournalScreen};
 use crate::screens::voucher_sheet::{self as sheet, Col, Total};
@@ -225,17 +224,9 @@ impl StockJournalScreen {
                 if row.is_blank() {
                     return Some(JournalField::Narration);
                 }
-                if row.ledger.is_none() {
-                    let hits = search_cost_ledgers(masters, &row.ledger_text);
-                    let Some((id, name)) = hits.get(pick).or_else(|| hits.first()).cloned() else {
-                        self.notice = Some(JournalNotice::Error(format!(
-                            "No ledger named \"{}\".",
-                            row.ledger_text.trim()
-                        )));
-                        return None;
-                    };
-                    row.ledger = Some(id);
-                    row.ledger_text = name;
+                if let Err(why) = super::manufacture::pick_cost_ledger(row, masters, pick) {
+                    self.notice = Some(JournalNotice::Error(why));
+                    return None;
                 }
                 MfgField::AddAmount(i)
             }
@@ -265,15 +256,9 @@ impl StockJournalScreen {
                     .map(|h| h.name)
                     .collect()
             }
-            MfgField::AddLedger(i) => match m.draft.additional.get(i) {
-                Some(r) if r.ledger.is_none() && !r.ledger_text.trim().is_empty() => {
-                    search_cost_ledgers(masters, &r.ledger_text)
-                        .into_iter()
-                        .map(|(_, n)| n)
-                        .collect()
-                }
-                Some(_) | None => Vec::new(),
-            },
+            MfgField::AddLedger(i) => {
+                super::manufacture::cost_ledger_labels(m.draft.additional.get(i), masters)
+            }
             MfgField::Product
             | MfgField::Bom
             | MfgField::Godown
@@ -441,6 +426,9 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
+            | JournalField::AddLedger(_)
+            | JournalField::AddAmount(_)
             | JournalField::Narration => None,
         };
         let Some(m) = self.mfg.as_mut() else {
@@ -495,54 +483,22 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
+            | JournalField::AddLedger(_)
+            | JournalField::AddAmount(_)
             | JournalField::Narration => None,
         };
         let Some(m) = self.mfg.as_mut() else {
             return;
         };
-        let rows: &mut Vec<AddRow> = &mut m.draft.additional;
-        let count = rows.len();
-        sheet::lines(
+        cost_rows(
             ui,
-            &ADDITIONAL,
-            count,
-            |r| focused == Some(r),
-            |ui, r, c| {
-                let Some(row) = rows.get_mut(r) else {
-                    return;
-                };
-                let n = r.saturating_add(1);
-                match c {
-                    0 => cell_text(ui, &n.to_string()),
-                    1 => {
-                        let hint = if row.is_blank() {
-                            "Next ledger, or Enter on empty to end the list"
-                        } else {
-                            ""
-                        };
-                        field(
-                            ui,
-                            cx,
-                            base.with(("mfg-ledger", r)),
-                            JournalField::Mfg(MfgField::AddLedger(r)),
-                            &mut row.ledger_text,
-                            (&format!("Ledger, row {n}"), hint),
-                            false,
-                        );
-                    }
-                    _amount => {
-                        field(
-                            ui,
-                            cx,
-                            base.with(("mfg-amount", r)),
-                            JournalField::Mfg(MfgField::AddAmount(r)),
-                            &mut row.amount_text,
-                            (&format!("Amount, row {n}"), ""),
-                            true,
-                        );
-                    }
-                }
-            },
+            cx,
+            (base, "mfg"),
+            &mut m.draft.additional,
+            focused,
+            |r| JournalField::Mfg(MfgField::AddLedger(r)),
+            |r| JournalField::Mfg(MfgField::AddAmount(r)),
         );
     }
 
@@ -652,7 +608,7 @@ impl StockJournalScreen {
     }
 }
 
-fn side_title(ui: &mut Ui, title: &str) {
+pub(super) fn side_title(ui: &mut Ui, title: &str) {
     let t = tokens(ui);
     ui.add_space(10.0);
     ui.horizontal(|ui| {
@@ -722,4 +678,61 @@ fn draw_destination(ui: &mut Ui, rows: &[Made]) {
         },
     );
     ui.add_space(8.0);
+}
+
+/// The additional cost rows: each a ledger box and an amount box, `focused` the row the keyboard
+/// is on, `ledger_at` and `amount_at` the boxes of row `r` (the manufacturing form's, or a
+/// manufacturing journal's in alteration, round s34).
+pub(super) fn cost_rows(
+    ui: &mut Ui,
+    cx: &mut Cx<'_>,
+    (base, key): (Id, &str),
+    rows: &mut [AddRow],
+    focused: Option<usize>,
+    ledger_at: impl Fn(usize) -> JournalField,
+    amount_at: impl Fn(usize) -> JournalField,
+) {
+    let count = rows.len();
+    sheet::lines(
+        ui,
+        &ADDITIONAL,
+        count,
+        |r| focused == Some(r),
+        |ui, r, c| {
+            let Some(row) = rows.get_mut(r) else {
+                return;
+            };
+            let n = r.saturating_add(1);
+            match c {
+                0 => cell_text(ui, &n.to_string()),
+                1 => {
+                    let hint = if row.is_blank() {
+                        "Next ledger, or Enter on empty to end the list"
+                    } else {
+                        ""
+                    };
+                    field(
+                        ui,
+                        cx,
+                        base.with((key, "ledger", r)),
+                        ledger_at(r),
+                        &mut row.ledger_text,
+                        (&format!("Ledger, row {n}"), hint),
+                        false,
+                    );
+                }
+                _amount => {
+                    field(
+                        ui,
+                        cx,
+                        base.with((key, "amount", r)),
+                        amount_at(r),
+                        &mut row.amount_text,
+                        (&format!("Amount, row {n}"), ""),
+                        true,
+                    );
+                }
+            }
+        },
+    );
 }

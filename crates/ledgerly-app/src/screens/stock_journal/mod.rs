@@ -63,6 +63,12 @@ pub enum JournalField {
     SpreadGodown(JournalSide, usize, usize),
     /// The quantity of further allocation `k` of a row's line (round s34).
     SpreadQty(JournalSide, usize, usize),
+    /// The rate of further allocation `k` of a row's line, empty for the line's rate (round s34).
+    SpreadRate(JournalSide, usize, usize),
+    /// The ledger of additional cost row `i` of a manufacturing journal in alteration (round s34).
+    AddLedger(usize),
+    /// The amount of additional cost row `i` of a manufacturing journal in alteration (round s34).
+    AddAmount(usize),
     /// The narration.
     Narration,
     /// A box of the manufacturing journal (Ctrl+H).
@@ -521,6 +527,9 @@ impl StockJournalScreen {
                         return;
                     }
                     match side {
+                        // A manufacturing journal in alteration: its additional costs come
+                        // between the Source and the Destination (round s34).
+                        JournalSide::Source if self.draft.worked_out => JournalField::AddLedger(0),
                         JournalSide::Source => JournalField::Item(JournalSide::Destination, 0),
                         JournalSide::Destination => JournalField::Narration,
                     }
@@ -554,9 +563,21 @@ impl StockJournalScreen {
                 self.after_allocation(masters, side, i, 0)
             }
             JournalField::SpreadGodown(side, i, k) => JournalField::SpreadQty(side, i, k),
-            JournalField::SpreadQty(side, i, k) => {
+            JournalField::SpreadQty(side, i, k)
+                if !(self.draft.worked_out && side == JournalSide::Destination) =>
+            {
+                JournalField::SpreadRate(side, i, k)
+            }
+            JournalField::SpreadQty(side, i, k) | JournalField::SpreadRate(side, i, k) => {
                 self.after_allocation(masters, side, i, k.saturating_add(1))
             }
+            JournalField::AddLedger(i) => {
+                let Some(next) = self.after_cost_ledger(masters, i) else {
+                    return;
+                };
+                next
+            }
+            JournalField::AddAmount(i) => JournalField::AddLedger(i.saturating_add(1)),
             JournalField::Narration => JournalField::Narration,
             JournalField::Mfg(f) => {
                 let Some(next) = self.submit_mfg(masters, f) else {
@@ -567,6 +588,23 @@ impl StockJournalScreen {
         };
         self.draft.keep_tails();
         self.go(next);
+    }
+
+    /// Enter on additional cost row `i`'s ledger (round s34): its amount once a ledger is picked,
+    /// `None` to stay when none matches; on an empty row the list ends (End of List), on to the
+    /// Destination.
+    fn after_cost_ledger(&mut self, masters: &Masters, i: usize) -> Option<JournalField> {
+        let pick = self.pick;
+        match self.draft.additional.get_mut(i) {
+            Some(row) if !row.is_blank() => {
+                if let Err(why) = manufacture::pick_cost_ledger(row, masters, pick) {
+                    self.notice = Some(JournalNotice::Error(why));
+                    return None;
+                }
+                Some(JournalField::AddAmount(i))
+            }
+            Some(_) | None => Some(JournalField::Item(JournalSide::Destination, 0)),
+        }
     }
 
     /// The box after the rate or a further allocation of row `i`: further allocation `k`'s
@@ -748,8 +786,19 @@ impl StockJournalScreen {
             self.go(JournalField::Mfg(MfgField::AddLedger(i.min(last))));
             return;
         }
-        if let JournalField::SpreadGodown(side, i, k) | JournalField::SpreadQty(side, i, k) =
-            self.focus
+        if let JournalField::AddLedger(i) | JournalField::AddAmount(i) = self.focus {
+            // Ctrl+D on an additional cost row takes it off the journal (round s34).
+            if i < self.draft.additional.len() {
+                self.draft.additional.remove(i);
+            }
+            self.draft.keep_tails();
+            let last = self.draft.additional.len().saturating_sub(1);
+            self.go(JournalField::AddLedger(i.min(last)));
+            return;
+        }
+        if let JournalField::SpreadGodown(side, i, k)
+        | JournalField::SpreadQty(side, i, k)
+        | JournalField::SpreadRate(side, i, k) = self.focus
         {
             // Ctrl+D on a further allocation takes that godown off the line.
             if let Some(row) = self.draft.rows_mut(side).get_mut(i)
@@ -813,7 +862,11 @@ impl StockJournalScreen {
                 Some(_) | None => Vec::new(),
             },
             JournalField::Mfg(f) => self.mfg_labels(masters, f),
-            JournalField::Date
+            JournalField::AddLedger(i) => {
+                manufacture::cost_ledger_labels(self.draft.additional.get(i), masters)
+            }
+            JournalField::AddAmount(_)
+            | JournalField::Date
             | JournalField::BatchMfg(..)
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
@@ -821,6 +874,7 @@ impl StockJournalScreen {
             | JournalField::Cost(..)
             | JournalField::SpreadGodown(..)
             | JournalField::SpreadQty(..)
+            | JournalField::SpreadRate(..)
             | JournalField::Narration => Vec::new(),
         }
     }

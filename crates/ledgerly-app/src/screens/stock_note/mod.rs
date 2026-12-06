@@ -87,6 +87,8 @@ pub enum NoteField {
     SpreadGodown(usize, usize),
     /// The quantity of further allocation `k` of a row's line (round s34).
     SpreadQty(usize, usize),
+    /// The rate of further allocation `k` of a row's line, empty for the line's rate (round s34).
+    SpreadRate(usize, usize),
     /// The narration.
     Narration,
 }
@@ -543,7 +545,8 @@ impl StockNoteScreen {
             NoteField::Reason(i) => NoteField::Rate(i),
             NoteField::Rate(i) => self.after_allocation(masters, i, 0),
             NoteField::SpreadGodown(i, k) => NoteField::SpreadQty(i, k),
-            NoteField::SpreadQty(i, k) => self.after_allocation(masters, i, k.saturating_add(1)),
+            NoteField::SpreadQty(i, k) => NoteField::SpreadRate(i, k),
+            NoteField::SpreadRate(i, k) => self.after_allocation(masters, i, k.saturating_add(1)),
             NoteField::Narration => NoteField::Narration,
         };
         self.draft.keep_tail();
@@ -815,7 +818,10 @@ impl StockNoteScreen {
 
     /// Ctrl+D: removes the row the keyboard is on.
     pub fn delete_line(&mut self) {
-        if let NoteField::SpreadGodown(i, k) | NoteField::SpreadQty(i, k) = self.focus {
+        if let NoteField::SpreadGodown(i, k)
+        | NoteField::SpreadQty(i, k)
+        | NoteField::SpreadRate(i, k) = self.focus
+        {
             // Ctrl+D on a further allocation takes that godown off the line.
             if let Some(row) = self.draft.rows.get_mut(i)
                 && k < row.more.len()
@@ -964,6 +970,7 @@ impl StockNoteScreen {
             | NoteField::Rate(..)
             | NoteField::SpreadGodown(..)
             | NoteField::SpreadQty(..)
+            | NoteField::SpreadRate(..)
             | NoteField::Narration => Vec::new(),
         }
     }

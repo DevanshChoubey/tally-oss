@@ -225,7 +225,18 @@ fn spread_cell(
                 true,
             );
         }
-        Cell::Rate => cell_text(ui, &rate),
+        // The allocation's own rate (round s34): empty reads the line's rate, shown as the hint.
+        Cell::Rate => {
+            field(
+                ui,
+                cx,
+                id("spread-rate"),
+                NoteField::SpreadRate(r, k),
+                &mut a.rate_text,
+                ("Rate", &rate),
+                true,
+            );
+        }
         Cell::Amount => cell_text(
             ui,
             &crate::screens::godown_spread::spread_amount_text(a, &rate),
@@ -366,6 +377,7 @@ impl StockNoteScreen {
                 | NoteField::Rate(..)
                 | NoteField::SpreadGodown(..)
                 | NoteField::SpreadQty(..)
+                | NoteField::SpreadRate(..)
                 | NoteField::Narration => "Stock items",
             };
             let (_, clicked) = sheet::type_ahead(
@@ -445,6 +457,7 @@ impl StockNoteScreen {
             | NoteField::Rate(..)
             | NoteField::SpreadGodown(..)
             | NoteField::SpreadQty(..)
+            | NoteField::SpreadRate(..)
             | NoteField::Narration => {}
         }
         self.draft.keep_tail();
@@ -628,7 +641,9 @@ impl StockNoteScreen {
             | NoteField::Preclose(i)
             | NoteField::Reason(i)
             | NoteField::Rate(i) => Some((i, None)),
-            NoteField::SpreadGodown(i, k) | NoteField::SpreadQty(i, k) => Some((i, Some(k))),
+            NoteField::SpreadGodown(i, k)
+            | NoteField::SpreadQty(i, k)
+            | NoteField::SpreadRate(i, k) => Some((i, Some(k))),
             NoteField::Date | NoteField::Party | NoteField::Narration => None,
         };
         // Each row, then its line's further godown allocations under it (round s34).

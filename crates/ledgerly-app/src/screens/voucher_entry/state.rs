@@ -45,6 +45,9 @@ pub enum Field {
     BankInstDate(usize),
     /// The amount settled against open bill `0` (0-based) in the bill-wise details.
     Bill(usize),
+    /// The Cost category box of the open line's cost centres (round s34, mock
+    /// `payment.cost-category-pick`): the category of the part the cursor was last on.
+    CostCategory,
     /// The cost centre of part `0` (0-based) in the cost centres of the open line.
     CostCentre(usize),
     /// The amount of part `0` (0-based) in the cost centres of the open line.
@@ -147,6 +150,15 @@ pub struct VoucherEntryScreen {
     pub(super) focus: Field,
     pub(super) focus_pending: bool,
     pub(super) pick_index: usize,
+    /// What is typed in the Cost category box, `None` while it shows the category of the part
+    /// (round s34).
+    pub(super) cost_category_text: Option<String>,
+    /// The part of the open line the Cost category box chooses for: the one the cursor was last
+    /// on (round s34).
+    pub(super) cost_category_part: usize,
+    /// Whether the open cost centres ask the Cost category first: the company has more than one
+    /// (round s34).
+    pub(super) cost_category_asked: bool,
     pub(super) create: Option<CreateForm>,
     /// The form itself, drawn on top of the voucher while `create` is set.
     pub(super) on_top: Option<Box<crate::screens::create_on_top::CreateOnTop>>,
@@ -240,6 +252,9 @@ impl VoucherEntryScreen {
             type_ahead: crate::ui::form::TypeAhead::default(),
             keyboard_on: None,
             pick_index: 0,
+            cost_category_text: None,
+            cost_category_part: 0,
+            cost_category_asked: false,
             create: None,
             on_top: None,
             confirm_discard: false,
@@ -527,6 +542,28 @@ impl VoucherEntryScreen {
     }
 
     pub(super) fn go(&mut self, field: Field) {
+        match field {
+            Field::CostCentre(k) | Field::CostAmount(k) => self.cost_category_part = k,
+            Field::CostCategory
+            | Field::Date
+            | Field::Ledger(_)
+            | Field::Amount(_)
+            | Field::Mode
+            | Field::InstNo
+            | Field::InstDate
+            | Field::BankMode(_)
+            | Field::BankInstNo(_)
+            | Field::BankInstDate(_)
+            | Field::Bill(_)
+            | Field::RefKind(_)
+            | Field::RefName(_)
+            | Field::RefDue(_)
+            | Field::RefAmount(_)
+            | Field::Narration => {}
+        }
+        if field != Field::CostCategory {
+            self.cost_category_text = None;
+        }
         self.focus = field;
         self.focus_pending = true;
         self.pick_index = 0;
@@ -560,8 +597,37 @@ impl VoucherEntryScreen {
                 self.fail(crate::i18n::t("voucher.entry_mode.cannot_single"));
                 return;
             }
+            // The account's typed amount must be the other lines' total, which single entry mode
+            // works out; otherwise going back would drop a figure the user typed.
+            let typed = self
+                .draft
+                .rows
+                .first()
+                .map_or("", |r| r.amount_text.trim())
+                .to_owned();
+            if !typed.is_empty() {
+                let mut total = Some(ledgerly_core::Paise::ZERO);
+                for r in self.draft.rows.iter().skip(1) {
+                    if r.amount_text.trim().is_empty() {
+                        continue;
+                    }
+                    total = match (total, eval_amount(&r.amount_text)) {
+                        (Some(t), Ok(a)) => t.checked_add(a).ok(),
+                        (None | Some(_), Err(_)) | (None, Ok(_)) => None,
+                    };
+                }
+                if total.is_none() || eval_amount(&typed).ok() != total {
+                    self.fail(crate::i18n::t("voucher.entry_mode.not_total"));
+                    return;
+                }
+            }
             if let Some(first) = self.draft.rows.first_mut() {
                 first.amount_text.clear();
+                // The account's bank details go back to the head.
+                let bank = std::mem::take(&mut first.bank);
+                self.draft.mode_text = bank.mode;
+                self.draft.inst_no_text = bank.inst_no;
+                self.draft.inst_date_text = bank.inst_date;
             }
             self.draft.double_entry = false;
             return;
@@ -577,6 +643,13 @@ impl VoucherEntryScreen {
             };
         }
         if let Some(first) = self.draft.rows.first_mut() {
+            // The account's bank details, typed in the head in single entry mode, go with its line,
+            // which asks them in its own popup in double entry mode.
+            first.bank = super::BankText {
+                mode: std::mem::take(&mut self.draft.mode_text),
+                inst_no: std::mem::take(&mut self.draft.inst_no_text),
+                inst_date: std::mem::take(&mut self.draft.inst_date_text),
+            };
             first.amount_text = total
                 .filter(|t| !t.is_zero())
                 .map_or_else(String::new, |t| {
@@ -728,6 +801,7 @@ impl VoucherEntryScreen {
             Field::BankInstNo(k) => self.submit_bank_inst_no(k),
             Field::BankInstDate(k) => self.submit_bank_inst_date(masters, k),
             Field::Bill(k) => self.submit_bill(k),
+            Field::CostCategory => self.submit_cost_category(masters),
             Field::CostCentre(k) => self.submit_cost_centre(masters, k),
             Field::CostAmount(k) => self.submit_cost_amount(k),
             Field::RefKind(k) => self.submit_ref_kind(k),
@@ -763,7 +837,17 @@ impl VoucherEntryScreen {
             Field::RefKind(_) | Field::RefName(_) | Field::RefDue(_) | Field::RefAmount(_) => {
                 self.ref_step_back(self.focus)
             }
-            Field::CostCentre(0) => self.cost_panel.map_or(Field::Ledger(0), Field::Amount),
+            // With more than one cost category, back from a centre is its part's category.
+            Field::CostCentre(k) if self.cost_category_asked => {
+                self.cost_category_part = k;
+                Field::CostCategory
+            }
+            Field::CostCategory if self.cost_category_part > 0 => {
+                Field::CostAmount(self.cost_category_part.saturating_sub(1))
+            }
+            Field::CostCentre(0) | Field::CostCategory => {
+                self.cost_panel.map_or(Field::Ledger(0), Field::Amount)
+            }
             Field::CostCentre(k) => Field::CostAmount(k.saturating_sub(1)),
             Field::CostAmount(k) => Field::CostCentre(k),
             Field::Ledger(i) => Field::Amount(i.saturating_sub(1)),
@@ -876,7 +960,7 @@ impl VoucherEntryScreen {
         }
         if self.line_takes_cost(masters, i) {
             // The ledger takes cost centres: they open before the bills and the next line.
-            return self.open_cost(i);
+            return self.open_cost(masters, i);
         }
         self.after_cost(masters, i);
     }
