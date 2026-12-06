@@ -130,6 +130,7 @@ fn facts(event: &Event) -> ([Option<VoucherId>; 2], Option<(LedgerId, &str)>) {
         | Event::MasterCreated(_)
         | Event::MasterAltered { .. }
         | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
         | Event::SettingChanged { .. }
         | Event::PeriodLocked { .. }
         | Event::StatementImported(_)

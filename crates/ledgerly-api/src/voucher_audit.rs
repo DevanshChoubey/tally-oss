@@ -154,6 +154,7 @@ pub(crate) fn audit_of(records: &[AuditRecord], id: VoucherId) -> Option<Voucher
             | Event::PeriodLocked { .. }
             | Event::StatementImported(_)
             | Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::AiProposalRecorded(_)
             | Event::BankStatementStored { .. }
             | Event::Gstr2bImported { .. }

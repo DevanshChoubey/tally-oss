@@ -337,6 +337,7 @@ fn vouchers_of(event: &Event) -> Vec<&Voucher> {
         | Event::AiActivityRecorded(_)
         | Event::EDocRecorded(_)
         | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
         | Event::AiProposalRecorded(_) => Vec::new(),
     }
 }
@@ -478,6 +479,11 @@ fn describe(rec: &AuditRecord, books: &Books) -> (ObjectKey, String, String) {
             ObjectKey::Statement(matched.statement),
             format!("bank statement {}", matched.statement.0),
             "Confirmed bank match".to_owned(),
+        ),
+        Event::MatchRemoved(matched) => (
+            ObjectKey::Statement(matched.statement),
+            format!("bank statement {}", matched.statement.0),
+            "Removed bank match".to_owned(),
         ),
         Event::Gstr2bImported {
             gstin,
@@ -864,6 +870,7 @@ fn deleted_altered(
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::AiProposalRecorded(_) => false,
         };
         if wanted && in_period(rec, params.period) && type_matches(&rec.event, types) {

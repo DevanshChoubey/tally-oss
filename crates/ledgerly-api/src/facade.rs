@@ -392,12 +392,19 @@ impl Api {
             Cache::Blocked(unsupported) => return Ok(Outcome::Unsupported(unsupported.clone())),
             Cache::Stale => return Err(ApiError::Stale),
         };
-        if let Outcome::Unsupported(u) = self.matched_voucher_guard(&cmd, books)? {
-            return Ok(Outcome::Unsupported(u));
-        }
+        let removed = match self.matched_voucher_guard(&cmd, books)? {
+            Outcome::Value(removed) => removed,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         let cmd = command::assign_ids(cmd, books)?;
-        command::run(cmd, books, self.lock, Some(&self.numbers))
-            .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)))
+        let planned = command::run(cmd, books, self.lock, Some(&self.numbers))
+            .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)))?;
+        // An alteration that removed a matched voucher's bank date takes back its matches in
+        // the same commit (see `matched_voucher_guard`).
+        Ok(planned.map(|mut events| {
+            events.extend(removed.into_iter().map(Event::MatchRemoved));
+            events
+        }))
     }
 
     /// Runs a report over the cached books.
@@ -798,6 +805,7 @@ fn changed_vouchers(events: &[Event]) -> std::collections::BTreeSet<VoucherId> {
             | Event::VoucherCancelled { before: v }
             | Event::VoucherDeleted { before: v } => Some(v.id),
             Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::MasterCreated(_)
             | Event::MasterAltered { .. }
             | Event::MasterDeleted(_)

@@ -73,6 +73,7 @@ fn touched(events: &[Event]) -> BTreeSet<VoucherId> {
             | Event::VoucherDeleted { before: v } => Some(v.id),
             // A match sets bank dates, which no posting carries.
             Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::MasterCreated(_)
             | Event::MasterAltered { .. }
             | Event::MasterDeleted(_)
@@ -119,6 +120,7 @@ fn changes_stock_masters(events: &[Event]) -> bool {
         | Event::VoucherCancelled { .. }
         | Event::VoucherDeleted { .. }
         | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
         | Event::SettingChanged { .. }
         | Event::PeriodLocked { .. }
         | Event::StatementImported(_)

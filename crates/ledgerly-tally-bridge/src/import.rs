@@ -331,6 +331,7 @@ fn align_voucher_types(events: Vec<Event>) -> Result<Vec<Event>, Unsupported> {
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::AiProposalRecorded(_)) => out.push(other),
         }
     }

@@ -74,37 +74,16 @@ pub enum BankAiAnswer {
 }
 
 impl Api {
-    /// The confirmed matches of `statement`, oldest first, from the audit log.
+    /// The confirmed matches of `statement` that no later `MatchRemoved` took back, oldest
+    /// first, from the audit log.
     ///
     /// # Errors
     /// [`ApiError::Store`] when the audit log cannot be read.
     pub fn bank_matches(&self, statement: BankStatementId) -> Result<Vec<BankMatch>, ApiError> {
-        Ok(self
-            .journal()?
-            .into_owned()
+        let journal = self.journal()?;
+        Ok(live_matches(journal.iter().map(|r| &r.event))
             .into_iter()
-            .filter_map(|record| match record.event {
-                Event::MatchConfirmed(m) if m.statement == statement => Some(m),
-                Event::MatchConfirmed(_)
-                | Event::MasterCreated(_)
-                | Event::MasterAltered { .. }
-                | Event::MasterDeleted(_)
-                | Event::VoucherPosted(_)
-                | Event::VoucherAltered { .. }
-                | Event::VoucherCancelled { .. }
-                | Event::VoucherDeleted { .. }
-                | Event::SettingChanged { .. }
-                | Event::PeriodLocked { .. }
-                | Event::StatementImported(_)
-                | Event::AiProposalRecorded(_)
-                | Event::BankStatementStored { .. }
-                | Event::Gstr2bImported { .. }
-                | Event::ImsActionRecorded { .. }
-                | Event::Gstr3bFiled { .. }
-                | Event::DuplicateDismissed { .. }
-                | Event::AiActivityRecorded(_)
-                | Event::EDocRecorded(_) => None,
-            })
+            .filter(|m| m.statement == statement)
             .collect())
     }
 
@@ -545,4 +524,21 @@ fn other_side(books: &Books, voucher: VoucherId, bank: LedgerId) -> String {
         .and_then(|v| v.ledger_lines.iter().find(|l| l.ledger != bank))
         .and_then(|l| books.masters.ledgers.get(&l.ledger))
         .map_or_else(String::new, |l| l.name.clone())
+}
+
+/// The bank matches still in force after `events` in log order: each `MatchConfirmed` adds its
+/// match and each `MatchRemoved` takes back the same match confirmed earlier (round s32: an
+/// alteration that removed the bank date of a matched voucher).
+pub(crate) fn live_matches<'a>(events: impl Iterator<Item = &'a Event>) -> Vec<BankMatch> {
+    let mut live: Vec<BankMatch> = Vec::new();
+    for event in events {
+        if let Event::MatchConfirmed(m) = event {
+            live.push(m.clone());
+        } else if let Event::MatchRemoved(m) = event
+            && let Some(at) = live.iter().position(|l| l == m)
+        {
+            live.remove(at);
+        }
+    }
+    live
 }

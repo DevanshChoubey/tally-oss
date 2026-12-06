@@ -17,7 +17,8 @@
 //!   [`VoucherStatus::Cancelled`] and removes its amounts: ledger lines, inventory lines and
 //!   stored GST and amounts in a foreign currency are cleared ("number kept, amounts removed", [`Event::VoucherCancelled`]).
 //! - `MatchConfirmed` sets the bank date of every bank line of each matched voucher (spec 6.5:
-//!   only user-confirmed matches set the bank date; [`BankMatch::bank_date`]).
+//!   only user-confirmed matches set the bank date; [`BankMatch::bank_date`]). `MatchRemoved`
+//!   clears the bank date of those lines again.
 //! - Settings, period locks, statement imports and assistant records do not change [`Books`].
 //! - A voucher with status other than `Cancelled` gives one [`Posting`] per ledger line, carrying
 //!   the voucher's status so scenarios (card E6) can filter. A cancelled voucher stays in
@@ -120,6 +121,7 @@ pub fn is_journal(event: &Event) -> bool {
         | Event::VoucherCancelled { .. }
         | Event::VoucherDeleted { .. } => false,
         Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
         | Event::SettingChanged { .. }
         | Event::PeriodLocked { .. }
         | Event::StatementImported(_)
@@ -313,6 +315,7 @@ impl Replay {
                 Op::Remove.apply_voucher(&mut self.vouchers, id, before)
             }
             Event::MatchConfirmed(matched) => self.confirm_match(&matched),
+            Event::MatchRemoved(matched) => self.remove_match(&matched),
             Event::SettingChanged { .. }
             | Event::PeriodLocked { .. }
             | Event::StatementImported(_)
@@ -362,6 +365,24 @@ impl Replay {
                 return Err(format!(
                     "bank match names voucher {id:?} which has no bank line"
                 ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Clears the bank date of every bank line of each voucher the removed match named: its
+    /// statement lines are unreconciled again (the mirror of `confirm_match`).
+    fn remove_match(&mut self, matched: &BankMatch) -> Result<(), String> {
+        for id in &matched.vouchers {
+            let voucher = self.vouchers.get_mut(id).ok_or_else(|| {
+                format!("removed bank match names voucher {id:?} which does not exist")
+            })?;
+            for allocation in voucher
+                .ledger_lines
+                .iter_mut()
+                .filter_map(|line| line.bank.as_mut())
+            {
+                allocation.bank_date = None;
             }
         }
         Ok(())

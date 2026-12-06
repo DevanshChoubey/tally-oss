@@ -383,6 +383,7 @@ impl Api {
                 | Event::PeriodLocked { .. }
                 | Event::StatementImported(_)
                 | Event::MatchConfirmed(_)
+                | Event::MatchRemoved(_)
                 | Event::AiProposalRecorded(_)
                 | Event::BankStatementStored { .. }
                 | Event::Gstr2bImported { .. }

@@ -48,12 +48,23 @@ pub struct BankLineVoucher {
 }
 
 impl Api {
-    /// `Unsupported` when `cmd` would undo what a confirmed bank match rests on: cancelling or
-    /// deleting a matched voucher, or altering one so that a bank line with a bank date changes
-    /// its ledger or amount, loses its bank date, or goes. The match set that bank date from a
-    /// statement line of a fixed amount, so the reconciliation would count a cleared amount the
-    /// bank never showed (round s32; Ledgerly's own rule, as the product's pages say nothing of
-    /// it). Any other command, or a voucher in no match, is `Value(())`.
+    /// The bank matches `cmd` takes back, or `Unsupported` when it would undo what a confirmed
+    /// bank match rests on.
+    ///
+    /// - An alteration that removes the bank date from every bank line of a matched voucher
+    ///   takes back each match naming it: the product, on saving an altered reconciled voucher,
+    ///   offers to remove the bank date, and for a voucher reconciled by linking "the
+    ///   reconciliation link with the bank transaction gets removed from the voucher"
+    ///   (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06). The
+    ///   caller commits a `MatchRemoved` for each with the alteration.
+    /// - An alteration that keeps a bank date while changing a bank line's ledger, amount or
+    ///   bank date, or drops the line, is `Unsupported`: the match set that bank date from a
+    ///   statement line of a fixed amount, so the reconciliation would count a cleared amount
+    ///   the bank never showed.
+    /// - Cancelling or deleting a matched voucher is `Unsupported`: that page says nothing of
+    ///   either, so Ledgerly keeps its own refusal.
+    ///
+    /// Any other command, or a voucher in no match, is `Value` of no matches.
     ///
     /// # Errors
     /// [`ApiError::Store`] when the audit log cannot be read.
@@ -61,37 +72,39 @@ impl Api {
         &self,
         cmd: &Command,
         books: &Books,
-    ) -> Result<Outcome<()>, ApiError> {
-        let (id, what) = if let Command::AlterVoucher(v) = cmd {
+    ) -> Result<Outcome<Vec<BankMatch>>, ApiError> {
+        let (id, what, removes) = if let Command::AlterVoucher(v) = cmd {
             let Some(before) = books.vouchers.get(&v.id) else {
-                return Ok(Outcome::Value(()));
+                return Ok(Outcome::Value(Vec::new()));
             };
             if cleared_lines(before) == cleared_lines(v) {
-                return Ok(Outcome::Value(()));
+                return Ok(Outcome::Value(Vec::new()));
             }
-            (v.id, "altering a matched voucher's bank line")
+            (
+                v.id,
+                "altering a matched voucher's bank line",
+                cleared_lines(v).is_empty(),
+            )
         } else if let Command::CancelVoucher(id) = cmd {
-            (*id, "cancelling a matched voucher")
+            (*id, "cancelling a matched voucher", false)
         } else if let Command::DeleteVoucher(id) = cmd {
-            (*id, "deleting a matched voucher")
+            (*id, "deleting a matched voucher", false)
         } else {
-            return Ok(Outcome::Value(()));
+            return Ok(Outcome::Value(Vec::new()));
         };
-        let rows: Vec<String> = self
-            .journal()?
+        let journal = self.journal()?;
+        let matches: Vec<BankMatch> =
+            crate::bank_ai::live_matches(journal.iter().map(|r| &r.event))
+                .into_iter()
+                .filter(|m| m.vouchers.contains(&id))
+                .collect();
+        if matches.is_empty() || removes {
+            return Ok(Outcome::Value(matches));
+        }
+        let rows: Vec<String> = matches
             .iter()
-            .filter_map(|r| {
-                if let Event::MatchConfirmed(m) = &r.event {
-                    m.vouchers.contains(&id).then_some(m)
-                } else {
-                    None
-                }
-            })
             .flat_map(|m| m.statement_lines.iter().map(u32::to_string))
             .collect();
-        if rows.is_empty() {
-            return Ok(Outcome::Value(()));
-        }
         Ok(Outcome::unsupported(
             what,
             format!(

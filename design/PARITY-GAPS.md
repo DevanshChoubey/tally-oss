@@ -658,10 +658,20 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIXED (round s32)** (engine data) a confirmed match set the bank date of the voucher's bank
   lines, and an alteration could then change that line's amount or ledger, or cancel or delete the
   voucher, with the match left standing: the reconciliation counted an amount the bank never
-  showed. The API now refuses those three with the statement line named; any other alteration
-  saves (`ledgerly-api/tests/s32_bank_line_voucher.rs`). DELIBERATE: there is no way yet to undo a
-  confirmed match, so such a voucher is corrected with a new voucher. The product keeps the bank
-  date as a plain voucher field; its pages say nothing of this case.
+  showed. The product's page on bank status during voucher entry
+  (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06) says that saving
+  an altered reconciled voucher offers to retain or remove the bank date, and that for a voucher
+  reconciled by linking "the reconciliation link with the bank transaction gets removed". So an
+  alteration that removes the bank date from the voucher's bank lines now takes the match back
+  in the same commit (a `MatchRemoved` event, shown in the audit trail as "Removed bank match"):
+  the statement line is pending again and the reconciliation shows the voucher unreconciled. An
+  alteration that keeps the bank date while changing the line's amount or ledger is refused with
+  the statement line named, and any other alteration saves
+  (`ledgerly-api/tests/s32_bank_line_voucher.rs`). DELIBERATE: cancelling or deleting a matched
+  voucher stays refused, as that page says nothing of either.
+- **FIX** (app) the alteration save does not yet ask Retain or Remove when a reconciled line's
+  amount, ledger or instrument changed, as the product does on that page; the API takes a removed
+  bank date, but the entry screen has no field to remove it. Buildable; needs a mock state first.
 - **FIXED (round s32)** (sample) every line of the sample on a bank ledger carries bank details:
   the five uncleared November lines had none, so accepting the matcher's suggestions for PY/0315,
   RC/0215, PY/0316 and CT/0021, and RC/0219, was refused ("the voucher has no bank line to

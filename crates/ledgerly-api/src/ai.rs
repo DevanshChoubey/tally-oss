@@ -152,6 +152,7 @@ impl Api {
                 | Event::PeriodLocked { .. }
                 | Event::StatementImported(_)
                 | Event::MatchConfirmed(_)
+                | Event::MatchRemoved(_)
                 | Event::BankStatementStored { .. }
                 | Event::Gstr2bImported { .. }
                 | Event::ImsActionRecorded { .. }
@@ -207,6 +208,7 @@ fn tier_word(event: &Event) -> Option<&String> {
         | Event::PeriodLocked { .. }
         | Event::StatementImported(_)
         | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
         | Event::AiProposalRecorded(_)
         | Event::BankStatementStored { .. }
         | Event::Gstr2bImported { .. }

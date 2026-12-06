@@ -536,3 +536,74 @@ fn an_unmatched_voucher_alters_as_before() {
         SignedAmount::dr(Paise::new(60_000))
     );
 }
+
+// The product, on altering the amount or instrument number of a reconciled voucher, asks to
+// retain or remove the Bank Date/Recon Link; removing it on a voucher reconciled by linking
+// "the reconciliation link with the bank transaction gets removed from the voucher"
+// (<https://help.tallysolutions.com/bank-status-during-voucher-entry/>, read 2026-12-06). Here an
+// alteration that clears the bank date of a matched voucher's bank lines removes its match in the
+// same commit, so the line is unreconciled again.
+
+#[test]
+fn clearing_the_bank_date_in_an_alteration_removes_the_match_in_the_same_commit() {
+    let (_dir, path, mut api, statement) = setup();
+    confirm_exact(&mut api, statement);
+    let mut v = stored(&api, VoucherId(1));
+    for l in &mut v.ledger_lines {
+        l.amount.amount = Paise::new(60_000);
+        if let Some(bank) = l.bank.as_mut() {
+            bank.bank_date = None;
+        }
+    }
+    let result = committed(api.execute(Command::AlterVoucher(v)));
+    // One commit: the alteration and the removed match.
+    assert_eq!(result.receipt.unwrap().seqs.len(), 2);
+    let left: Vec<Vec<u32>> = api
+        .bank_matches(statement)
+        .unwrap()
+        .into_iter()
+        .map(|m| m.statement_lines)
+        .collect();
+    assert_eq!(left, vec![vec![6]]);
+    let after = stored(&api, VoucherId(1));
+    assert_eq!(
+        after.ledger_lines[0].amount,
+        SignedAmount::dr(Paise::new(60_000))
+    );
+    assert!(
+        after
+            .ledger_lines
+            .iter()
+            .all(|l| l.bank.as_ref().is_none_or(|b| b.bank_date.is_none()))
+    );
+    // The removed match stays removed when the file is opened again.
+    drop(api);
+    let again = Api::open(&path).unwrap();
+    let left: Vec<Vec<u32>> = again
+        .bank_matches(statement)
+        .unwrap()
+        .into_iter()
+        .map(|m| m.statement_lines)
+        .collect();
+    assert_eq!(left, vec![vec![6]]);
+}
+
+#[test]
+fn clearing_the_bank_date_alone_also_removes_the_match() {
+    let (_dir, _path, mut api, statement) = setup();
+    confirm_exact(&mut api, statement);
+    let mut v = stored(&api, VoucherId(2));
+    for l in &mut v.ledger_lines {
+        if let Some(bank) = l.bank.as_mut() {
+            bank.bank_date = None;
+        }
+    }
+    committed(api.execute(Command::AlterVoucher(v)));
+    let left: Vec<Vec<u32>> = api
+        .bank_matches(statement)
+        .unwrap()
+        .into_iter()
+        .map(|m| m.statement_lines)
+        .collect();
+    assert_eq!(left, vec![vec![7]]);
+}
