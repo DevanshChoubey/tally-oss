@@ -462,6 +462,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"ai.home.loading-unnamed","kind":"loading","hash":"screen=home&state=loading-unnamed&ai=on","title":"Home, company opening, AI tier not read yet (later release)","description":"A company was just switched to and its AI tier is still being read: the AI chip is a skeleton chip, with no tier named, so the previous company's tier is never shown. The company chip is a skeleton chip too, as in home.loading-unnamed."},
  {"id":"home.empty","kind":"empty","hash":"screen=home&state=empty","title":"Home, new company","description":"A new company with no vouchers: first steps instead of zero-filled KPIs."},
  {"id":"home.ai-off","kind":"offline-ai","hash":"screen=home&state=ai-off","title":"Home, AI off","description":"AI tier Off: no AI cards or entry bar, rule-based nudges still shown, top bar says AI off."},
+ {"id":"home.adjust-rule","kind":"happy","hash":"screen=home&state=adjust-rule","title":"Home, rule D-02 settings","description":"Enter (Adjust rule) on the comparison: days apart (1 to 366, default 30) and whether the narration must match (default Yes), stored with the company and audited."},
  {"id":"home.nudge-open","kind":"happy","hash":"screen=home&state=nudge-open","title":"Home, duplicate-bill nudge open","description":"Anomaly nudge expanded: possible duplicate purchase bill, with rule source and accept, edit, reject."},
  {"id":"palette.default","kind":"happy","hash":"screen=palette&base=home","title":"Command palette","description":"Palette over Home with recents, prefixes and key hints; Enter opens on top, Shift+Enter replaces."},
  {"id":"palette.search","kind":"happy","hash":"screen=palette&base=home&query=bal","title":"Palette, search 'bal'","description":"Fuzzy results across reports, ledgers and commands for the fragment 'bal'."},
@@ -1634,16 +1635,18 @@ SCREENS.home = {title:'Home',default:'default',
    ${st==='nudge-open'?nudgeDialog():''}`;
  },
  mount(st){if(st==='theme-menu')SCREENS.home.themeMenu();const q=$('#qe');if(q)q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim()){e.preventDefault();e.stopPropagation();go(hashFor('quick-entry',/ se | ko | aaya|diya/i.test(' '+q.value+' ')?'hinglish':/ramesh/i.test(q.value)?'unknown-ledger':'proposal',{text:q.value}),'screen-push')}});
-  if(st==='nudge-open'){const b=$('#overlay');b.innerHTML=`<div class="scrim">${nudgeDialog(true)}</div>`;$('#stage .nudge-holder')&&$('#stage .nudge-holder').remove()}},
+  if(st==='nudge-open'){const b=$('#overlay');b.innerHTML=`<div class="scrim">${nudgeDialog(true)}</div>`;$('#stage .nudge-holder')&&$('#stage .nudge-holder').remove()}
+  if(st==='adjust-rule'){const b=$('#overlay');b.innerHTML=`<div class="scrim">${adjustRuleDialog()}</div>`}},
  key(k,e,st){ if(isTyping())return false;
   const L={S:'sales-invoice',P:'payment',B:'balance-sheet',G:'gst',D:'day-book',K:'bank',M:'masters',R:'review'};
-  if(st==='nudge-open'){if(k==='Escape'){go(hashFor('home'));return true}if(k==='Ctrl+A'){go(hashFor('day-book','month'),'screen-push');return true}if(k==='Alt+D'){go(hashFor('home'));toast('Marked "not a duplicate". Rule D-02 will skip this pair.');return true}return false}
+  if(st==='adjust-rule'){if(k==='Escape'){go(hashFor('home','nudge-open'));return true}if(k==='Ctrl+A'){go(hashFor('home'));toast('Rule D-02 saved: within 30 days, narration must match.');return true}return false}
+  if(st==='nudge-open'){if(k==='Enter'){go(hashFor('home','adjust-rule'));return true}if(k==='Escape'){go(hashFor('home'));return true}if(k==='Ctrl+A'){go(hashFor('day-book','month'),'screen-push');return true}if(k==='Alt+D'){go(hashFor('home'));toast('Marked "not a duplicate". Rule D-02 will skip this pair.');return true}return false}
   if(k==='J'||k==='ArrowDown'){listMove('#homeq',1);return true} if(k==='ArrowUp'){listMove('#homeq',-1);return true}
   if(k==='Enter'){const r=selRow('#homeq');if(r){go(r.dataset.href,'screen-push');return true}}
   if(L[k]){go(hashFor(L[k]),'screen-push');return true} return false},
  cmd(c){},
  back(){return hashFor('home')},
- keys(st){if(st==='auditor')return [['','Home'],['Ctrl+K','Palette'],['J / K','Review list'],['Enter','Open']];return st==='nudge-open'?[['','Compare vouchers'],['Ctrl+A','Open both in day book'],['Alt+D','Not a duplicate'],['Esc','Close']]:[['','Home'],['F8','Sales'],['F9','Purchase'],['F5','Payment'],['F6','Receipt'],['Ctrl+K','Palette'],['J / K','Review list'],['Enter','Open']]}
+ keys(st){if(st==='auditor')return [['','Home'],['Ctrl+K','Palette'],['J / K','Review list'],['Enter','Open']];return st==='adjust-rule'?[['','Rule D-02'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='nudge-open'?[['','Compare vouchers'],['Ctrl+A','Open both in day book'],['Enter','Adjust rule'],['Alt+D','Not a duplicate'],['Esc','Close']]:[['','Home'],['F8','Sales'],['F9','Purchase'],['F5','Payment'],['F6','Receipt'],['Ctrl+K','Palette'],['J / K','Review list'],['Enter','Open']]}
 };
 document.addEventListener('click',e=>{const r=e.target.closest('tr[data-href]');if(r&&!e.target.closest('button'))go(r.dataset.href,'screen-push')});
 
@@ -1660,6 +1663,18 @@ function nudgeDialog(inOverlay){
      <tr><td class="t2">Bank line</td><td>2 Nov 2026 statement (October)</td><td>L03, 12 Nov 2026</td></tr></tbody></table>`,
    checks:[['ok','Both payments are on bank statements, so both left the account.'],['warn','PY/0304 is in a locked period. A correction goes in November with a reason.']],
    why:'Rule D-02: same ledger, amount and narration within 30 days',acceptLabel:'Investigate',editLabel:'Adjust rule',rejectLabel:'Not a duplicate'})}</div>`;
+}
+
+/* s32: "Adjust rule" (Enter) on the comparison: rule D-02's own settings, stored with the company.
+   D-02 is Ledgerly's rule, not the accounting product's. */
+function adjustRuleDialog(){
+  return `<div class="dialog" style="width:520px" role="dialog" aria-label="Rule D-02"><div class="card pad"><h2>${ic('edit')} Rule D-02: possible double payment</h2>
+   <p class="t2" style="margin:4px 0 12px">Two payments to the same ledger for the same amount are flagged when they are this close in date.</p>
+   <div style="display:flex;flex-direction:column;gap:10px">
+    <div class="fld"><label>Days apart, at most</label><input value="30" inputmode="numeric" style="width:80px" aria-label="Days apart, at most"><div class="meta">1 to 366.</div></div>
+    <div class="fld"><label>Narration must match</label><div class="row" role="radiogroup" aria-label="Narration must match"><button class="btn primary" role="radio" aria-checked="true">Yes</button><button class="btn" role="radio" aria-checked="false">No</button></div><div class="meta">No: payments with different narrations are compared too.</div></div></div>
+   <p class="meta" style="margin-top:10px">Stored with the company; the change is in the audit trail. Pairs marked not a duplicate stay skipped.</p>
+   <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('home','nudge-open')}">Back ${kb('Esc')}</button></div></div></div>`;
 }
 
 /* ---------- palette ---------- */

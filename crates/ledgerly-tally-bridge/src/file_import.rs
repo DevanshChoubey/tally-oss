@@ -53,12 +53,13 @@ use std::str::FromStr;
 
 use ledgerly_core::{
     BatchId, Decimal, DrCr, GroupId, LedgerId, MoneyError, Paise, RoundingRule, SignedAmount,
-    StockItemId, TallyRef, VoucherId, round_rupees_to_paise,
+    StockItemId, TallyRef, VoucherId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
     Batch, BillAllocation, BillRefKind, BillWiseConfig, Books, CostCategory, CostCentre, Godown,
-    Group, Ledger, LedgerLine, Masters, NumberingMethod, ReservedGroup, ReservedLedger, StockGroup,
-    StockItem, Unit, Voucher, VoucherMode, VoucherStatus,
+    Group, Ledger, LedgerLine, Masters, NumberingConfig, NumberingMethod, ReservedGroup,
+    ReservedLedger, RestartPeriod, StockGroup, StockItem, Unit, Voucher, VoucherMode,
+    VoucherStatus, VoucherType,
 };
 pub use ledgerly_tally_xml::masters::{ImportMaster, ImportMasterKind};
 use ledgerly_tally_xml::masters::{RawElement, decode_xml_bytes, parse_import_masters_bytes};
@@ -123,6 +124,8 @@ pub enum MasterStep {
     CreateStockItem(StockItemPlan),
     /// Alter the existing stock item to this.
     AlterStockItem(StockItem),
+    /// Create this voucher type (id 0), numbered by hand (round s32).
+    CreateVoucherType(VoucherType),
     /// Nothing to change, and why.
     Ignore(String),
 }
@@ -329,11 +332,7 @@ pub fn master_step(
                     dropped: Vec::new(),
                 })
             } else {
-                Err(exception(
-                    &object,
-                    "new voucher types are not imported yet; the company keeps its own types \
-                     (pending)",
-                ))
+                voucher_type_step(m, &object)
             }
         }
         ImportMasterKind::Unit => unit_step(m, masters, behaviour, &object),
@@ -923,6 +922,47 @@ pub struct VoucherPlan {
     pub enable_batches: Vec<StockItemId>,
     /// The fields of the voucher that were not imported.
     pub dropped: Vec<String>,
+}
+
+/// A new voucher type (round s32): its behaviour is the base kind its `PARENT` names (or its own
+/// name, for a base type), the rule of the live pull (`mapping`, Voucher types). Numbering is not
+/// read: the type numbers by hand, so each voucher keeps the number the file gives it.
+fn voucher_type_step(m: &ImportMaster, object: &str) -> Result<MasterPlan, Exception> {
+    let base_name = m.parent.clone().unwrap_or_else(|| m.name.clone());
+    let base = crate::mapping::base_kind(base_name.trim()).ok_or_else(|| {
+        exception(
+            object,
+            format!(
+                "it is made from the voucher type {base_name:?}, which is not one this build has"
+            ),
+        )
+    })?;
+    if m.name.trim().is_empty() {
+        return Err(exception(object, "a voucher type needs a name"));
+    }
+    Ok(MasterPlan {
+        step: MasterStep::CreateVoucherType(VoucherType {
+            id: VoucherTypeId(0),
+            name: m.name.trim().to_owned(),
+            base,
+            abbreviation: m.name.trim().to_owned(),
+            numbering: NumberingConfig {
+                method: NumberingMethod::Manual,
+                prevent_renumbering: true,
+                prefix: String::new(),
+                suffix: String::new(),
+                width: 0,
+                restart: RestartPeriod::Never,
+                series: Vec::new(),
+            },
+            active: true,
+            tally: None,
+        }),
+        dropped: vec![
+            "numbering settings are not imported; numbers from the file are kept as typed"
+                .to_owned(),
+        ],
+    })
 }
 
 /// Voucher `v` as a voucher of `books` with id `id`, ready to post, and the fields of it that

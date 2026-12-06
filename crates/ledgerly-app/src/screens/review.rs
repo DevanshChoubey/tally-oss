@@ -260,7 +260,11 @@ pub fn duplicate_row(pair: &DuplicatePayment) -> QueueRow {
     QueueRow {
         kind: crate::i18n::t("gst.match.possible_duplicate"),
         what: crate::i18n::tf(
-            "review.dup.what",
+            if pair.same_narration {
+                "review.dup.what"
+            } else {
+                "review.dup.what_any"
+            },
             &[
                 ("second", &payment_name(&pair.second, true)),
                 ("second_date", &format::date_in(pair.second.date, &tr)),

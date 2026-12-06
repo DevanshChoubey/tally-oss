@@ -399,6 +399,13 @@
    "description": "AI tier Off: no AI cards or entry bar, rule-based nudges still shown, top bar says AI off."
   },
   {
+   "id": "home.adjust-rule",
+   "kind": "happy",
+   "hash": "screen=home&state=adjust-rule",
+   "title": "Home, rule D-02 settings",
+   "description": "Enter (Adjust rule) on the comparison: days apart (1 to 366, default 30) and whether the narration must match (default Yes), stored with the company and audited."
+  },
+  {
    "id": "home.nudge-open",
    "kind": "happy",
    "hash": "screen=home&state=nudge-open",

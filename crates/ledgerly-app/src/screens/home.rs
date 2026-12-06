@@ -43,12 +43,13 @@ mod load;
 pub mod nudge;
 mod nudge_draw;
 mod review_draw;
+mod rule;
 
 pub use kpi::home_kpis;
 
 use crate::i18n::Tr;
 use egui::{Event, InputState, Key, Modifiers, Rect, Ui};
-use ledgerly_api::{CUSTOMER_LATE_DAYS, DuplicatePayment, ReviewQueue};
+use ledgerly_api::{CUSTOMER_LATE_DAYS, DuplicatePayment, DuplicateRule, ReviewQueue};
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, Outcome, Paise, VoucherId};
 use ledgerly_model::BaseVoucherKind;
@@ -657,6 +658,16 @@ pub struct HomeScreen {
     dismissing: Latest<Result<Outcome<()>, String>>,
     /// What the last decision said, and when it was first drawn (the mock's toast).
     said: Option<(String, Option<f64>)>,
+    /// Rule D-02's settings dialog (`home.adjust-rule`), open over the comparison.
+    rule: Option<rule::RuleDialog>,
+    /// Whether the stored rule is wanted for the dialog and not yet asked of the worker.
+    rule_load_wanted: bool,
+    /// The read of the stored rule running on the API worker.
+    rule_loading: Latest<Result<DuplicateRule, String>>,
+    /// A rule the user saved (Ctrl+A), waiting for the worker.
+    rule_save_wanted: Option<DuplicateRule>,
+    /// The save running on the API worker.
+    rule_saving: Latest<Result<DuplicateRule, String>>,
     /// The review queue read running on the API worker, with the KPI refresh.
     review_latest: Latest<Result<ReviewQueue, String>>,
     /// The review queue's panel from the last read, shared with the Review screen's rows.
@@ -697,6 +708,11 @@ impl HomeScreen {
             dismiss_wanted: None,
             dismissing: Latest::default(),
             said: None,
+            rule: None,
+            rule_load_wanted: false,
+            rule_loading: Latest::default(),
+            rule_save_wanted: None,
+            rule_saving: Latest::default(),
             selected: 0,
             review_latest: Latest::default(),
             review: None,
@@ -768,6 +784,7 @@ impl HomeScreen {
             None => {}
         }
         self.tick_dismiss(worker);
+        self.tick_rule(worker);
         let Some(as_of) = self.want.take() else {
             return;
         };
@@ -814,6 +831,85 @@ impl HomeScreen {
             api.mark_not_duplicate(first, second, today)
                 .map_err(|e| e.to_string())
         });
+    }
+
+    /// Fills the rule dialog when the stored rule arrives, and shows the answer to a save: a
+    /// saved rule closes the dialog and the comparison and refreshes the nudges, since the pairs
+    /// flagged may change. Then sends a waiting read or save to `worker`.
+    fn tick_rule(&mut self, worker: Option<&ApiWorker>) {
+        match self.rule_loading.poll() {
+            Some(Done::Ready(Ok(stored))) => {
+                if let Some(dialog) = &mut self.rule {
+                    dialog.load(stored);
+                }
+            }
+            Some(Done::Ready(Err(e))) => self.rule_error(e),
+            Some(Done::Lost) => self.rule_error(self.tr.t("home.err.worker_figures")),
+            None => {}
+        }
+        match self.rule_saving.poll() {
+            Some(Done::Ready(Ok(saved))) => {
+                self.said = Some((rule::saved_words(saved, &self.tr), None));
+                self.rule = None;
+                self.compare = None;
+                if self.want.is_none() {
+                    self.want = self.last_as_of;
+                }
+            }
+            Some(Done::Ready(Err(e))) => self.rule_error(e),
+            Some(Done::Lost) => self.rule_error(self.tr.t("home.err.worker_figures")),
+            None => {}
+        }
+        if self.rule_load_wanted {
+            self.rule_load_wanted = false;
+            match worker {
+                Some(handle) => self.rule_loading.start(handle, |api| {
+                    api.duplicate_rule().map_err(|e| e.to_string())
+                }),
+                None => self.rule_error(self.tr.t("home.err.no_company")),
+            }
+        }
+        if let Some(wanted) = self.rule_save_wanted.take() {
+            match worker {
+                Some(handle) => self.rule_saving.start(handle, move |api| {
+                    api.set_duplicate_rule(&wanted)
+                        .map(|()| wanted)
+                        .map_err(|e| e.to_string())
+                }),
+                None => self.rule_error(self.tr.t("home.err.no_company")),
+            }
+        }
+    }
+
+    /// Shows `text` on the rule dialog when it is open, else as the screen's notice.
+    fn rule_error(&mut self, text: String) {
+        match &mut self.rule {
+            Some(dialog) => dialog.error = Some(text),
+            None => self.notice = Some(text),
+        }
+    }
+
+    /// Opens rule D-02's settings over the comparison and asks for the stored ones.
+    fn open_rule(&mut self) {
+        self.rule = Some(rule::RuleDialog::default());
+        self.rule_load_wanted = true;
+    }
+
+    /// Saves the dialog's rule, or says on the dialog why the days are refused.
+    fn save_rule(&mut self) {
+        let tr = self.tr.clone();
+        if let Some(dialog) = &mut self.rule {
+            if !dialog.loaded {
+                return;
+            }
+            match dialog.rule() {
+                Some(wanted) => {
+                    dialog.error = None;
+                    self.rule_save_wanted = Some(wanted);
+                }
+                None => dialog.error = Some(tr.t("home.rule.days_bad")),
+            }
+        }
     }
 
     /// Closes the comparison and asks for its pair to be recorded as not a duplicate.
@@ -880,12 +976,28 @@ impl HomeScreen {
     }
 
     /// Reads the home keys for this frame. While the comparison is open it takes Ctrl+A (open the
-    /// day book), Alt+D (not a duplicate) and Esc (close) and nothing else.
+    /// day book), Enter (adjust rule), Alt+D (not a duplicate) and Esc (close) and nothing else;
+    /// while the rule dialog is open, Ctrl+A (save) and Esc (back to the comparison).
     fn handle_keys(&mut self, ui: &Ui) {
-        if self.compare.is_some() {
-            let (investigate, not_duplicate, close) = ui.ctx().input_mut(|i| {
+        if self.rule.is_some() {
+            let (save, back) = ui.ctx().input_mut(|i| {
                 (
                     consume_exact(i, Key::A, Modifiers::CTRL),
+                    consume_exact(i, Key::Escape, Modifiers::NONE),
+                )
+            });
+            if save {
+                self.save_rule();
+            } else if back {
+                self.rule = None;
+            }
+            return;
+        }
+        if self.compare.is_some() {
+            let (investigate, adjust, not_duplicate, close) = ui.ctx().input_mut(|i| {
+                (
+                    consume_exact(i, Key::A, Modifiers::CTRL),
+                    consume_exact(i, Key::Enter, Modifiers::NONE),
                     consume_exact(i, Key::D, Modifiers::ALT),
                     consume_exact(i, Key::Escape, Modifiers::NONE),
                 )
@@ -893,6 +1005,8 @@ impl HomeScreen {
             if investigate {
                 self.compare = None;
                 self.request_open(HomeTarget::DayBook);
+            } else if adjust {
+                self.open_rule();
             } else if not_duplicate {
                 self.dismiss_open_pair();
             } else if close {
@@ -941,6 +1055,45 @@ impl HomeScreen {
         self.said.as_ref().map(|(text, _)| text.as_str())
     }
 
+    /// Whether rule D-02's settings dialog is open (`home.adjust-rule`).
+    #[must_use]
+    pub fn rule_open(&self) -> bool {
+        self.rule.is_some()
+    }
+
+    /// The dialog's "Days apart, at most" as typed; empty until the stored rule arrives or with
+    /// the dialog closed.
+    #[must_use]
+    pub fn rule_days_text(&self) -> &str {
+        self.rule.as_ref().map_or("", |d| d.days.as_str())
+    }
+
+    /// The dialog's "Narration must match": `true` for Yes.
+    #[must_use]
+    pub fn rule_narration(&self) -> bool {
+        self.rule.as_ref().is_some_and(|d| d.narration)
+    }
+
+    /// Why the dialog's last Save was refused, when it was.
+    #[must_use]
+    pub fn rule_error_text(&self) -> Option<&str> {
+        self.rule.as_ref().and_then(|d| d.error.as_deref())
+    }
+
+    /// Types `text` into "Days apart, at most", as the user does.
+    pub fn set_rule_days(&mut self, text: &str) {
+        if let Some(dialog) = &mut self.rule {
+            text.clone_into(&mut dialog.days);
+        }
+    }
+
+    /// Picks Yes (`true`) or No for "Narration must match", as a click does.
+    pub fn set_rule_narration(&mut self, on: bool) {
+        if let Some(dialog) = &mut self.rule {
+            dialog.narration = on;
+        }
+    }
+
     /// The possible duplicate whose comparison is open, as an index into the nudges' list.
     #[must_use]
     pub fn compare_open(&self) -> Option<usize> {
@@ -987,7 +1140,9 @@ impl Screen for HomeScreen {
     }
 
     fn key_bar_name(&self, tr: &Tr) -> String {
-        if self.compare.is_some() {
+        if self.rule.is_some() {
+            tr.t("home.rule.bar")
+        } else if self.compare.is_some() {
             tr.t("home.compare.title")
         } else {
             tr.t("home.title")
@@ -1003,9 +1158,17 @@ impl Screen for HomeScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        if self.rule.is_some() {
+            return vec![
+                KeyHint::new("Tab", tr.t("home.rule.next_field")),
+                KeyHint::new("Ctrl+A", tr.t("home.rule.save")),
+                KeyHint::new("Esc", tr.t("home.rule.back")),
+            ];
+        }
         if self.compare.is_some() {
             return vec![
                 KeyHint::new("Ctrl+A", tr.t("home.compare.open_both")),
+                KeyHint::new("Enter", tr.t("home.compare.adjust_rule")),
                 KeyHint::new("Alt+D", tr.t("home.compare.not_duplicate")),
                 KeyHint::new("Esc", tr.t("common.close")),
             ];
@@ -1130,13 +1293,20 @@ impl Screen for HomeScreen {
         if let Some(target) = chosen.target {
             self.request_open(target);
         }
-        if let Some(pair) = self.compare.and_then(|i| self.duplicates.get(i)) {
+        if let Some(dialog) = &mut self.rule {
+            match rule::draw(ui, dialog, &tr) {
+                rule::RuleChoice::None => {}
+                rule::RuleChoice::Save => self.save_rule(),
+                rule::RuleChoice::Back => self.rule = None,
+            }
+        } else if let Some(pair) = self.compare.and_then(|i| self.duplicates.get(i)) {
             match nudge_draw::dialog(ui, pair) {
                 nudge_draw::DialogChoice::None => {}
                 nudge_draw::DialogChoice::Investigate => {
                     self.compare = None;
                     self.request_open(HomeTarget::DayBook);
                 }
+                nudge_draw::DialogChoice::AdjustRule => self.open_rule(),
                 nudge_draw::DialogChoice::NotDuplicate => self.dismiss_open_pair(),
                 nudge_draw::DialogChoice::Close => self.compare = None,
             }

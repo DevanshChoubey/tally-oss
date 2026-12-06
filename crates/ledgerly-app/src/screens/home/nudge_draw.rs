@@ -180,6 +180,8 @@ pub(super) enum DialogChoice {
     None,
     /// "Investigate": open the day book.
     Investigate,
+    /// "Adjust rule" (Enter): open rule D-02's settings.
+    AdjustRule,
     /// "Not a duplicate": record that rule D-02 should skip the pair.
     NotDuplicate,
     /// A click on the scrim.
@@ -267,9 +269,9 @@ fn amount_cell(ui: &mut Ui, amount: ledgerly_core::Paise, width: f32) {
 
 /// Draws the comparison of one possible duplicate: a scrim over the window and the dialog of the
 /// mock's `nudgeDialog` (`design/mock-v2/index.html` line 1091), so far as the engine gives the
-/// facts. "Not a duplicate" records the user's answer (round s32). The bank-line row, the bank
-/// check and the button "Adjust rule" are not drawn: the engine has no bank matching for these
-/// payments and no rule settings to open (`design/PARITY-GAPS.md`, "Home").
+/// facts. "Not a duplicate" records the user's answer and "Adjust rule" opens the rule's settings
+/// (round s32). The bank-line row and the bank check are not drawn: the engine has no bank
+/// matching for these payments (`design/PARITY-GAPS.md`, "Home").
 #[allow(
     clippy::float_arithmetic,
     reason = "placing the dialog and sharing its columns"
@@ -310,6 +312,21 @@ pub(super) fn dialog(ui: &Ui, pair: &DuplicatePayment) -> DialogChoice {
         choice = DialogChoice::Close;
     }
     choice
+}
+
+/// The footer's rule line, from the rule that flagged the pair: "Rule D-02: same ledger, amount
+/// and narration within 30 days", or without the narration when the rule does not compare it.
+fn rule_line(pair: &DuplicatePayment) -> String {
+    let tr = crate::i18n::current();
+    let window = super::rule::window_words(pair.rule.window_days, &tr);
+    tr.tf(
+        if pair.rule.match_narration {
+            "home.cmp.rule"
+        } else {
+            "home.cmp.rule_any"
+        },
+        &[("window", &window)],
+    )
 }
 
 /// The proposal frame inside the dialog: head band, body, checks and the footer.
@@ -383,15 +400,16 @@ fn proposal(ui: &mut Ui, pair: &DuplicatePayment) -> DialogChoice {
                     // The rule on its own line, the buttons under it at the right: with two
                     // buttons the line no longer fits beside them at the mock's 640 points.
                     ui.label(
-                        RichText::new(crate::i18n::t("home.cmp.rule"))
+                        RichText::new(rule_line(pair))
                             .size(TEXT_META)
                             .color(t.text_2),
                     );
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            // Right to left: the mock's footer reads Investigate, then Not a
-                            // duplicate (`proposal()`, `.btn.danger` with Alt+D).
+                            // Right to left: the mock's footer reads Investigate, Adjust rule,
+                            // then Not a duplicate (`proposal()`: accept, edit with Enter,
+                            // `.btn.danger` with Alt+D).
                             if button_icon(
                                 ui,
                                 Some(Icon::X),
@@ -402,6 +420,17 @@ fn proposal(ui: &mut Ui, pair: &DuplicatePayment) -> DialogChoice {
                             .clicked()
                             {
                                 choice = DialogChoice::NotDuplicate;
+                            }
+                            if button_icon(
+                                ui,
+                                Some(Icon::Sliders),
+                                &crate::i18n::t("home.cmp.adjust_rule"),
+                                Some("Enter"),
+                                ButtonKind::Secondary,
+                            )
+                            .clicked()
+                            {
+                                choice = DialogChoice::AdjustRule;
                             }
                             if button_icon(
                                 ui,
@@ -436,10 +465,11 @@ fn body(ui: &mut Ui, pair: &DuplicatePayment) {
     let tr = crate::i18n::current();
     let days = pair.days_apart;
     let sentence = crate::i18n::tf(
-        if days == 1 {
-            "home.cmp.sentence_one"
-        } else {
-            "home.cmp.sentence_many"
+        match (days == 1, pair.same_narration) {
+            (true, true) => "home.cmp.sentence_one",
+            (false, true) => "home.cmp.sentence_many",
+            (true, false) => "home.cmp.sentence_one_any",
+            (false, false) => "home.cmp.sentence_many_any",
         },
         &[("days", &days.to_string())],
     );
@@ -512,19 +542,10 @@ fn body(ui: &mut Ui, pair: &DuplicatePayment) {
         plain(pair.narration.clone()),
         plain(pair.narration.clone()),
     );
-    let bank_cell = |p: &ledgerly_api::PaymentRef| {
-        let text = p.bank_date.map_or_else(
-            || crate::i18n::t("home.cmp.unmatched"),
-            |d| {
-                let tr = crate::i18n::current();
-                tr.tf("home.cmp.statement", &[("date", &format::date_in(d, &tr))])
-            },
-        );
-        plain(text)
-    };
+    let bank_cell = |p: &ledgerly_api::PaymentRef| plain(super::nudge::bank_line_text(p, &tr));
     row(
         ui,
-        &tr.t("home.cmp.bank_date"),
+        &tr.t("home.cmp.bank_line"),
         cell_w,
         bank_cell(&pair.first),
         bank_cell(&pair.second),

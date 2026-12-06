@@ -26,6 +26,7 @@ fn pay(id: u64, number: Option<&str>, on: time::Date) -> PaymentRef {
         date: on,
         locked: false,
         bank_date: None,
+        statement_line: None,
     }
 }
 
@@ -37,7 +38,9 @@ fn pair(days: i64) -> DuplicatePayment {
         payee: None,
         amount: Paise::new(1_486_000),
         narration: "City Power, October bill".to_owned(),
+        same_narration: true,
         days_apart: days,
+        rule: ledgerly_api::DuplicateRule::default(),
     }
 }
 
@@ -103,5 +106,19 @@ fn rejecting_a_duplicate_says_rule_d02_will_skip_the_pair() {
     assert_eq!(
         reject_notice(&row),
         "Marked \"not a duplicate\". Rule D-02 will skip this pair."
+    );
+}
+
+#[test]
+fn a_duplicate_row_found_without_the_narration_condition_does_not_claim_the_same_narration() {
+    // provenance: derived. Round s32: with rule D-02's "Narration must match" set to No (mock
+    // `home.adjust-rule`), a pair with different narrations is flagged; the row names only the
+    // ledger and the amount. The words are ours.
+    let mut p = pair(15);
+    p.same_narration = false;
+    p.rule.match_narration = false;
+    assert_eq!(
+        duplicate_row(&p).what,
+        "PY/2 on 12 Nov 2026 repeats PY/1 on 28 Oct 2026: same ledger (Electricity) and amount."
     );
 }

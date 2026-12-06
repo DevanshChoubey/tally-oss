@@ -23,8 +23,35 @@ use crate::facade::Api;
 /// The day of the month the monthly GSTR-1 falls due, in the month after the tax period.
 /// CBIC notification 83/2020-Central Tax of 10 Nov 2020, under section 37 of the CGST Act.
 const GSTR1_DUE_DAY: u8 = 11;
-/// Two payments are a possible duplicate only when this many days or fewer apart (rule D-02).
-const DUPLICATE_WINDOW_DAYS: i64 = 30;
+/// Two payments are a possible duplicate only when this many days or fewer apart (rule D-02),
+/// unless the company set another number (round s32).
+const DUPLICATE_WINDOW_DAYS: u16 = 30;
+/// The widest window rule D-02 takes, in days (a year, leap day included).
+pub const MAX_DUPLICATE_WINDOW: u16 = 366;
+/// The setting key of rule D-02's window in days (round s32).
+pub const DUPLICATE_WINDOW_KEY: &str = "rule.d02.window_days";
+/// The setting key of whether rule D-02 needs the narrations to match (`yes` or `no`).
+pub const DUPLICATE_NARRATION_KEY: &str = "rule.d02.match_narration";
+
+/// Rule D-02's own settings (round s32, the comparison's "Adjust rule", mock `home.adjust-rule`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DuplicateRule {
+    /// Two payments are compared only when this many days or fewer apart (1 to
+    /// [`MAX_DUPLICATE_WINDOW`]).
+    pub window_days: u16,
+    /// Whether the narrations must be the same (and not empty).
+    pub match_narration: bool,
+}
+
+impl Default for DuplicateRule {
+    /// The rule as it was built before it could be adjusted: 30 days, the narration must match.
+    fn default() -> Self {
+        Self {
+            window_days: DUPLICATE_WINDOW_DAYS,
+            match_narration: true,
+        }
+    }
+}
 
 /// The GSTR-1 for the return period that is next due.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +79,10 @@ pub struct PaymentRef {
     /// The date the bank cleared the payment, from a bank line a user confirmed against a
     /// statement; `None` when no line of the payment has been matched.
     pub bank_date: Option<Date>,
+    /// The statement line (1-based) the payment was last confirmed against, while it still has
+    /// its bank date (round s32, the mock's "L03"); `None` when it has no bank date or the date
+    /// was not set by a confirmed match.
+    pub statement_line: Option<u32>,
 }
 
 /// Two payments rule D-02 flags: same ledger, same amount, same narration, close in date.
@@ -67,10 +98,16 @@ pub struct DuplicatePayment {
     pub payee: Option<String>,
     /// The amount of each.
     pub amount: Paise,
-    /// The narration both carry.
+    /// The later payment's narration.
     pub narration: String,
+    /// Whether both narrations are the same (trimmed, single-spaced, lower-cased) and not empty:
+    /// always so while the rule needs it; a pair flagged with the narration condition off may
+    /// differ (round s32).
+    pub same_narration: bool,
     /// Whole days from the first to the second.
     pub days_apart: i64,
+    /// The rule's settings when the pair was flagged (round s32).
+    pub rule: DuplicateRule,
 }
 
 /// What the Home screen's nudges are built from.
@@ -117,8 +154,9 @@ impl Api {
     /// package).** Two payment vouchers are flagged when all of these hold: both are live
     /// (regular, or post-dated and dated on or before `today`); each has exactly one debit
     /// ledger line; the debit ledger and the amount are the same; the narration is the same once
-    /// trimmed, single-spaced and lower-cased, and not empty; the dates are 30 days or fewer
-    /// apart; and they do not settle different bills (the bill names on the debit lines match,
+    /// trimmed, single-spaced and lower-cased, and not empty (unless the company turned this
+    /// condition off, [`Api::set_duplicate_rule`]); the dates are 30 days or fewer apart (or the
+    /// number of days the company set); and they do not settle different bills (the bill names on the debit lines match,
     /// or neither has any). Among payments with the same ledger, amount and narration, each is
     /// compared with the one before it in date order, so a long run flags neighbouring pairs. A
     /// pair the user marked not a duplicate ([`Api::mark_not_duplicate`]) is skipped.
@@ -136,9 +174,10 @@ impl Api {
             }
         };
         let lock = self.lock_date();
+        let rule = self.duplicate_rule()?;
         Ok(HomeNudges {
             gstr1: self.gstr1_due(books, today),
-            duplicates: self.without_dismissed(duplicate_payments(books, today, lock))?,
+            duplicates: self.without_dismissed(duplicate_payments(books, today, lock, rule))?,
         })
     }
 
@@ -152,7 +191,8 @@ impl Api {
     ) -> Result<Outcome<Vec<DuplicatePayment>>, ApiError> {
         Ok(match self.cached_books()? {
             Outcome::Value(books) => {
-                let found = duplicate_payments(books, today, self.lock_date());
+                let rule = self.duplicate_rule()?;
+                let found = duplicate_payments(books, today, self.lock_date(), rule);
                 self.without_dismissed(found)?
             }
             Outcome::Unsupported(u) => Outcome::Unsupported(u),
@@ -197,7 +237,57 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
-    /// `found` without the pairs the user marked not a duplicate.
+    /// Rule D-02's settings: the stored ones, or [`DuplicateRule::default`] for what was never
+    /// stored.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the audit log cannot be read; [`ApiError::RuleSetting`] when a
+    /// stored value is not one the rule takes.
+    pub fn duplicate_rule(&self) -> Result<DuplicateRule, ApiError> {
+        let mut rule = DuplicateRule::default();
+        if let Some(text) = self.setting(DUPLICATE_WINDOW_KEY)? {
+            rule.window_days = text
+                .parse::<u16>()
+                .ok()
+                .filter(|d| (1..=MAX_DUPLICATE_WINDOW).contains(d))
+                .ok_or_else(|| window_refused(text.clone()))?;
+        }
+        if let Some(text) = self.setting(DUPLICATE_NARRATION_KEY)? {
+            rule.match_narration = match text.as_str() {
+                "yes" => true,
+                "no" => false,
+                _ => {
+                    return Err(ApiError::RuleSetting {
+                        key: DUPLICATE_NARRATION_KEY,
+                        value: text.clone(),
+                        reason: "it is yes or no".to_owned(),
+                    });
+                }
+            };
+        }
+        Ok(rule)
+    }
+
+    /// Stores rule D-02's settings, each changed value as one audited setting change. Pairs
+    /// marked not a duplicate stay skipped.
+    ///
+    /// # Errors
+    /// [`ApiError::RuleSetting`] when the window is not 1 to [`MAX_DUPLICATE_WINDOW`] days
+    /// (nothing is stored); [`ApiError::Store`] when the change cannot be written.
+    pub fn set_duplicate_rule(&mut self, rule: &DuplicateRule) -> Result<(), ApiError> {
+        if !(1..=MAX_DUPLICATE_WINDOW).contains(&rule.window_days) {
+            return Err(window_refused(rule.window_days.to_string()));
+        }
+        self.change_setting(DUPLICATE_WINDOW_KEY, &rule.window_days.to_string())?;
+        self.change_setting(
+            DUPLICATE_NARRATION_KEY,
+            if rule.match_narration { "yes" } else { "no" },
+        )?;
+        Ok(())
+    }
+
+    /// `found` without the pairs the user marked not a duplicate, each payment with the statement
+    /// line it was confirmed against.
     fn without_dismissed(
         &self,
         found: Outcome<Vec<DuplicatePayment>>,
@@ -217,6 +307,24 @@ impl Api {
             })
             .collect();
         pairs.retain(|p| !dismissed.contains(&(p.first.id, p.second.id)));
+        // The last confirmed match of each voucher names its statement line.
+        let mut lines: BTreeMap<VoucherId, u32> = BTreeMap::new();
+        for r in records.iter() {
+            if let Event::MatchConfirmed(m) = &r.event
+                && let Some(line) = m.statement_lines.first()
+            {
+                for id in &m.vouchers {
+                    lines.insert(*id, *line);
+                }
+            }
+        }
+        for p in &mut pairs {
+            for payment in [&mut p.first, &mut p.second] {
+                if payment.bank_date.is_some() {
+                    payment.statement_line = lines.get(&payment.id).copied();
+                }
+            }
+        }
         Ok(Outcome::Value(pairs))
     }
 
@@ -261,6 +369,15 @@ pub(crate) fn single_regular_gstin(books: &Books) -> Option<Gstin> {
     }
 }
 
+/// The refusal of a window that is not 1 to [`MAX_DUPLICATE_WINDOW`] days.
+fn window_refused(value: String) -> ApiError {
+    ApiError::RuleSetting {
+        key: DUPLICATE_WINDOW_KEY,
+        value,
+        reason: format!("the days apart must be from 1 to {MAX_DUPLICATE_WINDOW}"),
+    }
+}
+
 /// What rule D-02 matches on.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Key {
@@ -275,11 +392,26 @@ struct Candidate<'a> {
     bills: BTreeSet<&'a str>,
 }
 
+/// The bills a payment's debit settles or opens (new and against references; advances and on
+/// account are not bills).
+fn bill_names(debit: &ledgerly_model::LedgerLine) -> BTreeSet<&str> {
+    debit
+        .bills
+        .iter()
+        .filter(|b| match b.kind {
+            BillRefKind::New | BillRefKind::Against => true,
+            BillRefKind::Advance | BillRefKind::OnAccount => false,
+        })
+        .map(|b| b.name.as_str())
+        .collect()
+}
+
 /// Rule D-02 over `books` (see [`Api::home_nudges`]).
 fn duplicate_payments(
     books: &Books,
     today: Date,
     lock: Option<Date>,
+    rule: DuplicateRule,
 ) -> Outcome<Vec<DuplicatePayment>> {
     let mut groups: BTreeMap<Key, Vec<Candidate<'_>>> = BTreeMap::new();
     for voucher in books.vouchers.values() {
@@ -298,8 +430,13 @@ fn duplicate_payments(
         let (Some(debit), None) = (debits.next(), debits.next()) else {
             continue;
         };
-        let narration = normalise(&voucher.narration);
-        if narration.is_empty() {
+        // Without the narration condition every narration is the same key.
+        let narration = if rule.match_narration {
+            normalise(&voucher.narration)
+        } else {
+            String::new()
+        };
+        if rule.match_narration && narration.is_empty() {
             continue;
         }
         let key = Key {
@@ -307,15 +444,7 @@ fn duplicate_payments(
             amount: debit.amount.amount.get(),
             narration,
         };
-        let bills = debit
-            .bills
-            .iter()
-            .filter(|b| match b.kind {
-                BillRefKind::New | BillRefKind::Against => true,
-                BillRefKind::Advance | BillRefKind::OnAccount => false,
-            })
-            .map(|b| b.name.as_str())
-            .collect();
+        let bills = bill_names(debit);
         groups
             .entry(key)
             .or_default()
@@ -333,7 +462,7 @@ fn duplicate_payments(
         for pair in group.windows(2) {
             let [a, b] = pair else { continue };
             let days_apart = (b.voucher.date - a.voucher.date).whole_days();
-            if days_apart > DUPLICATE_WINDOW_DAYS || a.bills != b.bills {
+            if days_apart > i64::from(rule.window_days) || a.bills != b.bills {
                 continue;
             }
             let payee = match (a.voucher.party, b.voucher.party) {
@@ -349,7 +478,12 @@ fn duplicate_payments(
                 payee,
                 amount: Paise::new(key.amount),
                 narration: b.voucher.narration.trim().to_owned(),
+                same_narration: {
+                    let n = normalise(&a.voucher.narration);
+                    !n.is_empty() && n == normalise(&b.voucher.narration)
+                },
                 days_apart,
+                rule,
             });
         }
     }
@@ -385,5 +519,6 @@ fn payment_ref(voucher: &Voucher, lock: Option<Date>) -> PaymentRef {
             .iter()
             .filter(|l| l.amount.side == DrCr::Cr)
             .find_map(|l| l.bank.as_ref().and_then(|b| b.bank_date)),
+        statement_line: None,
     }
 }
