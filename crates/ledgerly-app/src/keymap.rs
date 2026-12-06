@@ -40,9 +40,26 @@ const STANDARD_NAME: &str = "standard";
 /// Names of the presets that ship, in the order the keyboard map lists them.
 pub const PRESET_NAMES: [&str; 2] = [CLASSIC_NAME, STANDARD_NAME];
 
-/// The preset in use when nothing else is chosen. There is no persistence yet, so the app always
-/// uses this one; a stored choice would replace it once settings are stored.
+/// The preset in use when the open company names none (spec section 7: classic keys on by
+/// default). A company keeps its own choice in `Company::keyboard_preset` (round s35).
 pub const DEFAULT_PRESET: &str = CLASSIC_NAME;
+
+/// The name of the preset `company` uses: its own choice, or [`DEFAULT_PRESET`].
+#[must_use]
+pub fn company_preset(company: &ledgerly_model::Company) -> &str {
+    company.keyboard_preset.as_deref().unwrap_or(DEFAULT_PRESET)
+}
+
+/// Keeps `held` on the keys of the open company: the company's preset, or [`DEFAULT_PRESET`] with
+/// no company. A name that no shipped preset has leaves `held` as it is; the shell says so.
+pub fn follow_company(held: &mut Keymap, books: Option<&ledgerly_model::Books>) {
+    let wanted = books.map_or(DEFAULT_PRESET, |b| company_preset(&b.company));
+    if held.name() != wanted
+        && let Ok(keymap) = preset(wanted)
+    {
+        *held = keymap;
+    }
+}
 
 /// Keys a focused text field edits itself when Ctrl is held: select all, copy, paste, cut, undo
 /// and redo.

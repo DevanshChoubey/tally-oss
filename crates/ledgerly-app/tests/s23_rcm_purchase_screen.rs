@@ -78,6 +78,7 @@ fn company() -> Company {
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     }
 }
 

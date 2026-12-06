@@ -161,6 +161,7 @@ fn books(vouchers: Vec<Voucher>) -> Books {
             entity_kind: EntityKind::Proprietorship,
             features: Features::default(),
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         },
         masters: Masters::default(),
         vouchers: vouchers.into_iter().map(|v| (v.id, v)).collect(),

@@ -62,6 +62,7 @@ fn company_file(name: &str) -> (PathBuf, Api) {
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     };
     let api = Api::create(&path, &company, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
     (dir, api)

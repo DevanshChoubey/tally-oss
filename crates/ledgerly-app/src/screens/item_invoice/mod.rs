@@ -729,6 +729,8 @@ pub struct ItemInvoiceScreen {
     shown: draw::Shown,
     /// Ctrl+P: the voucher saved last and its print preview.
     entry_print: crate::screens::entry_print::EntryPrint,
+    /// The open company's keys (round s35): Save is read from them.
+    keymap: crate::keymap::Keymap,
     /// Alt+T: the engine's TDS or TCS working for the invoice on screen (round s27).
     tax_card: crate::screens::voucher_entry::tds_card::TdsCard,
     /// What the e-Invoice cell says about the invoice on screen.
@@ -860,6 +862,7 @@ impl ItemInvoiceScreen {
             waiting: Vec::new(),
             shown: draw::Shown::default(),
             entry_print: crate::screens::entry_print::EntryPrint::default(),
+            keymap: crate::keymap::classic(),
             tax_card: crate::screens::voucher_entry::tds_card::TdsCard::default(),
             einvoice: EInvoiceState::Unknown,
             zero_rated: None,

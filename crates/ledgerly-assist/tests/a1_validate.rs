@@ -206,6 +206,7 @@ fn books() -> Books {
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Warn,
+        keyboard_preset: None,
     };
     let mut m = Masters::default();
     for t in [

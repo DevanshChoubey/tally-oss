@@ -267,6 +267,7 @@ fn company() -> Result<Company, FixtureError> {
             post_dated: false,
         },
         negative_stock: NegativeStockPolicy::Warn,
+        keyboard_preset: None,
     })
 }
 

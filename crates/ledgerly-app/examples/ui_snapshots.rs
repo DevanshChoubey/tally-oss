@@ -277,6 +277,7 @@ fn maharashtra_company(
         entity_kind: EntityKind::Company,
         features,
         negative_stock,
+        keyboard_preset: None,
     }
 }
 
@@ -569,6 +570,8 @@ enum Fixture {
     /// The sample company with its Journal type set to "Print voucher after saving": the mock's
     /// `masters.voucher-type-alter`.
     GodavariPrintAfterSave,
+    /// The sample company on the standard desktop keys: the mock's `keys.standard-in-use`.
+    GodavariStandardKeys,
     /// The sample company with SI/0412's IRN recorded from the IRP response
     /// ([`sample_irn_response`]) and the invoice then re-dated 15 Nov, so its QR code no longer
     /// matches it: the mock's `balance-sheet.voucher-irn-mismatch`.
@@ -791,6 +794,7 @@ impl Fixture {
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
             Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
             Fixture::GodavariPrintAfterSave => Some(godavari_print_after_save_file(dir)),
+            Fixture::GodavariStandardKeys => Some(godavari_standard_keys_file(dir)),
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
@@ -950,6 +954,7 @@ impl Fixture {
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
                     | Fixture::GodavariPrintAfterSave
+                    | Fixture::GodavariStandardKeys
                     | Fixture::GodavariIrnMismatch
                     | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariEInvoicing
@@ -1115,6 +1120,7 @@ impl Fixture {
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore
             | Fixture::GodavariPrintAfterSave
+            | Fixture::GodavariStandardKeys
             | Fixture::GodavariShortStock
             | Fixture::GodavariGodowns
             | Fixture::GodavariFactory
@@ -1709,6 +1715,20 @@ fn godavari_print_after_save_file(dir: &Path) -> Api {
     match api.execute(ledgerly_api::Command::AlterVoucherType(journal)) {
         Ok(ledgerly_core::Outcome::Value(_)) => api,
         other => panic!("the journal type was not altered: {other:?}"),
+    }
+}
+
+/// The sample company whose keyboard preset is the standard desktop keys (round s35).
+fn godavari_standard_keys_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let mut company = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b.company.clone(),
+        other => panic!("no books: {other:?}"),
+    };
+    company.keyboard_preset = Some("standard".to_owned());
+    match api.alter_company(&company) {
+        Ok(ledgerly_core::Outcome::Value(())) => api,
+        other => panic!("the preset was not stored: {other:?}"),
     }
 }
 
@@ -5998,6 +6018,11 @@ fn light_shots() -> Vec<Shot> {
             .query("Keyboard map")
             .then(&[(Key::Enter, NONE)]),
         shot("keys.standard", &[palette])
+            .query("Keyboard map")
+            .then(&[(Key::Enter, NONE), (Key::Num2, NONE)]),
+        // The mock's `keys.standard-in-use` (round s35): a company on the standard keys, its tab.
+        shot("keys.standard-in-use", &[palette])
+            .on(Fixture::GodavariStandardKeys)
             .query("Keyboard map")
             .then(&[(Key::Enter, NONE), (Key::Num2, NONE)]),
         // SI/0418 to Shree Ganesh Traders as the mock's default shows: three lines, the buyer's

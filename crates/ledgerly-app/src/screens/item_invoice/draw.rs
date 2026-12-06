@@ -2439,7 +2439,7 @@ impl ItemInvoiceScreen {
             save: self.confirming_save,
             modes: self.mode_list.is_some(),
         };
-        let keys = read_keys(ui, !labels.is_empty(), escape_wanted, prompt);
+        let keys = read_keys(ui, &self.keymap, !labels.is_empty(), escape_wanted, prompt);
         let mut pop = false;
         for cmd in &keys {
             if matches!(
@@ -2508,6 +2508,7 @@ impl ItemInvoiceScreen {
             (_, InvoiceMode::AsVoucher) => tr.lit("As voucher"),
         };
         let number = self.extras.number.clone();
+        let save_key = self.keymap.shortcut_label(crate::keymap::Action::Save);
         let gate = if locked.is_none() && !busy && self.save_enabled(masters) {
             self.extras.gate.shown().clone()
         } else {
@@ -2522,7 +2523,7 @@ impl ItemInvoiceScreen {
             number.as_deref(),
             Some(subtitle.as_str()),
             |ui| {
-                let saved = crate::screens::save_gate::save_button(ui, &gate, Some("Ctrl+A"));
+                let saved = crate::screens::save_gate::save_button(ui, &gate, save_key.as_deref());
                 if saved {
                     clicks = Some(Click::Save);
                 }
@@ -2942,6 +2943,7 @@ impl Screen for ItemInvoiceScreen {
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        crate::keymap::follow_company(&mut self.keymap, ctx.books.as_ref());
         // An alteration the engine took closes the screen: back to where it was opened from.
         if self.alteration.as_ref().is_some_and(|a| a.saved) {
             return ScreenAction::Pop;

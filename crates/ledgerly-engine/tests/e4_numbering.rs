@@ -64,6 +64,7 @@ fn books(gst: bool, vouchers: Vec<Voucher>) -> Books {
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     };
     Books {
         company,
