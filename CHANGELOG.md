@@ -372,6 +372,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The 180 days of Rule 37 are counted from the day after the invoice** (round s32), as the
+  General Clauses Act s.9 reads "from": a payment on the 180th day is in time, and every invoice
+  now gets its reversal period instead of some being unsupported.
 - **Locked vouchers open for display** (round s32). Enter on a voucher inside the locked period
   shows it for display, and the Audit card says the books are locked to that date, instead of
   opening an alteration that cannot be saved.

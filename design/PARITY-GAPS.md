@@ -425,13 +425,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   bill settled by a debit note or journal leaves the amount not paid unknown (`Unsupported`).
   Round s32 audit: the T1-T4 split and the annual-return date are fields the books do not have: our
   own feature, not a missing source; it waits for a round.
-- **FIX** the count of the 180 days: "from the date of issue" may or may not count the
-  invoice day, and the General Clauses Act was not read. A payment on the disputed day, or 180 days
-  whose two possible ends fall in different tax periods, is `Unsupported`.
-  Round s32 audit: the General Clauses Act, 1897 is public (s.9 on periods "from" a day). Tried
-  2026-12-06: the official copies (indiacode.nic.in, the Act's PDF and section page, and
-  incometaxindia.gov.in) refuse automated reading (HTTP 403), and an unofficial copy is not a
-  source for a figure. It waits for the official text to be read by hand.
+- **FIXED (round s32)** the count of the 180 days: "from the date of issue" was read either way,
+  and a payment on the disputed day, or 180 days whose two possible ends fell in different tax
+  periods, was `Unsupported`. The General Clauses Act 1897 s.9(1) (indiacode.gov.in, read
+  2026-12-06; saved as claude-tmp/s32-sources/general-clauses-act-1897-s9.txt) says "from"
+  excludes the first day, and s.16(2)'s second proviso is a Central Act's text: the 180th day is
+  the invoice date plus 180, a payment on it is in time, and the reversal is in the tax period
+  after that day (`ledgerly-gst/tests/s23_itc_conditions.rs`).
 - **DELIBERATE** rounding of a proportionate reversal (Rules 37 and 42): neither rule says how it is
   rounded, so a share that is not a whole number of paise is `Unsupported`.
   Round s32 audit: neither rule gives a rounding, and any rounding chosen here could differ from the

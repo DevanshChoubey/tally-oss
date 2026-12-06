@@ -248,30 +248,39 @@ fn an_invoice_paid_in_full_in_time_is_not_reversed() {
 }
 
 #[test]
-fn a_payment_on_the_disputed_180th_day_is_unsupported() {
-    // provenance: derived — 9 July 2026 is the 180th day counting from the day after the invoice
-    // but the 181st counting the invoice day; the texts read do not say which (the General
-    // Clauses Act was not read), so a payment that day cannot be placed.
+fn a_payment_on_the_180th_day_counted_from_the_day_after_the_invoice_is_in_time() {
+    // provenance: derived — s.16(2) second proviso: "within a period of one hundred and eighty
+    // days from the date of issue of invoice"; General Clauses Act 1897 s.9(1) (indiacode.gov.in,
+    // read 2026-12-06): "from" excludes the first day. So the 180 days of a 10 January 2026
+    // invoice run 11 January to 9 July 2026 (21 + 28 + 31 + 30 + 31 + 30 + 9 = 180), and a payment
+    // in full on 9 July is in time: nothing is reversed.
     let mut inv = unpaid(date!(2026 - 01 - 10), 11_800_000, igst(1_800_000));
     inv.payments = vec![(date!(2026 - 07 - 09), Paise::new(11_800_000))];
-    assert!(matches!(
+    assert_eq!(
         rule37_reversal(&inv, ReturnCycle::Monthly).unwrap(),
-        Outcome::Unsupported(_)
-    ));
+        Outcome::Value(None)
+    );
 }
 
 #[test]
-fn when_the_two_counts_end_in_different_months_the_period_is_unsupported() {
-    // provenance: derived — invoice 2 January 2026: +180 days is 1 July, +179 days is 30 June;
-    // the tax period immediately following is August on one count and July on the other.
-    assert!(matches!(
-        rule37_reversal(
-            &unpaid(date!(2026 - 01 - 02), 11_800_000, igst(1_800_000)),
-            ReturnCycle::Monthly
-        )
-        .unwrap(),
-        Outcome::Unsupported(_)
-    ));
+fn the_180_days_end_on_the_invoice_date_plus_180_and_the_next_period_follows_that_day() {
+    // provenance: derived — General Clauses Act 1897 s.9(1): the invoice day is excluded, so the
+    // 180 days of a 2 January 2026 invoice end on 1 July 2026 (29 + 28 + 31 + 30 + 31 + 30 + 1 =
+    // 180); the tax period immediately following July is August 2026, and the whole 18,000 is
+    // reversed there.
+    let out = rule37_reversal(
+        &unpaid(date!(2026 - 01 - 02), 11_800_000, igst(1_800_000)),
+        ReturnCycle::Monthly,
+    )
+    .unwrap();
+    assert_eq!(
+        out,
+        Outcome::Value(Some(UnpaidReversal {
+            tax_period: period(date!(2026 - 08 - 01), date!(2026 - 08 - 31)),
+            unpaid: Paise::new(11_800_000),
+            reversal: igst(1_800_000),
+        }))
+    );
 }
 
 #[test]
