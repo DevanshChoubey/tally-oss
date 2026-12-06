@@ -28,7 +28,12 @@
 //!   does (On Account records "an amount without linking it to a specific invoice or bill",
 //!   <https://help.tallysolutions.com/receivables-payables-tracking-methods/>).
 //! - **Saved templates** are kept in the company (as audited settings `sheetmap.<name>`), the
-//!   help's "This Company" scope. A template for all companies is not built.
+//!   help's "This Company" scope, or for all companies (round s32): "All Companies: Saves the
+//!   template in the TallyPrime application folder"
+//!   (<https://help.tallysolutions.com/getting-started-with-importing-data-into-tallyprime/>, read
+//!   2026-12-06). Here that is the file [`SHARED_TEMPLATES_FILE`] in a folder of this computer
+//!   the caller names (the app passes its settings folder), in a format of our own; every company
+//!   lists what is in it. The two scopes are kept apart, so one name may be saved in each.
 //!
 //! - **Groups** (S23, second pass): Name and Under are both mandatory. Under is a group of the
 //!   books or of an earlier row; a primary group needs a nature (asset, liability, income or
@@ -76,6 +81,51 @@ use crate::{Api, ApiError, Command};
 
 /// The settings key prefix of a saved template.
 const TEMPLATE_PREFIX: &str = "sheetmap.";
+
+/// The file, in the folder the caller names, that holds the mapping templates saved for all
+/// companies: a JSON object of templates by name.
+pub const SHARED_TEMPLATES_FILE: &str = "sheet-templates.json";
+
+/// The templates saved for all companies in `dir`, by name. No file is no template.
+fn read_shared(dir: &Path) -> Result<BTreeMap<String, MappingTemplate>, ApiError> {
+    let path = dir.join(SHARED_TEMPLATES_FILE);
+    let bad = |reason: String| ApiError::SharedTemplates {
+        path: path.clone(),
+        reason,
+    };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) => return Err(bad(e.to_string())),
+    };
+    serde_json::from_str(&text).map_err(|e| bad(format!("not a list of templates ({e})")))
+}
+
+/// Writes `templates` to `dir`, whole: a new file is written beside the old one and renamed over
+/// it, so a failed write leaves the old list.
+fn write_shared(dir: &Path, templates: &BTreeMap<String, MappingTemplate>) -> Result<(), ApiError> {
+    let path = dir.join(SHARED_TEMPLATES_FILE);
+    let bad = |reason: String| ApiError::SharedTemplates {
+        path: path.clone(),
+        reason,
+    };
+    let json = serde_json::to_string_pretty(templates).map_err(|e| bad(e.to_string()))?;
+    std::fs::create_dir_all(dir).map_err(|e| bad(e.to_string()))?;
+    let part = dir.join(format!("{SHARED_TEMPLATES_FILE}.part"));
+    std::fs::write(&part, json).map_err(|e| bad(e.to_string()))?;
+    std::fs::rename(&part, &path).map_err(|e| bad(e.to_string()))
+}
+
+/// `Unsupported` when `template`'s name is blank or has spaces around it.
+fn unnamed(template: &MappingTemplate) -> Option<Outcome<()>> {
+    let name = template.name.trim();
+    (name.is_empty() || name != template.name).then(|| {
+        Outcome::unsupported(
+            "save mapping template",
+            "a template needs a name without leading or trailing spaces",
+        )
+    })
+}
 
 /// Where a field's values are in the sheet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1655,13 +1705,10 @@ impl Api {
         &mut self,
         template: &MappingTemplate,
     ) -> Result<Outcome<()>, ApiError> {
-        let name = template.name.trim();
-        if name.is_empty() || name != template.name {
-            return Ok(Outcome::unsupported(
-                "save mapping template",
-                "a template needs a name without leading or trailing spaces",
-            ));
+        if let Some(refused) = unnamed(template) {
+            return Ok(refused);
         }
+        let name = template.name.as_str();
         let json = serde_json::to_string(template)
             .map_err(|e| ApiError::Security(format!("the template cannot be saved: {e}")))?;
         let before = saved_templates(self)?.remove(name).unwrap_or_default();
@@ -1693,6 +1740,60 @@ impl Api {
         };
         let actor = self.actor().clone();
         self.commit_as(&[event], &actor)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// The templates saved for all companies in the folder `dir`, by name (round s32; see the
+    /// module notes). Guarded as [`Api::mapping_templates`].
+    ///
+    /// # Errors
+    /// [`ApiError::SignInRequired`]; [`ApiError::SharedTemplates`] when the file cannot be read
+    /// or is not a list of templates.
+    pub fn shared_mapping_templates(
+        &self,
+        dir: &Path,
+    ) -> Result<Outcome<Vec<MappingTemplate>>, ApiError> {
+        self.guard_signed_in()?;
+        Ok(Outcome::Value(read_shared(dir)?.into_values().collect()))
+    }
+
+    /// Saves `template` for all companies in the folder `dir`, replacing one of the same name
+    /// there; a company's own template of that name is left as it is. Allowed to whoever may
+    /// change the company's settings, as a company's template is.
+    ///
+    /// # Errors
+    /// [`ApiError::SignInRequired`] or [`ApiError::AccessDenied`]; [`ApiError::SharedTemplates`]
+    /// when the file cannot be read or written. A blank name is `Unsupported`.
+    pub fn save_shared_mapping_template(
+        &mut self,
+        dir: &Path,
+        template: &MappingTemplate,
+    ) -> Result<Outcome<()>, ApiError> {
+        self.guard_facility(Facility::CompanySettings, Action::Alter)?;
+        if let Some(refused) = unnamed(template) {
+            return Ok(refused);
+        }
+        let mut saved = read_shared(dir)?;
+        saved.insert(template.name.clone(), template.clone());
+        write_shared(dir, &saved)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// Deletes the template `name` saved for all companies in the folder `dir`. Deleting one
+    /// that is not saved does nothing.
+    ///
+    /// # Errors
+    /// As [`Api::save_shared_mapping_template`].
+    pub fn delete_shared_mapping_template(
+        &mut self,
+        dir: &Path,
+        name: &str,
+    ) -> Result<Outcome<()>, ApiError> {
+        self.guard_facility(Facility::CompanySettings, Action::Alter)?;
+        let mut saved = read_shared(dir)?;
+        if saved.remove(name).is_some() {
+            write_shared(dir, &saved)?;
+        }
         Ok(Outcome::Value(()))
     }
 }
