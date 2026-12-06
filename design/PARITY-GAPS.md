@@ -895,11 +895,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   each opens the engine's report in the report viewer (`tests/s32_ledger_breakup.rs`).
   **DELIBERATE** the product asks for the ledger after Ledger Break-up is chosen; the palette is
   the app's picker, as it is for each bank's reconciliation.
-- **FIX** in the app: more than one cost category on a line: the popup allocates to the company's
-  first category (Primary Cost Category) and has no category list. The item invoice does not open
-  cost centres; a line there is saved without them.
-  Round s32 audit: a category list is our own feature, not a missing source; it waits for a
-  round.
+- **FIX** in the app: the item invoice does not open cost centres; a line there is saved without
+  them. (Round s34: the other half of this line, more than one cost category on a line of a new
+  voucher, is the same gap as the Cost category box under voucher alteration below, now NOT BUILT
+  for its missing source: the s32 audit's "our own feature" was superseded once round s33 found
+  the product's own flow is what is undocumented. Altered lines already keep several categories.)
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
