@@ -94,9 +94,10 @@ pub enum Command {
     Currency(CurrencyCommand),
     /// Post a new voucher. The number is allocated by the engine when the type numbers vouchers.
     PostVoucher(Voucher),
-    /// Alter a voucher type (name, abbreviation, numbering); the seeded types are never created
-    /// or deleted.
+    /// Alter a voucher type (name, abbreviation, numbering); a voucher type is never deleted.
     AlterVoucherType(VoucherType),
+    /// Create a voucher type (round s32: from a masters file's import). Id 0 is numbered.
+    CreateVoucherType(VoucherType),
     /// Alter a stored voucher, matched by its id.
     AlterVoucher(Voucher),
     /// Cancel a voucher: it keeps its number and loses its amounts.
@@ -168,6 +169,10 @@ pub enum CurrencyCommand {
 ///
 /// `numbers`, when given, must be built from and kept current with `books`: voucher numbers are
 /// then read from it rather than from every voucher, with the same outcome.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one match arm per command, read top to bottom"
+)]
 pub(crate) fn run(
     cmd: Command,
     books: &Books,
@@ -238,6 +243,9 @@ pub(crate) fn run(
         }
         Command::AlterVoucherType(vt) => {
             ledgerly_engine::masters_voucher_type::alter_voucher_type(vt, books)
+        }
+        Command::CreateVoucherType(vt) => {
+            ledgerly_engine::masters_voucher_type::create_voucher_type(vt, books)
         }
         Command::AlterVoucher(v) => {
             check_alter(&v, books)?;
@@ -815,6 +823,14 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
             }
             Command::CreateCostCategory(c)
         }
+        Command::CreateVoucherType(mut vt) => {
+            if vt.id.0 == 0 {
+                vt.id = ledgerly_core::VoucherTypeId(next_id(
+                    m.voucher_types.keys().next_back().map(|k| k.0),
+                )?);
+            }
+            Command::CreateVoucherType(vt)
+        }
         Command::CreateCostCentre(mut c) => {
             if c.id.0 == 0 {
                 c.id = CostCentreId(next_id(m.cost_centres.keys().next_back().map(|k| k.0))?);
@@ -872,7 +888,7 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
 }
 
 /// The id of the master a committed `MasterCreated` event made, if it is one of the kinds a
-/// `Create*` command makes (voucher types are seeded, never created by a command).
+/// `Create*` command makes (a created voucher type is found by its name, so it has none).
 fn created_id(event: &Event) -> Option<CreatedId> {
     let Event::MasterCreated(snapshot) = event else {
         return None;

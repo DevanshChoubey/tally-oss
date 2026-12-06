@@ -166,7 +166,11 @@ fn duplicate_nudge(index: usize, pair: &DuplicatePayment, tr: &Tr) -> Nudge {
             &[("payee", pair.payee.as_deref().unwrap_or(&pair.ledger))],
         ),
         body: tr.tf(
-            "home.nudge.dup.body",
+            if pair.same_narration {
+                "home.nudge.dup.body"
+            } else {
+                "home.nudge.dup.body_any"
+            },
             &[
                 ("second", &payment_name(&pair.second, tr)),
                 ("second_date", &short_date(&pair.second, tr)),
@@ -257,4 +261,22 @@ pub fn nudges_in(figures: &HomeFigures, found: &HomeNudges, tr: &Tr) -> Vec<Nudg
         }),
     }
     out
+}
+
+/// The comparison's "Bank line" cell for one payment (`home.nudge-open`): "L03, 12 Nov 2026" when
+/// it was confirmed against line 3 of a statement, "12 Nov 2026 (statement)" when it has a bank
+/// date without a confirmed line, else "Not matched to a statement".
+#[must_use]
+pub fn bank_line_text(p: &ledgerly_api::PaymentRef, tr: &Tr) -> String {
+    match (p.bank_date, p.statement_line) {
+        (Some(d), Some(line)) => tr.tf(
+            "home.cmp.line",
+            &[
+                ("line", &format!("{line:02}")),
+                ("date", &format::date_in(d, tr)),
+            ],
+        ),
+        (Some(d), None) => tr.tf("home.cmp.statement", &[("date", &format::date_in(d, tr))]),
+        (None, _) => tr.t("home.cmp.unmatched"),
+    }
 }

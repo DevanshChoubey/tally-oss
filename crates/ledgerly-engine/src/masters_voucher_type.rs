@@ -4,8 +4,10 @@
 //! Model: TallyPrime gives a voucher type a numbering method, Prefix Details and Suffix Details,
 //! a Starting Number and a Width of Numerical Part with "Prefill with zero"
 //! (<https://help.tallysolutions.com/use-voucher-numbering-methods/>, fetched 2026-11-25). Voucher
-//! types are seeded with the company, so there is no create or delete: only an alter, which keeps
-//! the id and the base kind (the base kind is the type's behaviour). Vouchers already posted keep
+//! types are seeded with the company; an alter keeps the id and the base kind (the base kind is
+//! the type's behaviour). Round s32: a type is also created, made from one of the base kinds
+//! ("Select type of voucher", <https://help.tallysolutions.com/voucher-types-tally/>, read
+//! 2026-12-06), by an import of a masters file. There is no delete. Vouchers already posted keep
 //! their numbers; a number that no longer fits the new prefix is simply not counted by the
 //! allocator (see [`crate::numbering`]).
 
@@ -48,6 +50,50 @@ pub fn alter_voucher_type(
             "the base kind is the behaviour of a voucher type and cannot change",
         ));
     }
+    check(&vt)?;
+    if *before == vt {
+        return Ok(Outcome::Value(Vec::new()));
+    }
+    Ok(Outcome::Value(vec![Event::MasterAltered {
+        before: MasterSnapshot::VoucherType(before.clone()),
+        after: MasterSnapshot::VoucherType(vt),
+    }]))
+}
+
+/// Create a voucher type (round s32).
+///
+/// # Errors
+/// [`EngineError::Invalid`] when the id is taken, another type has the name, the name is empty, or
+/// a sales-side type's numbering breaks rule 46(b), as for [`alter_voucher_type`].
+pub fn create_voucher_type(
+    vt: VoucherType,
+    books: &Books,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    if books.masters.voucher_types.contains_key(&vt.id) {
+        return Err(invalid(
+            "id",
+            format!("voucher type id {} is taken", vt.id.0),
+        ));
+    }
+    if books
+        .masters
+        .voucher_types
+        .values()
+        .any(|t| t.name.eq_ignore_ascii_case(vt.name.trim()))
+    {
+        return Err(invalid(
+            "name",
+            format!("there is already a voucher type named {}", vt.name.trim()),
+        ));
+    }
+    check(&vt)?;
+    Ok(Outcome::Value(vec![Event::MasterCreated(
+        MasterSnapshot::VoucherType(vt),
+    )]))
+}
+
+/// The rules every voucher type meets: a name, and a GST number rule 46(b) allows.
+fn check(vt: &VoucherType) -> Result<(), EngineError> {
     if vt.name.trim().is_empty() {
         return Err(invalid("name", "a voucher type needs a name"));
     }
@@ -72,13 +118,7 @@ pub fn alter_voucher_type(
             ));
         }
     }
-    if *before == vt {
-        return Ok(Outcome::Value(Vec::new()));
-    }
-    Ok(Outcome::Value(vec![Event::MasterAltered {
-        before: MasterSnapshot::VoucherType(before.clone()),
-        after: MasterSnapshot::VoucherType(vt),
-    }]))
+    Ok(())
 }
 
 /// Whether numbers of this base kind are GST document numbers (sales-side).

@@ -240,6 +240,17 @@ pub enum ApiError {
         /// Why it is refused.
         reason: String,
     },
+    /// A setting of rule D-02 (round s32) is not one the rule takes, given or stored; nothing is
+    /// stored and a stored value is never guessed.
+    #[error("the rule setting {key} cannot be '{value}': {reason}")]
+    RuleSetting {
+        /// The setting key.
+        key: &'static str,
+        /// The value given or stored.
+        value: String,
+        /// Why it is refused.
+        reason: String,
+    },
     /// The other program's figures for the migration check could not be fetched or read.
     /// Nothing was compared and nothing was changed.
     #[error(transparent)]

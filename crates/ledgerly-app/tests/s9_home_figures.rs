@@ -15,7 +15,7 @@ use ledgerly_api::{
 use ledgerly_app::screens::home::HomeTarget;
 use ledgerly_app::screens::home::chart::{bars, caption};
 use ledgerly_app::screens::home::kpi::{cash_footnote, payables_footnote, receivables_footnote};
-use ledgerly_app::screens::home::nudge::{NudgeAction, NudgeTone, nudges};
+use ledgerly_app::screens::home::nudge::{NudgeAction, NudgeTone, bank_line_text, nudges};
 use ledgerly_core::{Outcome, Paise, Period, VoucherId};
 use time::macros::date;
 
@@ -54,6 +54,7 @@ fn pair() -> DuplicatePayment {
             date: date!(2026 - 10 - 28),
             locked: true,
             bank_date: None,
+            statement_line: None,
         },
         second: PaymentRef {
             id: VoucherId(2),
@@ -61,12 +62,15 @@ fn pair() -> DuplicatePayment {
             date: date!(2026 - 11 - 12),
             locked: false,
             bank_date: None,
+            statement_line: None,
         },
         ledger: "Electricity".to_owned(),
         payee: None,
         amount: rs(14_860),
         narration: "City Power, October bill".to_owned(),
+        same_narration: true,
         days_apart: 15,
+        rule: ledgerly_api::DuplicateRule::default(),
     }
 }
 
@@ -338,4 +342,43 @@ fn the_duplicate_nudge_names_the_payee_when_the_pair_has_one() {
             .map(|n| n.title.as_str()),
         Some("Possible double payment to City Power Distribution")
     );
+}
+
+#[test]
+fn a_duplicate_with_different_narrations_says_same_ledger_and_amount_only() {
+    // provenance: derived. Round s32: with rule D-02's "Narration must match" set to No (mock
+    // `home.adjust-rule`), the nudge for a pair with different narrations names only the ledger
+    // and the amount; the rest is the mock's third nudge as above.
+    let mut p = pair();
+    p.same_narration = false;
+    p.rule.match_narration = false;
+    let found = HomeNudges {
+        gstr1: None,
+        duplicates: Outcome::Value(vec![p]),
+    };
+    let n = nudges(
+        &figures(Outcome::Value(LateBills {
+            count: 0,
+            open: Paise::ZERO,
+        })),
+        &found,
+    );
+    assert_eq!(
+        n[0].body,
+        "PY/0316 on 12 Nov repeats PY/0304 on 28 Oct: same ledger and amount."
+    );
+}
+
+#[test]
+fn the_bank_line_cell_names_the_statement_line_and_its_date() {
+    // provenance: derived from the mock (`home.nudge-open`, row "Bank line": "L03, 12 Nov
+    // 2026"). Round s32: a payment confirmed against line 3 with a bank date of 12 Nov 2026 reads
+    // so; one with a bank date and no confirmed line keeps the date; one with neither says so.
+    let tr = ledgerly_app::i18n::Tr::default();
+    let mut p = pair().second;
+    assert_eq!(bank_line_text(&p, &tr), "Not matched to a statement");
+    p.bank_date = Some(date!(2026 - 11 - 12));
+    assert_eq!(bank_line_text(&p, &tr), "12 Nov 2026 (statement)");
+    p.statement_line = Some(3);
+    assert_eq!(bank_line_text(&p, &tr), "L03, 12 Nov 2026");
 }

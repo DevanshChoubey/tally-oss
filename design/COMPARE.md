@@ -1,6 +1,6 @@
 # App against mock
 
-1365 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1368 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -46,13 +46,13 @@
 | hc | import.refused | 0.5229 |
 | hc | gst.unpaid-bills-no-filing | 0.5230 |
 | hc | stock-summary.provisional | 0.5304 |
+| hc | home.nudge-open | 0.5305 |
 | hc | profit-and-loss.detailed | 0.5305 |
 | hc | sales-invoice.as-voucher | 0.5323 |
 | hc | ai.review.default | 0.5360 |
 | hc | sales-invoice.godown-allocation | 0.5367 |
 | hc | backup.restored | 0.5377 |
 | hc | import.pulled-again | 0.5378 |
-| hc | home.nudge-open | 0.5380 |
 | hc | tds.statement-27q | 0.5383 |
 | hc | sales-invoice.batch-allocation | 0.5404 |
 | hc | backup.upgraded | 0.5407 |
@@ -248,6 +248,7 @@
 | light | bank.ai-suggestions | 0.6124 |
 | light | ai.ai-settings.local-ready | 0.6125 |
 | dark | payroll.salary-copy | 0.6126 |
+| light | home.nudge-open | 0.6129 |
 | dark | gst.unpaid-bills | 0.6129 |
 | dark | backup.restore | 0.6129 |
 | dark | payroll.salary-tax-pay-loading | 0.6130 |
@@ -265,7 +266,6 @@
 | dark | payroll.salary-refused | 0.6166 |
 | hc | hi.gst.gstr1 | 0.6166 |
 | light | import.refused | 0.6167 |
-| light | home.nudge-open | 0.6173 |
 | light | ai.purchase-bill.ledger-lines | 0.6183 |
 | dark | import.pulled-again | 0.6191 |
 | light | import.no-company | 0.6192 |
@@ -287,6 +287,7 @@
 | light | backup.restore-refused | 0.6228 |
 | dark | ratio-analysis.default | 0.6228 |
 | hc | home.auditor | 0.6230 |
+| dark | home.nudge-open | 0.6232 |
 | light | budget-columns.group | 0.6232 |
 | dark | ai.ai-settings.local-ready | 0.6233 |
 | light | einvoice.bulk-imported | 0.6233 |
@@ -308,7 +309,6 @@
 | hc | hi.sales-invoice.default | 0.6268 |
 | hc | sales-invoice.default | 0.6268 |
 | light | sales-invoice.batch-allocation | 0.6272 |
-| dark | home.nudge-open | 0.6273 |
 | hc | ca.sheet-delete-template | 0.6274 |
 | hc | hi.home.default | 0.6275 |
 | hc | stock-summary.loading | 0.6276 |
@@ -376,6 +376,7 @@
 | hc | einvoice.settings | 0.6419 |
 | hc | tds.statement-written | 0.6421 |
 | dark | einvoice.bulk-imported | 0.6422 |
+| hc | home.adjust-rule | 0.6423 |
 | light | sales-invoice.gst-inter-state | 0.6424 |
 | hc | hi.sales-invoice.print-preview | 0.6427 |
 | light | payroll.form138-written | 0.6429 |
@@ -580,6 +581,7 @@
 | dark | godown-summary.detailed | 0.6870 |
 | hc | payroll.attendance-refused | 0.6871 |
 | hc | gst.cmp08-no-category | 0.6871 |
+| light | home.adjust-rule | 0.6874 |
 | light | ai.quick-entry.accepted | 0.6875 |
 | light | payroll.settings-view | 0.6875 |
 | dark | ca.sheet-import | 0.6875 |
@@ -638,6 +640,7 @@
 | hc | sales-invoice.create-item | 0.7014 |
 | hc | payroll.attendance-voucher | 0.7018 |
 | dark | einvoice.default | 0.7018 |
+| dark | home.adjust-rule | 0.7024 |
 | hc | debit-note.default | 0.7024 |
 | hc | security.encrypted | 0.7024 |
 | light | masters.no-match | 0.7025 |
@@ -1874,6 +1877,18 @@ SSIM 0.5304
 </tr>
 </table>
 
+## hc / home.nudge-open
+
+SSIM 0.5305
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/home.nudge-open.webp" width="480" alt="mock hc home.nudge-open"></td>
+<td><img src="app-captures/hc/home.nudge-open.webp" width="480" alt="app hc home.nudge-open"></td>
+</tr>
+</table>
+
 ## hc / profit-and-loss.detailed
 
 SSIM 0.5305
@@ -1943,18 +1958,6 @@ SSIM 0.5378
 <tr>
 <td><img src="mock-v2/captures/states/hc/import.pulled-again.webp" width="480" alt="mock hc import.pulled-again"></td>
 <td><img src="app-captures/hc/import.pulled-again.webp" width="480" alt="app hc import.pulled-again"></td>
-</tr>
-</table>
-
-## hc / home.nudge-open
-
-SSIM 0.5380
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/home.nudge-open.webp" width="480" alt="mock hc home.nudge-open"></td>
-<td><img src="app-captures/hc/home.nudge-open.webp" width="480" alt="app hc home.nudge-open"></td>
 </tr>
 </table>
 
@@ -4298,6 +4301,18 @@ SSIM 0.6126
 </tr>
 </table>
 
+## light / home.nudge-open
+
+SSIM 0.6129
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/home.nudge-open.webp" width="480" alt="mock light home.nudge-open"></td>
+<td><img src="app-captures/light/home.nudge-open.webp" width="480" alt="app light home.nudge-open"></td>
+</tr>
+</table>
+
 ## dark / gst.unpaid-bills
 
 SSIM 0.6129
@@ -4499,18 +4514,6 @@ SSIM 0.6167
 <tr>
 <td><img src="mock-v2/captures/states/light/import.refused.webp" width="480" alt="mock light import.refused"></td>
 <td><img src="app-captures/light/import.refused.webp" width="480" alt="app light import.refused"></td>
-</tr>
-</table>
-
-## light / home.nudge-open
-
-SSIM 0.6173
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/home.nudge-open.webp" width="480" alt="mock light home.nudge-open"></td>
-<td><img src="app-captures/light/home.nudge-open.webp" width="480" alt="app light home.nudge-open"></td>
 </tr>
 </table>
 
@@ -4766,6 +4769,18 @@ SSIM 0.6230
 </tr>
 </table>
 
+## dark / home.nudge-open
+
+SSIM 0.6232
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/home.nudge-open.webp" width="480" alt="mock dark home.nudge-open"></td>
+<td><img src="app-captures/dark/home.nudge-open.webp" width="480" alt="app dark home.nudge-open"></td>
+</tr>
+</table>
+
 ## light / budget-columns.group
 
 SSIM 0.6232
@@ -5015,18 +5030,6 @@ SSIM 0.6272
 <tr>
 <td><img src="mock-v2/captures/states/light/sales-invoice.batch-allocation.webp" width="480" alt="mock light sales-invoice.batch-allocation"></td>
 <td><img src="app-captures/light/sales-invoice.batch-allocation.webp" width="480" alt="app light sales-invoice.batch-allocation"></td>
-</tr>
-</table>
-
-## dark / home.nudge-open
-
-SSIM 0.6273
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/home.nudge-open.webp" width="480" alt="mock dark home.nudge-open"></td>
-<td><img src="app-captures/dark/home.nudge-open.webp" width="480" alt="app dark home.nudge-open"></td>
 </tr>
 </table>
 
@@ -5831,6 +5834,18 @@ SSIM 0.6422
 <tr>
 <td><img src="mock-v2/captures/states/dark/einvoice.bulk-imported.webp" width="480" alt="mock dark einvoice.bulk-imported"></td>
 <td><img src="app-captures/dark/einvoice.bulk-imported.webp" width="480" alt="app dark einvoice.bulk-imported"></td>
+</tr>
+</table>
+
+## hc / home.adjust-rule
+
+SSIM 0.6423
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/home.adjust-rule.webp" width="480" alt="mock hc home.adjust-rule"></td>
+<td><img src="app-captures/hc/home.adjust-rule.webp" width="480" alt="app hc home.adjust-rule"></td>
 </tr>
 </table>
 
@@ -8282,6 +8297,18 @@ SSIM 0.6871
 </tr>
 </table>
 
+## light / home.adjust-rule
+
+SSIM 0.6874
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/home.adjust-rule.webp" width="480" alt="mock light home.adjust-rule"></td>
+<td><img src="app-captures/light/home.adjust-rule.webp" width="480" alt="app light home.adjust-rule"></td>
+</tr>
+</table>
+
 ## light / ai.quick-entry.accepted
 
 SSIM 0.6875
@@ -8975,6 +9002,18 @@ SSIM 0.7018
 <tr>
 <td><img src="mock-v2/captures/states/dark/einvoice.default.webp" width="480" alt="mock dark einvoice.default"></td>
 <td><img src="app-captures/dark/einvoice.default.webp" width="480" alt="app dark einvoice.default"></td>
+</tr>
+</table>
+
+## dark / home.adjust-rule
+
+SSIM 0.7024
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/home.adjust-rule.webp" width="480" alt="mock dark home.adjust-rule"></td>
+<td><img src="app-captures/dark/home.adjust-rule.webp" width="480" alt="app dark home.adjust-rule"></td>
 </tr>
 </table>
 

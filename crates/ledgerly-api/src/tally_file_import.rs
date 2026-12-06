@@ -442,6 +442,7 @@ impl Api {
             MasterStep::CreateCostCentre(c) => (Command::CreateCostCentre(c), Applied::Created),
             MasterStep::AlterCostCentre(c) => (Command::AlterCostCentre(c), Applied::Altered),
             MasterStep::AlterStockItem(i) => (Command::AlterStockItem(i), Applied::Altered),
+            MasterStep::CreateVoucherType(vt) => (Command::CreateVoucherType(vt), Applied::Created),
         };
         if self.run(command, object.clone(), applied, summary)? {
             summary.warnings.extend(

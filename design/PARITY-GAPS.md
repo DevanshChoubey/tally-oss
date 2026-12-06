@@ -29,9 +29,19 @@ Classes:
   on, and Home says 'Marked "not a duplicate". Rule D-02 will skip this pair.'
   (`Api::mark_not_duplicate`; `ledgerly-api/tests/s9_nudges.rs`,
   `ledgerly-app/tests/s32_not_duplicate.rs`). A pair the rule does not flag is not recorded.
-- **FIX** the compare dialog has no "Adjust rule": rule D-02 has no settings to open (window,
-  narration match), and it adds a "Bank date" row in place of the mock's statement line number.
-  Our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** the compare dialog's "Adjust rule" (button and Enter, mock
+  `home.adjust-rule`): rule D-02's window (1 to 366 days, 30 by default) and "Narration must
+  match" (Yes by default) are stored with the company as audited setting changes, Ctrl+A saves and
+  refreshes the nudges, Esc goes back to the comparison. With the narration condition off, the
+  nudge, the Review row and the comparison say "same ledger and amount" for a pair whose
+  narrations differ, and the rule line names the window (`Api::duplicate_rule`,
+  `Api::set_duplicate_rule`; `ledgerly-api/tests/s9_nudges.rs`,
+  `ledgerly-app/tests/s32_adjust_rule.rs`).
+- **FIXED (round s32)** the compare dialog's "Bank line" row names the statement line a payment
+  was confirmed against, "L03, 12 Nov 2026", as the mock does; a bank date with no confirmed line
+  keeps "12 Nov 2026 (statement)" (`PaymentRef::statement_line`, from the last confirmed match).
+- **DELIBERATE** the mock's first column reads "2 Nov 2026 statement (October)", naming the
+  statement by month; statements are not named, so both columns use the line form above.
 - **FIXED (round s32)** a bank match in the queue says how long it has waited ("1 h ago" after its
   source, on Home and in the Review queue): the Api counts from the record that stored its
   statement to its own clock, in whole minutes under an hour, hours under a day, then days
@@ -1532,9 +1542,16 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - Re-importing the same file: every voucher is imported once (above); the FAQ's warning that a file
   imported "again and again" duplicates its transactions (help.tallysolutions.com/import-data-faq/,
   read 2026-11-27) is the same-company case. The file form says so under the GUID choice.
-- **FIX** voucher types named in a file are not created, a voucher of an unknown type is an
-  exception.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** a voucher type in a masters file is created: its behaviour is the type
+  its `PARENT` names ("Select type of voucher", help.tallysolutions.com/voucher-types-tally/, read
+  2026-12-06; the live pull's rule), it numbers by hand so each voucher keeps the file's number,
+  and a transactions file of that type then imports. A type made from one this build does not have
+  is an exception naming it; a type the company has by name is ignored
+  (`ledgerly-api/tests/s32_import_voucher_types.rs`).
+- **DELIBERATE** a voucher whose type is in neither the company nor an imported masters file is
+  an exception: the type's behaviour is not in a transactions file, so it is never guessed.
+- **DELIBERATE** a created type's numbering is not read from the file (the sample-xml page shows
+  no voucher-type master, so the tags are not documented); the import says so as a note.
 - Fixed in s22: a ledger created by an import under Sundry Debtors or Sundry Creditors (or a group
   under them) with no ISBILLWISEON keeps balances bill-by-bill, as one created by hand under those
   groups (help.tallysolutions.com/set-up-party-ledger/ and /sample-xml/, read 2026-11-27); an explicit
@@ -1560,11 +1577,15 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   export's own Profit & Loss A/c (under Primary, reserved) in place of the new company's, so a
   journal to it imports; an export without one keeps the new company's. Company files made before
   s22 have no Profit & Loss A/c and are not migrated.
-- **FIX** a Profit & Loss A/c renamed in the other program: a file import matches the ledger by
-  name, so a file's ledger under Primary with another name is an exception (it has no parent group
-  here), and so is each voucher that posts to it; a whole-company import refuses such a ledger
-  (LedgerWithoutGroup). Neither guesses which ledger was meant.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (s23; line updated round s32)** a Profit & Loss A/c renamed in the other program: a
+  ledger under Primary whose `RESERVEDNAME` attribute is "Profit & Loss A/c" (the export's
+  attribute, observed third party; the ledger is "grouped under the Primary group",
+  help.tallysolutions.com ledgers-and-groups page, read 2026-11-27) is the predefined ledger
+  whatever its name, in a file import (or by the GUID of an earlier import) and in a whole-company
+  import (`ledgerly-api/tests/s23_file_import.rs`, `ledgerly-tally-bridge/tests/s23_reserved_names.rs`).
+- **DELIBERATE** a ledger under Primary with another name and no reserved name or known GUID is
+  still an exception (file import) or refused (LedgerWithoutGroup): nothing in the file says it is
+  the Profit & Loss A/c, so which ledger was meant is never guessed.
 - **DELIBERATE** the trial balance shows Profit & Loss A/c as a top-level ledger line after the
   primary groups, not inside one, since it is under no group; where the other program places it in
   its own trial balance was not observed.

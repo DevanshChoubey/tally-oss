@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Adjust rule D-02** (round s32). Enter on the comparison of a possible double payment opens
+  the rule's settings: how many days apart (1 to 366) and whether the narration must match.
+  Saved with the company and listed in the audit trail. The comparison's bank row names the
+  statement line a payment was matched to.
 - **Export as PDF** (round s32). Ctrl+E on the trial balance, balance sheet, profit and loss,
   day book and a ledger writes a PDF when the file name ends in `.pdf`: the report as it prints.
 - **Back up now, Check for updates and Import 2B / IMS JSON in the palette** (round s32). Back up
@@ -29,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Command line sign-in and encrypted files** (round s32). `--user NAME --password-stdin` signs
   in to a secured company and `--vault-password-stdin` opens an encrypted one; passwords are read
   from standard input, never from the command line.
+- **Voucher types from a masters file** (round s32). A masters import creates the file's voucher
+  types from the type each is made from, so its vouchers then import.
 - **Due date or credit days on a bill reference** (round s32). A New Ref or Advance typed in a
   line's bill-wise details takes "30 days" or a due date, saved with the bill.
 - **As voucher draws the mock's head** (round s32): the date, the voucher's Reference no., the

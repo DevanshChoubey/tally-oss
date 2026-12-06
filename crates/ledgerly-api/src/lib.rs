@@ -219,7 +219,10 @@ pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
 pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};
 pub use maintenance::{VoucherCheck, verify_file};
-pub use nudges::{DuplicatePayment, Gstr1Due, HomeNudges, PaymentRef, gstr1_next_due};
+pub use nudges::{
+    DUPLICATE_NARRATION_KEY, DUPLICATE_WINDOW_KEY, DuplicatePayment, DuplicateRule, Gstr1Due,
+    HomeNudges, MAX_DUPLICATE_WINDOW, PaymentRef, gstr1_next_due,
+};
 pub use plain_invoice::PlainInvoice;
 pub use report::ExportFormat;
 pub use return_against::{InvoicedAgainst, InvoicedLine};

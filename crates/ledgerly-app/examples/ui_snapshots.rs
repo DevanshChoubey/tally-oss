@@ -4034,6 +4034,8 @@ const SHIFT_ENTER: (Key, Modifiers) = (Key::Enter, Modifiers::SHIFT);
 
 /// The title Home takes while its comparison dialog (`home.nudge-open`) is open.
 const HOME_COMPARE_TITLE: &str = "Compare vouchers";
+/// The title Home takes while rule D-02's settings (`home.adjust-rule`) are open.
+const HOME_RULE_TITLE: &str = "Rule D-02";
 
 /// Frames a fresh shell may take to show a clean Home before the run stops.
 const HOME_FRAMES_MAX: u32 = 600;
@@ -4642,6 +4644,12 @@ fn light_shots() -> Vec<Shot> {
         shot("home.nudge-open", &[])
             .click_named("Compare")
             .expect_bar("Home", "Compare vouchers"),
+        // Enter on the comparison opens rule D-02's settings (round s32).
+        shot("home.adjust-rule", &[])
+            .click_named("Compare")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect_bar("Home", "Rule D-02"),
         // Recent needs a choice first: open the balance sheet from the palette, go back, and
         // reopen the palette on the empty query (index.html:1115 lists recents there).
         shot("palette.default", &[palette])
@@ -8946,13 +8954,13 @@ impl Snapshots {
     }
 
     /// True when the shell shows a clean Home: the active tab's stack at its root, the palette
-    /// closed, Home's comparison dialog closed and no toast on screen.
+    /// closed, Home's comparison and rule dialogs closed and no toast on screen.
     fn clean_home(&self) -> bool {
         !self.shell.palette().is_open()
             && self.shell.notice().is_none()
             && self.shell.tabs().active_stack().is_some_and(|stack| {
-                stack.depth() == 1
-                    && stack.top_title(&ledgerly_app::i18n::Tr::default()) != HOME_COMPARE_TITLE
+                let title = stack.top_title(&ledgerly_app::i18n::Tr::default());
+                stack.depth() == 1 && title != HOME_COMPARE_TITLE && title != HOME_RULE_TITLE
             })
     }
 

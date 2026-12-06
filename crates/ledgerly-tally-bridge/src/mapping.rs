@@ -1703,7 +1703,7 @@ fn check_opening_is_zero(object: &str, extra: &[RawElement]) -> Result<(), MapEr
 }
 
 /// Base kind from a Tally voucher type name (names from research R1).
-fn base_kind(name: &str) -> Option<BaseVoucherKind> {
+pub(crate) fn base_kind(name: &str) -> Option<BaseVoucherKind> {
     Some(match name {
         "Contra" => BaseVoucherKind::Contra,
         "Payment" => BaseVoucherKind::Payment,

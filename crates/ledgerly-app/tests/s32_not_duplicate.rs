@@ -239,6 +239,8 @@ fn the_comparison_offers_alt_d_not_a_duplicate_in_its_key_bar() {
         keys,
         vec![
             ("Ctrl+A".to_owned(), "Open both in day book".to_owned()),
+            // Round s32: the mock's key bar gained Enter "Adjust rule" (`home.adjust-rule`).
+            ("Enter".to_owned(), "Adjust rule".to_owned()),
             ("Alt+D".to_owned(), "Not a duplicate".to_owned()),
             ("Esc".to_owned(), "Close".to_owned()),
         ]

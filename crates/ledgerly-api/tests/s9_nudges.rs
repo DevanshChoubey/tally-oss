@@ -21,7 +21,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use ledgerly_api::{Api, ApiError, Command, CommandResult, DuplicatePayment, gstr1_next_due};
+use ledgerly_api::{
+    Api, ApiError, Command, CommandResult, DuplicatePayment, DuplicateRule, gstr1_next_due,
+};
 use ledgerly_core::{
     Clock, CompanyId, Date, GroupId, LedgerId, Outcome, Paise, SignedAmount, StateCode, VoucherId,
 };
@@ -651,6 +653,60 @@ fn a_payment_matched_to_a_statement_carries_its_bank_date() {
     );
 }
 
+#[test]
+fn a_payment_matched_to_a_statement_line_carries_the_line_number() {
+    // provenance: derived from the mock (`home.nudge-open`, row "Bank line": "L03, 12 Nov 2026").
+    // Round s32: PY/2's bank line is confirmed against line 3 of a statement with a bank date of
+    // 12 Nov 2026, so its payment carries line 3 and that date; PY/1 was matched to nothing, so
+    // it carries neither.
+    let first = payment(
+        1,
+        "PY/1",
+        date!(2026 - 10 - 28),
+        POWER,
+        14_860,
+        NARRATION,
+        VoucherStatus::Regular,
+    );
+    let mut second = payment(
+        2,
+        "PY/2",
+        date!(2026 - 11 - 12),
+        POWER,
+        14_860,
+        NARRATION,
+        VoucherStatus::Regular,
+    );
+    for l in &mut second.ledger_lines {
+        if l.amount.side == ledgerly_core::DrCr::Cr {
+            l.bank = Some(Box::new(ledgerly_model::BankAllocation {
+                instrument: ledgerly_model::InstrumentKind::Neft,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            }));
+        }
+    }
+    let mut api = books("s9_nudge_bankline.ledgerly", vec![first, second]);
+    committed(
+        api.execute(Command::ConfirmBankMatch(ledgerly_model::BankMatch {
+            statement: ledgerly_core::BankStatementId(1),
+            statement_lines: vec![3],
+            vouchers: vec![VoucherId(2)],
+            kind: ledgerly_model::MatchKind::Manual,
+            bank_date: date!(2026 - 11 - 12),
+        })),
+    );
+    let found = duplicates(&api, date!(2026 - 11 - 21));
+    let d = found.first().unwrap();
+    assert_eq!((d.first.statement_line, d.first.bank_date), (None, None));
+    assert_eq!(
+        (d.second.statement_line, d.second.bank_date),
+        (Some(3), Some(date!(2026 - 11 - 12)))
+    );
+}
+
 /// Two payments rule D-02 flags (PY/1 on 28 Oct, PY/2 on 12 Nov) in a company file called `name`.
 fn flagged_pair(name: &str) -> Api {
     books(
@@ -732,4 +788,107 @@ fn a_pair_rule_d02_does_not_flag_cannot_be_marked() {
         .mark_not_duplicate(VoucherId(1), VoucherId(2), date!(2026 - 11 - 21))
         .unwrap();
     assert!(matches!(out, Outcome::Unsupported(_)), "{out:?}");
+}
+
+// ---- round s32: the rule's own settings ("Adjust rule", mock `home.adjust-rule`) ----
+
+#[test]
+fn rule_d02_settings_default_to_thirty_days_and_a_matching_narration() {
+    // provenance: derived. Rule D-02 is our own; its defaults are the rule as built before round
+    // s32 (30 days, the narration must match), so a company that never adjusts it sees the same.
+    let api = books("s32_d02_defaults.ledgerly", Vec::new());
+    assert_eq!(
+        api.duplicate_rule().unwrap(),
+        DuplicateRule {
+            window_days: 30,
+            match_narration: true,
+        }
+    );
+}
+
+#[test]
+fn a_wider_window_flags_payments_further_apart() {
+    // provenance: derived. 1 Apr and 2 May are 31 days apart (30 in April + 1): not flagged at
+    // 30 days, flagged at 31; then 45 days stays flagged and 30 again does not.
+    let r = VoucherStatus::Regular;
+    let mut api = books(
+        "s32_d02_window.ledgerly",
+        vec![
+            payment(1, "PY/1", date!(2026 - 04 - 01), POWER, 900, NARRATION, r),
+            payment(2, "PY/2", date!(2026 - 05 - 02), POWER, 900, NARRATION, r),
+        ],
+    );
+    let today = date!(2026 - 06 - 01);
+    assert_eq!(duplicates(&api, today), Vec::<DuplicatePayment>::new());
+    for (days, flagged) in [(31, true), (45, true), (30, false)] {
+        api.set_duplicate_rule(&DuplicateRule {
+            window_days: days,
+            match_narration: true,
+        })
+        .unwrap();
+        assert_eq!(!duplicates(&api, today).is_empty(), flagged, "{days} days");
+    }
+}
+
+#[test]
+fn without_the_narration_condition_different_or_empty_narrations_are_compared() {
+    // provenance: derived. Same ledger and amount, two days apart, narrations "A" and "B": not
+    // flagged while the narration must match; flagged once it need not. Two empty narrations
+    // pair up too then.
+    let r = VoucherStatus::Regular;
+    let mut api = books(
+        "s32_d02_narration.ledgerly",
+        vec![
+            payment(1, "PY/1", date!(2026 - 06 - 01), POWER, 900, "A", r),
+            payment(2, "PY/2", date!(2026 - 06 - 03), POWER, 900, "B", r),
+            payment(3, "PY/3", date!(2026 - 06 - 01), RENT, 500, "", r),
+            payment(4, "PY/4", date!(2026 - 06 - 04), RENT, 500, "", r),
+        ],
+    );
+    let today = date!(2026 - 06 - 30);
+    assert_eq!(duplicates(&api, today), Vec::<DuplicatePayment>::new());
+    api.set_duplicate_rule(&DuplicateRule {
+        window_days: 30,
+        match_narration: false,
+    })
+    .unwrap();
+    let found = duplicates(&api, today);
+    let numbers: Vec<_> = found
+        .iter()
+        .map(|d| {
+            (
+                d.first.number.clone().unwrap(),
+                d.second.number.clone().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        numbers,
+        vec![
+            ("PY/1".to_owned(), "PY/2".to_owned()),
+            ("PY/3".to_owned(), "PY/4".to_owned()),
+        ]
+    );
+    // "A" and "B" differ, and two empty narrations say nothing: neither pair has the same one.
+    assert!(found.iter().all(|d| !d.same_narration), "{found:?}");
+    assert!(
+        found
+            .iter()
+            .all(|d| !d.rule.match_narration && d.rule.window_days == 30)
+    );
+}
+
+#[test]
+fn a_window_outside_1_to_366_days_is_refused_and_nothing_changes() {
+    let mut api = books("s32_d02_bad.ledgerly", Vec::new());
+    for days in [0, 367] {
+        let err = api
+            .set_duplicate_rule(&DuplicateRule {
+                window_days: days,
+                match_narration: true,
+            })
+            .unwrap_err();
+        assert!(matches!(err, ApiError::RuleSetting { .. }), "{err:?}");
+    }
+    assert_eq!(api.duplicate_rule().unwrap().window_days, 30);
 }
