@@ -427,8 +427,8 @@ fn export_tally_xml_into_a_missing_folder_exits_2() {
     assert_eq!(exit_code(&out), 2);
 }
 
-/// S23. Provenance: derived. The command line cannot take a vault password (it has no sign-in;
-/// PARITY-GAPS NOT BUILT), so an encrypted file is refused with exit code 2 and a message that
+/// S23. Provenance: derived. Without `--vault-password-stdin` (round s32,
+/// `tests/s32_cli_sign_in.rs`) an encrypted file is refused with exit code 2 and a message that
 /// names it as encrypted, rather than read as a damaged file.
 #[test]
 fn verify_and_export_refuse_an_encrypted_file_clearly() {

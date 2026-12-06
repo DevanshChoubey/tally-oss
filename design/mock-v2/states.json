@@ -522,7 +522,7 @@
    "kind": "happy",
    "hash": "screen=sales-invoice&state=as-voucher",
    "title": "Sales invoice, as voucher",
-   "description": "Ctrl+H, As voucher: ledger lines with the CGST and SGST ledgers chosen; the engine fills the party and tax amounts."
+   "description": "Ctrl+H, As voucher: the head is the date, the voucher's Reference no., the place of supply and the party's GSTIN (no e-Invoice cell); ledger lines with the CGST and SGST ledgers chosen; the engine fills the party and tax amounts."
   },
   {
    "id": "sales-invoice.mode-list",

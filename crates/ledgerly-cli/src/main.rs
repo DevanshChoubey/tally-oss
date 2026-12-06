@@ -55,9 +55,68 @@ const EXIT_COULD_NOT_RUN: u8 = 2;
     after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run."
 )]
 struct Cli {
+    /// Sign in to a company with security control as this user; the password is read from
+    /// standard input (`--password-stdin`), never from the command line.
+    #[arg(long, global = true, value_name = "NAME")]
+    user: Option<String>,
+    /// Read the user's password (for `--user`) as one line of standard input.
+    #[arg(long, global = true)]
+    password_stdin: bool,
+    /// Read the vault password of an encrypted company file as one line of standard input; with
+    /// `--password-stdin` too, it is the first line.
+    #[arg(long, global = true)]
+    vault_password_stdin: bool,
     /// The command to run.
     #[command(subcommand)]
     command: Cmd,
+}
+
+/// How a company file is opened: the vault password of an encrypted file, and the user to sign
+/// in as with that user's password (round s32). Read once, before the command runs.
+#[derive(Default)]
+struct Credentials {
+    vault: Option<String>,
+    user: Option<(String, ledgerly_api::Password)>,
+}
+
+/// The credentials read at start (an empty set when none were asked for).
+static CREDENTIALS: std::sync::OnceLock<Credentials> = std::sync::OnceLock::new();
+
+/// Reads the passwords the flags ask for from standard input, one line each, the vault password
+/// first. A `--user` without `--password-stdin` (or the other way round) is refused: no password
+/// is ever taken from the command line.
+fn read_credentials(cli: &Cli) -> anyhow::Result<Credentials> {
+    if cli.user.is_some() != cli.password_stdin {
+        bail!(
+            "--user and --password-stdin go together: the user's password is read from standard \
+             input, never from the command line"
+        );
+    }
+    let mut lines = std::io::stdin().lines();
+    let mut next = |what: &str| -> anyhow::Result<String> {
+        match lines.next() {
+            Some(line) => Ok(line.with_context(|| format!("cannot read the {what}"))?),
+            None => bail!("standard input ended before the {what}"),
+        }
+    };
+    let vault = if cli.vault_password_stdin {
+        Some(next("vault password")?)
+    } else {
+        None
+    };
+    let user = match &cli.user {
+        Some(name) => Some((
+            name.clone(),
+            ledgerly_api::Password::new(next("user's password")?),
+        )),
+        None => None,
+    };
+    Ok(Credentials { vault, user })
+}
+
+/// The credentials of this run.
+fn credentials() -> &'static Credentials {
+    CREDENTIALS.get_or_init(Credentials::default)
 }
 
 /// The subcommands.
@@ -353,10 +412,28 @@ struct ConformanceArgs {
 fn main() -> ExitCode {
     init_tracing();
     let cli = Cli::parse();
+    match read_credentials(&cli) {
+        Ok(read) => {
+            let _first = CREDENTIALS.set(read);
+        }
+        Err(e) => {
+            eprintln!("ledgerly: {e:#}");
+            return ExitCode::from(EXIT_COULD_NOT_RUN);
+        }
+    }
     match run(&cli.command) {
         Ok(code) => code,
         Err(e) => {
             eprintln!("ledgerly: {e:#}");
+            let wants_sign_in = e
+                .chain()
+                .any(|c| matches!(c.downcast_ref::<ApiError>(), Some(ApiError::SignInRequired)));
+            if wants_sign_in && cli.user.is_none() {
+                eprintln!(
+                    "ledgerly: this company uses security control: sign in with --user NAME \
+                     --password-stdin"
+                );
+            }
             ExitCode::from(EXIT_COULD_NOT_RUN)
         }
     }
@@ -477,14 +554,28 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
 /// Opens an existing company file. A missing file is an error: opening would create one.
 fn open_company(file: &Path) -> anyhow::Result<Api> {
     ensure_company_file(file)?;
-    Api::open(file).with_context(|| format!("cannot open the company file {}", file.display()))
+    let creds = credentials();
+    let mut api = match &creds.vault {
+        Some(password) => {
+            ledgerly_api::open_vault(file, ledgerly_api::VaultSecret::Password(password))
+        }
+        None => Api::open(file),
+    }
+    .with_context(|| format!("cannot open the company file {}", file.display()))?;
+    if let Some((name, password)) = &creds.user {
+        api.sign_in(name, password)
+            .with_context(|| format!("cannot sign in to {} as {name}", file.display()))?;
+    }
+    Ok(api)
 }
 
 /// Opens an existing company file for a command that changes it: a file made by an older build
 /// is backed up and upgraded first (`Api::open_and_upgrade`), and what was done is printed.
 fn open_company_for_changes(file: &Path) -> anyhow::Result<Api> {
     ensure_company_file(file)?;
-    let (api, upgrade) = Api::open_and_upgrade(file)
+    let mut api = open_company(file)?;
+    let upgrade = api
+        .upgrade()
         .with_context(|| format!("cannot open the company file {}", file.display()))?;
     if let Some(report) = upgrade {
         eprintln!(
@@ -554,8 +645,13 @@ fn check_file(args: &CheckFileArgs) -> anyhow::Result<ExitCode> {
 
 fn verify(file: &Path, certificate: Option<&Path>) -> anyhow::Result<ExitCode> {
     ensure_company_file(file)?;
-    let report = verify_file(file)
-        .with_context(|| format!("cannot read the company file {}", file.display()))?;
+    let report = match &credentials().vault {
+        Some(password) => {
+            ledgerly_api::verify_vault_file(file, ledgerly_api::VaultSecret::Password(password))
+        }
+        None => verify_file(file),
+    }
+    .with_context(|| format!("cannot read the company file {}", file.display()))?;
     print!("{}", report.certificate());
     if let Some(out) = certificate {
         let label = file.file_name().map_or_else(
@@ -935,7 +1031,7 @@ fn export_tally_xml(args: &TallyXmlArgs) -> anyhow::Result<ExitCode> {
     let outcome = match api.export_tally_xml(&args.dir) {
         Ok(outcome) => outcome,
         Err(e) if matches!(e, ApiError::SignInRequired | ApiError::AccessDenied(_)) => bail!(
-            "{e}; this company uses security control, so export it from the app after signing in"
+            "{e}; this company uses security control: sign in with --user NAME --password-stdin"
         ),
         Err(e) => return Err(anyhow!(e).context("the XML export failed")),
     };

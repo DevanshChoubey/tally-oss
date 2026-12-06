@@ -18,6 +18,11 @@
 //!   run at a set time "even when TallyPrime is closed"; Ledgerly runs no background service.
 //! - There is no "Once" frequency (it needs a set time) and no incremental method: every backup is
 //!   a whole, verified copy.
+//! - Round s32: a Weekly schedule may name days of the week and a Monthly one dates of the month
+//!   ("For Weekly or Monthly schedules, you can select multiple days of the week or multiple dates
+//!   of the month as needed", the local-backup page, read 2026-12-06). The backup is then due once
+//!   a chosen day or date has come since the day of the last scheduled backup; a chosen date the
+//!   month does not have is its last day. With none chosen the rule above stands.
 //! - Restore never replaces an existing company file (TallyPrime offers Skip or Replace): it
 //!   writes a new file, and the audit chain of the restored file is verified first.
 //!
@@ -43,6 +48,13 @@ pub const BACKUP_FOLDER_KEY: &str = "backup.folder";
 pub const BACKUP_FREQUENCY_KEY: &str = "backup.frequency";
 /// The setting key of the number of scheduled backups kept.
 pub const BACKUP_KEEP_KEY: &str = "backup.keep";
+
+/// The setting key of the days of the week a weekly backup runs on (`monday,thursday`; empty for
+/// seven days after the last).
+pub const BACKUP_WEEKDAYS_KEY: &str = "backup.weekdays";
+/// The setting key of the dates of the month a monthly backup runs on (`1,15`; empty for one month
+/// after the last).
+pub const BACKUP_DATES_KEY: &str = "backup.dates";
 
 /// TallyPrime's default "No. of Restorable Versions".
 pub const DEFAULT_KEEP: u16 = 7;
@@ -105,6 +117,56 @@ impl Default for BackupSettings {
             keep: DEFAULT_KEEP,
         }
     }
+}
+
+/// The days a weekly schedule and the dates a monthly schedule run on (round s32).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BackupDays {
+    /// Days of the week for [`BackupFrequency::Weekly`], in the order chosen; empty: seven days
+    /// after the last scheduled backup.
+    pub weekdays: Vec<time::Weekday>,
+    /// Dates of the month (1 to 31) for [`BackupFrequency::Monthly`]; empty: one calendar month
+    /// after the last scheduled backup.
+    pub dates: Vec<u8>,
+}
+
+/// Reads typed dates of the month: numbers from 1 to 31 separated by commas, sorted and without
+/// repeats; empty text is no dates. `None` when any part is not such a number.
+#[must_use]
+pub fn parse_backup_dates(text: &str) -> Option<Vec<u8>> {
+    let mut dates = Vec::new();
+    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let date = part.parse::<u8>().ok().filter(|d| (1..=31).contains(d))?;
+        dates.push(date);
+    }
+    dates.sort_unstable();
+    dates.dedup();
+    Some(dates)
+}
+
+/// The stored word of a day of the week.
+fn weekday_word(day: time::Weekday) -> &'static str {
+    match day {
+        time::Weekday::Monday => "monday",
+        time::Weekday::Tuesday => "tuesday",
+        time::Weekday::Wednesday => "wednesday",
+        time::Weekday::Thursday => "thursday",
+        time::Weekday::Friday => "friday",
+        time::Weekday::Saturday => "saturday",
+        time::Weekday::Sunday => "sunday",
+    }
+}
+
+/// The day of the week a stored word names.
+fn weekday_from_word(word: &str) -> Option<time::Weekday> {
+    let mut day = time::Weekday::Monday;
+    for _ in 0..7 {
+        if weekday_word(day) == word {
+            return Some(day);
+        }
+        day = day.next();
+    }
+    None
 }
 
 /// A backup that was taken.
@@ -185,6 +247,64 @@ impl Api {
         self.change_setting(BACKUP_FOLDER_KEY, &folder)?;
         self.change_setting(BACKUP_FREQUENCY_KEY, settings.frequency.word())?;
         self.change_setting(BACKUP_KEEP_KEY, &settings.keep.to_string())?;
+        Ok(())
+    }
+
+    /// The stored days of a weekly schedule and dates of a monthly one; none when never stored.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the audit log cannot be read; [`ApiError::BackupSetting`] when a
+    /// stored day or date is not one this build reads.
+    pub fn backup_days(&self) -> Result<BackupDays, ApiError> {
+        let mut days = BackupDays::default();
+        if let Some(text) = self.setting(BACKUP_WEEKDAYS_KEY)? {
+            for word in text.split(',').filter(|w| !w.is_empty()) {
+                let day = weekday_from_word(word).ok_or_else(|| ApiError::BackupSetting {
+                    key: BACKUP_WEEKDAYS_KEY,
+                    value: text.clone(),
+                    reason: format!("this build does not know the day {word:?}"),
+                })?;
+                days.weekdays.push(day);
+            }
+        }
+        if let Some(text) = self.setting(BACKUP_DATES_KEY)? {
+            days.dates = parse_backup_dates(&text).ok_or_else(|| ApiError::BackupSetting {
+                key: BACKUP_DATES_KEY,
+                value: text.clone(),
+                reason: "dates of the month must be from 1 to 31".to_owned(),
+            })?;
+        }
+        Ok(days)
+    }
+
+    /// Stores the days of a weekly schedule and the dates of a monthly one, each as one audited
+    /// setting change.
+    ///
+    /// # Errors
+    /// [`ApiError::BackupSetting`] when a date is not from 1 to 31 (nothing is stored);
+    /// [`ApiError::Store`] when the change cannot be written.
+    pub fn set_backup_days(&mut self, days: &BackupDays) -> Result<(), ApiError> {
+        if let Some(bad) = days.dates.iter().find(|d| !(1..=31).contains(*d)) {
+            return Err(ApiError::BackupSetting {
+                key: BACKUP_DATES_KEY,
+                value: bad.to_string(),
+                reason: "dates of the month must be from 1 to 31".to_owned(),
+            });
+        }
+        let weekdays = days
+            .weekdays
+            .iter()
+            .map(|d| weekday_word(*d))
+            .collect::<Vec<_>>()
+            .join(",");
+        let dates = days
+            .dates
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        self.change_setting(BACKUP_WEEKDAYS_KEY, &weekdays)?;
+        self.change_setting(BACKUP_DATES_KEY, &dates)?;
         Ok(())
     }
 
@@ -270,7 +390,13 @@ impl Api {
         let last = list_backups(&folder, self.store().path())?
             .into_iter()
             .find(|b| b.kind == BackupKind::Scheduled);
-        Ok(is_due(settings.frequency, last.as_ref(), self.clock()))
+        let days = self.backup_days()?;
+        Ok(is_due(
+            settings.frequency,
+            &days,
+            last.as_ref(),
+            self.clock(),
+        ))
     }
 
     /// Takes the scheduled backup when it is due, then removes the oldest scheduled backups so
@@ -317,8 +443,13 @@ fn parse_keep(text: &str) -> Option<u16> {
         .filter(|n| (1..=MAX_KEEP).contains(n))
 }
 
-/// Whether a scheduled backup is due at `clock`'s time, given the last one.
-fn is_due(frequency: BackupFrequency, last: Option<&BackupFile>, clock: Clock) -> bool {
+/// Whether a scheduled backup is due at `clock`'s time, given the last one and the chosen days.
+fn is_due(
+    frequency: BackupFrequency,
+    days: &BackupDays,
+    last: Option<&BackupFile>,
+    clock: Clock,
+) -> bool {
     let now = clock.now();
     let Some(last) = last else {
         return !matches!(frequency, BackupFrequency::Off);
@@ -326,11 +457,60 @@ fn is_due(frequency: BackupFrequency, last: Option<&BackupFile>, clock: Clock) -
     let next = match frequency {
         BackupFrequency::Off => return false,
         BackupFrequency::Daily => last.taken_at.checked_add(time::Duration::days(1)),
+        BackupFrequency::Weekly if !days.weekdays.is_empty() => {
+            return chosen_day_since(india_date(last.taken_at), india_date(now), |d| {
+                days.weekdays.contains(&d.weekday())
+            });
+        }
         BackupFrequency::Weekly => last.taken_at.checked_add(time::Duration::days(7)),
+        BackupFrequency::Monthly if !days.dates.is_empty() => {
+            return chosen_day_since(india_date(last.taken_at), india_date(now), |d| {
+                let last_day = d.month().length(d.year());
+                days.dates
+                    .iter()
+                    .any(|&chosen| chosen.min(last_day) == d.day())
+            });
+        }
         BackupFrequency::Monthly => add_month(last.taken_at),
     };
     // A time that cannot be computed is far in the future: not due.
     next.is_some_and(|next| now >= next)
+}
+
+/// India Standard Time, UTC+05:30: the time the backups screen shows a backup's time in.
+const INDIA: time::UtcOffset = match time::UtcOffset::from_hms(5, 30, 0) {
+    Ok(offset) => offset,
+    Err(_) => time::UtcOffset::UTC,
+};
+
+/// The calendar day of `at` in India, the day a chosen day of the week or date is counted on.
+/// (Only an instant at the edge of the calendar has no Indian day; its own day is used.)
+fn india_date(at: time::OffsetDateTime) -> time::Date {
+    at.checked_to_offset(INDIA)
+        .map_or(at.date(), time::OffsetDateTime::date)
+}
+
+/// Whether a day after `last` and up to `today` is a chosen one. Every chosen day or date comes
+/// round within 62 days, so a longer gap is always due.
+fn chosen_day_since(
+    last: time::Date,
+    today: time::Date,
+    chosen: impl Fn(time::Date) -> bool,
+) -> bool {
+    let mut day = today;
+    for _ in 0..62 {
+        if day <= last {
+            return false;
+        }
+        if chosen(day) {
+            return true;
+        }
+        match day.previous_day() {
+            Some(previous) => day = previous,
+            None => return false,
+        }
+    }
+    true
 }
 
 /// The same day and time one calendar month later; a day the next month does not have becomes

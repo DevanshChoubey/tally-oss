@@ -577,13 +577,16 @@ fn as_voucher_lists_the_engine_s_round_off_as_its_own_row() {
     );
 }
 
-/// Round s32: as voucher, the head is the date, the place of supply and the party's GSTIN, as
-/// the mock's `sales-invoice.as-voucher` (index.html `asVoucherSheet`) draws it: no Buyer's order
-/// no. and no e-Invoice cell, and Enter goes from the place of supply to the first ledger line.
+/// Round s32: as voucher, the head is the date, the voucher's Reference no., the place of supply
+/// and the party's GSTIN, as the mock's `sales-invoice.as-voucher` draws it: the reference is the
+/// product's voucher "Reference No." (F12 "Provide Supplier Inv/Ref No. and Date" shows it in all
+/// vouchers, Ctrl+I in one), not the item invoice's Buyer's order no., and there is no e-Invoice
+/// cell. Enter goes from the place of supply to the reference, then to the first ledger line.
 /// The other modes keep both cells (`sales-invoice.default`).
-// provenance: derived from the mock state named above.
+// provenance: derived from help.tallysolutions.com/tally-prime/accounting/accounting-faq/ (read
+// 2026-12-06, "How can I add Reference No. during voucher entry?") and the mock state above.
 #[test]
-fn as_voucher_has_no_buyers_order_or_e_invoice_cell_and_enter_skips_to_the_lines() {
+fn as_voucher_has_a_reference_no_and_no_e_invoice_cell() {
     let (_api, books) = setup("s32_vch_head.ledgerly");
     let m = &books.masters;
     let mut s = open(&books);
@@ -613,12 +616,15 @@ fn as_voucher_has_no_buyers_order_or_e_invoice_cell_and_enter_skips_to_the_lines
     );
     choose(&mut s, InvoiceMode::AsVoucher);
     frames(&mut s, &mut app, &ctx, RawInput::default());
+    assert!(s.field_rect("Reference no.").is_some());
     assert_eq!(s.field_rect("Buyer's order no."), None);
     assert_eq!(s.field_rect("e-Invoice"), None);
     assert!(s.field_rect("Place of supply").is_some());
     s.set_party_text("sharma");
     s.submit(m);
     "27".clone_into(&mut s.draft_mut().place_text);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Reference);
     s.submit(m);
     assert_eq!(s.focus(), Field::Ledger(0));
 }

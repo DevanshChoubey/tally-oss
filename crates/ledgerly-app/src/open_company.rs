@@ -77,3 +77,14 @@ pub fn open_company_noted(path: &Path) -> Result<Api, String> {
 pub fn take_pending() -> Option<OpenNote> {
     PENDING.lock().ok().and_then(|mut slot| slot.take())
 }
+
+/// Closes a company (round s32): takes its scheduled backup when one is due, then lets the file
+/// go. The backup runs on the company's own thread after any job already queued, and this returns
+/// once the thread has ended. A backup that fails here has no screen left to show it; the next
+/// open tries again (the schedule is still due) and says why if it fails then.
+pub fn close_company(worker: crate::worker::ApiWorker) {
+    // The answer is not waited for: dropping the worker below waits for the thread, which runs
+    // every queued job first.
+    let _backup = worker.run(|api| api.run_scheduled_backup().is_ok());
+    drop(worker);
+}

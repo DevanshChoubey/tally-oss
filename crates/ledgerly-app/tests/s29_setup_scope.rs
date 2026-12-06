@@ -255,3 +255,29 @@ fn the_company_step_waits_for_a_type() {
     assert_eq!(w.bar_name(), "Setup, step 2 of 5");
     assert!(shown.contains("Choose\u{2026}"), "Type is empty: {shown}");
 }
+
+/// Round s32: the Features step says F11 changes the features later, as the mock's step does
+/// ("Turn on only what you use. Each one adds fields and screens. F11 changes this later.",
+/// `index.html` setup `features`). F11 opens the open company's details with its Features card
+/// (round s30, `tests/s30_company_details.rs`; the product's F11 Features,
+/// <https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-05).
+#[test]
+fn the_features_step_says_f11_changes_them_later() {
+    set_ai_enabled(false);
+    let mut w = Wizard::new();
+    w.frame(vec![]);
+    w.frame(vec![]);
+    for e in company_script() {
+        w.frame(vec![e]);
+    }
+    w.frame(vec![]);
+    w.frame(vec![enter()]);
+    w.frame(vec![]);
+    let features = w.frame(vec![]);
+    assert_eq!(w.bar_name(), "Setup, step 3 of 5");
+    assert!(features.iter().any(|t| t == "F11"), "{features:?}");
+    assert!(
+        features.iter().any(|t| t.contains("changes this later.")),
+        "{features:?}"
+    );
+}

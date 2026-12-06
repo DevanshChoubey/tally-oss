@@ -1496,6 +1496,14 @@ impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
     }
+
+    /// The window is closing: the open company is closed, which takes its due scheduled backup
+    /// (round s32).
+    fn on_exit(&mut self) {
+        if let Some(worker) = self.app_ctx.api.take() {
+            crate::open_company::close_company(worker);
+        }
+    }
 }
 
 /// Opens the main window and runs the app until it is closed.

@@ -479,7 +479,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.no-gst-as-voucher","kind":"happy","hash":"screen=sales-invoice&state=no-gst-as-voucher","title":"Sales as voucher, company without GST","description":"Round s27: Sahyadri Hardware Stores has GST off. As voucher: the party on line 1 (Dr) and the sales ledger under Cr with its amount; no place of supply, no party GSTIN and no tax ledgers. The engine fills the party for the sum of the lines."},
  {"id":"sales-invoice.b2c","kind":"happy","hash":"screen=sales-invoice&state=b2c","title":"Sales invoice, unregistered buyer","description":"Cash sale to an unregistered buyer: B2C, no GSTIN, e-invoice not applicable."},
  {"id":"sales-invoice.einvoice-not-ready","kind":"happy","hash":"screen=sales-invoice&state=einvoice-not-ready","title":"Sales invoice, e-invoice not ready","description":"A registered buyer whose address has no PIN code: the e-Invoice cell says what the JSON still needs, in the schema's words; nothing is guessed."},
- {"id":"sales-invoice.as-voucher","kind":"happy","hash":"screen=sales-invoice&state=as-voucher","title":"Sales invoice, as voucher","description":"Ctrl+H, As voucher: ledger lines with the CGST and SGST ledgers chosen; the engine fills the party and tax amounts."},
+ {"id":"sales-invoice.as-voucher","kind":"happy","hash":"screen=sales-invoice&state=as-voucher","title":"Sales invoice, as voucher","description":"Ctrl+H, As voucher: the head is the date, the voucher's Reference no., the place of supply and the party's GSTIN (no e-Invoice cell); ledger lines with the CGST and SGST ledgers chosen; the engine fills the party and tax amounts."},
  {"id":"sales-invoice.mode-list","kind":"happy","hash":"screen=sales-invoice&state=mode-list","title":"Sales invoice, change mode","description":"Ctrl+H opens the list of modes: Item Invoice, Accounting Invoice, As Voucher; Enter or a click picks one."},
  {"id":"sales-invoice.item-list","kind":"happy","hash":"screen=sales-invoice&state=item-list","title":"Sales invoice, item list open","description":"Type-ahead over item masters with HSN, rate, GST and stock; Alt+C creates a new item."},
  {"id":"sales-invoice.create-item","kind":"happy","hash":"screen=sales-invoice&state=create-item","title":"Sales invoice, create stock item","description":"Alt+C on an item field: the stock item's own form on top of the invoice, with the typed name; saved, the item goes on the line."},
@@ -1952,6 +1952,9 @@ function asVoucherSheet(){
     `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">As voucher ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   <div class="card vsheet" id="sheet"><div class="vhead">
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <!-- s32: the voucher's Reference No. (F12 "Provide Supplier Inv/Ref No. and Date", or Ctrl+I for one voucher:
+         help.tallysolutions.com/tally-prime/accounting/accounting-faq/, read 2026-12-06). -->
+    <div class="fld"><label>Reference no.</label><input value="SGT/PO/1131" aria-label="Reference no."></div>
     <div class="fld"><label>Place of supply</label><div class="ro">${p.st} ${STATES[p.st]}</div></div>
     <div class="fld"><label>Party GSTIN</label><div class="ro">${p.gstin} ${badge('Check OK','b-ok','check')}</div></div></div>
    <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>${body}
