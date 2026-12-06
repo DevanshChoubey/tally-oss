@@ -771,6 +771,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"journal.discard-ask","kind":"happy","hash":"screen=journal&state=discard-ask","title":"Journal, discard question","description":"Esc on a changed voucher: discard it or keep editing. Every voucher screen asks the same."},
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
  {"id": "journal.bill-wise", "kind": "happy", "hash": "screen=journal&state=bill-wise", "title": "Journal, bill-wise details", "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."},
+ {"id":"contra.alter-forex","kind":"happy","hash":"screen=contra&state=alter-forex","title":"Contra alteration in dollars","description":"Enter on CT/0022 of the forex sample: the contra opens with the Dollar Account's amount as it was typed, $500 @ 82. The rate typed again as 83 makes it worth 41,500.00, and the Saptagiri line is typed to match. Ctrl+A saves under the same number with the dollar amount and its new rate."},
  {"id": "contra.default", "kind": "happy", "hash": "screen=contra&state=default", "title": "Contra, cash to bank", "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."},
  {"id": "contra.bank-details", "kind": "happy", "hash": "screen=contra&state=bank-details", "title": "Contra, bank details", "description": "Enter on the amount of a bank line opens its Bank Allocations: transaction type, Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."},
  {"id": "contra.forex", "kind": "happy", "hash": "screen=contra&state=forex", "title": "Contra, dollars into the Dollar Account", "description": "$500 bought at 82 into the Dollar Account, kept in USD: the amount is typed with its symbol and rate, and the line is worth 41,000.00, from Saptagiri Commercial Bank A/c."},
@@ -4459,9 +4460,28 @@ function forexContra(){
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${inr(R(41000))}</span></div></div></div></div>
   </div>`;
 }
+/* contra.alter-forex (round s33): CT/0022 of the forex sample (12-11-2026: Dollar Account Dr $500 at 82 = 41,000.00, from
+   Saptagiri Commercial Bank A/c, no narration) opened with Enter in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). Its foreign amount opens as it is typed
+   on a new voucher, with the symbol and the rate (the currency FAQ,
+   help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/, read 2026-11-30). The rate typed again:
+   $500 @ 83 = 500 x 83 = 41,500.00; the Saptagiri line typed to 41,500.00. */
+function contraAlterForex(){
+  return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Contra alteration CT/0022']],`Contra alteration <span class="t2" style="font-weight:500">CT/0022</span>`,'Altering the saved voucher of 12-11-2026 · Ctrl+A saves the change; the number stays',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">12 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Account</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td><input value="Dollar Account" aria-label="Account"></td><td class="t2">Dr</td><td class="t2">Bank Accounts</td><td><input class="num" value="$500 @ 83" aria-label="Amount"></td></tr>
+    <tr><td class="n">2</td><td><input value="Saptagiri Commercial Bank A/c" aria-label="Account"></td><td class="t2">Cr</td><td class="t2">Bank Accounts</td><td><input class="num" value="${inr(R(41500))}" aria-label="Amount"></td></tr>
+    <tr><td class="n">3</td><td><input placeholder="Next account, or Enter on empty to finish" aria-label="Account"></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div><div class="meta">Opened as typed: $500 @ 82. $500 @ 83 is worth 500 x 83 = ${inr(R(41500))}. Debit and credit agree.</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${inr(R(41500))}</span></div></div></div></div>
+  </div>`;
+}
 SCREENS.contra = {title:'Contra',default:'default',
  render(st){
   if(st==='forex')return forexContra();
+  if(st==='alter-forex')return contraAlterForex();
   const bad = st==='validation-error';
   /* contra.bank-details (round s32): Enter on the amount of a bank line opens its Bank Allocations: transaction type,
      Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06). A cash deposit
@@ -4478,10 +4498,10 @@ SCREENS.contra = {title:'Contra',default:'default',
   </div>${bankPop}`;
  },
  mount(){const i=$('.lines input');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('CT/0022 saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter-forex'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Contra CT/0022 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false}if(k==='Ctrl+A'||k==='Ctrl+S'){toast('CT/0022 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(st){if(st==='bank-details')return [['','Bank details'],['Enter','Next field'],['Esc','Close']];return [['','Contra'],['Enter','Next field'],['Alt+C','Create account'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter-forex'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter-forex')return [['','Contra alteration CT/0022'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='bank-details')return [['','Bank details'],['Enter','Next field'],['Esc','Close']];return [['','Contra'],['Enter','Next field'],['Alt+C','Create account'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* stock-journal (round s25): the stock journal (help.tallysolutions.com/stock-journal/, read 2026-11-29) has a Source

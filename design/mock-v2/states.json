@@ -2562,6 +2562,13 @@
    "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."
   },
   {
+   "id": "contra.alter-forex",
+   "kind": "happy",
+   "hash": "screen=contra&state=alter-forex",
+   "title": "Contra alteration in dollars",
+   "description": "Enter on CT/0022 of the forex sample: the contra opens with the Dollar Account's amount as it was typed, $500 @ 82. The rate typed again as 83 makes it worth 41,500.00, and the Saptagiri line is typed to match. Ctrl+A saves under the same number with the dollar amount and its new rate."
+  },
+  {
    "id": "contra.default",
    "kind": "happy",
    "hash": "screen=contra&state=default",
