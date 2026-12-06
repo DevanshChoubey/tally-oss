@@ -117,6 +117,11 @@ impl TdsCard {
         self.open = !self.open;
     }
 
+    /// Whether Alt+T has the card open.
+    pub(crate) fn is_open(&self) -> bool {
+        self.open
+    }
+
     /// Whether the company has TDS or TCS details, once the engine has said.
     pub(crate) fn enabled(&self) -> bool {
         self.enabled.is_some_and(|e| e.tds || e.tcs)

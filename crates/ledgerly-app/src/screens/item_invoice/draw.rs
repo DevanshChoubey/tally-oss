@@ -3096,9 +3096,10 @@ impl ItemInvoiceScreen {
                     a.checking = None;
                     a.faithful = Some(match compute::to_result(reply) {
                         GstResult::Computed(block) => {
+                            let base = a.typed.as_ref().unwrap_or(&a.stored);
                             let untouched =
-                                super::alter::merged(&a.stored, with_engine_lines(opened, &block));
-                            super::alter::faithful(&a.stored, &untouched)
+                                super::alter::merged(base, with_engine_lines(opened, &block));
+                            super::alter::faithful(base, &untouched)
                         }
                         GstResult::Unsupported(u) => Err(u.reason),
                         GstResult::Failed(m) => Err(m),

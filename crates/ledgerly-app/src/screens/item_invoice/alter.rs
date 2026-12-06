@@ -40,6 +40,10 @@ pub(super) const WHAT: &str = "altering this invoice on the invoice screen";
 pub(super) struct InvoiceAlteration {
     /// The voucher as stored.
     pub(super) stored: Voucher,
+    /// The voucher as typed, for one that carries TDS or TCS: the stored voucher without the
+    /// duty lines and working saving added (round s34). The untouched draft is checked against
+    /// it, and saving works the tax out again.
+    pub(super) typed: Option<Voucher>,
     /// The draft as it opened, so Esc on it leaves without asking.
     pub(super) opened: InvoiceDraft,
     /// Whether the engine gives the stored lines for the opened draft: `None` until it answered,

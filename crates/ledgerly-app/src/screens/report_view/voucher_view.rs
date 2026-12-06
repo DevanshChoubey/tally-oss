@@ -431,6 +431,9 @@ pub struct VoucherViewScreen {
     alter: Alter,
     /// The voucher as typed, asked of the engine for a voucher with TDS or TCS (round s33).
     typed_call: Option<Ticket<Result<Outcome<ledgerly_model::Voucher>, String>>>,
+    /// Whether the voucher asked for as typed opens on the invoice screen (round s34), not the
+    /// entry screen.
+    typed_on_invoice: bool,
 }
 
 /// Whether the screen was opened to alter its voucher, and how that went (round s32).
@@ -668,6 +671,7 @@ impl VoucherViewScreen {
             preclose_said: None,
             alter: Alter::No,
             typed_call: None,
+            typed_on_invoice: false,
         }
     }
 
@@ -716,6 +720,13 @@ impl VoucherViewScreen {
         };
         let opened = match alteration_screen_of(books, self.id) {
             AlterOn::Invoice => {
+                if let Some(stored) = books.vouchers.get(&self.id)
+                    && crate::screens::voucher_entry::carries_tax_at_source(stored, &books.masters)
+                {
+                    self.typed_on_invoice = true;
+                    self.ask_typed(ctx);
+                    return None;
+                }
                 crate::screens::item_invoice::ItemInvoiceScreen::alter(books, self.id, fy)
                     .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
             }
@@ -723,6 +734,7 @@ impl VoucherViewScreen {
                 if let Some(stored) = books.vouchers.get(&self.id)
                     && crate::screens::voucher_entry::carries_tax_at_source(stored, &books.masters)
                 {
+                    self.typed_on_invoice = false;
                     self.ask_typed(ctx);
                     return None;
                 }
@@ -773,8 +785,8 @@ impl VoucherViewScreen {
         self.alter = Alter::Asking;
     }
 
-    /// Takes the engine's answer to [`Self::ask_typed`]: the entry screen's alteration of the
-    /// voucher as typed, or the reason it opens for display only.
+    /// Takes the engine's answer to [`Self::ask_typed`]: the invoice or entry screen's alteration
+    /// of the voucher as typed, or the reason it opens for display only.
     fn typed_answer(&mut self, ctx: &AppCtx) -> Option<ScreenAction> {
         let books = ctx.books.as_ref()?;
         let answer = match self.typed_call.as_mut().map(Ticket::poll) {
@@ -790,17 +802,25 @@ impl VoucherViewScreen {
             start: books.company.fy_start,
         };
         let opened = match answer {
+            Ok(Outcome::Value(typed)) if self.typed_on_invoice => {
+                crate::screens::item_invoice::ItemInvoiceScreen::alter_as_typed(
+                    books, self.id, fy, &typed,
+                )
+                .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
+                .map_err(|e| e.to_string())
+            }
             Ok(Outcome::Value(typed)) => {
                 crate::screens::voucher_entry::VoucherEntryScreen::alter_as_typed(
                     books, self.id, fy, &typed,
                 )
+                .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
                 .map_err(|e| e.to_string())
             }
             Ok(Outcome::Unsupported(u)) => Ok(Outcome::Unsupported(u)),
             Err(e) => Err(e),
         };
         match opened {
-            Ok(Outcome::Value(screen)) => Some(ScreenAction::Replace(Box::new(screen))),
+            Ok(Outcome::Value(screen)) => Some(ScreenAction::Replace(screen)),
             Ok(Outcome::Unsupported(u)) => {
                 self.alter = Alter::Refused(u.reason);
                 None

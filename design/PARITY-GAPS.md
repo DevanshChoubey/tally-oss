@@ -1729,10 +1729,17 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   round s33 DELIBERATE reasons (a stat payment or a later bill holds their tax). One saved with a
   party, place of supply or reference, invoice details the entry screen does not show, is still
   refused with that reason; no sample voucher has one.
-- **FIX** (round s33) an accounting invoice with TCS (a sale whose TCS card the invoice screen
-  shows, `sales-invoice.tcs`) opens for display only: the invoice screen's alteration refuses a
-  voucher carrying another screen's details, and the TCS working is one. It needs the same
-  as-typed opening as the entry screen's; buildable, not reached yet.
+- **FIXED (round s34)** an accounting invoice with TCS (a sale whose TCS card the invoice screen
+  shows, `sales-invoice.tcs`) opened for display only: the invoice screen's alteration refused a
+  voucher carrying another screen's details, and the TCS working is one. A sale or purchase that
+  carries TDS or TCS now opens on the invoice screen as typed (mock `sales-invoice.alter-tcs`),
+  from the engine's voucher without the duty lines and working saving added, with the TCS card
+  open; the untouched check compares the engine's lines with that voucher, and saving works the
+  tax out again, as the entry screen's alteration does (help.tallysolutions.com/tcs-transactions-tally/,
+  read 2026-11-29). The scrap sale of 50,000.00 saves back unchanged and, typed down to
+  40,000.00, collects 944.00 under the same number (`ledgerly-app/tests/s34_tcs_invoice_alteration.rs`).
+  The round s33 DELIBERATE refusals (a stat payment or a later working holds the tax) apply as on
+  the entry screen.
 - **FIXED (round s33)** a voucher with amounts in a foreign currency opened for display only. Enter
   now opens it on the entry screen with each foreign amount as it is typed on a new voucher, the
   symbol, the amount and the rate (`$500 @ 82`; mock `contra.alter-forex`), on its line and on its

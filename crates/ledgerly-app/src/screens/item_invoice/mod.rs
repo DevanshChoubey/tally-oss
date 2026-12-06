@@ -889,6 +889,45 @@ impl ItemInvoiceScreen {
             .vouchers
             .get(&id)
             .ok_or(OpenError::UnknownVoucher(id))?;
+        Self::alter_from(books, stored, fy, None)
+    }
+
+    /// [`Self::alter`] for a sale or purchase that carries TDS or TCS (round s34, mock
+    /// `sales-invoice.alter-tcs`): `typed` is the voucher as it was typed, from
+    /// [`ledgerly_api::Api::tax_at_source_alteration`], without the duty lines and working saving
+    /// added. The draft holds `typed`; the untouched check compares the engine's lines with
+    /// `typed`, and saving works the tax out again
+    /// ([`ledgerly_api::Api::apply_tax_at_source_altered`]).
+    ///
+    /// # Errors
+    /// As [`Self::alter`].
+    pub fn alter_as_typed(
+        books: &Books,
+        id: ledgerly_core::VoucherId,
+        fy: FinancialYear,
+        typed: &Voucher,
+    ) -> Result<Outcome<Self>, OpenError> {
+        let stored = books
+            .vouchers
+            .get(&id)
+            .ok_or(OpenError::UnknownVoucher(id))?;
+        if typed.id != stored.id || typed.type_id != stored.type_id || typed.mode != stored.mode {
+            return Ok(Outcome::unsupported(
+                alter::WHAT,
+                "the voucher as typed is not the stored voucher",
+            ));
+        }
+        Self::alter_from(books, stored, fy, Some(typed))
+    }
+
+    /// The alteration of `stored`, its draft made from `typed` when given (see
+    /// [`Self::alter_as_typed`]).
+    fn alter_from(
+        books: &Books,
+        stored: &Voucher,
+        fy: FinancialYear,
+        typed: Option<&Voucher>,
+    ) -> Result<Outcome<Self>, OpenError> {
         let mode = match stored.mode {
             VoucherMode::ItemInvoice => InvoiceMode::Item,
             VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => InvoiceMode::Accounting,
@@ -897,21 +936,34 @@ impl ItemInvoiceScreen {
             Outcome::Value(screen) => screen,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let draft = match alter::draft_of(stored, books, screen.draft.number_required) {
-            Outcome::Value(draft) => draft,
-            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-        };
+        let draft =
+            match alter::draft_of(typed.unwrap_or(stored), books, screen.draft.number_required) {
+                Outcome::Value(draft) => draft,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            };
         screen.draft = draft.clone();
         screen.extras.altering = Some(stored.id);
         screen.focus = screen.first_field();
         screen.alteration = Some(Box::new(alter::InvoiceAlteration {
             stored: stored.clone(),
+            typed: typed.cloned(),
             opened: draft,
             faithful: None,
             checking: None,
             saved: false,
         }));
+        // The tax saving added is worked out again on the draft: the card shows it, as the entry
+        // screen's alteration does.
+        if typed.is_some_and(|t| t != stored) {
+            screen.tax_card.toggle();
+        }
         Ok(Outcome::Value(screen))
+    }
+
+    /// Whether the TDS or TCS card (Alt+T) is open.
+    #[must_use]
+    pub fn tax_card_open(&self) -> bool {
+        self.tax_card.is_open()
     }
 
     /// The saved invoice this screen alters, if it alters one.
