@@ -1044,8 +1044,8 @@
 | dark | payroll.features-refused | 0.7784 |
 | light | forex.vouchers | 0.7784 |
 | dark | tds.outstandings | 0.7784 |
+| light | receipt.alter-reconciled | 0.7788 |
 | light | cost-centres.default | 0.7788 |
-| light | receipt.alter-reconciled | 0.7789 |
 | hc | cost-centres.ledger-breakup | 0.7790 |
 | light | day-book.delete-refused | 0.7791 |
 | light | masters.export-sales-ledger | 0.7795 |
@@ -1120,7 +1120,7 @@
 | dark | physical-stock.counted | 0.7929 |
 | light | cost-centres.breakup | 0.7930 |
 | dark | journal.default | 0.7930 |
-| dark | receipt.alter-reconciled | 0.7936 |
+| dark | receipt.alter-reconciled | 0.7934 |
 | dark | payroll.unit-create | 0.7938 |
 | hc | security.off | 0.7940 |
 | dark | start.opening | 0.7946 |
@@ -13880,6 +13880,18 @@ SSIM 0.7784
 </tr>
 </table>
 
+## light / receipt.alter-reconciled
+
+SSIM 0.7788
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/receipt.alter-reconciled.webp" width="480" alt="mock light receipt.alter-reconciled"></td>
+<td><img src="app-captures/light/receipt.alter-reconciled.webp" width="480" alt="app light receipt.alter-reconciled"></td>
+</tr>
+</table>
+
 ## light / cost-centres.default
 
 SSIM 0.7788
@@ -13889,18 +13901,6 @@ SSIM 0.7788
 <tr>
 <td><img src="mock-v2/captures/states/light/cost-centres.default.webp" width="480" alt="mock light cost-centres.default"></td>
 <td><img src="app-captures/light/cost-centres.default.webp" width="480" alt="app light cost-centres.default"></td>
-</tr>
-</table>
-
-## light / receipt.alter-reconciled
-
-SSIM 0.7789
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/receipt.alter-reconciled.webp" width="480" alt="mock light receipt.alter-reconciled"></td>
-<td><img src="app-captures/light/receipt.alter-reconciled.webp" width="480" alt="app light receipt.alter-reconciled"></td>
 </tr>
 </table>
 
@@ -14794,7 +14794,7 @@ SSIM 0.7930
 
 ## dark / receipt.alter-reconciled
 
-SSIM 0.7936
+SSIM 0.7934
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>

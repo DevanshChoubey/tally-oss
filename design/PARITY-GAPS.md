@@ -1560,6 +1560,14 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   over every voucher of every sample company, `tests/s32_voucher_alteration.rs`). The engine's
   refusals (period lock, bills settled by later vouchers, a matched bank line) are shown in its
   words.
+- **DELIBERATE (round s32)** a voucher dated on or before the lock date opens for display only
+  when opened with Enter, the Audit card saying "the books are locked to {date}, and a voucher
+  dated on or before it cannot be altered", so nobody types into a voucher the engine will not
+  save. The product's pages say only that the user "will not be allowed to alter" a voucher in
+  the restricted period (help.tallysolutions.com/tally-prime/access-control-data-security/data-security-faq/
+  and help.tallysolutions.com/security-levels/, read 2026-12-06), not whether it opens, opens
+  for display or is refused at save; display only is our choice
+  (`tests/s32_voucher_alteration.rs`).
 - **FIX** (round s32) alteration of the other kinds: sales, purchase and note invoices, stock and
   order vouchers, payroll vouchers, vouchers with a TDS or TCS line or amounts in a foreign
   currency, and a line on a second cost category open for display only, saying why

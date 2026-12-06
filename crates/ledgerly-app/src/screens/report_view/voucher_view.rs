@@ -688,6 +688,18 @@ impl VoucherViewScreen {
         }
         let books = ctx.books.as_ref()?;
         self.alter = Alter::No;
+        // A voucher inside the locked period opens for display only, saying so, so nobody types
+        // into a voucher the engine will not save. The product's pages say only that such a
+        // voucher cannot be altered, not whether it opens; this is our choice (PARITY-GAPS).
+        if let (Some(lock), Some(v)) = (ctx.lock_date, books.vouchers.get(&self.id))
+            && v.date <= lock
+        {
+            self.alter = Alter::Refused(crate::i18n::tf(
+                "voucher.alter.locked",
+                &[("date", &crate::ui::format::date(lock))],
+            ));
+            return None;
+        }
         let fy = ledgerly_core::FinancialYear {
             start: books.company.fy_start,
         };

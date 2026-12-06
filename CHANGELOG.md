@@ -372,6 +372,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Locked vouchers open for display** (round s32). Enter on a voucher inside the locked period
+  shows it for display, and the Audit card says the books are locked to that date, instead of
+  opening an alteration that cannot be saved.
 - **Bill-wise details of an altered voucher** (round s32). The bills listed when altering a
   payment, receipt or journal count the bills without that voucher, so a bill it settled shows
   what it settled open again.

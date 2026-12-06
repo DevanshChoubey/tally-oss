@@ -273,9 +273,13 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
         if keep {
             line.bank.clone_from(&before.bank);
         } else if let (Some(now), Some(then)) = (line.bank.as_mut(), &before.bank) {
-            // A new mode on the same bank keeps the bank date: the screen does not ask Retain
-            // or Remove yet, and never drops it on its own (see `dropped_bank_date`).
-            now.bank_date = then.bank_date;
+            // A new mode on the same bank keeps the rest of the stored allocation, the bank date
+            // too: the product asks Retain or Remove only when the amount or instrument number
+            // changes (help.tallysolutions.com/bank-status-during-voucher-entry/, read
+            // 2026-12-06), and the screen does not edit the number.
+            let instrument = now.instrument;
+            now.clone_from(then);
+            now.instrument = instrument;
         }
         if same_items(&line.bills, &before.bills) {
             line.bills.clone_from(&before.bills);
