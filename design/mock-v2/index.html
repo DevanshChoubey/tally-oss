@@ -673,6 +673,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"backup.upgraded","kind":"happy","hash":"screen=backup&state=upgraded","title":"Older company file upgraded on open","description":"Opened after an upgrade: the older version, the backup taken first, and what happened to Cash and Profit & Loss A/c; the change is in the audit trail."},
  {"id":"backup.updates-off","kind":"happy","hash":"screen=backup&state=updates-off","title":"Updates, off","description":"The update check is off by default. Check now is disabled; nothing is sent."},
  {"id":"backup.updates-available","kind":"happy","hash":"screen=backup&state=updates-available","title":"Updates, a newer release","description":"A newer release whose SHA256SUMS and GitHub file digests agree: each file with its SHA-256. Nothing is downloaded or installed."},
+ {"id":"backup.updates-file-matches","kind":"happy","hash":"screen=backup&state=updates-file-matches","title":"Updates, a downloaded file matches","description":"After a check found a newer release, C picks a downloaded file; its SHA-256 is the release's for that file name, so it is the release's file."},
+ {"id":"backup.updates-file-differs","kind":"validation-error","hash":"screen=backup&state=updates-file-differs","title":"Updates, a downloaded file does not match","description":"The picked file's SHA-256 is not the release's for its name: both are shown and it says not to run it."},
  {"id":"backup.updates-none","kind":"happy","hash":"screen=backup&state=updates-none","title":"Updates, up to date","description":"The latest release is this version."},
  {"id":"backup.updates-failed","kind":"validation-error","hash":"screen=backup&state=updates-failed","title":"Updates, could not check","description":"A refused or rate-limited request (403), a 404 or no network reads Could not check, with the reason."},
  {"id":"setup.done","kind":"happy","hash":"screen=setup&state=done","title":"Setup, done","description":"Company created; the first three things to do, each with its key."},
@@ -3778,10 +3780,11 @@ SCREENS.backup={title:'Backups and updates',default:'default',
   if(k==='Enter'&&['default','backed-up'].includes(st)){go(hashFor('backup','restore'));return true}
   if(k==='Ctrl+A'&&(st==='restore'||st==='restore-encrypted')){go(hashFor('backup','restored'));return true}
   if(k==='U'&&st.startsWith('updates')){go(hashFor('backup','updates-available'));return true}
+  if(k==='C'&&['updates-available','updates-file-matches','updates-file-differs'].includes(st)){go(hashFor('backup','updates-file-matches'));return true}
   if(k==='M'&&st.startsWith('updates')){go(hashFor('backup',st==='updates-reduced-motion'?'updates-off':'updates-reduced-motion'));return true}
   return false},
  back(st){return st==='restore'||st==='restore-refused'||st==='restore-encrypted'?hashFor('backup','default'):hashFor('home')},
- keys(st){return st.startsWith('updates')?[['','Updates'],['U','Check now'],['M','Reduce motion'],['1','Backup and restore'],['Esc','Back']]:[['','Backups and updates'],['Alt+B','Back up now'],['Enter','Restore selected'],['Ctrl+A',st==='restore'||st==='restore-encrypted'?'Restore':'Save settings'],['2','Updates'],['Esc','Back']]}
+ keys(st){return st.startsWith('updates')?[['','Updates'],['U','Check now'],...(['updates-available','updates-file-matches','updates-file-differs'].includes(st)?[['C','Check a downloaded file']]:[]),['M','Reduce motion'],['1','Backup and restore'],['Esc','Back']]:[['','Backups and updates'],['Alt+B','Back up now'],['Enter','Restore selected'],['Ctrl+A',st==='restore'||st==='restore-encrypted'?'Restore':'Save settings'],['2','Updates'],['Esc','Back']]}
 };
 function updatesPane(st){
   const on=st!=='updates-off'&&st!=='updates-reduced-motion';
@@ -3791,11 +3794,17 @@ function updatesPane(st){
   if(st==='updates-off'||st==='updates-reduced-motion')res=`<p class="t2" style="margin-top:12px">Turn this on to check. Nothing is sent until then.</p>`;
   if(st==='updates-none')res=`<div class="note ok" role="status" style="margin-top:12px">${ic('check')}<span><b>Ledgerly 1.0.0 is up to date.</b> The latest release is 1.0.0.</span></div>`;
   if(st==='updates-failed')res=`<div class="note warn" role="status" style="margin-top:12px">${ic('alert')}<span><b>Could not check for updates.</b> The server answered 403 (refused, or the hourly limit of the GitHub API was reached). Nothing else was tried; check again later.</span></div>`;
-  if(st==='updates-available')res=`<div class="note ok" role="status" style="margin-top:12px">${ic('info')}<span><b>Ledgerly 1.1.0 is available</b> (this is 1.0.0). Its checksums agree: the SHA256SUMS.txt file and GitHub's record of each file give the same SHA-256.</span></div>
+  /* s32: C picks a downloaded file and compares its SHA-256 with the release's for that name, as
+     `ledgerly check-update --compare` does. */
+  const avail=st==='updates-available'||st==='updates-file-matches'||st==='updates-file-differs';
+  const picked=st==='updates-file-matches'?`<div class="note ok" role="status" style="margin-top:10px">${ic('check')}<span><b>ledgerly-1.1.0-linux-x86_64.tar.gz matches the release.</b> Its SHA-256 is b2e101c1ba3f85481cb84aa4ebc93e33f07a0d02cd70625381aac13f03abea3c, the release's for that file.</span></div>`
+   :st==='updates-file-differs'?`<div class="note bad" role="alert" style="margin-top:10px">${ic('alert')}<span><b>ledgerly-1.1.0-linux-x86_64.tar.gz does not match the release. Do not run it.</b> Its SHA-256 is 9f0c3e5a7d21b4c68e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7; the release's is b2e101c1ba3f85481cb84aa4ebc93e33f07a0d02cd70625381aac13f03abea3c.</span></div>`:'';
+  if(avail)res=`<div class="note ok" role="status" style="margin-top:12px">${ic('info')}<span><b>Ledgerly 1.1.0 is available</b> (this is 1.0.0). Its checksums agree: the SHA256SUMS.txt file and GitHub's record of each file give the same SHA-256.</span></div>
    <table class="t" style="margin-top:10px"><thead><tr><th>File</th><th>SHA-256</th></tr></thead><tbody>
    <tr><td>ledgerly-1.1.0-windows-x86_64-setup.exe</td><td class="t2" style="font-family:ui-monospace,monospace">215b1d4de606ffe7973f1d37f70ba1154fa7ed9d295d14e3c2eb54e1a319b5d9</td></tr><tr><td>ledgerly-1.1.0-linux-x86_64.tar.gz</td><td class="t2" style="font-family:ui-monospace,monospace">b2e101c1ba3f85481cb84aa4ebc93e33f07a0d02cd70625381aac13f03abea3c</td></tr><tr><td>ledgerly_1.1.0_amd64.deb</td><td class="t2" style="font-family:ui-monospace,monospace">25dacd71c638066e234afe31dc5669adcee1d3f4c9780fc87bfec7565577b685</td></tr></tbody></table>
    <p style="margin-top:8px">Release page: https://github.com/DevanshChoubey/tally-oss/releases/tag/v1.1.0</p>
-   <p class="meta" style="margin-top:4px">Download the file for your computer from the release page, then compare its SHA-256 with the line above (or run <span style="font-family:ui-monospace,monospace">ledgerly check-update --compare &lt;file&gt;</span>). Ledgerly does not install it.</p>
+   <p class="meta" style="margin-top:4px">Download the file for your computer from the release page, then pick it here to compare its SHA-256 with the line above (or run <span style="font-family:ui-monospace,monospace">ledgerly check-update --compare &lt;file&gt;</span>). Ledgerly does not install it.</p>
+   <div class="actions" style="margin-top:8px"><button class="btn" data-go="${hashFor('backup','updates-file-matches')}">${ic('file')}Check a downloaded file ${kb('C')}</button></div>${picked}
 `;
   const rm=st==='updates-reduced-motion';
   const motion=`<div class="card pad" style="max-width:860px;margin-top:12px"><div class="row" style="gap:10px;align-items:center"><span class="switch" role="switch" aria-checked="${rm}" aria-label="Reduce motion"></span><b>Reduce motion</b> ${kb('M')}</div>

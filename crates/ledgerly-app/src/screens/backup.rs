@@ -20,7 +20,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Key, Modifiers, Ui};
 use ledgerly_api::StoreError;
-use ledgerly_api::update_check::{UpdateCheck, UpdateChecker};
+use ledgerly_api::update_check::{FileCheck, UpdateCheck, UpdateChecker};
 use ledgerly_api::{
     ApiError, BackupDays, BackupFile, BackupFrequency, BackupKind, BackupSettings, MAX_KEEP,
     PredefinedStep, Restored, parse_backup_dates,
@@ -121,6 +121,9 @@ pub struct BackupScreen {
     checker: UpdateChecker,
     update_job: Option<Receiver<UpdateCheck>>,
     update_result: Option<UpdateCheck>,
+    /// What the last downloaded file picked with C was, against the release found (round s32),
+    /// or why it could not be read.
+    file_check: Option<Result<FileCheck, String>>,
     /// Why the Reduce motion choice could not be kept, when it could not (s28).
     motion_error: Option<String>,
     /// A backup to take once the screen has read its settings: the palette's Back up now (s32).
@@ -181,6 +184,7 @@ impl BackupScreen {
             pref_error,
             checker,
             update_job: None,
+            file_check: None,
             update_result: None,
             motion_error: None,
             back_up_when_loaded: None,
@@ -413,6 +417,7 @@ impl BackupScreen {
                 Ok(found) => {
                     self.update_result = Some(found);
                     self.update_job = None;
+                    self.file_check = None;
                 }
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => {
@@ -566,6 +571,27 @@ impl BackupScreen {
             .map(|why| tr.tf("motion.not_kept", &[("why", &why)]));
     }
 
+    /// Picks a downloaded file and compares it with the release the check found (C, mock
+    /// `backup.updates-file-matches`); nothing before a check has found one.
+    pub fn check_file(&mut self) {
+        let Some(UpdateCheck::Available(release)) = &self.update_result else {
+            return;
+        };
+        let tr = crate::i18n::current();
+        let Some(path) = crate::ui::dialogs::open_file(&tr.t("updates.pick_title"), &[]) else {
+            return;
+        };
+        self.file_check = Some(
+            ledgerly_api::update_check::check_download(release, &path)
+                .map_err(|e| tr.tf("updates.file.unread", &[("error", &e.to_string())])),
+        );
+    }
+
+    /// Whether the last check found a newer release, so a downloaded file can be compared.
+    fn release_found(&self) -> bool {
+        matches!(self.update_result, Some(UpdateCheck::Available(_)))
+    }
+
     /// Runs the update check, when it is on.
     pub fn check_now(&mut self) {
         if !self.update_on || self.update_job.is_some() {
@@ -593,7 +619,8 @@ impl BackupScreen {
 
     fn keys_pressed(&mut self, ui: &mut Ui, ctx: &AppCtx) {
         let typing = ui.ctx().egui_wants_keyboard_input();
-        let (one, two, alt_b, enter, ctrl_a, u, m, up, down, esc) = ui.input_mut(|i| {
+        let release_found = self.release_found();
+        let (one, two, alt_b, enter, ctrl_a, u, m, up, down, esc, c) = ui.input_mut(|i| {
             (
                 !typing && i.consume_key(Modifiers::NONE, Key::Num1),
                 !typing && i.consume_key(Modifiers::NONE, Key::Num2),
@@ -605,6 +632,10 @@ impl BackupScreen {
                 !typing && i.consume_key(Modifiers::NONE, Key::ArrowUp),
                 !typing && i.consume_key(Modifiers::NONE, Key::ArrowDown),
                 self.restoring && i.consume_key(Modifiers::NONE, Key::Escape),
+                !typing
+                    && self.tab == Tab::Updates
+                    && release_found
+                    && i.consume_key(Modifiers::NONE, Key::C),
             )
         });
         if one {
@@ -642,6 +673,9 @@ impl BackupScreen {
             Tab::Updates => {
                 if u {
                     self.check_now();
+                }
+                if c {
+                    self.check_file();
                 }
                 if m {
                     let reduce = !crate::ui::skeleton::reduced(ui.ctx());
@@ -1073,6 +1107,7 @@ impl BackupScreen {
     )]
     fn draw_updates(&mut self, ui: &mut Ui, tr: &Tr) {
         let t = tokens(ui);
+        let mut pick = false;
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 let response = crate::ui::switch::switch(
@@ -1166,9 +1201,58 @@ impl BackupScreen {
                         t.text,
                     );
                     para(ui, &tr.t("updates.how"), TEXT_META, t.text_2);
+                    ui.add_space(8.0);
+                    if crate::ui::button::button_icon(
+                        ui,
+                        Some(Icon::File),
+                        &tr.t("updates.check_file"),
+                        Some("C"),
+                        ButtonKind::Secondary,
+                    )
+                    .clicked()
+                    {
+                        pick = true;
+                    }
+                    if let Some(checked) = &self.file_check {
+                        ui.add_space(10.0);
+                        let (kind, text) = file_check_note(checked, tr);
+                        note(ui, kind, &text);
+                    }
                 }
             }
         });
+        if pick {
+            self.check_file();
+        }
+    }
+}
+
+/// The note for a downloaded file compared with the release.
+fn file_check_note(checked: &Result<FileCheck, String>, tr: &Tr) -> (NoteKind, String) {
+    match checked {
+        Ok(FileCheck::Matches { name, sha256 }) => (
+            NoteKind::Ok,
+            tr.tf("updates.file.matches", &[("name", name), ("sha", sha256)]),
+        ),
+        Ok(FileCheck::Differs {
+            name,
+            actual,
+            expected,
+        }) => (
+            NoteKind::Bad,
+            tr.tf(
+                "updates.file.differs",
+                &[("name", name), ("actual", actual), ("expected", expected)],
+            ),
+        ),
+        Ok(FileCheck::NotInRelease { name, tag }) => (
+            NoteKind::Bad,
+            tr.tf(
+                "updates.file.not_in_release",
+                &[("name", name), ("tag", tag)],
+            ),
+        ),
+        Err(why) => (NoteKind::Bad, why.clone()),
     }
 }
 
@@ -1303,11 +1387,15 @@ impl Screen for BackupScreen {
                 ),
                 KeyHint::new("2", tr.t("backup.tab.updates")),
             ],
-            Tab::Updates => vec![
-                KeyHint::new("U", tr.t("updates.check")),
-                KeyHint::new("M", tr.t("motion.switch")),
-                KeyHint::new("1", tr.t("backup.tab.backup")),
-            ],
+            Tab::Updates => {
+                let mut keys = vec![KeyHint::new("U", tr.t("updates.check"))];
+                if self.release_found() {
+                    keys.push(KeyHint::new("C", tr.t("updates.check_file")));
+                }
+                keys.push(KeyHint::new("M", tr.t("motion.switch")));
+                keys.push(KeyHint::new("1", tr.t("backup.tab.backup")));
+                keys
+            }
         }
     }
 

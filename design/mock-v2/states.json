@@ -1876,6 +1876,20 @@
    "description": "A newer release whose SHA256SUMS and GitHub file digests agree: each file with its SHA-256. Nothing is downloaded or installed."
   },
   {
+   "id": "backup.updates-file-matches",
+   "kind": "happy",
+   "hash": "screen=backup&state=updates-file-matches",
+   "title": "Updates, a downloaded file matches",
+   "description": "After a check found a newer release, C picks a downloaded file; its SHA-256 is the release's for that file name, so it is the release's file."
+  },
+  {
+   "id": "backup.updates-file-differs",
+   "kind": "validation-error",
+   "hash": "screen=backup&state=updates-file-differs",
+   "title": "Updates, a downloaded file does not match",
+   "description": "The picked file's SHA-256 is not the release's for its name: both are shown and it says not to run it."
+  },
+  {
    "id": "backup.updates-none",
    "kind": "happy",
    "hash": "screen=backup&state=updates-none",

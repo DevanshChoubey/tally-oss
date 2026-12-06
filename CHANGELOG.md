@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Check a downloaded file** (round s32). After a check finds a newer release, C on the Updates
+  tab picks the downloaded file and says whether its SHA-256 is the release's.
 - **Restore an encrypted backup** (round s32). A backup of an encrypted company restores with
   the vault password it was taken with, or the recovery key, on the Backups screen and with
   `ledgerly restore`; the restored file stays encrypted. The command line takes the recovery key

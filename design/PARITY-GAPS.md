@@ -1402,9 +1402,11 @@ Sources (read 2026-11-27): help.tallysolutions.com `local-backup`, `restore-back
 - **DELIBERATE** the update check is off by default, asks only the GitHub releases API of this
   project, offers a release only when `SHA256SUMS.txt` and GitHub's digests agree, and never
   downloads or installs; the user downloads from the release page.
-- **FIX** the hash of a file the user picks is checked by `ledgerly check-update --compare`
-  only; the screen has no file picker for it.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** the hash of a file the user picks is checked on the Updates tab too: once
+  a check has found a newer release, C ("Check a downloaded file") picks the file and says whether
+  its SHA-256 is the release's for its name, giving both hashes and "Do not run it" when not (mock
+  `backup.updates-file-matches`, `.updates-file-differs`; `update_check::check_download`,
+  `ledgerly-api/tests/s32_update_file_check.rs`, `ledgerly-app/tests/s32_update_file_check_screen.rs`).
 - **BLOCKED (owner)** code signing: the release workflow's SignPath step is skipped until the project's
   signing account and secrets exist (`docs/signing.md`); the `.zip`'s programs stay unsigned.
   Round s32 audit: it waits on the owner's signing account and secrets, not on a source or on code.
