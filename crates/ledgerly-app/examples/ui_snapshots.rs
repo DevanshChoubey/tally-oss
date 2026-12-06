@@ -577,6 +577,16 @@ enum Fixture {
     /// The sample company with its Journal type numbered Multi-user Auto (round s38): the
     /// mock's `journal.multi-user`.
     GodavariJournalMultiUser,
+    /// The sample company with two godowns and its Journal, Sales, Stock Journal, Delivery Note
+    /// and Physical Stock types numbered Automatic (Manual Override) (round s40): the mock's
+    /// `*.manual-override` of the stock screens.
+    GodavariGodownsOverride,
+    /// As [`Fixture::GodavariGodownsOverride`], numbered Multi-user Auto: the mock's
+    /// `*.multi-user` of the stock screens.
+    GodavariGodownsMultiUser,
+    /// The sample company filing its GST returns quarterly (QRMP, round s40): the mock's
+    /// `gst.gstr1-quarterly`.
+    GodavariQuarterly,
     /// The sample company on the standard desktop keys: the mock's `keys.standard-in-use`.
     GodavariStandardKeys,
     /// The sample company with a second Sales voucher type, "Cash Sales" (round s37): the mock's
@@ -812,6 +822,15 @@ impl Fixture {
                 dir,
                 ledgerly_model::NumberingMethod::MultiUserAuto,
             )),
+            Fixture::GodavariGodownsOverride => Some(numbered_by(
+                godavari_godowns_file(dir),
+                ledgerly_model::NumberingMethod::AutomaticManualOverride,
+            )),
+            Fixture::GodavariQuarterly => Some(godavari_quarterly_file(dir)),
+            Fixture::GodavariGodownsMultiUser => Some(numbered_by(
+                godavari_godowns_file(dir),
+                ledgerly_model::NumberingMethod::MultiUserAuto,
+            )),
             Fixture::GodavariStandardKeys => Some(godavari_standard_keys_file(dir)),
             Fixture::GodavariTwoSalesTypes => Some(godavari_two_sales_types_file(dir)),
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
@@ -975,6 +994,9 @@ impl Fixture {
                     | Fixture::GodavariPrintAfterSave
                     | Fixture::GodavariJournalOverride
                     | Fixture::GodavariJournalMultiUser
+                    | Fixture::GodavariGodownsOverride
+                    | Fixture::GodavariGodownsMultiUser
+                    | Fixture::GodavariQuarterly
                     | Fixture::GodavariStandardKeys
                     | Fixture::GodavariTwoSalesTypes
                     | Fixture::GodavariIrnMismatch
@@ -1144,6 +1166,9 @@ impl Fixture {
             | Fixture::GodavariPrintAfterSave
             | Fixture::GodavariJournalOverride
             | Fixture::GodavariJournalMultiUser
+            | Fixture::GodavariGodownsOverride
+            | Fixture::GodavariGodownsMultiUser
+            | Fixture::GodavariQuarterly
             | Fixture::GodavariStandardKeys
             | Fixture::GodavariTwoSalesTypes
             | Fixture::GodavariShortStock
@@ -1760,22 +1785,49 @@ fn godavari_print_after_save_file(dir: &Path) -> Api {
 
 /// The sample company with its Journal type numbered by `method` (round s38).
 fn godavari_journal_method_file(dir: &Path, method: ledgerly_model::NumberingMethod) -> Api {
+    numbered_by(godavari_company_file(dir), method)
+}
+
+/// The sample company filing its GST returns quarterly (round s40).
+fn godavari_quarterly_file(dir: &Path) -> Api {
     let mut api = godavari_company_file(dir);
-    let mut journal = match api.books() {
+    match api.set_gst_filing(ledgerly_api::GstFiling::Quarterly) {
+        Ok(ledgerly_core::Outcome::Value(())) => api,
+        other => panic!("the filing frequency was not stored: {other:?}"),
+    }
+}
+
+/// `api`'s Journal, Sales, Stock Journal, Delivery Note and Physical Stock types numbered by
+/// `method` (rounds s38 and s40).
+fn numbered_by(mut api: Api, method: ledgerly_model::NumberingMethod) -> Api {
+    use ledgerly_model::BaseVoucherKind as K;
+    let types: Vec<ledgerly_model::VoucherType> = match api.books() {
         Ok(ledgerly_core::Outcome::Value(b)) => b
             .masters
             .voucher_types
             .values()
-            .find(|t| t.base == ledgerly_model::BaseVoucherKind::Journal)
-            .unwrap()
-            .clone(),
+            .filter(|t| {
+                [
+                    K::Journal,
+                    K::Sales,
+                    K::StockJournal,
+                    K::DeliveryNote,
+                    K::PhysicalStock,
+                ]
+                .contains(&t.base)
+            })
+            .cloned()
+            .collect(),
         other => panic!("no books: {other:?}"),
     };
-    journal.numbering.method = method;
-    match api.execute(ledgerly_api::Command::AlterVoucherType(journal)) {
-        Ok(ledgerly_core::Outcome::Value(_)) => api,
-        other => panic!("the journal type was not altered: {other:?}"),
+    for mut vt in types {
+        vt.numbering.method = method;
+        match api.execute(ledgerly_api::Command::AlterVoucherType(vt)) {
+            Ok(ledgerly_core::Outcome::Value(_)) => {}
+            other => panic!("the voucher type was not altered: {other:?}"),
+        }
     }
+    api
 }
 
 /// The sample company whose keyboard preset is the standard desktop keys (round s35).
@@ -4908,6 +4960,10 @@ fn light_shots() -> Vec<Shot> {
         .press(&[SELECT_ALL])
         .wait(10),
         shot("gst.gstr1", &[(Key::G, NONE), (Key::Num1, NONE)]),
+        // The mock's `gst.gstr1-quarterly` (round s40): a quarterly filer's GSTR-1 is the quarter.
+        shot("gst.gstr1-quarterly", &[(Key::G, NONE), (Key::Num1, NONE)])
+            .wait(20)
+            .on(Fixture::GodavariQuarterly),
         // AI and privacy is reached from the palette. Release 1.0.0 has no AI (owner decision of
         // 2026-11-26): Off is selected, Local and Cloud are disabled, and key 1 is the only tier
         // key. The mock's ai-settings.local and .cloud states, and the assistant screens' AI-off
@@ -8301,6 +8357,94 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
             .type_text("Freight inward on the Nilgiri consignment, moved from Purchases")
             .expect("Journal", None),
+        // Round s40: the mock's `sales-invoice.manual-override`: SI/0418 as on the default, the
+        // prefilled number typed over with SI/0425.
+        three_lines(godavari_invoice(
+            "sales-invoice.manual-override",
+            "Shree Ganesh",
+            "27",
+            "SGT/PO/1131",
+        ))
+        .press(&[(Key::Enter, NONE)])
+        .type_text(SI_NARRATION)
+        .click_named("Voucher no.")
+        .press(&[(Key::Backspace, NONE); 12])
+        .type_text("SI/0425")
+        .on(Fixture::GodavariJournalOverride),
+        // The mock's `sales-invoice.multi-user`: the heading reads the next number with <Auto>.
+        three_lines(godavari_invoice(
+            "sales-invoice.multi-user",
+            "Shree Ganesh",
+            "27",
+            "SGT/PO/1131",
+        ))
+        .press(&[(Key::Enter, NONE)])
+        .type_text(SI_NARRATION)
+        .on(Fixture::GodavariJournalMultiUser),
+        // The mock's `stock-journal.manual-override` and `.multi-user`.
+        shot(
+            "stock-journal.manual-override",
+            &[(Key::F7, Modifiers::ALT)],
+        )
+        .wait(20)
+        .click_named("Voucher no.")
+        .press(&[(Key::Backspace, NONE); 12])
+        .type_text("SJ/0007")
+        .expect("Stock Journal", None)
+        .on(Fixture::GodavariGodownsOverride),
+        shot("stock-journal.multi-user", &[(Key::F7, Modifiers::ALT)])
+            .wait(20)
+            .expect("Stock Journal", None)
+            .on(Fixture::GodavariGodownsMultiUser),
+        // The mock's `stock-note.manual-override` and `.multi-user`: the delivery note of
+        // `stock-note.delivery-note`, the number typed over first so the row takes it.
+        note_line(
+            shot("stock-note.manual-override", &[(Key::F8, Modifiers::ALT)])
+                .wait(20)
+                .click_named("Voucher no.")
+                .press(&[(Key::Backspace, NONE); 12])
+                .type_text("4")
+                .click_named("Party")
+                .type_text("Kisan")
+                .press(&[(Key::Enter, NONE)]),
+            "Drip kit",
+            "",
+            "Store",
+            "4",
+            "7200",
+        )
+        .expect("Delivery Note", None)
+        .on(Fixture::GodavariGodownsOverride),
+        note_line(
+            shot("stock-note.multi-user", &[(Key::F8, Modifiers::ALT)])
+                .type_text("Kisan")
+                .press(&[(Key::Enter, NONE)]),
+            "Drip kit",
+            "",
+            "Store",
+            "4",
+            "7200",
+        )
+        .expect("Delivery Note", None)
+        .on(Fixture::GodavariGodownsMultiUser),
+        // The mock's `physical-stock.manual-override` and `.multi-user`.
+        shot(
+            "physical-stock.manual-override",
+            &[(Key::F7, Modifiers::COMMAND)],
+        )
+        .wait(20)
+        .click_named("Voucher no.")
+        .press(&[(Key::Backspace, NONE); 12])
+        .type_text("3")
+        .expect("Physical Stock", None)
+        .on(Fixture::GodavariGodownsOverride),
+        shot(
+            "physical-stock.multi-user",
+            &[(Key::F7, Modifiers::COMMAND)],
+        )
+        .wait(20)
+        .expect("Physical Stock", None)
+        .on(Fixture::GodavariGodownsMultiUser),
         // Round s38: the mock's `journal.multi-user`: the heading reads the next number with
         // <Auto>.
         shot("journal.multi-user", &[(Key::F7, NONE)])

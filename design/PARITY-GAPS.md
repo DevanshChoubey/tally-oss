@@ -232,7 +232,8 @@ Classes:
   picker ("October to December 2026") and says "quarterly" in the subtitle (GST portal QRMP FAQ,
   tutorial.gst.gov.in/userguide/returns/FAQs_change_profile.htm, read 2026-12-07: "both Form GSTR-1
   and Form GSTR-3B will be required to be filed at quarterly frequency"; quarters April to June ...
-  January to March). Test `crates/ledgerly-app/tests/s39_gst_quarterly.rs`.
+  January to March). Test `crates/ledgerly-app/tests/s39_gst_quarterly.rs`. App capture of the
+  mock's `gst.gstr1-quarterly` in three themes (round s40, capture fixture `GodavariQuarterly`).
   **NOT BUILT** a due date for a quarterly GSTR-1: the FAQ gives only the IFF's 13th, so no due date
   is shown for a quarter. The Invoice Furnishing Facility for the first two months is not built.
   Earlier text: "monthly" in the subtitle came from the shell, which always opens one calendar month
@@ -918,6 +919,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   with them the opening of a period could be the closing value entered for the day before it. That
   is our own feature and waits for a round; the sample company enters none, so its months stay
   refused until a source says what an unentered date holds.
+  The app capture of the mock's `profit-and-loss.monthly` waits with it: the capture fixtures are
+  the sample company, whose months are refused (`profit-and-loss.monthly-unsupported` is captured),
+  and a fixture without its ledger opening would show other books than the mock's.
 - **FIX** the other reports' Monthly and Comparative columns (balance sheet, trial balance, group
   and ledger reports), the other Auto Column choices the page lists (daily, weekly, fortnightly,
   stock valuation methods, member companies), filters and other scenarios than Actual: each is
