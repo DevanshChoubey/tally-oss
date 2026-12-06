@@ -56,8 +56,8 @@ fn sample(dir: &std::path::Path, tier: AiTier) -> (Api, LedgerId) {
         .cloned()
         .unwrap();
     receipt.date = date!(2026 - 11 - 14);
-    // The seed records bank details only on a line the bank cleared or a cheque, and the engine
-    // matches a voucher only through its bank details, so the NEFT receipt gets them here.
+    // Round s32: the seed now gives the NEFT receipt its bank details itself; setting them again
+    // here changes nothing and keeps the test independent of the seed.
     for line in &mut receipt.ledger_lines {
         if line.ledger == bank {
             line.bank = Some(Box::new(BankAllocation {

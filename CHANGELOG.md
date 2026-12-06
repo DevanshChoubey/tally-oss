@@ -367,6 +367,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The sample company's bank lines can be matched** (round s32). The five uncleared November
+  lines on Saptagiri had no bank details, so accepting their suggestions on the bank screen was
+  refused; each now names its instrument (NEFT or other), as the statement shows it.
 - The 1.0.0 notes named backups, cost centres and godowns, and the README named e-way bill JSON,
   ahead of the code. They now say what works and what does not.
 - A company without GST could not save a sale or purchase invoice: the invoice screen asked a
