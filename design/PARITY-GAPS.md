@@ -1870,10 +1870,13 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   page failed its certificate check, the PDF has no text layer).
   **NOT BUILT** deleting a voucher type: neither page says how a type is deleted or what happens to
   its vouchers, and no other public page found does. Masters keeps refusing it with that reason.
-  **NOT BUILT** choosing a created type on the entry screens: each entry key opens the first active
-  type of its kind, and no public page found (voucher-types-tally, accounting-entry-tally, read
-  2026-12-06) says how the product offers a second type of the same kind when a voucher is recorded.
-  A created type's vouchers come from an import or the API until a source is found.
+  **FIX (round s36, queued right after the voucher-type work; was NOT BUILT)** choosing a created
+  type on the entry screens: each entry key opens the first active type of its kind. The product
+  documents the choice: "F8 (Sales) > select the POS voucher type"
+  (help.tallysolutions.com/point-of-sale-tally/) and "F10 (Other Vouchers) > type or select the
+  Stock Journal voucher class" (help.tallysolutions.com/inventory-entry-tally/), both read
+  2026-12-06. Pages checked without it: voucher-types-tally, accounting-and-inventory/
+  accounting-entry-tally, sales-of-goods-services.
   **FIX** the numbering page's other parts: Automatic (Manual Override), Multi-User Auto, Starting
   Number, Prefill with zero, Prefix and Suffix Details by Applicable From date, Restart numbering's
   Applicable From and Starting Number, "Prevent creating duplicate Voucher Nos", and the
