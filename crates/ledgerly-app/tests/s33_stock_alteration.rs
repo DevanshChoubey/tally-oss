@@ -384,3 +384,137 @@ fn an_untouched_physical_stock_count_saves_back_as_stored() {
     s.save(&books.masters);
     assert_eq!(s.take_save_request().as_ref(), books.vouchers.get(&id));
 }
+
+/// Alters `v` through the engine: `Ok` when it took the change, otherwise the engine's reason.
+fn alter_through(api: &mut Api, v: Voucher) -> Result<(), String> {
+    match api.execute(Command::AlterVoucher(v)) {
+        Ok(Outcome::Value(r)) if r.receipt.is_some() => Ok(()),
+        Ok(Outcome::Value(_)) => Err("the engine recorded no change".to_owned()),
+        Ok(Outcome::Unsupported(u)) => Err(format!("{} ({})", u.what, u.reason)),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn order_row(books: &Books, order: &str, qty: &str) -> NoteRow {
+    let mut row = note_row(books, "Hand sprayer", "", qty, "1450");
+    row.order_text.push_str(order);
+    row.due_text.push_str("30-11-2026");
+    row.godown = None;
+    row.godown_text = String::new();
+    row
+}
+
+#[test]
+fn a_sales_order_altered_to_more_keeps_its_own_order_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let books = books_of(&api);
+    let mut s = note_screen(&books, NoteKind::SalesOrder);
+    with_party(&mut s, &books, "Shree Ganesh Traders");
+    s.draft.rows[0] = order_row(&books, "SO-T2", "5");
+    s.draft.keep_tail();
+    let id = post(&mut api, s.draft.build(&books.masters, fy()).unwrap());
+    let books = books_of(&api);
+    let mut s = open_note(&books, id);
+    s.draft.rows[0].qty_text = "7".to_owned();
+    s.save(&books.masters);
+    let v = s.take_save_request().unwrap();
+    // provenance: derived. 7 x 1,450.00 = 10,150.00 = 1015000 paise.
+    assert_eq!(v.inventory_lines[0].amount, Paise::new(1_015_000));
+    alter_through(&mut api, v).unwrap();
+}
+
+#[test]
+fn a_delivery_note_against_an_order_altered_up_to_the_whole_order_is_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let books = books_of(&api);
+    let mut order = note_screen(&books, NoteKind::SalesOrder);
+    with_party(&mut order, &books, "Shree Ganesh Traders");
+    order.draft.rows[0] = order_row(&books, "SO-T3", "5");
+    order.draft.keep_tail();
+    post(&mut api, order.draft.build(&books.masters, fy()).unwrap());
+    let books = books_of(&api);
+    let mut note = note_screen(&books, NoteKind::DeliveryNote);
+    with_party(&mut note, &books, "Shree Ganesh Traders");
+    let mut row = note_row(&books, "Hand sprayer", "DN-T3", "3", "1450");
+    row.order_text = "SO-T3".to_owned();
+    note.draft.rows[0] = row;
+    note.draft.keep_tail();
+    let id = post(&mut api, note.draft.build(&books.masters, fy()).unwrap());
+    let books = books_of(&api);
+    let mut s = open_note(&books, id);
+    // 3 of the 5 ordered went on this note; altered to 5 it delivers the whole order, and keeps
+    // its Order No. (an order's balance limits only a pre-closed line: ledgerly-stock orders.rs).
+    s.draft.rows[0].qty_text = "5".to_owned();
+    s.save(&books.masters);
+    alter_through(&mut api, s.take_save_request().unwrap()).unwrap();
+}
+
+#[test]
+fn a_stock_journal_and_a_note_altered_to_more_are_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let id = transfer(&mut api);
+    let books = books_of(&api);
+    let mut s = open_journal(&books, id);
+    s.draft.source[0].qty_text = "5".to_owned();
+    s.draft.destination[0].qty_text = "5".to_owned();
+    s.save(&books.masters);
+    alter_through(&mut api, s.take_save_request().unwrap()).unwrap();
+
+    let books = books_of(&api);
+    let mut d = note_screen(&books, NoteKind::DeliveryNote);
+    with_party(&mut d, &books, "Shree Ganesh Traders");
+    d.draft.rows[0] = note_row(&books, "Hand sprayer", "DN-T4", "2", "1450");
+    d.draft.keep_tail();
+    let id = post(&mut api, d.draft.build(&books.masters, fy()).unwrap());
+    let books = books_of(&api);
+    let mut s = open_note(&books, id);
+    s.draft.rows[0].qty_text = "3".to_owned();
+    s.save(&books.masters);
+    alter_through(&mut api, s.take_save_request().unwrap()).unwrap();
+}
+
+#[test]
+fn a_changed_physical_stock_count_is_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let books = books_of(&api);
+    let mut s = match PhysicalStockScreen::open(&books, fy(), date!(2026 - 11 - 21)).unwrap() {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let item = books
+        .masters
+        .stock_items
+        .values()
+        .find(|i| i.name.starts_with("Hand sprayer"))
+        .unwrap();
+    let godown = books
+        .masters
+        .godowns
+        .values()
+        .find(|d| d.name == "Main Location")
+        .unwrap();
+    s.draft.rows[0] = CountRow {
+        item: Some(item.id),
+        item_text: item.name.clone(),
+        godown: Some(godown.id),
+        godown_text: godown.name.clone(),
+        counted_text: "1".to_owned(),
+        ..CountRow::default()
+    };
+    s.draft.keep_tail();
+    let id = post(&mut api, s.draft.build(&books.masters, fy()).unwrap());
+    let books = books_of(&api);
+    let mut s = match PhysicalStockScreen::alter(&books, id, fy()).unwrap() {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("refused: {}", u.reason),
+    };
+    s.draft.rows[0].counted_text = "2".to_owned();
+    s.save(&books.masters);
+    let v = s.take_save_request().unwrap();
+    assert_eq!(v.inventory_lines[0].qty.0, ledgerly_core::Decimal::from(2));
+    alter_through(&mut api, v).unwrap();
+}
