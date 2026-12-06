@@ -53,7 +53,16 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
     let mut mode_text = String::new();
     let mut inst_no_text = String::new();
     let mut inst_date_text = String::new();
-    if let Some(side) = account_side {
+    // A payment or receipt with more than one line on its paying side opens in double entry
+    // mode, each ledger its own line (round s34).
+    let double_entry = account_side.is_some_and(|side| {
+        v.ledger_lines
+            .iter()
+            .filter(|l| l.amount.side == side)
+            .count()
+            != 1
+    });
+    if let Some(side) = account_side.filter(|_| !double_entry) {
         let Some(account) = v.ledger_lines.iter().find(|l| l.amount.side == side) else {
             return Outcome::unsupported(WHAT, "the voucher has no cash or bank account line");
         };
@@ -98,6 +107,7 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
         mode_text,
         inst_no_text,
         inst_date_text,
+        double_entry,
     })
 }
 
@@ -137,9 +147,14 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
             v.status == VoucherStatus::Cancelled,
             "a cancelled voucher keeps its number and no amounts; it cannot be altered",
         ),
+        // A journal or other accounting voucher saved with an invoice mode (the TDS sample's
+        // bills) holds nothing the entry screen does not, and keeps its mode as saved (round
+        // s34); one with a party or a place of supply carries invoice details the screen does
+        // not show.
         (
-            v.mode != VoucherMode::AsVoucher,
-            "the voucher was entered as an invoice; the entry screen alters vouchers entered as vouchers",
+            v.mode != VoucherMode::AsVoucher
+                && (v.party.is_some() || v.place_of_supply.is_some() || v.reference.is_some()),
+            "the voucher was entered as an invoice with a party, place of supply or reference, which the entry screen does not show",
         ),
         (
             !v.inventory_lines.is_empty(),
@@ -207,8 +222,8 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
     account_refusal(v, kind)
 }
 
-/// Why a payment or receipt does not fit single-entry style: it needs exactly one line on the
-/// account's side.
+/// Why a payment or receipt cannot be altered for the shape of its paying side: it needs a line
+/// on the account's side. More than one opens in double entry mode (round s34).
 fn account_refusal(v: &Voucher, kind: EntryKind) -> Option<String> {
     let side = match kind {
         EntryKind::Payment => DrCr::Cr,
@@ -218,21 +233,13 @@ fn account_refusal(v: &Voucher, kind: EntryKind) -> Option<String> {
         | EntryKind::Memorandum
         | EntryKind::ReversingJournal => return None,
     };
-    let accounts = v
-        .ledger_lines
-        .iter()
-        .filter(|l| l.amount.side == side)
-        .count();
-    (accounts != 1).then(|| {
-        format!(
-            "the entry screen enters a payment or receipt with one cash or bank account line; this voucher has {accounts} lines on that side"
-        )
-    })
+    (!v.ledger_lines.iter().any(|l| l.amount.side == side))
+        .then(|| "the voucher has no cash or bank account line".to_owned())
 }
 
 /// A foreign amount as it is typed on a new voucher: the symbol, the amount and the rate
 /// (`$500 @ 82`, `forex.rs`), or `None` when its currency is not in the masters.
-fn forex_text(masters: &Masters, amount: &ForexAmount) -> Option<String> {
+pub(crate) fn forex_text(masters: &Masters, amount: &ForexAmount) -> Option<String> {
     let currency = masters.currencies.get(&amount.currency)?;
     Some(format!(
         "{}{} @ {}",
@@ -284,8 +291,11 @@ fn row_of(l: &LedgerLine, masters: &Masters, (v, at): (&Voucher, usize)) -> Draf
             }
         }
     }
+    // The cost allocation as saved is the accepted one, none included: the engine took the
+    // voucher so, and an untouched save gives it back (round s34; PY/0305 of the cost centres
+    // sample has a cost-centre ledger saved without centres).
+    row.cost_done = true;
     if !l.cost.is_empty() {
-        row.cost_done = true;
         row.cost = l
             .cost
             .iter()

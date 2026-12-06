@@ -658,6 +658,13 @@
    "description": "A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."
   },
   {
+   "id": "sales-invoice.alter-tcs",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=alter-tcs",
+   "title": "Sales alteration with TCS",
+   "description": "Enter on sale 1 of the TCS company, the scrap sale saved with TCS: it opens as typed, without the TCS line saving added. Scrap sales typed down to 40,000.00: the GST is worked out again (47,200.00), and the TCS card shows the engine's 2%, 944.00, collected when Ctrl+A saves under the same number."
+  },
+  {
    "id": "purchase-bill.choose",
    "kind": "empty",
    "hash": "screen=purchase-bill&state=choose",
@@ -810,6 +817,13 @@
    "hash": "screen=payment&state=alter-cost-categories",
    "title": "Payment alteration, two cost categories",
    "description": "Enter on PY/0319, saved with parallel allocations to Primary Cost Category (Pune, Nashik) and Projects (Ozar pump house): the cost centres open with each part's category. Pune and Nashik are typed again so Primary still adds up to the line; Ctrl+A saves under the same number."
+  },
+  {
+   "id": "payment.alter-double-entry",
+   "kind": "happy",
+   "hash": "screen=payment&state=alter-double-entry",
+   "title": "Payment alteration in double entry mode",
+   "description": "Enter on PY/0305, a payment saved with two credit lines (Saptagiri Commercial Bank A/c and Discount received): it opens in double entry mode, each ledger its own Dr or Cr line with its amount, as a journal is entered. Rent is typed from 1,75,000.00 to 1,70,000.00 and Discount received from 18,400.00 to 13,400.00, so debit and credit still agree and the reconciled bank line is untouched; Ctrl+A saves under the same number."
   },
   {
    "id": "payment.cost-centres",
@@ -2098,6 +2112,13 @@
    "hash": "screen=sales-invoice&state=forex-bills",
    "title": "Sales invoice in dollars, two bills",
    "description": "The next export invoice (SI/0419) priced at $10 @ 82 (ten PVC ball valves 50 mm, $100, worth 8,200.00) with More details open (Ctrl+I): the party's bill references are typed in dollars, $60 @ 82 and $40 @ 82, so each bill carries its own foreign amount; their rupee values, 4,920.00 and 3,280.00, add up to the invoice's, as the engine checks."
+  },
+  {
+   "id": "sales-invoice.alter-forex",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=alter-forex",
+   "title": "Sales alteration in dollars",
+   "description": "Enter on the saved export invoice SI/0419 in dollars: the rate opens as $10 @ 82 and each bill as typed, with the shipping bill details as saved. Typed down to 8 valves ($80, worth 6,560.00) with the bills retyped as $50 @ 82 and $30 @ 82; Ctrl+A saves under the same number."
   },
   {
    "id": "day-book.print-preview",

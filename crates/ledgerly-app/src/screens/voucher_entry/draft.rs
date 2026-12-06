@@ -276,6 +276,11 @@ pub struct VoucherDraft {
     pub inst_no_text: String,
     /// The Inst date of a single-entry voucher's bank account as typed; blank for none.
     pub inst_date_text: String,
+    /// A payment or receipt in double entry mode (round s34): each ledger its own Dr or Cr line,
+    /// as a journal is entered (Ctrl+H changes single entry mode to double entry mode,
+    /// <https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06). A saved
+    /// payment or receipt with more than one line on its paying side opens so.
+    pub double_entry: bool,
 }
 
 impl VoucherDraft {
@@ -300,6 +305,7 @@ impl VoucherDraft {
             mode_text: String::new(),
             inst_no_text: String::new(),
             inst_date_text: String::new(),
+            double_entry: false,
         }
     }
 
@@ -308,7 +314,18 @@ impl VoucherDraft {
     /// amount is the total of those lines and is never typed.
     #[must_use]
     pub fn is_single_entry(&self) -> bool {
-        self.kind.is_single_entry()
+        self.kind.is_single_entry() && !self.double_entry
+    }
+
+    /// The number the sheet shows for the line at `index`: as [`EntryKind::shown_line`], and in
+    /// double entry mode every line counts from 1.
+    #[must_use]
+    pub fn shown_line(&self, index: usize) -> usize {
+        if self.is_single_entry() {
+            self.kind.shown_line(index)
+        } else {
+            index.saturating_add(1)
+        }
     }
 
     /// Adds an empty particulars line on the side opposite the account (single entry only).
@@ -350,7 +367,7 @@ impl VoucherDraft {
         if index == 0 && self.is_single_entry() {
             return self.particulars_total();
         }
-        let line = self.kind.shown_line(index);
+        let line = self.shown_line(index);
         let row = self
             .rows
             .get(index)
@@ -513,7 +530,7 @@ impl VoucherDraft {
         index: usize,
         row: &DraftRow,
     ) -> Result<Outcome<LedgerLine>, DraftError> {
-        let line = self.kind.shown_line(index);
+        let line = self.shown_line(index);
         let (Some(ledger_ref), Some(amount)) = (row.ledger.as_ref(), self.line_amount(index)?)
         else {
             return Err(DraftError::IncompleteLine { line });

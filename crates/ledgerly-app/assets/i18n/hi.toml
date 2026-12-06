@@ -3759,6 +3759,7 @@ name = "हिन्दी"
 "voucher.alter.remove_bank_date" = "बैंक तारीख हटाएँ"  # unsourced
 "voucher.alter.retain_bank_date" = "बैंक तारीख रखें"  # unsourced
 "voucher.alter.subtitle" = "{date} का सहेजा वाउचर बदल रहे हैं \u00b7 Ctrl+A बदलाव सहेजता है; संख्या वही रहती है"  # unsourced
+"voucher.alter.subtitle_double" = "{date} का सहेजा वाउचर बदल रहे हैं \u00b7 डबल एंट्री मोड: हर लेजर की अपनी Dr या Cr पंक्ति \u00b7 Ctrl+A बदलाव सहेजता है; संख्या वही रहती है"  # unsourced
 "voucher.note.saved_unread" = "सहेजा गया। वाउचर देखने के लिए Page Up दबाएँ।"  # unsourced
 "voucher.note.cancelled" = "{voucher} रद्द किया गया। उसकी संख्या बनी रहती है।"  # unsourced
 "voucher.note.deleted" = "{voucher} हटाया गया।"  # unsourced

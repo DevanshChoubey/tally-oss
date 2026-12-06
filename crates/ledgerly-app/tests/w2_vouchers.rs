@@ -232,6 +232,7 @@ fn the_account_amount_is_the_total_of_the_particulars() {
         mode_text: String::new(),
         inst_no_text: String::new(),
         inst_date_text: String::new(),
+        double_entry: false,
         rows: vec![
             DraftRow::empty(DrCr::Cr),
             row(RENT, DrCr::Dr, "1000"),
@@ -314,6 +315,7 @@ fn a_bill_wise_particular_needs_its_bill_details_in_single_entry_and_on_a_journa
         mode_text: String::new(),
         inst_no_text: String::new(),
         inst_date_text: String::new(),
+        double_entry: false,
     };
     let err = d
         .build_voucher(&b.masters, fy(), b.company.books_begin)

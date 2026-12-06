@@ -1668,14 +1668,19 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   the stock journal screen does not show additional cost rows, so they cannot be altered or seen.
   Buildable (the manufacturing form already types them); queued after the other alteration FIX
   lines.
-- **FIX** (round s33) a payment or receipt with two or more cash or bank lines on its paying side
-  (PY/0305 of the sample) opens for display only: the entry screen enters a payment or receipt
-  with one cash or bank account line. The product enters such a voucher in double entry mode,
-  each ledger as its own Dr or Cr line (Ctrl+H changes the default single entry mode to double
-  entry mode; help.tallysolutions.com/record-payment-transactions/, read 2026-12-06), and alters a
-  saved voucher like any other (help.tallysolutions.com/edit-log-for-masters-transactions/, read
-  2026-12-06). It stays the display-only case of `tests/s32_voucher_alteration.rs` until built;
-  buildable, after the stock FIX lines above.
+- **FIXED (round s34)** a payment or receipt with two or more lines on its paying side (PY/0305 of
+  the sample) opened for display only. The product enters such a voucher in double entry mode, each
+  ledger its own Dr or Cr line (Ctrl+H changes the default single entry mode to double entry mode;
+  help.tallysolutions.com/record-payment-transactions/, read 2026-12-06), and alters a saved voucher
+  like any other (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). It
+  now opens on the entry screen in double entry mode (mock `payment.alter-double-entry`): every
+  line with its Dr or Cr and amount, as a journal is entered, the subtitle saying so; it saves back
+  unchanged untouched, and the engine takes it altered (`tests/s32_voucher_alteration.rs`). Every
+  voucher of the sample now hands over on Enter. A line saved on a cost-centre ledger without
+  centres now opens with its allocation accepted as saved (none), as the engine took it.
+- **FIX** (round s34) Ctrl+H on a new payment or receipt does not switch it to double entry mode:
+  only a saved voucher with several lines on its paying side opens in it. Documented on the payment
+  page above; buildable, queued after the other alteration FIX lines.
 - **FIXED (round s33)** a posted payroll voucher opened for display only. Enter now opens it on
   its own alteration screen (mock `payroll.voucher-alter`): the process, group, period and the
   engine's journal are shown, and the voucher date, the payroll ledger and the narration are
@@ -1715,15 +1720,26 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher's tax counted this one's sum in the year's total and its catch-up). Cancel or alter those
   first. The help pages read do not say what happens to a later bill's deduction when an earlier
   bill is altered; working it out again silently would change a figure nobody touched.
-- **FIX** (round s33) a journal or other accounting voucher stored with an invoice mode (the TDS
-  sample's own bills JV/0001 to JV/0004, which its loader saves as accounting invoices) opens for
-  display only: the entry screen alters vouchers entered as vouchers, and the invoice screen does
-  not take a journal. The product alters any saved voucher (the alteration page above);
-  buildable, not reached yet.
-- **FIX** (round s33) an accounting invoice with TCS (a sale whose TCS card the invoice screen
-  shows, `sales-invoice.tcs`) opens for display only: the invoice screen's alteration refuses a
-  voucher carrying another screen's details, and the TCS working is one. It needs the same
-  as-typed opening as the entry screen's; buildable, not reached yet.
+- **FIXED (round s34)** a journal or other accounting voucher stored with an invoice mode (the TDS
+  sample's own bills, which its loader saves as accounting invoices) opened for display only. The
+  product alters any saved voucher (help.tallysolutions.com/edit-log-for-masters-transactions/, read
+  2026-12-06). Such a voucher holds nothing the entry screen does not, so it now opens there (as
+  typed when it carries TDS or TCS) and keeps its mode as saved; the sample's JV/0005 saves back
+  unchanged (`tests/s33_tds_alteration.rs`). The sample's earlier bills stay display only for the
+  round s33 DELIBERATE reasons (a stat payment or a later bill holds their tax). One saved with a
+  party, place of supply or reference, invoice details the entry screen does not show, is still
+  refused with that reason; no sample voucher has one.
+- **FIXED (round s34)** an accounting invoice with TCS (a sale whose TCS card the invoice screen
+  shows, `sales-invoice.tcs`) opened for display only: the invoice screen's alteration refused a
+  voucher carrying another screen's details, and the TCS working is one. A sale or purchase that
+  carries TDS or TCS now opens on the invoice screen as typed (mock `sales-invoice.alter-tcs`),
+  from the engine's voucher without the duty lines and working saving added, with the TCS card
+  open; the untouched check compares the engine's lines with that voucher, and saving works the
+  tax out again, as the entry screen's alteration does (help.tallysolutions.com/tcs-transactions-tally/,
+  read 2026-11-29). The scrap sale of 50,000.00 saves back unchanged and, typed down to
+  40,000.00, collects 944.00 under the same number (`ledgerly-app/tests/s34_tcs_invoice_alteration.rs`).
+  The round s33 DELIBERATE refusals (a stat payment or a later working holds the tax) apply as on
+  the entry screen.
 - **FIXED (round s33)** a voucher with amounts in a foreign currency opened for display only. Enter
   now opens it on the entry screen with each foreign amount as it is typed on a new voucher, the
   symbol, the amount and the rate (`$500 @ 82`; mock `contra.alter-forex`), on its line and on its
@@ -1753,13 +1769,27 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **FIX** (round s33) a voucher with both TDS or TCS and amounts in a foreign currency (a sum to a
   non-resident paid in a foreign currency, which the product deducts on) opens for display only,
   "not built yet": the as-typed opening and the foreign amounts typed back are not combined.
-  Buildable, queued with the other alteration FIX lines.
-- **FIX** (round s33) a voucher with a stock line in a foreign currency (an item rate typed with the
-  currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
-  opens for display only: the entry screen holds no stock lines, and the invoice screen's alteration
-  refuses any invoice with amounts in a foreign currency ("altering those is not built yet"), so an
-  export invoice in dollars does not open either. The product alters it like any saved voucher (the alteration page
-  above); buildable, queued with the other alteration FIX lines.
+  Round s34 finding: the missing piece is in the engine, not the screen. Its TDS and TCS working
+  carries no foreign amounts: taking the duty line off (`strip_duty_lines`) moves the party's rupee
+  amount but not its foreign amount, and does not move the positions the foreign amounts are kept
+  at, so a voucher "as typed" would show a foreign amount on the wrong line or a party amount that
+  is not its foreign amount at its rate. Combining them on the screen before the engine works TDS
+  in a foreign currency would risk exactly that, so the voucher stays display only with the reason.
+  Still buildable (engine first: the duty line and the party's foreign amount in the currency, then
+  the screen), queued.
+- **FIXED (round s34)** a voucher with a stock line in a foreign currency (an item rate typed with
+  the currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
+  opened for display only: the invoice screen's alteration refused any invoice with amounts in a
+  foreign currency, and an export invoice also for its shipping bill details. The product alters it
+  like any saved voucher (help.tallysolutions.com/edit-log-for-masters-transactions/, read
+  2026-12-06). It now opens on the invoice screen (mock `sales-invoice.alter-forex`) with each
+  rate as typed (`$10 @ 82`: the rupee rate kept on the line over the rate of exchange), each bill
+  in the currency as typed (`$60 @ 82`) and the shipping bill number, date and port code as saved.
+  The untouched check refuses a line or bill the draft does not give back exactly
+  (`ledgerly-app/tests/s26_item_forex.rs`: ten Widgets at $10 @ 82 save back unchanged, and typed
+  down to 8 with bills of $50 and $30 at 82 save $80, 6,560.00, under the same number). An
+  accounting invoice with a particular in a foreign currency is not one the screen enters; such a
+  voucher, if one were stored, is refused by the untouched check with that reason.
 - **FIX** (round s33) the Cost category box of the popup cannot be typed: a new line allocates to
   the company's first category, and a part can only take the category of the part above it, so a
   new voucher cannot allocate to a second category, nor an altered line start one. The help gives

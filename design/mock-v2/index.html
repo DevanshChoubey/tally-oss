@@ -499,6 +499,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"order.alter","kind":"happy","hash":"screen=order&state=alter","title":"Sales order alteration","description":"Enter on SO/0001 in the day book: its party, lines with their Order No. and Due on, and narration as saved. Ctrl+A saves the change."},
  {"id":"physical-stock.alter","kind":"happy","hash":"screen=physical-stock&state=alter","title":"Physical stock alteration","description":"Enter on a saved physical stock voucher: the items, godowns and quantities counted, with the engine's book quantity on the date without this voucher. Ctrl+A saves the change."},
  {"id":"sales-invoice.tcs","kind":"happy","hash":"screen=sales-invoice&state=tcs","title":"Sales invoice with TCS","description":"A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."},
+ {"id":"sales-invoice.alter-tcs","kind":"happy","hash":"screen=sales-invoice&state=alter-tcs","title":"Sales alteration with TCS","description":"Enter on sale 1 of the TCS company, the scrap sale saved with TCS: it opens as typed, without the TCS line saving added. Scrap sales typed down to 40,000.00: the GST is worked out again (47,200.00), and the TCS card shows the engine's 2%, 944.00, collected when Ctrl+A saves under the same number."},
  {"id":"purchase-bill.choose","kind":"empty","hash":"screen=purchase-bill&state=choose","title":"Bill photo, choose a file","description":"Ctrl+Alt+O: the path of a bill photo (PNG or JPEG) or PDF is typed; Enter reads it on this computer. Nothing is read or kept until then."},
  {"id":"purchase-bill.ledger-lines","kind":"validation-error","hash":"screen=purchase-bill&state=ledger-lines","title":"Bill photo, choose the purchase ledger","description":"What the bill reader reads today: the printed supplier, bill number, date, taxable value, tax and total, drafted as ledger lines with a box on the image for each. The taxable value names no purchase ledger, so the person chooses one; the engine checks the draft after every choice and its verdict is the check line. Item rows are not read yet."},
  {"id":"purchase-bill.rejected","kind":"empty","hash":"screen=purchase-bill&state=rejected","title":"Bill photo, draft rejected","description":"Alt+D: the draft is rejected and nothing is posted; the rejection is in the AI activity log. Another bill can be read, or the bill typed."},
@@ -521,6 +522,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payment.create-ledger","kind":"happy","hash":"screen=payment&state=create-ledger","title":"Payment, create ledger","description":"Alt+C on a ledger field: the ledger's own form on top of the payment, with the typed name; saved, the ledger goes on the line."},
  {"id":"payment.bill-wise","kind":"happy","hash":"screen=payment&state=bill-wise","title":"Payment, bill allocation","description":"Paying a supplier pops the bill-wise allocation with open bills from the engine."},
  {"id":"payment.alter-cost-categories","kind":"happy","hash":"screen=payment&state=alter-cost-categories","title":"Payment alteration, two cost categories","description":"Enter on PY/0319, saved with parallel allocations to Primary Cost Category (Pune, Nashik) and Projects (Ozar pump house): the cost centres open with each part's category. Pune and Nashik are typed again so Primary still adds up to the line; Ctrl+A saves under the same number."},
+ {"id":"payment.alter-double-entry","kind":"happy","hash":"screen=payment&state=alter-double-entry","title":"Payment alteration in double entry mode","description":"Enter on PY/0305, a payment saved with two credit lines (Saptagiri Commercial Bank A/c and Discount received): it opens in double entry mode, each ledger its own Dr or Cr line with its amount, as a journal is entered. Rent is typed from 1,75,000.00 to 1,70,000.00 and Discount received from 18,400.00 to 13,400.00, so debit and credit still agree and the reconciled bank line is untouched; Ctrl+A saves under the same number."},
  {"id":"payment.cost-centres","kind":"happy","hash":"screen=payment&state=cost-centres","title":"Payment, cost centre allocation","description":"Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."},
  {"id":"payment.bank-instrument","kind":"happy","hash":"screen=payment&state=bank-instrument","title":"Payment, bank instrument","description":"A payment from a bank account: the head asks the transaction type (Mode), Inst No. and Inst date, the account's Bank Allocations (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."},
  {"id":"payment.bank-no-mode","kind":"validation-error","hash":"screen=payment&state=bank-no-mode","title":"Payment, bank account without a transaction type","description":"Saved with Mode blank on a bank account: refused with the reason; no type is assumed, as no page names a default."},
@@ -705,6 +707,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id":"sales-invoice.print-preview","kind":"happy","hash":"screen=sales-invoice&state=print-preview","title":"Sales invoice, print preview","description":"Ctrl+P on a saved invoice shows the tax invoice page as it will print, with the print settings and Save as PDF."},
 {"id":"sales-invoice.print-forex","kind":"happy","hash":"screen=sales-invoice&state=print-forex","title":"Sales invoice in dollars, print preview","description":"Ctrl+P on a saved export invoice (SI/0418, opened from the Day book) whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."},
 {"id":"sales-invoice.forex-bills","kind":"happy","hash":"screen=sales-invoice&state=forex-bills","title":"Sales invoice in dollars, two bills","description":"The next export invoice (SI/0419) priced at $10 @ 82 (ten PVC ball valves 50 mm, $100, worth 8,200.00) with More details open (Ctrl+I): the party's bill references are typed in dollars, $60 @ 82 and $40 @ 82, so each bill carries its own foreign amount; their rupee values, 4,920.00 and 3,280.00, add up to the invoice's, as the engine checks."},
+{"id":"sales-invoice.alter-forex","kind":"happy","hash":"screen=sales-invoice&state=alter-forex","title":"Sales alteration in dollars","description":"Enter on the saved export invoice SI/0419 in dollars: the rate opens as $10 @ 82 and each bill as typed, with the shipping bill details as saved. Typed down to 8 valves ($80, worth 6,560.00) with the bills retyped as $50 @ 82 and $30 @ 82; Ctrl+A saves under the same number."},
 {"id":"day-book.print-preview","kind":"happy","hash":"screen=day-book&state=print-preview","title":"Day book, print preview","description":"Ctrl+P shows the day book as it will print: date, voucher type, number, particulars and amount, without the audit columns."},
 {"id":"journal.print-preview","kind":"happy","hash":"screen=journal&state=print-preview","title":"Journal, print preview","description":"Ctrl+P on a saved voucher without a tax invoice (journal, and likewise payment, receipt, contra and purchase) shows the voucher page: particulars with debit and credit, total and narration."},
 {"id":"gst.gstr1-failed","kind":"error","hash":"screen=gst&state=gstr1-failed","title":"GSTR-1, sections could not be built","description":"The engine could not build the GSTR-1 sections; the error is said in words and no table is shown."},
@@ -2045,10 +2048,17 @@ function batchPop(rows){const it=BATCH_KIT;const byName=Object.fromEntries(BATCH
    Hand check: TCS is collected on the amount payable by the buyer (1961 s.206C(1); 2025 s.394(1)(c)), which includes the GST
    (as s25_tds_voucher derives: 1,00,000 + IGST 18,000 = 1,18,000). Scrap, 2025 s.394(1) Table Sl. 4: 2%
    (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-29, as crates/ledgerly-tds/src/pack.rs cites it):
-   2% x 59,000.00 = 1,180.00 credited to TCS payable; the buyer is debited 59,000.00 + 1,180.00 = 60,180.00. */
-function tcsSale(){
+   2% x 59,000.00 = 1,180.00 credited to TCS payable; the buyer is debited 59,000.00 + 1,180.00 = 60,180.00.
+   sales-invoice.alter-tcs (round s34): the same sale opened with Enter in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06), as typed: the TCS line saving added is not a
+   line (the product works TCS out when the voucher is saved, help.tallysolutions.com/tcs-transactions-tally/, read
+   2026-11-29). Typed down to 40,000.00: CGST and SGST 9% = 3,600.00 each, 47,200.00; 2% x 47,200.00 = 944.00; the buyer is
+   debited 47,200.00 + 944.00 = 48,144.00. */
+function tcsSale(alt){
+  const amt=alt?R(40000):R(50000), half=alt?R(3600):R(4500), tot=amt+2*half, tcs=alt?R(944):R(1180);
   const nc=(l,v,b)=>`<div class="taxrow${b?' tot':''}"><span class="lab">${l}</span><span class="num">${inr(v)}</span></div>`;
-  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">1</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
+  return `${alt?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Sales alteration 1']],`Sales alteration <span class="t2" style="font-weight:500">1</span>`,'Altering the saved voucher of 21-11-2026 · Ctrl+A saves the change; the number stays',
+    `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">1</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Accounting invoice ${kb('Ctrl+H')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
     <div class="fld span2"><label>Party</label><div class="ro">Mula Scrap Traders</div></div>
@@ -2057,7 +2067,7 @@ function tcsSale(){
     <div class="fld"><label>Buyer's order no.</label><input value=""></div>
     <div class="fld"><label>e-Invoice</label><div class="ro">Not applicable: B2C</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
-    <tr><td class="n">1</td><td>Scrap sales</td><td class="num">50000</td><td class="num">18%</td></tr>
+    <tr><td class="n">1</td><td>Scrap sales</td><td class="num">${alt?'<input class="num" value="40000" aria-label="Amount" style="width:120px">':'50000'}</td><td class="num">18%</td></tr>
     <tr class="active"><td class="n">2</td><td><input placeholder="Ledger: type to search" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input id="v-narr" value="Mild steel offcuts, November"></div>
      <div class="pos">${ic('info')}<span>Place of supply and your state are both Maharashtra (27). <b>Tax splits into CGST and SGST.</b> Rates come from the ledger masters and the rule pack.</span></div>
@@ -2065,11 +2075,11 @@ function tcsSale(){
       <tr><td class="t2">Provision</td><td>394(1) Sl. 4</td></tr>
       <tr><td class="t2">Nature of goods</td><td>Scrap</td></tr>
       <tr><td class="t2">Buyer</td><td>Company, PAN given: 2%</td></tr>
-      <tr><td class="t2">This sale</td><td class="num">${inr(R(59000))}</td></tr>
-      <tr class="total"><td>Tax</td><td class="num">${inr(R(1180))}</td></tr></tbody></table>
-      <p class="meta" style="margin:8px 0 0">Saving posts TCS payable Cr ${inr(R(1180))} and Mula Scrap Traders Dr ${inr(R(60180))}.</p></div></div>
-    <div><div class="taxbox">${nc('Taxable value',R(50000))}${nc('CGST 9% on 50,000.00',R(4500))}${nc('SGST 9%',R(4500))}${nc('Round off',0)}
-     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(R(59000))}</span></div></div></div></div>
+      <tr><td class="t2">This sale</td><td class="num">${inr(tot)}</td></tr>
+      <tr class="total"><td>Tax</td><td class="num">${inr(tcs)}</td></tr></tbody></table>
+      <p class="meta" style="margin:8px 0 0">${alt?'Opened as typed: the TCS line saving added is not a line of the invoice. ':''}Saving posts TCS payable Cr ${inr(tcs)} and Mula Scrap Traders Dr ${inr(tot+tcs)}.</p></div></div>
+    <div><div class="taxbox">${nc('Taxable value',amt)}${nc(`CGST 9% on ${inr(amt)}`,half)}${nc('SGST 9%',half)}${nc('Round off',0)}
+     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(tot)}</span></div></div></div></div>
   </div>`;
 }
 /* Round s27: a company without GST (help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/, read 2026-11-30):
@@ -2130,7 +2140,8 @@ function plainInvoiceSheet(kind){
 SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  render(st){
   if(st==='as-voucher')return asVoucherSheet();
-  if(st==='tcs')return tcsSale();
+  if(st==='tcs')return tcsSale(false);
+  if(st==='alter-tcs')return tcsSale(true);
   if(st==='no-gst')return plainInvoiceSheet('sales');
   if(st==='no-gst-as-voucher')return plainAsVoucherSheet();
   /* The form while the company's masters load: its fields and item lines as blocks, no number yet. */
@@ -2174,7 +2185,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  },
  mount(st){
   if(st==='as-voucher'){const i=$('.lines tbody tr:last-child input');i&&i.focus();return}
-  if(st==='tcs'){const i=$('#v-narr');i&&i.focus();return}
+  if(st==='tcs'||st==='alter-tcs'){const i=$('#v-narr');i&&i.focus();return}
   if(st==='no-gst'||st==='no-gst-as-voucher'){const i=$('#plain-next');i&&i.focus();return}
   if(st==='loading')return;
   buildLines(); recalcInv(false);
@@ -2223,7 +2234,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   return false},
  cmd(c,el,p){const st=p&&p.state;if(c==='save'&&st==='alter'){go(hashFor('day-book','altered-invoice'));return}if(c==='save'&&st==='alter-cash'){go(hashFor('day-book'));toast('Altered Sales SI/0415 (mock).',true);return}if(c==='save'){go(hashFor('sales-invoice','saved'),'toast-in')}if(c==='nosave')go(hashFor('sales-invoice','default'));if(c==='mode'){modeList(st==='as-voucher'?2:0);return}if(c==='more')toast('Not drawn in this mock.')},
  back(st){return st==='save-confirm'?hashFor('sales-invoice'):st==='alter'||st==='alter-cash'?hashFor('day-book'):hashFor('home')},
- keys(st){return st==='alter'||st==='alter-cash'?[['',`Sales alteration ${st==='alter-cash'?'SI/0415':'SI/0412'}`],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){return st==='alter-tcs'?[['','Sales alteration 1'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:st==='alter'||st==='alter-cash'?[['',`Sales alteration ${st==='alter-cash'?'SI/0415':'SI/0412'}`],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 function buildLines(){
   const tb=$('#lines tbody');tb.innerHTML='';const errs=invErrors();
@@ -2302,8 +2313,31 @@ function billPop(led,word,rows,refs){
     ${refs.map(r=>`<tr class="sel"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[3]||'')}</td><td class="num">${r[2]==null?'':inr(r[2])}</td></tr>`).join('')}
     <tr><td colspan="4" class="t2">Type: New Ref, Agst Ref, Advance or On Account</td></tr>
     </tbody></table></div>`;}
+/* payment.alter-double-entry (round s34): PY/0305 of the sample, a payment with two credit lines. The product enters such a
+   voucher in double entry mode, each ledger its own Dr or Cr line (Ctrl+H changes single entry mode to double entry mode,
+   help.tallysolutions.com/record-payment-transactions/, read 2026-12-06), and alters a saved voucher in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). Stored: Dr Purchases 29,55,338.00, Freight
+   inward 34,000.00, Salaries 14,10,000.00, Rent 1,75,000.00, Electricity 81,540.00, Bank charges 6,820.00, Staff welfare
+   38,600.00, Interest on term loan 61,250.00 (47,62,548.00); Cr Saptagiri Commercial Bank A/c 47,44,148.00, Discount
+   received 18,400.00 (47,62,548.00). Typed: Rent 1,70,000.00 and Discount received 13,400.00; both totals 47,57,548.00. The
+   bank line, reconciled on 2 Nov 2026, is not touched, so no bank date question. */
+function payDoubleAlter(){
+  const L=[['Purchases','Dr',R(2955338)],['Freight inward','Dr',R(34000)],['Salaries','Dr',R(1410000)],['Rent','Dr',R(170000)],['Electricity','Dr',R(81540)],['Bank charges','Dr',R(6820)],['Staff welfare','Dr',R(38600)],['Interest on term loan','Dr',R(61250)],['Saptagiri Commercial Bank A/c','Cr',R(4744148)],['Discount received','Cr',R(13400)]];
+  const dr=L.filter(l=>l[1]==='Dr').reduce((a,l)=>a+l[2],0), cr=L.filter(l=>l[1]==='Cr').reduce((a,l)=>a+l[2],0);
+  return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Payment alteration PY/0305']],`Payment alteration <span class="t2" style="font-weight:500">PY/0305</span>`,'Altering the saved voucher of 31-10-2026 · double entry mode: each ledger its own Dr or Cr line · Ctrl+A saves the change; the number stays',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">31 Oct 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    ${L.map((l,i)=>`<tr class="${i===3?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(l[0])}" aria-label="Ledger"></td><td class="t2">${l[1]}</td><td><input class="num" value="${inr(l[2])}" aria-label="Amount"></td></tr>`).join('')}
+    <tr><td class="n">${L.length+1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="April to October running costs, summary (invented history)"></div>
+     <div class="meta">Saved with two credit lines, so it opens in double entry mode. Debit and credit agree.</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(dr)}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(cr)}</span></div>
+     <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(dr-cr)}</span></div></div></div></div>
+  </div>`;
+}
 function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',default:'default',
- render(st){const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
+ render(st){if(st==='alter-double-entry')return payDoubleAlter();const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
   const now=s.acct?b[s.acct]:0, after=kind==='payment'?now-tot:now+tot; const od=after<0;
   const bills=s.bills?openBills().filter(x=>x.led===s.bills):[];
   return `${s.alter?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`${s.type} alteration ${s.no}`]],`${s.type} alteration <span class="t2" style="font-weight:500">${s.no}</span>`,`Altering the saved voucher of ${s.alter} · Ctrl+A saves the change; the number stays`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],[s.type]],`${s.type} <span class="t2" style="font-weight:500">${s.no}</span>`,`${kind==='payment'?'F5':'F6'} · single entry: pick the cash or bank account once, then the ledgers`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
@@ -2332,7 +2366,7 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
+ keys(st){if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='alter-double-entry')return [['','Payment alteration PY/0305'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
 SCREENS.payment=payScreen('payment'); SCREENS.receipt=payScreen('receipt');
 
 /* ---------- bill photo to draft purchase ---------- */
@@ -4389,7 +4423,8 @@ function journalAlter(){
    1,00,000.00): the year's other bills to the party are 45,000 + 25,000 + 40,000 = 1,10,000.00; this bill's saved
    20,000.00 is left out, so the year is 1,10,000 + 10,000 = 1,20,000.00, above the limit, and every earlier bill
    already had its tax: 2% x 10,000.00 = 200.00; the party is credited 10,000 - 200 = 9,800.00. The sample's own
-   journals JV/0001 to JV/0004 are stored as accounting invoices and open for display (PARITY-GAPS). */
+   journals are stored with an invoice mode; since round s34 they open here as well, the mode kept as saved, unless a stat
+   payment or a later bill holds their tax (PARITY-GAPS). */
 function journalAlterTds(){
   const line=(n,led,side,grp,amt,act)=>`<tr class="${act?'active':''}"><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
   return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Journal alteration JV/0005']],`Journal alteration <span class="t2" style="font-weight:500">JV/0005</span>`,'Altering the saved voucher of 21-11-2026 · Ctrl+A saves the change; the number stays',
@@ -5194,13 +5229,19 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
    (help.tallysolutions.com/currency-in-tallyprime-faq/, read 2026-11-30) settles bills one by one in the currency, each with
    its own foreign amount, and refuses to set bills off together when their separately rounded rupee values do not add up.
    Hand check: ten PVC ball valves 50 mm at $10 are $100; at 82 that is 8,200.00; $60 x 82 = 4,920.00 and
-   $40 x 82 = 3,280.00, together 8,200.00 and $100. Under LUT no IGST is charged. */
+   $40 x 82 = 3,280.00, together 8,200.00 and $100. Under LUT no IGST is charged.
+   sales-invoice.alter-forex (round s34): the saved SI/0419 opened with Enter in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06), each rate and bill as it is typed on a new
+   invoice. Typed down to 8 valves: $80, at 82 = 6,560.00; the bills retyped as $50 @ 82 = 4,100.00 and $30 @ 82 =
+   2,460.00, together 6,560.00 and $80. */
   const si=SCREENS['sales-invoice'], render=si.render, key=si.key, keys=si.keys, mount=si.mount;
-  si.render=function(st,p){ if(st!=='forex-bills')return render.call(this,st,p);
+  si.render=function(st,p){ if(st!=='forex-bills'&&st!=='alter-forex')return render.call(this,st,p);
+    const alt=st==='alter-forex', q=alt?8:10, usd=alt?80:100, inr0=alt?'6,560.00':'8,200.00';
     const fld=(l,v)=>`<div class="fld"><label>${l}</label><div class="ro">${v}</div></div>`;
     const inp=(l,v)=>`<div class="fld"><label>${l}</label><input class="flow" value="${esc(v)}" aria-label="${l}" autocomplete="off"></div>`;
     const bill=(n,v)=>`<div class="vhead" style="grid-template-columns:1fr 2fr 1fr;padding-top:0">${inp('Type','New Ref')}${inp('Name',n)}<div class="fld"><label>Amount</label><input class="flow num" value="${esc(v)}" aria-label="Bill amount" autocomplete="off"></div></div>`;
-    return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0419</span>`,'Item invoice · GST is worked out as you type',
+    return `${alt?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Sales alteration SI/0419']],`Sales alteration <span class="t2" style="font-weight:500">SI/0419</span>`,'Altering the saved voucher of 21-11-2026 · each rate and bill opens as typed, with its symbol and rate of exchange',
+     `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0419</span>`,'Item invoice · GST is worked out as you type',
      `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Item invoice ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
     <div class="card vsheet" id="sheet"><div class="vhead">
      ${fld(`Date ${kb('F2')}`,'21 Nov 2026')}
@@ -5209,18 +5250,18 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
      ${fld('e-Invoice',`${badge('Not ready','b-warn','alert')} <span class="meta">the buyer Gulf Agro Imports has one address line; the schema needs a street line and a place (Loc)</span>`)}
      ${inp('Shipping bill no.','4411207')}${inp('Shipping bill date','18-11-2026')}${inp('Port code','INNSA1')}</div>
     <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead>
-     <tbody><tr><td class="n">1</td><td><input class="flow" value="PVC ball valve 50 mm" aria-label="Item, line 1"></td><td class="t2">8481</td><td><input class="flow num" value="10" aria-label="Quantity, line 1"></td><td class="t2">nos</td><td><input class="flow num" value="$10 @ 82" aria-label="Rate, line 1"></td><td class="num t2">18%</td><td class="num">8,200.00</td></tr>
+     <tbody><tr><td class="n">1</td><td><input class="flow" value="PVC ball valve 50 mm" aria-label="Item, line 1"></td><td class="t2">8481</td><td><input class="flow num" value="${q}" aria-label="Quantity, line 1"></td><td class="t2">nos</td><td><input class="flow num" value="$10 @ 82" aria-label="Rate, line 1"></td><td class="num t2">18%</td><td class="num">${inr0}</td></tr>
      <tr><td class="n">2</td><td><input class="flow" value="" aria-label="Item, line 2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
     <div style="padding:10px 16px 0"><p class="meta" style="margin:0 0 8px">Bill references. Leave empty for one New Ref named by the voucher number. Types: New Ref, Agst Ref, Advance, On Account.</p>
      <p class="meta" style="margin:0 0 8px">The invoice is in a foreign currency: type each bill's amount with its symbol and rate, as $60 @ 82. The foreign amounts must add up to the invoice's, and so must their values in rupees.</p></div>
-    ${bill('GA/0419-1','$60 @ 82')}${bill('GA/0419-2','$40 @ 82')}
+    ${alt?bill('GA/0419-1','$50 @ 82')+bill('GA/0419-2','$30 @ 82'):bill('GA/0419-1','$60 @ 82')+bill('GA/0419-2','$40 @ 82')}
     <div class="vfoot"><div class="stack"><div class="fld"><label for="v-narr">Narration ${kb('Alt+R')}</label><input id="v-narr" class="flow" value=""></div></div>
-     <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">8,200.00</span></div>
+     <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr0}</span></div>
       <div class="taxrow"><span class="lab">Round off</span><span class="num">0.00</span></div>
-      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">8,200.00</span></div></div><div class="words">${words(R(8200))}</div></div></div></div>`; };
-  si.key=function(k,e,st,p){ if(st==='forex-bills')return false; return key?key.call(this,k,e,st,p):false };
-  si.keys=function(st){ return keys.call(this,st==='forex-bills'?'default':st) };
-  si.mount=function(st,p){ if(st==='forex-bills'){const b=$$('#sheet input[aria-label="Bill amount"]')[1];b&&b.focus();return} if(mount)return mount.call(this,st,p) };
+      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr0}</span></div></div><div class="words">${words(R(usd*82))}</div></div></div></div>`; };
+  si.key=function(k,e,st,p){ if(st==='forex-bills'||st==='alter-forex')return false; return key?key.call(this,k,e,st,p):false };
+  si.keys=function(st){ return st==='alter-forex'?[['','Sales alteration SI/0419'],['Enter','Next field'],['Ctrl+I','More details'],['Ctrl+A','Save'],['Esc','Back']]:keys.call(this,st==='forex-bills'?'default':st) };
+  si.mount=function(st,p){ if(st==='alter-forex'){const b=$('#sheet input[aria-label="Quantity, line 1"]');b&&b.focus();return} if(st==='forex-bills'){const b=$$('#sheet input[aria-label="Bill amount"]')[1];b&&b.focus();return} if(mount)return mount.call(this,st,p) };
 }
 addPrintPreview('day-book',[['Home',hashFor('home')],['Day book']],'Day book','20 Nov 2026 · F2 another date · Alt+F2 a period',printPaperDayBook,true);
 addPrintPreview('journal',[['Home',hashFor('home')],['Journal']],'Journal JV/0032','Saved · 20 Nov 2026',printPaperJournal,false);

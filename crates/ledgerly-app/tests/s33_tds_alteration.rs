@@ -481,3 +481,48 @@ fn a_scrap_sale_with_tcs_opens_as_typed_and_collects_on_the_new_amount() {
     let out = api.execute(Command::AlterVoucher(v)).unwrap();
     assert!(matches!(out, Outcome::Value(_)), "{out:?}");
 }
+
+#[test]
+fn enter_on_the_sample_s_own_bill_saved_in_an_invoice_mode_opens_it_as_typed() {
+    use ledgerly_app::screens::report_view::VoucherViewScreen;
+    // Round s34: the TDS sample saves its journals with an invoice mode; the last of them,
+    // JV/0005, which no later voucher counted and no stat payment covers, opened for display
+    // only for its mode. It now opens on the entry screen as typed, the mode kept as saved.
+    let dir = tempfile::tempdir().unwrap();
+    let (books, mut app) = app_of(company(&dir));
+    let number = books
+        .vouchers
+        .get(&VoucherId(5))
+        .unwrap()
+        .number
+        .clone()
+        .unwrap();
+    let mut view = VoucherViewScreen::new(VoucherId(5)).for_alteration();
+    let screen = hand_over(&mut view, &mut app)
+        .unwrap_or_else(|| panic!("display only: {:?}", view.display_only()));
+    assert_eq!(
+        screen.title(&ledgerly_app::i18n::Tr::default()),
+        format!("Journal alteration {number}")
+    );
+}
+
+#[test]
+fn the_sample_s_own_bill_saved_in_an_invoice_mode_saves_back_unchanged_with_its_mode() {
+    use ledgerly_app::screens::voucher_entry::VoucherEntryScreen;
+    let dir = tempfile::tempdir().unwrap();
+    let api = company(&dir);
+    let books = books_of(&api);
+    let stored = books.vouchers.get(&VoucherId(5)).unwrap().clone();
+    assert_ne!(stored.mode, ledgerly_model::VoucherMode::AsVoucher);
+    let typed = opened(&api, VoucherId(5));
+    let fy = ledgerly_core::FinancialYear::april(2026).unwrap();
+    let mut screen =
+        match VoucherEntryScreen::alter_as_typed(&books, VoucherId(5), fy, &typed).unwrap() {
+            Outcome::Value(s) => s,
+            Outcome::Unsupported(u) => panic!("{}", u.reason),
+        };
+    screen.save(&books.masters);
+    let sent = screen.take_save_request().unwrap();
+    assert_eq!(sent.mode, stored.mode);
+    assert_eq!(applied(&api, sent), stored);
+}

@@ -822,3 +822,146 @@ fn enter_on_a_bill_amount_in_dollars_moves_to_the_next_bill() {
     assert_eq!(screen.error_text(), None);
     assert_eq!(screen.focus(), Field::BillKind(1));
 }
+
+/// The books as the worker has them now, given to the app.
+fn refreshed(app: &mut AppCtx) -> Books {
+    let mut ticket = app.api.as_ref().unwrap().run(|api: &mut Api| {
+        let Outcome::Value(books) = api.books().unwrap() else {
+            panic!("books");
+        };
+        books
+    });
+    let books = loop {
+        if let ledgerly_app::worker::Poll::Ready(b) = ticket.poll() {
+            break b;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    app.books = Some(books.clone());
+    books
+}
+
+/// Saved invoice `v` opened for alteration on the invoice screen (round s34, mock
+/// `sales-invoice.alter-forex`).
+fn altered(app: &mut AppCtx, v: &ledgerly_model::Voucher) -> ItemInvoiceScreen {
+    let books = refreshed(app);
+    let fy = FinancialYear::april(2026).unwrap();
+    match ItemInvoiceScreen::alter(&books, v.id, fy).unwrap() {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("refused: {}", u.reason),
+    }
+}
+
+/// Runs frames until the alteration can be saved, then saves: the voucher it queues.
+fn alteration_sent(screen: &mut ItemInvoiceScreen, app: &mut AppCtx) -> ledgerly_model::Voucher {
+    let start = Instant::now();
+    loop {
+        frame(screen, app);
+        assert_eq!(screen.alteration_refused(), None);
+        let masters = app.books.as_ref().unwrap().masters.clone();
+        if screen.save_enabled(&masters) {
+            screen.save(&masters);
+            if let Some(v) = screen.take_save_request() {
+                return v;
+            }
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "never saveable: {:?}",
+            screen.error_text()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Round s34: a saved export invoice in dollars opens for alteration with its rate, its bills and
+/// its export details as they are typed on a new invoice, and saves back unchanged. The product
+/// alters any saved voucher (help.tallysolutions.com/edit-log-for-masters-transactions/, read
+/// 2026-12-06); the rate in the currency is typed with its symbol (module docs).
+// provenance: derived: the invoice of `two_bills_in_dollars_each_carry_their_own_foreign_amount`,
+// ten Widgets at $10 @ 82 with bills of $60 and $40 at 82, opens as typed.
+#[test]
+fn a_saved_invoice_in_dollars_opens_as_typed_and_saves_back_unchanged() {
+    let (mut screen, mut app) = with_bills(
+        "alter_in_dollars",
+        "$10 @ 82",
+        "10",
+        &[("PI/1", "$60 @ 82"), ("PI/2", "$40 @ 82")],
+    );
+    let stored = saved(&mut screen, &mut app);
+    let mut s = altered(&mut app, &stored);
+    assert_eq!(s.draft().rows[0].rate_text, "$10 @ 82");
+    assert_eq!(s.draft().rows[0].amount_text, "");
+    let bills: Vec<&str> = s
+        .draft()
+        .bills
+        .iter()
+        .map(|b| b.amount_text.as_str())
+        .collect();
+    assert_eq!(bills, ["$60 @ 82", "$40 @ 82"]);
+    assert_eq!(s.draft().export.shipping_bill_no, "4411207");
+    assert_eq!(s.draft().export.shipping_bill_date_text, "06-10-2026");
+    assert_eq!(s.draft().export.port_code, "INNSA1");
+    assert_eq!(alteration_sent(&mut s, &mut app), stored);
+}
+
+/// Round s34: the invoice in dollars typed down to 8 Widgets, its bills retyped, is saved on the
+/// same voucher with the new foreign amounts.
+// provenance: derived: 8 x $10 = $80, at 82 = 6,560.00 (amount x rate of exchange, currency FAQ);
+// bills $50 @ 82 = 4,100.00 and $30 @ 82 = 2,460.00, together $80 and 6,560.00.
+#[test]
+fn an_invoice_in_dollars_altered_keeps_its_number_with_the_new_foreign_amounts() {
+    let (mut screen, mut app) = with_bills(
+        "alter_in_dollars_down",
+        "$10 @ 82",
+        "10",
+        &[("PI/1", "$60 @ 82"), ("PI/2", "$40 @ 82")],
+    );
+    let currency = *app
+        .books
+        .as_ref()
+        .unwrap()
+        .masters
+        .currencies
+        .keys()
+        .next()
+        .unwrap();
+    let stored = saved(&mut screen, &mut app);
+    let mut s = altered(&mut app, &stored);
+    "8".clone_into(&mut s.draft_mut().rows[0].qty_text);
+    "$50 @ 82".clone_into(&mut s.draft_mut().bills[0].amount_text);
+    "$30 @ 82".clone_into(&mut s.draft_mut().bills[1].amount_text);
+    let v = alteration_sent(&mut s, &mut app);
+    assert_eq!(v.id, stored.id);
+    assert_eq!(v.number, stored.number);
+    assert_eq!(v.inventory_lines[0].amount, rupees(6_560));
+    assert_eq!(
+        v.forex_for(ForexTarget::Item(0)),
+        Some(&dollars(80, currency))
+    );
+    assert_eq!(
+        v.forex_for(ForexTarget::Line(0)),
+        Some(&dollars(80, currency))
+    );
+    assert_eq!(
+        v.forex_for(ForexTarget::Bill(0, 0)),
+        Some(&dollars(50, currency))
+    );
+    assert_eq!(
+        v.forex_for(ForexTarget::Bill(0, 1)),
+        Some(&dollars(30, currency))
+    );
+    assert_eq!(v.ledger_lines[0].bills[0].amount.amount, rupees(4_100));
+    let mut ticket = app
+        .api
+        .as_ref()
+        .unwrap()
+        .run(move |api: &mut Api| api.execute(Command::AlterVoucher(v)).unwrap());
+    let out = loop {
+        if let ledgerly_app::worker::Poll::Ready(o) = ticket.poll() {
+            break o;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert!(matches!(out, Outcome::Value(_)), "{out:?}");
+}
