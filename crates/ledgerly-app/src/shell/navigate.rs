@@ -1376,7 +1376,7 @@ fn kind_refusal(books: &Books, kind: BaseVoucherKind) -> Option<NavError> {
 ///
 /// # Errors
 /// [`NavError::Unsupported`] when the type is not in the books or is inactive, its kind is refused
-/// ([`kind_refusal`]), its kind has no entry screen (Memorandum, Reversing Journal), or the screen
+/// (as `kind_refusal` says), its kind has no entry screen (Memorandum, Reversing Journal), or the screen
 /// cannot open it.
 pub fn type_screen(
     books: &Books,
