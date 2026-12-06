@@ -192,6 +192,22 @@ seven characters, refused at Enter; GSTR-1 data capture page, read 2026-12-06), 
 `ca.sheet-*` states now draw Save for and the saved templates of each scope. `audit.loading` is
 captured again (the capture opens the Edit log first).
 
+## Round s33 (2026-12-06): voucher alteration of the other kinds
+
+Each state was in the mock before the app and captured in three themes. The app screens are covered by
+the round's tests; their app captures and COMPARE scores are not taken yet (see the round's report).
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Item invoice alteration (Enter on an invoice) | sales-invoice.alter, day-book.altered-invoice | covered |
+| Cash sale alteration: received in Cash, buyer as party | sales-invoice.alter-cash | covered |
+| Stock journal, delivery/receipt/rejection note, order and physical stock alteration | stock-journal.alter, stock-note.alter, order.alter, physical-stock.alter | covered |
+| Payroll voucher alteration (date, payroll ledger, narration; the engine's journal) | payroll.voucher-alter | covered |
+| Voucher with TDS alteration: opened as typed, the TDS card worked out again | journal.alter-tds | covered |
+| Voucher in a foreign currency alteration: amounts as typed ($500 @ 82) | contra.alter-forex | covered |
+| Voucher on two cost categories alteration: parts with their categories | payment.alter-cost-categories | covered |
+| A voucher that opens for display only, with the reason | balance-sheet.voucher (the Audit card says why) | covered |
+
 ## Sources (read 2026-11-25)
 
 Statute and rules (CBIC text, read as PDF text with pdftotext; not commentary):
